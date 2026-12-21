@@ -5,7 +5,7 @@ const POLL_MS = 400;
 
 export function statusText(s: IndexStatus): string {
   if (s.indexing) return `Indexing ${s.filesDone}/${s.filesTotal}`;
-  return `${s.filesTotal} ${s.filesTotal === 1 ? "session" : "sessions"}`;
+  return `${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`;
 }
 
 export function StatusBar() {

@@ -24,6 +24,7 @@ export type IndexStatus = {
   indexing: boolean;
   filesDone: number;
   filesTotal: number;
+  sessions: number;
   lastError: string | null;
 };
 

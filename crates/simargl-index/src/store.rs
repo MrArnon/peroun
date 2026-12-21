@@ -369,6 +369,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub fn count_sessions(&self) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM sessions WHERE parent_id IS NULL",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn children(&self, parent_id: &str) -> Result<Vec<SessionRow>> {
         let sql = format!(
             "SELECT {ROW_COLUMNS} FROM sessions s WHERE s.parent_id = ?1 \

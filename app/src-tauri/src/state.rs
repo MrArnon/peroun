@@ -13,6 +13,7 @@ pub struct IndexStatus {
     pub indexing: bool,
     pub files_done: u32,
     pub files_total: u32,
+    pub sessions: u32,
     pub last_error: Option<String>,
 }
 

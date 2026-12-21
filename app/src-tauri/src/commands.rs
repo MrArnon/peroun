@@ -15,5 +15,7 @@ pub fn session_children(s: &AppState, id: String) -> Result<Vec<SessionRow>, Str
 }
 
 pub fn index_status(s: &AppState) -> IndexStatus {
-    s.status()
+    let mut status = s.status();
+    status.sessions = s.store().count_sessions().unwrap_or(0);
+    status
 }
