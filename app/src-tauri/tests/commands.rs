@@ -29,7 +29,6 @@ fn append_prompt(path: &Path, id: &str, prompt: &str) {
         "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"timestamp\":\"2026-03-01T11:00:00.000Z\",\"cwd\":\"/tmp/proj\",\"message\":{{\"role\":\"user\",\"content\":\"{prompt}\"}}}}"
     )
     .unwrap();
-    f.sync_all().unwrap();
 }
 
 fn query() -> ListQuery {
@@ -174,6 +173,7 @@ fn status_reports_progress_then_idle() {
     .expect("status never became idle");
     assert_eq!(idle.files_total, 200);
     assert_eq!(idle.files_done, 200);
+    assert_eq!(idle.sessions, 200);
     assert_eq!(idle.last_error, None);
 }
 

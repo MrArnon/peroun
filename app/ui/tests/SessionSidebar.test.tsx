@@ -42,7 +42,7 @@ const row = (
   ...extra,
 });
 
-const idle = { indexing: false, filesDone: 0, filesTotal: 0, lastError: null };
+const idle = { indexing: false, filesDone: 0, filesTotal: 0, sessions: 0, lastError: null };
 
 let indexUpdated: (() => void) | null = null;
 
@@ -241,6 +241,7 @@ test("status_bar_indexing_and_idle", async () => {
     indexing: true,
     filesDone: 3,
     filesTotal: 10,
+    sessions: 7,
     lastError: null,
   });
   const view = render(<StatusBar />);
@@ -251,8 +252,9 @@ test("status_bar_indexing_and_idle", async () => {
   vi.mocked(api.listSessions).mockResolvedValue([]);
   vi.mocked(api.indexStatus).mockResolvedValue({
     indexing: false,
-    filesDone: 42,
-    filesTotal: 42,
+    filesDone: 50,
+    filesTotal: 50,
+    sessions: 42,
     lastError: null,
   });
   render(<StatusBar />);
