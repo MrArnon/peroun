@@ -2,9 +2,9 @@
 id: P1-T12
 title: "Sessions sidebar UI"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T11]
-test_commit: null
+test_commit: 4207b0b
 feat_commit: null
 ---
 

@@ -19,8 +19,8 @@ files, not the table.
 | [P1-T08](P1-T08-sqlite-store-with-fts5.md) | SQLite store with FTS5 | plan-1-foundation | done | P1-T05 |
 | [P1-T09](P1-T09-indexer-sync.md) | Indexer sync | plan-1-foundation | done | P1-T04, P1-T05, P1-T06, P1-T07, P1-T08 |
 | [P1-T10](P1-T10-file-watcher.md) | File watcher | plan-1-foundation | done | P1-T02 |
-| [P1-T11](P1-T11-app-state-and-session-commands.md) | App state and session commands | plan-1-foundation | todo | P1-T03, P1-T09, P1-T10 |
-| [P1-T12](P1-T12-sessions-sidebar-ui.md) | Sessions sidebar UI | plan-1-foundation | todo | P1-T11 |
+| [P1-T11](P1-T11-app-state-and-session-commands.md) | App state and session commands | plan-1-foundation | in-progress | P1-T03, P1-T09, P1-T10 |
+| [P1-T12](P1-T12-sessions-sidebar-ui.md) | Sessions sidebar UI | plan-1-foundation | in-progress | P1-T11 |
 | [P1-T13](P1-T13-transcript-view.md) | Transcript view | plan-1-foundation | todo | P1-T11, P1-T12 |
 | [P1-T14](P1-T14-terminal-tab-and-resume.md) | Terminal tab and resume | plan-1-foundation | todo | P1-T03, P1-T13 |
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | todo | P1-T14, P1-S2 |

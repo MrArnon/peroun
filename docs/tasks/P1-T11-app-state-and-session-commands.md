@@ -2,9 +2,9 @@
 id: P1-T11
 title: "App state and session commands"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T03, P1-T09, P1-T10]
-test_commit: null
+test_commit: 4207b0b
 feat_commit: null
 ---
 
