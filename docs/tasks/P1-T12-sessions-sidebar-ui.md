@@ -2,10 +2,10 @@
 id: P1-T12
 title: "Sessions sidebar UI"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T11]
 test_commit: 4207b0b
-feat_commit: null
+feat_commit: 43e198b
 ---
 
 # P1-T12: Sessions sidebar UI
@@ -28,4 +28,4 @@ selects. Status bar: "Indexing n/N" while indexing, else "N sessions".
 `clear_search_restores_list`, `refetch_on_index_updated`, `keyboard_select`,
 `status_bar_indexing_and_idle`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.
