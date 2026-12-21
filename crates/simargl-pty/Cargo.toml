@@ -1,0 +1,18 @@
+[package]
+name = "simargl-pty"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pty_echo"
+path = "src/bin/pty_echo.rs"
+
+[dependencies]
+
+[dev-dependencies]
+
+[lints]
+workspace = true
