@@ -2,9 +2,9 @@
 id: P1-T02
 title: "Quality gate, task tooling, hooks and CI"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T01, P1-S1]
-test_commit: null
+test_commit: 3337c0a
 feat_commit: null
 ---
 
