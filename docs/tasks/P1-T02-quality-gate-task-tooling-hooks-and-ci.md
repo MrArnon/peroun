@@ -2,10 +2,10 @@
 id: P1-T02
 title: "Quality gate, task tooling, hooks and CI"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T01, P1-S1]
 test_commit: 3337c0a
-feat_commit: null
+feat_commit: ad3cf05
 ---
 
 # P1-T02: Quality gate, task tooling, hooks and CI
@@ -13,7 +13,7 @@ feat_commit: null
 **Files:** workspace `Cargo.toml` (`[workspace.lints]`), `rust-toolchain.toml` (`stable`, components
 `rustfmt clippy llvm-tools-preview`), `rustfmt.toml`, `clippy.toml`, `deny.toml`, `taplo.toml`,
 `typos.toml`, `.config/nextest.toml`, root `package.json` (workspaces `["app/ui"]`, devDeps Biome,
-markdownlint-cli2, license-checker-rseidelsohn, typescript), `biome.json`,
+markdownlint-cli2, typescript; the npm license check is xtask's own scan — ADR 0007), `biome.json`,
 `.markdownlint-cli2.jsonc`, `schemas/task.schema.json`,
 `xtask/src/{lib.rs,main.rs,check.rs,tasks.rs,hooks.rs,prereqs.rs,changelog.rs}`,
 the Tauri app shell `app/src-tauri/` and `app/ui/` (see Skeleton),
@@ -81,9 +81,9 @@ import it.
 `changelog_groups_fragments_in_order`, `changelog_inserts_below_unreleased`,
 `changelog_ignores_unknown_kind`.
 
-- [ ] Blind-test protocol for the xtask library tests → green.
-- [ ] Negative checks, each on a throwaway branch, each → `cargo xtask check` FAIL naming the step:
+- [x] Blind-test protocol for the xtask library tests → green.
+- [x] Negative checks, each on a throwaway branch, each → `cargo xtask check` FAIL naming the step:
   misformatted Rust, a Biome lint error, a misspelled word, broken task front matter, a stale
   progress table, a GPL crate added. Delete the branches.
-- [ ] `cargo xtask hooks`; a commit without sign-off is refused by the hook.
-- [ ] `actionlint` passes on `ci.yml`.
+- [x] `cargo xtask hooks`; a commit without sign-off is refused by the hook.
+- [x] `actionlint` passes on `ci.yml`.
