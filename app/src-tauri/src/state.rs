@@ -5,8 +5,10 @@ use std::time::Duration;
 use crate::pty::PtyHub;
 use anyhow::Result;
 use simargl_index::{Indexer, Store, SyncReport, WatcherHandle, spawn_watcher};
+use simargl_paths::Env;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
+const DIR_POLL: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,31 +27,83 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub struct AppState {
-    reader: Mutex<Store>,
+    reader: Mutex<Option<Store>>,
     status: Shared<IndexStatus>,
     projects_dir: PathBuf,
     pending: Mutex<Option<Indexer>>,
     watcher: Shared<Option<WatcherHandle>>,
     ptys: PtyHub,
+    dir_poll: Duration,
+}
+
+#[cfg(unix)]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
 }
 
 impl AppState {
     pub fn new(db_path: &Path, projects_dir: &Path) -> Result<AppState> {
         let projects_dir = std::path::absolute(projects_dir)?;
-        let writer = Store::open(db_path)?;
+        let writer = Store::open_or_rebuild(db_path)?;
         let reader = Store::open(db_path)?;
         Ok(AppState {
-            reader: Mutex::new(reader),
+            reader: Mutex::new(Some(reader)),
             status: Arc::default(),
             pending: Mutex::new(Some(Indexer::new(writer, projects_dir.clone()))),
             projects_dir,
             watcher: Arc::default(),
             ptys: PtyHub::default(),
+            dir_poll: DIR_POLL,
         })
     }
 
-    pub(crate) fn store(&self) -> MutexGuard<'_, Store> {
-        lock(&self.reader)
+    /// Never fails: a problem is reported in `IndexStatus::last_error` so the window still opens.
+    pub fn open(data_dir: Result<PathBuf, String>, env: &Env) -> AppState {
+        let projects = simargl_paths::projects_dir(env);
+        if !env.has_home() && !projects.is_absolute() {
+            return AppState::unavailable("home directory not found".to_string());
+        }
+        let data_dir = match data_dir {
+            Ok(dir) => dir,
+            Err(e) => return AppState::unavailable(format!("no app data directory: {e}")),
+        };
+        if let Err(e) = create_private_dir(&data_dir) {
+            return AppState::unavailable(format!("could not create {}: {e}", data_dir.display()));
+        }
+        AppState::new(&data_dir.join("index.db"), &projects)
+            .unwrap_or_else(|e| AppState::unavailable(format!("could not open the index: {e}")))
+    }
+
+    fn unavailable(reason: String) -> AppState {
+        AppState {
+            reader: Mutex::new(Store::open_in_memory().ok()),
+            status: Arc::new(Mutex::new(IndexStatus {
+                last_error: Some(reason),
+                ..IndexStatus::default()
+            })),
+            projects_dir: PathBuf::new(),
+            pending: Mutex::new(None),
+            watcher: Arc::default(),
+            ptys: PtyHub::default(),
+            dir_poll: DIR_POLL,
+        }
+    }
+
+    pub(crate) fn with_store<T>(&self, f: impl FnOnce(&Store) -> Result<T>) -> Result<T, String> {
+        match lock(&self.reader).as_ref() {
+            Some(store) => f(store).map_err(|e| e.to_string()),
+            None => Err("the session index is unavailable".to_string()),
+        }
     }
 
     pub fn close_terminals(&self) {
@@ -72,9 +126,10 @@ impl AppState {
         let status = Arc::clone(&self.status);
         let dir = self.projects_dir.clone();
         let handle_slot = Arc::downgrade(&self.watcher);
+        let poll = self.dir_poll;
         let spawned = std::thread::Builder::new()
             .name("simargl-index".to_string())
-            .spawn(move || run_index(indexer, &dir, &status, &handle_slot, on_update));
+            .spawn(move || run_index(indexer, &dir, poll, &status, &handle_slot, on_update));
         if let Err(e) = spawned {
             let mut s = lock(&self.status);
             s.indexing = false;
@@ -109,20 +164,44 @@ impl Drop for PanicGuard<'_> {
     }
 }
 
+// Returns false if the app state went away while waiting.
+fn wait_for_dir(
+    dir: &Path,
+    poll: Duration,
+    status: &Mutex<IndexStatus>,
+    alive: &Weak<Mutex<Option<WatcherHandle>>>,
+    on_update: &impl Fn(SyncReport),
+) -> bool {
+    if dir.is_dir() {
+        return true;
+    }
+    let mut s = lock(status);
+    s.indexing = false;
+    s.last_error = Some(format!("projects directory not found: {}", dir.display()));
+    drop(s);
+    on_update(SyncReport::default());
+    while !dir.is_dir() {
+        std::thread::sleep(poll);
+        if alive.strong_count() == 0 {
+            return false;
+        }
+    }
+    let mut s = lock(status);
+    s.indexing = true;
+    s.last_error = None;
+    true
+}
+
 fn run_index(
     mut indexer: Indexer,
     dir: &Path,
+    poll: Duration,
     status: &Shared<IndexStatus>,
     handle_slot: &Weak<Mutex<Option<WatcherHandle>>>,
     on_update: impl Fn(SyncReport) + Send + 'static,
 ) {
     let _guard = PanicGuard(status);
-    if !dir.is_dir() {
-        let mut s = lock(status);
-        s.indexing = false;
-        s.last_error = Some(format!("projects directory not found: {}", dir.display()));
-        drop(s);
-        on_update(SyncReport::default());
+    if !wait_for_dir(dir, poll, status, handle_slot, &on_update) {
         return;
     }
     let progress_status = Arc::clone(status);
@@ -168,5 +247,152 @@ fn run_index(
             sync(&[dir.to_path_buf()]);
         }
         Err(e) => lock(status).last_error = Some(format!("live updates unavailable: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use simargl_index::ListQuery;
+    use std::collections::HashMap;
+    use std::time::Instant;
+
+    fn env(home: &Path) -> Env {
+        Env {
+            os: simargl_paths::Os::Linux,
+            home: home.to_path_buf(),
+            vars: HashMap::new(),
+            path: Vec::new(),
+        }
+    }
+
+    fn write_session(projects: &Path, id: &str) {
+        let dir = projects.join("-tmp-proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = format!(
+            "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"timestamp\":\"2026-03-01T10:00:00.000Z\",\
+             \"cwd\":\"/tmp/proj\",\"message\":{{\"role\":\"user\",\"content\":\"hello\"}}}}\n"
+        );
+        std::fs::write(dir.join(format!("{id}.jsonl")), line).unwrap();
+    }
+
+    fn ids(state: &AppState) -> Vec<String> {
+        let q = ListQuery {
+            repo: None,
+            limit: 10,
+            offset: 0,
+        };
+        let rows = state.with_store(|s| s.list(&q)).unwrap();
+        rows.into_iter().map(|r| r.id).collect()
+    }
+
+    fn wait_until(mut f: impl FnMut() -> bool) -> bool {
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end {
+            if f() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    #[test]
+    fn reports_a_missing_home_instead_of_indexing_a_relative_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = AppState::open(Ok(tmp.path().to_path_buf()), &env(Path::new("")));
+        assert_eq!(
+            state.status().last_error.as_deref(),
+            Some("home directory not found")
+        );
+        state.start_background(|_| {});
+        assert!(!state.status().indexing);
+        assert!(ids(&state).is_empty());
+        assert!(!tmp.path().join("index.db").exists());
+    }
+
+    #[test]
+    fn reports_a_missing_data_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = AppState::open(Err("no home".to_string()), &env(tmp.path()));
+        let err = state.status().last_error.unwrap();
+        assert!(err.contains("no home"), "{err}");
+    }
+
+    #[test]
+    fn reports_an_index_that_cannot_be_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let blocker = tmp.path().join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        let state = AppState::open(Ok(blocker.join("data")), &env(tmp.path()));
+        assert!(
+            state
+                .status()
+                .last_error
+                .unwrap()
+                .contains("could not create")
+        );
+    }
+
+    #[test]
+    fn starts_over_a_damaged_index() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("index.db"), vec![0x5Au8; 4096]).unwrap();
+        let home = tmp.path().join("home");
+        write_session(&home.join(".claude").join("projects"), "s1");
+        let state = AppState::open(Ok(data), &env(&home));
+        assert_eq!(state.status().last_error, None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        state.start_background(move |r| {
+            let _ = tx.send(r);
+        });
+        rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(ids(&state), ["s1"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn data_dir_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("app").join("data");
+        let _state = AppState::open(Ok(data.clone()), &env(tmp.path()));
+        let mode = std::fs::metadata(&data).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[test]
+    fn indexes_a_projects_dir_created_later() {
+        let tmp = tempfile::tempdir().unwrap();
+        let projects = tmp.path().join("projects");
+        let mut state = AppState::new(&tmp.path().join("index.db"), &projects).unwrap();
+        state.dir_poll = Duration::from_millis(20);
+        state.start_background(|_| {});
+        assert!(wait_until(|| state
+            .status()
+            .last_error
+            .is_some_and(|e| e.contains("not found"))));
+        write_session(&projects, "late");
+        assert!(wait_until(|| ids(&state) == ["late"]));
+        assert!(wait_until(|| state.status().last_error.is_none()));
+    }
+
+    #[test]
+    fn waiting_stops_when_the_state_is_dropped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let alive = Arc::new(Mutex::new(None));
+        let weak = Arc::downgrade(&alive);
+        drop(alive);
+        let status = Mutex::new(IndexStatus::default());
+        let missing = tmp.path().join("missing");
+        assert!(!wait_for_dir(
+            &missing,
+            Duration::from_millis(1),
+            &status,
+            &weak,
+            &|_| {}
+        ));
     }
 }

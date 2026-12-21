@@ -1,4 +1,4 @@
-use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem, read_transcript};
+use simargl_index::{ListQuery, SearchHit, SessionRow, Store, TranscriptItem, read_transcript};
 
 use simargl_paths::Env;
 
@@ -6,20 +6,20 @@ use crate::pty::{Emit, resume_spec};
 use crate::state::{AppState, IndexStatus};
 
 pub fn list_sessions(s: &AppState, q: ListQuery) -> Result<Vec<SessionRow>, String> {
-    s.store().list(&q).map_err(|e| e.to_string())
+    s.with_store(|st| st.list(&q))
 }
 
 pub fn search_sessions(s: &AppState, text: String, limit: u32) -> Result<Vec<SearchHit>, String> {
-    s.store().search(&text, limit).map_err(|e| e.to_string())
+    s.with_store(|st| st.search(&text, limit))
 }
 
 pub fn session_children(s: &AppState, id: String) -> Result<Vec<SessionRow>, String> {
-    s.store().children(&id).map_err(|e| e.to_string())
+    s.with_store(|st| st.children(&id))
 }
 
 pub fn index_status(s: &AppState) -> IndexStatus {
     let mut status = s.status();
-    match s.store().count_sessions() {
+    match s.with_store(Store::count_sessions) {
         Ok(n) => status.sessions = n,
         Err(e) => status.last_error = Some(format!("could not count sessions: {e}")),
     }
@@ -28,9 +28,7 @@ pub fn index_status(s: &AppState) -> IndexStatus {
 
 pub fn get_transcript(s: &AppState, id: String) -> Result<Vec<TranscriptItem>, String> {
     let meta = s
-        .store()
-        .get(&id)
-        .map_err(|e| e.to_string())?
+        .with_store(|st| st.get(&id))?
         .ok_or_else(|| format!("unknown session {id}"))?;
     read_transcript(&meta.file).map_err(|e| format!("could not read {}: {e}", meta.file.display()))
 }
@@ -54,9 +52,7 @@ pub fn pty_open_resume(
     emit: Emit,
 ) -> Result<String, String> {
     let meta = s
-        .store()
-        .get(&session_id)
-        .map_err(|e| e.to_string())?
+        .with_store(|st| st.get(&session_id))?
         .ok_or_else(|| format!("unknown session {session_id}"))?;
     if meta.parent_id.is_some() {
         return Err(RESUME_PARENT.to_string());
@@ -83,6 +79,6 @@ pub fn pty_close(s: &AppState, id: &str) {
 }
 
 pub fn session_parent(s: &AppState, id: String) -> Result<Option<String>, String> {
-    let meta = s.store().get(&id).map_err(|e| e.to_string())?;
+    let meta = s.with_store(|st| st.get(&id))?;
     Ok(meta.and_then(|m| m.parent_id))
 }

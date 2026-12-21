@@ -2,48 +2,52 @@ use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands;
 use crate::pty::PtyEvent;
 use crate::state::{AppState, IndexStatus};
 
+// SQLite, file and terminal work blocks, so it runs off the async runtime's worker threads.
+async fn blocking<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&AppState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<AppState>() {
+        Some(state) => f(&state),
+        None => Err("Simargl is still starting".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
-pub async fn list_sessions(
-    state: State<'_, AppState>,
-    q: ListQuery,
-) -> Result<Vec<SessionRow>, String> {
-    commands::list_sessions(&state, q)
+pub async fn list_sessions(app: AppHandle, q: ListQuery) -> Result<Vec<SessionRow>, String> {
+    blocking(app, move |s| commands::list_sessions(s, q)).await
 }
 
 #[tauri::command]
 pub async fn search_sessions(
-    state: State<'_, AppState>,
+    app: AppHandle,
     text: String,
     limit: u32,
 ) -> Result<Vec<SearchHit>, String> {
-    commands::search_sessions(&state, text, limit)
+    blocking(app, move |s| commands::search_sessions(s, text, limit)).await
 }
 
 #[tauri::command]
-pub async fn session_children(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<Vec<SessionRow>, String> {
-    commands::session_children(&state, id)
+pub async fn session_children(app: AppHandle, id: String) -> Result<Vec<SessionRow>, String> {
+    blocking(app, move |s| commands::session_children(s, id)).await
 }
 
 #[tauri::command]
-pub async fn index_status(state: State<'_, AppState>) -> Result<IndexStatus, String> {
-    Ok(commands::index_status(&state))
+pub async fn index_status(app: AppHandle) -> Result<IndexStatus, String> {
+    blocking(app, |s| Ok(commands::index_status(s))).await
 }
 
 #[tauri::command]
-pub async fn get_transcript(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<Vec<TranscriptItem>, String> {
-    commands::get_transcript(&state, id)
+pub async fn get_transcript(app: AppHandle, id: String) -> Result<Vec<TranscriptItem>, String> {
+    blocking(app, move |s| commands::get_transcript(s, id)).await
 }
 
 #[derive(Clone, Serialize)]
@@ -62,22 +66,26 @@ struct ExitPayload {
 #[tauri::command]
 pub async fn pty_open_resume(
     app: AppHandle,
-    state: State<'_, AppState>,
     session_id: String,
     cols: u16,
     rows: u16,
 ) -> Result<String, String> {
+    let events = app.clone();
     let emit = Arc::new(move |event: PtyEvent| {
         let _ = match event {
             PtyEvent::Data { id, data_base64 } => {
-                app.emit("pty-data", DataPayload { id, data_base64 })
+                events.emit("pty-data", DataPayload { id, data_base64 })
             }
-            PtyEvent::Exit { id, code } => app.emit("pty-exit", ExitPayload { id, code }),
+            PtyEvent::Exit { id, code } => events.emit("pty-exit", ExitPayload { id, code }),
         };
     });
-    commands::pty_open_resume(&state, session_id, cols, rows, emit)
+    blocking(app, move |s| {
+        commands::pty_open_resume(s, session_id, cols, rows, emit)
+    })
+    .await
 }
 
+// Keystrokes stay on the calling task: separate blocking threads could reorder them.
 #[tauri::command]
 pub async fn pty_write(
     state: State<'_, AppState>,
@@ -98,15 +106,15 @@ pub async fn pty_resize(
 }
 
 #[tauri::command]
-pub async fn pty_close(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    commands::pty_close(&state, &id);
-    Ok(())
+pub async fn pty_close(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        commands::pty_close(s, &id);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn session_parent(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<Option<String>, String> {
-    commands::session_parent(&state, id)
+pub async fn session_parent(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    blocking(app, move |s| commands::session_parent(s, id)).await
 }

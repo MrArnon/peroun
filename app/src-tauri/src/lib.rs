@@ -3,7 +3,7 @@ mod ipc;
 mod pty;
 mod state;
 
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use commands::{
     get_transcript, index_status, list_sessions, search_sessions, session_children,
@@ -17,17 +17,18 @@ pub use state::{AppState, IndexStatus};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            let projects = simargl_paths::projects_dir(&simargl_paths::Env::current());
-            let state = AppState::new(&data_dir.join("index.db"), &projects)?;
+            let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
+            let state = AppState::open(data_dir, &simargl_paths::Env::current());
             let handle = app.handle().clone();
             state.start_background(move |report| {
                 let _ = handle.emit("index-updated", report);
             });
             app.manage(state);
+            // The window is created only now so the UI's first requests find the state.
+            for config in app.config().app.windows.clone() {
+                WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
