@@ -2,9 +2,9 @@
 id: P1-T14
 title: "Terminal tab and resume"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T03, P1-T13]
-test_commit: null
+test_commit: 268bbb4
 feat_commit: null
 ---
 
