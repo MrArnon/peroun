@@ -76,9 +76,7 @@ const renderSidebar = async (onSelect: (id: string) => void = () => {}) => {
   await flush();
 };
 
-const search = screen.getByRole;
-const searchBox = () => search("searchbox", { name: "Search sessions" });
-const optionNames = () => screen.queryAllByRole("option").map((o) => o.textContent ?? "");
+const searchBox = () => screen.getByRole("searchbox", { name: "Search sessions" });
 
 test("groups_by_repo_newest_first", async () => {
   vi.mocked(api.listSessions).mockResolvedValue([
