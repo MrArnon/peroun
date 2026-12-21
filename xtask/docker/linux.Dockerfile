@@ -14,9 +14,14 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-RUN rustup toolchain install stable --profile minimal \
+ARG RUST_TOOLCHAIN
+RUN test -n "$RUST_TOOLCHAIN" \
+    && rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal \
        --component rustfmt,clippy,llvm-tools-preview \
-    && rustup default stable
+    && rustup default "$RUST_TOOLCHAIN"
+
+# The gate runs as the host user, so the caches it writes must not belong to root.
+RUN mkdir -p /cache/cargo /cache/npm && chmod 1777 /cache /cache/cargo /cache/npm
 
 RUN curl -L --proto '=https' --tlsv1.2 -sSf \
        https://raw.githubusercontent.com/cargo-bins/cargo-binstall/v1.31.0/install-from-binstall-release.sh \

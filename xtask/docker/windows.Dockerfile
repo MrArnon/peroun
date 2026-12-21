@@ -5,6 +5,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends mingw-w64 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN rustup toolchain install stable --profile minimal \
+ARG RUST_TOOLCHAIN
+RUN test -n "$RUST_TOOLCHAIN" \
+    && rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal \
        --component rustfmt,clippy,llvm-tools-preview --target x86_64-pc-windows-gnu \
-    && rustup default stable
+    && rustup default "$RUST_TOOLCHAIN"
