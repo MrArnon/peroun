@@ -2,10 +2,10 @@
 id: P1-T09
 title: "Indexer sync"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T04, P1-T05, P1-T06, P1-T07, P1-T08]
 test_commit: a3fcfa2
-feat_commit: null
+feat_commit: 577b276
 ---
 
 # P1-T09: Indexer sync
@@ -36,4 +36,4 @@ Files gone → `remove_file`. A second `sync_all` with no changes reads 0 bytes.
 `parser_version_bump_rebuilds`, `malformed_lines_dont_stop_file`, `sync_paths_ignores_unknown`.
 Perf (`#[ignore]`): synthetic 300 MB / 150 files → release `sync_all` < 20 s; re-sync < 300 ms.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

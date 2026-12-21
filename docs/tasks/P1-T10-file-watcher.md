@@ -2,10 +2,10 @@
 id: P1-T10
 title: "File watcher"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T02]
 test_commit: a3fcfa2
-feat_commit: null
+feat_commit: 577b276
 ---
 
 # P1-T10: File watcher
@@ -25,4 +25,4 @@ pub fn spawn_watcher(projects_dir: PathBuf, debounce: Duration,
 **Tests:** `append_reported_within_2s`, `new_nested_subagent_file_reported`,
 `non_jsonl_not_reported`, `drop_stops_callbacks`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

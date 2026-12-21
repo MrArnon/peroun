@@ -2,10 +2,10 @@
 id: P1-T08
 title: "SQLite store with FTS5"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T05]
 test_commit: a3fcfa2
-feat_commit: null
+feat_commit: cdf8f89
 ---
 
 # P1-T08: SQLite store with FTS5
@@ -51,4 +51,4 @@ on the last), ranks by bm25, maps subagent hits to the parent with `via_child`, 
 `subagent_hit_maps_to_parent`, `fts_special_chars_never_error` (`"`, `-x`, `a*`, `col:`, `(`),
 `file_state_roundtrip`, `remove_file_cascades_children`, `reopen_file_db_keeps_data`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.
