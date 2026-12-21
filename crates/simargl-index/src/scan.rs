@@ -82,6 +82,35 @@ fn collect_subagents(
     Ok(())
 }
 
+// Maps one path to its identity by layout alone; the file need not exist.
+pub(crate) fn classify(projects_dir: &Path, path: &Path) -> Option<SessionFile> {
+    if !is_jsonl(path) {
+        return None;
+    }
+    let parts: Vec<String> = path
+        .strip_prefix(projects_dir)
+        .ok()?
+        .with_extension("")
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let (id, role) = match parts.as_slice() {
+        [_, id] => (id.clone(), FileRole::Session),
+        [_, parent, sub, rest @ ..] if sub == "subagents" && !rest.is_empty() => (
+            format!("{parent}/{sub}/{}", rest.join("/")),
+            FileRole::Subagent {
+                parent_session_id: parent.clone(),
+            },
+        ),
+        _ => return None,
+    };
+    Some(SessionFile {
+        path: path.to_path_buf(),
+        id,
+        role,
+    })
+}
+
 pub fn discover(projects_dir: &Path) -> io::Result<Vec<SessionFile>> {
     let top = match children(projects_dir) {
         Ok(c) => c,

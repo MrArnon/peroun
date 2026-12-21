@@ -1,5 +1,5 @@
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -287,6 +287,26 @@ impl Store {
             tx.execute("DELETE FROM files WHERE path = ?1", [file])?;
         }
         tx.execute("DELETE FROM files WHERE path = ?1", [&key])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn tracked_files(&self) -> Result<Vec<PathBuf>> {
+        let mut stmt = self.conn.prepare("SELECT path FROM files")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows
+            .map(|p| p.map(PathBuf::from))
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget_session(&mut self, id: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "DELETE FROM files WHERE path IN (SELECT file FROM sessions WHERE id = ?1)",
+            [id],
+        )?;
+        tx.execute("DELETE FROM docs WHERE sid = ?1", [id])?;
+        tx.execute("DELETE FROM sessions WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())
     }
