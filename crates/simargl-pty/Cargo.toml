@@ -11,6 +11,8 @@ name = "pty_echo"
 path = "src/bin/pty_echo.rs"
 
 [dependencies]
+portable-pty = "0.9"
+terminal_size = "0.4"
 
 [dev-dependencies]
 

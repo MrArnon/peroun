@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
+use crate::pty::PtyHub;
 use anyhow::Result;
 use simargl_index::{Indexer, Store, SyncReport, WatcherHandle, spawn_watcher};
 
@@ -29,6 +30,7 @@ pub struct AppState {
     projects_dir: PathBuf,
     pending: Mutex<Option<Indexer>>,
     watcher: Shared<Option<WatcherHandle>>,
+    ptys: PtyHub,
 }
 
 impl AppState {
@@ -42,11 +44,20 @@ impl AppState {
             pending: Mutex::new(Some(Indexer::new(writer, projects_dir.clone()))),
             projects_dir,
             watcher: Arc::default(),
+            ptys: PtyHub::default(),
         })
     }
 
     pub(crate) fn store(&self) -> MutexGuard<'_, Store> {
         lock(&self.reader)
+    }
+
+    pub fn close_terminals(&self) {
+        self.ptys.close_all();
+    }
+
+    pub(crate) fn ptys(&self) -> &PtyHub {
+        &self.ptys
     }
 
     pub(crate) fn status(&self) -> IndexStatus {

@@ -1,5 +1,6 @@
 mod commands;
 mod ipc;
+mod pty;
 mod state;
 
 use tauri::{Emitter, Manager};
@@ -7,7 +8,10 @@ use tauri::{Emitter, Manager};
 pub use commands::{
     get_transcript, index_status, list_sessions, search_sessions, session_children,
 };
+pub use pty::{ResumeError, resume_spec};
+pub use simargl_index::SessionMeta;
 pub use simargl_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
+pub use simargl_pty::PtySpec;
 pub use state::{AppState, IndexStatus};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,8 +35,20 @@ pub fn run() {
             ipc::search_sessions,
             ipc::session_children,
             ipc::index_status,
-            ipc::get_transcript
+            ipc::get_transcript,
+            ipc::pty_open_resume,
+            ipc::pty_write,
+            ipc::pty_resize,
+            ipc::pty_close,
+            ipc::session_parent
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                state.close_terminals();
+            }
+        });
 }

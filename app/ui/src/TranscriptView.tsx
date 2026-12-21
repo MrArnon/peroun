@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import { Virtuoso } from "react-virtuoso";
 import remarkGfm from "remark-gfm";
@@ -89,9 +89,17 @@ function RowView({ row }: { row: Row }) {
   }
 }
 
-export type TranscriptViewProps = { sessionId: string };
+export type TranscriptViewProps = {
+  sessionId: string;
+  parentId?: string | null;
+  onOpenTerminal?: (sessionId: string) => void;
+};
 
-export function TranscriptView({ sessionId }: TranscriptViewProps) {
+export function TranscriptView({
+  sessionId,
+  parentId = null,
+  onOpenTerminal,
+}: TranscriptViewProps) {
   const [items, setItems] = useState<TranscriptItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,11 +117,26 @@ export function TranscriptView({ sessionId }: TranscriptViewProps) {
 
   const rows = useMemo(() => (items ? toRows(items) : []), [items]);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!items) return <p>Loading…</p>;
-  if (rows.length === 0) return <p>This session has no messages.</p>;
-  return (
-    <div className="transcript">
+  const isSubagent = parentId !== null;
+  const header = (
+    <div className="transcript-header">
+      <button
+        type="button"
+        disabled={isSubagent}
+        title={isSubagent ? "Resume the parent session" : undefined}
+        onClick={() => onOpenTerminal?.(sessionId)}
+      >
+        Open in terminal
+      </button>
+    </div>
+  );
+
+  let body: ReactNode;
+  if (error) body = <p role="alert">{error}</p>;
+  else if (!items) body = <p>Loading…</p>;
+  else if (rows.length === 0) body = <p>This session has no messages.</p>;
+  else
+    body = (
       <Virtuoso
         data={rows}
         initialItemCount={Math.min(rows.length, INITIAL_ROWS)}
@@ -123,6 +146,11 @@ export function TranscriptView({ sessionId }: TranscriptViewProps) {
           </div>
         )}
       />
+    );
+  return (
+    <div className="transcript">
+      {header}
+      <div className="transcript-body">{body}</div>
     </div>
   );
 }

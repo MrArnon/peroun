@@ -159,3 +159,51 @@ body {
   opacity: 0.6;
   font-style: italic;
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #8884;
+}
+
+.tabs [aria-selected="true"] {
+  font-weight: 600;
+}
+
+.tab-panels {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+}
+
+.transcript-header {
+  padding: 4px 16px;
+}
+
+.transcript-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+}

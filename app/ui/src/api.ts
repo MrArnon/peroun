@@ -52,6 +52,9 @@ export const sessionChildren = (id: string): Promise<SessionRow[]> =>
 export const getTranscript = (id: string): Promise<TranscriptItem[]> =>
   invoke("get_transcript", { id });
 
+export const sessionParent = (id: string): Promise<string | null> =>
+  invoke("session_parent", { id });
+
 export const indexStatus = (): Promise<IndexStatus> => invoke("index_status");
 
 export function onIndexUpdated(cb: () => void): () => void {
@@ -70,3 +73,19 @@ export function onIndexUpdated(cb: () => void): () => void {
     unlisten?.();
   };
 }
+
+export type PtyData = { id: string; dataBase64: string };
+export type PtyExit = { id: string; code: number | null };
+
+type Rect = { cols: number; rows: number };
+export const ptyOpenResume = (sessionId: string, { cols, rows }: Rect) =>
+  invoke<string>("pty_open_resume", { sessionId, cols, rows });
+export const ptyWrite = (id: string, dataBase64: string) =>
+  invoke<void>("pty_write", { id, dataBase64 });
+export const ptyResize = (id: string, cols: number, rows: number) =>
+  invoke<void>("pty_resize", { id, cols, rows });
+export const ptyClose = (id: string) => invoke<void>("pty_close", { id });
+export const onPtyData = (cb: (p: PtyData) => void) =>
+  listen<PtyData>("pty-data", (e) => cb(e.payload));
+export const onPtyExit = (cb: (p: PtyExit) => void) =>
+  listen<PtyExit>("pty-exit", (e) => cb(e.payload));

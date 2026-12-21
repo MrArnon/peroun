@@ -21,6 +21,8 @@ anyhow = "1.0.105"
 serde = { version = "1", features = ["derive"] }
 simargl-index = { path = "../../crates/simargl-index" }
 simargl-paths = { path = "../../crates/simargl-paths" }
+simargl-pty = { path = "../../crates/simargl-pty" }
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3"
