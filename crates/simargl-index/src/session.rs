@@ -63,8 +63,12 @@ impl Accumulator {
 
     pub fn from_meta(mut meta: SessionMeta) -> Self {
         meta.provider = PROVIDER.to_string();
-        let ai_title = (meta.title != fallback_title(meta.first_prompt.as_deref()))
-            .then(|| meta.title.clone());
+        let fallback = fallback_title(meta.first_prompt.as_deref());
+        let ai_title =
+            (!meta.title.is_empty() && meta.title != fallback).then(|| meta.title.clone());
+        if meta.title.is_empty() {
+            meta.title = fallback;
+        }
         Self {
             meta,
             ai_title,
@@ -75,7 +79,9 @@ impl Accumulator {
     pub fn apply(&mut self, line: &ParsedLine) {
         match line {
             ParsedLine::Entry(e) => self.apply_entry(e),
-            ParsedLine::Malformed => self.meta.malformed_lines += 1,
+            ParsedLine::Malformed => {
+                self.meta.malformed_lines = self.meta.malformed_lines.saturating_add(1)
+            }
             ParsedLine::Ignored => {}
         }
     }
@@ -89,8 +95,8 @@ impl Accumulator {
         set_latest(&mut m.cwd, &e.cwd);
         set_latest(&mut m.git_branch, &e.git_branch);
         set_latest(&mut m.model, &e.model);
-        m.input_tokens += e.input_tokens;
-        m.output_tokens += e.output_tokens;
+        m.input_tokens = m.input_tokens.saturating_add(e.input_tokens);
+        m.output_tokens = m.output_tokens.saturating_add(e.output_tokens);
         m.files.extend(e.tool_files.iter().cloned());
         if e.kind == EntryKind::AiTitle
             && let Some(t) = e.ai_title.as_ref().filter(|t| !t.is_empty())
@@ -98,7 +104,7 @@ impl Accumulator {
             self.ai_title = Some(t.clone());
         }
         if let Some(text) = &e.user_text {
-            m.user_messages += 1;
+            m.user_messages = m.user_messages.saturating_add(1);
             if m.first_prompt.is_none() {
                 m.first_prompt = Some(text.clone());
             }
@@ -116,5 +122,30 @@ impl Accumulator {
 
     pub fn meta(&self) -> SessionMeta {
         self.meta.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_meta_title_recovers_after_prompt() {
+        let mut a = Accumulator::from_meta(SessionMeta::default());
+        assert_eq!(a.meta().title, UNTITLED);
+        a.apply(&ParsedLine::Entry(Entry {
+            kind: EntryKind::User,
+            session_id: None,
+            timestamp_ms: None,
+            cwd: None,
+            git_branch: None,
+            user_text: Some("hello".to_string()),
+            ai_title: None,
+            model: None,
+            input_tokens: 0,
+            output_tokens: 0,
+            tool_files: Vec::new(),
+        }));
+        assert_eq!(a.meta().title, "hello");
     }
 }

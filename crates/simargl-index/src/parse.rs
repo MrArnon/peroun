@@ -68,7 +68,7 @@ fn user_text(v: &Value) -> Option<String> {
         }
         _ => return None,
     };
-    (!is_command_text(&text)).then_some(text)
+    (!text.trim().is_empty() && !is_command_text(&text)).then_some(text)
 }
 
 fn tool_files(v: &Value) -> Vec<String> {

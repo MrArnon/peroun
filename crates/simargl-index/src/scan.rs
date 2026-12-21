@@ -19,12 +19,35 @@ fn is_jsonl(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "jsonl")
 }
 
+fn is_vanished(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+    )
+}
+
+// Below the root, entries and directories that vanish or are unreadable are skipped.
+fn tolerant_children(dir: &Path) -> io::Result<Vec<(PathBuf, fs::FileType)>> {
+    match children(dir) {
+        Err(e) if is_vanished(&e) => Ok(Vec::new()),
+        other => other,
+    }
+}
+
 // `DirEntry::file_type` does not follow symlinks, so links are skipped.
 fn children(dir: &Path) -> io::Result<Vec<(PathBuf, fs::FileType)>> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        out.push((entry.path(), entry.file_type()?));
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) if is_vanished(&e) => continue,
+            Err(e) => return Err(e),
+        };
+        match entry.file_type() {
+            Ok(ty) => out.push((entry.path(), ty)),
+            Err(e) if is_vanished(&e) => {}
+            Err(e) => return Err(e),
+        }
     }
     Ok(out)
 }
@@ -35,7 +58,7 @@ fn collect_subagents(
     parent: &str,
     out: &mut Vec<SessionFile>,
 ) -> io::Result<()> {
-    for (path, ty) in children(dir)? {
+    for (path, ty) in tolerant_children(dir)? {
         if ty.is_dir() {
             collect_subagents(&path, session_dir, parent, out)?;
         } else if ty.is_file()
@@ -70,7 +93,7 @@ pub fn discover(projects_dir: &Path) -> io::Result<Vec<SessionFile>> {
         if !ty.is_dir() {
             continue;
         }
-        for (path, ty) in children(&project)? {
+        for (path, ty) in tolerant_children(&project)? {
             let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
                 continue;
             };
@@ -93,4 +116,27 @@ pub fn discover(projects_dir: &Path) -> io::Result<Vec<SessionFile>> {
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn unreadable_project_dir_is_skipped() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("ok")).unwrap();
+        fs::write(tmp.path().join("ok/a.jsonl"), "{}\n").unwrap();
+        let locked = tmp.path().join("locked");
+        fs::create_dir_all(&locked).unwrap();
+        fs::write(locked.join("b.jsonl"), "{}\n").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let found = discover(tmp.path());
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let ids: Vec<_> = found.unwrap().into_iter().map(|f| f.id).collect();
+        assert_eq!(ids, vec!["a"]);
+    }
 }
