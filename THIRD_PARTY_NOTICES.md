@@ -14,6 +14,12 @@ may be copied from.
 | --- | --- | --- |
 | [create-tauri-app](https://github.com/tauri-apps/create-tauri-app) `react-ts` template (v4.8) | MIT OR Apache-2.0 | `app/src-tauri/` (manifest, build script, capabilities, placeholder icons) and `app/ui/` (Vite config, entry files) |
 
+create-tauri-app: Copyright (c) 2019 - 2020 Tauri Programme within The Commons Conservancy
+(from its `LICENSE_MIT`).
+
 ## Dependencies
 
-None yet.
+Simargl's Rust and npm dependencies are checked against the license allowlist by
+`cargo xtask check`, but their notices are not listed here yet. Generated notices for every
+dependency, including the source statement MPL-2.0 requires, must be added before any binary is
+distributed; this is tracked in the packaging and release plan.

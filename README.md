@@ -21,8 +21,9 @@ macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64
    command for your OS. You need Rust (via [rustup](https://rustup.rs)), Node.js 22+ and npm, and
    the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
 2. Install the git hooks: `cargo xtask hooks`.
-3. Run the full quality gate: `cargo xtask check`.
-4. Start the app in development mode: `npm install && cargo tauri dev`.
+3. Install the JavaScript dependencies: `npm install`.
+4. Run the full quality gate: `cargo xtask check`.
+5. Start the app in development mode: `npm run tauri --workspace app/ui -- dev`.
 
 ## Documentation
 
