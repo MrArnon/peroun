@@ -19,7 +19,8 @@ fn commit_msg_accepts_conventional_with_signoff() {
         assert_eq!(check_commit_msg(&msg), Ok(()), "type {kind}");
     }
 
-    let with_comments = format!("chore: tidy\n\n{SIGNOFF}\n# Please enter the commit message\n# more\n");
+    let with_comments =
+        format!("chore: tidy\n\n{SIGNOFF}\n# Please enter the commit message\n# more\n");
     assert_eq!(check_commit_msg(&with_comments), Ok(()));
 
     let crlf = format!("docs: update readme\r\n\r\n{SIGNOFF}\r\n");
@@ -36,7 +37,14 @@ fn commit_msg_rejects_missing_signoff() {
 
 #[test]
 fn commit_msg_rejects_unknown_type() {
-    for first in ["wip: half done", "feature(core): add", "Update stuff", "feat add thing", "feat:", ": no type"] {
+    for first in [
+        "wip: half done",
+        "feature(core): add",
+        "Update stuff",
+        "feat add thing",
+        "feat:",
+        ": no type",
+    ] {
         let msg = format!("{first}\n\n{SIGNOFF}\n");
         assert!(check_commit_msg(&msg).is_err(), "first line {first:?}");
     }

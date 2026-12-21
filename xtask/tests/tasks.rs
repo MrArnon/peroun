@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use xtask::{load_tasks, render_progress, Status, TaskError, TaskFile};
+use xtask::{Status, TaskError, TaskFile, load_tasks, render_progress};
 
 fn write_task(
     dir: &Path,
@@ -87,7 +87,10 @@ fn loads_valid_tasks() {
 
     let t2 = tasks.iter().find(|t| t.id == "P1-T02").unwrap();
     assert_eq!(t2.status, Status::InProgress);
-    assert_eq!(t2.depends_on, vec!["P1-T01".to_string(), "P1-S1".to_string()]);
+    assert_eq!(
+        t2.depends_on,
+        vec!["P1-T01".to_string(), "P1-S1".to_string()]
+    );
     assert_eq!(t2.test_commit, None);
     assert_eq!(t2.feat_commit, None);
     assert_eq!(t2.path, second);
@@ -99,10 +102,46 @@ fn loads_valid_tasks() {
 #[test]
 fn collects_all_errors() {
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "todo", &[], None, None);
-    write_task(tmp.path(), "b.md", "P1-T01", "plan-1", "todo", &[], None, None);
-    write_task(tmp.path(), "c.md", "P1-T03", "plan-1", "todo", &["P9-T09"], None, None);
-    write_task(tmp.path(), "d.md", "bogus", "plan-1", "todo", &[], None, None);
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "b.md",
+        "P1-T01",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "c.md",
+        "P1-T03",
+        "plan-1",
+        "todo",
+        &["P9-T09"],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "d.md",
+        "bogus",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
     fs::write(tmp.path().join("e.md"), "no front matter here\n").unwrap();
 
     let errors = load_tasks(tmp.path()).unwrap_err();
@@ -113,23 +152,40 @@ fn collects_all_errors() {
         dep: "P9-T09".to_string(),
     }));
     assert!(errors.contains(&TaskError::BadIdFormat("bogus".to_string())));
-    assert!(errors
-        .iter()
-        .any(|e| matches!(e, TaskError::Parse { path, .. } if *path == tmp.path().join("e.md"))));
+    assert!(
+        errors.iter().any(
+            |e| matches!(e, TaskError::Parse { path, .. } if *path == tmp.path().join("e.md"))
+        )
+    );
 }
 
 #[test]
 fn rejects_bad_id() {
-    for bad in ["P1-T1", "p1-t01", "P1-T001", "P1-S10", "T01", "P-T01", "P1-X01"] {
+    for bad in [
+        "P1-T1", "p1-t01", "P1-T001", "P1-S10", "T01", "P-T01", "P1-X01",
+    ] {
         let tmp = TempDir::new().unwrap();
         write_task(tmp.path(), "one.md", bad, "plan-1", "todo", &[], None, None);
         let errors = load_tasks(tmp.path()).unwrap_err();
-        assert_eq!(errors, vec![TaskError::BadIdFormat(bad.to_string())], "id {bad}");
+        assert_eq!(
+            errors,
+            vec![TaskError::BadIdFormat(bad.to_string())],
+            "id {bad}"
+        );
     }
 
     for good in ["P1-T01", "P12-T99", "P3-S1"] {
         let tmp = TempDir::new().unwrap();
-        write_task(tmp.path(), "one.md", good, "plan-1", "todo", &[], None, None);
+        write_task(
+            tmp.path(),
+            "one.md",
+            good,
+            "plan-1",
+            "todo",
+            &[],
+            None,
+            None,
+        );
         assert!(load_tasks(tmp.path()).is_ok(), "id {good}");
     }
 }
@@ -137,8 +193,26 @@ fn rejects_bad_id() {
 #[test]
 fn unknown_dependency() {
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "todo", &[], None, None);
-    write_task(tmp.path(), "b.md", "P1-T02", "plan-1", "todo", &["P1-T01", "P1-T99"], None, None);
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "b.md",
+        "P1-T02",
+        "plan-1",
+        "todo",
+        &["P1-T01", "P1-T99"],
+        None,
+        None,
+    );
 
     let errors = load_tasks(tmp.path()).unwrap_err();
 
@@ -154,10 +228,46 @@ fn unknown_dependency() {
 #[test]
 fn dependency_cycle() {
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "todo", &["P1-T02"], None, None);
-    write_task(tmp.path(), "b.md", "P1-T02", "plan-1", "todo", &["P1-T03"], None, None);
-    write_task(tmp.path(), "c.md", "P1-T03", "plan-1", "todo", &["P1-T01"], None, None);
-    write_task(tmp.path(), "d.md", "P1-T04", "plan-1", "todo", &["P1-T01"], None, None);
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "todo",
+        &["P1-T02"],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "b.md",
+        "P1-T02",
+        "plan-1",
+        "todo",
+        &["P1-T03"],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "c.md",
+        "P1-T03",
+        "plan-1",
+        "todo",
+        &["P1-T01"],
+        None,
+        None,
+    );
+    write_task(
+        tmp.path(),
+        "d.md",
+        "P1-T04",
+        "plan-1",
+        "todo",
+        &["P1-T01"],
+        None,
+        None,
+    );
 
     let errors = load_tasks(tmp.path()).unwrap_err();
 
@@ -169,7 +279,10 @@ fn dependency_cycle() {
         })
         .expect("a DependencyCycle error");
     for id in ["P1-T01", "P1-T02", "P1-T03"] {
-        assert!(cycle.contains(&id.to_string()), "cycle {cycle:?} lacks {id}");
+        assert!(
+            cycle.contains(&id.to_string()),
+            "cycle {cycle:?} lacks {id}"
+        );
     }
     assert!(!cycle.contains(&"P1-T04".to_string()));
 }
@@ -177,20 +290,59 @@ fn dependency_cycle() {
 #[test]
 fn done_requires_feat_commit_only() {
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "done", &[], Some("abc123"), None);
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "done",
+        &[],
+        Some("abc123"),
+        None,
+    );
     let errors = load_tasks(tmp.path()).unwrap_err();
-    assert_eq!(errors, vec![TaskError::DoneWithoutFeatCommit("P1-T01".to_string())]);
+    assert_eq!(
+        errors,
+        vec![TaskError::DoneWithoutFeatCommit("P1-T01".to_string())]
+    );
 
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "done", &[], None, Some("def456"));
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "done",
+        &[],
+        None,
+        Some("def456"),
+    );
     let tasks = load_tasks(tmp.path()).unwrap();
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].status, Status::Done);
     assert_eq!(tasks[0].test_commit, None);
 
     let tmp = TempDir::new().unwrap();
-    write_task(tmp.path(), "a.md", "P1-T01", "plan-1", "done", &[], Some("abc123"), Some("def456"));
-    write_task(tmp.path(), "b.md", "P1-T02", "plan-1", "todo", &[], None, None);
+    write_task(
+        tmp.path(),
+        "a.md",
+        "P1-T01",
+        "plan-1",
+        "done",
+        &[],
+        Some("abc123"),
+        Some("def456"),
+    );
+    write_task(
+        tmp.path(),
+        "b.md",
+        "P1-T02",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
     assert!(load_tasks(tmp.path()).is_ok());
 }
 
@@ -202,7 +354,16 @@ fn ignores_readme() {
         "# Tasks\n\n<!-- progress:start -->\n<!-- progress:end -->\n",
     )
     .unwrap();
-    write_task(tmp.path(), "P1-T01.md", "P1-T01", "plan-1", "todo", &[], None, None);
+    write_task(
+        tmp.path(),
+        "P1-T01.md",
+        "P1-T01",
+        "plan-1",
+        "todo",
+        &[],
+        None,
+        None,
+    );
 
     let tasks = load_tasks(tmp.path()).unwrap();
 
@@ -212,7 +373,14 @@ fn ignores_readme() {
 
 fn sample_tasks() -> Vec<TaskFile> {
     vec![
-        task("P2-T01", "Second plan task", "plan-2-core", Status::Done, &[], "P2-T01-core.md"),
+        task(
+            "P2-T01",
+            "Second plan task",
+            "plan-2-core",
+            Status::Done,
+            &[],
+            "P2-T01-core.md",
+        ),
         task(
             "P1-T02",
             "Quality gate",
@@ -221,9 +389,30 @@ fn sample_tasks() -> Vec<TaskFile> {
             &["P1-T01", "P1-S1"],
             "P1-T02-gate.md",
         ),
-        task("P10-T01", "Late task", "plan-10-late", Status::Blocked, &["P2-T01"], "P10-T01-late.md"),
-        task("P1-T01", "Skeleton", "plan-1-foundation", Status::Done, &[], "P1-T01-skeleton.md"),
-        task("P1-S1", "Spike", "plan-1-foundation", Status::InProgress, &[], "P1-S1-spike.md"),
+        task(
+            "P10-T01",
+            "Late task",
+            "plan-10-late",
+            Status::Blocked,
+            &["P2-T01"],
+            "P10-T01-late.md",
+        ),
+        task(
+            "P1-T01",
+            "Skeleton",
+            "plan-1-foundation",
+            Status::Done,
+            &[],
+            "P1-T01-skeleton.md",
+        ),
+        task(
+            "P1-S1",
+            "Spike",
+            "plan-1-foundation",
+            Status::InProgress,
+            &[],
+            "P1-S1-spike.md",
+        ),
     ]
 }
 
