@@ -2,9 +2,9 @@
 id: P1-T10
 title: "File watcher"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T02]
-test_commit: null
+test_commit: a3fcfa2
 feat_commit: null
 ---
 

@@ -2,9 +2,9 @@
 id: P1-T08
 title: "SQLite store with FTS5"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T05]
-test_commit: null
+test_commit: a3fcfa2
 feat_commit: null
 ---
 

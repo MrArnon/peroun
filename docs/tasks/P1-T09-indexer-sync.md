@@ -2,9 +2,9 @@
 id: P1-T09
 title: "Indexer sync"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T04, P1-T05, P1-T06, P1-T07, P1-T08]
-test_commit: null
+test_commit: a3fcfa2
 feat_commit: null
 ---
 
