@@ -4,8 +4,10 @@ mod parse;
 mod read;
 mod scan;
 mod session;
+mod store;
 
 pub use parse::{Entry, EntryKind, ParsedLine, parse_line};
 pub use read::{ReadResult, read_new_lines};
 pub use scan::{FileRole, SessionFile, discover};
 pub use session::{Accumulator, SessionMeta};
+pub use store::{FileState, ListQuery, MatchField, SearchHit, SessionRow, Store};
