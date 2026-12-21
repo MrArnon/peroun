@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "../src/api";
+import * as api from "../src/api";
 import { TranscriptView } from "../src/TranscriptView";
 
-vi.mock("../src/api", () => ({ api: { getTranscript: vi.fn() } }));
+vi.mock("../src/api", () => ({ getTranscript: vi.fn() }));
 
 const getTranscript = vi.mocked(api.getTranscript) as unknown as ReturnType<typeof vi.fn>;
 
