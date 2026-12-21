@@ -2,10 +2,10 @@
 id: P1-T01
 title: "Repository foundation"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: []
 test_commit: null
-feat_commit: null
+feat_commit: 198ac68
 ---
 
 # P1-T01: Repository foundation
@@ -41,6 +41,6 @@ of this plan + one `planned` stub per later plan), `docs/adr/0001…0006`,
 - Issue templates warn about sensitive data; PR template has the checklist.
 - `.gitattributes`: `* text=auto eol=lf`, binaries marked.
 
-- [ ] `git init -b main ~/Projects/simargl`; write the files; `git commit -s`.
-- [ ] Confirm no user hook blocks commits in this repository.
-- [ ] Commit `docs/spikes/s1-toolchain.md`.
+- [x] `git init -b main ~/Projects/simargl`; write the files; `git commit -s`.
+- [x] Confirm no user hook blocks commits in this repository.
+- [x] Commit `docs/spikes/s1-toolchain.md`.

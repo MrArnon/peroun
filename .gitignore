@@ -12,5 +12,4 @@ Thumbs.db
 !.vscode/extensions.json
 .env
 .env.*
-/spike/**/target/
-/spike/**/node_modules/
+/spike/
