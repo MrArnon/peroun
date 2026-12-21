@@ -1,0 +1,13 @@
+# Architecture decision records
+
+Each record follows [MADR](https://adr.github.io/madr/). Records are never deleted; a later record
+supersedes an earlier one and both say so.
+
+| No. | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-tauri-2-and-rust.md) | Tauri 2 with a Rust core | Accepted |
+| [0003](0003-agents-via-sdk-then-acp.md) | Drive Claude Code through its Agent SDK; other agents through ACP | Accepted |
+| [0004](0004-apache-2-and-license-allowlist.md) | Apache-2.0 and a dependency license allowlist | Accepted |
+| [0005](0005-blind-test-tdd.md) | Blind-test TDD | Accepted |
+| [0006](0006-cargo-xtask-entry-point.md) | `cargo xtask` as the single tooling entry point | Accepted |

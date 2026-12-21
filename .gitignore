@@ -1,0 +1,16 @@
+/target/
+node_modules/
+/app/ui/dist/
+/app/src-tauri/gen/
+coverage/
+*.profraw
+lcov.info
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.env
+.env.*
+/spike/**/target/
+/spike/**/node_modules/
