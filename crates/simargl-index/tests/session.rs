@@ -168,7 +168,10 @@ fn take_new_prompts_drains() {
     let mut a = acc();
     a.apply(&user("one"));
     a.apply(&user("two"));
-    assert_eq!(a.take_new_prompts(), vec!["one".to_string(), "two".to_string()]);
+    assert_eq!(
+        a.take_new_prompts(),
+        vec!["one".to_string(), "two".to_string()]
+    );
     assert!(a.take_new_prompts().is_empty());
     a.apply(&user("three"));
     assert_eq!(a.take_new_prompts(), vec!["three".to_string()]);

@@ -1,4 +1,4 @@
-use simargl_index::{parse_line, Entry, EntryKind, ParsedLine};
+use simargl_index::{Entry, EntryKind, ParsedLine, parse_line};
 
 fn entry(line: &str) -> Entry {
     match parse_line(line.as_bytes()) {
@@ -46,7 +46,8 @@ fn meta_and_command_prompts_have_no_text() {
     let meta = entry(r#"{"type":"user","isMeta":true,"message":{"content":"caveat text"}}"#);
     assert_eq!(meta.user_text, None);
 
-    let cmd = entry(r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>"}}"#);
+    let cmd =
+        entry(r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>"}}"#);
     assert_eq!(cmd.user_text, None);
 
     let local = entry(
@@ -69,7 +70,10 @@ fn assistant_model_tokens_and_files() {
     assert_eq!(e.model.as_deref(), Some("model-x"));
     assert_eq!(e.input_tokens, 120);
     assert_eq!(e.output_tokens, 45);
-    assert_eq!(e.tool_files, vec!["/w/a.rs", "/w/n.ipynb", "/w/dir", "/w/a.rs"]);
+    assert_eq!(
+        e.tool_files,
+        vec!["/w/a.rs", "/w/n.ipynb", "/w/dir", "/w/a.rs"]
+    );
     assert_eq!(e.user_text, None);
 }
 
@@ -80,9 +84,8 @@ fn missing_usage_is_zero() {
     assert_eq!(e.output_tokens, 0);
     assert_eq!(e.model.as_deref(), Some("model-x"));
 
-    let partial = entry(
-        r#"{"type":"assistant","message":{"usage":{"output_tokens":7},"content":[]}}"#,
-    );
+    let partial =
+        entry(r#"{"type":"assistant","message":{"usage":{"output_tokens":7},"content":[]}}"#);
     assert_eq!(partial.input_tokens, 0);
     assert_eq!(partial.output_tokens, 7);
 }
@@ -112,7 +115,9 @@ fn unknown_type_is_other_with_common_fields() {
 
 #[test]
 fn timestamp_rfc3339_to_ms() {
-    let e = entry(r#"{"type":"user","timestamp":"2026-12-21T10:00:00.000Z","message":{"content":"x"}}"#);
+    let e = entry(
+        r#"{"type":"user","timestamp":"2026-12-21T10:00:00.000Z","message":{"content":"x"}}"#,
+    );
     assert_eq!(e.timestamp_ms, Some(1797847200000));
 
     let missing = entry(r#"{"type":"user","message":{"content":"x"}}"#);

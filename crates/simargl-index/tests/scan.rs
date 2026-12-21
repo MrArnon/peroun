@@ -23,7 +23,10 @@ fn top_level_session() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].id, "abc-123");
     assert_eq!(files[0].role, FileRole::Session);
-    assert_eq!(files[0].path, tmp.path().join("proj-a").join("abc-123.jsonl"));
+    assert_eq!(
+        files[0].path,
+        tmp.path().join("proj-a").join("abc-123.jsonl")
+    );
 }
 
 #[test]
@@ -54,7 +57,10 @@ fn subagent_direct() {
 #[test]
 fn subagent_nested_workflow_dir() {
     let tmp = tempfile::tempdir().unwrap();
-    touch(tmp.path(), "proj-a/sess1/subagents/workflows/wf9/agent-2.jsonl");
+    touch(
+        tmp.path(),
+        "proj-a/sess1/subagents/workflows/wf9/agent-2.jsonl",
+    );
 
     let files = discover(tmp.path()).unwrap();
 
@@ -71,7 +77,10 @@ fn subagent_nested_workflow_dir() {
 #[test]
 fn ids_use_forward_slashes_on_every_os() {
     let tmp = tempfile::tempdir().unwrap();
-    touch(tmp.path(), "proj-a/sess1/subagents/workflows/wf9/agent-2.jsonl");
+    touch(
+        tmp.path(),
+        "proj-a/sess1/subagents/workflows/wf9/agent-2.jsonl",
+    );
     touch(tmp.path(), "proj-a/sess1/subagents/agent-7.jsonl");
 
     let files = discover(tmp.path()).unwrap();
