@@ -2,7 +2,7 @@
 id: P1-T15
 title: "Cross-platform and real-data verification"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T14, P1-S2]
 test_commit: null
 feat_commit: null

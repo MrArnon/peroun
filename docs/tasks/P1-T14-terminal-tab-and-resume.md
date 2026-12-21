@@ -2,10 +2,10 @@
 id: P1-T14
 title: "Terminal tab and resume"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T03, P1-T13]
 test_commit: 268bbb4
-feat_commit: null
+feat_commit: 2bf510e
 ---
 
 # P1-T14: Terminal tab and resume
@@ -45,4 +45,4 @@ disabled: "resume the parent"); missing claude → `ClaudeNotFound` (UI shows wh
 `args_and_cwd`, `missing_cwd_falls_back_to_home`, `subagent_rejected`; UI
 `writes_keystrokes_via_api`, `renders_incoming_data`, `open_in_terminal_disabled_for_subagent`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

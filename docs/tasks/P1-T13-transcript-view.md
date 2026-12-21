@@ -2,10 +2,10 @@
 id: P1-T13
 title: "Transcript view"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T11, P1-T12]
 test_commit: 268bbb4
-feat_commit: null
+feat_commit: 2bf510e
 ---
 
 # P1-T13: Transcript view
@@ -39,4 +39,4 @@ virtualized (react-virtuoso).
 `renders_markdown_text`, `tool_call_collapsed_then_expands`,
 `ten_thousand_items_keep_dom_under_200_rows`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.
