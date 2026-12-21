@@ -1,0 +1,109 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  display: grid;
+  grid-template: "header header" auto "side main" 1fr "status status" auto / 300px 1fr;
+  height: 100vh;
+}
+
+.app > header {
+  grid-area: header;
+  padding: 4px 12px;
+  border-bottom: 1px solid #8884;
+}
+
+.app h1 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #8884;
+}
+
+.sidebar input[type="search"] {
+  margin: 8px;
+  padding: 6px;
+}
+
+.sidebar [role="listbox"] {
+  overflow-y: auto;
+  flex: 1;
+  outline: none;
+}
+
+.sidebar h2 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 12px 8px 4px;
+}
+
+.session {
+  display: flex;
+  gap: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.session-nested {
+  padding-left: 28px;
+}
+
+.session[aria-selected="true"],
+.session:focus-visible {
+  background: #4a90e233;
+  outline: none;
+}
+
+.session-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-branch,
+.badge {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.badge {
+  border: 1px solid #8886;
+  border-radius: 8px;
+  padding: 0 6px;
+}
+
+.subagents {
+  margin: 0 0 0 12px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.app > main {
+  grid-area: main;
+  padding: 12px;
+}
+
+.status-bar {
+  grid-area: status;
+  padding: 2px 12px;
+  font-size: 0.75rem;
+  border-top: 1px solid #8884;
+}
