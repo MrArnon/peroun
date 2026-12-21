@@ -2,6 +2,8 @@ use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+// Boxing would break the public `ParsedLine::Entry(Entry { .. })` construction.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParsedLine {
     Entry(Entry),
