@@ -1,5 +1,6 @@
 //! Where coding agents keep their files and programs, on each OS.
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,11 +32,11 @@ impl Env {
         } else {
             "HOME"
         };
-        let home = std::env::var_os(home_var)
-            .or_else(|| std::env::var_os("HOME"))
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let vars = std::env::vars().collect();
+        let home = resolve_home(
+            [std::env::var_os(home_var), std::env::var_os("HOME")],
+            std::env::home_dir,
+        );
+        let vars = utf8_vars(std::env::vars_os());
         let path = std::env::var_os("PATH")
             .map(|p| std::env::split_paths(&p).collect())
             .unwrap_or_default();
@@ -46,6 +47,31 @@ impl Env {
             path,
         }
     }
+
+    /// False when no home directory could be determined; `home` is then empty.
+    pub fn has_home(&self) -> bool {
+        !self.home.as_os_str().is_empty()
+    }
+}
+
+// Variables whose name or value is not valid Unicode cannot be looked up by name, so they are dropped.
+fn utf8_vars(vars: impl IntoIterator<Item = (OsString, OsString)>) -> HashMap<String, String> {
+    vars.into_iter()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect()
+}
+
+fn resolve_home(
+    candidates: impl IntoIterator<Item = Option<OsString>>,
+    fallback: impl FnOnce() -> Option<PathBuf>,
+) -> PathBuf {
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(fallback)
+        .unwrap_or_default()
 }
 
 pub fn claude_home(env: &Env) -> PathBuf {
@@ -105,5 +131,57 @@ mod tests {
             std::env::var_os("PATH").is_some()
         );
         assert!(!env.path.is_empty());
+        assert!(env.has_home());
+    }
+
+    fn os(s: &str) -> OsString {
+        OsString::from(s)
+    }
+
+    #[test]
+    fn utf8_vars_keeps_unicode_pairs() {
+        let vars = utf8_vars([(os("A"), os("1")), (os("CLAUDE_CONFIG_DIR"), os("/c/é"))]);
+        assert_eq!(vars.len(), 2);
+        assert_eq!(vars["CLAUDE_CONFIG_DIR"], "/c/é");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn utf8_vars_drops_non_unicode_pairs() {
+        use std::os::unix::ffi::OsStringExt;
+        let bad = || OsString::from_vec(vec![b'x', 0xff]);
+        let vars = utf8_vars([
+            (os("KEEP"), os("v")),
+            (bad(), os("v")),
+            (os("BAD_VALUE"), bad()),
+        ]);
+        assert_eq!(
+            vars.into_iter().collect::<Vec<_>>(),
+            [("KEEP".into(), "v".into())]
+        );
+    }
+
+    #[test]
+    fn home_prefers_first_non_empty_variable() {
+        let home = resolve_home([Some(os("")), Some(os("/h"))], || Some(PathBuf::from("/f")));
+        assert_eq!(home, PathBuf::from("/h"));
+    }
+
+    #[test]
+    fn home_falls_back_to_os_lookup_when_variables_are_unset() {
+        let home = resolve_home([None, None], || Some(PathBuf::from("/f")));
+        assert_eq!(home, PathBuf::from("/f"));
+    }
+
+    #[test]
+    fn home_is_empty_when_nothing_is_found() {
+        let env = Env {
+            os: Os::Linux,
+            home: resolve_home([None, Some(os(""))], || None),
+            vars: HashMap::new(),
+            path: Vec::new(),
+        };
+        assert!(env.home.as_os_str().is_empty());
+        assert!(!env.has_home());
     }
 }
