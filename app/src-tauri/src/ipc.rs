@@ -1,4 +1,4 @@
-use simargl_index::{ListQuery, SearchHit, SessionRow};
+use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
 use tauri::State;
 
 use crate::commands;
@@ -32,4 +32,12 @@ pub async fn session_children(
 #[tauri::command]
 pub async fn index_status(state: State<'_, AppState>) -> Result<IndexStatus, String> {
     Ok(commands::index_status(&state))
+}
+
+#[tauri::command]
+pub async fn get_transcript(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<TranscriptItem>, String> {
+    commands::get_transcript(&state, id)
 }

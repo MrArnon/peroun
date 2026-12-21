@@ -4,8 +4,10 @@ mod state;
 
 use tauri::{Emitter, Manager};
 
-pub use commands::{index_status, list_sessions, search_sessions, session_children};
-pub use simargl_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport};
+pub use commands::{
+    get_transcript, index_status, list_sessions, search_sessions, session_children,
+};
+pub use simargl_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use state::{AppState, IndexStatus};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -28,7 +30,8 @@ pub fn run() {
             ipc::list_sessions,
             ipc::search_sessions,
             ipc::session_children,
-            ipc::index_status
+            ipc::index_status,
+            ipc::get_transcript
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

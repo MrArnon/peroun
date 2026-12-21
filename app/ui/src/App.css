@@ -107,3 +107,55 @@ body {
   font-size: 0.75rem;
   border-top: 1px solid #8884;
 }
+
+.app main {
+  grid-area: main;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.transcript {
+  flex: 1;
+  min-height: 0;
+}
+
+.message {
+  padding: 4px 16px;
+  overflow-wrap: anywhere;
+}
+
+.message.user {
+  background: #8881;
+}
+
+.tool-call {
+  padding: 2px 16px;
+}
+
+.tool-call button {
+  font-family: ui-monospace, monospace;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-result {
+  margin: 4px 0;
+  padding: 6px;
+  max-height: 20em;
+  overflow: auto;
+  background: #8881;
+  white-space: pre-wrap;
+}
+
+.tool-result.error {
+  border-left: 3px solid #c33;
+}
+
+.malformed {
+  padding: 2px 16px;
+  opacity: 0.6;
+  font-style: italic;
+}

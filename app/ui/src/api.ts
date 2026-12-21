@@ -34,6 +34,13 @@ export type ListQuery = {
   offset: number;
 };
 
+export type TranscriptItem =
+  | { kind: "user"; text: string; ts: number | null }
+  | { kind: "assistant"; text: string; ts: number | null }
+  | { kind: "toolCall"; name: string; summary: string; ts: number | null }
+  | { kind: "toolResult"; text: string; isError: boolean }
+  | { kind: "malformed" };
+
 export const listSessions = (q: ListQuery): Promise<SessionRow[]> => invoke("list_sessions", { q });
 
 export const searchSessions = (text: string, limit: number): Promise<SearchHit[]> =>
@@ -41,6 +48,9 @@ export const searchSessions = (text: string, limit: number): Promise<SearchHit[]
 
 export const sessionChildren = (id: string): Promise<SessionRow[]> =>
   invoke("session_children", { id });
+
+export const getTranscript = (id: string): Promise<TranscriptItem[]> =>
+  invoke("get_transcript", { id });
 
 export const indexStatus = (): Promise<IndexStatus> => invoke("index_status");
 

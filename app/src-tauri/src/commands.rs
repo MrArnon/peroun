@@ -1,4 +1,4 @@
-use simargl_index::{ListQuery, SearchHit, SessionRow};
+use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem, read_transcript};
 
 use crate::state::{AppState, IndexStatus};
 
@@ -21,4 +21,13 @@ pub fn index_status(s: &AppState) -> IndexStatus {
         Err(e) => status.last_error = Some(format!("could not count sessions: {e}")),
     }
     status
+}
+
+pub fn get_transcript(s: &AppState, id: String) -> Result<Vec<TranscriptItem>, String> {
+    let meta = s
+        .store()
+        .get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("unknown session {id}"))?;
+    read_transcript(&meta.file).map_err(|e| format!("could not read {}: {e}", meta.file.display()))
 }

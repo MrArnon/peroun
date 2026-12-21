@@ -38,7 +38,7 @@ fn str_field(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn timestamp_ms(v: &Value) -> Option<i64> {
+pub(crate) fn timestamp_ms(v: &Value) -> Option<i64> {
     let s = v.get("timestamp")?.as_str()?;
     let dt = OffsetDateTime::parse(s, &Rfc3339).ok()?;
     i64::try_from(dt.unix_timestamp_nanos() / 1_000_000).ok()
@@ -48,7 +48,7 @@ fn is_command_text(text: &str) -> bool {
     text.starts_with("<command-") || text.starts_with("<local-command")
 }
 
-fn user_text(v: &Value) -> Option<String> {
+pub(crate) fn user_text(v: &Value) -> Option<String> {
     if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
         return None;
     }
