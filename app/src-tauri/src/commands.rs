@@ -16,6 +16,9 @@ pub fn session_children(s: &AppState, id: String) -> Result<Vec<SessionRow>, Str
 
 pub fn index_status(s: &AppState) -> IndexStatus {
     let mut status = s.status();
-    status.sessions = s.store().count_sessions().unwrap_or(0);
+    match s.store().count_sessions() {
+        Ok(n) => status.sessions = n,
+        Err(e) => status.last_error = Some(format!("could not count sessions: {e}")),
+    }
     status
 }

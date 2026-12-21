@@ -22,24 +22,48 @@ type RowProps = {
   viaChild: boolean;
   nested?: boolean;
   onPick: (id: string) => void;
+  onFocusRow: (id: string) => void;
 };
 
-function SessionOption({ session, selected, tabbable, viaChild, nested, onPick }: RowProps) {
+function SessionOption({
+  session,
+  selected,
+  tabbable,
+  viaChild,
+  nested,
+  onPick,
+  onFocusRow,
+}: RowProps) {
+  const branchId = `branch-${session.id}`;
+  const badgeId = `badge-${session.id}`;
+  const described = [session.gitBranch ? branchId : "", viaChild ? badgeId : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div
       role="option"
       aria-label={session.title}
       aria-selected={selected}
+      aria-describedby={described || undefined}
       tabIndex={tabbable ? 0 : -1}
       className={nested ? "session session-nested" : "session"}
       onClick={() => onPick(session.id)}
+      onFocus={() => onFocusRow(session.id)}
       onKeyDown={(e) => {
         if (e.key === "Enter") onPick(session.id);
       }}
     >
       <span className="session-title">{session.title}</span>
-      {session.gitBranch ? <span className="session-branch">{session.gitBranch}</span> : null}
-      {viaChild ? <span className="badge">in subagent</span> : null}
+      {session.gitBranch ? (
+        <span id={branchId} className="session-branch">
+          {session.gitBranch}
+        </span>
+      ) : null}
+      {viaChild ? (
+        <span id={badgeId} className="badge">
+          in subagent
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -49,16 +73,20 @@ function useSessionData() {
   const [children, setChildren] = useState<Record<string, SessionRow[]>>({});
   const expanded = useRef(new Set<string>());
 
+  const loadChildren = useCallback((id: string) => {
+    sessionChildren(id)
+      .then((kids) => {
+        if (expanded.current.has(id)) setChildren((c) => ({ ...c, [id]: kids }));
+      })
+      .catch(() => {});
+  }, []);
+
   const load = useCallback(() => {
     listSessions(LIST_QUERY)
       .then(setRows)
       .catch(() => {});
-    for (const id of expanded.current) {
-      sessionChildren(id)
-        .then((kids) => setChildren((c) => ({ ...c, [id]: kids })))
-        .catch(() => {});
-    }
-  }, []);
+    for (const id of expanded.current) loadChildren(id);
+  }, [loadChildren]);
 
   useEffect(() => {
     load();
@@ -71,12 +99,10 @@ function useSessionData() {
       return;
     }
     expanded.current.add(id);
-    sessionChildren(id)
-      .then((kids) => setChildren((c) => ({ ...c, [id]: kids })))
-      .catch(() => {});
+    loadChildren(id);
   };
 
-  return { rows, children, toggle };
+  return { rows, children, toggle, isExpanded: (id: string) => expanded.current.has(id) };
 }
 
 function useSearch(text: string) {
@@ -109,13 +135,15 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
 }
 
 export function SessionSidebar({ onSelect }: Props) {
-  const { rows, children, toggle } = useSessionData();
+  const { rows, children, toggle, isExpanded } = useSessionData();
   const [text, setText] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lastId, setLastId] = useState<string | null>(null);
   const hits = useSearch(text);
 
   const pick = (id: string) => {
     setSelectedId(id);
+    setLastId(id);
     onSelect(id);
   };
 
@@ -130,8 +158,10 @@ export function SessionSidebar({ onSelect }: Props) {
 
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
   const groups = groupSessions(hits ? hits.map((h) => h.session) : rows);
-  const firstId = groups[0]?.sessions[0]?.id;
-  const tabbableId = selectedId ?? firstId;
+  const renderedIds = groups.flatMap((g) =>
+    g.sessions.flatMap((s) => [s.id, ...(hits ? [] : (children[s.id] ?? []).map((c) => c.id))]),
+  );
+  const tabbableId = lastId && renderedIds.includes(lastId) ? lastId : renderedIds[0];
 
   return (
     <nav className="sidebar" aria-label="Session history">
@@ -144,8 +174,9 @@ export function SessionSidebar({ onSelect }: Props) {
       />
       <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
         {groups.map((group) => (
-          <section key={group.label} aria-label={group.label}>
-            <h2>{group.label}</h2>
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
+          <div key={group.label} role="group" aria-labelledby={`group-${group.label}`}>
+            <h2 id={`group-${group.label}`}>{group.label}</h2>
             {group.sessions.map((s) => (
               <div key={s.id}>
                 <SessionOption
@@ -154,27 +185,39 @@ export function SessionSidebar({ onSelect }: Props) {
                   tabbable={s.id === tabbableId}
                   viaChild={viaChild.get(s.id) ?? false}
                   onPick={pick}
+                  onFocusRow={setLastId}
                 />
                 {!hits && s.childCount > 0 ? (
-                  <button type="button" className="subagents" onClick={() => toggle(s.id)}>
+                  <button
+                    type="button"
+                    className="subagents"
+                    aria-expanded={isExpanded(s.id)}
+                    aria-controls={`children-${s.id}`}
+                    onClick={() => toggle(s.id)}
+                  >
                     {s.childCount} {s.childCount === 1 ? "subagent" : "subagents"}
                   </button>
                 ) : null}
-                {!hits &&
-                  children[s.id]?.map((c) => (
-                    <SessionOption
-                      key={c.id}
-                      session={c}
-                      selected={c.id === selectedId}
-                      tabbable={false}
-                      viaChild={false}
-                      nested
-                      onPick={pick}
-                    />
-                  ))}
+                {!hits && children[s.id] ? (
+                  // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
+                  <div id={`children-${s.id}`} role="group" aria-label="Subagents">
+                    {children[s.id].map((c) => (
+                      <SessionOption
+                        key={c.id}
+                        session={c}
+                        selected={c.id === selectedId}
+                        tabbable={c.id === tabbableId}
+                        viaChild={false}
+                        nested
+                        onPick={pick}
+                        onFocusRow={setLastId}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ))}
-          </section>
+          </div>
         ))}
       </div>
     </nav>
