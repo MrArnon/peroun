@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Task file front matter",
+  "description": "YAML front matter at the top of docs/tasks/<id>-<slug>.md, checked by `cargo xtask tasks`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "plan", "status", "depends_on", "test_commit", "feat_commit"],
+  "properties": {
+    "id": {
+      "description": "P<plan>-T<nn> for a task, P<plan>-S<n> for a spike.",
+      "type": "string",
+      "pattern": "^P\\d+-(T\\d{2}|S\\d)$"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "plan": {
+      "description": "Plan file name without extension, e.g. plan-1-foundation.",
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": ["planned", "todo", "in-progress", "blocked", "done"]
+    },
+    "depends_on": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^P\\d+-(T\\d{2}|S\\d)$" },
+      "uniqueItems": true
+    },
+    "test_commit": {
+      "description": "Commit that added the tests; null for tasks without tests.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "feat_commit": {
+      "description": "Commit that completed the task; required when status is done.",
+      "type": ["string", "null"],
+      "minLength": 1
+    }
+  },
+  "if": { "properties": { "status": { "const": "done" } } },
+  "then": { "properties": { "feat_commit": { "type": "string" } } }
+}

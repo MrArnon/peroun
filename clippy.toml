@@ -1,0 +1,2 @@
+# The blind tests' task-file helper takes one argument per front-matter field.
+too-many-arguments-threshold = 8

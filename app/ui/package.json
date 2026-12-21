@@ -8,7 +8,10 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest"
+    "test": "vitest",
+    "test:run": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "coverage": "vitest run --coverage"
   },
   "dependencies": {
     "react": "^19.1.0",
@@ -23,11 +26,12 @@
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
     "@tauri-apps/cli": "^2",
-    "vitest": "^3",
+    "vitest": "5.1.2",
     "jsdom": "^26",
     "@testing-library/react": "^16",
     "@testing-library/dom": "^10",
-    "@testing-library/jest-dom": "^6"
+    "@testing-library/jest-dom": "^6",
+    "@vitest/coverage-v8": "5.1.2"
   },
   "license": "Apache-2.0"
 }

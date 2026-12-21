@@ -1,0 +1,9 @@
+include = ["**/*.toml"]
+exclude = ["target/**", "**/node_modules/**", "spike/**"]
+
+[formatting]
+column_width = 100
+indent_string = "  "
+array_auto_collapse = true
+array_auto_expand = true
+reorder_keys = false

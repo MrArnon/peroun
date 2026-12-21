@@ -1,0 +1,22 @@
+{
+  "name": "simargl-workspace",
+  "private": true,
+  "license": "Apache-2.0",
+  "workspaces": [
+    "app/ui"
+  ],
+  "scripts": {
+    "biome": "biome ci .",
+    "markdownlint": "markdownlint-cli2",
+    "vitest": "npm run --workspace app/ui test:run",
+    "typecheck": "npm run --workspace app/ui typecheck",
+    "coverage": "npm run --workspace app/ui coverage",
+    "licenses": "node xtask/npm-licenses.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "license-checker-rseidelsohn": "5.0.1",
+    "markdownlint-cli2": "0.25.0",
+    "typescript": "6.0.3"
+  }
+}

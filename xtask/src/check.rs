@@ -1,0 +1,462 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+use crate::licenses;
+use crate::tasks::{PROGRESS_END, PROGRESS_START, load_tasks, render_progress, splice_progress};
+
+pub const COVERAGE_FLOOR: f64 = 80.0;
+
+pub enum Outcome {
+    Pass,
+    Skipped(String),
+    Fail(String),
+}
+
+struct Step {
+    name: &'static str,
+    fast: bool,
+    run: fn(&Path) -> Outcome,
+}
+
+const STEPS: &[Step] = &[
+    Step {
+        name: "taplo",
+        fast: true,
+        run: taplo,
+    },
+    Step {
+        name: "rustfmt",
+        fast: true,
+        run: rustfmt,
+    },
+    Step {
+        name: "Biome",
+        fast: true,
+        run: biome,
+    },
+    Step {
+        name: "markdownlint",
+        fast: false,
+        run: markdownlint,
+    },
+    Step {
+        name: "typos",
+        fast: true,
+        run: typos,
+    },
+    Step {
+        name: "actionlint",
+        fast: false,
+        run: actionlint,
+    },
+    Step {
+        name: "tasks",
+        fast: true,
+        run: tasks_step,
+    },
+    Step {
+        name: "clippy",
+        fast: false,
+        run: clippy,
+    },
+    Step {
+        name: "cargo-machete",
+        fast: false,
+        run: machete,
+    },
+    Step {
+        name: "nextest",
+        fast: false,
+        run: nextest,
+    },
+    Step {
+        name: "Vitest",
+        fast: false,
+        run: vitest,
+    },
+    Step {
+        name: "tsc",
+        fast: false,
+        run: tsc,
+    },
+    Step {
+        name: "cargo-deny",
+        fast: false,
+        run: cargo_deny,
+    },
+    Step {
+        name: "npm licenses",
+        fast: false,
+        run: npm_licenses,
+    },
+    Step {
+        name: "coverage",
+        fast: false,
+        run: coverage,
+    },
+];
+
+/// Runs the gate; returns the name of the first failing step.
+pub fn run_check(root: &Path, fast: bool) -> Result<(), &'static str> {
+    let started = Instant::now();
+    for step in STEPS.iter().filter(|s| s.fast || !fast) {
+        println!("==> {}", step.name);
+        let t = Instant::now();
+        match (step.run)(root) {
+            Outcome::Pass => println!("    {}: ok ({:.1}s)", step.name, t.elapsed().as_secs_f64()),
+            Outcome::Skipped(why) => println!("    {}: skipped ({why})", step.name),
+            Outcome::Fail(msg) => {
+                eprintln!("\nFAIL: {}: {msg}", step.name);
+                return Err(step.name);
+            }
+        }
+    }
+    let profile = if fast { "check --fast" } else { "check" };
+    println!(
+        "\n{profile}: all steps passed in {:.1}s",
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// A program name that `Command` can start on every OS (npm is a `.cmd` shim on Windows).
+pub fn program(name: &str) -> String {
+    if cfg!(windows) && matches!(name, "npm" | "npx") {
+        format!("{name}.cmd")
+    } else {
+        name.to_string()
+    }
+}
+
+pub fn cmd(root: &Path, name: &str, args: &[&str]) -> Command {
+    let mut c = Command::new(program(name));
+    c.args(args).current_dir(root);
+    // `cargo run` exports the xtask package's own metadata; tools such as cargo-machete
+    // misread it as their own invocation context.
+    for (key, _) in std::env::vars_os() {
+        let key_str = key.to_string_lossy();
+        if key_str.starts_with("CARGO_PKG_")
+            || key_str.starts_with("CARGO_MANIFEST_")
+            || matches!(
+                key_str.as_ref(),
+                "CARGO_CRATE_NAME" | "CARGO_BIN_NAME" | "CARGO_PRIMARY_PACKAGE"
+            )
+        {
+            c.env_remove(&key);
+        }
+    }
+    c
+}
+
+pub fn run(c: &mut Command) -> Outcome {
+    let shown = describe(c);
+    match c.status() {
+        Ok(s) if s.success() => Outcome::Pass,
+        Ok(s) => Outcome::Fail(format!("`{shown}` exited with {s}")),
+        Err(e) => Outcome::Fail(format!(
+            "could not start `{shown}`: {e}; run `cargo xtask prereqs`"
+        )),
+    }
+}
+
+fn describe(c: &Command) -> String {
+    let mut parts = vec![c.get_program().to_string_lossy().into_owned()];
+    parts.extend(c.get_args().map(|a| a.to_string_lossy().into_owned()));
+    parts.join(" ")
+}
+
+fn npm_ready(root: &Path) -> Result<(), Outcome> {
+    if root.join("node_modules").is_dir() {
+        Ok(())
+    } else {
+        Err(Outcome::Fail(
+            "node_modules is missing; run `npm ci` in the repository root".into(),
+        ))
+    }
+}
+
+fn npm_script(root: &Path, script: &str, workspace: Option<&str>) -> Outcome {
+    if let Err(o) = npm_ready(root) {
+        return o;
+    }
+    let mut args = vec!["run", "--silent", script];
+    if let Some(ws) = workspace {
+        args.extend(["--workspace", ws]);
+    }
+    run(&mut cmd(root, "npm", &args))
+}
+
+fn ui_exists(root: &Path) -> bool {
+    root.join("app/ui/package.json").is_file()
+}
+
+pub fn crate_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(root.join("crates"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("Cargo.toml").is_file())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+fn taplo(root: &Path) -> Outcome {
+    let taplo = |args: &[&str]| {
+        let mut c = cmd(root, "taplo", args);
+        c.env("RUST_LOG", "warn");
+        run(&mut c)
+    };
+    match taplo(&["fmt", "--check"]) {
+        Outcome::Pass => taplo(&["lint"]),
+        other => other,
+    }
+}
+
+fn rustfmt(root: &Path) -> Outcome {
+    run(&mut cmd(root, "cargo", &["fmt", "--all", "--check"]))
+}
+
+fn biome(root: &Path) -> Outcome {
+    npm_script(root, "biome", None)
+}
+
+fn markdownlint(root: &Path) -> Outcome {
+    npm_script(root, "markdownlint", None)
+}
+
+fn typos(root: &Path) -> Outcome {
+    run(&mut cmd(root, "typos", &[]))
+}
+
+fn actionlint(root: &Path) -> Outcome {
+    if !root.join(".github/workflows").is_dir() {
+        return Outcome::Skipped("no .github/workflows".into());
+    }
+    run(&mut cmd(root, "actionlint", &[]))
+}
+
+fn tasks_step(root: &Path) -> Outcome {
+    let dir = root.join("docs/tasks");
+    let tasks = match load_tasks(&dir) {
+        Ok(t) => t,
+        Err(errors) => {
+            let list: Vec<String> = errors.iter().map(|e| format!("  - {e}")).collect();
+            return Outcome::Fail(format!("invalid task files:\n{}", list.join("\n")));
+        }
+    };
+    let readme = dir.join("README.md");
+    let text = match fs::read_to_string(&readme) {
+        Ok(t) => t.replace("\r\n", "\n"),
+        Err(e) => return Outcome::Fail(format!("{}: {e}", readme.display())),
+    };
+    match splice_progress(&text, &render_progress(&tasks)) {
+        None => Outcome::Fail(format!(
+            "{} lacks the {PROGRESS_START} / {PROGRESS_END} markers",
+            readme.display()
+        )),
+        Some(expected) if expected != text => Outcome::Fail(
+            "the progress table in docs/tasks/README.md is stale; run `cargo xtask tasks`".into(),
+        ),
+        Some(_) => Outcome::Pass,
+    }
+}
+
+fn clippy(root: &Path) -> Outcome {
+    run(&mut cmd(
+        root,
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    ))
+}
+
+fn machete(root: &Path) -> Outcome {
+    run(&mut cmd(root, "cargo", &["machete"]))
+}
+
+fn nextest(root: &Path) -> Outcome {
+    run(&mut cmd(
+        root,
+        "cargo",
+        &[
+            "nextest",
+            "run",
+            "--workspace",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    ))
+}
+
+fn vitest(root: &Path) -> Outcome {
+    if !ui_exists(root) {
+        return Outcome::Skipped("no app/ui".into());
+    }
+    npm_script(root, "test:run", Some("app/ui"))
+}
+
+fn tsc(root: &Path) -> Outcome {
+    if !ui_exists(root) {
+        return Outcome::Skipped("no app/ui".into());
+    }
+    npm_script(root, "typecheck", Some("app/ui"))
+}
+
+fn cargo_deny(root: &Path) -> Outcome {
+    run(&mut cmd(root, "cargo", &["deny", "check"]))
+}
+
+fn npm_licenses(root: &Path) -> Outcome {
+    if let Err(o) = npm_ready(root) {
+        return o;
+    }
+    match licenses::check_npm(root) {
+        Ok(report) => {
+            println!("{report}");
+            Outcome::Pass
+        }
+        Err(msg) => Outcome::Fail(msg),
+    }
+}
+
+fn coverage(root: &Path) -> Outcome {
+    let crates = crate_dirs(root);
+    if let Outcome::Fail(msg) = rust_coverage(root, &crates) {
+        return Outcome::Fail(msg);
+    }
+    if ui_exists(root) {
+        println!("    app/ui (floor {COVERAGE_FLOOR}% lines):");
+        if let Outcome::Fail(msg) = npm_script(root, "coverage", Some("app/ui")) {
+            return Outcome::Fail(format!("app/ui: {msg}"));
+        }
+    }
+    Outcome::Pass
+}
+
+fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
+    let out = root.join("target/llvm-cov/summary.json");
+    if let Some(dir) = out.parent()
+        && let Err(e) = fs::create_dir_all(dir)
+    {
+        return Outcome::Fail(format!("{}: {e}", dir.display()));
+    }
+    let out_str = out.to_string_lossy().into_owned();
+    let mut c = cmd(
+        root,
+        "cargo",
+        &[
+            "llvm-cov",
+            "nextest",
+            "--workspace",
+            "--locked",
+            "--no-tests=pass",
+            "--json",
+            "--summary-only",
+            "--output-path",
+            &out_str,
+        ],
+    );
+    c.stdout(Stdio::null());
+    if let Outcome::Fail(msg) = run(&mut c) {
+        return Outcome::Fail(msg);
+    }
+    let per_dir = match fs::read_to_string(&out)
+        .map_err(|e| format!("{}: {e}", out.display()))
+        .and_then(|json| lines_by_dir(&json, root))
+    {
+        Ok(m) => m,
+        Err(e) => return Outcome::Fail(e),
+    };
+
+    let mut failures = Vec::new();
+    let mut report = |label: &str, dir: &Path, gated: bool| {
+        let Some(&(covered, count)) = per_dir.get(dir).filter(|(_, count)| *count > 0) else {
+            println!("    {label}: no coverage data");
+            if gated {
+                failures.push(format!("{label} has no coverage data"));
+            }
+            return;
+        };
+        let pct = covered as f64 * 100.0 / count as f64;
+        let verdict = match (gated, pct >= COVERAGE_FLOOR) {
+            (false, _) => "reported, not gated",
+            (true, true) => "ok",
+            (true, false) => "BELOW FLOOR",
+        };
+        println!("    {label}: {pct:.1}% lines ({covered}/{count}) {verdict}");
+        if gated && pct < COVERAGE_FLOOR {
+            failures.push(format!("{label} {pct:.1}% < {COVERAGE_FLOOR}%"));
+        }
+    };
+    if crates.is_empty() {
+        println!("    crates/*: skipped (no crates yet)");
+    }
+    for dir in crates {
+        let rel = dir.strip_prefix(root).unwrap_or(dir);
+        report(&rel.to_string_lossy(), rel, true);
+    }
+    for dir in ["xtask", "app/src-tauri"] {
+        report(dir, Path::new(dir), false);
+    }
+    if failures.is_empty() {
+        Outcome::Pass
+    } else {
+        Outcome::Fail(format!(
+            "line coverage below floor: {}",
+            failures.join(", ")
+        ))
+    }
+}
+
+/// Sums llvm-cov line counts per member directory (`crates/<name>`, `xtask`, `app/src-tauri`).
+fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("llvm-cov JSON: {e}"))?;
+    let files = v["data"][0]["files"]
+        .as_array()
+        .ok_or("llvm-cov JSON has no data[0].files")?;
+    // llvm-cov may report either spelling (symlinks, `\\?\` prefixes on Windows).
+    let mut roots = vec![root.to_path_buf()];
+    if let Ok(canonical) = fs::canonicalize(root) {
+        roots.push(canonical);
+    }
+    let mut out: BTreeMap<PathBuf, (u64, u64)> = BTreeMap::new();
+    for f in files {
+        let Some(name) = f["filename"].as_str() else {
+            continue;
+        };
+        let Some(rel) = roots
+            .iter()
+            .find_map(|r| Path::new(name).strip_prefix(r).ok())
+        else {
+            continue;
+        };
+        let parts: Vec<_> = rel.components().collect();
+        let depth = match parts.first().map(|c| c.as_os_str().to_string_lossy()) {
+            Some(first) if first == "crates" || first == "app" => 2,
+            Some(_) => 1,
+            None => continue,
+        };
+        if parts.len() <= depth {
+            continue;
+        }
+        let dir: PathBuf = parts[..depth].iter().collect();
+        let lines = &f["summary"]["lines"];
+        let entry = out.entry(dir).or_default();
+        entry.0 += lines["covered"].as_u64().unwrap_or(0);
+        entry.1 += lines["count"].as_u64().unwrap_or(0);
+    }
+    Ok(out)
+}
