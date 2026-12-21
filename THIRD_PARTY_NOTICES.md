@@ -10,7 +10,9 @@ Code copied or adapted from another project is listed here with its source, lice
 it went into. Only projects under a license on the allowlist in [CONTRIBUTING.md](CONTRIBUTING.md)
 may be copied from.
 
-None yet.
+| Source | License | Used in |
+| --- | --- | --- |
+| [create-tauri-app](https://github.com/tauri-apps/create-tauri-app) `react-ts` template (v4.8) | MIT OR Apache-2.0 | `app/src-tauri/` (manifest, build script, capabilities, placeholder icons) and `app/ui/` (Vite config, entry files) |
 
 ## Dependencies
 
