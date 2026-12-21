@@ -2,7 +2,7 @@ use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem, read_trans
 
 use simargl_paths::Env;
 
-use crate::pty::{Emit, ResumeError, resume_spec};
+use crate::pty::{Emit, resume_spec};
 use crate::state::{AppState, IndexStatus};
 
 pub fn list_sessions(s: &AppState, q: ListQuery) -> Result<Vec<SessionRow>, String> {
@@ -35,6 +35,8 @@ pub fn get_transcript(s: &AppState, id: String) -> Result<Vec<TranscriptItem>, S
     read_transcript(&meta.file).map_err(|e| format!("could not read {}: {e}", meta.file.display()))
 }
 
+const RESUME_PARENT: &str = "Resume the parent session";
+
 fn claude_not_found(env: &Env) -> String {
     let mut places: Vec<String> = env.path.iter().map(|p| p.display().to_string()).collect();
     places.push(env.home.join(".local").join("bin").display().to_string());
@@ -56,12 +58,13 @@ pub fn pty_open_resume(
         .get(&session_id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("unknown session {session_id}"))?;
+    if meta.parent_id.is_some() {
+        return Err(RESUME_PARENT.to_string());
+    }
     let env = Env::current();
     let claude = simargl_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
-    let spec = resume_spec(&claude, &meta, &env.home, cols, rows).map_err(|e| match e {
-        ResumeError::Subagent => "Resume the parent session".to_string(),
-        ResumeError::ClaudeNotFound => claude_not_found(&env),
-    })?;
+    let spec = resume_spec(&claude, &meta, &env.home, cols, rows)
+        .map_err(|_| "This session id cannot be resumed".to_string())?;
     s.ptys()
         .open(spec, emit)
         .map_err(|e| format!("could not start {}: {e}", claude.display()))

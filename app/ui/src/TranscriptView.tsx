@@ -38,18 +38,18 @@ export function toRows(items: TranscriptItem[]): Row[] {
   return rows;
 }
 
+type InertProps = { children?: ReactNode; href?: string; alt?: string };
+
+// Links and images from agent output never navigate or fetch anything.
+const Inert = ({ children, href, alt }: InertProps) => (
+  <span className="link" title={href}>
+    {children ?? alt}
+  </span>
+);
+
 function MarkdownText({ text }: { text: string }) {
   return (
-    <Markdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        a: ({ children, href }) => (
-          <a href={href} onClick={(e) => e.preventDefault()} title={href}>
-            {children}
-          </a>
-        ),
-      }}
-    >
+    <Markdown remarkPlugins={[remarkGfm]} components={{ a: Inert, img: Inert }}>
       {text}
     </Markdown>
   );

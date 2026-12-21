@@ -6,13 +6,21 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+default = ["echo-helper"]
+echo-helper = ["dep:terminal_size"]
+
 [[bin]]
 name = "pty_echo"
 path = "src/bin/pty_echo.rs"
+required-features = ["echo-helper"]
 
 [dependencies]
 portable-pty = "0.9"
-terminal_size = "0.4"
+terminal_size = { version = "0.4", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
 

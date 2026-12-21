@@ -2,8 +2,8 @@
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::mpsc;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 const READ_CHUNK: usize = 8192;
 // ConPTY only reports end-of-output once the pseudo-console closes, so a late reader is not awaited forever.
 const DRAIN_WAIT: Duration = Duration::from_secs(2);
+const KILL_GRACE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PtySpec {
@@ -27,6 +28,8 @@ pub struct Pty {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    pid: Option<u32>,
+    exited: Arc<AtomicBool>,
 }
 
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -44,6 +47,44 @@ fn size(cols: u16, rows: u16) -> PtySize {
         pixel_width: 0,
         pixel_height: 0,
     }
+}
+
+#[cfg(unix)]
+fn signal_group(pid: u32, signal: nix::sys::signal::Signal) {
+    if let Ok(raw) = i32::try_from(pid) {
+        let _ = nix::sys::signal::killpg(nix::unistd::Pid::from_raw(raw), signal);
+    }
+}
+
+#[cfg(unix)]
+fn terminate_tree(pid: u32) {
+    signal_group(pid, nix::sys::signal::Signal::SIGHUP);
+}
+
+#[cfg(windows)]
+fn terminate_tree(pid: u32) {
+    let _ = std::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .output();
+}
+
+#[cfg(unix)]
+fn force_tree(pid: u32) {
+    signal_group(pid, nix::sys::signal::Signal::SIGKILL);
+}
+
+#[cfg(windows)]
+fn force_tree(_pid: u32) {}
+
+fn wait_flag(flag: &AtomicBool, limit: Duration) -> bool {
+    let end = std::time::Instant::now() + limit;
+    while !flag.load(Ordering::SeqCst) {
+        if std::time::Instant::now() >= end {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    true
 }
 
 impl Pty {
@@ -65,13 +106,24 @@ impl Pty {
         }
         let mut child = pair.slave.spawn_command(cmd).map_err(to_io)?;
         drop(pair.slave);
+        let pid = child.process_id();
+        let exited = Arc::new(AtomicBool::new(false));
+        let streams = pair
+            .master
+            .try_clone_reader()
+            .map_err(to_io)
+            .and_then(|r| pair.master.take_writer().map_err(to_io).map(|w| (r, w)));
+        let (mut reader, writer) = match streams {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = child.kill();
+                return Err(e);
+            }
+        };
         let killer = child.clone_killer();
-        let mut reader = pair.master.try_clone_reader().map_err(to_io)?;
-        let writer = pair.master.take_writer().map_err(to_io)?;
-        let master = Mutex::new(Some(pair.master));
 
         let (drained_tx, drained_rx) = mpsc::channel::<()>();
-        thread::Builder::new()
+        let reading = thread::Builder::new()
             .name("simargl-pty-read".into())
             .spawn(move || {
                 let mut buf = [0u8; READ_CHUNK];
@@ -82,24 +134,32 @@ impl Pty {
                     on_output(buf[..n].to_vec());
                 }
                 let _ = drained_tx.send(());
-            })?;
-
-        let pty = Pty {
-            master,
+            });
+        let waiter_exited = Arc::clone(&exited);
+        let waiting = reading.and_then(|_| {
+            thread::Builder::new()
+                .name("simargl-pty-wait".into())
+                .spawn(move || {
+                    let code = child
+                        .wait()
+                        .ok()
+                        .and_then(|s| i32::try_from(s.exit_code()).ok());
+                    waiter_exited.store(true, Ordering::SeqCst);
+                    let _ = drained_rx.recv_timeout(DRAIN_WAIT);
+                    on_exit(code);
+                })
+        });
+        if let Err(e) = waiting {
+            let _ = killer.clone_killer().kill();
+            return Err(e);
+        }
+        Ok(Pty {
+            master: Mutex::new(Some(pair.master)),
             writer: Mutex::new(writer),
             killer: Mutex::new(killer),
-        };
-        thread::Builder::new()
-            .name("simargl-pty-wait".into())
-            .spawn(move || {
-                let code = child
-                    .wait()
-                    .ok()
-                    .and_then(|s| i32::try_from(s.exit_code()).ok());
-                let _ = drained_rx.recv_timeout(DRAIN_WAIT);
-                on_exit(code);
-            })?;
-        Ok(pty)
+            pid,
+            exited,
+        })
     }
 
     pub fn write(&self, data: &[u8]) -> io::Result<()> {
@@ -116,6 +176,17 @@ impl Pty {
     }
 
     pub fn kill(&self) -> io::Result<()> {
+        if let Some(pid) = self.pid {
+            terminate_tree(pid);
+            let exited = Arc::clone(&self.exited);
+            let _ = thread::Builder::new()
+                .name("simargl-pty-reap".into())
+                .spawn(move || {
+                    if !wait_flag(&exited, KILL_GRACE) {
+                        force_tree(pid);
+                    }
+                });
+        }
         lock(&self.killer).kill()
     }
 }
@@ -123,6 +194,55 @@ impl Pty {
 impl Drop for Pty {
     fn drop(&mut self) {
         let _ = self.kill();
+        if let Some(pid) = self.pid
+            && !wait_flag(&self.exited, KILL_GRACE)
+        {
+            force_tree(pid);
+        }
         lock(&self.master).take();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn spawn_script(script: &str) -> (Pty, mpsc::Receiver<Option<i32>>) {
+        let (tx, rx) = mpsc::channel();
+        let spec = PtySpec {
+            program: PathBuf::from("/bin/sh"),
+            args: vec!["-c".into(), script.into()],
+            cwd: std::env::temp_dir(),
+            env: vec![],
+            cols: 80,
+            rows: 24,
+        };
+        let pty = Pty::spawn(
+            spec,
+            |_| {},
+            move |c| {
+                let _ = tx.send(c);
+            },
+        )
+        .unwrap();
+        (pty, rx)
+    }
+
+    #[test]
+    fn kill_ends_child_that_ignores_hangup() {
+        let (pty, rx) = spawn_script("trap '' HUP; while :; do sleep 1; done");
+        thread::sleep(Duration::from_millis(300));
+        pty.kill().unwrap();
+        assert!(rx.recv_timeout(Duration::from_secs(8)).is_ok());
+    }
+
+    #[test]
+    fn kill_reaches_grandchildren() {
+        let (pty, rx) = spawn_script("trap '' HUP; sleep 300 & wait");
+        thread::sleep(Duration::from_millis(300));
+        pty.kill().unwrap();
+        let started = std::time::Instant::now();
+        assert!(rx.recv_timeout(Duration::from_secs(8)).is_ok());
+        assert!(started.elapsed() < Duration::from_secs(6));
     }
 }

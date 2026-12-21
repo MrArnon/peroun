@@ -14,6 +14,17 @@ const BACKLOG_MAX: usize = 1 << 20;
 pub enum ResumeError {
     Subagent,
     ClaudeNotFound,
+    InvalidSessionId,
+}
+
+const MAX_ID_LEN: usize = 128;
+
+// An id starting with "-" would be read as an option, and cmd.exe treats shell metacharacters specially.
+fn valid_session_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && id.len() <= MAX_ID_LEN
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 pub fn resume_spec(
@@ -25,6 +36,9 @@ pub fn resume_spec(
 ) -> Result<PtySpec, ResumeError> {
     if session.parent_id.is_some() {
         return Err(ResumeError::Subagent);
+    }
+    if !valid_session_id(&session.id) {
+        return Err(ResumeError::InvalidSessionId);
     }
     let cwd = session
         .cwd
@@ -138,12 +152,10 @@ impl PtyHub {
         if !g.attached {
             g.attached = true;
             let backlog = std::mem::take(&mut g.backlog);
-            let exit = g.exit.take();
-            drop(g);
             if !backlog.is_empty() {
                 (entry.emit)(data_event(&entry.id, &backlog));
             }
-            if let Some(code) = exit {
+            if let Some(code) = g.exit.take() {
                 (entry.emit)(PtyEvent::Exit {
                     id: entry.id.clone(),
                     code,
@@ -154,14 +166,60 @@ impl PtyHub {
     }
 
     pub fn close(&self, id: &str) {
-        if let Some(entry) = lock(&self.ptys).remove(id) {
-            let _ = entry.pty.kill();
-        }
+        let entry = lock(&self.ptys).remove(id);
+        drop(entry);
     }
 
     pub fn close_all(&self) {
-        for (_, entry) in lock(&self.ptys).drain() {
-            let _ = entry.pty.kill();
+        let all: Vec<_> = lock(&self.ptys).drain().collect();
+        drop(all);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(id: &str, parent: Option<&str>) -> SessionMeta {
+        SessionMeta {
+            id: id.into(),
+            parent_id: parent.map(Into::into),
+            ..Default::default()
         }
+    }
+
+    fn spec_for(m: &SessionMeta) -> Result<PtySpec, ResumeError> {
+        resume_spec(Path::new("claude"), m, Path::new("."), 80, 24)
+    }
+
+    #[test]
+    fn rejects_ids_that_could_inject_arguments() {
+        for bad in [
+            "",
+            "--help",
+            "-x",
+            "a b",
+            "a&calc",
+            "a\"b",
+            "é1",
+            &"a".repeat(129),
+        ] {
+            assert_eq!(
+                spec_for(&meta(bad, None)),
+                Err(ResumeError::InvalidSessionId),
+                "{bad}"
+            );
+        }
+        for good in ["abc-123", "0f8e_AA", &"a".repeat(128)] {
+            assert!(spec_for(&meta(good, None)).is_ok(), "{good}");
+        }
+    }
+
+    #[test]
+    fn subagent_wins_over_invalid_id() {
+        assert_eq!(
+            spec_for(&meta("--x", Some("p"))),
+            Err(ResumeError::Subagent)
+        );
     }
 }

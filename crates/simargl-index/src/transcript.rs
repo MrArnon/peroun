@@ -38,19 +38,24 @@ fn truncate(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
+fn first_line(s: &str) -> Option<String> {
+    s.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|l| truncate(l, COMMAND_MAX_CHARS))
+}
+
 fn summarize(name: &str, input: &Value) -> String {
     let str_of = |k: &str| input.get(k).and_then(Value::as_str);
     match name {
         "Read" | "Edit" | "Write" => str_of("file_path").map(str::to_owned),
-        "Bash" => {
-            str_of("command").map(|c| truncate(c.lines().next().unwrap_or(""), COMMAND_MAX_CHARS))
-        }
+        "Bash" => str_of("command").and_then(first_line),
         _ => None,
     }
     .or_else(|| {
         input
             .as_object()
-            .and_then(|o| o.values().find_map(Value::as_str).map(str::to_owned))
+            .and_then(|o| o.values().filter_map(Value::as_str).find_map(first_line))
     })
     .unwrap_or_default()
 }

@@ -75,12 +75,17 @@ function attach(el: HTMLElement, ptyId: string, term: Terminal, fit: FitAddon): 
     }),
   );
   // The backend holds output until the first resize, so listeners must exist first.
+  let observer: ResizeObserver | null = null;
   Promise.all([dataReady, exitReady])
-    .then(sync)
+    .then(() => {
+      if (!alive) return;
+      sync();
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(sync);
+        observer.observe(el);
+      }
+    })
     .catch(() => {});
-
-  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
-  observer?.observe(el);
 
   return () => {
     alive = false;

@@ -207,3 +207,8 @@ body {
   min-height: 0;
   padding: 4px;
 }
+
+.link {
+  text-decoration: underline;
+  cursor: default;
+}
