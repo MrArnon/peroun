@@ -1,5 +1,6 @@
 //! Pseudo-terminals for running agents and shells.
 
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,8 +64,15 @@ fn terminate_tree(pid: u32) {
 
 #[cfg(windows)]
 fn terminate_tree(pid: u32) {
-    let _ = std::process::Command::new("taskkill")
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // A full path, so a taskkill.exe in the working directory or on PATH is never run.
+    let system_root = std::env::var_os("SystemRoot")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let _ = std::process::Command::new(system_root.join("System32").join("taskkill.exe"))
         .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output();
 }
 
@@ -75,6 +83,23 @@ fn force_tree(pid: u32) {
 
 #[cfg(windows)]
 fn force_tree(_pid: u32) {}
+
+// Set by a running agent session; a child that inherits them believes it is nested inside one.
+fn is_session_var(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|n| {
+        n.eq_ignore_ascii_case("CLAUDECODE")
+            || n.get(..12)
+                .is_some_and(|p| p.eq_ignore_ascii_case("CLAUDE_CODE_"))
+    })
+}
+
+fn strip_session_vars(cmd: &mut CommandBuilder, names: impl IntoIterator<Item = OsString>) {
+    for name in names {
+        if is_session_var(&name) {
+            cmd.env_remove(name);
+        }
+    }
+}
 
 fn wait_flag(flag: &AtomicBool, limit: Duration) -> bool {
     let end = std::time::Instant::now() + limit;
@@ -99,6 +124,7 @@ impl Pty {
         let mut cmd = CommandBuilder::new(&spec.program);
         cmd.args(&spec.args);
         cmd.cwd(&spec.cwd);
+        strip_session_vars(&mut cmd, std::env::vars_os().map(|(k, _)| k));
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         for (k, v) in &spec.env {
@@ -203,6 +229,55 @@ impl Drop for Pty {
             force_tree(pid);
         }
         lock(&self.master).take();
+    }
+}
+
+#[cfg(test)]
+mod env_tests {
+    use super::*;
+
+    #[test]
+    fn recognises_session_variables() {
+        for name in [
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+            "claude_code_sse_port",
+        ] {
+            assert!(is_session_var(OsStr::new(name)), "{name}");
+        }
+        for name in [
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE",
+            "CLAUDECODEX",
+            "PATH",
+            "CLAUDE",
+        ] {
+            assert!(!is_session_var(OsStr::new(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn strips_session_variables_and_keeps_the_rest() {
+        let mut cmd = CommandBuilder::new("agent");
+        for name in [
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+            "CLAUDE_CONFIG_DIR",
+            "KEEP",
+        ] {
+            cmd.env(name, "1");
+        }
+        let names = [
+            "CLAUDECODE",
+            "CLAUDE_CODE_ENTRYPOINT",
+            "CLAUDE_CONFIG_DIR",
+            "KEEP",
+        ];
+        strip_session_vars(&mut cmd, names.map(OsString::from));
+        assert_eq!(cmd.get_env("CLAUDECODE"), None);
+        assert_eq!(cmd.get_env("CLAUDE_CODE_ENTRYPOINT"), None);
+        assert_eq!(cmd.get_env("CLAUDE_CONFIG_DIR"), Some(OsStr::new("1")));
+        assert_eq!(cmd.get_env("KEEP"), Some(OsStr::new("1")));
     }
 }
 

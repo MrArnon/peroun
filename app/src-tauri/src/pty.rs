@@ -170,9 +170,16 @@ impl PtyHub {
         drop(entry);
     }
 
+    // Each close can wait for its process tree to exit, so they run side by side.
     pub fn close_all(&self) {
-        let all: Vec<_> = lock(&self.ptys).drain().collect();
-        drop(all);
+        let all: Vec<_> = lock(&self.ptys).drain().map(|(_, e)| e).collect();
+        std::thread::scope(|scope| {
+            for entry in all {
+                let _ = std::thread::Builder::new()
+                    .name("simargl-pty-close".into())
+                    .spawn_scoped(scope, move || drop(entry));
+            }
+        });
     }
 }
 
@@ -213,6 +220,33 @@ mod tests {
         for good in ["abc-123", "0f8e_AA", &"a".repeat(128)] {
             assert!(spec_for(&meta(good, None)).is_ok(), "{good}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn close_all_closes_terminals_in_parallel() {
+        let hub = PtyHub::default();
+        let emit: Emit = Arc::new(|_| {});
+        for _ in 0..4 {
+            let spec = PtySpec {
+                program: "/bin/sh".into(),
+                args: vec!["-c".into(), "trap '' HUP; while :; do sleep 1; done".into()],
+                cwd: std::env::temp_dir(),
+                env: Vec::new(),
+                cols: 80,
+                rows: 24,
+            };
+            hub.open(spec, Arc::clone(&emit)).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        hub.close_all();
+        let took = started.elapsed();
+        assert!(lock(&hub.ptys).is_empty());
+        assert!(
+            took < std::time::Duration::from_millis(2500),
+            "took {took:?}"
+        );
     }
 
     #[test]
