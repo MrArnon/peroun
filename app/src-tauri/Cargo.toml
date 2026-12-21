@@ -17,6 +17,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+anyhow = "1.0.105"
+serde = { version = "1", features = ["derive"] }
+simargl-index = { path = "../../crates/simargl-index" }
+simargl-paths = { path = "../../crates/simargl-paths" }
 
 [lints]
 workspace = true

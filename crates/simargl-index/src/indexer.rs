@@ -15,7 +15,8 @@ pub const PARSER_VERSION: u32 = 1;
 
 const CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncReport {
     pub files_seen: u32,
     pub files_changed: u32,
@@ -78,13 +79,25 @@ impl Indexer {
     }
 
     pub fn sync_all(&mut self) -> Result<SyncReport> {
+        self.sync_all_with_progress(|_, _| {})
+    }
+
+    /// Like [`Indexer::sync_all`]; `progress(done, total)` runs once with `done == 0` after
+    /// discovery and again after each file.
+    pub fn sync_all_with_progress(
+        &mut self,
+        mut progress: impl FnMut(u32, u32),
+    ) -> Result<SyncReport> {
         self.errors.clear();
         self.ensure_parser_version()?;
         let files = discover(&self.projects_dir)?;
         let mut report = SyncReport::default();
         let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-        for file in &files {
+        let total = u32::try_from(files.len()).unwrap_or(u32::MAX);
+        progress(0, total);
+        for (i, file) in files.iter().enumerate() {
             self.sync_file(file, &mut report)?;
+            progress(u32::try_from(i + 1).unwrap_or(u32::MAX), total);
         }
         for tracked in self.store.tracked_files()? {
             if tracked.starts_with(&self.projects_dir) && !present.contains(&tracked) {

@@ -2935,9 +2935,14 @@ dependencies = [
 name = "simargl"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "serde",
+ "simargl-index",
+ "simargl-paths",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "tempfile",
 ]
 
 [[package]]
@@ -2947,6 +2952,7 @@ dependencies = [
  "anyhow",
  "notify",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "time",
