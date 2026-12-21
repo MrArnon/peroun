@@ -1,12 +1,14 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::session::SessionMeta;
 
 const MAX_FTS_ROWS: i64 = 20_000;
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileState {
@@ -151,11 +153,102 @@ fn field_of(v: i64) -> MatchField {
     }
 }
 
+fn db_files(path: &Path) -> Vec<PathBuf> {
+    let mut files = vec![path.to_path_buf()];
+    for suffix in ["-wal", "-shm"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        files.push(PathBuf::from(name));
+    }
+    files
+}
+
+fn remove_db_files(path: &Path) -> Result<()> {
+    for file in db_files(path) {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+mod private {
+    use std::fs::{OpenOptions, Permissions};
+    use std::io;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::path::Path;
+
+    pub(super) fn create_file(path: &Path) -> io::Result<()> {
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(path)
+            .map(drop)
+    }
+
+    pub(super) fn restrict_file(path: &Path) -> io::Result<()> {
+        match std::fs::set_permissions(path, Permissions::from_mode(0o600)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    }
+}
+
+#[cfg(not(unix))]
+mod private {
+    use std::io;
+    use std::path::Path;
+
+    pub(super) fn create_file(_path: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub(super) fn restrict_file(_path: &Path) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Store {
     pub const SCHEMA_VERSION: u32 = 1;
 
+    /// Fails when the file is not an index of this schema version.
     pub fn open(path: &Path) -> Result<Store> {
         Self::init(Connection::open(path)?)
+    }
+
+    /// The index is a cache, so a file that is damaged or from another schema version is
+    /// deleted and built again. On Unix the files are readable by the owner only.
+    pub fn open_or_rebuild(path: &Path) -> Result<Store> {
+        let store = match private::create_file(path)
+            .map_err(anyhow::Error::from)
+            .and_then(|()| Self::open_checked(path))
+        {
+            Ok(store) => store,
+            Err(_) => {
+                remove_db_files(path)?;
+                private::create_file(path)?;
+                Self::open_checked(path)?
+            }
+        };
+        for file in db_files(path) {
+            private::restrict_file(&file)?;
+        }
+        Ok(store)
+    }
+
+    fn open_checked(path: &Path) -> Result<Store> {
+        let store = Self::open(path)?;
+        let verdict: String = store
+            .conn
+            .query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        if verdict != "ok" {
+            bail!("index failed its integrity check: {verdict}");
+        }
+        Ok(store)
     }
 
     pub fn open_in_memory() -> Result<Store> {
@@ -163,13 +256,16 @@ impl Store {
     }
 
     fn init(conn: Connection) -> Result<Store> {
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(SCHEMA)?;
         let store = Store { conn };
-        let current = store.meta_value("schema_version")?;
-        if current.as_deref() != Some(&Self::SCHEMA_VERSION.to_string()) {
-            store.set_meta_value("schema_version", &Self::SCHEMA_VERSION.to_string())?;
+        let expected = Self::SCHEMA_VERSION.to_string();
+        match store.meta_value("schema_version")? {
+            None => store.set_meta_value("schema_version", &expected)?,
+            Some(v) if v == expected => {}
+            Some(v) => bail!("index schema version {v}, expected {expected}"),
         }
         Ok(store)
     }
@@ -470,5 +566,109 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(id: &str) -> SessionMeta {
+        SessionMeta {
+            id: id.into(),
+            title: "t".into(),
+            file: PathBuf::from(format!("{id}.jsonl")),
+            ..Default::default()
+        }
+    }
+
+    fn state() -> FileState {
+        FileState { offset: 1, size: 1 }
+    }
+
+    #[test]
+    fn open_rejects_another_schema_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        Store::open(&db)
+            .unwrap()
+            .set_meta_value("schema_version", "0")
+            .unwrap();
+        let err = Store::open(&db).unwrap_err().to_string();
+        assert!(err.contains("schema version 0"), "{err}");
+    }
+
+    #[test]
+    fn rebuilds_on_schema_mismatch() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        {
+            let mut store = Store::open_or_rebuild(&db).unwrap();
+            store.put_session(&session("old"), &[], state()).unwrap();
+            store.set_meta_value("schema_version", "999").unwrap();
+        }
+        let store = Store::open_or_rebuild(&db).unwrap();
+        assert_eq!(store.get("old").unwrap(), None);
+        assert_eq!(
+            store.meta_value("schema_version").unwrap(),
+            Some(Store::SCHEMA_VERSION.to_string())
+        );
+    }
+
+    #[test]
+    fn rebuilds_a_file_that_is_not_a_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        std::fs::write(&db, vec![0xA5u8; 8192]).unwrap();
+        std::fs::write(dir.path().join("index.db-wal"), b"junk").unwrap();
+        let mut store = Store::open_or_rebuild(&db).unwrap();
+        store.put_session(&session("fresh"), &[], state()).unwrap();
+        assert!(store.get("fresh").unwrap().is_some());
+        drop(store);
+        assert!(Store::open(&db).unwrap().get("fresh").unwrap().is_some());
+    }
+
+    #[test]
+    fn keeps_a_healthy_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        Store::open_or_rebuild(&db)
+            .unwrap()
+            .put_session(&session("kept"), &[], state())
+            .unwrap();
+        let store = Store::open_or_rebuild(&db).unwrap();
+        assert!(store.get("kept").unwrap().is_some());
+    }
+
+    #[test]
+    fn reports_a_path_that_cannot_hold_an_index() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(Store::open_or_rebuild(&dir.path().join("missing").join("index.db")).is_err());
+    }
+
+    #[test]
+    fn connections_wait_for_a_busy_writer() {
+        let store = Store::open_in_memory().unwrap();
+        let ms: i64 = store
+            .conn
+            .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ms, 5000);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn index_files_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("index.db");
+        let mut store = Store::open_or_rebuild(&db).unwrap();
+        store.put_session(&session("s"), &[], state()).unwrap();
+        let second = Store::open_or_rebuild(&db).unwrap();
+        for file in db_files(&db) {
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+        }
+        drop((store, second));
     }
 }
