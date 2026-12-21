@@ -162,8 +162,12 @@ mod tests {
         fs::write(locked.join("b.jsonl"), "{}\n").unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
 
+        let still_readable = fs::read_dir(&locked).is_ok();
         let found = discover(tmp.path());
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        if still_readable && nix::unistd::geteuid().is_root() {
+            return;
+        }
 
         let ids: Vec<_> = found.unwrap().into_iter().map(|f| f.id).collect();
         assert_eq!(ids, vec!["a"]);

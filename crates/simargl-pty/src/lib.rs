@@ -176,6 +176,9 @@ impl Pty {
     }
 
     pub fn kill(&self) -> io::Result<()> {
+        if self.exited.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         if let Some(pid) = self.pid {
             terminate_tree(pid);
             let exited = Arc::clone(&self.exited);
@@ -226,6 +229,14 @@ mod tests {
         )
         .unwrap();
         (pty, rx)
+    }
+
+    #[test]
+    fn kill_after_exit_is_a_noop() {
+        let (pty, rx) = spawn_script("exit 0");
+        assert!(rx.recv_timeout(Duration::from_secs(8)).is_ok());
+        pty.kill().unwrap();
+        pty.kill().unwrap();
     }
 
     #[test]
