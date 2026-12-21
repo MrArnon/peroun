@@ -2,9 +2,9 @@
 id: P1-T03
 title: "simargl-paths — cross-platform locations"
 plan: plan-1-foundation
-status: todo
+status: in-progress
 depends_on: [P1-T02]
-test_commit: null
+test_commit: 5d35125
 feat_commit: null
 ---
 
