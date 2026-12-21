@@ -16,3 +16,10 @@ Placeholder for Plan 7. It is detailed into tasks with the writing-plans skill w
 
 per-OS bundles, signing (needs certificates), release workflow (release PR →
 tag → build → signed checksums).
+
+## Carried from Plan 1
+
+- Generate THIRD_PARTY_NOTICES from cargo metadata and the npm scan (MPL-2.0 source
+  statement), with a gate step that checks it is current.
+- Replace the template's Tauri/Vite logos, icons and favicon.
+- Scrub internal references from docs; pin Docker base images by digest.

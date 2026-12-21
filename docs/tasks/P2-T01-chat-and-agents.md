@@ -23,3 +23,12 @@ connection profiles via `--settings` + keychain `apiKeyHelper`; profile shown pe
 - Pair tool calls with their results by `tool_use_id` (transcript items carry no id yet, so
   parallel tool calls can show the wrong output).
 - Windows: kill terminal process trees with a Job Object (needs an ADR for the FFI crate).
+- Rename `SessionMeta.provider` ("claude-code") to `agent` (CONTEXT.md: Claude Code is the agent).
+- Resume a session from its project cwd, not the latest cwd (worktree sessions).
+- Gate `app/src-tauri` coverage (excluding `ipc.rs` and `run()`).
+- Production license exception mechanism (ADR) for the Agent SDK, plus an allowlist sync test.
+- Resolve the login-shell PATH in `Env` (GUI launches on macOS); a UI error-surfacing pattern;
+  PTY reattach after a UI reload.
+- Move the index integrity check and rebuild off the main thread (they delay the first window);
+  rebuild only on corruption or a schema mismatch, not on transient errors; add a single-instance guard.
+- Per-terminal writer queue so keystrokes keep their order (async commands can interleave).

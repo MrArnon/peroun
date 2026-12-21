@@ -23,7 +23,8 @@ files, not the table.
 | [P1-T12](P1-T12-sessions-sidebar-ui.md) | Sessions sidebar UI | plan-1-foundation | done | P1-T11 |
 | [P1-T13](P1-T13-transcript-view.md) | Transcript view | plan-1-foundation | done | P1-T11, P1-T12 |
 | [P1-T14](P1-T14-terminal-tab-and-resume.md) | Terminal tab and resume | plan-1-foundation | done | P1-T03, P1-T13 |
-| [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | in-progress | P1-T14, P1-S2 |
+| [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
+| [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
 | [P2-T01](P2-T01-chat-and-agents.md) | Chat and agents | plan-2-chat-agents | planned | P1-T15 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P1-T15 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P1-T15 |
@@ -31,7 +32,7 @@ files, not the table.
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T01 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P1-T15 |
 
-- Plan 1: 16/17 done
+- Plan 1: 17/18 done
 - Plan 2: 0/1 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
