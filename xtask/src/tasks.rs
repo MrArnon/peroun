@@ -115,8 +115,17 @@ pub fn load_tasks(dir: &Path) -> Result<Vec<TaskFile>, Vec<TaskError>> {
     let mut paths = Vec::new();
     match fs::read_dir(dir) {
         Ok(entries) => {
-            for entry in entries.flatten() {
-                let path = entry.path();
+            for entry in entries {
+                let path = match entry {
+                    Ok(entry) => entry.path(),
+                    Err(e) => {
+                        errors.push(TaskError::Parse {
+                            path: dir.to_path_buf(),
+                            msg: e.to_string(),
+                        });
+                        continue;
+                    }
+                };
                 let is_md = path.extension().is_some_and(|e| e == "md");
                 let is_readme = path.file_name().is_some_and(|n| n == "README.md");
                 if is_md && !is_readme && path.is_file() {

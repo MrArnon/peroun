@@ -12,16 +12,20 @@ const KINDS: [(&str, &str); 5] = [
 const UNRELEASED: &str = "## [Unreleased]";
 
 /// Fragment files `<name>.<kind>.md` with a known kind, sorted by file name.
-pub fn fragment_paths(fragments_dir: &Path) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = fs::read_dir(fragments_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && fragment_kind(p).is_some())
-        .collect();
+pub fn fragment_paths(fragments_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries =
+        fs::read_dir(fragments_dir).map_err(|e| format!("{}: {e}", fragments_dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("{}: {e}", fragments_dir.display()))?
+            .path();
+        if path.is_file() && fragment_kind(&path).is_some() {
+            paths.push(path);
+        }
+    }
     paths.sort();
-    paths
+    Ok(paths)
 }
 
 fn fragment_kind(path: &Path) -> Option<&'static str> {
@@ -34,20 +38,39 @@ fn fragment_kind(path: &Path) -> Option<&'static str> {
     KINDS.iter().find(|(k, _)| *k == kind).map(|(k, _)| *k)
 }
 
+/// Infallible form of [`try_assemble_changelog`], kept for callers with known-good fragments.
+///
+/// # Panics
+///
+/// When the fragments directory or a fragment cannot be read.
 pub fn assemble_changelog(
     fragments_dir: &Path,
     version: &str,
     date: &str,
     changelog: &str,
 ) -> String {
-    let fragments = fragment_paths(fragments_dir);
+    try_assemble_changelog(fragments_dir, version, date, changelog)
+        .unwrap_or_else(|e| panic!("cannot assemble the changelog: {e}"))
+}
+
+/// The new CHANGELOG text; fails, naming the file, when any fragment cannot be read.
+pub fn try_assemble_changelog(
+    fragments_dir: &Path,
+    version: &str,
+    date: &str,
+    changelog: &str,
+) -> Result<String, String> {
+    let mut fragments = Vec::new();
+    for path in fragment_paths(fragments_dir)? {
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .replace("\r\n", "\n");
+        fragments.push((fragment_kind(&path), text));
+    }
     let mut sections = Vec::new();
     for (kind, heading) in KINDS {
         let mut body = String::new();
-        for path in fragments.iter().filter(|p| fragment_kind(p) == Some(kind)) {
-            let text = fs::read_to_string(path)
-                .unwrap_or_default()
-                .replace("\r\n", "\n");
+        for (_, text) in fragments.iter().filter(|(k, _)| *k == Some(kind)) {
             let text = text.trim_matches('\n');
             if text.is_empty() {
                 continue;
@@ -81,9 +104,9 @@ pub fn assemble_changelog(
             (format!("{base}{sep}{UNRELEASED}\n"), String::new())
         }
     };
-    if rest.is_empty() {
+    Ok(if rest.is_empty() {
         format!("{head}\n{release}")
     } else {
         format!("{head}\n{release}\n{rest}")
-    }
+    })
 }

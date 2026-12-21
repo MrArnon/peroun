@@ -3,12 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use xtask::changelog::fragment_paths;
+use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
-use xtask::{
-    assemble_changelog, check, check_commit_msg, docker, hooks, load_tasks, prereqs,
-    render_progress,
-};
+use xtask::{check, check_commit_msg, docker, hooks, load_tasks, prereqs, render_progress};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -97,13 +94,13 @@ fn commit_msg(file: &Path) -> Result<(), String> {
 
 fn changelog(root: &Path, version: &str, date: &str) -> Result<(), String> {
     let dir = root.join("changelog.d");
-    let fragments = fragment_paths(&dir);
+    let fragments = fragment_paths(&dir)?;
     if fragments.is_empty() {
         return Err(format!("no fragments in {}", dir.display()));
     }
     let path = root.join("CHANGELOG.md");
     let current = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let updated = assemble_changelog(&dir, version, date, &current);
+    let updated = try_assemble_changelog(&dir, version, date, &current)?;
     fs::write(&path, updated).map_err(|e| format!("{}: {e}", path.display()))?;
     println!("added [{version}] - {date} to CHANGELOG.md; deleted fragments:");
     for f in fragments {

@@ -11,3 +11,4 @@ supersedes an earlier one and both say so.
 | [0004](0004-apache-2-and-license-allowlist.md) | Apache-2.0 and a dependency license allowlist | Accepted |
 | [0005](0005-blind-test-tdd.md) | Blind-test TDD | Accepted |
 | [0006](0006-cargo-xtask-entry-point.md) | `cargo xtask` as the single tooling entry point | Accepted |
+| [0007](0007-dev-tooling-license-exceptions.md) | License exceptions for development tooling | Accepted |
