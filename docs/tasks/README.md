@@ -12,10 +12,10 @@ files, not the table.
 | [P1-T01](P1-T01-repository-foundation.md) | Repository foundation | plan-1-foundation | done | — |
 | [P1-T02](P1-T02-quality-gate-task-tooling-hooks-and-ci.md) | Quality gate, task tooling, hooks and CI | plan-1-foundation | done | P1-T01, P1-S1 |
 | [P1-T03](P1-T03-simargl-paths-cross-platform-locations.md) | simargl-paths — cross-platform locations | plan-1-foundation | done | P1-T02 |
-| [P1-T04](P1-T04-simargl-index-line-parser.md) | simargl-index line parser | plan-1-foundation | in-progress | P1-T02 |
-| [P1-T05](P1-T05-session-accumulator.md) | Session accumulator | plan-1-foundation | in-progress | P1-T04 |
-| [P1-T06](P1-T06-file-discovery.md) | File discovery | plan-1-foundation | in-progress | P1-T02 |
-| [P1-T07](P1-T07-incremental-line-reader.md) | Incremental line reader | plan-1-foundation | in-progress | P1-T02 |
+| [P1-T04](P1-T04-simargl-index-line-parser.md) | simargl-index line parser | plan-1-foundation | done | P1-T02 |
+| [P1-T05](P1-T05-session-accumulator.md) | Session accumulator | plan-1-foundation | done | P1-T04 |
+| [P1-T06](P1-T06-file-discovery.md) | File discovery | plan-1-foundation | done | P1-T02 |
+| [P1-T07](P1-T07-incremental-line-reader.md) | Incremental line reader | plan-1-foundation | done | P1-T02 |
 | [P1-T08](P1-T08-sqlite-store-with-fts5.md) | SQLite store with FTS5 | plan-1-foundation | todo | P1-T05 |
 | [P1-T09](P1-T09-indexer-sync.md) | Indexer sync | plan-1-foundation | todo | P1-T04, P1-T05, P1-T06, P1-T07, P1-T08 |
 | [P1-T10](P1-T10-file-watcher.md) | File watcher | plan-1-foundation | todo | P1-T02 |
@@ -31,7 +31,7 @@ files, not the table.
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T01 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P1-T15 |
 
-- Plan 1: 5/17 done
+- Plan 1: 9/17 done
 - Plan 2: 0/1 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done

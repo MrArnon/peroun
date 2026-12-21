@@ -2,10 +2,10 @@
 id: P1-T05
 title: "Session accumulator"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T04]
 test_commit: 5d35125
-feat_commit: null
+feat_commit: 2d0e5f1
 ---
 
 # P1-T05: Session accumulator
@@ -44,4 +44,4 @@ increments `malformed_lines`. `take_new_prompts` returns user texts applied sinc
 `latest_cwd_branch_model_win`, `tokens_sum_and_files_union`, `malformed_counted`,
 `take_new_prompts_drains`, `resume_from_meta_matches_single_pass`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

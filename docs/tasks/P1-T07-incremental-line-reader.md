@@ -2,10 +2,10 @@
 id: P1-T07
 title: "Incremental line reader"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T02]
 test_commit: 5d35125
-feat_commit: null
+feat_commit: 505a1c2
 ---
 
 # P1-T07: Incremental line reader
@@ -26,4 +26,4 @@ streaming.
 **Tests:** `reads_complete_lines`, `partial_last_line_not_consumed`,
 `second_read_returns_only_appended`, `truncated_file_resets`, `twenty_mb_single_line`, `empty_file`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

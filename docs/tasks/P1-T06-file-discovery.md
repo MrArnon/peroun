@@ -2,10 +2,10 @@
 id: P1-T06
 title: "File discovery"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T02]
 test_commit: 5d35125
-feat_commit: null
+feat_commit: 2d0e5f1
 ---
 
 # P1-T06: File discovery
@@ -29,4 +29,4 @@ empty. Sorted by path.
 `ids_use_forward_slashes_on_every_os`, `ignores_non_jsonl_and_stray_jsonl`, `missing_dir_is_empty`,
 `sorted_by_path`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.

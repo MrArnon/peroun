@@ -2,10 +2,10 @@
 id: P1-T04
 title: "simargl-index line parser"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T02]
 test_commit: 5d35125
-feat_commit: null
+feat_commit: b1bc5df
 ---
 
 # P1-T04: simargl-index line parser
@@ -42,4 +42,4 @@ from `message.usage.input_tokens` / `output_tokens` (missing → 0); `tool_files
 `blank_is_ignored`, `broken_json_is_malformed`, `invalid_utf8_is_malformed`,
 `json_array_is_malformed`.
 
-- [ ] Blind-test protocol → green → check → task file done.
+- [x] Blind-test protocol → green → check → task file done.
