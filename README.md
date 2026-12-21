@@ -23,7 +23,9 @@ macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64
 2. Install the git hooks: `cargo xtask hooks`.
 3. Install the JavaScript dependencies: `npm install`.
 4. Run the full quality gate: `cargo xtask check`.
-5. Start the app in development mode: `npm run tauri --workspace app/ui -- dev`.
+5. Start the app in development mode, from the repository root: `npm run dev`.
+   `cargo` must be on your `PATH` (with Homebrew's rustup, add
+   `$HOME/.cargo/bin` and `$(brew --prefix rustup)/bin`).
 
 ## Documentation
 

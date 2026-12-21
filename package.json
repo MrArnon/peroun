@@ -6,6 +6,8 @@
     "app/ui"
   ],
   "scripts": {
+    "dev": "tauri dev",
+    "build:app": "tauri build",
     "biome": "biome ci .",
     "markdownlint": "markdownlint-cli2",
     "vitest": "npm run --workspace app/ui test:run",
