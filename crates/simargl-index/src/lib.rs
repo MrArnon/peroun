@@ -10,7 +10,7 @@ mod watch;
 
 pub use indexer::{Indexer, PARSER_VERSION, SyncReport};
 pub use parse::{Entry, EntryKind, ParsedLine, parse_line};
-pub use read::{ReadResult, read_new_lines};
+pub use read::{ReadResult, read_new_lines, read_new_lines_limited};
 pub use scan::{FileRole, SessionFile, discover};
 pub use session::{Accumulator, SessionMeta};
 pub use store::{FileState, ListQuery, MatchField, SearchHit, SessionRow, Store};

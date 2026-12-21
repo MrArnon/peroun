@@ -291,7 +291,7 @@ impl Store {
         Ok(())
     }
 
-    pub fn tracked_files(&self) -> Result<Vec<PathBuf>> {
+    pub(crate) fn tracked_files(&self) -> Result<Vec<PathBuf>> {
         let mut stmt = self.conn.prepare("SELECT path FROM files")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows
@@ -299,7 +299,7 @@ impl Store {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn forget_session(&mut self, id: &str) -> Result<()> {
+    pub(crate) fn forget_session(&mut self, id: &str) -> Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute(
             "DELETE FROM files WHERE path IN (SELECT file FROM sessions WHERE id = ?1)",
