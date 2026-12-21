@@ -2,10 +2,10 @@
 id: P1-T03
 title: "simargl-paths — cross-platform locations"
 plan: plan-1-foundation
-status: in-progress
+status: done
 depends_on: [P1-T02]
 test_commit: 5d35125
-feat_commit: null
+feat_commit: 7cfa9c2
 ---
 
 # P1-T03: simargl-paths — cross-platform locations
@@ -34,4 +34,4 @@ a regular file, and on Unix executable.
 `find_claude_falls_back_to_local_bin`, `find_claude_skips_non_executable_on_unix` (`#[cfg(unix)]`),
 `find_claude_returns_none_when_absent`, `home_with_spaces_and_non_ascii_works`.
 
-- [ ] Blind-test protocol → green → `cargo xtask check` → task file done.
+- [x] Blind-test protocol → green → `cargo xtask check` → task file done.
