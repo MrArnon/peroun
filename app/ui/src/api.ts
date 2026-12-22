@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { AgentEvent, AgentResponse } from "./agent-types";
 
 export type SessionRow = {
   id: string;
@@ -91,3 +92,49 @@ export const onPtyData = (cb: (p: PtyData) => void) =>
   listen<PtyData>("pty-data", (e) => cb(e.payload));
 export const onPtyExit = (cb: (p: PtyExit) => void) =>
   listen<PtyExit>("pty-exit", (e) => cb(e.payload));
+
+export type AgentState = "starting" | "ready" | "running" | "waiting" | "closed";
+export type AgentStartRequest = {
+  cwd: string;
+  resumeId?: string;
+  permissionMode?: string;
+  profileId?: string;
+};
+export type LiveSession = {
+  key: string;
+  cwd: string;
+  resumeId: string | null;
+  agentSessionId: string | null;
+  profileId: string | null;
+  state: AgentState;
+};
+
+export const agentStart = (req: AgentStartRequest) => invoke<string>("agent_start", { req });
+export const agentPrompt = (key: string, text: string) =>
+  invoke<void>("agent_prompt", { key, text });
+export const agentInterrupt = (key: string) => invoke<void>("agent_interrupt", { key });
+export const agentSetMode = (key: string, mode: string) =>
+  invoke<void>("agent_set_mode", { key, mode });
+export const agentRespond = (key: string, requestId: string, response: AgentResponse) =>
+  invoke<void>("agent_respond", { key, requestId, response });
+export const agentClose = (key: string) => invoke<void>("agent_close", { key });
+export const agentList = () => invoke<LiveSession[]>("agent_list");
+
+export function onAgentEvent(
+  cb: (p: { sessionKey: string; event: AgentEvent }) => void,
+): () => void {
+  let active = true;
+  let unlisten: (() => void) | null = null;
+  listen<{ sessionKey: string; event: AgentEvent }>("agent-event", (e) => {
+    if (active) cb(e.payload);
+  })
+    .then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    })
+    .catch(() => {});
+  return () => {
+    active = false;
+    unlisten?.();
+  };
+}

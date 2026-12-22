@@ -1,0 +1,504 @@
+use std::collections::HashMap;
+use std::io::{BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::rpc::{self, Incoming, Line};
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const EXIT_REASON: &str = "agent process exited";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidecarSpec {
+    pub node: Option<PathBuf>,
+    pub searched: Vec<PathBuf>,
+    pub script: PathBuf,
+    pub env: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartRequest {
+    pub cwd: String,
+    pub resume_id: Option<String>,
+    pub permission_mode: Option<String>,
+    pub profile_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSession {
+    pub key: String,
+    pub cwd: String,
+    pub resume_id: Option<String>,
+    pub agent_session_id: Option<String>,
+    pub profile_id: Option<String>,
+    pub state: String,
+}
+
+type Pending = Mutex<Option<HashMap<u64, Sender<Result<Value, String>>>>>;
+
+struct Sidecar {
+    generation: u64,
+    stdin: Mutex<ChildStdin>,
+    child: Mutex<Child>,
+    pending: Pending,
+    next_id: AtomicU64,
+}
+
+struct Session {
+    live: LiveSession,
+    generation: u64,
+}
+
+#[derive(Default)]
+struct Inner {
+    sidecar: Option<Arc<Sidecar>>,
+    sessions: Vec<Session>,
+    next_key: u64,
+    generation: u64,
+}
+
+type EmitFn = Box<dyn Fn(&str, Value) + Send + Sync>;
+
+struct Shared {
+    spec: SidecarSpec,
+    emit: EmitFn,
+    timeout: Duration,
+    inner: Mutex<Inner>,
+    spawn: Mutex<()>,
+    stopping: AtomicBool,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub struct AgentHost {
+    shared: Arc<Shared>,
+}
+
+impl AgentHost {
+    pub fn new(spec: SidecarSpec, emit: impl Fn(&str, Value) + Send + Sync + 'static) -> AgentHost {
+        AgentHost {
+            shared: Arc::new(Shared {
+                spec,
+                emit: Box::new(emit),
+                timeout: REQUEST_TIMEOUT,
+                inner: Mutex::default(),
+                spawn: Mutex::new(()),
+                stopping: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    #[must_use]
+    pub fn with_request_timeout(mut self, timeout: Duration) -> AgentHost {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.timeout = timeout;
+        }
+        self
+    }
+
+    pub fn start(
+        &self,
+        req: StartRequest,
+        claude: &Path,
+        settings: Option<Value>,
+    ) -> Result<String, String> {
+        let sidecar = self.ensure_sidecar()?;
+        let key = {
+            let mut inner = lock(&self.shared.inner);
+            inner.next_key += 1;
+            let key = format!("s-{}", inner.next_key);
+            inner.sessions.push(Session {
+                live: LiveSession {
+                    key: key.clone(),
+                    cwd: req.cwd.clone(),
+                    resume_id: req.resume_id.clone(),
+                    agent_session_id: None,
+                    profile_id: req.profile_id.clone(),
+                    state: "starting".to_string(),
+                },
+                generation: sidecar.generation,
+            });
+            key
+        };
+        let mut params = json!({
+            "sessionKey": key,
+            "cwd": req.cwd,
+            "claudePath": claude.to_string_lossy(),
+        });
+        if let Some(id) = &req.resume_id {
+            params["resumeId"] = json!(id);
+        }
+        if let Some(mode) = &req.permission_mode {
+            params["permissionMode"] = json!(mode);
+        }
+        if let Some(settings) = settings {
+            params["settings"] = settings;
+        }
+        match self.shared.request(&sidecar, "session/start", params) {
+            Ok(_) => Ok(key),
+            Err(e) => {
+                lock(&self.shared.inner)
+                    .sessions
+                    .retain(|s| s.live.key != key);
+                Err(e)
+            }
+        }
+    }
+
+    pub fn prompt(&self, key: &str, text: &str) -> Result<(), String> {
+        let (sidecar, previous) = self.shared.transition(key, |_| Some("running"))?;
+        let params = json!({ "sessionKey": key, "text": text });
+        let result = self.shared.request(&sidecar, "session/prompt", params);
+        if result.is_err() {
+            self.shared.revert(key, "running", &previous);
+        }
+        result.map(|_| ())
+    }
+
+    pub fn interrupt(&self, key: &str) -> Result<(), String> {
+        self.simple(key, "session/interrupt", json!({ "sessionKey": key }))
+    }
+
+    pub fn set_mode(&self, key: &str, mode: &str) -> Result<(), String> {
+        self.simple(
+            key,
+            "session/setMode",
+            json!({ "sessionKey": key, "mode": mode }),
+        )
+    }
+
+    pub fn respond(&self, key: &str, request_id: &str, response: Value) -> Result<(), String> {
+        let (sidecar, previous) = self
+            .shared
+            .transition(key, |s| (s == "waiting").then_some("running"))?;
+        let params = json!({ "sessionKey": key, "requestId": request_id, "response": response });
+        let result = self.shared.request(&sidecar, "session/respond", params);
+        if result.is_err() {
+            self.shared.revert(key, "running", &previous);
+        }
+        result.map(|_| ())
+    }
+
+    pub fn close(&self, key: &str) -> Result<(), String> {
+        let sidecar = {
+            let inner = lock(&self.shared.inner);
+            let session = inner
+                .sessions
+                .iter()
+                .find(|s| s.live.key == key)
+                .ok_or_else(|| format!("unknown session {key}"))?;
+            if session.live.state == "closed" {
+                return Ok(());
+            }
+            inner
+                .sidecar
+                .clone()
+                .ok_or_else(|| EXIT_REASON.to_string())?
+        };
+        self.shared
+            .request(&sidecar, "session/close", json!({ "sessionKey": key }))
+            .map(|_| ())
+    }
+
+    pub fn list(&self) -> Vec<LiveSession> {
+        lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .map(|s| s.live.clone())
+            .collect()
+    }
+
+    /// Kills the sidecar without telling the sessions; used when the app exits.
+    pub fn shutdown(&self) {
+        self.shared.stopping.store(true, Ordering::SeqCst);
+        let sidecar = lock(&self.shared.inner).sidecar.take();
+        if let Some(sidecar) = sidecar {
+            let _ = lock(&sidecar.child).kill();
+        }
+    }
+
+    fn simple(&self, key: &str, method: &str, params: Value) -> Result<(), String> {
+        let (sidecar, _) = self.shared.transition(key, |_| None)?;
+        self.shared.request(&sidecar, method, params).map(|_| ())
+    }
+
+    fn ensure_sidecar(&self) -> Result<Arc<Sidecar>, String> {
+        let _guard = lock(&self.shared.spawn);
+        if let Some(existing) = lock(&self.shared.inner).sidecar.clone() {
+            return Ok(existing);
+        }
+        let spec = &self.shared.spec;
+        let node = spec.node.as_ref().ok_or_else(|| {
+            let looked = spec
+                .searched
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Node.js not found; looked in: {looked}")
+        })?;
+        let sidecar = self.shared.spawn_sidecar(node)?;
+        let init = self.shared.request(&sidecar, "initialize", json!({}));
+        if let Err(e) = init {
+            let _ = lock(&sidecar.child).kill();
+            return Err(format!("agent sidecar did not start: {e}"));
+        }
+        Ok(sidecar)
+    }
+}
+
+impl Drop for AgentHost {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+impl Shared {
+    fn spawn_sidecar(self: &Arc<Self>, node: &Path) -> Result<Arc<Sidecar>, String> {
+        let mut command = Command::new(node);
+        command
+            .arg(&self.spec.script)
+            .envs(self.spec.env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("could not start Node.js at {}: {e}", node.display()))?;
+        let (Some(stdin), Some(stdout), Some(stderr)) =
+            (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
+            let _ = child.kill();
+            return Err("could not open the agent sidecar's pipes".to_string());
+        };
+        let generation = {
+            let mut inner = lock(&self.inner);
+            inner.generation += 1;
+            inner.generation
+        };
+        let sidecar = Arc::new(Sidecar {
+            generation,
+            stdin: Mutex::new(stdin),
+            child: Mutex::new(child),
+            pending: Mutex::new(Some(HashMap::new())),
+            next_id: AtomicU64::new(1),
+        });
+        lock(&self.inner).sidecar = Some(Arc::clone(&sidecar));
+        let (shared, sc) = (Arc::clone(self), Arc::clone(&sidecar));
+        let spawned = std::thread::Builder::new()
+            .name("peroun-agent-reader".to_string())
+            .spawn(move || shared.read_loop(&sc, stdout));
+        std::thread::Builder::new()
+            .name("peroun-agent-stderr".to_string())
+            .spawn(move || log_stderr(stderr))
+            .ok();
+        if let Err(e) = spawned {
+            let _ = lock(&sidecar.child).kill();
+            lock(&self.inner).sidecar = None;
+            return Err(format!("could not start the agent reader: {e}"));
+        }
+        Ok(sidecar)
+    }
+
+    fn read_loop(&self, sidecar: &Arc<Sidecar>, stdout: impl std::io::Read) {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        loop {
+            match rpc::read_line(&mut reader, &mut buf) {
+                Ok(Line::Data) => self.dispatch(sidecar, &buf),
+                Ok(Line::TooLong) => eprintln!("[agent] dropped an oversized protocol line"),
+                Ok(Line::Eof) | Err(_) => break,
+            }
+        }
+        self.on_exit(sidecar);
+    }
+
+    fn dispatch(&self, sidecar: &Sidecar, line: &[u8]) {
+        match rpc::parse(line) {
+            Incoming::Response { id, result } => {
+                let tx = lock(&sidecar.pending)
+                    .as_mut()
+                    .and_then(|pending| pending.remove(&id));
+                if let Some(tx) = tx {
+                    let _ = tx.send(result);
+                }
+            }
+            Incoming::Event { key, event } => {
+                if self.apply_event(sidecar.generation, &key, &event) {
+                    self.emit_event(&key, event);
+                }
+            }
+            Incoming::Ignored => {}
+        }
+    }
+
+    fn emit_event(&self, key: &str, event: Value) {
+        if !self.stopping.load(Ordering::SeqCst) {
+            (self.emit)("agent-event", json!({ "sessionKey": key, "event": event }));
+        }
+    }
+
+    // Returns false for a session this sidecar does not own, so nothing crosses sessions.
+    fn apply_event(&self, generation: u64, key: &str, event: &Value) -> bool {
+        let mut inner = lock(&self.inner);
+        let Some(session) = inner
+            .sessions
+            .iter_mut()
+            .find(|s| s.live.key == key && s.generation == generation)
+        else {
+            return false;
+        };
+        let live = &mut session.live;
+        match event["kind"].as_str() {
+            Some("ready") => {
+                live.agent_session_id = event["agentSessionId"].as_str().map(str::to_string);
+                if live.state == "starting" {
+                    live.state = "ready".to_string();
+                }
+            }
+            Some("turnEnd") if live.state != "closed" => live.state = "ready".to_string(),
+            Some("permissionRequest" | "questionRequest" | "planRequest")
+                if live.state != "closed" =>
+            {
+                live.state = "waiting".to_string();
+            }
+            Some("requestCancelled") if live.state == "waiting" => {
+                live.state = "running".to_string();
+            }
+            Some("closed") => live.state = "closed".to_string(),
+            _ => {}
+        }
+        true
+    }
+
+    fn on_exit(&self, sidecar: &Arc<Sidecar>) {
+        {
+            let mut child = lock(&sidecar.child);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        // Dropping the senders wakes every waiting request.
+        lock(&sidecar.pending).take();
+        let closed: Vec<String> = {
+            let mut inner = lock(&self.inner);
+            if inner
+                .sidecar
+                .as_ref()
+                .is_some_and(|s| s.generation == sidecar.generation)
+            {
+                inner.sidecar = None;
+            }
+            inner
+                .sessions
+                .iter_mut()
+                .filter(|s| s.generation == sidecar.generation && s.live.state != "closed")
+                .map(|s| {
+                    s.live.state = "closed".to_string();
+                    s.live.key.clone()
+                })
+                .collect()
+        };
+        for key in closed {
+            self.emit_event(&key, json!({ "kind": "closed", "reason": EXIT_REASON }));
+        }
+    }
+
+    fn request(&self, sidecar: &Sidecar, method: &str, params: Value) -> Result<Value, String> {
+        let id = sidecar.next_id.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel();
+        match lock(&sidecar.pending).as_mut() {
+            Some(pending) => pending.insert(id, tx),
+            None => return Err(EXIT_REASON.to_string()),
+        };
+        let line = rpc::request_line(id, method, params);
+        let written = {
+            let mut stdin = lock(&sidecar.stdin);
+            stdin.write_all(&line).and_then(|()| stdin.flush())
+        };
+        if written.is_err() {
+            self.forget(sidecar, id);
+            return Err(EXIT_REASON.to_string());
+        }
+        match rx.recv_timeout(self.timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => {
+                self.forget(sidecar, id);
+                Err(format!(
+                    "{method} timed out after {} s",
+                    self.timeout.as_secs_f32()
+                ))
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(EXIT_REASON.to_string()),
+        }
+    }
+
+    fn forget(&self, sidecar: &Sidecar, id: u64) {
+        if let Some(pending) = lock(&sidecar.pending).as_mut() {
+            pending.remove(&id);
+        }
+    }
+
+    // Applies `next` to the session's state before the request is sent, so a fast event
+    // from the sidecar is never overwritten. Returns the previous state for a revert.
+    fn transition(
+        &self,
+        key: &str,
+        next: impl FnOnce(&str) -> Option<&'static str>,
+    ) -> Result<(Arc<Sidecar>, String), String> {
+        let mut inner = lock(&self.inner);
+        let sidecar = inner.sidecar.clone();
+        let session = inner
+            .sessions
+            .iter_mut()
+            .find(|s| s.live.key == key)
+            .ok_or_else(|| format!("unknown session {key}"))?;
+        let previous = session.live.state.clone();
+        if previous == "closed" {
+            return Err("session is closed".to_string());
+        }
+        let sidecar = sidecar
+            .filter(|s| s.generation == session.generation)
+            .ok_or_else(|| EXIT_REASON.to_string())?;
+        if let Some(state) = next(&previous) {
+            session.live.state = state.to_string();
+        }
+        Ok((sidecar, previous))
+    }
+
+    fn revert(&self, key: &str, expected: &str, previous: &str) {
+        let mut inner = lock(&self.inner);
+        if let Some(session) = inner.sessions.iter_mut().find(|s| s.live.key == key)
+            && session.live.state == expected
+        {
+            session.live.state = previous.to_string();
+        }
+    }
+}
+
+fn log_stderr(stderr: impl std::io::Read) {
+    let mut reader = BufReader::new(stderr);
+    let mut buf = Vec::new();
+    while let Ok(line) = rpc::read_line(&mut reader, &mut buf) {
+        match line {
+            Line::Data => eprintln!("[agent] {}", String::from_utf8_lossy(&buf)),
+            Line::TooLong => eprintln!("[agent] (oversized line dropped)"),
+            Line::Eof => break,
+        }
+    }
+}

@@ -1,0 +1,49 @@
+export type AgentResponse =
+  | { kind: "permission"; decision: "allowOnce" | "allowAlways" | "deny"; message?: string }
+  | { kind: "question"; answers: Record<string, string> }
+  | { kind: "plan"; approve: boolean; feedback?: string };
+
+export type Block =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  | { type: "toolUse"; id: string; name: string; input: unknown };
+
+export type Question = {
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: { label: string; description: string }[];
+};
+
+export type AgentEvent =
+  | {
+      kind: "ready";
+      agentSessionId: string;
+      model: string;
+      permissionMode: string;
+      cwd: string;
+      mcpServers: { name: string; status: string }[];
+      slashCommands: string[];
+    }
+  | { kind: "userMessage"; text: string }
+  | { kind: "textDelta"; messageId: string; text: string }
+  | { kind: "assistantMessage"; messageId: string; blocks: Block[] }
+  | { kind: "toolResult"; toolUseId: string; text: string; isError: boolean }
+  | {
+      kind: "permissionRequest";
+      requestId: string;
+      toolName: string;
+      input: unknown;
+      canAllowAlways: boolean;
+      reason?: string;
+    }
+  | { kind: "questionRequest"; requestId: string; questions: Question[] }
+  | { kind: "planRequest"; requestId: string; plan: string }
+  | { kind: "requestCancelled"; requestId: string }
+  | { kind: "promptBlocked"; reason: string }
+  | { kind: "notice"; text: string }
+  | { kind: "modeChanged"; mode: string }
+  | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
+  | { kind: "error"; message: string }
+  | { kind: "closed"; reason: string }
+  | { kind: "other"; type: string };

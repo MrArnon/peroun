@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::agent::{AgentState, LiveSession, StartRequest};
 use crate::commands;
 use crate::pty::{PtyEvent, PtyInfo};
 use crate::state::{AppState, IndexStatus};
@@ -122,4 +123,56 @@ pub async fn pty_close(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn session_parent(app: AppHandle, id: String) -> Result<Option<String>, String> {
     blocking(app, move |s| commands::session_parent(s, id)).await
+}
+
+async fn agents<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&AgentState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<AgentState>() {
+        Some(state) => f(&state),
+        None => Err("Peroun is still starting".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn agent_start(app: AppHandle, req: StartRequest) -> Result<String, String> {
+    agents(app, move |s| s.start(req, None)).await
+}
+
+#[tauri::command]
+pub async fn agent_prompt(app: AppHandle, key: String, text: String) -> Result<(), String> {
+    agents(app, move |s| s.host().prompt(&key, &text)).await
+}
+
+#[tauri::command]
+pub async fn agent_interrupt(app: AppHandle, key: String) -> Result<(), String> {
+    agents(app, move |s| s.host().interrupt(&key)).await
+}
+
+#[tauri::command]
+pub async fn agent_set_mode(app: AppHandle, key: String, mode: String) -> Result<(), String> {
+    agents(app, move |s| s.host().set_mode(&key, &mode)).await
+}
+
+#[tauri::command]
+pub async fn agent_respond(
+    app: AppHandle,
+    key: String,
+    request_id: String,
+    response: serde_json::Value,
+) -> Result<(), String> {
+    agents(app, move |s| s.host().respond(&key, &request_id, response)).await
+}
+
+#[tauri::command]
+pub async fn agent_close(app: AppHandle, key: String) -> Result<(), String> {
+    agents(app, move |s| s.host().close(&key)).await
+}
+
+#[tauri::command]
+pub async fn agent_list(app: AppHandle) -> Result<Vec<LiveSession>, String> {
+    agents(app, |s| Ok(s.list())).await
 }

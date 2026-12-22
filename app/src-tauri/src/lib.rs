@@ -1,3 +1,4 @@
+mod agent;
 mod commands;
 mod ipc;
 mod pty;
@@ -5,6 +6,7 @@ mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
+pub use agent::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 pub use commands::{
     get_transcript, index_status, list_sessions, search_sessions, session_children,
 };
@@ -13,6 +15,8 @@ pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport,
 pub use peroun_pty::PtySpec;
 pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
 pub use state::{AppState, IndexStatus};
+
+const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -32,6 +36,14 @@ pub fn run() {
                 let _ = handle.emit("index-updated", report);
             });
             app.manage(state);
+            let events = app.handle().clone();
+            app.manage(agent::AgentState::new(move || {
+                let env =
+                    peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
+                agent::build_host(&env, agent::script_path(), move |name, payload| {
+                    let _ = events.emit(name, payload);
+                })
+            }));
             // The window is created only now so the UI's first requests find the state.
             for config in app.config().app.windows.clone() {
                 WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
@@ -49,15 +61,25 @@ pub fn run() {
             ipc::pty_resize,
             ipc::pty_list,
             ipc::pty_close,
-            ipc::session_parent
+            ipc::session_parent,
+            ipc::agent_start,
+            ipc::agent_prompt,
+            ipc::agent_interrupt,
+            ipc::agent_set_mode,
+            ipc::agent_respond,
+            ipc::agent_close,
+            ipc::agent_list
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            if let tauri::RunEvent::Exit = event
-                && let Some(state) = app.try_state::<AppState>()
-            {
-                state.close_terminals();
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<AppState>() {
+                    state.close_terminals();
+                }
+                if let Some(agents) = app.try_state::<agent::AgentState>() {
+                    agents.shutdown();
+                }
             }
         });
 }
