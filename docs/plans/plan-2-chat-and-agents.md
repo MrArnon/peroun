@@ -362,7 +362,8 @@ newest first, plus "Choose folder…"), permission mode (default = "Use my setti
 worktree toggle (P2-T12). Transcript view gains "Continue in chat" (resume). Each live session is a
 tab; the workspace shows 1–4 panes side by side ("Split" adds a pane, each pane shows one tab).
 Closing a tab with a live session asks to close the session. Errors from any command show in an
-inline alert in the pane that caused them (no silently swallowed errors). Tabs and panes survive a UI reload
+inline alert in the pane that caused them (no silently swallowed errors). Tabs and panes
+survive a UI reload
 (restored from `agent_list` and `pty_list`).
 
 **Tests:** `live_section_lists_sessions_with_status`, `new_session_dialog_starts_session`,
