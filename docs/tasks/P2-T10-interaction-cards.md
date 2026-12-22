@@ -2,7 +2,7 @@
 id: P2-T10
 title: "Interaction cards"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: [P2-T09]
 test_commit: 32d39b5
 feat_commit: null

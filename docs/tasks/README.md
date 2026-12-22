@@ -35,7 +35,7 @@ files, not the table.
 | [P2-T07](P2-T07-claude-backend.md) | Claude backend | plan-2-chat-and-agents | in-progress | P2-T06 |
 | [P2-T08](P2-T08-sidecar-host-in-the-app.md) | Sidecar host in the app | plan-2-chat-and-agents | in-progress | P2-T02, P2-T07 |
 | [P2-T09](P2-T09-chat-view.md) | Chat view | plan-2-chat-and-agents | todo | P2-T08 |
-| [P2-T10](P2-T10-interaction-cards.md) | Interaction cards | plan-2-chat-and-agents | todo | P2-T09 |
+| [P2-T10](P2-T10-interaction-cards.md) | Interaction cards | plan-2-chat-and-agents | in-progress | P2-T09 |
 | [P2-T11](P2-T11-sessions-in-the-workspace.md) | Sessions in the workspace | plan-2-chat-and-agents | todo | P2-T10, P2-T05, P2-T03, P2-T12 |
 | [P2-T12](P2-T12-worktrees.md) | Worktrees | plan-2-chat-and-agents | done | — |
 | [P2-T13](P2-T13-connection-profiles.md) | Connection profiles | plan-2-chat-and-agents | todo | P2-T08 |
