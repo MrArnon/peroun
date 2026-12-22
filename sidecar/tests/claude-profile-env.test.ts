@@ -34,9 +34,12 @@ async function envFor(extra: Partial<StartParams>) {
   process.env.ANTHROPIC_API_KEY = "dummy-key";
   process.env.ANTHROPIC_AUTH_TOKEN = "dummy-token";
   process.env.ANTHROPIC_CUSTOM_HEADERS = "x-test: 1";
+  process.env.AWS_BEARER_TOKEN_BEDROCK = "dummy-bedrock";
+  process.env.ANTHROPIC_BASE_URL = "https://user.example.test";
   try {
     const cap = capture();
-    const s = await createClaudeBackend(cap.queryFn as never).start(params(extra), () => {});
+    const backend = createClaudeBackend(cap.queryFn as never, async () => "2.1.355");
+    const s = await backend.start(params(extra), () => {});
     const env = cap.env();
     s.close();
     return env;
@@ -46,11 +49,33 @@ async function envFor(extra: Partial<StartParams>) {
   }
 }
 
+const blanked = {
+  ANTHROPIC_API_KEY: "",
+  ANTHROPIC_AUTH_TOKEN: "",
+  ANTHROPIC_CUSTOM_HEADERS: "",
+  ANTHROPIC_BASE_URL: "",
+  AWS_REGION: "us-east-1",
+};
+
 test("strip_auth_env_drops_inherited_credentials", async () => {
-  const env = await envFor({ stripAuthEnv: true });
+  const env = await envFor({ stripAuthEnv: true, settings: { env: blanked } });
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
   expect(env).not.toHaveProperty("ANTHROPIC_AUTH_TOKEN");
   expect(env).not.toHaveProperty("ANTHROPIC_CUSTOM_HEADERS");
+  expect(env).not.toHaveProperty("ANTHROPIC_BASE_URL");
+});
+
+test("strip_mirrors_exactly_the_blanked_names", async () => {
+  const env = await envFor({ stripAuthEnv: true, settings: { env: blanked } });
+  expect(env.AWS_BEARER_TOKEN_BEDROCK).toBe("dummy-bedrock");
+  const modelOnly = await envFor({ stripAuthEnv: true, settings: { model: "haiku" } });
+  expect(modelOnly.ANTHROPIC_API_KEY).toBe("dummy-key");
+  expect(modelOnly.ANTHROPIC_CUSTOM_HEADERS).toBe("x-test: 1");
+});
+
+test("blanked_names_are_kept_without_the_flag", async () => {
+  const env = await envFor({ settings: { env: blanked } });
+  expect(env.ANTHROPIC_API_KEY).toBe("dummy-key");
 });
 
 test("without_flag_credentials_are_inherited", async () => {
@@ -89,6 +114,12 @@ test("settings_are_delivered_off_argv", async () => {
   const o = await optionsFor({ settings: { env: {} } }, "2.1.355 (Claude Code)");
   expect(o.settingsDelivery).toBe("initialize");
   expect(await optionsFor({}, null)).not.toHaveProperty("settingsDelivery");
+});
+
+test("unreadable_version_with_settings_still_stays_off_argv", async () => {
+  const o = await optionsFor({ settings: { env: {} } }, null);
+  expect(o.settingsDelivery).toBe("initialize");
+  expect(o.settings).toEqual({ env: {} });
 });
 
 test("old_claude_fails_start_instead_of_using_argv", async () => {

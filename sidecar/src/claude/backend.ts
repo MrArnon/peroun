@@ -13,17 +13,42 @@ type SdkQuery = AsyncIterable<unknown> & {
 
 export type QueryFn = (args: { prompt: AsyncIterable<unknown>; options: object }) => SdkQuery;
 
-const AUTH_ENV = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"]);
-
 const MIN_SETTINGS_ON_STDIN = [2, 1, 327];
 
 export type VersionFn = (claudePath: string) => Promise<string | null>;
 
-function claudeVersion(claudePath: string): Promise<string | null> {
+const VERSION_TIMEOUT_MS = 10_000;
+
+// The own timer resolves even when a grandchild keeps the pipes open after the kill.
+export function claudeVersion(
+  claudePath: string,
+  timeoutMs = VERSION_TIMEOUT_MS,
+): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(claudePath, ["--version"], { timeout: 10_000 }, (err, stdout) =>
-      resolve(err ? null : stdout.trim()),
-    );
+    let settled = false;
+    const finish = (v: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    let child: ReturnType<typeof execFile> | undefined;
+    const timer = setTimeout(() => {
+      child?.kill("SIGKILL");
+      child?.stdout?.destroy();
+      child?.stderr?.destroy();
+      finish(null);
+    }, timeoutMs);
+    try {
+      child = execFile(
+        claudePath,
+        ["--version"],
+        { timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 64 * 1024, windowsHide: true },
+        (err, stdout) => finish(err ? null : String(stdout).trim()),
+      );
+    } catch {
+      finish(null);
+    }
   });
 }
 
@@ -38,15 +63,27 @@ function tooOld(version: string | null): boolean {
   return false;
 }
 
+const envName = (k: string) => (process.platform === "win32" ? k.toUpperCase() : k);
+
+/** Names the profile settings blank; the host's isolation policy decides them. */
+function blankedNames(settings: object | undefined): Set<string> {
+  const env = (settings as { env?: unknown } | undefined)?.env;
+  const out = new Set<string>();
+  if (env && typeof env === "object" && !Array.isArray(env)) {
+    for (const [k, v] of Object.entries(env)) if (v === "") out.add(envName(k));
+  }
+  return out;
+}
+
 function childEnv(
   extra: Record<string, string> | undefined,
-  stripAuth: boolean,
+  strip: Set<string>,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    const name = process.platform === "win32" ? k.toUpperCase() : k;
+    const name = envName(k);
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) continue;
-    if (stripAuth && AUTH_ENV.has(name)) continue;
+    if (strip.has(name)) continue;
     env[k] = v;
   }
   return { ...env, ...extra };
@@ -122,7 +159,7 @@ export function createClaudeBackend(
         cwd: p.cwd,
         includePartialMessages: true,
         canUseTool: bridge.canUseTool,
-        env: childEnv(p.env, p.stripAuthEnv === true),
+        env: childEnv(p.env, p.stripAuthEnv === true ? blankedNames(p.settings) : new Set()),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),

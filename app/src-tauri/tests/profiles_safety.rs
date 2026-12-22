@@ -1,8 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-use peroun_lib::{Profile, ProfileKind, ProfileStore};
+use peroun_lib::{Models, Profile, ProfileKind, ProfileStore, settings_for};
 use peroun_secrets::MemoryStore;
+use serde_json::Value;
 
 fn gateway(id: &str) -> Profile {
     Profile {
@@ -190,20 +191,123 @@ fn delete_rejects_bad_ids() {
     assert!(store(dir.path()).delete("x; touch pwned").is_err());
 }
 
-#[test]
-fn bedrock_start_settings_carry_no_helper_or_blank_credentials() {
+const CREDENTIALS: [&str; 8] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "ANTHROPIC_FOUNDRY_API_KEY",
+    "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+    "ANTHROPIC_AWS_API_KEY",
+];
+
+const SWITCHES: [&str; 7] = [
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_GATEWAY",
+];
+
+fn start_settings(kind: ProfileKind, secret: Option<&str>) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let s = store(dir.path());
-    let mut p = gateway("b1");
-    p.kind = ProfileKind::Bedrock {
-        region: "us-east-1".into(),
-        aws_profile: None,
-    };
-    s.save(p, None).unwrap();
-    let settings = s
-        .settings_for_start("b1", &dir.path().join("missing"))
+    let mut p = gateway("p1");
+    p.kind = kind;
+    p.models = Some(Models {
+        opus: Some("o".into()),
+        sonnet: None,
+        haiku: None,
+    });
+    s.save(p, secret.map(String::from)).unwrap();
+    s.settings_for_start("p1", &helper(dir.path()))
         .unwrap()
-        .unwrap();
-    assert!(settings.get("apiKeyHelper").is_none());
-    assert!(settings["env"].get("ANTHROPIC_API_KEY").is_none());
+        .unwrap()
+}
+
+fn blank(settings: &Value, name: &str) -> bool {
+    settings["env"][name] == ""
+}
+
+#[test]
+fn helper_kinds_blank_every_other_credential_and_provider() {
+    let kinds = [
+        ProfileKind::AnthropicApiKey,
+        ProfileKind::Gateway {
+            base_url: "https://gateway.example.test".into(),
+        },
+    ];
+    for kind in kinds {
+        let s = start_settings(kind, Some("k"));
+        for name in CREDENTIALS.iter().chain(SWITCHES.iter()) {
+            assert!(blank(&s, name), "{name}");
+        }
+        assert_ne!(s["env"]["ANTHROPIC_BASE_URL"], "");
+        assert_eq!(s["customHeadersHelper"], "");
+        assert!(s["apiKeyHelper"].as_str().unwrap().ends_with("\" p1"));
+        assert_eq!(s["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "o");
+    }
+}
+
+#[test]
+fn bedrock_keeps_only_its_own_switch_and_bearer_token() {
+    let s = start_settings(
+        ProfileKind::Bedrock {
+            region: "us-east-1".into(),
+            aws_profile: Some("work".into()),
+        },
+        None,
+    );
+    assert_eq!(s["env"]["CLAUDE_CODE_USE_BEDROCK"], "1");
+    assert!(s["env"].get("AWS_BEARER_TOKEN_BEDROCK").is_none());
+    assert_eq!(s["env"]["AWS_PROFILE"], "work");
+    for name in CREDENTIALS
+        .iter()
+        .filter(|n| **n != "AWS_BEARER_TOKEN_BEDROCK")
+    {
+        assert!(blank(&s, name), "{name}");
+    }
+    for name in SWITCHES.iter().filter(|n| **n != "CLAUDE_CODE_USE_BEDROCK") {
+        assert!(blank(&s, name), "{name}");
+    }
+    assert!(blank(&s, "ANTHROPIC_BASE_URL"));
+    assert_eq!(s["apiKeyHelper"], "");
+    assert_eq!(s["customHeadersHelper"], "");
+}
+
+#[test]
+fn vertex_keeps_only_its_own_switch() {
+    let s = start_settings(
+        ProfileKind::Vertex {
+            project_id: "proj".into(),
+            region: "us-east5".into(),
+        },
+        None,
+    );
+    assert_eq!(s["env"]["CLAUDE_CODE_USE_VERTEX"], "1");
+    assert_eq!(s["env"]["ANTHROPIC_VERTEX_PROJECT_ID"], "proj");
+    for name in CREDENTIALS.iter() {
+        assert!(blank(&s, name), "{name}");
+    }
+    for name in SWITCHES.iter().filter(|n| **n != "CLAUDE_CODE_USE_VERTEX") {
+        assert!(blank(&s, name), "{name}");
+    }
+    assert!(blank(&s, "ANTHROPIC_BASE_URL"));
+    assert_eq!(s["apiKeyHelper"], "");
+    assert_eq!(s["customHeadersHelper"], "");
+}
+
+#[test]
+fn isolation_leaves_settings_for_and_inherit_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = store(dir.path());
+    let h = helper(dir.path());
+    assert_eq!(s.settings_for_start("inherit", &h).unwrap(), None);
+    let p = gateway("g1");
+    let plain = settings_for(&p, &h).unwrap();
+    assert!(plain.get("customHeadersHelper").is_none());
+    assert!(plain["env"].get("ANTHROPIC_API_KEY").is_none());
 }

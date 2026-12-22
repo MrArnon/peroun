@@ -193,6 +193,53 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
     Some(Value::Object(settings))
 }
 
+/// Credential sources a profile replaces, as the agent CLI reads them.
+const CREDENTIAL_ENV: [&str; 8] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "ANTHROPIC_FOUNDRY_API_KEY",
+    "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+    "ANTHROPIC_AWS_API_KEY",
+];
+
+const PROVIDER_SWITCHES: [&str; 7] = [
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_GATEWAY",
+];
+
+const CREDENTIAL_SETTINGS: [&str; 2] = ["customHeadersHelper", "apiKeyHelper"];
+
+/// The isolation policy for every non-Inherit profile: anything the profile does not set
+/// itself is blanked, so the user's settings and environment cannot add a credential or
+/// switch the provider. Empty values win over the user's settings, and the sidecar also
+/// drops every blanked name from the agent's environment.
+fn isolate(kind: &ProfileKind, settings: &mut Map<String, Value>) {
+    let own: &[&str] = match kind {
+        ProfileKind::Bedrock { .. } => &["AWS_BEARER_TOKEN_BEDROCK"],
+        _ => &[],
+    };
+    if let Some(env) = settings.get_mut("env").and_then(Value::as_object_mut) {
+        let names = CREDENTIAL_ENV
+            .iter()
+            .chain(PROVIDER_SWITCHES.iter())
+            .chain(std::iter::once(&"ANTHROPIC_BASE_URL"));
+        for name in names.filter(|n| !own.contains(n)) {
+            env.entry(*name).or_insert_with(|| json!(""));
+        }
+    }
+    for key in CREDENTIAL_SETTINGS {
+        settings.entry(key).or_insert_with(|| json!(""));
+    }
+}
+
 /// Dev location of the key helper: next to the app executable. A bundled build supplies its own.
 pub fn key_helper_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -335,8 +382,8 @@ impl ProfileStore {
         self.require_secret_for(&self.find(id)?)
     }
 
-    /// Checks the profile can start and returns the settings the agent is launched with.
-    /// Profiles that use the key helper also blank the user's own credentials.
+    /// Checks the profile can start and returns the settings the agent is launched with,
+    /// isolated from the user's own credentials and provider choice.
     pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
         let _g = self.guard();
         let p = self.find(id)?;
@@ -350,15 +397,8 @@ impl ProfileStore {
             key_helper.to_path_buf()
         };
         let mut settings = settings_for(&p, &helper);
-        if let Some(env) = settings
-            .as_mut()
-            .filter(|_| needs_secret(&p.kind))
-            .and_then(|s| s.get_mut("env"))
-            .and_then(Value::as_object_mut)
-        {
-            env.insert("ANTHROPIC_AUTH_TOKEN".into(), json!(""));
-            env.insert("ANTHROPIC_API_KEY".into(), json!(""));
-            env.insert("ANTHROPIC_CUSTOM_HEADERS".into(), json!(""));
+        if let Some(Value::Object(s)) = settings.as_mut() {
+            isolate(&p.kind, s);
         }
         Ok(settings)
     }
@@ -478,6 +518,7 @@ mod tests {
         );
         assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
         assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
+        assert_eq!(settings["customHeadersHelper"], "");
     }
 
     #[test]
