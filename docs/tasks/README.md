@@ -25,7 +25,7 @@ files, not the table.
 | [P1-T14](P1-T14-terminal-tab-and-resume.md) | Terminal tab and resume | plan-1-foundation | done | P1-T03, P1-T13 |
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
-| [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | todo | P2-T08, P2-T13 |
+| [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | in-progress | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
 | [P2-T03](P2-T03-index-schema-2-agent-field-and-project-directory.md) | Index schema 2 - agent field and project directory | plan-2-chat-and-agents | done | — |
@@ -38,7 +38,7 @@ files, not the table.
 | [P2-T10](P2-T10-interaction-cards.md) | Interaction cards | plan-2-chat-and-agents | done | P2-T09 |
 | [P2-T11](P2-T11-sessions-in-the-workspace.md) | Sessions in the workspace | plan-2-chat-and-agents | done | P2-T10, P2-T05, P2-T03, P2-T12 |
 | [P2-T12](P2-T12-worktrees.md) | Worktrees | plan-2-chat-and-agents | done | — |
-| [P2-T13](P2-T13-connection-profiles.md) | Connection profiles | plan-2-chat-and-agents | in-progress | P2-T08 |
+| [P2-T13](P2-T13-connection-profiles.md) | Connection profiles | plan-2-chat-and-agents | done | P2-T08 |
 | [P2-T14](P2-T14-verification.md) | Verification | plan-2-chat-and-agents | todo | P2-T11, P2-T12, P2-T13, P2-S1, P2-T04 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
@@ -47,7 +47,7 @@ files, not the table.
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 
 - Plan 1: 17/18 done
-- Plan 2: 12/15 done
+- Plan 2: 13/15 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
