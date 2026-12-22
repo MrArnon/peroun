@@ -81,8 +81,9 @@ several sessions side by side, and the reading experience is where most time is 
 - **Panes:** each pane has its own tab strip (icon by kind: chat, terminal, transcript; title;
   close button on hover and for the active tab; a dot for unseen activity). The focused pane has a
   subtle accent line. Split adds a pane next to the focused one.
-- **Status bar** (24 px, bottom): index status, the focused session's profile and mode, the theme
-  switch; quiet text, accent only for warnings.
+- **Status bar** (24 px, bottom): index status, the focused session's mode, and its profile when
+  not the default; quiet text, accent only for warnings. The theme switch lives only in Settings →
+  Appearance, at the user's request.
 - **Empty states:** no sessions open — a centred block with the app name, a one-line explanation
   and two buttons: "New session" and "Open a recent session" (the five most recent as a list). An
   empty pane says "This pane is empty" with the same two actions plus "Move the current tab here".
