@@ -4,7 +4,7 @@ title: "Sidecar host in the app"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: [P2-T02, P2-T07]
-test_commit: null
+test_commit: 2bc6f4a
 feat_commit: null
 ---
 

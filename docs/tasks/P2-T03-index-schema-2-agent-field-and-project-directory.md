@@ -2,7 +2,7 @@
 id: P2-T03
 title: "Index schema 2 - agent field and project directory"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: []
 test_commit: 6f233b0
 feat_commit: null
