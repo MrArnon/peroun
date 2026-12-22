@@ -2,9 +2,9 @@
 id: P2-T18
 title: "Hook output in chat"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: [P2-T09]
-test_commit: null
+test_commit: 1d0b810
 feat_commit: null
 ---
 

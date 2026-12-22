@@ -43,7 +43,7 @@ files, not the table.
 | [P2-T15](P2-T15-bound-agent-history-memory.md) | Bound agent history memory | plan-2-chat-and-agents | todo | P2-T14 |
 | [P2-T16](P2-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-2-chat-and-agents | todo | P2-T14 |
 | [P2-T17](P2-T17-light-and-dark-themes.md) | Light and dark themes | plan-2-chat-and-agents | done | P2-T11 |
-| [P2-T18](P2-T18-hook-output-in-chat.md) | Hook output in chat | plan-2-chat-and-agents | todo | P2-T09 |
+| [P2-T18](P2-T18-hook-output-in-chat.md) | Hook output in chat | plan-2-chat-and-agents | in-progress | P2-T09 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
