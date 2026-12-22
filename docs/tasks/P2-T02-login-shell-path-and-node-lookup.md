@@ -2,10 +2,10 @@
 id: P2-T02
 title: "Login-shell PATH and Node lookup"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: []
 test_commit: 395f69a
-feat_commit: null
+feat_commit: 963040b
 ---
 
 # P2-T02: Login-shell PATH and Node lookup
