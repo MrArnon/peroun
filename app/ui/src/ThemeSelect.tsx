@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from "./theme";
 
-export function ThemeSelect() {
+export function ThemeSelect({ id }: { id?: string }) {
   const [choice, setChoice] = useState<ThemeChoice>(getThemeChoice);
   return (
     <select
+      id={id}
       aria-label="Theme"
       value={choice}
       onChange={(e) => {

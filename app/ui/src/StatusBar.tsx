@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
-import { ThemeSelect } from "./ThemeSelect";
 
 const POLL_MS = 400;
 
@@ -9,7 +8,9 @@ export function statusText(s: IndexStatus): string {
   return `${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`;
 }
 
-export function StatusBar() {
+type Props = { mode?: string | null; profile?: string };
+
+export function StatusBar({ mode, profile }: Props) {
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const indexing = status?.indexing ?? false;
 
@@ -31,15 +32,20 @@ export function StatusBar() {
   }, [indexing]);
 
   return (
-    <div className="status-bar" role="status">
-      {status ? statusText(status) : ""}
-      {status?.lastError ? (
-        <span className="status-error" title={status.lastError}>
-          {" "}
-          · {status.lastError}
-        </span>
-      ) : null}
-      <ThemeSelect />
-    </div>
+    <footer className="status-bar">
+      <span role="status">
+        {status ? statusText(status) : ""}
+        {status?.lastError ? (
+          <span className="status-error" title={status.lastError}>
+            {" "}
+            · {status.lastError}
+          </span>
+        ) : null}
+      </span>
+      <span className="status-end">
+        {mode ? <span>{`Mode: ${mode}`}</span> : null}
+        {profile ? <span title="Profile">{profile}</span> : null}
+      </span>
+    </footer>
   );
 }

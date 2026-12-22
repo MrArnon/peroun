@@ -52,17 +52,13 @@
   --diff-add-bg: #d3f0da;
   --diff-del-fg: #4a1212;
   --diff-del-bg: #fbd9d9;
-  --status-ready-fg: #ffffff;
-  --status-ready-bg: #1e7a34;
-  --status-running-fg: #ffffff;
-  --status-running-bg: #1d5fc4;
   --status-waiting-fg: #1a1100;
   --status-waiting-bg: #d98a00;
   --status-closed-fg: #ffffff;
   --status-closed-bg: #5f6670;
   --error-fg: #ffffff;
   --error-bg: #b3261e;
-  --accent: #1d5fc4;
+  --accent: var(--accent-bg);
   --muted-fg: #5a616b;
   --muted-bg: #ffffff;
   --placeholder-fg: #667085;
@@ -109,10 +105,6 @@
   --diff-add-bg: #17391f;
   --diff-del-fg: #fbdada;
   --diff-del-bg: #4a1d1d;
-  --status-ready-fg: #06210d;
-  --status-ready-bg: #3fb950;
-  --status-running-fg: #04172e;
-  --status-running-bg: #58a6ff;
   --status-waiting-fg: #1a1100;
   --status-waiting-bg: #e3a008;
   --status-closed-fg: #0e1013;
@@ -125,7 +117,6 @@
   --placeholder-bg: #16181d;
   --disabled-fg: #98a1ac;
   --disabled-bg: #20242b;
-  --accent: #58a6ff;
   --border: #88888844;
   --border-strong: #88888866;
   --overlay: #000000a0;
@@ -157,23 +148,213 @@ button {
 
 .app {
   display: grid;
-  grid-template: "header header" auto "side main" 1fr "status status" auto / 300px 1fr;
+  grid-template-areas:
+    "activity side main"
+    "status status status";
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr);
   height: 100vh;
 }
 
-.app > header {
-  grid-area: header;
-  padding: 4px 12px;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.activity-bar {
+  grid-area: activity;
+  display: flex;
+  flex-direction: column;
+  width: 44px;
+  padding: var(--space-1) 0;
+  background: var(--surface-2-bg);
+  color: var(--muted-fg);
+  border-right: 1px solid var(--border);
+}
+
+.activity-end {
+  margin-top: auto;
+}
+
+.activity-item {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: color 120ms;
+}
+
+.activity-item svg {
+  width: 20px;
+  height: 20px;
+}
+
+.activity-item:hover,
+.activity-item[aria-pressed="true"] {
+  color: var(--surface-2-fg);
+}
+
+.activity-item[aria-pressed="true"] {
+  box-shadow: inset 2px 0 0 var(--accent-bg);
+}
+
+.activity-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.side-panel {
+  grid-area: side;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  border-right: 1px solid var(--border);
+}
+
+.side-panel[hidden] {
+  display: none;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-2) 0 var(--space-3);
   border-bottom: 1px solid var(--border);
 }
 
-.app h1 {
-  font-size: var(--text-title);
+.sidebar-header h2 {
   margin: 0;
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-fg);
+}
+
+.sidebar-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.sidebar-action:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.sidebar-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sidebar-view[hidden] {
+  display: none;
+}
+
+.sidebar-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 3;
+  width: 6px;
+  height: auto;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  transition: background 120ms;
+}
+
+.sidebar-resize:hover,
+.sidebar-resize:focus-visible {
+  background: var(--focus);
+  outline: none;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3);
+}
+
+.settings-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-ui);
+}
+
+.settings .profiles-panel ul {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.settings .profiles-panel li {
+  display: flex;
+  gap: var(--space-1);
+  padding: 2px 0;
+}
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  font-size: var(--text-ui);
+}
+
+.profile-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-form button[type="submit"] {
+  align-self: flex-start;
 }
 
 .sidebar {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
@@ -187,7 +368,10 @@ button {
 .sidebar [role="listbox"] {
   overflow-y: auto;
   flex: 1;
-  outline: none;
+}
+
+.sidebar [role="listbox"]:focus-visible {
+  outline-offset: -2px;
 }
 
 .sidebar h2 {
@@ -208,11 +392,18 @@ button {
   padding-left: 28px;
 }
 
-.session[aria-selected="true"],
+.session:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.session[aria-selected="true"] {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
 .session:focus-visible {
-  background: var(--selected-bg);
-  color: var(--selected-fg);
-  outline: none;
+  outline-offset: -2px;
 }
 
 .session-title {
@@ -250,9 +441,22 @@ button {
 
 .status-bar {
   grid-area: status;
-  padding: 2px 12px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 24px;
+  padding: 0 var(--space-3);
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
   border-top: 1px solid var(--border);
+}
+
+.status-end {
+  display: flex;
+  gap: var(--space-4);
+  margin-left: auto;
 }
 
 .app main {
@@ -373,23 +577,6 @@ button {
   color: var(--muted-fg);
 }
 
-.side-column {
-  grid-area: side;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 1px solid var(--border);
-}
-
-.side-column .sidebar {
-  flex: 1;
-  border-right: none;
-}
-
-.side-actions {
-  padding: 8px;
-}
-
 .live h2 {
   font-size: var(--text-small);
   text-transform: uppercase;
@@ -418,15 +605,15 @@ button {
 }
 
 .status-ready {
-  background: var(--status-ready-bg);
+  background: var(--ok-bg);
 }
 
 .status-running {
-  background: var(--status-running-bg);
+  background: var(--accent-bg);
 }
 
 .status-waiting {
-  background: var(--status-waiting-bg);
+  background: var(--warn-bg);
 }
 
 .status-closed {

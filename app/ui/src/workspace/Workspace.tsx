@@ -16,12 +16,15 @@ import {
 } from "../api";
 import { ChatView } from "../chat/ChatView";
 import { createChatStore, type HistoryEntry } from "../chat/sessionStore";
-import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { SessionSidebar } from "../SessionSidebar";
+import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { TranscriptView } from "../TranscriptView";
+import { Icon } from "../ui/icons";
 import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
+import { SettingsView } from "./SettingsView";
+import { Shell } from "./Shell";
 import {
   initialWorkspace,
   layoutOf,
@@ -33,6 +36,7 @@ import {
   type Tab,
   TRANSCRIPT_TAB,
 } from "./store";
+import { useFocusedStatus } from "./useFocusedStatus";
 import { useModal } from "./useModal";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -90,10 +94,10 @@ export function Workspace() {
     title: string;
   } | null>(null);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
-  const [showProfiles, setShowProfiles] = useState(false);
   const [restored, setRestored] = useState(false);
   const [chats] = useState(createChatStore);
   const lastState = useRef(new Map<string, AgentState>());
+  const focused = useFocusedStatus(state, chats, profileNames);
   const focus = useRef(state.focus);
   focus.current = state.focus;
 
@@ -333,23 +337,29 @@ export function Workspace() {
   const tabFor = (id: string) => state.tabs.find((t) => t.id === id);
 
   return (
-    <>
-      <div className="side-column">
-        <div className="side-actions">
-          <button type="button" onClick={() => setDialogPane(state.focus)}>
-            New session
-          </button>
-        </div>
-        <LiveSessions
-          sessions={state.live}
-          onOpen={openLive}
-          onDismiss={(key) => dispatch({ type: "dismissLive", key })}
-        />
-        <SessionSidebar
-          onSelect={() => dispatch({ type: "activate", tabId: TRANSCRIPT_TAB })}
-          onSelectRow={setSelected}
-        />
-      </div>
+    <Shell
+      sessionActions={
+        <button type="button" className="sidebar-action" onClick={() => setDialogPane(state.focus)}>
+          <Icon name="plus" />
+          New session
+        </button>
+      }
+      sessions={
+        <>
+          <LiveSessions
+            sessions={state.live}
+            onOpen={openLive}
+            onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+          />
+          <SessionSidebar
+            onSelect={() => dispatch({ type: "activate", tabId: TRANSCRIPT_TAB })}
+            onSelectRow={setSelected}
+          />
+        </>
+      }
+      settings={<SettingsView onProfilesChanged={loadProfileNames} />}
+      status={<StatusBar {...focused} />}
+    >
       <main>
         <div className="tabs">
           <button
@@ -359,15 +369,7 @@ export function Workspace() {
           >
             Split
           </button>
-          <button
-            type="button"
-            aria-pressed={showProfiles}
-            onClick={() => setShowProfiles((v) => !v)}
-          >
-            Profiles
-          </button>
         </div>
-        {showProfiles && <ProfilesPanel onChanged={loadProfileNames} />}
         <div className="panes" data-count={state.panes.length}>
           {state.panes.map((pane, i) => (
             <section
@@ -502,6 +504,6 @@ export function Workspace() {
           onConfirm={confirmClose}
         />
       )}
-    </>
+    </Shell>
   );
 }
