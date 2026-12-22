@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{Worktree, WorktreeRequest, WorktreeRule, branch_name};
+use crate::{Worktree, WorktreeRequest, WorktreeRule, branch_name, slugify};
 
 const WORKTREES_DIR: [&str; 2] = [".claude", "worktrees"];
 
@@ -14,10 +14,16 @@ fn run(program: &str, args: &[String], dir: &Path) -> Result<String, String> {
         .output()
         .map_err(|e| format!("`{program}` could not run: {e}"))?;
     if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let detail = [stderr.trim(), stdout.trim()]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or("no output");
         return Err(format!(
-            "`{program} {}` failed: {}",
+            "`{program} {}` failed ({}): {detail}",
             args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
+            out.status
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -43,7 +49,11 @@ fn exclude_worktrees(repo: &Path) -> Result<(), String> {
     let rel = git(repo, &["rev-parse", "--git-path", "info/exclude"])?;
     let file = repo.join(rel);
     let entry = ".claude/worktrees/";
-    let current = fs::read_to_string(&file).unwrap_or_default();
+    let current = match fs::read_to_string(&file) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("cannot read {}: {e}", file.display())),
+    };
     if current.lines().any(|l| l.trim() == entry) {
         return Ok(());
     }
@@ -65,10 +75,14 @@ fn exclude_worktrees(repo: &Path) -> Result<(), String> {
 
 pub fn create(req: &WorktreeRequest, rule: &WorktreeRule) -> Result<Worktree, String> {
     let slug = req.slug.as_str();
-    if slug.is_empty() || slug.contains(['/', '\\']) || slug == ".." || slug == "." {
-        return Err(format!("invalid worktree name `{slug}`"));
+    if slug.is_empty() || slug != slugify(slug) {
+        return Err(format!(
+            "invalid worktree name `{slug}`: use lowercase letters, digits and '-'"
+        ));
     }
     let branch = branch_name(rule, req)?;
+    git(&req.repo, &["check-ref-format", "--branch", &branch])
+        .map_err(|e| format!("invalid branch name {branch}: {e}"))?;
     let path = worktrees_root(&req.repo).join(slug);
     if path.exists() {
         return Err(format!("path {} already exists", path.display()));
@@ -98,12 +112,17 @@ pub fn create(req: &WorktreeRequest, rule: &WorktreeRule) -> Result<Worktree, St
         return Err("base command printed nothing".to_string());
     }
 
-    exclude_worktrees(&req.repo)?;
+    if base.starts_with('-') {
+        return Err(format!("base `{base}` must not start with '-'"));
+    }
     let path_arg = path.to_string_lossy().into_owned();
     git(
         &req.repo,
-        &["worktree", "add", "-q", "-b", &branch, &path_arg, &base],
+        &[
+            "worktree", "add", "-q", "-b", &branch, "--", &path_arg, &base,
+        ],
     )?;
+    exclude_worktrees(&req.repo)?;
     let base = git(&path, &["rev-parse", "HEAD"]).unwrap_or(base);
     Ok(Worktree { path, branch, base })
 }
@@ -149,6 +168,82 @@ pub fn remove(path: &Path, force: bool) -> Result<(), String> {
     if force {
         args.push("--force");
     }
-    args.push(&path_arg);
+    args.extend(["--", &path_arg]);
     git(parent, &args).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::default_rule;
+
+    fn req(slug: &str) -> WorktreeRequest {
+        WorktreeRequest {
+            repo: PathBuf::from("/nonexistent-repo"),
+            slug: slug.to_string(),
+            ticket: None,
+        }
+    }
+
+    #[test]
+    fn rejects_bad_slugs_before_touching_git() {
+        for bad in ["", "-x", "a b", "A", "a/b", "..", "a.", "con:", "a\tb"] {
+            let err = create(&req(bad), &default_rule()).unwrap_err();
+            assert!(err.contains("invalid worktree name"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn rejects_bad_branch_before_side_effects() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = tmp.path();
+        git(repo, &["init", "-q"]).unwrap();
+        let rule = WorktreeRule {
+            branch_template: "-{slug}".to_string(),
+            fetch_command: Some(vec![
+                "git".into(),
+                "config".into(),
+                "x.y".into(),
+                "1".into(),
+            ]),
+            ..default_rule()
+        };
+        let request = WorktreeRequest {
+            repo: repo.to_path_buf(),
+            ..req("ok")
+        };
+        let err = create(&request, &rule).unwrap_err();
+        assert!(err.contains("invalid branch name"), "{err}");
+        assert!(git(repo, &["config", "x.y"]).is_err(), "fetch ran");
+        let exclude = fs::read_to_string(repo.join(".git/info/exclude")).unwrap_or_default();
+        assert!(!exclude.contains(".claude"));
+    }
+
+    #[test]
+    fn base_starting_with_dash_is_rejected() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = tmp.path();
+        git(repo, &["init", "-q"]).unwrap();
+        let mut config = fs::OpenOptions::new()
+            .append(true)
+            .open(repo.join(".git/config"))
+            .unwrap();
+        writeln!(config, "[x]\n\tbase = -bad").unwrap();
+        let rule = WorktreeRule {
+            base_command: Some(vec![
+                "git".into(),
+                "config".into(),
+                "--get".into(),
+                "x.base".into(),
+            ]),
+            ..default_rule()
+        };
+        let request = WorktreeRequest {
+            repo: repo.to_path_buf(),
+            ..req("ok")
+        };
+        let err = create(&request, &rule).unwrap_err();
+        assert!(err.contains("must not start with '-'"), "{err}");
+        assert!(!repo.join(".claude").exists());
+    }
 }
