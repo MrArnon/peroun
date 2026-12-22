@@ -50,3 +50,25 @@ fn subagent_rejected() {
     let err = resume_spec(Path::new("/opt/tools/claude"), &meta, home.path(), 80, 24).unwrap_err();
     assert_eq!(err, ResumeError::Subagent);
 }
+
+#[test]
+fn resume_prefers_project_cwd() {
+    let project = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let mut meta = session("s-1", work.path(), None);
+    meta.project_cwd = Some(project.path().to_string_lossy().into_owned());
+    let spec = resume_spec(Path::new("/opt/tools/claude"), &meta, home.path(), 80, 24).unwrap();
+    assert_eq!(spec.cwd, project.path().to_path_buf());
+}
+
+#[test]
+fn resume_falls_back_to_cwd() {
+    let root = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let mut meta = session("s-2", work.path(), None);
+    meta.project_cwd = Some(root.path().join("gone").to_string_lossy().into_owned());
+    let spec = resume_spec(Path::new("/opt/tools/claude"), &meta, home.path(), 80, 24).unwrap();
+    assert_eq!(spec.cwd, work.path().to_path_buf());
+}

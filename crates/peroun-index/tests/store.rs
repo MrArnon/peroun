@@ -8,7 +8,7 @@ fn meta(id: &str, title: &str, updated: i64) -> SessionMeta {
         id: id.to_string(),
         title: title.to_string(),
         file: PathBuf::from(format!("{id}.jsonl")),
-        provider: "claude-code".to_string(),
+        agent: "claude-code".to_string(),
         updated_ms: Some(updated),
         ..SessionMeta::default()
     }
@@ -267,7 +267,7 @@ fn file_state_roundtrip() {
     assert_eq!(store.parser_version().unwrap(), None);
     store.set_parser_version(4).unwrap();
     assert_eq!(store.parser_version().unwrap(), Some(4));
-    assert_eq!(Store::SCHEMA_VERSION, 1);
+    assert_eq!(Store::SCHEMA_VERSION, 2);
 }
 
 #[test]
@@ -322,4 +322,16 @@ fn reopen_file_db_keeps_data() {
     store.clear().unwrap();
     assert_eq!(store.get("s").unwrap(), None);
     assert!(store.search("narwhal", 10).unwrap().is_empty());
+}
+
+#[test]
+fn project_cwd_roundtrip() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut m = meta("p1", "Project dir", 1_700_000_000_000);
+    m.cwd = Some("/work/app/sub".to_string());
+    m.project_cwd = Some("/work/app".to_string());
+    store.put_session(&m, &[], st(1, 2)).unwrap();
+    let got = store.get("p1").unwrap().unwrap();
+    assert_eq!(got.project_cwd.as_deref(), Some("/work/app"));
+    assert_eq!(got, m);
 }

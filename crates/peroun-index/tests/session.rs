@@ -47,7 +47,7 @@ fn title_prefers_latest_ai_title() {
     let m = a.meta();
     assert_eq!(m.title, "Second title");
     assert_eq!(m.first_prompt.as_deref(), Some("hello there"));
-    assert_eq!(m.provider, "claude-code");
+    assert_eq!(m.agent, "claude-code");
     assert_eq!(m.id, "s1");
     assert_eq!(m.file, PathBuf::from("a.jsonl"));
 }
@@ -221,4 +221,21 @@ fn resume_from_meta_matches_single_pass() {
     assert_eq!(resumed.meta(), single.meta());
     assert_eq!(resumed.meta().user_messages, 2);
     assert_eq!(resumed.meta().malformed_lines, 1);
+}
+
+#[test]
+fn project_cwd_is_first_cwd() {
+    let mut a = acc();
+    let mut first = blank(EntryKind::User);
+    first.cwd = Some(String::new());
+    a.apply(&line(first));
+    let mut second = blank(EntryKind::User);
+    second.cwd = Some("/work/root".to_string());
+    a.apply(&line(second));
+    let mut third = blank(EntryKind::User);
+    third.cwd = Some("/work/root/sub".to_string());
+    a.apply(&line(third));
+    let m = a.meta();
+    assert_eq!(m.project_cwd.as_deref(), Some("/work/root"));
+    assert_eq!(m.cwd.as_deref(), Some("/work/root/sub"));
 }
