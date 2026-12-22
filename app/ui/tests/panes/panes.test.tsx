@@ -48,7 +48,10 @@ const iconOf = (tab: HTMLElement) => {
 };
 
 test("transcripts_open_as_tabs_and_refocus", async () => {
-  mocks.listSessions.mockResolvedValue([row("s1", "First work", 200), row("s2", "Second work", 100)]);
+  mocks.listSessions.mockResolvedValue([
+    row("s1", "First work", 200),
+    row("s2", "Second work", 100),
+  ]);
   render(<App />);
   fireEvent.click(await screen.findByRole("option", { name: /First work/ }));
   await waitFor(() => expect(sessionTabs(/First work/)).toHaveLength(1));
@@ -58,7 +61,9 @@ test("transcripts_open_as_tabs_and_refocus", async () => {
   expect(sessionTabs(/Second work/)[0]).toHaveAttribute("aria-selected", "true");
 
   fireEvent.click(screen.getByRole("option", { name: /First work/ }));
-  await waitFor(() => expect(sessionTabs(/First work/)[0]).toHaveAttribute("aria-selected", "true"));
+  await waitFor(() =>
+    expect(sessionTabs(/First work/)[0]).toHaveAttribute("aria-selected", "true"),
+  );
   expect(sessionTabs(/First work/)).toHaveLength(1);
   expect(sessionTabs(/Second work/)).toHaveLength(1);
 });
@@ -124,7 +129,9 @@ test("last_tab_close_closes_pane_unless_only", async () => {
   fireEvent.click(within(pane2).getByRole("button", { name: "Close beta" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Close session?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Close session" }));
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Pane 2" })).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: "Pane 2" })).not.toBeInTheDocument(),
+  );
   expect(screen.getByRole("region", { name: "Pane 1" })).toBeInTheDocument();
 
   const pane1 = screen.getByRole("region", { name: "Pane 1" });
@@ -151,7 +158,11 @@ test("empty_pane_actions", async () => {
   fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-  fireEvent.click(within(screen.getByRole("region", { name: "Pane 2" })).getByRole("button", { name: "Move the current tab here" }));
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Pane 2" })).getByRole("button", {
+      name: "Move the current tab here",
+    }),
+  );
   await waitFor(() =>
     expect(
       within(screen.getByRole("region", { name: "Pane 2" })).getAllByRole("tab").length,
@@ -161,7 +172,10 @@ test("empty_pane_actions", async () => {
 });
 
 test("app_empty_state_lists_recent", async () => {
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify({ panes: [{ tabs: [], active: null }], focus: 0 }));
+  localStorage.setItem(
+    LAYOUT_KEY,
+    JSON.stringify({ panes: [{ tabs: [], active: null }], focus: 0 }),
+  );
   mocks.listSessions.mockResolvedValue(
     [1, 2, 3, 4, 5, 6].map((n) => row(`s${n}`, `Recent ${n}`, n * 100)),
   );
