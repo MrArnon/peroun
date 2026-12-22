@@ -34,6 +34,8 @@ struct Probe {
     host: AgentHost,
     claude: PathBuf,
     events: Events,
+    // Every emitted event with its sequence number, as a reattaching window would compare.
+    seqs: Arc<Mutex<Vec<(String, u64, Value)>>>,
     keys: Vec<String>,
 }
 
@@ -66,12 +68,20 @@ fn probe(extra_env: Vec<(String, String)>) -> Probe {
     };
     let events: Events = Arc::default();
     let sink = Arc::clone(&events);
+    let seqs: Arc<Mutex<Vec<(String, u64, Value)>>> = Arc::default();
+    let seq_sink = Arc::clone(&seqs);
     let host = AgentHost::new(spec, move |name, payload| {
         if name == "agent-event" {
             let key = payload["sessionKey"]
                 .as_str()
                 .unwrap_or_default()
                 .to_string();
+            if let Some(seq) = payload["seq"].as_u64() {
+                seq_sink
+                    .lock()
+                    .unwrap()
+                    .push((key.clone(), seq, payload["event"].clone()));
+            }
             sink.lock().unwrap().push((key, payload["event"].clone()));
         }
     })
@@ -80,6 +90,7 @@ fn probe(extra_env: Vec<(String, String)>) -> Probe {
         host,
         claude,
         events,
+        seqs,
         keys: Vec::new(),
     }
 }
@@ -961,7 +972,9 @@ const AGENT_ARGV_MARK: &str = "stream-json";
 const PROBE_IDENTITY_TOKEN: &str = "probe-identity-not-real";
 
 /// Remote hosts (no ports) of the TCP connections in the sidecar's process group, which holds
-/// the agent and its helpers; the fake gateway is left out.
+/// the agent and every process it starts; the fake gateway is left out. Each host is tagged
+/// `agent` when the agent process itself holds the connection, else with the holder's command
+/// name (a user's MCP server, for example).
 fn foreign_connections(gateway_port: u16) -> Vec<String> {
     let me = std::process::id().to_string();
     let ps = Command::new("ps")
@@ -969,33 +982,62 @@ fn foreign_connections(gateway_port: u16) -> Vec<String> {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
+    let rows: Vec<(&str, &str, &str)> = ps
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let (pid, rest) = l.split_once(char::is_whitespace)?;
+            let (ppid, args) = rest.trim_start().split_once(char::is_whitespace)?;
+            Some((pid, ppid, args))
+        })
+        .collect();
     // The sidecar is this test's child and leads its own process group.
-    let Some(group) = ps.lines().find_map(|l| {
-        let mut f = l.split_whitespace();
-        let (pid, ppid) = (f.next()?, f.next()?);
-        (ppid == me && l.contains("main.js")).then(|| pid.to_string())
-    }) else {
+    let Some(group) = rows
+        .iter()
+        .find(|(_, ppid, args)| *ppid == me && args.contains("main.js"))
+        .map(|(pid, _, _)| pid.to_string())
+    else {
         return Vec::new();
     };
+    let agents: Vec<&str> = rows
+        .iter()
+        .filter(|(_, ppid, args)| *ppid == group && args.contains(AGENT_ARGV_MARK))
+        .map(|(pid, _, _)| *pid)
+        .collect();
     let out = Command::new("lsof")
-        .args(["-nP", "-a", "-g", &group, "-iTCP", "-Fn"])
+        .args(["-nP", "-a", "-g", &group, "-iTCP", "-Fpcn"])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     let gateway = format!("127.0.0.1:{gateway_port}");
-    let mut hosts: Vec<String> = out
-        .lines()
-        .filter_map(|l| {
-            l.strip_prefix('n')?
-                .split_once("->")
-                .map(|(_, r)| r.to_string())
-        })
-        .filter(|remote| *remote != gateway)
-        .filter_map(|remote| remote.rsplit_once(':').map(|(h, _)| h.to_string()))
-        .collect();
+    let (mut pid, mut command) = (String::new(), String::new());
+    let mut hosts = Vec::new();
+    for line in out.lines() {
+        if let Some(p) = line.strip_prefix('p') {
+            pid = p.to_string();
+        } else if let Some(c) = line.strip_prefix('c') {
+            command = c.to_string();
+        } else if let Some((_, remote)) = line.strip_prefix('n').and_then(|n| n.split_once("->"))
+            && remote != gateway
+            && let Some((host, _)) = remote.rsplit_once(':')
+        {
+            let holder = if agents.contains(&pid.as_str()) {
+                "agent".to_string()
+            } else if pid == group {
+                "sidecar".to_string()
+            } else {
+                format!("child {command}")
+            };
+            hosts.push(format!("{host} ({holder})"));
+        }
+    }
     hosts.sort();
     hosts.dedup();
     hosts
+}
+
+fn host_of(tagged: &str) -> &str {
+    tagged.split_once(' ').map_or(tagged, |(h, _)| h)
 }
 
 struct GatewayRun {
@@ -1395,6 +1437,179 @@ fn gateway_profile_ignores_identity_token() {
             run.requests.len(),
             run.connection_samples,
             run.foreign_hosts
+        ),
+    );
+}
+
+fn private_ipv4(host: &str) -> bool {
+    host.parse::<std::net::Ipv4Addr>()
+        .is_ok_and(|ip| ip.is_private() || ip.is_loopback() || ip.is_link_local())
+}
+
+fn addresses_of(name: &str) -> Vec<String> {
+    use std::net::ToSocketAddrs;
+    (name, 443)
+        .to_socket_addrs()
+        .map(|a| a.map(|s| s.ip().to_string()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn gateway_profile_non_model_traffic() {
+    let check = "gateway profile opens no non-model traffic";
+    let Some(run) = run_gateway(check, None, vec![]) else {
+        return;
+    };
+    let anthropic: Vec<String> = ["api.anthropic.com", "claude.ai", "statsig.anthropic.com"]
+        .iter()
+        .flat_map(|n| addresses_of(n))
+        .collect();
+    let npm = addresses_of("registry.npmjs.org");
+    let hosts = &run.foreign_hosts;
+    let to_anthropic: Vec<&String> = hosts
+        .iter()
+        .filter(|h| anthropic.iter().any(|a| a == host_of(h)))
+        .collect();
+    let to_npm: Vec<&String> = hosts
+        .iter()
+        .filter(|h| npm.iter().any(|a| a == host_of(h)))
+        .collect();
+    let public: Vec<&String> = hosts.iter().filter(|h| !private_ipv4(host_of(h))).collect();
+    let private: Vec<&String> = hosts.iter().filter(|h| private_ipv4(host_of(h))).collect();
+    // Children of the agent are the user's own stdio MCP servers, which a profile keeps.
+    let own = |h: &&String| h.ends_with("(agent)") || h.ends_with("(sidecar)");
+    let own_public: Vec<&String> = public.iter().copied().filter(own).collect();
+    let own_anthropic: Vec<&String> = to_anthropic.iter().copied().filter(own).collect();
+    let own_npm: Vec<&String> = to_npm.iter().copied().filter(own).collect();
+    let from_children: Vec<&String> = hosts.iter().filter(|h| h.contains("(child ")).collect();
+    println!(
+        "TRAFFIC {} sample(s); private hosts: {private:?}; public hosts: {public:?}; Anthropic: {to_anthropic:?}; npm: {to_npm:?}",
+        run.connection_samples
+    );
+    assert!(run.connection_samples > 0, "no connection sample was taken");
+    assert!(
+        to_anthropic.is_empty(),
+        "the session connected to Anthropic: {to_anthropic:?}"
+    );
+    assert!(
+        own_anthropic.is_empty() && own_npm.is_empty(),
+        "the agent reached Anthropic or npm"
+    );
+    assert!(
+        own_public.is_empty(),
+        "the agent itself connected to public hosts: {own_public:?}"
+    );
+    let agent_hosts: Vec<&String> = hosts.iter().filter(own).collect();
+    report(
+        check,
+        "pass",
+        &format!(
+            "{} sample(s): the agent reached only the fake gateway and {agent_hosts:?} (the user's HTTP MCP servers); its stdio MCP servers reached {from_children:?}; no Anthropic host",
+            run.connection_samples
+        ),
+    );
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn history_replays_after_reattach() {
+    let check = "agent_history replays the events in order";
+    let (_tmp, dir) = scratch();
+    let mut p = probe(vec![]);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let key = p.start(&dir, "default", None, haiku(json!({})), None);
+    let mut cursor = 0;
+    let prompt = "Reply with the single word pong.";
+    let outcome = p.turn(&key, &mut cursor, prompt, deadline, &mut |_| {
+        deny("not needed")
+    });
+    if skipped_by_user_hook(check, &outcome) {
+        return;
+    }
+    expect_ended(check, outcome);
+    let mut c = 0;
+    p.ready(&key, &mut c, deadline);
+
+    let history = p.host.history(&key).expect("history failed");
+    let again = p.host.history(&key).expect("history failed");
+    assert_eq!(
+        history, again,
+        "two reads of an idle session's history differ"
+    );
+    let entries: Vec<(u64, Value)> = history
+        .iter()
+        .map(|h| (h["seq"].as_u64().expect("seq"), h["event"].clone()))
+        .collect();
+    assert!(
+        entries.windows(2).all(|w| w[0].0 < w[1].0),
+        "history is not in sequence order"
+    );
+    let first = &entries.first().expect("empty history").1;
+    assert_eq!(
+        first["kind"], "userPrompt",
+        "history does not start with the prompt"
+    );
+    assert_eq!(first["text"], prompt);
+
+    let emitted: Vec<(u64, Value)> = p
+        .seqs
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(k, _, _)| *k == key)
+        .map(|(_, seq, e)| (*seq, e.clone()))
+        .collect();
+    let finished: Vec<&Value> = emitted
+        .iter()
+        .filter(|(_, e)| e["kind"] == "assistantMessage")
+        .map(|(_, e)| &e["messageId"])
+        .collect();
+    let mut missing = 0;
+    for (seq, e) in &emitted {
+        let replaced = e["kind"] == "textDelta" && finished.contains(&&e["messageId"]);
+        match entries.iter().find(|(s, _)| s == seq) {
+            Some((_, h)) => assert_eq!(h, e, "history entry {seq} differs from the emitted event"),
+            None if replaced => {}
+            None => missing += 1,
+        }
+    }
+    assert_eq!(
+        missing, 0,
+        "{missing} emitted event(s) missing from the history"
+    );
+    let local = entries
+        .iter()
+        .filter(|(s, _)| !emitted.iter().any(|(e, _)| e == s))
+        .map(|(_, e)| e["kind"].as_str().unwrap_or("?").to_string())
+        .collect::<Vec<_>>();
+    let kinds: Vec<&str> = entries
+        .iter()
+        .map(|(_, e)| e["kind"].as_str().unwrap_or("?"))
+        .collect();
+    let pos = |k: &str| kinds.iter().position(|x| *x == k);
+    assert!(
+        pos("ready") < pos("assistantMessage") && pos("assistantMessage") < pos("turnEnd"),
+        "ready, assistantMessage and turnEnd are out of order: {kinds:?}"
+    );
+
+    p.close_and_wait(&key, &mut cursor, Instant::now() + Duration::from_secs(10))
+        .expect("no closed event");
+    let after = p.host.history(&key).expect("history after close failed");
+    let starts_same = after.len() >= history.len() && after[..history.len()] == history[..];
+    let ends_closed = after.last().is_some_and(|h| h["event"]["kind"] == "closed");
+    assert!(
+        starts_same,
+        "history changed its earlier entries after close"
+    );
+    assert!(ends_closed, "history after close does not end with closed");
+    report(
+        check,
+        "pass",
+        &format!(
+            "{} entries in sequence order, starting with userPrompt; every emitted event present and equal ({} textDelta replaced by its message); local entries {local:?}; after close it ends with closed",
+            entries.len(),
+            emitted.len() + local.len() - entries.len()
         ),
     );
 }
