@@ -2,7 +2,7 @@
 id: P2-T13
 title: "Connection profiles"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: [P2-T08]
 test_commit: 8812c97
 feat_commit: null

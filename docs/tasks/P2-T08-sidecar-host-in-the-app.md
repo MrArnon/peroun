@@ -2,10 +2,10 @@
 id: P2-T08
 title: "Sidecar host in the app"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T02, P2-T07]
 test_commit: 2bc6f4a
-feat_commit: null
+feat_commit: 2a8274c
 ---
 
 # P2-T08: Sidecar host in the app
