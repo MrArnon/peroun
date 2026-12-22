@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import type { AgentEvent, PermissionMode, StartParams } from "../protocol.js";
@@ -12,7 +13,30 @@ type SdkQuery = AsyncIterable<unknown> & {
 
 export type QueryFn = (args: { prompt: AsyncIterable<unknown>; options: object }) => SdkQuery;
 
-const AUTH_ENV = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]);
+const AUTH_ENV = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"]);
+
+const MIN_SETTINGS_ON_STDIN = [2, 1, 327];
+
+export type VersionFn = (claudePath: string) => Promise<string | null>;
+
+function claudeVersion(claudePath: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(claudePath, ["--version"], { timeout: 10_000 }, (err, stdout) =>
+      resolve(err ? null : stdout.trim()),
+    );
+  });
+}
+
+function tooOld(version: string | null): boolean {
+  const m = version?.match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return false;
+  const got = [Number(m[1]), Number(m[2]), Number(m[3])];
+  for (let i = 0; i < 3; i++) {
+    const want = MIN_SETTINGS_ON_STDIN[i] ?? 0;
+    if ((got[i] ?? 0) !== want) return (got[i] ?? 0) < want;
+  }
+  return false;
+}
 
 function childEnv(
   extra: Record<string, string> | undefined,
@@ -63,9 +87,20 @@ function createInputQueue() {
   };
 }
 
-export function createClaudeBackend(queryFn: QueryFn = query as unknown as QueryFn): AgentBackend {
+export function createClaudeBackend(
+  queryFn: QueryFn = query as unknown as QueryFn,
+  versionFn: VersionFn = claudeVersion,
+): AgentBackend {
   return {
     async start(p: StartParams, emit: (e: AgentEvent) => void): Promise<AgentSession> {
+      if (p.settings) {
+        const version = await versionFn(p.claudePath);
+        if (tooOld(version)) {
+          throw new Error(
+            `Claude Code ${version} is too old for connection profiles; update to 2.1.327 or newer`,
+          );
+        }
+      }
       const bridge = createRequestBridge(emit);
       const input = createInputQueue();
       let closed = false;
@@ -90,7 +125,7 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
         env: childEnv(p.env, p.stripAuthEnv === true),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
-        ...(p.settings ? { settings: p.settings } : {}),
+        ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),
       };
       const state = createMapState();
       const q = queryFn({ prompt: input.iterable, options });

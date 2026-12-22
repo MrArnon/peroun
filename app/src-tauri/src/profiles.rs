@@ -358,6 +358,7 @@ impl ProfileStore {
         {
             env.insert("ANTHROPIC_AUTH_TOKEN".into(), json!(""));
             env.insert("ANTHROPIC_API_KEY".into(), json!(""));
+            env.insert("ANTHROPIC_CUSTOM_HEADERS".into(), json!(""));
         }
         Ok(settings)
     }

@@ -15,7 +15,11 @@ function capture() {
       close: () => {},
     };
   };
-  return { queryFn, env: () => options.env as Record<string, string | undefined> };
+  return {
+    queryFn,
+    options: () => options,
+    env: () => options.env as Record<string, string | undefined>,
+  };
 }
 
 const params = (extra: Partial<StartParams>): StartParams => ({
@@ -29,6 +33,7 @@ async function envFor(extra: Partial<StartParams>) {
   const saved = { ...process.env };
   process.env.ANTHROPIC_API_KEY = "dummy-key";
   process.env.ANTHROPIC_AUTH_TOKEN = "dummy-token";
+  process.env.ANTHROPIC_CUSTOM_HEADERS = "x-test: 1";
   try {
     const cap = capture();
     const s = await createClaudeBackend(cap.queryFn as never).start(params(extra), () => {});
@@ -45,6 +50,7 @@ test("strip_auth_env_drops_inherited_credentials", async () => {
   const env = await envFor({ stripAuthEnv: true });
   expect(env).not.toHaveProperty("ANTHROPIC_API_KEY");
   expect(env).not.toHaveProperty("ANTHROPIC_AUTH_TOKEN");
+  expect(env).not.toHaveProperty("ANTHROPIC_CUSTOM_HEADERS");
 });
 
 test("without_flag_credentials_are_inherited", async () => {
@@ -69,4 +75,26 @@ test("start_rejects_non_boolean_strip_auth_env", async () => {
   };
   expect((await send(1, "yes")).error).toBeDefined();
   expect((await send(2, true)).error).toBeUndefined();
+});
+
+async function optionsFor(extra: Partial<StartParams>, version: string | null) {
+  const cap = capture();
+  const backend = createClaudeBackend(cap.queryFn as never, async () => version);
+  const s = await backend.start(params(extra), () => {});
+  s.close();
+  return cap.options();
+}
+
+test("settings_are_delivered_off_argv", async () => {
+  const o = await optionsFor({ settings: { env: {} } }, "2.1.355 (Claude Code)");
+  expect(o.settingsDelivery).toBe("initialize");
+  expect(await optionsFor({}, null)).not.toHaveProperty("settingsDelivery");
+});
+
+test("old_claude_fails_start_instead_of_using_argv", async () => {
+  await expect(optionsFor({ settings: { env: {} } }, "2.1.326 (Claude Code)")).rejects.toThrow(
+    /too old/,
+  );
+  await expect(optionsFor({ settings: { env: {} } }, "1.9.0")).rejects.toThrow(/too old/);
+  await expect(optionsFor({ settings: { env: {} } }, "2.1.327")).resolves.toBeDefined();
 });

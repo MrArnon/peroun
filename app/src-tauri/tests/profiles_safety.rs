@@ -95,6 +95,7 @@ fn missing_helper_is_refused_and_good_path_gets_blank_credentials() {
     let h = helper(dir.path());
     let settings = s.settings_for_start("g1", &h).unwrap().unwrap();
     assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
+    assert_eq!(settings["env"]["ANTHROPIC_CUSTOM_HEADERS"], "");
     assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
     assert!(
         settings["apiKeyHelper"]
