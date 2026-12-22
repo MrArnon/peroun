@@ -2,10 +2,10 @@
 id: P2-T06
 title: "Sidecar protocol and backend interface"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T01]
 test_commit: 7d947e5
-feat_commit: null
+feat_commit: 4c027cc
 ---
 
 # P2-T06: Sidecar protocol and backend interface
