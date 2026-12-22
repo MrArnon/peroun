@@ -5,7 +5,7 @@ plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T08]
 test_commit: 8812c97
-feat_commit: 1fb63c1
+feat_commit: f7e8d4d
 ---
 
 # P2-T13: Connection profiles
