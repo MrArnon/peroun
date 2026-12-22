@@ -40,11 +40,10 @@ pub fn resume_spec(
     if !valid_session_id(&session.id) {
         return Err(ResumeError::InvalidSessionId);
     }
-    let cwd = session
-        .cwd
-        .as_deref()
-        .map(Path::new)
-        .filter(|p| p.is_dir())
+    let cwd = [&session.project_cwd, &session.cwd]
+        .into_iter()
+        .filter_map(|c| c.as_deref().map(Path::new))
+        .find(|p| p.is_dir())
         .unwrap_or(home);
     Ok(PtySpec {
         program: claude.to_path_buf(),

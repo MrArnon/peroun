@@ -63,9 +63,10 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
     parent_id TEXT,
-    provider TEXT NOT NULL,
+    agent TEXT NOT NULL,
     file TEXT NOT NULL,
     cwd TEXT,
+    project_cwd TEXT,
     git_branch TEXT,
     title TEXT NOT NULL,
     first_prompt TEXT,
@@ -213,7 +214,7 @@ mod private {
 }
 
 impl Store {
-    pub const SCHEMA_VERSION: u32 = 1;
+    pub const SCHEMA_VERSION: u32 = 2;
 
     /// Fails when the file is not an index of this schema version.
     pub fn open(path: &Path) -> Result<Store> {
@@ -321,16 +322,17 @@ impl Store {
         let file = path_key(&meta.file);
         let files_json = serde_json::to_string(&meta.files)?;
         tx.execute(
-            "INSERT OR REPLACE INTO sessions(id, parent_id, provider, file, cwd, git_branch, \
+            "INSERT OR REPLACE INTO sessions(id, parent_id, agent, file, cwd, project_cwd, git_branch, \
              title, first_prompt, started_ms, updated_ms, model, input_tokens, output_tokens, \
              files, user_messages, malformed_lines) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
             params![
                 meta.id,
                 meta.parent_id,
-                meta.provider,
+                meta.agent,
                 file,
                 meta.cwd,
+                meta.project_cwd,
                 meta.git_branch,
                 meta.title,
                 meta.first_prompt,
@@ -415,30 +417,31 @@ impl Store {
         let row = self
             .conn
             .query_row(
-                "SELECT id, parent_id, provider, file, cwd, git_branch, title, first_prompt, \
+                "SELECT id, parent_id, agent, file, cwd, project_cwd, git_branch, title, first_prompt, \
                  started_ms, updated_ms, model, input_tokens, output_tokens, files, \
                  user_messages, malformed_lines FROM sessions WHERE id = ?1",
                 [id],
                 |r| {
-                    let files: String = r.get(13)?;
+                    let files: String = r.get(14)?;
                     Ok((
                         SessionMeta {
                             id: r.get(0)?,
                             parent_id: r.get(1)?,
-                            provider: r.get(2)?,
+                            agent: r.get(2)?,
                             file: r.get::<_, String>(3)?.into(),
                             cwd: r.get(4)?,
-                            git_branch: r.get(5)?,
-                            title: r.get(6)?,
-                            first_prompt: r.get(7)?,
-                            started_ms: r.get(8)?,
-                            updated_ms: r.get(9)?,
-                            model: r.get(10)?,
-                            input_tokens: r.get::<_, i64>(11)? as u64,
-                            output_tokens: r.get::<_, i64>(12)? as u64,
+                            project_cwd: r.get(5)?,
+                            git_branch: r.get(6)?,
+                            title: r.get(7)?,
+                            first_prompt: r.get(8)?,
+                            started_ms: r.get(9)?,
+                            updated_ms: r.get(10)?,
+                            model: r.get(11)?,
+                            input_tokens: r.get::<_, i64>(12)? as u64,
+                            output_tokens: r.get::<_, i64>(13)? as u64,
                             files: BTreeSet::new(),
-                            user_messages: r.get(14)?,
-                            malformed_lines: r.get(15)?,
+                            user_messages: r.get(15)?,
+                            malformed_lines: r.get(16)?,
                         },
                         files,
                     ))

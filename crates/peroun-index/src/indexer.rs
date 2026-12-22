@@ -11,7 +11,7 @@ use crate::scan::{FileRole, SessionFile, classify, discover};
 use crate::session::Accumulator;
 use crate::store::{FileState, Store};
 
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 const CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 

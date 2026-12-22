@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use crate::parse::{Entry, EntryKind, ParsedLine};
 
-const PROVIDER: &str = "claude-code";
+const AGENT: &str = "claude-code";
 const TITLE_CHARS: usize = 120;
 const UNTITLED: &str = "(untitled)";
 
@@ -11,9 +11,10 @@ const UNTITLED: &str = "(untitled)";
 pub struct SessionMeta {
     pub id: String,
     pub parent_id: Option<String>,
-    pub provider: String,
+    pub agent: String,
     pub file: PathBuf,
     pub cwd: Option<String>,
+    pub project_cwd: Option<String>,
     pub git_branch: Option<String>,
     pub title: String,
     pub first_prompt: Option<String>,
@@ -62,7 +63,7 @@ impl Accumulator {
     }
 
     pub fn from_meta(mut meta: SessionMeta) -> Self {
-        meta.provider = PROVIDER.to_string();
+        meta.agent = AGENT.to_string();
         let fallback = fallback_title(meta.first_prompt.as_deref());
         let ai_title =
             (!meta.title.is_empty() && meta.title != fallback).then(|| meta.title.clone());
@@ -91,6 +92,9 @@ impl Accumulator {
         if let Some(ts) = e.timestamp_ms {
             m.started_ms = Some(m.started_ms.map_or(ts, |s| s.min(ts)));
             m.updated_ms = Some(m.updated_ms.map_or(ts, |u| u.max(ts)));
+        }
+        if m.project_cwd.is_none() {
+            m.project_cwd = e.cwd.clone().filter(|c| !c.is_empty());
         }
         set_latest(&mut m.cwd, &e.cwd);
         set_latest(&mut m.git_branch, &e.git_branch);
