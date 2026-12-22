@@ -13,10 +13,6 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-const selectByName = (name: string, value: string) => {
-  fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
-};
-
 const openDialog = async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "New session" }));
