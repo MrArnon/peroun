@@ -66,9 +66,13 @@ pub fn login_shell_path(env: &Env, timeout: Duration) -> Option<Vec<PathBuf>> {
     });
     let buf = rx.recv_timeout(remaining(deadline)).ok();
     let status = buf.as_ref().and_then(|_| wait_until(&mut child, deadline));
-    if !status.is_some_and(|s| s.success()) {
-        kill_group(&mut child);
-        return None;
+    match settle(status) {
+        Settled::Succeeded => {}
+        Settled::Failed => return None,
+        Settled::Running => {
+            kill_group(&mut child);
+            return None;
+        }
     }
     let paths = parse_shell_path(&String::from_utf8_lossy(&buf?), env.os);
     (!paths.is_empty()).then_some(paths)
@@ -76,6 +80,23 @@ pub fn login_shell_path(env: &Env, timeout: Duration) -> Option<Vec<PathBuf>> {
 
 fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Settled {
+    Succeeded,
+    Failed,
+    Running,
+}
+
+// A reaped shell's group id may already belong to another process, so only an unreaped shell
+// is signalled.
+fn settle(status: Option<ExitStatus>) -> Settled {
+    match status {
+        Some(s) if s.success() => Settled::Succeeded,
+        Some(_) => Settled::Failed,
+        None => Settled::Running,
+    }
 }
 
 fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
@@ -204,6 +225,23 @@ mod tests {
         let env = env_with_shell("#!/bin/sh\nexec yes\n", tmp.path());
         let start = Instant::now();
         assert_eq!(login_shell_path(&env, Duration::from_millis(500)), None);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn only_an_unreaped_shell_is_signalled() {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(settle(Some(ExitStatus::from_raw(0))), Settled::Succeeded);
+        assert_eq!(settle(Some(ExitStatus::from_raw(1 << 8))), Settled::Failed);
+        assert_eq!(settle(None), Settled::Running);
+    }
+
+    #[test]
+    fn failing_shell_with_a_live_grandchild_is_bounded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = env_with_shell("#!/bin/sh\nsleep 5 &\nexit 3\n", tmp.path());
+        let start = Instant::now();
+        assert_eq!(login_shell_path(&env, Duration::from_millis(300)), None);
         assert!(start.elapsed() < Duration::from_secs(2));
     }
 
