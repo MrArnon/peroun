@@ -2,7 +2,7 @@
 id: P2-T12
 title: "Worktrees"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: []
 test_commit: 160642f
 feat_commit: null
