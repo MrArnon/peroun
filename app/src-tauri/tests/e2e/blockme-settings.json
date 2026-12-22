@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if grep -q BLOCKME; then echo 'peroun probe hook: BLOCKME is not allowed' >&2; exit 2; fi"
+          }
+        ]
+      }
+    ]
+  }
+}
