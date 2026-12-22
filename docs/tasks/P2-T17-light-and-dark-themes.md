@@ -2,9 +2,9 @@
 id: P2-T17
 title: "Light and dark themes"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: [P2-T11]
-test_commit: null
+test_commit: 21ebe55
 feat_commit: null
 ---
 
