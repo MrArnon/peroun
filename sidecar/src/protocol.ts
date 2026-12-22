@@ -1,0 +1,109 @@
+export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
+
+export type Method =
+  | "initialize"
+  | "session/start"
+  | "session/prompt"
+  | "session/interrupt"
+  | "session/setMode"
+  | "session/respond"
+  | "session/close";
+
+export type Request = { jsonrpc: "2.0"; id: number; method: Method; params: unknown };
+
+export type StartParams = {
+  sessionKey: string;
+  cwd: string;
+  claudePath: string;
+  resumeId?: string;
+  permissionMode?: PermissionMode;
+  settings?: object;
+  env?: Record<string, string>;
+};
+
+export type PromptParams = { sessionKey: string; text: string };
+
+export type AgentResponse =
+  | { kind: "permission"; decision: "allowOnce" | "allowAlways" | "deny"; message?: string }
+  | { kind: "question"; answers: Record<string, string> }
+  | { kind: "plan"; approve: boolean; feedback?: string };
+
+export type RespondParams = { sessionKey: string; requestId: string; response: AgentResponse };
+
+export type Block =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  | { type: "toolUse"; id: string; name: string; input: unknown };
+
+export type Question = {
+  question: string;
+  header: string;
+  multiSelect: boolean;
+  options: { label: string; description: string }[];
+};
+
+export type AgentEvent =
+  | {
+      kind: "ready";
+      agentSessionId: string;
+      model: string;
+      permissionMode: string;
+      cwd: string;
+      mcpServers: { name: string; status: string }[];
+      slashCommands: string[];
+    }
+  | { kind: "userMessage"; text: string }
+  | { kind: "textDelta"; messageId: string; text: string }
+  | { kind: "assistantMessage"; messageId: string; blocks: Block[] }
+  | { kind: "toolResult"; toolUseId: string; text: string; isError: boolean }
+  | {
+      kind: "permissionRequest";
+      requestId: string;
+      toolName: string;
+      input: unknown;
+      canAllowAlways: boolean;
+      reason?: string;
+    }
+  | { kind: "questionRequest"; requestId: string; questions: Question[] }
+  | { kind: "planRequest"; requestId: string; plan: string }
+  | { kind: "requestCancelled"; requestId: string }
+  | { kind: "promptBlocked"; reason: string }
+  | { kind: "notice"; text: string }
+  | { kind: "modeChanged"; mode: string }
+  | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
+  | { kind: "error"; message: string }
+  | { kind: "closed"; reason: string }
+  | { kind: "other"; type: string };
+
+export type EventNotification = {
+  jsonrpc: "2.0";
+  method: "session/event";
+  params: { sessionKey: string; event: AgentEvent };
+};
+
+export function encode(msg: object): string {
+  return `${JSON.stringify(msg)}\n`;
+}
+
+export function createLineDecoder(
+  onMessage: (m: unknown) => void,
+  onError: (line: string) => void,
+): (chunk: string) => void {
+  let buffer = "";
+  return (chunk) => {
+    buffer += chunk;
+    let nl = buffer.indexOf("\n");
+    while (nl >= 0) {
+      const line = buffer.slice(0, nl).replace(/\r$/, "");
+      buffer = buffer.slice(nl + 1);
+      if (line.trim() !== "") {
+        try {
+          onMessage(JSON.parse(line));
+        } catch {
+          onError(line);
+        }
+      }
+      nl = buffer.indexOf("\n");
+    }
+  };
+}

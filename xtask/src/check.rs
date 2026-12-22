@@ -198,6 +198,10 @@ fn ui_exists(root: &Path) -> bool {
     root.join("app/ui/package.json").is_file()
 }
 
+fn sidecar_exists(root: &Path) -> bool {
+    root.join("sidecar/package.json").is_file()
+}
+
 pub fn crate_dirs(root: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(root.join("crates"))
         .into_iter()
@@ -309,14 +313,26 @@ fn vitest(root: &Path) -> Outcome {
     if !ui_exists(root) {
         return Outcome::Skipped("no app/ui".into());
     }
-    npm_script(root, "test:run", Some("app/ui"))
+    if let Outcome::Fail(msg) = npm_script(root, "test:run", Some("app/ui")) {
+        return Outcome::Fail(msg);
+    }
+    if sidecar_exists(root) {
+        return npm_script(root, "test:run", Some("sidecar"));
+    }
+    Outcome::Pass
 }
 
 fn tsc(root: &Path) -> Outcome {
     if !ui_exists(root) {
         return Outcome::Skipped("no app/ui".into());
     }
-    npm_script(root, "typecheck", Some("app/ui"))
+    if let Outcome::Fail(msg) = npm_script(root, "typecheck", Some("app/ui")) {
+        return Outcome::Fail(msg);
+    }
+    if sidecar_exists(root) {
+        return npm_script(root, "typecheck", Some("sidecar"));
+    }
+    Outcome::Pass
 }
 
 fn cargo_deny(root: &Path) -> Outcome {
@@ -355,6 +371,12 @@ fn coverage(root: &Path) -> Outcome {
         println!("    app/ui (floor {COVERAGE_FLOOR}% lines):");
         if let Outcome::Fail(msg) = npm_script(root, "coverage", Some("app/ui")) {
             return Outcome::Fail(format!("app/ui: {msg}"));
+        }
+    }
+    if sidecar_exists(root) {
+        println!("    sidecar (floor {COVERAGE_FLOOR}% lines):");
+        if let Outcome::Fail(msg) = npm_script(root, "coverage", Some("sidecar")) {
+            return Outcome::Fail(format!("sidecar: {msg}"));
         }
     }
     Outcome::Pass

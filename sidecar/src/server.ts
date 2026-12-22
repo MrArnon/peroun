@@ -1,0 +1,155 @@
+import type { AgentBackend, AgentSession } from "./backend.js";
+import {
+  type AgentEvent,
+  type AgentResponse,
+  encode,
+  type PermissionMode,
+  type StartParams,
+} from "./protocol.js";
+
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+const BACKEND_ERROR = -32000;
+const INVALID_REQUEST = -32600;
+
+class RpcError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const isString = (v: unknown): v is string => typeof v === "string";
+
+function objectParams(params: unknown): Record<string, unknown> {
+  if (!isObject(params)) throw new RpcError(INVALID_PARAMS, "params must be an object");
+  return params;
+}
+
+function requireString(p: Record<string, unknown>, key: string): string {
+  const v = p[key];
+  if (!isString(v)) throw new RpcError(INVALID_PARAMS, `${key} must be a string`);
+  return v;
+}
+
+function parseStart(params: unknown): StartParams {
+  const p = objectParams(params);
+  const out = {
+    sessionKey: requireString(p, "sessionKey"),
+    cwd: requireString(p, "cwd"),
+    claudePath: requireString(p, "claudePath"),
+  } as StartParams;
+  if (p.resumeId !== undefined) out.resumeId = requireString(p, "resumeId");
+  if (p.permissionMode !== undefined) out.permissionMode = parseMode(p.permissionMode);
+  if (isObject(p.settings)) out.settings = p.settings;
+  if (isObject(p.env)) out.env = p.env as Record<string, string>;
+  return out;
+}
+
+function parseMode(v: unknown): PermissionMode {
+  if (!isString(v) || !MODES.includes(v)) {
+    throw new RpcError(INVALID_PARAMS, "unknown permission mode");
+  }
+  return v as PermissionMode;
+}
+
+function parseResponse(v: unknown): AgentResponse {
+  if (!isObject(v) || !["permission", "question", "plan"].includes(v.kind as string)) {
+    throw new RpcError(INVALID_PARAMS, "response is not a valid agent response");
+  }
+  return v as AgentResponse;
+}
+
+export function createServer(
+  backend: AgentBackend,
+  write: (line: string) => void,
+): { handle(line: string): Promise<void> } {
+  const sessions = new Map<string, AgentSession>();
+
+  const notify = (sessionKey: string, event: AgentEvent) =>
+    write(encode({ jsonrpc: "2.0", method: "session/event", params: { sessionKey, event } }));
+
+  const session = (p: Record<string, unknown>): AgentSession => {
+    const found = sessions.get(requireString(p, "sessionKey"));
+    if (!found) throw new RpcError(INVALID_PARAMS, "unknown sessionKey");
+    return found;
+  };
+
+  async function dispatch(method: string, params: unknown): Promise<unknown> {
+    switch (method) {
+      case "initialize":
+        return { protocolVersion: 1, backends: ["claude"] };
+      case "session/start": {
+        const p = parseStart(params);
+        if (sessions.has(p.sessionKey)) throw new RpcError(INVALID_PARAMS, "sessionKey in use");
+        const s = await backend.start(p, (e) => notify(p.sessionKey, e));
+        sessions.set(p.sessionKey, s);
+        return { sessionKey: p.sessionKey };
+      }
+      case "session/prompt": {
+        const p = objectParams(params);
+        const s = session(p);
+        await s.prompt(requireString(p, "text"));
+        return {};
+      }
+      case "session/interrupt": {
+        await session(objectParams(params)).interrupt();
+        return {};
+      }
+      case "session/setMode": {
+        const p = objectParams(params);
+        const s = session(p);
+        await s.setMode(parseMode(p.mode));
+        return {};
+      }
+      case "session/respond": {
+        const p = objectParams(params);
+        const s = session(p);
+        s.respond(requireString(p, "requestId"), parseResponse(p.response));
+        return {};
+      }
+      case "session/close": {
+        const p = objectParams(params);
+        const key = requireString(p, "sessionKey");
+        const s = session(p);
+        sessions.delete(key);
+        await s.close();
+        notify(key, { kind: "closed", reason: "closed by client" });
+        return {};
+      }
+      default:
+        throw new RpcError(METHOD_NOT_FOUND, `unknown method ${method}`);
+    }
+  }
+
+  return {
+    async handle(line) {
+      let msg: Record<string, unknown> | undefined;
+      try {
+        const parsed: unknown = JSON.parse(line);
+        if (isObject(parsed)) msg = parsed;
+      } catch {}
+      if (!msg || !isString(msg.method)) {
+        const error = { code: INVALID_REQUEST, message: "invalid request" };
+        write(encode({ jsonrpc: "2.0", id: null, error }));
+        return;
+      }
+      const id = msg.id;
+      try {
+        const result = await dispatch(msg.method, msg.params);
+        if (id !== undefined) write(encode({ jsonrpc: "2.0", id, result }));
+      } catch (e) {
+        const code = e instanceof RpcError ? e.code : BACKEND_ERROR;
+        const message = e instanceof Error ? e.message : String(e);
+        if (id !== undefined) write(encode({ jsonrpc: "2.0", id, error: { code, message } }));
+      }
+    },
+  };
+}
