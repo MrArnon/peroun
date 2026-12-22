@@ -28,7 +28,10 @@ const only = (events: AgentEvent[]): Record<string, unknown> => {
 
 test("session_start_context_maps_to_hook_context", () => {
   const output = JSON.stringify({
-    hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "Use the probe skill." },
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: "Use the probe skill.",
+    },
   });
   const event = only(map(response({ output, stdout: output })));
   expect(event).toEqual({

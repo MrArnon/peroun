@@ -67,9 +67,7 @@ test("consecutive_hooks_merge_into_one_item", () => {
   expect(items).toHaveLength(1);
   const [item] = items;
   expect(item && "entries" in item ? item.entries : []).toHaveLength(2);
-  expect(state.items.filter((item) => item.kind !== "hooks")).toHaveLength(
-    state.items.length - 1,
-  );
+  expect(state.items.filter((item) => item.kind !== "hooks")).toHaveLength(state.items.length - 1);
 
   const apart = run([
     hook(),
