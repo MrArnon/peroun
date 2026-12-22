@@ -191,18 +191,42 @@ fn delete_rejects_bad_ids() {
     assert!(store(dir.path()).delete("x; touch pwned").is_err());
 }
 
-const CREDENTIALS: [&str; 8] = [
+const CREDENTIALS: [&str; 32] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_CUSTOM_HEADERS",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "AWS_BEARER_TOKEN_BEDROCK",
     "ANTHROPIC_FOUNDRY_API_KEY",
     "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
     "ANTHROPIC_AWS_API_KEY",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_SCOPE",
+    "ANTHROPIC_PROFILE",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN",
+    "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+    "CLAUDE_CODE_SESSION_IDENTITY_TOKEN",
+    "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_HFI_BEARER_TOKEN",
+    "CLAUDE_CODE_HOST_CREDS_FILE",
+    "CLAUDE_CODE_HOST_GATEWAY_KEY_HELPER",
+    "CLAUDE_CODE_HOST_AUTH_ENV_VAR",
+    "CLAUDE_CODE_CLIENT_CERT",
+    "CLAUDE_CODE_CLIENT_KEY",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+    "CLAUDE_CODE_MARL_SORREL",
 ];
 
-const SWITCHES: [&str; 7] = [
+const SWITCHES: [&str; 9] = [
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
@@ -210,6 +234,19 @@ const SWITCHES: [&str; 7] = [
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
     "CLAUDE_CODE_USE_MANTLE",
     "CLAUDE_CODE_USE_GATEWAY",
+    "CLAUDE_CODE_USE_GATEWAY_AUTH",
+    "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+];
+
+const ENDPOINTS: [&str; 8] = [
+    "ANTHROPIC_UNIX_SOCKET",
+    "CLAUDE_CODE_RUNNER_MODEL_SOCKET",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_VERTEX_BASE_URL",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+    "ANTHROPIC_AWS_BASE_URL",
+    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
 ];
 
 fn start_settings(kind: ProfileKind, secret: Option<&str>) -> Value {
@@ -228,12 +265,26 @@ fn start_settings(kind: ProfileKind, secret: Option<&str>) -> Value {
         .unwrap()
 }
 
-fn blank(settings: &Value, name: &str) -> bool {
-    settings["env"][name] == ""
+fn all_names() -> impl Iterator<Item = &'static str> {
+    CREDENTIALS.into_iter().chain(SWITCHES).chain(ENDPOINTS)
+}
+
+fn assert_blanked_except(s: &Value, own: &[&str]) {
+    for name in all_names().filter(|n| !own.contains(n)) {
+        assert_eq!(s["env"][name], "", "{name}");
+    }
+    assert_eq!(s["customHeadersHelper"], "");
+    let blanks = s["env"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|v| *v == "")
+        .count();
+    assert_eq!(blanks, all_names().filter(|n| !own.contains(n)).count());
 }
 
 #[test]
-fn helper_kinds_blank_every_other_credential_and_provider() {
+fn helper_kinds_blank_every_other_credential_endpoint_and_provider() {
     let kinds = [
         ProfileKind::AnthropicApiKey,
         ProfileKind::Gateway {
@@ -242,18 +293,15 @@ fn helper_kinds_blank_every_other_credential_and_provider() {
     ];
     for kind in kinds {
         let s = start_settings(kind, Some("k"));
-        for name in CREDENTIALS.iter().chain(SWITCHES.iter()) {
-            assert!(blank(&s, name), "{name}");
-        }
+        assert_blanked_except(&s, &[]);
         assert_ne!(s["env"]["ANTHROPIC_BASE_URL"], "");
-        assert_eq!(s["customHeadersHelper"], "");
         assert!(s["apiKeyHelper"].as_str().unwrap().ends_with("\" p1"));
         assert_eq!(s["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "o");
     }
 }
 
 #[test]
-fn bedrock_keeps_only_its_own_switch_and_bearer_token() {
+fn bedrock_keeps_its_own_switch_bearer_token_and_endpoint() {
     let s = start_settings(
         ProfileKind::Bedrock {
             region: "us-east-1".into(),
@@ -262,24 +310,21 @@ fn bedrock_keeps_only_its_own_switch_and_bearer_token() {
         None,
     );
     assert_eq!(s["env"]["CLAUDE_CODE_USE_BEDROCK"], "1");
-    assert!(s["env"].get("AWS_BEARER_TOKEN_BEDROCK").is_none());
     assert_eq!(s["env"]["AWS_PROFILE"], "work");
-    for name in CREDENTIALS
-        .iter()
-        .filter(|n| **n != "AWS_BEARER_TOKEN_BEDROCK")
-    {
-        assert!(blank(&s, name), "{name}");
-    }
-    for name in SWITCHES.iter().filter(|n| **n != "CLAUDE_CODE_USE_BEDROCK") {
-        assert!(blank(&s, name), "{name}");
-    }
-    assert!(blank(&s, "ANTHROPIC_BASE_URL"));
-    assert_eq!(s["apiKeyHelper"], "");
-    assert_eq!(s["customHeadersHelper"], "");
+    assert!(s["env"].get("AWS_BEARER_TOKEN_BEDROCK").is_none());
+    assert!(s["env"].get("ANTHROPIC_BEDROCK_BASE_URL").is_none());
+    assert_blanked_except(
+        &s,
+        &[
+            "CLAUDE_CODE_USE_BEDROCK",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "ANTHROPIC_BEDROCK_BASE_URL",
+        ],
+    );
 }
 
 #[test]
-fn vertex_keeps_only_its_own_switch() {
+fn vertex_keeps_its_own_switch_and_endpoint() {
     let s = start_settings(
         ProfileKind::Vertex {
             project_id: "proj".into(),
@@ -289,15 +334,27 @@ fn vertex_keeps_only_its_own_switch() {
     );
     assert_eq!(s["env"]["CLAUDE_CODE_USE_VERTEX"], "1");
     assert_eq!(s["env"]["ANTHROPIC_VERTEX_PROJECT_ID"], "proj");
-    for name in CREDENTIALS.iter() {
-        assert!(blank(&s, name), "{name}");
+    assert!(s["env"].get("ANTHROPIC_VERTEX_BASE_URL").is_none());
+    assert_blanked_except(&s, &["CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_VERTEX_BASE_URL"]);
+}
+
+#[test]
+fn cloud_kinds_leave_base_url_and_key_helper_unset() {
+    let kinds = [
+        ProfileKind::Bedrock {
+            region: "us-east-1".into(),
+            aws_profile: None,
+        },
+        ProfileKind::Vertex {
+            project_id: "proj".into(),
+            region: "us-east5".into(),
+        },
+    ];
+    for kind in kinds {
+        let s = start_settings(kind, None);
+        assert!(s["env"].get("ANTHROPIC_BASE_URL").is_none());
+        assert!(s.get("apiKeyHelper").is_none());
     }
-    for name in SWITCHES.iter().filter(|n| **n != "CLAUDE_CODE_USE_VERTEX") {
-        assert!(blank(&s, name), "{name}");
-    }
-    assert!(blank(&s, "ANTHROPIC_BASE_URL"));
-    assert_eq!(s["apiKeyHelper"], "");
-    assert_eq!(s["customHeadersHelper"], "");
 }
 
 #[test]

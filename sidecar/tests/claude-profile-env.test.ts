@@ -36,6 +36,11 @@ async function envFor(extra: Partial<StartParams>) {
   process.env.ANTHROPIC_CUSTOM_HEADERS = "x-test: 1";
   process.env.AWS_BEARER_TOKEN_BEDROCK = "dummy-bedrock";
   process.env.ANTHROPIC_BASE_URL = "https://user.example.test";
+  process.env.ANTHROPIC_IDENTITY_TOKEN = "dummy-identity";
+  process.env.ANTHROPIC_UNIX_SOCKET = "/tmp/dummy.sock";
+  process.env.anthropic_profile = "dummy-profile";
+  process.env.Claude_Code_Client_Cert = "/tmp/dummy.pem";
+  process.env.CLAUDE_CONFIG_DIR = "/tmp/dummy-config";
   try {
     const cap = capture();
     const backend = createClaudeBackend(cap.queryFn as never, async () => "2.1.355");
@@ -65,17 +70,37 @@ test("strip_auth_env_drops_inherited_credentials", async () => {
   expect(env).not.toHaveProperty("ANTHROPIC_BASE_URL");
 });
 
-test("strip_mirrors_exactly_the_blanked_names", async () => {
-  const env = await envFor({ stripAuthEnv: true, settings: { env: blanked } });
+test("strip_drops_every_agent_prefix_except_the_keep_list", async () => {
+  const env = await envFor({ stripAuthEnv: true, settings: { model: "haiku" } });
+  for (const name of [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "ANTHROPIC_UNIX_SOCKET",
+    "anthropic_profile",
+    "Claude_Code_Client_Cert",
+  ]) {
+    expect(env).not.toHaveProperty(name);
+  }
+  expect(env.CLAUDE_CONFIG_DIR).toBe("/tmp/dummy-config");
   expect(env.AWS_BEARER_TOKEN_BEDROCK).toBe("dummy-bedrock");
-  const modelOnly = await envFor({ stripAuthEnv: true, settings: { model: "haiku" } });
-  expect(modelOnly.ANTHROPIC_API_KEY).toBe("dummy-key");
-  expect(modelOnly.ANTHROPIC_CUSTOM_HEADERS).toBe("x-test: 1");
+});
+
+test("strip_also_drops_blanked_names_outside_the_prefixes", async () => {
+  const env = await envFor({
+    stripAuthEnv: true,
+    settings: { env: { ...blanked, AWS_BEARER_TOKEN_BEDROCK: "" } },
+  });
+  expect(env).not.toHaveProperty("AWS_BEARER_TOKEN_BEDROCK");
+  expect(env.CLAUDE_CONFIG_DIR).toBe("/tmp/dummy-config");
 });
 
 test("blanked_names_are_kept_without_the_flag", async () => {
-  const env = await envFor({ settings: { env: blanked } });
+  const env = await envFor({ settings: { env: { ...blanked, AWS_BEARER_TOKEN_BEDROCK: "" } } });
   expect(env.ANTHROPIC_API_KEY).toBe("dummy-key");
+  expect(env.ANTHROPIC_IDENTITY_TOKEN).toBe("dummy-identity");
+  expect(env.AWS_BEARER_TOKEN_BEDROCK).toBe("dummy-bedrock");
 });
 
 test("without_flag_credentials_are_inherited", async () => {

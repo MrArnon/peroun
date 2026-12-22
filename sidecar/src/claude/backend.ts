@@ -75,15 +75,26 @@ function blankedNames(settings: object | undefined): Set<string> {
   return out;
 }
 
+const PROFILE_STRIP_PREFIXES = ["ANTHROPIC_", "CLAUDE_CODE_"];
+const PROFILE_KEEP = new Set(["CLAUDE_CONFIG_DIR"]);
+
+/** A profile brings its own agent settings, so none of the user's are inherited. */
+function profileStrips(k: string): boolean {
+  const upper = k.toUpperCase();
+  if (PROFILE_KEEP.has(upper)) return false;
+  return PROFILE_STRIP_PREFIXES.some((p) => upper.startsWith(p));
+}
+
 function childEnv(
   extra: Record<string, string> | undefined,
+  profile: boolean,
   strip: Set<string>,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(process.env)) {
     const name = envName(k);
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) continue;
-    if (strip.has(name)) continue;
+    if (profile && (profileStrips(k) || strip.has(name))) continue;
     env[k] = v;
   }
   return { ...env, ...extra };
@@ -159,7 +170,7 @@ export function createClaudeBackend(
         cwd: p.cwd,
         includePartialMessages: true,
         canUseTool: bridge.canUseTool,
-        env: childEnv(p.env, p.stripAuthEnv === true ? blankedNames(p.settings) : new Set()),
+        env: childEnv(p.env, p.stripAuthEnv === true, blankedNames(p.settings)),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),

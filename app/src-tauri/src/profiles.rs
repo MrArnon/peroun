@@ -194,18 +194,42 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
 }
 
 /// Credential sources a profile replaces, as the agent CLI reads them.
-const CREDENTIAL_ENV: [&str; 8] = [
+const CREDENTIAL_ENV: [&str; 32] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_CUSTOM_HEADERS",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "AWS_BEARER_TOKEN_BEDROCK",
     "ANTHROPIC_FOUNDRY_API_KEY",
     "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
     "ANTHROPIC_AWS_API_KEY",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_SCOPE",
+    "ANTHROPIC_PROFILE",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN",
+    "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+    "CLAUDE_CODE_SESSION_IDENTITY_TOKEN",
+    "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR",
+    "CLAUDE_CODE_HFI_BEARER_TOKEN",
+    "CLAUDE_CODE_HOST_CREDS_FILE",
+    "CLAUDE_CODE_HOST_GATEWAY_KEY_HELPER",
+    "CLAUDE_CODE_HOST_AUTH_ENV_VAR",
+    "CLAUDE_CODE_CLIENT_CERT",
+    "CLAUDE_CODE_CLIENT_KEY",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+    "CLAUDE_CODE_MARL_SORREL",
 ];
 
-const PROVIDER_SWITCHES: [&str; 7] = [
+const PROVIDER_SWITCHES: [&str; 9] = [
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
@@ -213,24 +237,40 @@ const PROVIDER_SWITCHES: [&str; 7] = [
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
     "CLAUDE_CODE_USE_MANTLE",
     "CLAUDE_CODE_USE_GATEWAY",
+    "CLAUDE_CODE_USE_GATEWAY_AUTH",
+    "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
 ];
 
-const CREDENTIAL_SETTINGS: [&str; 2] = ["customHeadersHelper", "apiKeyHelper"];
+/// Endpoints that route model traffic around the profile's own.
+const ENDPOINT_ENV: [&str; 8] = [
+    "ANTHROPIC_UNIX_SOCKET",
+    "CLAUDE_CODE_RUNNER_MODEL_SOCKET",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_VERTEX_BASE_URL",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+    "ANTHROPIC_AWS_BASE_URL",
+    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
+];
 
-/// The isolation policy for every non-Inherit profile: anything the profile does not set
-/// itself is blanked, so the user's settings and environment cannot add a credential or
-/// switch the provider. Empty values win over the user's settings, and the sidecar also
-/// drops every blanked name from the agent's environment.
+const CREDENTIAL_SETTINGS: [&str; 1] = ["customHeadersHelper"];
+
+/// The isolation policy for every non-Inherit profile: each listed name the profile does not
+/// set itself, and that is not the kind's own mechanism, is blanked. Empty values win over
+/// the user's settings files, and the sidecar drops every blanked name from the agent's
+/// environment. `ANTHROPIC_BASE_URL` and `apiKeyHelper` are set by the key-helper kinds and
+/// left alone for the cloud kinds, which do not read them.
 fn isolate(kind: &ProfileKind, settings: &mut Map<String, Value>) {
     let own: &[&str] = match kind {
-        ProfileKind::Bedrock { .. } => &["AWS_BEARER_TOKEN_BEDROCK"],
+        ProfileKind::Bedrock { .. } => &["AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_BEDROCK_BASE_URL"],
+        ProfileKind::Vertex { .. } => &["ANTHROPIC_VERTEX_BASE_URL"],
         _ => &[],
     };
     if let Some(env) = settings.get_mut("env").and_then(Value::as_object_mut) {
         let names = CREDENTIAL_ENV
             .iter()
             .chain(PROVIDER_SWITCHES.iter())
-            .chain(std::iter::once(&"ANTHROPIC_BASE_URL"));
+            .chain(ENDPOINT_ENV.iter());
         for name in names.filter(|n| !own.contains(n)) {
             env.entry(*name).or_insert_with(|| json!(""));
         }
