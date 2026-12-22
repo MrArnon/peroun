@@ -2,10 +2,10 @@
 id: P2-T11
 title: "Sessions in the workspace"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T10, P2-T05, P2-T03, P2-T12]
 test_commit: 79b9069
-feat_commit: null
+feat_commit: b57c64f
 ---
 
 # P2-T11: Sessions in the workspace
