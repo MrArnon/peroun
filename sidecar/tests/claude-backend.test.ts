@@ -280,7 +280,11 @@ test("permission_allow_once_and_always_and_deny", async () => {
   const once = canUse()("Bash", { command: "ls" }, { signal });
   await vi.waitFor(() => expect(ofKind("permissionRequest")).toHaveLength(1));
   const first = ofKind("permissionRequest")[0];
-  expect(first).toMatchObject({ toolName: "Bash", input: { command: "ls" }, canAllowAlways: false });
+  expect(first).toMatchObject({
+    toolName: "Bash",
+    input: { command: "ls" },
+    canAllowAlways: false,
+  });
   session.respond(first?.requestId ?? "", {
     kind: "permission",
     decision: "allowOnce",
@@ -370,7 +374,11 @@ test("plan_approve_and_reject_with_feedback", async () => {
 
 test("pending_request_cancelled_on_interrupt", async () => {
   const { session } = await begin();
-  const pending = canUse()("Bash", { command: "sleep 9" }, { signal: new AbortController().signal });
+  const pending = canUse()(
+    "Bash",
+    { command: "sleep 9" },
+    { signal: new AbortController().signal },
+  );
   await vi.waitFor(() => expect(ofKind("permissionRequest")).toHaveLength(1));
   const id = ofKind("permissionRequest")[0]?.requestId;
 

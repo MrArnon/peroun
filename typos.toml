@@ -4,3 +4,5 @@ extend-exclude = ["Cargo.lock", "package-lock.json", "*.svg", "app/src-tauri/ico
 [default.extend-words]
 # "café" with the accent stripped, in slug test data
 caf = "caf"
+# a streamed text fragment in test data
+Hel = "Hel"

@@ -31,7 +31,10 @@ test("init_maps_to_ready", () => {
 test("text_deltas_and_assistant_blocks", () => {
   const state = createMapState();
   expect(
-    map({ type: "stream_event", event: { type: "message_start", message: { id: "msg-1" } } }, state),
+    map(
+      { type: "stream_event", event: { type: "message_start", message: { id: "msg-1" } } },
+      state,
+    ),
   ).toEqual([]);
   expect(
     map(
