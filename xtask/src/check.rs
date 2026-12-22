@@ -448,9 +448,8 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         let rel = dir.strip_prefix(root).unwrap_or(dir);
         report(&rel.to_string_lossy(), rel, true);
     }
-    for dir in ["xtask", "app/src-tauri"] {
-        report(dir, Path::new(dir), false);
-    }
+    report("xtask", Path::new("xtask"), false);
+    report("app/src-tauri", Path::new("app/src-tauri"), true);
     if failures.is_empty() {
         Outcome::Pass
     } else {
@@ -460,6 +459,9 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         ))
     }
 }
+
+/// Entry points that only wire Tauri together and cannot run without a window.
+const UNGATED_FILES: [&str; 2] = ["app/src-tauri/src/ipc.rs", "app/src-tauri/src/lib.rs"];
 
 /// Sums llvm-cov line counts per member directory (`crates/<name>`, `xtask`, `app/src-tauri`).
 fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>, String> {
@@ -484,6 +486,9 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
         else {
             continue;
         };
+        if UNGATED_FILES.iter().any(|f| rel == Path::new(f)) {
+            continue;
+        }
         let parts: Vec<_> = rel.components().collect();
         let depth = match parts.first().map(|c| c.as_os_str().to_string_lossy()) {
             Some(first) if first == "crates" || first == "app" => 2,

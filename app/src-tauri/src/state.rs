@@ -27,10 +27,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub struct AppState {
-    reader: Mutex<Option<Store>>,
+    reader: Shared<Option<Store>>,
     status: Shared<IndexStatus>,
     projects_dir: PathBuf,
-    pending: Mutex<Option<Indexer>>,
+    pending: Mutex<Option<PathBuf>>,
     watcher: Shared<Option<WatcherHandle>>,
     ptys: PtyHub,
     dir_poll: Duration,
@@ -54,12 +54,13 @@ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 impl AppState {
     pub fn new(db_path: &Path, projects_dir: &Path) -> Result<AppState> {
         let projects_dir = std::path::absolute(projects_dir)?;
-        let writer = Store::open_or_rebuild(db_path)?;
-        let reader = Store::open(db_path)?;
         Ok(AppState {
-            reader: Mutex::new(Some(reader)),
-            status: Arc::default(),
-            pending: Mutex::new(Some(Indexer::new(writer, projects_dir.clone()))),
+            reader: Arc::new(Mutex::new(Store::open_in_memory().ok())),
+            status: Arc::new(Mutex::new(IndexStatus {
+                indexing: true,
+                ..IndexStatus::default()
+            })),
+            pending: Mutex::new(Some(db_path.to_path_buf())),
             projects_dir,
             watcher: Arc::default(),
             ptys: PtyHub::default(),
@@ -86,7 +87,7 @@ impl AppState {
 
     fn unavailable(reason: String) -> AppState {
         AppState {
-            reader: Mutex::new(Store::open_in_memory().ok()),
+            reader: Arc::new(Mutex::new(Store::open_in_memory().ok())),
             status: Arc::new(Mutex::new(IndexStatus {
                 last_error: Some(reason),
                 ..IndexStatus::default()
@@ -119,21 +120,54 @@ impl AppState {
     }
 
     pub fn start_background(&self, on_update: impl Fn(SyncReport) + Send + 'static) {
-        let Some(indexer) = lock(&self.pending).take() else {
+        let Some(db_path) = lock(&self.pending).take() else {
             return;
         };
         lock(&self.status).indexing = true;
         let status = Arc::clone(&self.status);
+        let reader = Arc::clone(&self.reader);
         let dir = self.projects_dir.clone();
         let handle_slot = Arc::downgrade(&self.watcher);
         let poll = self.dir_poll;
         let spawned = std::thread::Builder::new()
             .name("peroun-index".to_string())
-            .spawn(move || run_index(indexer, &dir, poll, &status, &handle_slot, on_update));
+            .spawn(move || {
+                let _guard = PanicGuard(&status);
+                let Some(indexer) = open_index(&db_path, &dir, &reader, &status) else {
+                    on_update(SyncReport::default());
+                    return;
+                };
+                run_index(indexer, &dir, poll, &status, &handle_slot, on_update);
+            });
         if let Err(e) = spawned {
             let mut s = lock(&self.status);
             s.indexing = false;
             s.last_error = Some(format!("could not start indexing: {e}"));
+        }
+    }
+}
+
+// Opens the writer, then swaps the reader onto the same file. A failure is reported and
+// the files stay as they are.
+fn open_index(
+    db_path: &Path,
+    projects_dir: &Path,
+    reader: &Mutex<Option<Store>>,
+    status: &Mutex<IndexStatus>,
+) -> Option<Indexer> {
+    let opened = Store::open_or_rebuild(db_path)
+        .and_then(|writer| Ok((writer, Store::open(db_path)?)))
+        .map(|(writer, read)| {
+            *lock(reader) = Some(read);
+            Indexer::new(writer, projects_dir.to_path_buf())
+        });
+    match opened {
+        Ok(indexer) => Some(indexer),
+        Err(e) => {
+            let mut s = lock(status);
+            s.indexing = false;
+            s.last_error = Some(format!("could not open the index: {e}"));
+            None
         }
     }
 }
@@ -200,7 +234,6 @@ fn run_index(
     handle_slot: &Weak<Mutex<Option<WatcherHandle>>>,
     on_update: impl Fn(SyncReport) + Send + 'static,
 ) {
-    let _guard = PanicGuard(status);
     if !wait_for_dir(dir, poll, status, handle_slot, &on_update) {
         return;
     }

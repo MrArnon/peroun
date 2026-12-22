@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::session::SessionMeta;
@@ -154,6 +154,43 @@ fn field_of(v: i64) -> MatchField {
     }
 }
 
+#[derive(Debug)]
+struct SchemaMismatch {
+    found: String,
+    expected: String,
+}
+
+impl std::fmt::Display for SchemaMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "index schema version {}, expected {}",
+            self.found, self.expected
+        )
+    }
+}
+
+impl std::error::Error for SchemaMismatch {}
+
+#[derive(Debug)]
+struct IndexCorrupt(String);
+
+impl std::fmt::Display for IndexCorrupt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "index failed its integrity check: {}", self.0)
+    }
+}
+
+impl std::error::Error for IndexCorrupt {}
+
+fn needs_rebuild(e: &anyhow::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    e.is::<SchemaMismatch>()
+        || e.is::<IndexCorrupt>()
+        || e.downcast_ref::<rusqlite::Error>()
+            .is_some_and(|e| matches!(e.sqlite_error_code(), Some(DatabaseCorrupt | NotADatabase)))
+}
+
 fn db_files(path: &Path) -> Vec<PathBuf> {
     let mut files = vec![path.to_path_buf()];
     for suffix in ["-wal", "-shm"] {
@@ -221,19 +258,21 @@ impl Store {
         Self::init(Connection::open(path)?)
     }
 
-    /// The index is a cache, so a file that is damaged or from another schema version is
-    /// deleted and built again. On Unix the files are readable by the owner only.
+    /// The index is a cache, so a file that is corrupt or from another schema version is
+    /// deleted and built again; any other open error (a lock, a permission) leaves the files
+    /// alone. On Unix the files are readable by the owner only.
     pub fn open_or_rebuild(path: &Path) -> Result<Store> {
         let store = match private::create_file(path)
             .map_err(anyhow::Error::from)
             .and_then(|()| Self::open_checked(path))
         {
             Ok(store) => store,
-            Err(_) => {
+            Err(e) if needs_rebuild(&e) => {
                 remove_db_files(path)?;
                 private::create_file(path)?;
                 Self::open_checked(path)?
             }
+            Err(e) => return Err(e),
         };
         for file in db_files(path) {
             private::restrict_file(&file)?;
@@ -247,7 +286,7 @@ impl Store {
             .conn
             .query_row("PRAGMA quick_check", [], |r| r.get(0))?;
         if verdict != "ok" {
-            bail!("index failed its integrity check: {verdict}");
+            return Err(IndexCorrupt(verdict).into());
         }
         Ok(store)
     }
@@ -266,7 +305,9 @@ impl Store {
         match store.meta_value("schema_version")? {
             None => store.set_meta_value("schema_version", &expected)?,
             Some(v) if v == expected => {}
-            Some(v) => bail!("index schema version {v}, expected {expected}"),
+            Some(v) => {
+                return Err(SchemaMismatch { found: v, expected }.into());
+            }
         }
         Ok(store)
     }
