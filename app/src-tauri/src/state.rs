@@ -134,7 +134,6 @@ impl AppState {
             .spawn(move || {
                 let _guard = PanicGuard(&status);
                 let Some(indexer) = open_index(&db_path, &dir, &reader, &status) else {
-                    on_update(SyncReport::default());
                     return;
                 };
                 run_index(indexer, &dir, poll, &status, &handle_slot, on_update);

@@ -506,3 +506,27 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn ungated_files_are_left_out_of_the_counts() {
+        let file = |name: &str, covered: u64, count: u64| {
+            serde_json::json!({
+                "filename": format!("/repo/{name}"),
+                "summary": {"lines": {"covered": covered, "count": count}}
+            })
+        };
+        let json = serde_json::json!({"data": [{"files": [
+            file("app/src-tauri/src/ipc.rs", 0, 100),
+            file("app/src-tauri/src/lib.rs", 0, 50),
+            file("app/src-tauri/src/state.rs", 9, 10),
+            file("app/src-tauri/tests/lib.rs", 1, 1),
+        ]}]})
+        .to_string();
+        let out = lines_by_dir(&json, Path::new("/repo")).unwrap();
+        assert_eq!(out[Path::new("app/src-tauri")], (10, 11));
+    }
+}

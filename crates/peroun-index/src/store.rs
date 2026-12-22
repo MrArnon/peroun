@@ -202,7 +202,8 @@ fn db_files(path: &Path) -> Vec<PathBuf> {
 }
 
 fn remove_db_files(path: &Path) -> Result<()> {
-    for file in db_files(path) {
+    // The main file goes last so a crash never leaves an orphan journal beside a new db.
+    for file in db_files(path).into_iter().rev() {
         match std::fs::remove_file(&file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
@@ -299,9 +300,27 @@ impl Store {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        let expected = Self::SCHEMA_VERSION.to_string();
+        // Before SCHEMA: an older layout would make its statements fail with a plain error.
+        let has_meta: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta')",
+            [],
+            |r| r.get(0),
+        )?;
+        if has_meta {
+            let found: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'schema_version'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(v) = found.filter(|v| *v != expected) {
+                return Err(SchemaMismatch { found: v, expected }.into());
+            }
+        }
         conn.execute_batch(SCHEMA)?;
         let store = Store { conn };
-        let expected = Self::SCHEMA_VERSION.to_string();
         match store.meta_value("schema_version")? {
             None => store.set_meta_value("schema_version", &expected)?,
             Some(v) if v == expected => {}
