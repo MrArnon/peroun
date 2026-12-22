@@ -20,7 +20,7 @@ function FailedHook({ entry }: { entry: HookEntry }) {
   );
 }
 
-export function HooksItem({ entries }: { entries: HookEntry[] }) {
+export function HooksItem({ entries, more }: { entries: HookEntry[]; more: number }) {
   const [open, setOpen] = useState(false);
   const keyed = entries.map((entry, n) => ({ entry, id: `h${n}` }));
   const ok = keyed.filter((k) => k.entry.outcome === "success");
@@ -62,6 +62,7 @@ export function HooksItem({ entries }: { entries: HookEntry[] }) {
       {failed.map(({ entry, id }) => (
         <FailedHook entry={entry} key={id} />
       ))}
+      {more > 0 && <div className="msg hooks-more">{`… ${more} more`}</div>}
     </div>
   );
 }

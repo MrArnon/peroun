@@ -36,7 +36,9 @@ function mapInit(m: Dict): AgentEvent {
 
 const MAX_HOOK_TEXT = 4000;
 
-const clip = (v: string): string => v.trim().slice(0, MAX_HOOK_TEXT);
+const MAX_HOOK_CONTEXT = 16000;
+
+const clip = (v: string, max = MAX_HOOK_TEXT): string => v.trim().slice(0, max);
 
 function mapHook(m: Dict): AgentEvent {
   const outcome = m.outcome === "error" || m.outcome === "cancelled" ? m.outcome : "success";
@@ -64,8 +66,8 @@ function mapHook(m: Dict): AgentEvent {
     const context = isDict(parsed.hookSpecificOutput)
       ? str(parsed.hookSpecificOutput.additionalContext)
       : undefined;
-    if (message) event.message = message;
-    if (context) event.context = context;
+    if (message) event.message = clip(message);
+    if (context) event.context = clip(context, MAX_HOOK_CONTEXT);
   } else if (raw) {
     event.output = clip(raw);
   }
@@ -83,10 +85,8 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
       const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];
     }
-    case "hook_response": {
-      const legacy = str(m.outcome) === undefined && !str(m.output) && str(m.stderr)?.trim();
-      return [legacy ? { kind: "notice", text: legacy } : mapHook(m)];
-    }
+    case "hook_response":
+      return [mapHook(m)];
     case "local_command_output": {
       const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];

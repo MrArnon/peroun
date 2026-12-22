@@ -58,7 +58,7 @@ const ItemView = memo(function ItemView({
     case "notice":
       return <div className="msg msg-notice">{item.text}</div>;
     case "hooks":
-      return <HooksItem entries={item.entries} />;
+      return <HooksItem entries={item.entries} more={item.more} />;
   }
 });
 

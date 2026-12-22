@@ -1,5 +1,7 @@
 import type { AgentEvent, AgentResponse } from "../agent-types";
 
+const MAX_HOOK_ENTRIES = 50;
+
 export type HookEntry = Omit<Extract<AgentEvent, { kind: "hook" }>, "kind">;
 
 type RequestEvent = Extract<
@@ -26,7 +28,7 @@ export type ChatItem =
     }
   | { kind: "blocked"; reason: string; prompt: string | null }
   | { kind: "notice"; text: string }
-  | { kind: "hooks"; entries: HookEntry[] };
+  | { kind: "hooks"; entries: HookEntry[]; more: number };
 
 export type ChatState = {
   items: ChatItem[];
@@ -243,10 +245,15 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       const last = state.items[state.items.length - 1];
       if (last?.kind === "hooks") {
         const items = state.items.slice(0, -1);
-        items.push({ kind: "hooks", entries: [...last.entries, entry] });
+        const full = last.entries.length >= MAX_HOOK_ENTRIES;
+        items.push({
+          kind: "hooks",
+          entries: full ? last.entries : [...last.entries, entry],
+          more: last.more + (full ? 1 : 0),
+        });
         return { ...state, items };
       }
-      return { ...state, items: [...state.items, { kind: "hooks", entries: [entry] }] };
+      return { ...state, items: [...state.items, { kind: "hooks", entries: [entry], more: 0 }] };
     }
     case "notice":
       return { ...state, items: [...state.items, { kind: "notice", text: action.text }] };

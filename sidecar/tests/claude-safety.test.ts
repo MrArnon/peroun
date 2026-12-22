@@ -146,10 +146,7 @@ test("mode changes are reported once", () => {
   ]);
 });
 
-test("notices from hooks, informational and local command output", () => {
-  expect(map({ type: "system", subtype: "hook_response", output: "", stderr: "bad" })).toEqual([
-    { kind: "notice", text: "bad" },
-  ]);
+test("notices from informational and local command output", () => {
   expect(map({ type: "system", subtype: "local_command_output", content: "out" })).toEqual([
     { kind: "notice", text: "out" },
   ]);

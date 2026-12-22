@@ -710,6 +710,7 @@ button {
   font-weight: 700;
 }
 
-.chat-title {
-  font-weight: 700;
+.hooks-more {
+  color: var(--muted-fg);
+  font-size: 0.85rem;
 }
