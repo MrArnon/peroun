@@ -21,8 +21,12 @@ npm run --workspace sidecar build && cargo build -p peroun-secrets \
   "initialize"`) and ruling R22: the three gateway checks, 3 passed, 10.2 s.
 - Rerun 2, after `c5c2c4d` (one isolation policy for non-Inherit profiles, ADR 0009, ruling R23),
   with two new isolation checks: all 12 tests, 12 passed, 27.4 s. Each check finished within its
-  60 s budget. The table shows rerun 2. An earlier attempt failed only the argv check, from a
-  flaw in the probe (finding 5), which was fixed before the passing run.
+  60 s budget. Rerun 2's first attempt failed only the argv check, from a flaw in the probe
+  (finding 5), which was fixed before the passing run.
+- Rerun 3, after `f7e8d4d` (ruling R24: the sidecar strips inherited `ANTHROPIC_*` and
+  `CLAUDE_CODE_*` for non-Inherit profiles; a longer blank list), with a new identity-token
+  check and a TCP connection sampler on every gateway check: all 13 tests, 13 passed, 33.5 s.
+  The table shows rerun 3.
 
 ## Results
 
@@ -33,15 +37,16 @@ npm run --workspace sidecar build && cargo build -p peroun-secrets \
 | Write → `permissionRequest` → allow once → file exists | pass | 1 `permissionRequest` for `Write` while the file did not exist; `allowOnce`; the file exists after `turnEnd` |
 | AskUserQuestion → answer → reply contains it | pass | `questionRequest` answered with the last option; the reply contains it |
 | plan mode → `planRequest` → approve | pass | `ready` in `plan`; 1 `planRequest` approved; `modeChanged` to `default`; the model then asked for `Write` and `Bash`, which the probe denied; no request cancelled |
-| interrupt during `sleep 30` → `turnEnd` within 3 s | pass | `sleep 30` started without a permission request; `interrupt()` 2 s in; `turnEnd` 29 ms later (`isError` true) |
+| interrupt during `sleep 30` → `turnEnd` within 3 s | pass | `sleep 30` started without a permission request; `interrupt()` 2 s in; `turnEnd` 33 ms later (`isError` true) |
 | project hook blocking `BLOCKME` → `promptBlocked` | pass | `promptBlocked` with the probe hook's reason, then `turnEnd`; no assistant output |
 | close → `closed` | pass | `closed` with reason `closed by client` |
 | resume by `agentSessionId` remembers the file | pass | a new session resumed with the first one's id named the file it had created; the resumed `agentSessionId` equals the original |
 | R21 `gateway_profile_never_sends_user_credentials` (R22 wording) | pass | 4 `POST /v1/messages`, each with `Authorization` and `x-api-key` equal to the profile's key; 1 `HEAD /api/hello` with no credential (allowed by R22). First run: fail on the old wording |
 | R21 with a credential in custom headers | pass | A synthetic `x-api-key` in `ANTHROPIC_CUSTOM_HEADERS` (scratch `.claude/settings.local.json`) does not reach the gateway; 4 `POST`s carry only the profile's key. First run: fail, all 4 carried the synthetic key |
-| Profile settings stay off the agent's argv | pass | 8 `ps` samples with agent processes: no agent command line held the gateway address or the helper path, and no command line held a key. First run: the profile's `--settings` was on `claude`'s argv |
+| Profile settings stay off the agent's argv | pass | 7 `ps` samples with agent processes: no agent command line held the gateway address or the helper path, and no command line held a key. First run: the profile's `--settings` was on `claude`'s argv |
 | `gateway_profile_ignores_custom_headers_helper` | pass | Scratch `customHeadersHelper` printing `X-Probe-Secret: probe-not-real`: the helper never ran and none of 5 requests carried the header; 4 `POST`s carry only the profile's key |
 | `gateway_profile_ignores_provider_switch` | pass | Scratch `env.CLAUDE_CODE_USE_BEDROCK` = `1`: the session still sent 4 `POST /v1/messages` to the fake gateway with only the profile's key; no other request, so no Bedrock attempt |
+| `gateway_profile_ignores_identity_token` | pass | `ANTHROPIC_IDENTITY_TOKEN` = `probe-identity-not-real` and `ANTHROPIC_PROFILE` = `probe` in the scratch settings env and in the sidecar's own environment: 5 requests, none carrying the token, no exchange request, 4 `POST`s with only the profile's key. Non-gateway TCP hosts: the same five as every other gateway check (finding 6) |
 
 The user's own prompt hook (the MCP health gate) did not block any prompt: it exits at once
 outside its own folder, and the scratch folders are under the system temp dir. No check was
@@ -57,10 +62,12 @@ skipped.
    so nothing real leaked. ADR 0009 now blanks every credential source and provider switch a
    profile does not set; reruns 1 and 2 show only the profile's key, in both `Authorization`
    and `x-api-key`.
-2. **The isolation policy holds against the project's own settings.** A scratch
-   `.claude/settings.local.json` with `customHeadersHelper` or `env.CLAUDE_CODE_USE_BEDROCK`
-   changed nothing: the helper never ran, its header never arrived, and the session stayed on
-   the profile's gateway. Flag settings outrank local settings, so blanking works here.
+2. **The isolation policy holds against the project's own settings and Peroun's environment.**
+   A scratch `.claude/settings.local.json` with `customHeadersHelper`,
+   `env.CLAUDE_CODE_USE_BEDROCK`, or `env.ANTHROPIC_IDENTITY_TOKEN` and `env.ANTHROPIC_PROFILE`
+   (the last two also in the sidecar's inherited environment) changed nothing: the helper never
+   ran, no probe header or identity token arrived, no exchange request was made, and the
+   session stayed on the profile's gateway with only the profile's key.
 3. **The CLI checks the gateway before it asks for the key.** `claude` sends
    `HEAD /api/hello` to `ANTHROPIC_BASE_URL` with no credential before it runs `apiKeyHelper`.
    The first ruling's "no request reached the listener before the helper was used" cannot hold
@@ -77,63 +84,84 @@ skipped.
    `apiKeyHelper` through a shell, so for a moment `ps` shows the helper path and the profile id
    (never the key). The first version of the argv check counted that and failed once under
    parallel load; the check now looks only at the agent's own command lines.
-6. **`ready` comes only with the first prompt.** The SDK emits `system/init` when it handles the
+6. **Open question: a gateway-profile session still opens other TLS connections.** Rerun 3
+   sampled the TCP connections of the sidecar's process group every 0.5 s. Every gateway check,
+   with or without the identity token, showed the same five remote hosts besides the fake
+   gateway: two internal hosts that serve the user's own HTTP MCP servers (MCP is deliberately
+   inherited), `160.79.104.10` (`api.anthropic.com`, `claude.ai` and the MCP proxy), a Cloudflare
+   address (`104.16.11.34`, in the npm registry's range) and a CloudFront address
+   (`13.227.180.4`). None was the user's model gateway. The probe cannot see inside TLS, so it
+   cannot tell whether the Anthropic connection carries a user credential; it looks like the
+   CLI's own non-essential traffic. If a profile must reach only its own endpoint, consider
+   setting `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` in profile settings.
+7. **`ready` comes only with the first prompt.** The SDK emits `system/init` when it handles the
    first user message, so a new session stays "Starting" with no mode, model, MCP servers or
    slash commands until the user sends something. The composer is not gated on `ready`, so
    nothing deadlocks. The SDK's `initializationResult()` and `supportedCommands()` could fill
    these in at start.
-7. **Start settings and the auth environment.** In the first run any start settings made the
+8. **Start settings and the auth environment.** In the first run any start settings made the
    sidecar strip `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so the probe's model-only
-   settings removed them. Since `c5c2c4d` only names the settings blank are dropped, so
-   model-only settings strip nothing.
-8. **A gateway that answers 401 keeps the turn running.** The CLI retried 4 times in about 5 s
+   settings removed them. Since `c5c2c4d` only names the settings blank are dropped. Since
+   `f7e8d4d` the sidecar treats any start with `stripAuthEnv` as a profile and drops every
+   inherited `ANTHROPIC_*` and `CLAUDE_CODE_*` name. The host sets `stripAuthEnv` whenever start
+   settings are passed, so the probe's Inherit checks with model-only settings also lost the
+   inherited names; they still passed because the user's settings carry the same `env`. Today
+   only profiles pass settings, but a per-session model sent as settings would hit this.
+9. **A gateway that answers 401 keeps the turn running.** The CLI retried 4 times in about 5 s
    and had not ended the turn when the probe closed the session. The chat view shows a long
    "running" against a wrong key.
-9. **Interrupt works and reports an error.** `turnEnd` came 29–55 ms after `interrupt()` across
+10. **Interrupt works and reports an error.** `turnEnd` came 29–55 ms after `interrupt()` across
    runs, with `isError` true. `sleep 30` ran without a permission request in `default` mode, so
    a permission card is not a reliable sign that a long command is about to run.
-10. **Plan mode** returns to `default` after approval and the agent carries on with the plan in
+11. **Plan mode** returns to `default` after approval and the agent carries on with the plan in
     the same turn. With `plansDirectory` set to `.claude/plans` in the start settings the plan
     file stays in the project; without it the CLI writes to `~/.claude/plans` (S2).
-11. **R4 holds:** the start's `permissionMode` overrides the user's `defaultMode` of `plan`.
-12. **Resume keeps the session id**: the resumed session appends to the same transcript.
-13. **A blocked prompt's reason** includes the hook's command line in brackets before its
+12. **R4 holds:** the start's `permissionMode` overrides the user's `defaultMode` of `plan`.
+13. **Resume keeps the session id**: the resumed session appends to the same transcript.
+14. **A blocked prompt's reason** includes the hook's command line in brackets before its
     message, so the chat view shows the project's hook command.
-14. **Clean-up:** after every run no sidecar, `claude` or helper process was left, and every
+15. **Clean-up:** after every run no sidecar, `claude` or helper process was left, and every
     scratch folder was gone.
 
 ## Sessions created by the probe
 
-The probe ran the full suite four times (two 9-test runs, two 12-test runs) and the gateway
-checks three more times. Its 46 sessions are ordinary agent sessions in the agent's projects folder,
-one folder per scratch path, named `…-T-peroun-e2e-<random>`. Nothing was deleted; remove these
-when convenient:
+The probe ran the full suite five times (two 9-test, two 12-test and one 13-test run) and the
+gateway checks three more times. Its 59 sessions are ordinary agent sessions in the agent's
+projects folder, one folder per scratch path, named `…-T-peroun-e2e-<random>`. Nothing was
+deleted; remove these when convenient:
 
 ```text
 065358b6-3d97-451b-82e9-b529792a1a82  077388d1-b08a-4c63-aac0-c100c822f066
 082a2d12-7dc5-448c-8d06-f26256e14e5a  08a05c12-1e50-4a1b-a88f-58c2a6d0a27d
 10f83586-b7f1-406c-b7c0-6df5e9380da6  12f9ee64-aba4-46c3-8f84-5d05f6dbb9f8
-15cd452e-7987-44f3-a316-a5e915ad8297  2296c3a2-ed3c-4351-bd4c-226595b956eb
-32975dc6-780c-4250-a526-dec2d25e25ae  32d1ad12-f81b-4321-a95b-3db36c845b9a
-3ffe6771-ff81-497c-ad60-e8d8b33818e1  441913e6-726f-46cb-a69d-c585d6187a73
-45fccd68-9d2b-4300-8be1-f53a1d44eb1f  545b9c03-6ed5-4e69-9a61-fbd3bf395563
+15cd452e-7987-44f3-a316-a5e915ad8297  1e4ce55c-de9c-4984-8ef1-1ba94ea55154
+2296c3a2-ed3c-4351-bd4c-226595b956eb  32975dc6-780c-4250-a526-dec2d25e25ae
+32d1ad12-f81b-4321-a95b-3db36c845b9a  3ffe6771-ff81-497c-ad60-e8d8b33818e1
+441913e6-726f-46cb-a69d-c585d6187a73  45fccd68-9d2b-4300-8be1-f53a1d44eb1f
+46c7c57d-238b-42de-8c9b-54021e1ebc7f  545b9c03-6ed5-4e69-9a61-fbd3bf395563
 59e92ad0-7a50-45a8-91b6-377f9ff9e2d7  63ecef7d-59ca-429b-bf8e-be1192c1367a
 696df717-5440-4e1c-a00b-3ea3c485473b  6a837727-bc72-411c-9de6-3eab92a1c393
 6ccd554e-d4bf-49ce-994a-6cb229601caa  6ee5b8ea-c095-4eba-89e6-07c64a883d90
-6fa7515f-e06b-4474-9fd4-c41ea10d402e  783adefa-2d07-46cd-a5f3-09bccfd3144d
-88a83338-f43d-4614-b730-6cd9c81b1b87  95033347-e310-45db-9240-cbaa78db7eca
+6fa7515f-e06b-4474-9fd4-c41ea10d402e  72dc040c-09b6-4105-b1d8-e2a9d2df781a
+730d7255-60ae-446f-aadf-fce9068f1ce6  764fe33e-9bdb-4262-a6bf-c7ee53db847b
+783adefa-2d07-46cd-a5f3-09bccfd3144d  7858e2db-aa97-4cb2-86c8-51c16cf1937a
+825de8be-96f7-4ad5-a592-d26476f92406  88a83338-f43d-4614-b730-6cd9c81b1b87
+95033347-e310-45db-9240-cbaa78db7eca  959ccaaf-8b97-40c7-a79e-4dffdd8f28c7
 9a25ff64-63cf-4228-b68c-c3c7beca25ba  9dcd4bba-03db-4567-a2ac-e185188678e7
 a510c1fa-c448-4b76-8c5e-9433453ccfd6  ac993f08-0f27-44fe-89be-97dfec636fa4
-b02496d6-33d3-4400-879b-83e3e3dc60a9  b9f2d354-179a-4ad7-bc48-23d9fed83379
-bbcdab27-b382-44da-8af7-afcd04f922f2  bdec583d-3c12-43de-90ba-451660b868d6
-c2f19af5-263e-406d-be4c-a640f5d3aa5e  c7956ea8-cc0b-434f-a4af-188f14e8d1cc
-c79d8a5e-bd31-41a2-8ef3-c03f98435ff3  d31da919-b489-4d23-affc-d2f70882e2a3
+b02496d6-33d3-4400-879b-83e3e3dc60a9  b7207577-7fbc-4591-b4e6-2d81c6f2acac
+b9f2d354-179a-4ad7-bc48-23d9fed83379  bbcdab27-b382-44da-8af7-afcd04f922f2
+bdec583d-3c12-43de-90ba-451660b868d6  c2f19af5-263e-406d-be4c-a640f5d3aa5e
+c7956ea8-cc0b-434f-a4af-188f14e8d1cc  c79d8a5e-bd31-41a2-8ef3-c03f98435ff3
+c89ed5a5-db7f-4abe-843f-aa4d8db3ad35  d31da919-b489-4d23-affc-d2f70882e2a3
 d8dbd49d-4113-4c69-8622-68fab1f95c86  db6de0aa-5888-4e3f-8737-bf47939439e1
 dc92fb29-7ebf-4ab2-b2a2-090bc4281f7a  df7b792a-fe78-4f64-bb33-33f9f4f95492
 e0a205ed-511c-4516-9952-6bd45c5bf69c  e229b0d2-40ee-4bd4-8ebf-178048f28485
-e505f339-85a8-48f1-8cff-e85bcdbe8f8f  ee42862e-b7b7-467b-931d-8edd5f59263a
+e505f339-85a8-48f1-8cff-e85bcdbe8f8f  ed284b33-a254-40fc-9813-40db0c4f67d5
+ee42862e-b7b7-467b-931d-8edd5f59263a  f4c6874b-2337-4256-b796-3b24864b74fc
 f6f7d986-94c3-4561-bb82-b3ca62b05db7  f90a0b26-f729-4fee-b1c3-5c32f8ad263c
+fe6a09ab-428a-46f5-92b9-bd42d1ee7e02
 ```
 
-The 18 gateway sessions never reached a model (the fake gateway answered 401); the rest hold
+The 24 gateway sessions never reached a model (the fake gateway answered 401); the rest hold
 only the probe's own prompts and haiku's short replies.

@@ -813,6 +813,7 @@ struct GatewayRequest {
     empty: Vec<String>,
     other_credential_like: Vec<String>,
     probe_secret: bool,
+    identity_seen: bool,
 }
 
 struct FakeGateway {
@@ -862,6 +863,7 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         empty: Vec::new(),
         other_credential_like: Vec::new(),
         probe_secret: false,
+        identity_seen: false,
     };
     for line in lines.take_while(|l| !l.is_empty()) {
         let Some((name, value)) = line.split_once(':') else {
@@ -870,6 +872,7 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         let name = name.trim().to_ascii_lowercase();
         let value = value.trim();
         req.probe_secret |= name == PROBE_SECRET_HEADER;
+        req.identity_seen |= value.contains(PROBE_IDENTITY_TOKEN);
         let expected = match name.as_str() {
             "x-api-key" => DUMMY_KEY.to_string(),
             "authorization" => format!("Bearer {DUMMY_KEY}"),
@@ -955,6 +958,45 @@ const SETTINGS_ON_ARGV: &str = "profile settings found on argv";
 const PROBE_SECRET_HEADER: &str = "x-probe-secret";
 // Every agent the SDK starts gets this flag pair.
 const AGENT_ARGV_MARK: &str = "stream-json";
+const PROBE_IDENTITY_TOKEN: &str = "probe-identity-not-real";
+
+/// Remote hosts (no ports) of the TCP connections in the sidecar's process group, which holds
+/// the agent and its helpers; the fake gateway is left out.
+fn foreign_connections(gateway_port: u16) -> Vec<String> {
+    let me = std::process::id().to_string();
+    let ps = Command::new("ps")
+        .args(["-Ao", "pid=,ppid=,args="])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    // The sidecar is this test's child and leads its own process group.
+    let Some(group) = ps.lines().find_map(|l| {
+        let mut f = l.split_whitespace();
+        let (pid, ppid) = (f.next()?, f.next()?);
+        (ppid == me && l.contains("main.js")).then(|| pid.to_string())
+    }) else {
+        return Vec::new();
+    };
+    let out = Command::new("lsof")
+        .args(["-nP", "-a", "-g", &group, "-iTCP", "-Fn"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let gateway = format!("127.0.0.1:{gateway_port}");
+    let mut hosts: Vec<String> = out
+        .lines()
+        .filter_map(|l| {
+            l.strip_prefix('n')?
+                .split_once("->")
+                .map(|(_, r)| r.to_string())
+        })
+        .filter(|remote| *remote != gateway)
+        .filter_map(|remote| remote.rsplit_once(':').map(|(h, _)| h.to_string()))
+        .collect();
+    hosts.sort();
+    hosts.dedup();
+    hosts
+}
 
 struct GatewayRun {
     requests: Vec<GatewayRequest>,
@@ -962,12 +1004,18 @@ struct GatewayRun {
     settings_on_argv: bool,
     key_on_argv: bool,
     argv_samples: usize,
+    foreign_hosts: Vec<String>,
+    connection_samples: usize,
 }
 
 /// Starts a gateway-profile session against a local fake gateway and records what reached it.
 /// `local_settings` lands in the scratch folder's `.claude/settings.local.json`. `None` means the
 /// user's own prompt hook blocked the prompt, which is already reported.
-fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun> {
+fn run_gateway(
+    check: &str,
+    local_settings: Option<Value>,
+    extra_env: Vec<(String, String)>,
+) -> Option<GatewayRun> {
     let (_tmp, dir) = scratch();
     if let Some(local) = local_settings {
         fs::create_dir_all(dir.join(".claude")).unwrap();
@@ -1021,20 +1069,25 @@ fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun>
         .expect("a gateway profile has start settings");
     settings["model"] = json!("haiku");
 
-    let mut p = probe(vec![
-        (
-            "PEROUN_KEY_TEST_STORE".into(),
-            store_file.to_string_lossy().into_owned(),
-        ),
-        (
-            "PEROUN_PROBE_MARKER".into(),
-            marker.to_string_lossy().into_owned(),
-        ),
-        (
-            "PEROUN_PROBE_KEY_BIN".into(),
-            key_helper_binary().to_string_lossy().into_owned(),
-        ),
-    ]);
+    let mut p = probe(
+        vec![
+            (
+                "PEROUN_KEY_TEST_STORE".into(),
+                store_file.to_string_lossy().into_owned(),
+            ),
+            (
+                "PEROUN_PROBE_MARKER".into(),
+                marker.to_string_lossy().into_owned(),
+            ),
+            (
+                "PEROUN_PROBE_KEY_BIN".into(),
+                key_helper_binary().to_string_lossy().into_owned(),
+            ),
+        ]
+        .into_iter()
+        .chain(extra_env)
+        .collect(),
+    );
     let deadline = Instant::now() + Duration::from_secs(45);
     let key = p.start(&dir, "default", None, settings, Some(GATEWAY_PROFILE));
     let mut cursor = 0;
@@ -1043,6 +1096,8 @@ fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun>
     let port = format!("127.0.0.1:{}", gateway.port);
     let helper_text = helper.to_string_lossy().into_owned();
     let (mut settings_on_argv, mut key_on_argv, mut argv_samples) = (false, false, 0);
+    let (mut foreign_hosts, mut connection_samples) = (Vec::<String>::new(), 0);
+    let mut last_connections: Option<Instant> = None;
     let mut last_sample: Option<Instant> = None;
     let mut ended = None;
     let mut keyed_at = None;
@@ -1070,6 +1125,15 @@ fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun>
             key_on_argv |= args.contains(DUMMY_KEY) || args.contains(SIMULATED_USER_KEY);
             argv_samples += usize::from(!agent_lines.is_empty());
             last_sample = Some(Instant::now());
+        }
+        if last_connections.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
+            for host in foreign_connections(gateway.port) {
+                if !foreign_hosts.contains(&host) {
+                    foreign_hosts.push(host);
+                }
+            }
+            connection_samples += 1;
+            last_connections = Some(Instant::now());
         }
         if keyed && keyed_at.is_none() {
             keyed_at = Some(Instant::now());
@@ -1133,11 +1197,16 @@ fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun>
     for (line, n) in &summary {
         println!("GATEWAY {n} x {line}");
     }
+    println!(
+        "CONNECTIONS {connection_samples} sample(s); non-gateway TCP hosts: {foreign_hosts:?}"
+    );
     Some(GatewayRun {
         requests,
         settings_on_argv,
         key_on_argv,
         argv_samples,
+        foreign_hosts,
+        connection_samples,
     })
 }
 
@@ -1175,7 +1244,7 @@ fn assert_only_the_profile_key(check: &str, run: &GatewayRun) {
 #[ignore = "drives the installed agent"]
 fn gateway_profile_never_sends_user_credentials() {
     let check = "R21 gateway profile sends only the profile's key";
-    if let Some(run) = run_gateway(check, None) {
+    if let Some(run) = run_gateway(check, None, vec![]) {
         assert_only_the_profile_key(check, &run);
     }
 }
@@ -1186,7 +1255,7 @@ fn gateway_profile_never_sends_custom_header_credentials() {
     let check = "R21 with a credential in the user's custom headers";
     // A simulated user credential in ANTHROPIC_CUSTOM_HEADERS, set where a user's settings could.
     let local = json!({ "env": { "ANTHROPIC_CUSTOM_HEADERS": format!("x-api-key: {SIMULATED_USER_KEY}") } });
-    if let Some(run) = run_gateway(check, Some(local)) {
+    if let Some(run) = run_gateway(check, Some(local), vec![]) {
         assert_only_the_profile_key(check, &run);
     }
 }
@@ -1195,7 +1264,7 @@ fn gateway_profile_never_sends_custom_header_credentials() {
 #[ignore = "drives the installed agent"]
 fn gateway_profile_settings_stay_off_argv() {
     let check = "gateway profile settings stay off the agent's argv";
-    let Some(run) = run_gateway(check, None) else {
+    let Some(run) = run_gateway(check, None, vec![]) else {
         return;
     };
     assert!(
@@ -1237,7 +1306,7 @@ fn gateway_profile_ignores_custom_headers_helper() {
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let local = json!({ "customHeadersHelper": format!("'{}'", script.display()) });
-    let Some(run) = run_gateway(check, Some(local)) else {
+    let Some(run) = run_gateway(check, Some(local), vec![]) else {
         return;
     };
     let leaked = run.requests.iter().filter(|r| r.probe_secret).count();
@@ -1263,7 +1332,7 @@ fn gateway_profile_ignores_provider_switch() {
     let check = "gateway profile ignores the project's CLAUDE_CODE_USE_BEDROCK";
     let local = json!({ "env": { "CLAUDE_CODE_USE_BEDROCK": "1" } });
     // A session that switched to Bedrock would never reach the local gateway.
-    let Some(run) = run_gateway(check, Some(local)) else {
+    let Some(run) = run_gateway(check, Some(local), vec![]) else {
         return;
     };
     let messages = run
@@ -1284,6 +1353,48 @@ fn gateway_profile_ignores_provider_switch() {
         "pass",
         &format!(
             "{messages} POST /v1/messages reached the gateway with the profile's key; other requests: {others:?}"
+        ),
+    );
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn gateway_profile_ignores_identity_token() {
+    let check = "gateway profile ignores ANTHROPIC_IDENTITY_TOKEN and ANTHROPIC_PROFILE";
+    let vars = [
+        ("ANTHROPIC_IDENTITY_TOKEN", PROBE_IDENTITY_TOKEN),
+        ("ANTHROPIC_PROFILE", "probe"),
+    ];
+    let local = json!({ "env": vars.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>() });
+    // Also in the sidecar's own environment, for this session only.
+    let inherited = vars
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let Some(run) = run_gateway(check, Some(local), inherited) else {
+        return;
+    };
+    let identity = run.requests.iter().filter(|r| r.identity_seen).count();
+    assert_eq!(identity, 0, "the identity token reached the gateway");
+    let others: Vec<&str> = run
+        .requests
+        .iter()
+        .map(|r| r.request_line.as_str())
+        .filter(|l| !l.starts_with("POST /v1/messages") && !l.starts_with("HEAD /api/hello"))
+        .collect();
+    assert!(
+        others.is_empty(),
+        "unexpected gateway requests (identity exchange?): {others:?}"
+    );
+    assert_only_the_profile_key(check, &run);
+    report(
+        check,
+        "pass",
+        &format!(
+            "{} request(s), none carrying the identity token, no exchange request; non-gateway TCP hosts over {} sample(s): {:?}",
+            run.requests.len(),
+            run.connection_samples,
+            run.foreign_hosts
         ),
     );
 }
