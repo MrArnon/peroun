@@ -3,6 +3,10 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+mod shell;
+
+pub use shell::{find_node, login_shell_path, merge_paths, parse_shell_path, with_login_path};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
     Macos,
