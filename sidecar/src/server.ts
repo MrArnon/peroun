@@ -70,16 +70,36 @@ function parseResponse(v: unknown): AgentResponse {
 export function createServer(
   backend: AgentBackend,
   write: (line: string) => void,
-): { handle(line: string): Promise<void> } {
-  const sessions = new Map<string, AgentSession>();
+): { handle(line: string): Promise<void>; closeAll(): Promise<void> } {
+  type Entry = { session?: AgentSession; open: boolean };
+  const sessions = new Map<string, Entry>();
+
+  // A broken output pipe must not turn into an unhandled rejection.
+  const safeWrite = (line: string) => {
+    try {
+      write(line);
+    } catch {
+      console.error("sidecar: write failed");
+    }
+  };
 
   const notify = (sessionKey: string, event: AgentEvent) =>
-    write(encode({ jsonrpc: "2.0", method: "session/event", params: { sessionKey, event } }));
+    safeWrite(encode({ jsonrpc: "2.0", method: "session/event", params: { sessionKey, event } }));
+
+  async function closeSession(key: string, entry: Entry, reason: string): Promise<void> {
+    entry.open = false;
+    sessions.delete(key);
+    try {
+      await entry.session?.close();
+    } finally {
+      notify(key, { kind: "closed", reason });
+    }
+  }
 
   const session = (p: Record<string, unknown>): AgentSession => {
     const found = sessions.get(requireString(p, "sessionKey"));
-    if (!found) throw new RpcError(INVALID_PARAMS, "unknown sessionKey");
-    return found;
+    if (!found?.session) throw new RpcError(INVALID_PARAMS, "unknown sessionKey");
+    return found.session;
   };
 
   async function dispatch(method: string, params: unknown): Promise<unknown> {
@@ -89,8 +109,17 @@ export function createServer(
       case "session/start": {
         const p = parseStart(params);
         if (sessions.has(p.sessionKey)) throw new RpcError(INVALID_PARAMS, "sessionKey in use");
-        const s = await backend.start(p, (e) => notify(p.sessionKey, e));
-        sessions.set(p.sessionKey, s);
+        const entry: Entry = { open: true };
+        sessions.set(p.sessionKey, entry);
+        try {
+          entry.session = await backend.start(p, (e) => {
+            if (entry.open) notify(p.sessionKey, e);
+          });
+        } catch (e) {
+          entry.open = false;
+          sessions.delete(p.sessionKey);
+          throw e;
+        }
         return { sessionKey: p.sessionKey };
       }
       case "session/prompt": {
@@ -118,10 +147,8 @@ export function createServer(
       case "session/close": {
         const p = objectParams(params);
         const key = requireString(p, "sessionKey");
-        const s = session(p);
-        sessions.delete(key);
-        await s.close();
-        notify(key, { kind: "closed", reason: "closed by client" });
+        session(p);
+        await closeSession(key, sessions.get(key) as Entry, "closed by client");
         return {};
       }
       default:
@@ -130,6 +157,11 @@ export function createServer(
   }
 
   return {
+    async closeAll() {
+      await Promise.allSettled(
+        [...sessions].map(([key, entry]) => closeSession(key, entry, "sidecar shutting down")),
+      );
+    },
     async handle(line) {
       let msg: Record<string, unknown> | undefined;
       try {
@@ -138,17 +170,19 @@ export function createServer(
       } catch {}
       if (!msg || !isString(msg.method)) {
         const error = { code: INVALID_REQUEST, message: "invalid request" };
-        write(encode({ jsonrpc: "2.0", id: null, error }));
+        safeWrite(encode({ jsonrpc: "2.0", id: null, error }));
         return;
       }
       const id = msg.id;
       try {
         const result = await dispatch(msg.method, msg.params);
-        if (id !== undefined) write(encode({ jsonrpc: "2.0", id, result }));
+        if (id !== undefined) safeWrite(encode({ jsonrpc: "2.0", id, result }));
       } catch (e) {
         const code = e instanceof RpcError ? e.code : BACKEND_ERROR;
         const message = e instanceof Error ? e.message : String(e);
-        if (id !== undefined) write(encode({ jsonrpc: "2.0", id, error: { code, message } }));
+        if (id !== undefined) {
+          safeWrite(encode({ jsonrpc: "2.0", id, error: { code, message } }));
+        }
       }
     },
   };

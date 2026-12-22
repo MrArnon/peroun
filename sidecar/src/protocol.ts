@@ -85,18 +85,23 @@ export function encode(msg: object): string {
   return `${JSON.stringify(msg)}\n`;
 }
 
+export const MAX_LINE_LENGTH = 16 * 1024 * 1024;
+
 export function createLineDecoder(
   onMessage: (m: unknown) => void,
   onError: (line: string) => void,
 ): (chunk: string) => void {
   let buffer = "";
+  let skipping = false;
   return (chunk) => {
     buffer += chunk;
     let nl = buffer.indexOf("\n");
     while (nl >= 0) {
       const line = buffer.slice(0, nl).replace(/\r$/, "");
       buffer = buffer.slice(nl + 1);
-      if (line.trim() !== "") {
+      if (skipping) {
+        skipping = false;
+      } else if (line.trim() !== "") {
         try {
           onMessage(JSON.parse(line));
         } catch {
@@ -104,6 +109,11 @@ export function createLineDecoder(
         }
       }
       nl = buffer.indexOf("\n");
+    }
+    if (buffer.length > MAX_LINE_LENGTH) {
+      onError("line too long");
+      buffer = "";
+      skipping = true;
     }
   };
 }

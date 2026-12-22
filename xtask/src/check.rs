@@ -310,27 +310,31 @@ fn nextest(root: &Path) -> Outcome {
 }
 
 fn vitest(root: &Path) -> Outcome {
-    if !ui_exists(root) {
-        return Outcome::Skipped("no app/ui".into());
+    if !ui_exists(root) && !sidecar_exists(root) {
+        return Outcome::Skipped("no app/ui or sidecar".into());
     }
-    if let Outcome::Fail(msg) = npm_script(root, "test:run", Some("app/ui")) {
-        return Outcome::Fail(msg);
-    }
-    if sidecar_exists(root) {
-        return npm_script(root, "test:run", Some("sidecar"));
+    for (dir, present) in [
+        ("app/ui", ui_exists(root)),
+        ("sidecar", sidecar_exists(root)),
+    ] {
+        if present && let Outcome::Fail(msg) = npm_script(root, "test:run", Some(dir)) {
+            return Outcome::Fail(format!("{dir}: {msg}"));
+        }
     }
     Outcome::Pass
 }
 
 fn tsc(root: &Path) -> Outcome {
-    if !ui_exists(root) {
-        return Outcome::Skipped("no app/ui".into());
+    if !ui_exists(root) && !sidecar_exists(root) {
+        return Outcome::Skipped("no app/ui or sidecar".into());
     }
-    if let Outcome::Fail(msg) = npm_script(root, "typecheck", Some("app/ui")) {
-        return Outcome::Fail(msg);
-    }
-    if sidecar_exists(root) {
-        return npm_script(root, "typecheck", Some("sidecar"));
+    for (dir, present) in [
+        ("app/ui", ui_exists(root)),
+        ("sidecar", sidecar_exists(root)),
+    ] {
+        if present && let Outcome::Fail(msg) = npm_script(root, "typecheck", Some(dir)) {
+            return Outcome::Fail(format!("{dir}: {msg}"));
+        }
     }
     Outcome::Pass
 }

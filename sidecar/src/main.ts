@@ -1,16 +1,12 @@
 import { createClaudeBackend } from "./claude/backend.js";
-import { createLineDecoder } from "./protocol.js";
-import { createServer } from "./server.js";
+import { runStdio } from "./stdio.js";
 
-const server = createServer(createClaudeBackend(), (line) => process.stdout.write(line));
+process.on("unhandledRejection", () => console.error("sidecar: unhandled rejection"));
 
-const feed = createLineDecoder(
-  (m) => {
-    void server.handle(JSON.stringify(m));
+void runStdio(process.stdin, process.stdout, createClaudeBackend(), {
+  exit: (code) => {
+    process.exitCode = code;
+    process.stdin.pause();
   },
-  (line) => console.error(`sidecar: ignoring malformed line (${line.length} bytes)`),
-);
-
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", feed);
-process.stdin.on("end", () => process.exit(0));
+  log: (message) => console.error(message),
+});
