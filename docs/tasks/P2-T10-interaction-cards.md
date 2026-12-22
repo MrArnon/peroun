@@ -4,7 +4,7 @@ title: "Interaction cards"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: [P2-T09]
-test_commit: null
+test_commit: 32d39b5
 feat_commit: null
 ---
 

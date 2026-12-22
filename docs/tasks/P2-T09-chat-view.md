@@ -4,7 +4,7 @@ title: "Chat view"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: [P2-T08]
-test_commit: null
+test_commit: 395a7ee
 feat_commit: null
 ---
 
