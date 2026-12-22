@@ -25,8 +25,14 @@
   --error-fg: #ffffff;
   --error-bg: #b3261e;
   --accent: #1d5fc4;
-  --border: var(--border);
-  --border-strong: #8886;
+  --muted-fg: #5a616b;
+  --muted-bg: #ffffff;
+  --placeholder-fg: #667085;
+  --placeholder-bg: #ffffff;
+  --disabled-fg: #5f6670;
+  --disabled-bg: #eceff2;
+  --border: #88888844;
+  --border-strong: #88888866;
   --overlay: #00000066;
 }
 
@@ -54,7 +60,15 @@
   --status-closed-bg: #8b949e;
   --error-fg: #1a0605;
   --error-bg: #f85149;
+  --muted-fg: #9aa3ae;
+  --muted-bg: #16181d;
+  --placeholder-fg: #9aa3ae;
+  --placeholder-bg: #16181d;
+  --disabled-fg: #98a1ac;
+  --disabled-bg: #20242b;
   --accent: #58a6ff;
+  --border: #88888844;
+  --border-strong: #88888866;
   --overlay: #000000a0;
 }
 
@@ -62,6 +76,24 @@ body {
   margin: 0;
   color: var(--fg);
   background: var(--bg);
+}
+
+input,
+textarea,
+select,
+button {
+  color: var(--fg);
+  background: var(--bg);
+}
+
+::placeholder {
+  color: var(--placeholder-fg);
+  opacity: 1;
+}
+
+:disabled {
+  color: var(--disabled-fg);
+  background: var(--disabled-bg);
 }
 
 .app {
@@ -214,7 +246,7 @@ body {
 
 .malformed {
   padding: 2px 16px;
-  opacity: 0.6;
+  color: var(--muted-fg);
   font-style: italic;
 }
 
@@ -279,7 +311,7 @@ body {
 
 .pane-empty {
   padding: 12px;
-  opacity: 0.6;
+  color: var(--muted-fg);
 }
 
 .side-column {
