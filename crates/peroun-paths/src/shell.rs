@@ -1,13 +1,15 @@
 use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::{Env, Os, is_candidate};
 
 const MARKER: &str = "__PEROUN__";
 const MARKER_END: &str = "__";
+const MAX_OUTPUT: u64 = 64 * 1024;
+const POLL: Duration = Duration::from_millis(10);
 
 pub fn merge_paths(primary: &[PathBuf], extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut merged: Vec<PathBuf> = Vec::with_capacity(primary.len() + extra.len());
@@ -20,14 +22,16 @@ pub fn merge_paths(primary: &[PathBuf], extra: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 pub fn parse_shell_path(output: &str, os: Os) -> Vec<PathBuf> {
-    let Some(start) = output.find(MARKER).map(|i| i + MARKER.len()) else {
+    let Some(start) = output.rfind(MARKER).map(|i| i + MARKER.len()) else {
         return Vec::new();
     };
-    let Some(len) = output[start..].find(MARKER_END) else {
+    // PATH entries may contain "__", so only the line's trailing marker ends the segment.
+    let line = output[start..].lines().next().unwrap_or_default();
+    let Some(segment) = line.strip_suffix(MARKER_END) else {
         return Vec::new();
     };
     let sep = if os == Os::Windows { ';' } else { ':' };
-    output[start..start + len]
+    segment
         .split(sep)
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
@@ -43,33 +47,58 @@ pub fn login_shell_path(env: &Env, timeout: Duration) -> Option<Vec<PathBuf>> {
         _ if env.os == Os::Macos => "/bin/zsh",
         _ => "/bin/sh",
     };
-    let mut child = Command::new(shell)
+    let deadline = Instant::now() + timeout;
+    let mut command = Command::new(shell);
+    command
         .args(["-l", "-c", "printf \"__PEROUN__%s__\" \"$PATH\""])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     let (tx, rx) = mpsc::channel();
-    // Detached: a grandchild may keep the pipe open after the shell is killed.
     std::thread::spawn(move || {
         let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
+        let _ = (&mut stdout).take(MAX_OUTPUT).read_to_end(&mut buf);
         let _ = tx.send(buf);
     });
-    let received = rx.recv_timeout(timeout);
-    let Ok(buf) = received else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return None;
-    };
-    let status = child.wait().ok()?;
-    if !status.success() {
+    let buf = rx.recv_timeout(remaining(deadline)).ok();
+    let status = buf.as_ref().and_then(|_| wait_until(&mut child, deadline));
+    if !status.is_some_and(|s| s.success()) {
+        kill_group(&mut child);
         return None;
     }
-    let paths = parse_shell_path(&String::from_utf8_lossy(&buf), env.os);
+    let paths = parse_shell_path(&String::from_utf8_lossy(&buf?), env.os);
     (!paths.is_empty()).then_some(paths)
+}
+
+fn remaining(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
+
+fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
+            _ => return None,
+        }
+    }
+}
+
+// Killing the whole group ends grandchildren that would keep the pipe, and the reader, alive.
+fn kill_group(child: &mut Child) {
+    #[cfg(unix)]
+    if let Ok(pid) = i32::try_from(child.id()) {
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(pid),
+            nix::sys::signal::Signal::SIGKILL,
+        );
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 pub fn with_login_path(mut env: Env, timeout: Duration) -> Env {
@@ -146,5 +175,48 @@ mod tests {
         let mut env = env_with_shell("#!/bin/sh\n", tmp.path());
         env.vars.clear();
         assert!(login_shell_path(&env, Duration::from_secs(5)).is_some());
+    }
+
+    #[test]
+    fn shell_closing_stdout_but_running_is_bounded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = env_with_shell("#!/bin/sh\nexec >&-\nsleep 5\n", tmp.path());
+        let start = Instant::now();
+        assert_eq!(login_shell_path(&env, Duration::from_millis(200)), None);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn grandchild_holding_pipe_is_killed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = env_with_shell(
+            "#!/bin/sh\nprintf '__PEROUN__/b__'\nsleep 5 &\nwait\n",
+            tmp.path(),
+        );
+        let start = Instant::now();
+        assert_eq!(login_shell_path(&env, Duration::from_millis(200)), None);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn endless_output_is_capped_and_bounded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let env = env_with_shell("#!/bin/sh\nexec yes\n", tmp.path());
+        let start = Instant::now();
+        assert_eq!(login_shell_path(&env, Duration::from_millis(500)), None);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn underscored_entries_and_marker_noise_survive() {
+        let out = "x __PEROUN__ banner\n__PEROUN__/a/__pypackages__:/my__dir__\nbye\n";
+        assert_eq!(
+            parse_shell_path(out, Os::Linux),
+            [
+                PathBuf::from("/a/__pypackages__"),
+                PathBuf::from("/my__dir")
+            ]
+        );
+        assert!(parse_shell_path("__PEROUN__/a", Os::Linux).is_empty());
     }
 }
