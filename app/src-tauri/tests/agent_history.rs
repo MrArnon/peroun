@@ -67,6 +67,7 @@ fn history_keeps_events_prompts_and_answers_in_order() {
     let (host, events) = host();
     let dir = tempfile::tempdir().unwrap();
     let key = start(&host, dir.path());
+    wait_until(|| host.list()[0].state == "ready");
     host.prompt(&key, "ask").unwrap();
     wait_until(|| host.list()[0].state == "waiting");
     host.respond(
@@ -85,19 +86,18 @@ fn history_keeps_events_prompts_and_answers_in_order() {
     wait_until(has_notice);
 
     let history = host.history(&key).unwrap();
+    // The answer is recorded once the sidecar accepts it, so the agent's next event may come first.
+    let mut order = kinds(&history);
+    let at = order.iter().position(|k| k == "responded").unwrap();
+    order.remove(at);
     assert_eq!(
-        kinds(&history),
-        [
-            "ready",
-            "userPrompt",
-            "permissionRequest",
-            "responded",
-            "notice"
-        ]
+        order,
+        ["ready", "userPrompt", "permissionRequest", "notice"]
     );
+    assert!(at > 2, "{at}");
     assert_eq!(history[1]["event"]["text"], "ask");
-    assert_eq!(history[3]["event"]["requestId"], "r1");
-    assert_eq!(history[3]["event"]["response"]["decision"], "allowOnce");
+    assert_eq!(history[at]["event"]["requestId"], "r1");
+    assert_eq!(history[at]["event"]["response"]["decision"], "allowOnce");
     let seqs: Vec<u64> = history.iter().map(|e| e["seq"].as_u64().unwrap()).collect();
     assert!(seqs.windows(2).all(|w| w[0] < w[1]), "{seqs:?}");
 
@@ -153,6 +153,7 @@ fn history_is_per_session() {
     let b = start(&host, dir.path());
     host.prompt(&a, "alpha").unwrap();
     wait_until(|| host.history(&a).unwrap().len() == 4);
+    wait_until(|| !host.history(&b).unwrap().is_empty());
     let other = host.history(&b).unwrap();
     assert_eq!(kinds(&other), ["ready"]);
     host.shutdown();
