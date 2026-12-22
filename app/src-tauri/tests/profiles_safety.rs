@@ -67,12 +67,13 @@ fn gateway_url_must_be_https_or_loopback() {
     s.save(p, None).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn helper_path_with_shell_characters_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let s = store(dir.path());
     s.save(gateway("g1"), Some("k".into())).unwrap();
-    for name in ["a$(x)", "a`x`", "a\"b", "a;b", "a%b", "a'b"] {
+    for name in ["a$(x)", "a`x`", "a\"b"] {
         let sub = dir.path().join(name);
         fs::create_dir(&sub).unwrap();
         let h = helper(&sub);
@@ -110,4 +111,98 @@ fn debug_output_hides_secrets() {
     s.save(gateway("g1"), Some("sk-test-not-real".into()))
         .unwrap();
     assert!(!format!("{s:?}").contains("sk-test-not-real"));
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_helper_path_rejects_backslash_and_controls_but_allows_quoted_safe_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = store(dir.path());
+    s.save(gateway("g1"), Some("k".into())).unwrap();
+    for name in ["a\\b", "a\u{1}b", "a\nb"] {
+        let sub = dir.path().join(name);
+        fs::create_dir(&sub).unwrap();
+        let err = s.settings_for_start("g1", &helper(&sub)).unwrap_err();
+        assert!(err.contains("cannot run safely"), "{name:?}: {err}");
+    }
+    for name in ["Peroun (dev)", "O'Neil", "a b", "a;b", "a%b"] {
+        let sub = dir.path().join(name);
+        fs::create_dir(&sub).unwrap();
+        s.settings_for_start("g1", &helper(&sub)).unwrap();
+    }
+}
+
+#[test]
+fn gateway_urls_are_parsed_not_prefix_matched() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = store(dir.path());
+    let with = |url: &str| {
+        let mut p = gateway("g1");
+        p.kind = ProfileKind::Gateway {
+            base_url: url.into(),
+        };
+        p
+    };
+    for bad in [
+        "http://localhost:80@evil.example",
+        "http://127.0.0.1@x.example",
+        "https://user:pw@host.example",
+        "http://example.com",
+        "https://ok.example/v1?token=1",
+        "https://ok.example/v1#frag",
+        "https://",
+        "ftp://ok.example",
+        "not a url",
+    ] {
+        assert!(s.save(with(bad), None).is_err(), "{bad}");
+    }
+    for ok in [
+        "https://ok.example/v1",
+        "http://localhost:8080/v1",
+        "http://127.0.0.1:9",
+        "http://[::1]:3000",
+    ] {
+        s.save(with(ok), None).unwrap();
+    }
+}
+
+#[test]
+fn start_rechecks_the_gateway_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = store(dir.path());
+    let mut p = gateway("g1");
+    p.kind = ProfileKind::Gateway {
+        base_url: "http://evil.example".into(),
+    };
+    fs::write(
+        dir.path().join("profiles.json"),
+        serde_json::to_string(&[p]).unwrap(),
+    )
+    .unwrap();
+    let h = helper(dir.path());
+    assert!(s.settings_for_start("g1", &h).is_err());
+}
+
+#[test]
+fn delete_rejects_bad_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(store(dir.path()).delete("x; touch pwned").is_err());
+}
+
+#[test]
+fn bedrock_start_settings_carry_no_helper_or_blank_credentials() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = store(dir.path());
+    let mut p = gateway("b1");
+    p.kind = ProfileKind::Bedrock {
+        region: "us-east-1".into(),
+        aws_profile: None,
+    };
+    s.save(p, None).unwrap();
+    let settings = s
+        .settings_for_start("b1", &dir.path().join("missing"))
+        .unwrap()
+        .unwrap();
+    assert!(settings.get("apiKeyHelper").is_none());
+    assert!(settings["env"].get("ANTHROPIC_API_KEY").is_none());
 }

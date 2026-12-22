@@ -78,21 +78,33 @@ fn check_id(id: &str) -> Result<(), String> {
     }
 }
 
-fn check_base_url(url: &str) -> Result<(), String> {
-    let loopback = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|p| {
-            url.strip_prefix(p)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
-        });
-    if url.starts_with("https://") || loopback {
+fn check_base_url(raw: &str) -> Result<(), String> {
+    let bad = || {
+        "The gateway URL must be https:// (http only for localhost) with no credentials, query or fragment".to_string()
+    };
+    let url = url::Url::parse(raw).map_err(|_| bad())?;
+    let host_ok = match url.host() {
+        Some(url::Host::Domain(d)) => d == "localhost" || url.scheme() == "https",
+        Some(url::Host::Ipv4(ip)) => url.scheme() == "https" || ip.octets() == [127, 0, 0, 1],
+        Some(url::Host::Ipv6(ip)) => url.scheme() == "https" || ip == std::net::Ipv6Addr::LOCALHOST,
+        None => false,
+    };
+    let scheme_ok = matches!(url.scheme(), "https" | "http");
+    let plain = url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none();
+    if scheme_ok && host_ok && plain {
         Ok(())
     } else {
-        Err("The gateway URL must start with https://".to_string())
+        Err(bad())
     }
 }
 
-const UNSAFE_HELPER_CHARS: &str = "\"\\$`!%^&|;<>()*?[]{}'";
+#[cfg(windows)]
+const UNSAFE_HELPER_CHARS: &str = "\"$`!%^&";
+#[cfg(not(windows))]
+const UNSAFE_HELPER_CHARS: &str = "\"\\$`";
 
 fn helper_error(path: &Path) -> String {
     format!(
@@ -110,14 +122,17 @@ fn safe_helper(path: &Path) -> Result<PathBuf, String> {
     #[cfg(windows)]
     let canonical = {
         let text = canonical.to_string_lossy();
-        text.strip_prefix(r"\\?\")
-            .map_or(canonical.clone(), PathBuf::from)
+        match text.strip_prefix(r"\\?\UNC\") {
+            Some(rest) => PathBuf::from(format!(r"\\{rest}")),
+            None => text
+                .strip_prefix(r"\\?\")
+                .map_or(canonical.clone(), PathBuf::from),
+        }
     };
     let text = canonical.to_string_lossy();
-    let backslash_bad = !cfg!(windows);
-    let bad = text.chars().any(|c| {
-        c.is_control() || (UNSAFE_HELPER_CHARS.contains(c) && (c != '\\' || backslash_bad))
-    });
+    let bad = text
+        .chars()
+        .any(|c| c.is_control() || UNSAFE_HELPER_CHARS.contains(c));
     if bad || text.contains('\u{fffd}') {
         return Err(helper_error(&canonical));
     }
@@ -287,6 +302,7 @@ impl ProfileStore {
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _g = self.guard();
+        check_id(id)?;
         if id == INHERIT_ID {
             return Err("The default profile cannot be deleted".to_string());
         }
@@ -325,6 +341,9 @@ impl ProfileStore {
         let _g = self.guard();
         let p = self.find(id)?;
         self.require_secret_for(&p)?;
+        if let ProfileKind::Gateway { base_url } = &p.kind {
+            check_base_url(base_url)?;
+        }
         let helper = if needs_secret(&p.kind) {
             safe_helper(key_helper)?
         } else {

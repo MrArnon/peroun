@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { createClaudeBackend } from "../src/claude/backend.js";
+import { createMockBackend } from "../src/mock-backend.js";
 import type { StartParams } from "../src/protocol.js";
+import { createServer } from "../src/server.js";
 
 function capture() {
   let options: Record<string, unknown> = {};
@@ -49,4 +51,22 @@ test("without_flag_credentials_are_inherited", async () => {
   const env = await envFor({});
   expect(env.ANTHROPIC_API_KEY).toBe("dummy-key");
   expect(env.ANTHROPIC_AUTH_TOKEN).toBe("dummy-token");
+});
+
+test("start_rejects_non_boolean_strip_auth_env", async () => {
+  const lines: string[] = [];
+  const server = createServer(createMockBackend(), (l) => lines.push(l));
+  const send = async (id: number, stripAuthEnv: unknown) => {
+    await server.handle(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "session/start",
+        params: { sessionKey: `k${id}`, cwd: "/tmp", claudePath: "/bin/claude", stripAuthEnv },
+      }),
+    );
+    return lines.map((l) => JSON.parse(l)).find((m) => m.id === id);
+  };
+  expect((await send(1, "yes")).error).toBeDefined();
+  expect((await send(2, true)).error).toBeUndefined();
 });

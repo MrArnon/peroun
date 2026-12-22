@@ -158,21 +158,7 @@ impl AgentHost {
             });
             key
         };
-        let mut params = json!({
-            "sessionKey": key,
-            "cwd": req.cwd,
-            "claudePath": claude.to_string_lossy(),
-        });
-        if let Some(id) = &req.resume_id {
-            params["resumeId"] = json!(id);
-        }
-        if let Some(mode) = &req.permission_mode {
-            params["permissionMode"] = json!(mode);
-        }
-        if let Some(settings) = settings {
-            params["settings"] = settings;
-            params["stripAuthEnv"] = json!(true);
-        }
+        let params = start_params(&key, &req, claude, settings);
         match self.shared.request(&sidecar, "session/start", params) {
             Ok(_) => Ok(key),
             Err(e) => {
@@ -573,5 +559,49 @@ fn log_stderr(stderr: impl std::io::Read) {
             Line::TooLong => eprintln!("[agent] (oversized line dropped)"),
             Line::Eof => break,
         }
+    }
+}
+
+fn start_params(key: &str, req: &StartRequest, claude: &Path, settings: Option<Value>) -> Value {
+    let mut params = json!({
+        "sessionKey": key,
+        "cwd": req.cwd,
+        "claudePath": claude.to_string_lossy(),
+    });
+    if let Some(id) = &req.resume_id {
+        params["resumeId"] = json!(id);
+    }
+    if let Some(mode) = &req.permission_mode {
+        params["permissionMode"] = json!(mode);
+    }
+    if let Some(settings) = settings {
+        params["settings"] = settings;
+        params["stripAuthEnv"] = json!(true);
+    }
+    params
+}
+
+#[cfg(test)]
+mod start_params_tests {
+    use super::*;
+
+    fn request() -> StartRequest {
+        StartRequest {
+            cwd: "/tmp".into(),
+            resume_id: None,
+            permission_mode: None,
+            profile_id: None,
+        }
+    }
+
+    #[test]
+    fn strip_auth_env_only_with_settings() {
+        let claude = Path::new("/bin/claude");
+        let none = start_params("s-1", &request(), claude, None);
+        assert!(none.get("stripAuthEnv").is_none());
+        assert!(none.get("settings").is_none());
+        let some = start_params("s-1", &request(), claude, Some(json!({ "env": {} })));
+        assert_eq!(some["stripAuthEnv"], true);
+        assert_eq!(some["settings"], json!({ "env": {} }));
     }
 }
