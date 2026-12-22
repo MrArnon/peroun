@@ -1,0 +1,124 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use flate2::Compression;
+use flate2::write::GzEncoder;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    pub path: String,
+    pub gzip_bytes: u64,
+    pub initial: bool,
+}
+
+fn gzip_len(bytes: &[u8]) -> Result<u64, String> {
+    let mut enc = GzEncoder::new(Vec::new(), Compression::best());
+    enc.write_all(bytes).map_err(|e| e.to_string())?;
+    let out = enc.finish().map_err(|e| e.to_string())?;
+    Ok(out.len() as u64)
+}
+
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            collect(&path, out)?;
+        } else {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!("{name}=");
+    let at = tag.find(&needle)? + needle.len();
+    let rest = &tag[at..];
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let rest = &rest[1..];
+    Some(&rest[..rest.find(quote)?])
+}
+
+fn initial_refs(html: &str) -> BTreeSet<String> {
+    let mut refs = BTreeSet::new();
+    let mut rest = html;
+    while let Some(open) = rest.find('<') {
+        let Some(len) = rest[open..].find('>') else {
+            break;
+        };
+        let tag = &rest[open..open + len];
+        rest = &rest[open + len..];
+        let target = if tag.starts_with("<script") {
+            attr(tag, "src")
+        } else if tag.starts_with("<link") && attr(tag, "rel") == Some("stylesheet") {
+            attr(tag, "href")
+        } else {
+            None
+        };
+        if let Some(t) = target {
+            let t = t.split(['?', '#']).next().unwrap_or(t);
+            refs.insert(
+                t.trim_start_matches("./")
+                    .trim_start_matches('/')
+                    .to_string(),
+            );
+        }
+    }
+    refs
+}
+
+/// Measures every `.js` and `.css` file under `dist`, marking the ones `index.html` loads up front.
+pub fn measure(dist: &Path) -> Result<Vec<Chunk>, String> {
+    let index = dist.join("index.html");
+    let html = fs::read_to_string(&index).map_err(|e| format!("{}: {e}", index.display()))?;
+    let initial = initial_refs(&html);
+    let mut files = Vec::new();
+    collect(dist, &mut files)?;
+    files.sort();
+    let mut chunks = Vec::new();
+    for file in files {
+        let ext = file.extension().and_then(|e| e.to_str());
+        if !matches!(ext, Some("js" | "css")) {
+            continue;
+        }
+        let rel = file
+            .strip_prefix(dist)
+            .map_err(|e| e.to_string())?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let bytes = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        chunks.push(Chunk {
+            gzip_bytes: gzip_len(&bytes)?,
+            initial: initial.contains(&rel),
+            path: rel,
+        });
+    }
+    Ok(chunks)
+}
+
+/// Fails with a line per initial chunk whose gzip size exceeds its budget (KB = 1024 bytes).
+pub fn check(chunks: &[Chunk], js_kb: u32, css_kb: u32) -> Result<(), String> {
+    let mut over = Vec::new();
+    for c in chunks.iter().filter(|c| c.initial) {
+        let limit_kb = if c.path.ends_with(".css") {
+            css_kb
+        } else {
+            js_kb
+        };
+        if c.gzip_bytes > u64::from(limit_kb) * 1024 {
+            over.push(format!(
+                "  {}: {:.1} KB gzip exceeds {limit_kb} KB",
+                c.path,
+                c.gzip_bytes as f64 / 1024.0
+            ));
+        }
+    }
+    if over.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("bundle over budget:\n{}", over.join("\n")))
+    }
+}

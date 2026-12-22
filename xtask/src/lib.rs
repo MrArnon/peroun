@@ -1,5 +1,6 @@
 //! Repository tooling behind `cargo xtask`.
 
+pub mod budget;
 pub mod changelog;
 pub mod check;
 pub mod docker;

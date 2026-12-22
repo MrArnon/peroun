@@ -1,7 +1,45 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-control: 4px;
+  --radius-card: 8px;
+  --radius-pill: 999px;
+  --text-caption: 11px;
+  --text-small: 12px;
+  --text-ui: 13px;
+  --text-body: 14px;
+  --text-title: 16px;
+  --text-display: 20px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --surface-1-fg: #1f2328;
+  --surface-1-bg: #ffffff;
+  --surface-2-fg: #1f2328;
+  --surface-2-bg: #f1f3f5;
+  --overlay-fg: #1f2328;
+  --overlay-bg: #ffffff;
+  --accent-fg: #ffffff;
+  --accent-bg: #1d5fc4;
+  --ok-fg: #ffffff;
+  --ok-bg: #1e7a34;
+  --warn-fg: #1a1100;
+  --warn-bg: #d98a00;
+  --danger-fg: #ffffff;
+  --danger-bg: #b3261e;
+  --info-fg: #0b1f3a;
+  --info-bg: #d6e6fb;
+  --add-fg: #12331b;
+  --add-bg: #d3f0da;
+  --del-fg: #4a1212;
+  --del-bg: #fbd9d9;
+  --focus: #1d5fc4;
   --fg: #1f2328;
   --bg: #ffffff;
   --surface-fg: #1f2328;
@@ -38,6 +76,27 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --surface-1-fg: #e6e8ec;
+  --surface-1-bg: #16181d;
+  --surface-2-fg: #e6e8ec;
+  --surface-2-bg: #20242b;
+  --overlay-fg: #e6e8ec;
+  --overlay-bg: #2a2f38;
+  --accent-fg: #04172e;
+  --accent-bg: #58a6ff;
+  --ok-fg: #06210d;
+  --ok-bg: #3fb950;
+  --warn-fg: #1a1100;
+  --warn-bg: #e3a008;
+  --danger-fg: #1a0605;
+  --danger-bg: #f85149;
+  --info-fg: #e8f1fd;
+  --info-bg: #1f3a5f;
+  --add-fg: #d4f5dc;
+  --add-bg: #17391f;
+  --del-fg: #fbdada;
+  --del-bg: #4a1d1d;
+  --focus: #58a6ff;
   --fg: #e6e8ec;
   --bg: #16181d;
   --surface-fg: #e6e8ec;
@@ -109,7 +168,7 @@ button {
 }
 
 .app h1 {
-  font-size: 1rem;
+  font-size: var(--text-title);
   margin: 0;
 }
 
@@ -132,7 +191,7 @@ button {
 }
 
 .sidebar h2 {
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   text-transform: uppercase;
   opacity: 0.7;
   margin: 12px 8px 4px;
@@ -165,13 +224,13 @@ button {
 
 .session-branch,
 .badge {
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   opacity: 0.7;
 }
 
 .badge {
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   padding: 0 6px;
 }
 
@@ -180,7 +239,7 @@ button {
   background: none;
   border: 0;
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   opacity: 0.8;
 }
 
@@ -192,7 +251,7 @@ button {
 .status-bar {
   grid-area: status;
   padding: 2px 12px;
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   border-top: 1px solid var(--border);
 }
 
@@ -223,7 +282,7 @@ button {
 }
 
 .tool-call button {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -332,7 +391,7 @@ button {
 }
 
 .live h2 {
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   text-transform: uppercase;
   opacity: 0.7;
   margin: 8px 8px 4px;
@@ -397,12 +456,12 @@ button {
   background: var(--bg);
   color: var(--fg);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
 }
 
 .modal h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-title);
 }
 
 .modal label {
@@ -491,7 +550,7 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   opacity: 0.75;
 }
 
@@ -531,13 +590,13 @@ button {
 }
 
 .msg-notice {
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   font-style: italic;
   opacity: 0.8;
 }
 
 .msg-assistant details {
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   opacity: 0.8;
 }
 
@@ -545,7 +604,7 @@ button {
   margin: 6px 16px;
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--surface-bg);
   color: var(--surface-fg);
 }
@@ -582,11 +641,11 @@ button {
   max-height: 16em;
   overflow: auto;
   padding: 4px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--surface-bg);
   color: var(--surface-fg);
-  font-family: ui-monospace, monospace;
-  font-size: 0.85rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
   white-space: pre-wrap;
 }
 
@@ -604,7 +663,7 @@ button {
 }
 
 .option-description {
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   opacity: 0.75;
 }
 
@@ -613,9 +672,9 @@ button {
   max-height: 24em;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 4px;
-  font-family: ui-monospace, monospace;
-  font-size: 0.85rem;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
 }
 
 .diff-line {
@@ -658,7 +717,7 @@ button {
   max-height: 12em;
   overflow-y: auto;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--bg);
   color: var(--fg);
 }
@@ -679,13 +738,13 @@ button {
   background: none;
   color: var(--muted-fg);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   cursor: pointer;
 }
 
 .hook-entry {
   margin-top: 4px;
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
   color: var(--muted-fg);
 }
 
@@ -703,7 +762,7 @@ button {
 
 .msg-hook-failed {
   border-left: 3px solid var(--status-waiting-bg);
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
 }
 
 .chat-title {
@@ -712,5 +771,17 @@ button {
 
 .hooks-more {
   color: var(--muted-fg);
-  font-size: 0.85rem;
+  font-size: var(--text-ui);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+    animation: none;
+  }
 }

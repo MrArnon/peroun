@@ -1,0 +1,1 @@
+- The interface uses shared design tokens and built-in icons, and honours reduced motion.

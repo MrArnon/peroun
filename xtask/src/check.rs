@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
+use crate::budget;
 use crate::licenses;
 use crate::tasks::{PROGRESS_END, PROGRESS_START, load_tasks, render_progress, splice_progress};
 
 pub const COVERAGE_FLOOR: f64 = 80.0;
+pub const JS_BUDGET_KB: u32 = 170;
+pub const CSS_BUDGET_KB: u32 = 20;
 
 pub enum Outcome {
     Pass,
@@ -81,6 +84,11 @@ const STEPS: &[Step] = &[
         name: "tsc",
         fast: false,
         run: tsc,
+    },
+    Step {
+        name: "bundle budget",
+        fast: false,
+        run: bundle_budget,
     },
     Step {
         name: "cargo-deny",
@@ -337,6 +345,46 @@ fn tsc(root: &Path) -> Outcome {
         }
     }
     Outcome::Pass
+}
+
+fn bundle_budget(root: &Path) -> Outcome {
+    if !ui_exists(root) {
+        return Outcome::Skipped("no app/ui".into());
+    }
+    if let Err(o) = npm_ready(root) {
+        return o;
+    }
+    let out = root.join("target/ui-dist");
+    let out_arg = out.to_string_lossy().into_owned();
+    let build = run(&mut cmd(
+        root,
+        "npx",
+        &[
+            "--no-install",
+            "vite",
+            "build",
+            "app/ui",
+            "--outDir",
+            &out_arg,
+            "--emptyOutDir",
+        ],
+    ));
+    if !matches!(build, Outcome::Pass) {
+        return build;
+    }
+    match budget::measure(&out).and_then(|chunks| {
+        for c in chunks.iter().filter(|c| c.initial) {
+            println!(
+                "    {}: {:.1} KB gzip",
+                c.path,
+                c.gzip_bytes as f64 / 1024.0
+            );
+        }
+        budget::check(&chunks, JS_BUDGET_KB, CSS_BUDGET_KB)
+    }) {
+        Ok(()) => Outcome::Pass,
+        Err(msg) => Outcome::Fail(msg),
+    }
 }
 
 fn cargo_deny(root: &Path) -> Outcome {
