@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { installMatchMedia, resetEnvironment, tauri } from "./harness";
 
+declare const process: {
+  on(event: string, listener: (reason: unknown) => void): void;
+  off(event: string, listener: (reason: unknown) => void): void;
+};
+
 async function load() {
   return import("../../src/theme");
 }

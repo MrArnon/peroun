@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 
-export const tauri = vi.hoisted(() => ({ setTheme: vi.fn() }));
+const tauri = vi.hoisted(() => ({ setTheme: vi.fn() }));
+
+export { tauri };
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ setTheme: tauri.setTheme }),
