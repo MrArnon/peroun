@@ -2,10 +2,10 @@
 id: P2-S1
 title: "End-to-end probe"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T08, P2-T13]
 test_commit: null
-feat_commit: null
+feat_commit: db6e541
 ---
 
 # P2-S1: End-to-end probe
