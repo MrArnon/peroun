@@ -2,6 +2,7 @@ mod agent;
 mod commands;
 mod guard;
 mod ipc;
+mod profiles;
 mod pty;
 mod settings;
 mod state;
@@ -16,6 +17,7 @@ pub use commands::{
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
+pub use profiles::{Models, Profile, ProfileKind, ProfileStore, key_helper_path, settings_for};
 pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
 pub use settings::load_worktree_rules;
 pub use state::{AppState, IndexStatus};
@@ -40,6 +42,15 @@ pub fn run() {
                 let _ = handle.emit("index-updated", report);
             });
             app.manage(state);
+            let profiles_path = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| e.to_string())?
+                .join("profiles.json");
+            app.manage(ProfileStore::new(
+                &profiles_path,
+                Box::new(peroun_secrets::KeyringStore),
+            ));
             let events = app.handle().clone();
             app.manage(agent::AgentState::new(move || {
                 let env =
@@ -75,6 +86,8 @@ pub fn run() {
             ipc::agent_list,
             ipc::known_repos,
             ipc::profiles_list,
+            ipc::profile_save,
+            ipc::profile_delete,
             ipc::worktree_rule,
             ipc::worktree_create
         ])

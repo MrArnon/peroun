@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agent::{AgentState, LiveSession, StartRequest};
 use crate::commands;
+use crate::profiles::{Profile, ProfileStore, key_helper_path};
 use crate::pty::{PtyEvent, PtyInfo};
 use crate::state::{AppState, IndexStatus};
 
@@ -139,7 +140,16 @@ async fn agents<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn agent_start(app: AppHandle, req: StartRequest) -> Result<String, String> {
-    agents(app, move |s| s.start(req, None)).await
+    let settings = match req.profile_id.clone() {
+        Some(id) => {
+            profile_blocking(app.clone(), move |s| {
+                s.settings_for_start(&id, &key_helper_path()?)
+            })
+            .await?
+        }
+        None => None,
+    };
+    agents(app, move |s| s.start(req, settings)).await
 }
 
 #[tauri::command]
@@ -183,8 +193,35 @@ pub async fn known_repos(app: AppHandle) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub async fn profiles_list() -> Result<Vec<commands::ProfileInfo>, String> {
-    Ok(commands::profiles_list())
+pub async fn profiles_list(app: AppHandle) -> Result<Vec<Profile>, String> {
+    profile_blocking(app, |s| s.list()).await
+}
+
+#[tauri::command]
+pub async fn profile_save(
+    app: AppHandle,
+    profile: Profile,
+    secret: Option<String>,
+) -> Result<(), String> {
+    profile_blocking(app, move |s| s.save(profile, secret)).await
+}
+
+#[tauri::command]
+pub async fn profile_delete(app: AppHandle, id: String) -> Result<(), String> {
+    profile_blocking(app, move |s| s.delete(&id)).await
+}
+
+// Keychain access can block on an OS prompt, so it runs off the async runtime's worker threads.
+async fn profile_blocking<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&ProfileStore) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<ProfileStore>() {
+        Some(store) => f(&store),
+        None => Err("Peroun is still starting".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn worktree_rules(app: &AppHandle) -> Result<Vec<peroun_git::WorktreeRule>, String> {

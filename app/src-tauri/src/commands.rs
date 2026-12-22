@@ -169,7 +169,7 @@ pub struct ProfileInfo {
 
 pub fn profiles_list() -> Vec<ProfileInfo> {
     vec![ProfileInfo {
-        id: "inherit".to_string(),
-        name: "Use my settings".to_string(),
+        id: crate::profiles::INHERIT_ID.to_string(),
+        name: crate::profiles::INHERIT_NAME.to_string(),
     }]
 }

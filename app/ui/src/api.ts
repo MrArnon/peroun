@@ -139,12 +139,29 @@ export function onAgentEvent(
   };
 }
 
-export type ProfileOption = { id: string; name: string };
+export type ProfileKind =
+  | { type: "inherit" }
+  | { type: "anthropicApiKey" }
+  | { type: "bedrock"; region: string; awsProfile: string | null }
+  | { type: "vertex"; projectId: string; region: string }
+  | { type: "gateway"; baseUrl: string };
+export type Models = { opus: string | null; sonnet: string | null; haiku: string | null };
+export type Profile = {
+  id: string;
+  name: string;
+  kind: ProfileKind;
+  models: Models | null;
+  hasSecret: boolean;
+};
+export type ProfileOption = Pick<Profile, "id" | "name">;
 export type WorktreeRuleInfo = { requiresTicket: boolean };
 export type WorktreeResult = { path: string; branch: string };
 
 export const knownRepos = () => invoke<string[]>("known_repos");
-export const profilesList = () => invoke<ProfileOption[]>("profiles_list");
+export const profilesList = () => invoke<Profile[]>("profiles_list");
+export const profileSave = (profile: Profile, secret: string | null) =>
+  invoke<void>("profile_save", { profile, secret });
+export const profileDelete = (id: string) => invoke<void>("profile_delete", { id });
 export const worktreeRule = (repo: string) =>
   invoke<WorktreeRuleInfo | null>("worktree_rule", { repo });
 export const worktreeCreate = (repo: string, req: { description: string; ticket?: string }) =>

@@ -21,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 peroun-git = { path = "../../crates/peroun-git" }
 peroun-index = { path = "../../crates/peroun-index" }
 peroun-paths = { path = "../../crates/peroun-paths" }
+peroun-secrets = { path = "../../crates/peroun-secrets" }
 peroun-pty = { path = "../../crates/peroun-pty", default-features = false }
 base64 = "0.22"
 serde_json = "1.0.157"
@@ -30,7 +31,6 @@ tauri-plugin-single-instance = "2"
 nix = { version = "0.30", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
-peroun-secrets = { path = "../../crates/peroun-secrets" }
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 

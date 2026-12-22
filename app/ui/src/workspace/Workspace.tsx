@@ -4,6 +4,7 @@ import {
   agentList,
   agentStart,
   onAgentEvent,
+  profilesList,
   ptyClose,
   ptyList,
   ptyOpenResume,
@@ -12,6 +13,7 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
+import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { SessionSidebar } from "../SessionSidebar";
 import { TerminalTab } from "../TerminalTab";
 import { TranscriptView } from "../TranscriptView";
@@ -54,6 +56,8 @@ export function Workspace() {
     paneId: number;
     title: string;
   } | null>(null);
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
+  const [showProfiles, setShowProfiles] = useState(false);
   const focus = useRef(state.focus);
   focus.current = state.focus;
 
@@ -86,6 +90,15 @@ export function Workspace() {
     };
   }, [fail]);
 
+  const loadProfileNames = useCallback(() => {
+    attempt(() => profilesList()).then(
+      (list) => setProfileNames(Object.fromEntries(list.map((p) => [p.id, p.name]))),
+      () => {},
+    );
+  }, []);
+
+  useEffect(() => loadProfileNames(), [loadProfileNames]);
+
   useEffect(() => {
     try {
       return onAgentEvent((p) => {
@@ -96,6 +109,9 @@ export function Workspace() {
       return undefined;
     }
   }, []);
+
+  const profileNameFor = (key: string): string | undefined =>
+    profileNames[state.live.find((l) => l.key === key)?.profileId ?? "inherit"];
 
   const startSession = async (paneId: number, v: NewSessionValues) => {
     try {
@@ -249,7 +265,15 @@ export function Workspace() {
           >
             Split
           </button>
+          <button
+            type="button"
+            aria-pressed={showProfiles}
+            onClick={() => setShowProfiles((v) => !v)}
+          >
+            Profiles
+          </button>
         </div>
+        {showProfiles && <ProfilesPanel onChanged={loadProfileNames} />}
         <div className="panes" data-count={state.panes.length}>
           {state.panes.map((pane, i) => (
             <section
@@ -298,7 +322,12 @@ export function Workspace() {
                         <p>Select a session</p>
                       ))}
                     {t.kind === "chat" && (
-                      <ChatView sessionKey={t.key} title={t.title} cwd={t.cwd} />
+                      <ChatView
+                        sessionKey={t.key}
+                        title={t.title}
+                        cwd={t.cwd}
+                        profileName={profileNameFor(t.key)}
+                      />
                     )}
                     {t.kind === "terminal" && <TerminalTab ptyId={t.ptyId} exited={t.exited} />}
                   </div>

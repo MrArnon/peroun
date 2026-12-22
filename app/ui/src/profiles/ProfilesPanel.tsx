@@ -1,0 +1,82 @@
+import { useCallback, useEffect, useState } from "react";
+import { type Profile, profileDelete, profileSave, profilesList } from "../api";
+import { ProfileForm } from "./ProfileForm";
+
+const INHERIT = "inherit";
+const NEW = "\u0000new";
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+type Props = { onChanged?: () => void };
+
+export function ProfilesPanel({ onChanged }: Props) {
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [selected, setSelected] = useState<string>(NEW);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      setProfiles(await profilesList());
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const current = profiles.find((p) => p.id === selected) ?? null;
+
+  const save = async (p: Profile, secret: string | null) => {
+    try {
+      await profileSave(p, secret);
+      setError(null);
+      setSelected(p.id);
+      await reload();
+      onChanged?.();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await profileDelete(id);
+      setError(null);
+      setSelected(NEW);
+      await reload();
+      onChanged?.();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  return (
+    <section className="profiles-panel" aria-label="Profiles">
+      {error && <p role="alert">{error}</p>}
+      <ul>
+        {profiles.map((p) => (
+          <li key={p.id}>
+            <button type="button" onClick={() => setSelected(p.id)}>
+              {p.name}
+            </button>
+            {p.id !== INHERIT && (
+              <button type="button" aria-label={`Delete ${p.name}`} onClick={() => remove(p.id)}>
+                ×
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setSelected(NEW)}>
+        New profile
+      </button>
+      {selected === INHERIT ? (
+        <p>Uses your own Claude Code settings.</p>
+      ) : (
+        <ProfileForm key={selected} profile={current} onSave={save} />
+      )}
+    </section>
+  );
+}
