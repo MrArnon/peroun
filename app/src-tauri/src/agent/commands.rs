@@ -21,7 +21,9 @@ fn sidecar_spec(env: &Env, script: PathBuf) -> SidecarSpec {
         node: peroun_paths::find_node(env),
         searched: env.path.clone(),
         script,
-        env: Vec::new(),
+        env: std::env::join_paths(&env.path)
+            .map(|p| vec![("PATH".to_string(), p.to_string_lossy().into_owned())])
+            .unwrap_or_default(),
     }
 }
 
@@ -112,7 +114,11 @@ mod tests {
         let dir = PathBuf::from("/nowhere/bin");
         let spec = sidecar_spec(&env(vec![dir.clone()]), PathBuf::from("main.js"));
         assert_eq!(spec.node, None);
-        assert_eq!(spec.searched, vec![dir]);
+        assert_eq!(spec.searched, vec![dir.clone()]);
+        assert_eq!(
+            spec.env,
+            vec![("PATH".to_string(), dir.to_string_lossy().into_owned())]
+        );
     }
 
     #[test]

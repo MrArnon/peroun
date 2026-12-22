@@ -74,7 +74,7 @@ pub fn parse(line: &[u8]) -> Incoming {
     let Ok(msg) = serde_json::from_slice::<Value>(line) else {
         return Incoming::Ignored;
     };
-    if let Some(id) = msg.get("id").and_then(Value::as_u64) {
+    if let (Some(id), None) = (msg.get("id").and_then(Value::as_u64), msg.get("method")) {
         let result = match msg.get("error") {
             Some(err) => Err(err
                 .get("message")
@@ -172,6 +172,10 @@ mod tests {
             Incoming::Ignored
         );
         assert_eq!(parse(br#"{"method":"other"}"#), Incoming::Ignored);
+        assert_eq!(
+            parse(br#"{"id":1,"method":"x","result":{}}"#),
+            Incoming::Ignored
+        );
     }
 
     #[test]

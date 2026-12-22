@@ -25,6 +25,9 @@ base64 = "0.22"
 serde_json = "1.0.157"
 tauri-plugin-single-instance = "2"
 
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["signal"] }
+
 [dev-dependencies]
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

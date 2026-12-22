@@ -1,5 +1,6 @@
 mod agent;
 mod commands;
+mod guard;
 mod ipc;
 mod pty;
 mod state;

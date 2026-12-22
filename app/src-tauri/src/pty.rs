@@ -1,3 +1,4 @@
+use crate::guard::valid_session_id;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,16 +19,6 @@ pub enum ResumeError {
     Subagent,
     ClaudeNotFound,
     InvalidSessionId,
-}
-
-const MAX_ID_LEN: usize = 128;
-
-// An id starting with "-" would be read as an option, and cmd.exe treats shell metacharacters specially.
-fn valid_session_id(id: &str) -> bool {
-    let mut chars = id.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && id.len() <= MAX_ID_LEN
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 pub fn resume_spec(

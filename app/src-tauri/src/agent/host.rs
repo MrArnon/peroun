@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::rpc::{self, Incoming, Line};
+use crate::guard::{is_session_var, kill_tree, valid_session_id};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,8 +49,10 @@ type Pending = Mutex<Option<HashMap<u64, Sender<Result<Value, String>>>>>;
 
 struct Sidecar {
     generation: u64,
-    stdin: Mutex<ChildStdin>,
+    pid: u32,
+    stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Child>,
+    done: AtomicBool,
     pending: Pending,
     next_id: AtomicU64,
 }
@@ -113,6 +117,18 @@ impl AgentHost {
         claude: &Path,
         settings: Option<Value>,
     ) -> Result<String, String> {
+        if let Some(id) = &req.resume_id
+            && !valid_session_id(id)
+        {
+            return Err("invalid session id to resume".to_string());
+        }
+        let cwd = Path::new(&req.cwd);
+        if !cwd.is_absolute() || !cwd.is_dir() {
+            return Err(format!(
+                "working directory is not an existing absolute path: {}",
+                req.cwd
+            ));
+        }
         let sidecar = self.ensure_sidecar()?;
         let key = {
             let mut inner = lock(&self.shared.inner);
@@ -191,21 +207,14 @@ impl AgentHost {
     }
 
     pub fn close(&self, key: &str) -> Result<(), String> {
-        let sidecar = {
-            let inner = lock(&self.shared.inner);
-            let session = inner
-                .sessions
-                .iter()
-                .find(|s| s.live.key == key)
-                .ok_or_else(|| format!("unknown session {key}"))?;
-            if session.live.state == "closed" {
-                return Ok(());
-            }
-            inner
-                .sidecar
-                .clone()
-                .ok_or_else(|| EXIT_REASON.to_string())?
-        };
+        if lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.live.state == "closed")
+        {
+            return Ok(());
+        }
+        let (sidecar, _) = self.shared.transition(key, |_| None)?;
         self.shared
             .request(&sidecar, "session/close", json!({ "sessionKey": key }))
             .map(|_| ())
@@ -219,12 +228,20 @@ impl AgentHost {
             .collect()
     }
 
-    /// Kills the sidecar without telling the sessions; used when the app exits.
+    /// Closes the sidecar's stdin so it can clean up, then kills its whole process tree.
     pub fn shutdown(&self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
         let sidecar = lock(&self.shared.inner).sidecar.take();
-        if let Some(sidecar) = sidecar {
-            let _ = lock(&sidecar.child).kill();
+        let Some(sidecar) = sidecar else { return };
+        lock(&sidecar.stdin).take();
+        let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        while !sidecar.done.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut child = lock(&sidecar.child);
+        if !sidecar.done.load(Ordering::SeqCst) {
+            kill_tree(sidecar.pid);
+            let _ = child.kill();
         }
     }
 
@@ -235,6 +252,9 @@ impl AgentHost {
 
     fn ensure_sidecar(&self) -> Result<Arc<Sidecar>, String> {
         let _guard = lock(&self.shared.spawn);
+        if self.shared.stopping.load(Ordering::SeqCst) {
+            return Err("Peroun is shutting down".to_string());
+        }
         if let Some(existing) = lock(&self.shared.inner).sidecar.clone() {
             return Ok(existing);
         }
@@ -251,6 +271,17 @@ impl AgentHost {
         let sidecar = self.shared.spawn_sidecar(node)?;
         let init = self.shared.request(&sidecar, "initialize", json!({}));
         if let Err(e) = init {
+            {
+                let mut inner = lock(&self.shared.inner);
+                if inner
+                    .sidecar
+                    .as_ref()
+                    .is_some_and(|s| s.generation == sidecar.generation)
+                {
+                    inner.sidecar = None;
+                }
+            }
+            kill_tree(sidecar.pid);
             let _ = lock(&sidecar.child).kill();
             return Err(format!("agent sidecar did not start: {e}"));
         }
@@ -273,6 +304,19 @@ impl Shared {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for name in std::env::vars_os()
+            .map(|(k, _)| k)
+            .chain(self.spec.env.iter().map(|(k, _)| k.into()))
+        {
+            if is_session_var(&name) {
+                command.env_remove(name);
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -292,9 +336,12 @@ impl Shared {
             inner.generation += 1;
             inner.generation
         };
+        let pid = child.id();
         let sidecar = Arc::new(Sidecar {
             generation,
-            stdin: Mutex::new(stdin),
+            pid,
+            done: AtomicBool::new(false),
+            stdin: Mutex::new(Some(stdin)),
             child: Mutex::new(child),
             pending: Mutex::new(Some(HashMap::new())),
             next_id: AtomicU64::new(1),
@@ -309,6 +356,7 @@ impl Shared {
             .spawn(move || log_stderr(stderr))
             .ok();
         if let Err(e) = spawned {
+            kill_tree(pid);
             let _ = lock(&sidecar.child).kill();
             lock(&self.inner).sidecar = None;
             return Err(format!("could not start the agent reader: {e}"));
@@ -389,9 +437,12 @@ impl Shared {
 
     fn on_exit(&self, sidecar: &Arc<Sidecar>) {
         {
+            // Before the wait, so the group id cannot have been reused yet.
             let mut child = lock(&sidecar.child);
+            kill_tree(sidecar.pid);
             let _ = child.kill();
             let _ = child.wait();
+            sidecar.done.store(true, Ordering::SeqCst);
         }
         // Dropping the senders wakes every waiting request.
         lock(&sidecar.pending).take();
@@ -428,8 +479,10 @@ impl Shared {
         };
         let line = rpc::request_line(id, method, params);
         let written = {
-            let mut stdin = lock(&sidecar.stdin);
-            stdin.write_all(&line).and_then(|()| stdin.flush())
+            match lock(&sidecar.stdin).as_mut() {
+                Some(stdin) => stdin.write_all(&line).and_then(|()| stdin.flush()),
+                None => Err(std::io::ErrorKind::BrokenPipe.into()),
+            }
         };
         if written.is_err() {
             self.forget(sidecar, id);
