@@ -91,6 +91,7 @@ pub fn run() {
             ipc::agent_respond,
             ipc::agent_close,
             ipc::agent_list,
+            ipc::agent_history,
             ipc::known_repos,
             ipc::profiles_list,
             ipc::profile_save,

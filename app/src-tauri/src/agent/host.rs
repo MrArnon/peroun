@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -14,6 +14,8 @@ use super::rpc::{self, Incoming, Line};
 use crate::guard::{is_session_var, kill_tree, valid_session_id};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Events kept per session so a reloaded window can rebuild its chat.
+pub const HISTORY_LIMIT: usize = 2000;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
 const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
@@ -72,6 +74,22 @@ impl Sidecar {
 struct Session {
     live: LiveSession,
     generation: u64,
+    history: VecDeque<(u64, Value)>,
+}
+
+impl Session {
+    // A finished message replaces its stream deltas, which keeps long replies within the limit.
+    fn record(&mut self, seq: u64, event: Value) {
+        if event["kind"] == "assistantMessage" {
+            let id = &event["messageId"];
+            self.history
+                .retain(|(_, e)| !(e["kind"] == "textDelta" && &e["messageId"] == id));
+        }
+        if self.history.len() >= HISTORY_LIMIT {
+            self.history.pop_front();
+        }
+        self.history.push_back((seq, event));
+    }
 }
 
 #[derive(Default)]
@@ -80,6 +98,17 @@ struct Inner {
     sessions: Vec<Session>,
     next_key: u64,
     generation: u64,
+    next_seq: u64,
+}
+
+impl Inner {
+    fn record(&mut self, key: &str, event: Value) -> Option<u64> {
+        let seq = self.next_seq + 1;
+        let session = self.sessions.iter_mut().find(|s| s.live.key == key)?;
+        self.next_seq = seq;
+        session.record(seq, event);
+        Some(seq)
+    }
 }
 
 type EmitFn = Box<dyn Fn(&str, Value) + Send + Sync>;
@@ -168,6 +197,7 @@ impl AgentHost {
                     state: "starting".to_string(),
                 },
                 generation: sidecar.generation,
+                history: VecDeque::new(),
             });
             key
         };
@@ -185,10 +215,13 @@ impl AgentHost {
 
     pub fn prompt(&self, key: &str, text: &str) -> Result<(), String> {
         let (sidecar, previous) = self.shared.transition(key, |_| Some("running"))?;
+        self.shared
+            .record(key, json!({ "kind": "userPrompt", "text": text }));
         let params = json!({ "sessionKey": key, "text": text });
         let result = self.shared.request(&sidecar, "session/prompt", params);
         if result.is_err() {
             self.shared.revert(key, "running", &previous);
+            self.shared.record(key, json!({ "kind": "promptFailed" }));
         }
         result.map(|_| ())
     }
@@ -213,6 +246,11 @@ impl AgentHost {
         let result = self.shared.request(&sidecar, "session/respond", params);
         if result.is_err() {
             self.shared.revert(key, "running", &previous);
+        } else {
+            self.shared.record(
+                key,
+                json!({ "kind": "responded", "requestId": request_id, "response": response }),
+            );
         }
         result.map(|_| ())
     }
@@ -237,6 +275,23 @@ impl AgentHost {
             .iter()
             .map(|s| s.live.clone())
             .collect()
+    }
+
+    /// The session's recent events, oldest first, as `{ seq, event }`. Besides the agent's own
+    /// events it holds `userPrompt`, `promptFailed` and `responded` entries, which the UI applies
+    /// locally while it runs, so a reloaded window sees the same chat.
+    pub fn history(&self, key: &str) -> Result<Vec<Value>, String> {
+        let inner = lock(&self.shared.inner);
+        let session = inner
+            .sessions
+            .iter()
+            .find(|s| s.live.key == key)
+            .ok_or_else(|| format!("unknown session {key}"))?;
+        Ok(session
+            .history
+            .iter()
+            .map(|(seq, event)| json!({ "seq": seq, "event": event }))
+            .collect())
     }
 
     /// Closes the sidecar's stdin so it can clean up, then kills its whole process tree.
@@ -410,30 +465,35 @@ impl Shared {
                 }
             }
             Incoming::Event { key, event } => {
-                if self.apply_event(sidecar.generation, &key, &event) {
-                    self.emit_event(&key, event);
+                if let Some(seq) = self.apply_event(sidecar.generation, &key, &event) {
+                    self.emit_event(&key, event, seq);
                 }
             }
             Incoming::Ignored => {}
         }
     }
 
-    fn emit_event(&self, key: &str, event: Value) {
+    fn emit_event(&self, key: &str, event: Value, seq: u64) {
         if !self.stopping.load(Ordering::SeqCst) {
-            (self.emit)("agent-event", json!({ "sessionKey": key, "event": event }));
+            (self.emit)(
+                "agent-event",
+                json!({ "sessionKey": key, "event": event, "seq": seq }),
+            );
         }
     }
 
-    // Returns false for a session this sidecar does not own, so nothing crosses sessions.
-    fn apply_event(&self, generation: u64, key: &str, event: &Value) -> bool {
+    fn record(&self, key: &str, event: Value) {
+        lock(&self.inner).record(key, event);
+    }
+
+    // Returns None for a session this sidecar does not own, so nothing crosses sessions;
+    // otherwise records the event and returns its sequence number.
+    fn apply_event(&self, generation: u64, key: &str, event: &Value) -> Option<u64> {
         let mut inner = lock(&self.inner);
-        let Some(session) = inner
+        let session = inner
             .sessions
             .iter_mut()
-            .find(|s| s.live.key == key && s.generation == generation)
-        else {
-            return false;
-        };
+            .find(|s| s.live.key == key && s.generation == generation)?;
         let live = &mut session.live;
         match event["kind"].as_str() {
             Some("ready") => {
@@ -454,7 +514,7 @@ impl Shared {
             Some("closed") => live.state = "closed".to_string(),
             _ => {}
         }
-        true
+        inner.record(key, event.clone())
     }
 
     fn on_exit(&self, sidecar: &Arc<Sidecar>) {
@@ -468,7 +528,7 @@ impl Shared {
         }
         // Dropping the senders wakes every waiting request.
         lock(&sidecar.pending).take();
-        let closed: Vec<String> = {
+        let closed: Vec<(String, u64)> = {
             let mut inner = lock(&self.inner);
             if inner
                 .sidecar
@@ -477,7 +537,7 @@ impl Shared {
             {
                 inner.sidecar = None;
             }
-            inner
+            let keys: Vec<String> = inner
                 .sessions
                 .iter_mut()
                 .filter(|s| s.generation == sidecar.generation && s.live.state != "closed")
@@ -485,10 +545,16 @@ impl Shared {
                     s.live.state = "closed".to_string();
                     s.live.key.clone()
                 })
+                .collect();
+            keys.into_iter()
+                .filter_map(|key| {
+                    let seq = inner.record(&key, exit_event())?;
+                    Some((key, seq))
+                })
                 .collect()
         };
-        for key in closed {
-            self.emit_event(&key, json!({ "kind": "closed", "reason": EXIT_REASON }));
+        for (key, seq) in closed {
+            self.emit_event(&key, exit_event(), seq);
         }
     }
 
@@ -566,6 +632,10 @@ impl Shared {
     }
 }
 
+fn exit_event() -> Value {
+    json!({ "kind": "closed", "reason": EXIT_REASON })
+}
+
 fn log_stderr(stderr: impl std::io::Read) {
     let mut reader = BufReader::new(stderr);
     let mut buf = Vec::new();
@@ -619,6 +689,59 @@ fn start_params(
         params["settings"] = settings;
     }
     params
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    fn session() -> Session {
+        Session {
+            live: LiveSession {
+                key: "s-1".into(),
+                cwd: "/tmp".into(),
+                resume_id: None,
+                agent_session_id: None,
+                profile_id: None,
+                state: "ready".into(),
+            },
+            generation: 1,
+            history: VecDeque::new(),
+        }
+    }
+
+    #[test]
+    fn finished_message_replaces_its_deltas() {
+        let mut s = session();
+        s.record(
+            1,
+            json!({ "kind": "textDelta", "messageId": "m1", "text": "a" }),
+        );
+        s.record(
+            2,
+            json!({ "kind": "textDelta", "messageId": "m2", "text": "b" }),
+        );
+        s.record(
+            3,
+            json!({ "kind": "textDelta", "messageId": "m1", "text": "c" }),
+        );
+        s.record(
+            4,
+            json!({ "kind": "assistantMessage", "messageId": "m1", "blocks": [] }),
+        );
+        let left: Vec<u64> = s.history.iter().map(|(seq, _)| *seq).collect();
+        assert_eq!(left, [2, 4]);
+    }
+
+    #[test]
+    fn history_is_bounded_oldest_first() {
+        let mut s = session();
+        for seq in 0..(HISTORY_LIMIT as u64 + 5) {
+            s.record(seq, json!({ "kind": "notice", "text": "n" }));
+        }
+        assert_eq!(s.history.len(), HISTORY_LIMIT);
+        assert_eq!(s.history.front().unwrap().0, 5);
+    }
 }
 
 #[cfg(test)]

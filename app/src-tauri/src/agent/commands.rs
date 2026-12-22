@@ -79,6 +79,13 @@ impl AgentState {
         self.built.get().map(|b| b.0.list()).unwrap_or_default()
     }
 
+    pub fn history(&self, key: &str) -> Result<Vec<Value>, String> {
+        match self.built.get() {
+            Some(b) => b.0.history(key),
+            None => Err(format!("unknown session {key}")),
+        }
+    }
+
     pub fn shutdown(&self) {
         if let Some((host, _)) = self.built.get() {
             host.shutdown();

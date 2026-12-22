@@ -189,6 +189,11 @@ pub async fn agent_list(app: AppHandle) -> Result<Vec<LiveSession>, String> {
 }
 
 #[tauri::command]
+pub async fn agent_history(app: AppHandle, key: String) -> Result<Vec<serde_json::Value>, String> {
+    agents(app, move |s| s.history(&key)).await
+}
+
+#[tauri::command]
 pub async fn known_repos(app: AppHandle) -> Result<Vec<String>, String> {
     blocking(app, commands::known_repos).await
 }
