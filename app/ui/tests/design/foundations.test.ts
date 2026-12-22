@@ -125,7 +125,10 @@ test("no_literal_font_sizes_outside_tokens", () => {
     .replace(new RegExp(DARK_BLOCK.source, "g"), "");
   const offenders: string[] = [];
   for (const m of outside.matchAll(/(?<![\w-])font-size\s*:\s*([^;{}]+)/g)) {
-    if (!/^var\(--text-[\w-]+\)$/.test(m[1].trim()) && !/^(inherit|initial|unset)$/.test(m[1].trim())) {
+    if (
+      !/^var\(--text-[\w-]+\)$/.test(m[1].trim()) &&
+      !/^(inherit|initial|unset)$/.test(m[1].trim())
+    ) {
       offenders.push(m[1].trim());
     }
   }
