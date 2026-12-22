@@ -20,23 +20,40 @@ its endpoint. The end-to-end probe (spike S3) showed this for `ANTHROPIC_CUSTOM_
 
 ## Decision
 
-Two layers apply to every profile except Inherit. Inherit passes no settings and changes nothing.
+Two layers apply to every profile except Inherit ("Use my settings"), which passes no settings and
+is described [below](#use-my-settings).
 
 1. **Environment.** The sidecar starts the agent without any inherited variable whose name starts
-   with `ANTHROPIC_` or `CLAUDE_CODE_`, compared case-insensitively, and without any name the
-   settings blank. The profile's own values arrive through the settings. The keep list is below.
+   with `ANTHROPIC_`, `CLAUDE_CODE_` or `_CLAUDE_CODE_`, compared case-insensitively, and without
+   any name the settings blank. A cloud kind keeps its own prefixed variables (below). The
+   profile's own values arrive through the settings.
 2. **Settings.** `ProfileStore::settings_for_start` applies `isolate` in
    `app/src-tauri/src/profiles.rs`. Each listed name that the profile does not set, and that is
    not the kind's own mechanism, is set to the empty string in the settings `env`. Those values
    win over the user's settings files. `settings_for` is unchanged.
 
-Kept in the environment:
+The host tells the sidecar which prefixes to keep (`keepEnv`), from the provider switch the
+profile turns on (`profiles::keep_env`). A kept name that the settings blank is still dropped.
 
-| Name | Reason |
-| --- | --- |
-| `CLAUDE_CONFIG_DIR` | Locates the user's own Claude configuration, which the session loads; it holds no credential |
+| Kind | Kept from Peroun's environment | Reason |
+| --- | --- | --- |
+| Bedrock | `ANTHROPIC_BEDROCK_*`, `ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION` | The user's Bedrock endpoint (for example a VPC endpoint), region prefix, service tier and small-model region. `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` is blanked, so it is dropped |
+| Vertex | `ANTHROPIC_VERTEX_*` | The user's Vertex endpoint and settings |
+| API key, gateway | Nothing | Their endpoint and key come from the profile |
 
-No `CLAUDE_CODE_*` toggle is kept. The sidecar already drops all of them for every session.
+`CLAUDE_CONFIG_DIR` has neither prefix, so it is inherited without a rule. It locates the user's
+own Claude configuration, which the session loads; it holds no credential.
+
+The user's own `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_*_MODEL` in Peroun's environment, for
+example from the login shell, are dropped with the prefix. The profile's model mapping applies;
+when the profile sets none, only the model settings in the user's settings files remain.
+
+Every profile also sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` to `1` in the settings `env`
+(unless the profile already sets it). The probe saw a gateway session open connections to
+Anthropic's API host, the npm registry and a CDN (spike S3, finding 6). The variable must be in
+the settings, because the environment layer drops every inherited `CLAUDE_CODE_*` name. Sessions
+under a profile therefore make no update checks, error reports or other vendor calls. The user's
+MCP servers are still reached, by design.
 
 ### How the list was built
 
@@ -99,6 +116,8 @@ Re-derive the list on every CLI or SDK upgrade.
 | `CLAUDE_CODE_USE_GATEWAY` | Provider switch | SDK `Am` |
 | `CLAUDE_CODE_USE_GATEWAY_AUTH` | Possible provider switch | CLI binary only |
 | `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` | Hands provider choice to a host | SDK `hnt` |
+| `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | Treats the base URL as the vendor's own, which changes what is sent to it | SDK registry, CLI binary |
+| `CLAUDE_CODE_HOST_GATEWAY` | A host-supplied gateway | SDK registry, CLI binary |
 | `ANTHROPIC_UNIX_SOCKET` | Sends API traffic through a socket instead of the base URL | SDK `hnt` |
 | `CLAUDE_CODE_RUNNER_MODEL_SOCKET` | Sends model traffic through a socket | SDK `ztt`, CLI block |
 | `ANTHROPIC_BEDROCK_BASE_URL` | Bedrock endpoint; kept for Bedrock, part of its setup | SDK `ant` |
@@ -109,7 +128,7 @@ Re-derive the list on every CLI or SDK upgrade.
 | `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` | Mantle endpoint | SDK `ant` |
 | `customHeadersHelper` (setting) | Adds headers; an empty value turns off the user's | `sdk.d.ts` |
 
-That is 49 environment names and one setting. A kind keeps its own entries: Bedrock keeps
+That is 51 environment names and one setting. A kind keeps its own entries: Bedrock keeps
 `CLAUDE_CODE_USE_BEDROCK`, `AWS_BEARER_TOKEN_BEDROCK` and `ANTHROPIC_BEDROCK_BASE_URL`, and Vertex
 keeps `CLAUDE_CODE_USE_VERTEX` and `ANTHROPIC_VERTEX_BASE_URL`.
 
@@ -134,8 +153,8 @@ Deliberately not blanked:
 
 The guarantee is precise:
 
-- Nothing in Peroun's own environment with an `ANTHROPIC_` or `CLAUDE_CODE_` name reaches a
-  profile's agent, except `CLAUDE_CONFIG_DIR`.
+- Nothing in Peroun's own environment with an `ANTHROPIC_`, `CLAUDE_CODE_` or `_CLAUDE_CODE_`
+  name reaches a profile's agent, except a cloud kind's own prefixed variables listed above.
 - The user's user, project and local settings `env` cannot set any name in the table that the
   profile does not own.
 - The user's `customHeadersHelper` is turned off.
@@ -150,3 +169,45 @@ Residual risks:
   applies to a profile, as the administrator intends.
 - The list is only as complete as the SDK's tables and the CLI's string table. Some entries were
   found only in the binary, with no readable code around them.
+- The user's stored sign-in stays where the CLI keeps it (the OS keychain or the Claude config
+  directory), and Peroun can neither blank nor hide it. If a key-helper profile's helper fails or
+  returns nothing, the CLI may fall back to that stored sign-in, and the profile's endpoint could
+  receive its token. The probe never saw this with a working helper.
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops update checks under profiles; Inherit sessions
+  and terminals still check.
+
+## Use my settings
+
+Inherit should behave like `claude` in the user's terminal. It passes no settings and keeps the
+user's `ANTHROPIC_*` and `CLAUDE_CODE_*` variables. Every session, Inherit included, and every
+terminal Peroun starts drops only the variables a running Claude Code sets for its child
+processes, so an agent started from inside one does not think it is nested in it
+(`peroun_paths::NESTED_SESSION_VARS`, mirrored in `sidecar/src/claude/env.ts`; a test keeps the
+two equal):
+
+| Name | What it carries |
+| --- | --- |
+| `CLAUDECODE` | Marks a process as started by Claude Code |
+| `CLAUDE_CODE_ENTRYPOINT` | How the parent was started |
+| `CLAUDE_CODE_SSE_PORT` | The parent's IDE connection |
+| `CLAUDE_CODE_EXECPATH` | The parent's executable |
+| `CLAUDE_CODE_SESSION_ID` | The parent's session |
+| `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_CHILD_NOTES_DIR` | The parent's child-session state |
+| `CLAUDE_CODE_SESSION_ATTENDED` | Whether someone watches the parent |
+| `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN` | The parent's message channel |
+| `CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS` | The parent's start-up state |
+| `CLAUDE_PID`, `CLAUDE_EFFORT`, `AI_AGENT` | The parent's process, effort level and agent marker |
+
+Source: the environment `claude` 2.1.355 gives the commands it runs, less the names the user's
+own settings `env` set. Every name is also in the CLI's string table. Re-derive on a CLI upgrade.
+
+Before this rule every inherited `CLAUDE_CODE_*` name was dropped for every session, which also
+removed the user's own provider switches, sign-in token and traffic settings from Inherit
+sessions.
+
+A Peroun started from Finder, the Dock or a desktop launcher lacks what the user's shell
+startup files export. When `TERM` is unset (`peroun_paths::launched_from_terminal`), the host
+adds the login shell's `ANTHROPIC_*` and `CLAUDE_CODE_*` variables to Inherit sessions only. They
+come from the same bounded login-shell run that supplies `PATH`
+(`peroun_paths::read_login_shell`), less the nested-session markers. Their values are never
+logged or shown, and no profile session receives them.
