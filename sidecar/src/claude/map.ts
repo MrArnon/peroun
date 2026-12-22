@@ -1,6 +1,6 @@
 import type { AgentEvent, Block } from "../protocol.js";
 
-export type MapState = { messageId?: string };
+export type MapState = { messageId?: string; mode?: string };
 
 export function createMapState(): MapState {
   return {};
@@ -34,21 +34,34 @@ function mapInit(m: Dict): AgentEvent {
   };
 }
 
-function mapSystem(m: Dict): AgentEvent[] {
+function mapSystem(m: Dict, state: MapState): AgentEvent[] {
   switch (m.subtype) {
-    case "init":
-      return [mapInit(m)];
+    case "init": {
+      const ready = mapInit(m);
+      if (ready.kind === "ready") state.mode = ready.permissionMode;
+      return [ready];
+    }
     case "informational": {
       const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];
     }
     case "hook_response": {
-      const text = str(m.output)?.trim();
+      const text = (str(m.output)?.trim() || str(m.stderr)?.trim()) ?? "";
+      return text ? [{ kind: "notice", text }] : [otherEvent(m)];
+    }
+    case "local_command_output": {
+      const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];
     }
     case "status": {
+      const error = str(m.compact_error);
+      if (error) return [{ kind: "notice", text: error }];
       const mode = str(m.permissionMode);
-      return mode ? [{ kind: "modeChanged", mode }] : [otherEvent(m)];
+      if (mode && mode !== state.mode) {
+        state.mode = mode;
+        return [{ kind: "modeChanged", mode }];
+      }
+      return [otherEvent(m)];
     }
     default:
       return [otherEvent(m)];
@@ -57,7 +70,7 @@ function mapSystem(m: Dict): AgentEvent[] {
 
 function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
   const ev = m.event;
-  if (!isDict(ev)) return [];
+  if (!isDict(ev)) return [otherEvent(m)];
   if (ev.type === "message_start") {
     const id = isDict(ev.message) ? str(ev.message.id) : undefined;
     if (id) state.messageId = id;
@@ -65,8 +78,12 @@ function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
   }
   if (ev.type === "content_block_delta" && isDict(ev.delta) && ev.delta.type === "text_delta") {
     const text = str(ev.delta.text);
-    if (text !== undefined) return [{ kind: "textDelta", messageId: state.messageId ?? "", text }];
+    return text === undefined
+      ? [otherEvent(m)]
+      : [{ kind: "textDelta", messageId: state.messageId ?? "", text }];
   }
+  // Other stream events (block start/stop, thinking and input-json deltas, message deltas) carry
+  // nothing the final assistant message does not.
   return [];
 }
 
@@ -111,11 +128,14 @@ function mapUser(m: Dict): AgentEvent[] {
       isError: b.is_error === true,
     });
   }
-  return events;
+  return events.length > 0 ? events : [otherEvent(m)];
 }
 
 function mapResult(m: Dict): AgentEvent[] {
-  const text = str(m.result);
+  const errors = list(m.errors)
+    .filter((e): e is string => typeof e === "string")
+    .join("\n");
+  const text = str(m.result) ?? (errors || undefined);
   const turnEnd: AgentEvent = {
     kind: "turnEnd",
     isError: m.is_error === true,
@@ -133,7 +153,7 @@ export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
   if (!isDict(m)) return [{ kind: "other", type: "unknown" }];
   switch (m.type) {
     case "system":
-      return mapSystem(m);
+      return mapSystem(m, state);
     case "stream_event":
       return mapStreamEvent(m, state);
     case "assistant":

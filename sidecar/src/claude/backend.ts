@@ -15,7 +15,8 @@ export type QueryFn = (args: { prompt: AsyncIterable<unknown>; options: object }
 function childEnv(extra: Record<string, string> | undefined): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (k === "CLAUDECODE" || (k.startsWith("CLAUDE_CODE_") && k !== "CLAUDE_CONFIG_DIR")) continue;
+    const name = process.platform === "win32" ? k.toUpperCase() : k;
+    if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) continue;
     env[k] = v;
   }
   return { ...env, ...extra };
@@ -66,7 +67,12 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
         if (closed) return;
         closed = true;
         bridge.cancelAll();
+        input.end();
         emit({ kind: "closed", reason });
+      };
+
+      const assertOpen = () => {
+        if (closed) throw new Error("session is closed");
       };
 
       const options = {
@@ -80,10 +86,10 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
         ...(p.settings ? { settings: p.settings } : {}),
       };
+      const state = createMapState();
       const q = queryFn({ prompt: input.iterable, options });
 
       void (async () => {
-        const state = createMapState();
         try {
           for await (const m of q) {
             if (closed) break;
@@ -100,6 +106,7 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
 
       return {
         async prompt(text) {
+          assertOpen();
           input.push({
             type: "user",
             message: { role: "user", content: text },
@@ -108,11 +115,14 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
           });
         },
         async interrupt() {
+          assertOpen();
           bridge.cancelAll();
           await q.interrupt();
         },
         async setMode(mode) {
+          assertOpen();
           await q.setPermissionMode(mode);
+          state.mode = mode;
           emit({ kind: "modeChanged", mode });
         },
         respond: (id, r) => bridge.respond(id, r),

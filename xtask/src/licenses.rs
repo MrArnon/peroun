@@ -76,34 +76,53 @@ pub fn exception_matches(
         .split('.')
         .next()
         .and_then(|m| m.parse::<u64>().ok());
-    if major != Some(e.major) {
-        return false;
-    }
-    if e.package == name {
-        return e.license == license;
-    }
-    is_platform_package(&e.package, name)
+    major == Some(e.major) && e.package == name && e.license == license
+}
+
+/// The platform packages the SDK publishes as optional dependencies.
+const PLATFORM_SUFFIXES: [&str; 8] = [
+    "darwin-arm64",
+    "darwin-x64",
+    "linux-arm64",
+    "linux-arm64-musl",
+    "linux-x64",
+    "linux-x64-musl",
+    "win32-arm64",
+    "win32-x64",
+];
+
+/// A platform package of the excepted SDK: exact name, the main package's exact version, and
+/// either license text.
+pub fn platform_exception_matches(
+    e: &ProductionException,
+    name: &str,
+    version: &str,
+    license: &str,
+    main_version: Option<&str>,
+) -> bool {
+    main_version == Some(version)
         && (license == e.license || license == "SEE LICENSE IN LICENSE.md")
+        && PLATFORM_SUFFIXES.iter().any(|p| {
+            name.strip_prefix(&e.package)
+                .and_then(|r| r.strip_prefix('-'))
+                == Some(p)
+        })
 }
 
-fn is_platform_package(main: &str, name: &str) -> bool {
-    let Some(rest) = name.strip_prefix(main).and_then(|r| r.strip_prefix('-')) else {
-        return false;
-    };
-    let Some((os, arch)) = rest.split_once('-') else {
-        return false;
-    };
-    matches!(os, "darwin" | "linux" | "win32")
-        && !arch.is_empty()
-        && arch
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-}
-
-fn is_production_exception(name: &str, version: &str, license: &str) -> bool {
-    production_exceptions()
-        .iter()
-        .any(|e| exception_matches(e, name, version, license))
+fn is_production_exception(
+    name: &str,
+    version: &str,
+    license: &str,
+    all: &BTreeMap<String, Package>,
+) -> bool {
+    production_exceptions().iter().any(|e| {
+        let main_version = all
+            .values()
+            .find(|p| p.name == e.package)
+            .map(|p| p.version.as_str());
+        exception_matches(e, name, version, license)
+            || platform_exception_matches(e, name, version, license, main_version)
+    })
 }
 
 /// The `[licenses].allow` entries of a `deny.toml`.
@@ -423,7 +442,7 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
             exception_for(&pkg.name, &pkg.version, &pkg.license),
         ) {
             (false, Some(e)) => excepted.push(format!("{key} ({}): {}", pkg.license, e.via)),
-            (true, _) if is_production_exception(&pkg.name, &pkg.version, &pkg.license) => {
+            (true, _) if is_production_exception(&pkg.name, &pkg.version, &pkg.license, &all) => {
                 excepted.push(format!("{key} ({}): production exception", pkg.license));
             }
             (true, _) => errors.push(format!("{key}: {} (production dependency)", pkg.license)),
@@ -453,44 +472,54 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
 mod exception_tests {
     use super::*;
 
-    fn ok(name: &str, version: &str, license: &str) -> bool {
-        production_exceptions()
-            .iter()
-            .any(|e| exception_matches(e, name, version, license))
+    const MAIN: &str = "@anthropic-ai/claude-agent-sdk";
+    const README: &str = "SEE LICENSE IN README.md";
+    const LICENSE: &str = "SEE LICENSE IN LICENSE.md";
+
+    fn ok(name: &str, version: &str, license: &str, main_version: Option<&str>) -> bool {
+        production_exceptions().iter().any(|e| {
+            exception_matches(e, name, version, license)
+                || platform_exception_matches(e, name, version, license, main_version)
+        })
     }
 
     #[test]
     fn main_package_matches_exactly() {
-        let m = "@anthropic-ai/claude-agent-sdk";
-        assert!(ok(m, "0.3.353", "SEE LICENSE IN README.md"));
-        assert!(!ok(m, "0.3.353", "SEE LICENSE IN LICENSE.md"));
-        assert!(!ok(m, "1.0.0", "SEE LICENSE IN README.md"));
+        assert!(ok(MAIN, "0.3.353", README, None));
+        assert!(!ok(MAIN, "0.3.353", LICENSE, None));
+        assert!(!ok(MAIN, "1.0.0", README, None));
     }
 
     #[test]
-    fn platform_packages_accept_either_license_text() {
-        let n = "@anthropic-ai/claude-agent-sdk-darwin-arm64";
-        assert!(ok(n, "0.3.353", "SEE LICENSE IN LICENSE.md"));
-        assert!(ok(n, "0.3.353", "SEE LICENSE IN README.md"));
-        assert!(ok(
-            "@anthropic-ai/claude-agent-sdk-linux-x64-musl",
-            "0.3.353",
-            "SEE LICENSE IN LICENSE.md"
-        ));
-        assert!(!ok(n, "0.3.353", "GPL-3.0"));
-        assert!(!ok(n, "1.0.0", "SEE LICENSE IN LICENSE.md"));
+    fn every_published_platform_matches_at_the_main_version() {
+        for p in PLATFORM_SUFFIXES {
+            let name = format!("{MAIN}-{p}");
+            assert!(ok(&name, "0.3.353", LICENSE, Some("0.3.353")), "{name}");
+            assert!(ok(&name, "0.3.353", README, Some("0.3.353")), "{name}");
+            assert!(!ok(&name, "0.3.353", "GPL-3.0", Some("0.3.353")), "{name}");
+        }
+    }
+
+    #[test]
+    fn platform_version_must_equal_the_main_version() {
+        let n = format!("{MAIN}-darwin-arm64");
+        assert!(!ok(&n, "0.3.354", LICENSE, Some("0.3.353")));
+        assert!(!ok(&n, "0.3.353", LICENSE, None));
     }
 
     #[test]
     fn lookalikes_and_unrelated_packages_are_rejected() {
-        let l = "SEE LICENSE IN LICENSE.md";
-        assert!(!ok("@anthropic-ai/claude-agent-sdk-evil", "0.3.353", l));
-        assert!(!ok(
+        let v = Some("0.3.353");
+        for n in [
             "@anthropic-ai/claude-agent-sdk-evil",
-            "0.3.353",
-            "GPL-3.0"
-        ));
-        assert!(!ok("@evil/claude-agent-sdk-darwin-arm64", "0.3.353", l));
-        assert!(!ok("left-pad", "0.1.0", l));
+            "@anthropic-ai/claude-agent-sdk-linux-x64-evil",
+            "@anthropic-ai/claude-agent-sdk-darwin-arm64x",
+            "@anthropic-ai/claude-agent-sdk-freebsd-x64",
+            "@evil/claude-agent-sdk-darwin-arm64",
+            "left-pad",
+        ] {
+            assert!(!ok(n, "0.3.353", LICENSE, v), "{n}");
+            assert!(!ok(n, "0.3.353", README, v), "{n}");
+        }
     }
 }

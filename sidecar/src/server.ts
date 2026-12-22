@@ -60,9 +60,21 @@ function parseMode(v: unknown): PermissionMode {
   return v as PermissionMode;
 }
 
+const optionalString = (v: unknown): boolean => v === undefined || typeof v === "string";
+
 function parseResponse(v: unknown): AgentResponse {
-  if (!isObject(v) || !["permission", "question", "plan"].includes(v.kind as string)) {
-    throw new RpcError(INVALID_PARAMS, "response is not a valid agent response");
+  const bad = () => new RpcError(INVALID_PARAMS, "response is not a valid agent response");
+  if (!isObject(v)) throw bad();
+  if (v.kind === "permission") {
+    const decisions = ["allowOnce", "allowAlways", "deny"];
+    if (!decisions.includes(v.decision as string) || !optionalString(v.message)) throw bad();
+  } else if (v.kind === "question") {
+    const a = v.answers;
+    if (!isObject(a) || !Object.values(a).every((x) => typeof x === "string")) throw bad();
+  } else if (v.kind === "plan") {
+    if (typeof v.approve !== "boolean" || !optionalString(v.feedback)) throw bad();
+  } else {
+    throw bad();
   }
   return v as AgentResponse;
 }

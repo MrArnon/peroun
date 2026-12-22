@@ -6,7 +6,13 @@ export type PermissionResult =
   | { behavior: "allow"; updatedInput: Dict; updatedPermissions?: unknown[] }
   | { behavior: "deny"; message: string };
 
-export type CanUseToolOptions = { signal: AbortSignal; suggestions?: unknown[] };
+export type CanUseToolOptions = {
+  signal: AbortSignal;
+  suggestions?: unknown[];
+  suppressAlwaysAllowRule?: boolean;
+  decisionReason?: string;
+  title?: string;
+};
 
 type Pending = {
   kind: AgentResponse["kind"];
@@ -16,6 +22,7 @@ type Pending = {
   cleanup: () => void;
 };
 
+const REJECTED = "Response not recognized";
 const CANCELLED = "Request cancelled";
 
 export function createRequestBridge(emit: (e: AgentEvent) => void) {
@@ -40,7 +47,11 @@ export function createRequestBridge(emit: (e: AgentEvent) => void) {
     const { signal } = options;
     if (signal.aborted) return Promise.resolve({ behavior: "deny", message: CANCELLED });
     const id = `req-${++counter}`;
-    const suggestions = options.suggestions?.length ? options.suggestions : undefined;
+    const suggestions =
+      options.suggestions?.length && options.suppressAlwaysAllowRule !== true
+        ? options.suggestions
+        : undefined;
+    const reason = options.decisionReason || options.title || undefined;
     return new Promise((resolve) => {
       const onAbort = () => cancel(id);
       signal.addEventListener("abort", onAbort, { once: true });
@@ -67,6 +78,7 @@ export function createRequestBridge(emit: (e: AgentEvent) => void) {
           toolName,
           input,
           canAllowAlways: suggestions !== undefined,
+          ...(reason ? { reason } : {}),
         };
       }
       pending.set(id, {
@@ -80,25 +92,42 @@ export function createRequestBridge(emit: (e: AgentEvent) => void) {
     });
   };
 
-  const respond = (id: string, r: AgentResponse): void => {
+  const isAnswers = (v: unknown): v is Record<string, string> =>
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.values(v).every((x) => typeof x === "string");
+
+  const respond = (id: string, raw: AgentResponse): void => {
     const p = pending.get(id);
-    if (!p || p.kind !== r.kind) return;
+    if (!p) return;
     pending.delete(id);
     p.cleanup();
-    if (r.kind === "question") {
-      p.resolve({ behavior: "allow", updatedInput: { ...p.input, answers: r.answers } });
-    } else if (r.kind === "plan") {
+    const r = raw as Record<string, unknown>;
+    const text = (v: unknown, fallback: string) => (typeof v === "string" && v ? v : fallback);
+    if (r.kind !== p.kind) {
+      p.resolve({ behavior: "deny", message: REJECTED });
+    } else if (p.kind === "question") {
       p.resolve(
-        r.approve
-          ? { behavior: "allow", updatedInput: p.input }
-          : { behavior: "deny", message: r.feedback || "Plan rejected by the user" },
+        isAnswers(r.answers)
+          ? { behavior: "allow", updatedInput: { ...p.input, answers: r.answers } }
+          : { behavior: "deny", message: REJECTED },
       );
-    } else if (r.decision === "deny") {
-      p.resolve({ behavior: "deny", message: r.message || "Denied by the user" });
-    } else if (r.decision === "allowAlways" && p.suggestions) {
+    } else if (p.kind === "plan") {
+      p.resolve(
+        r.approve === true
+          ? { behavior: "allow", updatedInput: p.input }
+          : { behavior: "deny", message: text(r.feedback, "Plan rejected by the user") },
+      );
+    } else if (r.decision === "allowOnce" || (r.decision === "allowAlways" && !p.suggestions)) {
+      p.resolve({ behavior: "allow", updatedInput: p.input });
+    } else if (r.decision === "allowAlways") {
       p.resolve({ behavior: "allow", updatedInput: p.input, updatedPermissions: p.suggestions });
     } else {
-      p.resolve({ behavior: "allow", updatedInput: p.input });
+      p.resolve({
+        behavior: "deny",
+        message: r.decision === "deny" ? text(r.message, "Denied by the user") : REJECTED,
+      });
     }
   };
 
