@@ -16,6 +16,7 @@ path = "src/bin/pty_echo.rs"
 required-features = ["echo-helper"]
 
 [dependencies]
+peroun-paths = { path = "../peroun-paths" }
 portable-pty = "0.9"
 terminal_size = { version = "0.4", optional = true }
 

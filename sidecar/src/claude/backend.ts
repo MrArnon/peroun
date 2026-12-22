@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import type { AgentEvent, PermissionMode, StartParams } from "../protocol.js";
+import { blankedNames, childEnv } from "./env.js";
 import { createMapState, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
 
@@ -61,43 +62,6 @@ function tooOld(version: string | null): boolean {
     if ((got[i] ?? 0) !== want) return (got[i] ?? 0) < want;
   }
   return false;
-}
-
-const envName = (k: string) => (process.platform === "win32" ? k.toUpperCase() : k);
-
-/** Names the profile settings blank; the host's isolation policy decides them. */
-function blankedNames(settings: object | undefined): Set<string> {
-  const env = (settings as { env?: unknown } | undefined)?.env;
-  const out = new Set<string>();
-  if (env && typeof env === "object" && !Array.isArray(env)) {
-    for (const [k, v] of Object.entries(env)) if (v === "") out.add(envName(k));
-  }
-  return out;
-}
-
-const PROFILE_STRIP_PREFIXES = ["ANTHROPIC_", "CLAUDE_CODE_"];
-const PROFILE_KEEP = new Set(["CLAUDE_CONFIG_DIR"]);
-
-/** A profile brings its own agent settings, so none of the user's are inherited. */
-function profileStrips(k: string): boolean {
-  const upper = k.toUpperCase();
-  if (PROFILE_KEEP.has(upper)) return false;
-  return PROFILE_STRIP_PREFIXES.some((p) => upper.startsWith(p));
-}
-
-function childEnv(
-  extra: Record<string, string> | undefined,
-  profile: boolean,
-  strip: Set<string>,
-): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    const name = envName(k);
-    if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) continue;
-    if (profile && (profileStrips(k) || strip.has(name))) continue;
-    env[k] = v;
-  }
-  return { ...env, ...extra };
 }
 
 function createInputQueue() {
@@ -170,7 +134,11 @@ export function createClaudeBackend(
         cwd: p.cwd,
         includePartialMessages: true,
         canUseTool: bridge.canUseTool,
-        env: childEnv(p.env, p.stripAuthEnv === true, blankedNames(p.settings)),
+        env: childEnv({
+          extra: p.env,
+          profile: p.stripAuthEnv === true,
+          blanked: blankedNames(p.settings),
+        }),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),

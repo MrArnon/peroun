@@ -2703,6 +2703,7 @@ name = "peroun-pty"
 version = "0.1.0"
 dependencies = [
  "nix 0.30.1",
+ "peroun-paths",
  "portable-pty",
  "terminal_size",
 ]

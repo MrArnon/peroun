@@ -1,11 +1,52 @@
 //! Where coding agents keep their files and programs, on each OS.
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 mod shell;
 
-pub use shell::{find_node, login_shell_path, merge_paths, parse_shell_path, with_login_path};
+pub use shell::{
+    LoginShell, find_node, login_shell_path, merge_paths, parse_shell_agent_vars, parse_shell_path,
+    read_login_shell, with_login_path, with_login_shell,
+};
+
+/// Set by a running Claude Code for the processes it starts. A child agent that inherits them
+/// believes it is nested inside that session, or talks to the parent's IDE and message channel.
+/// Taken from the environment `claude` 2.1.355 gives its tools, less the names the user's own
+/// settings set; every name is also in the CLI's string table. Re-derive on a CLI upgrade.
+pub const NESTED_SESSION_VARS: [&str; 14] = [
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_CODE_EXECPATH",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_CHILD_NOTES_DIR",
+    "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+    "CLAUDE_PID",
+    "CLAUDE_EFFORT",
+    "AI_AGENT",
+];
+
+/// Case-insensitive, as Windows compares variable names.
+pub fn is_nested_session_var(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|n| {
+        NESTED_SESSION_VARS
+            .iter()
+            .any(|m| m.eq_ignore_ascii_case(n))
+    })
+}
+
+/// A terminal sets `TERM`; Finder, the Dock, a desktop launcher and the Start menu do not, and
+/// then the process lacks what the user's shell startup files export.
+pub fn launched_from_terminal(env: &Env) -> bool {
+    env.vars
+        .get("TERM")
+        .is_some_and(|t| !t.is_empty() && t != "dumb")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
@@ -163,6 +204,44 @@ mod tests {
             vars.into_iter().collect::<Vec<_>>(),
             [("KEEP".into(), "v".into())]
         );
+    }
+
+    #[test]
+    fn nested_session_markers_only() {
+        for name in [
+            "CLAUDECODE",
+            "claudecode",
+            "CLAUDE_CODE_SSE_PORT",
+            "CLAUDE_PID",
+            "AI_AGENT",
+        ] {
+            assert!(is_nested_session_var(OsStr::new(name)), "{name}");
+        }
+        for name in [
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+            "CLAUDECODEX",
+            "PATH",
+        ] {
+            assert!(!is_nested_session_var(OsStr::new(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn terminal_launch_is_told_by_term() {
+        let mut env = Env {
+            os: Os::Macos,
+            home: PathBuf::from("/h"),
+            vars: HashMap::new(),
+            path: Vec::new(),
+        };
+        assert!(!launched_from_terminal(&env));
+        env.vars.insert("TERM".into(), "dumb".into());
+        assert!(!launched_from_terminal(&env));
+        env.vars.insert("TERM".into(), "xterm-256color".into());
+        assert!(launched_from_terminal(&env));
     }
 
     #[test]

@@ -53,11 +53,16 @@ pub fn run() {
             ));
             let events = app.handle().clone();
             app.manage(agent::AgentState::new(move || {
-                let env =
-                    peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
-                agent::build_host(&env, agent::script_path(), move |name, payload| {
-                    let _ = events.emit(name, payload);
-                })
+                let current = peroun_paths::Env::current();
+                let terminal = peroun_paths::launched_from_terminal(&current);
+                let (env, shell_vars) = peroun_paths::with_login_shell(current, LOGIN_PATH_TIMEOUT);
+                let (host, claude) =
+                    agent::build_host(&env, agent::script_path(), move |name, payload| {
+                        let _ = events.emit(name, payload);
+                    });
+                // A terminal launch already carries what the shell exports.
+                let inherit = if terminal { Vec::new() } else { shell_vars };
+                (host.with_inherit_env(inherit), claude)
             }));
             // The window is created only now so the UI's first requests find the state.
             for config in app.config().app.windows.clone() {

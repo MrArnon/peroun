@@ -10,13 +10,8 @@ pub(crate) fn valid_session_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-// Set by a running agent session; a child that inherits them believes it is nested inside one.
 pub(crate) fn is_session_var(name: &OsStr) -> bool {
-    name.to_str().is_some_and(|n| {
-        n.eq_ignore_ascii_case("CLAUDECODE")
-            || n.get(..12)
-                .is_some_and(|p| p.eq_ignore_ascii_case("CLAUDE_CODE_"))
-    })
+    peroun_paths::is_nested_session_var(name)
 }
 
 #[cfg(unix)]
@@ -65,11 +60,17 @@ mod tests {
             "CLAUDECODE",
             "claudecode",
             "CLAUDE_CODE_ENTRYPOINT",
-            "Claude_Code_x",
+            "Claude_Code_Sse_Port",
         ] {
             assert!(is_session_var(OsStr::new(name)), "{name}");
         }
-        for name in ["CLAUDE_CONFIG_DIR", "CLAUDE", "CLAUDECODEX", "PATH"] {
+        for name in [
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE",
+            "CLAUDECODEX",
+            "PATH",
+            "CLAUDE_CODE_USE_BEDROCK",
+        ] {
             assert!(!is_session_var(OsStr::new(name)), "{name}");
         }
     }

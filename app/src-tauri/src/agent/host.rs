@@ -87,6 +87,7 @@ struct Shared {
     spec: SidecarSpec,
     emit: EmitFn,
     timeout: Duration,
+    inherit_env: Vec<(String, String)>,
     inner: Mutex<Inner>,
     spawn: Mutex<()>,
     stopping: AtomicBool,
@@ -107,6 +108,7 @@ impl AgentHost {
                 spec,
                 emit: Box::new(emit),
                 timeout: REQUEST_TIMEOUT,
+                inherit_env: Vec::new(),
                 inner: Mutex::default(),
                 spawn: Mutex::new(()),
                 stopping: AtomicBool::new(false),
@@ -118,6 +120,16 @@ impl AgentHost {
     pub fn with_request_timeout(mut self, timeout: Duration) -> AgentHost {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.timeout = timeout;
+        }
+        self
+    }
+
+    /// Variables added to every session that runs on the user's own settings, such as the
+    /// login shell's agent variables when Peroun was not started from a terminal.
+    #[must_use]
+    pub fn with_inherit_env(mut self, vars: Vec<(String, String)>) -> AgentHost {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.inherit_env = vars;
         }
         self
     }
@@ -158,7 +170,7 @@ impl AgentHost {
             });
             key
         };
-        let params = start_params(&key, &req, claude, settings);
+        let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
         match self.shared.request(&sidecar, "session/start", params) {
             Ok(_) => Ok(key),
             Err(e) => {
@@ -562,7 +574,20 @@ fn log_stderr(stderr: impl std::io::Read) {
     }
 }
 
-fn start_params(key: &str, req: &StartRequest, claude: &Path, settings: Option<Value>) -> Value {
+fn is_profile(req: &StartRequest) -> bool {
+    req.profile_id
+        .as_deref()
+        .is_some_and(|id| id != crate::profiles::INHERIT_ID)
+}
+
+fn start_params(
+    key: &str,
+    req: &StartRequest,
+    claude: &Path,
+    settings: Option<Value>,
+    inherit_env: &[(String, String)],
+) -> Value {
+    let profile = is_profile(req);
     let mut params = json!({
         "sessionKey": key,
         "cwd": req.cwd,
@@ -576,7 +601,15 @@ fn start_params(key: &str, req: &StartRequest, claude: &Path, settings: Option<V
     }
     if let Some(settings) = settings {
         params["settings"] = settings;
+    }
+    if profile {
         params["stripAuthEnv"] = json!(true);
+    } else if !inherit_env.is_empty() {
+        let vars: serde_json::Map<String, Value> = inherit_env
+            .iter()
+            .map(|(k, v)| (k.clone(), json!(v)))
+            .collect();
+        params["env"] = Value::Object(vars);
     }
     params
 }
@@ -594,14 +627,42 @@ mod start_params_tests {
         }
     }
 
+    fn with_profile(id: &str) -> StartRequest {
+        StartRequest {
+            profile_id: Some(id.into()),
+            ..request()
+        }
+    }
+
     #[test]
-    fn strip_auth_env_only_with_settings() {
+    fn strip_auth_env_only_for_a_profile() {
         let claude = Path::new("/bin/claude");
-        let none = start_params("s-1", &request(), claude, None);
+        let none = start_params("s-1", &request(), claude, None, &[]);
         assert!(none.get("stripAuthEnv").is_none());
         assert!(none.get("settings").is_none());
-        let some = start_params("s-1", &request(), claude, Some(json!({ "env": {} })));
+        let settings = Some(json!({ "env": {} }));
+        let inherit = start_params("s-1", &request(), claude, settings.clone(), &[]);
+        assert!(inherit.get("stripAuthEnv").is_none());
+        assert_eq!(inherit["settings"], json!({ "env": {} }));
+        let named = start_params("s-1", &with_profile("inherit"), claude, None, &[]);
+        assert!(named.get("stripAuthEnv").is_none());
+        let some = start_params("s-1", &with_profile("gw"), claude, settings, &[]);
         assert_eq!(some["stripAuthEnv"], true);
         assert_eq!(some["settings"], json!({ "env": {} }));
+    }
+
+    #[test]
+    fn login_shell_vars_go_only_to_inherit_sessions() {
+        let claude = Path::new("/bin/claude");
+        let vars = [("ANTHROPIC_MODEL".to_string(), "m".to_string())];
+        let inherit = start_params("s-1", &request(), claude, None, &vars);
+        assert_eq!(inherit["env"], json!({ "ANTHROPIC_MODEL": "m" }));
+        let profile = start_params("s-1", &with_profile("gw"), claude, None, &vars);
+        assert!(profile.get("env").is_none());
+        assert!(
+            start_params("s-1", &request(), claude, None, &[])
+                .get("env")
+                .is_none()
+        );
     }
 }

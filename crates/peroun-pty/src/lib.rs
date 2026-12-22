@@ -84,13 +84,8 @@ fn force_tree(pid: u32) {
 #[cfg(windows)]
 fn force_tree(_pid: u32) {}
 
-// Set by a running agent session; a child that inherits them believes it is nested inside one.
 fn is_session_var(name: &OsStr) -> bool {
-    name.to_str().is_some_and(|n| {
-        n.eq_ignore_ascii_case("CLAUDECODE")
-            || n.get(..12)
-                .is_some_and(|p| p.eq_ignore_ascii_case("CLAUDE_CODE_"))
-    })
+    peroun_paths::is_nested_session_var(name)
 }
 
 fn strip_session_vars(cmd: &mut CommandBuilder, names: impl IntoIterator<Item = OsString>) {
@@ -251,6 +246,7 @@ mod env_tests {
             "CLAUDECODEX",
             "PATH",
             "CLAUDE",
+            "CLAUDE_CODE_USE_VERTEX",
         ] {
             assert!(!is_session_var(OsStr::new(name)), "{name}");
         }
