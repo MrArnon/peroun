@@ -31,12 +31,14 @@ export type ChatState = {
   closed: boolean;
   mode: string | null;
   slashCommands: string[];
+  pendingResults?: Record<string, { text: string; isError: boolean }>;
 };
 
 export type ChatAction =
   | AgentEvent
   | { kind: "userPrompt"; text: string }
-  | { kind: "answered"; requestId: string; summary: string };
+  | { kind: "answered"; requestId: string; summary: string }
+  | { kind: "promptFailed" };
 
 export function initialChatState(): ChatState {
   return { items: [], running: false, closed: false, mode: null, slashCommands: [] };
@@ -80,6 +82,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return { ...state, mode: action.permissionMode, slashCommands: action.slashCommands };
     case "modeChanged":
       return { ...state, mode: action.mode };
+    case "promptFailed":
+      return { ...state, running: false };
     case "turnEnd":
       return { ...state, running: false };
     case "closed":
@@ -103,7 +107,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       }
       const items = state.items.slice();
       const cur = items[idx];
-      if (cur.kind === "assistant") items[idx] = { ...cur, text: cur.text + action.text };
+      if (cur.kind !== "assistant" || !cur.streaming) return state;
+      items[idx] = { ...cur, text: cur.text + action.text };
       return { ...state, items };
     }
     case "assistantMessage": {
@@ -123,13 +128,43 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
           ? [{ kind: "tool" as const, toolUseId: b.id, name: b.name, input: b.input, result: null }]
           : [],
       );
-      const idx = findAssistant(state.items, action.messageId);
-      if (idx < 0) return { ...state, items: [...state.items, assistant, ...tools] };
-      const items = state.items.slice();
-      items.splice(idx, 1, assistant, ...tools);
-      return { ...state, items };
+      const toolIds = new Set(tools.flatMap((t) => (t.kind === "tool" ? [t.toolUseId] : [])));
+      const previous = new Map<string, ChatItem>();
+      const pending = { ...state.pendingResults };
+      const kept = state.items.filter((i) => {
+        if (i.kind === "tool" && toolIds.has(i.toolUseId)) {
+          previous.set(i.toolUseId, i);
+          return false;
+        }
+        return true;
+      });
+      const merged = tools.map((t) => {
+        if (t.kind !== "tool") return t;
+        const old = previous.get(t.toolUseId);
+        if (old?.kind === "tool") return { ...t, result: old.result };
+        const buffered = pending[t.toolUseId];
+        if (buffered) {
+          delete pending[t.toolUseId];
+          return { ...t, result: buffered };
+        }
+        return t;
+      });
+      const idx = findAssistant(kept, action.messageId);
+      const items = kept.slice();
+      if (idx < 0) items.push(assistant, ...merged);
+      else items.splice(idx, 1, assistant, ...merged);
+      return { ...state, items, pendingResults: pending };
     }
-    case "toolResult":
+    case "toolResult": {
+      if (!state.items.some((i) => i.kind === "tool" && i.toolUseId === action.toolUseId)) {
+        return {
+          ...state,
+          pendingResults: {
+            ...state.pendingResults,
+            [action.toolUseId]: { text: action.text, isError: action.isError },
+          },
+        };
+      }
       return {
         ...state,
         items: state.items.map((i) =>
@@ -138,6 +173,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
             : i,
         ),
       };
+    }
     case "permissionRequest":
     case "questionRequest":
     case "planRequest":

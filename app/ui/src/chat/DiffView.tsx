@@ -1,6 +1,7 @@
 type Line = { op: " " | "-" | "+"; text: string };
 
 const MAX_LINES = 400;
+const MAX_RENDERED = 2000;
 
 export function diffLines(oldText: string, newText: string): Line[] {
   const a = oldText === "" ? [] : oldText.split(/\r?\n/);
@@ -39,7 +40,9 @@ export function diffLines(oldText: string, newText: string): Line[] {
 }
 
 export function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
-  const lines = diffLines(oldText, newText);
+  const all = diffLines(oldText, newText);
+  const lines = all.slice(0, MAX_RENDERED);
+  const hidden = all.length - lines.length;
   return (
     <figure aria-label="Diff" className="diff">
       {withIds(lines).map((l) => (
@@ -50,6 +53,7 @@ export function DiffView({ oldText, newText }: { oldText: string; newText: strin
           {l.op === " " ? `  ${l.text}` : `${l.op} ${l.text}`}
         </div>
       ))}
+      {hidden > 0 && <div className="diff-line">{`… ${hidden} more lines`}</div>}
     </figure>
   );
 }

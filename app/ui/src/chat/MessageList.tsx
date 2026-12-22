@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { memo } from "react";
+import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
 import { BlockedPrompt } from "./BlockedPrompt";
@@ -14,20 +15,15 @@ type Props = {
   onEdit: (text: string) => void;
 };
 
-function itemKey(item: ChatItem, n: number): string {
-  switch (item.kind) {
-    case "assistant":
-      return `a:${item.messageId}`;
-    case "tool":
-      return `t:${item.toolUseId}`;
-    case "request":
-      return `r:${item.requestId}`;
-    default:
-      return `${item.kind}:${n}`;
-  }
-}
+const INITIAL_ITEMS = 40;
 
-function renderItem(item: ChatItem, props: Props) {
+type Handlers = Pick<Props, "onRespond" | "onEdit">;
+
+const ItemView = memo(function ItemView({
+  item,
+  onRespond,
+  onEdit,
+}: Handlers & { item: ChatItem }) {
   switch (item.kind) {
     case "user":
       return <div className="msg msg-user">{item.text}</div>;
@@ -49,7 +45,7 @@ function renderItem(item: ChatItem, props: Props) {
       const common = {
         status: item.status,
         summary: item.summary,
-        onRespond: (r: AgentResponse) => props.onRespond(item.requestId, r),
+        onRespond: (r: AgentResponse) => onRespond(item.requestId, r),
       };
       const ev = item.event;
       if (ev.kind === "permissionRequest") return <PermissionCard event={ev} {...common} />;
@@ -57,27 +53,35 @@ function renderItem(item: ChatItem, props: Props) {
       return <PlanCard event={ev} {...common} />;
     }
     case "blocked":
-      return (
-        <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={props.onEdit} />
-      );
+      return <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={onEdit} />;
     case "notice":
       return <div className="msg msg-notice">{item.text}</div>;
   }
+});
+
+function itemKey(item: ChatItem, n: number): string {
+  switch (item.kind) {
+    case "assistant":
+      return `a:${item.messageId}`;
+    case "tool":
+      return `t:${item.toolUseId}`;
+    case "request":
+      return `r:${item.requestId}`;
+    default:
+      return `${item.kind}:${n}`;
+  }
 }
 
-export function MessageList(props: Props) {
-  const end = useRef<HTMLDivElement>(null);
-  const count = props.items.length;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when items are added
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "end" });
-  }, [count]);
+export function MessageList({ items, onRespond, onEdit }: Props) {
   return (
     <div className="message-list" role="log" aria-label="Messages">
-      {props.items.map((item, n) => (
-        <div key={itemKey(item, n)}>{renderItem(item, props)}</div>
-      ))}
-      <div ref={end} />
+      <Virtuoso
+        data={items}
+        initialItemCount={Math.min(items.length, INITIAL_ITEMS)}
+        followOutput={(atBottom) => (atBottom ? "auto" : false)}
+        computeItemKey={(n, item) => itemKey(item, n)}
+        itemContent={(_, item) => <ItemView item={item} onRespond={onRespond} onEdit={onEdit} />}
+      />
     </div>
   );
 }
