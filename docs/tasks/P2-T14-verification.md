@@ -2,10 +2,10 @@
 id: P2-T14
 title: "Verification"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T11, P2-T12, P2-T13, P2-S1, P2-T04]
 test_commit: null
-feat_commit: null
+feat_commit: 87aaf5e
 ---
 
 # P2-T14: Verification
