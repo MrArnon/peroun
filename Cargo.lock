@@ -2205,6 +2205,7 @@ dependencies = [
  "peroun-index",
  "peroun-paths",
  "peroun-pty",
+ "rusqlite",
  "serde",
  "tauri",
  "tauri-build",
