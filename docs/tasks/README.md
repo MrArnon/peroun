@@ -40,6 +40,8 @@ files, not the table.
 | [P2-T12](P2-T12-worktrees.md) | Worktrees | plan-2-chat-and-agents | done | — |
 | [P2-T13](P2-T13-connection-profiles.md) | Connection profiles | plan-2-chat-and-agents | done | P2-T08 |
 | [P2-T14](P2-T14-verification.md) | Verification | plan-2-chat-and-agents | in-progress | P2-T11, P2-T12, P2-T13, P2-S1, P2-T04 |
+| [P2-T15](P2-T15-bound-agent-history-memory.md) | Bound agent history memory | plan-2-chat-and-agents | todo | P2-T14 |
+| [P2-T16](P2-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-2-chat-and-agents | todo | P2-T14 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
@@ -47,7 +49,7 @@ files, not the table.
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 
 - Plan 1: 17/18 done
-- Plan 2: 14/15 done
+- Plan 2: 14/17 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
