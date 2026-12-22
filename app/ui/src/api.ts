@@ -84,6 +84,8 @@ export const ptyWrite = (id: string, dataBase64: string) =>
   invoke<void>("pty_write", { id, dataBase64 });
 export const ptyResize = (id: string, cols: number, rows: number) =>
   invoke<void>("pty_resize", { id, cols, rows });
+export type PtyInfo = { id: string; sessionId: string; exited: number | null };
+export const ptyList = () => invoke<PtyInfo[]>("pty_list");
 export const ptyClose = (id: string) => invoke<void>("pty_close", { id });
 export const onPtyData = (cb: (p: PtyData) => void) =>
   listen<PtyData>("pty-data", (e) => cb(e.payload));

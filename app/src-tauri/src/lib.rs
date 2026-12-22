@@ -11,7 +11,7 @@ pub use commands::{
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
-pub use pty::{ResumeError, resume_spec};
+pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
 pub use state::{AppState, IndexStatus};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,6 +40,7 @@ pub fn run() {
             ipc::pty_open_resume,
             ipc::pty_write,
             ipc::pty_resize,
+            ipc::pty_list,
             ipc::pty_close,
             ipc::session_parent
         ])

@@ -2,7 +2,7 @@ use peroun_index::{ListQuery, SearchHit, SessionRow, Store, TranscriptItem, read
 
 use peroun_paths::Env;
 
-use crate::pty::{Emit, resume_spec};
+use crate::pty::{Emit, PtyInfo, resume_spec};
 use crate::state::{AppState, IndexStatus};
 
 pub fn list_sessions(s: &AppState, q: ListQuery) -> Result<Vec<SessionRow>, String> {
@@ -62,7 +62,7 @@ pub fn pty_open_resume(
     let spec = resume_spec(&claude, &meta, &env.home, cols, rows)
         .map_err(|_| "This session id cannot be resumed".to_string())?;
     s.ptys()
-        .open(spec, emit)
+        .open_session(&session_id, spec, emit)
         .map_err(|e| format!("could not start {}: {e}", claude.display()))
 }
 
@@ -72,6 +72,10 @@ pub fn pty_write(s: &AppState, id: &str, data_base64: &str) -> Result<(), String
 
 pub fn pty_resize(s: &AppState, id: &str, cols: u16, rows: u16) -> Result<(), String> {
     s.ptys().resize(id, cols, rows)
+}
+
+pub fn pty_list(s: &AppState) -> Vec<PtyInfo> {
+    s.ptys().list()
 }
 
 pub fn pty_close(s: &AppState, id: &str) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import "./App.css";
-import { ptyClose, ptyOpenResume, sessionParent } from "./api";
+import { ptyClose, ptyList, ptyOpenResume, sessionParent } from "./api";
 import { SessionSidebar } from "./SessionSidebar";
 import { StatusBar } from "./StatusBar";
 import { TerminalTab } from "./TerminalTab";
@@ -19,6 +19,25 @@ export default function App() {
     setParentId(null);
     if (selected) sessionParent(selected).then(setParentId, () => {});
   }, [selected]);
+
+  useEffect(() => {
+    let alive = true;
+    ptyList().then(
+      (list) => {
+        if (!alive || list.length === 0) return;
+        setTerminals((t) => [
+          ...t,
+          ...list
+            .filter((p) => !t.some((x) => x.ptyId === p.id))
+            .map((p) => ({ ptyId: p.id, sessionId: p.sessionId })),
+        ]);
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const open = (sessionId: string) =>
     ptyOpenResume(sessionId, { cols: 120, rows: 30 }).then(
@@ -60,7 +79,7 @@ export default function App() {
                 aria-selected={active === t.ptyId}
                 onClick={() => setActive(t.ptyId)}
               >
-                Terminal {t.sessionId.slice(0, 8)}
+                Terminal <span className="tab-session">{t.sessionId.slice(0, 8)}</span>
               </button>
               <button type="button" aria-label="Close terminal" onClick={() => close(t.ptyId)}>
                 ×

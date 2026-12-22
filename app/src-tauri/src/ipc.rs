@@ -5,7 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands;
-use crate::pty::PtyEvent;
+use crate::pty::{PtyEvent, PtyInfo};
 use crate::state::{AppState, IndexStatus};
 
 // SQLite, file and terminal work blocks, so it runs off the async runtime's worker threads.
@@ -103,6 +103,11 @@ pub async fn pty_resize(
     rows: u16,
 ) -> Result<(), String> {
     commands::pty_resize(&state, &id, cols, rows)
+}
+
+#[tauri::command]
+pub async fn pty_list(app: AppHandle) -> Result<Vec<PtyInfo>, String> {
+    blocking(app, |s| Ok(commands::pty_list(s))).await
 }
 
 #[tauri::command]

@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_index::SessionMeta;
 use peroun_pty::{Pty, PtySpec};
+use serde::Serialize;
 
 const BACKLOG_MAX: usize = 1 << 20;
 
@@ -61,6 +63,14 @@ pub enum PtyEvent {
     Exit { id: String, code: Option<i32> },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PtyInfo {
+    pub id: String,
+    pub session_id: String,
+    pub exited: Option<i32>,
+}
+
 pub type Emit = Arc<dyn Fn(PtyEvent) + Send + Sync>;
 
 // Output produced before the UI has attached would be lost, so it is held until the first resize.
@@ -69,10 +79,14 @@ struct Gate {
     attached: bool,
     backlog: Vec<u8>,
     exit: Option<Option<i32>>,
+    // Kept after the exit event is delivered so a reloaded UI can still see the code.
+    exited: Option<i32>,
 }
 
 struct Entry {
-    pty: Pty,
+    pty: Arc<Pty>,
+    writes: Sender<Vec<u8>>,
+    session_id: String,
     gate: Arc<Mutex<Gate>>,
     emit: Emit,
     id: String,
@@ -96,7 +110,12 @@ fn data_event(id: &str, bytes: &[u8]) -> PtyEvent {
 }
 
 impl PtyHub {
-    pub fn open(&self, spec: PtySpec, emit: Emit) -> std::io::Result<String> {
+    pub fn open_session(
+        &self,
+        session_id: &str,
+        spec: PtySpec,
+        emit: Emit,
+    ) -> std::io::Result<String> {
         let id = format!("pty-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
         let gate = Arc::new(Mutex::new(Gate::default()));
         let (out_gate, out_emit, out_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
@@ -114,6 +133,7 @@ impl PtyHub {
             },
             move |code| {
                 let mut g = lock(&exit_gate);
+                g.exited = Some(code.unwrap_or(-1));
                 if g.attached {
                     drop(g);
                     exit_emit(PtyEvent::Exit { id: exit_id, code });
@@ -122,8 +142,21 @@ impl PtyHub {
                 }
             },
         )?;
+        let pty = Arc::new(pty);
+        let (writes, queue) = channel::<Vec<u8>>();
+        let target: Weak<Pty> = Arc::downgrade(&pty);
+        std::thread::Builder::new()
+            .name("peroun-pty-write".into())
+            .spawn(move || {
+                for bytes in queue {
+                    let Some(pty) = target.upgrade() else { break };
+                    let _ = pty.write(&bytes);
+                }
+            })?;
         let entry = Arc::new(Entry {
             pty,
+            writes,
+            session_id: session_id.to_string(),
             gate,
             emit,
             id: id.clone(),
@@ -141,7 +174,23 @@ impl PtyHub {
 
     pub fn write(&self, id: &str, data_base64: &str) -> Result<(), String> {
         let bytes = STANDARD.decode(data_base64).map_err(|e| e.to_string())?;
-        self.get(id)?.pty.write(&bytes).map_err(|e| e.to_string())
+        self.get(id)?
+            .writes
+            .send(bytes)
+            .map_err(|_| format!("terminal {id} is closed"))
+    }
+
+    pub fn list(&self) -> Vec<PtyInfo> {
+        let mut all: Vec<_> = lock(&self.ptys)
+            .values()
+            .map(|e| PtyInfo {
+                id: e.id.clone(),
+                session_id: e.session_id.clone(),
+                exited: lock(&e.gate).exited,
+            })
+            .collect();
+        all.sort_by(|a, b| a.id.len().cmp(&b.id.len()).then_with(|| a.id.cmp(&b.id)));
+        all
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
@@ -235,7 +284,7 @@ mod tests {
                 cols: 80,
                 rows: 24,
             };
-            hub.open(spec, Arc::clone(&emit)).unwrap();
+            hub.open_session("s", spec, Arc::clone(&emit)).unwrap();
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
         let started = std::time::Instant::now();
