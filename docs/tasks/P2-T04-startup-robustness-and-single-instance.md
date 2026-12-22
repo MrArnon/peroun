@@ -2,10 +2,10 @@
 id: P2-T04
 title: "Startup robustness and single instance"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T03]
 test_commit: 8fd9d0a
-feat_commit: null
+feat_commit: f9994f9
 ---
 
 # P2-T04: Startup robustness and single instance
