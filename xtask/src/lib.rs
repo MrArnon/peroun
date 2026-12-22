@@ -10,4 +10,8 @@ pub mod tasks;
 
 pub use changelog::assemble_changelog;
 pub use hooks::check_commit_msg;
+pub use licenses::{
+    ProductionException, allowlist, contributing_allowlist, deny_toml_allowlist, exception_matches,
+    production_exceptions,
+};
 pub use tasks::{Status, TaskError, TaskFile, load_tasks, render_progress};

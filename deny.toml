@@ -6,7 +6,7 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# Keep in sync with CONTRIBUTING.md and xtask/src/licenses.rs.
+# Keep in sync with CONTRIBUTING.md and xtask/src/licenses.rs (`cargo xtask check` compares them).
 allow = [
   "MIT",
   "Apache-2.0",

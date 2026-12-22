@@ -88,6 +88,11 @@ const STEPS: &[Step] = &[
         run: cargo_deny,
     },
     Step {
+        name: "license lists",
+        fast: false,
+        run: license_lists,
+    },
+    Step {
         name: "npm licenses",
         fast: false,
         run: npm_licenses,
@@ -316,6 +321,16 @@ fn tsc(root: &Path) -> Outcome {
 
 fn cargo_deny(root: &Path) -> Outcome {
     run(&mut cmd(root, "cargo", &["deny", "check"]))
+}
+
+fn license_lists(root: &Path) -> Outcome {
+    match licenses::check_allowlists(root) {
+        Ok(report) => {
+            println!("{report}");
+            Outcome::Pass
+        }
+        Err(msg) => Outcome::Fail(msg),
+    }
 }
 
 fn npm_licenses(root: &Path) -> Outcome {

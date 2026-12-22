@@ -12,3 +12,4 @@ supersedes an earlier one and both say so.
 | [0005](0005-blind-test-tdd.md) | Blind-test TDD | Accepted |
 | [0006](0006-cargo-xtask-entry-point.md) | `cargo xtask` as the single tooling entry point | Accepted |
 | [0007](0007-dev-tooling-license-exceptions.md) | License exceptions for development tooling | Accepted |
+| [0008](0008-agent-sdk-production-exception.md) | Production license exception for the Agent SDK | Accepted |

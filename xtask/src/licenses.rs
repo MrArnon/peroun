@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::sync::OnceLock;
 
 use crate::check::program;
 
 /// The project allowlist (CONTRIBUTING.md); `deny.toml` holds the same list for Rust.
-pub const ALLOWED: &[&str] = &[
+const ALLOWED: &[&str] = &[
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -40,6 +41,189 @@ pub const DEV_TOOLING_EXCEPTIONS: &[DevException] = &[
         via: "jsdom -> cssstyle (Vitest environment)",
     },
 ];
+
+/// A production package accepted off the allowlist by name, major version and license string
+/// (ADR 0008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductionException {
+    pub package: String,
+    pub major: u64,
+    pub license: String,
+}
+
+pub fn production_exceptions() -> &'static [ProductionException] {
+    static LIST: OnceLock<Vec<ProductionException>> = OnceLock::new();
+    LIST.get_or_init(|| {
+        vec![ProductionException {
+            package: "@anthropic-ai/claude-agent-sdk".into(),
+            major: 0,
+            license: "SEE LICENSE IN README.md".into(),
+        }]
+    })
+}
+
+pub fn allowlist() -> &'static [&'static str] {
+    ALLOWED
+}
+
+pub fn exception_matches(
+    e: &ProductionException,
+    name: &str,
+    version: &str,
+    license: &str,
+) -> bool {
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|m| m.parse::<u64>().ok());
+    e.package == name && major == Some(e.major) && e.license == license
+}
+
+fn production_exception_for(name: &str, version: &str, license: &str) -> bool {
+    production_exceptions()
+        .iter()
+        .any(|e| exception_matches(e, name, version, license))
+}
+
+/// The `[licenses].allow` entries of a `deny.toml`.
+pub fn deny_toml_allowlist(deny_toml: &str) -> Result<Vec<String>, String> {
+    let mut in_licenses = false;
+    let mut found_table = false;
+    let mut collecting = false;
+    let mut found_allow = false;
+    let mut out = Vec::new();
+    for raw in deny_toml.lines() {
+        let line = raw.trim();
+        if collecting {
+            let (body, closed) = match line.split_once(']') {
+                Some((b, _)) => (b, true),
+                None => (line, false),
+            };
+            quoted_strings(body, &mut out)?;
+            collecting = !closed;
+            continue;
+        }
+        if line.starts_with('[') {
+            if !line.ends_with(']') {
+                return Err(format!("malformed table header: {line}"));
+            }
+            in_licenses = line == "[licenses]";
+            found_table |= in_licenses;
+            continue;
+        }
+        if in_licenses {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            if key.trim() != "allow" {
+                continue;
+            }
+            let value = value.trim();
+            let Some(rest) = value.strip_prefix('[') else {
+                return Err("`allow` is not an array".into());
+            };
+            found_allow = true;
+            let (body, closed) = match rest.split_once(']') {
+                Some((b, _)) => (b, true),
+                None => (rest, false),
+            };
+            quoted_strings(body, &mut out)?;
+            collecting = !closed;
+        }
+    }
+    if collecting {
+        return Err("unterminated `allow` array".into());
+    }
+    if !found_table {
+        return Err("no [licenses] table".into());
+    }
+    if !found_allow {
+        return Err("no `allow` key in [licenses]".into());
+    }
+    Ok(out)
+}
+
+fn quoted_strings(text: &str, out: &mut Vec<String>) -> Result<(), String> {
+    let text = text.split('#').next().unwrap_or("");
+    let mut rest = text;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let end = after.find('"').ok_or("unterminated string")?;
+        out.push(after[..end].to_string());
+        rest = &after[end + 1..];
+    }
+    Ok(())
+}
+
+/// The SPDX ids in the license sentence of CONTRIBUTING.md's "Dependencies and licenses" section.
+pub fn contributing_allowlist(contributing_md: &str) -> Result<Vec<String>, String> {
+    let mut lines = contributing_md.lines().map(str::trim_end);
+    if !lines.any(|l| l == "## Dependencies and licenses") {
+        return Err("no \"Dependencies and licenses\" section".into());
+    }
+    let section: Vec<&str> = lines.take_while(|l| !l.starts_with("## ")).collect();
+    let text = section.join(" ");
+    let (_, list) = text
+        .split_once("licenses:")
+        .ok_or("no license list sentence")?;
+    let list = list.split_once(". ").map_or(list, |(l, _)| l);
+    let mut list = list.replace(
+        "Apache-2.0 (with or without LLVM exception)",
+        "Apache-2.0, Apache-2.0 WITH LLVM-exception",
+    );
+    while let (Some(open), Some(close)) = (list.find('('), list.find(')')) {
+        if close < open {
+            break;
+        }
+        list.replace_range(open..=close, "");
+    }
+    let ids: Vec<String> = list
+        .split(',')
+        .map(|item| {
+            let item = item.split_whitespace().collect::<Vec<_>>().join(" ");
+            item.strip_prefix("or ").unwrap_or(&item).trim().to_string()
+        })
+        .filter(|item| !item.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return Err("empty license list".into());
+    }
+    Ok(ids)
+}
+
+/// Fails when the code, `deny.toml` and CONTRIBUTING.md allowlists differ.
+pub fn check_allowlists(root: &Path) -> Result<String, String> {
+    let read = |name: &str| fs::read_to_string(root.join(name)).map_err(|e| format!("{name}: {e}"));
+    let code: BTreeSet<String> = allowlist().iter().map(|s| s.to_string()).collect();
+    let deny: BTreeSet<String> = deny_toml_allowlist(&read("deny.toml")?)
+        .map_err(|e| format!("deny.toml: {e}"))?
+        .into_iter()
+        .collect();
+    let doc: BTreeSet<String> = contributing_allowlist(&read("CONTRIBUTING.md")?)
+        .map_err(|e| format!("CONTRIBUTING.md: {e}"))?
+        .into_iter()
+        .collect();
+    let mut problems = Vec::new();
+    for (name, set) in [("deny.toml", &deny), ("CONTRIBUTING.md", &doc)] {
+        for id in code.difference(set) {
+            problems.push(format!("{id}: in xtask but missing from {name}"));
+        }
+        for id in set.difference(&code) {
+            problems.push(format!("{id}: in {name} but missing from xtask"));
+        }
+    }
+    if problems.is_empty() {
+        Ok(format!(
+            "    {} licenses agree across xtask, deny.toml and CONTRIBUTING.md",
+            code.len()
+        ))
+    } else {
+        Err(format!(
+            "license lists differ:\n  - {}",
+            problems.join("\n  - ")
+        ))
+    }
+}
 
 pub struct DevException {
     pub name: &'static str,
@@ -265,6 +449,9 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
             exception_for(&pkg.name, &pkg.version, &pkg.license),
         ) {
             (false, Some(e)) => excepted.push(format!("{key} ({}): {}", pkg.license, e.via)),
+            (true, _) if production_exception_for(&pkg.name, &pkg.version, &pkg.license) => {
+                excepted.push(format!("{key} ({}): production exception", pkg.license));
+            }
             (true, _) => errors.push(format!("{key}: {} (production dependency)", pkg.license)),
             (false, None) => errors.push(format!("{key}: {}", pkg.license)),
         }
@@ -282,7 +469,7 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
         prod.len()
     );
     if !excepted.is_empty() {
-        report.push_str("\n    development-tooling exceptions (ADR 0007):\n      - ");
+        report.push_str("\n    license exceptions (ADR 0007, ADR 0008):\n      - ");
         report.push_str(&excepted.join("\n      - "));
     }
     Ok(report)
