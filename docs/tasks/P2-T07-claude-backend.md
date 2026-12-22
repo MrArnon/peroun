@@ -2,10 +2,10 @@
 id: P2-T07
 title: "Claude backend"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: [P2-T06]
 test_commit: de86d26
-feat_commit: null
+feat_commit: 4d5246b
 ---
 
 # P2-T07: Claude backend
