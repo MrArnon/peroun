@@ -71,6 +71,16 @@ export type AgentEvent =
   | { kind: "requestCancelled"; requestId: string }
   | { kind: "promptBlocked"; reason: string }
   | { kind: "notice"; text: string }
+  | {
+      kind: "hook";
+      event: string;
+      name: string;
+      outcome: "success" | "error" | "cancelled";
+      message?: string;
+      context?: string;
+      output?: string;
+      exitCode?: number;
+    }
   | { kind: "modeChanged"; mode: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }

@@ -82,7 +82,7 @@ function ChatSession({ sessionKey, title, profileName, cwd, store: shared, onRes
   return (
     <section className="chat-view">
       <header className="chat-header">
-        <strong>{title}</strong>
+        <span className="chat-title">{title}</span>
         {profileName && <span>{profileName}</span>}
         {cwd && <span>{cwd}</span>}
         {customMode ? (

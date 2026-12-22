@@ -1,5 +1,7 @@
 import type { AgentEvent, AgentResponse } from "../agent-types";
 
+export type HookEntry = Omit<Extract<AgentEvent, { kind: "hook" }>, "kind">;
+
 type RequestEvent = Extract<
   AgentEvent,
   { kind: "permissionRequest" | "questionRequest" | "planRequest" }
@@ -23,7 +25,8 @@ export type ChatItem =
       summary: string | null;
     }
   | { kind: "blocked"; reason: string; prompt: string | null }
-  | { kind: "notice"; text: string };
+  | { kind: "notice"; text: string }
+  | { kind: "hooks"; entries: HookEntry[] };
 
 export type ChatState = {
   items: ChatItem[];
@@ -234,6 +237,16 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
           },
         ],
       };
+    }
+    case "hook": {
+      const { kind: _kind, ...entry } = action;
+      const last = state.items[state.items.length - 1];
+      if (last?.kind === "hooks") {
+        const items = state.items.slice(0, -1);
+        items.push({ kind: "hooks", entries: [...last.entries, entry] });
+        return { ...state, items };
+      }
+      return { ...state, items: [...state.items, { kind: "hooks", entries: [entry] }] };
     }
     case "notice":
       return { ...state, items: [...state.items, { kind: "notice", text: action.text }] };

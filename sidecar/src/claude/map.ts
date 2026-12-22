@@ -34,6 +34,44 @@ function mapInit(m: Dict): AgentEvent {
   };
 }
 
+const MAX_HOOK_TEXT = 4000;
+
+const clip = (v: string): string => v.trim().slice(0, MAX_HOOK_TEXT);
+
+function mapHook(m: Dict): AgentEvent {
+  const outcome = m.outcome === "error" || m.outcome === "cancelled" ? m.outcome : "success";
+  const raw = (str(m.output) || str(m.stdout) || "").trim();
+  const event: Extract<AgentEvent, { kind: "hook" }> = {
+    kind: "hook",
+    event: str(m.hook_event) ?? "",
+    name: str(m.hook_name) ?? "",
+    outcome,
+  };
+  if (typeof m.exit_code === "number") event.exitCode = m.exit_code;
+  if (outcome !== "success") {
+    const failure = clip(str(m.stderr)?.trim() || raw);
+    if (failure) event.output = failure;
+    return event;
+  }
+  let parsed: unknown;
+  try {
+    parsed = raw.startsWith("{") ? JSON.parse(raw) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  if (isDict(parsed)) {
+    const message = str(parsed.systemMessage);
+    const context = isDict(parsed.hookSpecificOutput)
+      ? str(parsed.hookSpecificOutput.additionalContext)
+      : undefined;
+    if (message) event.message = message;
+    if (context) event.context = context;
+  } else if (raw) {
+    event.output = clip(raw);
+  }
+  return event;
+}
+
 function mapSystem(m: Dict, state: MapState): AgentEvent[] {
   switch (m.subtype) {
     case "init": {
@@ -46,8 +84,8 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];
     }
     case "hook_response": {
-      const text = (str(m.output)?.trim() || str(m.stderr)?.trim()) ?? "";
-      return text ? [{ kind: "notice", text }] : [otherEvent(m)];
+      const legacy = str(m.outcome) === undefined && !str(m.output) && str(m.stderr)?.trim();
+      return [legacy ? { kind: "notice", text: legacy } : mapHook(m)];
     }
     case "local_command_output": {
       const text = str(m.content);

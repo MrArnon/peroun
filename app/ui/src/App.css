@@ -486,7 +486,7 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
-.chat-header span {
+.chat-header span:not(.chat-title) {
   max-width: 40ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -671,4 +671,45 @@ button {
 .slash-list [aria-selected="true"] {
   background: var(--selected-bg);
   color: var(--selected-fg);
+}
+
+.hooks-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-fg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.hook-entry {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: var(--muted-fg);
+}
+
+.hook-label {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.hook-text {
+  margin: 2px 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-hook-failed {
+  border-left: 3px solid var(--status-waiting-bg);
+  font-size: 0.85rem;
+}
+
+.chat-title {
+  font-weight: 700;
+}
+
+.chat-title {
+  font-weight: 700;
 }

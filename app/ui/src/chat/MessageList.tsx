@@ -3,6 +3,7 @@ import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
 import { BlockedPrompt } from "./BlockedPrompt";
+import { HooksItem } from "./HooksItem";
 import { PermissionCard } from "./PermissionCard";
 import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
@@ -56,6 +57,8 @@ const ItemView = memo(function ItemView({
       return <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={onEdit} />;
     case "notice":
       return <div className="msg msg-notice">{item.text}</div>;
+    case "hooks":
+      return <HooksItem entries={item.entries} />;
   }
 });
 
