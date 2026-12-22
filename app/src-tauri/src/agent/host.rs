@@ -57,6 +57,17 @@ struct Sidecar {
     next_id: AtomicU64,
 }
 
+impl Sidecar {
+    // Under the child lock so a pid that on_exit already reaped is never signalled.
+    fn force_kill(&self) {
+        let mut child = lock(&self.child);
+        if !self.done.load(Ordering::SeqCst) {
+            kill_tree(self.pid);
+            let _ = child.kill();
+        }
+    }
+}
+
 struct Session {
     live: LiveSession,
     generation: u64,
@@ -233,16 +244,26 @@ impl AgentHost {
         self.shared.stopping.store(true, Ordering::SeqCst);
         let sidecar = lock(&self.shared.inner).sidecar.take();
         let Some(sidecar) = sidecar else { return };
-        lock(&sidecar.stdin).take();
         let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        let mut closed = false;
         while !sidecar.done.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+            // A writer stuck on a full pipe holds the lock; skip it and force-kill later.
+            if !closed {
+                closed = match sidecar.stdin.try_lock() {
+                    Ok(mut stdin) => {
+                        stdin.take();
+                        true
+                    }
+                    Err(std::sync::TryLockError::Poisoned(e)) => {
+                        e.into_inner().take();
+                        true
+                    }
+                    Err(std::sync::TryLockError::WouldBlock) => false,
+                };
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let mut child = lock(&sidecar.child);
-        if !sidecar.done.load(Ordering::SeqCst) {
-            kill_tree(sidecar.pid);
-            let _ = child.kill();
-        }
+        sidecar.force_kill();
     }
 
     fn simple(&self, key: &str, method: &str, params: Value) -> Result<(), String> {
@@ -281,8 +302,7 @@ impl AgentHost {
                     inner.sidecar = None;
                 }
             }
-            kill_tree(sidecar.pid);
-            let _ = lock(&sidecar.child).kill();
+            sidecar.force_kill();
             return Err(format!("agent sidecar did not start: {e}"));
         }
         Ok(sidecar)
@@ -356,8 +376,7 @@ impl Shared {
             .spawn(move || log_stderr(stderr))
             .ok();
         if let Err(e) = spawned {
-            kill_tree(pid);
-            let _ = lock(&sidecar.child).kill();
+            sidecar.force_kill();
             lock(&self.inner).sidecar = None;
             return Err(format!("could not start the agent reader: {e}"));
         }

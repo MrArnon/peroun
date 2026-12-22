@@ -153,3 +153,24 @@ fn crash_kills_orphaned_group_members() {
         "grandchild survived"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn shutdown_force_kills_a_sidecar_that_ignores_stdin_close() {
+    let work = tempfile::tempdir().unwrap();
+    let (host, events) = host("fake-sidecar-stubborn.mjs", vec![]);
+    let key = start(&host, work.path()).unwrap();
+    let seen = report(&events, &key);
+    let (own, grandchild) = (
+        seen["self"].as_u64().unwrap(),
+        seen["grandchild"].as_u64().unwrap(),
+    );
+    assert!(alive(own) && alive(grandchild));
+
+    let started = Instant::now();
+    host.shutdown();
+    let took = started.elapsed();
+    assert!(took >= Duration::from_secs(1), "no grace period: {took:?}");
+    assert!(took < Duration::from_secs(4), "shutdown too slow: {took:?}");
+    assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
+}
