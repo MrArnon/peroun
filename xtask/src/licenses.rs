@@ -76,7 +76,28 @@ pub fn exception_matches(
         .split('.')
         .next()
         .and_then(|m| m.parse::<u64>().ok());
-    e.package == name && major == Some(e.major) && e.license == license
+    if major != Some(e.major) {
+        return false;
+    }
+    if e.package == name {
+        return e.license == license;
+    }
+    is_platform_package(&e.package, name)
+        && (license == e.license || license == "SEE LICENSE IN LICENSE.md")
+}
+
+fn is_platform_package(main: &str, name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(main).and_then(|r| r.strip_prefix('-')) else {
+        return false;
+    };
+    let Some((os, arch)) = rest.split_once('-') else {
+        return false;
+    };
+    matches!(os, "darwin" | "linux" | "win32")
+        && !arch.is_empty()
+        && arch
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 fn is_production_exception(name: &str, version: &str, license: &str) -> bool {
@@ -426,4 +447,50 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
         report.push_str(&excepted.join("\n      - "));
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod exception_tests {
+    use super::*;
+
+    fn ok(name: &str, version: &str, license: &str) -> bool {
+        production_exceptions()
+            .iter()
+            .any(|e| exception_matches(e, name, version, license))
+    }
+
+    #[test]
+    fn main_package_matches_exactly() {
+        let m = "@anthropic-ai/claude-agent-sdk";
+        assert!(ok(m, "0.3.353", "SEE LICENSE IN README.md"));
+        assert!(!ok(m, "0.3.353", "SEE LICENSE IN LICENSE.md"));
+        assert!(!ok(m, "1.0.0", "SEE LICENSE IN README.md"));
+    }
+
+    #[test]
+    fn platform_packages_accept_either_license_text() {
+        let n = "@anthropic-ai/claude-agent-sdk-darwin-arm64";
+        assert!(ok(n, "0.3.353", "SEE LICENSE IN LICENSE.md"));
+        assert!(ok(n, "0.3.353", "SEE LICENSE IN README.md"));
+        assert!(ok(
+            "@anthropic-ai/claude-agent-sdk-linux-x64-musl",
+            "0.3.353",
+            "SEE LICENSE IN LICENSE.md"
+        ));
+        assert!(!ok(n, "0.3.353", "GPL-3.0"));
+        assert!(!ok(n, "1.0.0", "SEE LICENSE IN LICENSE.md"));
+    }
+
+    #[test]
+    fn lookalikes_and_unrelated_packages_are_rejected() {
+        let l = "SEE LICENSE IN LICENSE.md";
+        assert!(!ok("@anthropic-ai/claude-agent-sdk-evil", "0.3.353", l));
+        assert!(!ok(
+            "@anthropic-ai/claude-agent-sdk-evil",
+            "0.3.353",
+            "GPL-3.0"
+        ));
+        assert!(!ok("@evil/claude-agent-sdk-darwin-arm64", "0.3.353", l));
+        assert!(!ok("left-pad", "0.1.0", l));
+    }
 }

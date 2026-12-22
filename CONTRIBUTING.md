@@ -108,7 +108,7 @@ unmodified dependency only). Everything else, including GPL, LGPL and AGPL, is n
 `cargo xtask check` enforces this for Rust and npm dependencies. Copied code is credited in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Exceptions need an ADR; the current ones are
 in [ADR 0007](docs/adr/0007-dev-tooling-license-exceptions.md) (development tooling) and
-[ADR 0008](docs/adr/0008-agent-sdk-production-exception.md) (the one production exception).
+[ADR 0008](docs/adr/0008-agent-sdk-production-exception.md) (the SDK and its platform packages, the one production exception).
 
 ## Changelog
 

@@ -27,6 +27,11 @@ is not an open source license, so it is not on the allowlist.
   this record is updated.
 - The list lives in `production_exceptions()` in `xtask/src/licenses.rs` and holds exactly this
   one entry. Any other production dependency stays strictly on the allowlist.
+- The SDK's own per-platform optional packages, `@anthropic-ai/claude-agent-sdk-<platform>` at the
+  main package's major version, fall under the same exception and may carry either
+  `SEE LICENSE IN README.md` or `SEE LICENSE IN LICENSE.md`. The app runs the user's installed
+  `claude` through `pathToClaudeCodeExecutable` and does not use the bundled binaries; packaging
+  (Plan 7) must exclude them from the app bundle.
 - When the app bundles the sidecar's dependencies, the SDK ships under Anthropic's terms. Those
   terms are listed in `THIRD_PARTY_NOTICES.md` at packaging time.
 - `cargo xtask check` also fails when the allowlist in xtask, `deny.toml` and CONTRIBUTING.md differ.
