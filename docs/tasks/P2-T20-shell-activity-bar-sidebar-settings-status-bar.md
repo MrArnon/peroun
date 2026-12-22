@@ -2,10 +2,10 @@
 id: P2-T20
 title: "Shell — activity bar, sidebar, settings, status bar"
 plan: plan-2b-design-pass
-status: in-progress
+status: done
 depends_on: [P2-T19]
 test_commit: 5513d1f
-feat_commit: null
+feat_commit: 0f1e009
 ---
 
 # P2-T20: Shell — activity bar, sidebar, settings, status bar
