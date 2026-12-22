@@ -92,15 +92,19 @@ export function createLineDecoder(
   onError: (line: string) => void,
 ): (chunk: string) => void {
   let buffer = "";
+  let scanned = 0;
   let skipping = false;
   return (chunk) => {
     buffer += chunk;
-    let nl = buffer.indexOf("\n");
+    let nl = buffer.indexOf("\n", scanned);
     while (nl >= 0) {
       const line = buffer.slice(0, nl).replace(/\r$/, "");
       buffer = buffer.slice(nl + 1);
+      scanned = 0;
       if (skipping) {
         skipping = false;
+      } else if (line.length > MAX_LINE_LENGTH) {
+        onError("line too long");
       } else if (line.trim() !== "") {
         try {
           onMessage(JSON.parse(line));
@@ -110,9 +114,11 @@ export function createLineDecoder(
       }
       nl = buffer.indexOf("\n");
     }
+    scanned = buffer.length;
     if (buffer.length > MAX_LINE_LENGTH) {
-      onError("line too long");
+      if (!skipping) onError("line too long");
       buffer = "";
+      scanned = 0;
       skipping = true;
     }
   };
