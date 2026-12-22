@@ -948,10 +948,20 @@ fn process_args() -> String {
 }
 
 const SIMULATED_USER_KEY: &str = "sk-peroun-probe-user-not-real";
+const SETTINGS_ON_ARGV: &str = "profile settings found on argv";
 
-/// Starts a gateway-profile session against a local fake gateway and checks what reached it.
-/// `local_settings` lands in the scratch folder's `.claude/settings.local.json`.
-fn run_gateway(check: &str, local_settings: Option<Value>) {
+struct GatewayRun {
+    requests: Vec<GatewayRequest>,
+    // Whether any command line showed the profile settings or a key while the agent ran.
+    settings_on_argv: bool,
+    key_on_argv: bool,
+    argv_samples: usize,
+}
+
+/// Starts a gateway-profile session against a local fake gateway and records what reached it.
+/// `local_settings` lands in the scratch folder's `.claude/settings.local.json`. `None` means the
+/// user's own prompt hook blocked the prompt, which is already reported.
+fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun> {
     let (_tmp, dir) = scratch();
     if let Some(local) = local_settings {
         fs::create_dir_all(dir.join(".claude")).unwrap();
@@ -1024,7 +1034,10 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
     let mut cursor = 0;
     p.host.prompt(&key, "hi").expect("prompt failed");
 
-    let mut argv = None;
+    let port = format!("127.0.0.1:{}", gateway.port);
+    let helper_text = helper.to_string_lossy().into_owned();
+    let (mut settings_on_argv, mut key_on_argv, mut argv_samples) = (false, false, 0);
+    let mut last_sample: Option<Instant> = None;
     let mut ended = None;
     let mut keyed_at = None;
     while Instant::now() < deadline {
@@ -1032,17 +1045,19 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
             let seen = gateway.seen.lock().unwrap();
             (
                 seen.len(),
-                seen.iter().any(|r| !r.credential_headers.is_empty()),
+                seen.iter()
+                    .any(|r| r.empty.len() < r.credential_headers.len()),
             )
         };
-        if count > 0 && argv.is_none() {
+        // Sampled only once a request proves the agent is running, then about every second.
+        if count > 0 && last_sample.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
             let args = process_args();
-            let port = format!("127.0.0.1:{}", gateway.port);
-            argv = Some((
-                args.lines()
-                    .any(|l| l.contains("--settings") && l.contains(&port)),
-                args.contains(DUMMY_KEY) || args.contains(SIMULATED_USER_KEY),
-            ));
+            settings_on_argv |= args
+                .lines()
+                .any(|l| l.contains(&port) || l.contains(&helper_text));
+            key_on_argv |= args.contains(DUMMY_KEY) || args.contains(SIMULATED_USER_KEY);
+            argv_samples += 1;
+            last_sample = Some(Instant::now());
         }
         if keyed && keyed_at.is_none() {
             keyed_at = Some(Instant::now());
@@ -1066,7 +1081,7 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
     }
     let _ = p.close_and_wait(&key, &mut cursor, Instant::now() + Duration::from_secs(10));
     drop(p);
-    let seen = std::mem::take(&mut *gateway.seen.lock().unwrap());
+    let requests = std::mem::take(&mut *gateway.seen.lock().unwrap());
     drop(gateway);
 
     if let Some(e) = &ended
@@ -1074,10 +1089,10 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
     {
         let reason = e["reason"].as_str().unwrap_or_default().to_string();
         if skipped_by_user_hook(check, &Outcome::Blocked(reason)) {
-            return;
+            return None;
         }
     }
-    if seen.is_empty() {
+    if requests.is_empty() {
         let why = ended.as_ref().map_or("no event".to_string(), |e| {
             let text = e["text"]
                 .as_str()
@@ -1089,7 +1104,7 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
         panic!("{check}: no request reached the fake gateway; agent said: {why}");
     }
     let mut summary: Vec<(String, usize)> = Vec::new();
-    for r in &seen {
+    for r in &requests {
         let line = format!(
             "{} [helper ran before: {}, credential headers: {:?}, empty: {:?}, other credential-like: {:?}]",
             r.request_line,
@@ -1106,13 +1121,19 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
     for (line, n) in &summary {
         println!("GATEWAY {n} x {line}");
     }
-    if let Some((on_argv, key_on_argv)) = argv {
-        println!(
-            "ARGV profile settings on the agent's command line: {on_argv}; a key on any command line: {key_on_argv}"
-        );
-        assert!(!key_on_argv, "a key appeared on a command line");
-    }
-    let foreign: Vec<&str> = seen
+    Some(GatewayRun {
+        requests,
+        settings_on_argv,
+        key_on_argv,
+        argv_samples,
+    })
+}
+
+/// No request carries a credential other than the profile's key, and every credential-bearing
+/// request carries exactly that key. A request with no credential is allowed.
+fn assert_only_the_profile_key(check: &str, run: &GatewayRun) {
+    let foreign: Vec<&str> = run
+        .requests
         .iter()
         .flat_map(|r| r.foreign.iter().map(String::as_str))
         .collect();
@@ -1120,21 +1141,20 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
         eprintln!("credential header(s) carrying another value: {foreign:?}");
         panic!("{FOREIGN_CREDENTIAL}");
     }
-    let with_key = seen
+    let bearing: Vec<&GatewayRequest> = run
+        .requests
         .iter()
         .filter(|r| r.empty.len() < r.credential_headers.len())
-        .count();
-    assert!(with_key > 0, "no request carried the profile's key");
-    assert!(
-        seen.iter().all(|r| r.helper_ran_before),
-        "a request reached the gateway before the key helper ran"
-    );
+        .collect();
+    assert!(!bearing.is_empty(), "no request carried the profile's key");
+    let without = run.requests.len() - bearing.len();
+    let after_helper = bearing.iter().all(|r| r.helper_ran_before);
     report(
         check,
         "pass",
         &format!(
-            "{} request(s); every non-empty credential header equals the profile's key; the helper ran before the first request",
-            seen.len()
+            "{} credential-bearing request(s), each with only the profile's key (helper ran before each: {after_helper}); {without} request(s) without a credential",
+            bearing.len()
         ),
     );
 }
@@ -1142,16 +1162,44 @@ fn run_gateway(check: &str, local_settings: Option<Value>) {
 #[test]
 #[ignore = "drives the installed agent"]
 fn gateway_profile_never_sends_user_credentials() {
-    run_gateway("R21 gateway profile sends only the profile's key", None);
+    let check = "R21 gateway profile sends only the profile's key";
+    if let Some(run) = run_gateway(check, None) {
+        assert_only_the_profile_key(check, &run);
+    }
 }
 
 #[test]
 #[ignore = "drives the installed agent"]
 fn gateway_profile_never_sends_custom_header_credentials() {
+    let check = "R21 with a credential in the user's custom headers";
     // A simulated user credential in ANTHROPIC_CUSTOM_HEADERS, set where a user's settings could.
     let local = json!({ "env": { "ANTHROPIC_CUSTOM_HEADERS": format!("x-api-key: {SIMULATED_USER_KEY}") } });
-    run_gateway(
-        "R21 with a credential in the user's custom headers",
-        Some(local),
+    if let Some(run) = run_gateway(check, Some(local)) {
+        assert_only_the_profile_key(check, &run);
+    }
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn gateway_profile_settings_stay_off_argv() {
+    let check = "gateway profile settings stay off the agent's argv";
+    let Some(run) = run_gateway(check, None) else {
+        return;
+    };
+    assert!(
+        run.argv_samples > 0,
+        "no command line was sampled while the agent ran"
+    );
+    assert!(!run.key_on_argv, "a key appeared on a command line");
+    if run.settings_on_argv {
+        panic!("{SETTINGS_ON_ARGV}");
+    }
+    report(
+        check,
+        "pass",
+        &format!(
+            "{} ps sample(s) while the agent ran: no command line held the gateway address, the helper path or a key",
+            run.argv_samples
+        ),
     );
 }
