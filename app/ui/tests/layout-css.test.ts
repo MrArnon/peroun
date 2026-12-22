@@ -1,8 +1,12 @@
+// @ts-expect-error the UI's types leave out Node.js
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+// @ts-expect-error the UI's types leave out Node.js
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-const css = readFileSync(join(__dirname, "../src/App.css"), "utf8");
+// Vitest turns imported CSS into an empty module, so the file is read as text.
+const cssUrl = import.meta.url.replace(/tests\/layout-css\.test\.ts$/, "src/App.css");
+const css: string = readFileSync(fileURLToPath(cssUrl), "utf8");
 
 function rule(selector: string): Record<string, string> {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -11,8 +15,8 @@ function rule(selector: string): Record<string, string> {
   return Object.fromEntries(
     m[1]
       .split(";")
-      .map((d) => d.split(":").map((x) => x.trim()))
-      .filter((d) => d.length === 2 && d[0]),
+      .map((d: string) => d.split(":").map((x: string) => x.trim()))
+      .filter((d: string[]) => d.length === 2 && d[0]),
   );
 }
 
