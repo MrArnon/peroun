@@ -16,6 +16,7 @@ use crate::guard::{is_session_var, kill_tree, valid_session_id};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
+const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SidecarSpec {
@@ -288,6 +289,9 @@ impl AgentHost {
                 .join(", ");
             format!("Node.js not found; looked in: {looked}")
         })?;
+        if !spec.script.is_file() {
+            return Err(SIDECAR_NOT_BUILT.to_string());
+        }
         let sidecar = self.shared.spawn_sidecar(node)?;
         let init = self.shared.request(&sidecar, "initialize", json!({}));
         if let Err(e) = init {

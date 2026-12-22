@@ -118,7 +118,12 @@ fn safe_helper(path: &Path) -> Result<PathBuf, String> {
     let canonical = fs::canonicalize(path)
         .ok()
         .filter(|p| p.is_file())
-        .ok_or_else(|| format!("Key helper not found at {}", path.display()))?;
+        .ok_or_else(|| {
+            format!(
+                "Key helper not found at {}; build it with: cargo build -p peroun-secrets",
+                path.display()
+            )
+        })?;
     #[cfg(windows)]
     let canonical = {
         let text = canonical.to_string_lossy();
@@ -586,6 +591,13 @@ mod tests {
         assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
         assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
         assert_eq!(settings["customHeadersHelper"], "");
+    }
+
+    #[test]
+    fn missing_helper_says_how_to_build_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = safe_helper(&dir.path().join("peroun-key")).unwrap_err();
+        assert!(err.contains("cargo build -p peroun-secrets"), "{err}");
     }
 
     #[test]

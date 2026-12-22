@@ -24,9 +24,12 @@ macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64
 2. Install the git hooks: `cargo xtask hooks`.
 3. Install the JavaScript dependencies: `npm install`.
 4. Run the full quality gate: `cargo xtask check`.
-5. Start the app in development mode, from the repository root: `npm run dev`.
-   `cargo` must be on your `PATH` (with Homebrew's rustup, add
-   `$HOME/.cargo/bin` and `$(brew --prefix rustup)/bin`).
+5. Start the app in development mode, from the repository root: `npm run dev`. It first builds
+   the agent sidecar (`npm run --workspace sidecar build`) and the key helper
+   (`cargo build -p peroun-secrets`), then starts the app. `cargo` must be on your `PATH` (with
+   Homebrew's rustup, add `$HOME/.cargo/bin` and `$(brew --prefix rustup)/bin`). Chat sessions
+   also need Node.js on your `PATH` and an installed Claude Code (`claude`), until a later release
+   bundles Node.js.
 
 ## Documentation
 

@@ -7,7 +7,7 @@
     "sidecar"
   ],
   "scripts": {
-    "dev": "tauri dev",
+    "dev": "npm run --workspace sidecar build && cargo build -p peroun-secrets && tauri dev",
     "build:app": "tauri build",
     "biome": "biome ci .",
     "markdownlint": "markdownlint-cli2",

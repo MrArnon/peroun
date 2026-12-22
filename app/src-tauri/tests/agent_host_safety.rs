@@ -96,6 +96,7 @@ fn session_vars_are_stripped_and_path_is_passed() {
         ("CLAUDECODE", "1"),
         ("claude_code_entrypoint", "cli"),
         ("CLAUDE_CONFIG_DIR", "/keep/me"),
+        ("CLAUDE_CODE_USE_VERTEX", "1"),
         ("PATH", "/login/one:/login/two"),
     ]
     .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -106,12 +107,10 @@ fn session_vars_are_stripped_and_path_is_passed() {
     let vars = seen["env"].as_object().unwrap();
     assert_eq!(vars["PATH"], "/login/one:/login/two");
     assert_eq!(vars["CLAUDE_CONFIG_DIR"], "/keep/me");
+    assert_eq!(vars["CLAUDE_CODE_USE_VERTEX"], "1");
     let leaked: Vec<_> = vars
         .keys()
-        .filter(|k| {
-            k.to_ascii_uppercase().starts_with("CLAUDE_CODE_")
-                || k.eq_ignore_ascii_case("CLAUDECODE")
-        })
+        .filter(|k| peroun_paths::is_nested_session_var(std::ffi::OsStr::new(k)))
         .collect();
     assert!(leaked.is_empty(), "{leaked:?}");
 }
@@ -173,4 +172,17 @@ fn shutdown_force_kills_a_sidecar_that_ignores_stdin_close() {
     assert!(took >= Duration::from_secs(1), "no grace period: {took:?}");
     assert!(took < Duration::from_secs(4), "shutdown too slow: {took:?}");
     assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
+}
+
+#[test]
+fn unbuilt_sidecar_says_how_to_build_it() {
+    let (host, events) = host("no-such-sidecar.mjs", vec![]);
+    let dir = tempfile::tempdir().unwrap();
+    let err = start(&host, dir.path()).unwrap_err();
+    assert_eq!(
+        err,
+        "Agent sidecar not built: run npm run --workspace sidecar build"
+    );
+    assert!(host.list().is_empty());
+    assert!(events.lock().unwrap().is_empty());
 }
