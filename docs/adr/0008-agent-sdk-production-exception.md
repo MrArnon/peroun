@@ -27,8 +27,8 @@ is not an open source license, so it is not on the allowlist.
   this record is updated.
 - The list lives in `production_exceptions()` in `xtask/src/licenses.rs` and holds exactly this
   one entry. Any other production dependency stays strictly on the allowlist.
-- The SDK is not redistributed from this repository; the user's own installation of `claude` does
-  the work, and the SDK is subject to its terms.
+- When the app bundles the sidecar's dependencies, the SDK ships under Anthropic's terms. Those
+  terms are listed in `THIRD_PARTY_NOTICES.md` at packaging time.
 - `cargo xtask check` also fails when the allowlist in xtask, `deny.toml` and CONTRIBUTING.md differ.
 
 ## Consequences

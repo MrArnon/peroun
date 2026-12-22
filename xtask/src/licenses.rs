@@ -79,7 +79,7 @@ pub fn exception_matches(
     e.package == name && major == Some(e.major) && e.license == license
 }
 
-fn production_exception_for(name: &str, version: &str, license: &str) -> bool {
+fn is_production_exception(name: &str, version: &str, license: &str) -> bool {
     production_exceptions()
         .iter()
         .any(|e| exception_matches(e, name, version, license))
@@ -87,72 +87,21 @@ fn production_exception_for(name: &str, version: &str, license: &str) -> bool {
 
 /// The `[licenses].allow` entries of a `deny.toml`.
 pub fn deny_toml_allowlist(deny_toml: &str) -> Result<Vec<String>, String> {
-    let mut in_licenses = false;
-    let mut found_table = false;
-    let mut collecting = false;
-    let mut found_allow = false;
-    let mut out = Vec::new();
-    for raw in deny_toml.lines() {
-        let line = raw.trim();
-        if collecting {
-            let (body, closed) = match line.split_once(']') {
-                Some((b, _)) => (b, true),
-                None => (line, false),
-            };
-            quoted_strings(body, &mut out)?;
-            collecting = !closed;
-            continue;
-        }
-        if line.starts_with('[') {
-            if !line.ends_with(']') {
-                return Err(format!("malformed table header: {line}"));
-            }
-            in_licenses = line == "[licenses]";
-            found_table |= in_licenses;
-            continue;
-        }
-        if in_licenses {
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            if key.trim() != "allow" {
-                continue;
-            }
-            let value = value.trim();
-            let Some(rest) = value.strip_prefix('[') else {
-                return Err("`allow` is not an array".into());
-            };
-            found_allow = true;
-            let (body, closed) = match rest.split_once(']') {
-                Some((b, _)) => (b, true),
-                None => (rest, false),
-            };
-            quoted_strings(body, &mut out)?;
-            collecting = !closed;
-        }
-    }
-    if collecting {
-        return Err("unterminated `allow` array".into());
-    }
-    if !found_table {
-        return Err("no [licenses] table".into());
-    }
-    if !found_allow {
-        return Err("no `allow` key in [licenses]".into());
-    }
-    Ok(out)
-}
-
-fn quoted_strings(text: &str, out: &mut Vec<String>) -> Result<(), String> {
-    let text = text.split('#').next().unwrap_or("");
-    let mut rest = text;
-    while let Some(start) = rest.find('"') {
-        let after = &rest[start + 1..];
-        let end = after.find('"').ok_or("unterminated string")?;
-        out.push(after[..end].to_string());
-        rest = &after[end + 1..];
-    }
-    Ok(())
+    let doc: toml::Value = toml::from_str(deny_toml).map_err(|e| format!("invalid TOML: {e}"))?;
+    let licenses = doc.get("licenses").ok_or("no [licenses] table")?;
+    let allow = licenses
+        .get("allow")
+        .ok_or("no `allow` key in [licenses]")?
+        .as_array()
+        .ok_or("`allow` is not an array")?;
+    allow
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "`allow` holds a non-string entry".to_string())
+        })
+        .collect()
 }
 
 /// The SPDX ids in the license sentence of CONTRIBUTING.md's "Dependencies and licenses" section.
@@ -162,7 +111,11 @@ pub fn contributing_allowlist(contributing_md: &str) -> Result<Vec<String>, Stri
         return Err("no \"Dependencies and licenses\" section".into());
     }
     let section: Vec<&str> = lines.take_while(|l| !l.starts_with("## ")).collect();
-    let text = section.join(" ");
+    let text = section
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     let (_, list) = text
         .split_once("licenses:")
         .ok_or("no license list sentence")?;
@@ -449,7 +402,7 @@ pub fn check_npm(root: &Path) -> Result<String, String> {
             exception_for(&pkg.name, &pkg.version, &pkg.license),
         ) {
             (false, Some(e)) => excepted.push(format!("{key} ({}): {}", pkg.license, e.via)),
-            (true, _) if production_exception_for(&pkg.name, &pkg.version, &pkg.license) => {
+            (true, _) if is_production_exception(&pkg.name, &pkg.version, &pkg.license) => {
                 excepted.push(format!("{key} ({}): production exception", pkg.license));
             }
             (true, _) => errors.push(format!("{key}: {} (production dependency)", pkg.license)),
