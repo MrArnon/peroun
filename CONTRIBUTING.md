@@ -64,7 +64,7 @@ tests honest about behaviour rather than shaped around an implementation
    ```sh
    git worktree add ../peroun-tests-<task-id> main
    git -C ../peroun-tests-<task-id> sparse-checkout set --no-cone \
-     '/*' '!/crates/*/src/' '!/app/src-tauri/src/' '!/app/ui/src/' '!/xtask/src/'
+     '/*' '!/crates/*/src/' '!/app/src-tauri/src/' '!/app/ui/src/' '!/xtask/src/' '!/sidecar/src/'
    ```
 
    Tests go under `crates/<crate>/tests/`, `app/src-tauri/tests/`, `app/ui/tests/` or

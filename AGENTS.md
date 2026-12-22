@@ -29,7 +29,8 @@ others). Human contributors follow the same rules through [CONTRIBUTING.md](CONT
 
 1. **Blind tests.** When asked to write tests for a task, work only from the task file in a sparse
    checkout without implementation sources (see CONTRIBUTING.md). Do not open, search or ask about
-   files under `crates/*/src/`, `app/src-tauri/src/`, `app/ui/src/` or `xtask/src/`. When
+   files under `crates/*/src/`, `app/src-tauri/src/`, `app/ui/src/`, `xtask/src/` or
+   `sidecar/src/`. When
    implementing, never edit test or fixture files; report a test you believe is wrong.
 2. **Licenses.** Add only dependencies on the allowlist in CONTRIBUTING.md. Never read, copy or
    paraphrase code from projects outside it. In particular, do not open the source of opcode

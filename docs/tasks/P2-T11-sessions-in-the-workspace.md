@@ -3,7 +3,7 @@ id: P2-T11
 title: "Sessions in the workspace"
 plan: plan-2-chat-and-agents
 status: todo
-depends_on: [P2-T10, P2-T05, P2-T03]
+depends_on: [P2-T10, P2-T05, P2-T03, P2-T12]
 test_commit: null
 feat_commit: null
 ---
