@@ -29,6 +29,7 @@ tauri-plugin-single-instance = "2"
 nix = { version = "0.30", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
+peroun-secrets = { path = "../../crates/peroun-secrets" }
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 

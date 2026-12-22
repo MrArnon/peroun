@@ -1,0 +1,20 @@
+[package]
+name = "peroun-secrets"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "peroun-key"
+path = "src/bin/peroun-key.rs"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3"
+
+[lints]
+workspace = true
