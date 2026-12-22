@@ -1,0 +1,112 @@
+import type { AgentState } from "../api";
+import { type ChatAction, type ChatState, initialChatState, reduce } from "./reducer";
+
+export type HistoryEntry = { seq: number; event: ChatAction };
+
+type Logged = { seq: number | undefined; action: ChatAction };
+
+type Entry = {
+  state: ChatState;
+  lastSeq: number;
+  // Kept until the host's history is in, so events seen meanwhile are applied after it.
+  log: Logged[] | null;
+  listeners: Set<() => void>;
+};
+
+const LOG_LIMIT = 2000;
+
+/** Chat state per session key, kept above the pane tree so a remounted view loses nothing. */
+export type ChatStore = {
+  get(key: string): ChatState;
+  dispatch(key: string, action: ChatAction, seq?: number): void;
+  /** Rebuilds a session from the host's history, then reapplies newer events seen meanwhile. */
+  hydrate(key: string, history: HistoryEntry[], hostState?: AgentState): void;
+  /** Stops waiting for history: the session started in this window, or history is unavailable. */
+  settle(key: string, hostState?: AgentState): void;
+  /** Starts `to` from `from`'s transcript, as when a closed session is restarted. */
+  carry(from: string, to: string, notice: string): void;
+  subscribe(key: string, listener: () => void): () => void;
+};
+
+const busy = (s: AgentState | undefined) => s === "running" || s === "waiting";
+
+export function createChatStore(): ChatStore {
+  const entries = new Map<string, Entry>();
+
+  const entry = (key: string): Entry => {
+    let e = entries.get(key);
+    if (!e) {
+      e = { state: initialChatState(), lastSeq: 0, log: [], listeners: new Set() };
+      entries.set(key, e);
+    }
+    return e;
+  };
+
+  const notify = (e: Entry) => {
+    for (const l of [...e.listeners]) l();
+  };
+
+  const withHostState = (state: ChatState, hostState?: AgentState): ChatState =>
+    busy(hostState) && !state.running && !state.closed ? { ...state, running: true } : state;
+
+  return {
+    get: (key) => entry(key).state,
+    dispatch(key, action, seq) {
+      const e = entry(key);
+      if (seq !== undefined && seq <= e.lastSeq) return;
+      if (seq !== undefined) e.lastSeq = seq;
+      if (e.log) {
+        e.log.push({ seq, action });
+        if (e.log.length > LOG_LIMIT) e.log.shift();
+      }
+      e.state = reduce(e.state, action);
+      notify(e);
+    },
+    hydrate(key, history, hostState) {
+      const e = entry(key);
+      const sorted = [...history].sort((a, b) => a.seq - b.seq);
+      let state = initialChatState();
+      let last = 0;
+      for (const h of sorted) {
+        if (h.seq <= last) continue;
+        state = reduce(state, h.event);
+        last = h.seq;
+      }
+      // Without its prompt the history was cut short, so the host's word on running counts.
+      if (!sorted.some((h) => h.event.kind === "userPrompt"))
+        state = withHostState(state, hostState);
+      for (const l of e.log ?? []) {
+        if (l.seq === undefined || l.seq > last) state = reduce(state, l.action);
+      }
+      e.lastSeq = Math.max(e.lastSeq, last);
+      e.log = null;
+      e.state = state;
+      notify(e);
+    },
+    settle(key, hostState) {
+      const e = entry(key);
+      e.log = null;
+      const next = withHostState(e.state, hostState);
+      if (next !== e.state) {
+        e.state = next;
+        notify(e);
+      }
+    },
+    carry(from, to, notice) {
+      const old = entry(from).state;
+      const e = entry(to);
+      e.state = reduce(
+        { ...old, items: [...old.items, ...e.state.items], running: false, closed: false },
+        { kind: "notice", text: notice },
+      );
+      notify(e);
+    },
+    subscribe(key, listener) {
+      const e = entry(key);
+      e.listeners.add(listener);
+      return () => {
+        e.listeners.delete(listener);
+      };
+    },
+  };
+}

@@ -7,6 +7,7 @@ export type SessionRow = {
   parentId: string | null;
   title: string;
   cwd: string | null;
+  projectCwd?: string | null;
   gitBranch: string | null;
   updatedMs: number | null;
   userMessages: number;
@@ -119,13 +120,20 @@ export const agentRespond = (key: string, requestId: string, response: AgentResp
   invoke<void>("agent_respond", { key, requestId, response });
 export const agentClose = (key: string) => invoke<void>("agent_close", { key });
 export const agentList = () => invoke<LiveSession[]>("agent_list");
+export type AgentHistoryEntry = { seq: number; event: AgentEvent | HostEntry };
+/** Entries the host records besides the agent's events: what the user did in the chat. */
+export type HostEntry =
+  | { kind: "userPrompt"; text: string }
+  | { kind: "promptFailed" }
+  | { kind: "responded"; requestId: string; response: AgentResponse };
+export const agentHistory = (key: string) => invoke<AgentHistoryEntry[]>("agent_history", { key });
 
-export function onAgentEvent(
-  cb: (p: { sessionKey: string; event: AgentEvent }) => void,
-): () => void {
+export type AgentEventPayload = { sessionKey: string; event: AgentEvent; seq?: number };
+
+export function onAgentEvent(cb: (p: AgentEventPayload) => void): () => void {
   let active = true;
   let unlisten: (() => void) | null = null;
-  listen<{ sessionKey: string; event: AgentEvent }>("agent-event", (e) => {
+  listen<AgentEventPayload>("agent-event", (e) => {
     if (active) cb(e.payload);
   })
     .then((fn) => {

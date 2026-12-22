@@ -31,6 +31,8 @@ pub struct SessionRow {
     pub parent_id: Option<String>,
     pub title: String,
     pub cwd: Option<String>,
+    /// The folder the session started in, where the agent looks for it when resuming.
+    pub project_cwd: Option<String>,
     pub git_branch: Option<String>,
     pub updated_ms: Option<i64>,
     pub user_messages: u32,
@@ -108,7 +110,7 @@ const PROMPT: i64 = 1;
 const FILE: i64 = 2;
 
 const ROW_COLUMNS: &str = "s.id, s.parent_id, s.title, s.cwd, s.git_branch, s.updated_ms, \
-    s.user_messages, (SELECT COUNT(*) FROM sessions c WHERE c.parent_id = s.id)";
+    s.user_messages, (SELECT COUNT(*) FROM sessions c WHERE c.parent_id = s.id), s.project_cwd";
 
 fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
     Ok(SessionRow {
@@ -120,6 +122,7 @@ fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
         updated_ms: r.get(5)?,
         user_messages: r.get(6)?,
         child_count: r.get(7)?,
+        project_cwd: r.get(8)?,
     })
 }
 

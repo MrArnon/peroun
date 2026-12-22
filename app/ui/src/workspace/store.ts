@@ -34,6 +34,8 @@ export type Action =
   | { type: "closePane"; paneId: number }
   | { type: "focusPane"; paneId: number }
   | { type: "liveState"; key: string; state: AgentState }
+  | { type: "agentSession"; key: string; agentSessionId: string }
+  | { type: "replaceChat"; oldKey: string; session: LiveSession }
   | { type: "error"; paneId: number; message: string | null };
 
 export const MAX_PANES = 4;
@@ -204,6 +206,29 @@ function closePane(state: WorkspaceState, paneId: number): WorkspaceState {
   return { ...state, panes, focus: state.focus === paneId ? target.id : state.focus };
 }
 
+// The new session takes the old one's tab position, so a restart does not move the chat.
+function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession): WorkspaceState {
+  const oldId = `chat:${oldKey}`;
+  const tab = chatTab(session);
+  if (!state.tabs.some((t) => t.id === oldId)) {
+    return reduce(state, { type: "addChat", session });
+  }
+  const swap = (id: string) => (id === oldId ? tab.id : id);
+  return {
+    ...state,
+    live: mergeLive(
+      state.live.filter((l) => l.key !== oldKey),
+      [session],
+    ),
+    tabs: state.tabs.filter((t) => t.id !== tab.id).map((t) => (t.id === oldId ? tab : t)),
+    panes: state.panes.map((p) => ({
+      ...p,
+      tabs: p.tabs.filter((id) => id !== tab.id).map(swap),
+      active: p.active === null ? null : swap(p.active),
+    })),
+  };
+}
+
 export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
     case "restore": {
@@ -261,6 +286,15 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         ...state,
         live: state.live.map((l) => (l.key === a.key ? { ...l, state: a.state } : l)),
       };
+    case "agentSession":
+      return {
+        ...state,
+        live: state.live.map((l) =>
+          l.key === a.key ? { ...l, agentSessionId: a.agentSessionId } : l,
+        ),
+      };
+    case "replaceChat":
+      return replaceChat(state, a.oldKey, a.session);
     case "error":
       return {
         ...state,

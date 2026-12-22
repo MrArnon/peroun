@@ -1,4 +1,4 @@
-import type { AgentEvent } from "../agent-types";
+import type { AgentEvent, AgentResponse } from "../agent-types";
 
 type RequestEvent = Extract<
   AgentEvent,
@@ -38,7 +38,22 @@ export type ChatAction =
   | AgentEvent
   | { kind: "userPrompt"; text: string }
   | { kind: "answered"; requestId: string; summary: string }
+  | { kind: "responded"; requestId: string; response: AgentResponse }
   | { kind: "promptFailed" };
+
+export function summarizeResponse(r: AgentResponse): string {
+  if (r.kind === "permission") {
+    return r.decision === "allowOnce"
+      ? "Allowed once"
+      : r.decision === "allowAlways"
+        ? "Always allowed"
+        : "Denied";
+  }
+  if (r.kind === "plan") return r.approve ? "Approved" : "Rejected";
+  return "Answered";
+}
+
+export const closedNotice = (reason: string) => `Session closed: ${reason}`;
 
 export function initialChatState(): ChatState {
   return { items: [], running: false, closed: false, mode: null, slashCommands: [] };
@@ -76,6 +91,11 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         status: "answered",
         summary: action.summary,
       });
+    case "responded":
+      return updateRequest(state, action.requestId, {
+        status: "answered",
+        summary: summarizeResponse(action.response),
+      });
     case "requestCancelled":
       return updateRequest(state, action.requestId, { status: "cancelled" });
     case "ready":
@@ -86,8 +106,19 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return { ...state, running: false };
     case "turnEnd":
       return { ...state, running: false };
-    case "closed":
-      return { ...state, running: false, closed: true };
+    case "closed": {
+      if (state.closed) return state;
+      // Nothing can answer a request once its session is gone.
+      const items = state.items.map((i) =>
+        i.kind === "request" && i.status === "pending" ? { ...i, status: "cancelled" as const } : i,
+      );
+      return {
+        ...state,
+        running: false,
+        closed: true,
+        items: [...items, { kind: "notice", text: closedNotice(action.reason) }],
+      };
+    }
     case "textDelta": {
       const idx = findAssistant(state.items, action.messageId);
       if (idx < 0) {

@@ -1,31 +1,23 @@
-import { useCallback, useEffect, useReducer, useState } from "react";
-import type { AgentEvent, AgentResponse } from "../agent-types";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { AgentResponse } from "../agent-types";
 import { agentInterrupt, agentPrompt, agentRespond, agentSetMode, onAgentEvent } from "../api";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
-import { initialChatState, reduce } from "./reducer";
+import { summarizeResponse } from "./reducer";
+import { type ChatStore, createChatStore } from "./sessionStore";
 
 type Props = {
   sessionKey: string;
   title: string;
   profileName?: string;
   cwd?: string;
-  backlog?: (key: string) => AgentEvent[];
+  /** Shared state; without it the view keeps its own and listens for its session's events. */
+  store?: ChatStore;
+  /** Offered once the session has closed. */
+  onRestart?: () => void;
 };
 
 const MODES = ["default", "acceptEdits", "plan"];
-
-function summarizeResponse(r: AgentResponse): string {
-  if (r.kind === "permission") {
-    return r.decision === "allowOnce"
-      ? "Allowed once"
-      : r.decision === "allowAlways"
-        ? "Always allowed"
-        : "Denied";
-  }
-  if (r.kind === "plan") return r.approve ? "Approved" : "Rejected";
-  return "Answered";
-}
 
 function errorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
@@ -36,28 +28,45 @@ export function ChatView(props: Props) {
   return <ChatSession key={props.sessionKey} {...props} />;
 }
 
-function ChatSession({ sessionKey, title, profileName, cwd, backlog }: Props) {
-  const [state, dispatch] = useReducer(reduce, undefined, initialChatState);
+function useOwnStore(sessionKey: string, shared: ChatStore | undefined): ChatStore {
+  const [own] = useState(() => (shared ? null : createChatStore()));
+  useEffect(() => {
+    if (!own) return;
+    own.settle(sessionKey);
+    return onAgentEvent((p) => {
+      if (p.sessionKey === sessionKey) own.dispatch(sessionKey, p.event, p.seq);
+    });
+  }, [own, sessionKey]);
+  return shared ?? (own as ChatStore);
+}
+
+function ChatSession({ sessionKey, title, profileName, cwd, store: shared, onRestart }: Props) {
+  const store = useOwnStore(sessionKey, shared);
+  const subscribe = useCallback(
+    (listener: () => void) => store.subscribe(sessionKey, listener),
+    [store, sessionKey],
+  );
+  const state = useSyncExternalStore(subscribe, () => store.get(sessionKey));
+  const dispatch = useCallback(
+    (action: Parameters<ChatStore["dispatch"]>[1]) => store.dispatch(sessionKey, action),
+    [store, sessionKey],
+  );
   const [draft, setDraft] = useState("");
 
-  useEffect(() => {
-    for (const event of backlog?.(sessionKey) ?? []) dispatch(event);
-    return onAgentEvent((p) => {
-      if (p.sessionKey === sessionKey) dispatch(p.event);
-    });
-  }, [sessionKey, backlog]);
-
-  const fail = useCallback((e: unknown, stopRunning: boolean) => {
-    if (stopRunning) dispatch({ kind: "promptFailed" });
-    dispatch({ kind: "notice", text: errorText(e) });
-  }, []);
+  const fail = useCallback(
+    (e: unknown, stopRunning: boolean) => {
+      if (stopRunning) dispatch({ kind: "promptFailed" });
+      dispatch({ kind: "notice", text: errorText(e) });
+    },
+    [dispatch],
+  );
 
   const send = useCallback(
     (text: string) => {
       dispatch({ kind: "userPrompt", text });
       agentPrompt(sessionKey, text).catch((e) => fail(e, true));
     },
-    [sessionKey, fail],
+    [sessionKey, fail, dispatch],
   );
 
   const respond = useCallback(
@@ -65,7 +74,7 @@ function ChatSession({ sessionKey, title, profileName, cwd, backlog }: Props) {
       agentRespond(sessionKey, requestId, response).catch((e) => fail(e, false));
       dispatch({ kind: "answered", requestId, summary: summarizeResponse(response) });
     },
-    [sessionKey, fail],
+    [sessionKey, fail, dispatch],
   );
 
   const customMode = state.mode !== null && !MODES.includes(state.mode);
@@ -103,6 +112,13 @@ function ChatSession({ sessionKey, title, profileName, cwd, backlog }: Props) {
         >
           Interrupt
         </button>
+      )}
+      {state.closed && onRestart && (
+        <div className="chat-closed">
+          <button type="button" onClick={onRestart}>
+            Restart session
+          </button>
+        </div>
       )}
       <Composer
         disabled={state.closed}

@@ -1,8 +1,8 @@
 import { type KeyboardEvent, useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AgentEvent } from "../agent-types";
 import {
   type AgentState,
   agentClose,
+  agentHistory,
   agentList,
   agentStart,
   onAgentEvent,
@@ -15,6 +15,7 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
+import { createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { SessionSidebar } from "../SessionSidebar";
 import { TerminalTab } from "../TerminalTab";
@@ -49,8 +50,6 @@ function tabTitle(t: Tab): string {
   if (t.kind === "terminal") return "Terminal";
   return "Transcript";
 }
-
-const BACKLOG_LIMIT = 1000;
 
 function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -93,8 +92,7 @@ export function Workspace() {
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [showProfiles, setShowProfiles] = useState(false);
   const [restored, setRestored] = useState(false);
-  const attached = useRef(new Set<string>());
-  const backlogs = useRef(new Map<string, AgentEvent[]>());
+  const [chats] = useState(createChatStore);
   const lastState = useRef(new Map<string, AgentState>());
   const focus = useRef(state.focus);
   focus.current = state.focus;
@@ -141,11 +139,21 @@ export function Workspace() {
       dispatch({ type: "restore", sessions, ptys, layout: failures.length ? null : layout });
       if (failures.length) fail(paneId, failures[0]);
       else setRestored(true);
+      for (const s of sessions) {
+        const settle = () => chats.settle(s.key, s.state);
+        if (s.state === "closed") settle();
+        else
+          attempt(() => agentHistory(s.key)).then(
+            (h) =>
+              Array.isArray(h) ? chats.hydrate(s.key, h as HistoryEntry[], s.state) : settle(),
+            settle,
+          );
+      }
     });
     return () => {
       alive = false;
     };
-  }, [fail]);
+  }, [fail, chats]);
 
   useEffect(() => {
     if (restored) saveLayout(layoutOf(state));
@@ -168,23 +176,16 @@ export function Workspace() {
           lastState.current.set(p.sessionKey, next);
           dispatch({ type: "liveState", key: p.sessionKey, state: next });
         }
-        if (!attached.current.has(p.sessionKey)) {
-          const list = backlogs.current.get(p.sessionKey) ?? [];
-          if (list.length < BACKLOG_LIMIT) list.push(p.event);
-          backlogs.current.set(p.sessionKey, list);
+        if (p.event.kind === "ready") {
+          const agentSessionId = p.event.agentSessionId;
+          dispatch({ type: "agentSession", key: p.sessionKey, agentSessionId });
         }
+        chats.dispatch(p.sessionKey, p.event, p.seq);
       });
     } catch {
       return undefined;
     }
-  }, []);
-
-  const takeBacklog = useCallback((key: string) => {
-    attached.current.add(key);
-    const events = backlogs.current.get(key) ?? [];
-    backlogs.current.delete(key);
-    return events;
-  }, []);
+  }, [chats]);
 
   const profileNameFor = (key: string): string | undefined =>
     profileNames[state.live.find((l) => l.key === key)?.profileId ?? "inherit"];
@@ -205,6 +206,7 @@ export function Workspace() {
         ...(v.permissionMode ? { permissionMode: v.permissionMode } : {}),
         ...(inherit ? {} : { profileId: v.profileId }),
       });
+      chats.settle(key);
       dispatch({
         type: "addChat",
         session: {
@@ -223,13 +225,14 @@ export function Workspace() {
 
   const continueInChat = async (sessionId: string) => {
     const paneId = state.panes.find((p) => p.tabs.includes(TRANSCRIPT_TAB))?.id ?? state.focus;
-    const cwd = selected?.id === sessionId ? selected.cwd : null;
+    const cwd = selected?.id === sessionId ? selected.projectCwd || selected.cwd : null;
     if (!cwd) {
       fail(paneId, "This session has no working directory to continue in");
       return;
     }
     try {
       const key = await agentStart({ cwd, resumeId: sessionId });
+      chats.settle(key);
       dispatch({
         type: "addChat",
         session: {
@@ -244,6 +247,39 @@ export function Workspace() {
     } catch (e) {
       fail(paneId, e);
     }
+  };
+
+  const restartFor = (key: string, paneId: number): (() => void) | undefined => {
+    const live = state.live.find((l) => l.key === key);
+    const resumeId = live?.agentSessionId ?? live?.resumeId;
+    if (!live || !resumeId) return undefined;
+    return () => {
+      attempt(() =>
+        agentStart({
+          cwd: live.cwd,
+          resumeId,
+          ...(live.profileId ? { profileId: live.profileId } : {}),
+        }),
+      ).then(
+        (next) => {
+          chats.settle(next);
+          chats.carry(key, next, "Session restarted");
+          dispatch({
+            type: "replaceChat",
+            oldKey: key,
+            session: {
+              key: next,
+              cwd: live.cwd,
+              resumeId,
+              agentSessionId: null,
+              profileId: live.profileId,
+              state: lastState.current.get(next) ?? "starting",
+            },
+          });
+        },
+        (e) => fail(paneId, e),
+      );
+    };
   };
 
   const openTerminal = (sessionId: string) => {
@@ -436,7 +472,8 @@ export function Workspace() {
                         title={t.title}
                         cwd={t.cwd}
                         profileName={profileNameFor(t.key)}
-                        backlog={takeBacklog}
+                        store={chats}
+                        onRestart={restartFor(t.key, pane.id)}
                       />
                     )}
                     {t.kind === "terminal" && <TerminalTab ptyId={t.ptyId} exited={t.exited} />}
