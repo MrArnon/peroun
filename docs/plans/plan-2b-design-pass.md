@@ -61,6 +61,7 @@ activity bar has no Profiles item; profiles live in Settings, see ruling D1).
 `app/ui/tests/design/icons.test.tsx`, `xtask/tests/budget.rs`.
 
 **Interfaces (Produces):**
+
 - CSS tokens on `:root` and `:root[data-theme="dark"]`: `--space-1`…`--space-6` (4, 8, 12, 16,
   24, 32 px), `--radius-control` 4px, `--radius-card` 8px, `--radius-pill` 999px, `--text-caption`
   11px, `--text-small` 12px, `--text-ui` 13px, `--text-body` 14px, `--text-title` 16px,
