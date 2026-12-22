@@ -6,7 +6,7 @@ import { StatusBar } from "./StatusBar";
 import { TerminalTab } from "./TerminalTab";
 import { TranscriptView } from "./TranscriptView";
 
-type Tab = { ptyId: string; sessionId: string };
+type Tab = { ptyId: string; sessionId: string; exited?: number | null };
 
 export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export default function App() {
           ...t,
           ...list
             .filter((p) => !t.some((x) => x.ptyId === p.id))
-            .map((p) => ({ ptyId: p.id, sessionId: p.sessionId })),
+            .map((p) => ({ ptyId: p.id, sessionId: p.sessionId, exited: p.exited })),
         ]);
       },
       () => {},
@@ -98,7 +98,7 @@ export default function App() {
           </div>
           {terminals.map((t) => (
             <div key={t.ptyId} className="panel" hidden={active !== t.ptyId}>
-              <TerminalTab ptyId={t.ptyId} />
+              <TerminalTab ptyId={t.ptyId} exited={t.exited} />
             </div>
           ))}
         </div>

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use base64::Engine;
@@ -11,6 +11,7 @@ use peroun_pty::{Pty, PtySpec};
 use serde::Serialize;
 
 const BACKLOG_MAX: usize = 1 << 20;
+const WRITE_QUEUE: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResumeError {
@@ -85,11 +86,18 @@ struct Gate {
 
 struct Entry {
     pty: Arc<Pty>,
-    writes: Sender<Vec<u8>>,
+    writes: SyncSender<Vec<u8>>,
     session_id: String,
     gate: Arc<Mutex<Gate>>,
     emit: Emit,
     id: String,
+}
+
+// A writer blocked on a child that stopped reading holds the Pty alive, so the kill is explicit.
+impl Drop for Entry {
+    fn drop(&mut self) {
+        let _ = self.pty.kill();
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -133,6 +141,7 @@ impl PtyHub {
             },
             move |code| {
                 let mut g = lock(&exit_gate);
+                // PtyInfo.exited has no room for an unknown code, so it is reported as -1.
                 g.exited = Some(code.unwrap_or(-1));
                 if g.attached {
                     drop(g);
@@ -143,7 +152,7 @@ impl PtyHub {
             },
         )?;
         let pty = Arc::new(pty);
-        let (writes, queue) = channel::<Vec<u8>>();
+        let (writes, queue) = sync_channel::<Vec<u8>>(WRITE_QUEUE);
         let target: Weak<Pty> = Arc::downgrade(&pty);
         std::thread::Builder::new()
             .name("peroun-pty-write".into())
@@ -174,15 +183,20 @@ impl PtyHub {
 
     pub fn write(&self, id: &str, data_base64: &str) -> Result<(), String> {
         let bytes = STANDARD.decode(data_base64).map_err(|e| e.to_string())?;
-        self.get(id)?
-            .writes
-            .send(bytes)
-            .map_err(|_| format!("terminal {id} is closed"))
+        let entry = self.get(id)?;
+        if lock(&entry.gate).exited.is_some() {
+            return Err(format!("terminal {id} has exited"));
+        }
+        entry.writes.try_send(bytes).map_err(|e| match e {
+            TrySendError::Full(_) => "terminal is not reading input".to_string(),
+            TrySendError::Disconnected(_) => format!("terminal {id} is closed"),
+        })
     }
 
     pub fn list(&self) -> Vec<PtyInfo> {
-        let mut all: Vec<_> = lock(&self.ptys)
-            .values()
+        let entries: Vec<_> = lock(&self.ptys).values().cloned().collect();
+        let mut all: Vec<_> = entries
+            .iter()
             .map(|e| PtyInfo {
                 id: e.id.clone(),
                 session_id: e.session_id.clone(),

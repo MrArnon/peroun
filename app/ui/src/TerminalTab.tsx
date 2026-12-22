@@ -17,8 +17,9 @@ function decode(dataBase64: string): Uint8Array {
   return bytes;
 }
 
-export function TerminalTab({ ptyId }: { ptyId: string }) {
+export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number | null }) {
   const host = useRef<HTMLDivElement>(null);
+  const seed = useRef(exited != null);
 
   useEffect(() => {
     const el = host.current;
@@ -33,6 +34,7 @@ export function TerminalTab({ ptyId }: { ptyId: string }) {
             ptyId,
             new Terminal({ cursorBlink: true, fontSize: 13 }),
             new FitAddon(),
+            seed.current,
           );
       })
       .catch(() => {});
@@ -45,10 +47,17 @@ export function TerminalTab({ ptyId }: { ptyId: string }) {
   return <div className="terminal" ref={host} />;
 }
 
-function attach(el: HTMLElement, ptyId: string, term: Terminal, fit: FitAddon): () => void {
+function attach(
+  el: HTMLElement,
+  ptyId: string,
+  term: Terminal,
+  fit: FitAddon,
+  alreadyExited: boolean,
+): () => void {
   let alive = true;
   term.loadAddon(fit);
   term.open(el);
+  if (alreadyExited) term.write("\r\n[process exited]\r\n");
   const keys = term.onData((text) => {
     ptyWrite(ptyId, encode(text)).catch(() => {});
   });
