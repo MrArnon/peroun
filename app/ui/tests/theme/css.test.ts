@@ -25,12 +25,59 @@ function blocks() {
 }
 
 const NAMED = [
-  "black", "white", "red", "green", "blue", "yellow", "orange", "purple", "pink", "gray", "grey",
-  "silver", "maroon", "olive", "lime", "aqua", "teal", "navy", "fuchsia", "brown", "gold",
-  "cyan", "magenta", "crimson", "indigo", "violet", "tomato", "salmon", "coral", "khaki",
-  "beige", "ivory", "lavender", "tan", "plum", "orchid", "turquoise", "darkgray", "darkgrey",
-  "lightgray", "lightgrey", "dimgray", "dimgrey", "slategray", "darkred", "darkgreen",
-  "darkblue", "lightblue", "lightgreen", "whitesmoke", "gainsboro", "firebrick", "seagreen",
+  "black",
+  "white",
+  "red",
+  "green",
+  "blue",
+  "yellow",
+  "orange",
+  "purple",
+  "pink",
+  "gray",
+  "grey",
+  "silver",
+  "maroon",
+  "olive",
+  "lime",
+  "aqua",
+  "teal",
+  "navy",
+  "fuchsia",
+  "brown",
+  "gold",
+  "cyan",
+  "magenta",
+  "crimson",
+  "indigo",
+  "violet",
+  "tomato",
+  "salmon",
+  "coral",
+  "khaki",
+  "beige",
+  "ivory",
+  "lavender",
+  "tan",
+  "plum",
+  "orchid",
+  "turquoise",
+  "darkgray",
+  "darkgrey",
+  "lightgray",
+  "lightgrey",
+  "dimgray",
+  "dimgrey",
+  "slategray",
+  "darkred",
+  "darkgreen",
+  "darkblue",
+  "lightblue",
+  "lightgreen",
+  "whitesmoke",
+  "gainsboro",
+  "firebrick",
+  "seagreen",
 ];
 
 test("css_has_no_literal_colours_outside_tokens", () => {
@@ -88,7 +135,10 @@ test("tokens_meet_contrast_in_both_themes", () => {
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   const hex = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
-  for (const [theme, own] of [["light", light], ["dark", { ...light, ...dark }]] as const) {
+  for (const [theme, own] of [
+    ["light", light],
+    ["dark", { ...light, ...dark }],
+  ] as const) {
     const names = pairNames(own);
     expect(names).toContain("");
     expect(names.length).toBeGreaterThan(1);
