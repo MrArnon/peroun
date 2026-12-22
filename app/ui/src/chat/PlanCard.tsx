@@ -1,9 +1,19 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
 import type { CardProps } from "./PermissionCard";
 
 export function PlanCard({ event, status, summary, onRespond }: CardProps<"planRequest">) {
   const [feedback, setFeedback] = useState("");
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+
+  const respond = (r: AgentResponse) => {
+    if (sent.current) return;
+    sent.current = true;
+    setDone(true);
+    onRespond(r);
+  };
 
   if (status === "answered") {
     return (
@@ -33,13 +43,18 @@ export function PlanCard({ event, status, summary, onRespond }: CardProps<"planR
         onChange={(e) => setFeedback(e.target.value)}
       />
       <div className="card-actions">
-        <button type="button" onClick={() => onRespond({ kind: "plan", approve: true })}>
+        <button
+          type="button"
+          disabled={done}
+          onClick={() => respond({ kind: "plan", approve: true })}
+        >
           Approve
         </button>
         <button
           type="button"
+          disabled={done}
           onClick={() =>
-            onRespond(
+            respond(
               feedback
                 ? { kind: "plan", approve: false, feedback }
                 : { kind: "plan", approve: false },

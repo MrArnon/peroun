@@ -29,6 +29,16 @@ export function PermissionCard({
 }: CardProps<"permissionRequest">) {
   const [message, setMessage] = useState("");
   const denyRef = useRef<HTMLButtonElement>(null);
+  const allowRef = useRef<HTMLButtonElement>(null);
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+
+  const respond = (r: AgentResponse) => {
+    if (sent.current) return;
+    sent.current = true;
+    setDone(true);
+    onRespond(r);
+  };
 
   if (status === "answered") {
     return (
@@ -51,16 +61,18 @@ export function PermissionCard({
       : { kind: "permission", decision: "deny" };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the card
+    // biome-ignore lint/a11y/noStaticElementInteractions: card-level shortcuts
     <div
       className="card permission-card"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
           denyRef.current?.focus();
-        } else if (e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement)) {
+        } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          const t = e.target as HTMLElement;
+          if (t !== allowRef.current && t.closest("button,input,textarea,select,a")) return;
           e.preventDefault();
-          onRespond({ kind: "permission", decision: "allowOnce" });
+          respond({ kind: "permission", decision: "allowOnce" });
         }
       }}
     >
@@ -75,19 +87,22 @@ export function PermissionCard({
       <div className="card-actions">
         <button
           type="button"
-          onClick={() => onRespond({ kind: "permission", decision: "allowOnce" })}
+          ref={allowRef}
+          disabled={done}
+          onClick={() => respond({ kind: "permission", decision: "allowOnce" })}
         >
           Allow once
         </button>
         {event.canAllowAlways && (
           <button
             type="button"
-            onClick={() => onRespond({ kind: "permission", decision: "allowAlways" })}
+            disabled={done}
+            onClick={() => respond({ kind: "permission", decision: "allowAlways" })}
           >
             Always allow
           </button>
         )}
-        <button type="button" ref={denyRef} onClick={() => onRespond(deny())}>
+        <button type="button" ref={denyRef} disabled={done} onClick={() => respond(deny())}>
           Deny
         </button>
       </div>

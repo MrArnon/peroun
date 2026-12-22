@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import type { Question } from "../agent-types";
+import { useId, useRef, useState } from "react";
+import type { AgentResponse, Question } from "../agent-types";
 import type { CardProps } from "./PermissionCard";
 
 type Pick = { labels: string[]; other: boolean; otherText: string };
@@ -36,19 +36,22 @@ function QuestionGroup({
     <fieldset className="question-group">
       <legend>{q.header}</legend>
       <div>{q.question}</div>
-      {q.options.map((o) => (
-        <label key={o.label} title={o.description}>
-          <input
-            type={type}
-            name={name}
-            checked={pick.labels.includes(o.label)}
-            onChange={() => toggle(o.label)}
-          />
-          {o.label}
-          <span className="option-description" aria-hidden="true">
+      {q.options.map((o, j) => (
+        <div key={o.label}>
+          <label>
+            <input
+              type={type}
+              name={name}
+              checked={pick.labels.includes(o.label)}
+              aria-describedby={`${name}-d${j}`}
+              onChange={() => toggle(o.label)}
+            />
+            {o.label}
+          </label>
+          <span className="option-description" id={`${name}-d${j}`}>
             {o.description}
           </span>
-        </label>
+        </div>
       ))}
       <label>
         <input
@@ -69,6 +72,8 @@ function QuestionGroup({
         <input
           type="text"
           aria-label="Other answer"
+          // biome-ignore lint/a11y/noAutofocus: focus moves to the field the user just opened
+          autoFocus
           value={pick.otherText}
           onChange={(e) => onChange({ ...pick, otherText: e.target.value })}
         />
@@ -79,6 +84,8 @@ function QuestionGroup({
 
 export function QuestionCard({ event, status, summary, onRespond }: CardProps<"questionRequest">) {
   const [picks, setPicks] = useState<Pick[]>([]);
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
 
   if (status === "answered") {
     return (
@@ -100,14 +107,18 @@ export function QuestionCard({ event, status, summary, onRespond }: CardProps<"q
     event.questions.forEach((q, i) => {
       answers[q.question] = answerFor(q, picks[i] ?? empty);
     });
-    onRespond({ kind: "question", answers });
+    if (sent.current) return;
+    sent.current = true;
+    setDone(true);
+    onRespond({ kind: "question", answers } satisfies AgentResponse);
   };
 
   return (
     <div className="card question-card">
       {event.questions.map((q, i) => (
         <QuestionGroup
-          key={q.question}
+          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate question text is possible
+          key={`${i}:${q.question}`}
           q={q}
           pick={picks[i] ?? empty}
           onChange={(p) =>
@@ -120,7 +131,7 @@ export function QuestionCard({ event, status, summary, onRespond }: CardProps<"q
         />
       ))}
       <div className="card-actions">
-        <button type="button" onClick={submit}>
+        <button type="button" disabled={done} onClick={submit}>
           Submit
         </button>
       </div>
