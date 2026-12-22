@@ -10,7 +10,10 @@ afterEach(cleanup);
 
 type Status = "pending" | "answered" | "cancelled";
 
-const permissionEvent = (canAllowAlways: boolean, input: unknown = { command: "ls -la" }): AgentEvent => ({
+const permissionEvent = (
+  canAllowAlways: boolean,
+  input: unknown = { command: "ls -la" },
+): AgentEvent => ({
   kind: "permissionRequest",
   requestId: "r1",
   toolName: "Bash",
@@ -18,7 +21,11 @@ const permissionEvent = (canAllowAlways: boolean, input: unknown = { command: "l
   canAllowAlways,
 });
 
-const planEvent: AgentEvent = { kind: "planRequest", requestId: "r3", plan: "# Plan\n\n- step one" };
+const planEvent: AgentEvent = {
+  kind: "planRequest",
+  requestId: "r3",
+  plan: "# Plan\n\n- step one",
+};
 
 const questions: Question[] = [
   {
@@ -59,7 +66,11 @@ function lastResponse(fn: ReturnType<typeof vi.fn>): AgentResponse {
   return call[0] as AgentResponse;
 }
 
-function renderPermission(canAllowAlways: boolean, status: Status = "pending", summary: string | null = null) {
+function renderPermission(
+  canAllowAlways: boolean,
+  status: Status = "pending",
+  summary: string | null = null,
+) {
   const onRespond = vi.fn();
   render(
     <PermissionCard
@@ -121,7 +132,9 @@ test("always_allow_hidden_without_suggestions", () => {
 
 test("question_single_multi_and_other", () => {
   const onRespond = vi.fn();
-  render(<QuestionCard event={questionEvent} status="pending" summary={null} onRespond={onRespond} />);
+  render(
+    <QuestionCard event={questionEvent} status="pending" summary={null} onRespond={onRespond} />,
+  );
 
   const color = screen.getByRole("group", { name: "Color" });
   const fruit = screen.getByRole("group", { name: "Fruit" });
@@ -209,7 +222,9 @@ test("answered_card_collapses", () => {
   ]);
   cards.push([
     "Plan approved",
-    render(<PlanCard event={planEvent} status="answered" summary="Plan approved" onRespond={noop} />),
+    render(
+      <PlanCard event={planEvent} status="answered" summary="Plan approved" onRespond={noop} />,
+    ),
   ]);
   for (const [text] of cards) expect(screen.getByText(text)).toBeInTheDocument();
   expect(screen.queryAllByRole("button")).toHaveLength(0);
@@ -221,7 +236,12 @@ test("answered_card_collapses", () => {
 test("cancelled_card_shows_cancelled", () => {
   const noop = vi.fn();
   const { container: a } = render(
-    <PermissionCard event={permissionEvent(true)} status="cancelled" summary={null} onRespond={noop} />,
+    <PermissionCard
+      event={permissionEvent(true)}
+      status="cancelled"
+      summary={null}
+      onRespond={noop}
+    />,
   );
   expect(a).toHaveTextContent("Cancelled");
   cleanup();
