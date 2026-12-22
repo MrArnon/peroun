@@ -3,18 +3,21 @@ mod commands;
 mod guard;
 mod ipc;
 mod pty;
+mod settings;
 mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 pub use commands::{
-    get_transcript, index_status, list_sessions, search_sessions, session_children,
+    ProfileInfo, RuleInfo, WorktreeInfo, get_transcript, index_status, known_repos, list_sessions,
+    profiles_list, search_sessions, session_children, worktree_create, worktree_rule,
 };
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
 pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
+pub use settings::load_worktree_rules;
 pub use state::{AppState, IndexStatus};
 
 const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -69,7 +72,11 @@ pub fn run() {
             ipc::agent_set_mode,
             ipc::agent_respond,
             ipc::agent_close,
-            ipc::agent_list
+            ipc::agent_list,
+            ipc::known_repos,
+            ipc::profiles_list,
+            ipc::worktree_rule,
+            ipc::worktree_create
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

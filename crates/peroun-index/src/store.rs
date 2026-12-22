@@ -528,6 +528,17 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub fn project_cwds(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT project_cwd FROM sessions \
+             WHERE parent_id IS NULL AND project_cwd IS NOT NULL AND project_cwd <> '' \
+             GROUP BY project_cwd \
+             ORDER BY MAX(updated_ms) IS NULL, MAX(updated_ms) DESC, project_cwd",
+        )?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn count_sessions(&self) -> Result<u32> {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM sessions WHERE parent_id IS NULL",

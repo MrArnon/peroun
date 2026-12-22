@@ -75,12 +75,14 @@ export type TranscriptViewProps = {
   sessionId: string;
   parentId?: string | null;
   onOpenTerminal?: (sessionId: string) => void;
+  onContinue?: (sessionId: string) => void;
 };
 
 export function TranscriptView({
   sessionId,
   parentId = null,
   onOpenTerminal,
+  onContinue,
 }: TranscriptViewProps) {
   const [items, setItems] = useState<TranscriptItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +112,16 @@ export function TranscriptView({
       >
         Open in terminal
       </button>
+      {onContinue && (
+        <button
+          type="button"
+          disabled={isSubagent}
+          title={isSubagent ? "Resume the parent session" : undefined}
+          onClick={() => onContinue(sessionId)}
+        >
+          Continue in chat
+        </button>
+      )}
     </div>
   );
 

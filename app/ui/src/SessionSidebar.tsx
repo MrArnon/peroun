@@ -13,7 +13,7 @@ const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
 const LIST_QUERY = { repo: null, limit: 500, offset: 0 };
 
-type Props = { onSelect: (id: string) => void };
+type Props = { onSelect: (id: string) => void; onSelectRow?: (row: SessionRow) => void };
 
 type RowProps = {
   session: SessionRow;
@@ -134,7 +134,7 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
   next?.focus();
 }
 
-export function SessionSidebar({ onSelect }: Props) {
+export function SessionSidebar({ onSelect, onSelectRow }: Props) {
   const { rows, children, toggle, isExpanded } = useSessionData();
   const [text, setText] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -145,6 +145,13 @@ export function SessionSidebar({ onSelect }: Props) {
     setSelectedId(id);
     setLastId(id);
     onSelect(id);
+    const row =
+      rows.find((r) => r.id === id) ??
+      hits?.find((h) => h.session.id === id)?.session ??
+      Object.values(children)
+        .flat()
+        .find((c) => c.id === id);
+    if (row) onSelectRow?.(row);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

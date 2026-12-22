@@ -2397,6 +2397,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "nix 0.30.1",
+ "peroun-git",
  "peroun-index",
  "peroun-paths",
  "peroun-pty",

@@ -176,3 +176,49 @@ pub async fn agent_close(app: AppHandle, key: String) -> Result<(), String> {
 pub async fn agent_list(app: AppHandle) -> Result<Vec<LiveSession>, String> {
     agents(app, |s| Ok(s.list())).await
 }
+
+#[tauri::command]
+pub async fn known_repos(app: AppHandle) -> Result<Vec<String>, String> {
+    blocking(app, commands::known_repos).await
+}
+
+#[tauri::command]
+pub async fn profiles_list() -> Result<Vec<commands::ProfileInfo>, String> {
+    Ok(commands::profiles_list())
+}
+
+fn worktree_rules(app: &AppHandle) -> Result<Vec<peroun_git::WorktreeRule>, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::settings::load_worktree_rules(&dir)
+}
+
+#[tauri::command]
+pub async fn worktree_rule(
+    app: AppHandle,
+    repo: String,
+) -> Result<Option<commands::RuleInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commands::worktree_rule(&repo, &worktree_rules(&app)?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn worktree_create(
+    app: AppHandle,
+    repo: String,
+    description: String,
+    ticket: Option<String>,
+) -> Result<commands::WorktreeInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        commands::worktree_create(
+            &repo,
+            &description,
+            ticket.as_deref(),
+            &worktree_rules(&app)?,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

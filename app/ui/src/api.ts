@@ -138,3 +138,18 @@ export function onAgentEvent(
     unlisten?.();
   };
 }
+
+export type ProfileOption = { id: string; name: string };
+export type WorktreeRuleInfo = { requiresTicket: boolean };
+export type WorktreeResult = { path: string; branch: string };
+
+export const knownRepos = () => invoke<string[]>("known_repos");
+export const profilesList = () => invoke<ProfileOption[]>("profiles_list");
+export const worktreeRule = (repo: string) =>
+  invoke<WorktreeRuleInfo | null>("worktree_rule", { repo });
+export const worktreeCreate = (repo: string, req: { description: string; ticket?: string }) =>
+  invoke<WorktreeResult>("worktree_create", {
+    repo,
+    description: req.description,
+    ticket: req.ticket ?? null,
+  });
