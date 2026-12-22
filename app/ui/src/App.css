@@ -515,22 +515,161 @@ button {
 
 .tabs {
   display: flex;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
-.tabs [aria-selected="true"] {
-  font-weight: 600;
+.toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.toolbar-button:hover:not(:disabled) {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.sidebar-action[hidden] {
+  display: none;
+}
+
+.pane-bar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-width: 0;
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+  border-top: 2px solid transparent;
+  border-bottom: 1px solid var(--border);
+}
+
+.pane-focused > .pane-bar {
+  border-top-color: var(--accent-bg);
 }
 
 .tablist {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
   display: flex;
   flex: none;
-  gap: 4px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 72px;
+  max-width: 220px;
+  border-right: 1px solid var(--border);
+  color: var(--muted-fg);
+}
+
+.tab-active {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.tab-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-session {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.tab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+}
+
+.tab-close,
+.pane-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: auto var(--space-1) auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tab-close {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.pane-close {
+  margin-left: auto;
+  color: var(--muted-fg);
+}
+
+.tab-button svg,
+.tab-close svg,
+.pane-close svg {
+  flex: none;
+}
+
+.tab-close:hover,
+.pane-close:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.tab-close:focus-visible {
+  opacity: 1;
+  outline-offset: -2px;
+}
+
+.tab-button:focus-visible,
+.pane-close:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-active .tab-close,
+.tab:hover .tab-close {
+  opacity: 1;
 }
 
 .panes {
@@ -555,14 +694,7 @@ button {
 }
 
 .pane-focused {
-  box-shadow: inset 0 2px 0 var(--accent);
-}
-
-.pane-close {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  z-index: 1;
+  box-shadow: inset 0 2px 0 var(--accent-bg);
 }
 
 .pane-error {
@@ -572,9 +704,152 @@ button {
   color: var(--alert-fg);
 }
 
-.pane-empty {
-  padding: 12px;
+.panel-hint {
+  margin: 0;
+  padding: var(--space-5);
   color: var(--muted-fg);
+  font-size: var(--text-ui);
+}
+
+.empty-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  overflow-y: auto;
+}
+
+.empty-state h2 {
+  margin: 0;
+  font-size: var(--text-display);
+  font-weight: 600;
+}
+
+.empty-brand {
+  margin: 0;
+  color: var(--muted-fg);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.empty-help {
+  margin: 0;
+  max-width: 36em;
+  color: var(--muted-fg);
+  font-size: var(--text-ui);
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  max-width: 480px;
+}
+
+.empty-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.empty-button:disabled {
+  color: var(--disabled-fg);
+  background: var(--disabled-bg);
+  cursor: default;
+}
+
+.empty-button:hover:not(:disabled) {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.empty-primary,
+.empty-primary:hover:not(:disabled) {
+  border-color: var(--accent-bg);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.empty-recent {
+  flex-basis: 100%;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+}
+
+.empty-recent > li:not(:first-child) {
+  border-top: 1px solid var(--border);
+}
+
+.empty-recent > .empty-help {
+  padding: var(--space-2) var(--space-3);
+}
+
+.empty-recent[hidden] {
+  display: none;
+}
+
+.empty-recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.empty-recent-row:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.empty-recent-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty-recent-repo {
+  flex: none;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.empty-history {
+  flex: none;
+  padding: var(--space-5) var(--space-3);
+}
+
+.empty-history h3 {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
 }
 
 .live h2 {

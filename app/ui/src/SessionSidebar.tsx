@@ -1,4 +1,11 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   listSessions,
   onIndexUpdated,
@@ -13,7 +20,12 @@ const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
 const LIST_QUERY = { repo: null, limit: 500, offset: 0 };
 
-type Props = { onSelect: (id: string) => void; onSelectRow?: (row: SessionRow) => void };
+type Props = {
+  onSelect?: (id: string) => void;
+  onSelectRow?: (row: SessionRow) => void;
+  /** Shown once the history has loaded and turned out empty. */
+  empty?: ReactNode;
+};
 
 type RowProps = {
   session: SessionRow;
@@ -70,6 +82,7 @@ function SessionOption({
 
 function useSessionData() {
   const [rows, setRows] = useState<SessionRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [children, setChildren] = useState<Record<string, SessionRow[]>>({});
   const expanded = useRef(new Set<string>());
 
@@ -83,7 +96,10 @@ function useSessionData() {
 
   const load = useCallback(() => {
     listSessions(LIST_QUERY)
-      .then(setRows)
+      .then((r) => {
+        setRows(r);
+        setLoaded(true);
+      })
       .catch(() => {});
     for (const id of expanded.current) loadChildren(id);
   }, [loadChildren]);
@@ -102,7 +118,13 @@ function useSessionData() {
     loadChildren(id);
   };
 
-  return { rows, children, toggle, isExpanded: (id: string) => expanded.current.has(id) };
+  return {
+    rows,
+    loaded,
+    children,
+    toggle,
+    isExpanded: (id: string) => expanded.current.has(id),
+  };
 }
 
 function useSearch(text: string) {
@@ -134,8 +156,8 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
   next?.focus();
 }
 
-export function SessionSidebar({ onSelect, onSelectRow }: Props) {
-  const { rows, children, toggle, isExpanded } = useSessionData();
+export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
+  const { rows, loaded, children, toggle, isExpanded } = useSessionData();
   const [text, setText] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
@@ -144,7 +166,7 @@ export function SessionSidebar({ onSelect, onSelectRow }: Props) {
   const pick = (id: string) => {
     setSelectedId(id);
     setLastId(id);
-    onSelect(id);
+    onSelect?.(id);
     const row =
       rows.find((r) => r.id === id) ??
       hits?.find((h) => h.session.id === id)?.session ??
@@ -179,6 +201,7 @@ export function SessionSidebar({ onSelect, onSelectRow }: Props) {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
+      {loaded && rows.length === 0 && !hits && empty}
       <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox

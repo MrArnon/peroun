@@ -1,0 +1,39 @@
+import { useEffect, useRef, useState } from "react";
+import { sessionParent } from "../api";
+import { TranscriptView } from "../TranscriptView";
+
+type Props = {
+  sessionId: string;
+  onOpenTerminal: (sessionId: string) => void;
+  onContinue: (sessionId: string) => void;
+  onError: (e: unknown) => void;
+};
+
+export function TranscriptPanel({ sessionId, onOpenTerminal, onContinue, onError }: Props) {
+  const [parentId, setParentId] = useState<string | null>(null);
+  const report = useRef(onError);
+  report.current = onError;
+
+  useEffect(() => {
+    let alive = true;
+    setParentId(null);
+    Promise.resolve()
+      .then(() => sessionParent(sessionId))
+      .then(
+        (p) => alive && setParentId(p ?? null),
+        (e) => alive && report.current(e),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [sessionId]);
+
+  return (
+    <TranscriptView
+      sessionId={sessionId}
+      parentId={parentId}
+      onOpenTerminal={onOpenTerminal}
+      onContinue={onContinue}
+    />
+  );
+}

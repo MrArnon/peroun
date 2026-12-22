@@ -2,7 +2,8 @@ import type { AgentEvent } from "../agent-types";
 import type { AgentState, LiveSession } from "../api";
 
 export type Tab =
-  | { id: string; kind: "transcript" }
+  | { id: string; kind: "start" }
+  | { id: string; kind: "transcript"; sessionId: string; title: string; cwd: string | null }
   | { id: string; kind: "chat"; key: string; title: string; cwd: string }
   | { id: string; kind: "terminal"; ptyId: string; sessionId: string; exited: number | null };
 
@@ -12,6 +13,8 @@ export type WorkspaceState = {
   tabs: Tab[];
   panes: Pane[];
   focus: number;
+  prevFocus: number | null;
+  unseen: string[];
   live: LiveSession[];
   nextPane: number;
 };
@@ -23,33 +26,48 @@ export type Layout = {
   focus: number;
 };
 
+export type TranscriptSource = {
+  id: string;
+  title: string;
+  cwd: string | null;
+  projectCwd?: string | null;
+};
+
 export type Action =
   | { type: "restore"; sessions: LiveSession[]; ptys: PtyEntry[]; layout: Layout | null }
   | { type: "dismissLive"; key: string }
-  | { type: "addChat"; session: LiveSession }
+  | { type: "addChat"; session: LiveSession; paneId?: number }
   | { type: "addTerminal"; ptyId: string; sessionId: string }
+  | { type: "openTranscript"; session: TranscriptSource }
   | { type: "activate"; tabId: string }
   | { type: "removeTab"; tabId: string }
+  | { type: "moveHere"; paneId: number }
   | { type: "split" }
   | { type: "closePane"; paneId: number }
   | { type: "focusPane"; paneId: number }
   | { type: "liveState"; key: string; state: AgentState }
+  | { type: "activity"; key: string }
   | { type: "agentSession"; key: string; agentSessionId: string }
   | { type: "replaceChat"; oldKey: string; session: LiveSession }
   | { type: "error"; paneId: number; message: string | null };
 
 export const MAX_PANES = 4;
-export const TRANSCRIPT_TAB = "transcript";
+/** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
+export const START_TAB = "transcript";
 
 export const initialWorkspace = (): WorkspaceState => ({
-  tabs: [{ id: TRANSCRIPT_TAB, kind: "transcript" }],
-  panes: [{ id: 1, tabs: [TRANSCRIPT_TAB], active: TRANSCRIPT_TAB, error: null }],
+  tabs: [{ id: START_TAB, kind: "start" }],
+  panes: [{ id: 1, tabs: [START_TAB], active: START_TAB, error: null }],
   focus: 1,
+  prevFocus: null,
+  unseen: [],
   live: [],
   nextPane: 2,
 });
 
 const LAYOUT_KEY = "peroun.workspace.layout";
+
+export const EMPTY_LAYOUT: Layout = { panes: [{ tabs: [], active: null }], focus: 0 };
 
 export function layoutOf(state: WorkspaceState): Layout {
   return {
@@ -69,39 +87,58 @@ export function saveLayout(layout: Layout): void {
   }
 }
 
+/** Null when nothing is saved; a saved layout that cannot be used becomes one empty pane. */
 export function loadLayout(): Layout | null {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(LAYOUT_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Layout;
-    const ok =
-      Array.isArray(v.panes) &&
-      v.panes.length > 0 &&
-      v.panes.length <= MAX_PANES &&
-      v.panes.every((p) => Array.isArray(p.tabs) && p.tabs.every((t) => typeof t === "string"));
-    return ok ? v : null;
+    raw = localStorage.getItem(LAYOUT_KEY);
   } catch {
     return null;
   }
+  if (!raw) return null;
+  try {
+    return parseLayout(JSON.parse(raw)) ?? EMPTY_LAYOUT;
+  } catch {
+    return EMPTY_LAYOUT;
+  }
+}
+
+function parseLayout(v: unknown): Layout | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { panes, focus } = v as { panes?: unknown; focus?: unknown };
+  if (!Array.isArray(panes)) return null;
+  const parsed = panes
+    .filter((p): p is { tabs: unknown[]; active?: unknown } =>
+      Array.isArray((p as { tabs?: unknown } | null)?.tabs),
+    )
+    .slice(0, MAX_PANES)
+    .map((p) => ({
+      tabs: p.tabs.filter((t): t is string => typeof t === "string"),
+      active: typeof p.active === "string" ? p.active : null,
+    }));
+  if (parsed.length === 0) return null;
+  return { panes: parsed, focus: typeof focus === "number" ? focus : 0 };
 }
 
 function applyLayout(state: WorkspaceState, layout: Layout): WorkspaceState {
-  const known = new Set(state.tabs.map((t) => t.id));
+  const listed = layout.panes.some((p) => p.tabs.includes(START_TAB));
+  const tabs = listed ? state.tabs : state.tabs.filter((t) => t.id !== START_TAB);
+  const known = new Set(tabs.map((t) => t.id));
   const placed = new Set<string>();
   const panes: Pane[] = layout.panes.map((saved, i) => {
-    const tabs = saved.tabs.filter((id) => known.has(id) && !placed.has(id));
-    for (const id of tabs) placed.add(id);
-    const active = saved.active && tabs.includes(saved.active) ? saved.active : (tabs[0] ?? null);
-    return { id: i + 1, tabs, active, error: null };
+    const kept = saved.tabs.filter((id) => known.has(id) && !placed.has(id));
+    for (const id of kept) placed.add(id);
+    const active = saved.active && kept.includes(saved.active) ? saved.active : (kept[0] ?? null);
+    return { id: i + 1, tabs: kept, active, error: null };
   });
   const focus = Math.min(Math.max(layout.focus | 0, 0), panes.length - 1);
-  for (const t of state.tabs) {
+  for (const t of tabs) {
     if (placed.has(t.id)) continue;
     const target = panes[focus];
     target.tabs.push(t.id);
     target.active ??= t.id;
   }
-  return { ...state, panes, focus: panes[focus].id, nextPane: panes.length + 1 };
+  return { ...state, tabs, panes, focus: panes[focus].id, nextPane: panes.length + 1 };
 }
 
 export function lastSegment(path: string): string {
@@ -138,6 +175,17 @@ export function stateFromEvent(event: AgentEvent): AgentState | null {
   }
 }
 
+const ACTIVITY = new Set([
+  "textDelta",
+  "assistantMessage",
+  "permissionRequest",
+  "questionRequest",
+  "planRequest",
+  "turnEnd",
+]);
+
+export const isActivity = (event: AgentEvent): boolean => ACTIVITY.has(event.kind);
+
 const chatTab = (s: LiveSession): Tab => ({
   id: `chat:${s.key}`,
   kind: "chat",
@@ -154,18 +202,33 @@ const terminalTab = (p: PtyEntry): Tab => ({
   exited: p.exited,
 });
 
-function addTabs(state: WorkspaceState, added: Tab[], activate: boolean): WorkspaceState {
+const transcriptTab = (s: TranscriptSource): Tab => ({
+  id: `transcript:${s.id}`,
+  kind: "transcript",
+  sessionId: s.id,
+  title: s.title,
+  cwd: s.projectCwd || s.cwd,
+});
+
+function addTabs(
+  state: WorkspaceState,
+  added: Tab[],
+  activate: boolean,
+  paneId = state.focus,
+): WorkspaceState {
   const fresh = added.filter((t) => !state.tabs.some((x) => x.id === t.id));
   if (fresh.length === 0) return state;
+  const target = state.panes.some((p) => p.id === paneId) ? paneId : state.focus;
   return {
     ...state,
     tabs: [...state.tabs, ...fresh],
+    focus: activate ? target : state.focus,
     panes: state.panes.map((p) =>
-      p.id === state.focus
+      p.id === target
         ? {
             ...p,
             tabs: [...p.tabs, ...fresh.map((t) => t.id)],
-            active: activate ? fresh[0].id : p.active,
+            active: activate ? fresh[0].id : (p.active ?? fresh[0].id),
           }
         : p,
     ),
@@ -177,25 +240,64 @@ function mergeLive(live: LiveSession[], incoming: LiveSession[]): LiveSession[] 
   return [...kept, ...incoming];
 }
 
-function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {
+/** The pane that takes over when `idx` goes away: the one before it, or the next for the first. */
+const neighbourOf = (panes: Pane[], idx: number) => panes[idx === 0 ? 1 : idx - 1];
+
+function withoutTab(pane: Pane, tabId: string): Pane {
+  if (!pane.tabs.includes(tabId)) return pane;
+  const idx = pane.tabs.indexOf(tabId);
+  const tabs = pane.tabs.filter((t) => t !== tabId);
+  const active =
+    pane.active === tabId ? (tabs[Math.min(idx, tabs.length - 1)] ?? null) : pane.active;
+  return { ...pane, tabs, active };
+}
+
+/** A pane whose last tab left closes, unless it is the only pane. */
+function dropEmptied(state: WorkspaceState, before: Pane[]): WorkspaceState {
+  const idx = state.panes.findIndex((p, i) => p.tabs.length === 0 && before[i]?.tabs.length > 0);
+  if (idx < 0 || state.panes.length === 1) return state;
+  const gone = state.panes[idx];
+  const target = neighbourOf(state.panes, idx);
   return {
     ...state,
-    tabs: state.tabs.filter((t) => t.id !== tabId),
-    panes: state.panes.map((p) => {
-      if (!p.tabs.includes(tabId)) return p;
-      const tabs = p.tabs.filter((t) => t !== tabId);
-      const idx = p.tabs.indexOf(tabId);
-      const active = p.active === tabId ? (tabs[Math.min(idx, tabs.length - 1)] ?? null) : p.active;
-      return { ...p, tabs, active };
-    }),
+    panes: state.panes.filter((p) => p.id !== gone.id),
+    focus: state.focus === gone.id ? target.id : state.focus,
   };
 }
+
+function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {
+  const next = {
+    ...state,
+    tabs: state.tabs.filter((t) => t.id !== tabId),
+    panes: state.panes.map((p) => withoutTab(p, tabId)),
+  };
+  return dropEmptied(next, state.panes);
+}
+
+/** Moves the active tab of the last focused other pane into `paneId`. */
+function moveHere(state: WorkspaceState, paneId: number): WorkspaceState {
+  const others = state.panes.filter((p) => p.id !== paneId && p.active !== null);
+  const source = others.find((p) => p.id === state.prevFocus) ?? others[0];
+  if (!source?.active || !state.panes.some((p) => p.id === paneId)) return state;
+  const tabId = source.active;
+  const panes = state.panes.map((p) =>
+    p.id === source.id
+      ? withoutTab(p, tabId)
+      : p.id === paneId
+        ? { ...p, tabs: [...p.tabs, tabId], active: tabId }
+        : p,
+  );
+  return dropEmptied({ ...state, panes, focus: paneId }, state.panes);
+}
+
+export const canMoveHere = (state: WorkspaceState, paneId: number): boolean =>
+  state.panes.some((p) => p.id !== paneId && p.active !== null);
 
 function closePane(state: WorkspaceState, paneId: number): WorkspaceState {
   const idx = state.panes.findIndex((p) => p.id === paneId);
   if (idx < 0 || state.panes.length === 1) return state;
   const gone = state.panes[idx];
-  const target = state.panes[idx === 0 ? 1 : idx - 1];
+  const target = neighbourOf(state.panes, idx);
   const panes = state.panes
     .filter((p) => p.id !== paneId)
     .map((p) =>
@@ -206,20 +308,10 @@ function closePane(state: WorkspaceState, paneId: number): WorkspaceState {
   return { ...state, panes, focus: state.focus === paneId ? target.id : state.focus };
 }
 
-// The new session takes the old one's tab position, so a restart does not move the chat.
-function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession): WorkspaceState {
-  const oldId = `chat:${oldKey}`;
-  const tab = chatTab(session);
-  if (!state.tabs.some((t) => t.id === oldId)) {
-    return reduce(state, { type: "addChat", session });
-  }
+function swapTab(state: WorkspaceState, oldId: string, tab: Tab): WorkspaceState {
   const swap = (id: string) => (id === oldId ? tab.id : id);
   return {
     ...state,
-    live: mergeLive(
-      state.live.filter((l) => l.key !== oldKey),
-      [session],
-    ),
     tabs: state.tabs.filter((t) => t.id !== tab.id).map((t) => (t.id === oldId ? tab : t)),
     panes: state.panes.map((p) => ({
       ...p,
@@ -229,7 +321,43 @@ function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession
   };
 }
 
-export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
+// The new session takes the old one's tab position, so a restart does not move the chat.
+function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession): WorkspaceState {
+  const oldId = `chat:${oldKey}`;
+  if (!state.tabs.some((t) => t.id === oldId)) {
+    return step(state, { type: "addChat", session });
+  }
+  return swapTab(
+    {
+      ...state,
+      live: mergeLive(
+        state.live.filter((l) => l.key !== oldKey),
+        [session],
+      ),
+    },
+    oldId,
+    chatTab(session),
+  );
+}
+
+// A transcript opened from the start tab takes its place.
+function openTranscript(state: WorkspaceState, session: TranscriptSource): WorkspaceState {
+  const tab = transcriptTab(session);
+  if (state.tabs.some((t) => t.id === tab.id))
+    return step(state, { type: "activate", tabId: tab.id });
+  const focused = state.panes.find((p) => p.id === state.focus);
+  if (focused?.active === START_TAB) return swapTab(state, START_TAB, tab);
+  return addTabs(state, [tab], true);
+}
+
+function activityFor(state: WorkspaceState, key: string): WorkspaceState {
+  const id = `chat:${key}`;
+  if (state.unseen.includes(id) || !state.tabs.some((t) => t.id === id)) return state;
+  const shown = state.panes.find((p) => p.id === state.focus)?.active === id;
+  return shown ? state : { ...state, unseen: [...state.unseen, id] };
+}
+
+function step(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
     case "restore": {
       const open = a.sessions.filter((s) => s.state !== "closed");
@@ -240,7 +368,7 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
       );
       if (a.layout) return applyLayout(next, a.layout);
       const first = open.map(chatTab).find((t) => !state.tabs.some((x) => x.id === t.id));
-      return first ? reduce(next, { type: "activate", tabId: first.id }) : next;
+      return first ? step(next, { type: "activate", tabId: first.id }) : next;
     }
     case "dismissLive":
       return { ...state, live: state.live.filter((l) => l.key !== a.key) };
@@ -249,6 +377,7 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         { ...state, live: mergeLive(state.live, [a.session]) },
         [chatTab(a.session)],
         true,
+        a.paneId,
       );
     case "addTerminal":
       return addTabs(
@@ -256,9 +385,12 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         [terminalTab({ id: a.ptyId, sessionId: a.sessionId, exited: null })],
         true,
       );
+    case "openTranscript":
+      return openTranscript(state, a.session);
     case "activate": {
       const pane = state.panes.find((p) => p.tabs.includes(a.tabId));
       if (!pane) return state;
+      if (state.focus === pane.id && pane.active === a.tabId) return state;
       return {
         ...state,
         focus: pane.id,
@@ -267,14 +399,19 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
     }
     case "removeTab":
       return removeTab(state, a.tabId);
-    case "split":
+    case "moveHere":
+      return moveHere(state, a.paneId);
+    case "split": {
       if (state.panes.length >= MAX_PANES) return state;
+      const at = state.panes.findIndex((p) => p.id === state.focus) + 1;
+      const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null };
       return {
         ...state,
-        panes: [...state.panes, { id: state.nextPane, tabs: [], active: null, error: null }],
-        focus: state.nextPane,
+        panes: [...state.panes.slice(0, at), pane, ...state.panes.slice(at)],
+        focus: pane.id,
         nextPane: state.nextPane + 1,
       };
+    }
     case "closePane":
       return closePane(state, a.paneId);
     case "focusPane":
@@ -282,10 +419,14 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         ? { ...state, focus: a.paneId }
         : state;
     case "liveState":
-      return {
-        ...state,
-        live: state.live.map((l) => (l.key === a.key ? { ...l, state: a.state } : l)),
-      };
+      return state.live.some((l) => l.key === a.key && l.state !== a.state)
+        ? {
+            ...state,
+            live: state.live.map((l) => (l.key === a.key ? { ...l, state: a.state } : l)),
+          }
+        : state;
+    case "activity":
+      return activityFor(state, a.key);
     case "agentSession":
       return {
         ...state,
@@ -301,4 +442,18 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         panes: state.panes.map((p) => (p.id === a.paneId ? { ...p, error: a.message } : p)),
       };
   }
+}
+
+/** Tracks the previously focused pane and clears the unseen mark of whatever is now shown. */
+export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
+  let next = step(state, a);
+  if (next === state) return state;
+  if (next.focus !== state.focus) next = { ...next, prevFocus: state.focus };
+  if (next.unseen.length > 0) {
+    const shown = next.panes.find((p) => p.id === next.focus)?.active;
+    const ids = new Set(next.tabs.map((t) => t.id));
+    const unseen = next.unseen.filter((id) => id !== shown && ids.has(id));
+    if (unseen.length !== next.unseen.length) next = { ...next, unseen };
+  }
+  return next;
 }
