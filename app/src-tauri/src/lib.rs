@@ -11,8 +11,8 @@ use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 pub use commands::{
-    ProfileInfo, RuleInfo, WorktreeInfo, get_transcript, index_status, known_repos, list_sessions,
-    profiles_list, search_sessions, session_children, worktree_create, worktree_rule,
+    RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
+    search_sessions, session_children, worktree_create, worktree_rule,
 };
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};

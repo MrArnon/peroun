@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
-import type { AgentResponse } from "../agent-types";
+import type { AgentEvent, AgentResponse } from "../agent-types";
 import { agentInterrupt, agentPrompt, agentRespond, agentSetMode, onAgentEvent } from "../api";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { initialChatState, reduce } from "./reducer";
 
-type Props = { sessionKey: string; title: string; profileName?: string; cwd?: string };
+type Props = {
+  sessionKey: string;
+  title: string;
+  profileName?: string;
+  cwd?: string;
+  backlog?: (key: string) => AgentEvent[];
+};
 
 const MODES = ["default", "acceptEdits", "plan"];
 
@@ -30,15 +36,16 @@ export function ChatView(props: Props) {
   return <ChatSession key={props.sessionKey} {...props} />;
 }
 
-function ChatSession({ sessionKey, title, profileName, cwd }: Props) {
+function ChatSession({ sessionKey, title, profileName, cwd, backlog }: Props) {
   const [state, dispatch] = useReducer(reduce, undefined, initialChatState);
   const [draft, setDraft] = useState("");
 
   useEffect(() => {
+    for (const event of backlog?.(sessionKey) ?? []) dispatch(event);
     return onAgentEvent((p) => {
       if (p.sessionKey === sessionKey) dispatch(p.event);
     });
-  }, [sessionKey]);
+  }, [sessionKey, backlog]);
 
   const fail = useCallback((e: unknown, stopRunning: boolean) => {
     if (stopRunning) dispatch({ kind: "promptFailed" });

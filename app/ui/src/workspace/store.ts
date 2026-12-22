@@ -18,8 +18,14 @@ export type WorkspaceState = {
 
 export type PtyEntry = { id: string; sessionId: string; exited: number | null };
 
+export type Layout = {
+  panes: { tabs: string[]; active: string | null }[];
+  focus: number;
+};
+
 export type Action =
-  | { type: "restore"; sessions: LiveSession[]; ptys: PtyEntry[] }
+  | { type: "restore"; sessions: LiveSession[]; ptys: PtyEntry[]; layout: Layout | null }
+  | { type: "dismissLive"; key: string }
   | { type: "addChat"; session: LiveSession }
   | { type: "addTerminal"; ptyId: string; sessionId: string }
   | { type: "activate"; tabId: string }
@@ -40,6 +46,61 @@ export const initialWorkspace = (): WorkspaceState => ({
   live: [],
   nextPane: 2,
 });
+
+const LAYOUT_KEY = "peroun.workspace.layout";
+
+export function layoutOf(state: WorkspaceState): Layout {
+  return {
+    panes: state.panes.map((p) => ({ tabs: p.tabs, active: p.active })),
+    focus: Math.max(
+      0,
+      state.panes.findIndex((p) => p.id === state.focus),
+    ),
+  };
+}
+
+export function saveLayout(layout: Layout): void {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    // Layout persistence is a convenience; storage may be blocked.
+  }
+}
+
+export function loadLayout(): Layout | null {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Layout;
+    const ok =
+      Array.isArray(v.panes) &&
+      v.panes.length > 0 &&
+      v.panes.length <= MAX_PANES &&
+      v.panes.every((p) => Array.isArray(p.tabs) && p.tabs.every((t) => typeof t === "string"));
+    return ok ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyLayout(state: WorkspaceState, layout: Layout): WorkspaceState {
+  const known = new Set(state.tabs.map((t) => t.id));
+  const placed = new Set<string>();
+  const panes: Pane[] = layout.panes.map((saved, i) => {
+    const tabs = saved.tabs.filter((id) => known.has(id) && !placed.has(id));
+    for (const id of tabs) placed.add(id);
+    const active = saved.active && tabs.includes(saved.active) ? saved.active : (tabs[0] ?? null);
+    return { id: i + 1, tabs, active, error: null };
+  });
+  const focus = Math.min(Math.max(layout.focus | 0, 0), panes.length - 1);
+  for (const t of state.tabs) {
+    if (placed.has(t.id)) continue;
+    const target = panes[focus];
+    target.tabs.push(t.id);
+    target.active ??= t.id;
+  }
+  return { ...state, panes, focus: panes[focus].id, nextPane: panes.length + 1 };
+}
 
 export function lastSegment(path: string): string {
   const parts = path.split(/[\\/]+/).filter(Boolean);
@@ -152,11 +213,12 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
         [...open.map(chatTab), ...a.ptys.map(terminalTab)],
         false,
       );
+      if (a.layout) return applyLayout(next, a.layout);
       const first = open.map(chatTab).find((t) => !state.tabs.some((x) => x.id === t.id));
-      return first && state.live.length === 0
-        ? reduce(next, { type: "activate", tabId: first.id })
-        : next;
+      return first ? reduce(next, { type: "activate", tabId: first.id }) : next;
     }
+    case "dismissLive":
+      return { ...state, live: state.live.filter((l) => l.key !== a.key) };
     case "addChat":
       return addTabs(
         { ...state, live: mergeLive(state.live, [a.session]) },
@@ -191,7 +253,9 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
     case "closePane":
       return closePane(state, a.paneId);
     case "focusPane":
-      return state.panes.some((p) => p.id === a.paneId) ? { ...state, focus: a.paneId } : state;
+      return state.focus !== a.paneId && state.panes.some((p) => p.id === a.paneId)
+        ? { ...state, focus: a.paneId }
+        : state;
     case "liveState":
       return {
         ...state,

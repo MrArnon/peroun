@@ -140,6 +140,7 @@ async fn agents<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn agent_start(app: AppHandle, req: StartRequest) -> Result<String, String> {
+    commands::check_dir(&req.cwd)?;
     let settings = match req.profile_id.clone() {
         Some(id) => {
             profile_blocking(app.clone(), move |s| {

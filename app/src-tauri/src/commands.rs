@@ -1,6 +1,6 @@
 use peroun_index::{ListQuery, SearchHit, SessionRow, Store, TranscriptItem, read_transcript};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use peroun_git::{WorktreeRequest, WorktreeRule};
@@ -107,14 +107,33 @@ pub fn known_repos(s: &AppState) -> Result<Vec<String>, String> {
     s.with_store(Store::project_cwds)
 }
 
-fn check_repo(repo: &str) -> Result<PathBuf, String> {
-    let path = PathBuf::from(repo);
+fn plain_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\")
+            && rest.as_bytes().get(1) == Some(&b':')
+        {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
+pub fn check_dir(dir: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(dir);
     if !path.is_absolute() {
-        return Err(format!("{repo} is not an absolute path"));
+        return Err(format!("{dir} is not an absolute path"));
     }
-    if !path.is_dir() {
-        return Err(format!("{repo} is not an existing directory"));
-    }
+    std::fs::canonicalize(&path)
+        .map(plain_path)
+        .ok()
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| format!("{dir} is not an existing directory"))
+}
+
+fn check_repo(repo: &str) -> Result<PathBuf, String> {
+    let path = check_dir(repo)?;
     let inside = Command::new("git")
         .arg("-C")
         .arg(&path)
@@ -130,10 +149,24 @@ fn check_repo(repo: &str) -> Result<PathBuf, String> {
     }
 }
 
+fn resolved_rule(path: &Path, rules: &[WorktreeRule]) -> WorktreeRule {
+    let resolved: Vec<WorktreeRule> = rules
+        .iter()
+        .map(|r| WorktreeRule {
+            path_prefix: std::fs::canonicalize(&r.path_prefix)
+                .map(plain_path)
+                .unwrap_or_else(|_| r.path_prefix.clone()),
+            ..r.clone()
+        })
+        .collect();
+    peroun_git::rule_for(path, &resolved)
+}
+
 pub fn worktree_rule(repo: &str, rules: &[WorktreeRule]) -> Result<Option<RuleInfo>, String> {
     let path = check_repo(repo)?;
-    Ok(Some(RuleInfo {
-        requires_ticket: peroun_git::rule_for(&path, rules).requires_ticket,
+    let rule = resolved_rule(&path, rules);
+    Ok((rule != peroun_git::default_rule()).then_some(RuleInfo {
+        requires_ticket: rule.requires_ticket,
     }))
 }
 
@@ -154,22 +187,9 @@ pub fn worktree_create(
         slug,
         ticket: ticket.map(str::to_string),
     };
-    let made = peroun_git::create(&request, &peroun_git::rule_for(&path, rules))?;
+    let made = peroun_git::create(&request, &resolved_rule(&path, rules))?;
     Ok(WorktreeInfo {
         path: made.path.to_string_lossy().into_owned(),
         branch: made.branch,
     })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct ProfileInfo {
-    pub id: String,
-    pub name: String,
-}
-
-pub fn profiles_list() -> Vec<ProfileInfo> {
-    vec![ProfileInfo {
-        id: crate::profiles::INHERIT_ID.to_string(),
-        name: crate::profiles::INHERIT_NAME.to_string(),
-    }]
 }

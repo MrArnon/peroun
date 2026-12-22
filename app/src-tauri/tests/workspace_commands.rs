@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use peroun_git::{WorktreeRule, default_rule};
 use peroun_lib::{
-    AppState, known_repos, load_worktree_rules, profiles_list, worktree_create, worktree_rule,
+    AppState, check_dir, known_repos, load_worktree_rules, worktree_create, worktree_rule,
 };
 
 fn session_file(projects: &Path, id: &str, cwd: &str, minute: u32) {
@@ -63,14 +63,6 @@ fn known_repos_are_distinct_and_newest_first() {
 }
 
 #[test]
-fn profiles_stub_has_only_inherit() {
-    let list = profiles_list();
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0].id, "inherit");
-    assert_eq!(list[0].name, "Use my settings");
-}
-
-#[test]
 fn rejects_unsafe_repos() {
     let tmp = tempfile::tempdir().unwrap();
     let plain = tmp.path().join("plain");
@@ -95,23 +87,61 @@ fn rule_comes_from_settings_by_prefix() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("repo");
     init_repo(&repo);
-    assert!(
-        !worktree_rule(repo.to_str().unwrap(), &[])
-            .unwrap()
-            .unwrap()
-            .requires_ticket
-    );
+    assert_eq!(worktree_rule(repo.to_str().unwrap(), &[]).unwrap(), None);
     let rules = [WorktreeRule {
         path_prefix: tmp.path().to_path_buf(),
         requires_ticket: true,
         ..default_rule()
     }];
-    assert!(
-        worktree_rule(repo.to_str().unwrap(), &rules)
-            .unwrap()
-            .unwrap()
-            .requires_ticket
+    let found = worktree_rule(repo.to_str().unwrap(), &rules).unwrap();
+    assert!(found.unwrap().requires_ticket);
+}
+
+#[cfg(unix)]
+#[test]
+fn rule_selection_uses_the_canonical_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(tmp.path()).unwrap();
+    let guarded = root.join("guarded");
+    let other = root.join("other").join("repo");
+    fs::create_dir_all(&guarded).unwrap();
+    init_repo(&other);
+    let rules = [WorktreeRule {
+        path_prefix: guarded.clone(),
+        requires_ticket: true,
+        ..default_rule()
+    }];
+
+    let dotdot = guarded.join("..").join("other").join("repo");
+    assert_eq!(
+        worktree_rule(dotdot.to_str().unwrap(), &rules).unwrap(),
+        None
     );
+
+    let link = root.join("link");
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    assert_eq!(worktree_rule(link.to_str().unwrap(), &rules).unwrap(), None);
+
+    let inside = guarded.join("repo");
+    init_repo(&inside);
+    let via_link = root.join("guarded-link");
+    std::os::unix::fs::symlink(&guarded, &via_link).unwrap();
+    let rules = [WorktreeRule {
+        path_prefix: via_link,
+        requires_ticket: true,
+        ..default_rule()
+    }];
+    let found = worktree_rule(inside.to_str().unwrap(), &rules).unwrap();
+    assert!(found.unwrap().requires_ticket);
+}
+
+#[test]
+fn check_dir_requires_an_absolute_existing_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(check_dir(tmp.path().to_str().unwrap()).is_ok());
+    assert!(check_dir("").is_err());
+    assert!(check_dir("rel").is_err());
+    assert!(check_dir(tmp.path().join("nope").to_str().unwrap()).is_err());
 }
 
 #[test]

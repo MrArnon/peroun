@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
+import { useModal } from "./useModal";
 
 export type NewSessionValues = {
   repo: string;
@@ -31,12 +32,17 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [description, setDescription] = useState("");
   const [ticket, setTicket] = useState("");
   const [needsTicket, setNeedsTicket] = useState(false);
-  const first = useRef<HTMLSelectElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  useModal(form, onCancel);
   const report = useRef(onError);
   report.current = onError;
 
   const selected = picked ?? repos[0] ?? CHOOSE;
   const repo = selected === CHOOSE ? folder.trim() : selected;
+
+  const missing =
+    (repos.length > 0 && repo === "") ||
+    (useWorktree && (description.trim() === "" || (needsTicket && ticket.trim() === "")));
 
   useEffect(() => {
     let alive = true;
@@ -48,7 +54,6 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       (p) => alive && setProfiles(p),
       (e) => alive && report.current(message(e)),
     );
-    first.current?.focus();
     return () => {
       alive = false;
     };
@@ -72,13 +77,12 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       <form
         role="dialog"
         aria-modal="true"
+        ref={form}
         aria-label="New session"
         className="modal"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
         onSubmit={(e) => {
           e.preventDefault();
+          if (missing) return;
           onStart({
             repo,
             permissionMode: mode,
@@ -90,7 +94,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
         <h2>New session</h2>
         <label>
           Repository
-          <select ref={first} value={selected} onChange={(e) => setPicked(e.target.value)}>
+          <select value={selected} onChange={(e) => setPicked(e.target.value)}>
             {repos.map((r) => (
               <option key={r} value={r}>
                 {r}
@@ -156,7 +160,9 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           <button type="button" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit">Start</button>
+          <button type="submit" disabled={missing}>
+            Start
+          </button>
         </div>
       </form>
     </div>

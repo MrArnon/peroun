@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { AgentEvent } from "../agent-types";
 import {
+  type AgentState,
   agentClose,
   agentList,
   agentStart,
@@ -21,16 +23,19 @@ import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import {
   initialWorkspace,
+  layoutOf,
+  loadLayout,
   MAX_PANES,
   reduce,
+  saveLayout,
   stateFromEvent,
   type Tab,
   TRANSCRIPT_TAB,
 } from "./store";
+import { useModal } from "./useModal";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// A missing or throwing backend call must surface as a rejection, never as a crash.
 function attempt<T>(f: () => Promise<T>): Promise<T> {
   try {
     return Promise.resolve(f());
@@ -43,6 +48,35 @@ function tabTitle(t: Tab): string {
   if (t.kind === "chat") return t.title;
   if (t.kind === "terminal") return "Terminal";
   return "Transcript";
+}
+
+const BACKLOG_LIMIT = 1000;
+
+function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, props.onCancel);
+  return (
+    <div className="modal-backdrop">
+      <div
+        ref={ref}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Close session?"
+        className="modal"
+      >
+        <h2>Close session?</h2>
+        <p>{`This ends the running session in ${props.title}.`}</p>
+        <div className="modal-actions">
+          <button type="button" data-autofocus onClick={props.onCancel}>
+            Cancel
+          </button>
+          <button type="button" onClick={props.onConfirm}>
+            Close session
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function Workspace() {
@@ -58,6 +92,10 @@ export function Workspace() {
   } | null>(null);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [showProfiles, setShowProfiles] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const attached = useRef(new Set<string>());
+  const backlogs = useRef(new Map<string, AgentEvent[]>());
+  const lastState = useRef(new Map<string, AgentState>());
   const focus = useRef(state.focus);
   focus.current = state.focus;
 
@@ -69,26 +107,49 @@ export function Workspace() {
     setParentId(null);
     if (!selected) return;
     let alive = true;
+    const paneId = focus.current;
     attempt(() => sessionParent(selected.id)).then(
       (p) => alive && setParentId(p ?? null),
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [selected]);
-
-  useEffect(() => {
-    let alive = true;
-    const paneId = focus.current;
-    Promise.all([attempt(() => agentList()).catch(() => []), attempt(() => ptyList())]).then(
-      ([sessions, ptys]) => alive && dispatch({ type: "restore", sessions, ptys }),
       (e) => alive && fail(paneId, e),
     );
     return () => {
       alive = false;
     };
+  }, [selected, fail]);
+
+  useEffect(() => {
+    let alive = true;
+    const paneId = focus.current;
+    const layout = loadLayout();
+    const failures: unknown[] = [];
+    const settle = <T,>(p: Promise<T>, fallback: T) =>
+      p.catch((e) => {
+        failures.push(e);
+        return fallback;
+      });
+    Promise.all([
+      settle(
+        attempt(() => agentList()),
+        [],
+      ),
+      settle(
+        attempt(() => ptyList()),
+        [],
+      ),
+    ]).then(([sessions, ptys]) => {
+      if (!alive) return;
+      dispatch({ type: "restore", sessions, ptys, layout: failures.length ? null : layout });
+      if (failures.length) fail(paneId, failures[0]);
+      else setRestored(true);
+    });
+    return () => {
+      alive = false;
+    };
   }, [fail]);
+
+  useEffect(() => {
+    if (restored) saveLayout(layoutOf(state));
+  }, [restored, state]);
 
   const loadProfileNames = useCallback(() => {
     attempt(() => profilesList()).then(
@@ -103,11 +164,26 @@ export function Workspace() {
     try {
       return onAgentEvent((p) => {
         const next = stateFromEvent(p.event);
-        if (next) dispatch({ type: "liveState", key: p.sessionKey, state: next });
+        if (next) {
+          lastState.current.set(p.sessionKey, next);
+          dispatch({ type: "liveState", key: p.sessionKey, state: next });
+        }
+        if (!attached.current.has(p.sessionKey)) {
+          const list = backlogs.current.get(p.sessionKey) ?? [];
+          if (list.length < BACKLOG_LIMIT) list.push(p.event);
+          backlogs.current.set(p.sessionKey, list);
+        }
       });
     } catch {
       return undefined;
     }
+  }, []);
+
+  const takeBacklog = useCallback((key: string) => {
+    attached.current.add(key);
+    const events = backlogs.current.get(key) ?? [];
+    backlogs.current.delete(key);
+    return events;
   }, []);
 
   const profileNameFor = (key: string): string | undefined =>
@@ -137,7 +213,7 @@ export function Workspace() {
           resumeId: null,
           agentSessionId: null,
           profileId: inherit ? null : v.profileId,
-          state: "starting",
+          state: lastState.current.get(key) ?? "starting",
         },
       });
     } catch (e) {
@@ -162,7 +238,7 @@ export function Workspace() {
           resumeId: sessionId,
           agentSessionId: null,
           profileId: null,
-          state: "starting",
+          state: lastState.current.get(key) ?? "starting",
         },
       });
     } catch (e) {
@@ -203,9 +279,20 @@ export function Workspace() {
     );
   };
 
+  const moveTab = (e: KeyboardEvent<HTMLElement>, tabs: string[], active: string | null) => {
+    const at = active ? tabs.indexOf(active) : -1;
+    let to = -1;
+    if (e.key === "ArrowRight") to = (at + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") to = (at - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = tabs.length - 1;
+    if (to < 0) return;
+    e.preventDefault();
+    dispatch({ type: "activate", tabId: tabs[to] });
+    document.getElementById(`tab-${tabs[to]}`)?.focus();
+  };
+
   const openLive = (key: string) => dispatch({ type: "activate", tabId: `chat:${key}` });
-  const paneOf = (tabId: string) =>
-    state.panes.find((p) => p.tabs.includes(tabId))?.id ?? state.focus;
 
   const tabFor = (id: string) => state.tabs.find((t) => t.id === id);
 
@@ -217,7 +304,11 @@ export function Workspace() {
             New session
           </button>
         </div>
-        <LiveSessions sessions={state.live} onOpen={openLive} />
+        <LiveSessions
+          sessions={state.live}
+          onOpen={openLive}
+          onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+        />
         <SessionSidebar
           onSelect={() => dispatch({ type: "activate", tabId: TRANSCRIPT_TAB })}
           onSelectRow={setSelected}
@@ -225,39 +316,6 @@ export function Workspace() {
       </div>
       <main>
         <div className="tabs">
-          <div role="tablist" className="tablist">
-            {state.tabs.map((t) => {
-              const pane = state.panes.find((p) => p.tabs.includes(t.id));
-              const active = pane?.active === t.id;
-              return (
-                <span key={t.id} className="tab">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => dispatch({ type: "activate", tabId: t.id })}
-                  >
-                    {tabTitle(t)}
-                    {t.kind === "terminal" && (
-                      <>
-                        {" "}
-                        <span className="tab-session">{t.sessionId.slice(0, 8)}</span>
-                      </>
-                    )}
-                  </button>
-                  {t.kind !== "transcript" && (
-                    <button
-                      type="button"
-                      aria-label={`Close ${t.kind === "terminal" ? `Terminal ${t.sessionId.slice(0, 8)}` : tabTitle(t)}`}
-                      onClick={() => requestClose(t, paneOf(t.id))}
-                    >
-                      ×
-                    </button>
-                  )}
-                </span>
-              );
-            })}
-          </div>
           <button
             type="button"
             disabled={state.panes.length >= MAX_PANES}
@@ -304,12 +362,63 @@ export function Workspace() {
                   </button>
                 </p>
               )}
+              {pane.tabs.length > 0 && (
+                <div
+                  role="tablist"
+                  aria-label={`Pane ${i + 1} tabs`}
+                  className="tablist"
+                  onKeyDown={(e) => moveTab(e, pane.tabs, pane.active)}
+                >
+                  {pane.tabs.map((id) => {
+                    const t = tabFor(id);
+                    if (!t) return null;
+                    const active = pane.active === id;
+                    return (
+                      <span key={id} className="tab">
+                        <button
+                          type="button"
+                          role="tab"
+                          id={`tab-${id}`}
+                          aria-controls={`panel-${id}`}
+                          aria-selected={active}
+                          tabIndex={active ? 0 : -1}
+                          onClick={() => dispatch({ type: "activate", tabId: id })}
+                        >
+                          {tabTitle(t)}
+                          {t.kind === "terminal" && (
+                            <>
+                              {" "}
+                              <span className="tab-session">{t.sessionId.slice(0, 8)}</span>
+                            </>
+                          )}
+                        </button>
+                        {t.kind !== "transcript" && (
+                          <button
+                            type="button"
+                            aria-label={`Close ${t.kind === "terminal" ? `Terminal ${t.sessionId.slice(0, 8)}` : tabTitle(t)}`}
+                            onClick={() => requestClose(t, pane.id)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
               {pane.active === null && <p className="pane-empty">Empty pane</p>}
               {pane.tabs.map((id) => {
                 const t = tabFor(id);
                 if (!t) return null;
                 return (
-                  <div key={id} className="panel" hidden={pane.active !== id}>
+                  <div
+                    key={id}
+                    id={`panel-${id}`}
+                    role="tabpanel"
+                    aria-labelledby={`tab-${id}`}
+                    className="panel"
+                    hidden={pane.active !== id}
+                  >
                     {t.kind === "transcript" &&
                       (selected ? (
                         <TranscriptView
@@ -327,6 +436,7 @@ export function Workspace() {
                         title={t.title}
                         cwd={t.cwd}
                         profileName={profileNameFor(t.key)}
+                        backlog={takeBacklog}
                       />
                     )}
                     {t.kind === "terminal" && <TerminalTab ptyId={t.ptyId} exited={t.exited} />}
@@ -349,20 +459,11 @@ export function Workspace() {
         />
       )}
       {confirm && (
-        <div className="modal-backdrop">
-          <div role="alertdialog" aria-modal="true" aria-label="Close session?" className="modal">
-            <h2>Close session?</h2>
-            <p>{`This ends the running session in ${confirm.title}.`}</p>
-            <div className="modal-actions">
-              <button type="button" onClick={() => setConfirm(null)}>
-                Cancel
-              </button>
-              <button type="button" onClick={confirmClose}>
-                Close session
-              </button>
-            </div>
-          </div>
-        </div>
+        <CloseConfirm
+          title={confirm.title}
+          onCancel={() => setConfirm(null)}
+          onConfirm={confirmClose}
+        />
       )}
     </>
   );

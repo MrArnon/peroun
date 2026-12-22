@@ -171,6 +171,8 @@ body {
 }
 
 .tablist {
+  padding: 4px 8px;
+  border-bottom: 1px solid #8884;
   display: flex;
   flex: 1;
   gap: 4px;
