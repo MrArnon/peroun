@@ -174,7 +174,7 @@ body {
   padding: 4px 8px;
   border-bottom: 1px solid #8884;
   display: flex;
-  flex: 1;
+  flex: none;
   gap: 4px;
   flex-wrap: wrap;
 }
@@ -278,6 +278,15 @@ body {
   background: #e90;
 }
 
+.status-closed {
+  background: GrayText;
+}
+
+.live-item {
+  display: flex;
+  align-items: center;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -323,10 +332,12 @@ body {
 }
 
 .panel {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .panel[hidden] {
@@ -356,4 +367,210 @@ body {
 .link {
   text-decoration: underline;
   cursor: default;
+}
+
+[role="alert"] {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 3px solid #c33;
+  background: #c332;
+  color: CanvasText;
+}
+
+.chat-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-bottom: 1px solid #8884;
+}
+
+.chat-header span {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.chat-header select {
+  margin-left: auto;
+}
+
+.message-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.message-list > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-view > button,
+.chat-closed {
+  flex: none;
+  align-self: flex-start;
+  margin: 4px 12px;
+}
+
+.msg {
+  padding: 6px 16px;
+  overflow-wrap: anywhere;
+}
+
+.msg-user {
+  border-left: 3px solid #4a90e2;
+  background: #8881;
+  white-space: pre-wrap;
+}
+
+.msg-notice {
+  font-size: 0.85rem;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.msg-assistant details {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.card {
+  margin: 6px 16px;
+  padding: 8px 12px;
+  border: 1px solid #8886;
+  border-radius: 6px;
+  background: #8881;
+}
+
+.card-collapsed {
+  padding: 4px 12px;
+  opacity: 0.75;
+}
+
+.permission-card {
+  border-left: 3px solid #e90;
+}
+
+.question-card,
+.plan-card {
+  border-left: 3px solid #4a90e2;
+}
+
+.blocked-prompt {
+  border-left: 3px solid #c33;
+}
+
+.card-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.card-plan {
+  max-height: 24em;
+  overflow: auto;
+}
+
+.card-input {
+  max-height: 16em;
+  overflow: auto;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: #8881;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.question-group {
+  margin: 6px 0;
+  border: none;
+  padding: 0;
+}
+
+.option-description {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.diff {
+  margin: 4px 0;
+  max-height: 24em;
+  overflow: auto;
+  border: 1px solid #8884;
+  border-radius: 4px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.diff-line {
+  padding: 0 6px;
+  white-space: pre;
+}
+
+.diff-add {
+  background: #3a33;
+}
+
+.diff-del {
+  background: #c333;
+}
+
+.composer {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 6px 12px;
+  border-top: 1px solid #8884;
+}
+
+.composer textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+.slash-list {
+  position: absolute;
+  bottom: 100%;
+  left: 12px;
+  z-index: 2;
+  min-width: 16ch;
+  max-height: 12em;
+  overflow-y: auto;
+  border: 1px solid #8886;
+  border-radius: 4px;
+  background: Canvas;
+  color: CanvasText;
+}
+
+.slash-list [role="option"] {
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.slash-list [aria-selected="true"] {
+  background: #4a90e233;
 }
