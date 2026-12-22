@@ -2,9 +2,9 @@
 id: P2-T21
 title: "Panes, tabs and empty states"
 plan: plan-2b-design-pass
-status: todo
+status: in-progress
 depends_on: [P2-T20]
-test_commit: null
+test_commit: 32fcb22
 feat_commit: null
 ---
 
