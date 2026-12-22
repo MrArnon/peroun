@@ -3,7 +3,7 @@ id: P7-T01
 title: "Packaging and release"
 plan: plan-7-packaging-and-release
 status: planned
-depends_on: [P1-T15]
+depends_on: [P2-T14]
 test_commit: null
 feat_commit: null
 ---
@@ -23,3 +23,4 @@ tag → build → signed checksums).
   statement), with a gate step that checks it is current.
 - Replace the template's Tauri/Vite logos, icons and favicon.
 - Scrub internal references from docs; pin Docker base images by digest.
+- Windows: kill terminal process trees with a Job Object (needs an ADR for the FFI crate).

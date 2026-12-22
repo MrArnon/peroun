@@ -3,7 +3,7 @@ id: P5-T01
 title: "Editor"
 plan: plan-5-editor
 status: planned
-depends_on: [P1-T15]
+depends_on: [P2-T14]
 test_commit: null
 feat_commit: null
 ---

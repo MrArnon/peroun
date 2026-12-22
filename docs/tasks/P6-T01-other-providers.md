@@ -3,7 +3,7 @@ id: P6-T01
 title: "Other providers"
 plan: plan-6-other-providers
 status: planned
-depends_on: [P2-T01]
+depends_on: [P2-T14]
 test_commit: null
 feat_commit: null
 ---
