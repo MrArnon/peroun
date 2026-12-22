@@ -2,7 +2,7 @@
 id: P2-T09
 title: "Chat view"
 plan: plan-2-chat-and-agents
-status: todo
+status: in-progress
 depends_on: [P2-T08]
 test_commit: 395a7ee
 feat_commit: null
