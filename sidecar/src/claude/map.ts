@@ -1,0 +1,148 @@
+import type { AgentEvent, Block } from "../protocol.js";
+
+export type MapState = { messageId?: string };
+
+export function createMapState(): MapState {
+  return {};
+}
+
+type Dict = Record<string, unknown>;
+
+const BLOCKED_PREFIX = "UserPromptSubmit operation blocked by hook:";
+
+const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null;
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+function otherEvent(m: Dict): AgentEvent {
+  const type = str(m.type) ?? "unknown";
+  const subtype = str(m.subtype);
+  return { kind: "other", type: subtype ? `${type}/${subtype}` : type };
+}
+
+function mapInit(m: Dict): AgentEvent {
+  return {
+    kind: "ready",
+    agentSessionId: str(m.session_id) ?? "",
+    model: str(m.model) ?? "",
+    permissionMode: str(m.permissionMode) ?? "",
+    cwd: str(m.cwd) ?? "",
+    mcpServers: list(m.mcp_servers)
+      .filter(isDict)
+      .map((s) => ({ name: str(s.name) ?? "", status: str(s.status) ?? "" })),
+    slashCommands: list(m.slash_commands).filter((c): c is string => typeof c === "string"),
+  };
+}
+
+function mapSystem(m: Dict): AgentEvent[] {
+  switch (m.subtype) {
+    case "init":
+      return [mapInit(m)];
+    case "informational": {
+      const text = str(m.content);
+      return text ? [{ kind: "notice", text }] : [otherEvent(m)];
+    }
+    case "hook_response": {
+      const text = str(m.output)?.trim();
+      return text ? [{ kind: "notice", text }] : [otherEvent(m)];
+    }
+    case "status": {
+      const mode = str(m.permissionMode);
+      return mode ? [{ kind: "modeChanged", mode }] : [otherEvent(m)];
+    }
+    default:
+      return [otherEvent(m)];
+  }
+}
+
+function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
+  const ev = m.event;
+  if (!isDict(ev)) return [];
+  if (ev.type === "message_start") {
+    const id = isDict(ev.message) ? str(ev.message.id) : undefined;
+    if (id) state.messageId = id;
+    return [];
+  }
+  if (ev.type === "content_block_delta" && isDict(ev.delta) && ev.delta.type === "text_delta") {
+    const text = str(ev.delta.text);
+    if (text !== undefined) return [{ kind: "textDelta", messageId: state.messageId ?? "", text }];
+  }
+  return [];
+}
+
+function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
+  const message = isDict(m.message) ? m.message : {};
+  const blocks: Block[] = [];
+  for (const b of list(message.content)) {
+    if (!isDict(b)) continue;
+    if (b.type === "text") blocks.push({ type: "text", text: str(b.text) ?? "" });
+    else if (b.type === "thinking") blocks.push({ type: "thinking", text: str(b.thinking) ?? "" });
+    else if (b.type === "tool_use")
+      blocks.push({
+        type: "toolUse",
+        id: str(b.id) ?? "",
+        name: str(b.name) ?? "",
+        input: b.input,
+      });
+  }
+  return [
+    { kind: "assistantMessage", messageId: str(message.id) ?? state.messageId ?? "", blocks },
+  ];
+}
+
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  return list(content)
+    .filter(isDict)
+    .map((c) => str(c.text))
+    .filter((t): t is string => t !== undefined)
+    .join("\n");
+}
+
+function mapUser(m: Dict): AgentEvent[] {
+  const message = isDict(m.message) ? m.message : {};
+  const events: AgentEvent[] = [];
+  for (const b of list(message.content)) {
+    if (!isDict(b) || b.type !== "tool_result") continue;
+    events.push({
+      kind: "toolResult",
+      toolUseId: str(b.tool_use_id) ?? "",
+      text: resultText(b.content),
+      isError: b.is_error === true,
+    });
+  }
+  return events;
+}
+
+function mapResult(m: Dict): AgentEvent[] {
+  const text = str(m.result);
+  const turnEnd: AgentEvent = {
+    kind: "turnEnd",
+    isError: m.is_error === true,
+    durationMs: typeof m.duration_ms === "number" ? m.duration_ms : 0,
+    ...(typeof m.total_cost_usd === "number" ? { costUsd: m.total_cost_usd } : {}),
+    ...(text !== undefined ? { text } : {}),
+  };
+  if (m.num_turns === 0 && text?.startsWith(BLOCKED_PREFIX)) {
+    return [{ kind: "promptBlocked", reason: text.slice(BLOCKED_PREFIX.length).trim() }, turnEnd];
+  }
+  return [turnEnd];
+}
+
+export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
+  if (!isDict(m)) return [{ kind: "other", type: "unknown" }];
+  switch (m.type) {
+    case "system":
+      return mapSystem(m);
+    case "stream_event":
+      return mapStreamEvent(m, state);
+    case "assistant":
+      return mapAssistant(m, state);
+    case "user":
+      return mapUser(m);
+    case "result":
+      return mapResult(m);
+    default:
+      return [otherEvent(m)];
+  }
+}
