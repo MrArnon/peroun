@@ -4,7 +4,7 @@ title: "Connection profiles"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: [P2-T08]
-test_commit: null
+test_commit: 8812c97
 feat_commit: null
 ---
 
