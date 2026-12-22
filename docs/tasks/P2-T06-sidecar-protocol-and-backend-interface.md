@@ -4,7 +4,7 @@ title: "Sidecar protocol and backend interface"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: [P2-T01]
-test_commit: null
+test_commit: 7d947e5
 feat_commit: null
 ---
 

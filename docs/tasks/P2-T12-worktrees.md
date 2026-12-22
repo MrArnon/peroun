@@ -4,7 +4,7 @@ title: "Worktrees"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: []
-test_commit: null
+test_commit: 160642f
 feat_commit: null
 ---
 

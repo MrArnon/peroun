@@ -4,7 +4,7 @@ title: "Terminal reliability"
 plan: plan-2-chat-and-agents
 status: todo
 depends_on: []
-test_commit: null
+test_commit: 669ed40
 feat_commit: null
 ---
 
