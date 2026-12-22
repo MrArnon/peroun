@@ -1,4 +1,4 @@
-use simargl_index::{Accumulator, Entry, EntryKind, ParsedLine, SessionMeta};
+use peroun_index::{Accumulator, Entry, EntryKind, ParsedLine, SessionMeta};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

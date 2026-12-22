@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Simargl",
+  "productName": "Peroun",
   "version": "0.1.0",
-  "identifier": "dev.simargl.desktop",
+  "identifier": "dev.peroun.desktop",
   "build": {
     "beforeDevCommand": {
       "script": "npm run dev",
@@ -20,7 +20,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Simargl",
+        "title": "Peroun",
         "width": 800,
         "height": 600
       }

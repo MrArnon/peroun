@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use simargl_lib::{
+use peroun_lib::{
     AppState, ListQuery, MatchField, SyncReport, index_status, list_sessions, search_sessions,
     session_children,
 };

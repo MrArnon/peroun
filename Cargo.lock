@@ -2197,6 +2197,51 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "peroun"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "peroun-index",
+ "peroun-paths",
+ "peroun-pty",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tempfile",
+]
+
+[[package]]
+name = "peroun-index"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "nix 0.30.1",
+ "notify",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "time",
+]
+
+[[package]]
+name = "peroun-paths"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
+name = "peroun-pty"
+version = "0.1.0"
+dependencies = [
+ "nix 0.30.1",
+ "portable-pty",
+ "terminal_size",
+]
+
+[[package]]
 name = "phf"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2774,51 +2819,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "simargl"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "serde",
- "simargl-index",
- "simargl-paths",
- "simargl-pty",
- "tauri",
- "tauri-build",
- "tempfile",
-]
-
-[[package]]
-name = "simargl-index"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "nix 0.30.1",
- "notify",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "time",
-]
-
-[[package]]
-name = "simargl-paths"
-version = "0.1.0"
-dependencies = [
- "tempfile",
-]
-
-[[package]]
-name = "simargl-pty"
-version = "0.1.0"
-dependencies = [
- "nix 0.30.1",
- "portable-pty",
- "terminal_size",
-]
 
 [[package]]
 name = "simd-adler32"

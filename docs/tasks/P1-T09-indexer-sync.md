@@ -10,7 +10,7 @@ feat_commit: 577b276
 
 # P1-T09: Indexer sync
 
-**Files:** `crates/simargl-index/src/indexer.rs`; Test: `crates/simargl-index/tests/indexer.rs`
+**Files:** `crates/peroun-index/src/indexer.rs`; Test: `crates/peroun-index/tests/indexer.rs`
 
 **Interfaces:** Consumes P1-T04…T08. Produces:
 

@@ -1,4 +1,4 @@
-use simargl_index::{Entry, EntryKind, ParsedLine, parse_line};
+use peroun_index::{Entry, EntryKind, ParsedLine, parse_line};
 
 fn entry(line: &str) -> Entry {
     match parse_line(line.as_bytes()) {

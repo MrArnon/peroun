@@ -1,6 +1,6 @@
-use simargl_index::{ListQuery, SearchHit, SessionRow, Store, TranscriptItem, read_transcript};
+use peroun_index::{ListQuery, SearchHit, SessionRow, Store, TranscriptItem, read_transcript};
 
-use simargl_paths::Env;
+use peroun_paths::Env;
 
 use crate::pty::{Emit, resume_spec};
 use crate::state::{AppState, IndexStatus};
@@ -58,7 +58,7 @@ pub fn pty_open_resume(
         return Err(RESUME_PARENT.to_string());
     }
     let env = Env::current();
-    let claude = simargl_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
+    let claude = peroun_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
     let spec = resume_spec(&claude, &meta, &env.home, cols, rows)
         .map_err(|_| "This session id cannot be resumed".to_string())?;
     s.ptys()

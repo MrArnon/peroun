@@ -38,7 +38,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>Simargl</h1>
+        <h1>Peroun</h1>
       </header>
       <SessionSidebar
         onSelect={(id) => {

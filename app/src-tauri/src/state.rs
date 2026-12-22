@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use crate::pty::PtyHub;
 use anyhow::Result;
-use simargl_index::{Indexer, Store, SyncReport, WatcherHandle, spawn_watcher};
-use simargl_paths::Env;
+use peroun_index::{Indexer, Store, SyncReport, WatcherHandle, spawn_watcher};
+use peroun_paths::Env;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
 const DIR_POLL: Duration = Duration::from_secs(5);
@@ -69,7 +69,7 @@ impl AppState {
 
     /// Never fails: a problem is reported in `IndexStatus::last_error` so the window still opens.
     pub fn open(data_dir: Result<PathBuf, String>, env: &Env) -> AppState {
-        let projects = simargl_paths::projects_dir(env);
+        let projects = peroun_paths::projects_dir(env);
         if !env.has_home() && !projects.is_absolute() {
             return AppState::unavailable("home directory not found".to_string());
         }
@@ -128,7 +128,7 @@ impl AppState {
         let handle_slot = Arc::downgrade(&self.watcher);
         let poll = self.dir_poll;
         let spawned = std::thread::Builder::new()
-            .name("simargl-index".to_string())
+            .name("peroun-index".to_string())
             .spawn(move || run_index(indexer, &dir, poll, &status, &handle_slot, on_update));
         if let Err(e) = spawned {
             let mut s = lock(&self.status);
@@ -253,13 +253,13 @@ fn run_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use simargl_index::ListQuery;
+    use peroun_index::ListQuery;
     use std::collections::HashMap;
     use std::time::Instant;
 
     fn env(home: &Path) -> Env {
         Env {
-            os: simargl_paths::Os::Linux,
+            os: peroun_paths::Os::Linux,
             home: home.to_path_buf(),
             vars: HashMap::new(),
             path: Vec::new(),

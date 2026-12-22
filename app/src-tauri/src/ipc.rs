@@ -1,4 +1,4 @@
-use simargl_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
+use peroun_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -15,7 +15,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || match app.try_state::<AppState>() {
         Some(state) => f(&state),
-        None => Err("Simargl is still starting".to_string()),
+        None => Err("Peroun is still starting".to_string()),
     })
     .await
     .map_err(|e| e.to_string())?

@@ -8,7 +8,7 @@
 indexes every Claude Code session, shows and searches them, renders transcripts, and resumes a
 session in a real terminal — plus spikes that decide how Plan 2 talks to Claude.
 
-**Architecture:** Rust workspace (`simargl-paths`, `simargl-index`, `simargl-pty`, `xtask`) behind a
+**Architecture:** Rust workspace (`peroun-paths`, `peroun-index`, `peroun-pty`, `xtask`) behind a
 Tauri 2 shell;
 React + TS UI calls Tauri commands through one `api.ts` module. SQLite (WAL) with a writer thread
 for indexing and a separate reader connection for UI queries.
@@ -33,7 +33,7 @@ Biome, markdownlint-cli2. Node 26 + npm (installed).
   Nobody opens opcode (AGPL) or Zed (GPL) source.
 - Test fixtures are synthetic. Never copy lines from real session files (may contain PHI/PII).
 - No network calls by the app; no telemetry.
-- Repo `~/Projects/simargl`, local-only git, branch `main`. Conventional Commits with task-id
+- Repo `~/Projects/peroun`, local-only git, branch `main`. Conventional Commits with task-id
   scope, DCO `Signed-off-by:`, ending with the Co-Authored-By line. Two commits per TDD task.
 - No comments restating code; no task ids in code or comments.
 - Every task ends with `cargo xtask check` green (from P1-T02 on) and its task file updated.
@@ -42,7 +42,7 @@ Biome, markdownlint-cli2. Node 26 + npm (installed).
 
 1. **Test author** (fresh subagent) gets only Global Constraints + the task file's Behaviour,
    Interfaces and Tests. It works in a sparse worktree without implementation code:
-   `git worktree add ../simargl-tests-<id> main` then
+   `git worktree add ../peroun-tests-<id> main` then
    the `sparse-checkout set` command in CONTRIBUTING.md (excludes every implementation `src/`).
    It writes the listed tests (+ synthetic fixtures) under `crates/<c>/tests/`,
    `app/src-tauri/tests/`, `app/ui/tests/` or `xtask/tests/`, commits `test(<id>)`, and stops.
@@ -112,7 +112,7 @@ of this plan + one `planned` stub per later plan), `docs/adr/0001…0006`,
 - Issue templates warn about sensitive data; PR template has the checklist.
 - `.gitattributes`: `* text=auto eol=lf`, binaries marked.
 
-- [ ] `git init -b main ~/Projects/simargl`; write the files; `git commit -s`.
+- [ ] `git init -b main ~/Projects/peroun`; write the files; `git commit -s`.
 - [ ] Confirm no user hook blocks commits in this repository.
 - [ ] Commit `docs/spikes/s1-toolchain.md`.
 
@@ -213,9 +213,9 @@ scratch directories, prints `PASS|FAIL <check> <detail>`, never prints secrets.
   PreToolUse deny, permission. Any hard-gate FAIL → Plan 2 uses terminal panes instead of the chat
   view. Other FAILs → that feature hands the session to its terminal fallback.
 
-### P1-T03: `simargl-paths` — cross-platform locations
+### P1-T03: `peroun-paths` — cross-platform locations
 
-**Files:** `crates/simargl-paths/src/lib.rs`; Test: `crates/simargl-paths/tests/paths.rs`
+**Files:** `crates/peroun-paths/src/lib.rs`; Test: `crates/peroun-paths/tests/paths.rs`
 
 **Interfaces (Produces):**
 
@@ -241,9 +241,9 @@ a regular file, and on Unix executable.
 
 - [ ] Blind-test protocol → green → `cargo xtask check` → task file done.
 
-### P1-T04: `simargl-index` line parser
+### P1-T04: `peroun-index` line parser
 
-**Files:** `crates/simargl-index/src/{lib.rs,parse.rs}`; Test: `crates/simargl-index/tests/parse.rs`
+**Files:** `crates/peroun-index/src/{lib.rs,parse.rs}`; Test: `crates/peroun-index/tests/parse.rs`
 
 **Interfaces (Produces):**
 
@@ -279,7 +279,7 @@ from `message.usage.input_tokens` / `output_tokens` (missing → 0); `tool_files
 
 ### P1-T05: Session accumulator
 
-**Files:** `crates/simargl-index/src/session.rs`; Test: `crates/simargl-index/tests/session.rs`
+**Files:** `crates/peroun-index/src/session.rs`; Test: `crates/peroun-index/tests/session.rs`
 
 **Interfaces:** Consumes `ParsedLine`, `Entry`. Produces:
 
@@ -317,7 +317,7 @@ increments `malformed_lines`. `take_new_prompts` returns user texts applied sinc
 
 ### P1-T06: File discovery
 
-**Files:** `crates/simargl-index/src/scan.rs`; Test: `crates/simargl-index/tests/scan.rs`
+**Files:** `crates/peroun-index/src/scan.rs`; Test: `crates/peroun-index/tests/scan.rs`
 
 **Interfaces (Produces):**
 
@@ -340,7 +340,7 @@ empty. Sorted by path.
 
 ### P1-T07: Incremental line reader
 
-**Files:** `crates/simargl-index/src/read.rs`; Test: `crates/simargl-index/tests/read.rs`
+**Files:** `crates/peroun-index/src/read.rs`; Test: `crates/peroun-index/tests/read.rs`
 
 **Interfaces (Produces):**
 
@@ -360,7 +360,7 @@ streaming.
 
 ### P1-T08: SQLite store with FTS5
 
-**Files:** `crates/simargl-index/src/store.rs`; Test: `crates/simargl-index/tests/store.rs`
+**Files:** `crates/peroun-index/src/store.rs`; Test: `crates/peroun-index/tests/store.rs`
 
 **Interfaces:** Consumes `SessionMeta`. Produces:
 
@@ -405,7 +405,7 @@ on the last), ranks by bm25, maps subagent hits to the parent with `via_child`, 
 
 ### P1-T09: Indexer sync
 
-**Files:** `crates/simargl-index/src/indexer.rs`; Test: `crates/simargl-index/tests/indexer.rs`
+**Files:** `crates/peroun-index/src/indexer.rs`; Test: `crates/peroun-index/tests/indexer.rs`
 
 **Interfaces:** Consumes P1-T04…T08. Produces:
 
@@ -435,7 +435,7 @@ Perf (`#[ignore]`): synthetic 300 MB / 150 files → release `sync_all` < 20 s; 
 
 ### P1-T10: File watcher
 
-**Files:** `crates/simargl-index/src/watch.rs`; Test: `crates/simargl-index/tests/watch.rs`
+**Files:** `crates/peroun-index/src/watch.rs`; Test: `crates/peroun-index/tests/watch.rs`
 
 **Interfaces (Produces):**
 
@@ -508,8 +508,8 @@ selects. Status bar: "Indexing n/N" while indexing, else "N sessions".
 
 ### P1-T13: Transcript view
 
-**Files:** `crates/simargl-index/src/transcript.rs`, `app/src-tauri/src/commands.rs` (add
-`get_transcript`), `app/ui/src/TranscriptView.tsx`; Tests: `crates/simargl-index/tests/transcript.rs`,
+**Files:** `crates/peroun-index/src/transcript.rs`, `app/src-tauri/src/commands.rs` (add
+`get_transcript`), `app/ui/src/TranscriptView.tsx`; Tests: `crates/peroun-index/tests/transcript.rs`,
 `app/ui/tests/TranscriptView.test.tsx`
 
 **Interfaces (Produces):**
@@ -541,8 +541,8 @@ virtualized (react-virtuoso).
 
 ### P1-T14: Terminal tab and resume
 
-**Files:** `crates/simargl-pty/src/{lib.rs,bin/pty_echo.rs}`, `app/src-tauri/src/pty.rs`,
-`app/ui/src/TerminalTab.tsx`; Tests: `crates/simargl-pty/tests/pty.rs`, `app/src-tauri/tests/resume.rs`,
+**Files:** `crates/peroun-pty/src/{lib.rs,bin/pty_echo.rs}`, `app/src-tauri/src/pty.rs`,
+`app/ui/src/TerminalTab.tsx`; Tests: `crates/peroun-pty/tests/pty.rs`, `app/src-tauri/tests/resume.rs`,
 `app/ui/tests/TerminalTab.test.tsx`
 
 **Interfaces (Produces):**
@@ -583,7 +583,7 @@ disabled: "resume the parent"); missing claude → `ClaudeNotFound` (UI shows wh
 - [ ] `cargo xtask check` on macOS; `cargo xtask linux`; `cargo xtask windows-check` → PASS.
 - [ ] Windows/macOS/Linux runtime: CI matrix once the repo is published (user's choice); until then
   this item stays open in the task file.
-- [ ] Perf: `cargo nextest run -p simargl-index --release --run-ignored only` → PASS; cold launch to
+- [ ] Perf: `cargo nextest run -p peroun-index --release --run-ignored only` → PASS; cold launch to
   interactive sidebar < 1 s (10 runs, release build) on macOS.
 - [ ] Real data: sidebar shows the current count of `*.jsonl` outside `*/subagents/` (156 today)
   with subagents nested; searching a known file name finds its session; appending in a live CLI

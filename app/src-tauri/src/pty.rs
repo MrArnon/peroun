@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use simargl_index::SessionMeta;
-use simargl_pty::{Pty, PtySpec};
+use peroun_index::SessionMeta;
+use peroun_pty::{Pty, PtySpec};
 
 const BACKLOG_MAX: usize = 1 << 20;
 
@@ -176,7 +176,7 @@ impl PtyHub {
         std::thread::scope(|scope| {
             for entry in all {
                 let _ = std::thread::Builder::new()
-                    .name("simargl-pty-close".into())
+                    .name("peroun-pty-close".into())
                     .spawn_scoped(scope, move || drop(entry));
             }
         });

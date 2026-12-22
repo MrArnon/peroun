@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write;
 
-use simargl_index::{ReadResult, read_new_lines};
+use peroun_index::{ReadResult, read_new_lines};
 
 fn lines(items: &[&[u8]]) -> Vec<Vec<u8>> {
     items.iter().map(|l| l.to_vec()).collect()

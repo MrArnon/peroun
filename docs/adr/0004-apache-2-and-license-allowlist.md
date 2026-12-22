@@ -5,13 +5,13 @@
 
 ## Context and problem
 
-Simargl should be open source, usable by companies, and free of copyleft obligations. Several
-projects in the same space are AGPL-3.0 or GPL-3.0; copying from them would change Simargl's
+Peroun should be open source, usable by companies, and free of copyleft obligations. Several
+projects in the same space are AGPL-3.0 or GPL-3.0; copying from them would change Peroun's
 license.
 
 ## Decision
 
-- Simargl is licensed under Apache-2.0, with a NOTICE file. Contributors sign off commits under
+- Peroun is licensed under Apache-2.0, with a NOTICE file. Contributors sign off commits under
   the Developer Certificate of Origin; there is no CLA.
 - Dependencies and copied code must use an allowlisted license: MIT, Apache-2.0 (with or without
   LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, Zlib, Unicode-3.0, Unicode-DFS-2016,

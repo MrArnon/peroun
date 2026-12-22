@@ -41,6 +41,6 @@ of this plan + one `planned` stub per later plan), `docs/adr/0001…0006`,
 - Issue templates warn about sensitive data; PR template has the checklist.
 - `.gitattributes`: `* text=auto eol=lf`, binaries marked.
 
-- [x] `git init -b main ~/Projects/simargl`; write the files; `git commit -s`.
+- [x] `git init -b main ~/Projects/peroun`; write the files; `git commit -s`.
 - [x] Confirm no user hook blocks commits in this repository.
 - [x] Commit `docs/spikes/s1-toolchain.md`.

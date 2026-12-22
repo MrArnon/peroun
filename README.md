@@ -1,15 +1,16 @@
-# Simargl
+# Peroun
 
-Simargl is a fast desktop workbench for AI coding agents. It puts every agent session from every
+Peroun is a fast desktop workbench for AI coding agents. It puts every agent session from every
 repository in one window: search them, read their transcripts, resume them, and run several side
 by side. Work documents (spreadsheets, PDFs, slides) open natively, and a built-in editor covers
 day-to-day code changes. Claude Code is the first supported agent; others follow through one agent
 interface.
 
-Simargl is named after the winged messenger of Slavic myth who carries word between worlds.
+Peroun takes its name from Perun, the Slavic god of thunder; "Peroun" is an old transliteration
+of the name.
 
-> **Status: pre-alpha, local only.** Nothing is released yet. See [the task board](docs/tasks/README.md)
-> for progress.
+> **Status: pre-alpha, local only.** Nothing is released yet. See
+> [the task board](docs/tasks/README.md) for progress.
 
 ## Platforms
 
@@ -32,7 +33,7 @@ macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64
 | Read this | For |
 | --- | --- |
 | [docs/README.md](docs/README.md) | Map of all documentation |
-| [docs/specs/2026-12-21-design.md](docs/specs/2026-12-21-design.md) | What Simargl is and why |
+| [docs/specs/2026-12-21-design.md](docs/specs/2026-12-21-design.md) | What Peroun is and why |
 | [docs/architecture.md](docs/architecture.md) | How the parts fit together |
 | [docs/tasks/README.md](docs/tasks/README.md) | Progress, one file per task |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
@@ -43,5 +44,5 @@ macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64
 Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Claude is a trademark of Anthropic. Simargl is not affiliated with or endorsed by Anthropic or any
+Claude is a trademark of Anthropic. Peroun is not affiliated with or endorsed by Anthropic or any
 other AI provider.

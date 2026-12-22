@@ -150,7 +150,7 @@ impl Pty {
 
         let (drained_tx, drained_rx) = mpsc::channel::<()>();
         let reading = thread::Builder::new()
-            .name("simargl-pty-read".into())
+            .name("peroun-pty-read".into())
             .spawn(move || {
                 let mut buf = [0u8; READ_CHUNK];
                 while let Ok(n) = reader.read(&mut buf) {
@@ -164,7 +164,7 @@ impl Pty {
         let waiter_exited = Arc::clone(&exited);
         let waiting = reading.and_then(|_| {
             thread::Builder::new()
-                .name("simargl-pty-wait".into())
+                .name("peroun-pty-wait".into())
                 .spawn(move || {
                     let code = child
                         .wait()
@@ -209,7 +209,7 @@ impl Pty {
             terminate_tree(pid);
             let exited = Arc::clone(&self.exited);
             let _ = thread::Builder::new()
-                .name("simargl-pty-reap".into())
+                .name("peroun-pty-reap".into())
                 .spawn(move || {
                     if !wait_flag(&exited, KILL_GRACE) {
                         force_tree(pid);

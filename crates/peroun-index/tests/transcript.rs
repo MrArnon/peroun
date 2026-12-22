@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use peroun_index::{TranscriptItem, read_transcript};
 use serde_json::{Value, json};
-use simargl_index::{TranscriptItem, read_transcript};
 use tempfile::TempDir;
 
 fn write_lines(lines: &[String]) -> (TempDir, PathBuf) {

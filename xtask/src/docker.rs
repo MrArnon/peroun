@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::check::{Outcome, cmd, run};
 
-const LINUX_IMAGE: &str = "simargl-linux";
+const LINUX_IMAGE: &str = "peroun-linux";
 const CACHE_DIRS: &[&str] = &[
     "/work/target",
     "/work/node_modules",
@@ -71,12 +71,12 @@ fn host_user(_root: &Path) -> Result<Option<String>, String> {
 
 fn linux_volumes() -> Vec<String> {
     [
-        ("simargl-linux-target", "/work/target"),
-        ("simargl-linux-node-modules", "/work/node_modules"),
-        ("simargl-linux-ui-node-modules", "/work/app/ui/node_modules"),
-        ("simargl-linux-cargo-registry", "/cache/cargo/registry"),
-        ("simargl-linux-advisory-db", "/cache/cargo/advisory-dbs"),
-        ("simargl-linux-npm-cache", "/cache/npm"),
+        ("peroun-linux-target", "/work/target"),
+        ("peroun-linux-node-modules", "/work/node_modules"),
+        ("peroun-linux-ui-node-modules", "/work/app/ui/node_modules"),
+        ("peroun-linux-cargo-registry", "/cache/cargo/registry"),
+        ("peroun-linux-advisory-db", "/cache/cargo/advisory-dbs"),
+        ("peroun-linux-npm-cache", "/cache/npm"),
     ]
     .iter()
     .flat_map(|(name, at)| ["-v".to_string(), format!("{name}:{at}")])
@@ -139,7 +139,7 @@ pub fn linux(root: &Path) -> Result<(), String> {
 
 /// Compiles and lints every target for `x86_64-pc-windows-gnu`; it does not run anything.
 pub fn windows_check(root: &Path) -> Result<(), String> {
-    build_image(root, "simargl-windows-check", "windows.Dockerfile")?;
+    build_image(root, "peroun-windows-check", "windows.Dockerfile")?;
     docker(
         root,
         &[
@@ -148,12 +148,12 @@ pub fn windows_check(root: &Path) -> Result<(), String> {
             "-v",
             &mount(root),
             "-v",
-            "simargl-windows-target:/work/target",
+            "peroun-windows-target:/work/target",
             "-v",
-            "simargl-windows-cargo-registry:/usr/local/cargo/registry",
+            "peroun-windows-cargo-registry:/usr/local/cargo/registry",
             "-w",
             "/work",
-            "simargl-windows-check",
+            "peroun-windows-check",
             "cargo",
             "clippy",
             "--workspace",

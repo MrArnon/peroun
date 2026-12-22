@@ -11,8 +11,8 @@ files, not the table.
 | [P1-S2](P1-S2-claude-agent-sdk-probe.md) | Claude Agent SDK probe | plan-1-foundation | done | P1-S1 |
 | [P1-T01](P1-T01-repository-foundation.md) | Repository foundation | plan-1-foundation | done | — |
 | [P1-T02](P1-T02-quality-gate-task-tooling-hooks-and-ci.md) | Quality gate, task tooling, hooks and CI | plan-1-foundation | done | P1-T01, P1-S1 |
-| [P1-T03](P1-T03-simargl-paths-cross-platform-locations.md) | simargl-paths — cross-platform locations | plan-1-foundation | done | P1-T02 |
-| [P1-T04](P1-T04-simargl-index-line-parser.md) | simargl-index line parser | plan-1-foundation | done | P1-T02 |
+| [P1-T03](P1-T03-simargl-paths-cross-platform-locations.md) | peroun-paths — cross-platform locations | plan-1-foundation | done | P1-T02 |
+| [P1-T04](P1-T04-simargl-index-line-parser.md) | peroun-index line parser | plan-1-foundation | done | P1-T02 |
 | [P1-T05](P1-T05-session-accumulator.md) | Session accumulator | plan-1-foundation | done | P1-T04 |
 | [P1-T06](P1-T06-file-discovery.md) | File discovery | plan-1-foundation | done | P1-T02 |
 | [P1-T07](P1-T07-incremental-line-reader.md) | Incremental line reader | plan-1-foundation | done | P1-T02 |

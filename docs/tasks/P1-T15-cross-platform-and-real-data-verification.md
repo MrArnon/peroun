@@ -13,7 +13,7 @@ feat_commit: 86ff66d
 - [x] `cargo xtask check` on macOS; `cargo xtask linux`; `cargo xtask windows-check` → PASS.
 - [ ] Windows/macOS/Linux runtime: CI matrix once the repo is published (user's choice); until then
   this item stays open in the task file.
-- [x] Perf: `cargo nextest run -p simargl-index --release --run-ignored only` → PASS; cold launch to
+- [x] Perf: `cargo nextest run -p peroun-index --release --run-ignored only` → PASS; cold launch to
   interactive sidebar < 1 s (10 runs, release build) on macOS.
 - [x] Real data: sidebar shows the current count of `*.jsonl` outside `*/subagents/` (156 today)
   with subagents nested; searching a known file name finds its session; appending in a live CLI

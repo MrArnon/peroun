@@ -13,7 +13,7 @@ others). Human contributors follow the same rules through [CONTRIBUTING.md](CONT
 | `docs/adr/` | Architecture decision records |
 | `docs/spikes/` | Results of throwaway experiments |
 | `CONTEXT.md` | Vocabulary. Use these terms in code, docs and messages |
-| `crates/` | Rust library crates (`simargl-*`) |
+| `crates/` | Rust library crates (`peroun-*`) |
 | `app/src-tauri/` | Tauri shell (Rust) |
 | `app/ui/` | React + TypeScript front end |
 | `xtask/` | Repository tooling (`cargo xtask …`) |

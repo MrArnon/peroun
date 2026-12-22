@@ -10,7 +10,7 @@ feat_commit: 2d0e5f1
 
 # P1-T05: Session accumulator
 
-**Files:** `crates/simargl-index/src/session.rs`; Test: `crates/simargl-index/tests/session.rs`
+**Files:** `crates/peroun-index/src/session.rs`; Test: `crates/peroun-index/tests/session.rs`
 
 **Interfaces:** Consumes `ParsedLine`, `Entry`. Produces:
 

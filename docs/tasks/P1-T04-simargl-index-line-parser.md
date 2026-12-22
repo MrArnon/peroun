@@ -1,6 +1,6 @@
 ---
 id: P1-T04
-title: "simargl-index line parser"
+title: "peroun-index line parser"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T02]
@@ -8,9 +8,9 @@ test_commit: 5d35125
 feat_commit: b1bc5df
 ---
 
-# P1-T04: simargl-index line parser
+# P1-T04: peroun-index line parser
 
-**Files:** `crates/simargl-index/src/{lib.rs,parse.rs}`; Test: `crates/simargl-index/tests/parse.rs`
+**Files:** `crates/peroun-index/src/{lib.rs,parse.rs}`; Test: `crates/peroun-index/tests/parse.rs`
 
 **Interfaces (Produces):**
 

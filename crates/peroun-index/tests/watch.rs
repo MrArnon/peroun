@@ -1,4 +1,4 @@
-use simargl_index::spawn_watcher;
+use peroun_index::spawn_watcher;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

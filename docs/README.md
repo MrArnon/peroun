@@ -2,7 +2,7 @@
 
 | Folder or file | What it holds |
 | --- | --- |
-| [values.md](values.md) | What Simargl optimises for; the tie-breaker for design choices |
+| [values.md](values.md) | What Peroun optimises for; the tie-breaker for design choices |
 | [architecture.md](architecture.md) | Components and how they talk to each other |
 | [specs/](specs/) | Approved designs |
 | [plans/](plans/) | Implementation plans, one per phase |

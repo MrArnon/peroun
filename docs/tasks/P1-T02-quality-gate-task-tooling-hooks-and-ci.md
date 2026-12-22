@@ -37,8 +37,8 @@ pub fn assemble_changelog(fragments_dir: &Path, version: &str, date: &str, chang
 
 **Skeleton (orchestrator, before the test author):** workspace `Cargo.toml` with members
 `crates/*`, `app/src-tauri`, `xtask`; `xtask/Cargo.toml` with an empty `src/lib.rs` and a stub
-`src/main.rs`; the Tauri 2 app from `create-tauri-app` (react-ts, identifier `dev.simargl.app`,
-window title "Simargl") moved into `app/src-tauri` and `app/ui`, with Vitest and one smoke test
+`src/main.rs`; the Tauri 2 app from `create-tauri-app` (react-ts, identifier `dev.peroun.app`,
+window title "Peroun") moved into `app/src-tauri` and `app/ui`, with Vitest and one smoke test
 `app/ui/tests/smoke.test.tsx::renders_app_title`. xtask is a library plus a binary so its tests can
 import it.
 

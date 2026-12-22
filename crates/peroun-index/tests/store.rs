@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use simargl_index::{FileState, ListQuery, MatchField, SessionMeta, Store};
+use peroun_index::{FileState, ListQuery, MatchField, SessionMeta, Store};
 
 fn meta(id: &str, title: &str, updated: i64) -> SessionMeta {
     SessionMeta {
@@ -33,7 +33,7 @@ fn q(repo: Option<&str>, limit: u32, offset: u32) -> ListQuery {
     }
 }
 
-fn ids(rows: &[simargl_index::SessionRow]) -> Vec<String> {
+fn ids(rows: &[peroun_index::SessionRow]) -> Vec<String> {
     rows.iter().map(|r| r.id.clone()).collect()
 }
 

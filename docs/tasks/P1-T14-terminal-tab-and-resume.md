@@ -10,8 +10,8 @@ feat_commit: 2bf510e
 
 # P1-T14: Terminal tab and resume
 
-**Files:** `crates/simargl-pty/src/{lib.rs,bin/pty_echo.rs}`, `app/src-tauri/src/pty.rs`,
-`app/ui/src/TerminalTab.tsx`; Tests: `crates/simargl-pty/tests/pty.rs`, `app/src-tauri/tests/resume.rs`,
+**Files:** `crates/peroun-pty/src/{lib.rs,bin/pty_echo.rs}`, `app/src-tauri/src/pty.rs`,
+`app/ui/src/TerminalTab.tsx`; Tests: `crates/peroun-pty/tests/pty.rs`, `app/src-tauri/tests/resume.rs`,
 `app/ui/tests/TerminalTab.test.tsx`
 
 **Interfaces (Produces):**

@@ -1,6 +1,6 @@
 ---
 id: P1-T03
-title: "simargl-paths — cross-platform locations"
+title: "peroun-paths — cross-platform locations"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T02]
@@ -8,9 +8,9 @@ test_commit: 5d35125
 feat_commit: 7cfa9c2
 ---
 
-# P1-T03: simargl-paths — cross-platform locations
+# P1-T03: peroun-paths — cross-platform locations
 
-**Files:** `crates/simargl-paths/src/lib.rs`; Test: `crates/simargl-paths/tests/paths.rs`
+**Files:** `crates/peroun-paths/src/lib.rs`; Test: `crates/peroun-paths/tests/paths.rs`
 
 **Interfaces (Produces):**
 

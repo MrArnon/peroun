@@ -12,7 +12,7 @@ within 7 days and a plan within 30 days.
 
 ## Supported versions
 
-Only the latest 0.x release receives fixes while Simargl is pre-1.0.
+Only the latest 0.x release receives fixes while Peroun is pre-1.0.
 
 ## Scope
 
@@ -24,5 +24,5 @@ Areas where a problem matters most:
 - file viewers that render untrusted documents (HTML, PDF, Office files, notebooks);
 - local data: the session index and transcripts on disk.
 
-Simargl makes no network calls of its own and collects no telemetry. Traffic to AI providers goes
+Peroun makes no network calls of its own and collects no telemetry. Traffic to AI providers goes
 through the agent a session runs; reports showing otherwise are in scope.

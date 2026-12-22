@@ -10,7 +10,7 @@ feat_commit: 577b276
 
 # P1-T10: File watcher
 
-**Files:** `crates/simargl-index/src/watch.rs`; Test: `crates/simargl-index/tests/watch.rs`
+**Files:** `crates/peroun-index/src/watch.rs`; Test: `crates/peroun-index/tests/watch.rs`
 
 **Interfaces (Produces):**
 

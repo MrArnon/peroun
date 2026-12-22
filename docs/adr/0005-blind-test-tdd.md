@@ -5,7 +5,7 @@
 
 ## Context and problem
 
-Most of Simargl is written with AI agents. Tests written by whoever wrote the code tend to confirm
+Most of Peroun is written with AI agents. Tests written by whoever wrote the code tend to confirm
 the code rather than the intended behaviour.
 
 ## Decision

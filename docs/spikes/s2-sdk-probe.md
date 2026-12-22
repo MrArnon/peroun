@@ -31,16 +31,16 @@
 
 1. **The user's settings apply in full**, including `permissions.defaultMode`. With a default of
    `plan`, SDK sessions start in plan mode and write plan files to `~/.claude/plans`, like the CLI.
-   Simargl must show the session's permission mode and never assume `default`.
+   Peroun must show the session's permission mode and never assume `default`.
 2. **A blocked prompt** comes back as a `result` message with subtype `success`, `num_turns: 0`
    and `result` text `UserPromptSubmit operation blocked by hook: <reason>`, preceded by
    `system/hook_started` and `system/hook_response` messages. The chat view must render this as a
    blocked prompt, not as an empty answer.
 3. **A denied tool call** comes back as a tool result `PreToolUse:<Tool> hook error: <reason>`.
 4. **Folder trust matters.** In a folder the user has not trusted, the CLI does not start stdio MCP
-   servers and reports them as "Not checked". A health gate can then block every prompt. Simargl
+   servers and reports them as "Not checked". A health gate can then block every prompt. Peroun
    must show when a session's folder is untrusted and how to trust it.
-5. **Subagent transcripts are not returned** by `getSessionMessages`. Simargl's own index is the
+5. **Subagent transcripts are not returned** by `getSessionMessages`. Peroun's own index is the
    source for nested subagent transcripts.
 6. **SDK sessions are ordinary sessions**: they are written to the agent's projects directory and
    appear in the session index like CLI sessions.

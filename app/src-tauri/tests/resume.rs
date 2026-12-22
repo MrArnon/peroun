@@ -1,4 +1,4 @@
-use simargl_lib::{PtySpec, ResumeError, SessionMeta, resume_spec};
+use peroun_lib::{PtySpec, ResumeError, SessionMeta, resume_spec};
 use std::path::{Path, PathBuf};
 
 fn session(id: &str, cwd: &Path, parent: Option<&str>) -> SessionMeta {

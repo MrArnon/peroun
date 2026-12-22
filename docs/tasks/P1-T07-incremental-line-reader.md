@@ -10,7 +10,7 @@ feat_commit: 505a1c2
 
 # P1-T07: Incremental line reader
 
-**Files:** `crates/simargl-index/src/read.rs`; Test: `crates/simargl-index/tests/read.rs`
+**Files:** `crates/peroun-index/src/read.rs`; Test: `crates/peroun-index/tests/read.rs`
 
 **Interfaces (Produces):**
 

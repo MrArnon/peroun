@@ -10,7 +10,7 @@ feat_commit: cdf8f89
 
 # P1-T08: SQLite store with FTS5
 
-**Files:** `crates/simargl-index/src/store.rs`; Test: `crates/simargl-index/tests/store.rs`
+**Files:** `crates/peroun-index/src/store.rs`; Test: `crates/peroun-index/tests/store.rs`
 
 **Interfaces:** Consumes `SessionMeta`. Produces:
 

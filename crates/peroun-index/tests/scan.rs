@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use simargl_index::{FileRole, SessionFile, discover};
+use peroun_index::{FileRole, SessionFile, discover};
 
 fn touch(root: &Path, rel: &str) {
     let path = root.join(rel);

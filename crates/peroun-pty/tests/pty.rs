@@ -1,4 +1,4 @@
-use simargl_pty::{Pty, PtySpec};
+use peroun_pty::{Pty, PtySpec};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};

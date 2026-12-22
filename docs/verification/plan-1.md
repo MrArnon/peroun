@@ -49,7 +49,7 @@ and printed counts only (no session content was read out or stored).
 The whole-branch review found no critical issues. Its fixes were applied and re-reviewed:
 non-Unicode environment variables no longer crash startup; the index is a cache that is rebuilt
 when damaged or from another schema version; the index files are private to the user (`0700`
-directory, `0600` files); the app identifier is `dev.simargl.desktop`; parallel tool calls show
+directory, `0600` files); the app identifier is `dev.peroun.desktop`; parallel tool calls show
 their own results; a projects directory that appears after launch is picked up; terminals no
 longer inherit agent-session variables; the unused opener plugin is gone. After the fixes:
 `cargo xtask check` passes (207 s), `cargo xtask linux` passes (131 s, no root-owned files),

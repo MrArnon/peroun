@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use simargl_paths::{Env, Os, claude_home, find_claude, projects_dir};
+use peroun_paths::{Env, Os, claude_home, find_claude, projects_dir};
 
 fn env_with(os: Os, home: &Path, path: Vec<PathBuf>) -> Env {
     Env {

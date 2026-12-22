@@ -69,7 +69,7 @@ pub fn spawn_watcher(
     let stopped = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stopped);
     thread::Builder::new()
-        .name("simargl-watch".to_string())
+        .name("peroun-watch".to_string())
         .spawn(move || {
             // The channel closes when the watcher is dropped, which ends this thread.
             while let Ok(first) = rx.recv() {

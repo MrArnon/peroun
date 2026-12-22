@@ -3,8 +3,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use peroun_index::{Indexer, ListQuery, PARSER_VERSION, Store, SyncReport};
 use serde_json::json;
-use simargl_index::{Indexer, ListQuery, PARSER_VERSION, Store, SyncReport};
 
 fn user(text: &str, ts: &str) -> String {
     json!({"type":"user","sessionId":"x","timestamp":ts,"cwd":"/work/app","gitBranch":"main",

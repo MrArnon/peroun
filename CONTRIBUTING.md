@@ -1,4 +1,4 @@
-# Contributing to Simargl
+# Contributing to Peroun
 
 Thank you for helping. This guide covers setup, the way work is planned and tested, and what a
 change needs before it is merged. By taking part you agree to follow the
@@ -54,7 +54,7 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 
 ## Test-driven development with blind tests
 
-Simargl's tests are written before the code, by someone who has not seen the code. This keeps the
+Peroun's tests are written before the code, by someone who has not seen the code. This keeps the
 tests honest about behaviour rather than shaped around an implementation
 ([ADR 0005](docs/adr/0005-blind-test-tdd.md)).
 
@@ -62,8 +62,8 @@ tests honest about behaviour rather than shaped around an implementation
    (Behaviour, Interfaces, Tests) and works in a checkout without implementation sources:
 
    ```sh
-   git worktree add ../simargl-tests-<task-id> main
-   git -C ../simargl-tests-<task-id> sparse-checkout set --no-cone \
+   git worktree add ../peroun-tests-<task-id> main
+   git -C ../peroun-tests-<task-id> sparse-checkout set --no-cone \
      '/*' '!/crates/*/src/' '!/app/src-tauri/src/' '!/app/ui/src/' '!/xtask/src/'
    ```
 
@@ -101,7 +101,7 @@ Formatters and linters decide style; `cargo xtask check` enforces them.
 
 ## Dependencies and licenses
 
-Simargl is Apache-2.0. A dependency, or code copied from another project, must use one of these
+Peroun is Apache-2.0. A dependency, or code copied from another project, must use one of these
 licenses: MIT, Apache-2.0 (with or without LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, 0BSD,
 Zlib, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, BlueOak-1.0.0, or MPL-2.0 (as an
 unmodified dependency only). Everything else, including GPL, LGPL and AGPL, is not accepted.

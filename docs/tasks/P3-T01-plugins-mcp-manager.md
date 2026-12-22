@@ -14,7 +14,7 @@ Placeholder for Plan 3. It is detailed into tasks with the writing-plans skill w
 
 ## Scope
 
-`simargl-cli` crate; marketplaces; installed/available plugins with details and token cost;
+`peroun-cli` crate; marketplaces; installed/available plugins with details and token cost;
 install/enable/disable/update/uninstall; MCP list per scope with health badges and refresh interval,
 add (JSON form), remove, login in a terminal tab; custom health command; live MCP status from
 running sessions.

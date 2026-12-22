@@ -10,7 +10,7 @@ feat_commit: 2d0e5f1
 
 # P1-T06: File discovery
 
-**Files:** `crates/simargl-index/src/scan.rs`; Test: `crates/simargl-index/tests/scan.rs`
+**Files:** `crates/peroun-index/src/scan.rs`; Test: `crates/peroun-index/tests/scan.rs`
 
 **Interfaces (Produces):**
 

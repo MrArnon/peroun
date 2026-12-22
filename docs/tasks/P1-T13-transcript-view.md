@@ -10,8 +10,8 @@ feat_commit: 2bf510e
 
 # P1-T13: Transcript view
 
-**Files:** `crates/simargl-index/src/transcript.rs`, `app/src-tauri/src/commands.rs` (add
-`get_transcript`), `app/ui/src/TranscriptView.tsx`; Tests: `crates/simargl-index/tests/transcript.rs`,
+**Files:** `crates/peroun-index/src/transcript.rs`, `app/src-tauri/src/commands.rs` (add
+`get_transcript`), `app/ui/src/TranscriptView.tsx`; Tests: `crates/peroun-index/tests/transcript.rs`,
 `app/ui/tests/TranscriptView.test.tsx`
 
 **Interfaces (Produces):**
