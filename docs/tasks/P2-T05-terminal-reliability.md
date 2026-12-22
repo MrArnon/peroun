@@ -2,10 +2,10 @@
 id: P2-T05
 title: "Terminal reliability"
 plan: plan-2-chat-and-agents
-status: in-progress
+status: done
 depends_on: []
 test_commit: 669ed40
-feat_commit: null
+feat_commit: 2b191e9
 ---
 
 # P2-T05: Terminal reliability

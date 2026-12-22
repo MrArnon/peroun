@@ -29,8 +29,8 @@ files, not the table.
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
 | [P2-T03](P2-T03-index-schema-2-agent-field-and-project-directory.md) | Index schema 2 - agent field and project directory | plan-2-chat-and-agents | done | — |
-| [P2-T04](P2-T04-startup-robustness-and-single-instance.md) | Startup robustness and single instance | plan-2-chat-and-agents | todo | P2-T03 |
-| [P2-T05](P2-T05-terminal-reliability.md) | Terminal reliability | plan-2-chat-and-agents | in-progress | — |
+| [P2-T04](P2-T04-startup-robustness-and-single-instance.md) | Startup robustness and single instance | plan-2-chat-and-agents | in-progress | P2-T03 |
+| [P2-T05](P2-T05-terminal-reliability.md) | Terminal reliability | plan-2-chat-and-agents | done | — |
 | [P2-T06](P2-T06-sidecar-protocol-and-backend-interface.md) | Sidecar protocol and backend interface | plan-2-chat-and-agents | done | P2-T01 |
 | [P2-T07](P2-T07-claude-backend.md) | Claude backend | plan-2-chat-and-agents | in-progress | P2-T06 |
 | [P2-T08](P2-T08-sidecar-host-in-the-app.md) | Sidecar host in the app | plan-2-chat-and-agents | todo | P2-T02, P2-T07 |
@@ -47,7 +47,7 @@ files, not the table.
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 
 - Plan 1: 17/18 done
-- Plan 2: 5/15 done
+- Plan 2: 6/15 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
