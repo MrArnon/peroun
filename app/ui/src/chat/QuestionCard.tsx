@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { AgentResponse, Question } from "../agent-types";
-import type { CardProps } from "./PermissionCard";
+import type { CardProps, RequestCardProps } from "./PermissionCard";
 
 type Pick = { labels: string[]; other: boolean; otherText: string };
 
@@ -82,7 +82,18 @@ function QuestionGroup({
   );
 }
 
-export function QuestionCard({ event, status, summary, onRespond }: CardProps<"questionRequest">) {
+export function QuestionCard(props: CardProps) {
+  const { event } = props;
+  if (event.kind !== "questionRequest") return null;
+  return <QuestionCardBody {...props} event={event} />;
+}
+
+function QuestionCardBody({
+  event,
+  status,
+  summary,
+  onRespond,
+}: RequestCardProps<"questionRequest">) {
   const [picks, setPicks] = useState<Pick[]>([]);
   const sent = useRef(false);
   const [done, setDone] = useState(false);

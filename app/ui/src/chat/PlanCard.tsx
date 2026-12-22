@@ -1,9 +1,15 @@
 import { useRef, useState } from "react";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
-import type { CardProps } from "./PermissionCard";
+import type { CardProps, RequestCardProps } from "./PermissionCard";
 
-export function PlanCard({ event, status, summary, onRespond }: CardProps<"planRequest">) {
+export function PlanCard(props: CardProps) {
+  const { event } = props;
+  if (event.kind !== "planRequest") return null;
+  return <PlanCardBody {...props} event={event} />;
+}
+
+function PlanCardBody({ event, status, summary, onRespond }: RequestCardProps<"planRequest">) {
   const [feedback, setFeedback] = useState("");
   const sent = useRef(false);
   const [done, setDone] = useState(false);

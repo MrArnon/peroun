@@ -1,11 +1,15 @@
 import { useRef, useState } from "react";
 import type { AgentEvent, AgentResponse } from "../agent-types";
 
-export type CardProps<K extends AgentEvent["kind"]> = {
-  event: Extract<AgentEvent, { kind: K }>;
+export type CardProps = {
+  event: AgentEvent;
   status: "pending" | "answered" | "cancelled";
   summary: string | null;
   onRespond: (r: AgentResponse) => void;
+};
+
+export type RequestCardProps<K extends AgentEvent["kind"]> = Omit<CardProps, "event"> & {
+  event: Extract<AgentEvent, { kind: K }>;
 };
 
 function describeInput(input: unknown): string {
@@ -21,12 +25,18 @@ function describeInput(input: unknown): string {
   }
 }
 
-export function PermissionCard({
+export function PermissionCard(props: CardProps) {
+  const { event } = props;
+  if (event.kind !== "permissionRequest") return null;
+  return <PermissionCardBody {...props} event={event} />;
+}
+
+function PermissionCardBody({
   event,
   status,
   summary,
   onRespond,
-}: CardProps<"permissionRequest">) {
+}: RequestCardProps<"permissionRequest">) {
   const [message, setMessage] = useState("");
   const denyRef = useRef<HTMLButtonElement>(null);
   const allowRef = useRef<HTMLButtonElement>(null);
