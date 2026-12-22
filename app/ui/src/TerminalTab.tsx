@@ -3,6 +3,7 @@ import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
 import { onPtyData, onPtyExit, ptyResize, ptyWrite } from "./api";
+import { onResolvedThemeChange, resolvedTheme, terminalTheme } from "./theme";
 
 function encode(text: string): string {
   let binary = "";
@@ -32,7 +33,11 @@ export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number 
           teardown = attach(
             el,
             ptyId,
-            new Terminal({ cursorBlink: true, fontSize: 13 }),
+            new Terminal({
+              cursorBlink: true,
+              fontSize: 13,
+              theme: terminalTheme(resolvedTheme()),
+            }),
             new FitAddon(),
             seed.current,
           );
@@ -58,6 +63,9 @@ function attach(
   term.loadAddon(fit);
   term.open(el);
   if (alreadyExited) term.write("\r\n[process exited]\r\n");
+  const offTheme = onResolvedThemeChange((t) => {
+    term.options.theme = terminalTheme(t);
+  });
   const keys = term.onData((text) => {
     ptyWrite(ptyId, encode(text)).catch(() => {});
   });
@@ -100,6 +108,7 @@ function attach(
     alive = false;
     observer?.disconnect();
     for (const u of unlisteners) u();
+    offTheme();
     keys.dispose();
     term.dispose();
   };

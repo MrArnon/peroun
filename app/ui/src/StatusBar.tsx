@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
+import { ThemeSelect } from "./ThemeSelect";
 
 const POLL_MS = 400;
 
@@ -38,6 +39,7 @@ export function StatusBar() {
           · {status.lastError}
         </span>
       ) : null}
+      <ThemeSelect />
     </div>
   );
 }
