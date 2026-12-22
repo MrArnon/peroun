@@ -14,5 +14,6 @@ feat_commit: null
 - [ ] P2-S1 passes on this machine.
 - [ ] Manual: two live sessions side by side in different repos; one in a new worktree; a
   permission card, a question card and a plan card answered from the UI; the user's own prompt hook
-  blocks a prompt and the UI shows it; interrupt; quit and relaunch restores tabs.
+  blocks a prompt and the UI shows it; interrupt; a UI reload restores tabs; after quit and
+  relaunch, past sessions are listed and can be continued in chat.
 - [ ] `docs/verification/plan-2.md`; final whole-branch review; changelog fragments; version 0.2.0.
