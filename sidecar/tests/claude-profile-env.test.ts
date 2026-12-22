@@ -243,3 +243,21 @@ test("start_rejects_a_malformed_keep_list", async () => {
   expect((await send(2, [1])).error).toBeDefined();
   expect((await send(3, ["ANTHROPIC_VERTEX_"])).error).toBeUndefined();
 });
+
+test("profile_start_refuses_an_unreadable_version", async () => {
+  await expect(optionsFor({ stripAuthEnv: true, settings: { env: {} } }, null)).rejects.toThrow(
+    /Could not determine the Claude Code version; connection profiles need 2\.1\.327 or newer/,
+  );
+  await expect(optionsFor({ stripAuthEnv: true }, null)).rejects.toThrow(/Could not determine/);
+  await expect(optionsFor({ stripAuthEnv: true }, "unknown")).rejects.toThrow(
+    /Could not determine/,
+  );
+  await expect(
+    optionsFor({ stripAuthEnv: true, settings: { env: {} } }, "2.1.355"),
+  ).resolves.toBeDefined();
+});
+
+test("inherit_start_with_an_unreadable_version_is_unchanged", async () => {
+  await expect(optionsFor({}, null)).resolves.toBeDefined();
+  await expect(optionsFor({ settings: { model: "haiku" } }, null)).resolves.toBeDefined();
+});

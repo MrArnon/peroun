@@ -105,8 +105,13 @@ export function createClaudeBackend(
 ): AgentBackend {
   return {
     async start(p: StartParams, emit: (e: AgentEvent) => void): Promise<AgentSession> {
-      if (p.settings) {
+      if (p.settings || p.stripAuthEnv) {
         const version = await versionFn(p.claudePath);
+        if (p.stripAuthEnv && !/\d+\.\d+\.\d+/.test(version ?? "")) {
+          throw new Error(
+            "Could not determine the Claude Code version; connection profiles need 2.1.327 or newer",
+          );
+        }
         if (tooOld(version)) {
           throw new Error(
             `Claude Code ${version} is too old for connection profiles; update to 2.1.327 or newer`,
