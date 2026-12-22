@@ -53,7 +53,9 @@ fn initial_refs(html: &str) -> BTreeSet<String> {
         rest = &rest[open + len..];
         let target = if tag.starts_with("<script") {
             attr(tag, "src")
-        } else if tag.starts_with("<link") && attr(tag, "rel") == Some("stylesheet") {
+        } else if tag.starts_with("<link")
+            && matches!(attr(tag, "rel"), Some("stylesheet" | "modulepreload"))
+        {
             attr(tag, "href")
         } else {
             None
@@ -101,6 +103,13 @@ pub fn measure(dist: &Path) -> Result<Vec<Chunk>, String> {
 
 /// Fails with a line per initial chunk whose gzip size exceeds its budget (KB = 1024 bytes).
 pub fn check(chunks: &[Chunk], js_kb: u32, css_kb: u32) -> Result<(), String> {
+    for (ext, kind) in [(".js", "JavaScript"), (".css", "CSS")] {
+        if !chunks.iter().any(|c| c.initial && c.path.ends_with(ext)) {
+            return Err(format!(
+                "no initial {kind} chunk found in index.html; the budget would measure nothing"
+            ));
+        }
+    }
     let mut over = Vec::new();
     for c in chunks.iter().filter(|c| c.initial) {
         let limit_kb = if c.path.ends_with(".css") {
@@ -120,5 +129,42 @@ pub fn check(chunks: &[Chunk], js_kb: u32, css_kb: u32) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("bundle over budget:\n{}", over.join("\n")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(path: &str, initial: bool) -> Chunk {
+        Chunk {
+            path: path.into(),
+            gzip_bytes: 10,
+            initial,
+        }
+    }
+
+    #[test]
+    fn check_fails_without_initial_chunks() {
+        let none = [chunk("a.js", false), chunk("a.css", false)];
+        assert!(check(&none, 170, 20).unwrap_err().contains("JavaScript"));
+        let no_css = [chunk("a.js", true), chunk("a.css", false)];
+        assert!(check(&no_css, 170, 20).unwrap_err().contains("CSS"));
+        let ok = [chunk("a.js", true), chunk("a.css", true)];
+        check(&ok, 170, 20).unwrap();
+    }
+
+    #[test]
+    fn modulepreload_links_are_initial() {
+        let refs = initial_refs(
+            r#"<script type="module" src="/assets/i.js"></script>
+<link rel="modulepreload" crossorigin href="/assets/vendor.js">
+<link rel="stylesheet" href="/assets/i.css">
+<link rel="icon" href="/favicon.svg">"#,
+        );
+        let want: BTreeSet<String> = ["assets/i.js", "assets/vendor.js", "assets/i.css"]
+            .map(String::from)
+            .into();
+        assert_eq!(refs, want);
     }
 }
