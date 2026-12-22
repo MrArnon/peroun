@@ -40,9 +40,23 @@ impl SecretStore for KeyringStore {
     }
 }
 
-#[derive(Debug, Default)]
+/// Profile ids end up in a shell command, so only plain identifiers are allowed.
+pub fn valid_profile_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+#[derive(Default)]
 pub struct MemoryStore {
     secrets: Mutex<HashMap<String, String>>,
+}
+
+impl std::fmt::Debug for MemoryStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "MemoryStore {{ entries: {} }}", self.map().len())
+    }
 }
 
 impl MemoryStore {
@@ -94,6 +108,35 @@ mod tests {
         store.delete("p1").unwrap();
     }
 
+    #[test]
+    fn memory_store_debug_hides_secrets() {
+        let store = MemoryStore::new();
+        store.set("p1", "sk-test-not-real").unwrap();
+        let text = format!("{store:?}");
+        assert!(!text.contains("sk-test-not-real"));
+        assert!(text.contains('1'));
+    }
+
+    #[test]
+    fn profile_ids_are_plain_identifiers() {
+        for ok in ["inherit", "a-b_C9", &"x".repeat(64)] {
+            assert!(valid_profile_id(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "a b",
+            "a;b",
+            "$(x)",
+            "`x`",
+            "a\"b",
+            "x; touch pwned",
+            &"x".repeat(65),
+        ] {
+            assert!(!valid_profile_id(bad), "{bad}");
+        }
+    }
+
+    #[cfg(debug_assertions)]
     #[test]
     fn file_secret_reads_by_id() {
         let dir = tempfile::tempdir().unwrap();

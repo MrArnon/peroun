@@ -171,6 +171,7 @@ impl AgentHost {
         }
         if let Some(settings) = settings {
             params["settings"] = settings;
+            params["stripAuthEnv"] = json!(true);
         }
         match self.shared.request(&sidecar, "session/start", params) {
             Ok(_) => Ok(key),

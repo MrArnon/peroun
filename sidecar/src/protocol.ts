@@ -18,6 +18,7 @@ export type StartParams = {
   resumeId?: string;
   permissionMode?: PermissionMode;
   settings?: object;
+  stripAuthEnv?: boolean;
   env?: Record<string, string>;
 };
 

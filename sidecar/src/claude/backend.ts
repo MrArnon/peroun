@@ -12,11 +12,17 @@ type SdkQuery = AsyncIterable<unknown> & {
 
 export type QueryFn = (args: { prompt: AsyncIterable<unknown>; options: object }) => SdkQuery;
 
-function childEnv(extra: Record<string, string> | undefined): Record<string, string | undefined> {
+const AUTH_ENV = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]);
+
+function childEnv(
+  extra: Record<string, string> | undefined,
+  stripAuth: boolean,
+): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(process.env)) {
     const name = process.platform === "win32" ? k.toUpperCase() : k;
     if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) continue;
+    if (stripAuth && AUTH_ENV.has(name)) continue;
     env[k] = v;
   }
   return { ...env, ...extra };
@@ -81,7 +87,7 @@ export function createClaudeBackend(queryFn: QueryFn = query as unknown as Query
         cwd: p.cwd,
         includePartialMessages: true,
         canUseTool: bridge.canUseTool,
-        env: childEnv(p.env),
+        env: childEnv(p.env, p.stripAuthEnv === true),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
         ...(p.settings ? { settings: p.settings } : {}),

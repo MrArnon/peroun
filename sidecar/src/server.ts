@@ -49,6 +49,12 @@ function parseStart(params: unknown): StartParams {
   if (p.resumeId !== undefined) out.resumeId = requireString(p, "resumeId");
   if (p.permissionMode !== undefined) out.permissionMode = parseMode(p.permissionMode);
   if (isObject(p.settings)) out.settings = p.settings;
+  if (p.stripAuthEnv !== undefined) {
+    if (typeof p.stripAuthEnv !== "boolean") {
+      throw new RpcError(INVALID_PARAMS, "stripAuthEnv must be a boolean");
+    }
+    out.stripAuthEnv = p.stripAuthEnv;
+  }
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
   return out;
 }

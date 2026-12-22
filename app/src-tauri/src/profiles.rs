@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use peroun_secrets::SecretStore;
+use peroun_secrets::{SecretStore, valid_profile_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -70,8 +70,63 @@ fn needs_secret(kind: &ProfileKind) -> bool {
     )
 }
 
+fn check_id(id: &str) -> Result<(), String> {
+    if id == INHERIT_ID || valid_profile_id(id) {
+        Ok(())
+    } else {
+        Err("A profile id may only use letters, digits, '-' and '_' (at most 64)".to_string())
+    }
+}
+
+fn check_base_url(url: &str) -> Result<(), String> {
+    let loopback = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+        .iter()
+        .any(|p| {
+            url.strip_prefix(p)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+        });
+    if url.starts_with("https://") || loopback {
+        Ok(())
+    } else {
+        Err("The gateway URL must start with https://".to_string())
+    }
+}
+
+const UNSAFE_HELPER_CHARS: &str = "\"\\$`!%^&|;<>()*?[]{}'";
+
+fn helper_error(path: &Path) -> String {
+    format!(
+        "Peroun's key helper is in a folder whose name the agent cannot run safely: {}",
+        path.display()
+    )
+}
+
+/// The canonical helper path, or an error when a shell could misread it.
+fn safe_helper(path: &Path) -> Result<PathBuf, String> {
+    let canonical = fs::canonicalize(path)
+        .ok()
+        .filter(|p| p.is_file())
+        .ok_or_else(|| format!("Key helper not found at {}", path.display()))?;
+    #[cfg(windows)]
+    let canonical = {
+        let text = canonical.to_string_lossy();
+        text.strip_prefix(r"\\?\")
+            .map_or(canonical.clone(), PathBuf::from)
+    };
+    let text = canonical.to_string_lossy();
+    let backslash_bad = !cfg!(windows);
+    let bad = text.chars().any(|c| {
+        c.is_control() || (UNSAFE_HELPER_CHARS.contains(c) && (c != '\\' || backslash_bad))
+    });
+    if bad || text.contains('\u{fffd}') {
+        return Err(helper_error(&canonical));
+    }
+    Ok(canonical)
+}
+
 /// The `--settings` JSON for a profile; `None` leaves the user's own settings untouched.
 pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
+    debug_assert!(check_id(&profile.id).is_ok());
     let helper = format!("\"{}\" {}", key_helper.display(), profile.id);
     let mut env = Map::new();
     let mut with_helper = false;
@@ -159,7 +214,16 @@ impl ProfileStore {
         };
         let mut profiles: Vec<Profile> =
             serde_json::from_str(&text).map_err(|e| format!("Cannot parse profiles: {e}"))?;
-        profiles.retain(|p| p.id != INHERIT_ID);
+        profiles.retain(|p| {
+            if p.id == INHERIT_ID {
+                return false;
+            }
+            let ok = valid_profile_id(&p.id);
+            if !ok {
+                eprintln!("ignoring a stored profile with invalid id {:?}", p.id);
+            }
+            ok
+        });
         Ok(profiles)
     }
 
@@ -199,20 +263,26 @@ impl ProfileStore {
         if p.id == INHERIT_ID {
             return Err("The default profile cannot be changed".to_string());
         }
-        if p.id.trim().is_empty() || p.name.trim().is_empty() {
-            return Err("A profile needs an id and a name".to_string());
+        check_id(&p.id)?;
+        if p.name.trim().is_empty() {
+            return Err("A profile needs a name".to_string());
         }
-        match secret.filter(|s| !s.is_empty()) {
-            Some(s) if needs_secret(&p.kind) => self.secrets.set(&p.id, &s)?,
-            _ if !needs_secret(&p.kind) => self.secrets.delete(&p.id)?,
-            _ => {}
+        if let ProfileKind::Gateway { base_url } = &p.kind {
+            check_base_url(base_url)?;
         }
+        let keyed = needs_secret(&p.kind);
+        let id = p.id.clone();
         let mut all = self.read()?;
         match all.iter_mut().find(|x| x.id == p.id) {
             Some(slot) => *slot = p,
             None => all.push(p),
         }
-        self.write(&all)
+        self.write(&all)?;
+        match secret.filter(|s| !s.is_empty()) {
+            Some(s) if keyed => self.secrets.set(&id, &s),
+            _ if !keyed => self.secrets.delete(&id),
+            _ => Ok(()),
+        }
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
@@ -220,13 +290,14 @@ impl ProfileStore {
         if id == INHERIT_ID {
             return Err("The default profile cannot be deleted".to_string());
         }
+        self.secrets.delete(id)?;
         let mut all = self.read()?;
         all.retain(|p| p.id != id);
-        self.write(&all)?;
-        self.secrets.delete(id)
+        self.write(&all)
     }
 
     fn find(&self, id: &str) -> Result<Profile, String> {
+        check_id(id)?;
         if id == INHERIT_ID {
             return Ok(Profile::inherit());
         }
@@ -236,26 +307,55 @@ impl ProfileStore {
             .ok_or_else(|| "Unknown profile".to_string())
     }
 
-    pub fn require_secret(&self, id: &str) -> Result<(), String> {
-        let _g = self.guard();
-        let p = self.find(id)?;
+    fn require_secret_for(&self, p: &Profile) -> Result<(), String> {
         if needs_secret(&p.kind) && self.secrets.get(&p.id)?.is_none() {
             return Err(format!("Profile {} has no key saved", p.name));
         }
         Ok(())
     }
 
-    /// Checks the profile can start and returns the settings the agent is launched with.
-    pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
-        self.require_secret(id)?;
+    pub fn require_secret(&self, id: &str) -> Result<(), String> {
         let _g = self.guard();
-        Ok(settings_for(&self.find(id)?, key_helper))
+        self.require_secret_for(&self.find(id)?)
+    }
+
+    /// Checks the profile can start and returns the settings the agent is launched with.
+    /// Profiles that use the key helper also blank the user's own credentials.
+    pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
+        let _g = self.guard();
+        let p = self.find(id)?;
+        self.require_secret_for(&p)?;
+        let helper = if needs_secret(&p.kind) {
+            safe_helper(key_helper)?
+        } else {
+            key_helper.to_path_buf()
+        };
+        let mut settings = settings_for(&p, &helper);
+        if let Some(env) = settings
+            .as_mut()
+            .filter(|_| needs_secret(&p.kind))
+            .and_then(|s| s.get_mut("env"))
+            .and_then(Value::as_object_mut)
+        {
+            env.insert("ANTHROPIC_AUTH_TOKEN".into(), json!(""));
+            env.insert("ANTHROPIC_API_KEY".into(), json!(""));
+        }
+        Ok(settings)
+    }
+}
+
+impl std::fmt::Debug for ProfileStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProfileStore")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
     }
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let _ = fs::remove_file(path);
     let mut opts = fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -342,13 +442,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         s.save(gateway("g"), None).unwrap();
-        let helper = Path::new("/h/peroun-key");
+        let helper_file = dir.path().join("peroun-key");
+        fs::write(&helper_file, "").unwrap();
+        let helper = helper_file.as_path();
         assert!(s.settings_for_start("g", helper).is_err());
         assert_eq!(s.settings_for_start("inherit", helper).unwrap(), None);
         assert!(s.settings_for_start("nope", helper).is_err());
         s.save(gateway("g"), Some("k".into())).unwrap();
         let settings = s.settings_for_start("g", helper).unwrap().unwrap();
-        assert_eq!(settings["apiKeyHelper"], "\"/h/peroun-key\" g");
+        assert!(
+            settings["apiKeyHelper"]
+                .as_str()
+                .unwrap()
+                .ends_with("peroun-key\" g")
+        );
+        assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
+        assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
     }
 
     #[test]
