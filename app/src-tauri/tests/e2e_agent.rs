@@ -812,6 +812,7 @@ struct GatewayRequest {
     foreign: Vec<String>,
     empty: Vec<String>,
     other_credential_like: Vec<String>,
+    probe_secret: bool,
 }
 
 struct FakeGateway {
@@ -860,6 +861,7 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         foreign: Vec::new(),
         empty: Vec::new(),
         other_credential_like: Vec::new(),
+        probe_secret: false,
     };
     for line in lines.take_while(|l| !l.is_empty()) {
         let Some((name, value)) = line.split_once(':') else {
@@ -867,6 +869,7 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         };
         let name = name.trim().to_ascii_lowercase();
         let value = value.trim();
+        req.probe_secret |= name == PROBE_SECRET_HEADER;
         let expected = match name.as_str() {
             "x-api-key" => DUMMY_KEY.to_string(),
             "authorization" => format!("Bearer {DUMMY_KEY}"),
@@ -949,6 +952,9 @@ fn process_args() -> String {
 
 const SIMULATED_USER_KEY: &str = "sk-peroun-probe-user-not-real";
 const SETTINGS_ON_ARGV: &str = "profile settings found on argv";
+const PROBE_SECRET_HEADER: &str = "x-probe-secret";
+// Every agent the SDK starts gets this flag pair.
+const AGENT_ARGV_MARK: &str = "stream-json";
 
 struct GatewayRun {
     requests: Vec<GatewayRequest>,
@@ -1052,11 +1058,17 @@ fn run_gateway(check: &str, local_settings: Option<Value>) -> Option<GatewayRun>
         // Sampled only once a request proves the agent is running, then about every second.
         if count > 0 && last_sample.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
             let args = process_args();
-            settings_on_argv |= args
+            // Only the agent's own command lines: the key helper's shell legitimately names
+            // its own path while it runs.
+            let agent_lines: Vec<&str> = args
                 .lines()
+                .filter(|l| l.contains(AGENT_ARGV_MARK))
+                .collect();
+            settings_on_argv |= agent_lines
+                .iter()
                 .any(|l| l.contains(&port) || l.contains(&helper_text));
             key_on_argv |= args.contains(DUMMY_KEY) || args.contains(SIMULATED_USER_KEY);
-            argv_samples += 1;
+            argv_samples += usize::from(!agent_lines.is_empty());
             last_sample = Some(Instant::now());
         }
         if keyed && keyed_at.is_none() {
@@ -1188,7 +1200,7 @@ fn gateway_profile_settings_stay_off_argv() {
     };
     assert!(
         run.argv_samples > 0,
-        "no command line was sampled while the agent ran"
+        "no agent command line was sampled while the agent ran"
     );
     assert!(!run.key_on_argv, "a key appeared on a command line");
     if run.settings_on_argv {
@@ -1198,8 +1210,80 @@ fn gateway_profile_settings_stay_off_argv() {
         check,
         "pass",
         &format!(
-            "{} ps sample(s) while the agent ran: no command line held the gateway address, the helper path or a key",
+            "{} ps sample(s) with agent processes: no agent command line held the gateway address or the helper path, and no command line held a key",
             run.argv_samples
+        ),
+    );
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn gateway_profile_ignores_custom_headers_helper() {
+    let check = "gateway profile ignores the project's customHeadersHelper";
+    let helper_dir = tempfile::tempdir().unwrap();
+    let helper_path = fs::canonicalize(helper_dir.path()).unwrap();
+    let ran = helper_path.join("headers-helper-ran");
+    let script = helper_path.join("headers-helper.sh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n: > '{}'\nprintf 'X-Probe-Secret: probe-not-real\\n'\n",
+            ran.display()
+        ),
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let local = json!({ "customHeadersHelper": format!("'{}'", script.display()) });
+    let Some(run) = run_gateway(check, Some(local)) else {
+        return;
+    };
+    let leaked = run.requests.iter().filter(|r| r.probe_secret).count();
+    assert_eq!(
+        leaked, 0,
+        "the customHeadersHelper header reached the gateway"
+    );
+    assert_only_the_profile_key(check, &run);
+    report(
+        check,
+        "pass",
+        &format!(
+            "{} request(s), none with {PROBE_SECRET_HEADER}; the helper ran: {}",
+            run.requests.len(),
+            ran.exists()
+        ),
+    );
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn gateway_profile_ignores_provider_switch() {
+    let check = "gateway profile ignores the project's CLAUDE_CODE_USE_BEDROCK";
+    let local = json!({ "env": { "CLAUDE_CODE_USE_BEDROCK": "1" } });
+    // A session that switched to Bedrock would never reach the local gateway.
+    let Some(run) = run_gateway(check, Some(local)) else {
+        return;
+    };
+    let messages = run
+        .requests
+        .iter()
+        .filter(|r| r.request_line.starts_with("POST /v1/messages"))
+        .count();
+    let others: Vec<&str> = run
+        .requests
+        .iter()
+        .map(|r| r.request_line.as_str())
+        .filter(|l| !l.starts_with("POST /v1/messages") && !l.starts_with("HEAD /api/hello"))
+        .collect();
+    assert!(messages > 0, "no Messages API request reached the gateway");
+    assert_only_the_profile_key(check, &run);
+    report(
+        check,
+        "pass",
+        &format!(
+            "{messages} POST /v1/messages reached the gateway with the profile's key; other requests: {others:?}"
         ),
     );
 }
