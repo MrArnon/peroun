@@ -30,13 +30,12 @@ export function blankedNames(settings: object | undefined): Set<string> {
   return out;
 }
 
-const PROFILE_STRIP_PREFIXES = ["ANTHROPIC_", "CLAUDE_CODE_"];
-const PROFILE_KEEP = new Set(["CLAUDE_CONFIG_DIR"]);
+const PROFILE_STRIP_PREFIXES = ["ANTHROPIC_", "CLAUDE_CODE_", "_CLAUDE_CODE_"];
 
-/** A profile brings its own agent settings, so none of the user's are inherited. */
-function profileStrips(k: string): boolean {
+/** A profile brings its own agent settings, so only its cloud kind's own are inherited. */
+function profileStrips(k: string, keep: string[]): boolean {
   const upper = k.toUpperCase();
-  if (PROFILE_KEEP.has(upper)) return false;
+  if (keep.some((p) => upper.startsWith(p.toUpperCase()))) return false;
   return PROFILE_STRIP_PREFIXES.some((p) => upper.startsWith(p));
 }
 
@@ -44,21 +43,22 @@ export type ChildEnvOptions = {
   extra?: Record<string, string>;
   profile: boolean;
   blanked: Set<string>;
+  keep?: string[];
 };
 
 /**
  * The agent's environment. Every session drops the nested-session markers. A profile also drops
- * the user's agent variables and every blanked name; "Use my settings" keeps the rest, as
- * `claude` in the user's terminal would.
+ * every blanked name and the user's agent variables, except its cloud kind's own (`keep`
+ * prefixes); "Use my settings" keeps the rest, as `claude` in the user's terminal would.
  */
 export function childEnv(
-  { extra, profile, blanked }: ChildEnvOptions,
+  { extra, profile, blanked, keep = [] }: ChildEnvOptions,
   source: NodeJS.ProcessEnv = process.env,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(source)) {
     if (MARKERS.has(k.toUpperCase())) continue;
-    if (profile && (profileStrips(k) || blanked.has(envName(k)))) continue;
+    if (profile && (blanked.has(envName(k)) || profileStrips(k, keep))) continue;
     env[k] = v;
   }
   return { ...env, ...extra };

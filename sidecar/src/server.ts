@@ -55,6 +55,12 @@ function parseStart(params: unknown): StartParams {
     }
     out.stripAuthEnv = p.stripAuthEnv;
   }
+  if (p.keepEnv !== undefined) {
+    if (!Array.isArray(p.keepEnv) || !p.keepEnv.every(isString)) {
+      throw new RpcError(INVALID_PARAMS, "keepEnv must be a list of strings");
+    }
+    out.keepEnv = p.keepEnv;
+  }
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
   return out;
 }

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use peroun_lib::{Models, Profile, ProfileKind, ProfileStore, settings_for};
+use peroun_lib::{Models, Profile, ProfileKind, ProfileStore, keep_env, settings_for};
 use peroun_secrets::MemoryStore;
 use serde_json::Value;
 
@@ -238,7 +238,9 @@ const SWITCHES: [&str; 9] = [
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
 ];
 
-const ENDPOINTS: [&str; 8] = [
+const ENDPOINTS: [&str; 10] = [
+    "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
+    "CLAUDE_CODE_HOST_GATEWAY",
     "ANTHROPIC_UNIX_SOCKET",
     "CLAUDE_CODE_RUNNER_MODEL_SOCKET",
     "ANTHROPIC_BEDROCK_BASE_URL",
@@ -367,4 +369,76 @@ fn isolation_leaves_settings_for_and_inherit_untouched() {
     let plain = settings_for(&p, &h).unwrap();
     assert!(plain.get("customHeadersHelper").is_none());
     assert!(plain["env"].get("ANTHROPIC_API_KEY").is_none());
+}
+
+#[test]
+fn every_profile_kind_turns_off_nonessential_traffic() {
+    let kinds = [
+        (ProfileKind::AnthropicApiKey, Some("k")),
+        (
+            ProfileKind::Gateway {
+                base_url: "https://gateway.example.test".into(),
+            },
+            Some("k"),
+        ),
+        (
+            ProfileKind::Bedrock {
+                region: "us-east-1".into(),
+                aws_profile: None,
+            },
+            None,
+        ),
+        (
+            ProfileKind::Vertex {
+                project_id: "proj".into(),
+                region: "us-east5".into(),
+            },
+            None,
+        ),
+    ];
+    for (kind, secret) in kinds {
+        let s = start_settings(kind, secret);
+        assert_eq!(s["env"]["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"], "1");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let plain = settings_for(&gateway("g1"), &helper(dir.path())).unwrap();
+    assert!(
+        plain["env"]
+            .get("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
+            .is_none()
+    );
+}
+
+#[test]
+fn keep_list_follows_the_cloud_kind() {
+    let bedrock = start_settings(
+        ProfileKind::Bedrock {
+            region: "us-east-1".into(),
+            aws_profile: None,
+        },
+        None,
+    );
+    assert_eq!(
+        keep_env(&bedrock),
+        [
+            "ANTHROPIC_BEDROCK_",
+            "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION"
+        ]
+    );
+    let vertex = start_settings(
+        ProfileKind::Vertex {
+            project_id: "proj".into(),
+            region: "us-east5".into(),
+        },
+        None,
+    );
+    assert_eq!(keep_env(&vertex), ["ANTHROPIC_VERTEX_"]);
+    let gw = start_settings(
+        ProfileKind::Gateway {
+            base_url: "https://gateway.example.test".into(),
+        },
+        Some("k"),
+    );
+    assert!(keep_env(&gw).is_empty());
+    assert!(keep_env(&start_settings(ProfileKind::AnthropicApiKey, Some("k"))).is_empty());
 }

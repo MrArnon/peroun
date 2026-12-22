@@ -17,7 +17,9 @@ pub use commands::{
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
-pub use profiles::{Models, Profile, ProfileKind, ProfileStore, key_helper_path, settings_for};
+pub use profiles::{
+    Models, Profile, ProfileKind, ProfileStore, keep_env, key_helper_path, settings_for,
+};
 pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
 pub use settings::load_worktree_rules;
 pub use state::{AppState, IndexStatus};

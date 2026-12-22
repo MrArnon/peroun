@@ -138,6 +138,7 @@ export function createClaudeBackend(
           extra: p.env,
           profile: p.stripAuthEnv === true,
           blanked: blankedNames(p.settings),
+          keep: p.keepEnv,
         }),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),

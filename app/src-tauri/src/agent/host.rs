@@ -599,17 +599,20 @@ fn start_params(
     if let Some(mode) = &req.permission_mode {
         params["permissionMode"] = json!(mode);
     }
-    if let Some(settings) = settings {
-        params["settings"] = settings;
-    }
     if profile {
         params["stripAuthEnv"] = json!(true);
+        if let Some(settings) = &settings {
+            params["keepEnv"] = json!(crate::profiles::keep_env(settings));
+        }
     } else if !inherit_env.is_empty() {
         let vars: serde_json::Map<String, Value> = inherit_env
             .iter()
             .map(|(k, v)| (k.clone(), json!(v)))
             .collect();
         params["env"] = Value::Object(vars);
+    }
+    if let Some(settings) = settings {
+        params["settings"] = settings;
     }
     params
 }
@@ -649,6 +652,28 @@ mod start_params_tests {
         let some = start_params("s-1", &with_profile("gw"), claude, settings, &[]);
         assert_eq!(some["stripAuthEnv"], true);
         assert_eq!(some["settings"], json!({ "env": {} }));
+        assert_eq!(some["keepEnv"], json!([]));
+    }
+
+    #[test]
+    fn cloud_profiles_send_their_own_keep_list() {
+        let claude = Path::new("/bin/claude");
+        let bedrock =
+            json!({ "env": { "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_USE_VERTEX": "" } });
+        let p = start_params("s-1", &with_profile("b"), claude, Some(bedrock), &[]);
+        assert_eq!(
+            p["keepEnv"],
+            json!([
+                "ANTHROPIC_BEDROCK_",
+                "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION"
+            ])
+        );
+        let vertex =
+            json!({ "env": { "CLAUDE_CODE_USE_VERTEX": "1", "CLAUDE_CODE_USE_BEDROCK": "" } });
+        let p = start_params("s-1", &with_profile("v"), claude, Some(vertex.clone()), &[]);
+        assert_eq!(p["keepEnv"], json!(["ANTHROPIC_VERTEX_"]));
+        let inherit = start_params("s-1", &request(), claude, Some(vertex), &[]);
+        assert!(inherit.get("keepEnv").is_none());
     }
 
     #[test]

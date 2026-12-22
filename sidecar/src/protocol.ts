@@ -19,6 +19,7 @@ export type StartParams = {
   permissionMode?: PermissionMode;
   settings?: object;
   stripAuthEnv?: boolean;
+  keepEnv?: string[];
   env?: Record<string, string>;
 };
 

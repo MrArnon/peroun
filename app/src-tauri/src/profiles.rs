@@ -242,7 +242,9 @@ const PROVIDER_SWITCHES: [&str; 9] = [
 ];
 
 /// Endpoints that route model traffic around the profile's own.
-const ENDPOINT_ENV: [&str; 8] = [
+const ENDPOINT_ENV: [&str; 10] = [
+    "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
+    "CLAUDE_CODE_HOST_GATEWAY",
     "ANTHROPIC_UNIX_SOCKET",
     "CLAUDE_CODE_RUNNER_MODEL_SOCKET",
     "ANTHROPIC_BEDROCK_BASE_URL",
@@ -254,6 +256,30 @@ const ENDPOINT_ENV: [&str; 8] = [
 ];
 
 const CREDENTIAL_SETTINGS: [&str; 1] = ["customHeadersHelper"];
+
+/// Keeps a profile's session to its own endpoint: no update checks, error reports or other
+/// calls the CLI would make to its vendor's services.
+const QUIET_ENV: (&str, &str) = ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+
+const BEDROCK_KEEP: [&str; 2] = [
+    "ANTHROPIC_BEDROCK_",
+    "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION",
+];
+const VERTEX_KEEP: [&str; 1] = ["ANTHROPIC_VERTEX_"];
+
+/// Prefixes a cloud profile keeps from Peroun's environment, unless the settings blank the
+/// name: the kind's own endpoint and region variables. Read from the provider switch the
+/// profile turns on, which `isolate` blanks for every other kind.
+pub fn keep_env(settings: &Value) -> Vec<&'static str> {
+    let on = |name: &str| settings["env"][name] == "1";
+    if on("CLAUDE_CODE_USE_BEDROCK") {
+        BEDROCK_KEEP.to_vec()
+    } else if on("CLAUDE_CODE_USE_VERTEX") {
+        VERTEX_KEEP.to_vec()
+    } else {
+        Vec::new()
+    }
+}
 
 /// The isolation policy for every non-Inherit profile: each listed name the profile does not
 /// set itself, and that is not the kind's own mechanism, is blanked. Empty values win over
@@ -274,6 +300,7 @@ fn isolate(kind: &ProfileKind, settings: &mut Map<String, Value>) {
         for name in names.filter(|n| !own.contains(n)) {
             env.entry(*name).or_insert_with(|| json!(""));
         }
+        env.entry(QUIET_ENV.0).or_insert_with(|| json!(QUIET_ENV.1));
     }
     for key in CREDENTIAL_SETTINGS {
         settings.entry(key).or_insert_with(|| json!(""));

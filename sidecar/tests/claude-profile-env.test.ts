@@ -154,3 +154,92 @@ test("old_claude_fails_start_instead_of_using_argv", async () => {
   await expect(optionsFor({ settings: { env: {} } }, "1.9.0")).rejects.toThrow(/too old/);
   await expect(optionsFor({ settings: { env: {} } }, "2.1.327")).resolves.toBeDefined();
 });
+
+async function cloudEnv(extra: Partial<StartParams>) {
+  const saved = { ...process.env };
+  Object.assign(process.env, {
+    ANTHROPIC_BEDROCK_BASE_URL: "https://bedrock.example.test",
+    ANTHROPIC_BEDROCK_REGION_PREFIX: "us",
+    ANTHROPIC_BEDROCK_SERVICE_TIER: "t",
+    ANTHROPIC_BEDROCK_MANTLE_BASE_URL: "https://mantle.example.test",
+    ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: "us-west-2",
+    ANTHROPIC_VERTEX_BASE_URL: "https://vertex.example.test",
+    ANTHROPIC_VERTEX_REGION_X: "r",
+    ANTHROPIC_BASE_URL: "https://user.example.test",
+    _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL: "1",
+  });
+  try {
+    const cap = capture();
+    const backend = createClaudeBackend(cap.queryFn as never, async () => "2.1.355");
+    const s = await backend.start(params(extra), () => {});
+    s.close();
+    return cap.env();
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    for (const [k, v] of Object.entries(saved)) process.env[k] = v;
+  }
+}
+
+test("bedrock_keeps_its_own_endpoint_and_region_vars", async () => {
+  const env = await cloudEnv({
+    stripAuthEnv: true,
+    keepEnv: ["ANTHROPIC_BEDROCK_", "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION"],
+    settings: { env: { CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BEDROCK_MANTLE_BASE_URL: "" } },
+  });
+  expect(env.ANTHROPIC_BEDROCK_BASE_URL).toBe("https://bedrock.example.test");
+  expect(env.ANTHROPIC_BEDROCK_REGION_PREFIX).toBe("us");
+  expect(env.ANTHROPIC_BEDROCK_SERVICE_TIER).toBe("t");
+  expect(env.ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION).toBe("us-west-2");
+  expect(env).not.toHaveProperty("ANTHROPIC_BEDROCK_MANTLE_BASE_URL");
+  expect(env).not.toHaveProperty("ANTHROPIC_VERTEX_BASE_URL");
+  expect(env).not.toHaveProperty("ANTHROPIC_BASE_URL");
+});
+
+test("vertex_keeps_its_own_vars_only", async () => {
+  const env = await cloudEnv({
+    stripAuthEnv: true,
+    keepEnv: ["ANTHROPIC_VERTEX_"],
+    settings: { env: { CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_REGION_X: "" } },
+  });
+  expect(env.ANTHROPIC_VERTEX_BASE_URL).toBe("https://vertex.example.test");
+  expect(env).not.toHaveProperty("ANTHROPIC_VERTEX_REGION_X");
+  expect(env).not.toHaveProperty("ANTHROPIC_BEDROCK_BASE_URL");
+  expect(env).not.toHaveProperty("ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION");
+});
+
+test("key_helper_kinds_keep_no_cloud_vars", async () => {
+  const env = await cloudEnv({ stripAuthEnv: true, keepEnv: [], settings: { env: {} } });
+  for (const name of [
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION",
+    "ANTHROPIC_VERTEX_BASE_URL",
+    "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
+  ]) {
+    expect(env).not.toHaveProperty(name);
+  }
+});
+
+test("inherit_keeps_cloud_vars_without_a_keep_list", async () => {
+  const env = await cloudEnv({});
+  expect(env.ANTHROPIC_BEDROCK_BASE_URL).toBe("https://bedrock.example.test");
+  expect(env._CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL).toBe("1");
+});
+
+test("start_rejects_a_malformed_keep_list", async () => {
+  const lines: string[] = [];
+  const server = createServer(createMockBackend(), (l) => lines.push(l));
+  const send = async (id: number, keepEnv: unknown) => {
+    await server.handle(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "session/start",
+        params: { sessionKey: `k${id}`, cwd: "/tmp", claudePath: "/bin/claude", keepEnv },
+      }),
+    );
+    return lines.map((l) => JSON.parse(l)).find((m) => m.id === id);
+  };
+  expect((await send(1, "ANTHROPIC_")).error).toBeDefined();
+  expect((await send(2, [1])).error).toBeDefined();
+  expect((await send(3, ["ANTHROPIC_VERTEX_"])).error).toBeUndefined();
+});
