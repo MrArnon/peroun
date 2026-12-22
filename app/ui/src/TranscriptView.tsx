@@ -1,8 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import Markdown from "react-markdown";
 import { Virtuoso } from "react-virtuoso";
-import remarkGfm from "remark-gfm";
 import { getTranscript, type TranscriptItem } from "./api";
+import { MarkdownText } from "./MarkdownText";
 
 type Row =
   | { kind: "user" | "assistant"; text: string }
@@ -36,23 +35,6 @@ export function toRows(items: TranscriptItem[]): Row[] {
     }
   }
   return rows;
-}
-
-type InertProps = { children?: ReactNode; href?: string; alt?: string };
-
-// Links and images from agent output never navigate or fetch anything.
-const Inert = ({ children, href, alt }: InertProps) => (
-  <span className="link" title={href}>
-    {children ?? alt}
-  </span>
-);
-
-function MarkdownText({ text }: { text: string }) {
-  return (
-    <Markdown remarkPlugins={[remarkGfm]} components={{ a: Inert, img: Inert }}>
-      {text}
-    </Markdown>
-  );
 }
 
 function ToolCallRow({ row }: { row: Extract<Row, { kind: "toolCall" }> }) {

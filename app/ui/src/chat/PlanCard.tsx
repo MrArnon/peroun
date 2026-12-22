@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { MarkdownText } from "../MarkdownText";
+import type { CardProps } from "./PermissionCard";
+
+export function PlanCard({ event, status, summary, onRespond }: CardProps<"planRequest">) {
+  const [feedback, setFeedback] = useState("");
+
+  if (status === "answered") {
+    return (
+      <div className="card card-collapsed">
+        <span>Plan</span>: <span>{summary ?? "Answered"}</span>
+      </div>
+    );
+  }
+  if (status === "cancelled") {
+    return (
+      <div className="card card-collapsed">
+        <span>Plan</span>: <span>Cancelled</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card plan-card">
+      <div className="card-title">Proposed plan</div>
+      <div className="card-plan">
+        <MarkdownText text={event.plan} />
+      </div>
+      <textarea
+        aria-label="Feedback"
+        placeholder="Feedback for the agent"
+        value={feedback}
+        onChange={(e) => setFeedback(e.target.value)}
+      />
+      <div className="card-actions">
+        <button type="button" onClick={() => onRespond({ kind: "plan", approve: true })}>
+          Approve
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onRespond(
+              feedback
+                ? { kind: "plan", approve: false, feedback }
+                : { kind: "plan", approve: false },
+            )
+          }
+        >
+          Keep planning
+        </button>
+      </div>
+    </div>
+  );
+}
