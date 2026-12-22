@@ -2,9 +2,9 @@
 id: P2-T19
 title: "Foundations and the bundle budget"
 plan: plan-2b-design-pass
-status: todo
+status: in-progress
 depends_on: [P2-T18]
-test_commit: null
+test_commit: 0c0d495
 feat_commit: null
 ---
 
