@@ -53,7 +53,8 @@ fn plain_folder_initialised_without_commit() {
     assert!(status.status.success());
     let text = String::from_utf8_lossy(&status.stdout);
     assert!(
-        text.lines().all(|l| !l.starts_with('A') && !l.starts_with('M')),
+        text.lines()
+            .all(|l| !l.starts_with('A') && !l.starts_with('M')),
         "nothing may be staged: {text}"
     );
 }
