@@ -2,9 +2,9 @@
 id: P2-T33
 title: "File links"
 plan: plan-2c-usability
-status: todo
+status: in-progress
 depends_on: [P2-T24]
-test_commit: null
+test_commit: 8160ffc
 feat_commit: null
 ---
 

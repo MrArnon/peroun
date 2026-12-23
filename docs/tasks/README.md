@@ -58,7 +58,7 @@ files, not the table.
 | [P2-T30](P2-T30-slash-commands-from-the-start.md) | Slash commands from the start | plan-2c-usability | done | P2-T24 |
 | [P2-T31](P2-T31-sidebar-groups.md) | Sidebar groups | plan-2c-usability | done | P2-T24 |
 | [P2-T32](P2-T32-live-sessions.md) | Live sessions | plan-2c-usability | done | P2-T24 |
-| [P2-T33](P2-T33-file-links.md) | File links | plan-2c-usability | todo | P2-T24 |
+| [P2-T33](P2-T33-file-links.md) | File links | plan-2c-usability | in-progress | P2-T24 |
 | [P2-T34](P2-T34-identity.md) | Identity | plan-2c-usability | todo | P2-T24 |
 | [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | todo | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36, P2-T37 |
 | [P2-T36](P2-T36-diff-colours.md) | Diff colours | plan-2c-usability | done | P2-T24 |
