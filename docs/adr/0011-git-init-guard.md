@@ -69,5 +69,7 @@ The user's git configuration decides the default branch. Nothing is added or com
   `git init` there themselves.
 - The home exemption trusts `HOME`. A `HOME` under `/usr` would allow its descendants; the user
   controls their own environment, so this is accepted.
-- A start can wait up to ten seconds on a broken git setup (two calls).
+- A start can wait up to ten seconds on a broken git setup (two calls). On macOS the first
+  start of an app run can also wait up to five seconds for the `xcode-select -p` probe, so
+  that start is bounded at fifteen seconds.
 - Turning the setting off leaves every folder as it is.

@@ -48,7 +48,10 @@ reachable by any script that ever runs in it. The rule has to hold in the Rust c
    - a macOS Finder alias, found by the bookmark header at the start of the file or the alias
      flag in its `com.apple.FinderInfo` attribute;
    - a file with a `com.apple.LaunchServices.OpenWith` attribute, which binds it to an app of its
-     own choosing, possibly one inside the folder.
+     own choosing, possibly one inside the folder. The check fails closed: only a clean "no such
+     attribute" lets the file open. Any error reading it, such as a privacy refusal or a volume
+     without extended attributes, means reveal, because Launch Services may read what Peroun
+     cannot.
 6. **Windows alternate data streams.** On Windows a resolved path with a `:` after its drive or
    `\\?\` prefix names a stream, not a file, and is never linked or opened
    (`links::names_a_stream`).

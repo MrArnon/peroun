@@ -167,10 +167,12 @@ because the variable outranks the setting. The flag settings' `env` outranks tho
 profile's `ANTHROPIC_MODEL` wins, and the environment layer has already dropped any inherited
 one. A choice in the picker outranks both for the rest of the session. Until the agent reports
 its model with the first prompt, the picker shows the profile's Default model as current; with
-no Default model it shows "Default". The order comes from the documentation and has not yet
-been observed with the pinned CLI; the end-to-end check before a release covers it. When a
-profile leaves Default model blank, neither is set, and the user's own settings or the
-provider's default apply.
+no Default model it shows "Default". The end-to-end probe observed this order with Claude
+Code 2.1.357 against a local fake gateway: with a Default model set, the first request carries
+it; after a `setModel` before the first prompt, the first request carries the chosen model
+instead, so the profile's `ANTHROPIC_MODEL` does not outrank the picker. An effort level set
+before or after that `setModel` also reaches the first request. When a profile leaves Default
+model blank, neither is set, and the user's own settings or the provider's default apply.
 
 ## Consequences
 
