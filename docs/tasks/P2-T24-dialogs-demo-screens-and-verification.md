@@ -2,10 +2,10 @@
 id: P2-T24
 title: "Dialogs, demo screens and verification"
 plan: plan-2b-design-pass
-status: in-progress
+status: done
 depends_on: [P2-T23, P2-T25]
 test_commit: d083351
-feat_commit: null
+feat_commit: 5e735ef
 ---
 
 # P2-T24: Dialogs, demo screens and verification
@@ -25,8 +25,8 @@ reviewed in a browser in both themes.
 **Tests:** `dialog_fields_have_labels_and_help`, `inline_validation_messages`,
 `one_primary_button_per_dialog`.
 
-- [ ] Gates: `cargo xtask check` (with the budget step), `cargo xtask linux`,
+- [x] Gates: `cargo xtask check` (with the budget step), `cargo xtask linux`,
   `cargo xtask windows-check`.
-- [ ] Visual review: screenshots of each demo state in light and dark at 1280×800 and 900×700,
+- [x] Visual review: screenshots of each demo state in light and dark at 1280×800 and 900×700,
   reviewed against the spec; findings fixed in one wave.
-- [ ] `docs/verification/plan-2b.md`; changelog fragments; version 0.3.0.
+- [x] `docs/verification/plan-2b.md`; changelog fragments; version 0.3.0.
