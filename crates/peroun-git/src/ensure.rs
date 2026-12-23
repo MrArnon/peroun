@@ -26,8 +26,8 @@ const REDIRECTING_VARS: [&str; 8] = [
     "GIT_NAMESPACE",
 ];
 
-const MISSING: &str = "the folder does not exist";
-const EXCLUDED: &str = "this folder is excluded";
+/// The reason given for a folder Peroun never initialises, or one that does not exist.
+pub const REFUSED: &str = "this folder is excluded";
 const NO_GIT: &str = "git was not found";
 const NO_RUN: &str = "git could not run";
 const TIMED_OUT: &str = "git did not answer in time";
@@ -41,15 +41,21 @@ pub fn ensure_repo(dir: &Path, refused: &[PathBuf]) -> EnsureRepo {
 }
 
 pub fn ensure_repo_with_git(dir: &Path, refused: &[PathBuf], git: &str) -> EnsureRepo {
+    ensure_repo_guarded(dir, refused, &[], git)
+}
+
+/// `refused` folders and their ancestors are never initialised; `system` folders, their
+/// ancestors and everything under them are never initialised either.
+pub fn ensure_repo_guarded(
+    dir: &Path,
+    refused: &[PathBuf],
+    system: &[PathBuf],
+    git: &str,
+) -> EnsureRepo {
     let skip = |reason: &str| EnsureRepo::Skipped(reason.to_string());
-    let real = match dir.canonicalize() {
-        Ok(p) if p.is_dir() => p,
-        _ => return skip(MISSING),
+    let Some(real) = init_target(dir, refused, system) else {
+        return skip(REFUSED);
     };
-    if real.parent().is_none() || is_refused(&real, refused) {
-        return skip(EXCLUDED);
-    }
-    let real = plain(real);
 
     let mut probe = git_command(git, &real);
     probe
@@ -73,7 +79,8 @@ pub fn ensure_repo_with_git(dir: &Path, refused: &[PathBuf], git: &str) -> Ensur
         other => return skip(other.reason()),
     }
 
-    if real.join(".git").symlink_metadata().is_ok() {
+    let dot_git = real.join(".git");
+    if dot_git.symlink_metadata().is_ok() {
         return skip(UNUSABLE_DOT_GIT);
     }
     let mut init = git_command(git, &real);
@@ -81,14 +88,38 @@ pub fn ensure_repo_with_git(dir: &Path, refused: &[PathBuf], git: &str) -> Ensur
     match run(init) {
         Run::Done { success: true, .. } => EnsureRepo::Created,
         Run::Done { .. } => skip(INIT_FAILED),
+        Run::TimedOut => {
+            remove_entry(&dot_git);
+            skip(TIMED_OUT)
+        }
         other => skip(other.reason()),
     }
 }
 
-fn is_refused(real: &Path, refused: &[PathBuf]) -> bool {
-    refused
-        .iter()
-        .any(|r| r == real || r.canonicalize().is_ok_and(|c| c == real))
+/// The canonical folder, or None when it is missing or must be left as it is.
+pub fn init_target(dir: &Path, refused: &[PathBuf], system: &[PathBuf]) -> Option<PathBuf> {
+    let real = dir.canonicalize().ok().filter(|p| p.is_dir())?;
+    let canon = |r: &PathBuf| r.canonicalize().unwrap_or_else(|_| r.clone());
+    let blocked = real.parent().is_none()
+        || refused.iter().map(canon).any(|r| r.starts_with(&real))
+        || system
+            .iter()
+            .map(canon)
+            .any(|s| s.starts_with(&real) || real.starts_with(&s));
+    (!blocked).then(|| plain(real))
+}
+
+// Removes what a killed init left behind; a symlink is removed itself, never followed.
+fn remove_entry(path: &Path) {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {
+            let _ = std::fs::remove_dir_all(path);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
 }
 
 // The message git prints when discovery found no repository, not one it could not read.
@@ -162,10 +193,14 @@ fn run(mut cmd: Command) -> Run {
             Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            _ => {
+            waited => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Run::TimedOut;
+                return if waited.is_err() {
+                    Run::Failed
+                } else {
+                    Run::TimedOut
+                };
             }
         }
     };

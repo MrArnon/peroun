@@ -19,28 +19,78 @@ pub struct AgentStartRequest {
     pub init_git: bool,
 }
 
-fn refused_folders() -> Vec<PathBuf> {
-    let mut refused = temp_roots();
-    let env = Env::current();
-    if env.has_home() {
-        refused.push(env.home);
+const UNIX_SYSTEM: [&str; 10] = [
+    "/Applications",
+    "/System",
+    "/Library",
+    "/usr",
+    "/etc",
+    "/opt",
+    "/var",
+    "/bin",
+    "/sbin",
+    "/private",
+];
+const WINDOWS_SYSTEM_VARS: [&str; 4] =
+    ["WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"];
+
+/// Folders a session start never turns into a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitInitGuard {
+    /// Never initialised, nor any folder above them.
+    pub refused: Vec<PathBuf>,
+    /// Never initialised, nor any folder above or inside them.
+    pub system: Vec<PathBuf>,
+}
+
+impl GitInitGuard {
+    pub fn for_env(env: &Env) -> GitInitGuard {
+        let mut refused = temp_roots();
+        if env.has_home() {
+            refused.push(env.home.clone());
+        }
+        GitInitGuard {
+            refused,
+            system: system_folders(env),
+        }
     }
-    refused.extend(std::env::home_dir());
-    refused
+
+    pub fn refuses(&self, dir: &str) -> bool {
+        usable_repos(&[dir.to_string()], &temp_roots()).is_empty()
+            || peroun_git::init_target(Path::new(dir), &self.refused, &self.system).is_none()
+    }
+}
+
+fn system_folders(env: &Env) -> Vec<PathBuf> {
+    if env.os != peroun_paths::Os::Windows {
+        return UNIX_SYSTEM.iter().map(PathBuf::from).collect();
+    }
+    let var = |name: &str| {
+        env.vars
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(_, v)| PathBuf::from(v))
+    };
+    let mut list: Vec<PathBuf> = WINDOWS_SYSTEM_VARS.iter().filter_map(|n| var(n)).collect();
+    list.push(PathBuf::from(r"C:\Windows\Temp"));
+    list
 }
 
 /// Creates a repository in `cwd` when it has none, returning the chat notice to show, if any.
+/// Refused folders get no notice; a git failure gets one with a fixed reason.
 pub fn git_init_notice(cwd: &str, init_git: bool) -> Option<String> {
     if !init_git {
         return None;
     }
-    let result = if usable_repos(&[cwd.to_string()], &temp_roots()).is_empty() {
-        EnsureRepo::Skipped("this folder is excluded".to_string())
-    } else {
-        peroun_git::ensure_repo(Path::new(cwd), &refused_folders())
-    };
-    match result {
+    let mut guard = GitInitGuard::for_env(&Env::current());
+    guard.refused.extend(std::env::home_dir());
+    if guard.refuses(cwd) {
+        return None;
+    }
+    match peroun_git::ensure_repo_guarded(Path::new(cwd), &guard.refused, &guard.system, "git") {
         EnsureRepo::Existing => None,
+        EnsureRepo::Skipped(reason) if reason == peroun_git::REFUSED => None,
         EnsureRepo::Created => Some(format!("Created a git repository in {cwd}")),
         EnsureRepo::Skipped(reason) => Some(format!(
             "Did not create a git repository in {cwd}: {reason}"

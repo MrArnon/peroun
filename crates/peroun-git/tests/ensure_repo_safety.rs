@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use peroun_git::{EnsureRepo, ensure_repo};
+use peroun_git::{EnsureRepo, REFUSED, ensure_repo, ensure_repo_guarded};
 use tempfile::TempDir;
 
 const CHILD_DIR: &str = "PEROUN_ENSURE_CHILD_DIR";
@@ -140,4 +140,102 @@ fn child_with_redirects() {
         ensure_repo(&root.join("repo").join("sub"), &[]),
         EnsureRepo::Existing
     );
+}
+
+fn refused(result: EnsureRepo) -> bool {
+    result == EnsureRepo::Skipped(REFUSED.to_string())
+}
+
+#[test]
+fn ancestors_of_refused_folders_are_skipped_but_their_subfolders_are_not() {
+    let tmp = TempDir::new().unwrap();
+    let a = folder(tmp.path(), "a");
+    let home = folder(&a, "home");
+    let project = folder(&home, "Projects/x");
+    let list = vec![home.clone()];
+
+    assert!(refused(ensure_repo(&a, &list)));
+    assert!(refused(ensure_repo(tmp.path(), &list)));
+    assert!(refused(ensure_repo(&home, &list)));
+    assert!(!a.join(".git").exists());
+    assert!(!tmp.path().join(".git").exists());
+
+    assert_eq!(ensure_repo(&project, &list), EnsureRepo::Created);
+    assert!(project.join(".git").is_dir());
+}
+
+#[test]
+fn system_folders_their_ancestors_and_contents_are_skipped() {
+    let tmp = TempDir::new().unwrap();
+    let system = folder(tmp.path(), "sys");
+    let inside = folder(&system, "inner/deep");
+    let beside = folder(tmp.path(), "work");
+    let home = folder(tmp.path(), "home");
+    let project = folder(&home, "Projects/x");
+    let sys = vec![system.clone()];
+    let refused_list = vec![home.clone()];
+
+    for dir in [&system, &inside, &tmp.path().to_path_buf()] {
+        assert!(refused(ensure_repo_guarded(
+            dir,
+            &refused_list,
+            &sys,
+            "git"
+        )));
+        assert!(!dir.join(".git").exists());
+    }
+    assert_eq!(
+        ensure_repo_guarded(&beside, &refused_list, &sys, "git"),
+        EnsureRepo::Created
+    );
+    assert_eq!(
+        ensure_repo_guarded(&project, &refused_list, &sys, "git"),
+        EnsureRepo::Created
+    );
+}
+
+#[cfg(unix)]
+fn fake_git(dir: &Path, init: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("fake-git");
+    let body = format!(
+        "#!/bin/sh\ncase \"$*\" in\n*rev-parse*) echo 'fatal: not a git repository (or any of the parent directories): .git' >&2; exit 128;;\n*init*) {init}; exec sleep 30;;\nesac\nexit 1\n"
+    );
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    script.to_string_lossy().into_owned()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_timed_out_init_removes_the_git_dir_it_created() {
+    let tmp = TempDir::new().unwrap();
+    let tools = folder(tmp.path(), "tools");
+    let dir = folder(tmp.path(), "plain");
+    let git = fake_git(&tools, "mkdir -p .git/objects && touch .git/HEAD");
+
+    match peroun_git::ensure_repo_with_git(&dir, &[], &git) {
+        EnsureRepo::Skipped(reason) => assert_eq!(reason, "git did not answer in time"),
+        other => panic!("expected Skipped, got {other:?}"),
+    }
+    assert!(dir.join(".git").symlink_metadata().is_err());
+    assert!(dir.is_dir());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_timed_out_init_removes_a_git_symlink_without_following_it() {
+    let tmp = TempDir::new().unwrap();
+    let tools = folder(tmp.path(), "tools");
+    let outside = folder(tmp.path(), "outside");
+    fs::write(outside.join("keep.txt"), "synthetic").unwrap();
+    let dir = folder(tmp.path(), "plain");
+    let git = fake_git(&tools, &format!("ln -s '{}' .git", outside.display()));
+
+    assert!(matches!(
+        peroun_git::ensure_repo_with_git(&dir, &[], &git),
+        EnsureRepo::Skipped(_)
+    ));
+    assert!(dir.join(".git").symlink_metadata().is_err());
+    assert!(outside.join("keep.txt").is_file());
 }

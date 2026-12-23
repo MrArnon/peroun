@@ -3,7 +3,9 @@ mod ensure;
 mod rules;
 mod worktree;
 
-pub use ensure::{EnsureRepo, ensure_repo, ensure_repo_with_git};
+pub use ensure::{
+    EnsureRepo, REFUSED, ensure_repo, ensure_repo_guarded, ensure_repo_with_git, init_target,
+};
 pub use rules::{
     Worktree, WorktreeRequest, WorktreeRule, branch_name, default_rule, rule_for, slugify,
 };

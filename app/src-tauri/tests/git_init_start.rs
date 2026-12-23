@@ -1,8 +1,12 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use peroun_lib::{AgentHost, AgentStartRequest, SidecarSpec, StartRequest, git_init_notice};
+use peroun_lib::{
+    AgentHost, AgentStartRequest, GitInitGuard, SidecarSpec, StartRequest, git_init_notice,
+};
+use peroun_paths::{Env, Os};
 use serde_json::{Value, json};
 
 type Events = Arc<Mutex<Vec<(String, Value)>>>;
@@ -64,22 +68,81 @@ fn turned_off_leaves_the_folder_alone() {
 }
 
 #[test]
-fn temporary_folders_and_roots_are_refused_with_a_fixed_reason() {
+fn temporary_folders_and_roots_are_refused_silently() {
     let tmp = tempfile::tempdir().unwrap();
     let inner = tmp.path().join("plain");
     std::fs::create_dir(&inner).unwrap();
-    let cwd = inner.to_string_lossy().into_owned();
 
-    let notice = git_init_notice(&cwd, true).expect("a notice");
-    assert_eq!(
-        notice,
-        format!("Did not create a git repository in {cwd}: this folder is excluded")
-    );
+    assert_eq!(git_init_notice(&inner.to_string_lossy(), true), None);
     assert!(!inner.join(".git").exists());
-
     let root = if cfg!(windows) { "C:\\" } else { "/" };
-    let notice = git_init_notice(root, true).expect("a notice");
-    assert!(notice.ends_with(": this folder is excluded"), "{notice}");
+    assert_eq!(git_init_notice(root, true), None);
+}
+
+fn env_with(os: Os, home: PathBuf, vars: &[(&str, &str)]) -> Env {
+    Env {
+        os,
+        home,
+        vars: vars
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect::<HashMap<_, _>>(),
+        path: vec![],
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn guard_refuses_home_its_ancestors_and_system_folders_but_not_projects() {
+    let tmp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let home = tmp.path().join("home");
+    let project = home.join("Projects").join("x");
+    std::fs::create_dir_all(&project).unwrap();
+    let guard = GitInitGuard::for_env(&env_with(Os::Linux, home.clone(), &[]));
+
+    assert!(guard.refused.contains(&home));
+    let text = |p: &Path| p.to_string_lossy().into_owned();
+    assert!(guard.refuses(&text(&home)));
+    assert!(guard.refuses(&text(tmp.path())));
+    assert!(!guard.refuses(&text(&project)));
+    for system in ["/", "/usr", "/usr/bin", "/etc", "/bin"] {
+        assert!(guard.refuses(system), "{system}");
+    }
+}
+
+#[test]
+fn work_under_the_real_home_is_still_allowed() {
+    let env = Env::current();
+    let guard = GitInitGuard::for_env(&env);
+    let manifest = std::fs::canonicalize(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let home = std::fs::canonicalize(&env.home).unwrap_or(env.home.clone());
+    if manifest.starts_with(&home) && manifest != home {
+        assert!(!guard.refuses(&manifest.to_string_lossy()));
+    }
+    assert!(guard.refuses(&env.home.to_string_lossy()));
+}
+
+#[test]
+fn windows_system_folders_come_from_the_environment() {
+    let env = env_with(
+        Os::Windows,
+        PathBuf::from(r"C:\Users\me"),
+        &[
+            ("windir", r"C:\Windows"),
+            ("ProgramFiles", r"C:\Program Files"),
+            ("ProgramData", ""),
+        ],
+    );
+    let guard = GitInitGuard::for_env(&env);
+    assert_eq!(
+        guard.system,
+        vec![
+            PathBuf::from(r"C:\Windows"),
+            PathBuf::from(r"C:\Program Files"),
+            PathBuf::from(r"C:\Windows\Temp"),
+        ]
+    );
+    assert!(guard.refused.contains(&PathBuf::from(r"C:\Users\me")));
 }
 
 #[test]
