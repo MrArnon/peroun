@@ -56,7 +56,7 @@ files, not the table.
 | [P2-T28](P2-T28-modes.md) | Modes | plan-2c-usability | done | P2-T24 |
 | [P2-T29](P2-T29-models.md) | Models | plan-2c-usability | done | P2-T24 |
 | [P2-T30](P2-T30-slash-commands-from-the-start.md) | Slash commands from the start | plan-2c-usability | done | P2-T24 |
-| [P2-T31](P2-T31-sidebar-groups.md) | Sidebar groups | plan-2c-usability | in-progress | P2-T24 |
+| [P2-T31](P2-T31-sidebar-groups.md) | Sidebar groups | plan-2c-usability | done | P2-T24 |
 | [P2-T32](P2-T32-live-sessions.md) | Live sessions | plan-2c-usability | todo | P2-T24 |
 | [P2-T33](P2-T33-file-links.md) | File links | plan-2c-usability | todo | P2-T24 |
 | [P2-T34](P2-T34-identity.md) | Identity | plan-2c-usability | todo | P2-T24 |
@@ -71,7 +71,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 29/38 done
+- Plan 2: 30/38 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done

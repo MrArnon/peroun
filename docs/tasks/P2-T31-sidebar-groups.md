@@ -2,10 +2,10 @@
 id: P2-T31
 title: "Sidebar groups"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 188fd21
-feat_commit: null
+feat_commit: 343b53b
 ---
 
 # P2-T31: Sidebar groups
