@@ -1,4 +1,12 @@
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import type { ModelOption, SlashCommand } from "../agent-types";
 import { Icon } from "../ui/icons";
@@ -26,6 +34,33 @@ type Props = {
 
 const bare = (c: string) => c.replace(/^\//, "");
 const MAX_ROWS = 12;
+
+const EFFORT_LABEL: Record<string, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
+
+const effortLabel = (level: string) =>
+  EFFORT_LABEL[level] ?? level.charAt(0).toUpperCase() + level.slice(1);
+
+const EDGE = 8;
+
+/** Shifts an open menu sideways so the chat pane does not cut it off. */
+function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
+  useLayoutEffect(() => {
+    const el = menu.current;
+    if (!shown || !el) return;
+    el.style.translate = "";
+    const pane = el.closest(".chat-view")?.getBoundingClientRect();
+    if (!pane) return;
+    const box = el.getBoundingClientRect();
+    const shift = Math.max(Math.min(0, pane.right - EDGE - box.right), pane.left + EDGE - box.left);
+    if (shift) el.style.translate = `${shift}px 0`;
+  }, [menu, shown]);
+}
 
 export function Composer({
   disabled,
@@ -177,8 +212,9 @@ export function Composer({
             <ChoiceMenu
               label="Effort"
               value={effort}
-              valueLabel={effort ?? "default"}
-              choices={efforts.map((level) => ({ value: level, label: level }))}
+              valueLabel={effort ? effortLabel(effort) : "Default"}
+              suffix="effort"
+              choices={efforts.map((level) => ({ value: level, label: effortLabel(level) }))}
               disabled={disabled}
               onSelect={onSetEffort}
             />
@@ -226,6 +262,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const [more, setMore] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const items = useRef(new Map<string, HTMLButtonElement>());
   const focusNext = useRef<string | null>(null);
   const menuId = useId();
@@ -234,6 +271,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
   const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
+  useKeepInPane(list, shown);
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -342,6 +380,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
       )}
       {shown && (
         <div
+          ref={list}
           id={menuId}
           role="menu"
           aria-label="Permission mode"
@@ -386,18 +425,29 @@ type ChoiceMenuProps = {
   label: string;
   value: string | null;
   valueLabel: string;
+  /** Shown after the value only, so the pill reads on its own; the name already has the label. */
+  suffix?: string;
   choices: Choice[];
   disabled: boolean;
   onSelect: (value: string) => void;
 };
 
-function ChoiceMenu({ label, value, valueLabel, choices, disabled, onSelect }: ChoiceMenuProps) {
+function ChoiceMenu({
+  label,
+  value,
+  valueLabel,
+  suffix,
+  choices,
+  disabled,
+  onSelect,
+}: ChoiceMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const shown = open && !disabled;
+  useKeepInPane(list, shown);
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -463,6 +513,7 @@ function ChoiceMenu({ label, value, valueLabel, choices, disabled, onSelect }: C
         }}
       >
         <span className="choice-value">{valueLabel}</span>
+        {suffix && <span className="mode-source">{suffix}</span>}
         <Icon name="chevron-down" />
       </button>
       {shown && (

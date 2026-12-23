@@ -1026,9 +1026,11 @@ button {
 
 .live-row {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
   padding: 4px 12px;
   border: none;
   background: none;
@@ -1083,6 +1085,10 @@ button {
 .live-item {
   display: flex;
   align-items: center;
+}
+
+.live-item > .icon-button {
+  flex: none;
 }
 
 .live-heading {
@@ -1967,6 +1973,7 @@ button {
 
 .composer-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-2);
@@ -1987,6 +1994,7 @@ button {
   background: var(--surface-1-bg);
   color: var(--surface-1-fg);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2005,7 +2013,9 @@ button {
   z-index: 3;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 18ch;
+  max-width: min(44ch, calc(100cqw - 2 * var(--space-3)));
   padding: var(--space-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
@@ -2249,6 +2259,12 @@ button {
 
 .group-menu {
   position: relative;
+}
+
+.settings-hidden h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-small);
+  font-weight: 600;
 }
 
 .group-options,

@@ -47,3 +47,17 @@ test("styles_stay_local_and_follow_the_system_theme", () => {
   expect(css).not.toMatch(/@import|url\(|@font-face/);
   expect(rule(":root")["color-scheme"]).toBe("light dark");
 });
+
+test("composer_controls_wrap_in_a_narrow_pane", () => {
+  expect(rule(".composer-toolbar")["flex-wrap"]).toBe("wrap");
+  expect(rule(".mode-pill")["white-space"]).toBe("nowrap");
+  expect(rule(".composer-send")["margin-left"]).toBe("auto");
+  expect(rule(".mode-list")).toMatchObject({ width: "max-content" });
+  expect(rule(".mode-list")["max-width"]).toContain("100cqw");
+});
+
+test("live_rows_truncate_the_title_before_the_remove_button", () => {
+  expect(rule(".live-row")).toMatchObject({ flex: "1", "min-width": "0" });
+  expect(rule(".live-item > .icon-button")).toMatchObject({ flex: "none" });
+  expect(rule(".live-title")).toMatchObject({ "min-width": "0", "text-overflow": "ellipsis" });
+});

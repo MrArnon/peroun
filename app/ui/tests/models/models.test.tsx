@@ -103,11 +103,31 @@ test("effort_picker_only_when_supported", () => {
   expect(screen.queryByRole("button", { name: /^Effort:/ })).not.toBeInTheDocument();
 
   push(modelsEvent({ current: "opus-test", effort: "high" }));
-  const button = screen.getByRole("button", { name: "Effort: high" });
+  const button = screen.getByRole("button", { name: "Effort: High" });
   fireEvent.click(button);
-  expect(screen.getByRole("menuitemradio", { name: "low" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "low" }));
+  expect(screen.getByRole("menuitemradio", { name: "Low" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Low" }));
   expect(api.agentSetEffort).toHaveBeenCalledWith("k1", "low");
+});
+
+test("effort_levels_read_as_words_and_the_pill_says_effort", () => {
+  mount();
+  const levels = ["low", "xhigh", "max", "turbo"];
+  const models = [
+    { value: "opus-test", displayName: "Opus Test", description: "", effortLevels: levels },
+  ];
+  push(modelsEvent({ models, current: "opus-test", effort: null }));
+  const pill = screen.getByRole("button", { name: "Effort: Default" });
+  expect(pill).toHaveTextContent(/^Default\s*effort$/);
+  fireEvent.click(pill);
+  const names = screen.getAllByRole("menuitemradio").map((i) => i.getAttribute("aria-label"));
+  expect(names).toEqual(["Low", "Extra high", "Max", "Turbo"]);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Extra high" }));
+  expect(api.agentSetEffort).toHaveBeenCalledWith("k1", "xhigh");
+  push(modelsEvent({ models, current: "opus-test", effort: "xhigh" }));
+  expect(screen.getByRole("button", { name: "Effort: Extra high" })).toHaveTextContent(
+    /^Extra high\s*effort$/,
+  );
 });
 
 const gateway = {
@@ -182,4 +202,24 @@ test("old_profiles_keep_tiers", () => {
       }),
     }),
   );
+});
+
+test("an_open_picker_moves_left_to_stay_inside_a_narrow_pane", () => {
+  const rect = (left: number, right: number) =>
+    ({ left, right, top: 0, bottom: 0, width: right - left, height: 0, x: left, y: 0 }) as DOMRect;
+  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.classList.contains("chat-view")) return rect(0, 300);
+    if (this.classList.contains("mode-list")) return rect(200, 450);
+    return rect(0, 0);
+  });
+  try {
+    mount();
+    push(modelsEvent());
+    fireEvent.click(screen.getByRole("button", { name: "Model: Sonnet Test" }));
+    expect(screen.getByRole("menu", { name: "Model" }).style.translate).toBe("-158px 0");
+  } finally {
+    spy.mockRestore();
+  }
 });
