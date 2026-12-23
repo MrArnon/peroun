@@ -93,16 +93,16 @@ export function initTheme(): void {
 
 const TERMINAL = {
   light: {
-    background: "#ffffff",
-    foreground: "#1f2328",
-    cursor: "#1d5fc4",
-    selectionBackground: "#b6d4fb",
+    background: "#f6f4f0",
+    foreground: "#26231f",
+    cursor: "#3b4ea6",
+    selectionBackground: "#cdd3ee",
   },
   dark: {
-    background: "#16181d",
-    foreground: "#e6e8ec",
-    cursor: "#58a6ff",
-    selectionBackground: "#264f78",
+    background: "#1b1a18",
+    foreground: "#e8e4dc",
+    cursor: "#8e9be0",
+    selectionBackground: "#3a3f63",
   },
 };
 

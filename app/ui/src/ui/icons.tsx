@@ -22,7 +22,8 @@ export type IconName =
   | "chevron-down"
   | "warning"
   | "info"
-  | "dot";
+  | "dot"
+  | "brand";
 
 const PATHS: Record<IconName, ReactNode> = {
   sessions: (
@@ -146,6 +147,16 @@ const PATHS: Record<IconName, ReactNode> = {
   dot: (
     <>
       <circle cx="8" cy="8" r="2.5" />
+    </>
+  ),
+  brand: (
+    <>
+      <circle cx="8" cy="8" r="7" />
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M8 8a6 6 0 0 1 0-6 6 6 0 0 1 0 6 6 6 0 0 1 5.196-3 6 6 0 0 1-5.196 3 6 6 0 0 1 5.196 3 6 6 0 0 1-5.196-3 6 6 0 0 1 0 6 6 6 0 0 1 0-6 6 6 0 0 1-5.196 3 6 6 0 0 1 5.196-3 6 6 0 0 1-5.196-3 6 6 0 0 1 5.196 3z"
+      />
     </>
   ),
 };

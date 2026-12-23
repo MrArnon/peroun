@@ -23,7 +23,7 @@ import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
-import { EmptyState, RecentSessions } from "./EmptyState";
+import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
 import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
@@ -486,6 +486,8 @@ export function Workspace() {
       case "start":
         return (
           <div className="start-panel">
+            <BrandMark />
+            <h2 className="start-title">No sessions open</h2>
             <p className="panel-hint">Choose a session in the sidebar to read it here.</p>
             <RecentSessions onOpen={openTranscript} />
           </div>

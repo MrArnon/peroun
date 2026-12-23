@@ -26,6 +26,14 @@ function useRecentSessions(): SessionRow[] {
   return rows;
 }
 
+export function BrandMark() {
+  return (
+    <span className="empty-mark">
+      <Icon name="brand" title="Peroun" />
+    </span>
+  );
+}
+
 export function RecentSessions({ onOpen }: { onOpen: (row: SessionRow) => void }) {
   const rows = useRecentSessions();
   const [open, setOpen] = useState(false);
@@ -83,7 +91,12 @@ export function EmptyState(props: Props) {
   const app = props.variant === "app";
   return (
     <div className={app ? "empty-state empty-app" : "empty-state"}>
-      {app && <p className="empty-brand">Peroun</p>}
+      {app && <BrandMark />}
+      {app && (
+        <p className="empty-brand" aria-hidden="true">
+          Peroun
+        </p>
+      )}
       <h2>{app ? "No sessions open" : "This pane is empty"}</h2>
       <p className="empty-help">
         {app
