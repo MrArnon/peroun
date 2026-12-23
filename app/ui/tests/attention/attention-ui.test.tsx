@@ -11,6 +11,9 @@ vi.mock("@xterm/addon-fit", async () => (await import("../workspace/helpers")).f
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
 vi.mock("../../src/notify", () => notify);
 
+// Load the mocked api once so its factory does not reset mocks seeded inside the first test.
+await import("../../src/api");
+
 const LAYOUT_KEY = "peroun.workspace.layout";
 const SETTING = "peroun.notifications";
 
