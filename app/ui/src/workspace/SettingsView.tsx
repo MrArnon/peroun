@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
+import { HIDDEN_KEY, useGroupList } from "../groupPrefs";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
@@ -11,6 +12,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const modeId = useId();
   const modeHint = useId();
   const [mode, setMode] = useState(defaultMode);
+  const hidden = useGroupList(HIDDEN_KEY);
   return (
     <div className="settings">
       <section className="settings-section">
@@ -45,6 +47,23 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           New and resumed sessions start in this mode. If it is not available, the session starts in
           the mode from your Claude settings and says why.
         </p>
+        <div className="settings-hidden">
+          <h4>Hidden repositories</h4>
+          {hidden.list.length === 0 ? (
+            <p className="settings-hint">No repositories are hidden.</p>
+          ) : (
+            <ul>
+              {hidden.list.map((label) => (
+                <li key={label} className="settings-row">
+                  <span>{label}</span>
+                  <button type="button" onClick={() => hidden.remove(label)}>
+                    Show<span className="visually-hidden"> {label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
       <section className="settings-section">
         <h3>Notifications</h3>

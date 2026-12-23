@@ -3,9 +3,11 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   listSessions,
   onIndexUpdated,
@@ -14,7 +16,8 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
-import { groupSessions } from "./grouping";
+import { groupSessions, repoLabel } from "./grouping";
+import { COLLAPSED_KEY, HIDDEN_KEY, useGroupList } from "./groupPrefs";
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
 
@@ -34,6 +37,7 @@ type RowProps = {
   selected: boolean;
   tabbable: boolean;
   viaChild: boolean;
+  hidden?: boolean;
   nested?: boolean;
   onPick: (id: string) => void;
   onFocusRow: (id: string) => void;
@@ -44,6 +48,7 @@ function SessionOption({
   selected,
   tabbable,
   viaChild,
+  hidden,
   nested,
   onPick,
   onFocusRow,
@@ -83,10 +88,71 @@ function SessionOption({
           </span>
         ) : null}
       </span>
+      {hidden ? <span className="badge">Hidden</span> : null}
       {viaChild ? (
         <span id={badgeId} className="badge">
           in subagent
         </span>
+      ) : null}
+    </div>
+  );
+}
+
+function GroupMenu({ label, onHide }: { label: string; onHide: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const item = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    item.current?.focus();
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [open]);
+
+  return (
+    <div className="group-menu" ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className="group-options"
+        aria-label={`Options for ${label}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => flushSync(() => setOpen(!open))}
+      >
+        ⋯
+      </button>
+      {open ? (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={`Options for ${label}`}
+          className="group-menu-list"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+              trigger.current?.focus();
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab") {
+              e.preventDefault();
+            }
+          }}
+          onBlur={(e) => {
+            if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+          }}
+        >
+          <button ref={item} type="button" role="menuitem" onClick={onHide}>
+            Hide this repository
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -174,6 +240,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
   const hits = useSearch(text);
+  const collapsed = useGroupList(COLLAPSED_KEY);
+  const hidden = useGroupList(HIDDEN_KEY);
 
   const pick = (id: string) => {
     setSelectedId(id);
@@ -198,10 +266,15 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   };
 
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
-  const groups = groupSessions(hits ? hits.map((h) => h.session) : rows);
-  const renderedIds = groups.flatMap((g) =>
-    g.sessions.flatMap((s) => [s.id, ...(hits ? [] : (children[s.id] ?? []).map((c) => c.id))]),
+  const groups = groupSessions(hits ? hits.map((h) => h.session) : rows).filter(
+    (g) => hits || !hidden.list.includes(g.label),
   );
+  const isCollapsed = (label: string) => !hits && collapsed.list.includes(label);
+  const renderedIds = groups
+    .filter((g) => !isCollapsed(g.label))
+    .flatMap((g) =>
+      g.sessions.flatMap((s) => [s.id, ...(hits ? [] : (children[s.id] ?? []).map((c) => c.id))]),
+    );
   const tabbableId = lastId && renderedIds.includes(lastId) ? lastId : renderedIds[0];
 
   return (
@@ -218,14 +291,37 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
           <div key={group.label} role="group" aria-labelledby={`group-${group.label}`}>
-            <h2 id={`group-${group.label}`}>{group.label}</h2>
-            {group.sessions.map((s) => (
+            <div className={hits ? undefined : "group-head"}>
+              <h2 id={`group-${group.label}`}>
+                {hits ? (
+                  group.label
+                ) : (
+                  <button
+                    type="button"
+                    className="group-toggle"
+                    aria-expanded={!isCollapsed(group.label)}
+                    onClick={() =>
+                      isCollapsed(group.label)
+                        ? collapsed.remove(group.label)
+                        : collapsed.add(group.label)
+                    }
+                  >
+                    {group.label}
+                  </button>
+                )}
+              </h2>
+              {hits ? null : (
+                <GroupMenu label={group.label} onHide={() => hidden.add(group.label)} />
+              )}
+            </div>
+            {(isCollapsed(group.label) ? [] : group.sessions).map((s) => (
               <div key={s.id}>
                 <SessionOption
                   session={s}
                   selected={s.id === selectedId}
                   tabbable={s.id === tabbableId}
                   viaChild={viaChild.get(s.id) ?? false}
+                  hidden={!!hits && hidden.list.includes(repoLabel(s.cwd))}
                   onPick={pick}
                   onFocusRow={setLastId}
                 />

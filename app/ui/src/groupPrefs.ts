@@ -1,0 +1,62 @@
+import { useSyncExternalStore } from "react";
+
+export const COLLAPSED_KEY = "peroun.collapsedGroups";
+export const HIDDEN_KEY = "peroun.hiddenGroups";
+
+const EMPTY: readonly string[] = [];
+const listeners = new Set<() => void>();
+const cache = new Map<string, { raw: string | null; list: readonly string[] }>();
+
+function parse(raw: string | null): readonly string[] {
+  if (raw === null) return EMPTY;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : EMPTY;
+  } catch {
+    return EMPTY;
+  }
+}
+
+function read(key: string): readonly string[] {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(key);
+  } catch {}
+  const hit = cache.get(key);
+  if (hit && hit.raw === raw) return hit.list;
+  const list = parse(raw);
+  cache.set(key, { raw, list });
+  return list;
+}
+
+function write(key: string, list: readonly string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {}
+  for (const l of listeners) l();
+}
+
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    listeners.delete(fn);
+    window.removeEventListener("storage", fn);
+  };
+}
+
+export function useGroupList(key: string) {
+  const list = useSyncExternalStore(subscribe, () => read(key));
+  return {
+    list,
+    add: (label: string) => {
+      const cur = read(key);
+      if (!cur.includes(label)) write(key, [...cur, label]);
+    },
+    remove: (label: string) =>
+      write(
+        key,
+        read(key).filter((l) => l !== label),
+      ),
+  };
+}

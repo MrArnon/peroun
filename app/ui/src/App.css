@@ -2135,3 +2135,95 @@ button {
     outline: 2px solid Highlight;
   }
 }
+
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--space-2);
+}
+
+.group-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-toggle {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-transform: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.group-toggle::before {
+  content: "▾ ";
+}
+
+.group-toggle[aria-expanded="false"]::before {
+  content: "▸ ";
+}
+
+.group-menu {
+  position: relative;
+}
+
+.group-options,
+.group-menu-list button,
+.settings-hidden button {
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.group-menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  min-width: 18ch;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 4px 16px var(--overlay);
+  text-transform: none;
+}
+
+.group-menu-list button {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+}
+
+.group-options:hover,
+.group-menu-list button:hover,
+.settings-hidden button:hover {
+  background: var(--surface-2-bg);
+}
+
+.group-toggle:focus-visible,
+.group-options:focus-visible,
+.group-menu-list button:focus-visible,
+.settings-hidden button:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: 1px;
+}
+
+.settings-hidden ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
