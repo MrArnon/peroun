@@ -125,7 +125,7 @@ function withWords(lines: Line[]): WLine[] {
       cells += tokenCount(before) * tokenCount(after);
       if (cells > WORD_CELL_BUDGET) return out;
       const parts = wordDiff(before, after);
-      if (!related(parts, Math.min(before.length, after.length))) continue;
+      if (!related(parts)) continue;
       out[i + k].parts = side(parts, "add");
       out[d + k].parts = side(parts, "del");
     }
@@ -145,8 +145,16 @@ function side(parts: WordPart[], drop: "add" | "del"): WordPart[] {
   return out;
 }
 
-function related(parts: WordPart[], shorter: number): boolean {
+function related(parts: WordPart[]): boolean {
   let shared = 0;
-  for (const p of parts) if (p.kind === "same" && WORD_CHAR.test(p.text)) shared += p.text.length;
-  return shared > 0 && shared >= MIN_SHARED * shorter;
+  let before = 0;
+  let after = 0;
+  for (const p of parts) {
+    if (!WORD_CHAR.test(p.text)) continue;
+    const n = p.text.length;
+    if (p.kind === "same") shared += n;
+    if (p.kind !== "add") before += n;
+    if (p.kind !== "del") after += n;
+  }
+  return shared > 0 && shared >= MIN_SHARED * Math.min(before, after);
 }
