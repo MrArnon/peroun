@@ -4,6 +4,8 @@ export interface AgentSession {
   prompt(text: string): Promise<void>;
   interrupt(): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
+  setModel?(model: string): Promise<void>;
+  setEffort?(level: string): Promise<void>;
   respond(requestId: string, r: AgentResponse): void;
   close(): Promise<void>;
 }

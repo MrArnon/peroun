@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { ModelOption } from "../agent-types";
 import { Icon } from "../ui/icons";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 
@@ -16,6 +17,11 @@ type Props = {
   modeFromSettings?: boolean;
   modeNote?: string;
   onSetMode?: (mode: string) => void;
+  models?: ModelOption[];
+  model?: string | null;
+  effort?: string | null;
+  onSetModel?: (model: string) => void;
+  onSetEffort?: (level: string) => void;
 };
 
 const bare = (c: string) => c.replace(/^\//, "");
@@ -33,6 +39,11 @@ export function Composer({
   modeFromSettings = false,
   modeNote,
   onSetMode,
+  models = [],
+  model = null,
+  effort = null,
+  onSetModel,
+  onSetEffort,
 }: Props) {
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
@@ -45,6 +56,8 @@ export function Composer({
   const current = Math.min(active, Math.max(options.length - 1, 0));
   const optionId = (n: number) => `${listId}-opt-${n}`;
   const rows = Math.min(MAX_ROWS, value.split("\n").length);
+  const currentModel = models.find((m) => m.value === model);
+  const efforts = currentModel?.effortLevels ?? [];
 
   // `rows` does not count wrapped lines, so the box also follows its content height.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
@@ -142,6 +155,30 @@ export function Composer({
               note={modeNote}
               disabled={disabled}
               onSelect={onSetMode}
+            />
+          )}
+          {models.length > 0 && onSetModel && (
+            <ChoiceMenu
+              label="Model"
+              value={model}
+              valueLabel={currentModel?.displayName ?? model ?? "Default"}
+              choices={models.map((m) => ({
+                value: m.value,
+                label: m.displayName,
+                detail: m.description,
+              }))}
+              disabled={disabled}
+              onSelect={onSetModel}
+            />
+          )}
+          {efforts.length > 0 && onSetEffort && (
+            <ChoiceMenu
+              label="Effort"
+              value={effort}
+              valueLabel={effort ?? "default"}
+              choices={efforts.map((level) => ({ value: level, label: level }))}
+              disabled={disabled}
+              onSelect={onSetEffort}
             />
           )}
           {running ? (
@@ -335,6 +372,135 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
             More
           </button>
           {moreShown && MORE_MODES.map(radio)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Choice = { value: string; label: string; detail?: string };
+
+type ChoiceMenuProps = {
+  label: string;
+  value: string | null;
+  valueLabel: string;
+  choices: Choice[];
+  disabled: boolean;
+  onSelect: (value: string) => void;
+};
+
+function ChoiceMenu({ label, value, valueLabel, choices, disabled, onSelect }: ChoiceMenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const shown = open && !disabled;
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) pill.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!shown) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [shown]);
+
+  useEffect(() => {
+    if (!shown) return;
+    const items = [
+      ...(list.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+    ];
+    (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+  }, [shown]);
+
+  const onMenuKey = (e: KeyboardEvent) => {
+    const items = [
+      ...(list.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+    ];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const move = (n: number) => {
+      e.preventDefault();
+      items[(n + items.length) % items.length]?.focus();
+    };
+    if (e.key === "ArrowDown") move(at + 1);
+    else if (e.key === "ArrowUp") move(at - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(items.length - 1);
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "Tab") close(false);
+  };
+
+  return (
+    <div className="mode-menu" ref={root}>
+      <button
+        ref={pill}
+        type="button"
+        className="mode-pill"
+        aria-label={`${label}: ${valueLabel}`}
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        aria-controls={shown ? menuId : undefined}
+        title={label}
+        disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => (shown ? close(false) : flushSync(() => setOpen(true)))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <span className="choice-value">{valueLabel}</span>
+        <Icon name="chevron-down" />
+      </button>
+      {shown && (
+        <div
+          ref={list}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          className="mode-list"
+          onKeyDown={onMenuKey}
+          onMouseDown={(e) => e.preventDefault()}
+          onBlur={(e) => {
+            if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+          }}
+        >
+          {choices.map((c, n) => (
+            <button
+              key={c.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={c.value === value}
+              aria-label={c.label}
+              aria-describedby={c.detail ? `${menuId}-${n}` : undefined}
+              tabIndex={-1}
+              onClick={() => {
+                close(true);
+                if (c.value !== value) onSelect(c.value);
+              }}
+            >
+              <Icon name="check" />
+              <span className="choice-text">
+                <span>{c.label}</span>
+                {c.detail && (
+                  <span id={`${menuId}-${n}`} className="choice-detail">
+                    {c.detail}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </div>

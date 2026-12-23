@@ -1100,6 +1100,7 @@ fn run_gateway(
                 name: "Probe gateway".into(),
                 kind: ProfileKind::Gateway { base_url },
                 models: None,
+                default_model: None,
                 has_secret: false,
             },
             Some(DUMMY_KEY.into()),

@@ -97,6 +97,8 @@ pub fn run() {
             ipc::agent_prompt,
             ipc::agent_interrupt,
             ipc::agent_set_mode,
+            ipc::agent_set_model,
+            ipc::agent_set_effort,
             ipc::agent_respond,
             ipc::agent_close,
             ipc::agent_list,

@@ -5,6 +5,8 @@ export interface MockSession extends AgentSession {
   prompts: string[];
   responses: { requestId: string; response: AgentResponse }[];
   modes: string[];
+  models: string[];
+  efforts: string[];
   interrupted: number;
   closed: boolean;
   emit(e: AgentEvent): void;
@@ -24,6 +26,8 @@ export function createMockBackend(): MockBackend {
         prompts: [],
         responses: [],
         modes: [],
+        models: [],
+        efforts: [],
         interrupted: 0,
         closed: false,
         emit,
@@ -35,6 +39,12 @@ export function createMockBackend(): MockBackend {
         },
         async setMode(mode: PermissionMode) {
           session.modes.push(mode);
+        },
+        async setModel(model: string) {
+          session.models.push(model);
+        },
+        async setEffort(level: string) {
+          session.efforts.push(level);
         },
         respond(requestId, response) {
           session.responses.push({ requestId, response });

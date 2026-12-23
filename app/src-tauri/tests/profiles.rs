@@ -11,6 +11,7 @@ fn profile(id: &str, name: &str, kind: ProfileKind) -> Profile {
         name: name.into(),
         kind,
         models: None,
+        default_model: None,
         has_secret: false,
     }
 }

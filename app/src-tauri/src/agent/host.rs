@@ -19,6 +19,7 @@ pub const HISTORY_LIMIT: usize = 2000;
 /// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
 pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
 const BYPASS_MODE: &str = "bypassPermissions";
+const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 #[must_use]
 pub fn valid_permission_mode(mode: &str) -> bool {
@@ -266,6 +267,28 @@ impl AgentHost {
             key,
             "session/setMode",
             json!({ "sessionKey": key, "mode": mode }),
+        )
+    }
+
+    pub fn set_model(&self, key: &str, model: &str) -> Result<(), String> {
+        if !crate::profiles::valid_model_id(model) {
+            return Err("not a model id".to_string());
+        }
+        self.simple(
+            key,
+            "session/setModel",
+            json!({ "sessionKey": key, "model": model }),
+        )
+    }
+
+    pub fn set_effort(&self, key: &str, level: &str) -> Result<(), String> {
+        if !EFFORT_LEVELS.contains(&level) {
+            return Err(format!("effort level not allowed: {level}"));
+        }
+        self.simple(
+            key,
+            "session/setEffort",
+            json!({ "sessionKey": key, "level": level }),
         )
     }
 
@@ -754,6 +777,14 @@ mod mode_tests {
         assert!(err.contains("not allowed"), "{err}");
         assert!(!valid_permission_mode(BYPASS_MODE));
         assert!(PERMISSION_MODES.iter().all(|m| valid_permission_mode(m)));
+    }
+
+    #[test]
+    fn bad_models_and_effort_levels_never_reach_the_sidecar() {
+        let err = host().set_model("s-1", "two words").unwrap_err();
+        assert!(err.contains("not a model id"), "{err}");
+        let err = host().set_effort("s-1", "huge").unwrap_err();
+        assert!(err.contains("not allowed"), "{err}");
     }
 }
 

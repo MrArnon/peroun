@@ -12,6 +12,8 @@ export type Method =
   | "session/prompt"
   | "session/interrupt"
   | "session/setMode"
+  | "session/setModel"
+  | "session/setEffort"
   | "session/respond"
   | "session/close";
 
@@ -48,6 +50,18 @@ export type Question = {
   header: string;
   multiSelect: boolean;
   options: { label: string; description: string }[];
+};
+
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+export const isEffortLevel = (v: unknown): v is string =>
+  typeof v === "string" && (EFFORT_LEVELS as readonly string[]).includes(v);
+
+export type ModelOption = {
+  value: string;
+  displayName: string;
+  description: string;
+  effortLevels: string[];
 };
 
 export type AgentEvent =
@@ -89,6 +103,7 @@ export type AgentEvent =
       exitCode?: number;
     }
   | { kind: "modeChanged"; mode: string }
+  | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }

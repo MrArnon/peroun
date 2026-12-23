@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Models, Profile, ProfileKind } from "../api";
 import { useFieldText } from "../ui/field";
+import { Icon } from "../ui/icons";
 
 type KindType = Exclude<ProfileKind["type"], "inherit">;
 
@@ -39,6 +40,9 @@ export function ProfileForm({ profile, onSave }: Props) {
     sonnet: profile?.models?.sonnet ?? "",
     haiku: profile?.models?.haiku ?? "",
   });
+  const [defaultModel, setDefaultModel] = useState(profile?.defaultModel ?? "");
+  const [advanced, setAdvanced] = useState(false);
+  const advancedId = useId();
   const [secret, setSecret] = useState("");
   const [attempts, setAttempts] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -77,7 +81,17 @@ export function ProfileForm({ profile, onSave }: Props) {
     null,
     profile?.hasSecret ? savedId : undefined,
   );
-  const modelsText = useFieldText("Optional. Leave blank to use the default model.", null);
+  const defaultModelText = useFieldText(
+    "Optional. A model id; leave blank for the provider's default.",
+    null,
+  );
+  const modelsText = useFieldText(
+    "Optional. The model id the gateway serves for each tier; leave blank for its default.",
+    null,
+  );
+  const hasTiers = MODEL_KEYS.some((m) => models[m].trim() !== "");
+  // Tiers saved for another connection stay visible so they can still be changed or cleared.
+  const showAdvanced = type === "gateway" || hasTiers;
 
   useEffect(() => {
     if (attempts > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -95,11 +109,13 @@ export function ProfileForm({ profile, onSave }: Props) {
       sonnet: blank(models.sonnet),
       haiku: blank(models.haiku),
     };
+    const chosen = blank(defaultModel);
     return {
       id: profile?.id ?? newId(),
       name: name.trim(),
       kind,
       models: m.opus || m.sonnet || m.haiku ? m : null,
+      ...(chosen ? { defaultModel: chosen } : {}),
       hasSecret: profile?.hasSecret ?? false,
     };
   }
@@ -235,19 +251,53 @@ export function ProfileForm({ profile, onSave }: Props) {
       </fieldset>
       <fieldset className="field-group">
         <legend>Models</legend>
-        {MODEL_KEYS.map((m) => (
-          <div className="field" key={m}>
-            <label>
-              {`${m[0]?.toUpperCase()}${m.slice(1)} model`}
-              <input
-                value={models[m]}
-                aria-describedby={modelsText.describedBy}
-                onChange={(e) => setModels((cur) => ({ ...cur, [m]: e.target.value }))}
-              />
-            </label>
-          </div>
-        ))}
-        {modelsText.note}
+        <div className="field">
+          <label>
+            Default model
+            <input
+              value={defaultModel}
+              placeholder="Provider's default"
+              spellCheck={false}
+              autoComplete="off"
+              aria-describedby={defaultModelText.describedBy}
+              onChange={(e) => setDefaultModel(e.target.value)}
+            />
+          </label>
+          {defaultModelText.note}
+        </div>
+        {showAdvanced && (
+          <>
+            <button
+              type="button"
+              className="field-disclosure"
+              aria-expanded={advanced}
+              aria-controls={advanced ? advancedId : undefined}
+              onClick={() => setAdvanced((v) => !v)}
+            >
+              <Icon name={advanced ? "chevron-down" : "chevron-right"} />
+              Advanced
+            </button>
+            {advanced && (
+              <div id={advancedId} className="field-advanced">
+                {MODEL_KEYS.map((m) => (
+                  <div className="field" key={m}>
+                    <label>
+                      {`${m[0]?.toUpperCase()}${m.slice(1)} model`}
+                      <input
+                        value={models[m]}
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-describedby={modelsText.describedBy}
+                        onChange={(e) => setModels((cur) => ({ ...cur, [m]: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                ))}
+                {modelsText.note}
+              </div>
+            )}
+          </>
+        )}
       </fieldset>
       <div className="form-actions">
         <button type="submit" className="dialog-button" data-variant="primary">

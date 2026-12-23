@@ -116,6 +116,10 @@ export const agentPrompt = (key: string, text: string) =>
 export const agentInterrupt = (key: string) => invoke<void>("agent_interrupt", { key });
 export const agentSetMode = (key: string, mode: string) =>
   invoke<void>("agent_set_mode", { key, mode });
+export const agentSetModel = (key: string, model: string) =>
+  invoke<void>("agent_set_model", { key, model });
+export const agentSetEffort = (key: string, level: string) =>
+  invoke<void>("agent_set_effort", { key, level });
 export const agentRespond = (key: string, requestId: string, response: AgentResponse) =>
   invoke<void>("agent_respond", { key, requestId, response });
 export const agentClose = (key: string) => invoke<void>("agent_close", { key });
@@ -159,6 +163,8 @@ export type Profile = {
   name: string;
   kind: ProfileKind;
   models: Models | null;
+  /** A model id; absent means the provider's default. */
+  defaultModel?: string | null;
   hasSecret: boolean;
 };
 export type ProfileOption = Pick<Profile, "id" | "name">;

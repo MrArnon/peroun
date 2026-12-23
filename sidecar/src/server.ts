@@ -3,6 +3,7 @@ import {
   type AgentEvent,
   type AgentResponse,
   encode,
+  isEffortLevel,
   isPermissionMode,
   type PermissionMode,
   type StartParams,
@@ -157,6 +158,26 @@ export function createServer(
         const p = objectParams(params);
         const s = session(p);
         await s.setMode(parseMode(p.mode));
+        return {};
+      }
+      case "session/setModel": {
+        const p = objectParams(params);
+        const s = session(p);
+        const model = requireString(p, "model");
+        if (!/^[^\s\p{Cc}]{1,200}$/u.test(model)) {
+          throw new RpcError(INVALID_PARAMS, "model is not a model id");
+        }
+        if (!s.setModel) throw new RpcError(METHOD_NOT_FOUND, "this backend cannot change models");
+        await s.setModel(model);
+        return {};
+      }
+      case "session/setEffort": {
+        const p = objectParams(params);
+        const s = session(p);
+        const level = p.level;
+        if (!isEffortLevel(level)) throw new RpcError(INVALID_PARAMS, "unknown effort level");
+        if (!s.setEffort) throw new RpcError(METHOD_NOT_FOUND, "this backend cannot set effort");
+        await s.setEffort(level);
         return {};
       }
       case "session/respond": {

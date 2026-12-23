@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { AgentResponse } from "../agent-types";
-import { agentInterrupt, agentPrompt, agentRespond, agentSetMode, onAgentEvent } from "../api";
+import {
+  agentInterrupt,
+  agentPrompt,
+  agentRespond,
+  agentSetEffort,
+  agentSetMode,
+  agentSetModel,
+  onAgentEvent,
+} from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
@@ -94,6 +102,20 @@ function ChatSession({
     [sessionKey, fail],
   );
 
+  const setModel = useCallback(
+    (model: string) => {
+      agentSetModel(sessionKey, model).catch((e) => fail(e, false));
+    },
+    [sessionKey, fail],
+  );
+
+  const setEffort = useCallback(
+    (level: string) => {
+      agentSetEffort(sessionKey, level).catch((e) => fail(e, false));
+    },
+    [sessionKey, fail],
+  );
+
   return (
     <section className="chat-view">
       <header className="chat-header">
@@ -134,6 +156,11 @@ function ChatSession({
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
         onSetMode={setMode}
+        models={state.models}
+        model={state.model}
+        effort={state.effort}
+        onSetModel={setModel}
+        onSetEffort={setEffort}
       />
     </section>
   );

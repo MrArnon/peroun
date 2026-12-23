@@ -105,6 +105,9 @@ export function createChatStore(): ChatStore {
           mode: e.state.mode,
           modeFromSettings: e.state.modeFromSettings,
           modeNote: e.state.modeNote,
+          models: e.state.models,
+          model: e.state.model,
+          effort: e.state.effort,
         },
         { kind: "notice", text: notice },
       );

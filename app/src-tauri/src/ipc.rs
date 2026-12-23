@@ -172,6 +172,16 @@ pub async fn agent_set_mode(app: AppHandle, key: String, mode: String) -> Result
 }
 
 #[tauri::command]
+pub async fn agent_set_model(app: AppHandle, key: String, model: String) -> Result<(), String> {
+    agents(app, move |s| s.host().set_model(&key, &model)).await
+}
+
+#[tauri::command]
+pub async fn agent_set_effort(app: AppHandle, key: String, level: String) -> Result<(), String> {
+    agents(app, move |s| s.host().set_effort(&key, &level)).await
+}
+
+#[tauri::command]
 pub async fn agent_respond(
     app: AppHandle,
     key: String,

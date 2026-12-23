@@ -13,6 +13,7 @@ fn gateway(id: &str) -> Profile {
             base_url: "https://gateway.example.test".into(),
         },
         models: None,
+        default_model: None,
         has_secret: false,
     }
 }

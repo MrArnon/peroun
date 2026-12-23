@@ -15,6 +15,13 @@ export type Question = {
   options: { label: string; description: string }[];
 };
 
+export type ModelOption = {
+  value: string;
+  displayName: string;
+  description: string;
+  effortLevels: string[];
+};
+
 export type AgentEvent =
   | {
       kind: "ready";
@@ -54,6 +61,7 @@ export type AgentEvent =
       exitCode?: number;
     }
   | { kind: "modeChanged"; mode: string }
+  | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }

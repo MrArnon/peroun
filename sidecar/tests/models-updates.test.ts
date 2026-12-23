@@ -1,0 +1,104 @@
+import { expect, test, vi } from "vitest";
+import { createClaudeBackend } from "../src/claude/backend.js";
+import type { AgentEvent } from "../src/protocol.js";
+
+const fakeQuery = (supportedModels: () => Promise<unknown[]>) => {
+  const queue: unknown[] = [];
+  let waiter: ((r: IteratorResult<unknown>) => void) | undefined;
+  const flush = () => {
+    if (waiter && queue.length > 0) {
+      const w = waiter;
+      waiter = undefined;
+      w({ value: queue.shift(), done: false });
+    }
+  };
+  const queryFn = () => ({
+    [Symbol.asyncIterator]: () => ({
+      next: () =>
+        new Promise<IteratorResult<unknown>>((resolve) => {
+          waiter = resolve;
+          flush();
+        }),
+    }),
+    interrupt: async () => {},
+    setPermissionMode: async () => {},
+    supportedModels,
+    setModel: async () => {},
+    applyFlagSettings: async () => {},
+    close: () => {},
+  });
+  return {
+    queryFn,
+    push: (m: unknown) => {
+      queue.push(m);
+      flush();
+    },
+  };
+};
+
+const init = (model: string, extra: object = {}) => ({
+  type: "system",
+  subtype: "init",
+  session_id: "sess-1",
+  model,
+  cwd: "/tmp/work",
+  permissionMode: "default",
+  mcp_servers: [],
+  slash_commands: [],
+  ...extra,
+});
+
+const rows = [
+  {
+    value: "big",
+    resolvedModel: "big-test-2",
+    displayName: "Big",
+    description: "",
+    supportedEffortLevels: ["low", "high"],
+  },
+  { value: "small", displayName: "Small", description: "" },
+];
+
+const start = async (fake: ReturnType<typeof fakeQuery>, events: AgentEvent[]) =>
+  createClaudeBackend(fake.queryFn as never).start(
+    { sessionKey: "k1", cwd: "/tmp/work", claudePath: "/x" },
+    (e) => events.push(e),
+  );
+
+const models = (events: AgentEvent[]) =>
+  events.filter((e): e is Extract<AgentEvent, { kind: "models" }> => e.kind === "models");
+
+test("resolved_id_and_reported_effort_mark_the_alias_row", async () => {
+  const events: AgentEvent[] = [];
+  const fake = fakeQuery(async () => rows);
+  await start(fake, events);
+  fake.push(init("big-test-2", { effort: "high" }));
+  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  expect(models(events)[0]).toMatchObject({ current: "big", effort: "high" });
+  expect(JSON.stringify(models(events)[0])).not.toContain("resolved");
+});
+
+test("changes_are_reported_back_and_effort_drops_where_unsupported", async () => {
+  const events: AgentEvent[] = [];
+  const fake = fakeQuery(async () => rows);
+  const session = await start(fake, events);
+  fake.push(init("big"));
+  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  await session.setEffort?.("low");
+  expect(models(events)[1]).toMatchObject({ current: "big", effort: "low" });
+  await session.setModel?.("small");
+  expect(models(events)[2]).toMatchObject({ current: "small", effort: null });
+  await expect(session.setEffort?.("huge")).rejects.toThrow(/not allowed/);
+});
+
+test("no_models_event_when_the_agent_cannot_list_them", async () => {
+  const events: AgentEvent[] = [];
+  const fake = fakeQuery(async () => {
+    throw new Error("not available");
+  });
+  await start(fake, events);
+  fake.push(init("big"));
+  await vi.waitFor(() => expect(events.some((e) => e.kind === "ready")).toBe(true));
+  await new Promise((r) => setTimeout(r, 10));
+  expect(models(events)).toHaveLength(0);
+});

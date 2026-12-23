@@ -47,6 +47,8 @@ pub struct Profile {
     pub kind: ProfileKind,
     #[serde(default)]
     pub models: Option<Models>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
     #[serde(default)]
     pub has_secret: bool,
 }
@@ -58,6 +60,7 @@ impl Profile {
             name: INHERIT_NAME.to_string(),
             kind: ProfileKind::Inherit,
             models: None,
+            default_model: None,
             has_secret: false,
         }
     }
@@ -98,6 +101,20 @@ fn check_base_url(raw: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(bad())
+    }
+}
+
+pub(crate) fn valid_model_id(model: &str) -> bool {
+    !model.is_empty()
+        && model.chars().count() <= 200
+        && !model.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn check_model(model: &str) -> Result<(), String> {
+    if valid_model_id(model) {
+        Ok(())
+    } else {
+        Err("The default model must be a model id with no spaces".to_string())
     }
 }
 
@@ -190,8 +207,16 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
             }
         }
     }
+    let default_model = profile.default_model.as_deref().filter(|m| !m.is_empty());
+    if let Some(model) = default_model {
+        // An ANTHROPIC_MODEL in the user's settings files would outrank the `model` setting.
+        env.insert("ANTHROPIC_MODEL".into(), json!(model));
+    }
     let mut settings = Map::new();
     settings.insert("env".into(), Value::Object(env));
+    if let Some(model) = default_model {
+        settings.insert("model".into(), json!(model));
+    }
     if with_helper {
         settings.insert("apiKeyHelper".into(), json!(helper));
     }
@@ -404,6 +429,9 @@ impl ProfileStore {
         if let ProfileKind::Gateway { base_url } = &p.kind {
             check_base_url(base_url)?;
         }
+        if let Some(model) = &p.default_model {
+            check_model(model)?;
+        }
         let keyed = needs_secret(&p.kind);
         let id = p.id.clone();
         let mut all = self.read()?;
@@ -515,6 +543,7 @@ mod tests {
                 base_url: "https://g.example.test".into(),
             },
             models: None,
+            default_model: None,
             has_secret: false,
         }
     }
@@ -591,6 +620,31 @@ mod tests {
         assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
         assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
         assert_eq!(settings["customHeadersHelper"], "");
+    }
+
+    #[test]
+    fn default_model_also_outranks_a_settings_file_model_env() {
+        let p = Profile {
+            default_model: Some("model-test-1".into()),
+            ..gateway("g")
+        };
+        let s = settings_for(&p, Path::new("/opt/peroun-key")).unwrap();
+        assert_eq!(s["env"]["ANTHROPIC_MODEL"], "model-test-1");
+        let none = settings_for(&gateway("g"), Path::new("/opt/peroun-key")).unwrap();
+        assert!(none["env"].get("ANTHROPIC_MODEL").is_none());
+    }
+
+    #[test]
+    fn default_model_must_be_a_plain_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        for bad in ["", "two words", "line\nbreak"] {
+            let p = Profile {
+                default_model: Some(bad.into()),
+                ..gateway("g")
+            };
+            assert!(s.save(p, None).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

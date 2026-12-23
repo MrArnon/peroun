@@ -3,7 +3,9 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import {
   type AgentEvent,
+  isEffortLevel,
   isPermissionMode,
+  type ModelOption,
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
@@ -14,6 +16,9 @@ import { createRequestBridge } from "./requests.js";
 type SdkQuery = AsyncIterable<unknown> & {
   interrupt(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
+  supportedModels?(): Promise<unknown[]>;
+  setModel?(model?: string): Promise<void>;
+  applyFlagSettings?(settings: { effortLevel?: string }): Promise<void>;
   close(): void;
 };
 
@@ -87,6 +92,35 @@ const label = (mode: string) => MODE_LABELS[mode] ?? mode;
 function unavailableReason(requested: string, actual: string): string {
   const started = actual ? `started in ${label(actual)}` : "started in the mode from your settings";
   return `${label(requested)} is not available for this session, so it ${started}. Your account, the model or an organisation policy can turn it off.`;
+}
+
+type Dict = Record<string, unknown>;
+
+const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null;
+
+type ModelRow = ModelOption & { resolved?: string };
+
+function modelRows(list: unknown): ModelRow[] {
+  return (Array.isArray(list) ? list : []).filter(isDict).flatMap((m) => {
+    if (typeof m.value !== "string" || m.value === "") return [];
+    const levels = Array.isArray(m.supportedEffortLevels) ? m.supportedEffortLevels : [];
+    const row: ModelRow = {
+      value: m.value,
+      displayName: typeof m.displayName === "string" && m.displayName ? m.displayName : m.value,
+      description: typeof m.description === "string" ? m.description : "",
+      effortLevels: levels.filter(isEffortLevel),
+    };
+    if (typeof m.resolvedModel === "string") row.resolved = m.resolvedModel;
+    return [row];
+  });
+}
+
+// The agent may report the resolved id of an alias it lists, so both spellings match the row.
+function currentModel(model: string, rows: ModelRow[]): string | null {
+  if (!model) return null;
+  return (
+    (rows.find((r) => r.value === model) ?? rows.find((r) => r.resolved === model))?.value ?? model
+  );
 }
 
 function createInputQueue() {
@@ -181,13 +215,41 @@ export function createClaudeBackend(
       let modeChecked = requested === undefined;
       const q = queryFn({ prompt: input.iterable, options });
 
+      let modelsAsked = false;
+      let rows: ModelRow[] | null = null;
+      let current: string | null = null;
+      let effort: string | null = null;
+      const emitModels = () => {
+        if (!rows || closed) return;
+        const models = rows.map(({ resolved: _r, ...option }) => option);
+        emit({ kind: "models", models, current, effort });
+      };
+      // The agent answers the list itself; it sends nothing to the model.
+      const announceModels = async (model: string, level: unknown) => {
+        if (typeof q.supportedModels !== "function") return;
+        try {
+          const listed = modelRows(await q.supportedModels());
+          rows = listed;
+          current = currentModel(model, listed);
+          effort = isEffortLevel(level) ? level : null;
+          emitModels();
+        } catch {
+          rows = null;
+        }
+      };
+
       void (async () => {
         try {
           for await (const m of q) {
             if (closed) break;
             for (const e of mapMessage(m, state)) {
               emit(e);
-              if (e.kind !== "ready" || modeChecked) continue;
+              if (e.kind !== "ready") continue;
+              if (!modelsAsked) {
+                modelsAsked = true;
+                void announceModels(e.model, isDict(m) ? m.effort : undefined);
+              }
+              if (modeChecked) continue;
               modeChecked = true;
               if (requested && e.permissionMode !== requested) {
                 emit({
@@ -230,6 +292,26 @@ export function createClaudeBackend(
           await q.setPermissionMode(allowed);
           state.mode = allowed;
           emit({ kind: "modeChanged", mode: allowed });
+        },
+        async setModel(model) {
+          assertOpen();
+          if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
+          await q.setModel(model);
+          if (!rows) return;
+          current = currentModel(model, rows);
+          const levels = rows.find((r) => r.value === current)?.effortLevels ?? [];
+          if (effort && !levels.includes(effort)) effort = null;
+          emitModels();
+        },
+        async setEffort(level) {
+          if (!isEffortLevel(level)) throw new Error(`Effort level not allowed: ${String(level)}`);
+          assertOpen();
+          if (typeof q.applyFlagSettings !== "function") {
+            throw new Error("The agent cannot change the effort level");
+          }
+          await q.applyFlagSettings({ effortLevel: level });
+          effort = level;
+          emitModels();
         },
         respond: (id, r) => bridge.respond(id, r),
         async close() {
