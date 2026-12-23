@@ -2,10 +2,10 @@
 id: P2-T32
 title: "Live sessions"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: d754dab
-feat_commit: null
+feat_commit: bbebac7
 ---
 
 # P2-T32: Live sessions
