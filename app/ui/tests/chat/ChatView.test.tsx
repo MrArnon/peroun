@@ -138,13 +138,14 @@ test("edit_tool_shows_diff", () => {
 test("mode_select_calls_set_mode", () => {
   mount();
   push(readyEvent());
-  const select = screen.getByRole("combobox", { name: "Permission mode" });
-  const options = within(select)
-    .getAllByRole("option")
+  fireEvent.click(screen.getByRole("button", { name: "Mode: Manual" }));
+  const menu = screen.getByRole("menu");
+  const labels = within(menu)
+    .getAllByRole("menuitemradio")
     .map((o) => o.textContent);
-  expect(options).toEqual(expect.arrayContaining(["default", "acceptEdits", "plan"]));
+  expect(labels).toEqual(expect.arrayContaining(["Manual", "Accept edits", "Plan"]));
 
-  fireEvent.change(select, { target: { value: "plan" } });
+  fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Plan" }));
   expect(api.agentSetMode).toHaveBeenCalledWith("k1", "plan");
 
   expect(screen.getByText("My chat")).toBeInTheDocument();

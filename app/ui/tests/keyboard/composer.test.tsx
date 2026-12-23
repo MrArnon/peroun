@@ -57,16 +57,16 @@ afterEach(cleanup);
 
 test("mode_pill_menu_sets_mode", () => {
   mount();
-  const pill = screen.getByRole("button", { name: "Mode: default" });
+  const pill = screen.getByRole("button", { name: "Mode: Manual" });
   fireEvent.click(pill);
 
   const menu = screen.getByRole("menu");
   const names = (["menuitem", "menuitemradio", "menuitemcheckbox"] as const)
     .flatMap((role) => within(menu).queryAllByRole(role))
     .map((i) => i.textContent);
-  expect(names).toEqual(expect.arrayContaining(["default", "acceptEdits", "plan"]));
+  expect(names).toEqual(expect.arrayContaining(["Manual", "Accept edits", "Plan"]));
 
-  fireEvent.click(within(menu).getByText("plan"));
+  fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Plan" }));
   expect(api.agentSetMode).toHaveBeenCalledWith("k1", "plan");
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });

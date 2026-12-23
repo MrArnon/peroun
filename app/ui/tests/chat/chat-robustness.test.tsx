@@ -113,9 +113,8 @@ test("set_mode_and_interrupt_failures_show_notice", async () => {
   render(<ChatView sessionKey="k1" title="t" />);
   push(ready);
   await act(async () => {
-    fireEvent.change(screen.getByRole("combobox", { name: "Permission mode" }), {
-      target: { value: "plan" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^Mode: / }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Plan" }));
   });
   expect(await screen.findByText(/mode boom/)).toBeInTheDocument();
   fireEvent.change(box(), { target: { value: "go" } });

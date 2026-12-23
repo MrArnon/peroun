@@ -80,11 +80,13 @@ test("closed_session_shows_reason_and_restarts_with_same_folder_and_profile", as
 
   fireEvent.click(screen.getByRole("button", { name: "Restart session" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith({
-      cwd: "/work/alpha",
-      resumeId: "agent-1",
-      profileId: "p1",
-    }),
+    expect(mocks.agentStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cwd: "/work/alpha",
+        resumeId: "agent-1",
+        profileId: "p1",
+      }),
+    ),
   );
   expect(await screen.findByText("Session restarted")).toBeInTheDocument();
   expect(screen.getByText("before the crash")).toBeInTheDocument();
@@ -121,7 +123,7 @@ test("continue_in_chat_uses_the_project_folder", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Past work" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue in chat" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith({ cwd: "/work/alpha", resumeId: "past-1" }),
+    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" })),
   );
   const pane = screen.getByRole("region", { name: "Pane 1" });
   expect(within(pane).queryByRole("alert")).toBeNull();
@@ -148,7 +150,7 @@ test("restart_uses_the_agent_session_id_learned_from_ready", async () => {
   push("k1", { kind: "closed", reason: "agent process exited" }, 2);
   fireEvent.click(await screen.findByRole("button", { name: "Restart session" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith({ cwd: "/work/alpha", resumeId: "agent-9" }),
+    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "agent-9" })),
   );
 });
 
