@@ -66,6 +66,7 @@ test("live_rows_show_a_status_word_unless_a_marker_says_it", () => {
       attention={{ d: "needsYou", e: "finished" }}
       onOpen={noop}
       onDismiss={noop}
+      onClearClosed={noop}
     />,
   );
   const row = (name: string) => screen.getByRole("button", { name });
@@ -91,6 +92,7 @@ test("starting_and_closed_dots_differ_in_class", () => {
       attention={{}}
       onOpen={noop}
       onDismiss={noop}
+      onClearClosed={noop}
     />,
   );
   const dot = (name: string) => screen.getByRole("button", { name }).querySelector(".status-dot");

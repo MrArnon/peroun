@@ -47,7 +47,7 @@ export function Pane(props: Props) {
           {props.closable && (
             <button
               type="button"
-              className="pane-close"
+              className="pane-close icon-button"
               aria-label={`Close pane ${index + 1}`}
               title={`Close pane ${index + 1}`}
               onClick={props.onClosePane}

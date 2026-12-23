@@ -95,7 +95,7 @@ export function TabStrip({ label, tabs, active, unseen, attention, onActivate, o
             </button>
             <button
               type="button"
-              className="tab-close"
+              className="tab-close icon-button"
               aria-label={closeLabel(t)}
               title={closeLabel(t)}
               onClick={() => onClose(t)}

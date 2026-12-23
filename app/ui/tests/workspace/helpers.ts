@@ -9,7 +9,10 @@ export type LiveSession = {
   state: "starting" | "ready" | "running" | "waiting" | "closed";
 };
 
-export type AgentEventPayload = { sessionKey: string; event: { kind: string } };
+export type AgentEventPayload = {
+  sessionKey: string;
+  event: { kind: string; [field: string]: unknown };
+};
 
 export type PtyInfo = { id: string; sessionId: string; exited: number | null };
 

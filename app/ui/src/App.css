@@ -743,8 +743,7 @@ button {
   color: var(--muted-fg);
 }
 
-.tab-close,
-.pane-close {
+.icon-button {
   display: grid;
   flex: none;
   place-items: center;
@@ -759,6 +758,11 @@ button {
   cursor: pointer;
 }
 
+.icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
 .tab-close {
   opacity: 0;
   transition: opacity 120ms;
@@ -770,13 +774,7 @@ button {
 }
 
 .tab-button svg,
-.tab-close svg,
-.pane-close svg {
-  flex: none;
-}
-
-.tab-close:hover,
-.pane-close:hover {
+.icon-button:hover {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
 }
@@ -1065,6 +1063,30 @@ button {
 .live-item {
   display: flex;
   align-items: center;
+}
+
+.live-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 8px 4px;
+}
+
+.live-heading h2 {
+  margin: 0;
+}
+
+.live-clear {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.live-clear:hover {
+  color: inherit;
 }
 
 .modal-backdrop {

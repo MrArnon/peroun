@@ -1,19 +1,55 @@
+import { useEffect, useState } from "react";
 import type { LiveSession } from "../api";
+import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import { ATTENTION_LABEL, type Attention } from "./attention";
-import { lastSegment, STATUS_LABEL } from "./store";
+import { lastSegment, liveRemoval, onLiveRemovalChange, STATUS_LABEL } from "./store";
 
 type Props = {
   sessions: LiveSession[];
   attention: Readonly<Record<string, Attention>>;
   onOpen: (key: string) => void;
   onDismiss: (key: string) => void;
+  onClearClosed: () => void;
 };
 
-export function LiveSessions({ sessions, attention, onOpen, onDismiss }: Props) {
+export function useClosedRemoval(
+  sessions: LiveSession[],
+  attention: Readonly<Record<string, Attention>>,
+  remove: (keys: string[]) => void,
+) {
+  const [setting, setSetting] = useState(liveRemoval);
+  useEffect(() => onLiveRemovalChange(() => setSetting(liveRemoval())), []);
+  const [since] = useState(() => new Map<string, number>());
+  const expired = sessions.filter((s) => s.state === "closed" && attention[s.key] !== "failed");
+  const keys = expired.map((s) => s.key).join("\n");
+  useEffect(() => {
+    const now = Date.now();
+    const present = new Set(keys.split("\n"));
+    for (const k of since.keys()) if (!present.has(k)) since.delete(k);
+    for (const k of present) if (k && !since.has(k)) since.set(k, now);
+    if (setting === "never" || since.size === 0) return;
+    const ms = Number(setting) * 60_000;
+    const wait = Math.max(0, Math.min(...since.values()) + ms - Date.now());
+    const timer = setTimeout(() => {
+      const cutoff = Date.now() - ms;
+      remove([...since].filter(([, t]) => t <= cutoff).map(([k]) => k));
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [keys, setting, since, remove]);
+}
+
+export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearClosed }: Props) {
   return (
     <section className="live" aria-label="Live sessions">
-      <h2>Live</h2>
+      <div className="live-heading">
+        <h2>Live</h2>
+        {sessions.some((s) => s.state === "closed") && (
+          <button type="button" className="live-clear" onClick={onClearClosed}>
+            Clear closed
+          </button>
+        )}
+      </div>
       {sessions.length === 0 && <p className="live-empty">No live sessions</p>}
       {sessions.map((s) => {
         const title = lastSegment(s.cwd);
@@ -39,15 +75,15 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss }: Props) 
                 <span className="live-state">{status}</span>
               )}
             </button>
-            {s.state === "closed" && (
-              <button
-                type="button"
-                aria-label={`Dismiss ${title}`}
-                onClick={() => onDismiss(s.key)}
-              >
-                ×
-              </button>
-            )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Remove from Live"
+              title="Remove from Live"
+              onClick={() => onDismiss(s.key)}
+            >
+              <Icon name="close" />
+            </button>
           </div>
         );
       })}

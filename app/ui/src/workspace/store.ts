@@ -40,6 +40,7 @@ export type TranscriptSource = {
 export type Action =
   | { type: "restore"; sessions: LiveSession[]; ptys: PtyEntry[]; layout: Layout | null }
   | { type: "dismissLive"; key: string }
+  | { type: "dismissLiveKeys"; keys: string[] }
   | { type: "addChat"; session: LiveSession; paneId?: number }
   | { type: "addTerminal"; ptyId: string; sessionId: string }
   | { type: "openTranscript"; session: TranscriptSource }
@@ -451,6 +452,8 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     }
     case "dismissLive":
       return { ...state, live: state.live.filter((l) => l.key !== a.key) };
+    case "dismissLiveKeys":
+      return { ...state, live: state.live.filter((l) => !a.keys.includes(l.key)) };
     case "addChat":
       return addTabs(
         { ...state, live: mergeLive(state.live, [a.session]) },
@@ -544,4 +547,39 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
     if (unseen.length !== next.unseen.length) next = { ...next, unseen };
   }
   return settleAttention(next);
+}
+
+const LIVE_REMOVAL_KEY = "peroun.liveRemoval";
+export const LIVE_REMOVAL_CHOICES = [
+  { value: "15", label: "15 minutes" },
+  { value: "60", label: "1 hour" },
+  { value: "240", label: "4 hours" },
+  { value: "never", label: "Never" },
+];
+let removalUnsaved: string | null = null;
+const removalListeners = new Set<() => void>();
+
+/** Minutes a closed session stays in Live, or "never". A bad stored value means 60. */
+export function liveRemoval(): string {
+  let stored: string | null;
+  try {
+    stored = localStorage.getItem(LIVE_REMOVAL_KEY);
+  } catch {
+    stored = removalUnsaved;
+  }
+  const v = stored?.replace(/"/g, "") ?? "";
+  return LIVE_REMOVAL_CHOICES.some((c) => c.value === v) ? v : "60";
+}
+
+export function setLiveRemoval(value: string): void {
+  removalUnsaved = value;
+  try {
+    localStorage.setItem(LIVE_REMOVAL_KEY, value);
+  } catch {}
+  for (const l of removalListeners) l();
+}
+
+export function onLiveRemovalChange(fn: () => void): () => void {
+  removalListeners.add(fn);
+  return () => removalListeners.delete(fn);
 }

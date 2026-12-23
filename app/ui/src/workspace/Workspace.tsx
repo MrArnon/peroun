@@ -25,7 +25,7 @@ import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
 import { EmptyState, RecentSessions } from "./EmptyState";
 import { focusInto } from "./focus";
-import { LiveSessions } from "./LiveSessions";
+import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
@@ -145,6 +145,11 @@ export function Workspace() {
       },
     };
   });
+  const removeLive = useCallback(
+    (keys: string[]) => dispatch({ type: "dismissLiveKeys", keys }),
+    [],
+  );
+  useClosedRemoval(state.live, state.attention, removeLive);
   const lastState = useRef(new Map<string, AgentState>());
   const focused = useFocusedStatus(state, profileNames);
   const focus = useRef(state.focus);
@@ -530,6 +535,9 @@ export function Workspace() {
             attention={state.attention}
             onOpen={openLive}
             onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+            onClearClosed={() =>
+              removeLive(state.live.filter((l) => l.state === "closed").map((l) => l.key))
+            }
           />
           <SessionSidebar onSelectRow={openTranscript} empty={<EmptyState variant="history" />} />
         </>

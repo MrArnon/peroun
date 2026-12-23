@@ -4,6 +4,7 @@ import { HIDDEN_KEY, useGroupList } from "../groupPrefs";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
+import { LIVE_REMOVAL_CHOICES, liveRemoval, setLiveRemoval } from "./store";
 
 export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => void }) {
   const themeId = useId();
@@ -12,6 +13,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const modeId = useId();
   const modeHint = useId();
   const [mode, setMode] = useState(defaultMode);
+  const removalId = useId();
+  const [removal, setRemoval] = useState(liveRemoval);
   const hidden = useGroupList(HIDDEN_KEY);
   return (
     <div className="settings">
@@ -47,6 +50,23 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           New and resumed sessions start in this mode. If it is not available, the session starts in
           the mode from your Claude settings and says why.
         </p>
+        <div className="settings-row">
+          <label htmlFor={removalId}>Remove closed sessions from Live after</label>
+          <select
+            id={removalId}
+            value={removal}
+            onChange={(e) => {
+              setRemoval(e.target.value);
+              setLiveRemoval(e.target.value);
+            }}
+          >
+            {LIVE_REMOVAL_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="settings-hidden">
           <h4>Hidden repositories</h4>
           {hidden.list.length === 0 ? (
