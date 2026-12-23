@@ -81,7 +81,9 @@ test("inline_validation_messages", async () => {
   expect(name).not.toHaveAttribute("aria-invalid", "true");
   fireEvent.change(name, { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: /save/i }));
-  await waitFor(() => expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true"));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true"),
+  );
   expect(describedText(screen.getByLabelText("Name"))).not.toBe("");
   expect(onSave).not.toHaveBeenCalled();
 });
