@@ -10,13 +10,12 @@ export function statusText(s: IndexStatus): string {
 }
 
 type Props = {
-  mode?: string | null;
   profile?: string;
   needYou?: number;
   onShowNeedYou?: () => void;
 };
 
-export function StatusBar({ mode, profile, needYou = 0, onShowNeedYou }: Props) {
+export function StatusBar({ profile, needYou = 0, onShowNeedYou }: Props) {
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const indexing = status?.indexing ?? false;
 
@@ -60,10 +59,7 @@ export function StatusBar({ mode, profile, needYou = 0, onShowNeedYou }: Props) 
           {`${needYou} need you`}
         </button>
       )}
-      <span className="status-end">
-        {mode ? <span>{`Mode: ${mode}`}</span> : null}
-        {profile ? <span title="Profile">{profile}</span> : null}
-      </span>
+      <span className="status-end">{profile ? <span title="Profile">{profile}</span> : null}</span>
     </footer>
   );
 }

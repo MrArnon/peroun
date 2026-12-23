@@ -13,6 +13,7 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
+import { startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
@@ -145,7 +146,7 @@ export function Workspace() {
     };
   });
   const lastState = useRef(new Map<string, AgentState>());
-  const focused = useFocusedStatus(state, chats, profileNames);
+  const focused = useFocusedStatus(state, profileNames);
   const focus = useRef(state.focus);
   focus.current = state.focus;
   const shell = useRef<ShellHandle>(null);
@@ -285,11 +286,13 @@ export function Workspace() {
         branch = made.branch;
       }
       const inherit = v.profileId === "inherit";
+      const mode = startMode(v.permissionMode);
       const key = await agentStart({
         cwd,
-        ...(v.permissionMode ? { permissionMode: v.permissionMode } : {}),
+        ...(mode ? { permissionMode: mode } : {}),
         ...(inherit ? {} : { profileId: v.profileId }),
       });
+      chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
       chats.settle(key);
       rememberBranch(key, branch);
       dispatch({
@@ -315,7 +318,13 @@ export function Workspace() {
       return;
     }
     try {
-      const key = await agentStart({ cwd, resumeId: sessionId });
+      const mode = startMode();
+      const key = await agentStart({
+        cwd,
+        resumeId: sessionId,
+        ...(mode ? { permissionMode: mode } : {}),
+      });
+      chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
       chats.settle(key);
       rememberBranch(key, transcriptBranches.current.get(sessionId));
       dispatch({
@@ -340,16 +349,19 @@ export function Workspace() {
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
     return () => {
+      const mode = startMode();
       attempt(() =>
         agentStart({
           cwd: live.cwd,
           resumeId,
+          ...(mode ? { permissionMode: mode } : {}),
           ...(live.profileId ? { profileId: live.profileId } : {}),
         }),
       ).then(
         (next) => {
           chats.settle(next);
           chats.carry(key, next, "Session restarted");
+          chats.dispatch(next, { kind: "modeRequested", mode: mode ?? null });
           rememberBranch(next, branches[key]);
           dispatch({
             type: "replaceChat",

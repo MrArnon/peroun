@@ -19,7 +19,6 @@ type Props = {
   onRestart?: () => void;
 };
 
-const MODES = ["default", "acceptEdits", "plan"];
 const DEFAULT_PROFILE = "Use my settings";
 
 function errorText(e: unknown): string {
@@ -95,8 +94,6 @@ function ChatSession({
     [sessionKey, fail],
   );
 
-  const customMode = state.mode !== null && !MODES.includes(state.mode);
-
   return (
     <section className="chat-view">
       <header className="chat-header">
@@ -116,22 +113,6 @@ function ChatSession({
         {profileName && profileName !== DEFAULT_PROFILE && (
           <span className="chat-profile">{profileName}</span>
         )}
-        {customMode ? (
-          <span>{`Mode: ${state.mode}`}</span>
-        ) : (
-          <select
-            aria-label="Permission mode"
-            value={state.mode ?? "default"}
-            disabled={state.closed}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            {MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        )}
       </header>
       <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
       {state.closed && onRestart && (
@@ -149,8 +130,9 @@ function ChatSession({
         onChange={setDraft}
         running={state.running}
         onInterrupt={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
-        mode={state.mode ?? "default"}
-        modes={MODES}
+        mode={state.mode}
+        modeFromSettings={state.modeFromSettings === true}
+        modeNote={state.modeNote}
         onSetMode={setMode}
       />
     </section>

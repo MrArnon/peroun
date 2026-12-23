@@ -1,4 +1,10 @@
-export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions";
+// `bypassPermissions` is left out on purpose: Peroun never offers or sends it.
+export const PERMISSION_MODES = ["auto", "plan", "acceptEdits", "default", "dontAsk"] as const;
+
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
+
+export const isPermissionMode = (v: unknown): v is PermissionMode =>
+  typeof v === "string" && (PERMISSION_MODES as readonly string[]).includes(v);
 
 export type Method =
   | "initialize"
@@ -82,6 +88,7 @@ export type AgentEvent =
       exitCode?: number;
     }
   | { kind: "modeChanged"; mode: string }
+  | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }
   | { kind: "closed"; reason: string }

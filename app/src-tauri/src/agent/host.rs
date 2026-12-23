@@ -16,6 +16,15 @@ use crate::guard::{is_session_var, kill_tree, valid_session_id};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events kept per session so a reloaded window can rebuild its chat.
 pub const HISTORY_LIMIT: usize = 2000;
+/// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
+pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
+const BYPASS_MODE: &str = "bypassPermissions";
+
+#[must_use]
+pub fn valid_permission_mode(mode: &str) -> bool {
+    PERMISSION_MODES.contains(&mode)
+}
+
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
 const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
@@ -175,6 +184,11 @@ impl AgentHost {
         {
             return Err("invalid session id to resume".to_string());
         }
+        if let Some(mode) = &req.permission_mode
+            && !valid_permission_mode(mode)
+        {
+            return Err(format!("permission mode not allowed: {mode}"));
+        }
         let cwd = Path::new(&req.cwd);
         if !cwd.is_absolute() || !cwd.is_dir() {
             return Err(format!(
@@ -231,6 +245,9 @@ impl AgentHost {
     }
 
     pub fn set_mode(&self, key: &str, mode: &str) -> Result<(), String> {
+        if mode == BYPASS_MODE {
+            return Err(format!("permission mode not allowed: {mode}"));
+        }
         self.simple(
             key,
             "session/setMode",
@@ -689,6 +706,38 @@ fn start_params(
         params["settings"] = settings;
     }
     params
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::*;
+
+    fn host() -> AgentHost {
+        let spec = SidecarSpec {
+            node: None,
+            searched: Vec::new(),
+            script: PathBuf::from("/nonexistent/sidecar.js"),
+            env: Vec::new(),
+        };
+        AgentHost::new(spec, |_, _| {})
+    }
+
+    #[test]
+    fn bypass_is_never_sent() {
+        let dir = std::env::temp_dir();
+        let req = StartRequest {
+            cwd: dir.to_string_lossy().into_owned(),
+            resume_id: None,
+            permission_mode: Some(BYPASS_MODE.to_string()),
+            profile_id: None,
+        };
+        let err = host().start(req, Path::new("/x/claude"), None).unwrap_err();
+        assert!(err.contains("not allowed"), "{err}");
+        let err = host().set_mode("s-1", BYPASS_MODE).unwrap_err();
+        assert!(err.contains("not allowed"), "{err}");
+        assert!(!valid_permission_mode(BYPASS_MODE));
+        assert!(PERMISSION_MODES.iter().all(|m| valid_permission_mode(m)));
+    }
 }
 
 #[cfg(test)]

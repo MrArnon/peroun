@@ -1,5 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "../ui/icons";
+import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 
 type Props = {
   disabled: boolean;
@@ -9,14 +11,15 @@ type Props = {
   onChange: (text: string) => void;
   running?: boolean;
   onInterrupt?: () => void;
-  mode?: string;
-  modes?: string[];
+  /** The mode the agent reports; the pill stays hidden until it is known. */
+  mode?: string | null;
+  modeFromSettings?: boolean;
+  modeNote?: string;
   onSetMode?: (mode: string) => void;
 };
 
 const bare = (c: string) => c.replace(/^\//, "");
 const MAX_ROWS = 12;
-const NO_MODES: string[] = [];
 
 export function Composer({
   disabled,
@@ -27,7 +30,8 @@ export function Composer({
   running = false,
   onInterrupt,
   mode,
-  modes = NO_MODES,
+  modeFromSettings = false,
+  modeNote,
   onSetMode,
 }: Props) {
   const [dismissed, setDismissed] = useState(false);
@@ -131,8 +135,14 @@ export function Composer({
           }}
         />
         <div className="composer-toolbar">
-          {mode !== undefined && onSetMode && (
-            <ModeMenu mode={mode} modes={modes} disabled={disabled} onSelect={onSetMode} />
+          {mode && onSetMode && (
+            <ModeMenu
+              mode={mode}
+              fromSettings={modeFromSettings}
+              note={modeNote}
+              disabled={disabled}
+              onSelect={onSetMode}
+            />
           )}
           {running ? (
             <button
@@ -164,36 +174,61 @@ export function Composer({
 
 type ModeMenuProps = {
   mode: string;
-  modes: string[];
+  fromSettings: boolean;
+  note?: string;
   disabled: boolean;
   onSelect: (mode: string) => void;
 };
 
-function ModeMenu({ mode, modes, disabled, onSelect }: ModeMenuProps) {
+const MORE = "\u0000more";
+
+function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProps) {
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
-  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const items = useRef(new Map<string, HTMLButtonElement>());
+  const focusNext = useRef<string | null>(null);
   const menuId = useId();
+  const noteId = useId();
   const shown = open && !disabled;
+  const inMore = MORE_MODES.some((m) => m.value === mode);
+  const moreShown = more || inMore;
+  const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
 
   const close = (refocus: boolean) => {
     setOpen(false);
+    setMore(false);
     if (refocus) pill.current?.focus();
   };
 
   useEffect(() => {
     if (!shown) return;
-    items.current[Math.max(0, modes.indexOf(mode))]?.focus();
     const onPointer = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setMore(false);
+      }
     };
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
-  }, [shown, mode, modes]);
+  }, [shown]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves only when the menu opens or grows
+  useEffect(() => {
+    if (!shown) return;
+    const target = focusNext.current ?? mode;
+    focusNext.current = null;
+    (items.current.get(target) ?? items.current.get(MAIN_MODES[0].value))?.focus();
+  }, [shown, moreShown]);
+
+  const ordered = () =>
+    [...MAIN_MODES.map((m) => m.value), MORE, ...(moreShown ? MORE_MODES.map((m) => m.value) : [])]
+      .map((v) => items.current.get(v))
+      .filter((i): i is HTMLButtonElement => i !== undefined);
 
   const onMenuKey = (e: KeyboardEvent) => {
-    const list = items.current.filter((i): i is HTMLButtonElement => i !== null);
+    const list = ordered();
     const at = list.indexOf(document.activeElement as HTMLButtonElement);
     const move = (n: number) => {
       e.preventDefault();
@@ -210,20 +245,45 @@ function ModeMenu({ mode, modes, disabled, onSelect }: ModeMenuProps) {
     } else if (e.key === "Tab") close(false);
   };
 
+  const keep = (value: string) => (el: HTMLButtonElement | null) => {
+    if (el) items.current.set(value, el);
+    else items.current.delete(value);
+  };
+
+  const radio = (m: ModeOption) => (
+    <button
+      key={m.value}
+      ref={keep(m.value)}
+      type="button"
+      role="menuitemradio"
+      aria-checked={m.value === mode}
+      tabIndex={-1}
+      onClick={() => {
+        close(true);
+        if (m.value !== mode) onSelect(m.value);
+      }}
+    >
+      <Icon name="check" />
+      {m.label}
+    </button>
+  );
+
   return (
     <div className="mode-menu" ref={root}>
       <button
         ref={pill}
         type="button"
         className="mode-pill"
-        aria-label={`Mode: ${mode}`}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={shown}
         aria-controls={shown ? menuId : undefined}
-        title="Permission mode"
+        aria-describedby={note ? noteId : undefined}
+        title={note ?? "Permission mode"}
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((o) => !o)}
+        // Rendered at once, so the menu is there even when the click runs inside a batched update.
+        onClick={() => (shown ? close(false) : flushSync(() => setOpen(true)))}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -231,9 +291,16 @@ function ModeMenu({ mode, modes, disabled, onSelect }: ModeMenuProps) {
           }
         }}
       >
-        <span>{mode}</span>
+        {note && <Icon name="info" />}
+        <span>{modeLabel(mode)}</span>
+        {fromSettings && <span className="mode-source">(from your settings)</span>}
         <Icon name="chevron-down" />
       </button>
+      {note && (
+        <span id={noteId} className="visually-hidden">
+          {note}
+        </span>
+      )}
       {shown && (
         <div
           id={menuId}
@@ -244,28 +311,30 @@ function ModeMenu({ mode, modes, disabled, onSelect }: ModeMenuProps) {
           // Keeps focus in the menu on click, where WebKit would otherwise blur it first.
           onMouseDown={(e) => e.preventDefault()}
           onBlur={(e) => {
-            if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+            if (!root.current?.contains(e.relatedTarget as Node | null)) {
+              setOpen(false);
+              setMore(false);
+            }
           }}
         >
-          {modes.map((m, n) => (
-            <button
-              key={m}
-              ref={(el) => {
-                items.current[n] = el;
-              }}
-              type="button"
-              role="menuitemradio"
-              aria-checked={m === mode}
-              tabIndex={-1}
-              onClick={() => {
-                close(true);
-                if (m !== mode) onSelect(m);
-              }}
-            >
-              <Icon name="check" />
-              {m}
-            </button>
-          ))}
+          {MAIN_MODES.map(radio)}
+          <button
+            ref={keep(MORE)}
+            type="button"
+            role="menuitem"
+            className="mode-more"
+            aria-expanded={moreShown}
+            tabIndex={-1}
+            onClick={() => {
+              if (moreShown) return;
+              focusNext.current = MORE_MODES[0].value;
+              setMore(true);
+            }}
+          >
+            <Icon name={moreShown ? "chevron-down" : "chevron-right"} />
+            More
+          </button>
+          {moreShown && MORE_MODES.map(radio)}
         </div>
       )}
     </div>

@@ -35,6 +35,10 @@ export type ChatState = {
   running: boolean;
   closed: boolean;
   mode: string | null;
+  /** The session started without a requested mode, so its mode came from the user's settings. */
+  modeFromSettings?: boolean;
+  /** Why the agent did not start in the requested mode. */
+  modeNote?: string;
   slashCommands: string[];
   pendingResults?: Record<string, { text: string; isError: boolean }>;
 };
@@ -44,7 +48,8 @@ export type ChatAction =
   | { kind: "userPrompt"; text: string }
   | { kind: "answered"; requestId: string; summary: string }
   | { kind: "responded"; requestId: string; response: AgentResponse }
-  | { kind: "promptFailed" };
+  | { kind: "promptFailed" }
+  | { kind: "modeRequested"; mode: string | null };
 
 export function summarizeResponse(r: AgentResponse): string {
   if (r.kind === "permission") {
@@ -106,9 +111,18 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "requestCancelled":
       return updateRequest(state, action.requestId, { status: "cancelled" });
     case "ready":
-      return { ...state, mode: action.permissionMode, slashCommands: action.slashCommands };
+      return {
+        ...state,
+        mode: action.permissionMode || null,
+        modeNote: undefined,
+        slashCommands: action.slashCommands,
+      };
     case "modeChanged":
-      return { ...state, mode: action.mode };
+      return { ...state, mode: action.mode, modeFromSettings: false, modeNote: undefined };
+    case "modeRequested":
+      return { ...state, modeFromSettings: action.mode === null };
+    case "modeUnavailable":
+      return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
     case "promptFailed":
       return { ...state, running: false };
     case "turnEnd":

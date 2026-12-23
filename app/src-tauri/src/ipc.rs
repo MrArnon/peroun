@@ -165,6 +165,9 @@ pub async fn agent_interrupt(app: AppHandle, key: String) -> Result<(), String> 
 
 #[tauri::command]
 pub async fn agent_set_mode(app: AppHandle, key: String, mode: String) -> Result<(), String> {
+    if !crate::valid_permission_mode(&mode) {
+        return Err(format!("permission mode not allowed: {mode}"));
+    }
     agents(app, move |s| s.host().set_mode(&key, &mode)).await
 }
 

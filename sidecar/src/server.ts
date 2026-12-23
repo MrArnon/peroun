@@ -3,6 +3,7 @@ import {
   type AgentEvent,
   type AgentResponse,
   encode,
+  isPermissionMode,
   type PermissionMode,
   type StartParams,
 } from "./protocol.js";
@@ -20,8 +21,6 @@ class RpcError extends Error {
     super(message);
   }
 }
-
-const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -66,10 +65,8 @@ function parseStart(params: unknown): StartParams {
 }
 
 function parseMode(v: unknown): PermissionMode {
-  if (!isString(v) || !MODES.includes(v)) {
-    throw new RpcError(INVALID_PARAMS, "unknown permission mode");
-  }
-  return v as PermissionMode;
+  if (!isPermissionMode(v)) throw new RpcError(INVALID_PARAMS, "unknown permission mode");
+  return v;
 }
 
 const optionalString = (v: unknown): boolean => v === undefined || typeof v === "string";

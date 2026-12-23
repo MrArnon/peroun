@@ -1903,7 +1903,12 @@ button {
   box-shadow: 0 4px 16px var(--overlay);
 }
 
-.mode-list [role="menuitemradio"] {
+.mode-source {
+  color: var(--muted-fg);
+}
+
+.mode-list [role="menuitemradio"],
+.mode-list .mode-more {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1927,12 +1932,15 @@ button {
 }
 
 .mode-list [role="menuitemradio"]:hover,
-.mode-list [role="menuitemradio"]:focus-visible {
+.mode-list [role="menuitemradio"]:focus-visible,
+.mode-list .mode-more:hover,
+.mode-list .mode-more:focus-visible {
   background: var(--info-bg);
   color: var(--info-fg);
 }
 
-.mode-list [role="menuitemradio"]:focus-visible {
+.mode-list [role="menuitemradio"]:focus-visible,
+.mode-list .mode-more:focus-visible {
   outline-offset: -2px;
 }
 

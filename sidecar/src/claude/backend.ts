@@ -1,7 +1,12 @@
 import { execFile } from "node:child_process";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentBackend, AgentSession } from "../backend.js";
-import type { AgentEvent, PermissionMode, StartParams } from "../protocol.js";
+import {
+  type AgentEvent,
+  isPermissionMode,
+  type PermissionMode,
+  type StartParams,
+} from "../protocol.js";
 import { blankedNames, childEnv } from "./env.js";
 import { createMapState, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
@@ -64,6 +69,26 @@ function tooOld(version: string | null): boolean {
   return false;
 }
 
+function checkMode(mode: unknown): PermissionMode {
+  if (!isPermissionMode(mode)) throw new Error(`Permission mode not allowed: ${String(mode)}`);
+  return mode;
+}
+
+const MODE_LABELS: Record<string, string> = {
+  auto: "Auto",
+  plan: "Plan",
+  acceptEdits: "Accept edits",
+  default: "Manual",
+  dontAsk: "Don't ask",
+};
+
+const label = (mode: string) => MODE_LABELS[mode] ?? mode;
+
+function unavailableReason(requested: string, actual: string): string {
+  const started = actual ? `started in ${label(actual)}` : "started in the mode from your settings";
+  return `${label(requested)} is not available for this session, so it ${started}. Your account, the model or an organisation policy can turn it off.`;
+}
+
 function createInputQueue() {
   const items: unknown[] = [];
   let waiter: ((r: IteratorResult<unknown>) => void) | undefined;
@@ -105,6 +130,7 @@ export function createClaudeBackend(
 ): AgentBackend {
   return {
     async start(p: StartParams, emit: (e: AgentEvent) => void): Promise<AgentSession> {
+      const requested = p.permissionMode === undefined ? undefined : checkMode(p.permissionMode);
       if (p.settings || p.stripAuthEnv) {
         const version = await versionFn(p.claudePath);
         if (p.stripAuthEnv && !/\d+\.\d+\.\d+/.test(version ?? "")) {
@@ -146,17 +172,30 @@ export function createClaudeBackend(
           keep: p.keepEnv,
         }),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
-        ...(p.permissionMode ? { permissionMode: p.permissionMode } : {}),
+        ...(requested ? { permissionMode: requested } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),
       };
       const state = createMapState();
+      let modeChecked = requested === undefined;
       const q = queryFn({ prompt: input.iterable, options });
 
       void (async () => {
         try {
           for await (const m of q) {
             if (closed) break;
-            for (const e of mapMessage(m, state)) emit(e);
+            for (const e of mapMessage(m, state)) {
+              emit(e);
+              if (e.kind !== "ready" || modeChecked) continue;
+              modeChecked = true;
+              if (requested && e.permissionMode !== requested) {
+                emit({
+                  kind: "modeUnavailable",
+                  requested,
+                  actual: e.permissionMode,
+                  reason: unavailableReason(requested, e.permissionMode),
+                });
+              }
+            }
           }
           emitClosed("session ended");
         } catch (err) {
@@ -183,10 +222,12 @@ export function createClaudeBackend(
           await q.interrupt();
         },
         async setMode(mode) {
+          const allowed = checkMode(mode);
           assertOpen();
-          await q.setPermissionMode(mode);
-          state.mode = mode;
-          emit({ kind: "modeChanged", mode });
+          modeChecked = true;
+          await q.setPermissionMode(allowed);
+          state.mode = allowed;
+          emit({ kind: "modeChanged", mode: allowed });
         },
         respond: (id, r) => bridge.respond(id, r),
         async close() {

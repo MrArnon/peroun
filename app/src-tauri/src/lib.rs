@@ -10,7 +10,9 @@ mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
-pub use agent::{AgentHost, LiveSession, SidecarSpec, StartRequest};
+pub use agent::{
+    AgentHost, LiveSession, PERMISSION_MODES, SidecarSpec, StartRequest, valid_permission_mode,
+};
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
     search_sessions, session_children, usable_repos, worktree_create, worktree_rule,

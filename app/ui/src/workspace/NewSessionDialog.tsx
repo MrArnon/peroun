@@ -7,6 +7,7 @@ import {
   usableFolders,
   worktreeRule,
 } from "../api";
+import { ALL_MODES, startMode } from "../chat/modes";
 import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
 
@@ -46,7 +47,6 @@ const writeRecent = (list: string[]) => {
 };
 
 const CHOOSE = "\u0000choose";
-const MODES = ["default", "acceptEdits", "plan"];
 const INHERIT: ProfileOption = { id: "inherit", name: "Use my settings" };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -57,7 +57,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [profiles, setProfiles] = useState<ProfileOption[]>([INHERIT]);
   const [picked, setPicked] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
-  const [mode, setMode] = useState("");
+  const [mode, setMode] = useState(() => startMode() ?? "");
   const [profileId, setProfileId] = useState(INHERIT.id);
   const [useWorktree, setUseWorktree] = useState(false);
   const [description, setDescription] = useState("");
@@ -262,9 +262,9 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                 onChange={(e) => setMode(e.target.value)}
               >
                 <option value="">Use my settings</option>
-                {MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
+                {ALL_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
                   </option>
                 ))}
               </select>
