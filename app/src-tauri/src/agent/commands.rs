@@ -86,6 +86,19 @@ fn system_folders(env: &Env) -> Vec<PathBuf> {
 /// Creates a repository in `cwd` when it has none, returning the chat notice to show, if any.
 /// Refused folders get no notice; a git failure gets one with a fixed reason.
 pub fn git_init_notice(cwd: &str, init_git: bool) -> Option<String> {
+    static GIT: OnceLock<Option<PathBuf>> = OnceLock::new();
+    git_init_notice_with(cwd, init_git, || {
+        GIT.get_or_init(|| peroun_git::git_program(&Env::current().path))
+            .clone()
+    })
+}
+
+/// [`git_init_notice`] with the git to run found by `find_git`, asked only when git would run.
+pub fn git_init_notice_with(
+    cwd: &str,
+    init_git: bool,
+    find_git: impl FnOnce() -> Option<PathBuf>,
+) -> Option<String> {
     if !init_git {
         return None;
     }
@@ -97,19 +110,28 @@ pub fn git_init_notice(cwd: &str, init_git: bool) -> Option<String> {
     if guard.refuses(cwd) {
         return None;
     }
+    let skipped = |reason: &str| {
+        Some(format!(
+            "Did not create a git repository in {cwd}: {reason}"
+        ))
+    };
+    let Some(git) = find_git() else {
+        return skipped(peroun_git::NO_GIT);
+    };
+    let Some(git) = git.to_str() else {
+        return skipped(peroun_git::NO_GIT);
+    };
     match peroun_git::ensure_repo_guarded(
         Path::new(cwd),
         &guard.refused,
         &guard.system,
         &guard.homes,
-        "git",
+        git,
     ) {
         EnsureRepo::Existing => None,
         EnsureRepo::Skipped(reason) if reason == peroun_git::REFUSED => None,
         EnsureRepo::Created => Some(format!("Created a git repository in {cwd}")),
-        EnsureRepo::Skipped(reason) => Some(format!(
-            "Did not create a git repository in {cwd}: {reason}"
-        )),
+        EnsureRepo::Skipped(reason) => skipped(&reason),
     }
 }
 

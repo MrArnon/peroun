@@ -28,7 +28,8 @@ const REDIRECTING_VARS: [&str; 8] = [
 
 /// The reason given for a folder Peroun never initialises, or one that does not exist.
 pub const REFUSED: &str = "this folder is excluded";
-const NO_GIT: &str = "git was not found";
+/// The reason given when no git can run, including the macOS stub without the developer tools.
+pub const NO_GIT: &str = "git was not found";
 const NO_RUN: &str = "git could not run";
 const TIMED_OUT: &str = "git did not answer in time";
 const CHECK_FAILED: &str = "git could not check the folder";
@@ -95,6 +96,68 @@ pub fn ensure_repo_guarded(
             skip(TIMED_OUT)
         }
         other => skip(other.reason()),
+    }
+}
+
+/// The macOS stub that offers to install the developer tools instead of running git.
+#[cfg(target_os = "macos")]
+const GIT_STUB: &str = "/usr/bin/git";
+
+/// The git to run: `git` from PATH, or on macOS without the developer tools a git elsewhere on
+/// `path`, so that a check never opens the system's install dialog. None when there is none.
+pub fn git_program(path: &[PathBuf]) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        pick_git(developer_tools_installed(), path, Path::new(GIT_STUB))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Some(PathBuf::from("git"))
+    }
+}
+
+/// `git` by name when the developer tools are in place, else the first executable `git` on
+/// `path` that is not `stub`, followed through symlinks.
+pub fn pick_git(developer_tools: bool, path: &[PathBuf], stub: &Path) -> Option<PathBuf> {
+    if developer_tools {
+        return Some(PathBuf::from("git"));
+    }
+    let stub = stub.canonicalize().unwrap_or_else(|_| stub.to_path_buf());
+    path.iter().map(|dir| dir.join("git")).find(|candidate| {
+        candidate.canonicalize().is_ok_and(|real| real != stub)
+            && candidate
+                .metadata()
+                .is_ok_and(|m| m.is_file() && executable(&m))
+    })
+}
+
+#[cfg(unix)]
+fn executable(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn executable(_meta: &std::fs::Metadata) -> bool {
+    true
+}
+
+// `xcode-select -p` only reads the selected folder; unlike the stub it never opens a dialog.
+#[cfg(target_os = "macos")]
+fn developer_tools_installed() -> bool {
+    let mut cmd = Command::new("/usr/bin/xcode-select");
+    cmd.arg("-p")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    match run(cmd) {
+        Run::Done {
+            success: true,
+            stdout,
+            ..
+        } => Path::new(String::from_utf8_lossy(&stdout).trim()).is_dir(),
+        _ => false,
     }
 }
 

@@ -44,6 +44,7 @@ const OPEN_EXTENSIONS: &[&str] = &[
 pub struct EntryFacts {
     pub is_file: bool,
     pub executable: bool,
+    /// A Finder alias, or a file bound to an app of its own by an Open With choice.
     pub alias: bool,
 }
 
@@ -84,8 +85,22 @@ fn finder_alias_flag(path: &Path) -> bool {
     )
 }
 
+// An Open With choice stored on the file can name any app, including one inside the folder.
+#[cfg(target_os = "macos")]
+fn open_with_override(path: &Path) -> bool {
+    matches!(
+        xattr::get(path, "com.apple.LaunchServices.OpenWith"),
+        Ok(Some(_))
+    )
+}
+
 #[cfg(not(target_os = "macos"))]
 fn finder_alias_flag(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_with_override(_path: &Path) -> bool {
     false
 }
 
@@ -94,7 +109,8 @@ pub fn entry_facts(path: &Path, meta: &std::fs::Metadata) -> EntryFacts {
     EntryFacts {
         is_file,
         executable: is_executable(meta),
-        alias: is_file && (has_bookmark_magic(path) || finder_alias_flag(path)),
+        alias: is_file
+            && (has_bookmark_magic(path) || finder_alias_flag(path) || open_with_override(path)),
     }
 }
 

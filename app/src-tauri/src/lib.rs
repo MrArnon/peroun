@@ -13,7 +13,8 @@ use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::{
     AgentHost, AgentStartRequest, GitInitGuard, LiveSession, PERMISSION_MODES, SidecarSpec,
-    StartRequest, drop_disallowed_mode_updates, git_init_notice, valid_permission_mode,
+    StartRequest, drop_disallowed_mode_updates, git_init_notice, git_init_notice_with,
+    valid_permission_mode,
 };
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,

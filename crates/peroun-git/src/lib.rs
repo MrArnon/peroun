@@ -4,7 +4,8 @@ mod rules;
 mod worktree;
 
 pub use ensure::{
-    EnsureRepo, REFUSED, ensure_repo, ensure_repo_guarded, ensure_repo_with_git, init_target,
+    EnsureRepo, NO_GIT, REFUSED, ensure_repo, ensure_repo_guarded, ensure_repo_with_git,
+    git_program, init_target, pick_git,
 };
 pub use rules::{
     Worktree, WorktreeRequest, WorktreeRule, branch_name, default_rule, rule_for, slugify,
