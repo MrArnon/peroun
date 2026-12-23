@@ -1,7 +1,11 @@
 export type WordPart = { text: string; kind: "same" | "add" | "del" };
 
-const MAX_TOKENS = 2000;
+const MAX_TOKENS = 500;
 const TOKEN = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+
+export function tokenCount(text: string): number {
+  return (text.match(TOKEN) ?? []).length;
+}
 
 export function wordDiff(before: string, after: string): WordPart[] {
   const a = before.match(TOKEN) ?? [];

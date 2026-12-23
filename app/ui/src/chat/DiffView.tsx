@@ -1,9 +1,13 @@
-import { type WordPart, wordDiff } from "./wordDiff";
+import { useMemo } from "react";
+import { tokenCount, type WordPart, wordDiff } from "./wordDiff";
 
 type Line = { op: " " | "-" | "+"; text: string };
 
 const MAX_LINES = 400;
 const MAX_RENDERED = 2000;
+const WORD_CELL_BUDGET = 1_000_000;
+const MIN_SHARED = 0.4;
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
 export function diffLines(oldText: string, newText: string): Line[] {
   const a = oldText === "" ? [] : oldText.split(/\r?\n/);
@@ -53,13 +57,15 @@ export function DiffView({
   /** Only when `newText` is the whole file; an edit's snippet does not start at line 1. */
   lineNumbers?: boolean;
 }) {
-  const all = diffLines(oldText, newText);
-  const lines = all.slice(0, MAX_RENDERED);
-  const hidden = all.length - lines.length;
+  const { lines, hidden } = useMemo(() => {
+    const all = diffLines(oldText, newText);
+    const shown = all.slice(0, MAX_RENDERED);
+    return { lines: numbered(withWords(shown)), hidden: all.length - shown.length };
+  }, [oldText, newText]);
   return (
     <figure aria-label="Diff" className={lineNumbers ? "diff" : "diff diff-plain"}>
       {path && <figcaption className="diff-path">{path}</figcaption>}
-      {numbered(withWords(lines)).map((l) => (
+      {lines.map((l) => (
         <div
           key={l.id}
           data-kind={l.op === "+" ? "add" : l.op === "-" ? "del" : "same"}
@@ -101,6 +107,7 @@ function numbered(lines: WLine[]): Numbered[] {
 
 function withWords(lines: Line[]): WLine[] {
   const out: WLine[] = lines.map((l) => ({ ...l }));
+  let cells = 0;
   let i = 0;
   while (i < out.length) {
     if (out[i].op !== "-") {
@@ -113,8 +120,12 @@ function withWords(lines: Line[]): WLine[] {
     while (a < out.length && out[a].op === "+") a++;
     const n = Math.min(d - i, a - d);
     for (let k = 0; k < n; k++) {
-      const parts = wordDiff(out[i + k].text, out[d + k].text);
-      if (!parts.some((p) => p.kind === "same")) continue;
+      const before = out[i + k].text;
+      const after = out[d + k].text;
+      cells += tokenCount(before) * tokenCount(after);
+      if (cells > WORD_CELL_BUDGET) return out;
+      const parts = wordDiff(before, after);
+      if (!related(parts, Math.min(before.length, after.length))) continue;
       out[i + k].parts = side(parts, "add");
       out[d + k].parts = side(parts, "del");
     }
@@ -132,4 +143,10 @@ function side(parts: WordPart[], drop: "add" | "del"): WordPart[] {
     else out.push({ ...p });
   }
   return out;
+}
+
+function related(parts: WordPart[], shorter: number): boolean {
+  let shared = 0;
+  for (const p of parts) if (p.kind === "same" && WORD_CHAR.test(p.text)) shared += p.text.length;
+  return shared > 0 && shared >= MIN_SHARED * shorter;
 }
