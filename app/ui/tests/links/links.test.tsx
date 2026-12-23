@@ -56,7 +56,9 @@ test("outside_and_missing_paths_not_linked", async () => {
   push(assistantText("See src/main.rs, ../outside.txt and src/missing.rs please."));
 
   await screen.findByRole("link", { name: "src/main.rs" });
-  await waitFor(() => expect(api.resolvePath).toHaveBeenCalledWith("/tmp/project", "src/missing.rs"));
+  await waitFor(() =>
+    expect(api.resolvePath).toHaveBeenCalledWith("/tmp/project", "src/missing.rs"),
+  );
   expect(screen.queryByRole("link", { name: "../outside.txt" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "src/missing.rs" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Reveal ../outside.txt" })).not.toBeInTheDocument();

@@ -16,10 +16,19 @@ fn layout() -> (tempfile::TempDir, std::path::PathBuf) {
 fn open_resolves_inside_paths() {
     let (_tmp, root) = layout();
     let expected = fs::canonicalize(root.join("sub").join("inside.txt")).unwrap();
-    assert_eq!(resolve_inside(&root, "sub/inside.txt"), Some(expected.clone()));
-    assert_eq!(resolve_inside(&root, "sub/../sub/inside.txt"), Some(expected.clone()));
+    assert_eq!(
+        resolve_inside(&root, "sub/inside.txt"),
+        Some(expected.clone())
+    );
+    assert_eq!(
+        resolve_inside(&root, "sub/../sub/inside.txt"),
+        Some(expected.clone())
+    );
     let absolute = root.join("sub").join("inside.txt");
-    assert_eq!(resolve_inside(&root, absolute.to_str().unwrap()), Some(expected));
+    assert_eq!(
+        resolve_inside(&root, absolute.to_str().unwrap()),
+        Some(expected)
+    );
     assert_eq!(resolve_inside(&root, "sub/missing.txt"), None);
 }
 
