@@ -20,6 +20,7 @@ type KeyInput = {
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
+  code?: string;
 };
 
 const KEYS: Record<string, Action> = {
@@ -34,13 +35,35 @@ const KEYS: Record<string, Action> = {
   b: "toggleSidebar",
 };
 
+const DIGITS: Record<string, Action> = {
+  Digit1: "focusPane1",
+  Digit2: "focusPane2",
+  Digit3: "focusPane3",
+  Digit4: "focusPane4",
+};
+
+const LETTERS: Record<string, Action> = {
+  KeyN: "newSession",
+  KeyK: "focusSearch",
+  Backslash: "split",
+  KeyW: "closeTab",
+  KeyB: "toggleSidebar",
+};
+
 const ACTIONS = new Set<string>(Object.values(KEYS));
+
+const printableAscii = (key: string) => key.length === 1 && key >= " " && key <= "~";
 
 export function actionFor(e: KeyInput, platform: Platform): Action | null {
   const primary = platform === "mac" ? e.metaKey : e.ctrlKey;
   const other = platform === "mac" ? e.ctrlKey : e.metaKey;
   if (!primary || other || e.shiftKey || e.altKey) return null;
-  return KEYS[e.key.toLowerCase()] ?? null;
+  const code = e.code ?? "";
+  if (DIGITS[code]) return DIGITS[code];
+  // Non-Latin layouts report their own letter; a Latin one keeps its letter, so Dvorak's
+  // physical W (a comma) never closes a tab.
+  if (printableAscii(e.key)) return KEYS[e.key.toLowerCase()] ?? null;
+  return LETTERS[code] ?? null;
 }
 
 export function currentPlatform(): Platform {
@@ -52,7 +75,7 @@ export function shortcutLabel(action: Action, platform: Platform = currentPlatfo
   return platform === "mac" ? `⌘${key.toUpperCase()}` : `Ctrl+${key.toUpperCase()}`;
 }
 
-// The native menu accelerator and the webview keydown can both report one press.
+// On macOS the native menu accelerator and the webview keydown can both report one press.
 const SAME_PRESS_MS = 300;
 
 /** Runs `run` once per shortcut press or menu click. */
@@ -78,7 +101,9 @@ export function useShortcuts(run: (action: Action) => void): void {
       latest.current(action);
     };
 
+    // A key the terminal or another control consumed arrives stopped or default-prevented.
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const action = actionFor(e, platform);
       if (!action) return;
       e.preventDefault();
@@ -88,16 +113,14 @@ export function useShortcuts(run: (action: Action) => void): void {
 
     let alive = true;
     let unlisten: (() => void) | null = null;
-    try {
-      listen<string>("menu-action", (e) => {
-        if (alive && ACTIONS.has(e.payload)) handle(e.payload as Action, "menu");
+    listen<string>("menu-action", (e) => {
+      if (alive && ACTIONS.has(e.payload)) handle(e.payload as Action, "menu");
+    })
+      .then((fn) => {
+        if (alive) unlisten = fn;
+        else fn();
       })
-        .then((fn) => {
-          if (alive) unlisten = fn;
-          else fn();
-        })
-        .catch(() => {});
-    } catch {}
+      .catch(() => {});
 
     return () => {
       alive = false;
