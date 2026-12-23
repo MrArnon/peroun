@@ -99,6 +99,7 @@ pub fn run() {
             ipc::agent_list,
             ipc::agent_history,
             ipc::known_repos,
+            ipc::usable_folders,
             ipc::profiles_list,
             ipc::profile_save,
             ipc::profile_delete,

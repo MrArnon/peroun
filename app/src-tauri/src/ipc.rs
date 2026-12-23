@@ -269,3 +269,11 @@ pub async fn worktree_create(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+pub async fn usable_folders(app: AppHandle, paths: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(app, move |_| {
+        Ok(commands::usable_repos(&paths, &commands::temp_roots()))
+    })
+    .await
+}

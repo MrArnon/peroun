@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { chooseFolder, knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
+import {
+  chooseFolder,
+  knownRepos,
+  type ProfileOption,
+  profilesList,
+  usableFolders,
+  worktreeRule,
+} from "../api";
 import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
 
@@ -119,6 +126,17 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       (r) => alive && setKnown(r),
       (e) => alive && report.current(message(e)),
     );
+    const stored = readRecent();
+    if (stored.length > 0) {
+      (async () => usableFolders(stored))().then(
+        (kept) => {
+          if (!alive || !Array.isArray(kept)) return;
+          if (kept.length !== stored.length) writeRecent(kept);
+          setRecent((now) => now.filter((r) => kept.includes(r) || !stored.includes(r)));
+        },
+        () => {},
+      );
+    }
     profilesList().then(
       (p) => alive && setProfiles(p),
       (e) => alive && report.current(message(e)),
@@ -207,7 +225,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                     {r}
                   </option>
                 ))}
-                <option value={CHOOSE}>Choose folder…</option>
+                <option value={CHOOSE}>Type a path…</option>
               </select>
             </label>
             {repoText.note}
