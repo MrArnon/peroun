@@ -30,11 +30,15 @@ type Pending = {
 
 const REJECTED = "Response not recognized";
 
-/** Drops suggestions that would switch to a mode Peroun never sets, such as bypassPermissions. */
+/**
+ * Drops mode suggestions Peroun never applies: a mode it never sets, such as bypassPermissions,
+ * or one written anywhere but this session, which would change the user's own Claude settings.
+ */
 export function allowedSuggestions(suggestions: unknown[] | undefined): unknown[] | undefined {
   const kept = (suggestions ?? []).filter((s) => {
     const d = s as Dict | null;
-    return !(d && typeof d === "object" && d.type === "setMode" && !isPermissionMode(d.mode));
+    if (!(d && typeof d === "object" && d.type === "setMode")) return true;
+    return isPermissionMode(d.mode) && d.destination === "session";
   });
   return kept.length > 0 ? kept : undefined;
 }

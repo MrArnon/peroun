@@ -28,13 +28,16 @@ pub fn valid_permission_mode(mode: &str) -> bool {
 
 const SUGGESTION_KEYS: [&str; 2] = ["suggestions", "updatedPermissions"];
 
-/// Removes `setMode` permission updates whose mode is not in [`PERMISSION_MODES`] from an event
-/// or a response, so an "always allow" can never switch a session into such a mode.
+/// Removes `setMode` permission updates from an event or a response unless their mode is in
+/// [`PERMISSION_MODES`] and they apply to this session only, so an "always allow" can never
+/// switch a session into another mode or write a default mode into the user's settings files.
 pub fn drop_disallowed_mode_updates(value: &mut Value) {
     for key in SUGGESTION_KEYS {
         if let Some(list) = value.get_mut(key).and_then(Value::as_array_mut) {
             list.retain(|s| {
-                s["type"] != "setMode" || s["mode"].as_str().is_some_and(valid_permission_mode)
+                s["type"] != "setMode"
+                    || (s["destination"] == "session"
+                        && s["mode"].as_str().is_some_and(valid_permission_mode))
             });
         }
     }
