@@ -2,10 +2,10 @@
 id: P2-T22
 title: "Chat look"
 plan: plan-2b-design-pass
-status: in-progress
+status: done
 depends_on: [P2-T19]
 test_commit: 21b3bd9
-feat_commit: null
+feat_commit: 9627c4c
 ---
 
 # P2-T22: Chat look
