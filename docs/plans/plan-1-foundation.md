@@ -193,8 +193,8 @@ scratch directories, prints `PASS|FAIL <check> <detail>`, never prints secrets.
   `~/.claude/settings.json` `env` (compared in-script; print only the host).
 - [ ] UserPromptSubmit block: scratch project hook blocks prompts containing `BLOCKME`; prompt is
   blocked; record how it appears in the stream.
-- [ ] PreToolUse deny: scratch repo in a folder covered by a user hook that denies commits (`git init`, remote
-  `git@example.invalid:none/none.git`, one staged file); Claude runs
+- [ ] PreToolUse deny: scratch repo in a folder covered by a user hook that denies commits (`git init`,
+  remote `git@example.invalid:none/none.git`, one staged file); Claude runs
   `git commit -m probe`; PASS if denied. Delete the scratch repo afterwards.
 - [ ] Permission: default mode, Claude writes `probe.txt`; `canUseTool` receives `Write`.
 - [ ] AskUserQuestion via `canUseTool`, answered programmatically; Claude echoes the answer.
@@ -588,7 +588,7 @@ disabled: "resume the parent"); missing claude → `ClaudeNotFound` (UI shows wh
 - [ ] Real data: sidebar shows the current count of `*.jsonl` outside `*/subagents/` (156 today)
   with subagents nested; searching a known file name finds its session; appending in a live CLI
   session updates the list < 1 s.
-- [ ] Resume in a repository with user hooks: `claude --resume` starts, the user's SessionStart message appears,
-  the user's prompt hook runs on the first prompt.
+- [ ] Resume in a repository with user hooks: `claude --resume` starts, the user's SessionStart
+  message appears and the user's prompt hook runs on the first prompt.
 - [ ] `docs/verification/plan-1.md`; final whole-branch review (superpowers:requesting-code-review);
   changelog fragment; `cargo xtask changelog` for `0.1.0`.

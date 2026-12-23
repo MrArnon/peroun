@@ -16,7 +16,7 @@
 The repository is local while these are open:
 
 - Confirm who owns the code, and get approval to publish it under Apache-2.0.
-- Remove organisation-specific material from the docs (internal links, internal tool names and
+- Remove internal material from the docs (internal links, internal tool names and
   workflows used as examples in the design and plans).
 - Run a trademark search for the name.
 - Add the maintainer contact to GOVERNANCE.md and SECURITY.md.

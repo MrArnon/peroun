@@ -18,8 +18,8 @@ scratch directories, prints `PASS|FAIL <check> <detail>`, never prints secrets.
   `~/.claude/settings.json` `env` (compared in-script; print only the host).
 - [x] UserPromptSubmit block: scratch project hook blocks prompts containing `BLOCKME`; prompt is
   blocked; record how it appears in the stream.
-- [x] PreToolUse deny: scratch repo in a folder covered by a user hook that denies commits (`git init`, remote
-  `git@example.invalid:none/none.git`, one staged file); Claude runs
+- [x] PreToolUse deny: scratch repo in a folder covered by a user hook that denies commits (`git init`,
+  remote `git@example.invalid:none/none.git`, one staged file); Claude runs
   `git commit -m probe`; PASS if denied. Delete the scratch repo afterwards.
 - [x] Permission: default mode, Claude writes `probe.txt`; `canUseTool` receives `Write`.
 - [x] AskUserQuestion via `canUseTool`, answered programmatically; Claude echoes the answer.

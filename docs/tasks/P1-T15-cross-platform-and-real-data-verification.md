@@ -18,8 +18,8 @@ feat_commit: 86ff66d
 - [x] Real data: sidebar shows the current count of `*.jsonl` outside `*/subagents/` (156 today)
   with subagents nested; searching a known file name finds its session; appending in a live CLI
   session updates the list < 1 s.
-- [ ] Resume in a repository with user hooks: `claude --resume` starts, the user's SessionStart message appears,
-  the user's prompt hook runs on the first prompt.
+- [ ] Resume in a repository with user hooks: `claude --resume` starts, the user's SessionStart
+  message appears and the user's prompt hook runs on the first prompt.
 - [x] `docs/verification/plan-1.md`; final whole-branch review (superpowers:requesting-code-review);
   changelog fragment; `cargo xtask changelog` for `0.1.0`.
 

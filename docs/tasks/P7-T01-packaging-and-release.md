@@ -57,4 +57,3 @@ icon (unbundled development runs show the terminal instead).
 - Badges from shields.io: build status, latest release, license, platforms, Rust, Tauri 2, and
   downloads once releases exist.
 - The README lists only features that have shipped.
-- Publishing waits for local's approval of code ownership.

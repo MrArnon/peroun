@@ -60,8 +60,9 @@ files, not the table.
 | [P2-T32](P2-T32-live-sessions.md) | Live sessions | plan-2c-usability | todo | P2-T24 |
 | [P2-T33](P2-T33-file-links.md) | File links | plan-2c-usability | todo | P2-T24 |
 | [P2-T34](P2-T34-identity.md) | Identity | plan-2c-usability | todo | P2-T24 |
-| [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | todo | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36 |
+| [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | todo | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36, P2-T37 |
 | [P2-T36](P2-T36-diff-colours.md) | Diff colours | plan-2c-usability | in-progress | P2-T24 |
+| [P2-T37](P2-T37-a-git-repository-for-every-working-folder.md) | A git repository for every working folder | plan-2c-usability | todo | P2-T24 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
@@ -70,7 +71,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 25/37 done
+- Plan 2: 25/38 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done

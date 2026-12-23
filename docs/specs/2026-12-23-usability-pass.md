@@ -22,8 +22,9 @@ first goal; looks come second.
 5. The mode appears once, in the composer.
 6. Repository groups in the sidebar can be collapsed and hidden.
 7. Live sessions stay tidy: a clean remove button, closed sessions leave after 60 minutes.
-8. File paths in chat are links, and chat diffs use VS Code-like colours with word-level marks.
-9. Icons and colours follow one identity drawn from the Perun myth, with comfort first.
+8. Working folders get a git repository by default.
+9. File paths in chat are links, and chat diffs use VS Code-like colours with word-level marks.
+10. Icons and colours follow one identity drawn from the Perun myth, with comfort first.
 
 ## Non-goals
 
@@ -84,6 +85,16 @@ When a session opens, the sidecar asks the agent for its command list (`supporte
 and pushes it to the UI; later updates from the agent replace it. The suggestions show name,
 description and argument hint. This is a local exchange with the agent process; it sends nothing
 to the model, verified by a check that no API request happens before the first prompt.
+
+### A git repository for every working folder
+
+Settings → Sessions has "Create a git repository when a folder has none", on by default. When a
+session starts in a folder that is not inside a git work tree, Peroun runs `git init` there first
+(the user's git configuration decides the default branch; no files are added or committed) and
+the chat shows "Created a git repository in <folder>". It never initialises the home folder, a
+filesystem root, the system temporary folders or anything the folder filter drops; it skips
+quietly, with a notice, when git is missing or the command fails. Turned off, sessions start in the
+folder as it is.
 
 ### Sidebar groups
 
