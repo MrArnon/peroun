@@ -3,7 +3,7 @@ id: P2-T24
 title: "Dialogs, demo screens and verification"
 plan: plan-2b-design-pass
 status: todo
-depends_on: [P2-T23]
+depends_on: [P2-T23, P2-T25]
 test_commit: null
 feat_commit: null
 ---
@@ -18,7 +18,8 @@ Tests: `app/ui/tests/dialogs/*.test.tsx`.
 inline validation messages and one primary button; existing roles and names stay. A dev-only
 `demo.html` entry (never in the production build — the budget step checks `index.html` only, and
 the build input excludes it) renders the shell with synthetic data in fixed states (empty app,
-two panes with chat including cards, tool group, diff and hooks, settings) so the look can be
+two panes with chat including cards, tool group, diff and hooks, attention states on tabs and
+Live sessions, settings) so the look can be
 reviewed in a browser in both themes.
 
 **Tests:** `dialog_fields_have_labels_and_help`, `inline_validation_messages`,

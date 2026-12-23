@@ -111,6 +111,27 @@ several sessions side by side, and the reading experience is where most time is 
   name, and the send button (becomes Stop while running); slash suggestions as a popover list.
 - **Header:** session title, repository and branch, profile pill; the cwd in the tooltip.
 
+### Attention
+
+Added at the user's request (acceptance criterion): every session shows when it needs the user.
+
+- **States.** Each chat session carries one attention state: *needs you* (a permission, question
+  or plan request is waiting), *finished* (a turn ended while the session was not shown),
+  *failed* (a turn ended with an error, or the session closed unexpectedly while not shown), or
+  none. *Needs you* outranks the others and lasts until the request is answered or cancelled;
+  *finished* and *failed* clear when the tab is shown.
+- **Where it shows.** The tab and the Live sessions row get a coloured marker with an icon and a
+  text label (warn colour for *needs you*, ok for *finished*, danger for *failed*), never colour
+  alone. The status bar shows "N need you" when any session waits; clicking it shows the first.
+  The dock or taskbar badge shows the number of sessions that need the user where the platform
+  supports a badge.
+- **System notifications.** When the window is not focused and a session enters *needs you*,
+  *finished* or *failed*, the app posts one local OS notification: the session title and the
+  state ("needs your input", "finished", "failed"). Notifications never carry agent or user text
+  (it may hold sensitive data). They are on by default and can be turned off in Settings →
+  Notifications; the OS permission prompt appears only when the first notification would be sent.
+  No sound of our own. Notifications are local, through the OS; nothing leaves the machine.
+
 ### Dialogs and forms
 
 New session and Profiles become proper dialogs on `--overlay` with a title, grouped fields with
@@ -155,6 +176,11 @@ markup freely, but keep each existing role and accessible name (add new ones bes
    one group row in live chat and in replay alike; a running call may join a group and the count
    updates. One call alone renders as a normal row. Grouping is rendering only; the reducer's items
    do not change, so existing tests on tool items keep holding.
+
+8. **Attention.** States come from events the UI already receives (`permissionRequest`,
+   `questionRequest`, `planRequest`, `requestCancelled`, `turnEnd`, `error`, `closed`), not from
+   new sidecar work. Notifications use the official Tauri notification plugin (Apache-2.0/MIT);
+   the badge uses the window badge API where it exists (no Windows overlay icon in this pass).
 
 ## Left to the builder
 
