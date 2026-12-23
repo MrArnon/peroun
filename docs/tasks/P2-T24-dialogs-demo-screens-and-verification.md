@@ -2,9 +2,9 @@
 id: P2-T24
 title: "Dialogs, demo screens and verification"
 plan: plan-2b-design-pass
-status: todo
+status: in-progress
 depends_on: [P2-T23, P2-T25]
-test_commit: null
+test_commit: d083351
 feat_commit: null
 ---
 
