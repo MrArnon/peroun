@@ -13,7 +13,7 @@ feat_commit: null
 Minor findings from the design pass reviews that were left for later. None blocks daily use; pick
 them up alongside the next plan that touches the same code.
 
-**Needs the user's decision**
+## Needs the user's decision
 
 - [ ] A fresh start shows a closable "Start" tab instead of the centred "No sessions open" block;
   showing the spec's empty state means changing the setup of two older tests.
@@ -22,7 +22,7 @@ them up alongside the next plan that touches the same code.
 - [ ] Narrow the `notification:default` capability to the commands the app uses; the capability
   test pins the default set.
 
-**Structure**
+## Structure
 
 - [ ] Split `Workspace.tsx` (attention side effects into a `useAttentionSignals` hook) and move
   layout persistence out of `store.ts` into `workspace/layout.ts`.
@@ -31,7 +31,7 @@ them up alongside the next plan that touches the same code.
 - [ ] Move the notification setting helpers from `workspace/attention.ts` to `notify.ts`; rename
   `AttentionMarker`'s `hidden` prop; share the "Use my settings" name as one constant.
 
-**Behaviour**
+## Behaviour
 
 - [ ] History row times go stale until the next render; refresh them on a timer and reuse one
   `Intl.RelativeTimeFormat`.
