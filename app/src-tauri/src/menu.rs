@@ -1,4 +1,4 @@
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// One app action as the native menu shows it; `id` is the action name the UI handles.
@@ -84,23 +84,85 @@ fn items<R: Runtime>(app: &AppHandle<R>, section: Section) -> tauri::Result<Vec<
         .collect()
 }
 
+/// An item the OS provides, so this platform's menus can be listed without an app handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum Native {
+    About,
+    Services,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Minimize,
+    Maximize,
+    Separator,
+}
+
+fn native<R: Runtime>(app: &AppHandle<R>, item: Native) -> tauri::Result<PredefinedMenuItem<R>> {
+    match item {
+        Native::About => {
+            let info = app.package_info();
+            let metadata = AboutMetadata {
+                name: Some(info.name.clone()),
+                version: Some(info.version.to_string()),
+                ..Default::default()
+            };
+            PredefinedMenuItem::about(app, None, Some(metadata))
+        }
+        Native::Services => PredefinedMenuItem::services(app, None),
+        Native::Hide => PredefinedMenuItem::hide(app, None),
+        Native::HideOthers => PredefinedMenuItem::hide_others(app, None),
+        Native::ShowAll => PredefinedMenuItem::show_all(app, None),
+        Native::Quit => PredefinedMenuItem::quit(app, None),
+        Native::Undo => PredefinedMenuItem::undo(app, None),
+        Native::Redo => PredefinedMenuItem::redo(app, None),
+        Native::Cut => PredefinedMenuItem::cut(app, None),
+        Native::Copy => PredefinedMenuItem::copy(app, None),
+        Native::Paste => PredefinedMenuItem::paste(app, None),
+        Native::SelectAll => PredefinedMenuItem::select_all(app, None),
+        Native::Minimize => PredefinedMenuItem::minimize(app, None),
+        Native::Maximize => PredefinedMenuItem::maximize(app, None),
+        Native::Separator => PredefinedMenuItem::separator(app),
+    }
+}
+
+fn native_submenu<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+    title: &str,
+    list: &[Native],
+) -> tauri::Result<Option<Submenu<R>>> {
+    if list.is_empty() {
+        return Ok(None);
+    }
+    let menu = Submenu::with_id(app, id, title, true)?;
+    for item in list {
+        menu.append(&native(app, *item)?)?;
+    }
+    Ok(Some(menu))
+}
+
+// `&` marks the Alt key letter on Windows and Linux; muda drops it on macOS.
+const FILE_TITLE: &str = "&File";
+const EDIT_TITLE: &str = "&Edit";
+const VIEW_TITLE: &str = "&View";
+const WINDOW_TITLE: &str = "&Window";
+
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let file = Submenu::with_id(app, "file", "File", true)?;
+    let file = Submenu::with_id(app, "file", FILE_TITLE, true)?;
     for item in items(app, Section::File)? {
         file.append(&item)?;
     }
     platform::finish_file(app, &file)?;
 
-    let edit = Submenu::with_id(app, "edit", "Edit", true)?;
-    platform::undo_redo(app, &edit)?;
-    edit.append_items(&[
-        &PredefinedMenuItem::cut(app, None)?,
-        &PredefinedMenuItem::copy(app, None)?,
-        &PredefinedMenuItem::paste(app, None)?,
-        &PredefinedMenuItem::select_all(app, None)?,
-    ])?;
-
-    let view = Submenu::with_id(app, "view", "View", true)?;
+    let view = Submenu::with_id(app, "view", VIEW_TITLE, true)?;
     for item in items(app, Section::View)? {
         view.append(&item)?;
     }
@@ -110,11 +172,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     }
 
     let menu = Menu::new(app)?;
-    if let Some(app_menu) = platform::app_menu(app)? {
+    let name = app.package_info().name.clone();
+    if let Some(app_menu) = native_submenu(app, "app", &name, platform::APP_MENU)? {
         menu.append(&app_menu)?;
     }
-    menu.append_items(&[&file, &edit, &view])?;
-    if let Some(window) = platform::window_menu(app)? {
+    menu.append(&file)?;
+    if let Some(edit) = native_submenu(app, "edit", EDIT_TITLE, platform::EDIT_MENU)? {
+        menu.append(&edit)?;
+    }
+    menu.append(&view)?;
+    if let Some(window) = native_submenu(app, "window", WINDOW_TITLE, platform::WINDOW_MENU)? {
         menu.append(&window)?;
     }
     Ok(menu)
@@ -130,7 +197,8 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use tauri::menu::{PredefinedMenuItem, Submenu};
+    use super::Native::{self, *};
+    use tauri::menu::Submenu;
     use tauri::{AppHandle, Runtime};
 
     // ⌘ shortcuts never collide with terminal control keys.
@@ -139,21 +207,17 @@ mod platform {
     // The predefined quit item quits without a menu event.
     pub(super) const QUIT_ID: Option<&str> = None;
 
+    // No Close Window: its ⌘W belongs to Close Tab.
+    pub(super) const APP_MENU: &[Native] = &[
+        About, Separator, Services, Separator, Hide, HideOthers, ShowAll, Separator, Quit,
+    ];
+
+    pub(super) const EDIT_MENU: &[Native] = &[Undo, Redo, Separator, Cut, Copy, Paste, SelectAll];
+
+    pub(super) const WINDOW_MENU: &[Native] = &[Minimize, Maximize];
+
     pub(super) fn label_with_hint(label: &str, _hint: &str) -> String {
         label.to_owned()
-    }
-
-    pub(super) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Option<Submenu<R>>> {
-        let name = app.package_info().name.clone();
-        let menu = Submenu::with_id(app, "app", name, true)?;
-        menu.append_items(&[
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
-        ])?;
-        Ok(Some(menu))
     }
 
     pub(super) fn finish_file<R: Runtime>(
@@ -162,30 +226,11 @@ mod platform {
     ) -> tauri::Result<()> {
         Ok(())
     }
-
-    pub(super) fn undo_redo<R: Runtime>(
-        app: &AppHandle<R>,
-        edit: &Submenu<R>,
-    ) -> tauri::Result<()> {
-        edit.append_items(&[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-        ])
-    }
-
-    pub(super) fn window_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Option<Submenu<R>>> {
-        let menu = Submenu::with_id(app, "window", "Window", true)?;
-        menu.append_items(&[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::maximize(app, None)?,
-        ])?;
-        Ok(Some(menu))
-    }
 }
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
+    use super::Native;
     use tauri::menu::{MenuItem, PredefinedMenuItem, Submenu};
     use tauri::{AppHandle, Runtime};
 
@@ -194,6 +239,21 @@ mod platform {
     pub(super) const NATIVE_ACCELERATORS: bool = false;
 
     pub(super) const QUIT_ID: Option<&str> = Some("quit");
+
+    pub(super) const APP_MENU: &[Native] = &[];
+
+    // Win32 registers the clipboard items' Ctrl+X/C/V/A ahead of the webview, which would take
+    // Ctrl+C from the terminal; the webviews handle those keys themselves.
+    #[cfg(windows)]
+    pub(super) const EDIT_MENU: &[Native] = &[];
+
+    // GTK only labels these items with their keys and leaves the keys to the webview. Undo and
+    // Redo would register theirs, so they are left out.
+    #[cfg(not(windows))]
+    pub(super) const EDIT_MENU: &[Native] =
+        &[Native::Cut, Native::Copy, Native::Paste, Native::SelectAll];
+
+    pub(super) const WINDOW_MENU: &[Native] = &[];
 
     // Text after a tab sits in the shortcut column of a Win32 menu.
     #[cfg(windows)]
@@ -206,10 +266,6 @@ mod platform {
         format!("{label} ({hint})")
     }
 
-    pub(super) fn app_menu<R: Runtime>(_app: &AppHandle<R>) -> tauri::Result<Option<Submenu<R>>> {
-        Ok(None)
-    }
-
     // The predefined quit item is missing on Linux, so a plain item quits everywhere here.
     pub(super) fn finish_file<R: Runtime>(
         app: &AppHandle<R>,
@@ -217,23 +273,8 @@ mod platform {
     ) -> tauri::Result<()> {
         file.append_items(&[
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "&Quit", true, None::<&str>)?,
         ])
-    }
-
-    // The webviews handle Ctrl+Z and Ctrl+Y themselves; registered here they would leave
-    // the terminal.
-    pub(super) fn undo_redo<R: Runtime>(
-        _app: &AppHandle<R>,
-        _edit: &Submenu<R>,
-    ) -> tauri::Result<()> {
-        Ok(())
-    }
-
-    pub(super) fn window_menu<R: Runtime>(
-        _app: &AppHandle<R>,
-    ) -> tauri::Result<Option<Submenu<R>>> {
-        Ok(None)
     }
 }
 
@@ -286,5 +327,54 @@ mod tests {
         assert_eq!(close.as_deref(), Some("Close Tab\tCtrl+W"));
         #[cfg(not(windows))]
         assert_eq!(close.as_deref(), Some("Close Tab (Ctrl+W)"));
+    }
+
+    #[test]
+    fn menu_titles_carry_distinct_mnemonics() {
+        let titles = [FILE_TITLE, EDIT_TITLE, VIEW_TITLE, WINDOW_TITLE];
+        let letters: Vec<char> = titles
+            .iter()
+            .map(|t| {
+                assert_eq!(t.matches('&').count(), 1, "{t}");
+                let letter = t.split('&').nth(1).and_then(|r| r.chars().next());
+                letter.unwrap_or_else(|| panic!("{t}")).to_ascii_lowercase()
+            })
+            .collect();
+        for (i, l) in letters.iter().enumerate() {
+            assert!(!letters[i + 1..].contains(l), "{l}");
+        }
+        let plain: Vec<String> = titles.iter().map(|t| t.replace('&', "")).collect();
+        assert_eq!(plain, ["File", "Edit", "View", "Window"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_app_menu_has_about_and_services_but_no_close_window() {
+        use Native::*;
+        assert_eq!(platform::APP_MENU.first(), Some(&About));
+        assert!(platform::APP_MENU.contains(&Services));
+        assert_eq!(platform::APP_MENU.last(), Some(&Quit));
+        assert_eq!(
+            platform::EDIT_MENU,
+            [Undo, Redo, Separator, Cut, Copy, Paste, SelectAll]
+        );
+        assert_eq!(platform::WINDOW_MENU, [Minimize, Maximize]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_drops_the_edit_menu_so_ctrl_c_reaches_the_terminal() {
+        assert!(platform::EDIT_MENU.is_empty());
+        assert!(platform::APP_MENU.is_empty());
+        assert!(platform::WINDOW_MENU.is_empty());
+    }
+
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    #[test]
+    fn linux_keeps_label_only_clipboard_items() {
+        use Native::*;
+        assert_eq!(platform::EDIT_MENU, [Cut, Copy, Paste, SelectAll]);
+        assert!(platform::APP_MENU.is_empty());
+        assert!(platform::WINDOW_MENU.is_empty());
     }
 }
