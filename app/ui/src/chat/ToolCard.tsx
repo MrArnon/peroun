@@ -1,7 +1,7 @@
+import { useState } from "react";
+import { Icon, type IconName } from "../ui/icons";
 import { DiffView } from "./DiffView";
-import type { ChatItem } from "./reducer";
-
-type ToolItem = Extract<ChatItem, { kind: "tool" }>;
+import type { ToolItem } from "./group";
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
@@ -40,30 +40,78 @@ function stringify(input: unknown): string {
   }
 }
 
-export function ToolCard({ item }: { item: ToolItem }) {
-  const edits = diffs(item.name, item.input);
-  const status = item.result === null ? "Running" : item.result.isError ? "Error" : "Done";
+const TOOL_ICONS: Record<string, IconName> = {
+  Bash: "terminal",
+  Read: "file",
+  Write: "file",
+  Edit: "file",
+  MultiEdit: "file",
+  Glob: "folder",
+  LS: "folder",
+  Grep: "search",
+};
+
+export type ToolStatus = "Running" | "Done" | "Failed";
+
+export function toolStatus(item: ToolItem): ToolStatus {
+  return item.result === null ? "Running" : item.result.isError ? "Failed" : "Done";
+}
+
+const STATUS_ICONS: Record<ToolStatus, IconName> = {
+  Running: "spinner",
+  Done: "check",
+  Failed: "error",
+};
+
+export function StatusIcon({ status }: { status: ToolStatus }) {
   return (
-    <div className="card tool-card">
-      <div className="card-title">
-        <span>{item.name}</span> <span>{summarize(item.input)}</span> <span>{status}</span>
+    <span className={`tool-status tool-${status.toLowerCase()}`} role="img" aria-label={status}>
+      <Icon name={STATUS_ICONS[status]} />
+    </span>
+  );
+}
+
+export function ToolCard({ item }: { item: ToolItem }) {
+  const [open, setOpen] = useState(false);
+  const edits = diffs(item.name, item.input);
+  const path = str(record(item.input).file_path);
+  return (
+    <div className="tool-card">
+      <div className="tool-row">
+        <button
+          type="button"
+          className="tool-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron-down" : "chevron-right"} />
+          <Icon name={TOOL_ICONS[item.name] ?? "dot"} />
+          <span className="tool-name">{item.name}</span>
+          <span className="tool-summary">{summarize(item.input)}</span>
+        </button>
+        <StatusIcon status={toolStatus(item)} />
       </div>
-      {edits.length > 0 ? (
-        edits.map((e, n) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
-          <DiffView key={n} oldText={e.oldText} newText={e.newText} />
-        ))
-      ) : (
-        <details>
-          <summary>Input</summary>
-          <pre className="card-input">{stringify(item.input)}</pre>
-        </details>
-      )}
-      {item.result && (
-        <details>
-          <summary>{item.result.isError ? "Error output" : "Output"}</summary>
-          <pre className="card-input">{item.result.text}</pre>
-        </details>
+      {edits.map((e, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
+        <DiffView key={n} path={path} oldText={e.oldText} newText={e.newText} />
+      ))}
+      {open && (
+        <div className="tool-detail">
+          {edits.length === 0 && (
+            <>
+              <div className="tool-label">Input</div>
+              <pre className="card-input">{stringify(item.input)}</pre>
+            </>
+          )}
+          {item.result ? (
+            <>
+              <div className="tool-label">{item.result.isError ? "Error output" : "Output"}</div>
+              <pre className="card-input">{item.result.text}</pre>
+            </>
+          ) : (
+            <div className="tool-label">No output yet</div>
+          )}
+        </div>
       )}
     </div>
   );

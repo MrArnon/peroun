@@ -97,6 +97,7 @@ function PermissionCardBody({
       <div className="card-actions">
         <button
           type="button"
+          data-variant="primary"
           ref={allowRef}
           disabled={done}
           onClick={() => respond({ kind: "permission", decision: "allowOnce" })}

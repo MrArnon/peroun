@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { AgentResponse } from "../agent-types";
 import { agentInterrupt, agentPrompt, agentRespond, agentSetMode, onAgentEvent } from "../api";
+import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
 import { summarizeResponse } from "./reducer";
@@ -11,6 +12,7 @@ type Props = {
   title: string;
   profileName?: string;
   cwd?: string;
+  branch?: string;
   /** Shared state; without it the view keeps its own and listens for its session's events. */
   store?: ChatStore;
   /** Offered once the session has closed. */
@@ -18,6 +20,7 @@ type Props = {
 };
 
 const MODES = ["default", "acceptEdits", "plan"];
+const DEFAULT_PROFILE = "Use my settings";
 
 function errorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
@@ -40,7 +43,15 @@ function useOwnStore(sessionKey: string, shared: ChatStore | undefined): ChatSto
   return shared ?? (own as ChatStore);
 }
 
-function ChatSession({ sessionKey, title, profileName, cwd, store: shared, onRestart }: Props) {
+function ChatSession({
+  sessionKey,
+  title,
+  profileName,
+  cwd,
+  branch,
+  store: shared,
+  onRestart,
+}: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(sessionKey, listener),
@@ -83,8 +94,21 @@ function ChatSession({ sessionKey, title, profileName, cwd, store: shared, onRes
     <section className="chat-view">
       <header className="chat-header">
         <span className="chat-title">{title}</span>
-        {profileName && <span>{profileName}</span>}
-        {cwd && <span>{cwd}</span>}
+        {cwd && (
+          // The path is truncated from the start so its last segment, the repository, stays visible.
+          <span className="chat-repo" title={cwd}>
+            <bdi>{cwd}</bdi>
+          </span>
+        )}
+        {branch && (
+          <span className="chat-branch">
+            <Icon name="branch" />
+            {branch}
+          </span>
+        )}
+        {profileName && profileName !== DEFAULT_PROFILE && (
+          <span className="chat-profile">{profileName}</span>
+        )}
         {customMode ? (
           <span>{`Mode: ${state.mode}`}</span>
         ) : (
@@ -108,6 +132,7 @@ function ChatSession({ sessionKey, title, profileName, cwd, store: shared, onRes
       {state.running && (
         <button
           type="button"
+          className="chat-action"
           onClick={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
         >
           Interrupt

@@ -142,7 +142,7 @@ function QuestionCardBody({
         />
       ))}
       <div className="card-actions">
-        <button type="button" disabled={done} onClick={submit}>
+        <button type="button" data-variant="primary" disabled={done} onClick={submit}>
           Submit
         </button>
       </div>

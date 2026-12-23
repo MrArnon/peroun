@@ -39,7 +39,7 @@ function PlanCardBody({ event, status, summary, onRespond }: RequestCardProps<"p
   return (
     <div className="card plan-card">
       <div className="card-title">Proposed plan</div>
-      <div className="card-plan">
+      <div className="card-plan markdown">
         <MarkdownText text={event.plan} />
       </div>
       <textarea
@@ -51,6 +51,7 @@ function PlanCardBody({ event, status, summary, onRespond }: RequestCardProps<"p
       <div className="card-actions">
         <button
           type="button"
+          data-variant="primary"
           disabled={done}
           onClick={() => respond({ kind: "plan", approve: true })}
         >

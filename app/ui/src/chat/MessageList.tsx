@@ -1,14 +1,17 @@
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
+import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
+import { groupItems, type RenderRow } from "./group";
 import { HooksItem } from "./HooksItem";
 import { PermissionCard } from "./PermissionCard";
 import { PlanCard } from "./PlanCard";
 import { QuestionCard } from "./QuestionCard";
 import type { ChatItem } from "./reducer";
 import { ToolCard } from "./ToolCard";
+import { ToolGroup } from "./ToolGroup";
 
 type Props = {
   items: ChatItem[];
@@ -27,17 +30,18 @@ const ItemView = memo(function ItemView({
 }: Handlers & { item: ChatItem }) {
   switch (item.kind) {
     case "user":
-      return <div className="msg msg-user">{item.text}</div>;
+      return (
+        <div className="msg msg-user" data-role="user">
+          <div className="msg-bubble">{item.text}</div>
+        </div>
+      );
     case "assistant":
       return (
-        <div className="msg msg-assistant">
-          {item.thinking && (
-            <details>
-              <summary>Thinking</summary>
-              <MarkdownText text={item.thinking} />
-            </details>
-          )}
-          <MarkdownText text={item.text} />
+        <div className="msg msg-assistant" data-role="assistant">
+          {item.thinking && <Thinking text={item.thinking} />}
+          <div className="markdown">
+            <MarkdownText text={item.text} />
+          </div>
         </div>
       );
     case "tool":
@@ -62,6 +66,32 @@ const ItemView = memo(function ItemView({
   }
 });
 
+function Thinking({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="thinking">
+      <button
+        type="button"
+        className="thinking-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={open ? "chevron-down" : "chevron-right"} />
+        Thinking
+      </button>
+      {open && (
+        <div className="thinking-text markdown">
+          <MarkdownText text={text} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function rowKey(row: RenderRow, n: number): string {
+  return row.kind === "readGroup" ? `g:${row.items[0].toolUseId}` : itemKey(row.item, n);
+}
+
 function itemKey(item: ChatItem, n: number): string {
   switch (item.kind) {
     case "assistant":
@@ -76,14 +106,23 @@ function itemKey(item: ChatItem, n: number): string {
 }
 
 export function MessageList({ items, onRespond, onEdit }: Props) {
+  const rows = useMemo(() => groupItems(items), [items]);
   return (
     <div className="message-list" role="log" aria-label="Messages">
       <Virtuoso
-        data={items}
-        initialItemCount={Math.min(items.length, INITIAL_ITEMS)}
+        data={rows}
+        initialItemCount={Math.min(rows.length, INITIAL_ITEMS)}
         followOutput={(atBottom) => (atBottom ? "auto" : false)}
-        computeItemKey={(n, item) => itemKey(item, n)}
-        itemContent={(_, item) => <ItemView item={item} onRespond={onRespond} onEdit={onEdit} />}
+        computeItemKey={(n, row) => rowKey(row, n)}
+        itemContent={(_, row) => (
+          <div className="chat-row">
+            {row.kind === "readGroup" ? (
+              <ToolGroup items={row.items} />
+            ) : (
+              <ItemView item={row.item} onRespond={onRespond} onEdit={onEdit} />
+            )}
+          </div>
+        )}
       />
     </div>
   );

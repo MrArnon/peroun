@@ -39,17 +39,32 @@ export function diffLines(oldText: string, newText: string): Line[] {
   return out;
 }
 
-export function DiffView({ oldText, newText }: { oldText: string; newText: string }) {
+export function DiffView({
+  oldText,
+  newText,
+  path,
+}: {
+  oldText: string;
+  newText: string;
+  path?: string;
+}) {
   const all = diffLines(oldText, newText);
   const lines = all.slice(0, MAX_RENDERED);
   const hidden = all.length - lines.length;
   return (
     <figure aria-label="Diff" className="diff">
-      {withIds(lines).map((l) => (
+      {path && <figcaption className="diff-path">{path}</figcaption>}
+      {numbered(lines).map((l) => (
         <div
           key={l.id}
           className={`diff-line diff-${l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"}`}
         >
+          <span className="diff-gutter" aria-hidden="true">
+            {l.oldNo ?? ""}
+          </span>
+          <span className="diff-gutter" aria-hidden="true">
+            {l.newNo ?? ""}
+          </span>
           {l.op === " " ? `  ${l.text}` : `${l.op} ${l.text}`}
         </div>
       ))}
@@ -58,6 +73,15 @@ export function DiffView({ oldText, newText }: { oldText: string; newText: strin
   );
 }
 
-function withIds(lines: Line[]): (Line & { id: number })[] {
-  return lines.map((l, id) => ({ ...l, id }));
+type Numbered = Line & { id: number; oldNo: number | null; newNo: number | null };
+
+function numbered(lines: Line[]): Numbered[] {
+  let a = 0;
+  let b = 0;
+  return lines.map((l, id) => ({
+    ...l,
+    id,
+    oldNo: l.op === "+" ? null : ++a,
+    newNo: l.op === "-" ? null : ++b,
+  }));
 }

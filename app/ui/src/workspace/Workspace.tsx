@@ -172,8 +172,10 @@ export function Workspace() {
     }
   }, [chats]);
 
-  const profileNameFor = (key: string): string | undefined =>
-    profileNames[state.live.find((l) => l.key === key)?.profileId ?? "inherit"];
+  const profileNameFor = (key: string): string | undefined => {
+    const id = state.live.find((l) => l.key === key)?.profileId;
+    return id && id !== "inherit" ? profileNames[id] : undefined;
+  };
 
   const startSession = async (paneId: number, v: NewSessionValues) => {
     try {

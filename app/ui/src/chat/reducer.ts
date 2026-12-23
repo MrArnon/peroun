@@ -91,6 +91,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         running: true,
         items: [...state.items, { kind: "user", text: action.text }],
       };
+    case "userMessage":
+      return { ...state, items: [...state.items, { kind: "user", text: action.text }] };
     case "answered":
       return updateRequest(state, action.requestId, {
         status: "answered",
