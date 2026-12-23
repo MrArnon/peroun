@@ -2,10 +2,10 @@
 id: P2-T30
 title: "Slash commands from the start"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 43bc6f9
-feat_commit: null
+feat_commit: 5ccff73
 ---
 
 # P2-T30: Slash commands from the start
