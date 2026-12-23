@@ -107,3 +107,16 @@ test("start_tab_is_titled_start", async () => {
   await waitFor(() => expect(mocks.agentList).toHaveBeenCalled());
   expect(screen.getAllByRole("button", { name: "New session" })).toHaveLength(1);
 });
+
+test("restore_without_new_tabs_keeps_closed_sessions_live", async () => {
+  localStorage.setItem(
+    LAYOUT_KEY,
+    JSON.stringify({ panes: [{ tabs: ["chat:k1"], active: "chat:k1" }], focus: 0 }),
+  );
+  mocks.agentList.mockResolvedValue([live("k1", "/work/omega", "closed")]);
+  render(<App />);
+  const section = await screen.findByRole("region", { name: "Live sessions" });
+  expect(await within(section).findByLabelText("omega — Closed")).toBeInTheDocument();
+  expect(within(section).getByRole("button", { name: "Dismiss omega" })).toBeInTheDocument();
+  expect(screen.queryAllByRole("tab")).toHaveLength(0);
+});
