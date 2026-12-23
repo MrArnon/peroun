@@ -7,6 +7,58 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- Chat diffs mark added and removed lines on green and red tints, highlight changed words inside
+  a line and show a gutter bar per changed line.
+- File paths in chat are links: in tool rows, diff headers and messages, including `path:line`.
+  Only files inside the session's folder are linked.
+- A click opens only document types, such as text, data and source files, images, PDF and office
+  documents without macros. Everything else, including scripts, apps, installers, web pages,
+  shortcuts, folders and executable files, is shown in its folder instead of being opened. A
+  second button next to each link always shows the file in its folder.
+- When a session starts in a folder that is not in a git repository, Peroun now runs `git init`
+  there first and the chat says so. This is on by default. Your git settings decide the default
+  branch, and nothing is added or committed.
+- It never touches your home folder, the top of a drive, temporary folders, or the operating
+  system's own folders such as `/usr`, `/etc`, `/Library` and `/Applications` or the system and
+  program files folders, nor any folder that contains one of them. When git is missing or fails,
+  the session starts as usual and the chat says why.
+- To turn it off, clear Settings → Sessions → "Create a git repository when a folder has none".
+- Every row in Live has a small remove button that stays visible however narrow the sidebar is.
+- Closed sessions leave Live on their own after an hour. Settings → Sessions → "Remove closed
+  sessions from Live after" offers 15 minutes, 1 hour, 4 hours or Never. A session that failed
+  stays until you have looked at it, and running sessions are never removed.
+- "Clear closed" in the Live heading removes all closed sessions at once, except failed ones you
+  have not seen yet. A chat that is still open keeps its Restart button.
+- A model picker beside the mode pill lists the models the agent offers for the session, marks
+  the current one and switches the running session. An effort picker appears for models that
+  have effort levels. Listing the models sends nothing to the model.
+- Connection profiles have a Default model; leave it blank for the provider's default. The Opus,
+  Sonnet and Haiku mapping is under Advanced, shown for gateway connections. Profiles saved by
+  0.3.0 keep their mapping.
+- New session: "Choose folder…" opens the system folder dialog.
+- The folder list drops missing and temporary folders.
+- Repository groups in the session history can be collapsed, and they stay as you left them.
+- A group's menu has "Hide this repository". Settings → Sessions lists hidden repositories, each
+  with a Show button. Search still finds sessions in hidden repositories and marks them Hidden.
+- Slash commands are suggested as soon as a session opens, before the first message, with each
+  command's description and the arguments it takes. Listing them sends nothing to the model.
+
+### Changed
+
+- New colours: storm indigo for links, focus and the accent, lightning gold for "Needs you", oak
+  green for "Finished" and fire red for "Failed", on ash and stone surfaces. Every state keeps
+  its icon and word, and all text meets the AA contrast level in light and dark themes.
+- A new brand mark, a six-petal thunder rosette in a circle, appears in the empty start screen
+  and is the source of the new app icon.
+- The mode pill in the composer offers Auto, Plan, Accept edits and Manual, with Don't ask under
+  More, and shows the mode the agent reports. It is now the only place that shows the mode.
+- New and resumed sessions start in Auto, or in the mode chosen in Settings → Sessions → "Default
+  mode for new sessions". When the agent cannot start in that mode, the pill says so and why.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
