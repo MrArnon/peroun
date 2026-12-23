@@ -9,6 +9,10 @@ export type Scene = {
   repos: string[];
   profiles: Profile[];
   sessions: SessionRow[];
+  /** Files that exist, for file links. */
+  files: string[];
+  /** localStorage entries set before the app starts. */
+  storage: Record<string, string>;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -40,6 +44,14 @@ export function installFake(scene: Scene): void {
         case "profile_delete":
           scene.profiles = scene.profiles.filter((x) => x.id !== args?.id);
           return null;
+        case "usable_folders":
+          return args?.paths ?? [];
+        case "resolve_path": {
+          const cwd = String(args?.cwd);
+          const path = String(args?.path);
+          const abs = path.startsWith("/") ? path : `${cwd}/${path}`;
+          return abs.startsWith(`${cwd}/`) && scene.files.includes(abs) ? abs : null;
+        }
         case "list_sessions":
           return scene.sessions;
         case "search_sessions":
@@ -56,7 +68,7 @@ export function installFake(scene: Scene): void {
             lastError: null,
           };
         case "worktree_create":
-          return { path: "/work/alpha-worktree", branch: "demo/worktree" };
+          return { path: "/work/demo/alpha-worktree", branch: "demo/worktree" };
         case "plugin:window|is_focused":
           return true;
         default:

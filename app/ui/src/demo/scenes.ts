@@ -1,32 +1,57 @@
-import type { AgentEvent } from "../agent-types";
+import type { AgentEvent, ModelOption, SlashCommand } from "../agent-types";
 import type { AgentHistoryEntry, HostEntry, LiveSession, Profile, SessionRow } from "../api";
+import { COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
 import type { Scene } from "./fake";
 
 export type DemoState =
-  "empty" | "chat" | "attention" | "settings" | "new-session" | "profile-error";
+  | "empty"
+  | "chat"
+  | "mode-menu"
+  | "model-menu"
+  | "effort-menu"
+  | "first-prompt"
+  | "groups"
+  | "live"
+  | "attention"
+  | "settings"
+  | "new-session"
+  | "profile-error";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
-  { id: "empty", title: "Empty app" },
-  { id: "chat", title: "Two panes with chat, cards, tool group, diff and hooks" },
+  { id: "empty", title: "Empty app with the brand mark" },
+  { id: "chat", title: "Two panes: mode pill, model and effort, file links, word diff" },
+  { id: "mode-menu", title: "Mode menu with More open" },
+  { id: "model-menu", title: "Model picker" },
+  { id: "effort-menu", title: "Effort picker" },
+  {
+    id: "first-prompt",
+    title: "New folder before the first prompt: git notice and slash commands",
+  },
+  { id: "groups", title: "Sidebar groups: one collapsed, one hidden, group menu open" },
+  { id: "live", title: "Live: remove buttons, closed sessions and Clear closed" },
   { id: "attention", title: "Needs you, Finished and Failed on tabs and Live sessions" },
-  { id: "settings", title: "Settings" },
+  { id: "settings", title: "Settings, with a hidden repository" },
   { id: "new-session", title: "New session dialog" },
   { id: "profile-error", title: "Profile form with a validation error" },
 ];
 
 const HOUR = 3_600_000;
+const ROOT = "/work/demo";
+const dir = (name: string) => `${ROOT}/${name}`;
 
 const live = (
   name: string,
   state: LiveSession["state"],
   profileId: string | null = null,
+  permissionMode: string | null = "auto",
 ): LiveSession => ({
   key: `demo-${name}`,
-  cwd: `/work/${name}`,
+  cwd: dir(name),
   resumeId: null,
   agentSessionId: `demo-session-${name}`,
   profileId,
+  permissionMode,
   state,
 });
 
@@ -36,14 +61,67 @@ function history(...events: (AgentEvent | HostEntry)[]): AgentHistoryEntry[] {
   return events.map((event, n) => ({ seq: n + 1, event }));
 }
 
-const ready = (name: string): AgentEvent => ({
+const ready = (name: string, permissionMode = "auto"): AgentEvent => ({
   kind: "ready",
   agentSessionId: `demo-${name}`,
-  model: "demo-model",
-  permissionMode: "default",
-  cwd: `/work/${name}`,
+  model: "demo-sonnet",
+  permissionMode,
+  cwd: dir(name),
   mcpServers: [],
   slashCommands: [],
+});
+
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+const MODELS: ModelOption[] = [
+  {
+    value: "default",
+    displayName: "Default",
+    description: "The provider's recommended model",
+    effortLevels: EFFORTS,
+  },
+  {
+    value: "demo-sonnet",
+    displayName: "Sonnet",
+    description: "Balanced speed and depth",
+    effortLevels: EFFORTS,
+  },
+  {
+    value: "demo-opus",
+    displayName: "Opus",
+    description: "Most capable, for complex work",
+    effortLevels: EFFORTS,
+  },
+  {
+    value: "demo-haiku",
+    displayName: "Haiku",
+    description: "Fastest, for quick answers",
+    effortLevels: [],
+  },
+];
+
+const COMMANDS: SlashCommand[] = [
+  { name: "clear", description: "Start a fresh conversation", argumentHint: "" },
+  { name: "compact", description: "Summarise the conversation so far", argumentHint: "[focus]" },
+  { name: "config", description: "Open the agent's settings", argumentHint: "" },
+  { name: "context", description: "Show how much of the context is in use", argumentHint: "" },
+  { name: "cost", description: "Show the cost of this session", argumentHint: "" },
+  { name: "init", description: "Write a guide to this project for the agent", argumentHint: "" },
+  { name: "review", description: "Review the changes on this branch", argumentHint: "[branch]" },
+];
+
+const models = (current: string | null, effort: string | null): AgentEvent => ({
+  kind: "models",
+  models: MODELS,
+  current,
+  effort,
+});
+
+const commands: AgentEvent = { kind: "commands", commands: COMMANDS };
+
+const gitNotice = (name: string): AgentEvent => ({
+  kind: "notice",
+  text: `Created a git repository in ${dir(name)}`,
 });
 
 const PROFILES: Profile[] = [
@@ -75,8 +153,8 @@ function recentSessions(now: number): SessionRow[] {
     id,
     parentId: null,
     title,
-    cwd: `/work/${repo}`,
-    projectCwd: `/work/${repo}`,
+    cwd: dir(repo),
+    projectCwd: dir(repo),
     gitBranch: "main",
     updatedMs: now - hoursAgo * HOUR,
     userMessages: 4,
@@ -86,12 +164,21 @@ function recentSessions(now: number): SessionRow[] {
     row("h1", "Add a retry to the sync job", "alpha", 1),
     row("h2", "Explain the cache eviction order", "alpha", 5),
     row("h3", "Rename the settings keys", "beta", 26),
-    row("h4", "Draft release notes", "gamma", 50),
+    row("h4", "Split the settings page", "beta", 30),
+    row("h5", "Draft release notes", "gamma", 50),
+    row("h6", "Tidy the build script", "delta", 70),
+    row("h7", "Explain the retry backoff", "delta", 75),
   ];
 }
 
+const ALPHA_FILES = ["src/config.ts", "src/config.test.ts", "README.md", "scripts/release.sh"].map(
+  (f) => `${dir("alpha")}/${f}`,
+);
+
 const ALPHA = history(
   ready("alpha"),
+  models("demo-sonnet", "high"),
+  commands,
   { kind: "hook", event: "SessionStart", name: "load-context", outcome: "success" },
   { kind: "userPrompt", text: "Make the config loader ignore blank lines, and add a test." },
   {
@@ -104,13 +191,13 @@ const ALPHA = history(
         type: "toolUse",
         id: "t1",
         name: "Read",
-        input: { file_path: "/work/alpha/src/config.ts" },
+        input: { file_path: `${dir("alpha")}/src/config.ts` },
       },
       {
         type: "toolUse",
         id: "t2",
         name: "Read",
-        input: { file_path: "/work/alpha/src/config.test.ts" },
+        input: { file_path: `${dir("alpha")}/src/config.test.ts` },
       },
       { type: "toolUse", id: "t3", name: "Grep", input: { pattern: "parseLine", path: "src" } },
     ],
@@ -124,17 +211,18 @@ const ALPHA = history(
     blocks: [
       {
         type: "text",
-        text: "`parseLine` treats an empty line as a key with no value. I'll skip those before parsing.",
+        text: "`parseLine` in src/config.ts:12 treats an empty line as a key with no value. I'll skip blank lines and trim the rest. The steps in scripts/release.sh are not affected.",
       },
       {
         type: "toolUse",
         id: "t4",
         name: "Edit",
         input: {
-          file_path: "/work/alpha/src/config.ts",
-          old_string: "for (const line of lines) {\n  entries.push(parseLine(line));\n}",
+          file_path: `${dir("alpha")}/src/config.ts`,
+          old_string:
+            "const limit = 3;\nfor (const line of lines) {\n  entries.push(parseLine(line));\n}",
           new_string:
-            'for (const line of lines) {\n  if (line.trim() === "") continue;\n  entries.push(parseLine(line));\n}',
+            'const limit = 5;\nfor (const line of lines) {\n  if (line.trim() === "") continue;\n  entries.push(parseLine(line.trim()));\n}',
         },
       },
     ],
@@ -170,7 +258,9 @@ const ALPHA = history(
 );
 
 const BETA = history(
-  ready("beta"),
+  ready("beta", "default"),
+  models("default", null),
+  commands,
   { kind: "userPrompt", text: "Plan how to split the settings page into sections." },
   {
     kind: "assistantMessage",
@@ -199,6 +289,9 @@ const BETA = history(
   },
 );
 
+// A session that has not had its first prompt: no `ready` yet, so no mode pill.
+const OMEGA = history(gitNotice("omega"), commands, models(null, null));
+
 const brief = (name: string, prompt: string, reply: string, done = false) =>
   history(
     ready(name),
@@ -211,29 +304,87 @@ const brief = (name: string, prompt: string, reply: string, done = false) =>
     ...(done ? [{ kind: "turnEnd", isError: false, durationMs: 1800 } as const] : []),
   );
 
+const closedBrief = (name: string, prompt: string, reply: string): AgentHistoryEntry[] => [
+  ...brief(name, prompt, reply, true),
+  { seq: 5, event: { kind: "closed", reason: "exited" } },
+];
+
 export type DemoScene = Scene & { layout: Layout };
+
+const twoPanes: Layout = {
+  panes: [
+    { tabs: [chatTab("alpha")], active: chatTab("alpha") },
+    { tabs: [chatTab("beta")], active: chatTab("beta") },
+  ],
+  focus: 0,
+};
 
 export function sceneFor(state: DemoState, now: number): DemoScene {
   const base = {
-    repos: ["/work/alpha", "/work/beta", "/work/gamma"],
+    repos: [dir("alpha"), dir("beta"), dir("gamma")],
     profiles: PROFILES.map((p) => ({ ...p })),
     sessions: recentSessions(now),
+    files: ALPHA_FILES,
+    storage: {},
+  };
+  const chat: DemoScene = {
+    ...base,
+    live: [live("alpha", "waiting", "team-gateway"), live("beta", "waiting", null, null)],
+    history: { "demo-alpha": ALPHA, "demo-beta": BETA },
+    layout: twoPanes,
   };
   switch (state) {
     case "empty":
     case "new-session":
       return { ...base, live: [], history: {}, layout: EMPTY_LAYOUT };
     case "chat":
-    case "settings":
+    case "mode-menu":
+    case "model-menu":
+    case "effort-menu":
     case "profile-error":
+      return chat;
+    case "settings":
+      return { ...chat, storage: { [HIDDEN_KEY]: JSON.stringify(["gamma"]) } };
+    case "groups":
+      return {
+        ...chat,
+        storage: {
+          [COLLAPSED_KEY]: JSON.stringify(["beta"]),
+          [HIDDEN_KEY]: JSON.stringify(["gamma"]),
+        },
+      };
+    case "first-prompt":
       return {
         ...base,
-        live: [live("alpha", "waiting", "team-gateway"), live("beta", "waiting")],
-        history: { "demo-alpha": ALPHA, "demo-beta": BETA },
+        live: [live("omega", "ready")],
+        history: { "demo-omega": OMEGA },
+        layout: { panes: [{ tabs: [chatTab("omega")], active: chatTab("omega") }], focus: 0 },
+      };
+    case "live":
+      return {
+        ...base,
+        live: [
+          live("payments-reconciliation-service", "running"),
+          live("alpha", "waiting"),
+          live("beta", "closed"),
+          live("gamma", "running"),
+        ],
+        history: {
+          "demo-payments-reconciliation-service": brief(
+            "payments-reconciliation-service",
+            "Check the nightly job.",
+            "Reading the job log now.",
+          ),
+          "demo-alpha": ALPHA,
+          "demo-beta": closedBrief("beta", "Rename the keys.", "Renamed all six keys."),
+          "demo-gamma": brief("gamma", "Rebuild the index.", "Starting the rebuild."),
+        },
         layout: {
           panes: [
-            { tabs: [chatTab("alpha")], active: chatTab("alpha") },
-            { tabs: [chatTab("beta")], active: chatTab("beta") },
+            {
+              tabs: [chatTab("payments-reconciliation-service"), chatTab("gamma")],
+              active: chatTab("payments-reconciliation-service"),
+            },
           ],
           focus: 0,
         },

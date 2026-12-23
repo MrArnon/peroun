@@ -26,15 +26,37 @@ const button = (name: string) =>
     (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
   );
 
-function typeInto(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+const click = async (name: string) => (await until(() => button(name))).click();
 
 // Steps that bring the rendered app to the state, as a user would.
 const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
+  "mode-menu": async () => {
+    await click("Mode: Auto");
+    await click("More");
+  },
+  "model-menu": () => click("Model: Sonnet"),
+  "effort-menu": () => click("Effort: High"),
+  "first-prompt": async () => {
+    const box = await until(() =>
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'),
+    );
+    box.focus();
+    typeInto(box, "/");
+  },
+  groups: () => click("Options for alpha"),
+  live: async () => {
+    // alpha's mark comes from its hydrated history, which lands after the event listener is set up.
+    await until(() => document.getElementById("dot-chat:demo-alpha"));
+    await sendAgentEvent("demo-gamma", { kind: "closed", reason: "The agent exited." }, 4);
+  },
   "profile-error": async () => {
     (await until(() => button("Settings"))).click();
     (await until(() => button("Team gateway"))).click();
@@ -64,6 +86,7 @@ for (const key of Object.keys(localStorage)) {
   if (key.startsWith("peroun.")) localStorage.removeItem(key);
 }
 const scene = sceneFor(state ?? "empty", Date.now());
+for (const [key, value] of Object.entries(scene.storage)) localStorage.setItem(key, value);
 saveLayout(scene.layout);
 installFake(scene);
 setThemeChoice(theme === "light" || theme === "dark" ? theme : "system");
