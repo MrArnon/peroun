@@ -54,7 +54,7 @@ files, not the table.
 | [P2-T26](P2-T26-design-pass-follow-ups.md) | Design pass follow-ups | plan-2b-design-pass | todo | P2-T24 |
 | [P2-T27](P2-T27-folders-in-new-session.md) | Folders in New session | plan-2c-usability | done | P2-T24 |
 | [P2-T28](P2-T28-modes.md) | Modes | plan-2c-usability | done | P2-T24 |
-| [P2-T29](P2-T29-models.md) | Models | plan-2c-usability | todo | P2-T24 |
+| [P2-T29](P2-T29-models.md) | Models | plan-2c-usability | in-progress | P2-T24 |
 | [P2-T30](P2-T30-slash-commands-from-the-start.md) | Slash commands from the start | plan-2c-usability | todo | P2-T24 |
 | [P2-T31](P2-T31-sidebar-groups.md) | Sidebar groups | plan-2c-usability | todo | P2-T24 |
 | [P2-T32](P2-T32-live-sessions.md) | Live sessions | plan-2c-usability | todo | P2-T24 |

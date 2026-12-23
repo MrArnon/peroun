@@ -2,9 +2,9 @@
 id: P2-T29
 title: "Models"
 plan: plan-2c-usability
-status: todo
+status: in-progress
 depends_on: [P2-T24]
-test_commit: null
+test_commit: 1787b93
 feat_commit: null
 ---
 
