@@ -4,6 +4,8 @@ import {
   agentClose,
   agentHistory,
   agentList,
+  agentSetEffort,
+  agentSetModel,
   agentStart,
   onAgentEvent,
   profilesList,
@@ -13,7 +15,7 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
-import { isSelectableMode, startMode } from "../chat/modes";
+import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
@@ -185,12 +187,17 @@ export function Workspace() {
       if (failures.length) fail(paneId, failures[0]);
       else setRestored(true);
       for (const s of sessions) {
-        const settle = () => chats.settle(s.key, s.state);
+        const requested: ChatAction[] =
+          s.permissionMode === undefined ? [] : [{ kind: "modeRequested", mode: s.permissionMode }];
+        const settle = () => {
+          for (const a of requested) chats.dispatch(s.key, a);
+          chats.settle(s.key, s.state);
+        };
         if (s.state === "closed") settle();
         else
           attempt(() => agentHistory(s.key)).then((h) => {
             if (!Array.isArray(h)) return settle();
-            chats.hydrate(s.key, h as HistoryEntry[], s.state);
+            chats.hydrate(s.key, h as HistoryEntry[], s.state, requested);
             const pending = pendingRequests(chats.get(s.key));
             dispatch({ type: "pendingRequests", key: s.key, pending });
           }, settle);
@@ -311,6 +318,7 @@ export function Workspace() {
           resumeId: null,
           agentSessionId: null,
           profileId: inherit ? null : v.profileId,
+          permissionMode: mode ?? null,
           state: lastState.current.get(key) ?? "starting",
         },
       });
@@ -344,6 +352,7 @@ export function Workspace() {
           resumeId: sessionId,
           agentSessionId: null,
           profileId: null,
+          permissionMode: mode ?? null,
           state: lastState.current.get(key) ?? "starting",
         },
       });
@@ -357,13 +366,11 @@ export function Workspace() {
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
     return () => {
-      // A restart carries on in the mode the session had, so it never widens permissions.
+      // A restart carries on as the session was, so it never widens permissions.
       const old = chats.get(key);
-      const mode = old.modeFromSettings
-        ? undefined
-        : isSelectableMode(old.mode)
-          ? old.mode
-          : startMode();
+      const requestedMode =
+        old.requestedMode !== undefined ? old.requestedMode : (live.permissionMode ?? null);
+      const mode = restartMode({ ...old, requestedMode });
       attempt(() =>
         agentStart({
           cwd: live.cwd,
@@ -387,9 +394,15 @@ export function Workspace() {
               resumeId,
               agentSessionId: null,
               profileId: live.profileId,
+              permissionMode: mode ?? null,
               state: lastState.current.get(next) ?? "starting",
             },
           });
+          // The picker shows what the agent reports, so a choice it refuses needs no message.
+          attempt(async () => {
+            if (old.model) await agentSetModel(next, old.model);
+            if (old.effort) await agentSetEffort(next, old.effort);
+          }).catch(() => {});
         },
         (e) => fail(paneId, e),
       );

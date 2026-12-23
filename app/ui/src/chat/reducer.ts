@@ -39,6 +39,8 @@ export type ChatState = {
   modeFromSettings?: boolean;
   /** Why the agent did not start in the requested mode. */
   modeNote?: string;
+  /** The mode the session was started with; null when the user's settings decide. */
+  requestedMode?: string | null;
   slashCommands: string[];
   /** The agent's own list with descriptions; preferred over the names from `ready`. */
   commands?: SlashCommand[];
@@ -132,6 +134,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       // A note that arrived before the request belongs to the mode already reported.
       return {
         ...state,
+        requestedMode: action.mode,
         modeFromSettings: action.mode === null,
         modeNote: state.mode === null ? undefined : state.modeNote,
       };

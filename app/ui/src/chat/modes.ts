@@ -49,3 +49,16 @@ export function setDefaultMode(mode: string): void {
 export function startMode(choice: string = defaultMode()): string | undefined {
   return choice === USE_SETTINGS || choice === "" ? undefined : choice;
 }
+
+type ModeFacts = { mode: string | null; modeFromSettings?: boolean; requestedMode?: string | null };
+
+/**
+ * The `permissionMode` a restart asks for: the mode the session reported, else the one it was
+ * started with, else none. Never the Settings default, which could be wider than either.
+ */
+export function restartMode(s: ModeFacts): string | undefined {
+  if (s.modeFromSettings) return undefined;
+  if (isSelectableMode(s.mode)) return s.mode;
+  const requested = s.requestedMode ?? null;
+  return isSelectableMode(requested) ? requested : undefined;
+}

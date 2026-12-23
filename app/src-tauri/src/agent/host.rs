@@ -69,6 +69,8 @@ pub struct LiveSession {
     pub resume_id: Option<String>,
     pub agent_session_id: Option<String>,
     pub profile_id: Option<String>,
+    /// The mode the session was started with; None when the user's own settings decide.
+    pub permission_mode: Option<String>,
     pub state: String,
 }
 
@@ -236,6 +238,7 @@ impl AgentHost {
                     resume_id: req.resume_id.clone(),
                     agent_session_id: None,
                     profile_id: req.profile_id.clone(),
+                    permission_mode: req.permission_mode.clone(),
                     state: "starting".to_string(),
                 },
                 generation: sidecar.generation,
@@ -820,6 +823,7 @@ mod history_tests {
                 resume_id: None,
                 agent_session_id: None,
                 profile_id: None,
+                permission_mode: None,
                 state: "ready".into(),
             },
             generation: 1,

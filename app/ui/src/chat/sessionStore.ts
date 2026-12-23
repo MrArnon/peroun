@@ -19,8 +19,11 @@ const LOG_LIMIT = 2000;
 export type ChatStore = {
   get(key: string): ChatState;
   dispatch(key: string, action: ChatAction, seq?: number): void;
-  /** Rebuilds a session from the host's history, then reapplies newer events seen meanwhile. */
-  hydrate(key: string, history: HistoryEntry[], hostState?: AgentState): void;
+  /**
+   * Rebuilds a session from the host's history, then reapplies newer events seen meanwhile.
+   * `seed` comes first, for what the host knows of the start but did not record as an event.
+   */
+  hydrate(key: string, history: HistoryEntry[], hostState?: AgentState, seed?: ChatAction[]): void;
   /** Stops waiting for history: the session started in this window, or history is unavailable. */
   settle(key: string, hostState?: AgentState): void;
   /** Starts `to` from `from`'s transcript, as when a closed session is restarted. */
@@ -62,10 +65,10 @@ export function createChatStore(): ChatStore {
       e.state = reduce(e.state, action);
       notify(e);
     },
-    hydrate(key, history, hostState) {
+    hydrate(key, history, hostState, seed = []) {
       const e = entry(key);
       const sorted = [...history].sort((a, b) => a.seq - b.seq);
-      let state = initialChatState();
+      let state = seed.reduce(reduce, initialChatState());
       let last = 0;
       for (const h of sorted) {
         if (h.seq <= last) continue;
@@ -105,6 +108,7 @@ export function createChatStore(): ChatStore {
           mode: e.state.mode,
           modeFromSettings: e.state.modeFromSettings,
           modeNote: e.state.modeNote,
+          requestedMode: e.state.requestedMode,
           commands: e.state.commands,
           models: e.state.models,
           model: e.state.model,

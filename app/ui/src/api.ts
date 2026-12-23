@@ -108,6 +108,8 @@ export type LiveSession = {
   resumeId: string | null;
   agentSessionId: string | null;
   profileId: string | null;
+  /** The mode the session was started with; null when the user's settings decide. */
+  permissionMode?: string | null;
   state: AgentState;
 };
 
