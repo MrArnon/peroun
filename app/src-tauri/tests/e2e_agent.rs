@@ -1,7 +1,9 @@
 //! End-to-end probe against the installed agent. Every test is ignored: it starts the real
 //! sidecar and the user's own `claude`, with the user's settings, and spends a few model tokens.
 //! Run with `cargo nextest run -p peroun --run-ignored only --test e2e_agent` after building the
-//! sidecar and `peroun-secrets`.
+//! sidecar and `peroun-secrets`. The `gateway_*` tests and `no_model_request_before_first_prompt`
+//! reach only a local fake gateway that answers 401, so they spend no tokens; select them with
+//! `-E 'test(/^gateway_/) | test(=no_model_request_before_first_prompt)'`.
 // The fixtures are POSIX shell commands.
 #![cfg(unix)]
 
@@ -825,6 +827,9 @@ struct GatewayRequest {
     other_credential_like: Vec<String>,
     probe_secret: bool,
     identity_seen: bool,
+    betas: Vec<String>,
+    // Only the request fields that pick the model and its reasoning; never the prompt text.
+    body: Option<Value>,
 }
 
 struct FakeGateway {
@@ -855,6 +860,87 @@ fn read_head(stream: &mut TcpStream) -> Vec<u8> {
     head
 }
 
+fn header_value(head: &str, name: &str) -> Option<String> {
+    head.split("\r\n")
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .filter_map(|l| l.split_once(':'))
+        .find(|(n, _)| n.trim().eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.trim().to_string())
+}
+
+fn dechunk(raw: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut rest = raw;
+    loop {
+        let end = rest.windows(2).position(|w| w == b"\r\n")?;
+        let size_text = std::str::from_utf8(&rest[..end]).ok()?;
+        let size = usize::from_str_radix(size_text.split(';').next()?.trim(), 16).ok()?;
+        rest = &rest[end + 2..];
+        if size == 0 {
+            return Some(out);
+        }
+        out.extend_from_slice(rest.get(..size)?);
+        rest = rest.get(size + 2..)?;
+    }
+}
+
+/// Reads the body that follows `head`, by `content-length` or chunked framing.
+fn read_body(stream: &mut TcpStream, head: &mut Vec<u8>) -> Option<Vec<u8>> {
+    let split = head.windows(4).position(|w| w == b"\r\n\r\n")? + 4;
+    let text = String::from_utf8_lossy(&head[..split]).into_owned();
+    let chunked = header_value(&text, "transfer-encoding")
+        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
+    let length = header_value(&text, "content-length").and_then(|v| v.parse::<usize>().ok());
+    let mut body = head.split_off(split);
+    let mut buf = [0u8; 16 * 1024];
+    let done = |b: &[u8]| match length {
+        Some(n) => b.len() >= n,
+        None => chunked && b.ends_with(b"0\r\n\r\n"),
+    };
+    while !done(&body) && body.len() < 8 * 1024 * 1024 {
+        if length.is_none() && !chunked {
+            break;
+        }
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => body.extend_from_slice(&buf[..n]),
+        }
+    }
+    if chunked { dechunk(&body) } else { Some(body) }
+}
+
+const BODY_FIELDS: [&str; 5] = [
+    "model",
+    "thinking",
+    "output_config",
+    "max_tokens",
+    "context_management",
+];
+
+fn body_fields(body: &[u8]) -> Option<Value> {
+    let parsed: Value = serde_json::from_slice(body).ok()?;
+    let obj = parsed.as_object()?;
+    let mut out = serde_json::Map::new();
+    let mut keys: Vec<&String> = obj.keys().collect();
+    keys.sort();
+    out.insert("keys".into(), json!(keys));
+    for (name, value) in obj {
+        if BODY_FIELDS.contains(&name.as_str()) || name.contains("effort") {
+            out.insert(name.clone(), value.clone());
+        }
+    }
+    out.insert(
+        "tools".into(),
+        json!(
+            obj.get("tools")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len)
+        ),
+    );
+    Some(Value::Object(out))
+}
+
 // Compares credential headers with the dummy key in memory only; values are never kept.
 fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
     let text = String::from_utf8_lossy(head);
@@ -875,6 +961,8 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         other_credential_like: Vec::new(),
         probe_secret: false,
         identity_seen: false,
+        betas: Vec::new(),
+        body: None,
     };
     for line in lines.take_while(|l| !l.is_empty()) {
         let Some((name, value)) = line.split_once(':') else {
@@ -882,6 +970,10 @@ fn inspect(head: &[u8], helper_ran_before: bool) -> GatewayRequest {
         };
         let name = name.trim().to_ascii_lowercase();
         let value = value.trim();
+        if name == "anthropic-beta" {
+            req.betas
+                .extend(value.split(',').map(|b| b.trim().to_string()));
+        }
         req.probe_secret |= name == PROBE_SECRET_HEADER;
         req.identity_seen |= value.contains(PROBE_IDENTITY_TOKEN);
         let expected = match name.as_str() {
@@ -921,8 +1013,11 @@ fn fake_gateway(marker: PathBuf) -> FakeGateway {
                     let helper_ran_before = marker.exists();
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let head = read_head(&mut stream);
-                    sink.lock().unwrap().push(inspect(&head, helper_ran_before));
+                    let mut head = read_head(&mut stream);
+                    let body = read_body(&mut stream, &mut head);
+                    let mut req = inspect(&head, helper_ran_before);
+                    req.body = body.as_deref().and_then(body_fields);
+                    sink.lock().unwrap().push(req);
                     let body = r#"{"type":"error","error":{"type":"authentication_error","message":"probe gateway"}}"#;
                     let response = format!(
                         "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -1688,6 +1783,9 @@ fn no_model_request_before_first_prompt() {
         commands["commands"].is_array(),
         "the commands event carries no list"
     );
+    let mut models_cursor = 0;
+    p.wait_kind(&key, &mut models_cursor, "models", deadline)
+        .expect("no models event within the budget");
     // Give a stray startup request time to arrive before looking at the capture.
     std::thread::sleep(Duration::from_secs(3));
     let before = gateway.seen.lock().unwrap().len();
@@ -1709,6 +1807,333 @@ fn no_model_request_before_first_prompt() {
     report(
         "no model request before the first prompt",
         "pass",
-        "commands event arrived with no gateway request; the prompt then reached the gateway",
+        "commands and models events arrived with no gateway request; the prompt then reached the gateway",
     );
+}
+
+struct GatewaySession {
+    p: Probe,
+    gateway: FakeGateway,
+    key: String,
+    _dirs: (TempDir, TempDir),
+}
+
+/// A gateway-profile session against the fake gateway, opened but not yet prompted.
+fn gateway_session(default_model: Option<&str>) -> GatewaySession {
+    let (scratch_dir, dir) = scratch();
+    let work = tempfile::tempdir().unwrap();
+    let work_path = fs::canonicalize(work.path()).unwrap();
+    let store_file = work_path.join("keys.json");
+    fs::write(
+        &store_file,
+        json!({ GATEWAY_PROFILE: DUMMY_KEY }).to_string(),
+    )
+    .unwrap();
+    let marker = work_path.join("helper-ran");
+    let helper = work_path.join("key-helper.sh");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/key-helper-marker.sh"),
+        &helper,
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let gateway = fake_gateway(marker.clone());
+    let profiles = ProfileStore::new(
+        &work_path.join("profiles.json"),
+        Box::new(MemoryStore::new()),
+    );
+    profiles
+        .save(
+            Profile {
+                id: GATEWAY_PROFILE.into(),
+                name: "Probe gateway".into(),
+                kind: ProfileKind::Gateway {
+                    base_url: format!("http://127.0.0.1:{}", gateway.port),
+                },
+                models: None,
+                default_model: default_model.map(str::to_string),
+                has_secret: false,
+            },
+            Some(DUMMY_KEY.into()),
+        )
+        .unwrap();
+    let settings = profiles
+        .settings_for_start(GATEWAY_PROFILE, &helper)
+        .unwrap()
+        .expect("a gateway profile has start settings");
+    let mut p = probe(vec![
+        (
+            "PEROUN_KEY_TEST_STORE".into(),
+            store_file.to_string_lossy().into_owned(),
+        ),
+        (
+            "PEROUN_PROBE_MARKER".into(),
+            marker.to_string_lossy().into_owned(),
+        ),
+        (
+            "PEROUN_PROBE_KEY_BIN".into(),
+            key_helper_binary().to_string_lossy().into_owned(),
+        ),
+    ]);
+    let key = p.start(&dir, "default", None, settings, Some(GATEWAY_PROFILE));
+    GatewaySession {
+        p,
+        gateway,
+        key,
+        _dirs: (scratch_dir, work),
+    }
+}
+
+struct Captured {
+    open_models: Value,
+    // The newest models event before the prompt, as the picker would show it.
+    shown_models: Value,
+    ready_model: Option<Value>,
+    // Request line and body fields of every Messages API request, in arrival order.
+    messages: Vec<Value>,
+}
+
+/// The offered row a person would pick for `family`, else the bare alias.
+fn picker_value(models: &Value, family: &str) -> String {
+    models["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["value"].as_str())
+        .find(|v| v.contains(family))
+        .unwrap_or(family)
+        .to_string()
+}
+
+impl GatewaySession {
+    fn wait_models(&self, deadline: Instant) -> Value {
+        let mut c = 0;
+        self.p
+            .wait_kind(&self.key, &mut c, "models", deadline)
+            .expect("no models event within the budget")
+    }
+
+    /// Prompts once, waits for the first Messages API request, and closes the session.
+    fn prompt_and_capture(self, open_models: Value) -> Captured {
+        std::thread::sleep(Duration::from_millis(300));
+        let shown_models = self
+            .p
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(k, e)| *k == self.key && e["kind"] == "models")
+            .map_or(Value::Null, |(_, e)| e.clone());
+        assert!(
+            self.gateway.seen.lock().unwrap().is_empty(),
+            "a request reached the gateway before the first prompt"
+        );
+        self.p.host.prompt(&self.key, "hi").expect("prompt failed");
+        let limit = Instant::now() + Duration::from_secs(45);
+        let is_messages = |r: &GatewayRequest| r.request_line.starts_with("POST /v1/messages");
+        while !self.gateway.seen.lock().unwrap().iter().any(is_messages) && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // A short pause catches any request sent beside the first one.
+        std::thread::sleep(Duration::from_millis(500));
+        let mut c = 0;
+        let ready = self.p.wait_kind(
+            &self.key,
+            &mut c,
+            "ready",
+            Instant::now() + Duration::from_secs(5),
+        );
+        let mut cursor = 0;
+        let _ = self.p.close_and_wait(
+            &self.key,
+            &mut cursor,
+            Instant::now() + Duration::from_secs(10),
+        );
+        let messages: Vec<Value> = self
+            .gateway
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| is_messages(r))
+            .map(|r| {
+                json!({
+                    "request": r.request_line,
+                    "betas": r.betas,
+                    "body": r.body,
+                })
+            })
+            .collect();
+        for m in &messages {
+            println!("CAPTURED {m}");
+        }
+        assert!(
+            !messages.is_empty(),
+            "no Messages API request reached the gateway after the prompt"
+        );
+        Captured {
+            open_models,
+            shown_models,
+            ready_model: ready.map(|r| r["model"].clone()),
+            messages,
+        }
+    }
+}
+
+impl Captured {
+    /// The main-loop request: the first one that offers tools, else the first one.
+    fn main_request(&self) -> &Value {
+        self.messages
+            .iter()
+            .find(|m| m["body"]["tools"].as_u64().unwrap_or(0) > 0)
+            .unwrap_or(&self.messages[0])
+    }
+
+    fn model(&self) -> String {
+        self.main_request()["body"]["model"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The effort the main request carries, wherever the CLI puts it.
+    fn effort(&self) -> Option<Value> {
+        let body = &self.main_request()["body"];
+        let from_config = body["output_config"]["effort"].clone();
+        if !from_config.is_null() {
+            return Some(from_config);
+        }
+        body.as_object()?
+            .iter()
+            .find(|(k, _)| k.contains("effort"))
+            .map(|(_, v)| v.clone())
+    }
+
+    fn summary(&self) -> String {
+        let main = self.main_request();
+        let offered: Vec<String> = self.open_models["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| format!("{} {}", m["value"], m["effortLevels"]))
+            .collect();
+        format!(
+            "models offered at open [{}]; models at open current {}; before the prompt the picker shows current {} effort {}; ready model {}; {} Messages request(s); main request model {}, thinking {}, output_config {}, effort {:?}, betas {}",
+            offered.join(", "),
+            self.open_models["current"],
+            self.shown_models["current"],
+            self.shown_models["effort"],
+            self.ready_model.as_ref().unwrap_or(&Value::Null),
+            self.messages.len(),
+            main["body"]["model"],
+            main["body"]["thinking"],
+            main["body"]["output_config"],
+            self.effort(),
+            main["betas"]
+        )
+    }
+}
+
+#[test]
+#[ignore = "drives the installed agent against a local fake gateway"]
+fn gateway_default_model_applies_without_set_model() {
+    let check = "the profile's Default model reaches the first request";
+    let s = gateway_session(Some("haiku"));
+    let open = s.wait_models(Instant::now() + CHECK_BUDGET);
+    let captured = s.prompt_and_capture(open);
+    let model = captured.model();
+    assert!(
+        model.contains("haiku"),
+        "the first request carried {model:?}, not the Default model; {}",
+        captured.summary()
+    );
+    report(check, "pass", &captured.summary());
+}
+
+#[test]
+#[ignore = "drives the installed agent against a local fake gateway"]
+fn gateway_set_model_outranks_the_default_model() {
+    let check = "I6 a runtime setModel outranks the profile's Default model";
+    let s = gateway_session(Some("haiku"));
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let open = s.wait_models(deadline);
+    s.p.host
+        .set_model(&s.key, "sonnet")
+        .expect("setModel before the first prompt was refused");
+    let captured = s.prompt_and_capture(open);
+    let model = captured.model();
+    assert!(
+        model.contains("sonnet"),
+        "the first request carried {model:?}, not the model set at runtime; {}",
+        captured.summary()
+    );
+    report(check, "pass", &captured.summary());
+}
+
+#[test]
+#[ignore = "drives the installed agent against a local fake gateway"]
+fn gateway_effort_survives_set_model() {
+    let check = "effort set before a setModel reaches the first request";
+    let s = gateway_session(None);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let open = s.wait_models(deadline);
+    let sonnet = picker_value(&open, "sonnet");
+    s.p.host
+        .set_effort(&s.key, "low")
+        .expect("setEffort before the first prompt was refused");
+    s.p.host
+        .set_model(&s.key, &sonnet)
+        .expect("setModel before the first prompt was refused");
+    let captured = s.prompt_and_capture(open);
+    let model = captured.model();
+    assert!(model.contains("sonnet"), "{}", captured.summary());
+    assert_eq!(
+        captured.effort(),
+        Some(json!("low")),
+        "the effort did not survive setModel; {}",
+        captured.summary()
+    );
+    assert_eq!(
+        captured.shown_models["effort"],
+        "low",
+        "the picker lost the effort the agent kept; {}",
+        captured.summary()
+    );
+    report(check, "pass", &captured.summary());
+}
+
+#[test]
+#[ignore = "drives the installed agent against a local fake gateway"]
+fn gateway_model_and_effort_set_before_the_first_prompt() {
+    let check = "setModel then setEffort before the first prompt (the restart carry)";
+    let s = gateway_session(None);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let open = s.wait_models(deadline);
+    let sonnet = picker_value(&open, "sonnet");
+    s.p.host
+        .set_model(&s.key, &sonnet)
+        .expect("setModel before the first prompt was refused");
+    s.p.host
+        .set_effort(&s.key, "low")
+        .expect("setEffort before the first prompt was refused");
+    let captured = s.prompt_and_capture(open);
+    let model = captured.model();
+    assert!(model.contains("sonnet"), "{}", captured.summary());
+    assert_eq!(
+        captured.effort(),
+        Some(json!("low")),
+        "the effort set before the first prompt is missing; {}",
+        captured.summary()
+    );
+    assert_eq!(
+        captured.shown_models["effort"],
+        "low",
+        "the picker does not show the effort it set; {}",
+        captured.summary()
+    );
+    report(check, "pass", &captured.summary());
 }
