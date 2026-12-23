@@ -150,12 +150,18 @@ test("notification_fires_for_hidden_session_with_title_and_state", async () => {
   await seed();
   push("k2", ask("r1"));
   await waitFor(() =>
-    expect(notify.notifyAttention).toHaveBeenCalledWith(expect.stringContaining("beta"), "needsYou"),
+    expect(notify.notifyAttention).toHaveBeenCalledWith(
+      expect.stringContaining("beta"),
+      "needsYou",
+    ),
   );
   push("k2", { kind: "answered", requestId: "r1", summary: "Allowed once" });
   push("k2", turnEnd);
   await waitFor(() =>
-    expect(notify.notifyAttention).toHaveBeenCalledWith(expect.stringContaining("beta"), "finished"),
+    expect(notify.notifyAttention).toHaveBeenCalledWith(
+      expect.stringContaining("beta"),
+      "finished",
+    ),
   );
 });
 
@@ -181,7 +187,10 @@ test("notification_body_has_no_agent_text", async () => {
   push("k2", turnEnd);
 
   await waitFor(() =>
-    expect(notify.notifyAttention).toHaveBeenCalledWith(expect.stringContaining("beta"), "finished"),
+    expect(notify.notifyAttention).toHaveBeenCalledWith(
+      expect.stringContaining("beta"),
+      "finished",
+    ),
   );
   expect(notify.notifyAttention.mock.calls.length).toBeGreaterThan(0);
   expect(JSON.stringify(notify.notifyAttention.mock.calls)).not.toContain(secret);

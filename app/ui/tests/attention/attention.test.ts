@@ -12,7 +12,11 @@ const permission: AgentEvent = {
 const plan: AgentEvent = { kind: "planRequest", requestId: "r2", plan: "step one" };
 const question: AgentEvent = { kind: "questionRequest", requestId: "r3", questions: [] };
 const cancelled: AgentEvent = { kind: "requestCancelled", requestId: "r1" };
-const answered: AgentEvent = { kind: "answered", requestId: "r1", summary: "Allowed once" };
+const answered = {
+  kind: "answered",
+  requestId: "r1",
+  summary: "Allowed once",
+} as unknown as AgentEvent;
 const okEnd: AgentEvent = { kind: "turnEnd", isError: false, durationMs: 5 };
 const badEnd: AgentEvent = { kind: "turnEnd", isError: true, durationMs: 5 };
 const errorEvent = { kind: "error", message: "boom" } as unknown as AgentEvent;
