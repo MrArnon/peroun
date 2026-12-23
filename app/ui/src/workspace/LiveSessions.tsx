@@ -1,6 +1,6 @@
 import type { LiveSession } from "../api";
 import { AttentionMarker } from "./AttentionMarker";
-import type { Attention } from "./attention";
+import { ATTENTION_LABEL, type Attention } from "./attention";
 import { lastSegment, STATUS_LABEL } from "./store";
 
 type Props = {
@@ -19,18 +19,25 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss }: Props) 
         const title = lastSegment(s.cwd);
         const mark = attention[s.key];
         const markId = `live-mark-${s.key}`;
+        const status = STATUS_LABEL[s.state];
+        // The label already says the state; a marker with the same word would repeat it.
+        const describe = mark && ATTENTION_LABEL[mark] !== status;
         return (
           <div key={s.key} className="live-item">
             <button
               type="button"
               className="live-row"
-              aria-label={`${title} — ${STATUS_LABEL[s.state]}`}
-              aria-describedby={mark ? markId : undefined}
+              aria-label={`${title} — ${status}`}
+              aria-describedby={describe ? markId : undefined}
               onClick={() => onOpen(s.key)}
             >
               <span className={`status-dot status-${s.state}`} aria-hidden="true" />
               <span className="live-title">{title}</span>
-              {mark && <AttentionMarker id={markId} state={mark} />}
+              {mark ? (
+                <AttentionMarker id={markId} state={mark} />
+              ) : (
+                <span className="live-state">{status}</span>
+              )}
             </button>
             {s.state === "closed" && (
               <button

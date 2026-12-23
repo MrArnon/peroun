@@ -39,7 +39,7 @@ export function StatusBar({ mode, profile, needYou = 0, onShowNeedYou }: Props) 
 
   return (
     <footer className="status-bar">
-      <span role="status">
+      <span role="status" aria-live="polite">
         {status ? statusText(status) : ""}
         {status?.lastError ? (
           <span className="status-error" title={status.lastError}>
@@ -47,6 +47,7 @@ export function StatusBar({ mode, profile, needYou = 0, onShowNeedYou }: Props) 
             · {status.lastError}
           </span>
         ) : null}
+        {needYou > 0 ? <span className="visually-hidden">{` · ${needYou} need you`}</span> : null}
       </span>
       {needYou > 0 && (
         <button

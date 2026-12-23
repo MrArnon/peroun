@@ -23,6 +23,7 @@ import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
 import { EmptyState, RecentSessions } from "./EmptyState";
+import { focusInto } from "./focus";
 import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
@@ -46,9 +47,6 @@ import { TranscriptPanel } from "./TranscriptPanel";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useModal } from "./useModal";
 
-const FOCUSABLE =
-  'textarea:not([disabled]), button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 const PANE_ACTIONS: Partial<Record<Action, number>> = {
   focusPane1: 0,
   focusPane2: 1,
@@ -56,25 +54,22 @@ const PANE_ACTIONS: Partial<Record<Action, number>> = {
   focusPane4: 3,
 };
 
-/** Moves keyboard focus into a pane: its message box or terminal first, else its first control. */
-function focusInto(name: string) {
-  const pane = document.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
-  if (!pane) return;
-  const panel = pane.querySelector<HTMLElement>(".panel:not([hidden])");
-  const target =
-    panel?.querySelector<HTMLElement>("textarea:not([disabled])") ??
-    panel?.querySelector<HTMLElement>(FOCUSABLE) ??
-    pane.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-    pane.querySelector<HTMLElement>(FOCUSABLE);
-  target?.focus();
-}
-
 const pendingRequests = (s: ChatState) =>
   s.items.filter((i) => i.kind === "request" && i.status === "pending").length;
 
-const UI_ONLY = new Set<ChatAction["kind"]>(["userPrompt", "responded", "promptFailed"]);
+// Only these can change a mark; the rest, such as each text delta, skip the pending count.
+const ATTENTION_KINDS = new Set<ChatAction["kind"]>([
+  "permissionRequest",
+  "questionRequest",
+  "planRequest",
+  "answered",
+  "requestCancelled",
+  "turnEnd",
+  "error",
+  "closed",
+]);
 const attentionInput = (a: ChatAction): AttentionInput | null =>
-  UI_ONLY.has(a.kind) ? null : (a as AttentionInput);
+  ATTENTION_KINDS.has(a.kind) ? (a as AttentionInput) : null;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

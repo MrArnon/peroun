@@ -3,6 +3,7 @@ import type { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
 import { onPtyData, onPtyExit, ptyResize, ptyWrite } from "./api";
+import { actionFor, currentPlatform } from "./keyboard";
 import { onResolvedThemeChange, resolvedTheme, terminalTheme } from "./theme";
 
 function encode(text: string): string {
@@ -52,6 +53,8 @@ export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number 
   return <div className="terminal" ref={host} />;
 }
 
+const PANE_KEY = /^focusPane[1-4]$/;
+
 function attach(
   el: HTMLElement,
   ptyId: string,
@@ -61,6 +64,12 @@ function attach(
 ): () => void {
   let alive = true;
   term.loadAddon(fit);
+  // xterm cancels the Ctrl keys it turns into control codes; the pane keys must reach the app
+  // so focus can always leave the terminal.
+  const platform = currentPlatform();
+  term.attachCustomKeyEventHandler?.(
+    (e) => !(e.type === "keydown" && PANE_KEY.test(actionFor(e, platform) ?? "")),
+  );
   term.open(el);
   if (alreadyExited) term.write("\r\n[process exited]\r\n");
   const offTheme = onResolvedThemeChange((t) => {

@@ -54,7 +54,7 @@
   --accent: var(--accent-bg);
   --muted-fg: #5a616b;
   --muted-bg: #ffffff;
-  --placeholder-fg: #667085;
+  --placeholder-fg: #5f6670;
   --placeholder-bg: #ffffff;
   --disabled-fg: #5f6670;
   --disabled-bg: #eceff2;
@@ -438,6 +438,30 @@ button {
 .badge {
   font-size: var(--text-small);
   opacity: 0.7;
+}
+
+.session-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.session-meta {
+  overflow: hidden;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session[aria-selected="true"] .session-meta {
+  color: inherit;
+}
+
+.session-meta .session-branch {
+  font-size: inherit;
+  opacity: 1;
 }
 
 .badge {
@@ -1004,6 +1028,26 @@ button {
 
 .status-closed {
   background: var(--status-closed-bg);
+}
+
+.status-starting {
+  box-sizing: border-box;
+  border: 2px solid var(--muted-fg);
+  background: transparent;
+}
+
+.live-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-state {
+  margin-left: auto;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+  white-space: nowrap;
 }
 
 .live-item {
@@ -1710,6 +1754,10 @@ button {
   white-space: pre;
 }
 
+.diff-plain .diff-line {
+  padding-left: var(--space-2);
+}
+
 .diff-gutter {
   display: inline-block;
   box-sizing: border-box;
@@ -1962,8 +2010,18 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none;
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: it must beat every class rule's transition */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: as above */
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar-resize:focus-visible {
+    outline: 2px solid Highlight;
   }
 }

@@ -92,8 +92,14 @@ export function ToolCard({ item }: { item: ToolItem }) {
         <StatusIcon status={toolStatus(item)} />
       </div>
       {edits.map((e, n) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
-        <DiffView key={n} path={path} oldText={e.oldText} newText={e.newText} />
+        <DiffView
+          // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
+          key={n}
+          path={path}
+          oldText={e.oldText}
+          newText={e.newText}
+          lineNumbers={item.name === "Write"}
+        />
       ))}
       {open && (
         <div className="tool-detail">

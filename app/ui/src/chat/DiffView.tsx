@@ -43,28 +43,30 @@ export function DiffView({
   oldText,
   newText,
   path,
+  lineNumbers = false,
 }: {
   oldText: string;
   newText: string;
   path?: string;
+  /** Only when `newText` is the whole file; an edit's snippet does not start at line 1. */
+  lineNumbers?: boolean;
 }) {
   const all = diffLines(oldText, newText);
   const lines = all.slice(0, MAX_RENDERED);
   const hidden = all.length - lines.length;
   return (
-    <figure aria-label="Diff" className="diff">
+    <figure aria-label="Diff" className={lineNumbers ? "diff" : "diff diff-plain"}>
       {path && <figcaption className="diff-path">{path}</figcaption>}
       {numbered(lines).map((l) => (
         <div
           key={l.id}
           className={`diff-line diff-${l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"}`}
         >
-          <span className="diff-gutter" aria-hidden="true">
-            {l.oldNo ?? ""}
-          </span>
-          <span className="diff-gutter" aria-hidden="true">
-            {l.newNo ?? ""}
-          </span>
+          {lineNumbers && (
+            <span className="diff-gutter" aria-hidden="true">
+              {l.newNo ?? ""}
+            </span>
+          )}
           {l.op === " " ? `  ${l.text}` : `${l.op} ${l.text}`}
         </div>
       ))}
@@ -73,15 +75,9 @@ export function DiffView({
   );
 }
 
-type Numbered = Line & { id: number; oldNo: number | null; newNo: number | null };
+type Numbered = Line & { id: number; newNo: number | null };
 
 function numbered(lines: Line[]): Numbered[] {
-  let a = 0;
   let b = 0;
-  return lines.map((l, id) => ({
-    ...l,
-    id,
-    oldNo: l.op === "+" ? null : ++a,
-    newNo: l.op === "-" ? null : ++b,
-  }));
+  return lines.map((l, id) => ({ ...l, id, newNo: l.op === "-" ? null : ++b }));
 }

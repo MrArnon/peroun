@@ -16,6 +16,7 @@ import {
 } from "./api";
 import { groupSessions } from "./grouping";
 import { shortcutLabel } from "./keyboard";
+import { relativeTime } from "./time";
 
 const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
@@ -47,9 +48,11 @@ function SessionOption({
   onPick,
   onFocusRow,
 }: RowProps) {
+  const timeId = `time-${session.id}`;
   const branchId = `branch-${session.id}`;
   const badgeId = `badge-${session.id}`;
-  const described = [session.gitBranch ? branchId : "", viaChild ? badgeId : ""]
+  const when = session.updatedMs != null ? relativeTime(session.updatedMs) : "";
+  const described = [when ? timeId : "", session.gitBranch ? branchId : "", viaChild ? badgeId : ""]
     .filter(Boolean)
     .join(" ");
   return (
@@ -66,12 +69,20 @@ function SessionOption({
         if (e.key === "Enter") onPick(session.id);
       }}
     >
-      <span className="session-title">{session.title}</span>
-      {session.gitBranch ? (
-        <span id={branchId} className="session-branch">
-          {session.gitBranch}
-        </span>
-      ) : null}
+      <span className="session-text">
+        <span className="session-title">{session.title}</span>
+        {when || session.gitBranch ? (
+          <span className="session-meta">
+            {when ? <span id={timeId}>{when}</span> : null}
+            {when && session.gitBranch ? " · " : null}
+            {session.gitBranch ? (
+              <span id={branchId} className="session-branch">
+                {session.gitBranch}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
       {viaChild ? (
         <span id={badgeId} className="badge">
           in subagent
