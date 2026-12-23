@@ -117,6 +117,6 @@ test("restore_without_new_tabs_keeps_closed_sessions_live", async () => {
   render(<App />);
   const section = await screen.findByRole("region", { name: "Live sessions" });
   expect(await within(section).findByLabelText("omega — Closed")).toBeInTheDocument();
-  expect(within(section).getByRole("button", { name: "Dismiss omega" })).toBeInTheDocument();
+  expect(within(section).getByRole("button", { name: "Remove from Live" })).toBeInTheDocument();
   expect(screen.queryAllByRole("tab")).toHaveLength(0);
 });
