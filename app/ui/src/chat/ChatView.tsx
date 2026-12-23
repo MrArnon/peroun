@@ -88,6 +88,13 @@ function ChatSession({
     [sessionKey, fail, dispatch],
   );
 
+  const setMode = useCallback(
+    (mode: string) => {
+      agentSetMode(sessionKey, mode).catch((e) => fail(e, false));
+    },
+    [sessionKey, fail],
+  );
+
   const customMode = state.mode !== null && !MODES.includes(state.mode);
 
   return (
@@ -116,9 +123,7 @@ function ChatSession({
             aria-label="Permission mode"
             value={state.mode ?? "default"}
             disabled={state.closed}
-            onChange={(e) => {
-              agentSetMode(sessionKey, e.target.value).catch((err) => fail(err, false));
-            }}
+            onChange={(e) => setMode(e.target.value)}
           >
             {MODES.map((m) => (
               <option key={m} value={m}>
@@ -129,15 +134,6 @@ function ChatSession({
         )}
       </header>
       <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
-      {state.running && (
-        <button
-          type="button"
-          className="chat-action"
-          onClick={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
-        >
-          Interrupt
-        </button>
-      )}
       {state.closed && onRestart && (
         <div className="chat-closed">
           <button type="button" onClick={onRestart}>
@@ -151,6 +147,11 @@ function ChatSession({
         onSend={send}
         value={draft}
         onChange={setDraft}
+        running={state.running}
+        onInterrupt={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
+        mode={state.mode ?? "default"}
+        modes={MODES}
+        onSetMode={setMode}
       />
     </section>
   );

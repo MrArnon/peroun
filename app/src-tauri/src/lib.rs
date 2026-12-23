@@ -2,6 +2,7 @@ mod agent;
 mod commands;
 mod guard;
 mod ipc;
+mod menu;
 mod profiles;
 mod pty;
 mod settings;
@@ -14,6 +15,7 @@ pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
     search_sessions, session_children, worktree_create, worktree_rule,
 };
+pub use menu::{MenuSpec, menu_items};
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
@@ -36,6 +38,8 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
             let state = AppState::open(data_dir, &peroun_paths::Env::current());

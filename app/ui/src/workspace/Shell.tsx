@@ -1,6 +1,8 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { ActivityBar, VIEW_TITLE, type View } from "./ActivityBar";
 import { Sidebar } from "./Sidebar";
+
+export type ShellHandle = { toggleSidebar: () => void; focusSearch: () => void };
 
 type Props = {
   sessions: ReactNode;
@@ -8,11 +10,30 @@ type Props = {
   settings: ReactNode;
   status: ReactNode;
   children: ReactNode;
+  ref?: Ref<ShellHandle>;
 };
 
-export function Shell({ sessions, sessionActions, settings, status, children }: Props) {
+export function Shell({ sessions, sessionActions, settings, status, children, ref }: Props) {
   const [view, setView] = useState<View>("sessions");
   const [open, setOpen] = useState(true);
+  const [searchRequest, setSearchRequest] = useState(0);
+  const sessionsView = useRef<HTMLDivElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    toggleSidebar: () => setOpen((o) => !o),
+    focusSearch: () => {
+      setView("sessions");
+      setOpen(true);
+      setSearchRequest((n) => n + 1);
+    },
+  }));
+
+  useEffect(() => {
+    if (searchRequest === 0) return;
+    const input = sessionsView.current?.querySelector<HTMLInputElement>('input[type="search"]');
+    input?.focus();
+    input?.select();
+  }, [searchRequest]);
 
   const select = (next: View) => {
     if (open && next === view) setOpen(false);
@@ -31,7 +52,7 @@ export function Shell({ sessions, sessionActions, settings, status, children }: 
         actions={view === "sessions" ? sessionActions : null}
       >
         {/* Kept mounted so search text and selection survive a view switch. */}
-        <div className="sidebar-view" hidden={view !== "sessions"}>
+        <div className="sidebar-view" hidden={view !== "sessions"} ref={sessionsView}>
           {sessions}
         </div>
         {view === "settings" && <div className="sidebar-view">{settings}</div>}

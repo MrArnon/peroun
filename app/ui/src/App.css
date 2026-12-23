@@ -995,6 +995,7 @@ button {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  container-type: size;
 }
 
 .chat-header {
@@ -1068,14 +1069,12 @@ button {
   padding: 0 var(--space-4);
 }
 
-.chat-view > button,
 .chat-closed {
   flex: none;
   align-self: center;
   margin: var(--space-1) 0;
 }
 
-.chat-action,
 .chat-closed button,
 .card-actions button {
   padding: var(--space-1) var(--space-3);
@@ -1102,7 +1101,6 @@ button {
   cursor: default;
 }
 
-.chat-action:hover,
 .chat-closed button:hover,
 .card-actions button:not([data-variant="primary"]):hover:not(:disabled) {
   background: var(--info-bg);
@@ -1477,16 +1475,31 @@ button {
   padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
-.composer textarea {
-  box-sizing: border-box;
-  width: 100%;
-  max-height: 40vh;
-  padding: var(--space-2) var(--space-3);
+.composer-box {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
-  resize: vertical;
+}
+
+.composer-box:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.composer textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 40cqh;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  resize: none;
   font: inherit;
   font-size: var(--text-body);
   line-height: 1.55;
@@ -1495,6 +1508,120 @@ button {
 .composer textarea:disabled {
   background: var(--disabled-bg);
   color: var(--disabled-fg);
+}
+
+.composer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+  font-size: var(--text-small);
+}
+
+.mode-menu {
+  position: relative;
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mode-pill:disabled {
+  cursor: default;
+}
+
+.mode-pill:hover:not(:disabled) {
+  border-color: var(--accent-bg);
+}
+
+.mode-list {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 18ch;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 4px 16px var(--overlay);
+}
+
+.mode-list [role="menuitemradio"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.mode-list [role="menuitemradio"] svg {
+  visibility: hidden;
+}
+
+.mode-list [aria-checked="true"] svg {
+  visibility: visible;
+}
+
+.mode-list [role="menuitemradio"]:hover,
+.mode-list [role="menuitemradio"]:focus-visible {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.mode-list [role="menuitemradio"]:focus-visible {
+  outline-offset: -2px;
+}
+
+.composer-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--accent-bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.composer-send:disabled {
+  border-color: var(--border);
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
+
+.composer-stop {
+  border-color: var(--danger-bg);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.composer-send:focus-visible {
+  outline-offset: 2px;
 }
 
 .slash-list {

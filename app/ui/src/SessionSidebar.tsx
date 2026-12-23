@@ -15,6 +15,7 @@ import {
   sessionChildren,
 } from "./api";
 import { groupSessions } from "./grouping";
+import { shortcutLabel } from "./keyboard";
 
 const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
@@ -197,7 +198,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
       <input
         type="search"
         aria-label="Search sessions"
-        placeholder="Search sessions"
+        placeholder={`Search sessions (${shortcutLabel("focusSearch")})`}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />

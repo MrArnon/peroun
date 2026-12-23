@@ -14,6 +14,7 @@ import {
 } from "../api";
 import { ChatView } from "../chat/ChatView";
 import { createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
@@ -23,7 +24,7 @@ import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
-import { Shell } from "./Shell";
+import { Shell, type ShellHandle } from "./Shell";
 import {
   canMoveHere,
   initialWorkspace,
@@ -40,6 +41,29 @@ import {
 import { TranscriptPanel } from "./TranscriptPanel";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useModal } from "./useModal";
+
+const FOCUSABLE =
+  'textarea:not([disabled]), button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const PANE_ACTIONS: Partial<Record<Action, number>> = {
+  focusPane1: 0,
+  focusPane2: 1,
+  focusPane3: 2,
+  focusPane4: 3,
+};
+
+/** Moves keyboard focus into a pane: its message box or terminal first, else its first control. */
+function focusInto(name: string) {
+  const pane = document.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
+  if (!pane) return;
+  const panel = pane.querySelector<HTMLElement>(".panel:not([hidden])");
+  const target =
+    panel?.querySelector<HTMLElement>("textarea:not([disabled])") ??
+    panel?.querySelector<HTMLElement>(FOCUSABLE) ??
+    pane.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+    pane.querySelector<HTMLElement>(FOCUSABLE);
+  target?.focus();
+}
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -97,6 +121,7 @@ export function Workspace() {
   const focused = useFocusedStatus(state, chats, profileNames);
   const focus = useRef(state.focus);
   focus.current = state.focus;
+  const shell = useRef<ShellHandle>(null);
 
   const fail = useCallback((paneId: number, e: unknown) => {
     dispatch({ type: "error", paneId, message: message(e) });
@@ -326,6 +351,41 @@ export function Workspace() {
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
   const appEmpty = state.panes.length === 1 && state.panes[0].tabs.length === 0;
 
+  const runShortcut = (action: Action) => {
+    if (dialogPane !== null || confirm || document.querySelector('[aria-modal="true"]')) return;
+    const pane = state.panes.find((p) => p.id === state.focus);
+    const index = PANE_ACTIONS[action];
+    if (index !== undefined) {
+      const target = state.panes[index];
+      if (!target) return;
+      dispatch({ type: "focusPane", paneId: target.id });
+      focusInto(`Pane ${index + 1}`);
+      return;
+    }
+    switch (action) {
+      case "newSession":
+        setDialogPane(state.focus);
+        return;
+      case "focusSearch":
+        shell.current?.focusSearch();
+        return;
+      case "toggleSidebar":
+        shell.current?.toggleSidebar();
+        return;
+      case "split":
+        if (state.panes.length < MAX_PANES) dispatch({ type: "split" });
+        return;
+      case "closeTab": {
+        if (!pane) return;
+        const tab = pane.active ? tabsById.get(pane.active) : undefined;
+        if (tab) requestClose(tab, pane.id);
+        else if (state.panes.length > 1) dispatch({ type: "closePane", paneId: pane.id });
+        return;
+      }
+    }
+  };
+  useShortcuts(runShortcut);
+
   const renderPanel = (t: Tab, paneId: number) => {
     switch (t.kind) {
       case "start":
@@ -363,11 +423,13 @@ export function Workspace() {
 
   return (
     <Shell
+      ref={shell}
       sessionActions={
         appEmpty ? null : (
           <button
             type="button"
             className="sidebar-action"
+            title={`New session (${shortcutLabel("newSession")})`}
             onClick={() => setDialogPane(state.focus)}
           >
             <Icon name="plus" />
@@ -394,6 +456,7 @@ export function Workspace() {
             type="button"
             className="toolbar-button"
             disabled={state.panes.length >= MAX_PANES}
+            title={`Split (${shortcutLabel("split")})`}
             onClick={() => dispatch({ type: "split" })}
           >
             <Icon name="split" />

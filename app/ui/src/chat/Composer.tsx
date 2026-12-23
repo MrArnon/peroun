@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "../ui/icons";
 
 type Props = {
   disabled: boolean;
@@ -6,20 +7,51 @@ type Props = {
   onSend: (text: string) => void;
   value: string;
   onChange: (text: string) => void;
+  running?: boolean;
+  onInterrupt?: () => void;
+  mode?: string;
+  modes?: string[];
+  onSetMode?: (mode: string) => void;
 };
 
 const bare = (c: string) => c.replace(/^\//, "");
+const MAX_ROWS = 12;
+const NO_MODES: string[] = [];
 
-export function Composer({ disabled, slashCommands, onSend, value, onChange }: Props) {
+export function Composer({
+  disabled,
+  slashCommands,
+  onSend,
+  value,
+  onChange,
+  running = false,
+  onInterrupt,
+  mode,
+  modes = NO_MODES,
+  onSetMode,
+}: Props) {
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
   const listId = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || dismissed ? [] : slashCommands.filter((c) => bare(c).startsWith(word));
   const open = options.length > 0;
   const current = Math.min(active, Math.max(options.length - 1, 0));
   const optionId = (n: number) => `${listId}-opt-${n}`;
+  const rows = Math.min(MAX_ROWS, value.split("\n").length);
+
+  // `rows` does not count wrapped lines, so the box also follows its content height.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "";
+    if (el.scrollHeight > el.clientHeight) {
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    }
+  }, [value]);
 
   const accept = (c: string) => {
     onChange(`/${bare(c)} `);
@@ -55,46 +87,187 @@ export function Composer({ disabled, slashCommands, onSend, value, onChange }: P
           ))}
         </div>
       )}
-      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
-      <textarea
-        aria-label="Message"
-        aria-controls={open ? listId : undefined}
-        aria-expanded={open}
-        aria-activedescendant={open ? optionId(current) : undefined}
-        value={value}
+      <div className="composer-box">
+        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
+        <textarea
+          ref={box}
+          aria-label="Message"
+          aria-controls={open ? listId : undefined}
+          aria-expanded={open}
+          aria-activedescendant={open ? optionId(current) : undefined}
+          value={value}
+          disabled={disabled}
+          rows={rows}
+          placeholder="Message the agent, / for commands"
+          onChange={(e) => {
+            setDismissed(false);
+            setActive(0);
+            onChange(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (open) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const step = e.key === "ArrowDown" ? 1 : options.length - 1;
+                setActive((current + step) % options.length);
+                return;
+              }
+              if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                e.preventDefault();
+                accept(options[current]);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setDismissed(true);
+                return;
+              }
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+        <div className="composer-toolbar">
+          {mode !== undefined && onSetMode && (
+            <ModeMenu mode={mode} modes={modes} disabled={disabled} onSelect={onSetMode} />
+          )}
+          {running ? (
+            <button
+              type="button"
+              className="composer-send composer-stop"
+              aria-label="Interrupt"
+              title="Stop"
+              onClick={onInterrupt}
+            >
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="composer-send"
+              aria-label="Send"
+              title="Send (Enter)"
+              disabled={disabled || !value.trim()}
+              onClick={send}
+            >
+              <Icon name="send" />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type ModeMenuProps = {
+  mode: string;
+  modes: string[];
+  disabled: boolean;
+  onSelect: (mode: string) => void;
+};
+
+function ModeMenu({ mode, modes, disabled, onSelect }: ModeMenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const menuId = useId();
+  const shown = open && !disabled;
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) pill.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!shown) return;
+    items.current[Math.max(0, modes.indexOf(mode))]?.focus();
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [shown, mode, modes]);
+
+  const onMenuKey = (e: KeyboardEvent) => {
+    const list = items.current.filter((i): i is HTMLButtonElement => i !== null);
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (n: number) => {
+      e.preventDefault();
+      list[(n + list.length) % list.length]?.focus();
+    };
+    if (e.key === "ArrowDown") move(at + 1);
+    else if (e.key === "ArrowUp") move(at - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(list.length - 1);
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "Tab") close(false);
+  };
+
+  return (
+    <div className="mode-menu" ref={root}>
+      <button
+        ref={pill}
+        type="button"
+        className="mode-pill"
+        aria-label={`Mode: ${mode}`}
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        aria-controls={shown ? menuId : undefined}
+        title="Permission mode"
         disabled={disabled}
-        rows={3}
-        onChange={(e) => {
-          setDismissed(false);
-          setActive(0);
-          onChange(e.target.value);
-        }}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (open) {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const step = e.key === "ArrowDown" ? 1 : options.length - 1;
-              setActive((current + step) % options.length);
-              return;
-            }
-            if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
-              e.preventDefault();
-              accept(options[current]);
-              return;
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setDismissed(true);
-              return;
-            }
-          }
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            send();
+            setOpen(true);
           }
         }}
-      />
+      >
+        <span>{mode}</span>
+        <Icon name="chevron-down" />
+      </button>
+      {shown && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Permission mode"
+          className="mode-list"
+          onKeyDown={onMenuKey}
+          // Keeps focus in the menu on click, where WebKit would otherwise blur it first.
+          onMouseDown={(e) => e.preventDefault()}
+          onBlur={(e) => {
+            if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+          }}
+        >
+          {modes.map((m, n) => (
+            <button
+              key={m}
+              ref={(el) => {
+                items.current[n] = el;
+              }}
+              type="button"
+              role="menuitemradio"
+              aria-checked={m === mode}
+              tabIndex={-1}
+              onClick={() => {
+                close(true);
+                if (m !== mode) onSelect(m);
+              }}
+            >
+              <Icon name="check" />
+              {m}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
