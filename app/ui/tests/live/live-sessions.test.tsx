@@ -152,15 +152,16 @@ test("removal_setting_persists", async () => {
   await seed([["k1", "alpha", "ready"]]);
   const select = openRemovalSetting();
   expect(select.selectedOptions[0]).toHaveTextContent("1 hour");
-  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "15 minutes",
-    "1 hour",
-    "4 hours",
-    "Never",
-  ]);
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["15 minutes", "1 hour", "4 hours", "Never"]);
 
   fireEvent.change(select, {
-    target: { value: within(select).getByRole("option", { name: "4 hours" }).getAttribute("value") },
+    target: {
+      value: within(select).getByRole("option", { name: "4 hours" }).getAttribute("value"),
+    },
   });
   expect(select.selectedOptions[0]).toHaveTextContent("4 hours");
   expect(localStorage.getItem(REMOVAL_KEY)?.replace(/"/g, "")).toBe("240");
