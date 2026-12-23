@@ -2,10 +2,10 @@
 id: P2-T37
 title: "A git repository for every working folder"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 86d0bd2
-feat_commit: null
+feat_commit: 4477df1
 ---
 
 # P2-T37: A git repository for every working folder
