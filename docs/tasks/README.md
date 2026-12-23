@@ -48,7 +48,7 @@ files, not the table.
 | [P2-T20](P2-T20-shell-activity-bar-sidebar-settings-status-bar.md) | Shell — activity bar, sidebar, settings, status bar | plan-2b-design-pass | done | P2-T19 |
 | [P2-T21](P2-T21-panes-tabs-and-empty-states.md) | Panes, tabs and empty states | plan-2b-design-pass | done | P2-T20 |
 | [P2-T22](P2-T22-chat-look.md) | Chat look | plan-2b-design-pass | done | P2-T19 |
-| [P2-T23](P2-T23-composer-and-keyboard.md) | Composer and keyboard | plan-2b-design-pass | in-progress | P2-T21, P2-T22 |
+| [P2-T23](P2-T23-composer-and-keyboard.md) | Composer and keyboard | plan-2b-design-pass | done | P2-T21, P2-T22 |
 | [P2-T24](P2-T24-dialogs-demo-screens-and-verification.md) | Dialogs, demo screens and verification | plan-2b-design-pass | todo | P2-T23, P2-T25 |
 | [P2-T25](P2-T25-attention-signals.md) | Attention signals | plan-2b-design-pass | todo | P2-T20, P2-T21, P2-T22 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
@@ -59,7 +59,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 21/26 done
+- Plan 2: 22/26 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done

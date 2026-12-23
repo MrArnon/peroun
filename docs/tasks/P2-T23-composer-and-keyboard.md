@@ -2,10 +2,10 @@
 id: P2-T23
 title: "Composer and keyboard"
 plan: plan-2b-design-pass
-status: in-progress
+status: done
 depends_on: [P2-T21, P2-T22]
 test_commit: d922446
-feat_commit: null
+feat_commit: 9bd7cb3
 ---
 
 # P2-T23: Composer and keyboard
