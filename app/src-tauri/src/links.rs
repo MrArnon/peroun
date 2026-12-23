@@ -86,11 +86,12 @@ fn finder_alias_flag(path: &Path) -> bool {
 }
 
 // An Open With choice stored on the file can name any app, including one inside the folder.
+// An attribute Peroun cannot read may still be readable by Launch Services, so it counts.
 #[cfg(target_os = "macos")]
 fn open_with_override(path: &Path) -> bool {
-    matches!(
+    !matches!(
         xattr::get(path, "com.apple.LaunchServices.OpenWith"),
-        Ok(Some(_))
+        Ok(None)
     )
 }
 

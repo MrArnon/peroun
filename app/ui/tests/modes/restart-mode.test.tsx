@@ -186,3 +186,16 @@ test("restart_carries_the_chosen_model_and_effort", async () => {
     mocks.agentSetEffort.mock.invocationCallOrder[0],
   );
 });
+
+test("a_mode_narrowed_after_an_auto_start_wins_over_the_start_mode", async () => {
+  localStorage.setItem("peroun.defaultMode", "auto");
+  mocks.agentStart.mockResolvedValueOnce("k1").mockResolvedValueOnce("k2");
+  await renderApp();
+  await continuePast();
+  expect(lastStart().permissionMode).toBe("auto");
+  push("k1", { kind: "modeChanged", mode: "plan" });
+  push("k1", closed);
+
+  await restart(2);
+  expect(lastStart().permissionMode).toBe("plan");
+});

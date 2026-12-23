@@ -17,3 +17,15 @@ fn an_open_with_choice_on_the_file_reveals_it() {
     assert!(facts.alias);
     assert_eq!(open_action(&file, facts), OpenAction::Reveal);
 }
+
+#[test]
+fn an_unreadable_open_with_attribute_reveals_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("notes.txt");
+    fs::write(&file, "plain text").unwrap();
+    let meta = fs::metadata(&file).unwrap();
+    fs::remove_file(&file).unwrap();
+    let facts = entry_facts(&file, &meta);
+    assert!(facts.alias);
+    assert_eq!(open_action(&file, facts), OpenAction::Reveal);
+}
