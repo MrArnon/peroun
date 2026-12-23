@@ -2,10 +2,10 @@
 id: P2-T28
 title: "Modes"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 87039b3
-feat_commit: null
+feat_commit: cafeb94
 ---
 
 # P2-T28: Modes
