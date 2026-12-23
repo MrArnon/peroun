@@ -2,10 +2,10 @@
 id: P2-T36
 title: "Diff colours"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 5d7d809
-feat_commit: null
+feat_commit: 3edb6ed
 ---
 
 # P2-T36: Diff colours
