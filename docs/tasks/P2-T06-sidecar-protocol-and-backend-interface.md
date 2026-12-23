@@ -4,8 +4,8 @@ title: "Sidecar protocol and backend interface"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T01]
-test_commit: 7d947e5
-feat_commit: 4c027cc
+test_commit: 887c9ce
+feat_commit: fb2d364
 ---
 
 # P2-T06: Sidecar protocol and backend interface

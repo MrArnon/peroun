@@ -4,8 +4,8 @@ title: "peroun-index line parser"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T02]
-test_commit: 5d35125
-feat_commit: b1bc5df
+test_commit: 5933f6c
+feat_commit: fca77ef
 ---
 
 # P1-T04: peroun-index line parser

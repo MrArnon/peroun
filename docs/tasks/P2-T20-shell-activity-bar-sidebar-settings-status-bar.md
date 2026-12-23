@@ -4,8 +4,8 @@ title: "Shell — activity bar, sidebar, settings, status bar"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T19]
-test_commit: 5513d1f
-feat_commit: 0f1e009
+test_commit: e8b54e4
+feat_commit: f37f8b3
 ---
 
 # P2-T20: Shell — activity bar, sidebar, settings, status bar

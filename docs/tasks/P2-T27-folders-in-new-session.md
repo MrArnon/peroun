@@ -4,8 +4,8 @@ title: "Folders in New session"
 plan: plan-2c-usability
 status: done
 depends_on: [P2-T24]
-test_commit: 1f3da2e
-feat_commit: a659fc8
+test_commit: 29f1081
+feat_commit: 5eb4b38
 ---
 
 # P2-T27: Folders in New session

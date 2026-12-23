@@ -4,8 +4,8 @@ title: "Claude backend"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T06]
-test_commit: de86d26
-feat_commit: 4d5246b
+test_commit: 31e43d8
+feat_commit: ff92615
 ---
 
 # P2-T07: Claude backend

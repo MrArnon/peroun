@@ -4,8 +4,8 @@ title: "Chat view"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T08]
-test_commit: 395a7ee
-feat_commit: 2352457
+test_commit: 0f2b4a5
+feat_commit: a5b5620
 ---
 
 # P2-T09: Chat view

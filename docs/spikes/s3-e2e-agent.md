@@ -16,17 +16,17 @@ npm run --workspace sidecar build && cargo build -p peroun-secrets \
   && cargo nextest run -p peroun --run-ignored only --test e2e_agent
 ```
 
-- First run (`7c1902a`): 9 tests, 7 passed, 2 failed, 23.5 s.
-- Rerun 1, after `71067d0` (blank and strip `ANTHROPIC_CUSTOM_HEADERS`; `settingsDelivery:
+- First run (`7194070`): 9 tests, 7 passed, 2 failed, 23.5 s.
+- Rerun 1, after `10a5109` (blank and strip `ANTHROPIC_CUSTOM_HEADERS`; `settingsDelivery:
   "initialize"`) and ruling R22: the three gateway checks, 3 passed, 10.2 s.
-- Rerun 2, after `c5c2c4d` (one isolation policy for non-Inherit profiles, ADR 0009, ruling R23),
+- Rerun 2, after `39ebfb6` (one isolation policy for non-Inherit profiles, ADR 0009, ruling R23),
   with two new isolation checks: all 12 tests, 12 passed, 27.4 s. Each check finished within its
   60 s budget. Rerun 2's first attempt failed only the argv check, from a flaw in the probe
   (finding 5), which was fixed before the passing run.
-- Rerun 3, after `f7e8d4d` (ruling R24: the sidecar strips inherited `ANTHROPIC_*` and
+- Rerun 3, after `4f26234` (ruling R24: the sidecar strips inherited `ANTHROPIC_*` and
   `CLAUDE_CODE_*` for non-Inherit profiles; a longer blank list), with a new identity-token
   check and a TCP connection sampler on every gateway check: all 13 tests, 13 passed, 33.5 s.
-- Rerun 4, after the final fix wave `a2d26d7..6116877` (R25: profiles set
+- Rerun 4, after the final fix wave `43404d7..9e7c929` (R25: profiles set
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; R27: Inherit strips only the nested-session
   markers, and `stripAuthEnv` goes only with a non-Inherit profile id; a profile start with an
   unreadable CLI version is refused; a new `agent_history`), with two new checks: all 15 tests,
@@ -62,7 +62,7 @@ skipped.
 
 ## Findings
 
-1. **Product bug, fixed in `71067d0` and generalised in `c5c2c4d`: a gateway profile forwarded
+1. **Product bug, fixed in `10a5109` and generalised in `39ebfb6`: a gateway profile forwarded
    the user's `ANTHROPIC_CUSTOM_HEADERS`.** The first run's `settings_for_start` blanked only
    `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so headers from the user's, project or local
    settings (or the process environment) reached the profile's gateway. The probe showed it
@@ -82,7 +82,7 @@ skipped.
    hold. Ruling R22 allows credential-free requests and requires every credential-bearing
    request to carry exactly the profile's key; the tests check that. With non-essential traffic
    off (R25) the `HEAD` is gone and every request in rerun 4 came after the helper.
-4. **`settingsDelivery` matters for the profile path (fixed in `71067d0`).** With it unset the
+4. **`settingsDelivery` matters for the profile path (fixed in `10a5109`).** With it unset the
    SDK used `'argv'`: the profile's `--settings` JSON (gateway base URL, model mapping, helper
    path and profile id) was on `claude`'s command line, readable by other users of the machine,
    and every sidecar printed one `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` warning that the host
@@ -114,7 +114,7 @@ skipped.
    these in at start.
 8. **Start settings and the auth environment (fixed by R27).** Until rerun 3 the host sent
    `stripAuthEnv` whenever start settings were passed, so the probe's Inherit checks with
-   model-only settings lost inherited auth names (from `f7e8d4d` on, every inherited
+   model-only settings lost inherited auth names (from `4f26234` on, every inherited
    `ANTHROPIC_*` and `CLAUDE_CODE_*` name). They passed only because the user's settings carry
    the same `env`. Since the final fix wave `stripAuthEnv` goes only with a non-Inherit profile
    id, so those checks now get the Inherit environment; none needed a change.

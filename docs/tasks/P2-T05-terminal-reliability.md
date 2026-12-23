@@ -4,8 +4,8 @@ title: "Terminal reliability"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: []
-test_commit: 669ed40
-feat_commit: 2b191e9
+test_commit: c06b7ed
+feat_commit: addc90c
 ---
 
 # P2-T05: Terminal reliability

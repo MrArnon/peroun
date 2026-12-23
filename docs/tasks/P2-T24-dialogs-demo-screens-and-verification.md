@@ -4,8 +4,8 @@ title: "Dialogs, demo screens and verification"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T23, P2-T25]
-test_commit: d083351
-feat_commit: 5e735ef
+test_commit: 6b2d492
+feat_commit: 424f141
 ---
 
 # P2-T24: Dialogs, demo screens and verification

@@ -5,7 +5,7 @@ plan: plan-1-foundation
 status: done
 depends_on: [P1-T14, P1-S2]
 test_commit: null
-feat_commit: 86ff66d
+feat_commit: b43b823
 ---
 
 # P1-T15: Cross-platform and real-data verification

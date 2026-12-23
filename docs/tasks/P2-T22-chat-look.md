@@ -4,8 +4,8 @@ title: "Chat look"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T19]
-test_commit: 21b3bd9
-feat_commit: 9627c4c
+test_commit: c20c896
+feat_commit: 97b2583
 ---
 
 # P2-T22: Chat look

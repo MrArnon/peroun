@@ -4,8 +4,8 @@ title: "Panes, tabs and empty states"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T20]
-test_commit: 32fcb22
-feat_commit: c30e5e4
+test_commit: 7f1b7b7
+feat_commit: 972cfdd
 ---
 
 # P2-T21: Panes, tabs and empty states

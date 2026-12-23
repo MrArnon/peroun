@@ -4,8 +4,8 @@ title: "Login-shell PATH and Node lookup"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: []
-test_commit: 395f69a
-feat_commit: 963040b
+test_commit: b31f369
+feat_commit: 75cba74
 ---
 
 # P2-T02: Login-shell PATH and Node lookup

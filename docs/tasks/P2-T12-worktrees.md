@@ -4,8 +4,8 @@ title: "Worktrees"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: []
-test_commit: 160642f
-feat_commit: cf58b2b
+test_commit: a8593d1
+feat_commit: 95b8399
 ---
 
 # P2-T12: Worktrees

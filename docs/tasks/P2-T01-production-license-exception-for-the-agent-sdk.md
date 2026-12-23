@@ -4,8 +4,8 @@ title: "Production license exception for the Agent SDK"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: []
-test_commit: 7f18db9
-feat_commit: 7988d92
+test_commit: 5ed3898
+feat_commit: 6f417a3
 ---
 
 # P2-T01: Production license exception for the Agent SDK

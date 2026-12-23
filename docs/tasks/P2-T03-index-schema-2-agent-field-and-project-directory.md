@@ -4,8 +4,8 @@ title: "Index schema 2 - agent field and project directory"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: []
-test_commit: 6f233b0
-feat_commit: 8eda9cf
+test_commit: 43cce05
+feat_commit: aaa44d1
 ---
 
 # P2-T03: Index schema 2 - agent field and project directory

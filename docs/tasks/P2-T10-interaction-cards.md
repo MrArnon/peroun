@@ -4,8 +4,8 @@ title: "Interaction cards"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T09]
-test_commit: 32d39b5
-feat_commit: ab2f4c9
+test_commit: 17f5656
+feat_commit: 6738cad
 ---
 
 # P2-T10: Interaction cards

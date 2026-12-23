@@ -4,8 +4,8 @@ title: "Attention signals"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T20, P2-T21, P2-T22]
-test_commit: c06ad61
-feat_commit: 077b3ca
+test_commit: b496982
+feat_commit: fa3086d
 ---
 
 # P2-T25: Attention signals

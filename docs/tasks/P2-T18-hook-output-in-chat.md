@@ -4,8 +4,8 @@ title: "Hook output in chat"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T09]
-test_commit: 1d0b810
-feat_commit: e402b1f
+test_commit: 04ec8c1
+feat_commit: 8c2e4b0
 ---
 
 # P2-T18: Hook output in chat

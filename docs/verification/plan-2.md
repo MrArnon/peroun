@@ -2,7 +2,7 @@
 
 - Date: 2026-12-22
 - Machine: macOS 26.7, Apple silicon; Linux checks in Docker (colima, arm64)
-- Commit range: the end of Plan 1 (`2befbbc`) through the end of Plan 2 on `main`
+- Commit range: the end of Plan 1 (`a2080bf`) through the end of Plan 2 on `main`
 - Agent: the installed Claude Code CLI 2.1.355, driven through the Agent SDK 0.3.353
 
 ## Quality gate

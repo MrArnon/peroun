@@ -4,8 +4,8 @@ title: "Light and dark themes"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T11]
-test_commit: 21ebe55
-feat_commit: a46ca7c
+test_commit: a79f996
+feat_commit: 3954ab2
 ---
 
 # P2-T17: Light and dark themes

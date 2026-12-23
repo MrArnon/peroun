@@ -4,8 +4,8 @@ title: "Quality gate, task tooling, hooks and CI"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T01, P1-S1]
-test_commit: 3337c0a
-feat_commit: ad3cf05
+test_commit: ac13bb8
+feat_commit: f88f4b6
 ---
 
 # P1-T02: Quality gate, task tooling, hooks and CI

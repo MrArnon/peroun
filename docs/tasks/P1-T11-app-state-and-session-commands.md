@@ -4,8 +4,8 @@ title: "App state and session commands"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T03, P1-T09, P1-T10]
-test_commit: 4207b0b
-feat_commit: 43e198b
+test_commit: 6141a5c
+feat_commit: c025d52
 ---
 
 # P1-T11: App state and session commands

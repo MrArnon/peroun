@@ -4,8 +4,8 @@ title: "Sidecar host in the app"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T02, P2-T07]
-test_commit: 2bc6f4a
-feat_commit: 2a8274c
+test_commit: 2b7b199
+feat_commit: b4c36f2
 ---
 
 # P2-T08: Sidecar host in the app

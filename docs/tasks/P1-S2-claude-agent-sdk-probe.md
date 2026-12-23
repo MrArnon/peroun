@@ -5,7 +5,7 @@ plan: plan-1-foundation
 status: done
 depends_on: [P1-S1]
 test_commit: null
-feat_commit: c98b8f5
+feat_commit: c5298d3
 ---
 
 # P1-S2: Claude Agent SDK probe

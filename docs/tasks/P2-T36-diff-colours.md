@@ -4,8 +4,8 @@ title: "Diff colours"
 plan: plan-2c-usability
 status: done
 depends_on: [P2-T24]
-test_commit: 5d7d809
-feat_commit: 3edb6ed
+test_commit: b9620fa
+feat_commit: f163bb2
 ---
 
 # P2-T36: Diff colours

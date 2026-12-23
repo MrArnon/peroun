@@ -4,8 +4,8 @@ title: "Startup robustness and single instance"
 plan: plan-2-chat-and-agents
 status: done
 depends_on: [P2-T03]
-test_commit: 8fd9d0a
-feat_commit: f9994f9
+test_commit: 7794edd
+feat_commit: 4ef13bc
 ---
 
 # P2-T04: Startup robustness and single instance

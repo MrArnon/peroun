@@ -4,8 +4,8 @@ title: "Terminal tab and resume"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T03, P1-T13]
-test_commit: 268bbb4
-feat_commit: 2bf510e
+test_commit: 6312bcc
+feat_commit: f8092f6
 ---
 
 # P1-T14: Terminal tab and resume

@@ -4,8 +4,8 @@ title: "Indexer sync"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T04, P1-T05, P1-T06, P1-T07, P1-T08]
-test_commit: a3fcfa2
-feat_commit: 577b276
+test_commit: 9eed19a
+feat_commit: 04b3d07
 ---
 
 # P1-T09: Indexer sync

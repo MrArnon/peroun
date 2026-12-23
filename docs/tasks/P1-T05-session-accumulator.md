@@ -4,8 +4,8 @@ title: "Session accumulator"
 plan: plan-1-foundation
 status: done
 depends_on: [P1-T04]
-test_commit: 5d35125
-feat_commit: 2d0e5f1
+test_commit: 5933f6c
+feat_commit: 6229179
 ---
 
 # P1-T05: Session accumulator

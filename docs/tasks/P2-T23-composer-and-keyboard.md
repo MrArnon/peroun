@@ -4,8 +4,8 @@ title: "Composer and keyboard"
 plan: plan-2b-design-pass
 status: done
 depends_on: [P2-T21, P2-T22]
-test_commit: d922446
-feat_commit: 9bd7cb3
+test_commit: 05d06f3
+feat_commit: 5f7d9bc
 ---
 
 # P2-T23: Composer and keyboard

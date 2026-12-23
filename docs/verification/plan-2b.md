@@ -3,7 +3,7 @@
 - Date: 2026-12-23
 - Machine: macOS 26.7, Apple silicon; Linux checks in Docker (colima, arm64); Windows compile and
   clippy through the x86_64-pc-windows-gnu target in Docker
-- Commit range: the end of Plan 2 (`891f2ae`) through the 0.3.0 release commit on `main`
+- Commit range: the end of Plan 2 (`8b5d869`) through the 0.3.0 release commit on `main`
 - Spec: [2026-12-22-design-pass.md](../specs/2026-12-22-design-pass.md); plan:
   [plan-2b-design-pass.md](../plans/plan-2b-design-pass.md)
 
