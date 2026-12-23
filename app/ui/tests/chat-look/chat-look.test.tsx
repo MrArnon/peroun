@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEvent, Question } from "../../src/agent-types";
 import * as api from "../../src/api";
 import { ChatView } from "../../src/chat/ChatView";
+import { groupItems } from "../../src/chat/group";
 import { PermissionCard } from "../../src/chat/PermissionCard";
 import { PlanCard } from "../../src/chat/PlanCard";
 import { QuestionCard } from "../../src/chat/QuestionCard";
-import { groupItems } from "../../src/chat/group";
 import type { ChatItem } from "../../src/chat/reducer";
 
 vi.mock("../../src/api", () => ({
@@ -188,10 +188,7 @@ test("thinking_collapsed_by_default", () => {
   expect(screen.getByText("visible answer")).toBeInTheDocument();
 
   fireEvent.click(toggle);
-  expect(screen.getByRole("button", { name: "Thinking" })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  expect(screen.getByRole("button", { name: "Thinking" })).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByText(/secret reasoning/)).toBeInTheDocument();
 });
 
