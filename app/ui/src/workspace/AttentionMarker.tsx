@@ -7,18 +7,25 @@ const ICON: Record<Attention, IconName> = {
   failed: "error",
 };
 
-type Props = { state: Attention; id?: string; title?: string; hidden?: boolean };
+type Props = {
+  state: Attention;
+  id?: string;
+  title?: string;
+  hidden?: boolean;
+  /** Icon only on screen; the label stays in the text for descriptions and in the tooltip. */
+  compact?: boolean;
+};
 
-export function AttentionMarker({ state, id, title, hidden }: Props) {
+export function AttentionMarker({ state, id, title, hidden, compact }: Props) {
   return (
     <span
       id={id}
-      className={`attention-marker attention-${state}`}
+      className={`attention-marker attention-${state}${compact ? " attention-compact" : ""}`}
       aria-hidden={hidden || undefined}
-      title={title}
+      title={title ?? (compact ? ATTENTION_LABEL[state] : undefined)}
     >
       <Icon name={ICON[state]} />
-      <span>{ATTENTION_LABEL[state]}</span>
+      <span className={compact ? "visually-hidden" : undefined}>{ATTENTION_LABEL[state]}</span>
     </span>
   );
 }

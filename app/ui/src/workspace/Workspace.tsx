@@ -107,7 +107,7 @@ function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: (
           <button
             type="button"
             className="dialog-button"
-            data-variant="primary"
+            data-variant="danger"
             onClick={props.onConfirm}
           >
             Close session

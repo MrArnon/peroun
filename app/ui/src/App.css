@@ -639,7 +639,7 @@ button {
 }
 
 .tab-title {
-  min-width: 0;
+  min-width: 3ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -695,6 +695,16 @@ button {
 
 .live-row .attention-marker {
   margin-left: auto;
+}
+
+.attention-compact {
+  padding: 2px;
+}
+
+.live-empty {
+  margin: 0 12px 4px;
+  font-size: var(--text-small);
+  color: var(--muted-fg);
 }
 
 .tab-close,
@@ -773,6 +783,15 @@ button {
 
 .pane-focused {
   box-shadow: inset 0 2px 0 var(--accent-bg);
+}
+
+/* With one pane the focus accent says nothing. */
+.panes[data-count="1"] .pane-focused {
+  box-shadow: none;
+}
+
+.panes[data-count="1"] .pane-focused > .pane-bar {
+  border-top-color: transparent;
 }
 
 .pane-error {
@@ -1140,9 +1159,16 @@ button {
   color: var(--accent-fg);
 }
 
+.dialog-button[data-variant="danger"] {
+  border-color: var(--danger-bg);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
 /* No pointer events, so a click on a disabled Start reaches its slot, which shows what is missing. */
 .dialog-button:disabled,
-.dialog-button[data-variant="primary"]:disabled {
+.dialog-button[data-variant="primary"]:disabled,
+.dialog-button[data-variant="danger"]:disabled {
   border-color: var(--border);
   background: var(--disabled-bg);
   color: var(--disabled-fg);
@@ -1150,13 +1176,18 @@ button {
   pointer-events: none;
 }
 
-.dialog-button:not([data-variant="primary"]):hover:not(:disabled) {
+.dialog-button:not([data-variant]):hover:not(:disabled) {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
 }
 
 .submit-slot {
   display: inline-flex;
+}
+
+.start-reason {
+  align-self: center;
+  margin-right: auto;
 }
 
 .panel {
@@ -1225,6 +1256,8 @@ button {
 }
 
 .chat-title {
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1262,6 +1295,25 @@ button {
 
 .chat-header select {
   margin-left: auto;
+}
+
+/* Narrow panes keep the title: the path goes first, then the profile, then the header's mode menu. */
+@container (max-width: 400px) {
+  .chat-repo {
+    display: none;
+  }
+}
+
+@container (max-width: 320px) {
+  .chat-profile {
+    display: none;
+  }
+}
+
+@container (max-width: 240px) {
+  .chat-header select {
+    display: none;
+  }
 }
 
 .message-list {

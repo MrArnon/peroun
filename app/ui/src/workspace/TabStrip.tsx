@@ -80,6 +80,7 @@ export function TabStrip({ label, tabs, active, unseen, attention, onActivate, o
                   state={mark}
                   title={dot ? "New activity" : undefined}
                   hidden
+                  compact
                 />
               ) : (
                 dot && (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
 import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
@@ -15,6 +15,8 @@ type Props = {
   onCancel: () => void;
   onError: (message: string) => void;
 };
+
+type Field = "folder" | "description" | "ticket";
 
 const CHOOSE = "\u0000choose";
 const MODES = ["default", "acceptEdits", "plan"];
@@ -34,6 +36,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [ticket, setTicket] = useState("");
   const [needsTicket, setNeedsTicket] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const [touched, setTouched] = useState<ReadonlySet<Field>>(new Set());
+  const reasonId = useId();
   const form = useRef<HTMLFormElement>(null);
   useModal(form, onCancel);
   const report = useRef(onError);
@@ -46,12 +50,24 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const descriptionMissing = useWorktree && description.trim() === "";
   const ticketMissing = useWorktree && needsTicket && ticket.trim() === "";
   const missing = folderMissing || descriptionMissing || ticketMissing;
-  const show = attempts > 0;
+  const show = (f: Field) => attempts > 0 || touched.has(f);
+  const reason = folderMissing
+    ? "Enter a folder path to start."
+    : descriptionMissing
+      ? "Enter a description to start."
+      : ticketMissing
+        ? "Enter a ticket to start."
+        : null;
+  const leave = (f: Field, isMissing: boolean) => {
+    if (isMissing && !touched.has(f)) setTouched(new Set(touched).add(f));
+  };
 
   const repoText = useFieldText("The folder the agent works in. Recent folders come first.", null);
   const folderText = useFieldText(
-    "Full path to a folder on this computer.",
-    show && folderMissing ? "Enter a folder path." : null,
+    repos.length > 0
+      ? "Required. Full path to a folder on this computer."
+      : "Full path to a folder on this computer.",
+    show("folder") && folderMissing ? "Enter a folder path." : null,
   );
   const modeText = useFieldText(
     "What the agent may do without asking. Use my settings keeps your Claude Code default.",
@@ -64,11 +80,11 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   );
   const descriptionText = useFieldText(
     "Required. A few words that name the new branch.",
-    show && descriptionMissing ? "Enter a description for the new branch." : null,
+    show("description") && descriptionMissing ? "Enter a description for the new branch." : null,
   );
   const ticketText = useFieldText(
     "Required by this repository's branch rule.",
-    show && ticketMissing ? "Enter the ticket this branch is for." : null,
+    show("ticket") && ticketMissing ? "Enter the ticket this branch is for." : null,
   );
 
   useEffect(() => {
@@ -120,7 +136,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
         }}
         onKeyDown={(e) => {
           const t = e.target;
-          if (missing && e.key === "Enter" && t instanceof HTMLInputElement && t.type === "text") {
+          const enter = e.key === "Enter" && !e.nativeEvent.isComposing;
+          if (missing && enter && t instanceof HTMLInputElement && t.type === "text") {
             e.preventDefault();
             reveal();
           }
@@ -139,7 +156,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           });
         }}
       >
-        <h2 className="modal-title">New session</h2>
+        <h2>New session</h2>
         <fieldset className="field-group">
           <legend>Folder</legend>
           <div className="field">
@@ -170,6 +187,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                   aria-required={repos.length > 0 || undefined}
                   aria-invalid={folderText.invalid}
                   aria-describedby={folderText.describedBy}
+                  onBlur={() => leave("folder", folderMissing)}
                   onChange={(e) => setFolder(e.target.value)}
                 />
               </label>
@@ -239,6 +257,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                   aria-required="true"
                   aria-invalid={descriptionText.invalid}
                   aria-describedby={descriptionText.describedBy}
+                  onBlur={() => leave("description", descriptionMissing)}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </label>
@@ -255,6 +274,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                   aria-required="true"
                   aria-invalid={ticketText.invalid}
                   aria-describedby={ticketText.describedBy}
+                  onBlur={() => leave("ticket", ticketMissing)}
                   onChange={(e) => setTicket(e.target.value)}
                 />
               </label>
@@ -263,6 +283,11 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           )}
         </fieldset>
         <div className="modal-actions">
+          {reason && (
+            <span id={reasonId} className="field-help start-reason">
+              {reason}
+            </span>
+          )}
           <button type="button" className="dialog-button" onClick={onCancel}>
             Cancel
           </button>
@@ -272,6 +297,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
               className="dialog-button"
               data-variant="primary"
               disabled={missing}
+              aria-describedby={reason ? reasonId : undefined}
             >
               Start
             </button>

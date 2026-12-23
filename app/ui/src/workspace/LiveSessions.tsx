@@ -14,6 +14,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss }: Props) 
   return (
     <section className="live" aria-label="Live sessions">
       <h2>Live</h2>
+      {sessions.length === 0 && <p className="live-empty">No live sessions</p>}
       {sessions.map((s) => {
         const title = lastSegment(s.cwd);
         const mark = attention[s.key];

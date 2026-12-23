@@ -49,8 +49,8 @@ const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
     (await until(() => button("Save"))).click();
   },
   attention: async () => {
-    await until(() => document.querySelectorAll('[role="tab"]').length >= 4);
-    await new Promise((r) => setTimeout(r, 100));
+    // beta's mark comes from its hydrated history, which lands after the event listener is set up.
+    await until(() => document.getElementById("dot-chat:demo-beta"));
     await sendAgentEvent("demo-gamma", { kind: "turnEnd", isError: false, durationMs: 4200 }, 100);
     await sendAgentEvent(
       "demo-delta",
