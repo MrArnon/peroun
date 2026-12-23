@@ -129,10 +129,13 @@ test("edit_tool_shows_diff", () => {
     ],
   });
   const diff = screen.getByRole("figure", { name: "Diff" });
-  expect(within(diff).getByText("- old line")).toBeInTheDocument();
-  expect(within(diff).getByText("+ new line")).toBeInTheDocument();
-  expect(within(diff).queryByText("- keep")).not.toBeInTheDocument();
-  expect(within(diff).queryByText("+ keep")).not.toBeInTheDocument();
+  // Lines may wrap changed words in marks, so match each line's whole text.
+  const line = (text: string) => (_: string, el: Element | null) =>
+    el?.hasAttribute("data-kind") === true && el.textContent?.replace(/\s+/g, " ").trim() === text;
+  expect(within(diff).getByText(line("- old line"))).toBeInTheDocument();
+  expect(within(diff).getByText(line("+ new line"))).toBeInTheDocument();
+  expect(within(diff).queryByText(line("- keep"))).not.toBeInTheDocument();
+  expect(within(diff).queryByText(line("+ keep"))).not.toBeInTheDocument();
 });
 
 test("mode_select_calls_set_mode", () => {
