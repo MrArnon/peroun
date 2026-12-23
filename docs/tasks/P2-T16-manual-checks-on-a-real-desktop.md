@@ -36,3 +36,21 @@ Design pass (0.3.0):
 - [ ] macOS: About Peroun shows the version; Services is present.
 - [ ] Forced colours (Windows high contrast): focus is visible on the sidebar resize handle.
 - [ ] A screen reader announces "N need you" when a session starts waiting.
+
+Usability pass (0.4.0), in the debug bundle (`cargo tauri build --debug`, then open
+`target/debug/bundle/macos/Peroun.app`) unless the line says otherwise:
+
+- [ ] Notifications and the dock badge show Peroun's name and icon, not the terminal's; the
+  first notification asks for permission once.
+- [ ] The app icon in the Dock is the thunder rosette and stays sharp; About Peroun shows 0.4.0.
+- [ ] New session → "Choose folder…" opens the system folder dialog; the chosen folder is
+  selected and joins the recent list; Cancel changes nothing.
+- [ ] A new empty folder: the session starts, the chat says "Created a git repository in
+  <folder>" and `git status` there works; the home folder and `/tmp` are never initialised.
+- [ ] A file link in chat to a document (for example a `.md` or `.png`) opens it in its default
+  app; a script or a file with no extension is revealed in Finder or Explorer instead; the
+  secondary action always reveals.
+- [ ] macOS: a document given its own app through Finder's Get Info → "Open with" (not "Change
+  All") is revealed, not opened.
+- [ ] Before the first prompt, choose a model and an effort level in the composer; the first
+  reply comes from that model and both pills still show the choice after it.
