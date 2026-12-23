@@ -277,8 +277,11 @@ export function Workspace() {
     }
   }, [chats]);
 
+  const sessionFor = (key: string) =>
+    state.chatSessions[key] ?? state.live.find((l) => l.key === key);
+
   const profileNameFor = (key: string): string | undefined => {
-    const id = state.live.find((l) => l.key === key)?.profileId;
+    const id = sessionFor(key)?.profileId;
     return id && id !== "inherit" ? profileNames[id] : undefined;
   };
 
@@ -362,7 +365,7 @@ export function Workspace() {
   };
 
   const restartFor = (key: string, paneId: number): (() => void) | undefined => {
-    const live = state.live.find((l) => l.key === key);
+    const live = sessionFor(key);
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
     return () => {

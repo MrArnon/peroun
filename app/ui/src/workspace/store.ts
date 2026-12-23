@@ -20,6 +20,8 @@ export type WorkspaceState = {
   attention: Record<string, Attention>;
   windowFocused: boolean;
   live: LiveSession[];
+  /** What restarting needs, per session key with a chat tab; kept after it leaves Live. */
+  chatSessions: Record<string, LiveSession>;
   nextPane: number;
 };
 
@@ -96,6 +98,7 @@ export function initialWorkspace(layout: Layout | null = null): WorkspaceState {
     attention: {},
     windowFocused: true,
     live: [],
+    chatSessions: {},
     nextPane: panes.length + 1,
   };
 }
@@ -541,10 +544,29 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
   }
 }
 
+/** Takes in what Live knows of each chat tab's session and forgets sessions whose tab closed. */
+function syncChatSessions(state: WorkspaceState): WorkspaceState {
+  const open = new Set(state.tabs.flatMap((t) => (t.kind === "chat" ? [t.key] : [])));
+  let changed = false;
+  const kept: Record<string, LiveSession> = {};
+  for (const [key, session] of Object.entries(state.chatSessions)) {
+    if (open.has(key)) kept[key] = session;
+    else changed = true;
+  }
+  for (const l of state.live) {
+    if (open.has(l.key) && kept[l.key] !== l) {
+      kept[l.key] = l;
+      changed = true;
+    }
+  }
+  return changed ? { ...state, chatSessions: kept } : state;
+}
+
 /** Tracks the previously focused pane and clears the unseen mark of whatever is now shown. */
 export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
   let next = step(state, a);
   if (next === state) return state;
+  next = syncChatSessions(next);
   if (next.focus !== state.focus) next = { ...next, prevFocus: state.focus };
   if (next.unseen.length > 0) {
     const shown = next.panes.find((p) => p.id === next.focus)?.active;
