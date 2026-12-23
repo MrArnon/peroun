@@ -31,8 +31,6 @@ test("narrow_chat_header_drops_path_then_profile_then_mode", () => {
       .map((m) => Number(m[1]));
   const [repo] = widths(".chat-repo");
   const [profile] = widths(".chat-profile");
-  const [mode] = widths(".chat-header select");
   expect(repo).toBeGreaterThan(profile);
-  expect(profile).toBeGreaterThan(mode);
   expect(body(".chat-title")).toMatch(/flex:\s*none/);
 });

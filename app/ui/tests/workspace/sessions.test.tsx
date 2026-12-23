@@ -11,7 +11,10 @@ beforeEach(() => {
   resetApi();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const openDialog = async () => {
   render(<App />);
@@ -41,6 +44,7 @@ test("live_section_lists_sessions_with_status", async () => {
 });
 
 test("new_session_dialog_starts_session", async () => {
+  localStorage.setItem("peroun.defaultMode", "settings");
   mocks.knownRepos.mockResolvedValue(["/work/newest", "/work/older"]);
   const dialog = await openDialog();
   await within(dialog).findByRole("option", { name: "/work/older" });
@@ -76,7 +80,7 @@ test("continue_in_chat_resumes", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Past work" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue in chat" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith({ cwd: "/work/alpha", resumeId: "past-1" }),
+    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" })),
   );
 });
 

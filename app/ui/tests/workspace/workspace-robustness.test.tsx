@@ -171,8 +171,7 @@ test("events_before_start_resolves_are_not_lost", async () => {
   await within(dialog).findByRole("option", { name: "/work/early" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Start" }));
   expect(await screen.findByLabelText("early — Ready")).toBeInTheDocument();
-  const mode = await screen.findByRole("combobox", { name: "Permission mode", hidden: false });
-  expect((mode as HTMLSelectElement).value).toBe("plan");
+  expect(await screen.findByRole("button", { name: /^Mode: Plan/ })).toBeInTheDocument();
 });
 
 test("agent_list_failure_is_shown", async () => {

@@ -152,7 +152,7 @@ test("status_bar_hides_default_profile", async () => {
   });
   const footer = screen.getByRole("contentinfo");
   await waitFor(() => expect(footer).toHaveTextContent("Work gateway"));
-  expect(footer).toHaveTextContent(/plan/i);
+  expect(footer).not.toHaveTextContent(/\bplan\b/i);
 
   cleanup();
   mocks.agentList.mockResolvedValue([
