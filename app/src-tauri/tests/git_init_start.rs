@@ -101,6 +101,7 @@ fn guard_refuses_home_its_ancestors_and_system_folders_but_not_projects() {
     let guard = GitInitGuard::for_env(&env_with(Os::Linux, home.clone(), &[]));
 
     assert!(guard.refused.contains(&home));
+    assert_eq!(guard.homes, vec![home.clone()]);
     let text = |p: &Path| p.to_string_lossy().into_owned();
     assert!(guard.refuses(&text(&home)));
     assert!(guard.refuses(&text(tmp.path())));

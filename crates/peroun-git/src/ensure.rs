@@ -41,19 +41,21 @@ pub fn ensure_repo(dir: &Path, refused: &[PathBuf]) -> EnsureRepo {
 }
 
 pub fn ensure_repo_with_git(dir: &Path, refused: &[PathBuf], git: &str) -> EnsureRepo {
-    ensure_repo_guarded(dir, refused, &[], git)
+    ensure_repo_guarded(dir, refused, &[], &[], git)
 }
 
 /// `refused` folders and their ancestors are never initialised; `system` folders, their
-/// ancestors and everything under them are never initialised either.
+/// ancestors and everything under them are never initialised either, except folders strictly
+/// inside one of `homes`.
 pub fn ensure_repo_guarded(
     dir: &Path,
     refused: &[PathBuf],
     system: &[PathBuf],
+    homes: &[PathBuf],
     git: &str,
 ) -> EnsureRepo {
     let skip = |reason: &str| EnsureRepo::Skipped(reason.to_string());
-    let Some(real) = init_target(dir, refused, system) else {
+    let Some(real) = init_target(dir, refused, system, homes) else {
         return skip(REFUSED);
     };
 
@@ -97,15 +99,24 @@ pub fn ensure_repo_guarded(
 }
 
 /// The canonical folder, or None when it is missing or must be left as it is.
-pub fn init_target(dir: &Path, refused: &[PathBuf], system: &[PathBuf]) -> Option<PathBuf> {
+pub fn init_target(
+    dir: &Path,
+    refused: &[PathBuf],
+    system: &[PathBuf],
+    homes: &[PathBuf],
+) -> Option<PathBuf> {
     let real = dir.canonicalize().ok().filter(|p| p.is_dir())?;
     let canon = |r: &PathBuf| r.canonicalize().unwrap_or_else(|_| r.clone());
+    let in_home = homes
+        .iter()
+        .map(canon)
+        .any(|h| real != h && real.starts_with(&h));
     let blocked = real.parent().is_none()
         || refused.iter().map(canon).any(|r| r.starts_with(&real))
         || system
             .iter()
             .map(canon)
-            .any(|s| s.starts_with(&real) || real.starts_with(&s));
+            .any(|s| s.starts_with(&real) || (!in_home && real.starts_with(&s)));
     (!blocked).then(|| plain(real))
 }
 

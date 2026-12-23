@@ -180,16 +180,17 @@ fn system_folders_their_ancestors_and_contents_are_skipped() {
             dir,
             &refused_list,
             &sys,
+            &[],
             "git"
         )));
         assert!(!dir.join(".git").exists());
     }
     assert_eq!(
-        ensure_repo_guarded(&beside, &refused_list, &sys, "git"),
+        ensure_repo_guarded(&beside, &refused_list, &sys, &[], "git"),
         EnsureRepo::Created
     );
     assert_eq!(
-        ensure_repo_guarded(&project, &refused_list, &sys, "git"),
+        ensure_repo_guarded(&project, &refused_list, &sys, &[], "git"),
         EnsureRepo::Created
     );
 }
@@ -238,4 +239,70 @@ fn a_timed_out_init_removes_a_git_symlink_without_following_it() {
     ));
     assert!(dir.join(".git").symlink_metadata().is_err());
     assert!(outside.join("keep.txt").is_file());
+}
+
+#[test]
+fn an_ancestor_of_a_system_folder_alone_is_skipped() {
+    let tmp = TempDir::new().unwrap();
+    let parent = folder(tmp.path(), "p");
+    let system = folder(&parent, "sys");
+    let home = folder(tmp.path(), "home");
+    let homes = vec![home.clone()];
+
+    assert!(refused(ensure_repo_guarded(
+        &parent,
+        &homes,
+        std::slice::from_ref(&system),
+        &homes,
+        "git"
+    )));
+    assert!(!parent.join(".git").exists());
+}
+
+#[test]
+fn refusal_compares_whole_path_components() {
+    let tmp = TempDir::new().unwrap();
+    let me = folder(tmp.path(), "me");
+    let sys = folder(tmp.path(), "sys");
+    let near = folder(tmp.path(), "me2/x");
+    let beside = folder(tmp.path(), "sys2");
+    let homes = vec![me];
+    let system = vec![sys];
+
+    assert_eq!(
+        ensure_repo_guarded(&near, &homes, &system, &homes, "git"),
+        EnsureRepo::Created
+    );
+    assert_eq!(
+        ensure_repo_guarded(&beside, &[], &system, &[], "git"),
+        EnsureRepo::Created
+    );
+    let short = folder(tmp.path(), "you");
+    let longer = vec![folder(tmp.path(), "you2/x")];
+    assert_eq!(
+        ensure_repo_guarded(&short, &longer, &longer, &[], "git"),
+        EnsureRepo::Created
+    );
+}
+
+#[test]
+fn folders_inside_home_stay_allowed_under_a_system_folder() {
+    let tmp = TempDir::new().unwrap();
+    let var = folder(tmp.path(), "var");
+    let home = folder(&var, "home/me");
+    let project = folder(&home, "proj");
+    let other = folder(&var, "www/site");
+    let homes = vec![home.clone()];
+    let sys = vec![var.clone()];
+
+    assert_eq!(
+        ensure_repo_guarded(&project, &homes, &sys, &homes, "git"),
+        EnsureRepo::Created
+    );
+    for dir in [&home, &var.join("home"), &var, &other] {
+        assert!(refused(ensure_repo_guarded(
+            dir, &homes, &sys, &homes, "git"
+        )));
+        assert!(!dir.join(".git").exists());
+    }
 }

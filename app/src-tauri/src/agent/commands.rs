@@ -39,25 +39,31 @@ const WINDOWS_SYSTEM_VARS: [&str; 4] =
 pub struct GitInitGuard {
     /// Never initialised, nor any folder above them.
     pub refused: Vec<PathBuf>,
-    /// Never initialised, nor any folder above or inside them.
+    /// Never initialised, nor any folder above or inside them, unless inside a home folder.
     pub system: Vec<PathBuf>,
+    pub homes: Vec<PathBuf>,
 }
 
 impl GitInitGuard {
     pub fn for_env(env: &Env) -> GitInitGuard {
+        let homes: Vec<PathBuf> = env
+            .has_home()
+            .then(|| env.home.clone())
+            .into_iter()
+            .collect();
         let mut refused = temp_roots();
-        if env.has_home() {
-            refused.push(env.home.clone());
-        }
+        refused.extend(homes.iter().cloned());
         GitInitGuard {
             refused,
             system: system_folders(env),
+            homes,
         }
     }
 
     pub fn refuses(&self, dir: &str) -> bool {
         usable_repos(&[dir.to_string()], &temp_roots()).is_empty()
-            || peroun_git::init_target(Path::new(dir), &self.refused, &self.system).is_none()
+            || peroun_git::init_target(Path::new(dir), &self.refused, &self.system, &self.homes)
+                .is_none()
     }
 }
 
@@ -84,11 +90,20 @@ pub fn git_init_notice(cwd: &str, init_git: bool) -> Option<String> {
         return None;
     }
     let mut guard = GitInitGuard::for_env(&Env::current());
-    guard.refused.extend(std::env::home_dir());
+    if let Some(home) = std::env::home_dir() {
+        guard.refused.push(home.clone());
+        guard.homes.push(home);
+    }
     if guard.refuses(cwd) {
         return None;
     }
-    match peroun_git::ensure_repo_guarded(Path::new(cwd), &guard.refused, &guard.system, "git") {
+    match peroun_git::ensure_repo_guarded(
+        Path::new(cwd),
+        &guard.refused,
+        &guard.system,
+        &guard.homes,
+        "git",
+    ) {
         EnsureRepo::Existing => None,
         EnsureRepo::Skipped(reason) if reason == peroun_git::REFUSED => None,
         EnsureRepo::Created => Some(format!("Created a git repository in {cwd}")),
