@@ -116,6 +116,11 @@ function modelRows(list: unknown): ModelRow[] {
   });
 }
 
+const profileModel = (settings: object | undefined): string => {
+  const model = isDict(settings) ? settings.model : undefined;
+  return typeof model === "string" ? model : "";
+};
+
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
 function currentModel(model: string, rows: ModelRow[]): string | null {
   if (!model) return null;
@@ -233,10 +238,10 @@ export function createClaudeBackend(
       };
       void announceCommands();
 
-      let modelsAsked = false;
       let rows: ModelRow[] | null = null;
       // The newest model the agent reported or was asked for; it wins whenever the list arrives.
-      let latestModel = "";
+      // Until the first ready that is the profile's default model, when it names one.
+      let latestModel = profileModel(p.settings);
       let current: string | null = null;
       let effort: string | null = null;
       const emitModels = () => {
@@ -244,7 +249,9 @@ export function createClaudeBackend(
         const models = rows.map(({ resolved: _r, ...option }) => option);
         emit({ kind: "models", models, current, effort });
       };
-      // The agent answers the list itself; it sends nothing to the model.
+      // Asked when the session opens, so a model can be chosen for the first prompt. The SDK
+      // answers from the agent's initialize reply, which it receives anyway; the model is not
+      // called.
       const announceModels = async () => {
         if (typeof q.supportedModels !== "function") return;
         try {
@@ -256,15 +263,11 @@ export function createClaudeBackend(
           rows = null;
         }
       };
-      // Later init frames carry the session's current model and effort; the newest one wins.
+      void announceModels();
+      // Init frames carry the session's current model and effort; the newest one wins.
       const onReady = (model: string, m: unknown) => {
         latestModel = model;
         if (isDict(m) && "effort" in m) effort = isEffortLevel(m.effort) ? m.effort : null;
-        if (!modelsAsked) {
-          modelsAsked = true;
-          void announceModels();
-          return;
-        }
         if (!rows) return;
         const before = { current, effort };
         current = currentModel(model, rows);

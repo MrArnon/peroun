@@ -73,9 +73,10 @@ test("resolved_id_and_reported_effort_mark_the_alias_row", async () => {
   const fake = fakeQuery(async () => rows);
   await start(fake, events);
   fake.push(init("big-test-2", { effort: "high" }));
-  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
-  expect(models(events)[0]).toMatchObject({ current: "big", effort: "high" });
-  expect(JSON.stringify(models(events)[0])).not.toContain("resolved");
+  await vi.waitFor(() =>
+    expect(models(events).at(-1)).toMatchObject({ current: "big", effort: "high" }),
+  );
+  expect(JSON.stringify(models(events))).not.toContain("resolved");
 });
 
 test("changes_are_reported_back_and_effort_drops_where_unsupported", async () => {
@@ -83,11 +84,11 @@ test("changes_are_reported_back_and_effort_drops_where_unsupported", async () =>
   const fake = fakeQuery(async () => rows);
   const session = await start(fake, events);
   fake.push(init("big"));
-  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  await vi.waitFor(() => expect(models(events).at(-1)).toMatchObject({ current: "big" }));
   await session.setEffort?.("low");
-  expect(models(events)[1]).toMatchObject({ current: "big", effort: "low" });
+  expect(models(events).at(-1)).toMatchObject({ current: "big", effort: "low" });
   await session.setModel?.("small");
-  expect(models(events)[2]).toMatchObject({ current: "small", effort: null });
+  expect(models(events).at(-1)).toMatchObject({ current: "small", effort: null });
   await expect(session.setEffort?.("huge")).rejects.toThrow(/not allowed/);
 });
 
@@ -108,10 +109,13 @@ test("later_init_frames_update_current_model_and_effort", async () => {
   const fake = fakeQuery(async () => rows);
   await start(fake, events);
   fake.push(init("big", { effort: "high" }));
-  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  await vi.waitFor(() =>
+    expect(models(events).at(-1)).toMatchObject({ current: "big", effort: "high" }),
+  );
+  const seen = models(events).length;
   fake.push(init("big", { effort: "high" }));
   fake.push(init("small", { effort: null }));
-  await vi.waitFor(() => expect(models(events)).toHaveLength(2));
+  await vi.waitFor(() => expect(models(events)).toHaveLength(seen + 1));
   expect(models(events).at(-1)).toMatchObject({ current: "small", effort: null });
 });
 

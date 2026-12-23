@@ -117,8 +117,8 @@ afterEach(() => {
 test("models_event_lists_agent_models", async () => {
   await begin();
   fake.push(init);
-  await vi.waitFor(() => expect(modelsEvents()).toHaveLength(1));
-  expect(modelsEvents()[0]).toEqual({
+  await vi.waitFor(() => expect(modelsEvents().at(-1)).toMatchObject({ current: "sonnet-test" }));
+  expect(modelsEvents().at(-1)).toEqual({
     kind: "models",
     models: [
       {
