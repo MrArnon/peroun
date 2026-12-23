@@ -24,3 +24,5 @@ tag → build → signed checksums).
 - Replace the template's Tauri/Vite logos, icons and favicon.
 - Scrub internal references from docs; pin Docker base images by digest.
 - Windows: kill terminal process trees with a Job Object (needs an ADR for the FFI crate).
+Bundles carry Peroun's bundle identifier so notifications and the badge show Peroun's name and
+icon (unbundled development runs show the terminal instead).

@@ -52,6 +52,16 @@ files, not the table.
 | [P2-T24](P2-T24-dialogs-demo-screens-and-verification.md) | Dialogs, demo screens and verification | plan-2b-design-pass | done | P2-T23, P2-T25 |
 | [P2-T25](P2-T25-attention-signals.md) | Attention signals | plan-2b-design-pass | done | P2-T20, P2-T21, P2-T22 |
 | [P2-T26](P2-T26-design-pass-follow-ups.md) | Design pass follow-ups | plan-2b-design-pass | todo | P2-T24 |
+| [P2-T27](P2-T27-folders-in-new-session.md) | Folders in New session | plan-2c-usability | todo | P2-T24 |
+| [P2-T28](P2-T28-modes.md) | Modes | plan-2c-usability | todo | P2-T24 |
+| [P2-T29](P2-T29-models.md) | Models | plan-2c-usability | todo | P2-T24 |
+| [P2-T30](P2-T30-slash-commands-from-the-start.md) | Slash commands from the start | plan-2c-usability | todo | P2-T24 |
+| [P2-T31](P2-T31-sidebar-groups.md) | Sidebar groups | plan-2c-usability | todo | P2-T24 |
+| [P2-T32](P2-T32-live-sessions.md) | Live sessions | plan-2c-usability | todo | P2-T24 |
+| [P2-T33](P2-T33-file-links.md) | File links | plan-2c-usability | todo | P2-T24 |
+| [P2-T34](P2-T34-identity.md) | Identity | plan-2c-usability | todo | P2-T24 |
+| [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | todo | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36 |
+| [P2-T36](P2-T36-diff-colours.md) | Diff colours | plan-2c-usability | todo | P2-T24 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
@@ -60,7 +70,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 24/27 done
+- Plan 2: 24/37 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
