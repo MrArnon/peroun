@@ -11,6 +11,7 @@ import {
 } from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
+import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
@@ -142,7 +143,9 @@ function ChatSession({
           <span className="chat-profile">{profileName}</span>
         )}
       </header>
-      <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
+      <LinkRoot.Provider value={cwd}>
+        <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
+      </LinkRoot.Provider>
       {state.closed && onRestart && (
         <div className="chat-closed">
           <button type="button" onClick={onRestart}>

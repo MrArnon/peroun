@@ -190,3 +190,8 @@ export const worktreeCreate = (repo: string, req: { description: string; ticket?
     description: req.description,
     ticket: req.ticket ?? null,
   });
+
+export const resolvePath = (cwd: string, path: string) =>
+  invoke<string | null>("resolve_path", { cwd, path });
+export const openPath = (abs: string) => invoke<void>("open_path", { path: abs });
+export const revealPath = (abs: string) => invoke<void>("reveal_path", { path: abs });

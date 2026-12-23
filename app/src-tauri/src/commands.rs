@@ -6,6 +6,9 @@ use std::process::{Command, Stdio};
 use peroun_git::{WorktreeRequest, WorktreeRule};
 use peroun_paths::Env;
 
+use crate::links::{
+    OpenAction, PathRefusal, ResolvedPaths, is_executable, open_action, resolve_inside,
+};
 use crate::pty::{Emit, PtyInfo, resume_spec};
 use crate::state::{AppState, IndexStatus};
 
@@ -224,4 +227,65 @@ pub fn worktree_create(
         path: made.path.to_string_lossy().into_owned(),
         branch: made.branch,
     })
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// `path` as the UI should show it, when it exists inside `cwd` and `cwd` is a live session's
+/// folder. Only paths returned here can be opened or revealed later.
+pub fn resolve_path<'a>(
+    links: &ResolvedPaths,
+    session_cwds: impl IntoIterator<Item = &'a str>,
+    cwd: &str,
+    path: &str,
+) -> Result<Option<String>, String> {
+    let root = Path::new(cwd);
+    if !root.is_absolute()
+        || !session_cwds
+            .into_iter()
+            .any(|c| same_dir(Path::new(c), root))
+    {
+        return Err("not a session folder".to_string());
+    }
+    let Some(real) = resolve_inside(root, path) else {
+        return Ok(None);
+    };
+    let Ok(root_real) = std::fs::canonicalize(root) else {
+        return Ok(None);
+    };
+    let Some(shown) = plain_path(real).to_str().map(str::to_string) else {
+        return Ok(None);
+    };
+    links.remember(shown.clone(), root_real);
+    Ok(Some(shown))
+}
+
+fn checked(links: &ResolvedPaths, path: &str) -> Result<(PathBuf, std::fs::Metadata), String> {
+    let real = links.check(path).map_err(|e| e.to_string())?;
+    let meta = std::fs::metadata(&real).map_err(|_| PathRefusal::NotFound.to_string())?;
+    Ok((plain_path(real), meta))
+}
+
+pub fn open_path(links: &ResolvedPaths, path: &str) -> Result<(), String> {
+    let (real, meta) = checked(links, path)?;
+    match open_action(&real, meta.is_file(), is_executable(&meta)) {
+        OpenAction::Open => tauri_plugin_opener::open_path(&real, None::<&str>)
+            .map_err(|_| "could not open the file".to_string()),
+        OpenAction::Reveal => reveal(&real),
+    }
+}
+
+pub fn reveal_path(links: &ResolvedPaths, path: &str) -> Result<(), String> {
+    let (real, _) = checked(links, path)?;
+    reveal(&real)
+}
+
+fn reveal(path: &Path) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(path)
+        .map_err(|_| "could not show the item in its folder".to_string())
 }

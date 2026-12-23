@@ -290,3 +290,41 @@ pub async fn usable_folders(app: AppHandle, paths: Vec<String>) -> Result<Vec<St
     })
     .await
 }
+
+async fn links<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&AppHandle, &crate::ResolvedPaths) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<crate::ResolvedPaths>() {
+        Some(paths) => f(&app, &paths),
+        None => Err("Peroun is still starting".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn resolve_path(
+    app: AppHandle,
+    cwd: String,
+    path: String,
+) -> Result<Option<String>, String> {
+    links(app, move |app, paths| {
+        let sessions = app
+            .try_state::<AgentState>()
+            .map(|s| s.list())
+            .unwrap_or_default();
+        commands::resolve_path(paths, sessions.iter().map(|s| s.cwd.as_str()), &cwd, &path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_path(app: AppHandle, path: String) -> Result<(), String> {
+    links(app, move |_, paths| commands::open_path(paths, &path)).await
+}
+
+#[tauri::command]
+pub async fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
+    links(app, move |_, paths| commands::reveal_path(paths, &path)).await
+}

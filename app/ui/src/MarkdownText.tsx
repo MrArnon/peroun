@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { FileLink, LinkRoot } from "./chat/FileLink";
+import { MAX_LINKS_PER_MESSAGE, pathTokens } from "./chat/links";
 
 type InertProps = { children?: ReactNode; href?: string; alt?: string };
 
@@ -11,9 +13,70 @@ const Inert = ({ children, href, alt }: InertProps) => (
   </span>
 );
 
-export function MarkdownText({ text }: { text: string }) {
+type HNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HNode[];
+};
+
+const SKIP = new Set(["pre", "a"]);
+
+function split(value: string, budget: { left: number }): HNode[] {
+  const out: HNode[] = [];
+  let at = 0;
+  for (const t of pathTokens(value)) {
+    if (budget.left <= 0) break;
+    budget.left--;
+    if (t.start > at) out.push({ type: "text", value: value.slice(at, t.start) });
+    out.push({
+      type: "element",
+      tagName: "span",
+      properties: { dataPathRef: t.text },
+      children: [{ type: "text", value: t.text }],
+    });
+    at = t.end;
+  }
+  if (at < value.length) out.push({ type: "text", value: value.slice(at) });
+  return out;
+}
+
+function mark(node: HNode, budget: { left: number }) {
+  if (!node.children || (node.tagName && SKIP.has(node.tagName))) return;
+  node.children = node.children.flatMap((child) => {
+    if (child.type === "text" && child.value && budget.left > 0) return split(child.value, budget);
+    mark(child, budget);
+    return [child];
+  });
+}
+
+// Wraps path-like words of the rendered text, never the source, so Markdown stays inert.
+const rehypePathRefs = () => (tree: HNode) => {
+  mark(tree, { left: MAX_LINKS_PER_MESSAGE });
+};
+
+const PathSpan = ({
+  children,
+  "data-path-ref": ref,
+  className,
+}: {
+  children?: ReactNode;
+  "data-path-ref"?: string;
+  className?: string;
+}) =>
+  typeof ref === "string" ? <FileLink text={ref} /> : <span className={className}>{children}</span>;
+
+/** `links` is off while the text still streams, so half-written paths are never resolved. */
+export function MarkdownText({ text, links = true }: { text: string; links?: boolean }) {
+  const root = useContext(LinkRoot);
+  const linked = links && root !== undefined;
   return (
-    <Markdown remarkPlugins={[remarkGfm]} components={{ a: Inert, img: Inert }}>
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={linked ? [rehypePathRefs] : []}
+      components={linked ? { a: Inert, img: Inert, span: PathSpan } : { a: Inert, img: Inert }}
+    >
       {text}
     </Markdown>
   );

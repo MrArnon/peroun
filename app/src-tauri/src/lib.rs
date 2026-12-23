@@ -2,6 +2,7 @@ mod agent;
 mod commands;
 mod guard;
 mod ipc;
+mod links;
 mod menu;
 mod profiles;
 mod pty;
@@ -16,7 +17,11 @@ pub use agent::{
 };
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
-    search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
+    resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
+};
+pub use links::{
+    OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, is_executable, is_inside,
+    open_action, resolve_inside,
 };
 pub use menu::{MenuSpec, menu_items};
 pub use peroun_index::SessionMeta;
@@ -53,6 +58,7 @@ pub fn run() {
                 let _ = handle.emit("index-updated", report);
             });
             app.manage(state);
+            app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             let profiles_path = app
                 .path()
                 .app_data_dir()
@@ -109,7 +115,10 @@ pub fn run() {
             ipc::profile_save,
             ipc::profile_delete,
             ipc::worktree_rule,
-            ipc::worktree_create
+            ipc::worktree_create,
+            ipc::resolve_path,
+            ipc::open_path,
+            ipc::reveal_path
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

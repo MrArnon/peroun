@@ -38,9 +38,9 @@ const ItemView = memo(function ItemView({
     case "assistant":
       return (
         <div className="msg msg-assistant" data-role="assistant">
-          {item.thinking && <Thinking text={item.thinking} />}
+          {item.thinking && <Thinking text={item.thinking} links={!item.streaming} />}
           <div className="markdown">
-            <MarkdownText text={item.text} />
+            <MarkdownText text={item.text} links={!item.streaming} />
           </div>
         </div>
       );
@@ -66,7 +66,7 @@ const ItemView = memo(function ItemView({
   }
 });
 
-function Thinking({ text }: { text: string }) {
+function Thinking({ text, links }: { text: string; links: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="thinking">
@@ -81,7 +81,7 @@ function Thinking({ text }: { text: string }) {
       </button>
       {open && (
         <div className="thinking-text markdown">
-          <MarkdownText text={text} />
+          <MarkdownText text={text} links={links} />
         </div>
       )}
     </div>

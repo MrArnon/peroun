@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { FileLink } from "./FileLink";
 import { tokenCount, type WordPart, wordDiff } from "./wordDiff";
 
 type Line = { op: " " | "-" | "+"; text: string };
@@ -64,7 +65,11 @@ export function DiffView({
   }, [oldText, newText]);
   return (
     <figure aria-label="Diff" className={lineNumbers ? "diff" : "diff diff-plain"}>
-      {path && <figcaption className="diff-path">{path}</figcaption>}
+      {path && (
+        <figcaption className="diff-path">
+          <FileLink text={path} />
+        </figcaption>
+      )}
       {lines.map((l) => (
         <div
           key={l.id}

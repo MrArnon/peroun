@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon, type IconName } from "../ui/icons";
 import { DiffView } from "./DiffView";
+import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
 
 function str(v: unknown): string {
@@ -27,6 +28,14 @@ function diffs(name: string, input: unknown): { oldText: string; newText: string
 function summarize(input: unknown): string {
   const o = record(input);
   for (const k of ["command", "file_path", "pattern", "path", "url"]) {
+    if (typeof o[k] === "string") return o[k] as string;
+  }
+  return "";
+}
+
+function linkPath(input: unknown): string {
+  const o = record(input);
+  for (const k of ["file_path", "notebook_path", "path"]) {
     if (typeof o[k] === "string") return o[k] as string;
   }
   return "";
@@ -75,6 +84,9 @@ export function ToolCard({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
   const edits = diffs(item.name, item.input);
   const path = str(record(item.input).file_path);
+  const summary = summarize(item.input);
+  const target = linkPath(item.input) === summary ? summary : "";
+  const linked = useLinkable(target);
   return (
     <div className="tool-card">
       <div className="tool-row">
@@ -87,8 +99,13 @@ export function ToolCard({ item }: { item: ToolItem }) {
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name={TOOL_ICONS[item.name] ?? "dot"} />
           <span className="tool-name">{item.name}</span>
-          <span className="tool-summary">{summarize(item.input)}</span>
+          {!linked && <span className="tool-summary">{summary}</span>}
         </button>
+        {linked && (
+          <span className="tool-summary">
+            <FileLink text={target} />
+          </span>
+        )}
         <StatusIcon status={toolStatus(item)} />
       </div>
       {edits.map((e, n) => (
