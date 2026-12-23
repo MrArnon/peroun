@@ -71,6 +71,7 @@ export type AgentEvent =
       input: unknown;
       canAllowAlways: boolean;
       reason?: string;
+      autoModeUnchecked?: boolean;
     }
   | { kind: "questionRequest"; requestId: string; questions: Question[] }
   | { kind: "planRequest"; requestId: string; plan: string }

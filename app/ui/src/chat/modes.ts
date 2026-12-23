@@ -13,9 +13,15 @@ export const ALL_MODES = [...MAIN_MODES, ...MORE_MODES];
 
 export const USE_SETTINGS = "settings";
 
+// Shown only when the agent reports it; never offered or sent.
+const REPORTED_ONLY: Record<string, string> = { bypassPermissions: "Bypass permissions" };
+
 export function modeLabel(mode: string): string {
-  return ALL_MODES.find((m) => m.value === mode)?.label ?? mode;
+  return ALL_MODES.find((m) => m.value === mode)?.label ?? REPORTED_ONLY[mode] ?? mode;
 }
+
+export const isSelectableMode = (mode: string | null): mode is string =>
+  ALL_MODES.some((m) => m.value === mode);
 
 const DEFAULT_MODE_KEY = "peroun.defaultMode";
 const START_CHOICES = [...MAIN_MODES.map((m) => m.value), USE_SETTINGS];

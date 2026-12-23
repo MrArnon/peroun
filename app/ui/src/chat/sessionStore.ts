@@ -95,8 +95,17 @@ export function createChatStore(): ChatStore {
     carry(from, to, notice) {
       const old = entry(from).state;
       const e = entry(to);
+      // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
-        { ...old, items: [...old.items, ...e.state.items], running: false, closed: false },
+        {
+          ...old,
+          items: [...old.items, ...e.state.items],
+          running: false,
+          closed: false,
+          mode: e.state.mode,
+          modeFromSettings: e.state.modeFromSettings,
+          modeNote: e.state.modeNote,
+        },
         { kind: "notice", text: notice },
       );
       notify(e);

@@ -114,13 +114,17 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         mode: action.permissionMode || null,
-        modeNote: undefined,
         slashCommands: action.slashCommands,
       };
     case "modeChanged":
       return { ...state, mode: action.mode, modeFromSettings: false, modeNote: undefined };
     case "modeRequested":
-      return { ...state, modeFromSettings: action.mode === null };
+      // A note that arrived before the request belongs to the mode already reported.
+      return {
+        ...state,
+        modeFromSettings: action.mode === null,
+        modeNote: state.mode === null ? undefined : state.modeNote,
+      };
     case "modeUnavailable":
       return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
     case "promptFailed":

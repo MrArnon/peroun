@@ -25,6 +25,20 @@ pub fn valid_permission_mode(mode: &str) -> bool {
     PERMISSION_MODES.contains(&mode)
 }
 
+const SUGGESTION_KEYS: [&str; 2] = ["suggestions", "updatedPermissions"];
+
+/// Removes `setMode` permission updates whose mode is not in [`PERMISSION_MODES`] from an event
+/// or a response, so an "always allow" can never switch a session into such a mode.
+pub fn drop_disallowed_mode_updates(value: &mut Value) {
+    for key in SUGGESTION_KEYS {
+        if let Some(list) = value.get_mut(key).and_then(Value::as_array_mut) {
+            list.retain(|s| {
+                s["type"] != "setMode" || s["mode"].as_str().is_some_and(valid_permission_mode)
+            });
+        }
+    }
+}
+
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
 const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
@@ -256,6 +270,8 @@ impl AgentHost {
     }
 
     pub fn respond(&self, key: &str, request_id: &str, response: Value) -> Result<(), String> {
+        let mut response = response;
+        drop_disallowed_mode_updates(&mut response);
         let (sidecar, previous) = self
             .shared
             .transition(key, |s| (s == "waiting").then_some("running"))?;
@@ -481,7 +497,8 @@ impl Shared {
                     let _ = tx.send(result);
                 }
             }
-            Incoming::Event { key, event } => {
+            Incoming::Event { key, mut event } => {
+                drop_disallowed_mode_updates(&mut event);
                 if let Some(seq) = self.apply_event(sidecar.generation, &key, &event) {
                     self.emit_event(&key, event, seq);
                 }
@@ -724,9 +741,9 @@ mod mode_tests {
 
     #[test]
     fn bypass_is_never_sent() {
-        let dir = std::env::temp_dir();
+        let dir = tempfile::tempdir().unwrap();
         let req = StartRequest {
-            cwd: dir.to_string_lossy().into_owned(),
+            cwd: dir.path().to_string_lossy().into_owned(),
             resume_id: None,
             permission_mode: Some(BYPASS_MODE.to_string()),
             profile_id: None,

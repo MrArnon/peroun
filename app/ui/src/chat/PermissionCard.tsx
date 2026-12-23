@@ -88,6 +88,11 @@ function PermissionCardBody({
     >
       <div className="card-title">{`Permission requested: ${event.toolName}`}</div>
       <pre className="card-input">{describeInput(event.input)}</pre>
+      {event.autoModeUnchecked && (
+        <p className="card-note">
+          Auto mode could not check this call. Allowing it covers this call only.
+        </p>
+      )}
       <textarea
         aria-label="Deny message"
         placeholder="Optional message if denying"
@@ -104,7 +109,7 @@ function PermissionCardBody({
         >
           Allow once
         </button>
-        {event.canAllowAlways && (
+        {event.canAllowAlways && !event.autoModeUnchecked && (
           <button
             type="button"
             disabled={done}

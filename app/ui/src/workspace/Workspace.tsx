@@ -13,7 +13,7 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
-import { startMode } from "../chat/modes";
+import { isSelectableMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
@@ -349,7 +349,13 @@ export function Workspace() {
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
     return () => {
-      const mode = startMode();
+      // A restart carries on in the mode the session had, so it never widens permissions.
+      const old = chats.get(key);
+      const mode = old.modeFromSettings
+        ? undefined
+        : isSelectableMode(old.mode)
+          ? old.mode
+          : startMode();
       attempt(() =>
         agentStart({
           cwd: live.cwd,

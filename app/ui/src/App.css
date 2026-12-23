@@ -1685,6 +1685,12 @@ button {
   line-height: 1.55;
 }
 
+.card-note {
+  margin: 0;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
 .card-input {
   max-height: 16em;
   margin: 0;

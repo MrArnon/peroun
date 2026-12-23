@@ -165,6 +165,8 @@ export function createClaudeBackend(
         cwd: p.cwd,
         includePartialMessages: true,
         canUseTool: bridge.canUseTool,
+        // A person answers every request here, so a call auto mode cannot check is asked, not refused.
+        askWhenAutoModeCannotCheck: true,
         env: childEnv({
           extra: p.env,
           profile: p.stripAuthEnv === true,

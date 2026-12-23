@@ -1,4 +1,9 @@
-import type { AgentEvent, AgentResponse, Question } from "../protocol.js";
+import {
+  type AgentEvent,
+  type AgentResponse,
+  isPermissionMode,
+  type Question,
+} from "../protocol.js";
 
 type Dict = Record<string, unknown>;
 
@@ -10,6 +15,7 @@ export type CanUseToolOptions = {
   signal: AbortSignal;
   suggestions?: unknown[];
   suppressAlwaysAllowRule?: boolean;
+  autoModeUnchecked?: boolean;
   decisionReason?: string;
   title?: string;
 };
@@ -23,6 +29,15 @@ type Pending = {
 };
 
 const REJECTED = "Response not recognized";
+
+/** Drops suggestions that would switch to a mode Peroun never sets, such as bypassPermissions. */
+export function allowedSuggestions(suggestions: unknown[] | undefined): unknown[] | undefined {
+  const kept = (suggestions ?? []).filter((s) => {
+    const d = s as Dict | null;
+    return !(d && typeof d === "object" && d.type === "setMode" && !isPermissionMode(d.mode));
+  });
+  return kept.length > 0 ? kept : undefined;
+}
 const CANCELLED = "Request cancelled";
 
 export function createRequestBridge(emit: (e: AgentEvent) => void) {
@@ -47,9 +62,11 @@ export function createRequestBridge(emit: (e: AgentEvent) => void) {
     const { signal } = options;
     if (signal.aborted) return Promise.resolve({ behavior: "deny", message: CANCELLED });
     const id = `req-${++counter}`;
+    // An allow without auto mode's check covers this call only, so it gets no lasting rule.
+    const unchecked = options.autoModeUnchecked === true;
     const suggestions =
-      options.suggestions?.length && options.suppressAlwaysAllowRule !== true
-        ? options.suggestions
+      options.suppressAlwaysAllowRule !== true && !unchecked
+        ? allowedSuggestions(options.suggestions)
         : undefined;
     const reason = options.decisionReason || options.title || undefined;
     return new Promise((resolve) => {
@@ -79,6 +96,7 @@ export function createRequestBridge(emit: (e: AgentEvent) => void) {
           input,
           canAllowAlways: suggestions !== undefined,
           ...(reason ? { reason } : {}),
+          ...(unchecked ? { autoModeUnchecked: true } : {}),
         };
       }
       pending.set(id, {
