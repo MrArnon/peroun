@@ -141,8 +141,10 @@ function GroupMenu({ label, onHide }: { label: string; onHide: () => void }) {
               e.stopPropagation();
               setOpen(false);
               trigger.current?.focus();
-            } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab") {
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
+            } else if (e.key === "Tab") {
+              setOpen(false);
             }
           }}
           onBlur={(e) => {
@@ -242,6 +244,18 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const hits = useSearch(text);
   const collapsed = useGroupList(COLLAPSED_KEY);
   const hidden = useGroupList(HIDDEN_KEY);
+  const focusAfterHide = useRef<string | null | undefined>(undefined);
+  const searchBox = useRef<HTMLInputElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the hidden list changes
+  useEffect(() => {
+    if (focusAfterHide.current === undefined) return;
+    const target = focusAfterHide.current;
+    focusAfterHide.current = undefined;
+    const toggles = document.querySelectorAll<HTMLElement>(".group-toggle");
+    const next = [...toggles].find((t) => t.dataset.group === target);
+    (next ?? searchBox.current)?.focus();
+  }, [hidden.list]);
 
   const pick = (id: string) => {
     setSelectedId(id);
@@ -269,6 +283,12 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const groups = groupSessions(hits ? hits.map((h) => h.session) : rows).filter(
     (g) => hits || !hidden.list.includes(g.label),
   );
+  const hideGroup = (label: string) => {
+    const labels = groups.map((g) => g.label);
+    const at = labels.indexOf(label);
+    focusAfterHide.current = labels[at + 1] ?? labels[at - 1] ?? null;
+    hidden.add(label);
+  };
   const isCollapsed = (label: string) => !hits && collapsed.list.includes(label);
   const renderedIds = groups
     .filter((g) => !isCollapsed(g.label))
@@ -280,6 +300,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   return (
     <nav className="sidebar" aria-label="Session history">
       <input
+        ref={searchBox}
         type="search"
         aria-label="Search sessions"
         placeholder={`Search sessions (${shortcutLabel("focusSearch")})`}
@@ -287,6 +308,9 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
         onChange={(e) => setText(e.target.value)}
       />
       {loaded && rows.length === 0 && !hits && empty}
+      {loaded && rows.length > 0 && groups.length === 0 && !hits ? (
+        <p className="sidebar-note">All repositories are hidden. Show them in Settings.</p>
+      ) : null}
       <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
@@ -299,6 +323,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
                   <button
                     type="button"
                     className="group-toggle"
+                    data-group={group.label}
+                    aria-controls={`group-body-${group.label}`}
                     aria-expanded={!isCollapsed(group.label)}
                     onClick={() =>
                       isCollapsed(group.label)
@@ -311,50 +337,52 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
                 )}
               </h2>
               {hits ? null : (
-                <GroupMenu label={group.label} onHide={() => hidden.add(group.label)} />
+                <GroupMenu label={group.label} onHide={() => hideGroup(group.label)} />
               )}
             </div>
-            {(isCollapsed(group.label) ? [] : group.sessions).map((s) => (
-              <div key={s.id}>
-                <SessionOption
-                  session={s}
-                  selected={s.id === selectedId}
-                  tabbable={s.id === tabbableId}
-                  viaChild={viaChild.get(s.id) ?? false}
-                  hidden={!!hits && hidden.list.includes(repoLabel(s.cwd))}
-                  onPick={pick}
-                  onFocusRow={setLastId}
-                />
-                {!hits && s.childCount > 0 ? (
-                  <button
-                    type="button"
-                    className="subagents"
-                    aria-expanded={isExpanded(s.id)}
-                    aria-controls={`children-${s.id}`}
-                    onClick={() => toggle(s.id)}
-                  >
-                    {s.childCount} {s.childCount === 1 ? "subagent" : "subagents"}
-                  </button>
-                ) : null}
-                {!hits && children[s.id] ? (
-                  // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
-                  <div id={`children-${s.id}`} role="group" aria-label="Subagents">
-                    {children[s.id].map((c) => (
-                      <SessionOption
-                        key={c.id}
-                        session={c}
-                        selected={c.id === selectedId}
-                        tabbable={c.id === tabbableId}
-                        viaChild={false}
-                        nested
-                        onPick={pick}
-                        onFocusRow={setLastId}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ))}
+            <div id={`group-body-${group.label}`}>
+              {(isCollapsed(group.label) ? [] : group.sessions).map((s) => (
+                <div key={s.id}>
+                  <SessionOption
+                    session={s}
+                    selected={s.id === selectedId}
+                    tabbable={s.id === tabbableId}
+                    viaChild={viaChild.get(s.id) ?? false}
+                    hidden={!!hits && hidden.list.includes(repoLabel(s.cwd))}
+                    onPick={pick}
+                    onFocusRow={setLastId}
+                  />
+                  {!hits && s.childCount > 0 ? (
+                    <button
+                      type="button"
+                      className="subagents"
+                      aria-expanded={isExpanded(s.id)}
+                      aria-controls={`children-${s.id}`}
+                      onClick={() => toggle(s.id)}
+                    >
+                      {s.childCount} {s.childCount === 1 ? "subagent" : "subagents"}
+                    </button>
+                  ) : null}
+                  {!hits && children[s.id] ? (
+                    // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
+                    <div id={`children-${s.id}`} role="group" aria-label="Subagents">
+                      {children[s.id].map((c) => (
+                        <SessionOption
+                          key={c.id}
+                          session={c}
+                          selected={c.id === selectedId}
+                          tabbable={c.id === tabbableId}
+                          viaChild={false}
+                          nested
+                          onPick={pick}
+                          onFocusRow={setLastId}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
