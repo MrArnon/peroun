@@ -445,6 +445,7 @@ export function Workspace() {
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
   const appEmpty = state.panes.length === 1 && state.panes[0].tabs.length === 0;
+  const nothingOpen = state.live.length === 0 && state.tabs.every((t) => t.kind === "start");
 
   const runShortcut = (action: Action) => {
     if (dialogPane !== null || confirm || document.querySelector('[aria-modal="true"]')) return;
@@ -486,8 +487,8 @@ export function Workspace() {
       case "start":
         return (
           <div className="start-panel">
-            <BrandMark />
-            <h2 className="start-title">No sessions open</h2>
+            {nothingOpen && <BrandMark />}
+            <h2 className="start-title">{nothingOpen ? "No sessions open" : "Start"}</h2>
             <p className="panel-hint">Choose a session in the sidebar to read it here.</p>
             <RecentSessions onOpen={openTranscript} />
           </div>
