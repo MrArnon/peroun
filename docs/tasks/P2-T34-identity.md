@@ -2,10 +2,10 @@
 id: P2-T34
 title: "Identity"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 4394317
-feat_commit: null
+feat_commit: 8d0c17b
 ---
 
 # P2-T34: Identity
