@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentResponse, ModelOption } from "../agent-types";
+import type { AgentEvent, AgentResponse, ModelOption, SlashCommand } from "../agent-types";
 
 const MAX_HOOK_ENTRIES = 50;
 
@@ -40,6 +40,8 @@ export type ChatState = {
   /** Why the agent did not start in the requested mode. */
   modeNote?: string;
   slashCommands: string[];
+  /** The agent's own list with descriptions; preferred over the names from `ready`. */
+  commands?: SlashCommand[];
   /** What the agent offers this session; absent until it reports them. */
   models?: ModelOption[];
   model?: string | null;
@@ -120,6 +122,8 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         mode: action.permissionMode || null,
         slashCommands: action.slashCommands,
       };
+    case "commands":
+      return { ...state, commands: action.commands };
     case "models":
       return { ...state, models: action.models, model: action.current, effort: action.effort };
     case "modeChanged":

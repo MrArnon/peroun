@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AgentResponse } from "../agent-types";
 import {
   agentInterrupt,
@@ -70,6 +70,12 @@ function ChatSession({
     [store, sessionKey],
   );
   const [draft, setDraft] = useState("");
+  const commands = useMemo(
+    () =>
+      state.commands ??
+      state.slashCommands.map((name) => ({ name, description: "", argumentHint: "" })),
+    [state.commands, state.slashCommands],
+  );
 
   const fail = useCallback(
     (e: unknown, stopRunning: boolean) => {
@@ -146,7 +152,7 @@ function ChatSession({
       )}
       <Composer
         disabled={state.closed}
-        slashCommands={state.slashCommands}
+        slashCommands={commands}
         onSend={send}
         value={draft}
         onChange={setDraft}

@@ -1,12 +1,12 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ModelOption } from "../agent-types";
+import type { ModelOption, SlashCommand } from "../agent-types";
 import { Icon } from "../ui/icons";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 
 type Props = {
   disabled: boolean;
-  slashCommands: string[];
+  slashCommands: SlashCommand[];
   onSend: (text: string) => void;
   value: string;
   onChange: (text: string) => void;
@@ -51,7 +51,7 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
-    word === null || dismissed ? [] : slashCommands.filter((c) => bare(c).startsWith(word));
+    word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
   const open = options.length > 0;
   const current = Math.min(active, Math.max(options.length - 1, 0));
   const optionId = (n: number) => `${listId}-opt-${n}`;
@@ -70,8 +70,8 @@ export function Composer({
     }
   }, [value]);
 
-  const accept = (c: string) => {
-    onChange(`/${bare(c)} `);
+  const accept = (c: SlashCommand) => {
+    onChange(`/${bare(c.name)} `);
     setActive(0);
   };
 
@@ -88,7 +88,7 @@ export function Composer({
         <div role="listbox" id={listId} aria-label="Slash commands" className="slash-list">
           {options.map((c, n) => (
             <div
-              key={c}
+              key={c.name}
               id={optionId(n)}
               role="option"
               tabIndex={-1}
@@ -99,7 +99,9 @@ export function Composer({
               }}
               onKeyDown={() => {}}
             >
-              {`/${bare(c)}`}
+              <span className="slash-name">{`/${bare(c.name)}`}</span>
+              {c.argumentHint && <span className="slash-hint"> {c.argumentHint}</span>}
+              {c.description && <span className="slash-detail"> {c.description}</span>}
             </div>
           ))}
         </div>

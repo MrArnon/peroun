@@ -64,6 +64,8 @@ export type ModelOption = {
   effortLevels: string[];
 };
 
+export type SlashCommand = { name: string; description: string; argumentHint: string };
+
 export type AgentEvent =
   | {
       kind: "ready";
@@ -104,6 +106,7 @@ export type AgentEvent =
     }
   | { kind: "modeChanged"; mode: string }
   | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
+  | { kind: "commands"; commands: SlashCommand[] }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }

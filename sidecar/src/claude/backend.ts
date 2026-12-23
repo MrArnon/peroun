@@ -10,12 +10,13 @@ import {
   type StartParams,
 } from "../protocol.js";
 import { blankedNames, childEnv } from "./env.js";
-import { createMapState, mapMessage } from "./map.js";
+import { commandList, createMapState, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
 
 type SdkQuery = AsyncIterable<unknown> & {
   interrupt(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
+  supportedCommands?(): Promise<unknown[]>;
   supportedModels?(): Promise<unknown[]>;
   setModel?(model?: string): Promise<void>;
   applyFlagSettings?(settings: { effortLevel?: string }): Promise<void>;
@@ -215,6 +216,23 @@ export function createClaudeBackend(
       let modeChecked = requested === undefined;
       const q = queryFn({ prompt: input.iterable, options });
 
+      let commandsAsked = 0;
+      // Asked when the session opens, before any prompt; the agent answers without the model.
+      const announceCommands = async () => {
+        if (typeof q.supportedCommands !== "function") return;
+        const asked = ++commandsAsked;
+        try {
+          const commands = commandList(await q.supportedCommands());
+          if (!closed && asked === commandsAsked) emit({ kind: "commands", commands });
+        } catch (err) {
+          if (closed) return;
+          console.error(
+            `sidecar: could not list commands (${err instanceof Error ? err.name : "unknown error"})`,
+          );
+        }
+      };
+      void announceCommands();
+
       let modelsAsked = false;
       let rows: ModelRow[] | null = null;
       // The newest model the agent reported or was asked for; it wins whenever the list arrives.
@@ -258,8 +276,11 @@ export function createClaudeBackend(
           for await (const m of q) {
             if (closed) break;
             for (const e of mapMessage(m, state)) {
+              // A pushed list is newer than any answer still on its way.
+              if (e.kind === "commands") commandsAsked++;
               emit(e);
               if (e.kind !== "ready") continue;
+              void announceCommands();
               onReady(e.model, m);
               if (modeChecked) continue;
               modeChecked = true;

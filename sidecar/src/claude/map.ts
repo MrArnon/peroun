@@ -1,4 +1,4 @@
-import type { AgentEvent, Block } from "../protocol.js";
+import type { AgentEvent, Block, SlashCommand } from "../protocol.js";
 
 export type MapState = { messageId?: string; mode?: string };
 
@@ -32,6 +32,21 @@ function mapInit(m: Dict): AgentEvent {
       .map((s) => ({ name: str(s.name) ?? "", status: str(s.status) ?? "" })),
     slashCommands: list(m.slash_commands).filter((c): c is string => typeof c === "string"),
   };
+}
+
+// An older agent can list a name twice; typing it runs the built-in row, so that one is kept.
+export function commandList(v: unknown): SlashCommand[] {
+  const rows = new Map<string, SlashCommand>();
+  for (const c of list(v).filter(isDict)) {
+    const name = str(c.name);
+    if (!name || (rows.has(name) && c.builtin !== true)) continue;
+    rows.set(name, {
+      name,
+      description: str(c.description) ?? "",
+      argumentHint: str(c.argumentHint) ?? "",
+    });
+  }
+  return [...rows.values()];
 }
 
 const MAX_HOOK_TEXT = 4000;
@@ -87,6 +102,10 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
     }
     case "hook_response":
       return [mapHook(m)];
+    case "commands_changed":
+      return Array.isArray(m.commands)
+        ? [{ kind: "commands", commands: commandList(m.commands) }]
+        : [otherEvent(m)];
     case "local_command_output": {
       const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];

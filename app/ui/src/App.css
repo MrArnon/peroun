@@ -2060,6 +2060,21 @@ button {
   color: var(--info-fg);
 }
 
+.slash-hint,
+.slash-detail {
+  color: var(--muted-fg);
+}
+
+.slash-detail {
+  display: block;
+  max-width: 60ch;
+  font-family: var(--font-ui);
+}
+
+.slash-list [aria-selected="true"] :is(.slash-hint, .slash-detail) {
+  color: inherit;
+}
+
 .hooks-toggle {
   padding: 0;
   border: 0;
