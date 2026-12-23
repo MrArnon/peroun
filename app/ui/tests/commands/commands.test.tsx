@@ -94,9 +94,7 @@ test("pushed_list_replaces", () => {
   expect(screen.getByRole("option", { name: /compact/ })).toBeInTheDocument();
 
   push(
-    commands([
-      { name: "deploy-check", description: "Check a deployment", argumentHint: "<env>" },
-    ]),
+    commands([{ name: "deploy-check", description: "Check a deployment", argumentHint: "<env>" }]),
   );
   type("/d");
   const list = screen.getByRole("listbox", { name: "Slash commands" });
