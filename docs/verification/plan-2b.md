@@ -85,6 +85,5 @@ and one fix wave followed; its scoped re-review found every item addressed.
   removing it means changing the setup of two older tests.
 - **Notifications capability**: `notification:default` is broader than the three commands the app
   uses; narrowing it needs the capability test changed.
-- Deferred minor findings (cohesion of `Workspace.tsx` and `store.ts`, the remaining legacy colour
-  tokens, history times that go stale until the next render, and others) are carried into the next
-  plans.
+- The remaining minor findings are tracked in
+  [P2-T26](../tasks/P2-T26-design-pass-follow-ups.md).
