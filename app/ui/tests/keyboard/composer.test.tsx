@@ -61,8 +61,8 @@ test("mode_pill_menu_sets_mode", () => {
   fireEvent.click(pill);
 
   const menu = screen.getByRole("menu");
-  const names = within(menu)
-    .getAllByRole(/^menuitem/)
+  const names = (["menuitem", "menuitemradio", "menuitemcheckbox"] as const)
+    .flatMap((role) => within(menu).queryAllByRole(role))
     .map((i) => i.textContent);
   expect(names).toEqual(expect.arrayContaining(["default", "acceptEdits", "plan"]));
 
