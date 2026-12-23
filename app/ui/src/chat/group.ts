@@ -14,6 +14,12 @@ export function isReadOnly(item: ChatItem): item is ToolItem {
   return item.kind === "tool" && READ_ONLY.has(item.name);
 }
 
+// An assistant message that only carried tool calls shows nothing, so it neither renders nor
+// splits a run of reads.
+function isEmptyAssistant(item: ChatItem): boolean {
+  return item.kind === "assistant" && !item.streaming && item.text === "" && item.thinking === "";
+}
+
 function itemRow(item: ChatItem): RenderRow {
   let row = itemRows.get(item);
   if (!row) {
@@ -48,6 +54,7 @@ export function groupItems(items: ChatItem[]): RenderRow[] {
     run = [];
   };
   for (const item of items) {
+    if (isEmptyAssistant(item)) continue;
     if (isReadOnly(item)) {
       run.push(item);
       continue;

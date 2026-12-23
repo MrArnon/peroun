@@ -89,6 +89,8 @@ export function Workspace() {
     title: string;
   } | null>(null);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
+  const [branches, setBranches] = useState<Record<string, string>>({});
+  const transcriptBranches = useRef(new Map<string, string>());
   const [restored, setRestored] = useState(false);
   const [chats] = useState(createChatStore);
   const lastState = useRef(new Map<string, AgentState>());
@@ -177,15 +179,21 @@ export function Workspace() {
     return id && id !== "inherit" ? profileNames[id] : undefined;
   };
 
+  const rememberBranch = (key: string, branch: string | null | undefined) => {
+    if (branch) setBranches((b) => ({ ...b, [key]: branch }));
+  };
+
   const startSession = async (paneId: number, v: NewSessionValues) => {
     try {
       let cwd = v.repo;
+      let branch: string | null = null;
       if (v.worktree) {
         const made = await worktreeCreate(v.repo, {
           description: v.worktree.description,
           ...(v.worktree.ticket ? { ticket: v.worktree.ticket } : {}),
         });
         cwd = made.path;
+        branch = made.branch;
       }
       const inherit = v.profileId === "inherit";
       const key = await agentStart({
@@ -194,6 +202,7 @@ export function Workspace() {
         ...(inherit ? {} : { profileId: v.profileId }),
       });
       chats.settle(key);
+      rememberBranch(key, branch);
       dispatch({
         type: "addChat",
         paneId,
@@ -219,6 +228,7 @@ export function Workspace() {
     try {
       const key = await agentStart({ cwd, resumeId: sessionId });
       chats.settle(key);
+      rememberBranch(key, transcriptBranches.current.get(sessionId));
       dispatch({
         type: "addChat",
         paneId,
@@ -251,6 +261,7 @@ export function Workspace() {
         (next) => {
           chats.settle(next);
           chats.carry(key, next, "Session restarted");
+          rememberBranch(next, branches[key]);
           dispatch({
             type: "replaceChat",
             oldKey: key,
@@ -306,8 +317,10 @@ export function Workspace() {
 
   const openLive = (key: string) => dispatch({ type: "activate", tabId: `chat:${key}` });
 
-  const openTranscript = (session: TranscriptSource) =>
+  const openTranscript = (session: TranscriptSource & { gitBranch?: string | null }) => {
+    if (session.gitBranch) transcriptBranches.current.set(session.id, session.gitBranch);
     dispatch({ type: "openTranscript", session });
+  };
 
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
@@ -338,6 +351,7 @@ export function Workspace() {
             title={t.title}
             cwd={t.cwd}
             profileName={profileNameFor(t.key)}
+            branch={branches[t.key]}
             store={chats}
             onRestart={restartFor(t.key, paneId)}
           />
