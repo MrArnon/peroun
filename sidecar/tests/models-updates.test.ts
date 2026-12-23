@@ -102,3 +102,33 @@ test("no_models_event_when_the_agent_cannot_list_them", async () => {
   await new Promise((r) => setTimeout(r, 10));
   expect(models(events)).toHaveLength(0);
 });
+
+test("later_init_frames_update_current_model_and_effort", async () => {
+  const events: AgentEvent[] = [];
+  const fake = fakeQuery(async () => rows);
+  await start(fake, events);
+  fake.push(init("big", { effort: "high" }));
+  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  fake.push(init("big", { effort: "high" }));
+  fake.push(init("small", { effort: null }));
+  await vi.waitFor(() => expect(models(events)).toHaveLength(2));
+  expect(models(events).at(-1)).toMatchObject({ current: "small", effort: null });
+});
+
+test("a_model_set_before_the_list_arrives_wins", async () => {
+  const events: AgentEvent[] = [];
+  let release: (v: unknown[]) => void = () => {};
+  const fake = fakeQuery(
+    () =>
+      new Promise<unknown[]>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const session = await start(fake, events);
+  fake.push(init("big"));
+  await vi.waitFor(() => expect(events.some((e) => e.kind === "ready")).toBe(true));
+  await session.setModel?.("small");
+  release(rows);
+  await vi.waitFor(() => expect(models(events)).toHaveLength(1));
+  expect(models(events)[0]).toMatchObject({ current: "small" });
+});

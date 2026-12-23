@@ -217,6 +217,8 @@ export function createClaudeBackend(
 
       let modelsAsked = false;
       let rows: ModelRow[] | null = null;
+      // The newest model the agent reported or was asked for; it wins whenever the list arrives.
+      let latestModel = "";
       let current: string | null = null;
       let effort: string | null = null;
       const emitModels = () => {
@@ -225,17 +227,30 @@ export function createClaudeBackend(
         emit({ kind: "models", models, current, effort });
       };
       // The agent answers the list itself; it sends nothing to the model.
-      const announceModels = async (model: string, level: unknown) => {
+      const announceModels = async () => {
         if (typeof q.supportedModels !== "function") return;
         try {
           const listed = modelRows(await q.supportedModels());
           rows = listed;
-          current = currentModel(model, listed);
-          effort = isEffortLevel(level) ? level : null;
+          current = currentModel(latestModel, listed);
           emitModels();
         } catch {
           rows = null;
         }
+      };
+      // Later init frames carry the session's current model and effort; the newest one wins.
+      const onReady = (model: string, m: unknown) => {
+        latestModel = model;
+        if (isDict(m) && "effort" in m) effort = isEffortLevel(m.effort) ? m.effort : null;
+        if (!modelsAsked) {
+          modelsAsked = true;
+          void announceModels();
+          return;
+        }
+        if (!rows) return;
+        const before = { current, effort };
+        current = currentModel(model, rows);
+        if (current !== before.current || effort !== before.effort) emitModels();
       };
 
       void (async () => {
@@ -245,10 +260,7 @@ export function createClaudeBackend(
             for (const e of mapMessage(m, state)) {
               emit(e);
               if (e.kind !== "ready") continue;
-              if (!modelsAsked) {
-                modelsAsked = true;
-                void announceModels(e.model, isDict(m) ? m.effort : undefined);
-              }
+              onReady(e.model, m);
               if (modeChecked) continue;
               modeChecked = true;
               if (requested && e.permissionMode !== requested) {
@@ -297,6 +309,7 @@ export function createClaudeBackend(
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
           await q.setModel(model);
+          latestModel = model;
           if (!rows) return;
           current = currentModel(model, rows);
           const levels = rows.find((r) => r.value === current)?.effortLevels ?? [];
