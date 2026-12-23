@@ -91,3 +91,24 @@ test("changing_the_setting_reschedules_removal", async () => {
   await advance(6 * MINUTE);
   await waitFor(() => expect(within(section).queryByLabelText(/alpha/)).not.toBeInTheDocument());
 });
+
+test("remove_button_description_names_the_row", async () => {
+  const section = await start();
+  const button = within(section).getAllByRole("button", { name: "Remove from Live" })[0];
+  expect(button).toHaveAccessibleDescription("alpha");
+  expect(button.getAttribute("aria-describedby")).toMatch(/^[\w-]+$/);
+});
+
+test("clear_closed_keeps_unseen_failures", async () => {
+  const section = await start();
+  act(() => {
+    listeners.agentEvent?.({ sessionKey: "k2", event: { kind: "closed", reason: "boom" } });
+  });
+  await waitFor(() => expect(section).toHaveTextContent("Failed"));
+  await closeAlpha();
+  await waitFor(() => expect(within(section).getByLabelText(/alpha — Closed/)).toBeInTheDocument());
+  fireEvent.click(within(section).getByRole("button", { name: "Clear closed" }));
+  await waitFor(() => expect(within(section).queryByLabelText(/alpha/)).not.toBeInTheDocument());
+  expect(within(section).getByLabelText(/beta/)).toBeInTheDocument();
+  expect(section).toHaveTextContent("Failed");
+});

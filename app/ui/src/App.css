@@ -773,7 +773,10 @@ button {
   color: var(--muted-fg);
 }
 
-.tab-button svg,
+.tab-button svg {
+  flex: none;
+}
+
 .icon-button:hover {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);

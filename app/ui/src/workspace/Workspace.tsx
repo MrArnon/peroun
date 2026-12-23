@@ -536,7 +536,11 @@ export function Workspace() {
             onOpen={openLive}
             onDismiss={(key) => dispatch({ type: "dismissLive", key })}
             onClearClosed={() =>
-              removeLive(state.live.filter((l) => l.state === "closed").map((l) => l.key))
+              removeLive(
+                state.live
+                  .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
+                  .map((l) => l.key),
+              )
             }
           />
           <SessionSidebar onSelectRow={openTranscript} empty={<EmptyState variant="history" />} />

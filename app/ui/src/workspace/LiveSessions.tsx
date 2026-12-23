@@ -54,6 +54,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
       {sessions.map((s) => {
         const title = lastSegment(s.cwd);
         const mark = attention[s.key];
+        const titleId = `live-title-${s.key.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`)}`;
         const markId = `live-mark-${s.key}`;
         const status = STATUS_LABEL[s.state];
         // The label already says the state; a marker with the same word would repeat it.
@@ -68,7 +69,9 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
               onClick={() => onOpen(s.key)}
             >
               <span className={`status-dot status-${s.state}`} aria-hidden="true" />
-              <span className="live-title">{title}</span>
+              <span id={titleId} className="live-title">
+                {title}
+              </span>
               {mark ? (
                 <AttentionMarker id={markId} state={mark} />
               ) : (
@@ -80,6 +83,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
               className="icon-button"
               aria-label="Remove from Live"
               title="Remove from Live"
+              aria-describedby={titleId}
               onClick={() => onDismiss(s.key)}
             >
               <Icon name="close" />

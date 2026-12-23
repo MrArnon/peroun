@@ -453,7 +453,13 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     case "dismissLive":
       return { ...state, live: state.live.filter((l) => l.key !== a.key) };
     case "dismissLiveKeys":
-      return { ...state, live: state.live.filter((l) => !a.keys.includes(l.key)) };
+      return {
+        ...state,
+        live: state.live.filter((l) => !a.keys.includes(l.key)),
+        attention: Object.fromEntries(
+          Object.entries(state.attention).filter(([k]) => !a.keys.includes(k)),
+        ),
+      };
     case "addChat":
       return addTabs(
         { ...state, live: mergeLive(state.live, [a.session]) },
