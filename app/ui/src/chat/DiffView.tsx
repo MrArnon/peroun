@@ -1,3 +1,5 @@
+import { type WordPart, wordDiff } from "./wordDiff";
+
 type Line = { op: " " | "-" | "+"; text: string };
 
 const MAX_LINES = 400;
@@ -57,9 +59,10 @@ export function DiffView({
   return (
     <figure aria-label="Diff" className={lineNumbers ? "diff" : "diff diff-plain"}>
       {path && <figcaption className="diff-path">{path}</figcaption>}
-      {numbered(lines).map((l) => (
+      {numbered(withWords(lines)).map((l) => (
         <div
           key={l.id}
+          data-kind={l.op === "+" ? "add" : l.op === "-" ? "del" : "same"}
           className={`diff-line diff-${l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"}`}
         >
           {lineNumbers && (
@@ -67,7 +70,19 @@ export function DiffView({
               {l.newNo ?? ""}
             </span>
           )}
-          {l.op === " " ? `  ${l.text}` : `${l.op} ${l.text}`}
+          {l.op === " " ? "  " : `${l.op} `}
+          {l.parts
+            ? l.parts.map((p, i) =>
+                p.kind === "same" ? (
+                  p.text
+                ) : (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: parts are static per render
+                  <mark key={i} data-change={p.kind}>
+                    {p.text}
+                  </mark>
+                ),
+              )
+            : l.text}
         </div>
       ))}
       {hidden > 0 && <div className="diff-line">{`… ${hidden} more lines`}</div>}
@@ -75,9 +90,46 @@ export function DiffView({
   );
 }
 
-type Numbered = Line & { id: number; newNo: number | null };
+type WLine = Line & { parts?: WordPart[] };
 
-function numbered(lines: Line[]): Numbered[] {
+type Numbered = WLine & { id: number; newNo: number | null };
+
+function numbered(lines: WLine[]): Numbered[] {
   let b = 0;
   return lines.map((l, id) => ({ ...l, id, newNo: l.op === "-" ? null : ++b }));
+}
+
+function withWords(lines: Line[]): WLine[] {
+  const out: WLine[] = lines.map((l) => ({ ...l }));
+  let i = 0;
+  while (i < out.length) {
+    if (out[i].op !== "-") {
+      i++;
+      continue;
+    }
+    let d = i;
+    while (d < out.length && out[d].op === "-") d++;
+    let a = d;
+    while (a < out.length && out[a].op === "+") a++;
+    const n = Math.min(d - i, a - d);
+    for (let k = 0; k < n; k++) {
+      const parts = wordDiff(out[i + k].text, out[d + k].text);
+      if (!parts.some((p) => p.kind === "same")) continue;
+      out[i + k].parts = side(parts, "add");
+      out[d + k].parts = side(parts, "del");
+    }
+    i = Math.max(a, d);
+  }
+  return out;
+}
+
+function side(parts: WordPart[], drop: "add" | "del"): WordPart[] {
+  const out: WordPart[] = [];
+  for (const p of parts) {
+    if (p.kind === drop) continue;
+    const last = out[out.length - 1];
+    if (last && last.kind === p.kind) last.text += p.text;
+    else out.push({ ...p });
+  }
+  return out;
 }

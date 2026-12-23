@@ -40,6 +40,12 @@
   --add-bg: #d3f0da;
   --del-fg: #4a1212;
   --del-bg: #fbd9d9;
+  --add-word-fg: #0a2812;
+  --add-word-bg: #9be0ac;
+  --del-word-fg: #3d0b0b;
+  --del-word-bg: #f2a6a6;
+  --add-bar: #1e7a34;
+  --del-bar: #b3261e;
   --focus: #1d5fc4;
   --fg: #1f2328;
   --bg: #ffffff;
@@ -86,6 +92,12 @@
   --add-bg: #17391f;
   --del-fg: #fbdada;
   --del-bg: #4a1d1d;
+  --add-word-fg: #eafaee;
+  --add-word-bg: #2a6b3a;
+  --del-word-fg: #fff0f0;
+  --del-word-bg: #8a2c2c;
+  --add-bar: #3fb950;
+  --del-bar: #f85149;
   --focus: #58a6ff;
   --fg: #e6e8ec;
   --bg: #16181d;
@@ -1771,11 +1783,28 @@ button {
 .diff-add {
   background: var(--add-bg);
   color: var(--add-fg);
+  box-shadow: inset 3px 0 0 var(--add-bar);
 }
 
 .diff-del {
   background: var(--del-bg);
   color: var(--del-fg);
+  box-shadow: inset 3px 0 0 var(--del-bar);
+}
+
+.diff-line mark {
+  border-radius: 2px;
+  color: inherit;
+}
+
+.diff-line mark[data-change="add"] {
+  background: var(--add-word-bg);
+  color: var(--add-word-fg);
+}
+
+.diff-line mark[data-change="del"] {
+  background: var(--del-word-bg);
+  color: var(--del-word-fg);
 }
 
 .composer {
