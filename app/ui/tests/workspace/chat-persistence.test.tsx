@@ -123,7 +123,9 @@ test("continue_in_chat_uses_the_project_folder", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Past work" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue in chat" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" })),
+    expect(mocks.agentStart).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" }),
+    ),
   );
   const pane = screen.getByRole("region", { name: "Pane 1" });
   expect(within(pane).queryByRole("alert")).toBeNull();
@@ -150,7 +152,9 @@ test("restart_uses_the_agent_session_id_learned_from_ready", async () => {
   push("k1", { kind: "closed", reason: "agent process exited" }, 2);
   fireEvent.click(await screen.findByRole("button", { name: "Restart session" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "agent-9" })),
+    expect(mocks.agentStart).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: "/work/alpha", resumeId: "agent-9" }),
+    ),
   );
 });
 

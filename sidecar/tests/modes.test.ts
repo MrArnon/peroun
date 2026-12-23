@@ -93,9 +93,12 @@ const init = (permissionMode: string) => ({
 });
 
 const unavailable = () =>
-  events.filter(
-    (e) => (e as { kind: string }).kind === "modeUnavailable",
-  ) as unknown as Array<{ kind: string; requested: string; actual: string; reason: string }>;
+  events.filter((e) => (e as { kind: string }).kind === "modeUnavailable") as unknown as Array<{
+    kind: string;
+    requested: string;
+    actual: string;
+    reason: string;
+  }>;
 
 beforeEach(() => {
   events = [];

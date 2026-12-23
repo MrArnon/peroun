@@ -93,7 +93,9 @@ test("header_shows_branch_when_continuing_an_indexed_session", async () => {
   fireEvent.click(await screen.findByRole("option", { name: /Past work/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue in chat" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" })),
+    expect(mocks.agentStart).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" }),
+    ),
   );
   await headerBranch("topic/y");
 });

@@ -80,7 +80,9 @@ test("continue_in_chat_resumes", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "Past work" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue in chat" }));
   await waitFor(() =>
-    expect(mocks.agentStart).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" })),
+    expect(mocks.agentStart).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: "/work/alpha", resumeId: "past-1" }),
+    ),
   );
 });
 
