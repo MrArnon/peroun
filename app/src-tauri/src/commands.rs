@@ -7,7 +7,7 @@ use peroun_git::{WorktreeRequest, WorktreeRule};
 use peroun_paths::Env;
 
 use crate::links::{
-    OpenAction, PathRefusal, ResolvedPaths, is_executable, open_action, resolve_inside,
+    OpenAction, PathRefusal, ResolvedPaths, entry_facts, open_action, resolve_inside,
 };
 use crate::pty::{Emit, PtyInfo, resume_spec};
 use crate::state::{AppState, IndexStatus};
@@ -273,7 +273,7 @@ fn checked(links: &ResolvedPaths, path: &str) -> Result<(PathBuf, std::fs::Metad
 
 pub fn open_path(links: &ResolvedPaths, path: &str) -> Result<(), String> {
     let (real, meta) = checked(links, path)?;
-    match open_action(&real, meta.is_file(), is_executable(&meta)) {
+    match open_action(&real, entry_facts(&real, &meta)) {
         OpenAction::Open => tauri_plugin_opener::open_path(&real, None::<&str>)
             .map_err(|_| "could not open the file".to_string()),
         OpenAction::Reveal => reveal(&real),

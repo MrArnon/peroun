@@ -1,39 +1,48 @@
-import { createContext, type KeyboardEvent, useContext, useEffect, useState } from "react";
+import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import { openPath, revealPath } from "../api";
 import { Icon } from "../ui/icons";
-import { cachedPath, parsePathRef, resolveCached } from "./links";
+import { cachedPath, forgetPath, onForget, parsePathRef, resolveCached } from "./links";
 
 /** The session folder; paths link only when it is set and they resolve inside it. */
 export const LinkRoot = createContext<string | undefined>(undefined);
 
-function useResolved(cwd: string | undefined, path: string): string | null {
+function useResolved(cwd: string | undefined, path: string, epoch = ""): string | null {
   const [abs, setAbs] = useState(() => (cwd && path ? (cachedPath(cwd, path) ?? null) : null));
+  const [gen, setGen] = useState(0);
+  const seen = useRef({ epoch, gen });
   useEffect(() => {
     if (!cwd || !path) {
       setAbs(null);
       return;
     }
+    const fresh = seen.current.epoch !== epoch || seen.current.gen !== gen;
+    seen.current = { epoch, gen };
     let live = true;
-    resolveCached(cwd, path).then((v) => {
+    const off = onForget(cwd, path, () => {
+      if (!live) return;
+      setAbs(null);
+      setGen((g) => g + 1);
+    });
+    resolveCached(cwd, path, fresh).then((v) => {
       if (live) setAbs(v);
     });
     return () => {
       live = false;
+      off();
     };
-  }, [cwd, path]);
+  }, [cwd, path, epoch, gen]);
   return abs;
 }
 
-const ignore = () => {};
-
 /** `text` as written; a link that opens it and a button that reveals it once it resolves. */
-export function FileLink({ text }: { text: string }) {
+export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
   const cwd = useContext(LinkRoot);
   const { path, line } = parsePathRef(text);
-  const abs = useResolved(cwd, path);
-  if (!abs) return text;
+  const abs = useResolved(cwd, path, epoch);
+  if (!abs || !cwd) return text;
+  const stale = () => forgetPath(cwd, path);
   const open = () => {
-    openPath(abs).catch(ignore);
+    openPath(abs).catch(stale);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -61,7 +70,7 @@ export function FileLink({ text }: { text: string }) {
         aria-label={`Reveal ${text}`}
         title="Show in folder"
         onClick={() => {
-          revealPath(abs).catch(ignore);
+          revealPath(abs).catch(stale);
         }}
       >
         <Icon name="folder" />
@@ -70,7 +79,8 @@ export function FileLink({ text }: { text: string }) {
   );
 }
 
-export function useLinkable(text: string): boolean {
+/** `epoch` changes when the file may have appeared, for example when a tool finishes. */
+export function useLinkable(text: string, epoch?: string): boolean {
   const cwd = useContext(LinkRoot);
-  return useResolved(cwd, parsePathRef(text).path) !== null;
+  return useResolved(cwd, parsePathRef(text).path, epoch) !== null;
 }

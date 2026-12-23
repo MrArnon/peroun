@@ -86,7 +86,8 @@ export function ToolCard({ item }: { item: ToolItem }) {
   const path = str(record(item.input).file_path);
   const summary = summarize(item.input);
   const target = linkPath(item.input) === summary ? summary : "";
-  const linked = useLinkable(target);
+  const epoch = item.result === null ? "running" : "done";
+  const linked = useLinkable(target, epoch);
   return (
     <div className="tool-card">
       <div className="tool-row">
@@ -103,7 +104,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
         </button>
         {linked && (
           <span className="tool-summary">
-            <FileLink text={target} />
+            <FileLink text={target} epoch={epoch} />
           </span>
         )}
         <StatusIcon status={toolStatus(item)} />
@@ -113,6 +114,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
           key={n}
           path={path}
+          epoch={epoch}
           oldText={e.oldText}
           newText={e.newText}
           lineNumbers={item.name === "Write"}

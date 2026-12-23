@@ -29,96 +29,93 @@ impl fmt::Display for PathRefusal {
     }
 }
 
-// Opening any of these can run code or follow a link to something that does.
-const REVEAL_EXTENSIONS: &[&str] = &[
-    "app",
-    "command",
-    "sh",
-    "bash",
-    "zsh",
-    "fish",
-    "py",
-    "pl",
-    "rb",
-    "js",
-    "mjs",
-    "cjs",
-    "exe",
-    "bat",
-    "cmd",
-    "com",
-    "ps1",
-    "psm1",
-    "vbs",
-    "msi",
-    "msix",
-    "appx",
-    "jar",
-    "scpt",
-    "applescript",
-    "workflow",
-    "action",
-    "terminal",
-    "tool",
-    "desktop",
-    "appimage",
-    "deb",
-    "rpm",
-    "pkg",
-    "dmg",
-    "run",
-    "bin",
-    "lnk",
-    "url",
-    "webloc",
-    "inetloc",
-    "reg",
-    "scr",
-    "cpl",
-    "hta",
-    "wsf",
-    "fileloc",
-    "jnlp",
-    "vbe",
-    "jse",
-    "wsh",
-    "msc",
-    "pif",
-    "scf",
-    "application",
-    "appref-ms",
-    "settingcontent-ms",
-    "chm",
-    "ps1xml",
-    "psd1",
-    "iso",
-    "img",
-    "vhd",
-    "vhdx",
-    "msixbundle",
-    "appxbundle",
+// Document types no OS runs when opened. Everything else is only revealed.
+const OPEN_EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "rst", "adoc", "csv", "tsv", "json", "jsonc", "jsonl", "ndjson",
+    "yaml", "yml", "toml", "ini", "cfg", "conf", "log", "lock", "diff", "patch", "xml", "rs", "ts",
+    "tsx", "jsx", "go", "java", "kt", "kts", "scala", "c", "h", "cpp", "hpp", "cc", "cs", "swift",
+    "m", "mm", "sql", "graphql", "proto", "css", "scss", "less", "vue", "svelte", "png", "jpg",
+    "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "ico", "avif", "pdf", "docx", "xlsx",
+    "pptx", "odt", "ods", "odp", "rtf", "ipynb",
 ];
 
+/// What `open_action` needs to know about an item, gathered by `entry_facts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EntryFacts {
+    pub is_file: bool,
+    pub executable: bool,
+    pub alias: bool,
+}
+
 /// Whether a click opens the item with its default app or only shows it in the file manager.
-pub fn open_action(path: &Path, is_file: bool, executable: bool) -> OpenAction {
-    if !is_file || executable {
+pub fn open_action(path: &Path, facts: EntryFacts) -> OpenAction {
+    if !facts.is_file || facts.executable || facts.alias {
         return OpenAction::Reveal;
     }
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return OpenAction::Reveal;
-    };
-    // Windows ignores trailing dots and spaces, so "run.exe." is still an executable.
-    let name = name.trim_end_matches(['.', ' ']);
-    let risky = name.rsplit_once('.').is_some_and(|(_, ext)| {
-        REVEAL_EXTENSIONS
-            .iter()
-            .any(|r| r.eq_ignore_ascii_case(ext))
-    });
-    if risky {
-        OpenAction::Reveal
-    } else {
+    let document = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| !e.is_empty())
+        .is_some_and(|e| OPEN_EXTENSIONS.iter().any(|o| o.eq_ignore_ascii_case(e)));
+    if document {
         OpenAction::Open
+    } else {
+        OpenAction::Reveal
     }
+}
+
+const BOOKMARK_MAGIC: &[u8; 12] = b"book\0\0\0\0mark";
+
+/// Whether the file starts like a macOS bookmark (the data fork of a modern Finder alias).
+pub fn has_bookmark_magic(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 12];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok_and(|()| &head == BOOKMARK_MAGIC)
+}
+
+#[cfg(target_os = "macos")]
+fn finder_alias_flag(path: &Path) -> bool {
+    const IS_ALIAS: u16 = 0x8000;
+    matches!(
+        xattr::get(path, "com.apple.FinderInfo"),
+        Ok(Some(info)) if info.len() >= 10 && u16::from_be_bytes([info[8], info[9]]) & IS_ALIAS != 0
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn finder_alias_flag(_path: &Path) -> bool {
+    false
+}
+
+pub fn entry_facts(path: &Path, meta: &std::fs::Metadata) -> EntryFacts {
+    let is_file = meta.is_file();
+    EntryFacts {
+        is_file,
+        executable: is_executable(meta),
+        alias: is_file && (has_bookmark_magic(path) || finder_alias_flag(path)),
+    }
+}
+
+/// Whether a Windows path names an alternate data stream: a ':' after its drive or `\\?\` prefix.
+pub fn names_a_stream(path: &str) -> bool {
+    let rest = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let rest = match rest.as_bytes() {
+        [d, b':', ..] if d.is_ascii_alphabetic() => &rest[2..],
+        _ => rest,
+    };
+    rest.contains(':')
+}
+
+#[cfg(windows)]
+fn refused_name(path: &Path) -> bool {
+    names_a_stream(&path.to_string_lossy())
+}
+
+#[cfg(not(windows))]
+fn refused_name(_path: &Path) -> bool {
+    false
 }
 
 #[cfg(windows)]
@@ -178,7 +175,7 @@ pub fn resolve_inside(root: &Path, candidate: &str) -> Option<PathBuf> {
         root_real.join(given)
     };
     let real = std::fs::canonicalize(full).ok()?;
-    is_inside(&real, &root_real).then_some(real)
+    (is_inside(&real, &root_real) && !refused_name(&real)).then_some(real)
 }
 
 /// Paths this app run resolved for the UI, each with the canonical root it was found inside.
@@ -228,6 +225,9 @@ impl ResolvedPaths {
             .cloned()
             .ok_or(PathRefusal::NotResolved)?;
         let real = std::fs::canonicalize(shown).map_err(|_| PathRefusal::NotFound)?;
+        if refused_name(&real) {
+            return Err(PathRefusal::NotFound);
+        }
         if is_inside(&real, &root) {
             Ok(real)
         } else {

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, test, vi } from "vitest";
 import * as api from "../../src/api";
 import { LinkRoot } from "../../src/chat/FileLink";
-import { cachedPath, findPathCandidates, resolveCached } from "../../src/chat/links";
+import { cachedPath, findPathCandidates, parsePathRef, resolveCached } from "../../src/chat/links";
 import { MarkdownText } from "../../src/MarkdownText";
 
 vi.mock("../../src/api", () => ({
@@ -28,6 +28,33 @@ test("candidates_strip_punctuation_and_keep_lines", () => {
     "See (src/a.ts), src/b.ts: and src/c.ts:12. Then `lib/d.rs` or C:\\work\\e.txt!",
   );
   expect(found).toEqual(["src/a.ts", "src/b.ts", "src/c.ts:12", "lib/d.rs", "C:\\work\\e.txt"]);
+});
+
+test("bare_file_names_with_a_line_are_candidates", () => {
+  const found = findPathCandidates("See README.md:12, main.rs:40:3 and Cargo.toml: now.");
+  expect(found).toEqual(["README.md:12", "main.rs:40:3", "Cargo.toml"]);
+  expect(parsePathRef(found[1])).toEqual({ path: "main.rs", line: 40 });
+  expect(findPathCandidates("mailto:a.b javascript:x.y data:text.html localhost:8080")).toEqual([]);
+});
+
+test("misses_expire_and_fresh_skips_them", async () => {
+  resolveMock()
+    .mockReset()
+    .mockImplementation(() => Promise.resolve(null));
+  const cwd = "/q/expire";
+  expect(await resolveCached(cwd, "a.txt")).toBeNull();
+  expect(await resolveCached(cwd, "a.txt")).toBeNull();
+  expect(resolveMock()).toHaveBeenCalledTimes(1);
+  resolveMock().mockImplementation(() => Promise.resolve("/q/expire/a.txt"));
+  expect(await resolveCached(cwd, "a.txt", true)).toBe("/q/expire/a.txt");
+  expect(cachedPath(cwd, "a.txt")).toBe("/q/expire/a.txt");
+
+  resolveMock().mockImplementation(() => Promise.resolve(null));
+  expect(await resolveCached(cwd, "b.txt")).toBeNull();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 60_000);
+  expect(cachedPath(cwd, "b.txt")).toBeUndefined();
+  clock.mockRestore();
 });
 
 test("resolves_are_cached_deduplicated_and_throttled", async () => {

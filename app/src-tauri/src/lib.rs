@@ -20,8 +20,8 @@ pub use commands::{
     resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
 };
 pub use links::{
-    OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, is_executable, is_inside,
-    open_action, resolve_inside,
+    EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
+    has_bookmark_magic, is_executable, is_inside, names_a_stream, open_action, resolve_inside,
 };
 pub use menu::{MenuSpec, menu_items};
 pub use peroun_index::SessionMeta;

@@ -50,11 +50,14 @@ export function DiffView({
   oldText,
   newText,
   path,
+  epoch,
   lineNumbers = false,
 }: {
   oldText: string;
   newText: string;
   path?: string;
+  /** Changes when the file may have appeared, so the header link resolves again. */
+  epoch?: string;
   /** Only when `newText` is the whole file; an edit's snippet does not start at line 1. */
   lineNumbers?: boolean;
 }) {
@@ -67,7 +70,7 @@ export function DiffView({
     <figure aria-label="Diff" className={lineNumbers ? "diff" : "diff diff-plain"}>
       {path && (
         <figcaption className="diff-path">
-          <FileLink text={path} />
+          <FileLink text={path} epoch={epoch} />
         </figcaption>
       )}
       {lines.map((l) => (
