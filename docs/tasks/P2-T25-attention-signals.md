@@ -2,9 +2,9 @@
 id: P2-T25
 title: "Attention signals"
 plan: plan-2b-design-pass
-status: todo
+status: in-progress
 depends_on: [P2-T20, P2-T21, P2-T22]
-test_commit: null
+test_commit: c06ad61
 feat_commit: null
 ---
 
