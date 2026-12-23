@@ -308,6 +308,19 @@ button {
   font-size: var(--text-ui);
 }
 
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-ui);
+}
+
+.settings-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-small);
+  color: var(--muted-fg);
+}
+
 .settings .profiles-panel ul {
   margin: 0 0 var(--space-2);
   padding: 0;
@@ -443,6 +456,25 @@ button {
   display: flex;
   gap: var(--space-4);
   margin-left: auto;
+}
+
+.status-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-attention svg {
+  width: 12px;
+  height: 12px;
 }
 
 .app main {
@@ -603,6 +635,44 @@ button {
   height: 8px;
   border-radius: var(--radius-pill);
   background: var(--accent-bg);
+}
+
+/* Colour, icon and label together, so no state is told by colour alone. */
+.attention-marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.attention-marker svg {
+  width: 12px;
+  height: 12px;
+}
+
+.attention-needsYou {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.attention-finished {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.attention-failed {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.live-row .attention-marker {
+  margin-left: auto;
 }
 
 .tab-close,

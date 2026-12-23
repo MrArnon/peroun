@@ -13,12 +13,15 @@ import {
   worktreeCreate,
 } from "../api";
 import { ChatView } from "../chat/ChatView";
-import { createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import type { ChatAction, ChatState } from "../chat/reducer";
+import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
+import { notifyAttention, setBadge } from "../notify";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
+import type { Attention, AttentionInput } from "./attention";
 import { EmptyState, RecentSessions } from "./EmptyState";
 import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
@@ -32,6 +35,7 @@ import {
   layoutOf,
   loadLayout,
   MAX_PANES,
+  needingYou,
   reduce,
   saveLayout,
   stateFromEvent,
@@ -64,6 +68,13 @@ function focusInto(name: string) {
     pane.querySelector<HTMLElement>(FOCUSABLE);
   target?.focus();
 }
+
+const pendingRequests = (s: ChatState) =>
+  s.items.filter((i) => i.kind === "request" && i.status === "pending").length;
+
+const UI_ONLY = new Set<ChatAction["kind"]>(["userPrompt", "responded", "promptFailed"]);
+const attentionInput = (a: ChatAction): AttentionInput | null =>
+  UI_ONLY.has(a.kind) ? null : (a as AttentionInput);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -116,7 +127,23 @@ export function Workspace() {
   const [branches, setBranches] = useState<Record<string, string>>({});
   const transcriptBranches = useRef(new Map<string, string>());
   const [restored, setRestored] = useState(false);
-  const [chats] = useState(createChatStore);
+  const closing = useRef(new Set<string>());
+  // Agent events and card answers both pass here, so attention sees what the chat applied.
+  const [chats] = useState((): ChatStore => {
+    const inner = createChatStore();
+    return {
+      ...inner,
+      dispatch(key, action, seq) {
+        const before = inner.get(key);
+        inner.dispatch(key, action, seq);
+        const after = inner.get(key);
+        if (seq !== undefined && after === before) return;
+        const input = attentionInput(action);
+        if (!input || (input.kind === "closed" && closing.current.has(key))) return;
+        dispatch({ type: "attention", key, input, pending: pendingRequests(after) });
+      },
+    };
+  });
   const lastState = useRef(new Map<string, AgentState>());
   const focused = useFocusedStatus(state, chats, profileNames);
   const focus = useRef(state.focus);
@@ -154,11 +181,12 @@ export function Workspace() {
         const settle = () => chats.settle(s.key, s.state);
         if (s.state === "closed") settle();
         else
-          attempt(() => agentHistory(s.key)).then(
-            (h) =>
-              Array.isArray(h) ? chats.hydrate(s.key, h as HistoryEntry[], s.state) : settle(),
-            settle,
-          );
+          attempt(() => agentHistory(s.key)).then((h) => {
+            if (!Array.isArray(h)) return settle();
+            chats.hydrate(s.key, h as HistoryEntry[], s.state);
+            const pending = pendingRequests(chats.get(s.key));
+            dispatch({ type: "pendingRequests", key: s.key, pending });
+          }, settle);
       }
     });
     return () => {
@@ -169,6 +197,42 @@ export function Workspace() {
   useEffect(() => {
     if (restored) saveLayout(layoutOf(state));
   }, [restored, state]);
+
+  useEffect(() => {
+    const focus = () => dispatch({ type: "windowFocus", focused: true });
+    const blur = () => dispatch({ type: "windowFocus", focused: false });
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+
+  const notified = useRef<Record<string, Attention>>({});
+  useEffect(() => {
+    for (const [key, mark] of Object.entries(state.attention)) {
+      if (notified.current[key] === mark) continue;
+      const tab = state.tabs.find((t) => t.id === `chat:${key}`);
+      if (tab?.kind === "chat") void notifyAttention(tab.title, mark);
+    }
+    notified.current = state.attention;
+  }, [state.attention, state.tabs]);
+
+  const needYou = useMemo(() => needingYou(state), [state]);
+  const badge = useRef(0);
+  useEffect(() => {
+    if (badge.current === needYou.length) return;
+    badge.current = needYou.length;
+    void setBadge(needYou.length);
+  }, [needYou.length]);
+
+  const showNeedYou = () => {
+    const key = needYou[0];
+    if (!key) return;
+    dispatch({ type: "activate", tabId: `chat:${key}` });
+    requestAnimationFrame(() => document.getElementById(`tab-chat:${key}`)?.focus());
+  };
 
   const loadProfileNames = useCallback(() => {
     attempt(() => profilesList()).then(
@@ -331,12 +395,16 @@ export function Workspace() {
     if (!confirm) return;
     const { tabId, key, paneId } = confirm;
     setConfirm(null);
+    closing.current.add(key);
     agentClose(key).then(
       () => {
         dispatch({ type: "liveState", key, state: "closed" });
         dispatch({ type: "removeTab", tabId });
       },
-      (e) => fail(paneId, e),
+      (e) => {
+        closing.current.delete(key);
+        fail(paneId, e);
+      },
     );
   };
 
@@ -441,6 +509,7 @@ export function Workspace() {
         <>
           <LiveSessions
             sessions={state.live}
+            attention={state.attention}
             onOpen={openLive}
             onDismiss={(key) => dispatch({ type: "dismissLive", key })}
           />
@@ -448,7 +517,7 @@ export function Workspace() {
         </>
       }
       settings={<SettingsView onProfilesChanged={loadProfileNames} />}
-      status={<StatusBar {...focused} />}
+      status={<StatusBar {...focused} needYou={needYou.length} onShowNeedYou={showNeedYou} />}
     >
       <main>
         <div className="tabs">
@@ -473,6 +542,7 @@ export function Workspace() {
               closable={state.panes.length > 1}
               tabs={pane.tabs.flatMap((id) => tabsById.get(id) ?? [])}
               unseen={unseen}
+              attention={state.attention}
               empty={
                 appEmpty ? (
                   <EmptyState

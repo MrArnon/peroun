@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { Icon, type IconName } from "../ui/icons";
+import { AttentionMarker } from "./AttentionMarker";
+import type { Attention } from "./attention";
 import type { Tab } from "./store";
 
 const ICON: Record<Tab["kind"], IconName> = {
@@ -23,11 +25,12 @@ type Props = {
   tabs: Tab[];
   active: string | null;
   unseen: ReadonlySet<string>;
+  attention: Readonly<Record<string, Attention>>;
   onActivate: (tabId: string) => void;
   onClose: (tab: Tab) => void;
 };
 
-export function TabStrip({ label, tabs, active, unseen, onActivate, onClose }: Props) {
+export function TabStrip({ label, tabs, active, unseen, attention, onActivate, onClose }: Props) {
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).getAttribute("role") !== "tab") return;
     const ids = tabs.map((t) => t.id);
@@ -48,6 +51,7 @@ export function TabStrip({ label, tabs, active, unseen, onActivate, onClose }: P
       {tabs.map((t) => {
         const selected = active === t.id;
         const dot = t.kind === "chat" && unseen.has(t.id);
+        const mark = t.kind === "chat" ? attention[t.key] : undefined;
         return (
           <span key={t.id} className={selected ? "tab tab-active" : "tab"}>
             <button
@@ -57,7 +61,7 @@ export function TabStrip({ label, tabs, active, unseen, onActivate, onClose }: P
               className="tab-button"
               aria-controls={`panel-${t.id}`}
               aria-selected={selected}
-              aria-describedby={dot ? `dot-${t.id}` : undefined}
+              aria-describedby={dot || mark ? `dot-${t.id}` : undefined}
               tabIndex={selected ? 0 : -1}
               title={t.kind === "chat" ? t.cwd : undefined}
               onClick={() => onActivate(t.id)}
@@ -70,13 +74,22 @@ export function TabStrip({ label, tabs, active, unseen, onActivate, onClose }: P
                   <span className="tab-session">{t.sessionId.slice(0, 8)}</span>
                 </>
               )}
-              {dot && (
-                <span
+              {mark ? (
+                <AttentionMarker
                   id={`dot-${t.id}`}
-                  className="tab-dot"
-                  aria-hidden="true"
-                  title="New activity"
+                  state={mark}
+                  title={dot ? "New activity" : undefined}
+                  hidden
                 />
+              ) : (
+                dot && (
+                  <span
+                    id={`dot-${t.id}`}
+                    className="tab-dot"
+                    aria-hidden="true"
+                    title="New activity"
+                  />
+                )
               )}
             </button>
             <button

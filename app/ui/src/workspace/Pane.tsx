@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "../ui/icons";
+import type { Attention } from "./attention";
 import type { Pane as PaneState, Tab } from "./store";
 import { TabStrip } from "./TabStrip";
 
@@ -10,6 +11,7 @@ type Props = {
   closable: boolean;
   tabs: Tab[];
   unseen: ReadonlySet<string>;
+  attention: Readonly<Record<string, Attention>>;
   empty: ReactNode;
   renderPanel: (tab: Tab) => ReactNode;
   onFocus: () => void;
@@ -37,6 +39,7 @@ export function Pane(props: Props) {
               tabs={tabs}
               active={pane.active}
               unseen={props.unseen}
+              attention={props.attention}
               onActivate={props.onActivate}
               onClose={props.onCloseTab}
             />

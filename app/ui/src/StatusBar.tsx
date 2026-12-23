@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
+import { Icon } from "./ui/icons";
 
 const POLL_MS = 400;
 
@@ -8,9 +9,14 @@ export function statusText(s: IndexStatus): string {
   return `${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`;
 }
 
-type Props = { mode?: string | null; profile?: string };
+type Props = {
+  mode?: string | null;
+  profile?: string;
+  needYou?: number;
+  onShowNeedYou?: () => void;
+};
 
-export function StatusBar({ mode, profile }: Props) {
+export function StatusBar({ mode, profile, needYou = 0, onShowNeedYou }: Props) {
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const indexing = status?.indexing ?? false;
 
@@ -42,6 +48,17 @@ export function StatusBar({ mode, profile }: Props) {
           </span>
         ) : null}
       </span>
+      {needYou > 0 && (
+        <button
+          type="button"
+          className="status-attention"
+          title="Show the first session that needs you"
+          onClick={onShowNeedYou}
+        >
+          <Icon name="warning" />
+          {`${needYou} need you`}
+        </button>
+      )}
       <span className="status-end">
         {mode ? <span>{`Mode: ${mode}`}</span> : null}
         {profile ? <span title="Profile">{profile}</span> : null}

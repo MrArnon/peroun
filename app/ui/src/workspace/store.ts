@@ -1,5 +1,6 @@
 import type { AgentEvent } from "../agent-types";
 import type { AgentState, LiveSession } from "../api";
+import { type Attention, type AttentionInput, nextAttention } from "./attention";
 
 export type Tab =
   | { id: string; kind: "start" }
@@ -15,6 +16,9 @@ export type WorkspaceState = {
   focus: number;
   prevFocus: number | null;
   unseen: string[];
+  /** Per session key; only sessions with a chat tab carry one. */
+  attention: Record<string, Attention>;
+  windowFocused: boolean;
   live: LiveSession[];
   nextPane: number;
 };
@@ -47,6 +51,9 @@ export type Action =
   | { type: "focusPane"; paneId: number }
   | { type: "liveState"; key: string; state: AgentState }
   | { type: "activity"; key: string }
+  | { type: "attention"; key: string; input: AttentionInput; pending: number }
+  | { type: "pendingRequests"; key: string; pending: number }
+  | { type: "windowFocus"; focused: boolean }
   | { type: "agentSession"; key: string; agentSessionId: string }
   | { type: "replaceChat"; oldKey: string; session: LiveSession }
   | { type: "error"; paneId: number; message: string | null };
@@ -85,6 +92,8 @@ export function initialWorkspace(layout: Layout | null = null): WorkspaceState {
     focus: panes[clampFocus(saved, panes.length)].id,
     prevFocus: null,
     unseen: [],
+    attention: {},
+    windowFocused: true,
     live: [],
     nextPane: panes.length + 1,
   };
@@ -397,6 +406,38 @@ function activityFor(state: WorkspaceState, key: string): WorkspaceState {
   return shown ? state : { ...state, unseen: [...state.unseen, id] };
 }
 
+/** The session whose chat is in front of the user: the focused pane's tab, while the window has focus. */
+function shownKey(state: WorkspaceState): string | null {
+  if (!state.windowFocused) return null;
+  const id = state.panes.find((p) => p.id === state.focus)?.active;
+  const tab = state.tabs.find((t) => t.id === id);
+  return tab?.kind === "chat" ? tab.key : null;
+}
+
+function setAttention(state: WorkspaceState, key: string, next: Attention | null): WorkspaceState {
+  const prev = state.attention[key] ?? null;
+  if (prev === next || !state.tabs.some((t) => t.id === `chat:${key}`)) return state;
+  const { [key]: _, ...rest } = state.attention;
+  return { ...state, attention: next ? { ...rest, [key]: next } : rest };
+}
+
+/** Drops marks of tabs that are gone, and the finished or failed mark of the chat now shown. */
+function settleAttention(state: WorkspaceState): WorkspaceState {
+  const keys = Object.keys(state.attention);
+  if (keys.length === 0) return state;
+  const shown = shownKey(state);
+  const ids = new Set(state.tabs.map((t) => t.id));
+  const kept = keys.filter(
+    (k) => ids.has(`chat:${k}`) && (k !== shown || state.attention[k] === "needsYou"),
+  );
+  if (kept.length === keys.length) return state;
+  return { ...state, attention: Object.fromEntries(kept.map((k) => [k, state.attention[k]])) };
+}
+
+/** Sessions that need the user, in Live sessions order. */
+export const needingYou = (state: WorkspaceState): string[] =>
+  state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key);
+
 function step(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
     case "restore": {
@@ -465,6 +506,15 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
         : state;
     case "activity":
       return activityFor(state, a.key);
+    case "attention": {
+      const prev = state.attention[a.key] ?? null;
+      const shown = shownKey(state) === a.key;
+      return setAttention(state, a.key, nextAttention(prev, a.input, shown, a.pending));
+    }
+    case "pendingRequests":
+      return a.pending > 0 ? setAttention(state, a.key, "needsYou") : state;
+    case "windowFocus":
+      return state.windowFocused === a.focused ? state : { ...state, windowFocused: a.focused };
     case "agentSession":
       return {
         ...state,
@@ -493,5 +543,5 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
     const unseen = next.unseen.filter((id) => id !== shown && ids.has(id));
     if (unseen.length !== next.unseen.length) next = { ...next, unseen };
   }
-  return next;
+  return settleAttention(next);
 }
