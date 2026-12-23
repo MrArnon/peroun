@@ -2,10 +2,10 @@
 id: P2-T27
 title: "Folders in New session"
 plan: plan-2c-usability
-status: in-progress
+status: done
 depends_on: [P2-T24]
 test_commit: 1f3da2e
-feat_commit: null
+feat_commit: a659fc8
 ---
 
 # P2-T27: Folders in New session
