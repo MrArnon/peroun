@@ -55,15 +55,40 @@ export const MAX_PANES = 4;
 /** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
 export const START_TAB = "transcript";
 
-export const initialWorkspace = (): WorkspaceState => ({
-  tabs: [{ id: START_TAB, kind: "start" }],
-  panes: [{ id: 1, tabs: [START_TAB], active: START_TAB, error: null }],
-  focus: 1,
-  prevFocus: null,
-  unseen: [],
-  live: [],
-  nextPane: 2,
-});
+/** Panes as the layout lists them, with ids from 1, keeping only known tabs and each tab once. */
+function layoutPanes(layout: Layout, known: ReadonlySet<string>): Pane[] {
+  const placed = new Set<string>();
+  return layout.panes.map((saved, i) => {
+    const kept: string[] = [];
+    for (const id of saved.tabs) {
+      if (known.has(id) && !placed.has(id)) {
+        placed.add(id);
+        kept.push(id);
+      }
+    }
+    const active = saved.active && kept.includes(saved.active) ? saved.active : (kept[0] ?? null);
+    return { id: i + 1, tabs: kept, active, error: null };
+  });
+}
+
+const clampFocus = (layout: Layout, count: number) =>
+  Math.min(Math.max(layout.focus | 0, 0), count - 1);
+
+/** The pane structure comes from the saved layout at once; its other tabs arrive with the restore. */
+export function initialWorkspace(layout: Layout | null = null): WorkspaceState {
+  const saved = layout ?? { panes: [{ tabs: [START_TAB], active: START_TAB }], focus: 0 };
+  const start = saved.panes.some((p) => p.tabs.includes(START_TAB));
+  const panes = layoutPanes(saved, new Set(start ? [START_TAB] : []));
+  return {
+    tabs: start ? [{ id: START_TAB, kind: "start" }] : [],
+    panes,
+    focus: panes[clampFocus(saved, panes.length)].id,
+    prevFocus: null,
+    unseen: [],
+    live: [],
+    nextPane: panes.length + 1,
+  };
+}
 
 const LAYOUT_KEY = "peroun.workspace.layout";
 
@@ -120,25 +145,40 @@ function parseLayout(v: unknown): Layout | null {
   return { panes: parsed, focus: typeof focus === "number" ? focus : 0 };
 }
 
-function applyLayout(state: WorkspaceState, layout: Layout): WorkspaceState {
-  const listed = layout.panes.some((p) => p.tabs.includes(START_TAB));
-  const tabs = listed ? state.tabs : state.tabs.filter((t) => t.id !== START_TAB);
-  const known = new Set(tabs.map((t) => t.id));
+// Restored tabs go where the layout put them, into the panes as they are now, so anything
+// done before the restore (a split, a tab opened or closed) survives.
+function applyLayout(state: WorkspaceState, layout: Layout, added: Tab[]): WorkspaceState {
+  const fresh = added.filter((t) => !state.tabs.some((x) => x.id === t.id));
+  if (fresh.length === 0) return state;
+  const tabs = [...state.tabs, ...fresh];
+  const freshIds = new Set(fresh.map((t) => t.id));
+  const wanted = layoutPanes(layout, new Set(tabs.map((t) => t.id)));
   const placed = new Set<string>();
-  const panes: Pane[] = layout.panes.map((saved, i) => {
-    const kept = saved.tabs.filter((id) => known.has(id) && !placed.has(id));
-    for (const id of kept) placed.add(id);
-    const active = saved.active && kept.includes(saved.active) ? saved.active : (kept[0] ?? null);
-    return { id: i + 1, tabs: kept, active, error: null };
+  let panes = state.panes.map((p) => {
+    const want = wanted.find((w) => w.id === p.id);
+    const incoming = want?.tabs.filter((id) => freshIds.has(id)) ?? [];
+    if (!want || incoming.length === 0) return p;
+    for (const id of incoming) placed.add(id);
+    const present = new Set([...p.tabs, ...incoming]);
+    const ordered = [
+      ...want.tabs.filter((id) => present.has(id)),
+      ...p.tabs.filter((id) => !want.tabs.includes(id)),
+    ];
+    const savedActive = layout.panes[p.id - 1]?.active;
+    const untouched = p.active === null || p.active === START_TAB;
+    const active =
+      untouched && savedActive && ordered.includes(savedActive)
+        ? savedActive
+        : (p.active ?? ordered[0]);
+    return { ...p, tabs: ordered, active };
   });
-  const focus = Math.min(Math.max(layout.focus | 0, 0), panes.length - 1);
-  for (const t of tabs) {
-    if (placed.has(t.id)) continue;
-    const target = panes[focus];
-    target.tabs.push(t.id);
-    target.active ??= t.id;
+  const rest = fresh.filter((t) => !placed.has(t.id)).map((t) => t.id);
+  if (rest.length > 0) {
+    panes = panes.map((p) =>
+      p.id === state.focus ? { ...p, tabs: [...p.tabs, ...rest], active: p.active ?? rest[0] } : p,
+    );
   }
-  return { ...state, tabs, panes, focus: panes[focus].id, nextPane: panes.length + 1 };
+  return { ...state, tabs, panes };
 }
 
 export function lastSegment(path: string): string {
@@ -361,12 +401,10 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
     case "restore": {
       const open = a.sessions.filter((s) => s.state !== "closed");
-      const next = addTabs(
-        { ...state, live: mergeLive(state.live, a.sessions) },
-        [...open.map(chatTab), ...a.ptys.map(terminalTab)],
-        false,
-      );
-      if (a.layout) return applyLayout(next, a.layout);
+      const added = [...open.map(chatTab), ...a.ptys.map(terminalTab)];
+      const withLive = { ...state, live: mergeLive(state.live, a.sessions) };
+      if (a.layout) return applyLayout(withLive, a.layout, added);
+      const next = addTabs(withLive, added, false);
       const first = open.map(chatTab).find((t) => !state.tabs.some((x) => x.id === t.id));
       return first ? step(next, { type: "activate", tabId: first.id }) : next;
     }

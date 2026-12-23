@@ -26,7 +26,7 @@ function useRecentSessions(): SessionRow[] {
   return rows;
 }
 
-function RecentSessions({ onOpen }: { onOpen: (row: SessionRow) => void }) {
+export function RecentSessions({ onOpen }: { onOpen: (row: SessionRow) => void }) {
   const rows = useRecentSessions();
   const [open, setOpen] = useState(false);
   const listId = useId();

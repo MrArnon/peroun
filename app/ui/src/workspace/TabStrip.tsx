@@ -12,7 +12,7 @@ const ICON: Record<Tab["kind"], IconName> = {
 export function tabTitle(t: Tab): string {
   if (t.kind === "chat" || t.kind === "transcript") return t.title;
   if (t.kind === "terminal") return "Terminal";
-  return "Transcript";
+  return "Start";
 }
 
 const closeLabel = (t: Tab) =>

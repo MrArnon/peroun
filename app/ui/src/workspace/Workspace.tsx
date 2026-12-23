@@ -18,7 +18,7 @@ import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
-import { EmptyState } from "./EmptyState";
+import { EmptyState, RecentSessions } from "./EmptyState";
 import { LiveSessions } from "./LiveSessions";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
@@ -79,7 +79,8 @@ function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: (
 }
 
 export function Workspace() {
-  const [state, dispatch] = useReducer(reduce, undefined, initialWorkspace);
+  const [layout] = useState(loadLayout);
+  const [state, dispatch] = useReducer(reduce, layout, initialWorkspace);
   const [dialogPane, setDialogPane] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{
     tabId: string;
@@ -102,7 +103,6 @@ export function Workspace() {
   useEffect(() => {
     let alive = true;
     const paneId = focus.current;
-    const layout = loadLayout();
     const failures: unknown[] = [];
     const settle = <T,>(p: Promise<T>, fallback: T) =>
       p.catch((e) => {
@@ -137,7 +137,7 @@ export function Workspace() {
     return () => {
       alive = false;
     };
-  }, [fail, chats]);
+  }, [fail, chats, layout]);
 
   useEffect(() => {
     if (restored) saveLayout(layoutOf(state));
@@ -314,7 +314,12 @@ export function Workspace() {
   const renderPanel = (t: Tab, paneId: number) => {
     switch (t.kind) {
       case "start":
-        return <p className="panel-hint">Choose a session in the sidebar to read it here.</p>;
+        return (
+          <div className="start-panel">
+            <p className="panel-hint">Choose a session in the sidebar to read it here.</p>
+            <RecentSessions onOpen={openTranscript} />
+          </div>
+        );
       case "transcript":
         return (
           <TranscriptPanel
@@ -343,16 +348,16 @@ export function Workspace() {
   return (
     <Shell
       sessionActions={
-        // Hidden, not removed, while the centred empty state offers the same action.
-        <button
-          type="button"
-          className="sidebar-action"
-          hidden={appEmpty}
-          onClick={() => setDialogPane(state.focus)}
-        >
-          <Icon name="plus" />
-          New session
-        </button>
+        appEmpty ? null : (
+          <button
+            type="button"
+            className="sidebar-action"
+            onClick={() => setDialogPane(state.focus)}
+          >
+            <Icon name="plus" />
+            New session
+          </button>
+        )
       }
       sessions={
         <>
