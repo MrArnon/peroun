@@ -13,7 +13,7 @@ use tauri::{Emitter, Manager, WebviewWindowBuilder};
 pub use agent::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
-    search_sessions, session_children, worktree_create, worktree_rule,
+    search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
 };
 pub use menu::{MenuSpec, menu_items};
 pub use peroun_index::SessionMeta;
@@ -39,6 +39,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {

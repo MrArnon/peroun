@@ -107,6 +107,38 @@ pub fn known_repos(s: &AppState) -> Result<Vec<String>, String> {
     s.with_store(Store::project_cwds)
 }
 
+pub fn temp_roots() -> Vec<PathBuf> {
+    #[cfg(unix)]
+    let system = ["/tmp", "/private/tmp", "/private/var/folders"].map(PathBuf::from);
+    #[cfg(not(unix))]
+    let system: [PathBuf; 0] = [];
+    let mut roots = vec![std::env::temp_dir()];
+    roots.extend(system);
+    roots
+}
+
+fn under_any(path: &Path, roots: &[PathBuf]) -> bool {
+    roots.iter().any(|r| path.starts_with(r))
+}
+
+pub fn usable_repos(candidates: &[String], temp_roots: &[PathBuf]) -> Vec<String> {
+    let canon: Vec<PathBuf> = temp_roots
+        .iter()
+        .filter_map(|r| std::fs::canonicalize(r).ok())
+        .collect();
+    candidates
+        .iter()
+        .filter(|c| {
+            let path = Path::new(c.as_str());
+            let Ok(real) = std::fs::canonicalize(path) else {
+                return false;
+            };
+            real.is_dir() && !under_any(path, temp_roots) && !under_any(&real, &canon)
+        })
+        .cloned()
+        .collect()
+}
+
 fn plain_path(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {

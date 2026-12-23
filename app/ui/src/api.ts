@@ -166,6 +166,11 @@ export type WorktreeRuleInfo = { requiresTicket: boolean };
 export type WorktreeResult = { path: string; branch: string };
 
 export const knownRepos = () => invoke<string[]>("known_repos");
+export const chooseFolder = async (): Promise<string | null> => {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({ directory: true, multiple: false });
+  return typeof picked === "string" ? picked : null;
+};
 export const profilesList = () => invoke<Profile[]>("profiles_list");
 export const profileSave = (profile: Profile, secret: string | null) =>
   invoke<void>("profile_save", { profile, secret });

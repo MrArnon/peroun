@@ -195,7 +195,11 @@ pub async fn agent_history(app: AppHandle, key: String) -> Result<Vec<serde_json
 
 #[tauri::command]
 pub async fn known_repos(app: AppHandle) -> Result<Vec<String>, String> {
-    blocking(app, commands::known_repos).await
+    blocking(app, |s| {
+        let all = commands::known_repos(s)?;
+        Ok(commands::usable_repos(&all, &commands::temp_roots()))
+    })
+    .await
 }
 
 #[tauri::command]

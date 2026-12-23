@@ -1,0 +1,2 @@
+- New session: "Choose folder…" opens the system folder dialog.
+- The folder list drops missing and temporary folders.

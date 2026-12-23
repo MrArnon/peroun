@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
+import { chooseFolder, knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
 import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
 
@@ -18,6 +18,26 @@ type Props = {
 
 type Field = "folder" | "description" | "ticket";
 
+const RECENT_KEY = "peroun.recentFolders";
+const RECENT_MAX = 20;
+
+const readRecent = (): string[] => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeRecent = (list: string[]) => {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // storage unavailable: the choice still applies to this dialog
+  }
+};
+
 const CHOOSE = "\u0000choose";
 const MODES = ["default", "acceptEdits", "plan"];
 const INHERIT: ProfileOption = { id: "inherit", name: "Use my settings" };
@@ -25,7 +45,8 @@ const INHERIT: ProfileOption = { id: "inherit", name: "Use my settings" };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
-  const [repos, setRepos] = useState<string[]>([]);
+  const [known, setKnown] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>(readRecent);
   const [profiles, setProfiles] = useState<ProfileOption[]>([INHERIT]);
   const [picked, setPicked] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
@@ -43,6 +64,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const report = useRef(onError);
   report.current = onError;
 
+  const repos = [...new Set([...recent, ...known])];
   const selected = picked ?? repos[0] ?? CHOOSE;
   const repo = selected === CHOOSE ? folder.trim() : selected;
 
@@ -94,7 +116,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   useEffect(() => {
     let alive = true;
     knownRepos().then(
-      (r) => alive && setRepos(r),
+      (r) => alive && setKnown(r),
       (e) => alive && report.current(message(e)),
     );
     profilesList().then(
@@ -118,6 +140,19 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       alive = false;
     };
   }, [useWorktree, repo]);
+
+  const choose = () => {
+    chooseFolder().then(
+      (dir) => {
+        if (!dir) return;
+        const next = [dir, ...readRecent().filter((r) => r !== dir)].slice(0, RECENT_MAX);
+        writeRecent(next);
+        setRecent(next);
+        setPicked(dir);
+      },
+      (e) => report.current(message(e)),
+    );
+  };
 
   const reveal = () => setAttempts((n) => n + 1);
 
@@ -176,6 +211,9 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
               </select>
             </label>
             {repoText.note}
+            <button type="button" className="dialog-button" onClick={choose}>
+              Choose folder…
+            </button>
           </div>
           {selected === CHOOSE && (
             <div className="field">
