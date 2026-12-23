@@ -6,9 +6,6 @@ by side. Work documents (spreadsheets, PDFs, slides) open natively, and a built-
 day-to-day code changes. Claude Code is the first supported agent; others follow through one agent
 interface.
 
-Peroun takes its name from Perun, the Slavic god of thunder; "Peroun" is an old transliteration
-of the name.
-
 > **Status: pre-alpha, local only.** Nothing is released yet. See
 > [the task board](docs/tasks/README.md) for progress.
 

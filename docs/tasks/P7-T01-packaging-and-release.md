@@ -26,3 +26,35 @@ tag → build → signed checksums).
 - Windows: kill terminal process trees with a Job Object (needs an ADR for the FFI crate).
 Bundles carry Peroun's bundle identifier so notifications and the badge show Peroun's name and
 icon (unbundled development runs show the terminal instead).
+
+## One-command install (user request)
+
+- macOS: Homebrew cask, first in a Peroun tap (`brew install --cask <owner>/tap/peroun`), then
+  homebrew/cask once notable (`brew install --cask peroun`). Needs Developer ID signing and
+  notarization; Homebrew drops casks that fail Gatekeeper.
+- Windows: winget manifest in microsoft/winget-pkgs (`winget install Peroun.Peroun`); a Scoop
+  bucket as a second channel. Code signing to avoid SmartScreen warnings.
+- Linux: `.deb`, `.rpm` and AppImage on GitHub Releases; an apt repository and Flathub later; no
+  `curl | sh` installer.
+- Updates through the package managers; an in-app updater only if the user allows its network
+  call.
+- Building from source stays in the README as the alternative.
+
+## Public README, description and badges (user request)
+
+- No explanation of the name. One short non-affiliation line stays at the bottom (the README names
+  Claude Code).
+- A plain, human description without emojis that names no other products: written in Rust, light
+  and fast; every session from every repository in one window, searchable and resumable; several
+  sessions side by side, each optionally in its own git worktree; Peroun tells the user when a
+  session finishes, fails or needs an answer, even from the background; local only; macOS,
+  Windows and Linux; Claude Code today, more agents later. Draft in the conversation of
+  2026-12-23, to be refreshed against what has shipped.
+- Findability: a GitHub About line under 350 characters, topics (`ai-agents`, `claude-code`,
+  `rust`, `tauri`, `desktop-app`, `developer-tools`, `cross-platform`, `session-manager`,
+  `git-worktree`), clear headings, a short feature list, screenshots in both themes and a short
+  FAQ.
+- Badges from shields.io: build status, latest release, license, platforms, Rust, Tauri 2, and
+  downloads once releases exist.
+- The README lists only features that have shipped.
+- Publishing waits for local's approval of code ownership.
