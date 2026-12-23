@@ -1613,3 +1613,100 @@ fn history_replays_after_reattach() {
         ),
     );
 }
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn no_model_request_before_first_prompt() {
+    let (_tmp, dir) = scratch();
+    let work = tempfile::tempdir().unwrap();
+    let work_path = fs::canonicalize(work.path()).unwrap();
+    let store_file = work_path.join("keys.json");
+    fs::write(
+        &store_file,
+        json!({ GATEWAY_PROFILE: DUMMY_KEY }).to_string(),
+    )
+    .unwrap();
+    let marker = work_path.join("helper-ran");
+    let helper = work_path.join("key-helper.sh");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/key-helper-marker.sh"),
+        &helper,
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let gateway = fake_gateway(marker.clone());
+    let base_url = format!("http://127.0.0.1:{}", gateway.port);
+
+    let profiles = ProfileStore::new(
+        &work_path.join("profiles.json"),
+        Box::new(MemoryStore::new()),
+    );
+    profiles
+        .save(
+            Profile {
+                id: GATEWAY_PROFILE.into(),
+                name: "Probe gateway".into(),
+                kind: ProfileKind::Gateway { base_url },
+                models: None,
+                has_secret: false,
+            },
+            Some(DUMMY_KEY.into()),
+        )
+        .unwrap();
+    let mut settings = profiles
+        .settings_for_start(GATEWAY_PROFILE, &helper)
+        .unwrap()
+        .expect("a gateway profile has start settings");
+    settings["model"] = json!("haiku");
+
+    let mut p = probe(vec![
+        (
+            "PEROUN_KEY_TEST_STORE".into(),
+            store_file.to_string_lossy().into_owned(),
+        ),
+        (
+            "PEROUN_PROBE_MARKER".into(),
+            marker.to_string_lossy().into_owned(),
+        ),
+        (
+            "PEROUN_PROBE_KEY_BIN".into(),
+            key_helper_binary().to_string_lossy().into_owned(),
+        ),
+    ]);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let key = p.start(&dir, "default", None, settings, Some(GATEWAY_PROFILE));
+    let mut cursor = 0;
+    let commands = p
+        .wait_kind(&key, &mut cursor, "commands", deadline)
+        .expect("no commands event within the budget");
+    assert!(
+        commands["commands"].is_array(),
+        "the commands event carries no list"
+    );
+    // Give a stray startup request time to arrive before looking at the capture.
+    std::thread::sleep(Duration::from_secs(3));
+    let before = gateway.seen.lock().unwrap().len();
+    assert_eq!(
+        before, 0,
+        "{before} request(s) reached the gateway before the first prompt"
+    );
+
+    p.host.prompt(&key, "hi").expect("prompt failed");
+    let prompted = Instant::now() + Duration::from_secs(45);
+    while gateway.seen.lock().unwrap().is_empty() && Instant::now() < prompted {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        !gateway.seen.lock().unwrap().is_empty(),
+        "no request reached the gateway after the prompt"
+    );
+    let _ = p.close_and_wait(&key, &mut cursor, Instant::now() + Duration::from_secs(10));
+    report(
+        "no model request before the first prompt",
+        "pass",
+        "commands event arrived with no gateway request; the prompt then reached the gateway",
+    );
+}
