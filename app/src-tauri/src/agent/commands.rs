@@ -1,10 +1,52 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use peroun_git::EnsureRepo;
 use peroun_paths::Env;
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest};
+use crate::commands::{temp_roots, usable_repos};
+
+/// What the webview sends to start a session. `init_git` can only turn repository creation off.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStartRequest {
+    #[serde(flatten)]
+    pub start: StartRequest,
+    #[serde(default)]
+    pub init_git: bool,
+}
+
+fn refused_folders() -> Vec<PathBuf> {
+    let mut refused = temp_roots();
+    let env = Env::current();
+    if env.has_home() {
+        refused.push(env.home);
+    }
+    refused.extend(std::env::home_dir());
+    refused
+}
+
+/// Creates a repository in `cwd` when it has none, returning the chat notice to show, if any.
+pub fn git_init_notice(cwd: &str, init_git: bool) -> Option<String> {
+    if !init_git {
+        return None;
+    }
+    let result = if usable_repos(&[cwd.to_string()], &temp_roots()).is_empty() {
+        EnsureRepo::Skipped("this folder is excluded".to_string())
+    } else {
+        peroun_git::ensure_repo(Path::new(cwd), &refused_folders())
+    };
+    match result {
+        EnsureRepo::Existing => None,
+        EnsureRepo::Created => Some(format!("Created a git repository in {cwd}")),
+        EnsureRepo::Skipped(reason) => Some(format!(
+            "Did not create a git repository in {cwd}: {reason}"
+        )),
+    }
+}
 
 /// Dev path of the compiled sidecar; a bundled build supplies its own.
 pub fn script_path() -> PathBuf {
@@ -63,12 +105,19 @@ impl AgentState {
         })
     }
 
-    pub fn start(&self, req: StartRequest, settings: Option<Value>) -> Result<String, String> {
+    /// Starts a session, first creating a repository in its folder when `init_git` allows it.
+    pub fn start(
+        &self,
+        req: StartRequest,
+        settings: Option<Value>,
+        init_git: bool,
+    ) -> Result<String, String> {
         let (host, claude) = self.get();
         let claude = claude
             .as_deref()
             .ok_or("Claude Code not found; install it and make sure it is on your PATH")?;
-        host.start(req, claude, settings)
+        let cwd = req.cwd.clone();
+        host.start_with(req, claude, settings, || git_init_notice(&cwd, init_git))
     }
 
     pub fn host(&self) -> &AgentHost {
@@ -137,7 +186,7 @@ mod tests {
     fn start_without_claude_is_a_clear_error() {
         let state =
             AgentState::new(|| build_host(&env(vec![]), PathBuf::from("main.js"), |_, _| {}));
-        let err = state.start(request(), None).unwrap_err();
+        let err = state.start(request(), None, true).unwrap_err();
         assert!(err.contains("Claude Code not found"), "{err}");
         assert!(state.list().is_empty());
         assert!(state.host().list().is_empty());

@@ -589,3 +589,22 @@ export function onLiveRemovalChange(fn: () => void): () => void {
   removalListeners.add(fn);
   return () => removalListeners.delete(fn);
 }
+
+const INIT_GIT_KEY = "peroun.initGit";
+let initGitUnsaved: boolean | null = null;
+
+/** Whether a session start may create a git repository in a folder that has none. */
+export function initGit(): boolean {
+  try {
+    return localStorage.getItem(INIT_GIT_KEY) !== "false";
+  } catch {
+    return initGitUnsaved ?? true;
+  }
+}
+
+export function setInitGit(on: boolean): void {
+  initGitUnsaved = on;
+  try {
+    localStorage.setItem(INIT_GIT_KEY, on ? "true" : "false");
+  } catch {}
+}

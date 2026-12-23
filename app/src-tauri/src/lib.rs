@@ -12,8 +12,8 @@ mod state;
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::{
-    AgentHost, LiveSession, PERMISSION_MODES, SidecarSpec, StartRequest,
-    drop_disallowed_mode_updates, valid_permission_mode,
+    AgentHost, AgentStartRequest, LiveSession, PERMISSION_MODES, SidecarSpec, StartRequest,
+    drop_disallowed_mode_updates, git_init_notice, valid_permission_mode,
 };
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,

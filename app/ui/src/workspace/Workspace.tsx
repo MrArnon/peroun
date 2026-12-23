@@ -32,6 +32,7 @@ import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
 import {
   canMoveHere,
+  initGit,
   initialWorkspace,
   isActivity,
   layoutOf,
@@ -296,6 +297,7 @@ export function Workspace() {
         cwd,
         ...(mode ? { permissionMode: mode } : {}),
         ...(inherit ? {} : { profileId: v.profileId }),
+        initGit: initGit(),
       });
       chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
       chats.settle(key);
@@ -328,6 +330,7 @@ export function Workspace() {
         cwd,
         resumeId: sessionId,
         ...(mode ? { permissionMode: mode } : {}),
+        initGit: initGit(),
       });
       chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
       chats.settle(key);
@@ -367,6 +370,7 @@ export function Workspace() {
           resumeId,
           ...(mode ? { permissionMode: mode } : {}),
           ...(live.profileId ? { profileId: live.profileId } : {}),
+          initGit: initGit(),
         }),
       ).then(
         (next) => {

@@ -194,6 +194,18 @@ impl AgentHost {
         claude: &Path,
         settings: Option<Value>,
     ) -> Result<String, String> {
+        self.start_with(req, claude, settings, || None)
+    }
+
+    /// Runs `before` once the request is valid and the sidecar is up; a notice it returns is the
+    /// session's first event.
+    pub fn start_with(
+        &self,
+        req: StartRequest,
+        claude: &Path,
+        settings: Option<Value>,
+        before: impl FnOnce() -> Option<String>,
+    ) -> Result<String, String> {
         if let Some(id) = &req.resume_id
             && !valid_session_id(id)
         {
@@ -212,7 +224,8 @@ impl AgentHost {
             ));
         }
         let sidecar = self.ensure_sidecar()?;
-        let key = {
+        let notice = before();
+        let (key, noticed) = {
             let mut inner = lock(&self.shared.inner);
             inner.next_key += 1;
             let key = format!("s-{}", inner.next_key);
@@ -228,8 +241,15 @@ impl AgentHost {
                 generation: sidecar.generation,
                 history: VecDeque::new(),
             });
-            key
+            let noticed = notice.map(|text| {
+                let event = json!({ "kind": "notice", "text": text });
+                (inner.record(&key, event.clone()), event)
+            });
+            (key, noticed)
         };
+        if let Some((Some(seq), event)) = noticed {
+            self.shared.emit_event(&key, event, seq);
+        }
         let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
         match self.shared.request(&sidecar, "session/start", params) {
             Ok(_) => Ok(key),

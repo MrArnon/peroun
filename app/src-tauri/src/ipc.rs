@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::agent::{AgentState, LiveSession, StartRequest};
+use crate::agent::{AgentStartRequest, AgentState, LiveSession};
 use crate::commands;
 use crate::profiles::{Profile, ProfileStore, key_helper_path};
 use crate::pty::{PtyEvent, PtyInfo};
@@ -139,7 +139,11 @@ async fn agents<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn agent_start(app: AppHandle, req: StartRequest) -> Result<String, String> {
+pub async fn agent_start(app: AppHandle, req: AgentStartRequest) -> Result<String, String> {
+    let AgentStartRequest {
+        start: req,
+        init_git,
+    } = req;
     commands::check_dir(&req.cwd)?;
     let settings = match req.profile_id.clone() {
         Some(id) => {
@@ -150,7 +154,7 @@ pub async fn agent_start(app: AppHandle, req: StartRequest) -> Result<String, St
         }
         None => None,
     };
-    agents(app, move |s| s.start(req, settings)).await
+    agents(app, move |s| s.start(req, settings, init_git)).await
 }
 
 #[tauri::command]

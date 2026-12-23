@@ -4,7 +4,7 @@ import { HIDDEN_KEY, useGroupList } from "../groupPrefs";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
-import { LIVE_REMOVAL_CHOICES, liveRemoval, setLiveRemoval } from "./store";
+import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
 export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => void }) {
   const themeId = useId();
@@ -15,6 +15,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const [mode, setMode] = useState(defaultMode);
   const removalId = useId();
   const [removal, setRemoval] = useState(liveRemoval);
+  const [git, setGit] = useState(initGit);
   const hidden = useGroupList(HIDDEN_KEY);
   return (
     <div className="settings">
@@ -67,6 +68,17 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             ))}
           </select>
         </div>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={git}
+            onChange={(e) => {
+              setGit(e.target.checked);
+              setInitGit(e.target.checked);
+            }}
+          />
+          Create a git repository when a folder has none
+        </label>
         <div className="settings-hidden">
           <h4>Hidden repositories</h4>
           {hidden.list.length === 0 ? (

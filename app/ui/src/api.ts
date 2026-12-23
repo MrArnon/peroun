@@ -100,6 +100,7 @@ export type AgentStartRequest = {
   resumeId?: string;
   permissionMode?: string;
   profileId?: string;
+  initGit: boolean;
 };
 export type LiveSession = {
   key: string;
