@@ -149,6 +149,29 @@ Deliberately not blanked:
 | `proxyAuthHelper`, `otelHeadersHelper`, `HTTPS_PROXY` | They go to the user's proxy and telemetry endpoint, not the model endpoint |
 | Other services' tokens (`CLAUDE_CODE_ARTIFACTS_API_TOKEN`, `CLAUDE_CODE_MEMORY_API_TOKEN` and similar) | Sent to their own services, not to the model endpoint |
 
+### The default model
+
+A profile's Default model is set twice in its settings: as `model`, and as `ANTHROPIC_MODEL` in
+the settings `env` (`profiles::settings_for`). Claude Code chooses the model in this order, from
+its model configuration documentation:
+
+1. a switch during the session (`/model`, which the SDK's `setModel` and the composer's model
+   picker use);
+2. `--model` at startup, which Peroun never passes;
+3. the `ANTHROPIC_MODEL` environment variable;
+4. the `model` setting;
+5. `ANTHROPIC_DEFAULT_MODEL`, a default for new sessions.
+
+`model` alone would lose to an `ANTHROPIC_MODEL` in the `env` of the user's own settings files,
+because the variable outranks the setting. The flag settings' `env` outranks those files, so the
+profile's `ANTHROPIC_MODEL` wins, and the environment layer has already dropped any inherited
+one. A choice in the picker outranks both for the rest of the session. Until the agent reports
+its model with the first prompt, the picker shows the profile's Default model as current; with
+no Default model it shows "Default". The order comes from the documentation and has not yet
+been observed with the pinned CLI; the end-to-end check before a release covers it. When a
+profile leaves Default model blank, neither is set, and the user's own settings or the
+provider's default apply.
+
 ## Consequences
 
 The guarantee is precise:

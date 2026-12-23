@@ -14,3 +14,5 @@ supersedes an earlier one and both say so.
 | [0007](0007-dev-tooling-license-exceptions.md) | License exceptions for development tooling | Accepted |
 | [0008](0008-agent-sdk-production-exception.md) | Production license exception for the Agent SDK | Accepted |
 | [0009](0009-profile-isolation.md) | Isolate connection profiles from the user's credentials | Accepted |
+| [0010](0010-file-link-security.md) | File links open documents and reveal everything else | Accepted |
+| [0011](0011-git-init-guard.md) | Guard the git repository created for a working folder | Accepted |

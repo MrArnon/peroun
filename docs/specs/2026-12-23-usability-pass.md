@@ -90,11 +90,18 @@ to the model, verified by a check that no API request happens before the first p
 
 Settings → Sessions has "Create a git repository when a folder has none", on by default. When a
 session starts in a folder that is not inside a git work tree, Peroun runs `git init` there first
-(the user's git configuration decides the default branch; no files are added or committed) and
-the chat shows "Created a git repository in <folder>". It never initialises the home folder, a
-filesystem root, the system temporary folders or anything the folder filter drops; it skips
-quietly, with a notice, when git is missing or the command fails. Turned off, sessions start in the
-folder as it is.
+(the user's git configuration decides the default branch; no files are added or committed) and the
+chat shows "Created a git repository in <folder>". It never initialises the home folder, a
+filesystem root, the system temporary folders, anything the folder filter drops, or an ancestor of
+any of these; nor a system folder (`/Applications`, `/System`, `/Library`, `/usr`, `/etc`, `/opt`,
+`/var`, `/bin`, `/sbin`, `/private`; on Windows the Windows, Program Files and ProgramData folders
+and `C:\Windows\Temp`), its ancestors or anything inside it, unless the folder is strictly inside
+the home folder. These folders are skipped silently. A folder inside a repository git cannot read
+(for example one with dubious ownership) is skipped too, so no repository is nested in it. When git
+is missing, including the macOS stub that only offers to install the developer tools, or the command
+fails or takes more than five seconds, the session starts without a repository and the chat says
+why. Turned off, sessions start in the folder as it is. The rules are recorded in
+[ADR 0011](../adr/0011-git-init-guard.md).
 
 ### Sidebar groups
 
@@ -112,12 +119,15 @@ heading has "Clear closed". Running or idle sessions are never removed or stoppe
 
 ### File links
 
-File paths in chat become links: tool rows (Read, Edit, Write and others with a path), diff
-headers, and Markdown text that names an existing file inside the session's folder, including
-`path:line`. A link opens the file with the system default app; a secondary action reveals it in
-Finder or Explorer. Paths outside the session folder are not linked. When the viewer arrives
-(Plans 4 and 5), the same links open the file inside Peroun at the line, with the file's
-uncommitted git changes highlighted.
+File paths in chat become links: tool rows (Read, Edit, Write and others with a path), diff headers,
+and Markdown text that names an existing file inside the session's folder, including `path:line`. A
+link opens document types (text, data, source, images, PDF, office documents without macros) with
+the system default app, and reveals everything else in Finder or Explorer: scripts, installers,
+apps, shortcuts, web pages, files with no extension, executable files, folders, aliases and files
+bound to an app of their own. A secondary action always reveals. Paths outside the session folder
+are not linked, and a click checks again that the file is still inside it. The rules are recorded in
+[ADR 0010](../adr/0010-file-link-security.md). When the viewer arrives (Plans 4 and 5), the same
+links open the file inside Peroun at the line, with the file's uncommitted git changes highlighted.
 
 ### Diff colours
 
