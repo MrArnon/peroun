@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Models, Profile, ProfileKind } from "../api";
+import { useFieldText } from "../ui/field";
 
 type KindType = Exclude<ProfileKind["type"], "inherit">;
 
@@ -9,6 +10,8 @@ const KIND_LABEL: Record<KindType, string> = {
   bedrock: "Amazon Bedrock",
   vertex: "Google Vertex AI",
 };
+
+const MODEL_KEYS = ["opus", "sonnet", "haiku"] as const;
 
 type Props = { profile: Profile | null; onSave: (p: Profile, secret: string | null) => void };
 
@@ -37,8 +40,48 @@ export function ProfileForm({ profile, onSave }: Props) {
     haiku: profile?.models?.haiku ?? "",
   });
   const [secret, setSecret] = useState("");
+  const [attempts, setAttempts] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const savedId = useId();
 
   const needsKey = type === "anthropicApiKey" || type === "gateway";
+  const show = attempts > 0;
+  const nameMissing = name.trim() === "";
+  const baseUrlMissing = type === "gateway" && baseUrl.trim() === "";
+  const regionMissing = (type === "bedrock" || type === "vertex") && region.trim() === "";
+  const projectMissing = type === "vertex" && projectId.trim() === "";
+  const valid = !nameMissing && !baseUrlMissing && !regionMissing && !projectMissing;
+
+  const nameText = useFieldText(
+    "Shown in the Profile menu when you start a session.",
+    show && nameMissing ? "Enter a name for this profile." : null,
+  );
+  const typeText = useFieldText("Where the agent's requests go.", null);
+  const baseUrlText = useFieldText(
+    "The gateway's address, starting with https://.",
+    show && baseUrlMissing ? "Enter the gateway's base URL." : null,
+  );
+  const regionText = useFieldText(
+    "The cloud region that serves the models.",
+    show && regionMissing ? "Enter a region." : null,
+  );
+  const awsText = useFieldText("Optional. A named profile from your AWS configuration.", null);
+  const projectText = useFieldText(
+    "The Google Cloud project that has Vertex AI enabled.",
+    show && projectMissing ? "Enter the project ID." : null,
+  );
+  const keyText = useFieldText(
+    profile?.hasSecret
+      ? "Kept in the system keychain and never shown again. Leave blank to keep the saved key."
+      : "Kept in the system keychain and never shown again.",
+    null,
+    profile?.hasSecret ? savedId : undefined,
+  );
+  const modelsText = useFieldText("Optional. Leave blank to use the default model.", null);
+
+  useEffect(() => {
+    if (attempts > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempts]);
 
   function build(): Profile {
     let kind: ProfileKind;
@@ -61,86 +104,156 @@ export function ProfileForm({ profile, onSave }: Props) {
     };
   }
 
-  const valid =
-    name.trim() !== "" &&
-    (type !== "gateway" || baseUrl.trim() !== "") &&
-    (type !== "bedrock" || region.trim() !== "") &&
-    (type !== "vertex" || (region.trim() !== "" && projectId.trim() !== ""));
-
   return (
     <form
+      ref={form}
       className="profile-form"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!valid) return;
+        if (!valid) {
+          setAttempts((n) => n + 1);
+          return;
+        }
         onSave(build(), needsKey && secret !== "" ? secret : null);
         setSecret("");
       }}
     >
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        Connection
-        <select value={type} onChange={(e) => setType(e.target.value as KindType)}>
-          {(Object.keys(KIND_LABEL) as KindType[]).map((k) => (
-            <option key={k} value={k}>
-              {KIND_LABEL[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {type === "gateway" && (
-        <label>
-          Base URL
-          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-        </label>
-      )}
-      {(type === "bedrock" || type === "vertex") && (
-        <label>
-          Region
-          <input value={region} onChange={(e) => setRegion(e.target.value)} />
-        </label>
-      )}
-      {type === "bedrock" && (
-        <label>
-          AWS profile
-          <input value={awsProfile} onChange={(e) => setAwsProfile(e.target.value)} />
-        </label>
-      )}
-      {type === "vertex" && (
-        <label>
-          Project ID
-          <input value={projectId} onChange={(e) => setProjectId(e.target.value)} />
-        </label>
-      )}
-      {needsKey && (
-        <>
+      <fieldset className="field-group">
+        <legend>Profile</legend>
+        <div className="field">
           <label>
-            API key
+            Name
             <input
-              type="password"
-              autoComplete="off"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
+              value={name}
+              aria-required="true"
+              aria-invalid={nameText.invalid}
+              aria-describedby={nameText.describedBy}
+              onChange={(e) => setName(e.target.value)}
             />
           </label>
-          {profile?.hasSecret && <span>Key saved</span>}
-        </>
-      )}
-      {(["opus", "sonnet", "haiku"] as const).map((m) => (
-        <label key={m}>
-          {`${m[0]?.toUpperCase()}${m.slice(1)} model`}
-          <input
-            value={models[m]}
-            onChange={(e) => setModels((cur) => ({ ...cur, [m]: e.target.value }))}
-          />
-        </label>
-      ))}
-      <button type="submit" disabled={!valid}>
-        Save
-      </button>
+          {nameText.note}
+        </div>
+        <div className="field">
+          <label>
+            Connection
+            <select
+              value={type}
+              aria-describedby={typeText.describedBy}
+              onChange={(e) => setType(e.target.value as KindType)}
+            >
+              {(Object.keys(KIND_LABEL) as KindType[]).map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {typeText.note}
+        </div>
+      </fieldset>
+      <fieldset className="field-group">
+        <legend>Access</legend>
+        {type === "gateway" && (
+          <div className="field">
+            <label>
+              Base URL
+              <input
+                value={baseUrl}
+                aria-required="true"
+                aria-invalid={baseUrlText.invalid}
+                aria-describedby={baseUrlText.describedBy}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+            </label>
+            {baseUrlText.note}
+          </div>
+        )}
+        {(type === "bedrock" || type === "vertex") && (
+          <div className="field">
+            <label>
+              Region
+              <input
+                value={region}
+                aria-required="true"
+                aria-invalid={regionText.invalid}
+                aria-describedby={regionText.describedBy}
+                onChange={(e) => setRegion(e.target.value)}
+              />
+            </label>
+            {regionText.note}
+          </div>
+        )}
+        {type === "bedrock" && (
+          <div className="field">
+            <label>
+              AWS profile
+              <input
+                value={awsProfile}
+                aria-describedby={awsText.describedBy}
+                onChange={(e) => setAwsProfile(e.target.value)}
+              />
+            </label>
+            {awsText.note}
+          </div>
+        )}
+        {type === "vertex" && (
+          <div className="field">
+            <label>
+              Project ID
+              <input
+                value={projectId}
+                aria-required="true"
+                aria-invalid={projectText.invalid}
+                aria-describedby={projectText.describedBy}
+                onChange={(e) => setProjectId(e.target.value)}
+              />
+            </label>
+            {projectText.note}
+          </div>
+        )}
+        {needsKey && (
+          <div className="field">
+            <label>
+              API key
+              <input
+                type="password"
+                autoComplete="off"
+                value={secret}
+                aria-describedby={keyText.describedBy}
+                onChange={(e) => setSecret(e.target.value)}
+              />
+            </label>
+            {profile?.hasSecret && (
+              <span id={savedId} className="field-saved">
+                Key saved
+              </span>
+            )}
+            {keyText.note}
+          </div>
+        )}
+      </fieldset>
+      <fieldset className="field-group">
+        <legend>Models</legend>
+        {MODEL_KEYS.map((m) => (
+          <div className="field" key={m}>
+            <label>
+              {`${m[0]?.toUpperCase()}${m.slice(1)} model`}
+              <input
+                value={models[m]}
+                aria-describedby={modelsText.describedBy}
+                onChange={(e) => setModels((cur) => ({ ...cur, [m]: e.target.value }))}
+              />
+            </label>
+          </div>
+        ))}
+        {modelsText.note}
+      </fieldset>
+      <div className="form-actions">
+        <button type="submit" className="dialog-button" data-variant="primary">
+          Save
+        </button>
+      </div>
     </form>
   );
 }

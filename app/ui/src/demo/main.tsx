@@ -1,0 +1,77 @@
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "../App";
+import { setThemeChoice } from "../theme";
+import { saveLayout } from "../workspace/store";
+import { DemoIndex } from "./DemoIndex";
+import { installFake, sendAgentEvent } from "./fake";
+import { DEMO_STATES, type DemoState, sceneFor } from "./scenes";
+
+const params = new URLSearchParams(window.location.search);
+const theme = params.get("theme");
+const state = DEMO_STATES.find((s) => s.id === params.get("state"))?.id;
+
+async function until<T>(find: () => T | null | undefined, ms = 5000): Promise<T> {
+  const end = performance.now() + ms;
+  for (;;) {
+    const found = find();
+    if (found) return found;
+    if (performance.now() > end) throw new Error("demo: the expected element never appeared");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
+  );
+
+function typeInto(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// Steps that bring the rendered app to the state, as a user would.
+const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
+  settings: async () => (await until(() => button("Settings"))).click(),
+  "new-session": async () => (await until(() => button("New session"))).click(),
+  "profile-error": async () => {
+    (await until(() => button("Settings"))).click();
+    (await until(() => button("Team gateway"))).click();
+    const name = await until(() => {
+      const label = [...document.querySelectorAll(".profile-form label")].find(
+        (l) => l.firstChild?.textContent?.trim() === "Name",
+      );
+      const input = label?.querySelector("input");
+      return input?.value === "Team gateway" ? input : null;
+    });
+    typeInto(name, "");
+    (await until(() => button("Save"))).click();
+  },
+  attention: async () => {
+    await until(() => document.querySelectorAll('[role="tab"]').length >= 4);
+    await new Promise((r) => setTimeout(r, 100));
+    await sendAgentEvent("demo-gamma", { kind: "turnEnd", isError: false, durationMs: 4200 }, 100);
+    await sendAgentEvent(
+      "demo-delta",
+      { kind: "error", message: "The index rebuild failed." },
+      100,
+    );
+  },
+};
+
+for (const key of Object.keys(localStorage)) {
+  if (key.startsWith("peroun.")) localStorage.removeItem(key);
+}
+const scene = sceneFor(state ?? "empty", Date.now());
+saveLayout(scene.layout);
+installFake(scene);
+setThemeChoice(theme === "light" || theme === "dark" ? theme : "system");
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>{state ? <App /> : <DemoIndex />}</React.StrictMode>,
+);
+
+if (state) {
+  STEPS[state]?.().catch((e: unknown) => console.error(e));
+}

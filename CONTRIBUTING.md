@@ -44,6 +44,16 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 | `cargo xtask linux` | Runs the gate in a Linux container |
 | `cargo xtask windows-check` | Compiles for Windows in a container |
 
+## Demo screens
+
+`app/ui/demo.html` renders the real UI with synthetic data and a fake in place of the Tauri host,
+so the look can be reviewed in a plain browser. It is for development only and never part of the
+build. Start the dev server with `npm run --workspace app/ui dev`, then open
+<http://localhost:1420/demo.html> for the list of states, or one state directly, such as
+<http://localhost:1420/demo.html?state=chat&theme=dark>. States: `empty`, `chat`, `attention`,
+`settings`, `new-session` and `profile-error`. The theme follows the system unless `theme=light`
+or `theme=dark` is given.
+
 ## How work is planned
 
 - Design lives in [docs/specs/](docs/specs/), implementation plans in [docs/plans/](docs/plans/).

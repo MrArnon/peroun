@@ -101,10 +101,15 @@ function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: (
         <h2>Close session?</h2>
         <p>{`This ends the running session in ${props.title}.`}</p>
         <div className="modal-actions">
-          <button type="button" data-autofocus onClick={props.onCancel}>
+          <button type="button" className="dialog-button" data-autofocus onClick={props.onCancel}>
             Cancel
           </button>
-          <button type="button" onClick={props.onConfirm}>
+          <button
+            type="button"
+            className="dialog-button"
+            data-variant="primary"
+            onClick={props.onConfirm}
+          >
             Close session
           </button>
         </div>

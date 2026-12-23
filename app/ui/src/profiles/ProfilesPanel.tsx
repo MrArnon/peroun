@@ -58,22 +58,32 @@ export function ProfilesPanel({ onChanged }: Props) {
       <ul>
         {profiles.map((p) => (
           <li key={p.id}>
-            <button type="button" onClick={() => setSelected(p.id)}>
+            <button
+              type="button"
+              className="profile-item"
+              aria-current={selected === p.id || undefined}
+              onClick={() => setSelected(p.id)}
+            >
               {p.name}
             </button>
             {p.id !== INHERIT && (
-              <button type="button" aria-label={`Delete ${p.name}`} onClick={() => remove(p.id)}>
+              <button
+                type="button"
+                className="profile-delete"
+                aria-label={`Delete ${p.name}`}
+                onClick={() => remove(p.id)}
+              >
                 ×
               </button>
             )}
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => setSelected(NEW)}>
+      <button type="button" className="dialog-button" onClick={() => setSelected(NEW)}>
         New profile
       </button>
       {selected === INHERIT ? (
-        <p>Uses your own Claude Code settings.</p>
+        <p className="settings-hint">Uses your own Claude Code settings.</p>
       ) : (
         <ProfileForm key={selected} profile={current} onSave={save} />
       )}

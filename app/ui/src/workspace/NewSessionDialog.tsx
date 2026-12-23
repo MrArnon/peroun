@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { knownRepos, type ProfileOption, profilesList, worktreeRule } from "../api";
+import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
 
 export type NewSessionValues = {
@@ -32,6 +33,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [description, setDescription] = useState("");
   const [ticket, setTicket] = useState("");
   const [needsTicket, setNeedsTicket] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   useModal(form, onCancel);
   const report = useRef(onError);
@@ -40,9 +42,38 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const selected = picked ?? repos[0] ?? CHOOSE;
   const repo = selected === CHOOSE ? folder.trim() : selected;
 
-  const missing =
-    (repos.length > 0 && repo === "") ||
-    (useWorktree && (description.trim() === "" || (needsTicket && ticket.trim() === "")));
+  const folderMissing = repos.length > 0 && repo === "";
+  const descriptionMissing = useWorktree && description.trim() === "";
+  const ticketMissing = useWorktree && needsTicket && ticket.trim() === "";
+  const missing = folderMissing || descriptionMissing || ticketMissing;
+  const show = attempts > 0;
+
+  const repoText = useFieldText("The folder the agent works in. Recent folders come first.", null);
+  const folderText = useFieldText(
+    "Full path to a folder on this computer.",
+    show && folderMissing ? "Enter a folder path." : null,
+  );
+  const modeText = useFieldText(
+    "What the agent may do without asking. Use my settings keeps your Claude Code default.",
+    null,
+  );
+  const profileText = useFieldText("The connection and models this session uses.", null);
+  const worktreeText = useFieldText(
+    "Starts on a new branch in its own folder, so your checkout stays as it is.",
+    null,
+  );
+  const descriptionText = useFieldText(
+    "Required. A few words that name the new branch.",
+    show && descriptionMissing ? "Enter a description for the new branch." : null,
+  );
+  const ticketText = useFieldText(
+    "Required by this repository's branch rule.",
+    show && ticketMissing ? "Enter the ticket this branch is for." : null,
+  );
+
+  useEffect(() => {
+    if (attempts > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempts]);
 
   useEffect(() => {
     let alive = true;
@@ -72,6 +103,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
     };
   }, [useWorktree, repo]);
 
+  const reveal = () => setAttempts((n) => n + 1);
+
   return (
     <div className="modal-backdrop">
       <form
@@ -80,9 +113,24 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
         ref={form}
         aria-label="New session"
         className="modal"
+        noValidate
+        // Start stays disabled while a field is missing; trying it anyway shows which one.
+        onClick={(e) => {
+          if (missing && (e.target as Element).closest("[data-submit-slot]")) reveal();
+        }}
+        onKeyDown={(e) => {
+          const t = e.target;
+          if (missing && e.key === "Enter" && t instanceof HTMLInputElement && t.type === "text") {
+            e.preventDefault();
+            reveal();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
-          if (missing) return;
+          if (missing) {
+            reveal();
+            return;
+          }
           onStart({
             repo,
             permissionMode: mode,
@@ -91,78 +139,143 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           });
         }}
       >
-        <h2>New session</h2>
-        <label>
-          Repository
-          <select value={selected} onChange={(e) => setPicked(e.target.value)}>
-            {repos.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-            <option value={CHOOSE}>Choose folder…</option>
-          </select>
-        </label>
-        {selected === CHOOSE && (
-          <label>
-            Folder path
-            <input type="text" value={folder} onChange={(e) => setFolder(e.target.value)} />
-          </label>
-        )}
-        <label>
-          Permission mode
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="">Use my settings</option>
-            {MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Profile
-          <select value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline">
-          <input
-            type="checkbox"
-            checked={useWorktree}
-            onChange={(e) => setUseWorktree(e.target.checked)}
-          />
-          Use a worktree
-        </label>
-        {useWorktree && (
-          <>
+        <h2 className="modal-title">New session</h2>
+        <fieldset className="field-group">
+          <legend>Folder</legend>
+          <div className="field">
             <label>
-              Description
-              <input
-                type="text"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
+              Repository
+              <select
+                value={selected}
+                aria-describedby={repoText.describedBy}
+                onChange={(e) => setPicked(e.target.value)}
+              >
+                {repos.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+                <option value={CHOOSE}>Choose folder…</option>
+              </select>
             </label>
-            {needsTicket && (
+            {repoText.note}
+          </div>
+          {selected === CHOOSE && (
+            <div className="field">
+              <label>
+                Folder path
+                <input
+                  type="text"
+                  value={folder}
+                  aria-required={repos.length > 0 || undefined}
+                  aria-invalid={folderText.invalid}
+                  aria-describedby={folderText.describedBy}
+                  onChange={(e) => setFolder(e.target.value)}
+                />
+              </label>
+              {folderText.note}
+            </div>
+          )}
+        </fieldset>
+        <fieldset className="field-group">
+          <legend>Session</legend>
+          <div className="field">
+            <label>
+              Permission mode
+              <select
+                value={mode}
+                aria-describedby={modeText.describedBy}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="">Use my settings</option>
+                {MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {modeText.note}
+          </div>
+          <div className="field">
+            <label>
+              Profile
+              <select
+                value={profileId}
+                aria-describedby={profileText.describedBy}
+                onChange={(e) => setProfileId(e.target.value)}
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {profileText.note}
+          </div>
+        </fieldset>
+        <fieldset className="field-group">
+          <legend>Worktree</legend>
+          <div className="field">
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={useWorktree}
+                aria-describedby={worktreeText.describedBy}
+                onChange={(e) => setUseWorktree(e.target.checked)}
+              />
+              Use a worktree
+            </label>
+            {worktreeText.note}
+          </div>
+          {useWorktree && (
+            <div className="field">
+              <label>
+                Description
+                <input
+                  type="text"
+                  value={description}
+                  aria-required="true"
+                  aria-invalid={descriptionText.invalid}
+                  aria-describedby={descriptionText.describedBy}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </label>
+              {descriptionText.note}
+            </div>
+          )}
+          {useWorktree && needsTicket && (
+            <div className="field">
               <label>
                 Ticket
-                <input type="text" value={ticket} onChange={(e) => setTicket(e.target.value)} />
+                <input
+                  type="text"
+                  value={ticket}
+                  aria-required="true"
+                  aria-invalid={ticketText.invalid}
+                  aria-describedby={ticketText.describedBy}
+                  onChange={(e) => setTicket(e.target.value)}
+                />
               </label>
-            )}
-          </>
-        )}
+              {ticketText.note}
+            </div>
+          )}
+        </fieldset>
         <div className="modal-actions">
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="dialog-button" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" disabled={missing}>
-            Start
-          </button>
+          <span className="submit-slot" data-submit-slot>
+            <button
+              type="submit"
+              className="dialog-button"
+              data-variant="primary"
+              disabled={missing}
+            >
+              Start
+            </button>
+          </span>
         </div>
       </form>
     </div>
