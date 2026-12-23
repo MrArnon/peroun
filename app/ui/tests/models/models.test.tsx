@@ -133,7 +133,9 @@ test("profile_default_model_round_trip", () => {
   fireEvent.change(field, { target: { value: "model-test-1" } });
   fireEvent.click(screen.getByRole("button", { name: /save/i }));
   expect(onSave).toHaveBeenCalledTimes(1);
-  expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ defaultModel: "model-test-1" }));
+  expect(onSave.mock.calls[0][0]).toEqual(
+    expect.objectContaining({ defaultModel: "model-test-1" }),
+  );
   expect(JSON.stringify(onSave.mock.calls[0][0])).not.toMatch(/sk-/);
   unmount();
 

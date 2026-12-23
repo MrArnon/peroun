@@ -42,7 +42,10 @@ fn default_model_round_trips_through_the_store() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_in(dir.path());
     store
-        .save(gateway(Some("model-test-1"), None), Some("sk-test-not-real".into()))
+        .save(
+            gateway(Some("model-test-1"), None),
+            Some("sk-test-not-real".into()),
+        )
         .unwrap();
     let list = store.list().unwrap();
     let saved = list.iter().find(|p| p.id == "g1").unwrap();
