@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
-import { groupLabel } from "../grouping";
+import { groupLabel, NO_FOLDER } from "../grouping";
 import {
   HIDDEN_KEY,
   setCollapseByDefault,
@@ -27,6 +27,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const collapseBox = useRef<HTMLInputElement>(null);
   const hiddenList = useRef<HTMLUListElement>(null);
   const focusAfterShow = useRef<number | null>(null);
+  const noFolderNote = useId();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the hidden list changes
   useEffect(() => {
@@ -124,7 +125,16 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
               {hidden.list.map((key) => (
                 <li key={key} className="settings-row">
                   <span>{groupLabel(key)}</span>
-                  <button type="button" onClick={() => show(key)}>
+                  {key === NO_FOLDER ? (
+                    <span id={noFolderNote} className="visually-hidden">
+                      Sessions without a folder
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-describedby={key === NO_FOLDER ? noFolderNote : undefined}
+                    onClick={() => show(key)}
+                  >
                     Show<span className="visually-hidden"> {groupLabel(key)}</span>
                   </button>
                 </li>

@@ -341,9 +341,9 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
       <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
-          <div key={group.key} role="group" aria-labelledby={`group-${idOf(group.key)}`}>
+          <div key={group.key} role="group" aria-labelledby={`group-head-${idOf(group.key)}`}>
             <div className={hits ? undefined : "group-head"}>
-              <h2 id={`group-${idOf(group.key)}`}>
+              <h2 id={`group-head-${idOf(group.key)}`}>
                 {hits ? (
                   group.label
                 ) : (

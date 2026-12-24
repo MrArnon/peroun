@@ -57,3 +57,18 @@ test("a group whose name has a space is named by its heading", async () => {
   render(<SessionSidebar />);
   expect(await screen.findByRole("group", { name: "My repo" })).toBeInTheDocument();
 });
+
+test("a heading id never matches another group's body id", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([
+    row("a1", "/w/alpha", 20),
+    row("b1", "/w/body-alpha", 10),
+  ]);
+  const { container } = render(<SessionSidebar />);
+  expect(await screen.findByRole("group", { name: "alpha" })).toBeInTheDocument();
+  expect(screen.getByRole("group", { name: "body-alpha" })).toBeInTheDocument();
+  const ids = [...container.querySelectorAll("[id]")].map((el) => el.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  const alpha = screen.getByRole("button", { name: "alpha" });
+  const body = document.getElementById(alpha.getAttribute("aria-controls") ?? "");
+  expect(body).toContainElement(screen.getByRole("option", { name: "Session a1" }));
+});

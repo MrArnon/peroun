@@ -60,3 +60,11 @@ test("a failed write leaves no focus target for a later list change", async () =
   expect(screen.queryByRole("button", { name: "Show beta" })).not.toBeInTheDocument();
   expect(elsewhere).toHaveFocus();
 });
+
+test("the no-folder row is told apart from a folder named like it", () => {
+  localStorage.setItem("peroun.hiddenGroups", JSON.stringify(["Other sessions", "(no folder)"]));
+  render(<SettingsView />);
+  const [folder, noFolder] = screen.getAllByRole("button", { name: "Show Other sessions" });
+  expect(folder).not.toHaveAttribute("aria-describedby");
+  expect(noFolder).toHaveAccessibleDescription("Sessions without a folder");
+});
