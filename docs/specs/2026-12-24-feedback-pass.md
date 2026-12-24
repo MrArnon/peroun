@@ -138,3 +138,13 @@ synthetic test data, secrets in the keychain). Light and dark follow the OS; AA 
 10. "Other sessions" stays collapsed until opened even with the setting off, and cannot be hidden.
 11. A session with no user message counts as empty.
 12. The bundle room comes from a parse-only GFM plugin (about 6.7 KiB), done in P2-T41.
+
+## Owner decisions (2026-12-24)
+
+- Connection types use generic labels, with no provider or cloud names: they are named by what
+  they need (for example "API key", "Agent account sign-in", "Gateway URL", "Cloud model service,
+  region and credentials profile", "Cloud model service, project and region"). Field labels and
+  hints carry the details. Swept in P2-T39 (owner decision: "11 generic").
+- The no-brand rule also covers the contributor docs (`AGENTS.md`, `CONTEXT.md`); they are swept in
+  P2-T46.
+- This pass ships as 0.4.2; Plan 3 (plugins and MCP) ships as 0.5.0.

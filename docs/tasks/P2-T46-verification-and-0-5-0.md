@@ -1,6 +1,6 @@
 ---
 id: P2-T46
-title: "Verification and 0.5.0"
+title: "Verification and 0.4.2"
 plan: plan-2d-feedback
 status: todo
 depends_on: [P2-T38, P2-T39, P2-T40, P2-T41, P2-T42, P2-T43, P2-T44, P2-T45]
@@ -8,7 +8,7 @@ test_commit: null
 feat_commit: null
 ---
 
-# P2-T46: Verification and 0.5.0
+# P2-T46: Verification and 0.4.2
 
 Runs on `main` after Lanes A, B and C have merged (plan, merge order). No screenshots and no
 browser use in this release, by the user's rule. Spec: `docs/specs/2026-12-24-feedback-pass.md`.
@@ -19,7 +19,7 @@ browser use in this release, by the user's rule. Spec: `docs/specs/2026-12-24-fe
 - Modify: `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `docs/tasks/*.md` front matter
   (through the orchestrator's usual updates), `CHANGELOG.md`, `changelog.d/**` (fragments removed),
   `app/ui/src/demo/**` (synthetic model names only)
-- Version 0.5.0 in the files the 0.4.1 release changed: `app/src-tauri/Cargo.toml`,
+- Version 0.4.2 in the files the 0.4.1 release changed: `app/src-tauri/Cargo.toml`,
   `crates/peroun-{git,index,paths,pty,secrets}/Cargo.toml`, `Cargo.lock`,
   `app/src-tauri/tauri.conf.json`, `app/ui/package.json`, `sidecar/package.json`,
   `package-lock.json`. README download links change when the release is published
@@ -48,13 +48,14 @@ browser use in this release, by the user's rule. Spec: `docs/specs/2026-12-24-fe
   resolved model, the context bar absent until the first result and hidden after a model change,
   two groups both labelled "Other sessions" when a folder has that name, two repositories of the
   same folder name still sharing a group).
-- [ ] Add to `P2-T16` a "Feedback pass (0.5.0)" list for a person on a real desktop: values shown
+- [ ] Add to `P2-T16` a "Feedback pass (0.4.2)" list for a person on a real desktop: values shown
   before the first prompt in a session using the agent's own settings; streaming text and the
   thinking preview in a long reply; dragging tabs within and across panes and onto an edge, in the
   macOS, Windows and Linux webviews; Alt+Shift+Left and Right with a screen reader announcing the
   move; the context bar after the first reply and gold near the limit; groups collapsed at first
   start; "Other sessions" last.
-- [ ] `cargo xtask changelog 0.5.0`; delete the fragments it lists.
-- [ ] Bump the version to 0.5.0 in the files above; `cargo xtask tasks`; P2-T38 to P2-T46 done.
+- [ ] Sweep `AGENTS.md` and `CONTEXT.md` for brand and product names (owner decision 2026-12-24).
+- [ ] `cargo xtask changelog 0.4.2`; delete the fragments it lists.
+- [ ] Bump the version to 0.4.2 in the files above; `cargo xtask tasks`; P2-T38 to P2-T46 done.
 - [ ] Commits: `docs(P2-T46): Plan 2d verification and manual checks`, then
-  `chore(P2-T46): release 0.5.0`. Never push.
+  `chore(P2-T46): release 0.4.2`. Never push.

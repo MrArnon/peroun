@@ -1,7 +1,7 @@
 # Plugins and MCP manager (Plan 3)
 
-Status: draft for the owner's review, 2026-12-24. Nothing is built before approval. The questions
-only the owner can answer are listed in [Questions for the owner](#questions-for-the-owner); the
+Status: approved by the owner on 2026-12-24, with every recommended answer in
+[Questions for the owner](#questions-for-the-owner) accepted (questions 1 to 10). The
 calls the drafter made are marked **Call** and collected in [Calls](#calls).
 
 ## Intent

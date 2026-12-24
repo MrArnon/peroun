@@ -2,7 +2,7 @@
 id: P3-T08
 title: "Host commands for MCP, health and sign-in"
 plan: plan-3-plugins-and-mcp
-status: planned
+status: todo
 depends_on: [P3-T04, P3-T05, P3-T06, P3-T07]
 test_commit: null
 feat_commit: null

@@ -5,7 +5,7 @@
 > detail live in `docs/tasks/<id>-<slug>.md`; this plan carries the rules shared by all of them.
 
 **Goal:** Answer the user's feedback on 0.4.0 (values at session open, exact values, streaming,
-drag between splits, a context bar, tidier sidebar groups) and release 0.5.0.
+drag between splits, a context bar, tidier sidebar groups) and release 0.4.2.
 
 **Architecture:** Sidecar additions in `sidecar/src/claude/` (open-time values from a local
 settings read, merged per-block assistant messages, coalesced text and thinking deltas, context
@@ -231,14 +231,14 @@ opened, without a hide menu; sessions with no user message are left out of the l
 `other_sessions_has_no_hide_menu`, `empty_sessions_left_out_of_the_list`,
 `search_still_finds_empty_sessions`, `folder_named_like_the_group_stays_separate`.
 
-### P2-T46: Verification and 0.5.0 (after the lanes)
+### P2-T46: Verification and 0.4.2 (after the lanes)
 
 - [ ] Gates on merged `main`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`.
 - [ ] End-to-end probes: the fake-gateway set (including `no_model_request_before_first_prompt` and
   `values_known_before_first_prompt`) and `replies_stream_before_they_complete`.
 - [ ] The product-name sweep and the bundle numbers recorded.
 - [ ] `docs/verification/plan-2d.md`; manual checks added to P2-T16; changelog assembled; version
-  0.5.0. No screenshots or browser use in this release.
+  0.4.2. No screenshots or browser use in this release.
 
 ## Note for Plan 3
 

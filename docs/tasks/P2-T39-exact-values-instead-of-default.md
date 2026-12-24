@@ -153,3 +153,12 @@ Rust, `agent_not_found.rs`:
 - [ ] `cargo xtask check` passes.
 - [ ] Changelog fragment ("Pills show the exact model, effort and mode instead of Default; the
   app's own text names no particular agent.") and `feat(P2-T39): …`.
+
+## Owner decision (2026-12-24, binding)
+
+Connection-type choices and their hints name no provider or cloud ("Anthropic API key", "Amazon
+Bedrock", "Google Vertex AI", "AWS configuration" go). They are labelled by what they need, for
+example "API key", "Agent account sign-in", "Gateway URL", "Cloud model service (region and
+credentials profile)", "Cloud model service (project and region)". The stored profile kinds and
+the settings they produce are unchanged; only visible text changes. A test asserts no visible
+string in the profile form or the connection list contains a provider or cloud name.

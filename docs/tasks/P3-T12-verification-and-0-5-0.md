@@ -2,7 +2,7 @@
 id: P3-T12
 title: "Verification and 0.5.0"
 plan: plan-3-plugins-and-mcp
-status: planned
+status: todo
 depends_on: [P3-T08, P3-T10, P3-T11]
 test_commit: null
 feat_commit: null

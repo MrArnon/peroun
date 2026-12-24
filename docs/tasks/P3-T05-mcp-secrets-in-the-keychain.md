@@ -2,7 +2,7 @@
 id: P3-T05
 title: "MCP secrets in the keychain"
 plan: plan-3-plugins-and-mcp
-status: planned
+status: todo
 depends_on: [P3-T02]
 test_commit: null
 feat_commit: null

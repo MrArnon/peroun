@@ -2,7 +2,7 @@
 id: P3-T02
 title: "The peroun-cli crate and runner"
 plan: plan-3-plugins-and-mcp
-status: planned
+status: todo
 depends_on: [P3-S1]
 test_commit: null
 feat_commit: null
