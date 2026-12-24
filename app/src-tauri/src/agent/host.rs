@@ -7,6 +7,8 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use peroun_cli::mcp::redact_detail;
+use peroun_cli::text::clean_line;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -24,6 +26,35 @@ const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 #[must_use]
 pub fn valid_permission_mode(mode: &str) -> bool {
     PERMISSION_MODES.contains(&mode)
+}
+
+const MAX_MCP_NAME_CHARS: usize = 200;
+const LIVE_ERROR_BYTES: usize = 500;
+const MAX_LIVE_ROWS: usize = 200;
+const BAD_MCP_NAME: &str = "not a valid server name";
+
+pub fn valid_mcp_name(name: &str) -> bool {
+    let count = name.chars().count();
+    (1..=MAX_MCP_NAME_CHARS).contains(&count)
+        && !name.chars().any(|c| {
+            matches!(
+                c,
+                '\u{0}'..='\u{1f}'
+                    | '\u{7f}'..='\u{9f}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{feff}'
+            )
+        })
+}
+
+fn check_mcp_name(name: &str) -> Result<(), String> {
+    if valid_mcp_name(name) {
+        Ok(())
+    } else {
+        Err(BAD_MCP_NAME.to_string())
+    }
 }
 
 const SUGGESTION_KEYS: [&str; 2] = ["suggestions", "updatedPermissions"];
@@ -318,6 +349,50 @@ impl AgentHost {
         )
     }
 
+    /// Each open session's view of its servers, with every error redacted whole and then bounded.
+    pub fn mcp_status(&self, key: &str) -> Result<Value, String> {
+        let result = self.call(key, "session/mcpStatus", json!({ "sessionKey": key }))?;
+        let Some(Value::Array(mut servers)) = result.get("servers").cloned() else {
+            return Err("the agent sent no server status".to_string());
+        };
+        servers.truncate(MAX_LIVE_ROWS);
+        for row in &mut servers {
+            if let Some(error) = row.get_mut("error") {
+                *error = match error.as_str() {
+                    Some(text) => Value::String(clean_line(&redact_detail(text), LIVE_ERROR_BYTES)),
+                    None => Value::Null,
+                };
+            }
+        }
+        Ok(Value::Array(servers))
+    }
+
+    pub fn mcp_reconnect(&self, key: &str, name: &str) -> Result<(), String> {
+        check_mcp_name(name)?;
+        self.simple(
+            key,
+            "session/mcpReconnect",
+            json!({ "sessionKey": key, "name": name }),
+        )
+    }
+
+    pub fn mcp_toggle(&self, key: &str, name: &str, enabled: bool) -> Result<(), String> {
+        check_mcp_name(name)?;
+        self.simple(
+            key,
+            "session/mcpToggle",
+            json!({ "sessionKey": key, "name": name, "enabled": enabled }),
+        )
+    }
+
+    pub fn reload_plugins(&self, key: &str, force: bool) -> Result<Value, String> {
+        self.call(
+            key,
+            "session/reloadPlugins",
+            json!({ "sessionKey": key, "force": force }),
+        )
+    }
+
     pub fn respond(&self, key: &str, request_id: &str, response: Value) -> Result<(), String> {
         let mut response = response;
         drop_disallowed_mode_updates(&mut response);
@@ -404,8 +479,12 @@ impl AgentHost {
     }
 
     fn simple(&self, key: &str, method: &str, params: Value) -> Result<(), String> {
+        self.call(key, method, params).map(|_| ())
+    }
+
+    fn call(&self, key: &str, method: &str, params: Value) -> Result<Value, String> {
         let (sidecar, _) = self.shared.transition(key, |_| None)?;
-        self.shared.request(&sidecar, method, params).map(|_| ())
+        self.shared.request(&sidecar, method, params)
     }
 
     fn ensure_sidecar(&self) -> Result<Arc<Sidecar>, String> {

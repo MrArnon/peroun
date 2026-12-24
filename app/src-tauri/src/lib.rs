@@ -11,6 +11,7 @@ mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
+pub use agent::valid_mcp_name;
 pub use agent::{
     AGENT_NOT_FOUND, AgentHost, AgentStartRequest, GitInitGuard, LiveSession, PERMISSION_MODES,
     SidecarSpec, StartRequest, agent_not_found_in, drop_disallowed_mode_updates, git_init_notice,
