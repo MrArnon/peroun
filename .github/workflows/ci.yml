@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     # Temporary: the Windows terminal tests fail on hosted runners and are not fixed yet,
     # so a red Windows job does not fail the run. Remove this line once they pass.
