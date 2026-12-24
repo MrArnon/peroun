@@ -29,8 +29,10 @@ const TOKEN_PREFIXES: &[&str] = &[
     "eyj",
 ];
 const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
-const OPENERS: &[char] = &['(', '"', '\'', '<'];
-const CLOSERS: &[char] = &[')', '"', '\'', '>', ',', '.', ';', ':'];
+const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '<'];
+const CLOSERS: &[char] = &[')', ']', '}', '"', '\'', '>', ',', '.', ';', ':'];
+/// Characters after which rules 3 to 8 are tried again inside a word.
+const INNER_STARTS: &[char] = &['(', '[', '{', '"', '\'', '<', '=', ':', ','];
 const QUOTES: &[char] = &['"', '\''];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -299,8 +301,8 @@ pub fn parse_mcp_get(stdout: &str) -> Option<McpServerDetails> {
         None => (command_clean.as_deref().map(str::trim), &words[..]),
     };
     let command = command.map(|c| {
-        let redacted = redact_list(&[c]).0.join(" ");
-        clean_line(&redacted, PART_BYTES)
+        let words: Vec<&str> = c.split_whitespace().collect();
+        clean_line(&redact_words(&words, unbalanced(c)).join(" "), PART_BYTES)
     });
     let args = redact_words(rest, unbalanced(&args_clean))
         .iter()
@@ -833,10 +835,121 @@ fn redact_word(arg: &str) -> Step {
             Then::Nothing,
         );
     }
-    if let Some((out, secret)) = redact_urls(arg) {
-        return Step::replace(out, secret, Then::Nothing);
+    let urls = redact_urls(arg);
+    let base = urls.as_ref().map_or(arg, |(out, _)| out.as_str());
+    let url_secret = urls.as_ref().is_some_and(|(_, secret)| *secret);
+    if let Some(step) = inner_word(base) {
+        let text = step.text.or_else(|| urls.map(|(out, _)| out));
+        return Step {
+            text,
+            secret: step.secret || url_secret,
+            then: step.then,
+        };
     }
-    Step::keep(Then::Nothing)
+    match urls {
+        Some((out, secret)) => Step::replace(out, secret, Then::Nothing),
+        None => Step::keep(Then::Nothing),
+    }
+}
+
+/// Flags, token prefixes, JWTs and JSON pairs found past a quote, bracket, `=`, `:` or `,`.
+fn inner_word(arg: &str) -> Option<Step> {
+    if let Some(at) = jwt_start(arg) {
+        return Some(Step::replace(
+            format!("{}{MASK}", &arg[..at]),
+            true,
+            Then::Nothing,
+        ));
+    }
+    let bytes = arg.as_bytes();
+    for at in 0..bytes.len().saturating_sub(1) {
+        let c = bytes[at] as char;
+        let next = bytes[at + 1].to_ascii_lowercase();
+        // Cheap filter: the first letters of the token prefixes, a flag, or a JSON key.
+        if !INNER_STARTS.contains(&c) || !(b"bsgxae-".contains(&next) || matches!(c, '{' | ',')) {
+            continue;
+        }
+        let (lead, rest) = arg.split_at(at + 1);
+        let prefixed = |p: &&str| {
+            rest.as_bytes()
+                .get(..p.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(p.as_bytes()))
+        };
+        if TOKEN_PREFIXES.iter().any(prefixed) {
+            return Some(Step::replace(format!("{lead}{MASK}"), true, Then::Nothing));
+        }
+        let step = if !rest.starts_with('-') {
+            matches!(c, '{' | ',').then(|| json_pair(rest)).flatten()
+        } else if !short_flag_name(rest) {
+            None
+        } else if let Some(header) = attached_header(rest) {
+            Some(attached_header_word(rest, header))
+        } else if let Some(step) = attached_flag_word(rest) {
+            Some(step)
+        } else if is_secret_flag(rest) {
+            Some(Step::keep(Then::Start(Run::Mask)))
+        } else {
+            None
+        };
+        if let Some(step) = step {
+            return Some(Step {
+                text: step.text.map(|t| format!("{lead}{t}")),
+                secret: step.secret,
+                then: step.then,
+            });
+        }
+    }
+    None
+}
+
+/// A flag whose name ends within [`NAME_BYTES`], so scanning every start stays linear.
+fn short_flag_name(rest: &str) -> bool {
+    rest.len() <= NAME_BYTES
+        || rest.as_bytes()[..NAME_BYTES]
+            .iter()
+            .any(|&b| b == b'=' || b == b':' || b.is_ascii_whitespace())
+}
+
+/// `"key":value` with a secret-looking key; the key is bounded so long noise stays linear.
+fn json_pair(rest: &str) -> Option<Step> {
+    let window = &rest.as_bytes()[..rest.len().min(NAME_BYTES)];
+    let colon = window.iter().position(|&b| b == b':')?;
+    let key = rest[..colon].trim().trim_matches(QUOTES);
+    if !is_header_secret(key) {
+        return None;
+    }
+    if rest[colon + 1..].is_empty() {
+        return Some(Step::keep(Then::Start(Run::Mask)));
+    }
+    Some(Step::replace(
+        format!("{}{MASK}", &rest[..=colon]),
+        true,
+        Then::Start(Run::Mask),
+    ))
+}
+
+/// The start of `eyJ` followed by two `.`-separated base64url segments.
+fn jwt_start(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let segment = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_');
+    let run_end = |from: usize| from + bytes[from..].iter().take_while(|&&b| segment(b)).count();
+    let mut from = 0;
+    while let Some(found) = s[from..].find("eyJ") {
+        let at = from + found;
+        let first = run_end(at + 3);
+        from = first.max(at + 1);
+        if bytes.get(first) != Some(&b'.') || first == at + 3 {
+            continue;
+        }
+        let second = run_end(first + 1);
+        if second > first + 1 && bytes.get(second) == Some(&b'.') {
+            let third = run_end(second + 1);
+            if third > second + 1 {
+                return Some(at);
+            }
+        }
+    }
+    None
 }
 
 /// `Authorization:` (a value follows) or `Authorization:value`, quotes around it ignored.
