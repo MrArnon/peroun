@@ -2,10 +2,10 @@
 id: P3-T03
 title: "Plugin and marketplace parsing"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T02]
-test_commit: null
-feat_commit: null
+test_commit: a6adac012b58ff10a205e1824c795d898727ab69
+feat_commit: 5813cea3f7c05913565788b337e04292426ebffe
 ---
 
 # P3-T03: Plugin and marketplace parsing
