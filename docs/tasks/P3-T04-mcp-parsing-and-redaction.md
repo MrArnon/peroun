@@ -111,11 +111,20 @@ pub fn holds_secret(url: Option<&str>, args: &[String]) -> bool;   // P3-T08's a
   `clean_line(_, 300)` (≤ 300 bytes, then `…`). The host uses it for every other piece of free
   text from the agent CLI or the SDK that reaches the webview (P3-T06, P3-T07, P3-T08). Server
   error bodies and the agent CLI's own messages can echo addresses and tokens.
-- **`holds_secret`** is true only for values redaction would mask as secrets: user info in the
-  URL; a query parameter whose key contains a secret word; and, in the arguments, a value masked
-  by rules 1 to 4 (a secret-looking flag's value, the word after `bearer` or `basic`, a
-  header-shaped value) or rule 6 (a token prefix). A plain query (`?page=2`), a fragment, rule 5
-  (`NAME=value`) and rule 7 (a long name such as a 40-character dashed server name) do not count.
+- **`holds_secret`** is true only for values redaction would mask as secrets. The spec's
+  Security 3 decides: "An address or argument that holds a secret (user info, a secret-named
+  query parameter, a secret-named `NAME=value`, a secret flag's value) needs a native
+  confirmation in the core first". So it is true for:
+  - user info, or a query parameter whose key contains a secret word, in the URL or in any URL
+    found in an argument (rule 8, any scheme, such as `postgresql://u:p@h/db`);
+  - a `NAME=value` argument whose `NAME` contains a secret word (`GITHUB_TOKEN=x`), with the same
+    secret words as the flags above;
+  - a value masked by rules 1 to 4 (a secret-looking flag's value, the word after `bearer` or
+    `basic`, a header-shaped value) or rule 6 (a token prefix).
+
+  A plain query (`?page=2`), a fragment, a URL without user info (`redis://h:6379`), a
+  `NAME=value` with a plain name (`LOG_LEVEL=debug`) and rule 7 (a long name such as a
+  39-character dashed server name) do not count.
 - **Wrapper.** When the command's file name, without `.exe` and compared case-insensitively, is
   `peroun-mcp-env`, and the arguments are `run <entry> -- <program> [args…]` with `<entry>`
   exactly `mcp-` and 24 lowercase hexadecimal digits (the form of P3-T05's `is_mcp_entry_id`,
@@ -248,8 +257,10 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
   an invalid entry id, or with `profile1`, is shown as is, with `in_keychain` false.
 - `holds_secret_only_for_masked_secrets`: true for `https://u:p@h.invalid/mcp`,
   `https://h.invalid/mcp?api_key=x`, `["--api-key","x"]`, `["--token=x"]`, `["Bearer","x"]` and
-  `["ghp_x"]`; false for `https://h.invalid/mcp?page=2#top`, `["--verbose","-p","8080"]`,
-  `["LOG_LEVEL=debug"]` and the 39-character name `my-long-server-name-with-digits-2026-ab`.
+  `["ghp_x"]`, `["postgresql://u:p@h.invalid/db"]`, `["https://h.invalid/?api_key=x"]` and
+  `["GITHUB_TOKEN=x"]`; false for `https://h.invalid/mcp?page=2#top`,
+  `["--verbose","-p","8080"]`, `["redis://h.invalid:6379"]`, `["LOG_LEVEL=debug"]` and the
+  39-character name `my-long-server-name-with-digits-2026-ab`.
 - `crlf_tolerated`: each fixture with `\r\n` line ends parses to the same result.
 - `never_panics_on_noise`: 1,000 byte strings from a fixed-seed generator written in the test, fed
   through `String::from_utf8_lossy` to both parsers and to both redactors: no panic.

@@ -153,8 +153,11 @@ impl AgentHost {
   server name")`, and the fake receives nothing.
 - `error_redacted`: the fake answers a row whose `error` is
   `"Failed https://u:p@h.invalid/?k=fake-token-1234 Bearer fake-token-1234"` → the returned
-  array holds no `fake-token-1234` and no `u:p@`; an `error` of `"x"` 480 times, a space and
-  `postgresql://admin:fake-pass-long-enough@h.invalid/db` holds no `fake-pass` and is at most
+  array holds no `fake-token-1234` and no `u:p@`.
+- `error_redacted_before_cut`: an `error` of `"x"` 468 times, a space and
+  `postgresql://admin:fake-pass-long-enough@h.invalid/db` (469 characters before the URL; the
+  prefix length places the cut inside the password, so a cut-then-redact host keeps
+  `admin:fake-pass-lo`) → the returned error holds `postgresql://•••@`, no `fake`, and is at most
   503 bytes.
 
 ## Rulings

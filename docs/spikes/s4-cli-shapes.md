@@ -301,7 +301,8 @@ coordinator on 2026-12-24.
    user info, a secret-named query parameter and a secret flag's value; then the core asks "This
    looks like a secret. It will be stored in clear in the agent's configuration and visible to
    other local programs while it is added." with Cancel as the default and "Add anyway". A plain
-   `?page=2` asks nothing.
+   `?page=2` asks nothing. (The final check below widened `holds_secret` and changed the text and
+   the keys.)
 3. **R3.** Every description of the keychain record now names the variable and header names it
    holds.
 4. **R4.** P3-T11 asks `extSessionsInFolder` when details open, on a folder change and on agent
@@ -312,6 +313,27 @@ coordinator on 2026-12-24.
 6. **R6.** `McpServerDetails.keychain_entry` had no consumer left and was removed; `in_keychain`
    carries what the UI needs, and the entry id never leaves the core.
 7. **R7.** The plan's test lists follow the task files' order and are wrapped.
+
+### Final check of the probe
+
+The final check of the re-review's commit found 2 Important and 2 Minor points, ruled on by the
+coordinator on 2026-12-24.
+
+1. **F1. The boundary tests bite.** A prefix of 469 (P3-T06), 269 (P3-T07) or 173 (P3-T08)
+   characters puts the cut inside the password, so a cut-then-redact implementation keeps
+   `fake-pass-lo` and fails; each row says so and asserts `postgresql://•••@` and no `fake`.
+   With the old prefixes the cut fell before the password and the tests passed either way.
+2. **F2. `holds_secret` covers what redaction masks.** User info in any URL found in an argument
+   (the database connection strings I3 was raised for) and a secret-named `NAME=value`
+   (`GITHUB_TOKEN=x`) now need consent too, as the spec's Security 3 says.
+3. **F3. The consent text says what really happens:** "This looks like a secret. It will be stored
+   in clear in the agent's configuration and passed on the server's command line each time it
+   starts." The JSON no longer passes on Peroun's command line, but the value sits in the server's
+   argv whenever the agent starts it.
+4. **F4. Only a click adds.** "Add anyway" needs an explicit click; Enter and Escape cancel. The
+   dialog plugin cannot choose the default button (on macOS the first is the default), so when it
+   cannot make Cancel the default the core shows its own small consent window with those keys.
+   P3-T12 checks it by hand.
 
 ### Spec amended
 

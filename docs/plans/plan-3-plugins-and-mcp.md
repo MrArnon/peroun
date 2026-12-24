@@ -63,9 +63,9 @@ the lockfile) for process-group kills on Unix.
    P3-T08).
 10. A marketplace remove → a native confirmation listing every plugin it takes, in every scope
     and folder; declining runs nothing (P3-T07, P3-T10).
-11. An MCP add whose URL or arguments hold a secret → a native confirmation (Cancel by default)
-    before it is stored in clear; a plain query passes; the add-json JSON never appears in argv
-    (P3-T02, P3-T07, P3-T08).
+11. An MCP add whose URL or arguments hold a secret → a native confirmation (only an explicit click
+    adds it) before it is stored in clear; a plain query passes; the add-json JSON never appears in
+    argv (P3-T02, P3-T07, P3-T08).
 12. Free text cut to a length bound → redacted whole first, so no secret fragment survives the cut
     (P3-T06, P3-T07, P3-T08).
 
@@ -176,7 +176,7 @@ server configuration never forwarded; host commands `agent_mcp_status`, `agent_m
 `config_never_forwarded`, `unknown_status_is_unknown`, `error_cleaned_and_bounded`,
 `reconnect_and_toggle_call_sdk`, `missing_sdk_method_reports_error`, `reload_holds_on_cache_impact`,
 `reload_force_skips_hold`, `reload_busy_reports_busy`; host `mcp_commands_forward_to_sidecar`,
-`invalid_server_name_refused`, `error_redacted`.
+`invalid_server_name_refused`, `error_redacted`, `error_redacted_before_cut`.
 
 ### P3-T07: Host commands for plugins and marketplaces
 

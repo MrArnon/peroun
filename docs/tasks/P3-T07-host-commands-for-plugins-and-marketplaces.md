@@ -220,11 +220,14 @@ plugin".
 | `InstallPlugin` | Install plugin? | Install <id> for <scope phrase>? Plugins can run commands and programs on this computer. | Install |
 | `AddProgramServer` | Add MCP server? | Add <name>? Sessions will start this program: <command> <args joined by spaces> | Add server |
 | `HealthCommand` | Use this health command? | Peroun will run this program to check <server>: <program> <args joined by spaces> | Use command |
-| `StoreInClear` | Store this value in clear? | This looks like a secret. It will be stored in clear in the agent's configuration and visible to other local programs while it is added. | Add anyway |
+| `StoreInClear` | Store this value in clear? | This looks like a secret. It will be stored in clear in the agent's configuration and passed on the server's command line each time it starts. | Add anyway |
 | `RemoveMarketplace` | Remove marketplace? | Remove <name>? The agent will also uninstall these plugins and delete their saved data: <one line per plugin>, or "No installed plugin comes from it." | Remove |
 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
-folder". The cancel button is "Cancel"; for `StoreInClear` it is also the default button. The body
+folder". The cancel button is "Cancel". For `StoreInClear`, "Add anyway" requires an explicit
+click: Enter and Escape both cancel. If the native dialog cannot make Cancel the default (on
+macOS the first button is the default, and the dialog plugin has no option to choose it), the core
+shows its own small consent window with those keys instead. The body
 puts the program line on its own line.
 
 ## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
@@ -293,8 +296,10 @@ value, `known()` from temporary folders, and an `emit` that records events.
 - `error_and_message_redacted`: an exit 1 with stderr `bad https://u:p@h.invalid/?token=abc` →
   "The command failed: bad https://•••@h.invalid/?token=•••"; a JSON `message` holding
   `Bearer abc` → `Bearer •••`.
-- `error_redacted_before_cut`: an exit 1 with stderr `"x"` 280 times, a space and
-  `postgresql://admin:fake-pass-long-enough@h.invalid/db` → the error holds no `fake-pass`.
+- `error_redacted_before_cut`: an exit 1 with stderr `"x"` 268 times, a space and
+  `postgresql://admin:fake-pass-long-enough@h.invalid/db` (269 characters before the URL; the
+  prefix length places the cut inside the password, so a cut-then-redact host keeps
+  `admin:fake-pass-lo`) → the error holds `postgresql://•••@` and no `fake`.
 - `turn_off_for_me_disables_project_plugin_locally`: the list holds `a@m` at project scope only;
   `disable` with scope local runs `plugin disable a@m --json --scope local`; the second list shows
   the project row disabled → `done`.

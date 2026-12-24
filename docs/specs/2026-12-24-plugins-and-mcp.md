@@ -369,14 +369,15 @@ agent config (via `mcp add-json`, no values):
    a value or a path the user did not type.
 3. **No secret in argv.** `add-json` receives JSON without `env` or `headers`, on stdin (its `-`
    form), so the JSON never appears in an argument list. An address or argument that holds a secret
-   (user info, a secret-named query parameter, a secret flag's value) needs a native confirmation in
-   the core first: "This looks like a secret. It will be stored in clear in the agent's
-   configuration and visible to other local programs while it is added.", with Cancel as the default
-   and "Add anyway", because the agent writes URLs and arguments to its config in clear. A plain
-   query, a fragment or a long name asks nothing. Servers that take a secret only as an argument
-   cannot keep it out of the agent's config: the wrapper starts them without a shell, so a variable
-   in an argument is never expanded. Validation rejects names and ids that start with `-` or hold
-   control characters, so nothing becomes an option.
+   (user info, a secret-named query parameter, a secret-named `NAME=value`, a secret flag's value)
+   needs a native confirmation in the core first: "This looks like a secret. It will be stored in
+   clear in the agent's configuration and passed on the server's command line each time it starts.",
+   where only an explicit click on "Add anyway" adds it (Enter and Escape cancel), because the agent
+   writes URLs and arguments to its config in clear. A plain query, a fragment or a long name asks
+   nothing. Servers that take a secret only as an argument cannot keep it out of the agent's config:
+   the wrapper starts them without a shell, so a variable in an argument is never expanded.
+   Validation rejects names and ids that start with `-` or hold control characters, so nothing
+   becomes an option.
 4. **No shell.** Every command is an argument list. The environment is the user's own, less the
    nested-session markers (ADR 0009), with `NO_COLOR=1`, `TERM=dumb` and
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so management commands make no update checks or

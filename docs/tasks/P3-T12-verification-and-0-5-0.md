@@ -66,6 +66,9 @@ reads (so the debug `peroun-mcp-env` finds the entries), and a consent that answ
   and config-file values, the add form in both kinds, the problem marker.
 - Screenshots of each scene in light and dark at 1280×800 and 900×700, reviewed against the spec;
   findings fixed in one wave and re-shot.
+- The "store in clear" consent on each platform: Enter and Escape cancel, only a click on "Add
+  anyway" adds the server (the core's own window where the native dialog cannot default to
+  Cancel).
 - Keyboard-only pass through all three tabs and the add form; a screen reader pass on macOS
   (VoiceOver) for the switch, the menus, the tabs and the live regions.
 - The two keychain end-to-end tests also run on Linux and Windows, since P3-S1 probed the

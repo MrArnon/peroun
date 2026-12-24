@@ -136,7 +136,8 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
    uses `mcp_spec::split_json`. `spec.validate()`. Any failure → `Err(invalidInput)`, no event,
    nothing run.
 2. Queue an `mcpAdd` write job. When `peroun_cli::mcp::holds_secret(url, args)` is true (user
-   info, a secret-named query parameter, a secret flag's value; P3-T04), the job first asks
+   info or a secret-named query parameter in any URL, a secret-named `NAME=value`, a secret
+   flag's value; P3-T04), the job first asks
    `consent.confirm(StoreInClear { name })`, because the agent writes URLs and arguments to its
    config in clear; `false` → `declined`, nothing saved or run. A plain query, a fragment or a
    long name asks nothing. Servers that take a secret only as an argument can be added only this
@@ -253,7 +254,8 @@ and a temporary settings file.
   consent sees `StoreInClear { name }` first; declined → `declined`, nothing saved, nothing run;
   accepted → the add runs.
 - `add_secret_args_need_consent`: a stdio add with args `["--api-key","x"]` → `StoreInClear`
-  before `AddProgramServer`.
+  before `AddProgramServer`; the same for args `["db.mjs","postgresql://u:p@h.invalid/db"]` and
+  for `["GITHUB_TOKEN=x"]`.
 - `add_plain_query_needs_no_consent`: an http add with URL `https://h.invalid/mcp?page=2#top` →
   no consent call; the add runs.
 - `add_error_redacted`: add-json exits 1 with stderr
@@ -300,8 +302,10 @@ and a temporary settings file.
 - `unsupported_interval_refused`: 7 → `invalidInput`.
 - `health_command_runs_with_limit`: a command that sleeps → unhealthy "timed out" within 15 s; one
   that prints `ok\nmore` and exits 0 → healthy, `line == "ok"`.
-- `health_line_redacted_before_cut`: a command that prints `"x"` 190 times, a space and
-  `postgresql://u:fake-pass-long-enough@h.invalid/db` → `line` holds no `fake-pass`.
+- `health_line_redacted_before_cut`: a command that prints `"x"` 172 times, a space and
+  `postgresql://u:fake-pass-long-enough@h.invalid/db` (173 characters before the URL; the prefix
+  length places the cut inside the password, so a cut-then-redact host keeps `u:fake-pass-lo`) →
+  `line` holds `postgresql://•••@` and no `fake`.
 - `health_program_from_core_dialog`: `health_pick` uses `pick_program`'s path; consent sees it;
   declined → not saved.
 - `health_settings_file_mode_and_shape`: after a pick and an interval change, the file parses to
