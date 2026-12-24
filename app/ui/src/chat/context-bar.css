@@ -2,7 +2,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-1);
+  /* The padding gives the tooltip a hover target taller than the 3 px track. */
+  padding-block: var(--space-1);
 }
 
 .context-track {

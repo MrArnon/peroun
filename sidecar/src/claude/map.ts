@@ -286,8 +286,9 @@ function windowOf(modelUsage: unknown, model: string | undefined): number | null
   if (!isDict(modelUsage)) return null;
   const size = (e: unknown) =>
     isDict(e) && num(e.contextWindow) > 0 ? num(e.contextWindow) : null;
-  const own = model === undefined ? null : size(modelUsage[model]);
-  if (own !== null) return own;
+  // The current model's own entry decides, even without a window: another entry's window
+  // (a subagent's, a compaction model's) would be the wrong denominator.
+  if (model !== undefined && model in modelUsage) return size(modelUsage[model]);
   let best: { tokens: number; window: number | null } | null = null;
   for (const e of Object.values(modelUsage)) {
     if (!isDict(e)) continue;
