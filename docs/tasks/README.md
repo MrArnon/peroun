@@ -74,7 +74,7 @@ files, not the table.
 | [P2-T46](P2-T46-verification-and-0-5-0.md) | Verification and 0.4.2 | plan-2d-feedback | done | P2-T38, P2-T39, P2-T40, P2-T41, P2-T42, P2-T43, P2-T44, P2-T45 |
 | [P3-S1](P3-S1-agent-cli-output-shapes.md) | Agent CLI output shapes | plan-3-plugins-and-mcp | done | P2-T14 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-and-mcp | planned | P2-T14, P3-T12 |
-| [P3-T02](P3-T02-the-peroun-cli-crate-and-runner.md) | The peroun-cli crate and runner | plan-3-plugins-and-mcp | todo | P3-S1 |
+| [P3-T02](P3-T02-the-peroun-cli-crate-and-runner.md) | The peroun-cli crate and runner | plan-3-plugins-and-mcp | done | P3-S1 |
 | [P3-T03](P3-T03-plugin-and-marketplace-parsing.md) | Plugin and marketplace parsing | plan-3-plugins-and-mcp | todo | P3-T02 |
 | [P3-T04](P3-T04-mcp-parsing-and-redaction.md) | MCP parsing and redaction | plan-3-plugins-and-mcp | todo | P3-T02 |
 | [P3-T05](P3-T05-mcp-secrets-in-the-keychain.md) | MCP secrets in the keychain | plan-3-plugins-and-mcp | todo | P3-T02 |
@@ -96,7 +96,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 1/13 done
+- Plan 3: 2/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
