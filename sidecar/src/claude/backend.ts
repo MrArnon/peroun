@@ -15,8 +15,8 @@ import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js"
 import { createRequestBridge } from "./requests.js";
 import {
   clampEffort,
+  modelOverride,
   type ReadSettings,
-  readAgentSettings,
   SETTINGS_READ_TIMEOUT_MS,
   type SettingsSnapshot,
   UNKNOWN_SETTINGS,
@@ -133,20 +133,24 @@ const profileMode = (settings: object | undefined): string | null => {
   return typeof mode === "string" ? mode : null;
 };
 
-const appliedEffort = (answer: unknown): string | null => {
-  const applied = isDict(answer) ? answer.applied : undefined;
-  const effort = isDict(applied) ? applied.effort : undefined;
-  return isEffortLevel(effort) ? effort : null;
+const applied = (answer: unknown): Dict => {
+  const value = isDict(answer) ? answer.applied : undefined;
+  return isDict(value) ? value : {};
 };
 
 const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
 
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
-function currentModel(model: string, rows: ModelOption[]): string | null {
+// Several rows can share that id; the row already shown, then a named row, wins over the
+// agent's "default" row, so a pick is not shown as the default after the first turn.
+function currentModel(model: string, rows: ModelOption[], shown: string | null): string | null {
   if (!model) return null;
+  const exact = rows.find((r) => r.value === model);
+  if (exact) return exact.value;
+  const twins = rows.filter((r) => r.resolvedModel === model);
   return (
-    (rows.find((r) => r.value === model) ?? rows.find((r) => r.resolvedModel === model))?.value ??
-    model
+    (twins.find((r) => r.value === shown) ?? twins.find((r) => r.value !== "default") ?? twins[0])
+      ?.value ?? model
   );
 }
 
@@ -185,13 +189,16 @@ function createInputQueue() {
   };
 }
 
-const sdkQuery = query as unknown as QueryFn;
-
+/**
+ * `readSettings` and `processEnv` feed only what the pills show before the first turn. Their
+ * defaults read nothing, so a test never sees the real user's settings or environment; the
+ * sidecar's entry point passes the real ones.
+ */
 export function createClaudeBackend(
-  queryFn: QueryFn = sdkQuery,
+  queryFn: QueryFn = query as unknown as QueryFn,
   versionFn: VersionFn = claudeVersion,
-  // A fake agent must never read the real user's settings files.
-  readSettings: ReadSettings = queryFn === sdkQuery ? readAgentSettings : noSettings,
+  readSettings: ReadSettings = noSettings,
+  processEnv: NodeJS.ProcessEnv = {},
 ): AgentBackend {
   return {
     async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
@@ -226,6 +233,12 @@ export function createClaudeBackend(
         if (closed) throw new Error("session is closed");
       };
 
+      const envOptions = {
+        extra: p.env,
+        profile: p.stripAuthEnv === true,
+        blanked: blankedNames(p.settings),
+        keep: p.keepEnv,
+      };
       const options = {
         pathToClaudeCodeExecutable: p.claudePath,
         settingSources: ["user", "project", "local"],
@@ -234,12 +247,7 @@ export function createClaudeBackend(
         canUseTool: bridge.canUseTool,
         // A person answers every request here, so a call auto mode cannot check is asked, not refused.
         askWhenAutoModeCannotCheck: true,
-        env: childEnv({
-          extra: p.env,
-          profile: p.stripAuthEnv === true,
-          blanked: blankedNames(p.settings),
-          keep: p.keepEnv,
-        }),
+        env: childEnv(envOptions),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(requested ? { permissionMode: requested } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),
@@ -269,27 +277,56 @@ export function createClaudeBackend(
       // What the agent reported or was asked for; until then, the local guesses below.
       let reportedModel: string | null = null;
       let reportedEffort: string | null | undefined;
+      let effortFromReady = false;
+      let agentModel: string | null | undefined;
       let agentEffort: string | null = null;
       let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
       const settings = isDict(p.settings) ? p.settings : {};
+      const profileEnv = isDict(settings.env) ? settings.env : {};
+      // Only this one variable is read from the agent's environment, and only a model id leaves.
+      const childModel = modelOverride(childEnv(envOptions, processEnv).ANTHROPIC_MODEL);
+      // ANTHROPIC_MODEL outranks the `model` setting; the profile's own env sits above the
+      // settings files' env, which sits above the agent's start environment.
+      const overrideModel = (): string | null | undefined => {
+        if ("ANTHROPIC_MODEL" in profileEnv) return modelOverride(profileEnv.ANTHROPIC_MODEL);
+        if (snapshot.envModel !== undefined) return snapshot.envModel;
+        return childModel;
+      };
       let current: string | null = null;
       let effort: string | null = null;
       const resolveCurrent = (list: ModelOption[]): string | null => {
-        const model = reportedModel ?? named(settings.model) ?? snapshot.model;
-        if (model) return currentModel(model, list);
+        if (reportedModel) return currentModel(reportedModel, list, current);
+        const override = agentModel !== undefined ? agentModel : overrideModel();
+        // An override that is not a model id hides which model runs.
+        if (override === null) return null;
+        const model = override ?? named(settings.model) ?? snapshot.model;
+        if (model) return currentModel(model, list, current);
         return list.some((r) => r.value === "default") ? "default" : null;
       };
+      const wantedEffort = (): string | null =>
+        reportedEffort !== undefined
+          ? reportedEffort
+          : (agentEffort ??
+            (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
+            snapshot.effort);
       const resolveEffort = (list: ModelOption[], model: string | null): string | null => {
-        const level =
-          reportedEffort !== undefined
-            ? reportedEffort
-            : (agentEffort ??
-              (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
-              snapshot.effort);
         const row = list.find((r) => r.value === model);
         // A model that offers no levels takes none.
         if (row && row.effortLevels.length === 0) return null;
-        return clampEffort(level, row?.effortLevels ?? []);
+        return clampEffort(wantedEffort(), row?.effortLevels ?? []);
+      };
+      // The agent's own clamping is not documented to match, so a clamped level is applied, and
+      // the level shown is the one that runs. The agent's own report is never second-guessed.
+      const applyClamped = (level: string | null) => {
+        const wanted = wantedEffort();
+        if (level === null || wanted === null || level === wanted || effortFromReady) return;
+        if (typeof q.applyFlagSettings !== "function" || closed) return;
+        reportedEffort = level;
+        q.applyFlagSettings({ effortLevel: level }).catch((err) => {
+          console.error(
+            `sidecar: could not apply the effort level (${err instanceof Error ? err.name : "unknown error"})`,
+          );
+        });
       };
       const emitModels = () => {
         if (!rows || closed) return;
@@ -300,6 +337,7 @@ export function createClaudeBackend(
         if (!rows) return;
         const next = resolveCurrent(rows);
         const level = resolveEffort(rows, next);
+        applyClamped(level);
         if (!always && next === current && level === effort) return;
         current = next;
         effort = level;
@@ -321,7 +359,10 @@ export function createClaudeBackend(
       // Init frames carry the session's current model and effort; the newest one wins.
       const onReady = (model: string, m: unknown) => {
         reportedModel = model || null;
-        if (isDict(m) && "effort" in m) reportedEffort = isEffortLevel(m.effort) ? m.effort : null;
+        if (isDict(m) && "effort" in m) {
+          reportedEffort = isEffortLevel(m.effort) ? m.effort : null;
+          effortFromReady = true;
+        }
         updateModels();
       };
 
@@ -348,7 +389,9 @@ export function createClaudeBackend(
         const getSettings = q.getSettings.bind(q);
         void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
           if (closed) return;
-          agentEffort = appliedEffort(answer);
+          const agent = applied(answer);
+          agentEffort = isEffortLevel(agent.effort) ? agent.effort : null;
+          agentModel = modelOverride(agent.model);
           updateModels();
         });
       }
@@ -415,6 +458,8 @@ export function createClaudeBackend(
           await q.setModel(model);
           for (const e of forgetWindow(state)) emit(e);
           reportedModel = model || null;
+          // The user moved on from the reported model, so a level it lacks is applied clamped.
+          effortFromReady = false;
           updateModels(true);
         },
         async setEffort(level) {
@@ -425,6 +470,7 @@ export function createClaudeBackend(
           }
           await q.applyFlagSettings({ effortLevel: level });
           reportedEffort = level;
+          effortFromReady = false;
           updateModels(true);
         },
         respond: (id, r) => bridge.respond(id, r),

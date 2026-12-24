@@ -1,9 +1,18 @@
-import { createClaudeBackend } from "./claude/backend.js";
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { claudeVersion, createClaudeBackend, type QueryFn } from "./claude/backend.js";
+import { readAgentSettings } from "./claude/settings.js";
 import { runStdio } from "./stdio.js";
 
 process.on("unhandledRejection", () => console.error("sidecar: unhandled rejection"));
 
-void runStdio(process.stdin, process.stdout, createClaudeBackend(), {
+const backend = createClaudeBackend(
+  query as unknown as QueryFn,
+  claudeVersion,
+  readAgentSettings,
+  process.env,
+);
+
+void runStdio(process.stdin, process.stdout, backend, {
   exit: (code) => {
     process.exitCode = code;
     process.stdin.pause();
