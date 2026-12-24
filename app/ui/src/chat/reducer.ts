@@ -11,7 +11,19 @@ type RequestEvent = Extract<
 
 export type ChatItem =
   | { kind: "user"; text: string }
-  | { kind: "assistant"; messageId: string; text: string; thinking: string; streaming: boolean }
+  | {
+      kind: "assistant";
+      messageId: string;
+      text: string;
+      thinking: string;
+      streaming: boolean;
+      /** How many raw blocks the agent has delivered for this message. */
+      nextIndex?: number;
+      /** The stream block the latest delta belonged to. */
+      deltaIndex?: number;
+      /** The latest delta was thinking, so thinking is what streams now. */
+      deltaThinking?: boolean;
+    }
   | {
       kind: "tool";
       toolUseId: string;
@@ -49,6 +61,8 @@ export type ChatState = {
   model?: string | null;
   effort?: string | null;
   pendingResults?: Record<string, { text: string; isError: boolean }>;
+  /** How full the context window is, from the usage the agent sends; absent until it does. */
+  context?: { usedTokens: number; windowTokens: number | null };
 };
 
 export type ChatAction =
@@ -80,6 +94,9 @@ export function initialChatState(): ChatState {
 function findAssistant(items: ChatItem[], messageId: string): number {
   return items.findIndex((i) => i.kind === "assistant" && i.messageId === messageId);
 }
+
+const endStreaming = (items: ChatItem[]): ChatItem[] =>
+  items.map((i) => (i.kind === "assistant" && i.streaming ? { ...i, streaming: false } : i));
 
 function updateRequest(
   state: ChatState,
@@ -126,6 +143,11 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       };
     case "commands":
       return { ...state, commands: action.commands };
+    case "contextUsage":
+      return {
+        ...state,
+        context: { usedTokens: action.usedTokens, windowTokens: action.windowTokens },
+      };
     case "models":
       return { ...state, models: action.models, model: action.current, effort: action.effort };
     case "modeChanged":
@@ -135,19 +157,23 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         requestedMode: action.mode,
+        // A requested mode shows at once; the agent's report replaces it.
+        mode: state.mode ?? action.mode,
         modeFromSettings: action.mode === null,
         modeNote: state.mode === null ? undefined : state.modeNote,
       };
+    case "settingsMode":
+      return state.mode === null ? { ...state, mode: action.mode, modeFromSettings: true } : state;
     case "modeUnavailable":
       return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
     case "promptFailed":
       return { ...state, running: false };
     case "turnEnd":
-      return { ...state, running: false };
+      return { ...state, running: false, items: endStreaming(state.items) };
     case "closed": {
       if (state.closed) return state;
       // Nothing can answer a request once its session is gone.
-      const items = state.items.map((i) =>
+      const items = endStreaming(state.items).map((i) =>
         i.kind === "request" && i.status === "pending" ? { ...i, status: "cancelled" as const } : i,
       );
       return {
@@ -158,6 +184,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       };
     }
     case "textDelta": {
+      const field = action.thinking ? "thinking" : "text";
       const idx = findAssistant(state.items, action.messageId);
       if (idx < 0) {
         return {
@@ -167,17 +194,40 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
             {
               kind: "assistant",
               messageId: action.messageId,
-              text: action.text,
+              text: "",
               thinking: "",
+              [field]: action.text,
               streaming: true,
+              deltaIndex: action.index,
+              deltaThinking: action.thinking === true ? true : undefined,
             },
           ],
         };
       }
+      const cur = state.items[idx];
+      if (cur?.kind !== "assistant") return state;
+      // A finished message only takes deltas for blocks it has not delivered yet.
+      if (
+        !cur.streaming &&
+        !(
+          typeof action.index === "number" &&
+          typeof cur.nextIndex === "number" &&
+          action.index >= cur.nextIndex
+        )
+      ) {
+        return state;
+      }
+      const before = cur[field];
+      const newBlock =
+        before !== "" && typeof action.index === "number" && action.index !== cur.deltaIndex;
       const items = state.items.slice();
-      const cur = items[idx];
-      if (cur.kind !== "assistant" || !cur.streaming) return state;
-      items[idx] = { ...cur, text: cur.text + action.text };
+      items[idx] = {
+        ...cur,
+        [field]: before + (newBlock ? "\n\n" : "") + action.text,
+        streaming: true,
+        deltaIndex: action.index,
+        deltaThinking: action.thinking === true ? true : undefined,
+      };
       return { ...state, items };
     }
     case "assistantMessage": {
@@ -191,6 +241,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         text,
         thinking,
         streaming: false,
+        nextIndex: action.nextIndex,
       };
       const tools: ChatItem[] = action.blocks.flatMap((b) =>
         b.type === "toolUse"

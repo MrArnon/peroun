@@ -8,6 +8,10 @@ extend-exclude = [
   "THIRD_PARTY_NOTICES.md",
 ]
 
+[default]
+# a streamed fragment of "Omega" in test data
+extend-ignore-re = ['(?:text|visible): "Ome"']
+
 [default.extend-words]
 # "café" with the accent stripped, in slug test data
 caf = "caf"

@@ -54,7 +54,7 @@ test("model_can_be_chosen_before_the_first_prompt", () => {
   });
 
   expect(screen.queryByRole("button", { name: /^Mode: / })).toBeNull();
-  const picker = screen.getByRole("button", { name: "Model: Default" });
+  const picker = screen.getByRole("button", { name: "Model: not reported" });
   expect(picker).toBeEnabled();
   fireEvent.click(picker);
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Small" }));

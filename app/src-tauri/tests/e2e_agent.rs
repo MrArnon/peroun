@@ -1,9 +1,10 @@
 //! End-to-end probe against the installed agent. Every test is ignored: it starts the real
 //! sidecar and the user's own `claude`, with the user's settings, and spends a few model tokens.
 //! Run with `cargo nextest run -p peroun --run-ignored only --test e2e_agent` after building the
-//! sidecar and `peroun-secrets`. The `gateway_*` tests and `no_model_request_before_first_prompt`
-//! reach only a local fake gateway that answers 401, so they spend no tokens; select them with
-//! `-E 'test(/^gateway_/) | test(=no_model_request_before_first_prompt)'`.
+//! sidecar and `peroun-secrets`. The `gateway_*` tests, `no_model_request_before_first_prompt` and
+//! `values_known_before_first_prompt` reach only a local fake gateway that answers 401, so they
+//! spend no tokens; select them with `-E 'test(/^gateway_/) |
+//! test(=no_model_request_before_first_prompt) | test(=values_known_before_first_prompt)'`.
 // The fixtures are POSIX shell commands.
 #![cfg(unix)]
 
@@ -1820,6 +1821,11 @@ struct GatewaySession {
 
 /// A gateway-profile session against the fake gateway, opened but not yet prompted.
 fn gateway_session(default_model: Option<&str>) -> GatewaySession {
+    gateway_session_in_mode(default_model, Some("default"))
+}
+
+/// As `gateway_session`; `None` starts it without a mode, on the user's own agent settings.
+fn gateway_session_in_mode(default_model: Option<&str>, mode: Option<&str>) -> GatewaySession {
     let (scratch_dir, dir) = scratch();
     let work = tempfile::tempdir().unwrap();
     let work_path = fs::canonicalize(work.path()).unwrap();
@@ -1878,7 +1884,10 @@ fn gateway_session(default_model: Option<&str>) -> GatewaySession {
             key_helper_binary().to_string_lossy().into_owned(),
         ),
     ]);
-    let key = p.start(&dir, "default", None, settings, Some(GATEWAY_PROFILE));
+    let key = match mode {
+        Some(mode) => p.start(&dir, mode, None, settings, Some(GATEWAY_PROFILE)),
+        None => p.start_without_mode(&dir, settings, GATEWAY_PROFILE),
+    };
     GatewaySession {
         p,
         gateway,
@@ -2136,4 +2145,137 @@ fn gateway_model_and_effort_set_before_the_first_prompt() {
         captured.summary()
     );
     report(check, "pass", &captured.summary());
+}
+
+impl Probe {
+    fn start_without_mode(&mut self, cwd: &Path, settings: Value, profile: &str) -> String {
+        let req = StartRequest {
+            cwd: cwd.to_string_lossy().into_owned(),
+            resume_id: None,
+            permission_mode: None,
+            profile_id: Some(profile.to_string()),
+        };
+        let key = self
+            .host
+            .start(req, &self.claude, Some(settings))
+            .unwrap_or_else(|e| panic!("start failed: {e}"));
+        self.keys.push(key.clone());
+        key
+    }
+}
+
+#[test]
+#[ignore = "drives the installed agent against a local fake gateway"]
+fn values_known_before_first_prompt() {
+    let check = "the current model and the settings mode are known before the first prompt";
+    let s = gateway_session_in_mode(None, None);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let mut models_cursor = 0;
+    let mut current = Value::Null;
+    while current.is_null() {
+        let models =
+            s.p.wait_kind(&s.key, &mut models_cursor, "models", deadline)
+                .expect("no models event with a current model within the budget");
+        current = models["current"].clone();
+    }
+    let mut mode_cursor = 0;
+    let settings_mode =
+        s.p.wait_kind(&s.key, &mut mode_cursor, "settingsMode", deadline)
+            .expect("no settingsMode event within the budget");
+    let mode = settings_mode["mode"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        !mode.is_empty(),
+        "the settingsMode event carries no mode: {settings_mode}"
+    );
+    // Give a stray startup request time to arrive before looking at the capture.
+    std::thread::sleep(Duration::from_secs(3));
+    let seen = s.gateway.seen.lock().unwrap().len();
+    assert_eq!(
+        seen, 0,
+        "{seen} request(s) reached the gateway before the first prompt"
+    );
+    let mut cursor = 0;
+    let _ = s.p.close_and_wait(
+        &s.key,
+        &mut cursor,
+        Instant::now() + Duration::from_secs(10),
+    );
+    report(
+        check,
+        "pass",
+        &format!("models current {current}, settingsMode {mode}, no gateway request"),
+    );
+}
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn replies_stream_before_they_complete() {
+    let check = "a reply streams text before its message completes";
+    let (_tmp, dir) = scratch();
+    let mut p = probe(vec![]);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let key = p.start(&dir, "default", None, haiku(json!({})), None);
+    let mut cursor = 0;
+    let outcome = p.turn(
+        &key,
+        &mut cursor,
+        "Write the numbers one to thirty as words, one per line.",
+        deadline,
+        &mut |_| deny("not needed"),
+    );
+    if skipped_by_user_hook(check, &outcome) {
+        return;
+    }
+    expect_ended(check, outcome);
+
+    let events: Vec<Value> = p
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(k, _)| *k == key)
+        .map(|(_, e)| e.clone())
+        .collect();
+    let holds_text = |e: &Value| {
+        e["blocks"]
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "text"))
+    };
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut completed: Vec<String> = Vec::new();
+    for e in &events {
+        let Some(id) = e["messageId"].as_str() else {
+            continue;
+        };
+        if completed.iter().any(|c| c == id) {
+            continue;
+        }
+        match e["kind"].as_str().unwrap_or_default() {
+            "textDelta" if e.get("thinking").is_none() => {
+                match counts.iter_mut().find(|(m, _)| m == id) {
+                    Some((_, n)) => *n += 1,
+                    None => counts.push((id.to_string(), 1)),
+                }
+            }
+            "assistantMessage" if holds_text(e) => completed.push(id.to_string()),
+            _ => {}
+        }
+    }
+    let streamed = counts
+        .iter()
+        .any(|(id, n)| *n >= 2 && completed.contains(id));
+    assert!(
+        streamed,
+        "no message had two textDelta events before its first assistantMessage with text: {counts:?}"
+    );
+    report(
+        check,
+        "pass",
+        &format!(
+            "textDelta events before the first text-holding assistantMessage, per message: {counts:?}"
+        ),
+    );
 }

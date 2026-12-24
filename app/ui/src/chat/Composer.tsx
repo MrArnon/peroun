@@ -10,7 +10,9 @@ import {
 import { flushSync } from "react-dom";
 import type { ModelOption, SlashCommand } from "../agent-types";
 import { Icon } from "../ui/icons";
+import { ContextBar } from "./ContextBar";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
+import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
 type Props = {
   disabled: boolean;
@@ -30,21 +32,11 @@ type Props = {
   effort?: string | null;
   onSetModel?: (model: string) => void;
   onSetEffort?: (level: string) => void;
+  context?: { usedTokens: number; windowTokens: number | null } | null;
 };
 
 const bare = (c: string) => c.replace(/^\//, "");
 const MAX_ROWS = 12;
-
-const EFFORT_LABEL: Record<string, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra high",
-  max: "Max",
-};
-
-const effortLabel = (level: string) =>
-  EFFORT_LABEL[level] ?? level.charAt(0).toUpperCase() + level.slice(1);
 
 const EDGE = 8;
 
@@ -79,6 +71,7 @@ export function Composer({
   effort = null,
   onSetModel,
   onSetEffort,
+  context,
 }: Props) {
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
@@ -93,6 +86,7 @@ export function Composer({
   const rows = Math.min(MAX_ROWS, value.split("\n").length);
   const currentModel = models.find((m) => m.value === model);
   const efforts = currentModel?.effortLevels ?? [];
+  const shownModel = modelName(models, model);
 
   // `rows` does not count wrapped lines, so the box also follows its content height.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
@@ -198,12 +192,23 @@ export function Composer({
             <ChoiceMenu
               label="Model"
               value={model}
-              valueLabel={currentModel?.displayName ?? model ?? "Default"}
-              choices={models.map((m) => ({
-                value: m.value,
-                label: m.displayName,
-                detail: m.description,
-              }))}
+              valueLabel={shownModel}
+              title={
+                shownModel === null
+                  ? "The agent has not reported its model yet"
+                  : model === DEFAULT_ROW
+                    ? "Model, your agent's default"
+                    : "Model"
+              }
+              choices={models.map((m) =>
+                m.value === DEFAULT_ROW
+                  ? {
+                      value: m.value,
+                      label: modelName(models, DEFAULT_ROW) ?? m.displayName,
+                      detail: ["Your agent's default", m.description].filter(Boolean).join(" · "),
+                    }
+                  : { value: m.value, label: m.displayName, detail: m.description },
+              )}
               disabled={disabled}
               onSelect={onSetModel}
             />
@@ -212,9 +217,10 @@ export function Composer({
             <ChoiceMenu
               label="Effort"
               value={effort}
-              valueLabel={effort ? effortLabel(effort) : "Default"}
+              valueLabel={effort ? effortName(effort) : null}
+              title={effort ? "Effort" : "The agent has not reported its effort level yet"}
               suffix="effort"
-              choices={efforts.map((level) => ({ value: level, label: effortLabel(level) }))}
+              choices={efforts.map((level) => ({ value: level, label: effortName(level) }))}
               disabled={disabled}
               onSelect={onSetEffort}
             />
@@ -243,6 +249,9 @@ export function Composer({
           )}
         </div>
       </div>
+      {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
+        <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
+      )}
     </div>
   );
 }
@@ -267,6 +276,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const focusNext = useRef<string | null>(null);
   const menuId = useId();
   const noteId = useId();
+  const sourceId = useId();
   const shown = open && !disabled;
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
@@ -355,8 +365,10 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
         aria-haspopup="menu"
         aria-expanded={shown}
         aria-controls={shown ? menuId : undefined}
-        aria-describedby={note ? noteId : undefined}
-        title={note ?? "Permission mode"}
+        aria-describedby={note ? noteId : fromSettings ? sourceId : undefined}
+        title={
+          note ?? (fromSettings ? "Permission mode, from your agent settings" : "Permission mode")
+        }
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         // Rendered at once, so the menu is there even when the click runs inside a batched update.
@@ -370,12 +382,16 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
       >
         {note && <Icon name="info" />}
         <span>{modeLabel(mode)}</span>
-        {fromSettings && <span className="mode-source">(from your settings)</span>}
         <Icon name="chevron-down" />
       </button>
       {note && (
         <span id={noteId} className="visually-hidden">
           {note}
+        </span>
+      )}
+      {fromSettings && !note && (
+        <span id={sourceId} className="visually-hidden">
+          From your agent settings
         </span>
       )}
       {shown && (
@@ -424,7 +440,9 @@ type Choice = { value: string; label: string; detail?: string };
 type ChoiceMenuProps = {
   label: string;
   value: string | null;
-  valueLabel: string;
+  /** Null while the agent has not reported a value: the pill then reads as its label. */
+  valueLabel: string | null;
+  title: string;
   /** Shown after the value only, so the pill reads on its own; the name already has the label. */
   suffix?: string;
   choices: Choice[];
@@ -436,6 +454,7 @@ function ChoiceMenu({
   label,
   value,
   valueLabel,
+  title,
   suffix,
   choices,
   disabled,
@@ -497,11 +516,11 @@ function ChoiceMenu({
         ref={pill}
         type="button"
         className="mode-pill"
-        aria-label={`${label}: ${valueLabel}`}
+        aria-label={`${label}: ${valueLabel ?? NOT_REPORTED}`}
         aria-haspopup="menu"
         aria-expanded={shown}
         aria-controls={shown ? menuId : undefined}
-        title={label}
+        title={title}
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => (shown ? close(false) : flushSync(() => setOpen(true)))}
@@ -512,8 +531,8 @@ function ChoiceMenu({
           }
         }}
       >
-        <span className="choice-value">{valueLabel}</span>
-        {suffix && <span className="mode-source">{suffix}</span>}
+        <span className="choice-value">{valueLabel ?? label}</span>
+        {suffix && valueLabel !== null && <span className="mode-source">{suffix}</span>}
         <Icon name="chevron-down" />
       </button>
       {shown && (

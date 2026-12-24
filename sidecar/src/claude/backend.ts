@@ -9,9 +9,20 @@ import {
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
-import { blankedNames, childEnv } from "./env.js";
-import { commandList, createMapState, mapMessage } from "./map.js";
+import { createDeltaBuffer } from "./deltas.js";
+import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
+import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
+import {
+  clampEffort,
+  modelOverride,
+  type ReadSettings,
+  SETTINGS_READ_TIMEOUT_MS,
+  type SettingsSnapshot,
+  tierModel,
+  UNKNOWN_SETTINGS,
+  within,
+} from "./settings.js";
 
 type SdkQuery = AsyncIterable<unknown> & {
   interrupt(): Promise<void>;
@@ -20,6 +31,7 @@ type SdkQuery = AsyncIterable<unknown> & {
   supportedModels?(): Promise<unknown[]>;
   setModel?(model?: string): Promise<void>;
   applyFlagSettings?(settings: { effortLevel?: string }): Promise<void>;
+  getSettings?(): Promise<unknown>;
   close(): void;
 };
 
@@ -99,34 +111,78 @@ type Dict = Record<string, unknown>;
 
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null;
 
-type ModelRow = ModelOption & { resolved?: string };
-
-function modelRows(list: unknown): ModelRow[] {
+function modelRows(list: unknown): ModelOption[] {
   return (Array.isArray(list) ? list : []).filter(isDict).flatMap((m) => {
     if (typeof m.value !== "string" || m.value === "") return [];
     const levels = Array.isArray(m.supportedEffortLevels) ? m.supportedEffortLevels : [];
-    const row: ModelRow = {
+    const row: ModelOption = {
       value: m.value,
       displayName: typeof m.displayName === "string" && m.displayName ? m.displayName : m.value,
       description: typeof m.description === "string" ? m.description : "",
       effortLevels: levels.filter(isEffortLevel),
     };
-    if (typeof m.resolvedModel === "string") row.resolved = m.resolvedModel;
+    if (typeof m.resolvedModel === "string" && m.resolvedModel) row.resolvedModel = m.resolvedModel;
     return [row];
   });
 }
 
-const profileModel = (settings: object | undefined): string => {
-  const model = isDict(settings) ? settings.model : undefined;
-  return typeof model === "string" ? model : "";
+const named = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+const profileMode = (settings: object | undefined): string | null => {
+  const permissions = isDict(settings) ? settings.permissions : undefined;
+  const mode = isDict(permissions) ? permissions.defaultMode : undefined;
+  return typeof mode === "string" ? mode : null;
 };
 
+const applied = (answer: unknown): Dict => {
+  const value = isDict(answer) ? answer.applied : undefined;
+  return isDict(value) ? value : {};
+};
+
+const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
+
+type Report = { level: string | null; model: string; at: number };
+
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
-function currentModel(model: string, rows: ModelRow[]): string | null {
+// Several rows can share that id; the row already shown, then a named row, wins over the
+// agent's "default" row, so a pick is not shown as the default after the first turn.
+function currentModel(model: string, rows: ModelOption[], shown: string | null): string | null {
   if (!model) return null;
+  const exact = rows.find((r) => r.value === model);
+  if (exact) return exact.value;
+  const twins = rows.filter((r) => r.resolvedModel === model);
   return (
-    (rows.find((r) => r.value === model) ?? rows.find((r) => r.resolved === model))?.value ?? model
+    (twins.find((r) => r.value === shown) ?? twins.find((r) => r.value !== "default") ?? twins[0])
+      ?.value ?? model
   );
+}
+
+const lookup = (env: Record<string, unknown>, name: string, platform: string): unknown => {
+  if (platform !== "win32") return env[name];
+  // Names are case-insensitive on Windows; only the names are scanned, one value is read.
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+};
+
+/**
+ * One variable as the agent's start environment would hold it (see `childEnv`), read without
+ * copying the environment: the host's extras win, and a profile drops a blanked name and the
+ * agent's own variables unless its cloud kind keeps them.
+ */
+export function startEnvValue(
+  name: string,
+  { extra, profile, blanked, keep = [] }: ChildEnvOptions,
+  source: NodeJS.ProcessEnv,
+  platform: string,
+): unknown {
+  const fromExtra = extra ? lookup(extra, name, platform) : undefined;
+  if (fromExtra !== undefined) return fromExtra;
+  if (profile) {
+    const kept = keep.some((k) => name.startsWith(k.toUpperCase()));
+    const own = ["ANTHROPIC_", "CLAUDE_CODE_", "_CLAUDE_CODE_"].some((p) => name.startsWith(p));
+    if (blanked.has(name) || (own && !kept)) return undefined;
+  }
+  return lookup(source, name, platform);
 }
 
 function createInputQueue() {
@@ -164,23 +220,33 @@ function createInputQueue() {
   };
 }
 
+/**
+ * `readSettings` and `processEnv` feed only what the pills show before the first turn. Their
+ * defaults read nothing, so a test never sees the real user's settings or environment; the
+ * sidecar's entry point passes the real ones.
+ */
 export function createClaudeBackend(
   queryFn: QueryFn = query as unknown as QueryFn,
   versionFn: VersionFn = claudeVersion,
+  readSettings: ReadSettings = noSettings,
+  processEnv: NodeJS.ProcessEnv = {},
+  platform: string = process.platform,
 ): AgentBackend {
   return {
-    async start(p: StartParams, emit: (e: AgentEvent) => void): Promise<AgentSession> {
+    async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
+      const emit = createDeltaBuffer(sink).push;
       const requested = p.permissionMode === undefined ? undefined : checkMode(p.permissionMode);
       if (p.settings || p.stripAuthEnv) {
         const version = await versionFn(p.claudePath);
-        if (p.stripAuthEnv && !/\d+\.\d+\.\d+/.test(version ?? "")) {
+        const numeric = version?.match(/\d+\.\d+\.\d+/)?.[0];
+        if (p.stripAuthEnv && !numeric) {
           throw new Error(
-            "Could not determine the Claude Code version; connection profiles need 2.1.327 or newer",
+            "Could not determine the agent CLI version; connection profiles need 2.1.327 or newer",
           );
         }
         if (tooOld(version)) {
           throw new Error(
-            `Claude Code ${version} is too old for connection profiles; update to 2.1.327 or newer`,
+            `Agent CLI ${numeric} is too old for connection profiles; update to 2.1.327 or newer`,
           );
         }
       }
@@ -199,6 +265,12 @@ export function createClaudeBackend(
         if (closed) throw new Error("session is closed");
       };
 
+      const envOptions = {
+        extra: p.env,
+        profile: p.stripAuthEnv === true,
+        blanked: blankedNames(p.settings),
+        keep: p.keepEnv,
+      };
       const options = {
         pathToClaudeCodeExecutable: p.claudePath,
         settingSources: ["user", "project", "local"],
@@ -207,12 +279,7 @@ export function createClaudeBackend(
         canUseTool: bridge.canUseTool,
         // A person answers every request here, so a call auto mode cannot check is asked, not refused.
         askWhenAutoModeCannotCheck: true,
-        env: childEnv({
-          extra: p.env,
-          profile: p.stripAuthEnv === true,
-          blanked: blankedNames(p.settings),
-          keep: p.keepEnv,
-        }),
+        env: childEnv(envOptions),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(requested ? { permissionMode: requested } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),
@@ -238,16 +305,82 @@ export function createClaudeBackend(
       };
       void announceCommands();
 
-      let rows: ModelRow[] | null = null;
-      // The newest model the agent reported or was asked for; it wins whenever the list arrives.
-      // Until the first ready that is the profile's default model, when it names one.
-      let latestModel = profileModel(p.settings);
+      let rows: ModelOption[] | null = null;
+      // What the agent reported or was asked for; until then, the local guesses below.
+      let reportedModel: string | null = null;
+      // A level the user chose stays wanted across model changes; the agent's report for the
+      // model it ran wins until the user chooses again. Peroun never sends a level unasked.
+      let clock = 0;
+      let picked: { level: string; at: number } | undefined;
+      // The agent's word on effort holds for the model it was given for: the init frame's, and
+      // the level its applied settings report (already lowered to what that model supports).
+      let reported: Report | undefined;
+      let appliedEffort: Report | undefined;
+      // The model shown when the agent's settings were asked for, kept until it answers.
+      let askedModel: string | undefined;
+      let settingsPending = false;
+      let agentModel: string | null | undefined;
+      let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
+      const settings = isDict(p.settings) ? p.settings : {};
+      const profileEnv = isDict(settings.env) ? settings.env : {};
+      // Only this one variable is read from the agent's start environment.
+      const startModel = tierModel(
+        startEnvValue("ANTHROPIC_MODEL", envOptions, processEnv, platform),
+      );
+      // ANTHROPIC_MODEL outranks the `model` setting. Its tiers, highest first: managed policy,
+      // the profile (the agent's flag settings), the settings files, the start environment.
+      const overrideModel = (): string | null | undefined => {
+        const tiers = [
+          snapshot.managedEnvModel,
+          "ANTHROPIC_MODEL" in profileEnv ? tierModel(profileEnv.ANTHROPIC_MODEL) : undefined,
+          snapshot.envModel,
+          startModel,
+        ];
+        const decided = tiers.find((t) => t !== undefined);
+        return decided === "" ? undefined : decided;
+      };
       let current: string | null = null;
       let effort: string | null = null;
+      const resolveCurrent = (list: ModelOption[]): string | null => {
+        if (reportedModel) return currentModel(reportedModel, list, current);
+        const override = agentModel !== undefined ? agentModel : overrideModel();
+        // An override that is not a model id hides which model runs.
+        if (override === null) return null;
+        const model = override ?? named(settings.model) ?? snapshot.model;
+        if (model) return currentModel(model, list, current);
+        return list.some((r) => r.value === "default") ? "default" : null;
+      };
+      const guessedEffort = (): string | null =>
+        (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ?? snapshot.effort;
+      const resolveEffort = (list: ModelOption[], model: string | null): string | null => {
+        const row = list.find((r) => r.value === model);
+        // A model that offers no levels takes none.
+        if (row && row.effortLevels.length === 0) return null;
+        const fresh = [reported, appliedEffort]
+          .filter((r): r is Report => r !== undefined)
+          .filter(
+            (r) => (!picked || r.at > picked.at) && currentModel(r.model, list, model) === model,
+          )
+          .sort((a, b) => b.at - a.at)[0];
+        if (fresh) return clampEffort(fresh.level, row?.effortLevels ?? []);
+        // The expected level: what was wanted, as this model can run it.
+        const wanted =
+          picked?.level ?? guessedEffort() ?? reported?.level ?? appliedEffort?.level ?? null;
+        return clampEffort(wanted, row?.effortLevels ?? []);
+      };
       const emitModels = () => {
         if (!rows || closed) return;
-        const models = rows.map(({ resolved: _r, ...option }) => option);
+        const models = rows.map((r) => ({ ...r }));
         emit({ kind: "models", models, current, effort });
+      };
+      const updateModels = (always = false) => {
+        if (!rows) return;
+        const next = resolveCurrent(rows);
+        const level = resolveEffort(rows, next);
+        if (!always && next === current && level === effort) return;
+        current = next;
+        effort = level;
+        emitModels();
       };
       // Asked when the session opens, so a model can be chosen for the first prompt. The SDK
       // answers from the agent's initialize reply, which it receives anyway; the model is not
@@ -255,10 +388,8 @@ export function createClaudeBackend(
       const announceModels = async () => {
         if (typeof q.supportedModels !== "function") return;
         try {
-          const listed = modelRows(await q.supportedModels());
-          rows = listed;
-          current = currentModel(latestModel, listed);
-          emitModels();
+          rows = modelRows(await q.supportedModels());
+          updateModels(true);
         } catch {
           rows = null;
         }
@@ -266,13 +397,52 @@ export function createClaudeBackend(
       void announceModels();
       // Init frames carry the session's current model and effort; the newest one wins.
       const onReady = (model: string, m: unknown) => {
-        latestModel = model;
-        if (isDict(m) && "effort" in m) effort = isEffortLevel(m.effort) ? m.effort : null;
-        if (!rows) return;
-        const before = { current, effort };
-        current = currentModel(model, rows);
-        if (current !== before.current || effort !== before.effort) emitModels();
+        reportedModel = model || null;
+        if (isDict(m) && "effort" in m) {
+          const level = isEffortLevel(m.effort) ? m.effort : null;
+          reported = { level, model, at: ++clock };
+        }
+        updateModels();
       };
+
+      // The init frame comes only with the first turn; until then the pills show what the
+      // settings files and the agent's applied settings say. Neither read calls the model.
+      let readyArrived = false;
+      let settingsModeSent = false;
+      const announceSettingsMode = (mode: string | null) => {
+        if (!mode || settingsModeSent || requested || closed || readyArrived) return;
+        settingsModeSent = true;
+        emit({ kind: "settingsMode", mode });
+      };
+      const fromProfile = profileMode(p.settings);
+      if (fromProfile) queueMicrotask(() => announceSettingsMode(fromProfile));
+      void within(() => readSettings(p.cwd), SETTINGS_READ_TIMEOUT_MS, UNKNOWN_SETTINGS).then(
+        (read) => {
+          if (closed) return;
+          snapshot = read;
+          if (!fromProfile) announceSettingsMode(read.mode);
+          updateModels();
+        },
+      );
+      if (typeof q.getSettings === "function") {
+        const getSettings = q.getSettings.bind(q);
+        // The answer describes the session as it was when asked: it ranks below anything newer
+        // (an init frame's effort, a pick) and belongs to the model of that moment.
+        const askedAt = ++clock;
+        askedModel = current ?? undefined;
+        settingsPending = true;
+        void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
+          settingsPending = false;
+          if (closed) return;
+          const agent = applied(answer);
+          agentModel = modelOverride(agent.model);
+          const model = agentModel ?? askedModel ?? reportedModel ?? current;
+          if (isEffortLevel(agent.effort) && model) {
+            appliedEffort = { level: agent.effort, model, at: askedAt };
+          }
+          updateModels();
+        });
+      }
 
       void (async () => {
         try {
@@ -281,6 +451,7 @@ export function createClaudeBackend(
             for (const e of mapMessage(m, state)) {
               // A pushed list is newer than any answer still on its way.
               if (e.kind === "commands") commandsAsked++;
+              if (e.kind === "ready") readyArrived = true;
               emit(e);
               if (e.kind !== "ready") continue;
               void announceCommands();
@@ -333,12 +504,10 @@ export function createClaudeBackend(
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
           await q.setModel(model);
-          latestModel = model;
-          if (!rows) return;
-          current = currentModel(model, rows);
-          const levels = rows.find((r) => r.value === current)?.effortLevels ?? [];
-          if (effort && !levels.includes(effort)) effort = null;
-          emitModels();
+          if (settingsPending && askedModel === undefined && current) askedModel = current;
+          for (const e of forgetWindow(state)) emit(e);
+          reportedModel = model || null;
+          updateModels(true);
         },
         async setEffort(level) {
           if (!isEffortLevel(level)) throw new Error(`Effort level not allowed: ${String(level)}`);
@@ -347,8 +516,8 @@ export function createClaudeBackend(
             throw new Error("The agent cannot change the effort level");
           }
           await q.applyFlagSettings({ effortLevel: level });
-          effort = level;
-          emitModels();
+          picked = { level, at: ++clock };
+          updateModels(true);
         },
         respond: (id, r) => bridge.respond(id, r),
         async close() {

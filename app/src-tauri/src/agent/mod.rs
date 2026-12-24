@@ -3,8 +3,8 @@ mod host;
 mod rpc;
 
 pub use commands::{
-    AgentStartRequest, AgentState, GitInitGuard, build_host, git_init_notice, git_init_notice_with,
-    sidecar_script,
+    AGENT_NOT_FOUND, AgentStartRequest, AgentState, GitInitGuard, agent_not_found_in, build_host,
+    git_init_notice, git_init_notice_with, sidecar_script,
 };
 pub use host::{
     AgentHost, LiveSession, PERMISSION_MODES, SidecarSpec, StartRequest,

@@ -117,8 +117,8 @@ test("effort_levels_read_as_words_and_the_pill_says_effort", () => {
     { value: "opus-test", displayName: "Opus Test", description: "", effortLevels: levels },
   ];
   push(modelsEvent({ models, current: "opus-test", effort: null }));
-  const pill = screen.getByRole("button", { name: "Effort: Default" });
-  expect(pill).toHaveTextContent(/^Default\s*effort$/);
+  const pill = screen.getByRole("button", { name: "Effort: not reported" });
+  expect(pill).toHaveTextContent(/^Effort$/);
   fireEvent.click(pill);
   const names = screen.getAllByRole("menuitemradio").map((i) => i.getAttribute("aria-label"));
   expect(names).toEqual(["Low", "Extra high", "Max", "Turbo"]);
@@ -167,17 +167,17 @@ test("advanced_tiers_only_for_gateway", () => {
   const { unmount } = render(<ProfileForm profile={gateway} onSave={vi.fn()} />);
   const advanced = screen.getByRole("button", { name: "Advanced" });
   expect(advanced).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByLabelText(/opus/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Large tier model")).not.toBeInTheDocument();
   fireEvent.click(advanced);
   expect(advanced).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByLabelText(/opus/i)).toBeInTheDocument();
-  expect(screen.getByLabelText(/sonnet/i)).toBeInTheDocument();
-  expect(screen.getByLabelText(/haiku/i)).toBeInTheDocument();
+  expect(screen.getByLabelText("Large tier model")).toBeInTheDocument();
+  expect(screen.getByLabelText("Medium tier model")).toBeInTheDocument();
+  expect(screen.getByLabelText("Small tier model")).toBeInTheDocument();
   unmount();
 
   render(<ProfileForm profile={direct} onSave={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "Advanced" })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText(/opus/i)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Large tier model")).not.toBeInTheDocument();
 });
 
 test("old_profiles_keep_tiers", () => {
@@ -188,9 +188,11 @@ test("old_profiles_keep_tiers", () => {
   };
   render(<ProfileForm profile={old} onSave={onSave} />);
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-  expect((screen.getByLabelText(/opus/i) as HTMLInputElement).value).toBe("opus-test");
-  expect((screen.getByLabelText(/sonnet/i) as HTMLInputElement).value).toBe("sonnet-test");
-  expect((screen.getByLabelText(/haiku/i) as HTMLInputElement).value).toBe("haiku-test");
+  expect((screen.getByLabelText("Large tier model") as HTMLInputElement).value).toBe("opus-test");
+  expect((screen.getByLabelText("Medium tier model") as HTMLInputElement).value).toBe(
+    "sonnet-test",
+  );
+  expect((screen.getByLabelText("Small tier model") as HTMLInputElement).value).toBe("haiku-test");
 
   fireEvent.click(screen.getByRole("button", { name: /save/i }));
   expect(onSave.mock.calls[0][0]).toEqual(

@@ -70,7 +70,14 @@ function ChatSession({
     (action: Parameters<ChatStore["dispatch"]>[1]) => store.dispatch(sessionKey, action),
     [store, sessionKey],
   );
-  const [draft, setDraft] = useState("");
+  const [draft, setShownDraft] = useState(() => store.draft(sessionKey));
+  const setDraft = useCallback(
+    (text: string) => {
+      store.setDraft(sessionKey, text);
+      setShownDraft(text);
+    },
+    [store, sessionKey],
+  );
   const commands = useMemo(
     () =>
       state.commands ??
@@ -170,6 +177,7 @@ function ChatSession({
         effort={state.effort}
         onSetModel={setModel}
         onSetEffort={setEffort}
+        context={state.context}
       />
     </section>
   );

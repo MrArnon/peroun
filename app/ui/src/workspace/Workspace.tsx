@@ -504,7 +504,11 @@ export function Workspace() {
       const live = state.live.find((l) => l.key === tab.key);
       if (live && live.state !== "closed")
         setConfirm({ tabId: tab.id, key: tab.key, paneId, title: tab.title });
-      else dispatch({ type: "removeTab", tabId: tab.id });
+      else {
+        // Closing the tab discards the unsent text; a crash keeps it for a restart.
+        chats.setDraft(tab.key, "");
+        dispatch({ type: "removeTab", tabId: tab.id });
+      }
     } else {
       dispatch({ type: "removeTab", tabId: tab.id });
     }
@@ -518,6 +522,7 @@ export function Workspace() {
     agentClose(key).then(
       () => {
         dispatch({ type: "liveState", key, state: "closed" });
+        chats.setDraft(key, "");
         dispatch({ type: "removeTab", tabId });
       },
       (e) => {

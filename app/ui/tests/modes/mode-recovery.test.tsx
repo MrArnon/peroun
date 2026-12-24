@@ -106,7 +106,7 @@ test("restart_of_a_session_on_my_settings_sends_no_mode", async () => {
   expect("permissionMode" in lastStart()).toBe(false);
 });
 
-test("restarted_pill_waits_for_the_new_agent", async () => {
+test("restarted_pill_shows_the_carried_mode_at_once", async () => {
   mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "ready")]);
   mocks.agentStart.mockResolvedValue("k2");
   await renderApp();
@@ -115,7 +115,7 @@ test("restarted_pill_waits_for_the_new_agent", async () => {
   push("k1", { kind: "closed", reason: "agent process exited" });
   fireEvent.click(await screen.findByRole("button", { name: "Restart session" }));
   expect(await screen.findByText("Session restarted")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /^Mode: / })).toBeNull();
+  expect(screen.getByRole("button", { name: "Mode: Accept edits" })).toBeInTheDocument();
 
   push("k2", ready("acceptEdits", "agent-2"));
   expect(await screen.findByRole("button", { name: "Mode: Accept edits" })).toBeInTheDocument();

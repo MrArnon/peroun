@@ -62,6 +62,8 @@ export type ModelOption = {
   displayName: string;
   description: string;
   effortLevels: string[];
+  /** The model id an alias row such as the agent's "default" stands for. */
+  resolvedModel?: string;
 };
 
 export type SlashCommand = { name: string; description: string; argumentHint: string };
@@ -77,8 +79,8 @@ export type AgentEvent =
       slashCommands: string[];
     }
   | { kind: "userMessage"; text: string }
-  | { kind: "textDelta"; messageId: string; text: string }
-  | { kind: "assistantMessage"; messageId: string; blocks: Block[] }
+  | { kind: "textDelta"; messageId: string; text: string; index?: number; thinking?: true }
+  | { kind: "assistantMessage"; messageId: string; blocks: Block[]; nextIndex?: number }
   | { kind: "toolResult"; toolUseId: string; text: string; isError: boolean }
   | {
       kind: "permissionRequest";
@@ -105,6 +107,8 @@ export type AgentEvent =
       exitCode?: number;
     }
   | { kind: "modeChanged"; mode: string }
+  | { kind: "settingsMode"; mode: string }
+  | { kind: "contextUsage"; usedTokens: number; windowTokens: number | null }
   | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
   | { kind: "commands"; commands: SlashCommand[] }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }

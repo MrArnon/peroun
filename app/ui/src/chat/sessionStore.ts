@@ -11,6 +11,8 @@ type Entry = {
   // Kept until the host's history is in, so events seen meanwhile are applied after it.
   log: Logged[] | null;
   listeners: Set<() => void>;
+  /** The unsent message, kept here so a view remounted elsewhere keeps it. */
+  draft: string;
 };
 
 const LOG_LIMIT = 2000;
@@ -29,6 +31,8 @@ export type ChatStore = {
   /** Starts `to` from `from`'s transcript, as when a closed session is restarted. */
   carry(from: string, to: string, notice: string): void;
   subscribe(key: string, listener: () => void): () => void;
+  draft(key: string): string;
+  setDraft(key: string, text: string): void;
 };
 
 const busy = (s: AgentState | undefined) => s === "running" || s === "waiting";
@@ -39,7 +43,7 @@ export function createChatStore(): ChatStore {
   const entry = (key: string): Entry => {
     let e = entries.get(key);
     if (!e) {
-      e = { state: initialChatState(), lastSeq: 0, log: [], listeners: new Set() };
+      e = { state: initialChatState(), lastSeq: 0, log: [], listeners: new Set(), draft: "" };
       entries.set(key, e);
     }
     return e;
@@ -96,8 +100,11 @@ export function createChatStore(): ChatStore {
       }
     },
     carry(from, to, notice) {
-      const old = entry(from).state;
+      const source = entry(from);
+      const old = source.state;
       const e = entry(to);
+      if (!e.draft) e.draft = source.draft;
+      source.draft = "";
       // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
         {
@@ -113,10 +120,15 @@ export function createChatStore(): ChatStore {
           models: e.state.models,
           model: e.state.model,
           effort: e.state.effort,
+          context: e.state.context,
         },
         { kind: "notice", text: notice },
       );
       notify(e);
+    },
+    draft: (key) => entry(key).draft,
+    setDraft(key, text) {
+      entry(key).draft = text;
     },
     subscribe(key, listener) {
       const e = entry(key);

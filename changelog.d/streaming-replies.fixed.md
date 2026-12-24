@@ -1,0 +1,1 @@
+- Replies stream as they are written again, thinking included.

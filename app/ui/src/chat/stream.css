@@ -1,0 +1,43 @@
+.thinking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+.thinking > .thinking-text {
+  flex: 1 0 100%;
+}
+
+.thinking-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  color: var(--muted-fg);
+  font-size: var(--text-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thinking-live {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-pill);
+  background-color: var(--muted-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thinking-live {
+    animation: thinking-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes thinking-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
