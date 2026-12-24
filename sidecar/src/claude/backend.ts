@@ -12,7 +12,7 @@ import {
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
-import { mcpMethods } from "./mcp.js";
+import { mcpMethods, SESSION_CLOSED } from "./mcp.js";
 import { createRequestBridge } from "./requests.js";
 import {
   clampEffort,
@@ -270,7 +270,7 @@ export function createClaudeBackend(
       };
 
       const assertOpen = () => {
-        if (closed) throw new Error("session is closed");
+        if (closed) throw new Error(SESSION_CLOSED);
       };
 
       const envOptions = {

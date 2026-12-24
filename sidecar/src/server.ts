@@ -1,4 +1,5 @@
 import type { AgentBackend, AgentSession } from "./backend.js";
+import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
 import {
   type AgentEvent,
   type AgentResponse,
@@ -72,7 +73,6 @@ function parseMode(v: unknown): PermissionMode {
 
 const RELOAD_BUSY = "The session is busy; try again when it is idle.";
 const MAX_SERVER_NAME = 200;
-const MAX_LIVE_ROWS = 200;
 
 function parseServerName(v: unknown): string {
   const length = typeof v === "string" ? [...v].length : 0;
@@ -82,12 +82,14 @@ function parseServerName(v: unknown): string {
   return v;
 }
 
+const isClosed = (e: unknown): boolean => e instanceof Error && e.message === SESSION_CLOSED;
+
 // SDK error text can echo addresses and tokens, so it never reaches the reply.
 async function plain<T>(work: Promise<T>, message: string): Promise<T> {
   try {
     return await work;
-  } catch {
-    throw new RpcError(BACKEND_ERROR, message);
+  } catch (e) {
+    throw new RpcError(BACKEND_ERROR, isClosed(e) ? SESSION_CLOSED : message);
   }
 }
 
@@ -247,7 +249,10 @@ export function createServer(
         try {
           return await s.reloadPlugins(p.force === true);
         } catch (e) {
-          const busy = e instanceof Error && /busy/i.test(e.message);
+          if (isClosed(e)) throw new RpcError(BACKEND_ERROR, SESSION_CLOSED);
+          const busy =
+            (e as { errorCode?: unknown } | null)?.errorCode === "reload_plugins_busy" ||
+            (e instanceof Error && /busy/i.test(e.message));
           throw new RpcError(BACKEND_ERROR, busy ? RELOAD_BUSY : "Could not reload plugins");
         }
       }
