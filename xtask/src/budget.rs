@@ -132,6 +132,45 @@ pub fn check(chunks: &[Chunk], js_kb: u32, css_kb: u32) -> Result<(), String> {
     }
 }
 
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// Fails unless every named lazy chunk exists, is not initial and is within its gzip budget.
+pub fn check_lazy(chunks: &[Chunk], budgets: &[(&str, u32)]) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for &(name, limit_kb) in budgets {
+        let prefix = format!("{name}-");
+        let found: Vec<&Chunk> = chunks
+            .iter()
+            .filter(|c| {
+                let file = file_name(&c.path);
+                file.starts_with(&prefix) && file.ends_with(".js")
+            })
+            .collect();
+        if found.is_empty() {
+            errors.push(format!("lazy chunk {name} not found"));
+            continue;
+        }
+        if found.iter().any(|c| c.initial) {
+            errors.push(format!("{name} must load lazily"));
+            continue;
+        }
+        let bytes: u64 = found.iter().map(|c| c.gzip_bytes).sum();
+        if bytes > u64::from(limit_kb) * 1024 {
+            errors.push(format!(
+                "{name} is {:.1} KB, over its {limit_kb} KB budget",
+                bytes as f64 / 1024.0
+            ));
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
