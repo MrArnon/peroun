@@ -98,7 +98,7 @@ test("new_session_follows_the_settings_choice", async () => {
     ["Plan", "plan"],
     ["Accept edits", "acceptEdits"],
     ["Manual", "default"],
-    ["Use my Claude settings", "settings"],
+    ["Use my agent settings", "settings"],
   ]);
 
   fireEvent.change(select, { target: { value: "plan" } });
