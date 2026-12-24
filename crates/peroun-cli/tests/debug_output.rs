@@ -85,6 +85,20 @@ fn debug_hides_source_userinfo() {
     assert!(!shown.contains("fake-pass"), "{shown}");
     assert!(shown.contains("x.invalid/m.json"), "{shown}");
 
+    for url in [
+        "https://u:pa#ss@x.invalid/m.json",
+        "https://u:p?w@x.invalid/m.json",
+        "https://u:p@w@x.invalid",
+    ] {
+        let source = peroun_cli::command::Source::parse(url).unwrap();
+        let shown = format!("{source:?}");
+        assert!(
+            !shown.contains("pa#ss") && !shown.contains("p?w") && !shown.contains("p@w"),
+            "{shown}"
+        );
+        assert!(shown.contains("***@x.invalid"), "{shown}");
+    }
+
     for plain in ["owner/repo#v1", "./a@b", "https://x.invalid/a@b"] {
         let source = peroun_cli::command::Source::parse(plain).unwrap();
         assert!(format!("{source:?}").contains(plain), "{plain}");

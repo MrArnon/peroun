@@ -108,7 +108,8 @@ pub(crate) fn hide_userinfo(s: &str) -> String {
         return s.to_string();
     };
     let rest = &s[scheme_end..];
-    let authority = rest.find(['/', '?', '#']).map_or(rest, |i| &rest[..i]);
+    // Up to the first `/` only, so a password holding `?` or `#` is hidden too.
+    let authority = rest.find('/').map_or(rest, |i| &rest[..i]);
     match authority.rfind('@') {
         Some(at) => format!("{}***{}", &s[..scheme_end], &rest[at..]),
         None => s.to_string(),

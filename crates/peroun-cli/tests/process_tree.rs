@@ -13,8 +13,10 @@ fn alive(pid: u32) -> bool {
 
 #[cfg(windows)]
 fn alive(pid: u32) -> bool {
-    let root =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let root = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let out = std::process::Command::new(root.join("System32").join("tasklist.exe"))
         .args(["/FI", &format!("PID eq {pid}")])
         .output()

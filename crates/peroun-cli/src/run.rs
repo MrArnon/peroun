@@ -139,6 +139,8 @@ pub fn run(spec: &RunSpec) -> Result<Output, RunError> {
     if !spec.cwd.is_dir() {
         return Err(RunError::Spawn);
     }
+    // A `.cmd` shim runs through cmd.exe; std escapes batch arguments or refuses unsafe ones
+    // (a spawn error), and ids and names are validated free of metacharacters.
     let mut command = Command::new(&spec.program);
     command
         .args(&spec.args)
@@ -310,7 +312,6 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
     use std::process::{Child, Command};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -329,13 +330,53 @@ mod platform {
     }
 
     pub fn kill_tree(child: &Child) {
-        // A full path, so a taskkill.exe in the working directory or on PATH is never run.
-        let system_root = std::env::var_os("SystemRoot")
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-        let _ = Command::new(system_root.join("System32").join("taskkill.exe"))
+        let _ = Command::new(super::taskkill_path(std::env::var_os("SystemRoot")))
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .creation_flags(CREATE_NO_WINDOW)
             .output();
+    }
+}
+
+/// A full path, so a taskkill.exe in the working folder or on PATH is never run.
+#[cfg(any(windows, test))]
+fn taskkill_path(system_root: Option<std::ffi::OsString>) -> PathBuf {
+    system_root
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+        .join("System32")
+        .join("taskkill.exe")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::taskkill_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn taskkill_path_needs_an_absolute_system_root() {
+        let fallback = PathBuf::from(r"C:\Windows")
+            .join("System32")
+            .join("taskkill.exe");
+        for relative in [
+            None,
+            Some(""),
+            Some("Windows"),
+            Some("C:"),
+            Some(r"Windows\x"),
+        ] {
+            assert_eq!(
+                taskkill_path(relative.map(Into::into)),
+                fallback,
+                "{relative:?}"
+            );
+        }
+        let absolute = if cfg!(windows) { r"D:\Win" } else { "/win" };
+        assert_eq!(
+            taskkill_path(Some(absolute.into())),
+            PathBuf::from(absolute)
+                .join("System32")
+                .join("taskkill.exe")
+        );
     }
 }
