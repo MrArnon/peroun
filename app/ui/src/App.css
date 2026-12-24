@@ -385,6 +385,12 @@ button {
   font-size: var(--text-ui);
 }
 
+.profile-form h4 {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
 .sidebar {
   display: flex;
   flex: 1;

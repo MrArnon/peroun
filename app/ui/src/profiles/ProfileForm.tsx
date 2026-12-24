@@ -14,7 +14,11 @@ const KIND_LABEL: Record<KindType, string> = {
 
 const MODEL_KEYS = ["opus", "sonnet", "haiku"] as const;
 
-type Props = { profile: Profile | null; onSave: (p: Profile, secret: string | null) => void };
+type Props = {
+  profile: Profile | null;
+  onSave: (p: Profile, secret: string | null) => void;
+  focusFirst?: boolean;
+};
 
 const blank = (v: string): string | null => (v.trim() === "" ? null : v.trim());
 
@@ -27,7 +31,7 @@ function field(kind: ProfileKind, name: string): string {
   return typeof v === "string" ? v : "";
 }
 
-export function ProfileForm({ profile, onSave }: Props) {
+export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
   const initial = profile?.kind.type ?? "anthropicApiKey";
   const [name, setName] = useState(profile?.name ?? "");
   const [type, setType] = useState<KindType>(initial === "inherit" ? "anthropicApiKey" : initial);
@@ -46,7 +50,9 @@ export function ProfileForm({ profile, onSave }: Props) {
   const [secret, setSecret] = useState("");
   const [attempts, setAttempts] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   const savedId = useId();
+  const headingId = useId();
 
   const needsKey = type === "anthropicApiKey" || type === "gateway";
   const show = attempts > 0;
@@ -94,6 +100,10 @@ export function ProfileForm({ profile, onSave }: Props) {
   const showAdvanced = type === "gateway" || hasTiers;
 
   useEffect(() => {
+    if (focusFirst) nameField.current?.focus();
+  }, [focusFirst]);
+
+  useEffect(() => {
     if (attempts > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempts]);
 
@@ -124,6 +134,7 @@ export function ProfileForm({ profile, onSave }: Props) {
     <form
       ref={form}
       className="profile-form"
+      aria-labelledby={profile ? undefined : headingId}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -135,12 +146,14 @@ export function ProfileForm({ profile, onSave }: Props) {
         setSecret("");
       }}
     >
+      {!profile && <h4 id={headingId}>New profile</h4>}
       <fieldset className="field-group">
         <legend>Profile</legend>
         <div className="field">
           <label>
             Name
             <input
+              ref={nameField}
               value={name}
               aria-required="true"
               aria-invalid={nameText.invalid}

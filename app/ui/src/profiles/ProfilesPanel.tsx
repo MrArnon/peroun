@@ -12,6 +12,7 @@ type Props = { onChanged?: () => void };
 export function ProfilesPanel({ onChanged }: Props) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selected, setSelected] = useState<string>(NEW);
+  const [fresh, setFresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -79,13 +80,25 @@ export function ProfilesPanel({ onChanged }: Props) {
           </li>
         ))}
       </ul>
-      <button type="button" className="dialog-button" onClick={() => setSelected(NEW)}>
+      <button
+        type="button"
+        className="dialog-button"
+        onClick={() => {
+          setSelected(NEW);
+          setFresh((n) => n + 1);
+        }}
+      >
         New profile
       </button>
       {selected === INHERIT ? (
         <p className="settings-hint">Uses your own Claude Code settings.</p>
       ) : (
-        <ProfileForm key={selected} profile={current} onSave={save} />
+        <ProfileForm
+          key={current ? selected : `${NEW}${fresh}`}
+          profile={current}
+          onSave={save}
+          focusFirst={!current && fresh > 0}
+        />
       )}
     </section>
   );
