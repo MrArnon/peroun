@@ -59,6 +59,7 @@ pub enum Os {
 pub struct Env {
     pub os: Os,
     pub home: PathBuf,
+    /// On Windows the names are upper-cased, because Windows matches them in any case.
     pub vars: HashMap<String, String>,
     pub path: Vec<PathBuf>,
 }
@@ -81,7 +82,10 @@ impl Env {
             [std::env::var_os(home_var), std::env::var_os("HOME")],
             std::env::home_dir,
         );
-        let vars = utf8_vars(std::env::vars_os());
+        let mut vars = utf8_vars(std::env::vars_os());
+        if os == Os::Windows {
+            vars = upper_case_names(vars);
+        }
         let path = std::env::var_os("PATH")
             .map(|p| std::env::split_paths(&p).collect())
             .unwrap_or_default();
@@ -103,6 +107,13 @@ impl Env {
 fn utf8_vars(vars: impl IntoIterator<Item = (OsString, OsString)>) -> HashMap<String, String> {
     vars.into_iter()
         .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect()
+}
+
+// Windows keeps the case a variable was created with (`Path`), and a lookup finds it under any case.
+fn upper_case_names(vars: HashMap<String, String>) -> HashMap<String, String> {
+    vars.into_iter()
+        .map(|(k, v)| (k.to_ascii_uppercase(), v))
         .collect()
 }
 
@@ -189,6 +200,17 @@ mod tests {
         let vars = utf8_vars([(os("A"), os("1")), (os("CLAUDE_CONFIG_DIR"), os("/c/é"))]);
         assert_eq!(vars.len(), 2);
         assert_eq!(vars["CLAUDE_CONFIG_DIR"], "/c/é");
+    }
+
+    #[test]
+    fn upper_case_names_matches_windows_lookup() {
+        let vars = upper_case_names(HashMap::from([
+            ("Path".to_string(), "C:\\bin".to_string()),
+            ("claude_config_dir".to_string(), "C:\\c".to_string()),
+        ]));
+        assert_eq!(vars["PATH"], "C:\\bin");
+        assert_eq!(vars["CLAUDE_CONFIG_DIR"], "C:\\c");
+        assert_eq!(vars.len(), 2);
     }
 
     #[cfg(unix)]
