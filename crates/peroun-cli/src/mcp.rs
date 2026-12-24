@@ -28,6 +28,24 @@ const TOKEN_PREFIXES: &[&str] = &[
     "akia",
     "eyj",
 ];
+const SECRET_NAMES: &[&str] = &[
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "pwd",
+    "passphrase",
+    "auth",
+    "credential",
+    "apikey",
+    "api_key",
+    "api-key",
+    "access_key",
+    "private_key",
+    "client_secret",
+    "cookie",
+    "session",
+];
 const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
 const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '<'];
 const CLOSERS: &[char] = &[')', ']', '}', '"', '\'', '>', ',', '.', ';', ':'];
@@ -493,6 +511,35 @@ fn contains_secret_word(s: &str) -> bool {
     SECRET_WORDS.iter().any(|w| s.contains(w))
 }
 
+/// A name whose value is a secret: one of [`SECRET_NAMES`] anywhere, or `key` as a whole part.
+fn is_secret_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    SECRET_NAMES.iter().any(|w| lower.contains(w)) || has_key_part(name)
+}
+
+/// Parts split at punctuation and at a lower-to-upper case change, as in `sshKey` or `SSH_KEY`.
+fn has_key_part(name: &str) -> bool {
+    let b = name.as_bytes();
+    let mut start = 0;
+    for i in 0..=b.len() {
+        let alnum = i < b.len() && b[i].is_ascii_alphanumeric();
+        let hump = alnum && i > start && b[i].is_ascii_uppercase() && b[i - 1].is_ascii_lowercase();
+        if alnum && !hump {
+            continue;
+        }
+        if b[start..i].eq_ignore_ascii_case(b"key") {
+            return true;
+        }
+        start = if hump { i } else { i + 1 };
+    }
+    false
+}
+
+/// Flags also keep the older, wider word list, read with and without their dashes.
+fn is_secret_flag_name(name: &str) -> bool {
+    is_secret_name(name) || contains_secret_word(&name.replace('-', ""))
+}
+
 fn is_scheme_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')
 }
@@ -626,7 +673,7 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
                 out.push_str(key);
                 out.push('=');
                 out.push_str(MASK);
-                secret |= contains_secret_word(key);
+                secret |= is_secret_flag_name(key);
             }
             None if is_token_segment(pair) => {
                 out.push_str(MASK);
@@ -700,11 +747,13 @@ fn split_flag(arg: &str) -> (&str, Option<(char, &str)>) {
     }
 }
 
-fn flag_name(arg: &str) -> Option<String> {
-    if !arg.starts_with('-') {
-        return None;
-    }
-    Some(split_flag(arg).0.replace('-', ""))
+/// The name of `-x` or `--name`, ending at the first character that cannot be in a name.
+fn flag_name(arg: &str) -> Option<&str> {
+    let bare = arg.strip_prefix('-')?.trim_start_matches('-');
+    let end = bare
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-')))
+        .unwrap_or(bare.len());
+    Some(&bare[..end])
 }
 
 /// `-HName:value` and the like: curl's header flag with its value in the same argument.
@@ -714,18 +763,7 @@ fn attached_header(arg: &str) -> Option<&str> {
 }
 
 fn is_secret_flag(arg: &str) -> bool {
-    arg == "-H"
-        || attached_header(arg).is_some()
-        || flag_name(arg).is_some_and(|name| contains_secret_word(&name))
-}
-
-fn is_header_secret(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    !name.is_empty()
-        && (matches!(
-            lower.as_str(),
-            "authorization" | "proxy-authorization" | "cookie"
-        ) || contains_secret_word(name))
+    arg == "-H" || attached_header(arg).is_some() || flag_name(arg).is_some_and(is_secret_flag_name)
 }
 
 fn is_token_shape(s: &str) -> bool {
@@ -894,46 +932,111 @@ fn attached_header_word(arg: &str, rest: &str) -> Step {
     }
 }
 
-/// A secret flag with its value attached by `=`, `:` or whitespace, or `None` for a bare flag.
-fn attached_flag_word(arg: &str) -> Option<Step> {
-    if !flag_name(arg).is_some_and(|name| contains_secret_word(&name)) {
+fn is_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')
+}
+
+fn is_name_sep(b: u8) -> bool {
+    b.is_ascii_whitespace() || b"=:,;\"'()[]{}<>".contains(&b)
+}
+
+fn ends_value(b: u8) -> bool {
+    b.is_ascii_whitespace() || b",;&\"')]}>".contains(&b)
+}
+
+/// Masks the value after every secret-like name in a word: a flag, `NAME`, JSON key, query key
+/// or dotted name, followed by separators. Names are runs no longer than [`NAME_BYTES`], and
+/// each byte is read a bounded number of times, so the scan stays linear.
+fn name_values(word: &str) -> Option<Step> {
+    let b = word.as_bytes();
+    let (mut out, mut copied) = (String::new(), 0);
+    let (mut found, mut secret, mut then) = (false, false, Then::Nothing);
+    let mut i = 0;
+    while i < b.len() {
+        if !is_name_byte(b[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && is_name_byte(b[i]) {
+            i += 1;
+        }
+        let name = &word[start..i];
+        let flag = name.starts_with('-');
+        let bare = name.trim_start_matches('-');
+        let named = if flag {
+            is_secret_flag_name(bare)
+        } else {
+            is_secret_name(bare)
+        };
+        if name.len() > NAME_BYTES || !named {
+            continue;
+        }
+        let sep_start = i;
+        while i < b.len() && is_name_sep(b[i]) {
+            i += 1;
+        }
+        let seps = &b[sep_start..i];
+        if i == b.len() {
+            // The value, if any, is in the next word.
+            if flag || seps.iter().any(|c| b"=:,".contains(c)) {
+                found = true;
+                then = Then::Start(Run::Mask);
+            }
+            continue;
+        }
+        if seps.is_empty() || (!flag && seps.iter().all(u8::is_ascii_whitespace)) {
+            continue;
+        }
+        let value_start = i;
+        while i < b.len() && !ends_value(b[i]) {
+            i += 1;
+        }
+        if value_start == i {
+            continue;
+        }
+        out.push_str(&word[copied..value_start]);
+        out.push_str(MASK);
+        copied = i;
+        found = true;
+        secret = true;
+        // A header or an unclosed quote may carry its value on into the next word.
+        let open = seps.iter().any(|c| b":\"'".contains(c));
+        then = match (i == b.len(), flag) {
+            (true, true) => Then::Start(Run::MaskKeepingNames),
+            (true, false) if open => Then::Start(Run::Mask),
+            _ => Then::Nothing,
+        };
+    }
+    if !found {
         return None;
     }
-    let (flag, Some((sep, value))) = split_flag(arg) else {
-        return None;
-    };
-    if sep.is_whitespace() && value.trim().is_empty() {
-        return None;
-    }
-    Some(Step::replace(
-        format!("{flag}{sep}{MASK}"),
-        true,
-        Then::Start(Run::MaskKeepingNames),
-    ))
+    let text = (copied > 0).then(|| out + &word[copied..]);
+    Some(Step { text, secret, then })
 }
 
 fn redact_word(arg: &str) -> Step {
     if let Some(rest) = attached_header(arg) {
         return attached_header_word(arg, rest);
     }
-    if let Some(step) = attached_flag_word(arg) {
-        return step;
-    }
-    if is_secret_flag(arg) {
+    if arg == "-H" {
         return Step::keep(Then::Start(Run::Mask));
+    }
+    let scanned = scan_word(arg);
+    if arg.starts_with('-')
+        && let Some(step) = scanned
+    {
+        return step;
     }
     let core = trim_punctuation(arg);
     if core.eq_ignore_ascii_case("bearer") || core.eq_ignore_ascii_case("basic") {
         return Step::keep(Then::MaskNext);
     }
-    if let Some(step) = header_word(arg) {
-        return step;
-    }
     let opened = arg.trim_start_matches(OPENERS);
     let pair = opened
         .split_once('=')
         .filter(|(name, value)| is_identifier(name) && value.contains(|c| c != '='));
-    let named_secret = pair.is_some_and(|(name, _)| contains_secret_word(name));
+    let named_secret = pair.is_some_and(|(name, _)| is_secret_flag_name(name));
     if let Some(kind) = token_kind(core) {
         return Step::replace(MASK.to_string(), kind || named_secret, Then::Nothing);
     }
@@ -949,24 +1052,40 @@ fn redact_word(arg: &str) -> Step {
             Then::Nothing,
         );
     }
-    let urls = redact_urls(arg);
-    let base = urls.as_ref().map_or(arg, |(out, _)| out.as_str());
-    let url_secret = urls.as_ref().is_some_and(|(_, secret)| *secret);
-    if let Some(step) = inner_word(base) {
-        let text = step.text.or_else(|| urls.map(|(out, _)| out));
-        return Step {
-            text,
-            secret: step.secret || url_secret,
-            then: step.then,
-        };
-    }
-    match urls {
-        Some((out, secret)) => Step::replace(out, secret, Then::Nothing),
-        None => Step::keep(Then::Nothing),
-    }
+    scanned.unwrap_or_else(|| Step::keep(Then::Nothing))
 }
 
-/// Flags, token prefixes, JWTs and JSON pairs found past a quote, bracket, `=`, `:` or `,`.
+/// URLs first, then values after secret-like names, then tokens left in the word.
+fn scan_word(arg: &str) -> Option<Step> {
+    let urls = redact_urls(arg);
+    let base = urls.as_ref().map_or(arg, |(out, _)| out.as_str());
+    let named = name_values(base);
+    let after = named
+        .as_ref()
+        .and_then(|step| step.text.as_deref())
+        .unwrap_or(base);
+    let inner = inner_word(after);
+    if urls.is_none() && named.is_none() && inner.is_none() {
+        return None;
+    }
+    let mut secret = urls.as_ref().is_some_and(|(_, secret)| *secret);
+    let (mut text, mut then) = (None, Then::Nothing);
+    if let Some(step) = named {
+        secret |= step.secret;
+        (text, then) = (step.text, step.then);
+    }
+    if let Some(step) = inner {
+        secret |= step.secret;
+        text = step.text.or(text);
+        if !matches!(step.then, Then::Nothing) {
+            then = step.then;
+        }
+    }
+    let text = text.or_else(|| urls.map(|(out, _)| out));
+    Some(Step { text, secret, then })
+}
+
+/// Token prefixes, JWTs and `-H` headers found past a quote, bracket, `=`, `:` or `,`.
 fn inner_word(arg: &str) -> Option<Step> {
     if let Some(at) = jwt_start(arg) {
         return Some(Step::replace(
@@ -979,8 +1098,8 @@ fn inner_word(arg: &str) -> Option<Step> {
     for at in 0..bytes.len().saturating_sub(1) {
         let c = bytes[at] as char;
         let next = bytes[at + 1].to_ascii_lowercase();
-        // Cheap filter: the first letters of the token prefixes, a flag, or a JSON key.
-        if !INNER_STARTS.contains(&c) || !(b"bsgxae-".contains(&next) || matches!(c, '{' | ',')) {
+        // Cheap filter: the first letters of the token prefixes, or a `-H` flag.
+        if !INNER_STARTS.contains(&c) || !b"bsgxae-".contains(&next) {
             continue;
         }
         let (lead, rest) = arg.split_at(at + 1);
@@ -992,20 +1111,10 @@ fn inner_word(arg: &str) -> Option<Step> {
         if TOKEN_PREFIXES.iter().any(prefixed) {
             return Some(Step::replace(format!("{lead}{MASK}"), true, Then::Nothing));
         }
-        let step = if !rest.starts_with('-') {
-            matches!(c, '{' | ',').then(|| json_pair(rest)).flatten()
-        } else if !short_flag_name(rest) {
-            None
-        } else if let Some(header) = attached_header(rest) {
-            Some(attached_header_word(rest, header))
-        } else if let Some(step) = attached_flag_word(rest) {
-            Some(step)
-        } else if is_secret_flag(rest) {
-            Some(Step::keep(Then::Start(Run::Mask)))
-        } else {
-            None
-        };
-        if let Some(step) = step {
+        if short_flag_name(rest)
+            && let Some(header) = attached_header(rest)
+        {
+            let step = attached_header_word(rest, header);
             return Some(Step {
                 text: step.text.map(|t| format!("{lead}{t}")),
                 secret: step.secret,
@@ -1022,24 +1131,6 @@ fn short_flag_name(rest: &str) -> bool {
         || rest.as_bytes()[..NAME_BYTES]
             .iter()
             .any(|&b| b == b'=' || b == b':' || b.is_ascii_whitespace())
-}
-
-/// `"key":value` with a secret-looking key; the key is bounded so long noise stays linear.
-fn json_pair(rest: &str) -> Option<Step> {
-    let window = &rest.as_bytes()[..rest.len().min(NAME_BYTES)];
-    let colon = window.iter().position(|&b| b == b':')?;
-    let key = rest[..colon].trim().trim_matches(QUOTES);
-    if !is_header_secret(key) {
-        return None;
-    }
-    if rest[colon + 1..].is_empty() {
-        return Some(Step::keep(Then::Start(Run::Mask)));
-    }
-    Some(Step::replace(
-        format!("{}{MASK}", &rest[..=colon]),
-        true,
-        Then::Start(Run::Mask),
-    ))
 }
 
 /// The start of `eyJ` followed by two `.`-separated base64url segments.
@@ -1064,24 +1155,6 @@ fn jwt_start(s: &str) -> Option<usize> {
         }
     }
     None
-}
-
-/// `Authorization:` (a value follows) or `Authorization:value`, quotes around it ignored.
-fn header_word(arg: &str) -> Option<Step> {
-    let unquoted = arg.trim_matches(QUOTES);
-    if let Some(name) = unquoted.strip_suffix(':') {
-        return is_header_secret(name).then(|| Step::keep(Then::Start(Run::Mask)));
-    }
-    let (name, value) = unquoted.split_once(':')?;
-    if value.is_empty() || !is_header_secret(name) {
-        return None;
-    }
-    let colon = arg.find(':')?;
-    Some(Step::replace(
-        format!("{}{MASK}", &arg[..=colon]),
-        true,
-        Then::Start(Run::Mask),
-    ))
 }
 
 #[cfg(test)]
@@ -1133,7 +1206,7 @@ mod tests {
         );
         assert_eq!(
             redact_detail(r#"body {"access_token":"fake-token"} 'ghp_fake' "sk-fake","#),
-            r#"body {"access_token":••• ••• •••"#
+            r#"body {"access_token":"•••"} ••• •••"#
         );
         assert_eq!(redact_args(&args(&["\"FOO=bar\""])), args(&["\"FOO=•••"]));
         assert_eq!(
