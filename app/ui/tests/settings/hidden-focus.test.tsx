@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SettingsView } from "../../src/workspace/SettingsView";
 import { installMatchMedia, tauri } from "../theme/harness";
@@ -19,7 +19,10 @@ beforeEach(() => {
   localStorage.setItem("peroun.hiddenGroups", JSON.stringify(["alpha", "beta", "gamma"]));
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 test("showing one of several moves focus to the next, then the previous", () => {
   render(<SettingsView />);
@@ -32,4 +35,28 @@ test("showing one of several moves focus to the next, then the previous", () => 
     screen.getByRole("checkbox", { name: "Collapse repository groups by default" }),
   ).toHaveFocus();
   expect(screen.queryByRole("heading", { name: "Hidden repositories" })).not.toBeInTheDocument();
+});
+
+test("a failed write leaves no focus target for a later list change", async () => {
+  render(
+    <>
+      <button type="button">Elsewhere</button>
+      <SettingsView />
+    </>,
+  );
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Show beta" }));
+  expect(screen.getByRole("button", { name: "Show beta" })).toBeInTheDocument();
+  setItem.mockRestore();
+
+  const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+  elsewhere.focus();
+  act(() => {
+    localStorage.setItem("peroun.hiddenGroups", JSON.stringify(["alpha", "gamma"]));
+    window.dispatchEvent(new StorageEvent("storage", { key: "peroun.hiddenGroups" }));
+  });
+  expect(screen.queryByRole("button", { name: "Show beta" })).not.toBeInTheDocument();
+  expect(elsewhere).toHaveFocus();
 });

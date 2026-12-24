@@ -31,11 +31,15 @@ function read(key: string): readonly string[] {
   return list;
 }
 
-function write(key: string, list: readonly string[]) {
+function write(key: string, list: readonly string[]): boolean {
+  let stored = true;
   try {
     localStorage.setItem(key, JSON.stringify(list));
-  } catch {}
+  } catch {
+    stored = false;
+  }
   for (const l of listeners) l();
+  return stored;
 }
 
 function subscribe(fn: () => void) {
@@ -55,7 +59,8 @@ export function useGroupList(key: string) {
       const cur = read(key);
       if (!cur.includes(label)) write(key, [...cur, label]);
     },
-    remove: (label: string) =>
+    /** False when the list could not be stored and so did not change. */
+    remove: (label: string): boolean =>
       write(
         key,
         read(key).filter((l) => l !== label),

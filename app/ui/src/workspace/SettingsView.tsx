@@ -39,7 +39,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
 
   const show = (key: string) => {
     focusAfterShow.current = hidden.list.indexOf(key);
-    hidden.remove(key);
+    // An unchanged list never runs the effect, which would leave the target armed.
+    if (!hidden.remove(key)) focusAfterShow.current = null;
   };
   return (
     <div className="settings">
