@@ -34,6 +34,7 @@ import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
 import {
   canMoveHere,
+  canSplit,
   initGit,
   initialWorkspace,
   isActivity,
@@ -46,8 +47,12 @@ import {
   stateFromEvent,
   type Tab,
   type TranscriptSource,
+  type Action as WorkspaceAction,
+  type WorkspaceState,
 } from "./store";
+import { tabTitle } from "./TabStrip";
 import { TranscriptPanel } from "./TranscriptPanel";
+import { type DropTarget, useTabDrag } from "./tabDrag";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useModal } from "./useModal";
 
@@ -83,6 +88,17 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
   } catch (e) {
     return Promise.reject(e);
   }
+}
+
+type Announcement = { text: string; n: number };
+
+function moveAnnouncement(next: WorkspaceState, tabId: string, split: boolean): string | null {
+  const at = next.panes.findIndex((p) => p.tabs.includes(tabId));
+  const tab = next.tabs.find((t) => t.id === tabId);
+  if (at < 0 || !tab) return null;
+  const title = tabTitle(tab);
+  if (split) return `Moved ${title} to a new pane ${at + 1}`;
+  return `Moved ${title} to pane ${at + 1}, position ${next.panes[at].tabs.indexOf(tabId) + 1}`;
 }
 
 function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: () => void }) {
@@ -158,6 +174,66 @@ export function Workspace() {
   const focus = useRef(state.focus);
   focus.current = state.focus;
   const shell = useRef<ShellHandle>(null);
+  const current = useRef(state);
+  current.current = state;
+  const panesRef = useRef<HTMLDivElement>(null);
+  const [announcement, setAnnouncement] = useState<Announcement>({ text: "", n: 0 });
+  const announce = useCallback(
+    (text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 })),
+    [],
+  );
+  const refocusTab = useRef<string | null>(null);
+
+  // The next state is worked out here so the announcement names where the tab really landed.
+  const moveTab = (action: Extract<WorkspaceAction, { type: "moveTab" | "splitWithTab" }>) => {
+    const before = current.current;
+    const next = reduce(before, action);
+    if (next === before) return false;
+    dispatch(action);
+    const text = moveAnnouncement(next, action.tabId, action.type === "splitWithTab");
+    if (text) announce(text);
+    return true;
+  };
+
+  const dropTab = (tabId: string, target: DropTarget) => {
+    const paneId = target.paneId;
+    if (target.kind === "edge") moveTab({ type: "splitWithTab", tabId, paneId, side: target.side });
+    else {
+      const pane = current.current.panes.find((p) => p.id === paneId);
+      const index =
+        target.kind === "tab" ? target.index : (pane?.tabs.filter((t) => t !== tabId).length ?? 0);
+      moveTab({ type: "moveTab", tabId, paneId, index });
+    }
+  };
+
+  const { drag, onTabMouseDown } = useTabDrag({
+    root: panesRef,
+    panes: () => current.current.panes,
+    canSplit: () => canSplit(current.current),
+    onDrop: dropTab,
+    onCancel: () => announce("Move cancelled"),
+  });
+
+  // Past either end of its strip the tab goes on to the neighbouring pane.
+  const moveTabBy = (tabId: string, by: -1 | 1) => {
+    const panes = current.current.panes;
+    const at = panes.findIndex((p) => p.tabs.includes(tabId));
+    if (at < 0) return;
+    const here = panes[at];
+    const index = here.tabs.indexOf(tabId) + by;
+    const inside = index >= 0 && index < here.tabs.length;
+    const over = inside ? here : panes[at + by];
+    if (!over) return;
+    const to = inside ? index : by < 0 ? over.tabs.length : 0;
+    if (moveTab({ type: "moveTab", tabId, paneId: over.id, index: to })) refocusTab.current = tabId;
+  };
+
+  useEffect(() => {
+    const id = refocusTab.current;
+    if (id === null) return;
+    refocusTab.current = null;
+    document.getElementById(`tab-${id}`)?.focus();
+  });
 
   const fail = useCallback((paneId: number, e: unknown) => {
     dispatch({ type: "error", paneId, message: message(e) });
@@ -585,7 +661,12 @@ export function Workspace() {
             Split
           </button>
         </div>
-        <div className="panes" data-count={state.panes.length}>
+        <div
+          ref={panesRef}
+          className="panes"
+          data-count={state.panes.length}
+          data-tab-drag={drag ? "" : undefined}
+        >
           {state.panes.map((pane, i) => (
             <Pane
               key={pane.id}
@@ -619,8 +700,16 @@ export function Workspace() {
               onDismissError={() => dispatch({ type: "error", paneId: pane.id, message: null })}
               onActivate={(tabId) => dispatch({ type: "activate", tabId })}
               onCloseTab={(t) => requestClose(t, pane.id)}
+              dragging={drag?.tabId ?? null}
+              drop={drag?.target?.paneId === pane.id ? drag.target : null}
+              dropTop={drag?.barHeight}
+              onTabMouseDown={onTabMouseDown}
+              onMoveTab={moveTabBy}
             />
           ))}
+        </div>
+        <div role="status" aria-live="polite" aria-label="Tab moves" className="visually-hidden">
+          {announcement.text && <span key={announcement.n}>{announcement.text}</span>}
         </div>
       </main>
       {dialogPane !== null && (
