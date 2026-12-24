@@ -1,1 +1,903 @@
-//! Parses the MCP list and get output.
+//! Parses the MCP list and get output, keeping names and never values.
+
+use serde::Serialize;
+
+use crate::command::Name;
+use crate::text::{clean, clean_line};
+
+pub const MASK: &str = "•••";
+
+const NAME_BYTES: usize = 128;
+const PART_BYTES: usize = 4096;
+const DETAIL_BYTES: usize = 300;
+const FREE_TEXT_BYTES: usize = 64 * 1024;
+const MAX_ITEMS: usize = 64;
+const WRAPPER: &str = "peroun-mcp-env";
+const SECRET_WORDS: &[&str] = &[
+    "token", "key", "secret", "pass", "auth", "bearer", "cred", "header", "cookie",
+];
+const TOKEN_PREFIXES: &[&str] = &[
+    "bearer ",
+    "sk-",
+    "ghp_",
+    "gho_",
+    "github_pat_",
+    "xox",
+    "glpat-",
+    "akia",
+    "eyj",
+];
+const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
+const OPENERS: &[char] = &['(', '"', '\'', '<'];
+const CLOSERS: &[char] = &[')', '"', '\'', '>', ',', '.', ';', ':'];
+const QUOTES: &[char] = &['"', '\''];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum McpStatus {
+    Connected,
+    Failed,
+    NeedsAuth,
+    NeedsApproval,
+    Pending,
+    Disabled,
+    NotChecked,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Transport {
+    Stdio,
+    Http,
+    Sse,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum McpScope {
+    User,
+    Project,
+    Local,
+    Managed,
+    Plugin,
+    Other,
+}
+
+/// One `mcp list` row. Every text field is cleaned and redacted when it is built.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServer {
+    pub name: String,
+    pub transport: Transport,
+    pub target: String,
+    pub status: McpStatus,
+    pub detail: Option<String>,
+    pub scope: Option<McpScope>,
+    pub read_only: bool,
+    pub in_keychain: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpList {
+    pub servers: Vec<McpServer>,
+    pub skipped: usize,
+}
+
+/// `mcp get` output with environment and header names only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerDetails {
+    pub name: String,
+    pub scope: McpScope,
+    pub transport: Transport,
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    pub url: Option<String>,
+    pub env_names: Vec<String>,
+    pub header_names: Vec<String>,
+    pub in_keychain: bool,
+    pub status: Option<McpStatus>,
+    pub read_only: bool,
+}
+
+pub fn status_from_text(text: &str) -> McpStatus {
+    let text = clean_line(text, FREE_TEXT_BYTES).to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    if has(&["fail", "error"]) {
+        McpStatus::Failed
+    } else if has(&["auth", "sign in", "log in", "login"]) {
+        McpStatus::NeedsAuth
+    } else if has(&["approval", "approve"]) {
+        McpStatus::NeedsApproval
+    } else if has(&["not checked", "untrusted", "not trusted", "skipped"]) {
+        McpStatus::NotChecked
+    } else if has(&["disabled", "turned off"]) {
+        McpStatus::Disabled
+    } else if has(&["pending", "connecting", "starting"]) {
+        McpStatus::Pending
+    } else if has(&["connected", "✓"]) {
+        McpStatus::Connected
+    } else {
+        McpStatus::Unknown
+    }
+}
+
+pub fn parse_mcp_list(stdout: &str) -> McpList {
+    let mut servers = Vec::new();
+    let mut skipped = 0;
+    for line in stdout.lines() {
+        let line = line.trim_end();
+        if line.is_empty() {
+            continue;
+        }
+        if clean_line(line, 64).starts_with("MCP config diagnostics") {
+            break;
+        }
+        match parse_list_line(line) {
+            Some(server) => servers.push(server),
+            None => skipped += 1,
+        }
+    }
+    McpList { servers, skipped }
+}
+
+fn parse_list_line(line: &str) -> Option<McpServer> {
+    let (raw_name, rest) = line.split_once(": ")?;
+    let name = Name::parse(raw_name.trim()).ok()?;
+    let name = clean_line(name.as_str(), NAME_BYTES);
+    let (raw_target, status_text, detail_text) = split_status(rest)?;
+
+    let target = clean(raw_target, usize::MAX);
+    let (transport, body) = transport_of(target.trim());
+    let (target, in_keychain) = match transport {
+        Transport::Stdio => {
+            let words: Vec<&str> = body.split_whitespace().collect();
+            match wrapper_in_words(&words) {
+                Some(program) => (
+                    redact_words(&words[program..], unbalanced(body)).join(" "),
+                    true,
+                ),
+                None => (redact_words(&words, unbalanced(body)).join(" "), false),
+            }
+        }
+        _ => (redact_address(body), false),
+    };
+
+    let detail = clean_line(&redact_detail(detail_text), DETAIL_BYTES);
+    let plugin = name.starts_with("plugin:");
+    Some(McpServer {
+        transport,
+        target: clean_line(&target, PART_BYTES),
+        status: status_from_text(status_text),
+        detail: (!detail.is_empty()).then_some(detail),
+        scope: plugin.then_some(McpScope::Plugin),
+        read_only: plugin,
+        in_keychain,
+        name,
+    })
+}
+
+/// Splits `<target> - <glyph> <text>` into the target, the status with its glyph and the text.
+fn split_status(rest: &str) -> Option<(&str, &str, &str)> {
+    for (at, sep) in rest.match_indices(" - ") {
+        let status = &rest[at + sep.len()..];
+        let mut chars = status.chars();
+        if let (Some(glyph), Some(' ')) = (chars.next(), chars.next())
+            && GLYPHS.contains(&glyph)
+        {
+            return Some((&rest[..at], status, &status[glyph.len_utf8() + 1..]));
+        }
+    }
+    let at = rest.rfind(" - ")?;
+    let status = &rest[at + 3..];
+    Some((&rest[..at], status, status))
+}
+
+fn transport_of(target: &str) -> (Transport, &str) {
+    for (suffix, transport) in [
+        (" (HTTP)", Transport::Http),
+        (" (SSE)", Transport::Sse),
+        (" (stdio)", Transport::Stdio),
+    ] {
+        if let Some(body) = strip_suffix_ignore_case(target, suffix) {
+            return (transport, body.trim_end());
+        }
+    }
+    let lower = target.get(..8).unwrap_or(target).to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        (Transport::Http, target)
+    } else {
+        (Transport::Stdio, target)
+    }
+}
+
+fn strip_suffix_ignore_case<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
+    let at = s.len().checked_sub(suffix.len())?;
+    s.get(at..)?.eq_ignore_ascii_case(suffix).then(|| &s[..at])
+}
+
+pub fn parse_mcp_get(stdout: &str) -> Option<McpServerDetails> {
+    #[derive(PartialEq)]
+    enum Block {
+        None,
+        Env,
+        Headers,
+    }
+
+    let mut lines = stdout.lines().map(str::trim_end).filter(|l| !l.is_empty());
+    let name = Name::parse(lines.next()?.trim().strip_suffix(':')?).ok()?;
+    let name = clean_line(name.as_str(), NAME_BYTES);
+
+    let mut scope_text = None;
+    let mut status = None;
+    let mut kind = None;
+    let mut command = None;
+    let mut args_text = None;
+    let mut url = None;
+    let mut env_names = Vec::new();
+    let mut header_names = Vec::new();
+    let mut block = Block::None;
+
+    for line in lines {
+        let body = line.trim_start();
+        let indent = line.len() - body.len();
+        if indent >= 4 && block != Block::None {
+            let (names, name) = match block {
+                Block::Env => (&mut env_names, env_name(body)),
+                _ => (&mut header_names, header_name(body)),
+            };
+            if let Some(name) = name
+                && names.len() < MAX_ITEMS
+            {
+                names.push(clean_line(name, NAME_BYTES));
+            }
+            continue;
+        }
+        block = Block::None;
+        let Some((key, value)) = body.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match key.trim().to_ascii_lowercase().as_str() {
+            "scope" => scope_text = Some(value),
+            "status" => status = Some(status_from_text(value)),
+            "type" => kind = Some(value),
+            "command" => command = Some(value),
+            "args" => args_text = Some(value),
+            "url" => url = Some(value),
+            "environment" => block = Block::Env,
+            "headers" => block = Block::Headers,
+            _ => {}
+        }
+    }
+
+    let plugin = name.starts_with("plugin:");
+    let scope = scope_of(scope_text, plugin);
+    let transport = match kind.map(str::to_ascii_lowercase).as_deref() {
+        Some("stdio") => Transport::Stdio,
+        Some("http") => Transport::Http,
+        Some("sse") => Transport::Sse,
+        Some(_) => Transport::Other,
+        None if command.is_some() => Transport::Stdio,
+        None if url.is_some() => Transport::Http,
+        None => Transport::Other,
+    };
+
+    let args_clean = args_text.map(|a| clean(a, usize::MAX)).unwrap_or_default();
+    let words: Vec<&str> = args_clean.split_whitespace().collect();
+    let command_clean = command.map(|c| clean(c, usize::MAX));
+    let wrapped = command_clean
+        .as_deref()
+        .filter(|c| is_wrapper_path(c.trim()))
+        .and_then(|_| wrapped_program(&words, 0));
+    let (command, rest) = match wrapped {
+        Some(program) => (Some(words[program]), &words[program + 1..]),
+        None => (command_clean.as_deref().map(str::trim), &words[..]),
+    };
+    let command = command.map(|c| {
+        let redacted = redact_list(&[c]).0.join(" ");
+        clean_line(&redacted, PART_BYTES)
+    });
+    let args = redact_words(rest, unbalanced(&args_clean))
+        .iter()
+        .take(MAX_ITEMS)
+        .map(|a| clean_line(a, PART_BYTES))
+        .collect();
+    let url = url.map(|u| clean_line(&redact_address(&clean(u, usize::MAX)), PART_BYTES));
+
+    Some(McpServerDetails {
+        read_only: plugin || matches!(scope, McpScope::Managed | McpScope::Plugin),
+        name,
+        scope,
+        transport,
+        command,
+        args,
+        url,
+        env_names,
+        header_names,
+        in_keychain: wrapped.is_some(),
+        status,
+    })
+}
+
+fn scope_of(value: Option<&str>, plugin: bool) -> McpScope {
+    let Some(value) = value else {
+        return if plugin {
+            McpScope::Plugin
+        } else {
+            McpScope::Other
+        };
+    };
+    let value = clean_line(value, NAME_BYTES).to_lowercase();
+    if value.contains("managed") || value.contains("enterprise") {
+        return McpScope::Managed;
+    }
+    let mut words = value.split_whitespace();
+    match (words.next(), words.next()) {
+        (Some("user"), Some("config")) => McpScope::User,
+        (Some("project"), Some("config")) => McpScope::Project,
+        (Some("local"), Some("config")) => McpScope::Local,
+        (Some("dynamic"), Some("config")) if plugin => McpScope::Plugin,
+        _ => McpScope::Other,
+    }
+}
+
+/// The name of a `NAME=value` line, sliced out so the value is never copied.
+fn env_name(line: &str) -> Option<&str> {
+    let (name, _) = line.split_once('=')?;
+    is_identifier(name).then_some(name)
+}
+
+/// The name of a `Name: value` line.
+fn header_name(line: &str) -> Option<&str> {
+    let (name, _) = line.split_once(':')?;
+    let token = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
+    (!name.is_empty() && name.chars().all(token)).then_some(name)
+}
+
+fn is_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn is_wrapper_path(path: &str) -> bool {
+    let path = path.trim_matches(QUOTES);
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let file = match file.len().checked_sub(4).and_then(|at| file.get(at..)) {
+        Some(ext) if ext.eq_ignore_ascii_case(".exe") => &file[..file.len() - 4],
+        _ => file,
+    };
+    file.eq_ignore_ascii_case(WRAPPER)
+}
+
+fn is_entry_id(s: &str) -> bool {
+    s.strip_prefix("mcp-").is_some_and(|hex| {
+        hex.len() == 24 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+/// `run <entry> -- <program> …` starting at `at`: the index of the program.
+fn wrapped_program(words: &[&str], at: usize) -> Option<usize> {
+    let program = at + 3;
+    (words.get(at) == Some(&"run")
+        && words.get(at + 1).is_some_and(|id| is_entry_id(id))
+        && words.get(at + 2) == Some(&"--")
+        && program < words.len())
+    .then_some(program)
+}
+
+/// A command line split on whitespace; a Windows path with spaces may span several words.
+fn wrapper_in_words(words: &[&str]) -> Option<usize> {
+    let spans_words = words.first().is_some_and(|w| w.contains('\\'));
+    for (i, word) in words.iter().enumerate() {
+        if i > 0 && (!spans_words || word.starts_with('-')) {
+            return None;
+        }
+        if is_wrapper_path(word) {
+            return wrapped_program(words, i + 1);
+        }
+    }
+    None
+}
+
+fn unbalanced(text: &str) -> bool {
+    text.matches('"').count() % 2 == 1 || text.matches('\'').count() % 2 == 1
+}
+
+/// Redacts a split program line; with unbalanced quotes, hides everything from the first quote
+/// or after the first secret-looking flag.
+fn redact_words(words: &[&str], unbalanced: bool) -> Vec<String> {
+    let stop = unbalanced
+        .then(|| {
+            words
+                .iter()
+                .position(|w| w.contains(QUOTES) || is_secret_flag(w))
+        })
+        .flatten();
+    let Some(stop) = stop else {
+        return redact_list(words).0;
+    };
+    let keep = if words[stop].contains(QUOTES) {
+        stop
+    } else {
+        stop + 1
+    };
+    let mut out = redact_list(&words[..keep]).0;
+    if keep < words.len() {
+        out.push(MASK.to_string());
+    }
+    out
+}
+
+/// A URL alone goes through [`redact_url`]; anything longer is redacted word by word.
+fn redact_address(text: &str) -> String {
+    let text = text.trim();
+    if scheme_end(text).is_some() && !text.contains(char::is_whitespace) {
+        return redact_url(text);
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    redact_list(&words).0.join(" ")
+}
+
+pub fn redact_url(url: &str) -> String {
+    match scheme_end(url) {
+        Some(sep) => redact_full_url(url, sep).0,
+        None => redact_list(&[url]).0.join(" "),
+    }
+}
+
+pub fn redact_args(args: &[String]) -> Vec<String> {
+    redact_list(args).0
+}
+
+pub fn redact_detail(text: &str) -> String {
+    let cleaned = clean_line(text, FREE_TEXT_BYTES);
+    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    let mut out = redact_list(&words).0;
+    // A word cut at the bound may have lost the shape that would have masked it.
+    if text.len() > FREE_TEXT_BYTES
+        && cleaned.ends_with('…')
+        && let Some(last) = out.last_mut()
+    {
+        *last = MASK.to_string();
+    }
+    out.join(" ")
+}
+
+pub fn holds_secret(url: Option<&str>, args: &[String]) -> bool {
+    url.is_some_and(url_holds_secret) || redact_list(args).1
+}
+
+fn url_holds_secret(url: &str) -> bool {
+    let url = url.trim();
+    match scheme_end(url) {
+        Some(sep) if !url.contains(char::is_whitespace) => redact_full_url(url, sep).1,
+        _ => redact_list(&url.split_whitespace().collect::<Vec<_>>()).1,
+    }
+}
+
+fn contains_secret_word(s: &str) -> bool {
+    let s = s.to_ascii_lowercase();
+    SECRET_WORDS.iter().any(|w| s.contains(w))
+}
+
+fn is_scheme_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')
+}
+
+/// The index of `://` when `s` starts with a URL scheme.
+fn scheme_end(s: &str) -> Option<usize> {
+    let sep = s.find("://")?;
+    let mut scheme = s[..sep].chars();
+    (scheme.next()?.is_ascii_alphabetic() && scheme.all(is_scheme_char)).then_some(sep)
+}
+
+/// The URL inside an argument: its start, the `://` and its end, with brackets and
+/// punctuation around it left out.
+fn find_url(word: &str) -> Option<(usize, usize, usize)> {
+    let bytes = word.as_bytes();
+    for (sep, _) in word.match_indices("://") {
+        let mut start = sep;
+        while start > 0 && is_scheme_char(char::from(bytes[start - 1])) {
+            start -= 1;
+        }
+        while start < sep && !bytes[start].is_ascii_alphabetic() {
+            start += 1;
+        }
+        if start == sep {
+            continue;
+        }
+        let mut end = word.len();
+        while end > sep + 3 {
+            match word[..end].chars().next_back() {
+                Some(c) if CLOSERS.contains(&c) => end -= c.len_utf8(),
+                _ => break,
+            }
+        }
+        return Some((start, sep, end));
+    }
+    None
+}
+
+/// Masks user info and query values and drops the fragment; also says whether it held a secret.
+fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
+    let after = sep + 3;
+    let mut out = String::with_capacity(url.len());
+    out.push_str(&url[..after]);
+    let mut rest = &url[after..];
+    let mut secret = false;
+    // The authority ends at the first `/`, so a password holding `?` or `#` is hidden too.
+    let authority = rest.find('/').unwrap_or(rest.len());
+    if let Some(at) = rest[..authority].rfind('@') {
+        out.push_str(MASK);
+        rest = &rest[at..];
+        secret = true;
+    }
+    let rest = rest.find('#').map_or(rest, |i| &rest[..i]);
+    let Some((before, query)) = rest.split_once('?') else {
+        out.push_str(rest);
+        return (out, secret);
+    };
+    out.push_str(before);
+    out.push('?');
+    for (i, pair) in query.split('&').enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
+        match pair.split_once('=') {
+            Some((key, _)) => {
+                out.push_str(key);
+                out.push('=');
+                out.push_str(MASK);
+                secret |= contains_secret_word(key);
+            }
+            None => out.push_str(pair),
+        }
+    }
+    (out, secret)
+}
+
+fn flag_name(arg: &str) -> Option<String> {
+    if !arg.starts_with('-') {
+        return None;
+    }
+    let name = arg.split_once('=').map_or(arg, |(name, _)| name);
+    Some(name.replace('-', ""))
+}
+
+fn is_secret_flag(arg: &str) -> bool {
+    arg == "-H" || flag_name(arg).is_some_and(|name| contains_secret_word(&name))
+}
+
+fn is_header_secret(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    !name.is_empty()
+        && (matches!(
+            lower.as_str(),
+            "authorization" | "proxy-authorization" | "cookie"
+        ) || contains_secret_word(name))
+}
+
+fn is_token_shape(s: &str) -> bool {
+    s.len() >= 32
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '=' | '-'))
+        && s.chars().any(|c| c.is_ascii_alphabetic())
+        && s.chars().any(|c| c.is_ascii_digit())
+}
+
+fn trim_punctuation(s: &str) -> &str {
+    s.trim_start_matches(OPENERS).trim_end_matches(CLOSERS)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Run {
+    Off,
+    Mask,
+    /// After `--flag=value`: a following `NAME=value` keeps its name.
+    MaskKeepingNames,
+}
+
+enum Then {
+    Nothing,
+    Start(Run),
+    MaskNext,
+}
+
+struct Step {
+    text: Option<String>,
+    secret: bool,
+    then: Then,
+}
+
+impl Step {
+    fn keep(then: Then) -> Step {
+        Step {
+            text: None,
+            secret: false,
+            then,
+        }
+    }
+
+    fn replace(text: String, secret: bool, then: Then) -> Step {
+        Step {
+            text: Some(text),
+            secret,
+            then,
+        }
+    }
+}
+
+/// Redacts arguments one for one, and says whether any masked value was a secret.
+fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
+    let mut out = Vec::with_capacity(args.len());
+    let mut secret = false;
+    let mut run = Run::Off;
+    let mut mask_next = false;
+    for arg in args {
+        let arg = arg.as_ref();
+        if mask_next {
+            mask_next = false;
+            out.push(MASK.to_string());
+            secret = true;
+            if is_secret_flag(arg) {
+                run = Run::Mask;
+            }
+            continue;
+        }
+        if run != Run::Off {
+            if !arg.starts_with('-') {
+                out.push(match run {
+                    Run::MaskKeepingNames => upper_env_name(arg)
+                        .map_or_else(|| MASK.to_string(), |name| format!("{name}={MASK}")),
+                    _ => MASK.to_string(),
+                });
+                secret = true;
+                continue;
+            }
+            run = Run::Off;
+        }
+        let step = redact_word(arg);
+        secret |= step.secret;
+        match step.then {
+            Then::Nothing => {}
+            Then::Start(next) => run = next,
+            Then::MaskNext => mask_next = true,
+        }
+        out.push(step.text.unwrap_or_else(|| arg.to_string()));
+    }
+    (out, secret)
+}
+
+fn upper_env_name(arg: &str) -> Option<&str> {
+    let (name, _) = arg.split_once('=')?;
+    (is_identifier(name) && !name.contains(|c: char| c.is_ascii_lowercase())).then_some(name)
+}
+
+fn redact_word(arg: &str) -> Step {
+    if let Some(name) = flag_name(arg)
+        && contains_secret_word(&name)
+        && let Some((flag, _)) = arg.split_once('=')
+    {
+        return Step::replace(
+            format!("{flag}={MASK}"),
+            true,
+            Then::Start(Run::MaskKeepingNames),
+        );
+    }
+    if is_secret_flag(arg) {
+        return Step::keep(Then::Start(Run::Mask));
+    }
+    let core = trim_punctuation(arg);
+    if core.eq_ignore_ascii_case("bearer") || core.eq_ignore_ascii_case("basic") {
+        return Step::keep(Then::MaskNext);
+    }
+    if let Some(step) = header_word(arg) {
+        return step;
+    }
+    let opened = arg.trim_start_matches(OPENERS);
+    if let Some((name, _)) = opened.split_once('=')
+        && is_identifier(name)
+    {
+        let opening = &arg[..arg.len() - opened.len()];
+        return Step::replace(
+            format!("{opening}{name}={MASK}"),
+            contains_secret_word(name),
+            Then::Nothing,
+        );
+    }
+    let lower = core.to_ascii_lowercase();
+    if TOKEN_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+        return Step::replace(MASK.to_string(), true, Then::Nothing);
+    }
+    if is_token_shape(core) {
+        return Step::replace(MASK.to_string(), false, Then::Nothing);
+    }
+    if let Some((start, sep, end)) = find_url(arg) {
+        let (url, secret) = redact_full_url(&arg[start..end], sep - start);
+        return Step::replace(
+            format!("{}{url}{}", &arg[..start], &arg[end..]),
+            secret,
+            Then::Nothing,
+        );
+    }
+    Step::keep(Then::Nothing)
+}
+
+/// `Authorization:` (a value follows) or `Authorization:value`, quotes around it ignored.
+fn header_word(arg: &str) -> Option<Step> {
+    let unquoted = arg.trim_matches(QUOTES);
+    if let Some(name) = unquoted.strip_suffix(':') {
+        return is_header_secret(name).then(|| Step::keep(Then::Start(Run::Mask)));
+    }
+    let (name, value) = unquoted.split_once(':')?;
+    if value.is_empty() || !is_header_secret(name) {
+        return None;
+    }
+    let colon = arg.find(':')?;
+    Some(Step::replace(
+        format!("{}{MASK}", &arg[..=colon]),
+        true,
+        Then::Start(Run::Mask),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    fn get(body: &str) -> McpServerDetails {
+        parse_mcp_get(&format!("demo:\n{body}")).unwrap()
+    }
+
+    #[test]
+    fn names_after_a_flag_with_a_value_are_kept() {
+        let list = parse_mcp_list(
+            "demo: node srv.mjs --password=fake-pass API_KEY=fake-plain lower=fake-low - ✔ Connected\n",
+        );
+        assert_eq!(
+            list.servers[0].target,
+            "node srv.mjs --password=••• API_KEY=••• •••"
+        );
+        assert_eq!(
+            redact_args(&args(&["--api-key", "API_KEY=fake"])),
+            args(&["--api-key", MASK])
+        );
+    }
+
+    #[test]
+    fn urls_inside_arguments_are_redacted() {
+        assert_eq!(
+            redact_args(&args(&["--url=https://u:fake-pass@h.invalid/x?k=v#f"])),
+            args(&["--url=https://•••@h.invalid/x?k=•••"])
+        );
+        assert!(holds_secret(None, &args(&["--url=https://u:p@h.invalid/"])));
+        assert_eq!(redact_url("1://u:p@h"), "1://u:p@h");
+        assert_eq!(
+            redact_args(&args(&["x,https://u:p@h.invalid"])),
+            args(&["x,https://•••@h.invalid"])
+        );
+    }
+
+    #[test]
+    fn inline_header_values_and_quoted_tokens_are_masked() {
+        assert_eq!(
+            redact_args(&args(&["Authorization:Bearer", "fake-token", "-v"])),
+            args(&["Authorization:•••", MASK, "-v"])
+        );
+        assert_eq!(
+            redact_detail(r#"body {"access_token":"fake-token"} 'ghp_fake' "sk-fake","#),
+            r#"body {"access_token":••• ••• •••"#
+        );
+        assert_eq!(redact_args(&args(&["\"FOO=bar\""])), args(&["\"FOO=•••"]));
+        assert_eq!(
+            redact_args(&args(&["Bearer", "--token", "x", "-v"])),
+            args(&["Bearer", MASK, MASK, "-v"])
+        );
+    }
+
+    #[test]
+    fn detail_cut_at_the_bound_masks_the_last_word() {
+        let text = format!(
+            "{} https://u:fake-pass-long@h.invalid/",
+            "w".repeat(FREE_TEXT_BYTES - 8)
+        );
+        let out = redact_detail(&text);
+        assert!(!out.contains("fake"), "{}", &out[out.len() - 40..]);
+        assert!(out.ends_with(MASK));
+    }
+
+    #[test]
+    fn wrapper_on_a_windows_path_with_spaces() {
+        let list = parse_mcp_list(
+            "w: C:\\Program Files\\Peroun\\peroun-mcp-env.exe run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             x: C:\\tools\\a -v peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             y: sh peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n",
+        );
+        assert_eq!(list.servers[0].target, "node s.mjs");
+        assert!(list.servers[0].in_keychain);
+        assert!(!list.servers[1].in_keychain);
+        assert!(!list.servers[2].in_keychain);
+        let quoted = get(
+            "  Command: \"C:\\Peroun\\peroun-mcp-env.exe\"\n  Args: run mcp-0123456789abcdef01234567 -- node\n",
+        );
+        assert!(quoted.in_keychain);
+        assert_eq!(quoted.command.as_deref(), Some("node"));
+        assert!(quoted.args.is_empty());
+    }
+
+    #[test]
+    fn get_tolerates_missing_and_unknown_fields() {
+        let d = get("  Type: ws\n  Weird: value\n");
+        assert_eq!(d.transport, Transport::Other);
+        assert_eq!(d.scope, McpScope::Other);
+        assert_eq!(d.status, None);
+        assert_eq!(
+            get("  URL: https://h.invalid/x\n").transport,
+            Transport::Http
+        );
+        assert_eq!(get("  Command: node\n").transport, Transport::Stdio);
+        assert_eq!(get("").transport, Transport::Other);
+        let managed = get("  Scope: Enterprise managed config\n");
+        assert_eq!(managed.scope, McpScope::Managed);
+        assert!(managed.read_only);
+        assert_eq!(get("  Scope: Dynamic config\n").scope, McpScope::Other);
+        let plugin = parse_mcp_get("plugin:a:b:\n  Type: stdio\n").unwrap();
+        assert_eq!(plugin.scope, McpScope::Plugin);
+        assert_eq!(parse_mcp_get("demo\n"), None);
+        assert_eq!(parse_mcp_get("-bad:\n"), None);
+        let url = get("  URL: see https://u:fake-pass@h.invalid/\n");
+        assert_eq!(url.url.as_deref(), Some("see https://•••@h.invalid/"));
+    }
+
+    #[test]
+    fn blocks_keep_only_valid_names() {
+        let d = get(
+            "  Environment:\n    GOOD=fake-1\n    continued value fake-2\n    9BAD=fake-3\n  Headers:\n    X-Ok: fake-4\n    bad name: fake-5\n    no colon fake-6\n",
+        );
+        assert_eq!(d.env_names, args(&["GOOD"]));
+        assert_eq!(d.header_names, args(&["X-Ok"]));
+        assert!(!format!("{d:?}").contains("fake"));
+
+        let many: String = (0..70).map(|i| format!("    V{i}=x\n")).collect();
+        let d = get(&format!(
+            "  Environment:\n{many}  Args: {}\n",
+            "a ".repeat(70)
+        ));
+        assert_eq!(d.env_names.len(), MAX_ITEMS);
+        assert_eq!(d.args.len(), MAX_ITEMS);
+    }
+
+    #[test]
+    fn list_lines_without_a_glyph_or_status() {
+        let list = parse_mcp_list(
+            "a: node x.js - ✓ Connected\nb: node y.js\nc: https://h.invalid/x (ws) - ✔ Connected\n",
+        );
+        assert_eq!(list.servers.len(), 2);
+        assert_eq!(list.skipped, 1);
+        assert_eq!(list.servers[0].status, McpStatus::Connected);
+        assert_eq!(list.servers[0].detail.as_deref(), Some("✓ Connected"));
+        assert_eq!(list.servers[1].transport, Transport::Http);
+        assert_eq!(list.servers[1].target, "https://h.invalid/x (ws)");
+        let bare = parse_mcp_list("a: node x.js - ✔ \n");
+        assert_eq!(bare.servers[0].detail.as_deref(), Some("✔"));
+        assert_eq!(bare.servers[0].status, McpStatus::Unknown);
+    }
+
+    #[test]
+    fn holds_secret_for_urls_given_as_text() {
+        assert!(holds_secret(Some("see https://u:p@h.invalid/"), &[]));
+        assert!(holds_secret(Some("ghp_fake"), &[]));
+        assert!(!holds_secret(Some("https://h.invalid/?token"), &[]));
+    }
+}
