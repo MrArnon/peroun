@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
+import { groupLabel } from "../grouping";
 import {
   HIDDEN_KEY,
   setCollapseByDefault,
@@ -36,9 +37,9 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
     (buttons[Math.min(at, buttons.length - 1)] ?? collapseBox.current)?.focus();
   }, [hidden.list]);
 
-  const show = (label: string) => {
-    focusAfterShow.current = hidden.list.indexOf(label);
-    hidden.remove(label);
+  const show = (key: string) => {
+    focusAfterShow.current = hidden.list.indexOf(key);
+    hidden.remove(key);
   };
   return (
     <div className="settings">
@@ -119,11 +120,11 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           <div className="settings-hidden">
             <h4>Hidden repositories</h4>
             <ul ref={hiddenList}>
-              {hidden.list.map((label) => (
-                <li key={label} className="settings-row">
-                  <span>{label}</span>
-                  <button type="button" onClick={() => show(label)}>
-                    Show<span className="visually-hidden"> {label}</span>
+              {hidden.list.map((key) => (
+                <li key={key} className="settings-row">
+                  <span>{groupLabel(key)}</span>
+                  <button type="button" onClick={() => show(key)}>
+                    Show<span className="visually-hidden"> {groupLabel(key)}</span>
                   </button>
                 </li>
               ))}

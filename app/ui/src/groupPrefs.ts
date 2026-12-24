@@ -86,8 +86,12 @@ export type GroupPrefs = {
   collapseByDefault: boolean;
   collapsed: readonly string[];
   expanded: readonly string[];
+  /** Collapsed until opened whatever the setting says; only the expanded list applies. */
+  startsCollapsed?: boolean;
 };
 
 export function isGroupCollapsed(key: string, prefs: GroupPrefs): boolean {
-  return prefs.collapseByDefault ? !prefs.expanded.includes(key) : prefs.collapsed.includes(key);
+  return prefs.collapseByDefault || prefs.startsCollapsed
+    ? !prefs.expanded.includes(key)
+    : prefs.collapsed.includes(key);
 }
