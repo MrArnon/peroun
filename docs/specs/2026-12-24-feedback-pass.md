@@ -10,7 +10,7 @@ the first message; pills say "Default" instead of what runs; replies appear only
 message is done; tabs cannot be dragged between splits; nothing shows how full the context window
 is; every repository group starts open; the hidden-repositories list looks like information when
 it is empty; and a "(NO FOLDER)" group sits among the repositories, full of sessions that never
-got a message. This pass fixes them and releases 0.5.0. Fast and lightweight stays the first goal.
+got a message. This pass fixes them and releases 0.4.2. Fast and lightweight stays the first goal.
 
 ## Goals
 
@@ -142,8 +142,8 @@ synthetic test data, secrets in the keychain). Light and dark follow the OS; AA 
 ## Owner decisions (2026-12-24)
 
 - Connection types use generic labels, with no provider or cloud names: they are named by what
-  they need (for example "API key", "Agent account sign-in", "Gateway URL", "Cloud model service,
-  region and credentials profile", "Cloud model service, project and region"). Field labels and
+  they need (for example "API key", "Agent account sign-in", "Gateway URL", "Cloud model service
+  (region and credentials profile)", "Cloud model service (project and region)"). Field labels and
   hints carry the details. Swept in P2-T39 (owner decision: "11 generic").
 - The no-brand rule also covers the contributor docs (`AGENTS.md`, `CONTEXT.md`); they are swept in
   P2-T46.

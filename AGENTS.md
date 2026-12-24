@@ -1,7 +1,7 @@
 # Instructions for AI coding agents
 
-These rules apply to any AI agent changing this repository (Claude Code, Codex, Copilot and
-others). Human contributors follow the same rules through [CONTRIBUTING.md](CONTRIBUTING.md).
+These rules apply to any AI agent changing this repository, whoever makes it. Human contributors
+follow the same rules through [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Where things are
 

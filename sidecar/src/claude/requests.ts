@@ -32,7 +32,7 @@ const REJECTED = "Response not recognized";
 
 /**
  * Drops mode suggestions Peroun never applies: a mode it never sets, such as bypassPermissions,
- * or one written anywhere but this session, which would change the user's own Claude settings.
+ * or one written anywhere but this session, which would change the agent's own settings.
  */
 export function allowedSuggestions(suggestions: unknown[] | undefined): unknown[] | undefined {
   const kept = (suggestions ?? []).filter((s) => {

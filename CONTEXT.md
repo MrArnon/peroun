@@ -4,8 +4,8 @@ Use these terms consistently in code, docs, commit messages and the UI.
 
 | Term | Meaning |
 | --- | --- |
-| Agent | A program that works on code on the user's behalf, such as Claude Code. Peroun drives agents; it is not one |
-| Provider | The company or service behind an agent's model (Anthropic, OpenAI, Google, GitHub) |
+| Agent | A program that works on code on the user's behalf, usually a command-line tool. Peroun drives agents; it is not one |
+| Provider | The company or service behind an agent's model: a model vendor, a cloud platform or a gateway |
 | Agent backend | Peroun's adapter for one kind of agent, behind the common `AgentBackend` interface |
 | Session | One conversation with an agent, with its own history file. Identified by the agent's session id |
 | Subagent transcript | The history of a helper agent that a session started. Shown nested under its parent session, never as a session of its own |

@@ -1,6 +1,6 @@
 import type { AgentEvent, ModelOption, SlashCommand } from "../agent-types";
 import type { AgentHistoryEntry, HostEntry, LiveSession, Profile, SessionRow } from "../api";
-import { COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
+import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
 import type { Scene } from "./fake";
 
@@ -64,7 +64,7 @@ function history(...events: (AgentEvent | HostEntry)[]): AgentHistoryEntry[] {
 const ready = (name: string, permissionMode = "auto"): AgentEvent => ({
   kind: "ready",
   agentSessionId: `demo-${name}`,
-  model: "demo-sonnet",
+  model: "demo-medium",
   permissionMode,
   cwd: dir(name),
   mcpServers: [],
@@ -79,22 +79,24 @@ const MODELS: ModelOption[] = [
     displayName: "Default",
     description: "The provider's recommended model",
     effortLevels: EFFORTS,
+    resolvedModel: "demo-medium-1",
   },
   {
-    value: "demo-sonnet",
-    displayName: "Sonnet",
+    value: "demo-medium",
+    displayName: "Medium model",
     description: "Balanced speed and depth",
     effortLevels: EFFORTS,
+    resolvedModel: "demo-medium-1",
   },
   {
-    value: "demo-opus",
-    displayName: "Opus",
+    value: "demo-large",
+    displayName: "Large model",
     description: "Most capable, for complex work",
     effortLevels: EFFORTS,
   },
   {
-    value: "demo-haiku",
-    displayName: "Haiku",
+    value: "demo-small",
+    displayName: "Small model",
     description: "Fastest, for quick answers",
     effortLevels: [],
   },
@@ -136,7 +138,7 @@ const PROFILES: Profile[] = [
     id: "team-gateway",
     name: "Team gateway",
     kind: { type: "gateway", baseUrl: "https://gateway.example.test" },
-    models: { opus: null, sonnet: "demo-sonnet", haiku: null },
+    models: { opus: null, sonnet: "demo-medium", haiku: null },
     hasSecret: true,
   },
   {
@@ -177,7 +179,7 @@ const ALPHA_FILES = ["src/config.ts", "src/config.test.ts", "README.md", "script
 
 const ALPHA = history(
   ready("alpha"),
-  models("demo-sonnet", "high"),
+  models("demo-medium", "high"),
   commands,
   { kind: "hook", event: "SessionStart", name: "load-context", outcome: "success" },
   { kind: "userPrompt", text: "Make the config loader ignore blank lines, and add a test." },
@@ -349,6 +351,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
       return {
         ...chat,
         storage: {
+          [COLLAPSE_DEFAULT_KEY]: "false",
           [COLLAPSED_KEY]: JSON.stringify(["beta"]),
           [HIDDEN_KEY]: JSON.stringify(["gamma"]),
         },

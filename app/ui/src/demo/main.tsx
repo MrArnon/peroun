@@ -42,7 +42,7 @@ const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
     await click("Mode: Auto");
     await click("More");
   },
-  "model-menu": () => click("Model: Sonnet"),
+  "model-menu": () => click("Model: Medium model"),
   "effort-menu": () => click("Effort: High"),
   "first-prompt": async () => {
     const box = await until(() =>

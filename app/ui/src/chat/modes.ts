@@ -45,7 +45,7 @@ export function setDefaultMode(mode: string): void {
   } catch {}
 }
 
-/** The `permissionMode` to start with, or undefined to leave the user's Claude settings in charge. */
+/** The `permissionMode` to start with, or undefined to leave the agent's own settings in charge. */
 export function startMode(choice: string = defaultMode()): string | undefined {
   return choice === USE_SETTINGS || choice === "" ? undefined : choice;
 }
