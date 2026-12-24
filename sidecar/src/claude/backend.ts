@@ -13,6 +13,15 @@ import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, childEnv } from "./env.js";
 import { commandList, createMapState, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
+import {
+  clampEffort,
+  type ReadSettings,
+  readAgentSettings,
+  SETTINGS_READ_TIMEOUT_MS,
+  type SettingsSnapshot,
+  UNKNOWN_SETTINGS,
+  within,
+} from "./settings.js";
 
 type SdkQuery = AsyncIterable<unknown> & {
   interrupt(): Promise<void>;
@@ -21,6 +30,7 @@ type SdkQuery = AsyncIterable<unknown> & {
   supportedModels?(): Promise<unknown[]>;
   setModel?(model?: string): Promise<void>;
   applyFlagSettings?(settings: { effortLevel?: string }): Promise<void>;
+  getSettings?(): Promise<unknown>;
   close(): void;
 };
 
@@ -117,10 +127,21 @@ function modelRows(list: unknown): ModelRow[] {
   });
 }
 
-const profileModel = (settings: object | undefined): string => {
-  const model = isDict(settings) ? settings.model : undefined;
-  return typeof model === "string" ? model : "";
+const named = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
+const profileMode = (settings: object | undefined): string | null => {
+  const permissions = isDict(settings) ? settings.permissions : undefined;
+  const mode = isDict(permissions) ? permissions.defaultMode : undefined;
+  return typeof mode === "string" ? mode : null;
 };
+
+const appliedEffort = (answer: unknown): string | null => {
+  const applied = isDict(answer) ? answer.applied : undefined;
+  const effort = isDict(applied) ? applied.effort : undefined;
+  return isEffortLevel(effort) ? effort : null;
+};
+
+const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
 
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
 function currentModel(model: string, rows: ModelRow[]): string | null {
@@ -165,9 +186,13 @@ function createInputQueue() {
   };
 }
 
+const sdkQuery = query as unknown as QueryFn;
+
 export function createClaudeBackend(
-  queryFn: QueryFn = query as unknown as QueryFn,
+  queryFn: QueryFn = sdkQuery,
   versionFn: VersionFn = claudeVersion,
+  // A fake agent must never read the real user's settings files.
+  readSettings: ReadSettings = queryFn === sdkQuery ? readAgentSettings : noSettings,
 ): AgentBackend {
   return {
     async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
@@ -241,15 +266,44 @@ export function createClaudeBackend(
       void announceCommands();
 
       let rows: ModelRow[] | null = null;
-      // The newest model the agent reported or was asked for; it wins whenever the list arrives.
-      // Until the first ready that is the profile's default model, when it names one.
-      let latestModel = profileModel(p.settings);
+      // What the agent reported or was asked for; until then, the local guesses below.
+      let reportedModel: string | null = null;
+      let reportedEffort: string | null | undefined;
+      let agentEffort: string | null = null;
+      let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
+      const settings = isDict(p.settings) ? p.settings : {};
       let current: string | null = null;
       let effort: string | null = null;
+      const resolveCurrent = (list: ModelRow[]): string | null => {
+        const model = reportedModel ?? named(settings.model) ?? snapshot.model;
+        if (model) return currentModel(model, list);
+        return list.some((r) => r.value === "default") ? "default" : null;
+      };
+      const resolveEffort = (list: ModelRow[], model: string | null): string | null => {
+        const level =
+          reportedEffort !== undefined
+            ? reportedEffort
+            : (agentEffort ??
+              (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
+              snapshot.effort);
+        const row = list.find((r) => r.value === model);
+        // A model that offers no levels takes none.
+        if (row && row.effortLevels.length === 0) return null;
+        return clampEffort(level, row?.effortLevels ?? []);
+      };
       const emitModels = () => {
         if (!rows || closed) return;
         const models = rows.map(({ resolved: _r, ...option }) => option);
         emit({ kind: "models", models, current, effort });
+      };
+      const updateModels = (always = false) => {
+        if (!rows) return;
+        const next = resolveCurrent(rows);
+        const level = resolveEffort(rows, next);
+        if (!always && next === current && level === effort) return;
+        current = next;
+        effort = level;
+        emitModels();
       };
       // Asked when the session opens, so a model can be chosen for the first prompt. The SDK
       // answers from the agent's initialize reply, which it receives anyway; the model is not
@@ -257,10 +311,8 @@ export function createClaudeBackend(
       const announceModels = async () => {
         if (typeof q.supportedModels !== "function") return;
         try {
-          const listed = modelRows(await q.supportedModels());
-          rows = listed;
-          current = currentModel(latestModel, listed);
-          emitModels();
+          rows = modelRows(await q.supportedModels());
+          updateModels(true);
         } catch {
           rows = null;
         }
@@ -268,13 +320,38 @@ export function createClaudeBackend(
       void announceModels();
       // Init frames carry the session's current model and effort; the newest one wins.
       const onReady = (model: string, m: unknown) => {
-        latestModel = model;
-        if (isDict(m) && "effort" in m) effort = isEffortLevel(m.effort) ? m.effort : null;
-        if (!rows) return;
-        const before = { current, effort };
-        current = currentModel(model, rows);
-        if (current !== before.current || effort !== before.effort) emitModels();
+        reportedModel = model || null;
+        if (isDict(m) && "effort" in m) reportedEffort = isEffortLevel(m.effort) ? m.effort : null;
+        updateModels();
       };
+
+      // The init frame comes only with the first turn; until then the pills show what the
+      // settings files and the agent's applied settings say. Neither read calls the model.
+      let readyArrived = false;
+      let settingsModeSent = false;
+      const announceSettingsMode = (mode: string | null) => {
+        if (!mode || settingsModeSent || requested || closed || readyArrived) return;
+        settingsModeSent = true;
+        emit({ kind: "settingsMode", mode });
+      };
+      const fromProfile = profileMode(p.settings);
+      if (fromProfile) queueMicrotask(() => announceSettingsMode(fromProfile));
+      void within(() => readSettings(p.cwd), SETTINGS_READ_TIMEOUT_MS, UNKNOWN_SETTINGS).then(
+        (read) => {
+          if (closed) return;
+          snapshot = read;
+          if (!fromProfile) announceSettingsMode(read.mode);
+          updateModels();
+        },
+      );
+      if (typeof q.getSettings === "function") {
+        const getSettings = q.getSettings.bind(q);
+        void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
+          if (closed) return;
+          agentEffort = appliedEffort(answer);
+          updateModels();
+        });
+      }
 
       void (async () => {
         try {
@@ -283,6 +360,7 @@ export function createClaudeBackend(
             for (const e of mapMessage(m, state)) {
               // A pushed list is newer than any answer still on its way.
               if (e.kind === "commands") commandsAsked++;
+              if (e.kind === "ready") readyArrived = true;
               emit(e);
               if (e.kind !== "ready") continue;
               void announceCommands();
@@ -335,12 +413,8 @@ export function createClaudeBackend(
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
           await q.setModel(model);
-          latestModel = model;
-          if (!rows) return;
-          current = currentModel(model, rows);
-          const levels = rows.find((r) => r.value === current)?.effortLevels ?? [];
-          if (effort && !levels.includes(effort)) effort = null;
-          emitModels();
+          reportedModel = model || null;
+          updateModels(true);
         },
         async setEffort(level) {
           if (!isEffortLevel(level)) throw new Error(`Effort level not allowed: ${String(level)}`);
@@ -349,8 +423,8 @@ export function createClaudeBackend(
             throw new Error("The agent cannot change the effort level");
           }
           await q.applyFlagSettings({ effortLevel: level });
-          effort = level;
-          emitModels();
+          reportedEffort = level;
+          updateModels(true);
         },
         respond: (id, r) => bridge.respond(id, r),
         async close() {

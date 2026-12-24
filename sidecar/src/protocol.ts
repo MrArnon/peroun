@@ -105,6 +105,7 @@ export type AgentEvent =
       exitCode?: number;
     }
   | { kind: "modeChanged"; mode: string }
+  | { kind: "settingsMode"; mode: string }
   | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
   | { kind: "commands"; commands: SlashCommand[] }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }

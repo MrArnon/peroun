@@ -148,9 +148,13 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         requestedMode: action.mode,
+        // A requested mode shows at once; the agent's report replaces it.
+        mode: state.mode ?? action.mode,
         modeFromSettings: action.mode === null,
         modeNote: state.mode === null ? undefined : state.modeNote,
       };
+    case "settingsMode":
+      return state.mode === null ? { ...state, mode: action.mode, modeFromSettings: true } : state;
     case "modeUnavailable":
       return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
     case "promptFailed":
