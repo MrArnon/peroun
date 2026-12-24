@@ -2,10 +2,10 @@
 id: P3-T09
 title: "Manager entry, lazy chunk and shared parts"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T06, P2-T41]
-test_commit: null
-feat_commit: null
+test_commit: 1e1825b523a0d981e9a4a1ca7eaea12fcd8e42a3
+feat_commit: 464b9d01666b395b445a59c58d3432af297f920d
 ---
 
 # P3-T09: Manager entry, lazy chunk and shared parts
