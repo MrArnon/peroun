@@ -2,10 +2,10 @@
 id: P3-T04
 title: "MCP parsing and redaction"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T02]
-test_commit: null
-feat_commit: null
+test_commit: 2bd6df142aa3e56d2681d8d563b04a4d8d6ee4ba
+feat_commit: 68d91f06fb3ceb533bd13efb28da9b2af53717de
 ---
 
 # P3-T04: MCP parsing and redaction

@@ -76,7 +76,7 @@ files, not the table.
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-and-mcp | planned | P2-T14, P3-T12 |
 | [P3-T02](P3-T02-the-peroun-cli-crate-and-runner.md) | The peroun-cli crate and runner | plan-3-plugins-and-mcp | done | P3-S1 |
 | [P3-T03](P3-T03-plugin-and-marketplace-parsing.md) | Plugin and marketplace parsing | plan-3-plugins-and-mcp | done | P3-T02 |
-| [P3-T04](P3-T04-mcp-parsing-and-redaction.md) | MCP parsing and redaction | plan-3-plugins-and-mcp | todo | P3-T02 |
+| [P3-T04](P3-T04-mcp-parsing-and-redaction.md) | MCP parsing and redaction | plan-3-plugins-and-mcp | done | P3-T02 |
 | [P3-T05](P3-T05-mcp-secrets-in-the-keychain.md) | MCP secrets in the keychain | plan-3-plugins-and-mcp | done | P3-T02 |
 | [P3-T06](P3-T06-live-mcp-status-and-plugin-reload.md) | Live MCP status and plugin reload in open sessions | plan-3-plugins-and-mcp | todo | P2-T14, P3-T04 |
 | [P3-T07](P3-T07-host-commands-for-plugins-and-marketplaces.md) | Host commands for plugins and marketplaces | plan-3-plugins-and-mcp | todo | P3-T03, P3-T04 |
@@ -96,7 +96,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 4/13 done
+- Plan 3: 5/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
