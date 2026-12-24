@@ -145,7 +145,7 @@ so.
 14. **No ANSI** in any output without a TTY, even with `FORCE_COLOR=1`. The cleaner is still needed
     for server-provided text in `Issue:` lines and error details.
 
-## Open points for the owner
+## Open points for the owner (resolved; see Rulings)
 
 1. **MCP switch (question 6).** A persistent off exists, per folder, through the SDK only. Two
    consequences:
@@ -184,6 +184,63 @@ so.
    line is `Checking for updates…`. Proposal: `MarketplaceList` → `plugin marketplace list
    --json`, and `--json` on install, uninstall, enable, disable, update, marketplace add, update
    (with a name) and remove, with the message taken from the last line's `message`.
+
+## Rulings
+
+The owner asked for the recommended answers; the coordinator applied them on 2026-12-24. Each
+ruling names the tasks it changed.
+
+1. **MCP switch: no row switch; "Turn off in this folder".** The off state lasts and belongs to a
+   folder, so the control says so and is applied through an open session in that folder; with
+   none it is disabled ("Open a session in this folder to turn it off"). No headless session is
+   started, because approach C was rejected for running servers and hooks unasked. P3-T06,
+   P3-T11.
+2. **Keychain entry of a web server: a record in `extensions.json`.** The agent CLI never shows a
+   `headersHelper`, so Peroun keeps server name, scope, folder and entry id (never a value) and
+   removes entries only through that record; a missing record is reported, not guessed, so a
+   wrong entry is never deleted. P3-T05, P3-T08.
+3. **Pending approval is its own status, "Needs approval".** It means a shared server waits for
+   the user in a terminal, not that it is starting; the hint says "Approve it in a terminal
+   session in this folder". P3-T04, P3-T11.
+4. **Plugin folder: `Plugin.project_path`.** The list is global and `enabled` is only right for
+   the working folder, so the host keeps rows without a folder plus the chosen folder's rows;
+   "Everywhere" shows rows without a folder. P3-T03, P3-T07.
+5. **Plugin update takes a scope.** Without one, the agent CLI updates only the innermost scope;
+   the UI passes the row's scope so the row it shows is the one that changes. P3-T02, P3-T07,
+   P3-T10.
+6. **`--json` forms where they exist.** They carry failure codes and the real result line; the
+   message comes from the last JSON line. P3-T02, P3-T07.
+7. **Marketplace remove confirms with the full list.** The agent CLI uninstalls the marketplace's
+   plugins in every scope and folder, which a folder-filtered list cannot show, so the core asks
+   with a native dialog listing them all. P3-T07, P3-T10 (the coordinator's note named P3-T11;
+   the marketplace panel is P3-T10).
+8. **Enable and disable are checked by listing.** The agent CLI exits 0 for ids that are not
+   installed, so the job checks the id before and the state after. P3-T07.
+9. **Health checks and trust.** A check starts local programs, even local-scope ones in an
+   untrusted folder, so timed checks never run in a folder the agent has not trusted or before a
+   first check the user started; the panel says up front that checking starts local servers; the
+   interval stays off by default. P3-T08, P3-T11.
+10. **Redaction reviewed against what the agent CLI printed.** Arguments, URL user info, query
+    values and fragments, environment values and header values were already covered by P3-T04;
+    status details were not, since server error bodies and the CLI's own messages can echo
+    addresses and tokens. P3-T04 now redacts details word by word, and two test rows and a
+    synthetic fixture (`mcp-list-redaction.txt`) cover them, with the diagnostics block. P3-T03
+    gains a test that the plugin list's `mcpServers` values never reach its result.
+
+### Spec text the rulings leave out of date
+
+The spec is approved and was not edited; these passages disagree with the tasks now.
+
+- Ruling 9 against "It runs when the tab is first shown in an app run" (MCP servers tab): the
+  first check is automatic, so the notice cannot be read before it runs unless that first check
+  waits for the user. P3-T11 keeps the spec's automatic first check and shows the notice from the
+  first render; whether the first check should wait is **not decided**.
+- Ruling 1 against Goal 4 ("turn-off for that session"), the details sketch ("Turn off here") and
+  the no-switch Call ("If the probe (P3-S1) finds a persistent command, the switch is added").
+- Ruling 3 against the row status list (Connected, Failed, Needs sign-in, Starting, Off, Not
+  checked, Unknown), which has no "Needs approval".
+- Ruling 2 against Call 12, which lists only health commands and the interval as the contents of
+  `extensions.json`.
 
 ## Not covered
 

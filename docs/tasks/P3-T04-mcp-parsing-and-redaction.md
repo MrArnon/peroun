@@ -23,7 +23,8 @@ arguments, so nothing secret can reach the UI.
 // every type: #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 //             #[serde(rename_all = "camelCase")]
 pub const MASK: &str = "•••";
-pub enum McpStatus { Connected, Failed, NeedsAuth, Pending, Disabled, NotChecked, Unknown }
+pub enum McpStatus { Connected, Failed, NeedsAuth, NeedsApproval, Pending, Disabled, NotChecked,
+    Unknown }
 pub enum Transport { Stdio, Http, Sse, Other }
 pub enum McpScope { User, Project, Local, Managed, Plugin, Other }
 pub struct McpServer {
@@ -31,7 +32,7 @@ pub struct McpServer {
     pub transport: Transport,
     pub target: String,            // redacted program line or URL
     pub status: McpStatus,
-    pub detail: Option<String>,    // the cleaned status text, at most 300 bytes
+    pub detail: Option<String>,    // the cleaned, redacted status text, at most 300 bytes
     pub scope: Option<McpScope>,   // when the list shows it
     pub read_only: bool,           // a plugin's or a managed server
 }
@@ -62,7 +63,9 @@ pub fn redact_args(args: &[String]) -> Vec<String>;
   header `Name: value`), the parser slices out the name only; no field, temporary kept in a
   struct, or error ever holds the value.
 - **Status words**, matched on the cleaned, lower-cased text, first match wins: `fail` or `error`
-  → `Failed`; `auth`, `sign in`, `log in`, `login` → `NeedsAuth`; `not checked`, `untrusted`,
+  → `Failed`; `auth`, `sign in`, `log in`, `login` → `NeedsAuth`; `approval`, `approve` →
+  `NeedsApproval` (a folder's shared server waiting for the user's approval; never `Pending`);
+  `not checked`, `untrusted`,
   `not trusted`, `skipped` → `NotChecked`; `disabled`, `turned off` → `Disabled`; `pending`,
   `connecting`, `starting` → `Pending`; `connected` or `✓` → `Connected`; otherwise `Unknown`.
 - **`redact_url`:** for `scheme://[userinfo@]host…`: user info becomes `•••@`; each query pair
@@ -79,6 +82,11 @@ pub fn redact_args(args: &[String]) -> Vec<String>;
      `•••`;
   6. an `http://` or `https://` argument → `redact_url`;
   7. anything else unchanged.
+- **Status detail.** The detail is split on whitespace and the words go through `redact_args` as
+  one list (so a URL, a secret flag's value, `NAME=value` and token shapes are masked); a word
+  that follows `bearer` or `basic` (any case) also becomes `•••`; the words are joined with single
+  spaces, then cleaned and bounded. Server error bodies and the agent CLI's own messages can echo
+  addresses and tokens, so no detail leaves this crate unredacted.
 - **Wrapper.** When the command's file name, without `.exe` and compared case-insensitively, is
   `peroun-mcp-env`, and the arguments are `run <entry> -- <program> [args…]` with `<entry>` passing
   `peroun_secrets::valid_profile_id`, then `keychain_entry = Some(entry)`, `command = <program>`,
@@ -112,7 +120,7 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
     `` ⏸ Pending approval (run `claude` here and approve when asked) ``;
     `` - Not checked (folder not trusted; run `claude` here) ``;
     `⊘ Disabled for this project (re-enable via /mcp)`. The word rules in Behaviour map them to
-    Connected, Failed, NeedsAuth, Pending, NotChecked and Disabled.
+    Connected, Failed, NeedsAuth, NeedsApproval, NotChecked and Disabled.
     A 401 from a server with a configured `Authorization` header or a `headersHelper` is `Failed`
     (its text mentions `Authorization`, so the `fail` rule must stay first).
   - Targets: a stdio server prints its command and every argument, unredacted; a web server
@@ -151,12 +159,19 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
 - `list_fixture_parses`: `mcp-list.txt` gives the names, transports, statuses, read-only flags
   and targets in `EXPECTED.md`, in order.
 - `status_words_mapped`: one example per rule above, plus `"✓ Connected"`, `"! Needs
-  authentication"`, `"Not checked (untrusted folder)"`, `"???"` → `Unknown`.
+  authentication"`, `` "⏸ Pending approval (run `claude` here and approve when asked)" `` →
+  `NeedsApproval`, `"Not checked (untrusted folder)"`, `"???"` → `Unknown`.
 - `failed_wins_over_connected`: `"✗ Failed to connect"` → `Failed`.
 - `transport_from_suffix`: `"https://x.invalid/mcp (HTTP)"` → Http, target without the suffix;
   `"(SSE)"` → Sse; `"node server.js"` → Stdio; `"https://x.invalid"` with no suffix → Http.
 - `list_ignores_banner_and_blank_lines`: a banner, blank lines and one valid line → one server,
   `skipped == 1`.
+- `list_redaction_fixture`: `mcp-list-redaction.txt` gives the targets and details in
+  `EXPECTED.md`, and none of its secrets listed there appears in `format!("{:?}")` or
+  `serde_json::to_string` of the result, the diagnostics block included.
+- `detail_words_redacted`: `"✘ Failed to connect — https://u:p@h.invalid/?t=abc"` → detail
+  `Failed to connect — https://•••@h.invalid/?t=•••`; `"✘ Failed — Bearer abc --token xyz"` →
+  `Failed — Bearer ••• --token •••`.
 - `get_stdio_fixture_parses`: `mcp-get-stdio.txt` gives scope, command, args, environment names and
   status from `EXPECTED.md`.
 - `get_http_fixture_parses`: `mcp-get-http.txt` gives the redacted URL and header names from

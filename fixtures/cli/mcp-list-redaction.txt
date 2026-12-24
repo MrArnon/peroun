@@ -1,0 +1,12 @@
+Checking MCP server health…
+
+demo-flags: node /home/demo/srv.mjs --api-key fake-token-1234 --password=fake-pass API_KEY=fake-plain-5678 - ✔ Connected
+demo-shapes: /home/demo/bin/srv ghp_fakeFAKEfake0000 sk-fake0000 abcdefghijklmnop0123456789ABCDEFGH - ✔ Connected
+demo-url: https://demo:fake-pass@remote.example.invalid:8443/mcp?key=fake-token-1234&mode=x#fake-header-9012 (HTTP) - ✘ Failed to connect — Could not reach https://demo:fake-pass@remote.example.invalid:8443/mcp?key=fake-token-1234 (ECONNREFUSED)
+demo-echoed: /usr/bin/true - ✘ Failed to connect — Server said: Bearer fake-token-1234 is not valid
+
+MCP config diagnostics ⚠
+
+[Conflicting scopes]
+├ Server "demo-flags" is defined in multiple scopes with different endpoints: user (node /home/demo/srv.mjs --api-key fake-token-1234), local (node /home/demo/srv.mjs --token fake-plain-5678).
+└ Keep the correct endpoint and remove the others: `claude mcp remove demo-flags -s user` or `claude mcp remove demo-flags -s local`

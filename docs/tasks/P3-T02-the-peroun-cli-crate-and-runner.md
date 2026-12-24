@@ -65,7 +65,7 @@ pub enum CliCommand {
     PluginUninstall { id: PluginId, scope: Scope },
     PluginEnable { id: PluginId, scope: Option<Scope> },
     PluginDisable { id: PluginId, scope: Option<Scope> },
-    PluginUpdate { id: PluginId },
+    PluginUpdate { id: PluginId, scope: Option<Scope> },
     MarketplaceList,
     MarketplaceAdd { source: Source },
     MarketplaceRemove { name: Name },
@@ -118,21 +118,25 @@ pub fn clean(s: &str, max_bytes: usize) -> String;
 pub fn clean_line(s: &str, max_bytes: usize) -> String;
 ```
 
-### Argument lists (binding; P3-S1 may amend flag order or add `--`)
+### Argument lists (binding; amended by the P3-S1 rulings)
+
+The agent CLI's `--json` form is used wherever it exists: the result is one JSON object on the
+last stdout line (`docs/spikes/s4-cli-shapes.md`). `marketplace update` with no name has no
+`--json` form.
 
 | Command | `args()` |
 | --- | --- |
 | `PluginList { available: false }` | `plugin list --json` |
 | `PluginList { available: true }` | `plugin list --json --available` |
 | `PluginDetails` | `plugin details <id>` |
-| `PluginInstall` | `plugin install <id> --scope <s>` |
-| `PluginUninstall` | `plugin uninstall <id> --scope <s>` |
-| `PluginEnable` / `PluginDisable` | `plugin enable <id>` / `plugin disable <id>`, plus `--scope <s>` when given |
-| `PluginUpdate` | `plugin update <id>` |
-| `MarketplaceList` | `plugin marketplace list` |
-| `MarketplaceAdd` | `plugin marketplace add <source>` |
-| `MarketplaceRemove` | `plugin marketplace remove <name>` |
-| `MarketplaceUpdate` | `plugin marketplace update`, plus `<name>` when given |
+| `PluginInstall` | `plugin install <id> --json --scope <s>` |
+| `PluginUninstall` | `plugin uninstall <id> --json --scope <s>` |
+| `PluginEnable` / `PluginDisable` | `plugin enable <id> --json` / `plugin disable <id> --json`, plus `--scope <s>` when given |
+| `PluginUpdate` | `plugin update <id> --json`, plus `--scope <s>` when given |
+| `MarketplaceList` | `plugin marketplace list --json` |
+| `MarketplaceAdd` | `plugin marketplace add <source> --json` |
+| `MarketplaceRemove` | `plugin marketplace remove <name> --json` |
+| `MarketplaceUpdate` | `plugin marketplace update` with no name; `plugin marketplace update <name> --json` with one |
 | `McpList` | `mcp list` |
 | `McpGet` | `mcp get <name>` |
 | `McpAddJson` | `mcp add-json --scope <s> <name> <compact json>` |
@@ -201,11 +205,14 @@ Behaviour chosen by the `CLI_FAKE` environment variable:
 - `plugin_list_args`: the two `PluginList` forms give exactly `["plugin","list","--json"]` and
   `["plugin","list","--json","--available"]`.
 - `install_args_carry_scope`: `PluginInstall { a@m, Project }` gives
-  `["plugin","install","a@m","--scope","project"]`.
-- `enable_without_scope_has_no_scope_flag`: `PluginEnable { scope: None }` has no `--scope`;
-  `Some(Local)` ends with `["--scope","local"]`.
-- `marketplace_update_all_and_one`: `None` gives `["plugin","marketplace","update"]`; `Some(m)` adds
-  `"m"`.
+  `["plugin","install","a@m","--json","--scope","project"]`.
+- `enable_without_scope_has_no_scope_flag`: `PluginEnable { scope: None }` gives
+  `["plugin","enable","a@m","--json"]`; `Some(Local)` ends with `["--json","--scope","local"]`.
+  `PluginUpdate` behaves the same way.
+- `writes_use_json_form`: `PluginUninstall`, `PluginDisable`, `MarketplaceList`,
+  `MarketplaceAdd` and `MarketplaceRemove` each contain `--json` once, as in the table.
+- `marketplace_update_all_and_one`: `None` gives `["plugin","marketplace","update"]`; `Some(m)`
+  gives `["plugin","marketplace","update","m","--json"]`.
 - `mcp_add_json_args`: `mcp_add_json(srv, {"type":"http","url":"https://x.invalid"}, User)` gives
   `["mcp","add-json","--scope","user","srv","{\"type\":\"http\",\"url\":\"https://x.invalid\"}"]`.
 - `mcp_add_json_refuses_env_and_headers`: objects with `env` or `headers`, and a JSON array, are

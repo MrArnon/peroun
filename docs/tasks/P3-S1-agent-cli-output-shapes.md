@@ -2,10 +2,10 @@
 id: P3-S1
 title: "Agent CLI output shapes"
 plan: plan-3-plugins-and-mcp
-status: in-progress
+status: done
 depends_on: [P2-T14]
 test_commit: null
-feat_commit: null
+feat_commit: 058715d
 ---
 
 # P3-S1: Agent CLI output shapes
@@ -96,5 +96,5 @@ time, notes.
 
 Recorded in `docs/spikes/s4-cli-shapes.md` (agent CLI 2.1.358, SDK 0.3.353); fixtures and
 `EXPECTED.md` in `fixtures/cli/`; the Shapes sections of P3-T03, P3-T04, P3-T05, P3-T07 and P3-T08
-replaced. Six open points for the owner are listed in the spike, among them the MCP switch: a
-persistent off exists per folder through the SDK, not on the command line.
+replaced. The owner's rulings on the six open points are recorded in the spike's Rulings section
+and applied to P3-T02 through P3-T08, P3-T10 and P3-T11.

@@ -10,10 +10,10 @@ feat_commit: null
 
 # P3-T06: Live MCP status and plugin reload in open sessions
 
-Open sessions already know which of their MCP servers are connected. This task lets the manager
-ask them, reconnect or turn off a server in one session, and reload plugins after a change, through
-the Agent SDK. The server's configuration, which holds URLs, headers and environment, never leaves
-the sidecar.
+Open sessions already know which of their MCP servers are connected. This task lets the manager ask
+them, reconnect a server in one session, turn a server off or on in a session's folder, and reload
+plugins after a change, through the Agent SDK. The server's configuration, which holds URLs, headers
+and environment, never leaves the sidecar.
 
 **Files:** `sidecar/src/{protocol.ts,backend.ts,server.ts,mock-backend.ts,clean.ts}`,
 `sidecar/src/claude/{backend.ts,mcp.ts}`, `app/ui/src/agent-types.ts`,
@@ -91,7 +91,10 @@ impl AgentHost {
   string, else `null`. `config`, the tools' contents and `_meta` are never read into the result.
 - `session/mcpReconnect` and `session/mcpToggle` validate `name` (a string of 1 to 200 characters
   with no control character; else invalid params) and call `reconnectMcpServer` and
-  `toggleMcpServer`. A throw becomes the error "Could not reconnect the server" or "Could not
+  `toggleMcpServer`. Turning a server off or on is not limited to the session: the agent records it
+  for the session's folder, so it holds for every later session and terminal in that folder until it
+  is turned back (spike S4, check C13). The UI calls it "Turn off in this folder" and "Turn on in
+  this folder" (P3-T11). A throw becomes the error "Could not reconnect the server" or "Could not
   change the server".
 - `session/reloadPlugins` calls `reloadPlugins({ holdOnCacheImpact: true, refuseIfBusy: true })`,
   or `reloadPlugins({ refuseIfBusy: true })` when `force` is true, and returns `toReloaded` of the

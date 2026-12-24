@@ -61,7 +61,7 @@ No new exports are needed by other lanes.
   local), "Remove for everyone" (`uninstall`, scope project), Cancel. For user and local scope a
   dialog "Uninstall <name>?" with Uninstall and Cancel runs `uninstall` with the plugin's scope.
   Dialogs use the app's existing modal pattern (focus trapped, Esc cancels).
-- **Update** runs `update`.
+- **Update** runs `update` with the row's scope, so only that install changes.
 - **After any successful action**, a banner (`role="status"`): "Open sessions keep their plugins
   until they reload." with "Reload open sessions". That button calls `agentReloadPlugins(key,
   false)` for each session from `agentList()` that is not closed, one after another. Sessions
@@ -98,9 +98,10 @@ button):
 - Rows: name; the kind (GitHub, Git, Folder, File, Web address, Other) and the source as text; "N
   plugins" when known; an Update button "Update <name>"; `ActionsMenu` "More actions for <name>"
   with Remove….
-- **Remove…** opens a dialog that lists the installed plugins whose marketplace is this one (from
-  the last `extPlugins(null, false)` result, run if missing): "Removing <name> also removes: a, b."
-  or "No installed plugins come from <name>." with Remove and Cancel.
+- **Remove…** sends `extMarketplaceAction({ action: "remove", name })` and opens no dialog of its
+  own: the core's native confirmation lists every plugin the agent will uninstall with it, in every
+  scope and folder (P3-T07), which the folder-filtered list here cannot show. `declined` shows the
+  toast "Cancelled".
 - "Update all" runs `update` with no name.
 
 ### Rendering
@@ -135,8 +136,8 @@ links; web addresses are selectable text.
   render as that text; the panel has no `img` and no `a` element from it.
 - `marketplace_add_form`: submit sends the source; an `invalidInput` error shows under the field
   and keeps the text.
-- `marketplace_remove_lists_plugins`: the dialog lists the installed plugins from that
-  marketplace; Remove sends `remove` with the name.
+- `marketplace_remove_asks_in_the_core`: Remove… sends `remove` with the name and renders no
+  dialog; a `declined` answer shows "Cancelled".
 
 ## Rulings
 

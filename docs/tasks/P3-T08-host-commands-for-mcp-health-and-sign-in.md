@@ -72,6 +72,12 @@ pub struct HealthSettings { pub interval_minutes: u32,
     pub commands: std::collections::BTreeMap<String, HealthCommand> }
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HealthCommand { pub program: String, pub args: Vec<String> }
+// settings.rs: which keychain entry belongs to which server; never sent to the webview
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeychainRecord { pub server: String, pub scope: Scope,
+    pub folder: Option<String>,               // canonical; set for project and local scope
+    pub entry: String }                       // an MCP entry id, never a value
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)] #[serde(rename_all = "camelCase")]
 pub struct HealthResult { pub server: String, pub healthy: bool, pub line: String,
     pub ran_at_ms: u64 }
@@ -113,16 +119,30 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
    `consent.confirm(AddProgramServer { name, command, args: redact_args(args) })`; `false` →
    `declined`, nothing saved.
 3. When the secrets are not empty: `entry = new_mcp_entry_id()`, `save_mcp(store, entry, secrets)`
-   (a keychain failure → `failed` "Could not save the values in the keychain").
+   (a keychain failure → `failed` "Could not save the values in the keychain"), then a
+   `KeychainRecord { server: name, scope, folder, entry }` is added to `extensions.json` (a write
+   failure → `failed` "Could not record the keychain entry", and the entry is deleted again).
 4. `add_json(spec, entry, mcp_helper)` → `CliCommand::mcp_add_json(name, json, scope)` → run.
-5. A failed run deletes the entry it saved. A done run emits `Changed { mcp }`; result
+5. A failed run deletes the entry and the record it saved. A done run emits `Changed { mcp }`; result
    `{ "message": … }` as in P3-T07.
 
 ### Remove
 
-An `mcpRemove` write job: run `mcp get <name>`, keep its `keychain_entry`; run `mcp remove --scope
-<s> <name>`; when that succeeds and there was an entry, `delete_mcp` it (a failure to delete is
-reported in the result's `message`, the job is still `done`). `Changed { mcp }`.
+The agent CLI never shows a web server's `headersHelper`, so the record in `extensions.json` is
+the only source for the entry; nothing is guessed from the CLI output.
+
+An `mcpRemove` write job: look up the `KeychainRecord` for (name, scope, resolved folder); run
+`mcp get <name>`, keeping its `keychain_entry`; run `mcp remove --scope <s> <name>`. When that
+succeeds:
+
+- with a record: `delete_mcp(record.entry)` and drop the record (a failure to delete is reported
+  in the result's `message`, the job is still `done`);
+- without a record, when `mcp get` showed Peroun's wrapper with an entry: nothing is deleted and
+  the `message` says "Peroun has no record of this server's saved values, so they were left in the
+  keychain.";
+- without a record otherwise: nothing more.
+
+`Changed { mcp }`.
 
 ### Values
 
@@ -133,13 +153,20 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
 ### Health
 
 - `extensions.json` (`settings_file`): `{"version":1,"intervalMinutes":<n>,"healthCommands":
-  {"<server>":{"program":"…","args":[…]}}}`, written atomically (temporary file, then rename),
-  mode `0600` on Unix. A missing or unreadable file reads as interval 0 and no commands.
+  {"<server>":{"program":"…","args":[…]}},"keychainEntries":[{"server":"…","scope":"user",
+  "folder":null,"entry":"mcp-…"}]}`, written atomically (temporary file, then rename), mode `0600`
+  on Unix. A missing or unreadable file reads as interval 0, no commands and no records. It never
+  holds a value.
 - `health_set_interval` accepts 0, 5, 15 and 60, else `invalidInput` "not a supported interval".
 - `health_watch(true, folder)` records the watched folder; `false` clears it. `tick()` (the app
   calls it every 60 s from one timer thread) does nothing unless a folder is watched and the
   interval is not 0; when the interval has passed since the last scheduled check it submits
   `mcp_list(folder)` and, when commands exist, `health_run(folder)`.
+- **No timed check in a folder the agent has not trusted.** A check starts local programs, and
+  the agent CLI starts local-scope servers even in an untrusted folder. `tick()` submits nothing
+  for the watched folder unless an `mcp list` of that folder has completed in this app run (a
+  check the user started) and the latest one had no `NotChecked` row whose detail contains `not
+  trusted`. The interval is 0 (off) by default.
 - `health_pick(server)`: validates the name, calls `pick_program()` (in the app, the core opens the
   system file dialog itself); `None` → `Ok(None)`. Then asks
   `consent.confirm(HealthCommand { server, program, args: [] })` (keeping existing arguments if a
@@ -170,9 +197,8 @@ resolved folder with the title `Sign in: <name>` and no hint. `ext_mcp_login` op
 - `mcp remove --scope <s> <name>`: exit 0, `Removed MCP server <name> from <scope> config` and
   `File modified: <path>`. A name absent from that scope: exit 1, `No MCP server named "<name>" in
   <scope> scope` (project: `… in .mcp.json`).
-- `mcp get` never shows a web server's `headersHelper` (P3-T05 Shapes), so for `http` and `sse`
-  servers the remove job finds no `keychain_entry` and deletes nothing; the stdio wrapper entry is
-  found as the tests expect.
+- `mcp get` never shows a web server's `headersHelper` (P3-T05 Shapes), so the remove job takes
+  the entry from the record in `extensions.json` (Remove, above), for every kind of server.
 
 ## Tests
 
@@ -183,12 +209,20 @@ and a temporary settings file.
 
 - `mcp_list_coalesced`: two calls for one folder while the first blocks → one job id, one run.
 - `add_saves_secret_then_adds_json`: a stdio add with `TOKEN=fake-token-1234` → the store holds one
-  `mcp-` entry with that value; the runner's last args are `mcp add-json --scope user <name>
-  <json>` whose JSON names the helper, `run`, the entry, `--` and the real program, and holds no
-  `fake-token-1234`.
-- `add_failure_deletes_entry`: the add-json run exits 1 → the store is empty again.
-- `remove_deletes_entry`: `mcp get` answers `mcp-get-wrapper.txt` → after `remove`, that entry is
-  gone from the store.
+  `mcp-` entry with that value; `extensions.json` holds one `keychainEntries` record with the name,
+  scope and entry id and no `fake-token-1234`; the runner's last args are `mcp add-json --scope user
+  <name> <json>` whose JSON names the helper, `run`, the entry, `--` and the real program, and holds
+  no `fake-token-1234`.
+- `add_failure_deletes_entry`: the add-json run exits 1 → the store is empty again and no record is
+  left.
+- `remove_deletes_entry`: a record for `demo-wrapper` (local, the known folder) and `mcp get`
+  answering `mcp-get-wrapper.txt` → after `remove`, that entry is gone from the store and the
+  record from `extensions.json`.
+- `remove_web_server_uses_record`: a record for `demo-helper` (user) and `mcp get` answering
+  `mcp-get-helper.txt`, which names no entry → the recorded entry is deleted.
+- `remove_without_record_reports_and_keeps`: no record, `mcp get` answering
+  `mcp-get-wrapper.txt` → the store keeps the entry and the result's `message` says it was left in
+  the keychain.
 - `stdio_add_asks_consent`: consent sees `AddProgramServer` with redacted args before any store
   write or run; declined → nothing saved, nothing run.
 - `http_add_needs_no_consent`: an http add with a header runs without a consent call and uses
@@ -200,15 +234,23 @@ and a temporary settings file.
 
 `tests/ext_health.rs`:
 
-- `interval_runs_only_while_watched`: interval 5, not watched → `tick()` at +6 min runs nothing;
-  watched → one `mcp list`; again at +7 min → nothing; at +11 min → another.
+- `interval_runs_only_while_watched`: interval 5, a first `mcp_list` of the folder done with
+  `mcp-list-empty.txt`; not watched → `tick()` at +6 min runs nothing; watched → one `mcp list`;
+  again at +7 min → nothing; at +11 min → another.
+- `timer_waits_for_a_first_check`: interval 5, watched, no `mcp_list` of the folder yet → `tick()`
+  at +6 and +11 min runs nothing.
+- `timer_skips_untrusted_folder`: interval 5, watched, the last `mcp_list` of the folder answered
+  the `demo-later` line of `mcp-list.txt` (Not checked, folder not trusted) →
+  `tick()` runs nothing, health commands included; after a manual check without such a row, the
+  next due `tick()` runs.
 - `unsupported_interval_refused`: 7 → `invalidInput`.
 - `health_command_runs_with_limit`: a command that sleeps → unhealthy "timed out" within 15 s; one
   that prints `ok\nmore` and exits 0 → healthy, `line == "ok"`.
 - `health_program_from_core_dialog`: `health_pick` uses `pick_program`'s path; consent sees it;
   declined → not saved.
 - `health_settings_file_mode_and_shape`: after a pick and an interval change, the file parses to
-  the documented shape; mode `0600` on Unix; a corrupt file reads as the defaults.
+  the documented shape (with `keychainEntries` empty); mode `0600` on Unix; a corrupt file reads
+  as the defaults.
 
 `tests/ext_login.rs`:
 

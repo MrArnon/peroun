@@ -114,7 +114,7 @@ Output of `mcp list`. 11 servers, `skipped == 1` (the banner line). Parsing stop
 | 5 | `demo-down` | sse | `http://127.0.0.1:9/sse` | failed | None | false |
 | 6 | `demo-helper` | http | `http://127.0.0.1:47001/helper` | failed | None | false |
 | 7 | `demo-oauth` | http | `http://127.0.0.1:47001/oauth` | needsAuth | None | false |
-| 8 | `demo-project` | stdio | `node /home/demo/servers/stdio-server.mjs` | pending | None | false |
+| 8 | `demo-project` | stdio | `node /home/demo/servers/stdio-server.mjs` | needsApproval | None | false |
 | 9 | `demo-later` | stdio | `/usr/bin/true` | notChecked | None | false |
 | 10 | `demo-off` | stdio | `node /home/demo/servers/stdio-server.mjs` | disabled | None | false |
 | 11 | `demo-wrapper` | stdio | `/opt/peroun/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node /home/demo/servers/stdio-server.mjs` | connected | None | false |
@@ -131,6 +131,28 @@ Details (status text without its glyph, cleaned, at most 300 bytes):
 - 8: `` Pending approval (run `claude` here and approve when asked) ``
 - 9: `` Not checked (folder not trusted; run `claude` here) ``
 - 10: `Disabled for this project (re-enable via /mcp)`
+
+## `mcp-list-redaction.txt`
+
+Synthetic lines in the recorded `mcp list` layout, made to test redaction. 4 servers,
+`skipped == 1`; parsing stops at the diagnostics line.
+
+| name | transport | target | status |
+| --- | --- | --- | --- |
+| `demo-flags` | stdio | `node /home/demo/srv.mjs --api-key ••• --password=••• API_KEY=•••` | connected |
+| `demo-shapes` | stdio | `/home/demo/bin/srv ••• ••• •••` | connected |
+| `demo-url` | http | `https://•••@remote.example.invalid:8443/mcp?key=•••&mode=•••` | failed |
+| `demo-echoed` | stdio | `/usr/bin/true` | failed |
+
+Details:
+
+- `demo-url`: `Failed to connect — Could not reach https://•••@remote.example.invalid:8443/mcp?key=•••
+  (ECONNREFUSED)`
+- `demo-echoed`: `Failed to connect — Server said: Bearer ••• is not valid`
+
+Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pass`,
+`fake-plain-5678`, `fake-header-9012`, `ghp_fakeFAKEfake0000`, `sk-fake0000`,
+`abcdefghijklmnop0123456789ABCDEFGH`.
 
 ## `mcp-list-empty.txt`
 
@@ -197,7 +219,8 @@ read-only true.
 ## `mcp-get-project.txt`
 
 name `demo-project`, scope project, transport stdio, command `node`, args
-`/home/demo/servers/stdio-server.mjs`, env names `FAKE_PROJECT`, status pending, read-only false.
+`/home/demo/servers/stdio-server.mjs`, env names `FAKE_PROJECT`, status needsApproval, read-only
+false.
 
 ## `errors/`
 

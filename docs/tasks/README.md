@@ -72,7 +72,7 @@ files, not the table.
 | [P2-T44](P2-T44-hidden-repositories-hint.md) | Hidden repositories hint | plan-2d-feedback | todo | P2-T43 |
 | [P2-T45](P2-T45-other-sessions-group.md) | Other sessions group | plan-2d-feedback | todo | P2-T44 |
 | [P2-T46](P2-T46-verification-and-0-5-0.md) | Verification and 0.4.2 | plan-2d-feedback | todo | P2-T38, P2-T39, P2-T40, P2-T41, P2-T42, P2-T43, P2-T44, P2-T45 |
-| [P3-S1](P3-S1-agent-cli-output-shapes.md) | Agent CLI output shapes | plan-3-plugins-and-mcp | in-progress | P2-T14 |
+| [P3-S1](P3-S1-agent-cli-output-shapes.md) | Agent CLI output shapes | plan-3-plugins-and-mcp | done | P2-T14 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-and-mcp | planned | P2-T14, P3-T12 |
 | [P3-T02](P3-T02-the-peroun-cli-crate-and-runner.md) | The peroun-cli crate and runner | plan-3-plugins-and-mcp | todo | P3-S1 |
 | [P3-T03](P3-T03-plugin-and-marketplace-parsing.md) | Plugin and marketplace parsing | plan-3-plugins-and-mcp | todo | P3-T02 |
@@ -95,7 +95,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 35/47 done
-- Plan 3: 0/13 done
+- Plan 3: 1/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done

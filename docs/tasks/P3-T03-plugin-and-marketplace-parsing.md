@@ -29,6 +29,7 @@ pub struct Plugin {
     pub version: Option<String>, pub scope: PluginScope, pub enabled: bool,
     pub description: Option<String>, pub errors: Vec<String>,
     pub update: Option<String>,                 // a newer version the agent reports
+    pub project_path: Option<String>,           // the folder a project or local install belongs to
 }
 #[serde(rename_all = "lowercase")]
 pub enum PluginScope { User, Project, Local, Managed, Other }
@@ -67,6 +68,8 @@ pub fn source_kind(source: &str) -> SourceKind;
 - **Bounds.** `id`, `name`, `marketplace`: `text::clean_line(_, 256)`. `version`, `update`:
   `clean_line(_, 64)`. `description`: `text::clean(_, 2000)`. Each error: `clean_line(_, 500)`, at
   most 20 kept. Component names: `clean_line(_, 200)`. Marketplace `source`: `clean_line(_, 2048)`.
+  `project_path`: `clean_line(_, 4096)`, from `projectPath` as the agent CLI prints it (it is not
+  canonicalised here; the host compares it, P3-T07).
 - `update` is set only when it differs from `version`.
 - `source_kind`: an `https://` or `http://` address ending in `.json` → `Url`; any other
   `https://`, `http://`, `ssh://` or `git@` address → `Git`; a path starting with `/`, `./`, `../`,
@@ -96,9 +99,9 @@ pub fn source_kind(source: &str) -> SourceKind;
     read it. Also ignored: `installPath`, `readFromFolder`, `installedAt`, `lastUpdated`,
     `projectEnabled`, `hasUserConfig`, `displayName`, `category`, `defaultEnabled`,
     `mcpServerNamespace`.
-  - `projectPath` (project and local items) names the folder the install belongs to. The list
-    holds the project and local installs of every folder, not only the working folder's; see the
-    spike's open point 4 for how the host filters them.
+  - `projectPath` (project and local items) names the folder the install belongs to and becomes
+    `project_path`. The list holds the project and local installs of every folder, not only the
+    working folder's; P3-T07 keeps the chosen folder's rows.
 - Available item fields: `pluginId` (the id), `name`, `marketplaceName`, `version`,
   `description`, `source` (a string path, or an object whose `source` is `command` or `url`).
   Installed plugins are left out of `available`, so `installed` is always false. No cost figures
@@ -154,7 +157,10 @@ pub fn source_kind(source: &str) -> SourceKind;
 `tests/plugins.rs`:
 
 - `installed_fixture_parses`: `plugin-list-installed.json` gives the ids, names, versions, scopes,
-  enabled flags, error counts and updates listed in `EXPECTED.md`, in file order, `dropped == 0`.
+  enabled flags, error counts, updates and project paths listed in `EXPECTED.md`, in file order,
+  `dropped == 0`.
+- `mcp_config_never_kept`: `format!("{:?}")` and `serde_json::to_string` of the parse of
+  `plugin-list-installed.json` contain neither `fake-token-1234` nor `mcpServers`.
 - `available_fixture_parses`: `plugin-list-available.json` gives the expected count, first and last
   ids, `installed` flags and costs.
 - `unknown_fields_ignored`: an inline item with ten extra fields parses like the same item

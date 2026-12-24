@@ -89,6 +89,7 @@ pub enum ConsentRequest {
     InstallPlugin { id: String, scope: peroun_cli::command::Scope },
     AddProgramServer { name: String, command: String, args: Vec<String> },   // args redacted
     HealthCommand { server: String, program: String, args: Vec<String> },
+    RemoveMarketplace { name: String, plugins: Vec<String> },   // one line per plugin it takes
 }
 pub fn consent_text(request: &ConsentRequest) -> (String, String, String); // title, body, ok label
 pub struct DialogConsent { /* AppHandle */ }   // tauri-plugin-dialog, blocking, on the job thread
@@ -137,7 +138,7 @@ pub struct DialogConsent { /* AppHandle */ }   // tauri-plugin-dialog, blocking,
 | --- | --- |
 | `plugins` | `peroun_cli::plugins::PluginList` |
 | `pluginDetails` | `peroun_cli::plugins::PluginDetails` |
-| `pluginAction`, `marketplaceAction` | `{ "message": <first non-empty stdout line, clean_line 300, or ""> }` |
+| `pluginAction`, `marketplaceAction` | `{ "message": <text> }`: the `message` field of the JSON object on the last non-empty stdout line, else the first non-empty stdout line, `clean_line` 300, or `""` |
 | `marketplaces` | `Vec<peroun_cli::marketplaces::Marketplace>` |
 
 A run that exits non-zero fails the job; a list that does not parse fails it with `parse`.
@@ -154,12 +155,31 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
   canonicalise are skipped), else `unknownFolder`. `folders()` returns that canonical list,
   sorted and without duplicates. In the app, `known()` is the list `known_repos` returns plus the
   folder of every live session.
-- `install` and `uninstall` require a scope; `enable` and `disable` pass theirs if given; `update`
-  takes none. Ids, names and sources go through the `peroun_cli::command` parsers; their
+- `install` and `uninstall` require a scope; `enable`, `disable` and `update` pass theirs if given
+  (the UI passes the row's scope, because `update` without one changes only the innermost scope
+  that holds the plugin). Ids, names and sources go through the `peroun_cli::command` parsers; their
   `InvalidInput` message becomes an `invalidInput` error.
+- **Plugin list per folder.** `plugins` runs the list in the resolved folder (in `home` with no
+  folder). The agent CLI returns the project and local installs of every folder, so the result
+  keeps only rows with no `project_path` (user, managed and built-in rows) and, when a folder is
+  given, rows whose `project_path` canonicalises to the resolved folder. A `project_path` that does
+  not canonicalise drops its row. "Everywhere" (no folder) therefore shows rows without a folder
+  only. The `available` list is not filtered.
+- **Enable and disable are checked.** They are offered only for listed, installed rows, and the
+  agent CLI reports success for ids that are not installed. So an `enable` or `disable` job first
+  runs the list (as above) and fails with `invalidInput` "This plugin is not installed here" when no
+  row has the id (and the given scope); after a run that exits 0 it runs the list again and fails
+  with `failed` "The agent did not change the plugin" unless that row's `enabled` now matches the
+  action.
+- **Marketplace remove lists what it takes.** Removing a marketplace makes the agent uninstall its
+  plugins in every scope and folder. A `remove` job first runs `plugin list --json` in `home`
+  without the folder filter, collects the installed rows whose marketplace is the name, and asks
+  `consent.confirm(RemoveMarketplace { name, plugins })`, one line per row: `<id>: <scope phrase>`,
+  followed by the `project_path` in parentheses when it has one. `false` fails the job with
+  `declined` and runs nothing else.
 - **Consent.** An `install` job calls `consent.confirm(InstallPlugin { id, scope })` on its own
-  thread before running anything. `false` fails the job with `declined`. No other plugin or
-  marketplace action asks.
+  thread before running anything. `false` fails the job with `declined`. Apart from marketplace
+  remove (above), no other plugin or marketplace action asks.
 - `install_terminal_spec` returns the spec for `<program> plugin install <id> --scope <s>` in the
   resolved folder, with the title `Install: <plugin name>`. `ext_install_in_terminal` opens it with
   `open_command` and returns the pty id.
@@ -183,7 +203,8 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
 | `parse` | Could not read the agent's answer |
 
 A failed `install` whose output satisfies `needs_terminal` gets `needsTerminal` instead of
-`failed`.
+`failed`. The enable and disable checks use their own messages: `invalidInput` "This plugin is not
+installed here" and `failed` "The agent did not change the plugin".
 
 ### Consent text
 
@@ -192,6 +213,7 @@ A failed `install` whose output satisfies `needs_terminal` gets `needsTerminal` 
 | `InstallPlugin` | Install plugin? | Install <id> for <scope phrase>? Plugins can run commands and programs on this computer. | Install |
 | `AddProgramServer` | Add MCP server? | Add <name>? Sessions will start this program: <command> <args joined by spaces> | Add server |
 | `HealthCommand` | Use this health command? | Peroun will run this program to check <server>: <program> <args joined by spaces> | Use command |
+| `RemoveMarketplace` | Remove marketplace? | Remove <name>? The agent will also uninstall these plugins and delete their saved data: <one line per plugin>, or "No installed plugin comes from it." | Remove |
 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
 folder". The cancel button is "Cancel". The body puts the program line on its own line.
@@ -247,8 +269,25 @@ value, `known()` from temporary folders, and an `emit` that records events.
 
 `tests/ext_plugins.rs`:
 
-- `plugins_list_runs_list_json`: args `["plugin","list","--json"]`; the `done` result equals the
-  parse of `plugin-list-installed.json`.
+- `plugins_list_runs_list_json`: args `["plugin","list","--json"]`; with no folder, the `done`
+  result equals the parse of `plugin-list-installed.json` without the rows that have a project
+  path (rows 3, 5 and 6 of `EXPECTED.md`).
+- `plugins_filtered_by_folder`: an inline list with a user row, a local row whose `projectPath`
+  is the known folder (spelled through a symlink on Unix), a project row of another folder and a
+  row with a missing folder → for the known folder, the user and local rows; with no folder, the
+  user row only.
+- `update_passes_row_scope`: an `update` request with scope project → args
+  `["plugin","update","a@m","--json","--scope","project"]`; with no scope, no `--scope`.
+- `action_message_from_json_line`: stdout `notice\n{"outcome":"ok","message":"Done \u001b[1mx"}`
+  → result `{ "message": "Done x" }`; stdout without JSON → its first non-empty line.
+- `enable_unknown_plugin_refused`: the list does not hold `a@m` → `failed` `invalidInput` "This
+  plugin is not installed here"; enable never runs.
+- `enable_checked_by_relisting`: enable exits 0 but the second list still shows the row disabled
+  → `failed` "The agent did not change the plugin"; when it shows it enabled → `done`.
+- `marketplace_remove_lists_every_scope`: the list holds a user, a project and a local row from
+  `m` and one from another marketplace → consent sees `RemoveMarketplace { m, [three lines] }`
+  with scope phrases and folders, before `marketplace remove` runs.
+- `declined_marketplace_remove_runs_nothing`: consent `false` → `declined`; only the list ran.
 - `available_adds_flag`: `["plugin","list","--json","--available"]`.
 - `spec_env_has_extra_and_traffic_flag`: `env_extra` pairs follow the three standard pairs.
 - `install_asks_consent_first`: consent sees `InstallPlugin { a@m, user }` before the runner is
