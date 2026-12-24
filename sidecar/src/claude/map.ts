@@ -7,6 +7,8 @@ export type MapState = {
   mode?: string;
   /** Raw blocks delivered so far per message id; the agent sends one message per block. */
   held: Map<string, HeldBlock[]>;
+  /** How many content blocks the stream has opened per message id. */
+  started: Map<string, number>;
   /** The model of the latest init frame. */
   model?: string;
   /** Tokens the main loop's context holds, from the usage the agent sends with its messages. */
@@ -16,7 +18,7 @@ export type MapState = {
 };
 
 export function createMapState(): MapState {
-  return { held: new Map(), usedTokens: null, windowTokens: null };
+  return { held: new Map(), started: new Map(), usedTokens: null, windowTokens: null };
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -174,6 +176,13 @@ function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
     if (id) state.messageId = id;
     return [];
   }
+  if (ev.type === "content_block_start") {
+    const id = state.messageId;
+    if (id !== undefined && typeof ev.index === "number") {
+      state.started.set(id, Math.max(state.started.get(id) ?? 0, ev.index + 1));
+    }
+    return [];
+  }
   if (ev.type !== "content_block_delta" || !isDict(ev.delta)) return [];
   const thinking = ev.delta.type === "thinking_delta";
   if (!thinking && ev.delta.type !== "text_delta") return [];
@@ -211,8 +220,11 @@ function heldBlock(b: unknown): HeldBlock {
   return { type, key: "", block: null };
 }
 
-// A repeat or an extension of what is held replaces it; anything else is the next block.
-function merge(held: HeldBlock[], incoming: HeldBlock[]): HeldBlock[] {
+// A repeat or an extension of what is held replaces it; anything else is the next block. A
+// single block the stream has opened but not yet delivered is new even when it repeats an
+// earlier block word for word.
+function merge(held: HeldBlock[], incoming: HeldBlock[], started: number): HeldBlock[] {
+  if (incoming.length === 1 && held.length < started) return [...held, ...incoming];
   const agree = held.every(
     (h, i) => i >= incoming.length || (h.type === incoming[i]?.type && h.key === incoming[i]?.key),
   );
@@ -224,7 +236,7 @@ function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
   const message = isDict(m.message) ? m.message : {};
   const messageId = str(message.id) ?? state.messageId ?? "";
   const incoming = list(message.content).map(heldBlock);
-  const held = merge(state.held.get(messageId) ?? [], incoming);
+  const held = merge(state.held.get(messageId) ?? [], incoming, state.started.get(messageId) ?? 0);
   state.held.set(messageId, held);
   const blocks = held.flatMap((h) => (h.block ? [h.block] : []));
   const events: AgentEvent[] = [
@@ -324,6 +336,7 @@ export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
       return mapUser(m);
     case "result":
       state.held.clear();
+      state.started.clear();
       return mapResult(m, state);
     default:
       return [otherEvent(m)];
