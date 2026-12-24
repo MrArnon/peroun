@@ -128,6 +128,7 @@ jobs:
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item "target/$env:TARGET/release/peroun.exe" $stage
           Copy-Item "target/bundle-prep/peroun-key-$env:TARGET.exe" "$stage/peroun-key.exe"
+          Copy-Item "target/bundle-prep/peroun-mcp-env-$env:TARGET.exe" "$stage/peroun-mcp-env.exe"
           Copy-Item -Recurse "target/bundle-prep/sidecar" "$stage/sidecar"
           Copy-Item THIRD_PARTY_NOTICES.md, LICENSE, NOTICE $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/Peroun_$($env:VERSION)_x64-portable.zip"

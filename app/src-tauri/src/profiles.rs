@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use peroun_secrets::{SecretStore, valid_profile_id};
+use peroun_secrets::{SecretStore, is_profile_key_id, valid_profile_id};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -74,8 +74,10 @@ fn needs_secret(kind: &ProfileKind) -> bool {
 }
 
 fn check_id(id: &str) -> Result<(), String> {
-    if id == INHERIT_ID || valid_profile_id(id) {
+    if id == INHERIT_ID || is_profile_key_id(id) {
         Ok(())
+    } else if valid_profile_id(id) {
+        Err("A profile id cannot start with \"mcp-\"".to_string())
     } else {
         Err("A profile id may only use letters, digits, '-' and '_' (at most 64)".to_string())
     }
@@ -377,7 +379,7 @@ impl ProfileStore {
             if p.id == INHERIT_ID {
                 return false;
             }
-            let ok = valid_profile_id(&p.id);
+            let ok = is_profile_key_id(&p.id);
             if !ok {
                 eprintln!("ignoring a stored profile with invalid id {:?}", p.id);
             }
@@ -620,6 +622,41 @@ mod tests {
         assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
         assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "");
         assert_eq!(settings["customHeadersHelper"], "");
+    }
+
+    #[test]
+    fn mcp_entry_ids_are_not_profile_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = std::sync::Arc::new(MemoryStore::new());
+        struct Shared(std::sync::Arc<MemoryStore>);
+        impl SecretStore for Shared {
+            fn get(&self, id: &str) -> Result<Option<String>, String> {
+                self.0.get(id)
+            }
+            fn set(&self, id: &str, secret: &str) -> Result<(), String> {
+                self.0.set(id, secret)
+            }
+            fn delete(&self, id: &str) -> Result<(), String> {
+                self.0.delete(id)
+            }
+        }
+        let s = ProfileStore::new(&dir.path().join("p.json"), Box::new(Shared(memory.clone())));
+        let entry = "mcp-0123456789abcdef01234567";
+        let saved = r#"{"env":{"A":"fake-token-1234"}}"#;
+        memory.set(entry, saved).unwrap();
+        let helper_file = dir.path().join("peroun-key");
+        fs::write(&helper_file, "").unwrap();
+        for id in [entry, "MCP-0123456789abcdef01234567", "mcp-x"] {
+            let err = s.save(gateway(id), Some("k".into())).unwrap_err();
+            assert!(err.contains("mcp-"), "{err}");
+            assert!(s.delete(id).is_err(), "{id}");
+            assert!(s.require_secret(id).is_err(), "{id}");
+            assert!(s.settings_for_start(id, &helper_file).is_err(), "{id}");
+        }
+        let stored = serde_json::to_string(&[gateway(entry)]).unwrap();
+        fs::write(dir.path().join("p.json"), stored).unwrap();
+        assert_eq!(s.list().unwrap().len(), 1);
+        assert_eq!(memory.get(entry).unwrap().as_deref(), Some(saved));
     }
 
     #[test]
