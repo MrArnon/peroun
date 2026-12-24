@@ -92,3 +92,73 @@ fn key_counts_only_as_a_whole_name_part() {
         assert!(!holds_secret(None, &strs(&[plain])), "{plain}");
     }
 }
+
+#[test]
+fn bearer_and_basic_after_a_name_mask_the_next_word() {
+    for (text, secret) in [
+        ("Authorization=Bearer fake-eq-bearer", "fake-eq-bearer"),
+        ("AUTH=Bearer fake-auth-bearer", "fake-auth-bearer"),
+        ("Authorization=Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+        ("x:bEaReR fake-any-case", "fake-any-case"),
+        ("Authorization: Bearer fake-spaced-arg", "fake-spaced-arg"),
+        ("note=BASIC fake-upper-basic", "fake-upper-basic"),
+    ] {
+        hides(text, secret);
+    }
+    assert_eq!(
+        redact_detail("Authorization=Bearer fake-eq-bearer"),
+        "Authorization=••• •••"
+    );
+    let out = redact_args(&strs(&["AUTH=Bearer", "fake-arg-bearer"]));
+    assert_eq!(out, strs(&["AUTH=•••", "•••"]));
+    assert!(holds_secret(
+        None,
+        &strs(&["AUTH=Bearer", "fake-arg-bearer"])
+    ));
+    assert_eq!(redact_detail("Basically fine"), "Basically fine");
+}
+
+#[test]
+fn a_url_inside_a_query_value_is_masked_whole() {
+    let text = "https://h.invalid/?next=https://u:fake-nested-pass@x.invalid/";
+    hides(text, "fake-nested-pass");
+    assert_eq!(redact_detail(text), "https://h.invalid/?next=•••");
+    assert!(holds_secret(Some(text), &[]));
+    let out = redact_detail("https://h.invalid/?next=https://x.invalid/path");
+    assert!(!out.contains("x.invalid"), "{out}");
+}
+
+#[test]
+fn short_flag_shapes_end_a_masking_run() {
+    let out = redact_args(&strs(&["--api-key", "fake-run-key", "-vvv", "server.js"]));
+    assert_eq!(out, strs(&["--api-key", "•••", "-vvv", "server.js"]));
+    let out = redact_args(&strs(&["--token", "fake-run-token", "-1", "server.js"]));
+    assert_eq!(out, strs(&["--token", "•••", "-1", "server.js"]));
+}
+
+#[test]
+fn attached_dash_h_needs_a_header_shape() {
+    let out = redact_args(&strs(&["-Hello", "world", "server.js"]));
+    assert_eq!(out, strs(&["-Hello", "world", "server.js"]));
+    assert!(!holds_secret(None, &strs(&["-Hello", "world"])));
+    hides("-HX-Api-Key:fake-attached-key", "fake-attached-key");
+    hides("-HX-Api-Key=fake-attached-eq", "fake-attached-eq");
+}
+
+#[test]
+fn percent_encoded_query_values_are_masked() {
+    hides(
+        "https%3A%2F%2Fh%2Fmcp%3Ftoken%3Dfake-pct-token",
+        "fake-pct-token",
+    );
+    hides(
+        "https%3a%2f%2fh.invalid%2fmcp%3fx%3D1%26api_key%3dfake-pct-amp",
+        "fake-pct-amp",
+    );
+    assert_eq!(
+        redact_detail("https%3A%2F%2Fh%2Fmcp%3Ftoken%3Dfake-pct-token"),
+        "https%3A%2F%2Fh%2Fmcp%3Ftoken%3D•••"
+    );
+    let out = redact_detail("https%3A%2F%2Fh.invalid%2Fmcp%3Fpage%3D2%23frag");
+    assert_eq!(out, "https%3A%2F%2Fh.invalid%2Fmcp%3Fpage%3D•••");
+}

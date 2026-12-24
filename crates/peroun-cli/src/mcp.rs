@@ -570,10 +570,12 @@ fn scheme_end(s: &str) -> Option<usize> {
     (scheme.next()?.is_ascii_alphabetic() && scheme.all(is_scheme_char)).then_some(sep)
 }
 
-/// Every URL inside a word: its start and its `://`.
+/// Every URL inside a word: its start and its `://`. A URL inside the previous one's query
+/// belongs to that query value.
 fn url_starts(word: &str) -> Vec<(usize, usize)> {
     let bytes = word.as_bytes();
     let mut found: Vec<(usize, usize)> = Vec::new();
+    let (mut cursor, mut in_query) = (0, false);
     for sep in separators(word) {
         let mut start = sep;
         while start > 0 && is_scheme_char(char::from(bytes[start - 1])) {
@@ -582,13 +584,32 @@ fn url_starts(word: &str) -> Vec<(usize, usize)> {
         while start < sep && !bytes[start].is_ascii_alphabetic() {
             start += 1;
         }
-        if start < sep
-            && found
+        if start >= sep
+            || found
                 .last()
-                .is_none_or(|&(_, prev)| start >= prev + sep_len(word, prev))
+                .is_some_and(|&(_, prev)| start < prev + sep_len(word, prev))
         {
-            found.push((start, sep));
+            continue;
         }
+        while cursor < start {
+            let b = bytes[cursor];
+            if b == b'?'
+                || (b == b'%'
+                    && word[cursor..]
+                        .get(..3)
+                        .is_some_and(|e| e.eq_ignore_ascii_case("%3f")))
+            {
+                in_query = true;
+            } else if b.is_ascii_whitespace() || b"\"'<>{}".contains(&b) {
+                in_query = false;
+            }
+            cursor += 1;
+        }
+        if in_query {
+            continue;
+        }
+        found.push((start, sep));
+        cursor = sep + sep_len(word, sep);
     }
     found
 }
@@ -596,6 +617,11 @@ fn url_starts(word: &str) -> Vec<(usize, usize)> {
 /// Redacts every URL in a word; each ends where the next one starts, with brackets and
 /// punctuation around it left out. `None` when the word holds no URL.
 fn redact_urls(word: &str) -> Option<(String, bool)> {
+    redact_urls_in(word, true)
+}
+
+/// `outer` also reads URLs inside query values; one level keeps the scan linear.
+fn redact_urls_in(word: &str, outer: bool) -> Option<(String, bool)> {
     let starts = url_starts(word);
     let mut out = String::with_capacity(word.len());
     out.push_str(&word[..starts.first()?.0]);
@@ -609,7 +635,7 @@ fn redact_urls(word: &str) -> Option<(String, bool)> {
                 _ => break,
             }
         }
-        let (url, held) = redact_full_url(&word[start..end], sep - start);
+        let (url, held) = redact_full_url(&word[start..end], sep - start, outer);
         out.push_str(&url);
         out.push_str(&word[end..limit]);
         secret |= held;
@@ -643,39 +669,43 @@ fn user_info_end(rest: &str) -> Option<usize> {
 }
 
 /// Masks user info and query values and drops the fragment; also says whether it held a secret.
-fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
+/// A percent-encoded URL is read with its encoded delimiters, and decoded copies are checked.
+fn redact_full_url(url: &str, sep: usize, outer: bool) -> (String, bool) {
     let after = sep + sep_len(url, sep);
+    let encoded = after - sep != 3;
+    let enc = |code: &'static str| encoded.then_some(code);
     let mut out = String::with_capacity(url.len());
     out.push_str(&url[..after]);
     let mut rest = &url[after..];
-    if after - sep != 3 {
-        return redact_encoded_rest(out, rest);
-    }
     let mut secret = false;
-    if let Some(at) = user_info_end(rest) {
+    let at = if encoded {
+        encoded_user_info_end(rest)
+    } else {
+        user_info_end(rest)
+    };
+    if let Some(at) = at {
         out.push_str(MASK);
         rest = &rest[at..];
         secret = true;
     }
-    let rest = rest.find('#').map_or(rest, |i| &rest[..i]);
-    let Some((before, query)) = rest.split_once('?') else {
-        secret |= push_path(&mut out, rest);
+    let rest = find_delim(rest, b'#', enc("%23")).map_or(rest, |(i, _)| &rest[..i]);
+    let Some((q, len)) = find_delim(rest, b'?', enc("%3f")) else {
+        secret |= push_path(&mut out, rest, encoded);
         return (out, secret);
     };
-    secret |= push_path(&mut out, before);
-    out.push('?');
-    for (i, pair) in query.split('&').enumerate() {
-        if i > 0 {
-            out.push('&');
-        }
-        match pair.split_once('=') {
-            Some((key, _)) => {
-                out.push_str(key);
-                out.push('=');
+    secret |= push_path(&mut out, &rest[..q], encoded);
+    out.push_str(&rest[q..q + len]);
+    for (amp, pair) in split_at_delim(&rest[q + len..], b'&', enc("%26")) {
+        out.push_str(amp);
+        match find_delim(pair, b'=', enc("%3d")) {
+            Some((eq, len)) => {
+                out.push_str(&pair[..eq + len]);
                 out.push_str(MASK);
-                secret |= is_secret_flag_name(key);
+                let value = decoded(&pair[eq + len..], encoded);
+                secret |= is_secret_flag_name(&decoded(&pair[..eq], encoded))
+                    || (outer && redact_urls_in(&value, false).is_some_and(|r| r.1));
             }
-            None if is_token_segment(pair) => {
+            None if is_token_segment(&decoded(pair, encoded)) => {
                 out.push_str(MASK);
                 secret = true;
             }
@@ -685,17 +715,68 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
     (out, secret)
 }
 
+fn decoded(s: &str, encoded: bool) -> std::borrow::Cow<'_, str> {
+    if !encoded || !s.contains('%') {
+        return s.into();
+    }
+    let b = s.as_bytes();
+    let hex = |c: u8| char::from(c).to_digit(16);
+    let mut bytes = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match (
+            b[i],
+            b.get(i + 1).and_then(|&c| hex(c)),
+            b.get(i + 2).and_then(|&c| hex(c)),
+        ) {
+            (b'%', Some(hi), Some(lo)) => {
+                bytes.push((hi * 16 + lo) as u8);
+                i += 3;
+            }
+            (c, _, _) => {
+                bytes.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned().into()
+}
+
+/// The first `lit`, or its percent-encoded form `enc` in any case: its index and length.
+fn find_delim(s: &str, lit: u8, enc: Option<&str>) -> Option<(usize, usize)> {
+    let b = s.as_bytes();
+    (0..b.len()).find_map(|i| {
+        if b[i] == lit {
+            return Some((i, 1));
+        }
+        let e = enc.filter(|_| b[i] == b'%')?;
+        let head = b.get(i..i + e.len())?;
+        head.eq_ignore_ascii_case(e.as_bytes())
+            .then_some((i, e.len()))
+    })
+}
+
+/// Pieces between delimiters, each with the delimiter before it.
+fn split_at_delim<'a>(s: &'a str, lit: u8, enc: Option<&str>) -> Vec<(&'a str, &'a str)> {
+    let mut pieces = Vec::new();
+    let (mut lead, mut rest) = ("", s);
+    while let Some((at, len)) = find_delim(rest, lit, enc) {
+        pieces.push((lead, &rest[..at]));
+        lead = &rest[at..at + len];
+        rest = &rest[at + len..];
+    }
+    pieces.push((lead, rest));
+    pieces
+}
+
 /// The host, then each path segment, masked when token-shaped.
-fn push_path(out: &mut String, before: &str) -> bool {
-    let Some(slash) = before.find('/') else {
-        out.push_str(before);
-        return false;
-    };
-    out.push_str(&before[..slash]);
+fn push_path(out: &mut String, before: &str, encoded: bool) -> bool {
+    let mut pieces = split_at_delim(before, b'/', encoded.then_some("%2f")).into_iter();
+    out.push_str(pieces.next().map_or("", |(_, host)| host));
     let mut secret = false;
-    for segment in before[slash..].split('/').skip(1) {
-        out.push('/');
-        if is_token_segment(segment) {
+    for (slash, segment) in pieces {
+        out.push_str(slash);
+        if is_token_segment(&decoded(segment, encoded)) {
             out.push_str(MASK);
             secret = true;
         } else {
@@ -714,8 +795,8 @@ fn is_token_segment(s: &str) -> bool {
             .any(|run| run.len() >= 32)
 }
 
-/// A percent-encoded URL: only its user info, up to an `@` or `%40`, is found and masked.
-fn redact_encoded_rest(mut out: String, rest: &str) -> (String, bool) {
+/// In a percent-encoded URL, user info ends at the last `@` or `%40` of the authority.
+fn encoded_user_info_end(rest: &str) -> Option<usize> {
     let lower = rest.to_ascii_lowercase();
     let authority = ["/", "?", "#", "%2f", "%3f", "%23"]
         .iter()
@@ -723,17 +804,7 @@ fn redact_encoded_rest(mut out: String, rest: &str) -> (String, bool) {
         .min()
         .unwrap_or(rest.len());
     let head = &lower[..authority];
-    match head.rfind('@').max(head.rfind("%40")) {
-        Some(at) => {
-            out.push_str(MASK);
-            out.push_str(&rest[at..]);
-            (out, true)
-        }
-        None => {
-            out.push_str(rest);
-            (out, false)
-        }
-    }
+    head.rfind('@').max(head.rfind("%40"))
 }
 
 /// Splits `--flag=value`, `--flag:value`, `--flag\tvalue` or `--flag value` at the separator.
@@ -756,10 +827,20 @@ fn flag_name(arg: &str) -> Option<&str> {
     Some(&bare[..end])
 }
 
-/// `-HName:value` and the like: curl's header flag with its value in the same argument.
+/// `-HName:value` and the like: curl's header flag with its value in the same argument, read
+/// as one only after `=`, whitespace or a header-shaped `Name:` or `Name=`.
 fn attached_header(arg: &str) -> Option<&str> {
     let rest = arg.strip_prefix("-H")?;
-    (!rest.is_empty()).then_some(rest)
+    if rest.starts_with(|c: char| c == '=' || c.is_whitespace()) {
+        return Some(rest);
+    }
+    let name = rest
+        .bytes()
+        .take(NAME_BYTES + 1)
+        .take_while(|&b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        .count();
+    let sep = rest.as_bytes().get(name);
+    (name > 0 && name <= NAME_BYTES && matches!(sep, Some(b':' | b'='))).then_some(rest)
 }
 
 fn is_secret_flag(arg: &str) -> bool {
@@ -892,7 +973,8 @@ fn upper_env_name(arg: &str) -> Option<&str> {
     .then_some(name)
 }
 
-/// `-x`, `--`, or `--name` with an optional attached value.
+/// `-x`, `-vvv`, `-1`, `--`, or `--name` with an optional attached value. A short flag is at
+/// most eight letters or eight digits, so a longer or mixed dash-led secret does not end a run.
 fn is_flag_shape(arg: &str) -> bool {
     if let Some(long) = arg.strip_prefix("--") {
         let name = split_flag(long).0;
@@ -902,10 +984,12 @@ fn is_flag_shape(arg: &str) -> bool {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')));
     }
-    let mut short = arg.chars().skip(1);
-    arg.starts_with('-')
-        && short.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && short.next().is_none()
+    let Some(short) = arg.strip_prefix('-') else {
+        return false;
+    };
+    (1..=8).contains(&short.len())
+        && (short.bytes().all(|b| b.is_ascii_alphabetic())
+            || short.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn visible(s: &str) -> std::borrow::Cow<'_, str> {
@@ -923,11 +1007,13 @@ fn visible(s: &str) -> std::borrow::Cow<'_, str> {
 fn attached_header_word(arg: &str, rest: &str) -> Step {
     let header = rest.trim_start_matches(|c: char| c == '=' || c.is_whitespace());
     let lead = &arg[..arg.len() - header.len()];
-    match header.split_once(':') {
-        Some((_, value)) if value.trim().is_empty() => Step::keep(Then::Start(Run::Mask)),
-        Some((name, _)) => {
-            Step::replace(format!("{lead}{name}:{MASK}"), true, Then::Start(Run::Mask))
-        }
+    match header.find([':', '=']) {
+        Some(at) if header[at + 1..].trim().is_empty() => Step::keep(Then::Start(Run::Mask)),
+        Some(at) => Step::replace(
+            format!("{lead}{}{MASK}", &header[..=at]),
+            true,
+            Then::Start(Run::Mask),
+        ),
         None => Step::replace(format!("{lead}{MASK}"), true, Then::Start(Run::Mask)),
     }
 }
@@ -1015,7 +1101,58 @@ fn name_values(word: &str) -> Option<Step> {
     Some(Step { text, secret, then })
 }
 
+/// A word that ends in `Bearer` or `Basic` also hides the next word, its credential.
 fn redact_word(arg: &str) -> Step {
+    let mut step = redact_one_word(arg);
+    if matches!(step.then, Then::Nothing) && scheme_values(arg).1 {
+        step.then = Then::MaskNext;
+    }
+    step
+}
+
+/// Masks the value after each `Bearer` or `Basic`, in any case, at the start of a word part;
+/// also says whether one ends the word, leaving its value in the next word.
+fn scheme_values(word: &str) -> (Option<String>, bool) {
+    let b = word.as_bytes();
+    let lower = word.to_ascii_lowercase();
+    let mut ends: Vec<usize> = ["bearer", "basic"]
+        .iter()
+        .flat_map(|k| lower.match_indices(k))
+        .filter(|&(i, _)| i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
+        .map(|(i, k)| i + k.len())
+        .collect();
+    ends.sort_unstable();
+    let tail = b.len()
+        - b.iter()
+            .rev()
+            .take_while(|&&c| c.is_ascii_whitespace() || CLOSERS.contains(&char::from(c)))
+            .count();
+    let (mut out, mut copied) = (String::new(), 0);
+    for end in ends {
+        if end >= tail {
+            let text = (copied > 0).then(|| out + &word[copied..]);
+            return (text, true);
+        }
+        if end < copied {
+            continue;
+        }
+        let start = end
+            + b[end..]
+                .iter()
+                .take_while(|c| c.is_ascii_whitespace())
+                .count();
+        let stop = start + b[start..].iter().take_while(|&&c| !ends_value(c)).count();
+        if start == end || stop == start {
+            continue;
+        }
+        out.push_str(&word[copied..start]);
+        out.push_str(MASK);
+        copied = stop;
+    }
+    ((copied > 0).then(|| out + &word[copied..]), false)
+}
+
+fn redact_one_word(arg: &str) -> Step {
     if let Some(rest) = attached_header(arg) {
         return attached_header_word(arg, rest);
     }
@@ -1055,8 +1192,11 @@ fn redact_word(arg: &str) -> Step {
     scanned.unwrap_or_else(|| Step::keep(Then::Nothing))
 }
 
-/// URLs first, then values after secret-like names, then tokens left in the word.
+/// Values after `Bearer` and `Basic`, then URLs, then values after secret-like names, then
+/// tokens left in the word.
 fn scan_word(arg: &str) -> Option<Step> {
+    let schemed = scheme_values(arg).0;
+    let arg = schemed.as_deref().unwrap_or(arg);
     let urls = redact_urls(arg);
     let base = urls.as_ref().map_or(arg, |(out, _)| out.as_str());
     let named = name_values(base);
@@ -1065,10 +1205,10 @@ fn scan_word(arg: &str) -> Option<Step> {
         .and_then(|step| step.text.as_deref())
         .unwrap_or(base);
     let inner = inner_word(after);
-    if urls.is_none() && named.is_none() && inner.is_none() {
+    if schemed.is_none() && urls.is_none() && named.is_none() && inner.is_none() {
         return None;
     }
-    let mut secret = urls.as_ref().is_some_and(|(_, secret)| *secret);
+    let mut secret = schemed.is_some() || urls.as_ref().is_some_and(|(_, secret)| *secret);
     let (mut text, mut then) = (None, Then::Nothing);
     if let Some(step) = named {
         secret |= step.secret;
@@ -1081,7 +1221,9 @@ fn scan_word(arg: &str) -> Option<Step> {
             then = step.then;
         }
     }
-    let text = text.or_else(|| urls.map(|(out, _)| out));
+    let text = text
+        .or_else(|| urls.map(|(out, _)| out))
+        .or_else(|| schemed.clone());
     Some(Step { text, secret, then })
 }
 
