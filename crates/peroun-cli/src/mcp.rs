@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::command::Name;
-use crate::text::{clean, clean_line};
+use crate::text::{clean, clean_line, is_invisible_format};
 
 pub const MASK: &str = "•••";
 
@@ -449,6 +449,8 @@ fn redact_address(text: &str) -> String {
 }
 
 pub fn redact_url(url: &str) -> String {
+    let url = visible(url);
+    let url = url.as_ref();
     match scheme_end(url).and_then(|_| redact_urls(url)) {
         Some((out, _)) => out,
         None => redact_list(&[url]).0.join(" "),
@@ -478,6 +480,7 @@ pub fn holds_secret(url: Option<&str>, args: &[String]) -> bool {
 }
 
 fn url_holds_secret(url: &str) -> bool {
+    let url = visible(url);
     let url = url.trim();
     match scheme_end(url) {
         Some(_) if !url.contains(char::is_whitespace) => redact_urls(url).is_some_and(|r| r.1),
@@ -494,9 +497,28 @@ fn is_scheme_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')
 }
 
+const ENCODED_SEP: &str = "%3a%2f%2f";
+
+/// Every `://`, or its percent-encoded form in any case.
+fn separators(s: &str) -> Vec<usize> {
+    let lower = s.to_ascii_lowercase();
+    let mut found: Vec<usize> = s.match_indices("://").map(|(i, _)| i).collect();
+    found.extend(lower.match_indices(ENCODED_SEP).map(|(i, _)| i));
+    found.sort_unstable();
+    found
+}
+
+fn sep_len(url: &str, sep: usize) -> usize {
+    if url[sep..].starts_with("://") {
+        3
+    } else {
+        ENCODED_SEP.len()
+    }
+}
+
 /// The index of `://` when `s` starts with a URL scheme.
 fn scheme_end(s: &str) -> Option<usize> {
-    let sep = s.find("://")?;
+    let sep = *separators(s).first()?;
     let mut scheme = s[..sep].chars();
     (scheme.next()?.is_ascii_alphabetic() && scheme.all(is_scheme_char)).then_some(sep)
 }
@@ -505,7 +527,7 @@ fn scheme_end(s: &str) -> Option<usize> {
 fn url_starts(word: &str) -> Vec<(usize, usize)> {
     let bytes = word.as_bytes();
     let mut found: Vec<(usize, usize)> = Vec::new();
-    for (sep, _) in word.match_indices("://") {
+    for sep in separators(word) {
         let mut start = sep;
         while start > 0 && is_scheme_char(char::from(bytes[start - 1])) {
             start -= 1;
@@ -513,7 +535,11 @@ fn url_starts(word: &str) -> Vec<(usize, usize)> {
         while start < sep && !bytes[start].is_ascii_alphabetic() {
             start += 1;
         }
-        if start < sep && found.last().is_none_or(|&(_, prev)| start >= prev + 3) {
+        if start < sep
+            && found
+                .last()
+                .is_none_or(|&(_, prev)| start >= prev + sep_len(word, prev))
+        {
             found.push((start, sep));
         }
     }
@@ -530,7 +556,7 @@ fn redact_urls(word: &str) -> Option<(String, bool)> {
     for (i, &(start, sep)) in starts.iter().enumerate() {
         let limit = starts.get(i + 1).map_or(word.len(), |&(next, _)| next);
         let mut end = limit;
-        while end > sep + 3 {
+        while end > sep + sep_len(word, sep) {
             match word[..end].chars().next_back() {
                 Some(c) if CLOSERS.contains(&c) => end -= c.len_utf8(),
                 _ => break,
@@ -571,10 +597,13 @@ fn user_info_end(rest: &str) -> Option<usize> {
 
 /// Masks user info and query values and drops the fragment; also says whether it held a secret.
 fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
-    let after = sep + 3;
+    let after = sep + sep_len(url, sep);
     let mut out = String::with_capacity(url.len());
     out.push_str(&url[..after]);
     let mut rest = &url[after..];
+    if after - sep != 3 {
+        return redact_encoded_rest(out, rest);
+    }
     let mut secret = false;
     if let Some(at) = user_info_end(rest) {
         out.push_str(MASK);
@@ -583,10 +612,10 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
     }
     let rest = rest.find('#').map_or(rest, |i| &rest[..i]);
     let Some((before, query)) = rest.split_once('?') else {
-        out.push_str(rest);
+        secret |= push_path(&mut out, rest);
         return (out, secret);
     };
-    out.push_str(before);
+    secret |= push_path(&mut out, before);
     out.push('?');
     for (i, pair) in query.split('&').enumerate() {
         if i > 0 {
@@ -599,10 +628,65 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
                 out.push_str(MASK);
                 secret |= contains_secret_word(key);
             }
+            None if is_token_segment(pair) => {
+                out.push_str(MASK);
+                secret = true;
+            }
             None => out.push_str(pair),
         }
     }
     (out, secret)
+}
+
+/// The host, then each path segment, masked when token-shaped.
+fn push_path(out: &mut String, before: &str) -> bool {
+    let Some(slash) = before.find('/') else {
+        out.push_str(before);
+        return false;
+    };
+    out.push_str(&before[..slash]);
+    let mut secret = false;
+    for segment in before[slash..].split('/').skip(1) {
+        out.push('/');
+        if is_token_segment(segment) {
+            out.push_str(MASK);
+            secret = true;
+        } else {
+            out.push_str(segment);
+        }
+    }
+    secret
+}
+
+/// Ruling 7: a known token prefix, a JWT, or a run of 32 or more letters and digits.
+fn is_token_segment(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    TOKEN_PREFIXES.iter().any(|p| lower.starts_with(p))
+        || jwt_start(s).is_some()
+        || s.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|run| run.len() >= 32)
+}
+
+/// A percent-encoded URL: only its user info, up to an `@` or `%40`, is found and masked.
+fn redact_encoded_rest(mut out: String, rest: &str) -> (String, bool) {
+    let lower = rest.to_ascii_lowercase();
+    let authority = ["/", "?", "#", "%2f", "%3f", "%23"]
+        .iter()
+        .filter_map(|p| lower.find(p))
+        .min()
+        .unwrap_or(rest.len());
+    let head = &lower[..authority];
+    match head.rfind('@').max(head.rfind("%40")) {
+        Some(at) => {
+            out.push_str(MASK);
+            out.push_str(&rest[at..]);
+            (out, true)
+        }
+        None => {
+            out.push_str(rest);
+            (out, false)
+        }
+    }
 }
 
 /// Splits `--flag=value`, `--flag:value`, `--flag\tvalue` or `--flag value` at the separator.
@@ -725,6 +809,7 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
     let mut run = Run::Off;
     let mut mask_next = false;
     for arg in args {
+        let arg = visible(arg.as_ref());
         let arg = arg.as_ref();
         if mask_next {
             mask_next = false;
@@ -736,7 +821,8 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
             continue;
         }
         if run != Run::Off {
-            if !arg.starts_with('-') {
+            // URL-safe base64 can start with `-`, so only a flag-shaped word ends the run.
+            if !is_flag_shape(arg) {
                 out.push(match run {
                     Run::MaskKeepingNames => upper_env_name(arg)
                         .map_or_else(|| MASK.to_string(), |name| format!("{name}={MASK}")),
@@ -761,10 +847,38 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
 
 fn upper_env_name(arg: &str) -> Option<&str> {
     let (name, _) = arg.split_once('=')?;
-    (is_identifier(name)
+    (name.len() <= 64
+        && is_identifier(name)
         && !name.contains(|c: char| c.is_ascii_lowercase())
         && token_kind(name).is_none())
     .then_some(name)
+}
+
+/// `-x`, `--`, or `--name` with an optional attached value.
+fn is_flag_shape(arg: &str) -> bool {
+    if let Some(long) = arg.strip_prefix("--") {
+        let name = split_flag(long).0;
+        return long.is_empty()
+            || (name.starts_with(|c: char| c.is_ascii_alphabetic())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')));
+    }
+    let mut short = arg.chars().skip(1);
+    arg.starts_with('-')
+        && short.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && short.next().is_none()
+}
+
+fn visible(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.contains(is_invisible_format) {
+        s.chars()
+            .filter(|&c| !is_invisible_format(c))
+            .collect::<String>()
+            .into()
+    } else {
+        s.into()
+    }
 }
 
 /// `-HName:value` keeps the header name; any other attached value is masked whole.

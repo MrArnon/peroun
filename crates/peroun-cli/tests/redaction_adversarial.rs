@@ -238,12 +238,22 @@ fn token_in_url_path_and_bare_query_key() {
     let jwt = "https://h.invalid/t/eyJmYWtl.eyJmYWtlYm9keQ.fakesig/x";
     assert_eq!(redact_url(jwt), "https://h.invalid/t/•••/x");
 
-    for plain in [
-        "https://h.invalid/v1/servers/demo-server",
-        "https://h.invalid/u/550e8400-e29b-41d4-a716-446655440000",
-        "https://h.invalid/mcp?page=2",
+    // Every query value is masked (spec point 2), so `page=2` shows as `page=•••`.
+    for (plain, shown) in [
+        (
+            "https://h.invalid/v1/servers/demo-server",
+            "https://h.invalid/v1/servers/demo-server",
+        ),
+        (
+            "https://h.invalid/u/550e8400-e29b-41d4-a716-446655440000",
+            "https://h.invalid/u/550e8400-e29b-41d4-a716-446655440000",
+        ),
+        (
+            "https://h.invalid/mcp?page=2",
+            "https://h.invalid/mcp?page=•••",
+        ),
     ] {
-        assert_eq!(redact_url(plain), plain.split('#').next().unwrap());
+        assert_eq!(redact_url(plain), shown);
         assert!(!holds_secret(Some(plain), &[]), "{plain}");
     }
 }

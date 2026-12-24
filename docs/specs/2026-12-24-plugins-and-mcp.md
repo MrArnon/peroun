@@ -482,6 +482,9 @@ owner's delegation:
 11. Free text is redacted whole, before it is cut to its length bound (Security 1).
 12. Every consent is the native dialog with "Cancel" first, answered only by its return value in
     the core; no webview window can grant consent (Security 3 and 5).
+13. 2026-12-24: a URL path segment or a query key with no value that matches a token shape (a
+    known token prefix, a JWT, or a run of 32 or more letters and digits) is masked too, and needs
+    the confirmation (Security 2 and 3).
 
 ## Questions for the owner
 

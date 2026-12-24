@@ -229,7 +229,8 @@ ruling names the tasks it changed.
     gains a test that the plugin list's `mcpServers` values never reach its result.
 11. **Values with spaces after a secret flag.** `Args:` is one line split on whitespace, so a value
     with spaces became several arguments and only the first was masked. After a secret-looking
-    flag, every following argument up to the next one starting with `-` is masked; when the text
+    flag, every following argument up to the next flag-shaped one (`-x`, `--name`; URL-safe base64
+    can start with `-`) is masked; when the text
     holds an unbalanced `"` or `'`, everything after the flag is masked. P3-T04, with
     `mcp-get-args-spaces.txt` and `mcp-get-args-quotes.txt`.
 
@@ -246,6 +247,11 @@ ruling names the tasks it changed.
 15. **The Not checked text keeps the agent's trust wording.** "This folder is not trusted yet"
     describes the agent's own folder trust, which a session in that folder can grant; Peroun never
     marks a folder trusted itself. P3-T11.
+16. **Token-shaped path segments and bare query keys are masked.** Several hosted MCP services put
+    the API key in the URL path, and the spec keeps the path, so such a URL was shown in clear. A
+    path segment or a query key with no value is masked when it matches a token shape: a known
+    token prefix, a JWT, or a run of 32 or more letters and digits. It counts as a secret for the
+    consent check. A UUID or a plain name stays. P3-T04.
 
 ### Review of the probe
 
