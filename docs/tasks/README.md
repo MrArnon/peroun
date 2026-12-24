@@ -77,6 +77,7 @@ files, not the table.
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
+| [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) | Windows runtime on hosted runners | plan-7-packaging-and-release | todo | P7-T02 |
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
@@ -85,6 +86,6 @@ files, not the table.
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
-- Plan 7: 1/2 done
+- Plan 7: 1/3 done
 - Plan 8: 0/1 done
 <!-- progress:end -->
