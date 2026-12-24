@@ -99,7 +99,11 @@ test("registry_skipped_on_windows_only", async () => {
   expect(winOpts.readRegistryPolicy?.()).toEqual({ hklm: null, hkcu: null });
 
   const onMac = resolveWith({ effective: {} });
-  await readAgentSettings("/tmp/work", { resolve: onMac, filter: filterTo({}), platform: "darwin" });
+  await readAgentSettings("/tmp/work", {
+    resolve: onMac,
+    filter: filterTo({}),
+    platform: "darwin",
+  });
   expect(optsOf(onMac).readRegistryPolicy).toBeUndefined();
 });
 

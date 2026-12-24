@@ -104,8 +104,7 @@ const snapshot = (s: Partial<SettingsSnapshot> = {}): SettingsSnapshot => ({
   ...s,
 });
 
-const answers = (s: Partial<SettingsSnapshot> = {}) =>
-  vi.fn<ReadSettings>(async () => snapshot(s));
+const answers = (s: Partial<SettingsSnapshot> = {}) => vi.fn<ReadSettings>(async () => snapshot(s));
 
 const deferred = <T>() => {
   let resolve: (v: T) => void = () => {};
@@ -205,7 +204,11 @@ test("current_model_known_before_the_first_prompt", async () => {
     await vi.waitFor(() => expect(models(events).length).toBeGreaterThan(0));
     await allRead(read);
     expect(models(events).at(-1)).toMatchObject({ current });
-    expect(models(events).at(-1)?.models.map((m) => m.value)).toEqual(["default", "big", "small"]);
+    expect(
+      models(events)
+        .at(-1)
+        ?.models.map((m) => m.value),
+    ).toEqual(["default", "big", "small"]);
     expect(readyArrived(events)).toBe(false);
     expect(fake.prompts).toEqual([]);
   }
