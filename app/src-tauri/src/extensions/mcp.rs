@@ -289,13 +289,8 @@ fn scope_of(scope: McpScope) -> Option<Scope> {
     }
 }
 
-fn record_for(
-    ctx: &Ctx,
-    name: &str,
-    scope: Option<McpScope>,
-    cwd: &Path,
-) -> Option<KeychainRecord> {
-    let scope = scope.and_then(scope_of)?;
+fn record_for(ctx: &Ctx, name: &str, scope: McpScope, cwd: &Path) -> Option<KeychainRecord> {
+    let scope = scope_of(scope)?;
     let folder = record_folder(scope, cwd);
     ctx.settings
         .read(|s| s.record(name, scope, folder.as_deref()).cloned())
@@ -303,12 +298,7 @@ fn record_for(
 
 pub(crate) fn list(ctx: &Ctx, cwd: &Path) -> Result<Value, JobError> {
     let out = ctx.run_ok(&CliCommand::McpList, cwd)?;
-    let mut list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
-    for server in &mut list.servers {
-        if record_for(ctx, &server.name, server.scope, cwd).is_some() {
-            server.in_keychain = true;
-        }
-    }
+    let list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
     Ok(json!({ "servers": list.servers, "checkedAtMs": (ctx.clock)() }))
 }
 
@@ -325,7 +315,7 @@ pub(crate) fn get(ctx: &Ctx, name: Name, cwd: &Path) -> Result<Value, JobError> 
     let out = ctx.run_ok(&CliCommand::McpGet { name }, cwd)?;
     let mut details =
         parse_mcp_get(&String::from_utf8_lossy(&out.stdout)).ok_or_else(JobError::parse)?;
-    if let Some(record) = record_for(ctx, &details.name, Some(details.scope), cwd) {
+    if let Some(record) = record_for(ctx, &details.name, details.scope, cwd) {
         match details.transport {
             Transport::Stdio => merge(&mut details.env_names, &record.env_names),
             Transport::Http | Transport::Sse => {

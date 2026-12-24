@@ -1,0 +1,480 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use peroun_cli::command::Scope;
+use peroun_cli::run::{Output, RunError, RunSpec};
+use peroun_lib::{
+    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, JobError, JobState,
+    McpAddRequest, McpAddServer, Runner, SecretPair,
+};
+use peroun_secrets::SecretStore;
+use serde_json::{Value, json};
+
+const T0: u64 = 1_767_000_000_000;
+const ENTRY: &str = "mcp-0123456789abcdef01234567";
+
+type Calls = Arc<Mutex<Vec<String>>>;
+
+struct Agent {
+    answer: fn(&[String]) -> Output,
+    runs: Calls,
+}
+
+fn out(code: i32, stdout: &str) -> Output {
+    Output {
+        code: Some(code),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr: String::new(),
+        stderr_truncated: false,
+    }
+}
+
+fn ok_reply(_: &[String]) -> Output {
+    out(0, "done\n")
+}
+
+impl Runner for Agent {
+    fn run(&self, spec: &RunSpec) -> Result<Output, RunError> {
+        self.runs.lock().unwrap().push(spec.args.join(" "));
+        Ok((self.answer)(&spec.args))
+    }
+}
+
+struct Asked {
+    calls: Calls,
+}
+
+impl Consent for Asked {
+    fn confirm(&self, request: &ConsentRequest) -> bool {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("confirm {request:?}"));
+        true
+    }
+
+    fn confirm_saving(&self, request: &ConsentRequest, saved: &[String]) -> bool {
+        let line = format!("saving {request:?} {saved:?}");
+        self.calls.lock().unwrap().push(line);
+        true
+    }
+}
+
+#[derive(Default)]
+struct Store {
+    map: Mutex<BTreeMap<String, String>>,
+    fail_set: bool,
+    fail_delete: bool,
+}
+
+impl SecretStore for Store {
+    fn get(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(self.map.lock().unwrap().get(id).cloned())
+    }
+
+    fn set(&self, id: &str, secret: &str) -> Result<(), String> {
+        if self.fail_set {
+            return Err(format!("refused {secret}"));
+        }
+        self.map.lock().unwrap().insert(id.into(), secret.into());
+        Ok(())
+    }
+
+    fn delete(&self, id: &str) -> Result<(), String> {
+        if self.fail_delete {
+            return Err("refused".into());
+        }
+        self.map.lock().unwrap().remove(id);
+        Ok(())
+    }
+}
+
+struct H {
+    core: ExtensionsCore,
+    _root: tempfile::TempDir,
+    work: PathBuf,
+    settings: PathBuf,
+    store: Arc<Store>,
+    runs: Calls,
+    asked: Calls,
+    events: Arc<Mutex<Vec<ExtEvent>>>,
+}
+
+struct Opts {
+    answer: fn(&[String]) -> Output,
+    store: Store,
+    helper: bool,
+    settings: Option<Value>,
+    blocked_settings: bool,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts {
+            answer: ok_reply,
+            store: Store::default(),
+            helper: true,
+            settings: None,
+            blocked_settings: false,
+        }
+    }
+}
+
+fn harness(opts: Opts) -> H {
+    let root = tempfile::tempdir().unwrap();
+    let make = |name: &str| {
+        let dir = root.path().join(name);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    };
+    let (home, work, bin) = (make("home"), make("work"), make("bin"));
+    let program = bin.join("agent");
+    fs::write(&program, "").unwrap();
+    let mut settings = make("data").join("extensions.json");
+    if opts.blocked_settings {
+        fs::write(root.path().join("file"), "").unwrap();
+        settings = root.path().join("file").join("extensions.json");
+    }
+    if let Some(value) = &opts.settings {
+        fs::write(&settings, value.to_string()).unwrap();
+    }
+    let (runs, asked): (Calls, Calls) = Default::default();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let store = Arc::new(opts.store);
+    let sink = Arc::clone(&events);
+    let known = vec![work.clone()];
+    let core = ExtensionsCore::new(CoreConfig {
+        program: Some(program),
+        home,
+        env_extra: Vec::new(),
+        runner: Arc::new(Agent {
+            answer: opts.answer,
+            runs: Arc::clone(&runs),
+        }),
+        consent: Arc::new(Asked {
+            calls: Arc::clone(&asked),
+        }),
+        known: Arc::new(move || known.clone()),
+        emit: Arc::new(move |e| sink.lock().unwrap().push(e)),
+        secrets: store.clone(),
+        mcp_helper: if opts.helper {
+            bin.join("peroun-mcp-env")
+        } else {
+            PathBuf::new()
+        },
+        settings_file: settings.clone(),
+        pick_program: Arc::new(|| None),
+        clock: Arc::new(|| T0),
+        sessions: Arc::new(Vec::new),
+    });
+    H {
+        core,
+        _root: root,
+        work,
+        settings,
+        store,
+        runs,
+        asked,
+        events,
+    }
+}
+
+impl H {
+    fn finish(&self, id: &str) -> Result<Value, JobError> {
+        self.core.wait_idle();
+        let events = self.events.lock().unwrap();
+        let text = format!("{events:?}");
+        assert!(!text.contains("fake-value-77"), "{text}");
+        events
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                ExtEvent::Job(j) if j.job_id == id && j.state == JobState::Done => {
+                    Some(Ok(j.result.clone().unwrap_or(Value::Null)))
+                }
+                ExtEvent::Job(j) if j.job_id == id && j.state == JobState::Failed => {
+                    Some(Err(j.error.clone().unwrap()))
+                }
+                _ => None,
+            })
+            .expect("the job finished")
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    fn runs(&self) -> Vec<String> {
+        self.runs.lock().unwrap().clone()
+    }
+}
+
+fn pair(name: &str) -> Vec<SecretPair> {
+    vec![SecretPair {
+        name: name.into(),
+        value: "fake-value-77".into(),
+    }]
+}
+
+fn stdio(args: &[&str], env: Vec<SecretPair>) -> McpAddRequest {
+    McpAddRequest {
+        name: "demo".into(),
+        scope: Scope::User,
+        folder: None,
+        server: McpAddServer::Stdio {
+            command: "node".into(),
+            args: args.iter().map(|a| (*a).to_string()).collect(),
+            env,
+        },
+    }
+}
+
+fn web(url: &str, headers: Vec<SecretPair>) -> McpAddRequest {
+    McpAddRequest {
+        name: "demo".into(),
+        scope: Scope::User,
+        folder: None,
+        server: McpAddServer::Sse {
+            url: url.into(),
+            headers,
+        },
+    }
+}
+
+#[test]
+fn last_dialog_names_the_saved_values() {
+    let h = harness(Opts::default());
+    let id = h
+        .core
+        .mcp_add(stdio(&["--api-key", "x"], pair("TOKEN")))
+        .unwrap();
+    h.finish(&id).unwrap();
+    let asked = h.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].starts_with("confirm StoreInClear"), "{asked:?}");
+    assert!(asked[1].starts_with("saving AddProgramServer"), "{asked:?}");
+    assert!(asked[1].ends_with("[\"TOKEN\"]"), "{asked:?}");
+
+    let h = harness(Opts::default());
+    let id = h
+        .core
+        .mcp_add(web("https://u:p@h.invalid/sse", pair("Authorization")))
+        .unwrap();
+    h.finish(&id).unwrap();
+    let asked = h.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].starts_with("saving StoreInClear"), "{asked:?}");
+    assert!(asked[0].ends_with("[\"Authorization\"]"), "{asked:?}");
+    assert!(h.runs()[0].starts_with("mcp add-json --scope user demo -"));
+}
+
+#[test]
+fn keychain_failure_runs_nothing() {
+    let h = harness(Opts {
+        store: Store {
+            fail_set: true,
+            ..Store::default()
+        },
+        ..Opts::default()
+    });
+    let id = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert_eq!(error.message, "Could not save the values in the keychain");
+    assert!(h.runs().is_empty());
+    assert!(!h.settings.exists());
+}
+
+#[test]
+fn record_failure_deletes_the_entry() {
+    let h = harness(Opts {
+        blocked_settings: true,
+        ..Opts::default()
+    });
+    let id = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert_eq!(error.message, "Could not record the keychain entry");
+    assert!(h.store.map.lock().unwrap().is_empty());
+    assert!(h.runs().is_empty());
+}
+
+#[test]
+fn without_the_helper_only_plain_servers_are_added() {
+    let h = harness(Opts {
+        helper: false,
+        ..Opts::default()
+    });
+    let error = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert!(h.events.lock().unwrap().is_empty());
+    let id = h.core.mcp_add(stdio(&["server.mjs"], Vec::new())).unwrap();
+    h.finish(&id).unwrap();
+    for bad in [
+        stdio(
+            &[],
+            pair("TOKEN").into_iter().chain(pair("TOKEN")).collect(),
+        ),
+        web("not a url", Vec::new()),
+        McpAddRequest {
+            server: McpAddServer::Json { json: "[1]".into() },
+            ..stdio(&[], Vec::new())
+        },
+        McpAddRequest {
+            scope: Scope::Local,
+            ..stdio(&[], Vec::new())
+        },
+    ] {
+        assert_eq!(
+            h.core.mcp_add(bad).unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+    }
+}
+
+fn garbage(_: &[String]) -> Output {
+    out(0, "nothing to see\n")
+}
+
+fn record_file(work: &Path, server: &str) -> Value {
+    let folder = fs::canonicalize(work).unwrap();
+    json!({
+        "version": 1, "intervalMinutes": 5, "healthCommands": {
+            "demo": { "program": "/no/such/health-program", "args": [] }
+        },
+        "keychainEntries": [{
+            "server": server, "scope": "local", "folder": folder.to_string_lossy(),
+            "entry": ENTRY, "envNames": ["TOKEN"], "headerNames": []
+        }],
+    })
+}
+
+#[test]
+fn details_without_a_server_are_a_parse_error() {
+    let h = harness(Opts {
+        answer: garbage,
+        ..Opts::default()
+    });
+    let id = h.core.mcp_get("demo", None).unwrap();
+    assert_eq!(h.finish(&id).unwrap_err().code, ErrorCode::Parse);
+    assert_eq!(
+        h.core.mcp_get("-x", None).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+}
+
+#[test]
+fn a_failed_delete_is_reported_and_the_record_dropped() {
+    let h = harness(Opts {
+        store: Store {
+            fail_delete: true,
+            ..Store::default()
+        },
+        ..Opts::default()
+    });
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let h = H {
+        core: ExtensionsCore::new(rebuilt(&h, Arc::new(|| T0))),
+        ..h
+    };
+    let folder = h.work.to_string_lossy().into_owned();
+    let id = h
+        .core
+        .mcp_remove("demo", Scope::Local, Some(&folder), false)
+        .unwrap();
+    let message = h.finish(&id).unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(message.starts_with("done "), "{message}");
+    assert!(message.contains("could not delete"), "{message}");
+    let left: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
+    assert_eq!(left["keychainEntries"], json!([]));
+    assert_eq!(h.runs(), ["mcp remove --scope local demo"]);
+}
+
+fn rebuilt(h: &H, clock: peroun_lib::Clock) -> CoreConfig {
+    let known = vec![h.work.clone()];
+    let sink = Arc::clone(&h.events);
+    CoreConfig {
+        program: Some(h.work.join("..").join("bin").join("agent")),
+        home: h.work.clone(),
+        env_extra: Vec::new(),
+        runner: Arc::new(Agent {
+            answer: ok_reply,
+            runs: Arc::clone(&h.runs),
+        }),
+        consent: Arc::new(Asked {
+            calls: Arc::clone(&h.asked),
+        }),
+        known: Arc::new(move || known.clone()),
+        emit: Arc::new(move |e| sink.lock().unwrap().push(e)),
+        secrets: h.store.clone(),
+        mcp_helper: PathBuf::new(),
+        settings_file: h.settings.clone(),
+        pick_program: Arc::new(|| None),
+        clock,
+        sessions: Arc::new(Vec::new),
+    }
+}
+
+#[test]
+fn a_due_tick_runs_the_health_commands_too() {
+    let h = harness(Opts::default());
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let calls = std::sync::atomic::AtomicU64::new(0);
+    let clock = move || {
+        T0 + 300_000
+            * calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                .min(1)
+    };
+    let h = H {
+        core: ExtensionsCore::new(rebuilt(&h, Arc::new(clock))),
+        ..h
+    };
+    h.core.tick();
+    h.core.wait_idle();
+    assert!(h.events.lock().unwrap().is_empty(), "nothing is watched");
+    assert_eq!(
+        h.core
+            .health_watch(true, Some("/no/such/folder"))
+            .unwrap_err()
+            .code,
+        ErrorCode::UnknownFolder
+    );
+    h.core.health_watch(true, None).unwrap();
+    h.core.tick();
+    h.core.wait_idle();
+    let events = h.events.lock().unwrap();
+    let rows: Vec<Value> = events
+        .iter()
+        .filter_map(|e| match e {
+            ExtEvent::Job(j) if j.state == JobState::Done => j.result.clone(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows.len(), 2, "a list and a health run");
+    assert!(rows.contains(&json!([{
+        "server": "demo", "healthy": false, "line": "program not found", "ranAtMs": T0 + 300_000
+    }])));
+}
+
+#[test]
+fn arguments_need_a_program_and_consent() {
+    let h = harness(Opts::default());
+    let error = h
+        .core
+        .health_set_args("demo", vec!["-q".into()])
+        .unwrap_err();
+    assert_eq!(error.message, "Choose a program first");
+    assert_eq!(
+        h.core.health_set_args("-x", vec![]).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    h.core.health_remove("absent").unwrap();
+    assert_eq!(
+        h.core.sessions_in_folder("relative").unwrap_err().code,
+        ErrorCode::UnknownFolder
+    );
+}
