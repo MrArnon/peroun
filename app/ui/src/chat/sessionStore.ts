@@ -67,6 +67,8 @@ export function createChatStore(): ChatStore {
         if (e.log.length > LOG_LIMIT) e.log.shift();
       }
       e.state = reduce(e.state, action);
+      // A closed session takes no more messages, so its unsent text goes with it.
+      if (action.kind === "closed") e.draft = "";
       notify(e);
     },
     hydrate(key, history, hostState, seed = []) {
@@ -104,6 +106,7 @@ export function createChatStore(): ChatStore {
       const old = source.state;
       const e = entry(to);
       if (!e.draft) e.draft = source.draft;
+      source.draft = "";
       // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
         {
