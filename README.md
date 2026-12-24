@@ -40,8 +40,9 @@ fast and stays light. Everything stays on your machine.
 - **Node.js 22 or later**, which runs Peroun's agent bridge. Peroun looks for `node` on your
   `PATH`, on your login shell's `PATH`, and in the folders that common Node.js version managers
   use.
-- Supported agent today: **Claude Code**, installed and signed in (run `claude` once in a
-  terminal and finish the login). More agents are planned.
+- **A supported AI agent command-line tool**, installed and signed in on this machine. Peroun
+  starts it for you and never stores your login; if it finds none, it tells you where it looked.
+  More agents are planned.
 
 ## Install
 
@@ -175,5 +176,4 @@ One today; see Prerequisites. Peroun talks to agents through one interface so th
 Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Claude is a trademark of Anthropic. Peroun is not affiliated with or endorsed by Anthropic or any
-other AI provider.
+Peroun is an independent project, not affiliated with or endorsed by any AI provider.

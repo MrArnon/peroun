@@ -31,6 +31,6 @@ cask "peroun" do
     Open it once from System Settings > Privacy & Security > Open Anyway, or run:
       xattr -dr com.apple.quarantine "#{appdir}/Peroun.app"
 
-    Peroun needs Node.js 22 or later and Claude Code, installed and signed in.
+    Peroun needs Node.js 22 or later and a supported AI agent command-line tool, installed and signed in.
   EOS
 end
