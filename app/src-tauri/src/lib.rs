@@ -24,11 +24,11 @@ pub use commands::{
 };
 pub use extensions::{
     Changed, ChangedWhat, CliRunner, Clock, Consent, ConsentRequest, CoreConfig, DialogConsent,
-    ErrorCode, ExtEvent, ExtensionsCore, HealthCommand, HealthResult, HealthSettings, JobError,
-    JobEvent, JobKind, JobState, KeychainRecord, KnownFolders, LoginOpened, LoginTerminal,
-    MarketplaceAction, MarketplaceActionRequest, McpAddRequest, McpAddServer, OpenSessions,
-    PickProgram, PluginAction, PluginActionRequest, Runner, SecretPair, consent_text,
-    consent_text_saving, needs_terminal,
+    ErrorCode, ExtEvent, ExtensionsCore, HealthCommand, HealthResult, HealthSettings,
+    InstallHelper, JobError, JobEvent, JobKind, JobState, KeychainRecord, KnownFolders,
+    LoginOpened, LoginTerminal, MarketplaceAction, MarketplaceActionRequest, McpAddRequest,
+    McpAddServer, OpenSessions, PickProgram, PluginAction, PluginActionRequest, Runner, SecretPair,
+    consent_text, consent_text_saving, needs_terminal,
 };
 pub use links::{
     EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,

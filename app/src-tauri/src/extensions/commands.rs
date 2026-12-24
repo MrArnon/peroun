@@ -78,12 +78,14 @@ pub fn build_core(app: AppHandle) -> ExtensionsCore {
     }
     let (known_app, emit_app, pick_app, sessions_app) =
         (app.clone(), app.clone(), app.clone(), app.clone());
+    // Local, like the keychain entries and the helper it points to: never a roaming profile.
     let settings_file = app
         .path()
-        .app_data_dir()
+        .app_local_data_dir()
         .map(|dir| dir.join(SETTINGS_FILE))
         .unwrap_or_default();
-    let mcp_helper = stable_helper(&app);
+    let mcp_helper = stable_helper(&app).unwrap_or_default();
+    let install_app = app.clone();
     ExtensionsCore::new(CoreConfig {
         program: peroun_paths::find_claude(&env),
         home: env.home,
@@ -104,30 +106,30 @@ pub fn build_core(app: AppHandle) -> ExtensionsCore {
         clock: Arc::new(now_ms),
         sessions: Arc::new(move || open_sessions(&sessions_app)),
     })
+    .with_helper_install(Arc::new(move || stable_helper(&install_app)))
 }
 
 const SETTINGS_FILE: &str = "extensions.json";
 
 /// The agent's configuration keeps the helper's path for good, so it gets a copy in the local
 /// (on Windows, non-roaming) data folder rather than the bundled one, which can move. Refreshing
-/// it on every start keeps servers added earlier on the current helper. An empty path makes an
-/// add that saves values refuse.
-fn stable_helper(app: &AppHandle) -> PathBuf {
-    let bundled = std::env::current_exe().ok().and_then(|exe| {
-        exe.parent().map(|dir| {
-            dir.join(format!(
-                "{}{}",
-                peroun_secrets::MCP_HELPER,
-                std::env::consts::EXE_SUFFIX
-            ))
-        })
-    });
-    match (bundled, app.path().app_local_data_dir()) {
-        (Some(source), Ok(data)) => {
-            peroun_secrets::install_helper(&source, &data).unwrap_or_default()
-        }
-        _ => PathBuf::new(),
-    }
+/// it on every start keeps servers added earlier on the current helper. A failure is tried
+/// again by the next add that saves values.
+fn stable_helper(app: &AppHandle) -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|_| "Peroun could not find its own program")?;
+    let source = exe
+        .parent()
+        .ok_or("Peroun could not find its own folder")?
+        .join(format!(
+            "{}{}",
+            peroun_secrets::MCP_HELPER,
+            std::env::consts::EXE_SUFFIX
+        ));
+    let data = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "Peroun has no local data folder")?;
+    peroun_secrets::install_helper(&source, &data).map_err(|e| e.to_string())
 }
 
 fn now_ms() -> u64 {

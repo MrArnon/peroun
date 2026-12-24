@@ -15,8 +15,9 @@ mod settings;
 pub(crate) use self::consent::record_main_thread;
 pub use self::consent::{ConsentRequest, DialogConsent, consent_text, consent_text_saving};
 pub use self::core::{
-    CliRunner, Clock, Consent, CoreConfig, ExtensionsCore, KnownFolders, MarketplaceAction,
-    MarketplaceActionRequest, OpenSessions, PickProgram, PluginAction, PluginActionRequest, Runner,
+    CliRunner, Clock, Consent, CoreConfig, ExtensionsCore, InstallHelper, KnownFolders,
+    MarketplaceAction, MarketplaceActionRequest, OpenSessions, PickProgram, PluginAction,
+    PluginActionRequest, Runner,
 };
 pub use self::errors::{ErrorCode, JobError, needs_terminal};
 pub use self::health::HealthResult;

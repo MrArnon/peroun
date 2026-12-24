@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use peroun_cli::command::Scope;
 use peroun_cli::run::{Output, RunError, RunSpec};
 use peroun_lib::{
-    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, JobError, JobState,
-    McpAddRequest, McpAddServer, Runner, SecretPair,
+    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, InstallHelper,
+    JobError, JobState, McpAddRequest, McpAddServer, Runner, SecretPair,
 };
 use peroun_secrets::SecretStore;
 use serde_json::{Value, json};
@@ -306,7 +306,7 @@ fn without_the_helper_only_plain_servers_are_added() {
         ..Opts::default()
     });
     let error = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap_err();
-    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert_eq!(error.code, ErrorCode::Failed);
     assert!(h.events.lock().unwrap().is_empty());
     let id = h.core.mcp_add(stdio(&["server.mjs"], Vec::new())).unwrap();
     h.finish(&id).unwrap();
@@ -506,4 +506,41 @@ fn a_corrupt_settings_file_is_kept_before_the_first_write() {
     h.core.health_set_interval(5).unwrap();
     assert_eq!(h.core.health_settings().interval_minutes, 5);
     assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{ not json");
+}
+
+#[test]
+fn a_failed_helper_install_is_tried_again_by_the_next_add() {
+    let h = harness(Opts {
+        helper: false,
+        ..Opts::default()
+    });
+    let tries = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&tries);
+    let copy = h.work.join("helper-copy");
+    let install: InstallHelper = Arc::new(move || {
+        if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            Err("Permission denied (os error 13)".to_string())
+        } else {
+            Ok(copy.clone())
+        }
+    });
+    let h = H {
+        core: ExtensionsCore::new(rebuilt(&h, Arc::new(|| T0))).with_helper_install(install),
+        ..h
+    };
+    let error = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Failed);
+    assert_eq!(
+        error.message,
+        "Peroun could not install its helper for saved values: Permission denied (os error 13)"
+    );
+    let id = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap();
+    h.finish(&id).unwrap();
+    let id = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap();
+    h.finish(&id).unwrap();
+    assert_eq!(
+        tries.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "installed once"
+    );
 }

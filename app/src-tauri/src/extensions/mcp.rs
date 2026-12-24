@@ -207,13 +207,13 @@ pub(crate) fn plan_add(ctx: &Ctx, req: McpAddRequest) -> Result<AddPlan, JobErro
         });
     }
     let named = !env_names.is_empty() || !header_names.is_empty();
-    if named && !ctx.mcp_helper.is_absolute() {
-        return Err(JobError::invalid(
-            "Peroun's helper for saved values is not available",
-        ));
-    }
+    let helper = if named {
+        ctx.mcp_helper()?
+    } else {
+        std::path::PathBuf::new()
+    };
     let entry = named.then(peroun_secrets::new_mcp_entry_id);
-    let server_json = add_json(&spec, entry.as_deref(), &ctx.mcp_helper)?;
+    let server_json = add_json(&spec, entry.as_deref(), &helper)?;
     let cmd = CliCommand::mcp_add_json(parsed, &server_json, scope)?;
     Ok(AddPlan {
         name,

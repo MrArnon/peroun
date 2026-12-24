@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use peroun_cli::command::{Access, CliCommand, Name, PluginId, Scope, Source};
+use peroun_cli::mcp::redact_detail;
 use peroun_cli::run::{Output, RunError, RunSpec, spec_for};
 use peroun_pty::PtySpec;
 use serde_json::Value;
@@ -129,14 +130,49 @@ pub(crate) struct Ctx {
     pub consent: Arc<dyn Consent>,
     known: KnownFolders,
     pub secrets: Arc<dyn peroun_secrets::SecretStore + Send + Sync>,
-    pub mcp_helper: PathBuf,
+    helper: Mutex<Helper>,
     pub settings: Settings,
     pub clock: Clock,
+}
+
+/// Installs the helper copy and returns its path, or a short reason it could not.
+pub type InstallHelper = Arc<dyn Fn() -> Result<PathBuf, String> + Send + Sync>;
+
+struct Helper {
+    path: PathBuf,
+    install: Option<InstallHelper>,
 }
 
 impl Ctx {
     pub fn env_extra(&self) -> &[(String, String)] {
         &self.env_extra
+    }
+
+    /// The helper's path, installing it again when an earlier try failed.
+    pub fn mcp_helper(&self) -> Result<PathBuf, JobError> {
+        let mut helper = lock(&self.helper);
+        if helper.path.is_absolute() {
+            return Ok(helper.path.clone());
+        }
+        let failed = |message: String| JobError::new(super::errors::ErrorCode::Failed, message);
+        let Some(install) = helper.install.clone() else {
+            return Err(failed(
+                "Peroun's helper for saved values is not available".to_string(),
+            ));
+        };
+        match install() {
+            Ok(path) if path.is_absolute() => {
+                helper.path.clone_from(&path);
+                Ok(path)
+            }
+            Ok(_) => Err(failed(
+                "Peroun could not install its helper for saved values".to_string(),
+            )),
+            Err(reason) => Err(failed(format!(
+                "Peroun could not install its helper for saved values: {}",
+                peroun_cli::text::clean_line(&redact_detail(&reason), 160)
+            ))),
+        }
     }
 
     pub fn runner(&self) -> &dyn Runner {
@@ -262,7 +298,10 @@ impl ExtensionsCore {
                 consent,
                 known,
                 secrets,
-                mcp_helper,
+                helper: Mutex::new(Helper {
+                    path: mcp_helper,
+                    install: None,
+                }),
                 settings: Settings::open(settings_file),
                 clock,
             }),
@@ -276,6 +315,13 @@ impl ExtensionsCore {
             pick_program,
             sessions,
         }
+    }
+
+    /// Lets an add that saves values retry a helper install that failed.
+    #[must_use]
+    pub fn with_helper_install(self, install: InstallHelper) -> ExtensionsCore {
+        lock(&self.ctx.helper).install = Some(install);
+        self
     }
 
     fn next_id(&self) -> String {
