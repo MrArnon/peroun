@@ -2,10 +2,10 @@
 id: P2-T43
 title: "Groups collapsed by default"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P7-T02]
-test_commit: null
-feat_commit: null
+test_commit: d7b9bbd
+feat_commit: a34cebd
 ---
 
 # P2-T43: Groups collapsed by default

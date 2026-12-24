@@ -2,10 +2,10 @@
 id: P2-T45
 title: "Other sessions group"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P2-T44]
-test_commit: null
-feat_commit: null
+test_commit: 63ac677
+feat_commit: 70f53cc
 ---
 
 # P2-T45: Other sessions group
