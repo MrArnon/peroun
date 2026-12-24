@@ -1,8 +1,8 @@
 import { type ReactNode, useContext } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import Markdown, { type Options } from "react-markdown";
 import { FileLink, LinkRoot } from "./chat/FileLink";
 import { MAX_LINKS_PER_MESSAGE, pathTokens } from "./chat/links";
+import remarkGfmParse from "./markdownGfm";
 
 type InertProps = { children?: ReactNode; href?: string; alt?: string };
 
@@ -67,13 +67,16 @@ const PathSpan = ({
 }) =>
   typeof ref === "string" ? <FileLink text={ref} /> : <span className={className}>{children}</span>;
 
+// The plugin types `this` by the one method it calls, which unified's Processor overloads.
+const REMARK_PLUGINS = [remarkGfmParse] as unknown as NonNullable<Options["remarkPlugins"]>;
+
 /** `links` is off while the text still streams, so half-written paths are never resolved. */
 export function MarkdownText({ text, links = true }: { text: string; links?: boolean }) {
   const root = useContext(LinkRoot);
   const linked = links && root !== undefined;
   return (
     <Markdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={REMARK_PLUGINS}
       rehypePlugins={linked ? [rehypePathRefs] : []}
       components={linked ? { a: Inert, img: Inert, span: PathSpan } : { a: Inert, img: Inert }}
     >
