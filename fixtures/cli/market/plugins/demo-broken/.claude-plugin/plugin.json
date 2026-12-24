@@ -1,0 +1,9 @@
+{
+  "name": "demo-broken",
+  "version": "0.0.1",
+  "description": "Points at a hooks file that does not exist",
+  "author": {
+    "name": "Demo Owner"
+  },
+  "hooks": "./hooks/missing.json"
+}

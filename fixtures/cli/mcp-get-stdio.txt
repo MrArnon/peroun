@@ -1,0 +1,12 @@
+demo-stdio:
+  Scope: User config (available in all your projects)
+  Status: ✔ Connected
+  Type: stdio
+  Command: node
+  Args: /home/demo/servers/stdio-server.mjs --api-key fake-token-1234
+  Environment:
+    FAKE_TOKEN=[REDACTED]
+    FAKE_LOG=/home/demo/logs/stdio.log
+    FAKE_PLAIN=fake-plain-5678
+
+To remove this server, run: claude mcp remove demo-stdio -s user

@@ -29,6 +29,7 @@ pub struct Plugin {
     pub version: Option<String>, pub scope: PluginScope, pub enabled: bool,
     pub description: Option<String>, pub errors: Vec<String>,
     pub update: Option<String>,                 // a newer version the agent reports
+    pub project_path: Option<String>,           // the folder a project or local install belongs to
 }
 #[serde(rename_all = "lowercase")]
 pub enum PluginScope { User, Project, Local, Managed, Other }
@@ -67,6 +68,8 @@ pub fn source_kind(source: &str) -> SourceKind;
 - **Bounds.** `id`, `name`, `marketplace`: `text::clean_line(_, 256)`. `version`, `update`:
   `clean_line(_, 64)`. `description`: `text::clean(_, 2000)`. Each error: `clean_line(_, 500)`, at
   most 20 kept. Component names: `clean_line(_, 200)`. Marketplace `source`: `clean_line(_, 2048)`.
+  `project_path`: `clean_line(_, 4096)`, from `projectPath` as the agent CLI prints it (it is not
+  canonicalised here; the host compares it, P3-T07).
 - `update` is set only when it differs from `version`.
 - `source_kind`: an `https://` or `http://` address ending in `.json` → `Url`; any other
   `https://`, `http://`, `ssh://` or `git@` address → `Git`; a path starting with `/`, `./`, `../`,
@@ -75,28 +78,79 @@ pub fn source_kind(source: &str) -> SourceKind;
   `Other`.
 - Hand-written scanning only; no regex dependency.
 
-## Shapes (provisional; P3-S1 replaces this section with the recorded shapes)
+## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
-- `plugin list --json`: the top level is an array of installed plugins, or an object with arrays
-  under `installed` (or `plugins`) and `available`.
-- Item fields, looked up in this order:
-  - id: `id`; else `name` + `@` + `marketplace` (or `marketplaceName`);
-  - name and marketplace: those fields, else the two sides of the id;
-  - scope: `scope`; `user`, `project`, `local` map to themselves; `managed`, `policy` and
-    `enterprise` map to `Managed`; any other string, or none, to `Other`;
-  - enabled: `enabled` (bool); else `status` equal to `disabled` → false; otherwise true;
-  - errors: `errors` (strings, or objects with a string `message`), or a string `error`;
-  - update: `latestVersion` or `updateAvailable` (string);
-  - available only: `installed` (bool, default false); cost from `contextCost.everyTurn` and
-    `contextCost.whenInvoked` (non-negative integers).
-- `plugin details`: the first line containing `always-on` or `always on` (any case) followed by a
-  number gives `always_on`, with `,` and `_` thousands separators allowed. Component rows are lines
-  whose first word is `skill`, `agent`, `command`, `hook`, `mcp` or `lsp` (any case, a plural `s`
-  allowed), then a name, then optionally a number of tokens (`~` prefix allowed).
-- `plugin marketplace list`: a name line (after removing leading `❯`, `•`, `*`, `-`, `>` and
-  spaces, a value that passes `Name::parse`) followed by an indented line starting `Source:`; the
-  source is the text inside the last pair of parentheses on that line if any, else the text after
-  the colon. An indented line with a number followed by `plugin` or `plugins` sets `plugins`.
+- `plugin list --json`: a bare array of installed items. `plugin list --json --available`: an
+  object `{"installed": […], "available": […]}`. The `{plugins:[…]}` form was not seen; keep
+  accepting it.
+- Installed item fields:
+  - id: `id` (`<name>@<marketplace>`); built-in plugins have the marketplace `builtin`. Name and
+    marketplace are the two sides of the id.
+  - version: `version`; the value `unknown` (built-ins) is treated as missing.
+  - scope: `scope`; `user`, `project`, `local` seen; keep the mapping for `managed`, `policy`,
+    `enterprise` and others.
+  - enabled: `enabled` (bool), computed by the agent for the working folder.
+  - errors: `errors`, an array of strings (a parallel `errorDetails` array of objects is ignored).
+  - update: `folderVersion` when it differs from `version` (only directory marketplaces were
+    seen; `latestVersion` and `updateAvailable` never appeared, keep them as fallbacks).
+  - description: `summary` (built-ins only). Installed marketplace plugins carry no description
+    in the list.
+  - `mcpServers` holds the plugin's server configuration, which may include `env` values: never
+    read it. Also ignored: `installPath`, `readFromFolder`, `installedAt`, `lastUpdated`,
+    `projectEnabled`, `hasUserConfig`, `displayName`, `category`, `defaultEnabled`,
+    `mcpServerNamespace`.
+  - `projectPath` (project and local items) names the folder the install belongs to and becomes
+    `project_path`. The list holds the project and local installs of every folder, not only the
+    working folder's; P3-T07 keeps the chosen folder's rows.
+- Available item fields: `pluginId` (the id), `name`, `marketplaceName`, `version`,
+  `description`, `source` (a string path, or an object whose `source` is `command` or `url`).
+  Installed plugins are left out of `available`, so `installed` is always false. No cost figures
+  appear, so `cost` is always `None`. Lookup order for the id: `id`, then `pluginId`, then `name` +
+  `@` + `marketplace` or `marketplaceName`.
+- `plugin details <id>` is text (exit 1 with `Plugin "<id>" not found. …` on stdout when not
+  installed). The layout, as in `fixtures/cli/plugin-details.txt` (shortened):
+
+  ```text
+  demo-tools 1.2.0
+    Description: Greeting skill, review agent and a session hook
+    Source: demo-tools@demo-market
+
+  Component inventory
+    Skills (2)  greet, wave
+    Agents (1)  reviewer
+    Hooks (2)  SessionStart, PreToolUse  (harness-only — no model context cost)
+    MCP servers (1)  demo-echo  (tool schemas resolved at runtime; not counted)
+    LSP servers (0)
+
+  Projected token cost
+    Always-on:   ~1,234 tok   added to every session
+
+  Per-component (rounded)
+    component  always-on  on-invoke
+    greet           ~900      ~1,500
+    reviewer        < 20       < 20
+  ```
+
+  - Inventory rows follow the `Component inventory` line: the kind is the text before the
+    parenthesised count (`Skills`, `Agents`, `Commands`, `Hooks`, `MCP servers`, `LSP servers`;
+    singular or plural, any case); the names are the text after the count and the whitespace
+    that follows it, up to the next double space or `(`, split on a comma and a space. Commands
+    are counted under `Skills`.
+  - The line starting with `Always-on:` (after indentation) gives `always_on`; `~` prefix and `,`
+    or `_` separators allowed.
+  - Rows under the `component  always-on  on-invoke` header give each named component's `tokens`
+    from the always-on column (`~N` → N; `< N` → `None`). Components without a row (hooks, MCP
+    and LSP servers) have `None`.
+- `plugin marketplace list --json`: an array of `{name, source, path | url | repo, installLocation}`.
+  `source` gives the kind: `directory` → Directory, `url` → Url, `github` → GitHub, `git` → Git,
+  `file` → File, else `source_kind` of the shown source. The shown source is `repo`, else `url`,
+  else `path`. No plugin count exists, so `plugins` is `None`. Only `directory` and `url` were
+  recorded. The agent's built-in directory is not in the JSON.
+- `plugin marketplace list` (text, kept as a fallback; `parse_marketplace_list` reads JSON when the
+  trimmed input starts with `[`): `Configured marketplaces:`, then per entry a line `❯ <name>`
+  indented by two spaces and a line `Source: <Kind> (<where>)` indented by four, with Kind
+  `Folder` (Directory), `URL` (Url), `GitHub`, `Git` or `File`; `Built in (…)` entries are
+  skipped so text and JSON agree. The source is the text inside the last pair of parentheses.
   Every other line is skipped.
 
 ## Tests
@@ -104,7 +158,10 @@ pub fn source_kind(source: &str) -> SourceKind;
 `tests/plugins.rs`:
 
 - `installed_fixture_parses`: `plugin-list-installed.json` gives the ids, names, versions, scopes,
-  enabled flags, error counts and updates listed in `EXPECTED.md`, in file order, `dropped == 0`.
+  enabled flags, error counts, updates and project paths listed in `EXPECTED.md`, in file order,
+  `dropped == 0`.
+- `mcp_config_never_kept`: `format!("{:?}")` and `serde_json::to_string` of the parse of
+  `plugin-list-installed.json` contain neither `fake-token-1234` nor `mcpServers`.
 - `available_fixture_parses`: `plugin-list-available.json` gives the expected count, first and last
   ids, `installed` flags and costs.
 - `unknown_fields_ignored`: an inline item with ten extra fields parses like the same item
@@ -130,8 +187,12 @@ pub fn source_kind(source: &str) -> SourceKind;
 
 `tests/marketplaces.rs`:
 
-- `marketplace_fixture_parses`: `marketplace-list.txt` gives the names, sources, kinds and plugin
-  counts in `EXPECTED.md`.
+- `marketplace_fixture_parses`: `marketplace-list.json` and `marketplace-list.txt` each give the
+  names, sources, kinds and plugin counts in `EXPECTED.md`, the same for both.
+- `marketplace_json_source_kinds`: inline JSON entries with `source` `github` (and `repo`), `git`
+  (and `url`), `file` (and `path`) and an unknown `source` with a `path` → GitHub, Git, File and
+  `source_kind` of the path; an entry with `repo`, `url` and `path` shows `repo`, one with `url`
+  and `path` shows `url`.
 - `marketplace_source_kinds`: `owner/repo` and `owner/repo#v1` → GitHub;
   `https://git.example.invalid/a/b.git` and `git@host:a/b.git` → Git;
   `https://example.invalid/m.json` → Url; `./m`, `/opt/m`, `~/m`, `C:\m` → Directory;
@@ -148,7 +209,7 @@ pub fn source_kind(source: &str) -> SourceKind;
 
 ## Steps
 
-- [ ] Shapes section confirmed or replaced by P3-S1.
+- [x] Shapes section confirmed or replaced by P3-S1.
 - [ ] Tests written blind and failing.
 - [ ] Parsers implemented.
 - [ ] `cargo xtask check` passes.

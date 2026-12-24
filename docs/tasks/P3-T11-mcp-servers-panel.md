@@ -10,9 +10,10 @@ feat_commit: null
 
 # P3-T11: MCP servers panel
 
-The MCP servers tab: a list with health badges that merges the last check with live status from
-open sessions, details with redacted values and per-session actions, the short add form and pasted
-JSON, remove, sign-in in a terminal, automatic checks and the user's health command.
+The MCP servers tab: a list with health badges that merges the last check with live status from open
+sessions, details with redacted values, a per-folder off switch and per-session reconnect, the short
+add form and pasted JSON, remove, sign-in in a terminal, automatic checks and the user's health
+command.
 
 **Files:** `app/ui/src/extensions/mcp/**` (from the placeholder `McpPanel.tsx` on) and its CSS file
 there; Tests: `app/ui/tests/extensions/mcp/*.test.tsx`. Tests mock `app/ui/src/extensions/api.ts`
@@ -27,16 +28,24 @@ as P3-T09 defines, using its parts and API wrappers. No new exports for other la
 
 ### Checks and watching
 
-- When the panel first becomes `visible`, when `folder` changes, on `ext-changed` with `mcp`, and
-  on "Check now": `extMcpList(folder)`, then, when health commands exist, `extHealthRun(folder)`,
-  and `agentMcpStatus(key)` for every session from `agentList()` that is not closed; each live
-  answer is passed to `onLiveStatus`.
-- While `visible` is true: `extHealthWatch(true, folder)` (again on a folder change); when it
-  turns false or the panel unmounts: `extHealthWatch(false, null)`.
+- A check never runs on its own. Only "Check now" runs `extMcpList(folder)` and then, when health
+  commands exist, `extHealthRun(folder)`; becoming visible, a `folder` change and `ext-changed`
+  run no check. Timed checks come only from the interval the user turns on (P3-T08).
+- Live status starts nothing, so it is asked when the panel becomes `visible`, when `folder`
+  changes, on `ext-changed` with `mcp` and on "Check now": `agentMcpStatus(key)` for every session
+  from `agentList()` that is not closed; each answer is passed to `onLiveStatus`.
+- Beside "Check now" the notice "Checking starts every configured local server" is always shown.
+  Until a check of the chosen folder has finished in this app run, the list area says "Not checked
+  yet. Check now lists this folder's servers." (the result of an earlier check of that folder in
+  this app run is kept in memory and shown).
+- While `visible` is true: `extHealthWatch(true, folder)` (again on a folder change); when it turns
+  false or the panel unmounts: `extHealthWatch(false, null)`.
 - The header: "Check now", and a select "Automatic checks" with Off, Every 5 minutes, Every 15
   minutes, Every hour (0, 5, 15, 60) loaded from `extHealthSettings()` and saved with
-  `extHealthSetInterval`. The status line: "Checking…", or "Checked just now", "Checked 1 min ago",
-  "Checked N min ago", "Checked N h ago" from `checkedAtMs`.
+  `extHealthSetInterval`; Off is the default. The select is described by "Turning this on lets
+  Peroun check on its own, at this interval, while this tab is open." The status line:
+  "Checking…", or "Checked just now", "Checked 1 min ago", "Checked N min ago", "Checked N h ago"
+  from `checkedAtMs`.
 
 ### Rows
 
@@ -46,38 +55,53 @@ as P3-T09 defines, using its parts and API wrappers. No new exports for other la
   needs-auth, then pending, then connected, then disabled, then unknown), else the last check,
   else an unhealthy health command result (`problem` "Health command failed").
 - Status texts and shapes: Connected (`ok`), Failed (`problem`), Needs sign-in (`attention`),
-  Starting (`busy`), Off (`off`), Not checked (`unknown`), Unknown (`unknown`). The text is always
-  visible.
+  Needs approval (`attention`), Starting (`busy`), Off (`off`), Not checked (`unknown`), Unknown
+  (`unknown`). The text is always visible. Needs approval is the check's `needsApproval`: a
+  server the folder shares that waits for the user's approval; it is never shown as Starting.
 - The name as a button that opens details; the transport (program, http, sse) and the redacted
   target; a scope badge when known (You, Project, Local, Plugin, Managed).
 - A second line: the status text, then "in N open sessions" for live status, else the check time;
   for Failed the cleaned detail ("Failed: could not start"); for Not checked "Not checked: this
-  folder is not trusted yet. Open a session in it and trust the folder."
+  folder is not trusted yet. Open a session in it and trust the folder."; for Needs approval
+  "Approve it in a terminal session in this folder."
 - Needs sign-in rows have a "Sign in" button.
 - `ActionsMenu` "More actions for <name>": Details, Sign in, Remove…. Read-only rows (plugin and
   managed servers) have Details only and say "from plugin <x>" or "set by your organisation".
-- No on/off switch (spec, question 6).
+- No on/off switch on the row (spec, question 6); the per-folder control is in Details.
 
 ### Details
 
 `DetailsFrame` titled with the name, Back "Back to MCP servers" (focus returns to the row):
 
+- Opening details first shows "Details check this server: a local server is started, a remote
+  one is contacted." at the top of the frame, then calls `extMcpGet(name, folder)`, because the
+  agent CLI's `mcp get` checks the server it reads.
 - from `extMcpGet(name, folder)`: "<transport> · <redacted URL, or program and arguments>"; the
   scope phrase ("yours, every folder", "everyone in this folder", "yours, in this folder", "from a
   plugin", "set by your organisation"); the status with "Sign in in a terminal" when it needs it;
 - **Environment** (programs) and **Headers** (web addresses): one line per name, followed by
-  "•••• in the keychain" when `keychainEntry` is set, else "•••• in the agent's config file". No
+  "•••• in the keychain" when `inKeychain` is true, else "•••• in the agent's config file". No
   value is ever shown or requested;
 - **Health command**: the saved program and arguments, the last result ("healthy" or "failed",
   its line, its time), and buttons "Change program…" (`extHealthPick`), "Arguments…" (a textarea,
   one per line, saved with `extHealthSetArgs`) and Remove (`extHealthRemove`); with none, "Add a
   health command…" (`extHealthPick`). A hint: "Do not put secrets in the arguments."
+- **This folder**: "Turn off in this folder", or "Turn on in this folder" when the server is Off in
+  the chosen folder. It calls `agentMcpToggle(key, name, enabled)` with the first key that
+  `extSessionsInFolder(folder)` returns (the core compares canonical paths, P3-T08; the panel asks
+  it when details open, when `folder` changes, and on every agent `ready` or `closed` event, so
+  the button's state is known before any click), then asks that
+  session's status again (no check runs). The server counts as Off from that session's live status
+  or the last check. The change is persistent: it holds for that folder in every later session and
+  terminal until it is turned back. With no open session in the chosen folder the button is disabled
+  and described by "Open a session in this folder to turn it off" (or "… to turn it on"); with
+  `folder` `null` ("Everywhere") it is disabled and described by "Choose a folder first". No session
+  is started for it.
 - **Open sessions**: each open session whose live rows include this server: its folder name, the
-  status text, "Reconnect" (`agentMcpReconnect`) and "Turn off here" or "Turn on here"
-  (`agentMcpToggle(key, name, enabled)`), then that session's status is asked again.
+  status text and "Reconnect" (`agentMcpReconnect`), then that session's status is asked again.
 - "Remove server…" (not on read-only servers): a dialog "Remove <name>? Sessions started after
-  this will not have it." with Remove and Cancel; Remove runs `extMcpRemove(name, scope, folder)`
-  with the scope from details (user, project or local).
+  this will not have it." with Remove and Cancel; Remove runs `extMcpRemove(name, scope, folder,
+  inKeychain)` with the scope and `inKeychain` from details (user, project or local).
 
 ### Add
 
@@ -121,11 +145,26 @@ links.
   exist, and `agentMcpStatus` for each open session; `onLiveStatus` receives each answer.
 - `interval_setting_persists_and_watches`: the select shows the saved interval and saves a new
   one; becoming visible calls `extHealthWatch(true, folder)`, hiding calls it with `false`.
-- `details_never_show_values`: details with `keychainEntry` set and environment names → each
+- `details_warn_before_check`: opening details renders "Details check this server: a local
+  server is started, a remote one is contacted." before `extMcpGet` is called, and keeps it shown
+  while the call is pending and after it resolves.
+- `details_never_show_values`: details with `inKeychain` true and environment names → each
   name with "•••• in the keychain"; without it "•••• in the agent's config file"; the DOM holds no
   value from the mocked results (which carry none) and no input for a value.
-- `per_session_reconnect_and_turn_off`: Reconnect and "Turn off here" send the session key and the
-  name, then ask that session's status again.
+- `per_session_reconnect`: Reconnect sends the session key and the name, then asks that session's
+  status again.
+- `turn_off_in_this_folder`: with `extSessionsInFolder` mocked to return `["k1"]` for the chosen
+  folder, "Turn off in this folder" sends `k1`, the name and `false`, then asks its status again and
+  runs no check; a server the check reports Off offers "Turn on in this folder" and sends `true`;
+  with the mock returning `[]` the button is disabled with "Open a session in this folder to turn it
+  off", and with `folder` `null` with "Choose a folder first"; nothing is sent. Opening details, a
+  folder change and an agent `closed` event each call `extSessionsInFolder` again.
+- `needs_approval_row_explained`: a `needsApproval` server shows "Needs approval", an attention
+  shape and "Approve it in a terminal session in this folder."
+- `no_check_until_asked`: becoming visible, a `folder` change and an `ext-changed` with `mcp`
+  call `agentMcpStatus` but never `extMcpList` or `extHealthRun`; the notice "Checking starts
+  every configured local server" and "Not checked yet. Check now lists this folder's servers."
+  are shown; after "Check now" the rows appear.
 - `add_form_stdio_args_one_per_line`: "-y\r\nexample-server\n\n" → `args: ["-y",
   "example-server"]`; environment rows go in `env` as name and value pairs.
 - `add_form_http_headers`: the http kind sends `url` and `headers`; the SSE kind sends `kind: "sse"`.

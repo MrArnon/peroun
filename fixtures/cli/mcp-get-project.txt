@@ -1,0 +1,10 @@
+demo-project:
+  Scope: Project config (shared via .mcp.json)
+  Status: ⏸ Pending approval (run `claude` here and approve when asked)
+  Type: stdio
+  Command: node
+  Args: /home/demo/servers/stdio-server.mjs
+  Environment:
+    FAKE_PROJECT=fake-token-1234
+
+To remove this server, run: claude mcp remove demo-project -s project

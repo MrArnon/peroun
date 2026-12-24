@@ -65,7 +65,7 @@ pub enum CliCommand {
     PluginUninstall { id: PluginId, scope: Scope },
     PluginEnable { id: PluginId, scope: Option<Scope> },
     PluginDisable { id: PluginId, scope: Option<Scope> },
-    PluginUpdate { id: PluginId },
+    PluginUpdate { id: PluginId, scope: Option<Scope> },
     MarketplaceList,
     MarketplaceAdd { source: Source },
     MarketplaceRemove { name: Name },
@@ -82,6 +82,7 @@ impl CliCommand {
     pub fn mcp_add_json(name: Name, server: &serde_json::Value, scope: Scope)
         -> Result<CliCommand, InvalidInput>;
     pub fn args(&self) -> Vec<String>;
+    pub fn stdin(&self) -> Option<Vec<u8>>;        // McpAddJson: the compact JSON; else None
     pub fn access(&self) -> Access;
     pub fn timeout(&self) -> std::time::Duration;
 }
@@ -99,6 +100,7 @@ pub struct RunSpec {
     pub env_remove: Vec<String>,
     pub timeout: std::time::Duration,
     pub stdout_limit: usize,
+    pub stdin: Option<Vec<u8>>,                    // written to the child, then closed
 }
 pub fn spec_for(cmd: &CliCommand, program: &std::path::Path, cwd: &std::path::Path) -> RunSpec;
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,24 +120,28 @@ pub fn clean(s: &str, max_bytes: usize) -> String;
 pub fn clean_line(s: &str, max_bytes: usize) -> String;
 ```
 
-### Argument lists (binding; P3-S1 may amend flag order or add `--`)
+### Argument lists (binding; amended by the P3-S1 rulings)
+
+The agent CLI's `--json` form is used wherever it exists: the result is one JSON object on the
+last stdout line (`docs/spikes/s4-cli-shapes.md`). `marketplace update` with no name has no
+`--json` form.
 
 | Command | `args()` |
 | --- | --- |
 | `PluginList { available: false }` | `plugin list --json` |
 | `PluginList { available: true }` | `plugin list --json --available` |
 | `PluginDetails` | `plugin details <id>` |
-| `PluginInstall` | `plugin install <id> --scope <s>` |
-| `PluginUninstall` | `plugin uninstall <id> --scope <s>` |
-| `PluginEnable` / `PluginDisable` | `plugin enable <id>` / `plugin disable <id>`, plus `--scope <s>` when given |
-| `PluginUpdate` | `plugin update <id>` |
-| `MarketplaceList` | `plugin marketplace list` |
-| `MarketplaceAdd` | `plugin marketplace add <source>` |
-| `MarketplaceRemove` | `plugin marketplace remove <name>` |
-| `MarketplaceUpdate` | `plugin marketplace update`, plus `<name>` when given |
+| `PluginInstall` | `plugin install <id> --json --scope <s>` |
+| `PluginUninstall` | `plugin uninstall <id> --json --scope <s>` |
+| `PluginEnable` / `PluginDisable` | `plugin enable <id> --json` / `plugin disable <id> --json`, plus `--scope <s>` when given |
+| `PluginUpdate` | `plugin update <id> --json`, plus `--scope <s>` when given |
+| `MarketplaceList` | `plugin marketplace list --json` |
+| `MarketplaceAdd` | `plugin marketplace add <source> --json` |
+| `MarketplaceRemove` | `plugin marketplace remove <name> --json` |
+| `MarketplaceUpdate` | `plugin marketplace update` with no name; `plugin marketplace update <name> --json` with one |
 | `McpList` | `mcp list` |
 | `McpGet` | `mcp get <name>` |
-| `McpAddJson` | `mcp add-json --scope <s> <name> <compact json>` |
+| `McpAddJson` | `mcp add-json --scope <s> <name> -`, with the compact JSON on stdin (`stdin()`), so it never appears in argv |
 | `McpRemove` | `mcp remove --scope <s> <name>` |
 
 `access()` is `Read` for `PluginList`, `PluginDetails`, `MarketplaceList`, `McpList`, `McpGet`, and
@@ -156,13 +162,14 @@ pub fn clean_line(s: &str, max_bytes: usize) -> String;
 - `spec_for` sets `env_set` to exactly `[("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC","1"),
   ("NO_COLOR","1"), ("TERM","dumb")]` in that order, `env_remove` to
   `peroun_paths::NESTED_SESSION_VARS`, `timeout` to `cmd.timeout()`, `stdout_limit` to
-  `STDOUT_LIMIT`, and `args` to `cmd.args()`. The host may append to `env_set` (for example the
-  login-shell `PATH`).
+  `STDOUT_LIMIT`, `args` to `cmd.args()`, and `stdin` to `cmd.stdin()`. The host may append to
+  `env_set` (for example the login-shell `PATH`).
 - `run` starts `program` with `args`, in `cwd`, removing every `env_remove` name (compared
-  case-insensitively on Windows) and then applying `env_set`; stdin is null; stdout and stderr are
-  read on their own threads; no shell, no TTY. On Unix the child gets its own process group
-  (`CommandExt::process_group(0)`), and a kill sends `SIGKILL` to the group; on Windows the child
-  is killed.
+  case-insensitively on Windows) and then applying `env_set`; with `stdin` `None` the child's stdin
+  is null, with `Some(bytes)` the bytes are written on their own thread and stdin is then closed;
+  stdout and stderr are read on their own threads; no shell, no TTY. On Unix the child gets its own
+  process group (`CommandExt::process_group(0)`), and a kill sends `SIGKILL` to the group; on
+  Windows the child is killed.
 - stdout above `stdout_limit` → kill, `Err(TooLarge)`. stderr keeps its first `STDERR_LIMIT` bytes,
   `stderr_truncated = true` when more came, and is decoded lossily and passed through `clean`.
 - Past `timeout` → kill, `Err(Timeout(timeout))`. A program that does not exist →
@@ -193,6 +200,7 @@ Behaviour chosen by the `CLI_FAKE` environment variable:
 | `flood` | writes 40 MiB to stdout |
 | `stderr-flood` | writes 1 MiB to stderr, exits 0 |
 | `ansi` | writes `\x1b[31mred\x1b[0m` to stderr, exits 1 |
+| `cat` | copies stdin to stdout, exits 0 |
 
 ## Tests
 
@@ -201,13 +209,17 @@ Behaviour chosen by the `CLI_FAKE` environment variable:
 - `plugin_list_args`: the two `PluginList` forms give exactly `["plugin","list","--json"]` and
   `["plugin","list","--json","--available"]`.
 - `install_args_carry_scope`: `PluginInstall { a@m, Project }` gives
-  `["plugin","install","a@m","--scope","project"]`.
-- `enable_without_scope_has_no_scope_flag`: `PluginEnable { scope: None }` has no `--scope`;
-  `Some(Local)` ends with `["--scope","local"]`.
-- `marketplace_update_all_and_one`: `None` gives `["plugin","marketplace","update"]`; `Some(m)` adds
-  `"m"`.
+  `["plugin","install","a@m","--json","--scope","project"]`.
+- `enable_without_scope_has_no_scope_flag`: `PluginEnable { scope: None }` gives
+  `["plugin","enable","a@m","--json"]`; `Some(Local)` ends with `["--json","--scope","local"]`.
+  `PluginUpdate` behaves the same way.
+- `json_forms_used`: `PluginUninstall`, `PluginDisable`, `MarketplaceList`, `MarketplaceAdd` and
+  `MarketplaceRemove` each contain `--json` once, as in the table.
+- `marketplace_update_all_and_one`: `None` gives `["plugin","marketplace","update"]`; `Some(m)`
+  gives `["plugin","marketplace","update","m","--json"]`.
 - `mcp_add_json_args`: `mcp_add_json(srv, {"type":"http","url":"https://x.invalid"}, User)` gives
-  `["mcp","add-json","--scope","user","srv","{\"type\":\"http\",\"url\":\"https://x.invalid\"}"]`.
+  `["mcp","add-json","--scope","user","srv","-"]`, and `stdin()` gives the bytes of
+  `{"type":"http","url":"https://x.invalid"}`; every other command's `stdin()` is `None`.
 - `mcp_add_json_refuses_env_and_headers`: objects with `env` or `headers`, and a JSON array, are
   refused with "secret values must go through the keychain".
 - `plugin_id_validation`: accepts `a@m` and `a.b-c_d@m-1`; refuses `-a@m`, `a`, `a@b@c`, `a@`,
@@ -228,6 +240,8 @@ Behaviour chosen by the `CLI_FAKE` environment variable:
   `CLI_FAKE_MARK` have the set values.
 - `removed_variable_absent_in_child`: `env_remove = ["PATH"]` → the report has no `PATH`.
 - `stdin_is_closed`: `stdinClosed` is true.
+- `stdin_bytes_are_passed`: `CLI_FAKE=cat` with `stdin: Some(b"{\"a\":1}")` → stdout is exactly
+  those bytes.
 - `nonzero_exit_returns_output`: `exit:3` → `Ok`, `code == Some(3)`, `stderr == "boom\n"`,
   `success()` false, `first_error_line() == Some("boom")`.
 - `timeout_kills_and_reports`: `sleep` with a 500 ms timeout → `Err(Timeout(500 ms))` in under 5 s.

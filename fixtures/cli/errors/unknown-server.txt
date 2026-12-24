@@ -1,0 +1,1 @@
+No MCP server named "nope". Configured servers: demo-down, demo-fail, demo-helper, demo-http, demo-oauth, demo-stdio, demo-wrapper, plugin:demo-tools:demo-echo (.mcp.json servers are awaiting approval — run `claude` in this directory to review them.)

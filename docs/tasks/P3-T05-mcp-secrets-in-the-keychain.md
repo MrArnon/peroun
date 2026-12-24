@@ -114,16 +114,36 @@ and `tauri.release.conf.json` lists each as an `externalBin`.
 `docs/adr/0012-mcp-secrets-and-consent-in-the-core.md` (MADR, status Accepted on approval) records:
 secrets entered for MCP servers live in the keychain and reach servers through the helper; the
 parsers keep names only; values cross IPC once, webview to core, write-only; actions that make code
-run are confirmed by a native dialog the core shows (P3-T07, P3-T08); the consequences (servers
-added in Peroun need the helper; existing plain-text values are shown redacted, not moved). Add the
-row to `docs/adr/README.md`.
+run are confirmed by a native dialog the core shows (P3-T07, P3-T08); Peroun records which entry
+belongs to which server in `extensions.json` (the entry id and the variable and header names, never
+a value), because the agent CLI never shows a `headersHelper`; the consequences (servers added in
+Peroun need the helper; existing plain-text values are shown redacted, not moved; an entry missing
+from the record is reported, not guessed). Add the row to `docs/adr/README.md`.
 
-## Shapes (provisional; P3-S1 confirms)
+## Shapes (confirmed by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
-The agent accepts `headersHelper` on `http` and `sse` servers in `add-json`, runs it in sessions,
-and reads a JSON object of headers from its stdout. If P3-S1 finds it does not, this task drops the
-header branches (`Http`/`Sse` with names are refused with "headers are not supported yet") and
-the owner is told before it moves to `todo`.
+- `mcp add-json --scope user <name> '{"type":"http","url":…,"headersHelper":"\"<helper>\" headers
+  <entry>"}'` is accepted (`Added http MCP server <name> to user config`), and the same for `sse`.
+  A helper path with a space, quoted as above, works.
+- The agent runs the helper for `mcp list`, for `mcp get` and in every session that connects the
+  server (the SDK probe saw it run without any prompt), reads one JSON object of headers from its
+  stdout, and sends them: the test server received `Authorization: Bearer <value>` from the helper.
+  With a helper that supplies `Authorization`, the agent turns off its OAuth fallback, so a 401 is
+  "Failed to connect", not "Needs authentication".
+- The agent never prints the `headersHelper` value: not in `mcp get`, not in `mcp list`, so the
+  entry of a web server cannot be read back from the agent CLI. P3-T08 therefore records every entry
+  it creates in a name-to-entry map in `extensions.json` (server name, scope, folder, entry id and
+  the variable and header names, never a value) and removes entries only through that map.
+- A stdio server whose `command` is the wrapper and whose `args` are
+  `["run", <entry>, "--", <program>, …]` starts through it (`mcp list` and `mcp get` reported it
+  connected, and the server saw the wrapper's variable). `mcp get` shows `Command: <helper path>`
+  and `Args: run <entry> -- <program> …`, which P3-T04's wrapper rule reads.
+- `add-json` also reads the JSON from stdin when the argument is `-`; with stdin closed it fails
+  with `There is no JSON on stdin. …`. Peroun uses the `-` form and writes the JSON to stdin
+  (P3-T02), so a URL or argument never sits in argv where other local processes can read it.
+- A name that already exists in the same scope fails with exit 1 and
+  `MCP server <name> already exists in <scope> config` on stderr; the same name in another scope
+  is accepted.
 
 ## Tests
 
@@ -171,7 +191,7 @@ store file; the child program is the platform shell run by the test, `sh -c` on 
 
 ## Steps
 
-- [ ] Shapes section confirmed by P3-S1.
+- [x] Shapes section confirmed by P3-S1.
 - [ ] Tests written blind and failing.
 - [ ] Entry functions, helper binary, JSON builder, bundling, ADR.
 - [ ] `cargo xtask check` passes.

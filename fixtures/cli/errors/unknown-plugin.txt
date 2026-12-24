@@ -1,0 +1,1 @@
+✘ Failed to install plugin "nope@demo-market": Plugin "nope" not found in marketplace "demo-market". Your local copy may be out of date — try `claude plugin marketplace update demo-market`.

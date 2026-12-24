@@ -1,0 +1,17 @@
+Checking MCP server health…
+
+demo-flags: node /home/demo/srv.mjs --api-key fake-token-1234 --password=fake-pass API_KEY=fake-plain-5678 - ✔ Connected
+demo-shapes: /home/demo/bin/srv ghp_fakeFAKEfake0000 sk-fake0000 abcdefghijklmnop0123456789ABCDEFGH - ✔ Connected
+demo-url: https://demo:fake-pass@remote.example.invalid:8443/mcp?key=fake-token-1234&mode=x#fake-header-9012 (HTTP) - ✘ Failed to connect — Could not reach https://demo:fake-pass@remote.example.invalid:8443/mcp?key=fake-token-1234 (ECONNREFUSED)
+demo-echoed: /usr/bin/true - ✘ Failed to connect — Server said: Bearer fake-token-1234 is not valid
+demo-db: node /home/demo/db.mjs postgresql://demo:fake-pass@localhost/db redis://:fake-pass@cache.example.invalid:6379 - ✔ Connected
+demo-header: npx -y remote-proxy --header "Authorization: Bearer fake-token-1234" https://remote.example.invalid/mcp - ✔ Connected
+demo-eq: node /home/demo/srv.mjs --token=fake-part-2 fake-part-3 --verbose - ✔ Connected
+demo-unbal: node /home/demo/srv.mjs --name "fake-plain-5678 more - ✔ Connected
+demo-paren: /usr/bin/true - ✘ Failed to connect — (https://demo:fake-pass@remote.example.invalid/mcp?key=fake-token-1234) "https://demo:fake-pass@other.example.invalid/?t=fake-token-1234",
+
+MCP config diagnostics ⚠
+
+[Conflicting scopes]
+├ Server "demo-flags" is defined in multiple scopes with different endpoints: user (node /home/demo/srv.mjs --api-key fake-token-1234), local (node /home/demo/srv.mjs --token fake-plain-5678).
+└ Keep the correct endpoint and remove the others: `claude mcp remove demo-flags -s user` or `claude mcp remove demo-flags -s local`

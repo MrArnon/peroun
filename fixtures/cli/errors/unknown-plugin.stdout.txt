@@ -1,0 +1,1 @@
+{"command":"install","outcome":"failed","plugin":"nope@demo-market","scope":"user","message":"Plugin \"nope\" not found in marketplace \"demo-market\". Your local copy may be out of date — try `claude plugin marketplace update demo-market`.","failureCode":"not_found"}

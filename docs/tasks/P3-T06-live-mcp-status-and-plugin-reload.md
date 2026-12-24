@@ -3,17 +3,17 @@ id: P3-T06
 title: "Live MCP status and plugin reload in open sessions"
 plan: plan-3-plugins-and-mcp
 status: todo
-depends_on: [P2-T14]
+depends_on: [P2-T14, P3-T04]
 test_commit: null
 feat_commit: null
 ---
 
 # P3-T06: Live MCP status and plugin reload in open sessions
 
-Open sessions already know which of their MCP servers are connected. This task lets the manager
-ask them, reconnect or turn off a server in one session, and reload plugins after a change, through
-the Agent SDK. The server's configuration, which holds URLs, headers and environment, never leaves
-the sidecar.
+Open sessions already know which of their MCP servers are connected. This task lets the manager ask
+them, reconnect a server in one session, turn a server off or on in a session's folder, and reload
+plugins after a change, through the Agent SDK. The server's configuration, which holds URLs, headers
+and environment, never leaves the sidecar.
 
 **Files:** `sidecar/src/{protocol.ts,backend.ts,server.ts,mock-backend.ts,clean.ts}`,
 `sidecar/src/claude/{backend.ts,mcp.ts}`, `app/ui/src/agent-types.ts`,
@@ -63,7 +63,8 @@ pub fn valid_mcp_name(name: &str) -> bool;  // 1..=200 chars; none below U+0020,
                                             // U+007F..=U+009F, U+200B..=U+200F, U+202A..=U+202E,
                                             // U+2066..=U+2069, U+FEFF
 impl AgentHost {
-    pub fn mcp_status(&self, key: &str) -> Result<serde_json::Value, String>;   // the McpLive array
+    pub fn mcp_status(&self, key: &str) -> Result<serde_json::Value, String>;   // the McpLive array,
+                                                // every `error` through redact_detail
     pub fn mcp_reconnect(&self, key: &str, name: &str) -> Result<(), String>;
     pub fn mcp_toggle(&self, key: &str, name: &str, enabled: bool) -> Result<(), String>;
     pub fn reload_plugins(&self, key: &str, force: bool) -> Result<serde_json::Value, String>;
@@ -86,12 +87,16 @@ impl AgentHost {
 - `toLive`: `null` unless the row is an object with a string `name`. `name` is
   `cleanLine(_, 200)`; `status` is kept when it is one of `MCP_LIVE_STATUSES`, else `unknown`;
   `source` and `scope` are `cleanLine(_, 64)` when strings, else `null`; `error` is
-  `cleanLine(_, 500)` when a non-empty string, else `null`; `toolCount` is the length of `tools`
+  `cleanLine(_, 65536)` when a non-empty string, else `null` (the host redacts it whole and then
+  bounds it to 500); `toolCount` is the length of `tools`
   when it is an array, else 0; `serverVersion` is `cleanLine(serverInfo.version, 64)` when a
   string, else `null`. `config`, the tools' contents and `_meta` are never read into the result.
 - `session/mcpReconnect` and `session/mcpToggle` validate `name` (a string of 1 to 200 characters
   with no control character; else invalid params) and call `reconnectMcpServer` and
-  `toggleMcpServer`. A throw becomes the error "Could not reconnect the server" or "Could not
+  `toggleMcpServer`. Turning a server off or on is not limited to the session: the agent records it
+  for the session's folder, so it holds for every later session and terminal in that folder until it
+  is turned back (spike S4, check C13). The UI calls it "Turn off in this folder" and "Turn on in
+  this folder" (P3-T11). A throw becomes the error "Could not reconnect the server" or "Could not
   change the server".
 - `session/reloadPlugins` calls `reloadPlugins({ holdOnCacheImpact: true, refuseIfBusy: true })`,
   or `reloadPlugins({ refuseIfBusy: true })` when `force` is true, and returns `toReloaded` of the
@@ -107,6 +112,11 @@ impl AgentHost {
 - Host: each method validates `name` with `valid_mcp_name` (else `Err("not a valid server name")`)
   and forwards over the existing RPC with the existing request timeout; `mcp_status` returns the
   `servers` array, `reload_plugins` the result object.
+- **Live errors are redacted in the host, then bounded.** `mcp_status` passes every row's
+  non-null `error`, whole, through `peroun_cli::mcp::redact_detail` (P3-T04) and only then bounds
+  it with `peroun_cli::text::clean_line(_, 500)` before returning (a cut first could split a
+  secret so that redaction no longer recognises it), because the SDK's error text can echo
+  addresses and tokens like the agent CLI's details do. The sidecar's `cleanLine` stays as it is.
 
 ## Tests
 
@@ -118,8 +128,8 @@ impl AgentHost {
   env: { K: "fake-token-1234" }, url: "https://h.invalid/?k=fake-token-1234" }` → the JSON of
   the result contains neither `fake-token-1234` nor `config`.
 - `unknown_status_is_unknown`: `status: "weird"` → `unknown`; a row without a name is dropped.
-- `error_cleaned_and_bounded`: an error with ANSI codes, `\u202e` and 2,000 characters → no escape,
-  no bidi character, at most 503 bytes.
+- `error_cleaned_and_bounded`: an error with ANSI codes, `\u202e` and 70,000 characters → no
+  escape, no bidi character, at most 65,539 bytes.
 - `reconnect_and_toggle_call_sdk`: the fake records `reconnectMcpServer("a")` and
   `toggleMcpServer("a", false)`; a name with `\n` is refused before the SDK is called.
 - `missing_sdk_method_reports_error`: a query without `mcpServerStatus` → method-not-found with
@@ -141,6 +151,14 @@ impl AgentHost {
   returns the fake's answer.
 - `invalid_server_name_refused`: `""`, a 201-character name and `"a\u{202e}b"` → `Err("not a valid
   server name")`, and the fake receives nothing.
+- `error_redacted`: the fake answers a row whose `error` is
+  `"Failed https://u:p@h.invalid/?k=fake-token-1234 Bearer fake-token-1234"` → the returned
+  array holds no `fake-token-1234` and no `u:p@`.
+- `error_redacted_before_cut`: an `error` of `"x"` 468 times, a space and
+  `postgresql://admin:fake-pass-long-enough@h.invalid/db` (469 characters before the URL; the
+  prefix length places the cut inside the password, so a cut-then-redact host keeps
+  `admin:fake-pass-lo`) → the returned error holds `postgresql://•••@`, no `fake`, and is at most
+  503 bytes.
 
 ## Rulings
 

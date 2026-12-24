@@ -1,0 +1,8 @@
+demo-helper:
+  Scope: User config (available in all your projects)
+  Status: ✘ Failed to connect
+  Issue: Server rejected the Authorization header minted by the configured headers[redacted] (HTTP 401). Check that the [redacted] command returns a valid credential for this MCP endpoint — OAuth fallback is disabled when the [redacted] supplies Authorization. Error detail: Error POSTing to endpoint: {"error":"unauthorized"}
+  Type: http
+  URL: http://127.0.0.1:47001/helper
+
+To remove this server, run: claude mcp remove demo-helper -s user

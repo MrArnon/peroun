@@ -2,7 +2,8 @@
 
 Status: approved by the owner on 2026-12-24, with every recommended answer in
 [Questions for the owner](#questions-for-the-owner) accepted (questions 1 to 10). The
-calls the drafter made are marked **Call** and collected in [Calls](#calls).
+calls the drafter made are marked **Call** and collected in [Calls](#calls). The probe's findings
+changed some passages afterwards; see [Amendments from P3-S1](#amendments-from-p3-s1).
 
 ## Intent
 
@@ -27,7 +28,8 @@ it does today.
    JSON; remove; sign in through the agent's own login in a terminal tab; check health on demand
    and, if the user wants, on an interval; an optional health command of the user's own.
 4. **Live status:** for every open session, which of its servers are connected, failed or waiting
-   for sign-in, with reconnect and turn-off for that session; apply plugin changes to open
+   for sign-in, with reconnect for that session and "Turn off in this folder", which is persistent
+   for the folder and applied through an open session there; apply plugin changes to open
    sessions when the user asks.
 5. **Secrets stay in the keychain:** MCP environment values and headers that the user enters in
    Peroun are stored only in the OS keychain and reach the server through a Peroun helper.
@@ -47,7 +49,8 @@ it does today.
 
 - Peroun opening a network connection of its own. The agent's command-line tool may reach the
   network, and only after a user action: adding or updating a marketplace, installing or updating
-  a plugin, checking MCP health.
+  a plugin, checking MCP health, "Show available plugins" (it refreshes the plugin directories),
+  and opening a server's details (it contacts a remote server).
 - A secret value in a file Peroun writes, in an argument list, in a log line, or crossing IPC
   from the core to the webview.
 - A plugin installed, or a program set to run, without the user's explicit consent in the core.
@@ -158,7 +161,7 @@ Installed · 4
  ✕  broken-one    —       Local      [ on ]  ⋯
     Did not load: a dependency is missing
  ■  org-tool      4.1.0   Managed    (locked)   set by your organisation
-Available · 118
+Available · 118                [ Refresh available plugins ]  This contacts the plugin directories.
     formatter     from example-market               [ Install ▾ ]
     Runs formatters after edits
 ```
@@ -174,8 +177,9 @@ Available · 118
 - A plugin whose install runs a command of the marketplace's own comes back with "This plugin runs
   an install command. Install it in a terminal to review that command first." and an "Install in a
   terminal" button. Peroun never accepts that command on the user's behalf (no `--yes`).
-- The available list is virtualised (the existing virtual list), searchable by name and
-  description.
+- The available list loads only when the user presses "Show available plugins" (then "Refresh
+  available plugins"), shown next to the note "This contacts the plugin directories.". It is
+  virtualised (the existing virtual list), searchable by name and description.
 
 Details (drill-down):
 
@@ -222,22 +226,28 @@ Checked 1 min ago · Automatic checks: off
  ⊘  plugin:x:y   from plugin x                  Plugin   (read-only)
 ```
 
-- **Row:** status shape and text (Connected, Failed, Needs sign-in, Starting, Off, Not checked,
-  Unknown), name, transport and a redacted target (program name or host), scope badge, a line
-  merging the last check with live status from open sessions, and "More actions": Details, Sign
-  in, Remove. Servers from plugins and from managed settings are read-only.
-- **No switch on MCP rows.** **Call:** the agent's command-line tool is not known to have a
-  persistent on/off for a server; a switch that resets with the next session would mislead. The
-  details view turns a server off per open session. If the probe (P3-S1) finds a persistent
-  command, the switch is added. See question 6.
+- **Row:** status shape and text (Connected, Failed, Needs sign-in, Needs approval, Starting, Off,
+  Not checked, Unknown; Needs approval is a server the folder shares that waits for the user's
+  approval, with the hint "Approve it in a terminal session in this folder"), name, transport and a
+  redacted target (program name or host), scope badge, a line merging the last check with live
+  status from open sessions, and "More actions": Details, Sign in, Remove. Servers from plugins and
+  from managed settings are read-only.
+- **No switch on MCP rows.** **Call:** the agent's command-line tool has no on/off for a server;
+  the agent keeps one per folder, which only an open session can change. The details view offers
+  "Turn off in this folder" (or "Turn on in this folder"), persistent for that folder, through an
+  open session in it; with none it is disabled with "Open a session in this folder to turn it
+  off". No session is started for it. See question 6.
 - **Check now** runs the agent's `mcp list`, which starts local servers and contacts remote ones.
-  It runs when the tab is first shown in an app run, on Check now, and on the interval only while
-  the tab is visible. **Call:** the interval is Off by default, with 5, 15 and 60 minutes. See
-  question 2.
+  It never runs on its own: the tab shows the notice "Checking starts every configured local
+  server" beside the Check now button, and a check runs on Check now, or on the interval only
+  while the tab is visible. **Call:** the interval is Off by default, with 5, 15 and 60 minutes;
+  turning it on is the user's consent to timed checks. See question 2.
 - **Sign in** opens a terminal tab titled "Sign in: tracker" running the agent's own login for that
   server in the chosen folder. Tokens stay where the agent keeps them; Peroun never reads them.
 
-Details:
+Details. Opening them shows "Details check this server: a local server is started, a remote one is
+contacted." and then reads the server, because the agent's read checks it. Before the first Check
+now of a folder in an app run the tab lists no servers: the agent lists them only by checking.
 
 ```text
 ← MCP servers
@@ -248,7 +258,8 @@ Status          Needs sign-in                        [ Sign in in a terminal ]
 Headers         Authorization   •••• in the keychain
 Health command  /Users/me/bin/check-tracker --quick  [ Change… ] [ Remove ]
                 last run: healthy, 1 min ago
-Open sessions   api-service     Connected   [ Reconnect ] [ Turn off here ]
+This folder     [ Turn off in this folder ]          (needs an open session here)
+Open sessions   api-service     Connected   [ Reconnect ]
                 web-app         Failed      [ Reconnect ]
 [ Remove server… ]
 ```
@@ -291,7 +302,8 @@ Source  [ owner/repo, a git URL, a folder, or an https URL ]  [ Add ]
 [ Update all ]
 ```
 
-Remove asks first, in Peroun, and lists the installed plugins that the agent will remove with it.
+Remove asks first, in a native dialog the core shows, and lists every installed plugin the agent
+will remove with it, in every scope and folder.
 
 ### Health
 
@@ -335,21 +347,37 @@ agent config (via `mcp add-json`, no values):
 - The lists show the real program, not the helper: the parser recognises Peroun's own wrapper.
 - **Consequence:** a server added through Peroun needs Peroun's helper on disk to start, in a
   terminal session too. See question 4.
-- The probe (P3-S1) confirms that the agent accepts `headersHelper` for MCP servers. If it does
-  not, headers are left out of the form (it says why) until a safe way exists.
+- The probe (P3-S1) confirmed that the agent accepts `headersHelper` for `http` and `sse` servers
+  and runs it in checks and sessions. The agent never shows it, so Peroun keeps its own record of
+  which entry belongs to which server (Call 12).
 
 ## Security
 
 1. **Untrusted text.** Everything from the agent CLI, the SDK, plugin manifests, marketplaces,
    MCP servers and health commands is untrusted. The core (or the sidecar) strips ANSI sequences,
    control and bidirectional formatting characters, and bounds every string before it crosses IPC;
-   the UI renders it as React text only. No Markdown, no links, no HTML.
+   the UI renders it as React text only. No Markdown, no links, no HTML. Free text from the agent
+   CLI and the SDK (status details, error lines, messages, live status errors, health command
+   lines) is also redacted by the core with the rules of point 2, whole, before it is cut to its
+   length bound and crosses IPC.
 2. **No secret leaves the keychain.** MCP parsers keep names, never values. `Debug` and serde of
-   every parsed type are tested not to contain a value from the fixtures. URLs lose their user info,
-   query values and fragment; arguments after secret-looking flags, and token-shaped arguments, are
-   masked. Nothing is logged with a value or a path the user did not type.
-3. **No secret in argv.** `add-json` receives JSON without `env` or `headers`. Validation rejects
-   names and ids that start with `-` or hold control characters, so nothing becomes an option.
+   every parsed type are tested not to contain a value from the fixtures. URLs of any scheme lose
+   their user info, query values and fragment (in what is shown); every argument after a
+   secret-looking flag up to the next flag, header-shaped values, the word after `Bearer` or
+   `Basic`, and token-shaped arguments are masked; text with unbalanced quotes is masked from the
+   quote or the flag on. Lists show the real program behind Peroun's wrapper. Nothing is logged with
+   a value or a path the user did not type.
+3. **No secret in argv.** `add-json` receives JSON without `env` or `headers`, on stdin (its `-`
+   form), so the JSON never appears in an argument list. An address or argument that holds a secret
+   (user info, a secret-named query parameter, a secret-named `NAME=value`, a secret flag's value)
+   needs a native confirmation in the core first: "This looks like a secret. It will be stored in
+   clear in the agent's configuration and passed on the server's command line each time it starts.",
+   in a native dialog with "Cancel" first (the default on macOS) and "Add anyway", so only an
+   explicit click adds it and Escape cancels, because the agent writes URLs and arguments to its
+   config in clear. A plain query, a fragment or a long name asks nothing. Servers that take a
+   secret only as an argument cannot keep it out of the agent's config: the wrapper starts them
+   without a shell, so a variable in an argument is never expanded. Validation rejects names and ids
+   that start with `-` or hold control characters, so nothing becomes an option.
 4. **No shell.** Every command is an argument list. The environment is the user's own, less the
    nested-session markers (ADR 0009), with `NO_COLOR=1`, `TERM=dumb` and
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so management commands make no update checks or
@@ -357,7 +385,11 @@ agent config (via `mcp add-json`, no values):
 5. **Consent in the core.** Installing a plugin, adding or replacing a local-program server and
    setting a health command make code run on the user's machine. The core asks with a native
    dialog that shows what will run before it acts; a script in the webview cannot skip it. The
-   health command's program comes from a file dialog the core opens. See question 3.
+   answer is the native dialog's return value, read in the core; no webview window can grant
+   consent. The
+   health command's program comes from a file dialog the core opens. Removing a marketplace, which
+   makes the agent uninstall its plugins in every scope, is confirmed the same way, with the full
+   list. See question 3.
 6. **Folders.** Project and local scopes, and the working folder of every command, must be a
    canonical, existing folder that Peroun knows (a known repository or an open session's folder).
    Anything else is refused with "Not a folder Peroun knows".
@@ -369,8 +401,10 @@ agent config (via `mcp add-json`, no values):
 9. **Managed settings win.** Managed entries are shown read-only; Peroun never tries to override
    them.
 10. **Network.** Peroun opens no sockets for this feature. The agent CLI reaches the network only
-    for the user actions named in the anti-goals; the probe watches each read command for
-    outbound connections and records any it sees.
+    for the user actions named in the anti-goals, "Show available plugins" and opening a server's
+    details included; the probe watched each read command for outbound connections and recorded
+    the ones it saw (the available plugin list still tries to refresh the plugin directories with
+    the traffic flag).
 
 A new ADR, 0012 "Keep MCP secrets in the keychain and ask in the core before code runs", records
 points 2, 3 and 5.
@@ -395,9 +429,10 @@ points 2, 3 and 5.
 ## Calls
 
 1. A sidebar view with drill-down details, not a workspace tab (question 1).
-2. MCP rows have no switch unless the probe finds a persistent on/off (question 6).
-3. Automatic health checks are off by default and run only while the MCP tab is visible
-   (question 2).
+2. MCP rows have no switch; details offer "Turn off in this folder" through an open session in
+   that folder (question 6).
+3. Health checks never run on their own: only Check now, or the interval, which is off by default,
+   counts as consent, and runs only while the MCP tab is visible (question 2).
 4. Every MCP environment and header value entered in Peroun is a secret.
 5. Arguments are entered one per line.
 6. Plugin descriptions are plain text; web addresses are text, not links.
@@ -406,13 +441,47 @@ points 2, 3 and 5.
 9. Plugin reload in open sessions is offered, never automatic (question 8).
 10. "Install in a terminal" for plugins whose install runs a marketplace command; never `--yes`.
 11. Cached lists live in memory for the app run only; no cache file.
-12. Health commands and the interval are stored in `extensions.json` in the app data folder
-    (`0600`), with no secrets; the form warns not to put secrets in arguments.
+12. Health commands, the interval and the keychain entry records (server name, scope, folder, entry
+    id and the variable and header names; never a value) are stored in `extensions.json` in the app
+    data folder (`0600`), with no secrets; the form warns not to put secrets in arguments. The agent
+    CLI never shows a `headersHelper`, so the records are how Peroun finds the entry to delete.
 13. Management commands get `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; the probe confirms that
     explicit marketplace and plugin updates still work with it.
 14. The probe is a spike (P3-S1), the repository's convention for experiments; tasks start at
     P3-T02.
 15. Version 0.5.0 after verification.
+
+## Amendments from P3-S1
+
+2026-12-24, after the probe (`docs/spikes/s4-cli-shapes.md`), decided by the coordinator under the
+owner's delegation:
+
+1. The off state of an MCP server lasts and belongs to a folder: "Turn off here" became "Turn off
+   in this folder" (Goal 4, the MCP servers tab, the details sketch, Call 2), applied through an
+   open session in that folder; the line "if the probe finds a persistent command, the switch is
+   added" was removed.
+2. "Needs approval" joined the row statuses.
+3. Health checks never run on their own; the automatic first check when the tab is shown was
+   dropped, and the tab shows a notice that checking starts every configured local server (Check
+   now, Call 3).
+4. `extensions.json` also holds keychain entry records (Call 12).
+5. Removing a marketplace is confirmed in a native dialog the core shows, listing every plugin it
+   takes in every scope and folder (Marketplaces tab, Security 5).
+6. Free text from the agent CLI and the SDK is redacted too, URLs of any scheme lose their user
+   info, and masking after a secret-looking flag runs up to the next flag; text with unbalanced
+   quotes is masked conservatively (Security 1 and 2).
+7. Before the first Check now of a folder the tab lists no servers, and opening a server's details
+   warns that it checks the server (details).
+8. The available plugin list loads only on "Show available plugins", and that action and opening
+   server details join the user actions that may reach the network (anti-goals, Plugins tab,
+   Security 10).
+9. `add-json` gets its JSON on stdin, and an address or argument that holds a secret needs a native
+   confirmation before it is stored in clear (Security 3). Lists show the real program behind
+   Peroun's wrapper (Security 2).
+10. `headersHelper` is confirmed; the conditional about leaving headers out was removed.
+11. Free text is redacted whole, before it is cut to its length bound (Security 1).
+12. Every consent is the native dialog with "Cancel" first, answered only by its return value in
+    the core; no webview window can grant consent (Security 3 and 5).
 
 ## Questions for the owner
 
@@ -431,7 +500,8 @@ Each has the drafter's recommendation.
 5. **Existing plain-text secrets.** Offer "Move values to the keychain" for servers added
    elsewhere in this plan? Recommended: no, a later task; Plan 3 shows them redacted.
 6. **MCP on/off switch.** If the agent has no persistent on/off for a server, leave the row switch
-   out and keep per-session "Turn off here"? Recommended: yes.
+   out and keep per-session "Turn off here"? Recommended: yes. *Superseded by amendment 1: no row
+   switch, and "Turn off in this folder" in details.*
 7. **Chat header indicator.** Add an MCP status marker to each chat header? Recommended: not in
    Plan 3; the activity bar marker and the manager cover it without touching the chat.
 8. **Open sessions after a plugin change.** Offer "Reload open sessions" and never reload by

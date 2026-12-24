@@ -1,0 +1,40 @@
+{
+  "name": "demo-market",
+  "owner": {
+    "name": "Demo Owner"
+  },
+  "metadata": {
+    "description": "Synthetic marketplace for tests",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "demo-tools",
+      "source": "./plugins/demo-tools",
+      "description": "Greeting skill, review agent and a session hook",
+      "version": "1.2.0"
+    },
+    {
+      "name": "demo-extra",
+      "source": "./plugins/demo-extra",
+      "description": "Extra command that needs demo-tools",
+      "version": "0.3.1"
+    },
+    {
+      "name": "demo-broken",
+      "source": "./plugins/demo-broken",
+      "description": "Points at a hooks file that does not exist",
+      "version": "0.0.1"
+    },
+    {
+      "name": "demo-cmd",
+      "source": {
+        "source": "command",
+        "command": "/usr/bin/true",
+        "args": ["fetch-demo-cmd"]
+      },
+      "description": "Installed by running a marketplace command",
+      "version": "2.0.0"
+    }
+  ]
+}

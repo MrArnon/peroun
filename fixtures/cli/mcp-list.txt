@@ -1,0 +1,21 @@
+Checking MCP server health…
+
+plugin:demo-tools:demo-echo: /usr/bin/true --demo - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+demo-stdio: node /home/demo/servers/stdio-server.mjs --api-key fake-token-1234 - ✔ Connected
+demo-fail: /usr/bin/false - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+demo-http: http://demo:fake-pass@127.0.0.1:47001/mcp?token=fake-token-1234&x=1#frag (HTTP) - ✘ Failed to connect — Server rejected the configured Authorization header (HTTP 401). Check that the token is valid for this MCP endpoint — OAuth fallback is disabled when headers.Authorization is set. Error detail: {"error":"unauthorized"}
+demo-down: http://127.0.0.1:9/sse (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+demo-helper: http://127.0.0.1:47001/helper (HTTP) - ✘ Failed to connect — Server rejected the Authorization header minted by the configured headers[redacted] (HTTP 401). Check that the [redacted] command returns a valid credential for this MCP endpoint — OAuth fallback is disabled when the [redacted] supplies Authorization. Error detail: Error POSTing to endpoint: {"error":"unauthorized"}
+demo-oauth: http://127.0.0.1:47001/oauth (HTTP) - ! Needs authentication
+demo-project: node /home/demo/servers/stdio-server.mjs - ⏸ Pending approval (run `claude` here and approve when asked)
+demo-later: /usr/bin/true - - Not checked (folder not trusted; run `claude` here)
+demo-off: node /home/demo/servers/stdio-server.mjs - ⊘ Disabled for this project (re-enable via /mcp)
+demo-wrapper: /opt/peroun/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node /home/demo/servers/stdio-server.mjs - ✔ Connected
+
+MCP config diagnostics ⚠
+
+For help configuring MCP servers, see: https://docs.example.invalid/mcp
+
+[Conflicting scopes]
+├ Server "demo-fail" is defined in multiple scopes with different endpoints: user (/usr/bin/false), local (/usr/bin/true local-copy). OAuth tokens are stored per endpoint, so authenticating in one context will not carry over.
+└ Keep the correct endpoint and remove the others: `claude mcp remove demo-fail -s user` or `claude mcp remove demo-fail -s local`
