@@ -83,14 +83,16 @@ fn windows_style_secret_flags() {
     }
 }
 
+// Over-masking is preferred: any name holding `key` before a separator masks its value.
 #[test]
-fn key_counts_only_as_a_whole_name_part() {
+fn key_counts_anywhere_in_a_name_before_a_separator() {
     hides("ssh.key:fake-ssh-value", "fake-ssh-value");
     hides("sshKey:fake-camel-value", "fake-camel-value");
-    for plain in ["monkey:banana", "/srv/session/app.mjs", "keyboard:us"] {
-        assert_eq!(redact_detail(plain), plain);
-        assert!(!holds_secret(None, &strs(&[plain])), "{plain}");
-    }
+    hides("monkey:banana", "banana");
+    hides("keyboard:us", "us");
+    let plain = "/srv/session/app.mjs";
+    assert_eq!(redact_detail(plain), plain);
+    assert!(!holds_secret(None, &strs(&[plain])), "{plain}");
 }
 
 #[test]

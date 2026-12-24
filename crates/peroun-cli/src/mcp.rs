@@ -588,14 +588,10 @@ fn is_secret_flag_name(name: &str) -> bool {
     is_secret_name(name) || contains_secret_word(&name.replace('-', ""))
 }
 
-/// A name before `:` or `=` reads the wide list too, but `key` only as a whole part, so
-/// `monkey:banana` stays readable.
+/// A name before `:` or `=` reads the wide list too, `key` included, so `privatekey:x` is masked
+/// at the cost of `monkey:•••`.
 fn is_secret_key_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    is_secret_name(name)
-        || SECRET_WORDS
-            .iter()
-            .any(|w| *w != "key" && lower.contains(w))
+    is_secret_name(name) || contains_secret_word(name)
 }
 
 fn is_scheme_char(c: char) -> bool {
@@ -1186,20 +1182,26 @@ fn quote_end(b: &[u8], from: usize, quote: u8) -> Option<usize> {
 }
 
 /// The index of the bracket that closes the one at `open`, past quoted strings; `None` when the
-/// word ends first or nesting goes deeper than [`MAX_DEPTH`].
+/// word ends first, a bracket is closed by the other type, or nesting goes deeper than
+/// [`MAX_DEPTH`].
 fn nested_end(b: &[u8], open: usize) -> Option<usize> {
+    let mut stack = [0u8; MAX_DEPTH];
     let mut depth = 0;
     let mut j = open;
     while j < b.len() {
         match b[j] {
-            b'{' | b'[' => {
-                depth += 1;
-                if depth > MAX_DEPTH {
+            c @ (b'{' | b'[') => {
+                if depth == MAX_DEPTH {
                     return None;
                 }
+                stack[depth] = if c == b'{' { b'}' } else { b']' };
+                depth += 1;
             }
-            b'}' | b']' => {
+            c @ (b'}' | b']') => {
                 depth -= 1;
+                if stack[depth] != c {
+                    return None;
+                }
                 if depth == 0 {
                     return Some(j);
                 }

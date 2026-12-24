@@ -171,7 +171,7 @@ fn separator_elements_in_an_argument_list_mask_the_next_element() {
 fn a_name_followed_only_by_whitespace_stays_readable() {
     assert_eq!(redact_detail("ApiKey value"), "ApiKey value");
     assert_eq!(redact_detail("token expired"), "token expired");
-    assert_eq!(redact_detail("monkey = banana"), "monkey = banana");
+    assert_eq!(redact_detail("monkey = banana"), "monkey = •••");
     assert!(!holds_secret(None, &strs(&["token", "expired"])));
     assert!(!holds_secret(None, &strs(&["name", "=", "demo"])));
 }
@@ -191,4 +191,26 @@ fn percent_encoded_separators_outside_urls_are_read() {
     hides("api_key%3dfake-pct-lower", "fake-pct-lower");
     assert_eq!(redact_detail("token%3Dfake-pct-eq"), "token%3D•••");
     assert_eq!(redact_detail("page%3D2"), "page%3D2");
+}
+
+#[test]
+fn joined_key_names_mask_their_values() {
+    hides(r#"{"privatekey":"fake-private"}"#, "fake-private");
+    hides(r#"{"accesskey":"fake-access"}"#, "fake-access");
+    hides(r#"{"signingkey":"fake-signing"}"#, "fake-signing");
+    hides("sshkey: fake-ssh-joined", "fake-ssh-joined");
+    hides("PRIVATEKEY: fake-upper-private", "fake-upper-private");
+    hides("PRIVATEKEY=fake-upper-env", "fake-upper-env");
+    assert_eq!(
+        redact_detail(r#"{"privatekey":"fake-private"}"#),
+        r#"{"privatekey":"•••"}"#
+    );
+}
+
+#[test]
+fn a_bracket_closed_by_the_other_type_masks_to_the_end() {
+    let text = r#"{"token":[}fake-mismatch"] after"#;
+    hides(text, "fake-mismatch");
+    hides(text, "after");
+    hides(r#"{"token":{"a":[1}]} fake-tail"#, "fake-tail");
 }
