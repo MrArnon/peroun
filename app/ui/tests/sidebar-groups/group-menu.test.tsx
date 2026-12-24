@@ -122,5 +122,11 @@ test("settings_empty_state_when_nothing_hidden", async () => {
       name: "Settings",
     }),
   );
-  expect(screen.getByText("No repositories are hidden.")).toBeInTheDocument();
+  const settings = screen.getByRole("complementary", { name: "Settings" });
+  expect(
+    within(settings).getByText(
+      "To hide a repository, open the options menu on its group in the sidebar.",
+    ),
+  ).toBeInTheDocument();
+  expect(within(settings).queryByText("No repositories are hidden.")).not.toBeInTheDocument();
 });

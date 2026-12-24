@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 export const COLLAPSED_KEY = "peroun.collapsedGroups";
 export const HIDDEN_KEY = "peroun.hiddenGroups";
+export const EXPANDED_KEY = "peroun.expandedGroups";
+export const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
 
 const EMPTY: readonly string[] = [];
 const listeners = new Set<() => void>();
@@ -29,11 +31,15 @@ function read(key: string): readonly string[] {
   return list;
 }
 
-function write(key: string, list: readonly string[]) {
+function write(key: string, list: readonly string[]): boolean {
+  let stored = true;
   try {
     localStorage.setItem(key, JSON.stringify(list));
-  } catch {}
+  } catch {
+    stored = false;
+  }
   for (const l of listeners) l();
+  return stored;
 }
 
 function subscribe(fn: () => void) {
@@ -49,14 +55,53 @@ export function useGroupList(key: string) {
   const list = useSyncExternalStore(subscribe, () => read(key));
   return {
     list,
-    add: (label: string) => {
+    /** add and remove return false when the list did not change, for example when storing failed. */
+    add: (label: string): boolean => {
       const cur = read(key);
-      if (!cur.includes(label)) write(key, [...cur, label]);
+      return !cur.includes(label) && write(key, [...cur, label]);
     },
-    remove: (label: string) =>
-      write(
-        key,
-        read(key).filter((l) => l !== label),
-      ),
+    remove: (label: string): boolean => {
+      const cur = read(key);
+      return (
+        cur.includes(label) &&
+        write(
+          key,
+          cur.filter((l) => l !== label),
+        )
+      );
+    },
   };
+}
+
+export function collapseByDefault(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_DEFAULT_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setCollapseByDefault(on: boolean): void {
+  try {
+    localStorage.setItem(COLLAPSE_DEFAULT_KEY, on ? "true" : "false");
+  } catch {}
+  for (const l of listeners) l();
+}
+
+export function useCollapseByDefault(): boolean {
+  return useSyncExternalStore(subscribe, collapseByDefault);
+}
+
+export type GroupPrefs = {
+  collapseByDefault: boolean;
+  collapsed: readonly string[];
+  expanded: readonly string[];
+  /** Collapsed until opened whatever the setting says; only the expanded list applies. */
+  startsCollapsed?: boolean;
+};
+
+export function isGroupCollapsed(key: string, prefs: GroupPrefs): boolean {
+  return prefs.collapseByDefault || prefs.startsCollapsed
+    ? !prefs.expanded.includes(key)
+    : prefs.collapsed.includes(key);
 }
