@@ -2,10 +2,10 @@
 id: P7-T03
 title: "Windows runtime on hosted runners"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T02]
 test_commit: null
-feat_commit: null
+feat_commit: e424591
 ---
 
 # P7-T03: Windows runtime on hosted runners
@@ -29,4 +29,23 @@ changelog lists this under "Known limits".
 
 - All of the tests above pass on a hosted Windows runner.
 - The temporary non-blocking setting on the Windows job in `.github/workflows/ci.yml` is removed.
-- The terminal is checked by hand on Windows, and the "Known limits" line is removed or updated.
+- The check of the terminal by hand on Windows, which settles the "Known limits" line, moved to
+  [P7-T04](P7-T04-manual-windows-terminal-check.md).
+
+## Outcome
+
+Both kinds of cause were found on the hosted Windows runner:
+
+- The pty tests did not behave like a terminal. ConPTY asks for the cursor position (`ESC[6n`)
+  and shows nothing until it is answered, and it does not take a bare line feed as Enter. The
+  harness now answers the query and sends a carriage return. The app's terminal (xterm.js) does
+  both already.
+- `Env::current` kept Windows' own spelling of variable names (`Path`), so a lookup by name
+  missed them. The names are now upper-cased on Windows.
+- A child started with `PATH` set inherits the existing name `Path` on Windows; the agent host
+  test now looks the name up in any case there.
+- Once the tests passed, the coverage gate failed for `peroun-paths` on Windows: the Unix
+  login-shell probe was compiled there but never run. It is now built only on Unix.
+
+The terminal has not been checked by hand on Windows yet, so the 0.4.1 "Known limits" line stays.
+That check is [P7-T04](P7-T04-manual-windows-terminal-check.md).

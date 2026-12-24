@@ -211,7 +211,49 @@ impl Pty {
                     }
                 });
         }
-        lock(&self.killer).kill()
+        let result = lock(&self.killer).kill();
+        #[cfg(windows)]
+        let result = windows_kill::normalise(result, &self.exited);
+        result
+    }
+}
+
+#[cfg(windows)]
+mod windows_kill {
+    use super::{KILL_GRACE, wait_flag};
+    use std::io;
+    use std::sync::atomic::AtomicBool;
+
+    /// portable-pty 0.9's Windows killer returns an error when TerminateProcess succeeds and `Ok`
+    /// when it fails. A failure still counts as stopped once the process has exited, for example
+    /// because taskkill ended it first.
+    pub(super) fn normalise(inverted: io::Result<()>, exited: &AtomicBool) -> io::Result<()> {
+        match inverted {
+            Err(_) => Ok(()),
+            Ok(()) if wait_flag(exited, KILL_GRACE) => Ok(()),
+            Ok(()) => Err(io::Error::other("the process did not stop")),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn terminated_is_ok() {
+            let running = AtomicBool::new(false);
+            assert!(normalise(Err(io::Error::other("os error 0")), &running).is_ok());
+        }
+
+        #[test]
+        fn failed_terminate_of_an_exited_process_is_ok() {
+            assert!(normalise(Ok(()), &AtomicBool::new(true)).is_ok());
+        }
+
+        #[test]
+        fn failed_terminate_of_a_running_process_is_an_error() {
+            assert!(normalise(Ok(()), &AtomicBool::new(false)).is_err());
+        }
     }
 }
 
