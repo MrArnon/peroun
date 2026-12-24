@@ -1,0 +1,39 @@
+.context-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.context-track {
+  flex: 1 1 auto;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background-color: var(--border);
+}
+
+.context-fill {
+  height: 100%;
+  background-color: var(--accent-bg);
+}
+
+.context-bar[data-near] .context-fill {
+  background-color: var(--warn-bg);
+}
+
+.context-note {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted-fg);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .context-fill {
+    transition: width 0.3s ease-out;
+  }
+}

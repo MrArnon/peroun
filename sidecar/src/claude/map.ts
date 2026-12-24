@@ -7,10 +7,30 @@ export type MapState = {
   mode?: string;
   /** Raw blocks delivered so far per message id; the agent sends one message per block. */
   held: Map<string, HeldBlock[]>;
+  /** The model of the latest init frame. */
+  model?: string;
+  /** Tokens the main loop's context holds, from the usage the agent sends with its messages. */
+  usedTokens: number | null;
+  /** The current model's context window, from the latest turn result. */
+  windowTokens: number | null;
 };
 
 export function createMapState(): MapState {
-  return { held: new Map() };
+  return { held: new Map(), usedTokens: null, windowTokens: null };
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+function contextUsage(state: MapState): AgentEvent[] {
+  return state.usedTokens === null
+    ? []
+    : [{ kind: "contextUsage", usedTokens: state.usedTokens, windowTokens: state.windowTokens }];
+}
+
+/** The model changed, so its window is unknown until the next turn result. */
+export function forgetWindow(state: MapState): AgentEvent[] {
+  state.windowTokens = null;
+  return contextUsage(state);
 }
 
 type Dict = Record<string, unknown>;
@@ -100,8 +120,17 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
   switch (m.subtype) {
     case "init": {
       const ready = mapInit(m);
-      if (ready.kind === "ready") state.mode = ready.permissionMode;
-      return [ready];
+      if (ready.kind !== "ready") return [ready];
+      state.mode = ready.permissionMode;
+      const changed = state.model !== undefined && state.model !== ready.model;
+      state.model = ready.model;
+      return changed ? [ready, ...forgetWindow(state)] : [ready];
+    }
+    case "compact_boundary": {
+      const meta = isDict(m.compact_metadata) ? m.compact_metadata : {};
+      if (typeof meta.post_tokens !== "number") return [otherEvent(m)];
+      state.usedTokens = meta.post_tokens;
+      return [otherEvent(m), ...contextUsage(state)];
     }
     case "informational": {
       const text = str(m.content);
@@ -198,7 +227,23 @@ function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
   const held = merge(state.held.get(messageId) ?? [], incoming);
   state.held.set(messageId, held);
   const blocks = held.flatMap((h) => (h.block ? [h.block] : []));
-  return [{ kind: "assistantMessage", messageId, blocks, nextIndex: held.length }];
+  const events: AgentEvent[] = [
+    { kind: "assistantMessage", messageId, blocks, nextIndex: held.length },
+  ];
+  // A subagent's context is its own; only the main loop fills the bar.
+  if (!isSubagent(m) && isDict(message.usage)) {
+    const u = message.usage;
+    const used =
+      num(u.input_tokens) +
+      num(u.cache_creation_input_tokens) +
+      num(u.cache_read_input_tokens) +
+      num(u.output_tokens);
+    if (used > 0) {
+      state.usedTokens = used;
+      events.push(...contextUsage(state));
+    }
+  }
+  return events;
 }
 
 function resultText(content: unknown): string {
@@ -225,7 +270,26 @@ function mapUser(m: Dict): AgentEvent[] {
   return events.length > 0 ? events : [otherEvent(m)];
 }
 
-function mapResult(m: Dict): AgentEvent[] {
+function windowOf(modelUsage: unknown, model: string | undefined): number | null {
+  if (!isDict(modelUsage)) return null;
+  const size = (e: unknown) =>
+    isDict(e) && num(e.contextWindow) > 0 ? num(e.contextWindow) : null;
+  const own = model === undefined ? null : size(modelUsage[model]);
+  if (own !== null) return own;
+  let best: { tokens: number; window: number | null } | null = null;
+  for (const e of Object.values(modelUsage)) {
+    if (!isDict(e)) continue;
+    const tokens =
+      num(e.inputTokens) + num(e.cacheReadInputTokens) + num(e.cacheCreationInputTokens);
+    if (!best || tokens > best.tokens) best = { tokens, window: size(e) };
+  }
+  return best?.window ?? null;
+}
+
+function mapResult(m: Dict, state: MapState): AgentEvent[] {
+  const windowTokens = windowOf(m.modelUsage, state.model);
+  if (windowTokens !== null) state.windowTokens = windowTokens;
+  const usage = windowTokens === null ? [] : contextUsage(state);
   const errors = list(m.errors)
     .filter((e): e is string => typeof e === "string")
     .join("\n");
@@ -238,9 +302,13 @@ function mapResult(m: Dict): AgentEvent[] {
     ...(text !== undefined ? { text } : {}),
   };
   if (m.num_turns === 0 && text?.startsWith(BLOCKED_PREFIX)) {
-    return [{ kind: "promptBlocked", reason: text.slice(BLOCKED_PREFIX.length).trim() }, turnEnd];
+    return [
+      { kind: "promptBlocked", reason: text.slice(BLOCKED_PREFIX.length).trim() },
+      ...usage,
+      turnEnd,
+    ];
   }
-  return [turnEnd];
+  return [...usage, turnEnd];
 }
 
 export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
@@ -256,7 +324,7 @@ export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
       return mapUser(m);
     case "result":
       state.held.clear();
-      return mapResult(m);
+      return mapResult(m, state);
     default:
       return [otherEvent(m)];
   }

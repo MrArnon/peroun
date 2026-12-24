@@ -11,7 +11,7 @@ import {
 } from "../protocol.js";
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, childEnv } from "./env.js";
-import { commandList, createMapState, mapMessage } from "./map.js";
+import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
 import {
   clampEffort,
@@ -413,6 +413,7 @@ export function createClaudeBackend(
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
           await q.setModel(model);
+          for (const e of forgetWindow(state)) emit(e);
           reportedModel = model || null;
           updateModels(true);
         },

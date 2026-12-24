@@ -170,6 +170,7 @@ function ChatSession({
         effort={state.effort}
         onSetModel={setModel}
         onSetEffort={setEffort}
+        context={state.context}
       />
     </section>
   );

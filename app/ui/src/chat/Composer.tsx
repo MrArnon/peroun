@@ -10,6 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import type { ModelOption, SlashCommand } from "../agent-types";
 import { Icon } from "../ui/icons";
+import { ContextBar } from "./ContextBar";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
@@ -31,6 +32,7 @@ type Props = {
   effort?: string | null;
   onSetModel?: (model: string) => void;
   onSetEffort?: (level: string) => void;
+  context?: { usedTokens: number; windowTokens: number | null } | null;
 };
 
 const bare = (c: string) => c.replace(/^\//, "");
@@ -69,6 +71,7 @@ export function Composer({
   effort = null,
   onSetModel,
   onSetEffort,
+  context,
 }: Props) {
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
@@ -246,6 +249,9 @@ export function Composer({
           )}
         </div>
       </div>
+      {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
+        <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
+      )}
     </div>
   );
 }

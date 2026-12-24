@@ -113,6 +113,7 @@ export function createChatStore(): ChatStore {
           models: e.state.models,
           model: e.state.model,
           effort: e.state.effort,
+          context: e.state.context,
         },
         { kind: "notice", text: notice },
       );

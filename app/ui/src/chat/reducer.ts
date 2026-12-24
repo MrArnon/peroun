@@ -59,6 +59,8 @@ export type ChatState = {
   model?: string | null;
   effort?: string | null;
   pendingResults?: Record<string, { text: string; isError: boolean }>;
+  /** How full the context window is, from the usage the agent sends; absent until it does. */
+  context?: { usedTokens: number; windowTokens: number | null };
 };
 
 export type ChatAction =
@@ -139,6 +141,11 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       };
     case "commands":
       return { ...state, commands: action.commands };
+    case "contextUsage":
+      return {
+        ...state,
+        context: { usedTokens: action.usedTokens, windowTokens: action.windowTokens },
+      };
     case "models":
       return { ...state, models: action.models, model: action.current, effort: action.effort };
     case "modeChanged":

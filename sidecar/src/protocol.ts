@@ -108,6 +108,7 @@ export type AgentEvent =
     }
   | { kind: "modeChanged"; mode: string }
   | { kind: "settingsMode"; mode: string }
+  | { kind: "contextUsage"; usedTokens: number; windowTokens: number | null }
   | { kind: "models"; models: ModelOption[]; current: string | null; effort: string | null }
   | { kind: "commands"; commands: SlashCommand[] }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
