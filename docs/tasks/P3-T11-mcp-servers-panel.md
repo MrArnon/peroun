@@ -73,6 +73,9 @@ as P3-T09 defines, using its parts and API wrappers. No new exports for other la
 
 `DetailsFrame` titled with the name, Back "Back to MCP servers" (focus returns to the row):
 
+- Opening details first shows "Details check this server: a local server is started, a remote
+  one is contacted." at the top of the frame, then calls `extMcpGet(name, folder)`, because the
+  agent CLI's `mcp get` checks the server it reads.
 - from `extMcpGet(name, folder)`: "<transport> · <redacted URL, or program and arguments>"; the
   scope phrase ("yours, every folder", "everyone in this folder", "yours, in this folder", "from a
   plugin", "set by your organisation"); the status with "Sign in in a terminal" when it needs it;
@@ -140,6 +143,9 @@ links.
   exist, and `agentMcpStatus` for each open session; `onLiveStatus` receives each answer.
 - `interval_setting_persists_and_watches`: the select shows the saved interval and saves a new
   one; becoming visible calls `extHealthWatch(true, folder)`, hiding calls it with `false`.
+- `details_warn_before_check`: opening details renders "Details check this server: a local
+  server is started, a remote one is contacted." before `extMcpGet` is called, and keeps it shown
+  while the call is pending and after it resolves.
 - `details_never_show_values`: details with `keychainEntry` set and environment names → each
   name with "•••• in the keychain"; without it "•••• in the agent's config file"; the DOM holds no
   value from the mocked results (which carry none) and no input for a value.

@@ -218,7 +218,7 @@ terminal; marketplaces list, add, update, remove with the list of plugins it tak
 values, per-session reconnect and "Turn off in this folder", add form and pasted JSON, remove, sign
 in, health interval and health command. **Tests:** `rows_show_status_text_and_scope`,
 `live_status_merges_with_check`, `plugin_and_managed_servers_read_only`, `check_now_runs_check`,
-`interval_setting_persists_and_watches`, `details_never_show_values`, `per_session_reconnect`,
+`interval_setting_persists_and_watches`, `details_warn_before_check`, `details_never_show_values`, `per_session_reconnect`,
 `turn_off_in_this_folder`, `needs_approval_row_explained`, `no_check_until_asked`,
 `add_form_stdio_args_one_per_line`, `add_form_http_headers`, `secret_fields_are_password_inputs`,
 `paste_json_mode`, `sign_in_opens_terminal`, `health_command_pick_and_remove`,

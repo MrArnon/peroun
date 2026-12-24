@@ -233,6 +233,20 @@ ruling names the tasks it changed.
     holds an unbalanced `"` or `'`, everything after the flag is masked. P3-T04, with
     `mcp-get-args-spaces.txt` and `mcp-get-args-quotes.txt`.
 
+12. **The panel starts empty.** The agent CLI lists a folder's servers only through `mcp list`,
+    which checks them, so until the user presses Check now the MCP tab shows the notice, Check now
+    and "Not checked yet"; an earlier result for the same folder in this app run is kept in memory.
+    P3-T11.
+13. **Server details warn before they check.** `mcp get` checks the server it reads, so opening
+    details shows "Details check this server: a local server is started, a remote one is
+    contacted." and then runs it. P3-T11.
+14. **Masking after a secret flag may hide a plain argument** that follows the value (for example
+    `--api-key x server.js` hides `server.js`). Hiding too much is accepted over showing a secret.
+    P3-T04.
+15. **The Not checked text keeps the agent's trust wording.** "This folder is not trusted yet"
+    describes the agent's own folder trust, which a session in that folder can grant; Peroun never
+    marks a folder trusted itself. P3-T11.
+
 ### Spec amended
 
 The four spec passages the first rulings left out of date (the automatic first check, "Turn off
