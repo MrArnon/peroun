@@ -70,3 +70,20 @@ test("closing_the_tab_drops_the_draft", async () => {
   await waitFor(() => expect(screen.queryByRole("tab", { name: /alpha/ })).toBeNull());
   expect(chats?.draft("k1")).toBe("");
 });
+
+test("closing_the_tab_of_a_closed_session_drops_the_draft", async () => {
+  mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "ready")]);
+  render(<App />);
+  await screen.findByRole("tab", { name: /alpha/ });
+  fireEvent.change(box(), { target: { value: "left behind" } });
+  const chats = stores.find((s) => s.draft("k1") === "left behind");
+  expect(chats).toBeDefined();
+
+  push("k1", { kind: "closed", reason: "agent process exited" }, 1);
+  await screen.findByText("Session closed: agent process exited");
+  expect(chats?.draft("k1")).toBe("left behind");
+  fireEvent.click(screen.getAllByRole("button", { name: /^Close .*alpha/ })[0] as HTMLElement);
+  await waitFor(() => expect(screen.queryByRole("tab", { name: /alpha/ })).toBeNull());
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(chats?.draft("k1")).toBe("");
+});
