@@ -18,6 +18,7 @@ const SECRET_WORDS: &[&str] = &[
 ];
 const TOKEN_PREFIXES: &[&str] = &[
     "bearer ",
+    "basic ",
     "sk-",
     "ghp_",
     "gho_",
@@ -563,16 +564,34 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
     (out, secret)
 }
 
+/// Splits `--flag=value`, `--flag:value`, `--flag\tvalue` or `--flag value` at the separator.
+fn split_flag(arg: &str) -> (&str, Option<(char, &str)>) {
+    match arg
+        .char_indices()
+        .find(|&(_, c)| c == '=' || c == ':' || c.is_whitespace())
+    {
+        Some((at, sep)) => (&arg[..at], Some((sep, &arg[at + sep.len_utf8()..]))),
+        None => (arg, None),
+    }
+}
+
 fn flag_name(arg: &str) -> Option<String> {
     if !arg.starts_with('-') {
         return None;
     }
-    let name = arg.split_once('=').map_or(arg, |(name, _)| name);
-    Some(name.replace('-', ""))
+    Some(split_flag(arg).0.replace('-', ""))
+}
+
+/// `-HName:value` and the like: curl's header flag with its value in the same argument.
+fn attached_header(arg: &str) -> Option<&str> {
+    let rest = arg.strip_prefix("-H")?;
+    (!rest.is_empty()).then_some(rest)
 }
 
 fn is_secret_flag(arg: &str) -> bool {
-    arg == "-H" || flag_name(arg).is_some_and(|name| contains_secret_word(&name))
+    arg == "-H"
+        || attached_header(arg).is_some()
+        || flag_name(arg).is_some_and(|name| contains_secret_word(&name))
 }
 
 fn is_header_secret(name: &str) -> bool {
@@ -590,6 +609,30 @@ fn is_token_shape(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '=' | '-'))
         && s.chars().any(|c| c.is_ascii_alphabetic())
         && s.chars().any(|c| c.is_ascii_digit())
+}
+
+/// Base64 that ends in `=` padding, such as an encoded `user:password`.
+fn is_padded_base64(s: &str) -> bool {
+    let body = s.trim_end_matches('=');
+    let pad = s.len() - body.len();
+    (1..=2).contains(&pad)
+        && s.len().is_multiple_of(4)
+        && body.len() >= 16
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_'))
+        && body.chars().any(|c| c.is_ascii_alphabetic())
+        && body.chars().any(|c| c.is_ascii_digit())
+}
+
+/// A token-shaped word: `Some(true)` for a known secret prefix, `Some(false)` for a long
+/// base64 or hex run that may be an identifier.
+fn token_kind(core: &str) -> Option<bool> {
+    let lower = core.to_ascii_lowercase();
+    if TOKEN_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+        return Some(true);
+    }
+    (is_token_shape(core) || is_padded_base64(core)).then_some(false)
 }
 
 fn trim_punctuation(s: &str) -> &str {
@@ -677,19 +720,49 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
 
 fn upper_env_name(arg: &str) -> Option<&str> {
     let (name, _) = arg.split_once('=')?;
-    (is_identifier(name) && !name.contains(|c: char| c.is_ascii_lowercase())).then_some(name)
+    (is_identifier(name)
+        && !name.contains(|c: char| c.is_ascii_lowercase())
+        && token_kind(name).is_none())
+    .then_some(name)
+}
+
+/// `-HName:value` keeps the header name; any other attached value is masked whole.
+fn attached_header_word(arg: &str, rest: &str) -> Step {
+    let header = rest.trim_start_matches(|c: char| c == '=' || c.is_whitespace());
+    let lead = &arg[..arg.len() - header.len()];
+    match header.split_once(':') {
+        Some((_, value)) if value.trim().is_empty() => Step::keep(Then::Start(Run::Mask)),
+        Some((name, _)) => {
+            Step::replace(format!("{lead}{name}:{MASK}"), true, Then::Start(Run::Mask))
+        }
+        None => Step::replace(format!("{lead}{MASK}"), true, Then::Start(Run::Mask)),
+    }
+}
+
+/// A secret flag with its value attached by `=`, `:` or whitespace, or `None` for a bare flag.
+fn attached_flag_word(arg: &str) -> Option<Step> {
+    if !flag_name(arg).is_some_and(|name| contains_secret_word(&name)) {
+        return None;
+    }
+    let (flag, Some((sep, value))) = split_flag(arg) else {
+        return None;
+    };
+    if sep.is_whitespace() && value.trim().is_empty() {
+        return None;
+    }
+    Some(Step::replace(
+        format!("{flag}{sep}{MASK}"),
+        true,
+        Then::Start(Run::MaskKeepingNames),
+    ))
 }
 
 fn redact_word(arg: &str) -> Step {
-    if let Some(name) = flag_name(arg)
-        && contains_secret_word(&name)
-        && let Some((flag, _)) = arg.split_once('=')
-    {
-        return Step::replace(
-            format!("{flag}={MASK}"),
-            true,
-            Then::Start(Run::MaskKeepingNames),
-        );
+    if let Some(rest) = attached_header(arg) {
+        return attached_header_word(arg, rest);
+    }
+    if let Some(step) = attached_flag_word(arg) {
+        return step;
     }
     if is_secret_flag(arg) {
         return Step::keep(Then::Start(Run::Mask));
@@ -702,22 +775,24 @@ fn redact_word(arg: &str) -> Step {
         return step;
     }
     let opened = arg.trim_start_matches(OPENERS);
-    if let Some((name, _)) = opened.split_once('=')
-        && is_identifier(name)
-    {
+    let pair = opened
+        .split_once('=')
+        .filter(|(name, value)| is_identifier(name) && value.contains(|c| c != '='));
+    let named_secret = pair.is_some_and(|(name, _)| contains_secret_word(name));
+    if let Some(kind) = token_kind(core) {
+        return Step::replace(MASK.to_string(), kind || named_secret, Then::Nothing);
+    }
+    if let Some((name, value)) = pair {
+        if let Some(kind) = token_kind(name) {
+            return Step::replace(MASK.to_string(), kind, Then::Nothing);
+        }
         let opening = &arg[..arg.len() - opened.len()];
+        let value_secret = token_kind(trim_punctuation(value)) == Some(true);
         return Step::replace(
             format!("{opening}{name}={MASK}"),
-            contains_secret_word(name),
+            named_secret || value_secret,
             Then::Nothing,
         );
-    }
-    let lower = core.to_ascii_lowercase();
-    if TOKEN_PREFIXES.iter().any(|p| lower.starts_with(p)) {
-        return Step::replace(MASK.to_string(), true, Then::Nothing);
-    }
-    if is_token_shape(core) {
-        return Step::replace(MASK.to_string(), false, Then::Nothing);
     }
     if let Some((start, sep, end)) = find_url(arg) {
         let (url, secret) = redact_full_url(&arg[start..end], sep - start);
