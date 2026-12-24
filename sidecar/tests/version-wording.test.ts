@@ -19,13 +19,15 @@ const profileStart: StartParams = {
 
 async function startError(version: string | null): Promise<string> {
   const backend = createClaudeBackend(queryFn as never, async () => version);
-  const outcome = await backend.start(profileStart, () => {}).then(
-    (s) => {
-      s.close();
-      return null;
-    },
-    (e: unknown) => (e instanceof Error ? e.message : String(e)),
-  );
+  const outcome = await backend
+    .start(profileStart, () => {})
+    .then(
+      (s) => {
+        s.close();
+        return null;
+      },
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
   expect(outcome).not.toBeNull();
   return outcome ?? "";
 }

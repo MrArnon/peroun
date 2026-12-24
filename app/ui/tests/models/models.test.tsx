@@ -189,7 +189,9 @@ test("old_profiles_keep_tiers", () => {
   render(<ProfileForm profile={old} onSave={onSave} />);
   fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   expect((screen.getByLabelText("Large tier model") as HTMLInputElement).value).toBe("opus-test");
-  expect((screen.getByLabelText("Medium tier model") as HTMLInputElement).value).toBe("sonnet-test");
+  expect((screen.getByLabelText("Medium tier model") as HTMLInputElement).value).toBe(
+    "sonnet-test",
+  );
   expect((screen.getByLabelText("Small tier model") as HTMLInputElement).value).toBe("haiku-test");
 
   fireEvent.click(screen.getByRole("button", { name: /save/i }));
