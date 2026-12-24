@@ -26,6 +26,41 @@ function prompt(id, key, text) {
   else event(key, turnEnd());
 }
 
+const mcpRows = () => [
+  {
+    name: "alpha",
+    status: "connected",
+    source: "user",
+    scope: "user",
+    error: null,
+    toolCount: 3,
+    serverVersion: "1.2.0",
+  },
+  {
+    name: "beta",
+    status: "failed",
+    source: "project",
+    scope: "project",
+    error: process.env.FAKE_MCP_ERROR ?? "Connection closed",
+    toolCount: 0,
+    serverVersion: null,
+  },
+];
+
+function mcp(id, method, params) {
+  event(params.sessionKey, { kind: "notice", text: `mcp ${JSON.stringify({ method, params })}` });
+  if (method === "session/mcpStatus") return reply(id, { servers: mcpRows() });
+  if (method === "session/reloadPlugins") {
+    return reply(id, {
+      held: params.force !== true,
+      errorCount: 0,
+      mcpAdded: ["plugin:demo:echo"],
+      mcpRemoved: [],
+    });
+  }
+  return reply(id, {});
+}
+
 function handle(msg) {
   const { id, method, params = {} } = msg;
   const key = params.sessionKey;
@@ -56,6 +91,11 @@ function handle(msg) {
       return reply(id, {});
     case "session/interrupt":
       return reply(id, {});
+    case "session/mcpStatus":
+    case "session/mcpReconnect":
+    case "session/mcpToggle":
+    case "session/reloadPlugins":
+      return mcp(id, method, params);
     case "session/close":
       reply(id, {});
       return event(key, { kind: "closed", reason: "closed" });
