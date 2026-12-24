@@ -74,3 +74,23 @@ export type AgentEvent =
   | { kind: "error"; message: string }
   | { kind: "closed"; reason: string }
   | { kind: "other"; type: string };
+
+export type McpLiveStatus =
+  "connected" | "failed" | "needs-auth" | "pending" | "disabled" | "unknown";
+
+export type McpLive = {
+  name: string;
+  status: McpLiveStatus;
+  source: string | null;
+  scope: string | null;
+  error: string | null;
+  toolCount: number;
+  serverVersion: string | null;
+};
+
+export type PluginsReloaded = {
+  held: boolean;
+  errorCount: number;
+  mcpAdded: string[];
+  mcpRemoved: string[];
+};

@@ -15,7 +15,40 @@ export type Method =
   | "session/setModel"
   | "session/setEffort"
   | "session/respond"
-  | "session/close";
+  | "session/close"
+  | "session/mcpStatus"
+  | "session/mcpReconnect"
+  | "session/mcpToggle"
+  | "session/reloadPlugins";
+
+export const MCP_LIVE_STATUSES = [
+  "connected",
+  "failed",
+  "needs-auth",
+  "pending",
+  "disabled",
+  "unknown",
+] as const;
+
+export type McpLiveStatus = (typeof MCP_LIVE_STATUSES)[number];
+
+/** One server as an open session sees it; never its configuration. */
+export type McpLive = {
+  name: string;
+  status: McpLiveStatus;
+  source: string | null;
+  scope: string | null;
+  error: string | null;
+  toolCount: number;
+  serverVersion: string | null;
+};
+
+export type PluginsReloaded = {
+  held: boolean;
+  errorCount: number;
+  mcpAdded: string[];
+  mcpRemoved: string[];
+};
 
 export type Request = { jsonrpc: "2.0"; id: number; method: Method; params: unknown };
 
