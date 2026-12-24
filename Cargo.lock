@@ -2756,6 +2756,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "nix 0.30.1",
+ "peroun-cli",
  "peroun-git",
  "peroun-index",
  "peroun-paths",
@@ -2773,6 +2774,17 @@ dependencies = [
  "tempfile",
  "url",
  "xattr",
+]
+
+[[package]]
+name = "peroun-cli"
+version = "0.4.2"
+dependencies = [
+ "nix 0.30.1",
+ "peroun-paths",
+ "peroun-secrets",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

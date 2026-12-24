@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 anyhow = "1.0.105"
 serde = { version = "1", features = ["derive"] }
+peroun-cli = { path = "../../crates/peroun-cli" }
 peroun-git = { path = "../../crates/peroun-git" }
 peroun-index = { path = "../../crates/peroun-index" }
 peroun-paths = { path = "../../crates/peroun-paths" }
@@ -40,6 +41,10 @@ nix = { version = "0.30", default-features = false, features = ["signal"] }
 [dev-dependencies]
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+# The host commands for plugins and MCP use it next.
+[package.metadata.cargo-machete]
+ignored = ["peroun-cli"]
 
 [lints]
 workspace = true
