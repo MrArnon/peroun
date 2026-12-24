@@ -5,14 +5,22 @@ import { Icon } from "../ui/icons";
 
 type KindType = Exclude<ProfileKind["type"], "inherit">;
 
+// Named by what each connection needs, never by a provider.
 const KIND_LABEL: Record<KindType, string> = {
-  anthropicApiKey: "Anthropic API key",
-  gateway: "Gateway",
-  bedrock: "Amazon Bedrock",
-  vertex: "Google Vertex AI",
+  anthropicApiKey: "API key",
+  gateway: "Gateway URL",
+  bedrock: "Cloud model service (region and credentials profile)",
+  vertex: "Cloud model service (project and region)",
 };
 
+// The stored keys stay as the agent names its tiers; only the labels are generic.
 const MODEL_KEYS = ["opus", "sonnet", "haiku"] as const;
+
+const TIER_LABEL: Record<(typeof MODEL_KEYS)[number], string> = {
+  opus: "Large tier model",
+  sonnet: "Medium tier model",
+  haiku: "Small tier model",
+};
 
 type Props = {
   profile: Profile | null;
@@ -75,9 +83,12 @@ export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
     "The cloud region that serves the models.",
     show && regionMissing ? "Enter a region." : null,
   );
-  const awsText = useFieldText("Optional. A named profile from your AWS configuration.", null);
+  const awsText = useFieldText(
+    "Optional. A named credentials profile from your cloud configuration.",
+    null,
+  );
   const projectText = useFieldText(
-    "The Google Cloud project that has Vertex AI enabled.",
+    "The cloud project that has the model service enabled.",
     show && projectMissing ? "Enter the project ID." : null,
   );
   const keyText = useFieldText(
@@ -216,7 +227,7 @@ export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
         {type === "bedrock" && (
           <div className="field">
             <label>
-              AWS profile
+              Credentials profile
               <input
                 value={awsProfile}
                 aria-describedby={awsText.describedBy}
@@ -295,7 +306,7 @@ export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
                 {MODEL_KEYS.map((m) => (
                   <div className="field" key={m}>
                     <label>
-                      {`${m[0]?.toUpperCase()}${m.slice(1)} model`}
+                      {TIER_LABEL[m]}
                       <input
                         value={models[m]}
                         spellCheck={false}

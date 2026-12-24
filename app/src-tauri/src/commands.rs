@@ -45,10 +45,7 @@ const RESUME_PARENT: &str = "Resume the parent session";
 fn claude_not_found(env: &Env) -> String {
     let mut places: Vec<String> = env.path.iter().map(|p| p.display().to_string()).collect();
     places.push(env.home.join(".local").join("bin").display().to_string());
-    format!(
-        "Claude Code was not found. Looked in: {}",
-        places.join(", ")
-    )
+    crate::agent::agent_not_found_in(&places)
 }
 
 pub fn pty_open_resume(

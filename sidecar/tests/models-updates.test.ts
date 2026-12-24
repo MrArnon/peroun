@@ -76,7 +76,9 @@ test("resolved_id_and_reported_effort_mark_the_alias_row", async () => {
   await vi.waitFor(() =>
     expect(models(events).at(-1)).toMatchObject({ current: "big", effort: "high" }),
   );
-  expect(JSON.stringify(models(events))).not.toContain("resolved");
+  const listed = models(events).at(-1)?.models ?? [];
+  expect(listed.find((m) => m.value === "big")?.resolvedModel).toBe("big-test-2");
+  expect(listed.find((m) => m.value === "small")).not.toHaveProperty("resolvedModel");
 });
 
 test("changes_are_reported_back_and_effort_drops_where_unsupported", async () => {

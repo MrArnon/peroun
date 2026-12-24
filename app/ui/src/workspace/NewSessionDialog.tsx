@@ -99,7 +99,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
     show("folder") && folderMissing ? "Enter a folder path." : null,
   );
   const modeText = useFieldText(
-    "What the agent may do without asking. Use my settings keeps your Claude Code default.",
+    "What the agent may do without asking. Use my settings keeps the mode from your agent's own settings.",
     null,
   );
   const profileText = useFieldText("The connection and models this session uses.", null);

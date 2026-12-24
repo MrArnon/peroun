@@ -20,6 +20,8 @@ export type ModelOption = {
   displayName: string;
   description: string;
   effortLevels: string[];
+  /** The model id an alias row such as the agent's "default" stands for. */
+  resolvedModel?: string;
 };
 
 export type SlashCommand = { name: string; description: string; argumentHint: string };

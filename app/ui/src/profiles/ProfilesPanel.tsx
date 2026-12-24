@@ -91,7 +91,7 @@ export function ProfilesPanel({ onChanged }: Props) {
         New profile
       </button>
       {selected === INHERIT ? (
-        <p className="settings-hint">Uses your own Claude Code settings.</p>
+        <p className="settings-hint">Uses your agent's own settings.</p>
       ) : (
         <ProfileForm
           key={current ? selected : `${NEW}${fresh}`}

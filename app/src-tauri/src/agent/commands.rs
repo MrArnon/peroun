@@ -9,6 +9,16 @@ use serde_json::Value;
 use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 use crate::commands::{temp_roots, usable_repos};
 
+pub const AGENT_NOT_FOUND: &str =
+    "The agent CLI was not found; install it and make sure it is on your PATH";
+
+pub fn agent_not_found_in(places: &[String]) -> String {
+    format!(
+        "The agent CLI was not found. Looked in: {}",
+        places.join(", ")
+    )
+}
+
 /// What the webview sends to start a session. `init_git` can only turn repository creation off.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -217,9 +227,7 @@ impl AgentState {
         init_git: bool,
     ) -> Result<String, String> {
         let (host, claude) = self.get();
-        let claude = claude
-            .as_deref()
-            .ok_or("Claude Code not found; install it and make sure it is on your PATH")?;
+        let claude = claude.as_deref().ok_or(AGENT_NOT_FOUND)?;
         let cwd = req.cwd.clone();
         host.start_with(req, claude, settings, || git_init_notice(&cwd, init_git))
     }
@@ -316,7 +324,7 @@ mod tests {
         let state =
             AgentState::new(|| build_host(&env(vec![]), PathBuf::from("main.js"), |_, _| {}));
         let err = state.start(request(), None, true).unwrap_err();
-        assert!(err.contains("Claude Code not found"), "{err}");
+        assert_eq!(err, AGENT_NOT_FOUND);
         assert!(state.list().is_empty());
         assert!(state.host().list().is_empty());
         state.shutdown();

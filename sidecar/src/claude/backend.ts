@@ -110,19 +110,17 @@ type Dict = Record<string, unknown>;
 
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null;
 
-type ModelRow = ModelOption & { resolved?: string };
-
-function modelRows(list: unknown): ModelRow[] {
+function modelRows(list: unknown): ModelOption[] {
   return (Array.isArray(list) ? list : []).filter(isDict).flatMap((m) => {
     if (typeof m.value !== "string" || m.value === "") return [];
     const levels = Array.isArray(m.supportedEffortLevels) ? m.supportedEffortLevels : [];
-    const row: ModelRow = {
+    const row: ModelOption = {
       value: m.value,
       displayName: typeof m.displayName === "string" && m.displayName ? m.displayName : m.value,
       description: typeof m.description === "string" ? m.description : "",
       effortLevels: levels.filter(isEffortLevel),
     };
-    if (typeof m.resolvedModel === "string") row.resolved = m.resolvedModel;
+    if (typeof m.resolvedModel === "string" && m.resolvedModel) row.resolvedModel = m.resolvedModel;
     return [row];
   });
 }
@@ -144,10 +142,11 @@ const appliedEffort = (answer: unknown): string | null => {
 const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
 
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
-function currentModel(model: string, rows: ModelRow[]): string | null {
+function currentModel(model: string, rows: ModelOption[]): string | null {
   if (!model) return null;
   return (
-    (rows.find((r) => r.value === model) ?? rows.find((r) => r.resolved === model))?.value ?? model
+    (rows.find((r) => r.value === model) ?? rows.find((r) => r.resolvedModel === model))?.value ??
+    model
   );
 }
 
@@ -200,14 +199,15 @@ export function createClaudeBackend(
       const requested = p.permissionMode === undefined ? undefined : checkMode(p.permissionMode);
       if (p.settings || p.stripAuthEnv) {
         const version = await versionFn(p.claudePath);
-        if (p.stripAuthEnv && !/\d+\.\d+\.\d+/.test(version ?? "")) {
+        const numeric = version?.match(/\d+\.\d+\.\d+/)?.[0];
+        if (p.stripAuthEnv && !numeric) {
           throw new Error(
-            "Could not determine the Claude Code version; connection profiles need 2.1.327 or newer",
+            "Could not determine the agent CLI version; connection profiles need 2.1.327 or newer",
           );
         }
         if (tooOld(version)) {
           throw new Error(
-            `Claude Code ${version} is too old for connection profiles; update to 2.1.327 or newer`,
+            `Agent CLI ${numeric} is too old for connection profiles; update to 2.1.327 or newer`,
           );
         }
       }
@@ -265,7 +265,7 @@ export function createClaudeBackend(
       };
       void announceCommands();
 
-      let rows: ModelRow[] | null = null;
+      let rows: ModelOption[] | null = null;
       // What the agent reported or was asked for; until then, the local guesses below.
       let reportedModel: string | null = null;
       let reportedEffort: string | null | undefined;
@@ -274,12 +274,12 @@ export function createClaudeBackend(
       const settings = isDict(p.settings) ? p.settings : {};
       let current: string | null = null;
       let effort: string | null = null;
-      const resolveCurrent = (list: ModelRow[]): string | null => {
+      const resolveCurrent = (list: ModelOption[]): string | null => {
         const model = reportedModel ?? named(settings.model) ?? snapshot.model;
         if (model) return currentModel(model, list);
         return list.some((r) => r.value === "default") ? "default" : null;
       };
-      const resolveEffort = (list: ModelRow[], model: string | null): string | null => {
+      const resolveEffort = (list: ModelOption[], model: string | null): string | null => {
         const level =
           reportedEffort !== undefined
             ? reportedEffort
@@ -293,7 +293,7 @@ export function createClaudeBackend(
       };
       const emitModels = () => {
         if (!rows || closed) return;
-        const models = rows.map(({ resolved: _r, ...option }) => option);
+        const models = rows.map((r) => ({ ...r }));
         emit({ kind: "models", models, current, effort });
       };
       const updateModels = (always = false) => {
