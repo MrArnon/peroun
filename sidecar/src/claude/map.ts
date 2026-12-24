@@ -1,9 +1,16 @@
 import type { AgentEvent, Block, SlashCommand } from "../protocol.js";
 
-export type MapState = { messageId?: string; mode?: string };
+type HeldBlock = { type: string; key: string; block: Block | null };
+
+export type MapState = {
+  messageId?: string;
+  mode?: string;
+  /** Raw blocks delivered so far per message id; the agent sends one message per block. */
+  held: Map<string, HeldBlock[]>;
+};
 
 export function createMapState(): MapState {
-  return {};
+  return { held: new Map() };
 }
 
 type Dict = Record<string, unknown>;
@@ -125,7 +132,12 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
   }
 }
 
+const isSubagent = (m: Dict): boolean =>
+  typeof m.parent_tool_use_id === "string" && m.parent_tool_use_id !== "";
+
 function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
+  // A subagent's stream would otherwise write into the main reply.
+  if (isSubagent(m)) return [];
   const ev = m.event;
   if (!isDict(ev)) return [otherEvent(m)];
   if (ev.type === "message_start") {
@@ -133,35 +145,60 @@ function mapStreamEvent(m: Dict, state: MapState): AgentEvent[] {
     if (id) state.messageId = id;
     return [];
   }
-  if (ev.type === "content_block_delta" && isDict(ev.delta) && ev.delta.type === "text_delta") {
-    const text = str(ev.delta.text);
-    return text === undefined
-      ? [otherEvent(m)]
-      : [{ kind: "textDelta", messageId: state.messageId ?? "", text }];
+  if (ev.type !== "content_block_delta" || !isDict(ev.delta)) return [];
+  const thinking = ev.delta.type === "thinking_delta";
+  if (!thinking && ev.delta.type !== "text_delta") return [];
+  const text = str(thinking ? ev.delta.thinking : ev.delta.text);
+  if (text === undefined) return [otherEvent(m)];
+  const event: Extract<AgentEvent, { kind: "textDelta" }> = {
+    kind: "textDelta",
+    messageId: state.messageId ?? "",
+    text,
+  };
+  if (typeof ev.index === "number") event.index = ev.index;
+  if (thinking) event.thinking = true;
+  return [event];
+}
+
+function heldBlock(b: unknown): HeldBlock {
+  if (!isDict(b)) return { type: "", key: "", block: null };
+  const type = str(b.type) ?? "";
+  if (type === "text") {
+    const text = str(b.text) ?? "";
+    return { type, key: text, block: { type: "text", text } };
   }
-  // Other stream events (block start/stop, thinking and input-json deltas, message deltas) carry
-  // nothing the final assistant message does not.
-  return [];
+  if (type === "thinking") {
+    const text = str(b.thinking) ?? "";
+    return { type, key: text, block: { type: "thinking", text } };
+  }
+  if (type === "tool_use") {
+    const id = str(b.id) ?? "";
+    return {
+      type,
+      key: id,
+      block: { type: "toolUse", id, name: str(b.name) ?? "", input: b.input },
+    };
+  }
+  return { type, key: "", block: null };
+}
+
+// A repeat or an extension of what is held replaces it; anything else is the next block.
+function merge(held: HeldBlock[], incoming: HeldBlock[]): HeldBlock[] {
+  const agree = held.every(
+    (h, i) => i >= incoming.length || (h.type === incoming[i]?.type && h.key === incoming[i]?.key),
+  );
+  if (!agree) return [...held, ...incoming];
+  return incoming.length > held.length ? incoming : held;
 }
 
 function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
   const message = isDict(m.message) ? m.message : {};
-  const blocks: Block[] = [];
-  for (const b of list(message.content)) {
-    if (!isDict(b)) continue;
-    if (b.type === "text") blocks.push({ type: "text", text: str(b.text) ?? "" });
-    else if (b.type === "thinking") blocks.push({ type: "thinking", text: str(b.thinking) ?? "" });
-    else if (b.type === "tool_use")
-      blocks.push({
-        type: "toolUse",
-        id: str(b.id) ?? "",
-        name: str(b.name) ?? "",
-        input: b.input,
-      });
-  }
-  return [
-    { kind: "assistantMessage", messageId: str(message.id) ?? state.messageId ?? "", blocks },
-  ];
+  const messageId = str(message.id) ?? state.messageId ?? "";
+  const incoming = list(message.content).map(heldBlock);
+  const held = merge(state.held.get(messageId) ?? [], incoming);
+  state.held.set(messageId, held);
+  const blocks = held.flatMap((h) => (h.block ? [h.block] : []));
+  return [{ kind: "assistantMessage", messageId, blocks, nextIndex: held.length }];
 }
 
 function resultText(content: unknown): string {
@@ -218,6 +255,7 @@ export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
     case "user":
       return mapUser(m);
     case "result":
+      state.held.clear();
       return mapResult(m);
     default:
       return [otherEvent(m)];

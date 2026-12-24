@@ -229,7 +229,12 @@ test("text_deltas_and_assistant_blocks", async () => {
   });
   await vi.waitFor(() => expect(ofKind("turnEnd")).toHaveLength(1));
   expect(events.map((e) => e.kind)).toEqual(["textDelta", "assistantMessage", "turnEnd"]);
-  expect(ofKind("textDelta")[0]).toEqual({ kind: "textDelta", messageId: "m-1", text: "Hi" });
+  expect(ofKind("textDelta")[0]).toEqual({
+    kind: "textDelta",
+    messageId: "m-1",
+    text: "Hi",
+    index: 0,
+  });
 });
 
 test("tool_results_map_per_block", async () => {

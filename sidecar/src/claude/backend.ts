@@ -9,6 +9,7 @@ import {
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
+import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, childEnv } from "./env.js";
 import { commandList, createMapState, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
@@ -169,7 +170,8 @@ export function createClaudeBackend(
   versionFn: VersionFn = claudeVersion,
 ): AgentBackend {
   return {
-    async start(p: StartParams, emit: (e: AgentEvent) => void): Promise<AgentSession> {
+    async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
+      const emit = createDeltaBuffer(sink).push;
       const requested = p.permissionMode === undefined ? undefined : checkMode(p.permissionMode);
       if (p.settings || p.stripAuthEnv) {
         const version = await versionFn(p.claudePath);

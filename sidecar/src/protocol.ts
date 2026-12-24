@@ -77,8 +77,8 @@ export type AgentEvent =
       slashCommands: string[];
     }
   | { kind: "userMessage"; text: string }
-  | { kind: "textDelta"; messageId: string; text: string }
-  | { kind: "assistantMessage"; messageId: string; blocks: Block[] }
+  | { kind: "textDelta"; messageId: string; text: string; index?: number; thinking?: true }
+  | { kind: "assistantMessage"; messageId: string; blocks: Block[]; nextIndex?: number }
   | { kind: "toolResult"; toolUseId: string; text: string; isError: boolean }
   | {
       kind: "permissionRequest";

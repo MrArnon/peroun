@@ -48,7 +48,7 @@ test("text_deltas_and_assistant_blocks", () => {
       },
       state,
     ),
-  ).toEqual([{ kind: "textDelta", messageId: "msg-1", text: "Hel" }]);
+  ).toEqual([{ kind: "textDelta", messageId: "msg-1", text: "Hel", index: 0 }]);
 
   const events = map(
     {
@@ -73,6 +73,7 @@ test("text_deltas_and_assistant_blocks", () => {
         { type: "text", text: "Hello" },
         { type: "toolUse", id: "tu-1", name: "Read", input: { path: "a.txt" } },
       ],
+      nextIndex: 3,
     },
   ]);
 });
