@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { SessionRow } from "../../src/api";
 import * as api from "../../src/api";
@@ -25,7 +25,11 @@ const row = (id: string, cwd: string | null, updatedMs: number, userMessages = 1
   childCount: 0,
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  localStorage.removeItem("peroun.hiddenGroups");
+});
 
 test("the no-folder group is last even when newest, and keeps its key", () => {
   const groups = groupSessions([
@@ -71,4 +75,33 @@ test("a heading id never matches another group's body id", async () => {
   const alpha = screen.getByRole("button", { name: "alpha" });
   const body = document.getElementById(alpha.getAttribute("aria-controls") ?? "");
   expect(body).toContainElement(screen.getByRole("option", { name: "Session a1" }));
+});
+
+test("a hide that fails to store leaves no focus target for a later list change", async () => {
+  vi.mocked(api.listSessions).mockResolvedValue([
+    row("a1", "/w/alpha", 20),
+    row("b1", "/w/beta", 10),
+  ]);
+  render(
+    <>
+      <button type="button">Elsewhere</button>
+      <SessionSidebar />
+    </>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Options for alpha" }));
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Hide this repository" }));
+  setItem.mockRestore();
+  expect(screen.getByRole("button", { name: "alpha" })).toBeInTheDocument();
+
+  const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+  elsewhere.focus();
+  act(() => {
+    localStorage.setItem("peroun.hiddenGroups", JSON.stringify(["beta"]));
+    window.dispatchEvent(new StorageEvent("storage", { key: "peroun.hiddenGroups" }));
+  });
+  expect(screen.queryByRole("button", { name: "beta" })).not.toBeInTheDocument();
+  expect(elsewhere).toHaveFocus();
 });

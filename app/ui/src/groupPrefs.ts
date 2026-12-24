@@ -55,16 +55,21 @@ export function useGroupList(key: string) {
   const list = useSyncExternalStore(subscribe, () => read(key));
   return {
     list,
-    add: (label: string) => {
+    /** add and remove return false when the list did not change, for example when storing failed. */
+    add: (label: string): boolean => {
       const cur = read(key);
-      if (!cur.includes(label)) write(key, [...cur, label]);
+      return !cur.includes(label) && write(key, [...cur, label]);
     },
-    /** False when the list could not be stored and so did not change. */
-    remove: (label: string): boolean =>
-      write(
-        key,
-        read(key).filter((l) => l !== label),
-      ),
+    remove: (label: string): boolean => {
+      const cur = read(key);
+      return (
+        cur.includes(label) &&
+        write(
+          key,
+          cur.filter((l) => l !== label),
+        )
+      );
+    },
   };
 }
 

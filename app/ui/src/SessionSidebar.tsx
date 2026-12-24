@@ -300,7 +300,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
     const keys = groups.map((g) => g.key);
     const at = keys.indexOf(key);
     focusAfterHide.current = keys[at + 1] ?? keys[at - 1] ?? null;
-    hidden.add(key);
+    // An unchanged list never runs the effect, which would leave the target armed.
+    if (!hidden.add(key)) focusAfterHide.current = undefined;
   };
   const prefsFor = (key: string) => ({
     collapseByDefault: byDefault,
