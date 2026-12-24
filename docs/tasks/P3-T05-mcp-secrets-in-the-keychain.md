@@ -2,10 +2,10 @@
 id: P3-T05
 title: "MCP secrets in the keychain"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T02]
-test_commit: null
-feat_commit: null
+test_commit: 51bc8ccf34e903810787d2fe854736cf72c3cf92
+feat_commit: 5c53c1225d2c9cbc07c24373387df11f7ae04076
 ---
 
 # P3-T05: MCP secrets in the keychain
