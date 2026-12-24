@@ -151,12 +151,12 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   brand: (
     <>
-      <circle cx="8" cy="8" r="7" />
       <path
         fill="currentColor"
         stroke="none"
-        d="M8 8a6 6 0 0 1 0-6 6 6 0 0 1 0 6 6 6 0 0 1 5.196-3 6 6 0 0 1-5.196 3 6 6 0 0 1 5.196 3 6 6 0 0 1-5.196-3 6 6 0 0 1 0 6 6 6 0 0 1 0-6 6 6 0 0 1-5.196 3 6 6 0 0 1 5.196-3 6 6 0 0 1-5.196-3 6 6 0 0 1 5.196 3z"
+        d="M4.56 1h3.38l-.96 5.11h2.07l-4.67 8.89 1.11-6H3.45z"
       />
+      <path strokeWidth="1.85" strokeLinecap="butt" d="M7.05 1.93h2a2.56 2.56 0 0 1 0 5.11h-1.33" />
     </>
   ),
 };

@@ -8,21 +8,22 @@ credited in THIRD_PARTY_NOTICES.md.
 
 ## Mark
 
-`mark.svg` is the thunder rosette: six pointed petals meeting at the centre, inside a ring. It is the
-traditional compass construction of the hexafoil. Draw a circle of radius R around the centre O and
-mark six points P1..P6 on it, 60° apart. Each petal runs from O to a point Pk and is bounded by two
-arcs of radius R, one centred on each neighbour of Pk. Every petal is mirror-symmetric about its own
-axis, and the whole figure has six mirror axes, so nothing in it turns, hooks or bends. Eight-armed
-"kolovrat"-like signs are not used: they resemble a swastika and are used by extremist groups.
+`mark.svg` is a "P" monogram whose stem is a lightning stroke. The stem is one angular zigzag: it
+leans down to the left, steps right at the bowl's foot and runs on to a point at the bottom. The
+bowl is a rounded stroke from the top of the stem to its middle. The figure has no radial arms and
+no rotational or mirror symmetry; it is a letter, not a wheel or a star.
 
-On the 16-unit grid: ring `r = 7` drawn with the icon stroke (1.5), petals `R = 6`, filled. The same
-geometry is the `brand` icon in `app/ui/src/ui/icons.tsx`, drawn in `currentColor`; the empty state
-shows it in the accent colour. Functional icons stay plain line icons.
+On the 16-unit grid the mark spans x 3.45-12.53 and y 1-15: the stem is the filled polygon
+(4.56, 1), (7.94, 1), (6.98, 6.11), (9.05, 6.11), (4.38, 15), (5.49, 9), (3.45, 9), and the bowl
+a 1.85-wide stroke of radius 2.56 from (7.05, 1.93) round to (7.72, 7.04). The same geometry is
+the `brand` icon in `app/ui/src/ui/icons.tsx`, drawn in `currentColor`; the empty state shows it
+in the accent colour. Functional icons stay plain line icons.
 
-`app-icon.svg` is the source of `app/src-tauri/icons/*`: the ring in storm indigo (`#8e9be0`) and
-the petals in lightning gold (`#e2b257`) on stone (`#2a2824`), on a 1024 canvas with a 72 px safe
-margin. The petals carry a thin gold stroke with mitred joins so they stay visible at 16 px while
-keeping their points. Regenerate the icons with:
+`app-icon.svg` is the source of `app/src-tauri/icons/*`: the mark in lightning gold (`#e2b257`) on
+a storm indigo (`#3b4ea6`) rounded square, on a 1024 canvas with a 72 px safe margin. The mark is
+the 16-unit geometry scaled by 45 (stem polygon from (358, 200) to the point at (350, 830), bowl
+stroke 84 wide with radius 115), large enough that the bowl's counter stays open at 16 px.
+Regenerate the icons with:
 
 ```sh
 cargo tauri icon brand/app-icon.svg -o /tmp/peroun-icons

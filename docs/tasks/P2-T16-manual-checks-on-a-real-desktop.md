@@ -42,7 +42,8 @@ Usability pass (0.4.0), in the debug bundle (`cargo tauri build --debug`, then o
 
 - [ ] Notifications and the dock badge show Peroun's name and icon, not the terminal's; the
   first notification asks for permission once.
-- [ ] The app icon in the Dock is the thunder rosette and stays sharp; About Peroun shows 0.4.0.
+- [ ] The app icon in the Dock is the lightning "P" monogram and stays sharp; About Peroun shows
+  0.4.1.
 - [ ] New session → "Choose folder…" opens the system folder dialog; the chosen folder is
   selected and joins the recent list; Cancel changes nothing.
 - [ ] A new empty folder: the session starts, the chat says "Created a git repository in
