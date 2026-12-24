@@ -10,7 +10,8 @@ Values that look like secrets are fake. Parser tests assert against this file.
 
 No parsed value, `Debug` string or `serde_json` output of any fixture contains any of:
 `fake-token-1234`, `fake-plain-5678`, `fake-header-9012`, `fake-pass`, `[REDACTED]`,
-`/home/demo/logs/stdio.log`, `fake-part-2`, `fake-part-3`.
+`/home/demo/logs/stdio.log`, `fake-part-2`, `fake-part-3`, and no `mcp-` entry id in a serialised
+result.
 
 ## `plugin-list-installed.json`
 
@@ -117,16 +118,18 @@ Output of `mcp list`. 11 servers, `skipped == 1` (the banner line). Parsing stop
 | 8 | `demo-project` | stdio | `node /home/demo/servers/stdio-server.mjs` | needsApproval | None | false |
 | 9 | `demo-later` | stdio | `/usr/bin/true` | notChecked | None | false |
 | 10 | `demo-off` | stdio | `node /home/demo/servers/stdio-server.mjs` | disabled | None | false |
-| 11 | `demo-wrapper` | stdio | `/opt/peroun/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node /home/demo/servers/stdio-server.mjs` | connected | None | false |
+| 11 | `demo-wrapper` | stdio | `node /home/demo/servers/stdio-server.mjs` | connected | None | false |
 
-Details (status text without its glyph, cleaned, at most 300 bytes):
+Only row 11 has `in_keychain` true: the wrapper is hidden and the real program shown.
+
+Details (status text without its glyph, cleaned and redacted, ≤ 300 bytes, then `…`):
 
 - 1 and 3: `Failed to connect — CONNECTION_CLOSED: Connection closed`
 - 2 and 11: `Connected`
 - 4: starts with `Failed to connect — Server rejected the configured Authorization header`
   (242 bytes, kept whole)
 - 6: starts with `Failed to connect — Server rejected the Authorization header minted by`
-  (341 bytes, cut to at most 300 with an ellipsis)
+  (341 bytes, so ≤ 300 bytes, then `…`)
 - 7: `Needs authentication`
 - 8: `` Pending approval (run `claude` here and approve when asked) ``
 - 9: `` Not checked (folder not trusted; run `claude` here) ``
@@ -134,7 +137,7 @@ Details (status text without its glyph, cleaned, at most 300 bytes):
 
 ## `mcp-list-redaction.txt`
 
-Synthetic lines in the recorded `mcp list` layout, made to test redaction. 4 servers,
+Synthetic lines in the recorded `mcp list` layout, made to test redaction. 9 servers,
 `skipped == 1`; parsing stops at the diagnostics line.
 
 | name | transport | target | status |
@@ -143,16 +146,23 @@ Synthetic lines in the recorded `mcp list` layout, made to test redaction. 4 ser
 | `demo-shapes` | stdio | `/home/demo/bin/srv ••• ••• •••` | connected |
 | `demo-url` | http | `https://•••@remote.example.invalid:8443/mcp?key=•••&mode=•••` | failed |
 | `demo-echoed` | stdio | `/usr/bin/true` | failed |
+| `demo-db` | stdio | `node /home/demo/db.mjs postgresql://•••@localhost/db redis://•••@cache.example.invalid:6379` | connected |
+| `demo-header` | stdio | `npx -y remote-proxy --header ••• ••• ••• •••` | connected |
+| `demo-eq` | stdio | `node /home/demo/srv.mjs --token=••• ••• --verbose` | connected |
+| `demo-unbal` | stdio | `node /home/demo/srv.mjs --name •••` | connected |
+| `demo-paren` | stdio | `/usr/bin/true` | failed |
 
 Details:
 
 - `demo-url`: `Failed to connect — Could not reach https://•••@remote.example.invalid:8443/mcp?key=•••
   (ECONNREFUSED)`
 - `demo-echoed`: `Failed to connect — Server said: Bearer ••• is not valid`
+- `demo-paren`: `Failed to connect — (https://•••@remote.example.invalid/mcp?key=•••)
+  "https://•••@other.example.invalid/?t=•••",`
 
 Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pass`,
 `fake-plain-5678`, `fake-header-9012`, `ghp_fakeFAKEfake0000`, `sk-fake0000`,
-`abcdefghijklmnop0123456789ABCDEFGH`.
+`abcdefghijklmnop0123456789ABCDEFGH`, `fake-part-2`, `fake-part-3`.
 
 ## `mcp-list-empty.txt`
 
@@ -199,7 +209,8 @@ Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pa
 | transport | stdio |
 | command | `node` |
 | args | `/home/demo/servers/stdio-server.mjs`, `--token`, `•••` |
-| keychain entry | `mcp-0123456789abcdef01234567` |
+| keychain entry | `mcp-0123456789abcdef01234567` (not serialised) |
+| in keychain | true |
 | env names | none |
 | status | connected |
 | read-only | false |
@@ -230,8 +241,8 @@ Synthetic. name `demo-spaced`, scope user, transport stdio, command `node`, args
 ## `mcp-get-args-quotes.txt`
 
 Synthetic, with an unbalanced `"`. name `demo-quoted`, scope user, transport stdio, command
-`node`, args `/home/demo/srv.mjs`, `--token`, `•••` (everything after the flag is one mask),
-status connected.
+`node`, args `/home/demo/srv.mjs`, `--token`, `•••` (the secret-looking flag comes before the
+quote, and everything after it is one mask), status connected.
 
 ## `errors/`
 

@@ -80,26 +80,26 @@ as P3-T09 defines, using its parts and API wrappers. No new exports for other la
   scope phrase ("yours, every folder", "everyone in this folder", "yours, in this folder", "from a
   plugin", "set by your organisation"); the status with "Sign in in a terminal" when it needs it;
 - **Environment** (programs) and **Headers** (web addresses): one line per name, followed by
-  "•••• in the keychain" when `keychainEntry` is set, else "•••• in the agent's config file". No
+  "•••• in the keychain" when `inKeychain` is true, else "•••• in the agent's config file". No
   value is ever shown or requested;
 - **Health command**: the saved program and arguments, the last result ("healthy" or "failed",
   its line, its time), and buttons "Change program…" (`extHealthPick`), "Arguments…" (a textarea,
   one per line, saved with `extHealthSetArgs`) and Remove (`extHealthRemove`); with none, "Add a
   health command…" (`extHealthPick`). A hint: "Do not put secrets in the arguments."
-- **This folder**: "Turn off in this folder", or "Turn on in this folder" when the server is Off
-  in the chosen folder. It calls `agentMcpToggle(key, name, enabled)` with the key of an open
-  session whose folder is the chosen folder, then asks that session's status again (no check
-  runs). The server counts as Off from that session's live status or the last check. The change
-  is persistent: it holds for that folder in every later session and terminal
-  until it is turned back. With no open session in the chosen folder the button is disabled and
-  described by "Open a session in this folder to turn it off" (or "… to turn it on"); with
-  `folder` `null` ("Everywhere") it is disabled and described by "Choose a folder first". No
-  session is started for it.
+- **This folder**: "Turn off in this folder", or "Turn on in this folder" when the server is Off in
+  the chosen folder. It calls `agentMcpToggle(key, name, enabled)` with the first key that
+  `extSessionsInFolder(folder)` returns (the core compares canonical paths, P3-T08), then asks that
+  session's status again (no check runs). The server counts as Off from that session's live status
+  or the last check. The change is persistent: it holds for that folder in every later session and
+  terminal until it is turned back. With no open session in the chosen folder the button is disabled
+  and described by "Open a session in this folder to turn it off" (or "… to turn it on"); with
+  `folder` `null` ("Everywhere") it is disabled and described by "Choose a folder first". No session
+  is started for it.
 - **Open sessions**: each open session whose live rows include this server: its folder name, the
   status text and "Reconnect" (`agentMcpReconnect`), then that session's status is asked again.
 - "Remove server…" (not on read-only servers): a dialog "Remove <name>? Sessions started after
-  this will not have it." with Remove and Cancel; Remove runs `extMcpRemove(name, scope, folder)`
-  with the scope from details (user, project or local).
+  this will not have it." with Remove and Cancel; Remove runs `extMcpRemove(name, scope, folder,
+  inKeychain)` with the scope and `inKeychain` from details (user, project or local).
 
 ### Add
 
@@ -146,7 +146,7 @@ links.
 - `details_warn_before_check`: opening details renders "Details check this server: a local
   server is started, a remote one is contacted." before `extMcpGet` is called, and keeps it shown
   while the call is pending and after it resolves.
-- `details_never_show_values`: details with `keychainEntry` set and environment names → each
+- `details_never_show_values`: details with `inKeychain` true and environment names → each
   name with "•••• in the keychain"; without it "•••• in the agent's config file"; the DOM holds no
   value from the mocked results (which carry none) and no input for a value.
 - `per_session_reconnect`: Reconnect sends the session key and the name, then asks that session's

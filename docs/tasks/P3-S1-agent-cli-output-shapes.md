@@ -5,7 +5,7 @@ plan: plan-3-plugins-and-mcp
 status: done
 depends_on: [P2-T14]
 test_commit: null
-feat_commit: 058715d
+feat_commit: 6855feb
 ---
 
 # P3-S1: Agent CLI output shapes
@@ -15,14 +15,15 @@ repository, against a scratch configuration, so the parsers of Plan 3 can be wri
 
 **Files:** `docs/spikes/s4-cli-shapes.md`; `fixtures/cli/**` (synthetic, including the marketplace
 and the two test servers, which P3-T12 reuses); `fixtures/cli/EXPECTED.md`; throwaway scripts
-under `spike/p3/` (ignored by git); the "Shapes" sections of P3-T03, P3-T04, P3-T05 and
-P3-T08.
+under `spike/p3/` (ignored by git); the "Shapes" sections of P3-T03, P3-T04, P3-T05, P3-T07 and
+P3-T08; with the rulings, the spec, the plan and P3-T02 to P3-T12.
 
 ## Rules
 
 1. Never run the agent CLI against the user's real configuration. Every command runs with
-   `CLAUDE_CONFIG_DIR` set to a new empty temporary folder, `HOME` unchanged, and a scratch git
-   folder as the working folder for project and local scopes. Delete both afterwards.
+   `CLAUDE_CONFIG_DIR` set to a new empty temporary folder, `HOME` pointed at a scratch folder too
+   (stricter than first planned, so nothing under the real home can be read), and a scratch git
+   folder as the working folder for project and local scopes. Delete them afterwards.
 2. Use only synthetic content: a local directory marketplace under `fixtures/cli/market/` with two
    plugins (one with a skill, an agent and a hook; one that depends on the first), one plugin whose
    marketplace entry is a `command` source, a hand-written stdio MCP server (Node, about 40 lines,
@@ -77,24 +78,30 @@ time, notes.
   (`headersHelper` usable or not), C12 (login mode), C13 (persistent switch or not), C6 and C8
   (`--json` or text).
 - `fixtures/cli/`: `plugin-list-installed.json`, `plugin-list-available.json`,
-  `plugin-details.txt`, `plugin-details-not-installed.txt`, `marketplace-list.txt`,
-  `mcp-list.txt`, `mcp-get-stdio.txt`, `mcp-get-http.txt`, `mcp-get-wrapper.txt`,
-  `errors/install-needs-confirmation.txt`, `errors/unknown-plugin.txt`,
-  `errors/unknown-server.txt`. When a command has a `--json` form, the `.txt` fixture is replaced
-  by a `.json` one and the task's Shapes section says so.
+  `plugin-details.txt`, `plugin-details-not-installed.txt`, `plugin-results.jsonl`,
+  `marketplace-list.json` (with `marketplace-list.txt` kept as the text fallback), `mcp-list.txt`,
+  `mcp-list-empty.txt`, `mcp-list-redaction.txt`, `mcp-get-stdio.txt`, `mcp-get-http.txt`,
+  `mcp-get-wrapper.txt`, `mcp-get-helper.txt`, `mcp-get-plugin.txt`, `mcp-get-project.txt`,
+  `mcp-get-args-spaces.txt`, `mcp-get-args-quotes.txt`, `errors/install-needs-confirmation.txt`
+  and `.stdout.txt`, `errors/unknown-plugin.txt` and `.stdout.txt`, `errors/unknown-server.txt`.
+  When a command has a `--json` form, the `.json` fixture is the primary one and the task's Shapes
+  section says so.
 - `fixtures/cli/market/` (the synthetic marketplace) and `fixtures/cli/servers/` (the stdio server,
   which logs the names and values of `FAKE_*` variables it receives to a file named by
   `FAKE_LOG`, and the HTTP server, which logs the `Authorization` header it receives the same way;
   both Node, no dependencies).
 - `fixtures/cli/EXPECTED.md`: for each fixture, the values a correct parser returns (counts, every
   name, status, scope, version, token figure). Parser tests assert against this file.
-- Amendments: each "Shapes" section in P3-T03, P3-T04, P3-T05 and P3-T08 is updated to the recorded
-  shapes before that task moves to `todo`. Interfaces outside the Shapes sections change only with
-  the owner's agreement.
+- Amendments: each "Shapes" section in P3-T03, P3-T04, P3-T05, P3-T07 and P3-T08 is updated to the
+  recorded shapes before that task moves to `todo`. Interfaces outside the Shapes sections change
+  only with the owner's agreement; the owner delegated those decisions, recorded as the spike's
+  rulings.
 
 ## Result
 
 Recorded in `docs/spikes/s4-cli-shapes.md` (agent CLI 2.1.358, SDK 0.3.353); fixtures and
 `EXPECTED.md` in `fixtures/cli/`; the Shapes sections of P3-T03, P3-T04, P3-T05, P3-T07 and P3-T08
-replaced. The owner's rulings on the six open points are recorded in the spike's Rulings section
-and applied to P3-T02 through P3-T08, P3-T10 and P3-T11.
+replaced. The spike's Rulings section holds every decision on its open points and on the review
+of the probe, each with its reason; they are applied to the spec (its "Amendments from P3-S1"),
+the plan and P3-T02 to P3-T12. `feat_commit` names the last commit before the review of the
+probe; the review's changes follow it in `docs(P3-S1): apply the review of the CLI probe`.

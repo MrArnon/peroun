@@ -139,7 +139,8 @@ Add the row to `docs/adr/README.md`.
   connected, and the server saw the wrapper's variable). `mcp get` shows `Command: <helper path>`
   and `Args: run <entry> -- <program> …`, which P3-T04's wrapper rule reads.
 - `add-json` also reads the JSON from stdin when the argument is `-`; with stdin closed it fails
-  with `There is no JSON on stdin. …`. The argument form stays, since the JSON holds no values.
+  with `There is no JSON on stdin. …`. Peroun uses the `-` form and writes the JSON to stdin
+  (P3-T02), so a URL or argument never sits in argv where other local processes can read it.
 - A name that already exists in the same scope fails with exit 1 and
   `MCP server <name> already exists in <scope> config` on stderr; the same name in another scope
   is accepted.

@@ -29,13 +29,15 @@ pub struct CoreConfig {
     pub settings_file: std::path::PathBuf,     // <app data>/extensions.json
     pub pick_program: std::sync::Arc<dyn Fn() -> Option<std::path::PathBuf> + Send + Sync>,
     pub clock: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,   // ms since the epoch
+    pub sessions: std::sync::Arc<dyn Fn() -> Vec<(String, std::path::PathBuf)> + Send + Sync>,
+                                               // open agent sessions: key and folder
 }
 impl ExtensionsCore {
     pub fn mcp_list(&self, folder: Option<&str>) -> Result<String, JobError>;
     pub fn mcp_get(&self, name: &str, folder: Option<&str>) -> Result<String, JobError>;
     pub fn mcp_add(&self, req: McpAddRequest) -> Result<String, JobError>;
-    pub fn mcp_remove(&self, name: &str, scope: Scope, folder: Option<&str>)
-        -> Result<String, JobError>;
+    pub fn mcp_remove(&self, name: &str, scope: Scope, folder: Option<&str>, in_keychain: bool)
+        -> Result<String, JobError>;           // in_keychain: as the details showed it
     pub fn login_spec(&self, name: &str, folder: Option<&str>, cols: u16, rows: u16)
         -> Result<LoginTerminal, JobError>;
     pub fn health_settings(&self) -> HealthSettings;
@@ -46,6 +48,7 @@ impl ExtensionsCore {
     pub fn health_remove(&self, server: &str) -> Result<(), JobError>;
     pub fn health_run(&self, folder: Option<&str>) -> Result<String, JobError>;
     pub fn tick(&self);                        // the scheduler's step; called each minute
+    pub fn sessions_in_folder(&self, folder: &str) -> Result<Vec<String>, JobError>;
 }
 
 pub struct LoginTerminal { pub spec: peroun_pty::PtySpec, pub title: String,
@@ -76,8 +79,9 @@ pub struct HealthCommand { pub program: String, pub args: Vec<String> }
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeychainRecord { pub server: String, pub scope: Scope,
-    pub folder: Option<String>,               // canonical; set for project and local scope
-    pub entry: String }                       // an MCP entry id, never a value
+    pub folder: Option<String>,               // canonical for project and local; None for user
+    pub entry: String,                        // an MCP entry id, never a value
+    pub env_names: Vec<String>, pub header_names: Vec<String> }   // names only
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)] #[serde(rename_all = "camelCase")]
 pub struct HealthResult { pub server: String, pub healthy: bool, pub line: String,
     pub ran_at_ms: u64 }
@@ -86,8 +90,8 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
 #[tauri::command] ext_mcp_list(folder: Option<String>) -> Result<String, JobError>
 #[tauri::command] ext_mcp_get(name: String, folder: Option<String>) -> Result<String, JobError>
 #[tauri::command] ext_mcp_add(req: McpAddRequest) -> Result<String, JobError>
-#[tauri::command] ext_mcp_remove(name: String, scope: Scope, folder: Option<String>)
-    -> Result<String, JobError>
+#[tauri::command] ext_mcp_remove(name: String, scope: Scope, folder: Option<String>,
+    in_keychain: bool) -> Result<String, JobError>
 #[tauri::command] ext_mcp_login(name: String, folder: Option<String>, cols: u16, rows: u16)
     -> Result<LoginOpened, JobError>
 #[tauri::command] ext_health_settings() -> Result<HealthSettings, JobError>
@@ -97,6 +101,7 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
 #[tauri::command] ext_health_set_args(server: String, args: Vec<String>) -> Result<(), JobError>
 #[tauri::command] ext_health_remove(server: String) -> Result<(), JobError>
 #[tauri::command] ext_health_run(folder: Option<String>) -> Result<String, JobError>
+#[tauri::command] ext_sessions_in_folder(folder: String) -> Result<Vec<String>, JobError>
 // all take `app: AppHandle` first; lib.rs also registers agent_mcp_status, agent_mcp_reconnect,
 // agent_mcp_toggle and agent_reload_plugins from P3-T06.
 ```
@@ -109,20 +114,37 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
   folder, another call for the same folder returns the same job id and emits nothing new
   (coalesced). Result: `{ "servers": [McpServer…], "checkedAtMs": <clock at done> }`.
 - `mcp_get` runs `mcp get <name>`; result `McpServerDetails`; `null` details → `parse` error.
+  The parsed details are then enriched from the `KeychainRecord` for (name, the details' scope,
+  folder): its `env_names` (stdio) or `header_names` (http, sse) are added to the parsed names
+  without duplicates, and `in_keychain` becomes true. A wrapped stdio server without a record
+  keeps `in_keychain` true and only the names the agent CLI printed. No keychain entry is read and
+  no value enters the result; `keychain_entry` is never serialised.
+- **Free text is redacted.** Every `message` and every error line a job of this file reports
+  (`McpList`, `McpGet`, `McpAdd`, `McpRemove`, `HealthRun`) goes through
+  `peroun_cli::mcp::redact_detail` before it is bounded and emitted, as in P3-T07.
+- **Record lookup key.** The folder of a record and of every lookup is `None` for user scope,
+  whatever folder the UI has chosen, and the canonical resolved folder for project and local
+  scope.
 
 ### Add
 
 1. Validate the name (`Name::parse`), the scope and folder, and build the spec: the form kinds
    build `McpSpec` directly (`env`/`headers` names to the spec, values to `McpSecrets`); `json`
-   uses `mcp_spec::split_json`. `spec.validate()`. Any failure → `Err(invalidInput)`, no event.
+   uses `mcp_spec::split_json`. `spec.validate()`. Then the URL goes through `redact_url` and the
+   program and arguments through `redact_args`: when either result differs from its input, the
+   add is refused with `invalidInput` "This address or argument looks like a secret. Put it in a
+   header or variable.", because the agent writes URLs and arguments to its config in clear. Any
+   failure → `Err(invalidInput)`, no event, nothing run.
 2. Queue an `mcpAdd` write job. For a `Stdio` spec, the job first asks
    `consent.confirm(AddProgramServer { name, command, args: redact_args(args) })`; `false` →
    `declined`, nothing saved.
 3. When the secrets are not empty: `entry = new_mcp_entry_id()`, `save_mcp(store, entry, secrets)`
    (a keychain failure → `failed` "Could not save the values in the keychain"), then a
-   `KeychainRecord { server: name, scope, folder, entry }` is added to `extensions.json` (a write
-   failure → `failed` "Could not record the keychain entry", and the entry is deleted again).
-4. `add_json(spec, entry, mcp_helper)` → `CliCommand::mcp_add_json(name, json, scope)` → run.
+   `KeychainRecord { server: name, scope, folder, entry, env_names, header_names }` (names only)
+   is added to `extensions.json` (a write failure → `failed` "Could not record the keychain
+   entry", and the entry is deleted again).
+4. `add_json(spec, entry, mcp_helper)` → `CliCommand::mcp_add_json(name, json, scope)` → run. The
+   JSON reaches the agent CLI on stdin (`mcp add-json … -`, P3-T02), never in argv.
 5. A failed run deletes the entry and the record it saved. A done run emits `Changed { mcp }`; result
    `{ "message": … }` as in P3-T07.
 
@@ -131,15 +153,15 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
 The agent CLI never shows a web server's `headersHelper`, so the record in `extensions.json` is
 the only source for the entry; nothing is guessed from the CLI output.
 
-An `mcpRemove` write job: look up the `KeychainRecord` for (name, scope, resolved folder); run
-`mcp get <name>`, keeping its `keychain_entry`; run `mcp remove --scope <s> <name>`. When that
-succeeds:
+An `mcpRemove` write job decides from the record alone, plus the `in_keychain` flag the UI passes
+from the details it already loaded. It never runs `mcp get`, which would check (start) the
+server. It looks up the `KeychainRecord` for (name, scope, folder key), then runs `mcp remove
+--scope <s> <name>`. When that succeeds:
 
 - with a record: `delete_mcp(record.entry)` and drop the record (a failure to delete is reported
   in the result's `message`, the job is still `done`);
-- without a record, when `mcp get` showed Peroun's wrapper with an entry: nothing is deleted and
-  the `message` says "Peroun has no record of this server's saved values, so they were left in the
-  keychain.";
+- without a record and with `in_keychain` true: nothing is deleted and the `message` says "Peroun
+  has no record of this server's saved values, so they were left in the keychain.";
 - without a record otherwise: nothing more.
 
 `Changed { mcp }`.
@@ -179,6 +201,13 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
   healthy. `line` is the first non-empty stdout line, `clean_line(_, 200)`, or "timed out" and
   "could not start" on those errors. Result: `HealthResult[]` sorted by server.
 
+### Sessions in a folder
+
+`sessions_in_folder(folder)` resolves the folder with the P3-T07 folder rule and returns the keys
+of the open sessions whose folder canonicalises to it, in the order `sessions()` lists them; a
+session folder that does not canonicalise is skipped. The UI uses it for "Turn off in this
+folder", because `/var/…` and `/private/var/…` name one folder on macOS.
+
 ### Sign-in
 
 `login_spec` validates the name and folder and returns the spec for the agent's own sign-in in the
@@ -210,27 +239,44 @@ and a temporary settings file.
 - `mcp_list_coalesced`: two calls for one folder while the first blocks → one job id, one run.
 - `add_saves_secret_then_adds_json`: a stdio add with `TOKEN=fake-token-1234` → the store holds one
   `mcp-` entry with that value; `extensions.json` holds one `keychainEntries` record with the name,
-  scope and entry id and no `fake-token-1234`; the runner's last args are `mcp add-json --scope user
-  <name> <json>` whose JSON names the helper, `run`, the entry, `--` and the real program, and holds
-  no `fake-token-1234`.
+  scope, entry id and `envNames` `["TOKEN"]` and no `fake-token-1234`; the runner's last args are
+  `mcp add-json --scope user <name> -`, and its stdin holds JSON that names the helper, `run`, the
+  entry, `--` and the real program, and holds no `fake-token-1234`.
+- `add_refuses_secret_looking_url`: an http add with URL `https://h.invalid/mcp?token=abc` →
+  `Err` `invalidInput` "This address or argument looks like a secret. Put it in a header or
+  variable."; nothing saved, nothing run.
+- `add_refuses_secret_looking_args`: a stdio add with args `["--api-key","x"]` → the same error,
+  before any consent call.
+- `add_error_redacted`: add-json exits 1 with stderr
+  `invalid url https://h.invalid/?token=fake-token-1234` → the job error reads `token=•••` and
+  holds no `fake-token-1234`.
 - `add_failure_deletes_entry`: the add-json run exits 1 → the store is empty again and no record is
   left.
-- `remove_deletes_entry`: a record for `demo-wrapper` (local, the known folder) and `mcp get`
-  answering `mcp-get-wrapper.txt` → after `remove`, that entry is gone from the store and the
-  record from `extensions.json`.
-- `remove_web_server_uses_record`: a record for `demo-helper` (user) and `mcp get` answering
-  `mcp-get-helper.txt`, which names no entry → the recorded entry is deleted.
-- `remove_without_record_reports_and_keeps`: no record, `mcp get` answering
-  `mcp-get-wrapper.txt` → the store keeps the entry and the result's `message` says it was left in
-  the keychain.
+- `get_lists_keychain_names_for_wrapper`: `mcp get` answering `mcp-get-wrapper.txt` and a record
+  for `demo-wrapper` (local, the known folder) with `envNames` `["FAKE_SECRET"]` → the result has
+  `envNames` `["FAKE_SECRET"]`, `inKeychain` true, no `keychainEntry` field and no value; the store
+  is never read.
+- `get_marks_web_server_from_record`: `mcp get` answering `mcp-get-helper.txt` and a record for
+  `demo-helper` (user) with `headerNames` `["Authorization"]` → `headerNames` `["Authorization"]`,
+  `inKeychain` true.
+- `remove_deletes_entry`: a record for `demo-wrapper` (local, the known folder) → after `remove`,
+  the entry is gone from the store and the record from `extensions.json`; the runner received only
+  `mcp remove --scope local demo-wrapper`.
+- `remove_web_server_uses_record`: a record for `demo-helper` (user) → the recorded entry is
+  deleted; the runner never received `mcp get`.
+- `remove_user_server_with_folder_selected`: a user-scope record (folder `None`) and a remove
+  sent with a folder chosen → the record is found and its entry deleted.
+- `remove_without_record_reports_and_keeps`: no record and `in_keychain` true → the store keeps
+  the entry and the result's `message` says it was left in the keychain; the runner never
+  received `mcp get`.
 - `stdio_add_asks_consent`: consent sees `AddProgramServer` with redacted args before any store
   write or run; declined → nothing saved, nothing run.
 - `http_add_needs_no_consent`: an http add with a header runs without a consent call and uses
   `headersHelper`.
 - `paste_json_adds_like_the_form`: a pasted stdio object with `env` gives the same store entry
   shape and add-json arguments as the form.
-- `values_never_in_job_events`: across every test in this file, no recorded event, result, error
-  or `Debug` string contains `fake-token-1234`.
+- `values_never_in_job_events`: across every test in this file, `add_error_redacted` included,
+  no recorded event, result, error or `Debug` string contains `fake-token-1234`.
 
 `tests/ext_health.rs`:
 
@@ -250,6 +296,9 @@ and a temporary settings file.
 
 `tests/ext_login.rs`:
 
+- `sessions_in_folder_canonical`: sessions `a` (the known folder), `b` (the same folder through a
+  symlink, Unix), `c` (another folder) and `d` (a folder that no longer exists) → `["a","b"]`; an
+  unknown folder → `unknownFolder`.
 - `login_spec_args_and_title`: the sign-in program, arguments and hint from the Shapes section, the
   resolved folder, title "Sign in: <name>"; an invalid name → `invalidInput`.
 

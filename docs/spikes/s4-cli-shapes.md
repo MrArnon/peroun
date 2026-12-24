@@ -247,6 +247,45 @@ ruling names the tasks it changed.
     describes the agent's own folder trust, which a session in that folder can grant; Peroun never
     marks a folder trusted itself. P3-T11.
 
+### Review of the probe
+
+An independent review of `spike/P3-S1` (0 Critical, 10 Important, 13 Minor) was ruled on by the
+coordinator under the owner's delegation, 2026-12-24.
+
+1. **I1, I2. Every piece of free text is redacted.** P3-T04 exports `redact_detail`; live status
+    errors (P3-T06 host) and job error lines and messages (P3-T07, P3-T08) go through it, because
+    the SDK's errors and the agent CLI's stderr can echo the URLs and arguments it was given.
+2. **I3. Five more secret shapes.** URLs of any scheme lose their user info (database connection
+    strings are a normal way to configure servers); `--header`, `-H`, `cookie` and header-shaped
+    `Authorization:` values start a masking run; URLs inside brackets or quotes in details are
+    found; `--token=a b` masks `b`; unbalanced quotes without a secret flag mask from the quote
+    on. Each has a fixture line or a test row; JWTs (`eyJ…`) were added to the token prefixes.
+3. **I4. Remove never runs `mcp get`.** That would check, and so start, the server without
+    consent; remove decides from the record and the `inKeychain` flag the UI already holds.
+4. **I5. Details show the names Peroun keeps.** The agent CLI prints no names for a wrapped or
+    helper-backed server, so the record also holds the variable and header names (never values)
+    and details are enriched from it without reading the keychain.
+5. **I6. "Turn off for me" works.** A local-scope enable or disable accepts the same id at a
+    wider scope, and the after-check reads the effective state; P3-T12 checks it for real, since
+    the probe did not record it.
+6. **I7. The available list loads on request.** It reaches the plugin directories even with the
+    traffic flag, so it loads only on "Show available plugins", next to "This contacts the plugin
+    directories."; the spec lists that action and opening server details among the user actions
+    that may reach the network; P3-T12 asserts the recorded attempt count for it and states that
+    `mcp list` and `mcp get` reach the local test servers through `NO_PROXY`.
+7. **I8. The JSON marketplace form is tested**, since it is now the primary path.
+8. **I9. Lists hide Peroun's wrapper** (`in_keychain` on list rows), as the spec always said.
+9. **I10. No secret-looking URL or argument is added, and no JSON in argv.** The agent writes URLs
+    and arguments to its config in clear, so P3-T08 refuses one that redaction would mask; and
+    `RunSpec` gains `stdin`, so `mcp add-json -` reads its JSON from stdin.
+10. **Minors.** All 13 applied as wording or consistency fixes: the spec's stale passages and
+    amendments, the plan's header, decisions, lanes and review focus, the P3-S1 task file (scratch
+    `HOME`, files, fixtures, `feat_commit`), the last-line message fallback, test wording and
+    names, the component-name rule, one detail length wording, the entry-id form checked in the
+    parser, the user-scope record key, a canonical session-folder lookup through the core
+    (`ext_sessions_in_folder`), P3-T12's stale skip and its new end-to-end and cross-platform
+    checks, and `inKeychain` in place of the entry id across IPC.
+
 ### Spec amended
 
 The four spec passages the first rulings left out of date (the automatic first check, "Turn off

@@ -3,7 +3,7 @@ id: P3-T06
 title: "Live MCP status and plugin reload in open sessions"
 plan: plan-3-plugins-and-mcp
 status: todo
-depends_on: [P2-T14]
+depends_on: [P2-T14, P3-T04]
 test_commit: null
 feat_commit: null
 ---
@@ -63,7 +63,8 @@ pub fn valid_mcp_name(name: &str) -> bool;  // 1..=200 chars; none below U+0020,
                                             // U+007F..=U+009F, U+200B..=U+200F, U+202A..=U+202E,
                                             // U+2066..=U+2069, U+FEFF
 impl AgentHost {
-    pub fn mcp_status(&self, key: &str) -> Result<serde_json::Value, String>;   // the McpLive array
+    pub fn mcp_status(&self, key: &str) -> Result<serde_json::Value, String>;   // the McpLive array,
+                                                // every `error` through redact_detail
     pub fn mcp_reconnect(&self, key: &str, name: &str) -> Result<(), String>;
     pub fn mcp_toggle(&self, key: &str, name: &str, enabled: bool) -> Result<(), String>;
     pub fn reload_plugins(&self, key: &str, force: bool) -> Result<serde_json::Value, String>;
@@ -110,6 +111,10 @@ impl AgentHost {
 - Host: each method validates `name` with `valid_mcp_name` (else `Err("not a valid server name")`)
   and forwards over the existing RPC with the existing request timeout; `mcp_status` returns the
   `servers` array, `reload_plugins` the result object.
+- **Live errors are redacted in the host.** `mcp_status` passes every row's non-null `error`
+  through `peroun_cli::mcp::redact_detail` (P3-T04) and bounds it again with
+  `peroun_cli::text::clean_line(_, 500)` before returning, because the SDK's error text can echo
+  addresses and tokens like the agent CLI's details do. The sidecar's `cleanLine` stays as it is.
 
 ## Tests
 
@@ -144,6 +149,9 @@ impl AgentHost {
   returns the fake's answer.
 - `invalid_server_name_refused`: `""`, a 201-character name and `"a\u{202e}b"` → `Err("not a valid
   server name")`, and the fake receives nothing.
+- `error_redacted`: the fake answers a row whose `error` is
+  `"Failed https://u:p@h.invalid/?k=fake-token-1234 Bearer fake-token-1234"` → the returned
+  array holds no `fake-token-1234` and no `u:p@`.
 
 ## Rulings
 

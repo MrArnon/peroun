@@ -133,8 +133,9 @@ pub fn source_kind(source: &str) -> SourceKind;
 
   - Inventory rows follow the `Component inventory` line: the kind is the text before the
     parenthesised count (`Skills`, `Agents`, `Commands`, `Hooks`, `MCP servers`, `LSP servers`;
-    singular or plural, any case); the names are the text after the count up to a double space
-    or an opening parenthesis, split on a comma and a space. Commands are counted under `Skills`.
+    singular or plural, any case); the names are the text after the count and the whitespace
+    that follows it, up to the next double space or `(`, split on a comma and a space. Commands
+    are counted under `Skills`.
   - The line starting with `Always-on:` (after indentation) gives `always_on`; `~` prefix and `,`
     or `_` separators allowed.
   - Rows under the `component  always-on  on-invoke` header give each named component's `tokens`
@@ -186,8 +187,12 @@ pub fn source_kind(source: &str) -> SourceKind;
 
 `tests/marketplaces.rs`:
 
-- `marketplace_fixture_parses`: `marketplace-list.txt` gives the names, sources, kinds and plugin
-  counts in `EXPECTED.md`.
+- `marketplace_fixture_parses`: `marketplace-list.json` and `marketplace-list.txt` each give the
+  names, sources, kinds and plugin counts in `EXPECTED.md`, the same for both.
+- `marketplace_json_source_kinds`: inline JSON entries with `source` `github` (and `repo`), `git`
+  (and `url`), `file` (and `path`) and an unknown `source` with a `path` → GitHub, Git, File and
+  `source_kind` of the path; an entry with `repo`, `url` and `path` shows `repo`, one with `url`
+  and `path` shows `url`.
 - `marketplace_source_kinds`: `owner/repo` and `owner/repo#v1` → GitHub;
   `https://git.example.invalid/a/b.git` and `git@host:a/b.git` → Git;
   `https://example.invalid/m.json` → Url; `./m`, `/opt/m`, `~/m`, `C:\m` → Directory;

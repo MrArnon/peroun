@@ -30,7 +30,11 @@ No new exports are needed by other lanes.
 ### Plugins: lists
 
 - When the panel first becomes `visible`, when `folder` changes, and on `ext-changed` with
-  `plugins`: `extPlugins(folder, false)` and `extPlugins(folder, true)` run as jobs. While waiting
+  `plugins`: `extPlugins(folder, false)` runs as a job. The available list reaches the network
+  (the agent CLI refreshes the plugin directories, even with its traffic flag), so
+  `extPlugins(folder, true)` runs only when the user presses "Show available plugins", which sits
+  next to the one-line note "This contacts the plugin directories."; once shown, the button reads
+  "Refresh available plugins" and the list is reloaded only when it is pressed again. While waiting
   the status line says "Loading…"; a failed job shows its message in a `role="alert"` line and an
   error toast.
 - A search box (`aria-label="Search plugins"`) filters both lists by name or description, case
@@ -131,7 +135,11 @@ links; web addresses are selectable text.
   only.
 - `needs_terminal_offers_terminal`: a `needsTerminal` failure shows "Install in a terminal", which
   opens a terminal titled "Install: <name>".
-- `available_list_searchable`: typing filters by name and by description.
+- `available_loads_only_on_request`: becoming visible, a folder change and `ext-changed` call
+  `extPlugins(folder, false)` only; "Show available plugins" (with the note "This contacts the
+  plugin directories." beside it) calls `extPlugins(folder, true)` once.
+- `available_list_searchable`: after "Show available plugins", typing filters by name and by
+  description.
 - `text_rendered_inert`: a description `<img src=x onerror=alert(1)>` and `[a](javascript:x)`
   render as that text; the panel has no `img` and no `a` element from it.
 - `marketplace_add_form`: submit sends the source; an `invalidInput` error shows under the field

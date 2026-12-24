@@ -36,10 +36,25 @@ reads (so the debug `peroun-mcp-env` finds the entries), and a consent that answ
   started in the scratch folder (the existing e2e harness) lists the server as connected, and the
   server's own log shows it received the value.
 - `http_server_receives_keychain_header`: the same for a local HTTP server and an `Authorization`
-  header through `headersHelper` (skipped with a note if P3-S1 found `headersHelper` unsupported).
+  header through `headersHelper` (P3-S1 confirmed the agent CLI runs it).
 - `remove_deletes_the_entry`: removing either server deletes its entry from the test store.
 - `no_outbound_connection_from_reads`: with a refusing logging proxy in `HTTPS_PROXY` and
-  `HTTP_PROXY`, every read job records no connection attempt.
+  `HTTP_PROXY`, and `NO_PROXY=127.0.0.1,localhost`, every read job except the `--available`
+  plugin list records no connection attempt. `mcp list` and `mcp get` reach the local test
+  servers directly through `NO_PROXY`; those connections are not proxy attempts.
+- `available_read_attempts_recorded`: the same proxy and the traffic flag; the `--available`
+  plugin list makes exactly the number of attempts P3-S1 recorded (2 with agent CLI 2.1.358). A
+  different count fails the test, so the spike's record and the "Show available plugins" note are
+  revisited.
+- `enable_and_disable_relisted`: disable and enable an installed plugin; each job's second list
+  shows the new state; enabling an id that is not installed fails with "This plugin is not
+  installed here".
+- `turn_off_for_me_disables_a_project_plugin_locally`: install a plugin at project scope, disable
+  it with scope local; the job is `done` and the folder's effective state is off (this case was
+  not probed in P3-S1).
+- `marketplace_remove_lists_every_scope`: install plugins from the local marketplace at user,
+  project and local scope; the consent of a marketplace remove lists all three; afterwards none is
+  installed.
 
 ### Manual and visual checks
 
@@ -50,6 +65,8 @@ reads (so the debug `peroun-mcp-env` finds the entries), and a consent that answ
   findings fixed in one wave and re-shot.
 - Keyboard-only pass through all three tabs and the add form; a screen reader pass on macOS
   (VoiceOver) for the switch, the menus, the tabs and the live regions.
+- The two keychain end-to-end tests also run on Linux and Windows, since P3-S1 probed the
+  `headersHelper` quoting and the `run` wrapper on macOS only.
 - A debug bundle (`cargo tauri build --debug`) on macOS: `peroun-mcp-env` sits beside the app
   binary, and a stdio server added through the app starts in a terminal session.
 

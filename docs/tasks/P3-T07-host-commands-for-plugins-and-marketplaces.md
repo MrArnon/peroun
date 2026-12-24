@@ -3,7 +3,7 @@ id: P3-T07
 title: "Host commands for plugins and marketplaces"
 plan: plan-3-plugins-and-mcp
 status: todo
-depends_on: [P3-T03]
+depends_on: [P3-T03, P3-T04]
 test_commit: null
 feat_commit: null
 ---
@@ -138,7 +138,7 @@ pub struct DialogConsent { /* AppHandle */ }   // tauri-plugin-dialog, blocking,
 | --- | --- |
 | `plugins` | `peroun_cli::plugins::PluginList` |
 | `pluginDetails` | `peroun_cli::plugins::PluginDetails` |
-| `pluginAction`, `marketplaceAction` | `{ "message": <text> }`: the `message` field of the JSON object on the last non-empty stdout line, else the first non-empty stdout line, `clean_line` 300, or `""` |
+| `pluginAction`, `marketplaceAction` | `{ "message": <text> }`: the `message` field of the JSON object on the last non-empty stdout line, else that last non-empty line itself, through `peroun_cli::mcp::redact_detail`, then `clean_line` 300, or `""` |
 | `marketplaces` | `Vec<peroun_cli::marketplaces::Marketplace>` |
 
 A run that exits non-zero fails the job; a list that does not parse fails it with `parse`.
@@ -168,9 +168,12 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
 - **Enable and disable are checked.** They are offered only for listed, installed rows, and the
   agent CLI reports success for ids that are not installed. So an `enable` or `disable` job first
   runs the list (as above) and fails with `invalidInput` "This plugin is not installed here" when no
-  row has the id (and the given scope); after a run that exits 0 it runs the list again and fails
-  with `failed` "The agent did not change the plugin" unless that row's `enabled` now matches the
-  action.
+  row has the id at the given scope; a `local` request also accepts a row of the same id at a
+  wider scope (project or user) in the resolved folder, which is how "Turn off for me" disables a
+  project plugin for one person. After a run that exits 0 it runs the list again and fails with
+  `failed` "The agent did not change the plugin" unless the id's effective state in the folder now
+  matches the action: the `enabled` of its row at the narrowest scope present (local, then
+  project, then user).
 - **Marketplace remove lists what it takes.** Removing a marketplace makes the agent uninstall its
   plugins in every scope and folder. A `remove` job first runs `plugin list --json` in `home`
   without the folder filter, collects the installed rows whose marketplace is the name, and asks
@@ -195,7 +198,7 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
 | `timeout` | Timed out after <n> seconds |
 | `tooLarge` | The output was too large |
 | `spawn` | Could not start the agent's command-line tool |
-| `failed` | The command failed: <`Output::first_error_line`>, or "The command failed" when there is none |
+| `failed` | The command failed: <`Output::first_error_line` through `redact_detail`>, or "The command failed" when there is none |
 | `needsTerminal` | This plugin runs an install command. Install it in a terminal to review that command first. |
 | `declined` | Cancelled |
 | `invalidInput` | the validator's message |
@@ -270,8 +273,8 @@ value, `known()` from temporary folders, and an `emit` that records events.
 `tests/ext_plugins.rs`:
 
 - `plugins_list_runs_list_json`: args `["plugin","list","--json"]`; with no folder, the `done`
-  result equals the parse of `plugin-list-installed.json` without the rows that have a project
-  path (rows 3, 5 and 6 of `EXPECTED.md`).
+  result keeps rows 3, 5 and 6 of `EXPECTED.md`, which have no project path, and drops the
+  others.
 - `plugins_filtered_by_folder`: an inline list with a user row, a local row whose `projectPath`
   is the known folder (spelled through a symlink on Unix), a project row of another folder and a
   row with a missing folder → for the known folder, the user and local rows; with no folder, the
@@ -279,7 +282,14 @@ value, `known()` from temporary folders, and an `emit` that records events.
 - `update_passes_row_scope`: an `update` request with scope project → args
   `["plugin","update","a@m","--json","--scope","project"]`; with no scope, no `--scope`.
 - `action_message_from_json_line`: stdout `notice\n{"outcome":"ok","message":"Done \u001b[1mx"}`
-  → result `{ "message": "Done x" }`; stdout without JSON → its first non-empty line.
+  → result `{ "message": "Done x" }`; stdout without JSON (`marketplace update` with no name)
+  `skipped one\n✔ Updated 1 marketplace\n` → its last non-empty line.
+- `error_and_message_redacted`: an exit 1 with stderr `bad https://u:p@h.invalid/?token=abc` →
+  "The command failed: bad https://•••@h.invalid/?token=•••"; a JSON `message` holding
+  `Bearer abc` → `Bearer •••`.
+- `turn_off_for_me_disables_project_plugin_locally`: the list holds `a@m` at project scope only;
+  `disable` with scope local runs `plugin disable a@m --json --scope local`; the second list shows
+  the project row disabled → `done`.
 - `enable_unknown_plugin_refused`: the list does not hold `a@m` → `failed` `invalidInput` "This
   plugin is not installed here"; enable never runs.
 - `enable_checked_by_relisting`: enable exits 0 but the second list still shows the row disabled
