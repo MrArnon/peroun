@@ -21,7 +21,8 @@ commands:
   commit-msg <file>                 check a commit message file
   changelog <version> [--date D]    assemble changelog.d fragments into CHANGELOG.md
   notices                           regenerate the dependency notices in THIRD_PARTY_NOTICES.md
-  bundle-prep [--target TRIPLE]     build and stage the sidecar and key helper for a release bundle
+  bundle-prep [--target TRIPLE]     build and stage the sidecar and the keychain helpers for a
+                                    release bundle
   packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
                                     target/packages
   linux                             run the gate in a Linux container (Docker)
