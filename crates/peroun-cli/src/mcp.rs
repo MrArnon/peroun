@@ -46,6 +46,8 @@ const SECRET_NAMES: &[&str] = &[
     "cookie",
     "session",
 ];
+const SECRET_PARTS: &[&str] = &["key", "pw", "creds"];
+const MAX_DEPTH: usize = 32;
 const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
 const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '<'];
 const CLOSERS: &[char] = &[')', ']', '}', '"', '\'', '>', ',', '.', ';', ':'];
@@ -552,14 +554,15 @@ fn contains_secret_word(s: &str) -> bool {
     SECRET_WORDS.iter().any(|w| s.contains(w))
 }
 
-/// A name whose value is a secret: one of [`SECRET_NAMES`] anywhere, or `key` as a whole part.
+/// A name whose value is a secret: one of [`SECRET_NAMES`] anywhere, or one of
+/// [`SECRET_PARTS`] as a whole part.
 fn is_secret_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    SECRET_NAMES.iter().any(|w| lower.contains(w)) || has_key_part(name)
+    SECRET_NAMES.iter().any(|w| lower.contains(w)) || has_secret_part(name)
 }
 
 /// Parts split at punctuation and at a lower-to-upper case change, as in `sshKey` or `SSH_KEY`.
-fn has_key_part(name: &str) -> bool {
+fn has_secret_part(name: &str) -> bool {
     let b = name.as_bytes();
     let mut start = 0;
     for i in 0..=b.len() {
@@ -568,7 +571,11 @@ fn has_key_part(name: &str) -> bool {
         if alnum && !hump {
             continue;
         }
-        if b[start..i].eq_ignore_ascii_case(b"key") {
+        let part = &b[start..i];
+        if SECRET_PARTS
+            .iter()
+            .any(|p| part.eq_ignore_ascii_case(p.as_bytes()))
+        {
             return true;
         }
         start = if hump { i } else { i + 1 };
@@ -576,9 +583,19 @@ fn has_key_part(name: &str) -> bool {
     false
 }
 
-/// Flags also keep the older, wider word list, read with and without their dashes.
+/// Flags read the wide list with and without their dashes.
 fn is_secret_flag_name(name: &str) -> bool {
     is_secret_name(name) || contains_secret_word(&name.replace('-', ""))
+}
+
+/// A name before `:` or `=` reads the wide list too, but `key` only as a whole part, so
+/// `monkey:banana` stays readable.
+fn is_secret_key_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    is_secret_name(name)
+        || SECRET_WORDS
+            .iter()
+            .any(|w| *w != "key" && lower.contains(w))
 }
 
 fn is_scheme_char(c: char) -> bool {
@@ -933,6 +950,16 @@ enum Run {
     Mask,
     /// After `--flag=value`: a following `NAME=value` keeps its name.
     MaskKeepingNames,
+    /// Inside a quoted value: masks up to the word holding this closing quote.
+    Quote(u8),
+}
+
+fn follow(then: Then, run: &mut Run, mask_next: &mut bool) {
+    match then {
+        Then::Nothing => {}
+        Then::Start(next) => *run = next,
+        Then::MaskNext => *mask_next = true,
+    }
 }
 
 enum Then {
@@ -983,6 +1010,20 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
             }
             continue;
         }
+        if let Run::Quote(q) = run {
+            secret = true;
+            let Some(at) = quote_end(arg.as_bytes(), 0, q) else {
+                out.push(MASK.to_string());
+                continue;
+            };
+            run = Run::Off;
+            let tail = &arg[at..];
+            let step = redact_word(tail);
+            secret |= step.secret;
+            follow(step.then, &mut run, &mut mask_next);
+            out.push(format!("{MASK}{}", step.text.as_deref().unwrap_or(tail)));
+            continue;
+        }
         if run != Run::Off {
             // URL-safe base64 can start with `-`, so only a flag-shaped word ends the run.
             if !is_flag_shape(arg) {
@@ -998,11 +1039,7 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
         }
         let step = redact_word(arg);
         secret |= step.secret;
-        match step.then {
-            Then::Nothing => {}
-            Then::Start(next) => run = next,
-            Then::MaskNext => mask_next = true,
-        }
+        follow(step.then, &mut run, &mut mask_next);
         out.push(step.text.unwrap_or_else(|| arg.to_string()));
     }
     (out, secret)
@@ -1074,6 +1111,79 @@ fn ends_value(b: u8) -> bool {
     b.is_ascii_whitespace() || b",;&\"')]}>".contains(&b)
 }
 
+/// The index of the unescaped `quote` at or after `from`.
+fn quote_end(b: &[u8], from: usize, quote: u8) -> Option<usize> {
+    let mut j = from;
+    while j < b.len() {
+        match b[j] {
+            b'\\' => j += 2,
+            c if c == quote => return Some(j),
+            _ => j += 1,
+        }
+    }
+    None
+}
+
+/// The index of the bracket that closes the one at `open`, past quoted strings; `None` when the
+/// word ends first or nesting goes deeper than [`MAX_DEPTH`].
+fn nested_end(b: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0;
+    let mut j = open;
+    while j < b.len() {
+        match b[j] {
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > MAX_DEPTH {
+                    return None;
+                }
+            }
+            b'}' | b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(j);
+                }
+            }
+            q @ (b'"' | b'\'') => j = quote_end(b, j + 1, q)?,
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
+/// The value after a name's separators, and what follows when the word ends first: an object or
+/// array up to its matching close, a quoted string up to its closing quote, or a plain value up
+/// to the first delimiter.
+fn value_span(
+    b: &[u8],
+    at: usize,
+    opener: Option<usize>,
+    quote: Option<u8>,
+    flag: bool,
+    seps: &[u8],
+) -> (usize, usize, Then) {
+    if let Some(open) = opener {
+        return match nested_end(b, open) {
+            Some(close) => (open + 1, close, Then::Nothing),
+            None => (open + 1, b.len(), Then::Start(Run::Mask)),
+        };
+    }
+    if let Some(q) = quote {
+        return match quote_end(b, at, q) {
+            Some(close) => (at, close, Then::Nothing),
+            None => (at, b.len(), Then::Start(Run::Quote(q))),
+        };
+    }
+    let end = at + b[at..].iter().take_while(|&&c| !ends_value(c)).count();
+    // A header may carry its value on into the next word.
+    let then = match (end == b.len(), flag) {
+        (true, true) => Then::Start(Run::MaskKeepingNames),
+        (true, false) if seps.iter().any(|c| b":\"'".contains(c)) => Then::Start(Run::Mask),
+        _ => Then::Nothing,
+    };
+    (at, end, then)
+}
+
 /// Masks the value after every secret-like name in a word: a flag, `NAME`, JSON key, query key
 /// or dotted name, followed by separators. Names are runs no longer than [`NAME_BYTES`], and
 /// each byte is read a bounded number of times, so the scan stays linear.
@@ -1094,12 +1204,7 @@ fn name_values(word: &str) -> Option<Step> {
         let name = &word[start..i];
         let flag = name.starts_with('-');
         let bare = name.trim_start_matches('-');
-        let named = if flag {
-            is_secret_flag_name(bare)
-        } else {
-            is_secret_name(bare)
-        };
-        if name.len() > NAME_BYTES || !named {
+        if name.len() > NAME_BYTES {
             continue;
         }
         let sep_start = i;
@@ -1107,9 +1212,34 @@ fn name_values(word: &str) -> Option<Step> {
             i += 1;
         }
         let seps = &b[sep_start..i];
+        let keyed = seps.iter().any(|c| b":=".contains(c));
+        let named = if flag {
+            is_secret_flag_name(bare)
+        } else if keyed {
+            is_secret_key_name(bare)
+        } else {
+            is_secret_name(bare)
+        };
+        if !named {
+            continue;
+        }
+        let opener = seps
+            .iter()
+            .position(|c| b"{[".contains(c))
+            .map(|at| sep_start + at);
+        // The first quote after a quoted name closes it; a later one opens the value.
+        let quoted_name = start > 0 && b"\"'".contains(&b[start - 1]);
+        let quote = seps.last().copied().filter(|&q| {
+            (q == b'"' || q == b'\'')
+                && seps.iter().filter(|&&c| c == q).count()
+                    > usize::from(quoted_name && b[start - 1] == q)
+        });
         if i == b.len() {
             // The value, if any, is in the next word.
-            if flag || seps.iter().any(|c| b"=:,".contains(c)) {
+            if let (None, Some(q), true) = (opener, quote, flag || keyed) {
+                found = true;
+                then = Then::Start(Run::Quote(q));
+            } else if flag || opener.is_some() || seps.iter().any(|c| b"=:,".contains(c)) {
                 found = true;
                 then = Then::Start(Run::Mask);
             }
@@ -1118,25 +1248,17 @@ fn name_values(word: &str) -> Option<Step> {
         if seps.is_empty() || (!flag && seps.iter().all(u8::is_ascii_whitespace)) {
             continue;
         }
-        let value_start = i;
-        while i < b.len() && !ends_value(b[i]) {
-            i += 1;
-        }
-        if value_start == i {
+        let (from, to, next) = value_span(b, i, opener, quote, flag, seps);
+        i = i.max(to);
+        if from >= to {
             continue;
         }
-        out.push_str(&word[copied..value_start]);
+        out.push_str(&word[copied..from]);
         out.push_str(MASK);
-        copied = i;
+        copied = to;
         found = true;
         secret = true;
-        // A header or an unclosed quote may carry its value on into the next word.
-        let open = seps.iter().any(|c| b":\"'".contains(c));
-        then = match (i == b.len(), flag) {
-            (true, true) => Then::Start(Run::MaskKeepingNames),
-            (true, false) if open => Then::Start(Run::Mask),
-            _ => Then::Nothing,
-        };
+        then = next;
     }
     if !found {
         return None;
@@ -1180,8 +1302,10 @@ fn scheme_values(word: &str) -> (Option<String>, bool) {
         if end < copied {
             continue;
         }
+        let sep = usize::from(matches!(b.get(end), Some(b':' | b'=')));
         let start = end
-            + b[end..]
+            + sep
+            + b[end + sep..]
                 .iter()
                 .take_while(|c| c.is_ascii_whitespace())
                 .count();
@@ -1227,10 +1351,18 @@ fn redact_one_word(arg: &str) -> Step {
         }
         let opening = &arg[..arg.len() - opened.len()];
         let value_secret = token_kind(trim_punctuation(value)) == Some(true);
+        // An unclosed quote or bracket carries the value on into the next words.
+        let then = match scanned {
+            Some(Step {
+                then: Then::Start(run),
+                ..
+            }) => Then::Start(run),
+            _ => Then::Nothing,
+        };
         return Step::replace(
             format!("{opening}{name}={MASK}"),
             named_secret || value_secret,
-            Then::Nothing,
+            then,
         );
     }
     scanned.unwrap_or_else(|| Step::keep(Then::Nothing))
