@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
 import {
   HIDDEN_KEY,
@@ -23,6 +23,23 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const [git, setGit] = useState(initGit);
   const hidden = useGroupList(HIDDEN_KEY);
   const collapseGroups = useCollapseByDefault();
+  const collapseBox = useRef<HTMLInputElement>(null);
+  const hiddenList = useRef<HTMLUListElement>(null);
+  const focusAfterShow = useRef<number | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the hidden list changes
+  useEffect(() => {
+    const at = focusAfterShow.current;
+    if (at === null) return;
+    focusAfterShow.current = null;
+    const buttons = hiddenList.current?.querySelectorAll<HTMLButtonElement>("button") ?? [];
+    (buttons[Math.min(at, buttons.length - 1)] ?? collapseBox.current)?.focus();
+  }, [hidden.list]);
+
+  const show = (label: string) => {
+    focusAfterShow.current = hidden.list.indexOf(label);
+    hidden.remove(label);
+  };
   return (
     <div className="settings">
       <section className="settings-section">
@@ -50,12 +67,12 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
                 {m.label}
               </option>
             ))}
-            <option value={USE_SETTINGS}>Use my Claude settings</option>
+            <option value={USE_SETTINGS}>Use my agent settings</option>
           </select>
         </div>
         <p id={modeHint} className="settings-hint">
           New and resumed sessions start in this mode. If it is not available, the session starts in
-          the mode from your Claude settings and says why.
+          the mode from your agent settings and says why.
         </p>
         <div className="settings-row">
           <label htmlFor={removalId}>Remove closed sessions from Live after</label>
@@ -87,29 +104,32 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         </label>
         <label className="settings-check">
           <input
+            ref={collapseBox}
             type="checkbox"
             checked={collapseGroups}
             onChange={(e) => setCollapseByDefault(e.target.checked)}
           />
           Collapse repository groups by default
         </label>
-        <div className="settings-hidden">
-          <h4>Hidden repositories</h4>
-          {hidden.list.length === 0 ? (
-            <p className="settings-hint">No repositories are hidden.</p>
-          ) : (
-            <ul>
+        {hidden.list.length === 0 ? (
+          <p className="settings-hint">
+            To hide a repository, open the options menu on its group in the sidebar.
+          </p>
+        ) : (
+          <div className="settings-hidden">
+            <h4>Hidden repositories</h4>
+            <ul ref={hiddenList}>
               {hidden.list.map((label) => (
                 <li key={label} className="settings-row">
                   <span>{label}</span>
-                  <button type="button" onClick={() => hidden.remove(label)}>
+                  <button type="button" onClick={() => show(label)}>
                     Show<span className="visually-hidden"> {label}</span>
                   </button>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </div>
+        )}
       </section>
       <section className="settings-section">
         <h3>Notifications</h3>
