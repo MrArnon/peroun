@@ -1,4 +1,4 @@
-use peroun_cli::mcp::{holds_secret, redact_args, redact_detail};
+use peroun_cli::mcp::{holds_secret, parse_mcp_get, parse_mcp_list, redact_args, redact_detail};
 
 fn strs(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_string()).collect()
@@ -161,4 +161,58 @@ fn percent_encoded_query_values_are_masked() {
     );
     let out = redact_detail("https%3A%2F%2Fh.invalid%2Fmcp%3Fpage%3D2%23frag");
     assert_eq!(out, "https%3A%2F%2Fh.invalid%2Fmcp%3Fpage%3D•••");
+}
+
+fn list_target(target: &str) -> String {
+    let list = parse_mcp_list(&format!("demo: {target} - ✔ Connected\n"));
+    assert_eq!(list.servers.len(), 1, "{list:?}");
+    list.servers[0].target.clone()
+}
+
+fn get_command(command: &str, args: &str) -> (Option<String>, Vec<String>) {
+    let text = format!(
+        "demo:\n  Scope: User config (available in all your projects)\n  Status: ✔ Connected\n  Type: stdio\n  Command: {command}\n  Args: {args}\n"
+    );
+    let details = parse_mcp_get(&text).unwrap();
+    (details.command, details.args)
+}
+
+#[test]
+fn a_plain_program_name_with_a_token_prefix_stays_readable() {
+    assert_eq!(list_target("sk-tools serve"), "sk-tools serve");
+    assert_eq!(list_target("xoxo-server --port 1"), "xoxo-server --port 1");
+    let (command, args) = get_command("sk-tools", "serve sk-abc");
+    assert_eq!(command.as_deref(), Some("sk-tools"));
+    assert_eq!(args, strs(&["serve", "•••"]));
+}
+
+#[test]
+fn a_token_shaped_program_word_is_masked() {
+    for program in [
+        "sk-abcdefghijklmnop1234",
+        "ghp_0123456789abcdefABCDEF",
+        "xoxb-1234567890123456-abc",
+    ] {
+        let out = list_target(&format!("{program} serve"));
+        assert_eq!(out, "••• serve", "{program}");
+        let (command, _) = get_command(program, "serve");
+        assert_eq!(command.as_deref(), Some("•••"), "{program}");
+    }
+}
+
+#[test]
+fn arguments_keep_prefix_masking() {
+    assert_eq!(list_target("node sk-tools"), "node •••");
+    assert_eq!(list_target("node xoxo-server"), "node •••");
+    assert_eq!(redact_args(&strs(&["sk-tools"])), strs(&["•••"]));
+}
+
+#[test]
+fn slash_in_password_fallback_keeps_the_host() {
+    let out = redact_args(&strs(&["https://h/a:b@c"]));
+    assert_eq!(out, strs(&["https://h/•••@c"]));
+    assert!(holds_secret(None, &strs(&["https://h/a:b@c"])));
+    hides("https://h/a:fake-pw@c", "fake-pw");
+    let out = redact_args(&strs(&["https://user:pa/ss@host/x"]));
+    assert_eq!(out, strs(&["https://•••@host/x"]));
 }

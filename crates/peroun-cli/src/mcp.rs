@@ -49,7 +49,7 @@ const SECRET_NAMES: &[&str] = &[
 const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
 const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '<'];
 const CLOSERS: &[char] = &[')', ']', '}', '"', '\'', '>', ',', '.', ';', ':'];
-/// Characters after which rules 3 to 8 are tried again inside a word.
+/// Characters after which token prefixes and `-H` headers are looked for again inside a word.
 const INNER_STARTS: &[char] = &['(', '[', '{', '"', '\'', '<', '=', ':', ','];
 const QUOTES: &[char] = &['"', '\''];
 
@@ -178,10 +178,13 @@ fn parse_list_line(line: &str) -> Option<McpServer> {
             let words: Vec<&str> = body.split_whitespace().collect();
             match wrapper_in_words(&words) {
                 Some(program) => (
-                    redact_words(&words[program..], unbalanced(body)).join(" "),
+                    redact_program_line(&words[program..], unbalanced(body)).join(" "),
                     true,
                 ),
-                None => (redact_words(&words, unbalanced(body)).join(" "), false),
+                None => (
+                    redact_program_line(&words, unbalanced(body)).join(" "),
+                    false,
+                ),
             }
         }
         _ => (redact_address(body), false),
@@ -320,7 +323,10 @@ pub fn parse_mcp_get(stdout: &str) -> Option<McpServerDetails> {
     };
     let command = command.map(|c| {
         let words: Vec<&str> = c.split_whitespace().collect();
-        clean_line(&redact_words(&words, unbalanced(c)).join(" "), PART_BYTES)
+        clean_line(
+            &redact_program_line(&words, unbalanced(c)).join(" "),
+            PART_BYTES,
+        )
     });
     let args = redact_words(rest, unbalanced(&args_clean))
         .iter()
@@ -454,6 +460,41 @@ fn redact_words(words: &[&str], unbalanced: bool) -> Vec<String> {
         out.push(MASK.to_string());
     }
     out
+}
+
+/// [`redact_words`] for a line that starts with its program, whose plain name stays readable
+/// even with a token prefix, as in `sk-tools serve`.
+fn redact_program_line(words: &[&str], unbalanced: bool) -> Vec<String> {
+    match words.split_first() {
+        Some((&first, rest)) if is_plain_program(first) => {
+            let mut out = vec![visible(first).into_owned()];
+            out.extend(redact_words(rest, unbalanced));
+            out
+        }
+        _ => redact_words(words, unbalanced),
+    }
+}
+
+/// A name with a token prefix, but not a token: no run of 16 or more token characters after
+/// the prefix, unless a `/` shows it is a path.
+fn is_plain_program(word: &str) -> bool {
+    let word = visible(word);
+    let lower = word.to_ascii_lowercase();
+    let Some(prefix) = TOKEN_PREFIXES.iter().find(|p| lower.starts_with(**p)) else {
+        return false;
+    };
+    let name_chars = word
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '\\'));
+    let long_run = word[prefix.len()..]
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|run| run.len() >= 16);
+    name_chars
+        && (word.contains('/') || !long_run)
+        && jwt_start(&word).is_none()
+        && !is_token_shape(&word)
+        && !is_padded_base64(&word)
+        && scheme_values(&word) == (None, false)
 }
 
 /// A URL alone goes through [`redact_url`]; anything longer is redacted word by word.
@@ -643,12 +684,13 @@ fn redact_urls_in(word: &str, outer: bool) -> Option<(String, bool)> {
     Some((out, secret))
 }
 
-/// Where the user info ends: the last `@` of the authority, or, for a password holding `/`,
-/// the last `@` before any `?` or `#` when a `:` that is not a port comes before it.
-fn user_info_end(rest: &str) -> Option<usize> {
+/// Where the user info starts and ends: up to the last `@` of the authority, or, for a password
+/// holding `/`, up to the last `@` before any `?` or `#` when a `:` that is not a port comes
+/// before it. A host before that `:` and its `/` stays out of the user info.
+fn user_info_span(rest: &str) -> Option<(usize, usize)> {
     let authority = rest.find('/').unwrap_or(rest.len());
     if let Some(at) = rest[..authority].rfind('@') {
-        return Some(at);
+        return Some((0, at));
     }
     let head = rest.find(['?', '#']).unwrap_or(rest.len());
     let at = rest[..head].rfind('@')?;
@@ -662,10 +704,11 @@ fn user_info_end(rest: &str) -> Option<usize> {
         let digits = &rest[c + 1..authority.max(c + 1)];
         c < authority && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
     };
-    rest[..at]
+    let (colon, _) = rest[..at]
         .match_indices(':')
-        .any(|(c, _)| c >= host_start && !is_port(c))
-        .then_some(at)
+        .find(|&(c, _)| c >= host_start && !is_port(c))?;
+    let start = if colon < authority { 0 } else { authority + 1 };
+    Some((start, at))
 }
 
 /// Masks user info and query values and drops the fragment; also says whether it held a secret.
@@ -678,12 +721,13 @@ fn redact_full_url(url: &str, sep: usize, outer: bool) -> (String, bool) {
     out.push_str(&url[..after]);
     let mut rest = &url[after..];
     let mut secret = false;
-    let at = if encoded {
-        encoded_user_info_end(rest)
+    let user_info = if encoded {
+        encoded_user_info_end(rest).map(|at| (0, at))
     } else {
-        user_info_end(rest)
+        user_info_span(rest)
     };
-    if let Some(at) = at {
+    if let Some((start, at)) = user_info {
+        out.push_str(&rest[..start]);
         out.push_str(MASK);
         rest = &rest[at..];
         secret = true;
@@ -786,7 +830,7 @@ fn push_path(out: &mut String, before: &str, encoded: bool) -> bool {
     secret
 }
 
-/// Ruling 7: a known token prefix, a JWT, or a run of 32 or more letters and digits.
+/// A known token prefix, a JWT, or a run of 32 or more letters and digits.
 fn is_token_segment(s: &str) -> bool {
     let lower = s.to_ascii_lowercase();
     TOKEN_PREFIXES.iter().any(|p| lower.starts_with(p))
