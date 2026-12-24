@@ -17,7 +17,14 @@ import {
   sessionChildren,
 } from "./api";
 import { groupSessions, repoLabel } from "./grouping";
-import { COLLAPSED_KEY, HIDDEN_KEY, useGroupList } from "./groupPrefs";
+import {
+  COLLAPSED_KEY,
+  EXPANDED_KEY,
+  HIDDEN_KEY,
+  isGroupCollapsed,
+  useCollapseByDefault,
+  useGroupList,
+} from "./groupPrefs";
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
 
@@ -243,6 +250,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const [lastId, setLastId] = useState<string | null>(null);
   const hits = useSearch(text);
   const collapsed = useGroupList(COLLAPSED_KEY);
+  const expandedGroups = useGroupList(EXPANDED_KEY);
+  const byDefault = useCollapseByDefault();
   const hidden = useGroupList(HIDDEN_KEY);
   const focusAfterHide = useRef<string | null | undefined>(undefined);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -289,7 +298,20 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
     focusAfterHide.current = labels[at + 1] ?? labels[at - 1] ?? null;
     hidden.add(label);
   };
-  const isCollapsed = (label: string) => !hits && collapsed.list.includes(label);
+  const prefs = {
+    collapseByDefault: byDefault,
+    collapsed: collapsed.list,
+    expanded: expandedGroups.list,
+  };
+  const isCollapsed = (label: string) => !hits && isGroupCollapsed(label, prefs);
+  const toggleGroup = (label: string) => {
+    const open = isCollapsed(label);
+    if (byDefault) {
+      if (open) expandedGroups.add(label);
+      else expandedGroups.remove(label);
+    } else if (open) collapsed.remove(label);
+    else collapsed.add(label);
+  };
   const renderedIds = groups
     .filter((g) => !isCollapsed(g.label))
     .flatMap((g) =>
@@ -326,11 +348,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
                     data-group={group.label}
                     aria-controls={`group-body-${group.label}`}
                     aria-expanded={!isCollapsed(group.label)}
-                    onClick={() =>
-                      isCollapsed(group.label)
-                        ? collapsed.remove(group.label)
-                        : collapsed.add(group.label)
-                    }
+                    onClick={() => toggleGroup(group.label)}
                   >
                     {group.label}
                   </button>

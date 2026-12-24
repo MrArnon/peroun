@@ -1,6 +1,11 @@
 import { useId, useState } from "react";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
-import { HIDDEN_KEY, useGroupList } from "../groupPrefs";
+import {
+  HIDDEN_KEY,
+  setCollapseByDefault,
+  useCollapseByDefault,
+  useGroupList,
+} from "../groupPrefs";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
@@ -17,6 +22,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const [removal, setRemoval] = useState(liveRemoval);
   const [git, setGit] = useState(initGit);
   const hidden = useGroupList(HIDDEN_KEY);
+  const collapseGroups = useCollapseByDefault();
   return (
     <div className="settings">
       <section className="settings-section">
@@ -78,6 +84,14 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             }}
           />
           Create a git repository when a folder has none
+        </label>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={collapseGroups}
+            onChange={(e) => setCollapseByDefault(e.target.checked)}
+          />
+          Collapse repository groups by default
         </label>
         <div className="settings-hidden">
           <h4>Hidden repositories</h4>

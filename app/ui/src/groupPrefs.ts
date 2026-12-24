@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 export const COLLAPSED_KEY = "peroun.collapsedGroups";
 export const HIDDEN_KEY = "peroun.hiddenGroups";
+export const EXPANDED_KEY = "peroun.expandedGroups";
+export const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
 
 const EMPTY: readonly string[] = [];
 const listeners = new Set<() => void>();
@@ -59,4 +61,33 @@ export function useGroupList(key: string) {
         read(key).filter((l) => l !== label),
       ),
   };
+}
+
+export function collapseByDefault(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_DEFAULT_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setCollapseByDefault(on: boolean): void {
+  try {
+    localStorage.setItem(COLLAPSE_DEFAULT_KEY, on ? "true" : "false");
+  } catch {}
+  for (const l of listeners) l();
+}
+
+export function useCollapseByDefault(): boolean {
+  return useSyncExternalStore(subscribe, collapseByDefault);
+}
+
+export type GroupPrefs = {
+  collapseByDefault: boolean;
+  collapsed: readonly string[];
+  expanded: readonly string[];
+};
+
+export function isGroupCollapsed(key: string, prefs: GroupPrefs): boolean {
+  return prefs.collapseByDefault ? !prefs.expanded.includes(key) : prefs.collapsed.includes(key);
 }
