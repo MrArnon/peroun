@@ -141,6 +141,8 @@ const applied = (answer: unknown): Dict => {
 
 const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
 
+type Report = { level: string | null; model: string; at: number };
+
 // The agent may report the resolved id of an alias it lists, so both spellings match the row.
 // Several rows can share that id; the row already shown, then a named row, wins over the
 // agent's "default" row, so a pick is not shown as the default after the first turn.
@@ -310,9 +312,11 @@ export function createClaudeBackend(
       // model it ran wins until the user chooses again. Peroun never sends a level unasked.
       let clock = 0;
       let picked: { level: string; at: number } | undefined;
-      let reported: { level: string | null; model: string; at: number } | undefined;
+      // The agent's word on effort holds for the model it was given for: the init frame's, and
+      // the level its applied settings report (already lowered to what that model supports).
+      let reported: Report | undefined;
+      let appliedEffort: Report | undefined;
       let agentModel: string | null | undefined;
-      let agentEffort: string | null = null;
       let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
       const settings = isDict(p.settings) ? p.settings : {};
       const profileEnv = isDict(settings.env) ? settings.env : {};
@@ -344,20 +348,21 @@ export function createClaudeBackend(
         return list.some((r) => r.value === "default") ? "default" : null;
       };
       const guessedEffort = (): string | null =>
-        agentEffort ??
-        (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
-        snapshot.effort;
+        (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ?? snapshot.effort;
       const resolveEffort = (list: ModelOption[], model: string | null): string | null => {
         const row = list.find((r) => r.value === model);
         // A model that offers no levels takes none.
         if (row && row.effortLevels.length === 0) return null;
-        const fresh =
-          reported &&
-          (!picked || reported.at > picked.at) &&
-          currentModel(reported.model, list, model) === model;
-        if (reported && fresh) return clampEffort(reported.level, row?.effortLevels ?? []);
+        const fresh = [reported, appliedEffort]
+          .filter((r): r is Report => r !== undefined)
+          .filter(
+            (r) => (!picked || r.at > picked.at) && currentModel(r.model, list, model) === model,
+          )
+          .sort((a, b) => b.at - a.at)[0];
+        if (fresh) return clampEffort(fresh.level, row?.effortLevels ?? []);
         // The expected level: what was wanted, as this model can run it.
-        const wanted = picked?.level ?? guessedEffort() ?? reported?.level ?? null;
+        const wanted =
+          picked?.level ?? guessedEffort() ?? reported?.level ?? appliedEffort?.level ?? null;
         return clampEffort(wanted, row?.effortLevels ?? []);
       };
       const emitModels = () => {
@@ -419,10 +424,14 @@ export function createClaudeBackend(
       if (typeof q.getSettings === "function") {
         const getSettings = q.getSettings.bind(q);
         void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
-          if (closed) return;
+          // An answer to the open-time question; an init frame since then is newer.
+          if (closed || readyArrived) return;
           const agent = applied(answer);
-          agentEffort = isEffortLevel(agent.effort) ? agent.effort : null;
           agentModel = modelOverride(agent.model);
+          const model = agentModel ?? current;
+          if (isEffortLevel(agent.effort) && model) {
+            appliedEffort = { level: agent.effort, model, at: ++clock };
+          }
           updateModels();
         });
       }

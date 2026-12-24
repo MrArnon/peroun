@@ -238,3 +238,17 @@ test("values_that_look_like_secrets_are_not_model_ids", () => {
     expect(modelOverride(id), id).toBe(id);
   }
 });
+
+test("an_applied_effort_holds_only_for_its_model", async () => {
+  const { events, session, fake } = await open(
+    snapshot({ model: "small", effort: "max" }),
+    {},
+    {
+      getSettings: async () => ({ applied: { model: "m-small-1", effort: "high" } }),
+    },
+  );
+  expect(latest(events)).toMatchObject({ current: "small", effort: "high" });
+  await session.setModel?.("big");
+  expect(latest(events)).toMatchObject({ current: "big", effort: "max" });
+  expect(fake.flags).toEqual([]);
+});
