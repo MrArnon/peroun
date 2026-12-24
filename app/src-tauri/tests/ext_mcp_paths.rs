@@ -544,3 +544,96 @@ fn a_failed_helper_install_is_tried_again_by_the_next_add() {
         "installed once"
     );
 }
+
+fn list_without_demo(_: &[String]) -> Output {
+    out(
+        0,
+        "Checking MCP server health…\n\nother: node x.js - ✔ Connected\n",
+    )
+}
+
+fn list_with_demo(_: &[String]) -> Output {
+    out(
+        0,
+        "Checking MCP server health…\n\ndemo: node x.js - ✔ Connected\n",
+    )
+}
+
+fn list_with_an_unread_row(_: &[String]) -> Output {
+    out(
+        0,
+        "Checking MCP server health…\n\nbad name: node x.js - ✔ Connected\n",
+    )
+}
+
+fn listed(answer: fn(&[String]) -> Output) -> (H, Value) {
+    let h = harness(Opts::default());
+    h.store.map.lock().unwrap().insert(ENTRY.into(), "v".into());
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let config = CoreConfig {
+        runner: Arc::new(Agent {
+            answer,
+            runs: Arc::clone(&h.runs),
+        }),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    let h = H {
+        core: ExtensionsCore::new(config),
+        ..h
+    };
+    let folder = h.work.to_string_lossy().into_owned();
+    let id = h.core.mcp_list(Some(&folder)).unwrap();
+    h.finish(&id).unwrap();
+    let file: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
+    (h, file)
+}
+
+#[test]
+fn a_whole_list_without_the_server_deletes_its_record_and_entry() {
+    let (h, file) = listed(list_without_demo);
+    assert_eq!(file["keychainEntries"], json!([]));
+    assert!(h.store.map.lock().unwrap().is_empty());
+
+    for answer in [list_with_demo, list_with_an_unread_row] {
+        let (h, file) = listed(answer);
+        assert_eq!(file["keychainEntries"].as_array().unwrap().len(), 1);
+        assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+    }
+}
+
+struct TimesOut {
+    runs: Calls,
+}
+
+impl Runner for TimesOut {
+    fn run(&self, spec: &RunSpec) -> Result<Output, RunError> {
+        self.runs.lock().unwrap().push(spec.args.join(" "));
+        Err(RunError::Timeout(std::time::Duration::from_secs(1)))
+    }
+}
+
+#[test]
+fn an_add_that_times_out_keeps_its_values() {
+    let h = harness(Opts::default());
+    let config = CoreConfig {
+        runner: Arc::new(TimesOut {
+            runs: Arc::clone(&h.runs),
+        }),
+        mcp_helper: h.work.join("helper"),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    let h = H {
+        core: ExtensionsCore::new(config),
+        ..h
+    };
+    let id = h.core.mcp_add(stdio(&[], pair("TOKEN"))).unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Timeout);
+    assert_eq!(
+        error.message,
+        "The agent did not finish; check the server list."
+    );
+    assert_eq!(h.store.map.lock().unwrap().len(), 1);
+    let file: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
+    assert_eq!(file["keychainEntries"].as_array().unwrap().len(), 1);
+}

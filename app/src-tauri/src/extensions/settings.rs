@@ -82,6 +82,10 @@ impl SettingsFile {
             .find(|r| r.is(server, scope, folder))
     }
 
+    pub fn records(&self) -> &[KeychainRecord] {
+        &self.keychain_entries
+    }
+
     pub fn add_record(&mut self, record: KeychainRecord) {
         self.keychain_entries.push(record);
     }

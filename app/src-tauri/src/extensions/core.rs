@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -131,8 +131,21 @@ pub(crate) struct Ctx {
     known: KnownFolders,
     pub secrets: Arc<dyn peroun_secrets::SecretStore + Send + Sync>,
     helper: Mutex<Helper>,
+    adding: Arc<Mutex<HashSet<String>>>,
     pub settings: Settings,
     pub clock: Clock,
+}
+
+/// Marks an entry as being added until dropped, so a list never prunes it midway.
+pub(crate) struct Adding {
+    adding: Arc<Mutex<HashSet<String>>>,
+    entry: String,
+}
+
+impl Drop for Adding {
+    fn drop(&mut self) {
+        lock(&self.adding).remove(&self.entry);
+    }
 }
 
 /// Installs the helper copy and returns its path, or a short reason it could not.
@@ -146,6 +159,18 @@ struct Helper {
 impl Ctx {
     pub fn env_extra(&self) -> &[(String, String)] {
         &self.env_extra
+    }
+
+    pub fn start_adding(&self, entry: &str) -> Adding {
+        lock(&self.adding).insert(entry.to_string());
+        Adding {
+            adding: Arc::clone(&self.adding),
+            entry: entry.to_string(),
+        }
+    }
+
+    pub fn adding(&self) -> HashSet<String> {
+        lock(&self.adding).clone()
     }
 
     /// The helper's path, installing it again when an earlier try failed.
@@ -302,6 +327,7 @@ impl ExtensionsCore {
                     path: mcp_helper,
                     install: None,
                 }),
+                adding: Arc::default(),
                 settings: Settings::open(settings_file),
                 clock,
             }),

@@ -7,6 +7,7 @@ use peroun_cli::mcp::{
     MASK, McpScope, Transport, holds_secret, parse_mcp_get, parse_mcp_list, redact_args,
 };
 use peroun_cli::mcp_spec::{McpSpec, add_json, split_json};
+use peroun_cli::text::clean_line;
 use peroun_secrets::{McpSecrets, delete_mcp, save_mcp};
 use serde_json::{Value, json};
 
@@ -228,6 +229,8 @@ pub(crate) fn plan_add(ctx: &Ctx, req: McpAddRequest) -> Result<AddPlan, JobErro
     })
 }
 
+const UNFINISHED: &str = "The agent did not finish; check the server list.";
+
 fn failed(message: &str) -> JobError {
     JobError::new(ErrorCode::Failed, message)
 }
@@ -255,6 +258,7 @@ pub(crate) fn add(ctx: &Ctx, plan: AddPlan) -> Result<Value, JobError> {
     let Some(entry) = plan.entry else {
         return Ok(message(&ctx.run_ok(&plan.cmd, &plan.cwd)?));
     };
+    let _adding = ctx.start_adding(&entry);
     let store = ctx.secrets.as_ref();
     save_mcp(store, &entry, &plan.secrets)
         .map_err(|_| failed("Could not save the values in the keychain"))?;
@@ -274,6 +278,11 @@ pub(crate) fn add(ctx: &Ctx, plan: AddPlan) -> Result<Value, JobError> {
     }
     match ctx.run_ok(&plan.cmd, &plan.cwd) {
         Ok(out) => Ok(message(&out)),
+        // The agent may have saved the server before it was stopped, so its values stay; a later
+        // list that does not show it deletes them.
+        Err(error) if matches!(error.code, ErrorCode::Timeout | ErrorCode::TooLarge) => {
+            Err(JobError::new(error.code, UNFINISHED))
+        }
         Err(error) => {
             let _ = delete_mcp(store, &entry);
             let _ = ctx.settings.update(|s| s.drop_entry(&entry));
@@ -298,9 +307,60 @@ fn record_for(ctx: &Ctx, name: &str, scope: McpScope, cwd: &Path) -> Option<Keyc
         .read(|s| s.record(name, scope, folder.as_deref()).cloned())
 }
 
+/// Every line before the diagnostics was a server row or a banner, so the list is whole.
+fn whole_list(stdout: &str, skipped: usize) -> bool {
+    let banners = stdout
+        .lines()
+        .map(|line| clean_line(line.trim_end(), 64))
+        .take_while(|line| !line.starts_with("MCP config diagnostics"))
+        .filter(|line| {
+            line.starts_with("Checking MCP server health") || line.starts_with("No MCP servers")
+        })
+        .count();
+    skipped == banners
+}
+
+/// Records this folder's list can vouch for, taken before it runs; an add still running is left
+/// out, since its server may not be saved yet.
+fn prunable(ctx: &Ctx, cwd: &Path) -> Vec<KeychainRecord> {
+    let here = cwd.to_string_lossy();
+    let adding = ctx.adding();
+    ctx.settings.read(|s| {
+        s.records()
+            .iter()
+            .filter(|r| r.folder.as_deref().is_none_or(|f| f == here))
+            .filter(|r| !adding.contains(&r.entry))
+            .cloned()
+            .collect()
+    })
+}
+
+/// Deletes the entries of servers that are gone; a record whose entry cannot be deleted stays.
+fn prune(ctx: &Ctx, records: Vec<KeychainRecord>, listed: &[&str]) {
+    let gone: Vec<String> = records
+        .into_iter()
+        .filter(|r| !listed.contains(&r.server.as_str()))
+        .filter(|r| delete_mcp(ctx.secrets.as_ref(), &r.entry).is_ok())
+        .map(|r| r.entry)
+        .collect();
+    if !gone.is_empty() {
+        let _ = ctx.settings.update(|s| {
+            for entry in &gone {
+                s.drop_entry(entry);
+            }
+        });
+    }
+}
+
 pub(crate) fn list(ctx: &Ctx, cwd: &Path) -> Result<Value, JobError> {
+    let records = prunable(ctx, cwd);
     let out = ctx.run_ok(&CliCommand::McpList, cwd)?;
-    let list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let list = parse_mcp_list(&stdout);
+    if whole_list(&stdout, list.skipped) {
+        let names: Vec<&str> = list.servers.iter().map(|s| s.name.as_str()).collect();
+        prune(ctx, records, &names);
+    }
     Ok(json!({ "servers": list.servers, "checkedAtMs": (ctx.clock)() }))
 }
 
