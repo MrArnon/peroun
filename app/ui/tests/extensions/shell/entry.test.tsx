@@ -63,7 +63,8 @@ afterEach(() => {
 });
 
 const activity = () => within(screen.getByRole("navigation", { name: "Activity" }));
-const managerButton = (name = "Plugins and MCP") => activity().getByRole("button", { name });
+const managerButton = (name: string | RegExp = /^Plugins and MCP/) =>
+  activity().getByRole("button", { name });
 
 const openManager = async () => {
   fireEvent.click(managerButton());
