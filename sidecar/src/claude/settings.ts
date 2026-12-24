@@ -6,11 +6,15 @@ export type SettingsSnapshot = {
   effort: string | null;
   mode: string | null;
   /**
-   * The settings files' `ANTHROPIC_MODEL`, which outranks their `model`: a model id, or null when
-   * it is set to something that is not one. Absent when they do not set it.
+   * `ANTHROPIC_MODEL` from the managed policy tier, which outranks every other source, and from
+   * the settings files: a model id, null for a value that is not one, "" when set empty (no
+   * override, and lower sources do not count). Absent when the tier does not set it.
    */
-  envModel?: string | null;
+  managedEnvModel?: EnvModel;
+  envModel?: EnvModel;
 };
+
+export type EnvModel = string | null;
 
 export const UNKNOWN_SETTINGS: SettingsSnapshot = { model: null, effort: null, mode: null };
 
@@ -36,10 +40,28 @@ const MODEL_ID = /^[A-Za-z0-9._:/@[\]-]{1,200}$/;
  * An `ANTHROPIC_MODEL` value as Peroun may pass it on: the id itself, null for anything that does
  * not look like a model id (it may be a secret pasted in the wrong place), undefined when unset.
  */
+// A long run of letters and digits with no separator reads as a key or token, not a model id.
+const OPAQUE_RUN = /[A-Za-z0-9]{32,}/;
+
 export function modelOverride(value: unknown): string | null | undefined {
   if (value === undefined || value === "") return undefined;
-  return typeof value === "string" && MODEL_ID.test(value) && !value.includes("://") ? value : null;
+  if (typeof value !== "string" || !MODEL_ID.test(value)) return null;
+  const secretLike =
+    value.includes("://") ||
+    value.startsWith("sk-") ||
+    value.includes("=") ||
+    OPAQUE_RUN.test(value);
+  return secretLike ? null : value;
 }
+
+/** A set `ANTHROPIC_MODEL` as one tier holds it: "" for empty, else the checked id. */
+export const tierModel = (value: unknown): EnvModel | undefined =>
+  value === undefined ? undefined : value === "" ? "" : (modelOverride(value) ?? null);
+
+const envOf = (settings: unknown): Dict | undefined => {
+  const env = isDict(settings) ? settings.env : undefined;
+  return isDict(env) && "ANTHROPIC_MODEL" in env ? env : undefined;
+};
 
 /** Settles with `fallback` when `p` rejects or takes longer than `ms`; never rejects. */
 export function within<T>(p: () => Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -65,9 +87,19 @@ function snapshotOf(resolved: unknown, filter: FilterFn): SettingsSnapshot {
   const permissions =
     isDict(filtered) && isDict(filtered.permissions) ? filtered.permissions : undefined;
   const mode = permissions?.defaultMode;
-  const env = isDict(effective.env) ? effective.env : {};
-  const envModel = modelOverride(env.ANTHROPIC_MODEL);
+  // The agent's order is user < project < local < flag < managed; the sources come low to high,
+  // so the last one that sets the variable wins within each group.
+  const sources = isDict(resolved) && Array.isArray(resolved.sources) ? resolved.sources : [];
+  const tiers = sources.filter(isDict);
+  const lastEnv = (names: string[]) =>
+    tiers
+      .filter((t) => names.includes(String(t.source)))
+      .map((t) => envOf(t.settings))
+      .findLast((e) => e !== undefined);
+  const managedEnvModel = tierModel(lastEnv(["managed"])?.ANTHROPIC_MODEL);
+  const envModel = tierModel(lastEnv(["user", "project", "local"])?.ANTHROPIC_MODEL);
   return {
+    ...(managedEnvModel === undefined ? {} : { managedEnvModel }),
     ...(envModel === undefined ? {} : { envModel }),
     model: typeof effective.model === "string" && effective.model ? effective.model : null,
     effort: isEffortLevel(effective.effortLevel) ? effective.effortLevel : null,

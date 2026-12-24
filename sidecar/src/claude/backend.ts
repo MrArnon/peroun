@@ -10,7 +10,7 @@ import {
   type StartParams,
 } from "../protocol.js";
 import { createDeltaBuffer } from "./deltas.js";
-import { blankedNames, childEnv } from "./env.js";
+import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
 import { createRequestBridge } from "./requests.js";
 import {
@@ -19,6 +19,7 @@ import {
   type ReadSettings,
   SETTINGS_READ_TIMEOUT_MS,
   type SettingsSnapshot,
+  tierModel,
   UNKNOWN_SETTINGS,
   within,
 } from "./settings.js";
@@ -154,6 +155,34 @@ function currentModel(model: string, rows: ModelOption[], shown: string | null):
   );
 }
 
+const lookup = (env: Record<string, unknown>, name: string, platform: string): unknown => {
+  if (platform !== "win32") return env[name];
+  // Names are case-insensitive on Windows; only the names are scanned, one value is read.
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+};
+
+/**
+ * One variable as the agent's start environment would hold it (see `childEnv`), read without
+ * copying the environment: the host's extras win, and a profile drops a blanked name and the
+ * agent's own variables unless its cloud kind keeps them.
+ */
+export function startEnvValue(
+  name: string,
+  { extra, profile, blanked, keep = [] }: ChildEnvOptions,
+  source: NodeJS.ProcessEnv,
+  platform: string,
+): unknown {
+  const fromExtra = extra ? lookup(extra, name, platform) : undefined;
+  if (fromExtra !== undefined) return fromExtra;
+  if (profile) {
+    const kept = keep.some((k) => name.startsWith(k.toUpperCase()));
+    const own = ["ANTHROPIC_", "CLAUDE_CODE_", "_CLAUDE_CODE_"].some((p) => name.startsWith(p));
+    if (blanked.has(name) || (own && !kept)) return undefined;
+  }
+  return lookup(source, name, platform);
+}
+
 function createInputQueue() {
   const items: unknown[] = [];
   let waiter: ((r: IteratorResult<unknown>) => void) | undefined;
@@ -199,6 +228,7 @@ export function createClaudeBackend(
   versionFn: VersionFn = claudeVersion,
   readSettings: ReadSettings = noSettings,
   processEnv: NodeJS.ProcessEnv = {},
+  platform: string = process.platform,
 ): AgentBackend {
   return {
     async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
@@ -276,21 +306,31 @@ export function createClaudeBackend(
       let rows: ModelOption[] | null = null;
       // What the agent reported or was asked for; until then, the local guesses below.
       let reportedModel: string | null = null;
-      let reportedEffort: string | null | undefined;
-      let effortFromReady = false;
+      // A level the user chose stays wanted across model changes; the agent's report for the
+      // model it ran wins until the user chooses again. Peroun never sends a level unasked.
+      let clock = 0;
+      let picked: { level: string; at: number } | undefined;
+      let reported: { level: string | null; model: string; at: number } | undefined;
       let agentModel: string | null | undefined;
       let agentEffort: string | null = null;
       let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
       const settings = isDict(p.settings) ? p.settings : {};
       const profileEnv = isDict(settings.env) ? settings.env : {};
-      // Only this one variable is read from the agent's environment, and only a model id leaves.
-      const childModel = modelOverride(childEnv(envOptions, processEnv).ANTHROPIC_MODEL);
-      // ANTHROPIC_MODEL outranks the `model` setting; the profile's own env sits above the
-      // settings files' env, which sits above the agent's start environment.
+      // Only this one variable is read from the agent's start environment.
+      const startModel = tierModel(
+        startEnvValue("ANTHROPIC_MODEL", envOptions, processEnv, platform),
+      );
+      // ANTHROPIC_MODEL outranks the `model` setting. Its tiers, highest first: managed policy,
+      // the profile (the agent's flag settings), the settings files, the start environment.
       const overrideModel = (): string | null | undefined => {
-        if ("ANTHROPIC_MODEL" in profileEnv) return modelOverride(profileEnv.ANTHROPIC_MODEL);
-        if (snapshot.envModel !== undefined) return snapshot.envModel;
-        return childModel;
+        const tiers = [
+          snapshot.managedEnvModel,
+          "ANTHROPIC_MODEL" in profileEnv ? tierModel(profileEnv.ANTHROPIC_MODEL) : undefined,
+          snapshot.envModel,
+          startModel,
+        ];
+        const decided = tiers.find((t) => t !== undefined);
+        return decided === "" ? undefined : decided;
       };
       let current: string | null = null;
       let effort: string | null = null;
@@ -303,30 +343,22 @@ export function createClaudeBackend(
         if (model) return currentModel(model, list, current);
         return list.some((r) => r.value === "default") ? "default" : null;
       };
-      const wantedEffort = (): string | null =>
-        reportedEffort !== undefined
-          ? reportedEffort
-          : (agentEffort ??
-            (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
-            snapshot.effort);
+      const guessedEffort = (): string | null =>
+        agentEffort ??
+        (isEffortLevel(settings.effortLevel) ? settings.effortLevel : null) ??
+        snapshot.effort;
       const resolveEffort = (list: ModelOption[], model: string | null): string | null => {
         const row = list.find((r) => r.value === model);
         // A model that offers no levels takes none.
         if (row && row.effortLevels.length === 0) return null;
-        return clampEffort(wantedEffort(), row?.effortLevels ?? []);
-      };
-      // The agent's own clamping is not documented to match, so a clamped level is applied, and
-      // the level shown is the one that runs. The agent's own report is never second-guessed.
-      const applyClamped = (level: string | null) => {
-        const wanted = wantedEffort();
-        if (level === null || wanted === null || level === wanted || effortFromReady) return;
-        if (typeof q.applyFlagSettings !== "function" || closed) return;
-        reportedEffort = level;
-        q.applyFlagSettings({ effortLevel: level }).catch((err) => {
-          console.error(
-            `sidecar: could not apply the effort level (${err instanceof Error ? err.name : "unknown error"})`,
-          );
-        });
+        const fresh =
+          reported &&
+          (!picked || reported.at > picked.at) &&
+          currentModel(reported.model, list, model) === model;
+        if (reported && fresh) return clampEffort(reported.level, row?.effortLevels ?? []);
+        // The expected level: what was wanted, as this model can run it.
+        const wanted = picked?.level ?? guessedEffort() ?? reported?.level ?? null;
+        return clampEffort(wanted, row?.effortLevels ?? []);
       };
       const emitModels = () => {
         if (!rows || closed) return;
@@ -337,7 +369,6 @@ export function createClaudeBackend(
         if (!rows) return;
         const next = resolveCurrent(rows);
         const level = resolveEffort(rows, next);
-        applyClamped(level);
         if (!always && next === current && level === effort) return;
         current = next;
         effort = level;
@@ -360,8 +391,8 @@ export function createClaudeBackend(
       const onReady = (model: string, m: unknown) => {
         reportedModel = model || null;
         if (isDict(m) && "effort" in m) {
-          reportedEffort = isEffortLevel(m.effort) ? m.effort : null;
-          effortFromReady = true;
+          const level = isEffortLevel(m.effort) ? m.effort : null;
+          reported = { level, model, at: ++clock };
         }
         updateModels();
       };
@@ -458,8 +489,6 @@ export function createClaudeBackend(
           await q.setModel(model);
           for (const e of forgetWindow(state)) emit(e);
           reportedModel = model || null;
-          // The user moved on from the reported model, so a level it lacks is applied clamped.
-          effortFromReady = false;
           updateModels(true);
         },
         async setEffort(level) {
@@ -469,8 +498,7 @@ export function createClaudeBackend(
             throw new Error("The agent cannot change the effort level");
           }
           await q.applyFlagSettings({ effortLevel: level });
-          reportedEffort = level;
-          effortFromReady = false;
+          picked = { level, at: ++clock };
           updateModels(true);
         },
         respond: (id, r) => bridge.respond(id, r),

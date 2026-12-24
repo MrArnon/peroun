@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBackend } from "../src/backend.js";
 import type { AgentEvent, StartParams } from "../src/protocol.js";
 
@@ -26,6 +26,10 @@ vi.mock("../src/stdio.js", () => stdio);
 const { createClaudeBackend } = await import("../src/claude/backend.js");
 
 const params: StartParams = { sessionKey: "k1", cwd: "/tmp/work", claudePath: "/x" };
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 beforeEach(() => {
   sdk.query.mockClear();
@@ -59,5 +63,4 @@ test("the_entry_point_reads_the_settings_files_and_the_model_variable", async ()
       expect.objectContaining({ kind: "models", current: "m-env-test" }),
     ),
   );
-  vi.unstubAllEnvs();
 });

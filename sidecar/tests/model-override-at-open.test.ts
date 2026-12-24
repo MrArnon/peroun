@@ -93,20 +93,28 @@ test("model_override_ids_only", () => {
 });
 
 test("settings_files_env_model_is_read", async () => {
-  const read = (env: unknown) =>
+  const read = (sources: unknown[]) =>
     readAgentSettings("/tmp/work", {
-      resolve: async () => ({ effective: { model: "small", env } }),
+      resolve: async () => ({ effective: { model: "small" }, sources }),
       filter: () => ({}),
       platform: "darwin",
     });
-  expect(await read({ ANTHROPIC_MODEL: "m-big-1", OTHER: "secret-value" })).toEqual({
+  const user = (env: Dict) => ({ source: "user", settings: { env } });
+  expect(await read([user({ ANTHROPIC_MODEL: "m-big-1", OTHER: "secret-value" })])).toEqual({
     model: "small",
     effort: null,
     mode: "default",
     envModel: "m-big-1",
   });
-  expect((await read({ ANTHROPIC_MODEL: "not a model" })).envModel).toBeNull();
-  expect(await read({ OTHER: "secret-value" })).not.toHaveProperty("envModel");
+  expect((await read([user({ ANTHROPIC_MODEL: "not a model" })])).envModel).toBeNull();
+  expect(await read([user({ OTHER: "secret-value" })])).not.toHaveProperty("envModel");
+  const local = { source: "local", settings: { env: { ANTHROPIC_MODEL: "" } } };
+  expect((await read([user({ ANTHROPIC_MODEL: "m-big-1" }), local])).envModel).toBe("");
+  const managed = { source: "managed", settings: { env: { ANTHROPIC_MODEL: "m-small-1" } } };
+  expect(await read([managed, user({ ANTHROPIC_MODEL: "m-big-1" })])).toMatchObject({
+    managedEnvModel: "m-small-1",
+    envModel: "m-big-1",
+  });
 });
 
 test("start_environment_model_outranks_the_model_setting", async () => {
@@ -174,10 +182,10 @@ test("the_agent_applied_model_wins", async () => {
   expect(await lastModels(events)).toMatchObject({ current: "small" });
 });
 
-test("a_clamped_effort_is_applied", async () => {
+test("an_open_time_clamp_is_shown_not_sent", async () => {
   const { events, flags } = await open(snapshot({ model: "small", effort: "max" }), {});
   expect(await lastModels(events)).toMatchObject({ current: "small", effort: "high" });
-  expect(flags).toEqual([{ effortLevel: "high" }]);
+  expect(flags).toEqual([]);
 });
 
 test("the_agent_reported_effort_is_not_reapplied", async () => {
