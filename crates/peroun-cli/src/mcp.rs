@@ -447,8 +447,8 @@ fn redact_address(text: &str) -> String {
 }
 
 pub fn redact_url(url: &str) -> String {
-    match scheme_end(url) {
-        Some(sep) => redact_full_url(url, sep).0,
+    match scheme_end(url).and_then(|_| redact_urls(url)) {
+        Some((out, _)) => out,
         None => redact_list(&[url]).0.join(" "),
     }
 }
@@ -478,7 +478,7 @@ pub fn holds_secret(url: Option<&str>, args: &[String]) -> bool {
 fn url_holds_secret(url: &str) -> bool {
     let url = url.trim();
     match scheme_end(url) {
-        Some(sep) if !url.contains(char::is_whitespace) => redact_full_url(url, sep).1,
+        Some(_) if !url.contains(char::is_whitespace) => redact_urls(url).is_some_and(|r| r.1),
         _ => redact_list(&url.split_whitespace().collect::<Vec<_>>()).1,
     }
 }
@@ -499,10 +499,10 @@ fn scheme_end(s: &str) -> Option<usize> {
     (scheme.next()?.is_ascii_alphabetic() && scheme.all(is_scheme_char)).then_some(sep)
 }
 
-/// The URL inside an argument: its start, the `://` and its end, with brackets and
-/// punctuation around it left out.
-fn find_url(word: &str) -> Option<(usize, usize, usize)> {
+/// Every URL inside a word: its start and its `://`.
+fn url_starts(word: &str) -> Vec<(usize, usize)> {
     let bytes = word.as_bytes();
+    let mut found: Vec<(usize, usize)> = Vec::new();
     for (sep, _) in word.match_indices("://") {
         let mut start = sep;
         while start > 0 && is_scheme_char(char::from(bytes[start - 1])) {
@@ -511,19 +511,60 @@ fn find_url(word: &str) -> Option<(usize, usize, usize)> {
         while start < sep && !bytes[start].is_ascii_alphabetic() {
             start += 1;
         }
-        if start == sep {
-            continue;
+        if start < sep && found.last().is_none_or(|&(_, prev)| start >= prev + 3) {
+            found.push((start, sep));
         }
-        let mut end = word.len();
+    }
+    found
+}
+
+/// Redacts every URL in a word; each ends where the next one starts, with brackets and
+/// punctuation around it left out. `None` when the word holds no URL.
+fn redact_urls(word: &str) -> Option<(String, bool)> {
+    let starts = url_starts(word);
+    let mut out = String::with_capacity(word.len());
+    out.push_str(&word[..starts.first()?.0]);
+    let mut secret = false;
+    for (i, &(start, sep)) in starts.iter().enumerate() {
+        let limit = starts.get(i + 1).map_or(word.len(), |&(next, _)| next);
+        let mut end = limit;
         while end > sep + 3 {
             match word[..end].chars().next_back() {
                 Some(c) if CLOSERS.contains(&c) => end -= c.len_utf8(),
                 _ => break,
             }
         }
-        return Some((start, sep, end));
+        let (url, held) = redact_full_url(&word[start..end], sep - start);
+        out.push_str(&url);
+        out.push_str(&word[end..limit]);
+        secret |= held;
     }
-    None
+    Some((out, secret))
+}
+
+/// Where the user info ends: the last `@` of the authority, or, for a password holding `/`,
+/// the last `@` before any `?` or `#` when a `:` that is not a port comes before it.
+fn user_info_end(rest: &str) -> Option<usize> {
+    let authority = rest.find('/').unwrap_or(rest.len());
+    if let Some(at) = rest[..authority].rfind('@') {
+        return Some(at);
+    }
+    let head = rest.find(['?', '#']).unwrap_or(rest.len());
+    let at = rest[..head].rfind('@')?;
+    // The colons of an IPv6 host are not a password.
+    let host_start = if rest.starts_with('[') {
+        rest.find(']').unwrap_or(0)
+    } else {
+        0
+    };
+    let is_port = |c: usize| {
+        let digits = &rest[c + 1..authority.max(c + 1)];
+        c < authority && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    rest[..at]
+        .match_indices(':')
+        .any(|(c, _)| c >= host_start && !is_port(c))
+        .then_some(at)
 }
 
 /// Masks user info and query values and drops the fragment; also says whether it held a secret.
@@ -533,9 +574,7 @@ fn redact_full_url(url: &str, sep: usize) -> (String, bool) {
     out.push_str(&url[..after]);
     let mut rest = &url[after..];
     let mut secret = false;
-    // The authority ends at the first `/`, so a password holding `?` or `#` is hidden too.
-    let authority = rest.find('/').unwrap_or(rest.len());
-    if let Some(at) = rest[..authority].rfind('@') {
+    if let Some(at) = user_info_end(rest) {
         out.push_str(MASK);
         rest = &rest[at..];
         secret = true;
@@ -794,13 +833,8 @@ fn redact_word(arg: &str) -> Step {
             Then::Nothing,
         );
     }
-    if let Some((start, sep, end)) = find_url(arg) {
-        let (url, secret) = redact_full_url(&arg[start..end], sep - start);
-        return Step::replace(
-            format!("{}{url}{}", &arg[..start], &arg[end..]),
-            secret,
-            Then::Nothing,
-        );
+    if let Some((out, secret)) = redact_urls(arg) {
+        return Step::replace(out, secret, Then::Nothing);
     }
     Step::keep(Then::Nothing)
 }
