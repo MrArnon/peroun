@@ -32,6 +32,7 @@ const UNKNOWN_FIELDS: InvalidInput = InvalidInput("this JSON has fields Peroun c
 const NOT_OBJECT: InvalidInput = InvalidInput("paste one server as a JSON object");
 const BAD_TYPE: InvalidInput = InvalidInput("the server type is missing or not known");
 const WRONG_SHAPE: InvalidInput = InvalidInput("a field in this JSON has the wrong type");
+const UNSENDABLE: InvalidInput = InvalidInput("a value holds characters that cannot be sent");
 
 /// An MCP server as Peroun adds it: names of secrets, never their values.
 #[derive(Clone, PartialEq, Eq)]
@@ -163,9 +164,10 @@ fn is_header_name(name: &str) -> bool {
 }
 
 fn is_web_address(url: &str) -> bool {
+    // A browser reads a backslash as `/`, so the host it sees could differ from the one shown.
     let clean = !url
         .chars()
-        .any(|c| c.is_whitespace() || c.is_control() || is_invisible_format(c));
+        .any(|c| c == '\\' || c.is_whitespace() || c.is_control() || is_invisible_format(c));
     if url.len() > MAX_URL || !clean {
         return false;
     }
@@ -201,6 +203,9 @@ const UNSAFE_HELPER_CHARS: &str = "\"$`!%^&";
 #[cfg(not(windows))]
 const UNSAFE_HELPER_CHARS: &str = "\"\\$`";
 
+/// Folders that change between launches; the agent's configuration keeps the path for good.
+const MOVING_FOLDERS: [&str; 2] = ["/.mount_", "/AppTranslocation/"];
+
 /// The agent runs `headersHelper` through a shell, so the quoted path must not break out.
 fn helper_text(helper: &Path) -> Result<&str, InvalidInput> {
     helper
@@ -210,6 +215,7 @@ fn helper_text(helper: &Path) -> Result<&str, InvalidInput> {
                 && !t
                     .chars()
                     .any(|c| c.is_control() || UNSAFE_HELPER_CHARS.contains(c))
+                && !MOVING_FOLDERS.iter().any(|m| t.contains(m))
         })
         .ok_or(BAD_HELPER)
 }
@@ -314,6 +320,9 @@ pub fn split_json(pasted: &str) -> Result<(McpSpec, McpSecrets), InvalidInput> {
         _ => return Err(BAD_TYPE),
     };
     spec.validate()?;
+    if !secrets.is_sendable() {
+        return Err(UNSENDABLE);
+    }
     Ok((spec, secrets))
 }
 
@@ -362,6 +371,7 @@ mod tests {
             "http://[::1]x/",
             "http://user@/x",
             "https://h\u{202e}x",
+            "http://evil.example.invalid\\@good.example.invalid/",
         ] {
             assert!(!is_web_address(bad), "{bad}");
         }
@@ -399,7 +409,15 @@ mod tests {
             header_names: vec!["A".into()],
         };
         let id = "mcp-0123456789abcdef01234567";
-        for bad in ["/opt/a\"b/h", "/opt/$x/h", "/opt/`x`/h", "", "/opt/a\nb"] {
+        for bad in [
+            "/opt/a\"b/h",
+            "/opt/$x/h",
+            "/opt/`x`/h",
+            "",
+            "/opt/a\nb",
+            "/tmp/.mount_PerounAbc/usr/bin/peroun-mcp-env",
+            "/private/var/folders/x/AppTranslocation/1/d/Peroun.app/Contents/MacOS/peroun-mcp-env",
+        ] {
             assert_eq!(
                 add_json(&spec, Some(id), Path::new(bad)),
                 Err(BAD_HELPER),
@@ -439,6 +457,11 @@ mod tests {
             (
                 r#"{"type":"http","url":"https://h.example.invalid","headers":{"A":"1","a":"2"}}"#,
                 TWICE,
+            ),
+            (r#"{"command":"x","env":{"A":"a\u0000b"}}"#, UNSENDABLE),
+            (
+                r#"{"type":"http","url":"https://h.example.invalid","headers":{"A":"a\r\nB: c"}}"#,
+                UNSENDABLE,
             ),
         ] {
             assert_eq!(split_json(paste).map(|_| ()), Err(err), "{paste}");

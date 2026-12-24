@@ -66,15 +66,11 @@ fn load(entry: &OsString) -> Result<McpSecrets, ExitCode> {
         return Err(fail("invalid entry id", 2));
     };
     match load_mcp(&Source, id) {
-        Ok(Some(secrets)) if secrets.env.keys().all(|k| usable_name(k)) => Ok(secrets),
+        Ok(Some(secrets)) if secrets.is_sendable() => Ok(secrets),
         Ok(Some(_)) => Err(fail("could not read the keychain", 1)),
         Ok(None) => Err(fail("no secrets saved for this server", 1)),
         Err(_) => Err(fail("could not read the keychain", 1)),
     }
-}
-
-fn usable_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains(['=', '\0'])
 }
 
 fn main() -> ExitCode {

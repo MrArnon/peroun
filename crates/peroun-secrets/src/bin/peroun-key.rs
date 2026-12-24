@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use peroun_secrets::{KeyringStore, SecretStore, valid_profile_id};
+use peroun_secrets::{KeyringStore, SecretStore, is_profile_key_id};
 
 fn lookup(id: &str) -> Result<Option<String>, String> {
     #[cfg(debug_assertions)]
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
         eprintln!("usage: peroun-key <profile id>");
         return ExitCode::FAILURE;
     };
-    if !valid_profile_id(&id) {
+    if !is_profile_key_id(&id) {
         eprintln!("invalid profile id");
         return ExitCode::FAILURE;
     }

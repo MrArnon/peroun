@@ -3,6 +3,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
+mod helper;
+pub use helper::{MCP_HELPER, install_helper};
+
 pub const SERVICE: &str = "dev.peroun.desktop";
 
 pub trait SecretStore {
@@ -11,7 +14,7 @@ pub trait SecretStore {
     fn delete(&self, id: &str) -> Result<(), String>;
 }
 
-/// The operating system keychain: one entry per profile id under [`SERVICE`].
+/// The operating system keychain: one entry per id under [`SERVICE`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KeyringStore;
 
@@ -48,6 +51,15 @@ pub fn valid_profile_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// A profile id that can name a keychain entry: never in the MCP entries' `mcp-` namespace,
+/// in any case, since some keychains compare account names without case.
+pub fn is_profile_key_id(id: &str) -> bool {
+    valid_profile_id(id)
+        && !id
+            .get(..MCP_PREFIX.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(MCP_PREFIX))
+}
+
 /// Environment values and headers saved for one MCP server.
 #[derive(Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct McpSecrets {
@@ -69,6 +81,19 @@ impl std::fmt::Debug for McpSecrets {
 impl McpSecrets {
     pub fn is_empty(&self) -> bool {
         self.env.is_empty() && self.headers.is_empty()
+    }
+
+    /// Whether every name and value can be handed to a program or sent as a header.
+    pub fn is_sendable(&self) -> bool {
+        let env_ok = self.env.iter().all(|(name, value)| {
+            !name.is_empty() && !name.contains(['=', '\0']) && !value.contains('\0')
+        });
+        let headers_ok = self.headers.iter().all(|(name, value)| {
+            !name.is_empty()
+                && !name.contains([':', '\r', '\n', '\0'])
+                && !value.contains(['\r', '\n', '\0'])
+        });
+        env_ok && headers_ok
     }
 }
 
