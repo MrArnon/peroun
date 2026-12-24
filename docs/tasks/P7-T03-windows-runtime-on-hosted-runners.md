@@ -29,7 +29,8 @@ changelog lists this under "Known limits".
 
 - All of the tests above pass on a hosted Windows runner.
 - The temporary non-blocking setting on the Windows job in `.github/workflows/ci.yml` is removed.
-- The terminal is checked by hand on Windows, and the "Known limits" line is removed or updated.
+- The check of the terminal by hand on Windows, which settles the "Known limits" line, moved to
+  [P7-T04](P7-T04-manual-windows-terminal-check.md).
 
 ## Outcome
 
@@ -46,5 +47,5 @@ Both kinds of cause were found on the hosted Windows runner:
 - Once the tests passed, the coverage gate failed for `peroun-paths` on Windows: the Unix
   login-shell probe was compiled there but never run. It is now built only on Unix.
 
-Still open: the terminal has not been checked by hand on Windows, so the 0.4.1 "Known limits"
-line stays until someone does.
+The terminal has not been checked by hand on Windows yet, so the 0.4.1 "Known limits" line stays.
+That check is [P7-T04](P7-T04-manual-windows-terminal-check.md).
