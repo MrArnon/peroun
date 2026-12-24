@@ -252,3 +252,45 @@ test("an_applied_effort_holds_only_for_its_model", async () => {
   expect(latest(events)).toMatchObject({ current: "big", effort: "max" });
   expect(fake.flags).toEqual([]);
 });
+
+test("a_late_answer_counts_when_the_init_frame_had_no_effort", async () => {
+  let answer: (v: unknown) => void = () => {};
+  const late = new Promise((r) => {
+    answer = r;
+  });
+  const { events, fake } = await open(
+    snapshot({ model: "big", effort: "high" }),
+    {},
+    {
+      getSettings: () => late,
+    },
+  );
+  fake.push(init("m-big-1"));
+  await vi.waitFor(() => expect(events.some((e) => e.kind === "ready")).toBe(true));
+  answer({ applied: { model: "m-big-1", effort: "low" } });
+  await settle();
+  expect(latest(events)).toMatchObject({ current: "big", effort: "low" });
+});
+
+test("an_answer_belongs_to_the_model_it_was_asked_for", async () => {
+  let answer: (v: unknown) => void = () => {};
+  const late = new Promise((r) => {
+    answer = r;
+  });
+  const { events, session, fake } = await open(
+    snapshot({ model: "small", effort: "max" }),
+    {},
+    {
+      getSettings: () => late,
+    },
+  );
+  expect(latest(events)).toMatchObject({ current: "small", effort: "high" });
+  await session.setModel?.("big");
+  expect(latest(events)).toMatchObject({ current: "big", effort: "max" });
+  answer({ applied: { effort: "high" } });
+  await settle();
+  expect(latest(events)).toMatchObject({ current: "big", effort: "max" });
+  await session.setModel?.("small");
+  expect(latest(events)).toMatchObject({ current: "small", effort: "high" });
+  expect(fake.flags).toEqual([]);
+});

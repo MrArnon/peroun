@@ -316,6 +316,9 @@ export function createClaudeBackend(
       // the level its applied settings report (already lowered to what that model supports).
       let reported: Report | undefined;
       let appliedEffort: Report | undefined;
+      // The model shown when the agent's settings were asked for, kept until it answers.
+      let askedModel: string | undefined;
+      let settingsPending = false;
       let agentModel: string | null | undefined;
       let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
       const settings = isDict(p.settings) ? p.settings : {};
@@ -423,14 +426,19 @@ export function createClaudeBackend(
       );
       if (typeof q.getSettings === "function") {
         const getSettings = q.getSettings.bind(q);
+        // The answer describes the session as it was when asked: it ranks below anything newer
+        // (an init frame's effort, a pick) and belongs to the model of that moment.
+        const askedAt = ++clock;
+        askedModel = current ?? undefined;
+        settingsPending = true;
         void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
-          // An answer to the open-time question; an init frame since then is newer.
-          if (closed || readyArrived) return;
+          settingsPending = false;
+          if (closed) return;
           const agent = applied(answer);
           agentModel = modelOverride(agent.model);
-          const model = agentModel ?? current;
+          const model = agentModel ?? askedModel ?? reportedModel ?? current;
           if (isEffortLevel(agent.effort) && model) {
-            appliedEffort = { level: agent.effort, model, at: ++clock };
+            appliedEffort = { level: agent.effort, model, at: askedAt };
           }
           updateModels();
         });
@@ -496,6 +504,7 @@ export function createClaudeBackend(
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
           await q.setModel(model);
+          if (settingsPending && askedModel === undefined && current) askedModel = current;
           for (const e of forgetWindow(state)) emit(e);
           reportedModel = model || null;
           updateModels(true);
