@@ -71,7 +71,7 @@ pub fn run() {
             app.manage(state);
             let ext_app = app.handle().clone();
             app.manage(extensions::commands::ExtState::new(move || {
-                extensions::commands::build_core(ext_app)
+                extensions::commands::build_core(ext_app.clone())
             }));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             let profiles_path = app

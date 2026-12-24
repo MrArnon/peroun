@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use peroun_cli::command::{CliCommand, Name, PluginId, Scope, Source};
+use peroun_cli::command::{Access, CliCommand, Name, PluginId, Scope, Source};
 use peroun_cli::run::{Output, RunError, RunSpec, spec_for};
 use peroun_pty::PtySpec;
 use serde_json::Value;
@@ -81,6 +81,27 @@ pub enum MarketplaceAction {
     Add,
     Remove,
     Update,
+}
+
+fn plugin_command(
+    action: PluginAction,
+    id: PluginId,
+    scope: Option<Scope>,
+) -> Result<CliCommand, JobError> {
+    let required = || scope.ok_or_else(|| JobError::invalid("Choose a scope"));
+    Ok(match action {
+        PluginAction::Install => CliCommand::PluginInstall {
+            id,
+            scope: required()?,
+        },
+        PluginAction::Uninstall => CliCommand::PluginUninstall {
+            id,
+            scope: required()?,
+        },
+        PluginAction::Enable => CliCommand::PluginEnable { id, scope },
+        PluginAction::Disable => CliCommand::PluginDisable { id, scope },
+        PluginAction::Update => CliCommand::PluginUpdate { id, scope },
+    })
 }
 
 /// What a job needs from the core, shared with the threads that run it.
@@ -182,10 +203,10 @@ impl ExtensionsCore {
     fn submit(
         &self,
         kind: JobKind,
-        write: bool,
+        access: Access,
         changes: &'static [ChangedWhat],
         work: impl FnOnce(&Ctx) -> Result<Value, JobError> + Send + 'static,
-    ) -> String {
+    ) -> Result<String, JobError> {
         let id = format!("job-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
         let ctx = Arc::clone(&self.ctx);
         let job = Job {
@@ -194,8 +215,8 @@ impl ExtensionsCore {
             changes,
             work: Box::new(move || work(&ctx)),
         };
-        self.scheduler.submit(job, write);
-        id
+        self.scheduler.submit(job, access == Access::Write)?;
+        Ok(id)
     }
 
     pub fn folders(&self) -> Vec<String> {
@@ -208,42 +229,39 @@ impl ExtensionsCore {
     pub fn plugins(&self, folder: Option<&str>, available: bool) -> Result<String, JobError> {
         let cwd = self.ctx.resolve(folder, None)?;
         let filter = folder.map(|_| cwd.clone());
-        Ok(self.submit(JobKind::Plugins, false, &[], move |ctx| {
+        let access = CliCommand::PluginList { available }.access();
+        self.submit(JobKind::Plugins, access, &[], move |ctx| {
             let list = plugins::list(ctx, available, &cwd, filter.as_deref())?;
             Ok(serde_json::to_value(list).unwrap_or(Value::Null))
-        }))
+        })
     }
 
     pub fn plugin_details(&self, id: &str, folder: Option<&str>) -> Result<String, JobError> {
         let id = PluginId::parse(id)?;
         let cwd = self.ctx.resolve(folder, None)?;
-        Ok(self.submit(JobKind::PluginDetails, false, &[], move |ctx| {
+        let access = CliCommand::PluginDetails { id: id.clone() }.access();
+        self.submit(JobKind::PluginDetails, access, &[], move |ctx| {
             let details = plugins::details(ctx, id, &cwd)?;
             Ok(serde_json::to_value(details).unwrap_or(Value::Null))
-        }))
+        })
     }
 
     pub fn plugin_action(&self, req: PluginActionRequest) -> Result<String, JobError> {
-        let id = PluginId::parse(&req.id)?;
-        let needs_scope = matches!(req.action, PluginAction::Install | PluginAction::Uninstall);
-        if needs_scope && req.scope.is_none() {
-            return Err(JobError::invalid("Choose a scope"));
-        }
+        let cmd = plugin_command(req.action, PluginId::parse(&req.id)?, req.scope)?;
         let cwd = self.ctx.resolve(req.folder.as_deref(), req.scope)?;
         let filter = req.folder.as_ref().map(|_| cwd.clone());
-        let (action, scope) = (req.action, req.scope);
-        Ok(
-            self.submit(JobKind::PluginAction, true, PLUGINS_CHANGED, move |ctx| {
-                plugins::act(ctx, action, id, scope, &cwd, filter.as_deref())
-            }),
-        )
+        let access = cmd.access();
+        self.submit(JobKind::PluginAction, access, PLUGINS_CHANGED, move |ctx| {
+            plugins::act(ctx, cmd, &cwd, filter.as_deref())
+        })
     }
 
     pub fn marketplaces(&self) -> Result<String, JobError> {
-        Ok(self.submit(JobKind::Marketplaces, false, &[], |ctx| {
+        let access = CliCommand::MarketplaceList.access();
+        self.submit(JobKind::Marketplaces, access, &[], |ctx| {
             let list = plugins::marketplaces(ctx)?;
             Ok(serde_json::to_value(list).unwrap_or(Value::Null))
-        }))
+        })
     }
 
     pub fn marketplace_action(&self, req: MarketplaceActionRequest) -> Result<String, JobError> {
@@ -269,12 +287,13 @@ impl ExtensionsCore {
                 name: req.name.as_deref().map(|n| name(Some(n))).transpose()?,
             },
         };
-        Ok(self.submit(
+        let access = cmd.access();
+        self.submit(
             JobKind::MarketplaceAction,
-            true,
+            access,
             MARKETPLACES_CHANGED,
             move |ctx| plugins::marketplace_act(ctx, cmd),
-        ))
+        )
     }
 
     pub fn install_terminal_spec(

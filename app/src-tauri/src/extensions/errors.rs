@@ -101,9 +101,8 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = &str> {
 
 fn first_stderr_line(stderr: &str) -> Option<String> {
     lines(stderr)
-        .map(redact_detail)
+        .map(|line| clean_line(&redact_detail(line), LINE_LIMIT))
         .find(|line| !line.is_empty())
-        .map(|line| clean_line(&line, LINE_LIMIT))
 }
 
 pub fn needs_terminal(out: &Output) -> bool {
@@ -116,4 +115,18 @@ pub fn needs_terminal(out: &Output) -> bool {
     MARKERS
         .iter()
         .any(|m| stdout.contains(m) || stderr.contains(m))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn control_only_stderr_lines_are_skipped() {
+        assert_eq!(
+            first_stderr_line("\u{1b}\u{7}\n\u{0}\nreal error\n").as_deref(),
+            Some("real error")
+        );
+        assert_eq!(first_stderr_line("\u{1b}\u{7}\n \n"), None);
+    }
 }

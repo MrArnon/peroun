@@ -145,15 +145,39 @@ impl DialogConsent {
         DialogConsent { app }
     }
 
+    // GTK's async path reports button responses, not labels, so a click on the confirming button
+    // cannot be told from Escape there. The blocking call hands the dialog to the thread running
+    // GTK and waits, so it must never run on that thread.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn ask(&self, (title, body, ok): (String, String, String)) -> bool {
+        use tauri::Manager;
+        if std::thread::current().name() == Some("main") {
+            return false;
+        }
+        let mut shown = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title(title)
+            .set_description(body)
+            .set_buttons(rfd::MessageButtons::OkCancelCustom(
+                CANCEL.to_string(),
+                ok.clone(),
+            ));
+        if let Some(window) = self.app.get_webview_window("main") {
+            shown = shown.set_parent(&window);
+        }
+        granted(Some(shown.show()), &ok)
+    }
+
     // The dialog plugin maps a plain cancel to the second button's label, which would turn
     // Escape into the confirming answer here, so the dialog library is used directly.
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     fn ask(&self, (title, body, ok): (String, String, String)) -> bool {
         use tauri::Manager;
         let (tx, rx) = std::sync::mpsc::channel();
         let parent = self.app.get_webview_window("main");
         let label = ok.clone();
         let queued = self.app.run_on_main_thread(move || {
-            let mut dialog = rfd::AsyncMessageDialog::new()
+            let mut shown = rfd::AsyncMessageDialog::new()
                 .set_level(rfd::MessageLevel::Warning)
                 .set_title(title)
                 .set_description(body)
@@ -162,17 +186,19 @@ impl DialogConsent {
                     label,
                 ));
             if let Some(window) = &parent {
-                dialog = dialog.set_parent(window);
+                shown = shown.set_parent(window);
             }
-            let shown = dialog.show();
+            let answer = shown.show();
             std::thread::spawn(move || {
-                let _ = tx.send(tauri::async_runtime::block_on(shown));
+                let _ = tx.send(tauri::async_runtime::block_on(answer));
             });
         });
         queued.is_ok() && granted(rx.recv().ok(), &ok)
     }
 }
 
+/// On every platform the confirming button answers with its own label; Enter on the default
+/// "Cancel" answers "Cancel", and Escape or closing answer a plain `Cancel`.
 fn granted(answer: Option<rfd::MessageDialogResult>, ok: &str) -> bool {
     matches!(answer, Some(rfd::MessageDialogResult::Custom(label)) if label == ok && label != CANCEL)
 }
@@ -200,11 +226,70 @@ mod tests {
             Some(R::Cancel),
             Some(R::Ok),
             Some(R::Yes),
+            Some(R::No),
             Some(R::Custom(CANCEL.into())),
             Some(R::Custom("Remove".into())),
         ] {
             assert!(!granted(answer.clone(), "Add anyway"), "{answer:?}");
         }
+    }
+
+    // What rfd 0.18 returns for each user action with `OkCancelCustom(CANCEL, ok)`: blocking GTK on
+    // Linux, the async task dialog on Windows and the async alert on macOS.
+    #[test]
+    fn every_platform_grants_only_on_the_confirming_button() {
+        let ok = "Install";
+        let table = [
+            (
+                "linux",
+                "click Cancel (response OK)",
+                R::Custom(CANCEL.into()),
+                false,
+            ),
+            (
+                "linux",
+                "Enter on the focused Cancel",
+                R::Custom(CANCEL.into()),
+                false,
+            ),
+            (
+                "linux",
+                "click Install (response CANCEL)",
+                R::Custom(ok.into()),
+                true,
+            ),
+            ("linux", "Escape or close (DELETE_EVENT)", R::Cancel, false),
+            (
+                "windows",
+                "click Cancel or Enter (button 1000)",
+                R::Custom(CANCEL.into()),
+                false,
+            ),
+            (
+                "windows",
+                "click Install (button 1001)",
+                R::Custom(ok.into()),
+                true,
+            ),
+            ("windows", "Escape or close (IDCANCEL)", R::Cancel, false),
+            (
+                "macos",
+                "click Cancel or Return (first button)",
+                R::Custom(CANCEL.into()),
+                false,
+            ),
+            (
+                "macos",
+                "click Install (second button)",
+                R::Custom(ok.into()),
+                true,
+            ),
+            ("macos", "any other return code", R::Cancel, false),
+        ];
+        for (os, action, answer, grants) in table {
+            assert_eq!(granted(Some(answer), ok), grants, "{os}: {action}");
+        }
+        assert!(!granted(None, ok), "no answer");
     }
 
     #[test]

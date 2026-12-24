@@ -11,7 +11,7 @@ use peroun_cli::{
 use serde_json::{Value, json};
 
 use super::consent::{ConsentRequest, scope_phrase};
-use super::core::{Ctx, PluginAction};
+use super::core::Ctx;
 use super::errors::{self, ErrorCode, JobError, needs_terminal, shown};
 use super::folders::canonical;
 
@@ -155,7 +155,7 @@ fn folder_rows(ctx: &Ctx, cwd: &Path, folder: Option<&Path>) -> Result<Vec<Plugi
 
 fn switch(
     ctx: &Ctx,
-    cmd: CliCommand,
+    cmd: &CliCommand,
     id: &str,
     scope: Option<Scope>,
     on: bool,
@@ -165,7 +165,7 @@ fn switch(
     if !installed_here(&folder_rows(ctx, cwd, folder)?, id, scope) {
         return Err(JobError::invalid("This plugin is not installed here"));
     }
-    let out = ctx.run_ok(&cmd, cwd)?;
+    let out = ctx.run_ok(cmd, cwd)?;
     if effective(&folder_rows(ctx, cwd, folder)?, id) != Some(on) {
         return Err(JobError::new(
             ErrorCode::Failed,
@@ -177,46 +177,36 @@ fn switch(
 
 pub(crate) fn act(
     ctx: &Ctx,
-    action: PluginAction,
-    id: PluginId,
-    scope: Option<Scope>,
+    cmd: CliCommand,
     cwd: &Path,
     folder: Option<&Path>,
 ) -> Result<Value, JobError> {
-    let name = id.as_str().to_string();
-    let required = || scope.ok_or_else(|| JobError::invalid("Choose a scope"));
-    match action {
-        PluginAction::Install => {
-            let scope = required()?;
-            let request = ConsentRequest::InstallPlugin { id: name, scope };
+    match &cmd {
+        CliCommand::PluginInstall { id, scope } => {
+            let request = ConsentRequest::InstallPlugin {
+                id: id.as_str().to_string(),
+                scope: *scope,
+            };
             if !ctx.consent.confirm(&request) {
                 return Err(JobError::declined());
             }
-            let out = ctx.run(&CliCommand::PluginInstall { id, scope }, cwd)?;
+            let out = ctx.run(&cmd, cwd)?;
             match out.success() {
                 true => Ok(message(&out)),
                 false if needs_terminal(&out) => Err(JobError::needs_terminal()),
                 false => Err(JobError::failed(&out)),
             }
         }
-        PluginAction::Uninstall => {
-            let cmd = CliCommand::PluginUninstall {
-                id,
-                scope: required()?,
-            };
+        CliCommand::PluginUninstall { .. } | CliCommand::PluginUpdate { .. } => {
             Ok(message(&ctx.run_ok(&cmd, cwd)?))
         }
-        PluginAction::Update => Ok(message(
-            &ctx.run_ok(&CliCommand::PluginUpdate { id, scope }, cwd)?,
-        )),
-        PluginAction::Enable => {
-            let cmd = CliCommand::PluginEnable { id, scope };
-            switch(ctx, cmd, &name, scope, true, cwd, folder)
+        CliCommand::PluginEnable { id, scope } => {
+            switch(ctx, &cmd, id.as_str(), *scope, true, cwd, folder)
         }
-        PluginAction::Disable => {
-            let cmd = CliCommand::PluginDisable { id, scope };
-            switch(ctx, cmd, &name, scope, false, cwd, folder)
+        CliCommand::PluginDisable { id, scope } => {
+            switch(ctx, &cmd, id.as_str(), *scope, false, cwd, folder)
         }
+        _ => Err(JobError::invalid("Choose a plugin action")),
     }
 }
 

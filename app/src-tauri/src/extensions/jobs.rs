@@ -4,7 +4,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::errors::JobError;
+use super::errors::{ErrorCode, JobError};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -66,6 +66,7 @@ pub(crate) type Emit = Arc<dyn Fn(ExtEvent) + Send + Sync>;
 pub(crate) type Work = Box<dyn FnOnce() -> Result<Value, JobError> + Send>;
 
 pub(crate) const MAX_READERS: usize = 4;
+pub(crate) const MAX_WAITING: usize = 64;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -113,17 +114,22 @@ impl Scheduler {
         }
     }
 
-    pub fn submit(&self, job: Job, write: bool) {
-        *lock(&self.pending.0) += 1;
-        (self.emit)(ExtEvent::Job(event(&job.id, job.kind, JobState::Queued)));
+    /// Refuses a job when [`MAX_WAITING`] are already queued in its pool.
+    pub fn submit(&self, job: Job, write: bool) -> Result<(), JobError> {
         let pool = if write { &self.writes } else { &self.reads };
         let mut state = lock(&pool.state);
+        if state.waiting.len() >= MAX_WAITING {
+            return Err(JobError::new(ErrorCode::Failed, "Too many requests"));
+        }
+        *lock(&self.pending.0) += 1;
+        (self.emit)(ExtEvent::Job(event(&job.id, job.kind, JobState::Queued)));
         state.waiting.push_back(job);
         if state.workers < pool.limit {
             state.workers += 1;
             drop(state);
             self.spawn_worker(Arc::clone(pool));
         }
+        Ok(())
     }
 
     fn spawn_worker(&self, pool: Arc<Pool>) {
@@ -188,13 +194,8 @@ fn run(job: Job, emit: &Emit) {
         work,
     } = job;
     emit(ExtEvent::Job(event(&id, kind, JobState::Running)));
-    let outcome =
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
-            Err(JobError::new(
-                super::errors::ErrorCode::Failed,
-                "The command failed",
-            ))
-        });
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(JobError::new(ErrorCode::Failed, "The command failed")));
     match outcome {
         Ok(result) => {
             emit(ExtEvent::Job(JobEvent {
@@ -209,5 +210,48 @@ fn run(job: Job, emit: &Emit) {
             error: Some(error),
             ..event(&id, kind, JobState::Failed)
         })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_queue_refuses_more_jobs() {
+        let scheduler = Scheduler::new(Arc::new(|_| {}));
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let job = |work: Work| Job {
+            id: "job".into(),
+            kind: JobKind::PluginAction,
+            changes: &[],
+            work,
+        };
+        let (started, running) = std::sync::mpsc::channel();
+        scheduler
+            .submit(
+                job(Box::new(move || {
+                    let _ = started.send(());
+                    let _ = gate.recv();
+                    Ok(Value::Null)
+                })),
+                true,
+            )
+            .unwrap();
+        running.recv().unwrap();
+        for _ in 0..MAX_WAITING {
+            scheduler
+                .submit(job(Box::new(|| Ok(Value::Null))), true)
+                .unwrap();
+        }
+        let refused = scheduler.submit(job(Box::new(|| Ok(Value::Null))), true);
+        assert_eq!(refused.unwrap_err().message, "Too many requests");
+        assert!(
+            scheduler
+                .submit(job(Box::new(|| Ok(Value::Null))), false)
+                .is_ok()
+        );
+        drop(release);
+        scheduler.wait_idle();
     }
 }

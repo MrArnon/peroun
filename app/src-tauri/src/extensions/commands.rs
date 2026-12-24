@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use peroun_cli::command::Scope;
 use peroun_cli::run::RunError;
@@ -15,31 +15,25 @@ use super::jobs::ExtEvent;
 use crate::pty::{Emit, PtyEvent};
 use crate::state::AppState;
 
-type Make = Box<dyn FnOnce() -> ExtensionsCore + Send>;
+type Make = Box<dyn Fn() -> ExtensionsCore + Send + Sync>;
 
-/// Builds the core on first use, because reading the login shell can take a moment.
+/// Builds the core on first use, because reading the login shell can take a moment. A build that
+/// panics leaves the cell empty, so the next call tries again.
 pub struct ExtState {
-    make: Mutex<Option<Make>>,
+    make: Make,
     built: OnceLock<ExtensionsCore>,
 }
 
 impl ExtState {
-    pub fn new(make: impl FnOnce() -> ExtensionsCore + Send + 'static) -> ExtState {
+    pub fn new(make: impl Fn() -> ExtensionsCore + Send + Sync + 'static) -> ExtState {
         ExtState {
-            make: Mutex::new(Some(Box::new(make))),
+            make: Box::new(make),
             built: OnceLock::new(),
         }
     }
 
     fn get(&self) -> &ExtensionsCore {
-        self.built.get_or_init(|| {
-            let make = self
-                .make
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take();
-            make.map_or_else(|| unreachable!("the core is built once"), |f| f())
-        })
+        self.built.get_or_init(|| (self.make)())
     }
 }
 
@@ -222,4 +216,46 @@ pub async fn ext_agent_terminal(
         )
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extensions::consent::ConsentRequest;
+    use crate::extensions::core::Consent;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Refuse;
+
+    impl Consent for Refuse {
+        fn confirm(&self, _: &ConsentRequest) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_build_that_panics_is_tried_again() {
+        let tries = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&tries);
+        let state = ExtState::new(move || {
+            if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("first build fails");
+            }
+            ExtensionsCore::new(CoreConfig {
+                program: None,
+                home: std::env::temp_dir(),
+                env_extra: Vec::new(),
+                runner: Arc::new(CliRunner),
+                consent: Arc::new(Refuse),
+                known: Arc::new(Vec::new),
+                emit: Arc::new(|_| {}),
+            })
+        });
+        let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            state.get();
+        }));
+        assert!(first.is_err());
+        assert!(state.get().folders().is_empty());
+        assert_eq!(tries.load(Ordering::SeqCst), 2);
+    }
 }
