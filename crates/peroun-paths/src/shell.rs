@@ -1,9 +1,5 @@
 use std::path::PathBuf;
-#[cfg(unix)]
-use std::process::{Child, ExitStatus};
 use std::time::Duration;
-#[cfg(unix)]
-use std::time::Instant;
 
 use crate::{Env, Os, is_candidate};
 
@@ -12,16 +8,6 @@ const MARKER_END: &str = "__";
 const VARS_START: &[u8] = b"__PEROUN_ENV__\0";
 const VARS_END: &[u8] = b"__PEROUN_ENV_END__";
 const AGENT_PREFIXES: [&str; 2] = ["ANTHROPIC_", "CLAUDE_CODE_"];
-
-// Runs under /bin/sh whatever the login shell is. Variables come first, NUL-separated, so a
-// value can never be mistaken for the PATH marker, which `parse_shell_path` finds last.
-#[cfg(unix)]
-const PROBE: &str = r#"printf '__PEROUN_ENV__'
-for n in $(env | sed -n -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p'); do
-  printf '\000%s=' "$n"; printenv "$n"
-done
-printf '\000__PEROUN_ENV_END__\000'
-printf '__PEROUN__%s__' "$PATH""#;
 
 /// What a login shell adds: its PATH, and its `ANTHROPIC_*` and `CLAUDE_CODE_*` variables.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -72,11 +58,6 @@ pub fn parse_shell_agent_vars(output: &[u8]) -> Vec<(String, String)> {
     Vec::new()
 }
 
-#[cfg(unix)]
-const MAX_OUTPUT: u64 = 64 * 1024;
-#[cfg(unix)]
-const POLL: Duration = Duration::from_millis(10);
-
 pub fn merge_paths(primary: &[PathBuf], extra: &[PathBuf]) -> Vec<PathBuf> {
     let mut merged: Vec<PathBuf> = Vec::with_capacity(primary.len() + extra.len());
     for p in primary.iter().chain(extra) {
@@ -114,107 +95,125 @@ pub fn read_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
     if env.os == Os::Windows {
         return None;
     }
-    probe_login_shell(env, timeout)
+    probe::read(env, timeout)
 }
 
-// The probe runs /bin/sh, which only Unix has.
+// The probe runs /bin/sh and signals a process group, which only Unix has.
 #[cfg(not(unix))]
-fn probe_login_shell(_env: &Env, _timeout: Duration) -> Option<LoginShell> {
-    None
+mod probe {
+    use super::LoginShell;
+    use crate::Env;
+    use std::time::Duration;
+
+    pub(super) fn read(_env: &Env, _timeout: Duration) -> Option<LoginShell> {
+        None
+    }
 }
 
 #[cfg(unix)]
-fn probe_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
+mod probe {
+    use super::{LoginShell, parse_shell_agent_vars, parse_shell_path};
+    use crate::{Env, Os};
     use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
-    let shell = match env.vars.get("SHELL") {
-        Some(s) if !s.is_empty() => s.as_str(),
-        _ if env.os == Os::Macos => "/bin/zsh",
-        _ => "/bin/sh",
-    };
-    let deadline = Instant::now() + timeout;
-    let mut command = Command::new(shell);
-    command
-        .args(["-l", "-c", "exec /bin/sh -c \"$PEROUN_PROBE\""])
-        .env("PEROUN_PROBE", PROBE)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = (&mut stdout).take(MAX_OUTPUT).read_to_end(&mut buf);
-        let _ = tx.send(buf);
-    });
-    let buf = rx.recv_timeout(remaining(deadline)).ok();
-    let status = buf.as_ref().and_then(|_| wait_until(&mut child, deadline));
-    match settle(status) {
-        Settled::Succeeded => {}
-        Settled::Failed => return None,
-        Settled::Running => {
-            kill_group(&mut child);
-            return None;
+    // Runs under /bin/sh whatever the login shell is. Variables come first, NUL-separated, so a
+    // value can never be mistaken for the PATH marker, which `parse_shell_path` finds last.
+    const PROBE: &str = r#"printf '__PEROUN_ENV__'
+for n in $(env | sed -n -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  printf '\000%s=' "$n"; printenv "$n"
+done
+printf '\000__PEROUN_ENV_END__\000'
+printf '__PEROUN__%s__' "$PATH""#;
+
+    const MAX_OUTPUT: u64 = 64 * 1024;
+    const POLL: Duration = Duration::from_millis(10);
+
+    pub(super) fn read(env: &Env, timeout: Duration) -> Option<LoginShell> {
+        let shell = match env.vars.get("SHELL") {
+            Some(s) if !s.is_empty() => s.as_str(),
+            _ if env.os == Os::Macos => "/bin/zsh",
+            _ => "/bin/sh",
+        };
+        let deadline = Instant::now() + timeout;
+        let mut command = Command::new(shell);
+        command
+            .args(["-l", "-c", "exec /bin/sh -c \"$PEROUN_PROBE\""])
+            .env("PEROUN_PROBE", PROBE)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command.spawn().ok()?;
+        let mut stdout = child.stdout.take()?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = (&mut stdout).take(MAX_OUTPUT).read_to_end(&mut buf);
+            let _ = tx.send(buf);
+        });
+        let buf = rx.recv_timeout(remaining(deadline)).ok();
+        let status = buf.as_ref().and_then(|_| wait_until(&mut child, deadline));
+        match settle(status) {
+            Settled::Succeeded => {}
+            Settled::Failed => return None,
+            Settled::Running => {
+                kill_group(&mut child);
+                return None;
+            }
+        }
+        let buf = buf?;
+        let path = parse_shell_path(&String::from_utf8_lossy(&buf), env.os);
+        (!path.is_empty()).then(|| LoginShell {
+            path,
+            agent_vars: parse_shell_agent_vars(&buf),
+        })
+    }
+
+    fn remaining(deadline: Instant) -> Duration {
+        deadline.saturating_duration_since(Instant::now())
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Settled {
+        Succeeded,
+        Failed,
+        Running,
+    }
+
+    // A reaped shell's group id may already belong to another process, so only an unreaped shell
+    // is signalled.
+    pub(super) fn settle(status: Option<ExitStatus>) -> Settled {
+        match status {
+            Some(s) if s.success() => Settled::Succeeded,
+            Some(_) => Settled::Failed,
+            None => Settled::Running,
         }
     }
-    let buf = buf?;
-    let path = parse_shell_path(&String::from_utf8_lossy(&buf), env.os);
-    (!path.is_empty()).then(|| LoginShell {
-        path,
-        agent_vars: parse_shell_agent_vars(&buf),
-    })
-}
 
-#[cfg(unix)]
-fn remaining(deadline: Instant) -> Duration {
-    deadline.saturating_duration_since(Instant::now())
-}
-
-#[cfg(unix)]
-#[derive(Debug, PartialEq, Eq)]
-enum Settled {
-    Succeeded,
-    Failed,
-    Running,
-}
-
-// A reaped shell's group id may already belong to another process, so only an unreaped shell
-// is signalled.
-#[cfg(unix)]
-fn settle(status: Option<ExitStatus>) -> Settled {
-    match status {
-        Some(s) if s.success() => Settled::Succeeded,
-        Some(_) => Settled::Failed,
-        None => Settled::Running,
-    }
-}
-
-#[cfg(unix)]
-fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Some(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
-            _ => return None,
+    fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
+                _ => return None,
+            }
         }
     }
-}
 
-// Killing the whole group ends grandchildren that would keep the pipe, and the reader, alive.
-#[cfg(unix)]
-fn kill_group(child: &mut Child) {
-    if let Ok(pid) = i32::try_from(child.id()) {
-        let _ = nix::sys::signal::killpg(
-            nix::unistd::Pid::from_raw(pid),
-            nix::sys::signal::Signal::SIGKILL,
-        );
+    // Killing the whole group ends grandchildren that would keep the pipe, and the reader, alive.
+    fn kill_group(child: &mut Child) {
+        if let Ok(pid) = i32::try_from(child.id()) {
+            let _ = nix::sys::signal::killpg(
+                nix::unistd::Pid::from_raw(pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+        let _ = child.kill();
+        let _ = child.wait();
     }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 pub fn with_login_path(env: Env, timeout: Duration) -> Env {
@@ -333,10 +332,13 @@ __PEROUN__/a__";
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::probe::{Settled, settle};
     use super::*;
     use std::collections::HashMap;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::process::ExitStatus;
+    use std::time::Instant;
 
     fn env_with_shell(body: &str, dir: &std::path::Path) -> Env {
         let script = dir.join("shell");
