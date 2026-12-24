@@ -17,8 +17,8 @@ All notable changes to Peroun are recorded here. The format follows
   with `scoop bucket add peroun https://github.com/MrArnon/scoop-bucket` and
   `scoop install peroun`. The builds are not signed yet; the README gives the first-launch steps.
 - The app ships its agent bridge, so chat sessions need only Node.js 22 or later and an installed,
-  signed-in Claude Code.
-- When Node.js or Claude Code is not on the `PATH`, Peroun also looks in the folders that common
+  signed-in agent CLI.
+- When Node.js or the agent CLI is not on the `PATH`, Peroun also looks in the folders that common
   Node.js version managers use.
 - THIRD_PARTY_NOTICES.md lists every shipped dependency with its license and copyright lines, and
   ships inside the app.
@@ -27,6 +27,10 @@ All notable changes to Peroun are recorded here. The format follows
 
 - A new abstract brand mark and app icon: a lightning stroke across an open ring, in lightning gold
   on storm indigo. It replaces the six-petal rosette.
+
+### Known limits
+
+- The terminal, including "Open in terminal", is not verified on Windows yet and may not work.
 
 ### Fixed
 

@@ -7,25 +7,27 @@ free services: GitHub Actions, GitHub Releases and the owner's own tap and bucke
 
 Paste these into the repository's About box (Settings, or the gear next to About):
 
-Description (304 characters, the limit is 350):
+Description (294 characters, the limit is 350):
 
 ```text
-Desktop workbench for AI coding agents: every Claude Code session from every repository in one window. Search, read, resume and run sessions side by side, each optionally in its own git worktree, with a notification when one needs you. Written in Rust; local only, no telemetry. macOS, Windows and Linux.
+Run a fleet of AI agents and models from one fast desktop window. Every session from every project in one place, searchable and resumable; several side by side, each in its own git worktree; a nudge the moment one needs you. Local first, no telemetry, written in Rust. macOS, Windows and Linux.
 ```
 
 Website: `https://github.com/MrArnon/peroun/releases/latest`
 
-Topics: `ai-agents`, `claude-code`, `rust`, `tauri`, `desktop-app`, `developer-tools`,
-`cross-platform`, `session-manager`, `git-worktree`
+Topics: `ai`, `ai-agents`, `llm`, `agents`, `multi-agent`, `ai-tools`, `rust`, `desktop-app`,
+`developer-tools`, `productivity`, `cross-platform`, `local-first`, `session-manager`,
+`git-worktree`
 
 Or with the GitHub CLI:
 
 ```sh
 gh repo edit MrArnon/peroun \
-  --description "Desktop workbench for AI coding agents: every Claude Code session from every repository in one window. Search, read, resume and run sessions side by side, each optionally in its own git worktree, with a notification when one needs you. Written in Rust; local only, no telemetry. macOS, Windows and Linux." \
+  --description "Run a fleet of AI agents and models from one fast desktop window. Every session from every project in one place, searchable and resumable; several side by side, each in its own git worktree; a nudge the moment one needs you. Local first, no telemetry, written in Rust. macOS, Windows and Linux." \
   --homepage https://github.com/MrArnon/peroun/releases/latest \
-  --add-topic ai-agents,claude-code,rust,tauri,desktop-app,developer-tools \
-  --add-topic cross-platform,session-manager,git-worktree
+  --add-topic ai,ai-agents,llm,agents,multi-agent,ai-tools,rust \
+  --add-topic desktop-app,developer-tools,productivity,cross-platform \
+  --add-topic local-first,session-manager,git-worktree
 ```
 
 Turn on private vulnerability reporting (Settings → Code security) so that

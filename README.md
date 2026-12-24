@@ -5,19 +5,18 @@
 [![License](https://img.shields.io/github/license/MrArnon/peroun)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-3b4ea6)](#install)
 [![Rust](https://img.shields.io/badge/Rust-1.100-b7410e?logo=rust)](rust-toolchain.toml)
-[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db)](app/src-tauri/tauri.conf.json)
 
-Peroun is a desktop workbench for AI coding agents. It puts every agent session from every
-repository in one window, where you can search them, read them, resume them and run several side
-by side. It is written in Rust, starts fast and stays light. Everything stays on your machine.
-Claude Code is the agent it supports today; more agents are planned.
+Peroun is a light, fast desktop app for running many AI agent and model sessions side by side.
+Every session from every project sits in one window, searchable and resumable. Each session can
+run in its own git worktree, and Peroun tells you when one needs you. It is written in Rust, starts
+fast and stays light. Everything stays on your machine.
 
 ![Two chat sessions side by side, light theme](docs/images/chat-light.png)
 
 ## Features
 
-- **Every session in one place.** All Claude Code sessions from all your repositories, grouped by
-  repository, with subagent sessions nested under their parent. Full-text search covers titles,
+- **Every session in one place.** All your agent sessions from all your projects, grouped by
+  project, with subagent sessions nested under their parent. Full-text search covers titles,
   prompts and file names.
 - **Readable transcripts.** Tool calls fold into one-line rows, edits show as diffs, and file paths
   are links to the files.
@@ -29,21 +28,20 @@ Claude Code is the agent it supports today; more agents are planned.
 - **Resume anything.** Continue a past session in chat, or in a built-in terminal.
 - **Knows when you are needed.** Each session shows whether it needs you, has finished or has
   failed, and a system notification tells you while Peroun is in the background.
-- **Connection profiles.** Use your own Claude Code settings as they are, or a profile with an API
+- **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
   key, a gateway or a cloud provider. Keys live in the system keychain.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
 
 ![The model picker in the message box, light theme](docs/images/model-menu-light.png)
 
-## Before you install
+## Prerequisites
 
-Peroun drives the Claude Code you already use. You need:
-
-- **Claude Code**, installed and signed in: run `claude` once in a terminal and finish the login.
 - **Node.js 22 or later**, which runs Peroun's agent bridge. Peroun looks for `node` on your
   `PATH`, on your login shell's `PATH`, and in the folders that common Node.js version managers
   use.
+- Supported agent today: **Claude Code**, installed and signed in (run `claude` once in a
+  terminal and finish the login). More agents are planned.
 
 ## Install
 
@@ -117,7 +115,8 @@ Signed builds are possible future work.
 
 1. Install the prerequisites. `cargo xtask prereqs` lists anything missing, with the install
    command for your OS. You need Rust (via [rustup](https://rustup.rs)), Node.js 22+ and npm, and
-   the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
+   the [system dependencies](https://tauri.app/start/prerequisites/) for building a desktop
+   app on your OS.
 2. Install the JavaScript dependencies: `npm install`.
 3. Start the app in development mode, from the repository root: `npm run dev`. It builds the agent
    bridge and the key helper first. `cargo` must be on your `PATH` (with Homebrew's rustup, add
@@ -135,14 +134,14 @@ Contributors also run `cargo xtask hooks` and the full quality gate, `cargo xtas
 
 **Does Peroun send my code or sessions anywhere?**
 No. Peroun reads the session files on your disk and makes no network calls of its own. A chat
-session talks to your provider through Claude Code, exactly as Claude Code does in a terminal.
+session talks to your provider through the agent CLI, exactly as that CLI does in a terminal.
 
 **Do I need a separate account or key?**
-No. By default a session uses your own Claude Code settings and login. Connection profiles are
+No. By default a session uses your agent's own settings and login. Connection profiles are
 optional.
 
-**Peroun says Node.js or Claude Code was not found.**
-Install them, then check that `node --version` and `claude --version` work in a new terminal.
+**Peroun says Node.js or the agent CLI was not found.**
+Install them, then check that `node --version` and the agent's own `--version` work in a new terminal.
 Peroun reads the `PATH` of your login shell, so a `PATH` set only in an interactive shell's
 startup file can be missed; set it in your login profile instead.
 
@@ -154,7 +153,7 @@ The builds are not signed yet. See [Not signed yet](#not-signed-yet).
 release page over the old one.
 
 **Which agents are supported?**
-Claude Code today. Peroun talks to agents through one interface so that others can follow.
+One today; see Prerequisites. Peroun talks to agents through one interface so that others can follow.
 
 ## Documentation
 

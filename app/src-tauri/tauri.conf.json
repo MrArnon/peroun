@@ -37,8 +37,8 @@
     "license": "Apache-2.0",
     "homepage": "https://github.com/MrArnon/peroun",
     "category": "DeveloperTool",
-    "shortDescription": "Desktop workbench for AI coding agents",
-    "longDescription": "Every Claude Code session from every repository in one window: search, read, resume and run several side by side. Local only.",
+    "shortDescription": "Run many AI agent and model sessions side by side",
+    "longDescription": "Every AI agent session from every project in one window: search, resume and run several side by side, each in its own git worktree. Local first, no telemetry.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -42,18 +42,18 @@ icon (unbundled development runs show the terminal instead).
 
 ## Public README, description and badges (user request)
 
-- No explanation of the name. One short non-affiliation line stays at the bottom (the README names
-  Claude Code).
-- A plain, human description without emojis that names no other products: written in Rust, light
-  and fast; every session from every repository in one window, searchable and resumable; several
-  sessions side by side, each optionally in its own git worktree; Peroun tells the user when a
-  session finishes, fails or needs an answer, even from the background; local only; macOS,
-  Windows and Linux; Claude Code today, more agents later. Draft in the conversation of
-  2026-12-23, to be refreshed against what has shipped.
-- Findability: a GitHub About line under 350 characters, topics (`ai-agents`, `claude-code`,
-  `rust`, `tauri`, `desktop-app`, `developer-tools`, `cross-platform`, `session-manager`,
-  `git-worktree`), clear headings, a short feature list, screenshots in both themes and a short
-  FAQ.
-- Badges from shields.io: build status, latest release, license, platforms, Rust, Tauri 2, and
-  downloads once releases exist.
+- No explanation of the name. One short non-affiliation line stays at the bottom, needed only for
+  the one factual mention of the supported agent CLI under "Prerequisites".
+- Public text never uses brand or product names, because Peroun is for any AI model or agent from
+  any provider. The single exception is that one line under "Prerequisites".
+- A plain, human description without emojis: a light, fast desktop app for running many AI agent
+  and model sessions side by side; written in Rust; every session from every project in one
+  window, searchable and resumable; each session optionally in its own git worktree; Peroun tells
+  the user when a session needs them; local first, no telemetry; macOS, Windows and Linux.
+- Findability: a GitHub About line under 350 characters, topics (`ai`, `ai-agents`, `llm`,
+  `agents`, `multi-agent`, `ai-tools`, `rust`, `desktop-app`, `developer-tools`, `productivity`,
+  `cross-platform`, `local-first`, `session-manager`, `git-worktree`), clear headings, a short
+  feature list, screenshots in both themes and a short FAQ.
+- Badges from shields.io: build status, latest release, license, platforms, Rust, and downloads
+  once releases exist.
 - The README lists only features that have shipped.
