@@ -32,9 +32,9 @@ Bundle budget (production build of `index.html`, gzip level 9 as the gate measur
 | Terminal (xterm) | lazy, about 80 KiB | lazy, 79.6 KiB | not counted |
 | Other lazy chunks | about 1.5 KiB | 1.5 KiB (two plugin chunks and the terminal fit addon) | not counted |
 
-The command-line `gzip -9` gives 163.9 KiB and 7.7 KiB for the same files. The room came from parsing GFM without its
-stringify half (P2-T41); streaming, the open-time values, the context bar and the drag spent part
-of it.
+The command-line `gzip -9` gives 163.9 KiB and 7.7 KiB for the same files. The room came from
+parsing GFM without its stringify half (P2-T41); streaming, the open-time values, the context bar
+and the drag spent part of it.
 
 ## Streaming root cause
 
