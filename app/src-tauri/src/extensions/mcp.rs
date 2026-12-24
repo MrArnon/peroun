@@ -266,9 +266,11 @@ pub(crate) fn add(ctx: &Ctx, plan: AddPlan) -> Result<Value, JobError> {
         env_names: plan.env_names,
         header_names: plan.header_names,
     };
-    if ctx.settings.update(|s| s.add_record(record)).is_err() {
+    if let Err(why) = ctx.settings.update(|s| s.add_record(record)) {
         let _ = delete_mcp(store, &entry);
-        return Err(failed("Could not record the keychain entry"));
+        return Err(failed(
+            &why.message_or("Could not record the keychain entry"),
+        ));
     }
     match ctx.run_ok(&plan.cmd, &plan.cwd) {
         Ok(out) => Ok(message(&out)),

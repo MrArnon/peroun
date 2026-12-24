@@ -478,3 +478,32 @@ fn arguments_need_a_program_and_consent() {
         ErrorCode::UnknownFolder
     );
 }
+
+#[test]
+fn a_corrupt_settings_file_is_kept_before_the_first_write() {
+    let h = harness(Opts::default());
+    fs::write(&h.settings, "{ not json").unwrap();
+    let h = H {
+        core: ExtensionsCore::new(rebuilt(&h, Arc::new(|| T0))),
+        ..h
+    };
+    assert_eq!(h.core.health_settings().interval_minutes, 0);
+    let error = h.core.health_set_interval(5).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Failed);
+    assert!(
+        error.message.contains("could not be read; it was kept as"),
+        "{}",
+        error.message
+    );
+    let dir = h.settings.parent().unwrap();
+    let kept: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().contains("extensions.json.corrupt-"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{ not json");
+    h.core.health_set_interval(5).unwrap();
+    assert_eq!(h.core.health_settings().interval_minutes, 5);
+    assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{ not json");
+}

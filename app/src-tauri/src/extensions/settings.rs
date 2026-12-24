@@ -91,10 +91,40 @@ impl SettingsFile {
     }
 }
 
+/// Whether a write may replace the file on disk.
+enum Disk {
+    /// Missing, or read whole.
+    Ours,
+    /// Unreadable at start: it may hold the only map to keychain entries, so it is set aside
+    /// before anything replaces it.
+    Unreadable,
+    /// Set aside in this run.
+    Kept,
+}
+
+struct State {
+    file: SettingsFile,
+    disk: Disk,
+}
+
+/// Why a change was not saved; `None` is a plain write failure.
+#[derive(Debug)]
+pub(crate) struct NotSaved(pub Option<String>);
+
+impl NotSaved {
+    pub fn message_or(self, plain: &str) -> String {
+        self.0.unwrap_or_else(|| plain.to_string())
+    }
+}
+
+const BACKUPS_KEPT: usize = 3;
+const NOT_KEPT: &str = "The extension settings file could not be read and could not be set \
+                        aside, so Peroun left it unchanged.";
+
 /// The file and its last good contents. A missing or unreadable file reads as the defaults.
 pub(crate) struct Settings {
     path: PathBuf,
-    current: Mutex<SettingsFile>,
+    current: Mutex<State>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,29 +133,103 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Settings {
     pub fn open(path: PathBuf) -> Settings {
-        let current = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<SettingsFile>(&text).ok())
-            .unwrap_or_default();
+        let (file, disk) = match std::fs::read(&path) {
+            Err(e) if is_missing(&e) => (SettingsFile::default(), Disk::Ours),
+            Err(_) => (SettingsFile::default(), Disk::Unreadable),
+            Ok(bytes) => match serde_json::from_slice::<SettingsFile>(&bytes) {
+                Ok(file) if file.version <= VERSION => (file, Disk::Ours),
+                _ => (SettingsFile::default(), Disk::Unreadable),
+            },
+        };
         Settings {
             path,
-            current: Mutex::new(current),
+            current: Mutex::new(State { file, disk }),
         }
     }
 
     pub fn read<T>(&self, f: impl FnOnce(&SettingsFile) -> T) -> T {
-        f(&lock(&self.current))
+        f(&lock(&self.current).file)
     }
 
-    /// Applies `f` and writes the result; on a write failure nothing changes.
-    pub fn update<T>(&self, f: impl FnOnce(&mut SettingsFile) -> T) -> Result<T, ()> {
+    /// Applies `f` and writes the result; on a failure nothing changes. The first write after an
+    /// unreadable start sets the old file aside and is refused, so the user learns of it.
+    pub fn update<T>(&self, f: impl FnOnce(&mut SettingsFile) -> T) -> Result<T, NotSaved> {
         let mut current = lock(&self.current);
-        let mut next = current.clone();
+        if matches!(current.disk, Disk::Unreadable) {
+            match set_aside(&self.path) {
+                Err(_) => return Err(NotSaved(Some(NOT_KEPT.to_string()))),
+                Ok(None) => current.disk = Disk::Ours,
+                Ok(Some(kept)) => {
+                    let message = format!(
+                        "The extension settings file could not be read; it was kept as {kept}. \
+                         Try again to save new settings."
+                    );
+                    current.disk = Disk::Kept;
+                    return Err(NotSaved(Some(message)));
+                }
+            }
+        }
+        let mut next = current.file.clone();
         let out = f(&mut next);
         next.version = VERSION;
-        write_atomic(&self.path, &next).map_err(|_| ())?;
-        *current = next;
+        write_atomic(&self.path, &next).map_err(|_| NotSaved(None))?;
+        current.file = next;
         Ok(out)
+    }
+}
+
+/// Nothing is there to keep, as when a parent of the path is a file.
+fn is_missing(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+    )
+}
+
+/// Renames the file to `<name>.corrupt-<ms>[-<n>]` and keeps the newest [`BACKUPS_KEPT`] of
+/// them; `None` when the file is gone already.
+fn set_aside(path: &Path) -> std::io::Result<Option<String>> {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(std::io::Error::other("no folder for the settings file"));
+    };
+    let prefix = format!("{}.corrupt-", name.to_string_lossy());
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let mut kept = format!("{prefix}{ms}");
+    let mut n = 0;
+    while std::fs::symlink_metadata(dir.join(&kept)).is_ok() {
+        n += 1;
+        kept = format!("{prefix}{ms}-{n}");
+    }
+    match std::fs::rename(path, dir.join(&kept)) {
+        Err(e) if is_missing(&e) => return Ok(None),
+        other => other?,
+    }
+    prune_backups(dir, &prefix);
+    Ok(Some(kept))
+}
+
+fn backup_order(suffix: &str) -> Option<(u128, u32)> {
+    let (ms, n) = suffix.split_once('-').unwrap_or((suffix, "0"));
+    Some((ms.parse().ok()?, n.parse().ok()?))
+}
+
+fn prune_backups(dir: &Path, prefix: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut backups: Vec<((u128, u32), PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let order = backup_order(name.strip_prefix(prefix)?)?;
+            Some((order, e.path()))
+        })
+        .collect();
+    backups.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, old) in backups.into_iter().skip(BACKUPS_KEPT) {
+        let _ = std::fs::remove_file(old);
     }
 }
 
@@ -176,6 +280,108 @@ mod tests {
                 .update(|s| s.set_interval(5))
                 .is_err()
         );
+    }
+
+    fn backups(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("extensions.json.corrupt-"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_before_any_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("extensions.json");
+        let original = b"{ \"keychainEntries\": [ { \"entry\": \"mcp-1\" ";
+        std::fs::write(&path, original).unwrap();
+        let settings = Settings::open(path.clone());
+        assert_eq!(
+            settings.read(SettingsFile::health),
+            SettingsFile::default().health()
+        );
+
+        let refused = settings.update(|s| s.set_interval(5)).unwrap_err();
+        let message = refused.message_or("");
+        let kept = backups(dir.path());
+        assert_eq!(kept.len(), 1);
+        assert!(
+            message.contains(&format!("it was kept as {}", kept[0])),
+            "{message}"
+        );
+        assert!(
+            !message.contains(&*dir.path().to_string_lossy()),
+            "{message}"
+        );
+        assert_eq!(std::fs::read(dir.path().join(&kept[0])).unwrap(), original);
+        assert!(!path.exists());
+        assert_eq!(settings.read(|s| s.health().interval_minutes), 0);
+
+        settings.update(|s| s.set_interval(5)).unwrap();
+        assert_eq!(settings.read(|s| s.health().interval_minutes), 5);
+        assert_eq!(std::fs::read(dir.path().join(&kept[0])).unwrap(), original);
+        assert_eq!(
+            Settings::open(path).read(|s| s.health().interval_minutes),
+            5
+        );
+    }
+
+    #[test]
+    fn a_newer_version_is_kept_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("extensions.json");
+        std::fs::write(&path, r#"{"version":2,"intervalMinutes":15}"#).unwrap();
+        let settings = Settings::open(path);
+        assert_eq!(settings.read(|s| s.health().interval_minutes), 0);
+        assert!(settings.update(|s| s.set_interval(5)).is_err());
+        assert_eq!(backups(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn only_the_newest_three_backups_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        for old in ["1", "2", "3", "3-1"] {
+            std::fs::write(
+                dir.path().join(format!("extensions.json.corrupt-{old}")),
+                old,
+            )
+            .unwrap();
+        }
+        std::fs::write(dir.path().join("extensions.json.corrupt-notes"), "").unwrap();
+        let path = dir.path().join("extensions.json");
+        std::fs::write(&path, "not json").unwrap();
+        let settings = Settings::open(path);
+        assert!(settings.update(|s| s.set_interval(5)).is_err());
+        let left = backups(dir.path());
+        assert_eq!(left.len(), 4, "{left:?}");
+        assert!(left.contains(&"extensions.json.corrupt-3".to_string()));
+        assert!(left.contains(&"extensions.json.corrupt-3-1".to_string()));
+        assert!(
+            left.contains(&"extensions.json.corrupt-notes".to_string()),
+            "not a backup"
+        );
+        assert!(!left.contains(&"extensions.json.corrupt-2".to_string()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_set_aside_is_never_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("extensions.json");
+        std::fs::write(&path, "not json").unwrap();
+        let settings = Settings::open(path.clone());
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+        let refused = settings.update(|s| s.set_interval(5));
+        let again = settings.update(|s| s.set_interval(5));
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(refused.unwrap_err().message_or(""), NOT_KEPT);
+        assert!(again.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json");
+        assert!(backups(dir.path()).is_empty());
     }
 
     #[test]

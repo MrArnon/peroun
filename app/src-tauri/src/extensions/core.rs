@@ -15,7 +15,7 @@ use super::health::{self, Schedule};
 use super::jobs::{ChangedWhat, ExtEvent, Job, JobKind, Scheduler};
 use super::mcp::{self, McpAddRequest};
 use super::plugins;
-use super::settings::{HealthCommand, HealthSettings, Settings};
+use super::settings::{HealthCommand, HealthSettings, NotSaved, Settings};
 
 pub trait Runner: Send + Sync {
     fn run(&self, spec: &RunSpec) -> Result<Output, RunError>;
@@ -421,10 +421,10 @@ impl ExtensionsCore {
     }
 }
 
-fn not_saved() -> JobError {
+fn not_saved(why: NotSaved) -> JobError {
     JobError::new(
         super::errors::ErrorCode::Failed,
-        "Could not save Peroun's settings",
+        why.message_or("Could not save Peroun's settings"),
     )
 }
 
@@ -531,7 +531,7 @@ impl ExtensionsCore {
         self.ctx
             .settings
             .update(|s| s.set_interval(minutes))
-            .map_err(|()| not_saved())
+            .map_err(not_saved)
     }
 
     pub fn health_watch(&self, on: bool, folder: Option<&str>) -> Result<(), JobError> {
@@ -594,7 +594,7 @@ impl ExtensionsCore {
             .settings
             .update(|s| s.commands_mut().remove(server))
             .map(|_| ())
-            .map_err(|()| not_saved())
+            .map_err(not_saved)
     }
 
     fn ask_health(&self, server: &str, command: &HealthCommand) -> bool {
@@ -610,7 +610,7 @@ impl ExtensionsCore {
             .settings
             .update(|s| s.commands_mut().insert(server.to_string(), command))
             .map(|_| ())
-            .map_err(|()| not_saved())
+            .map_err(not_saved)
     }
 
     pub fn health_run(&self, folder: Option<&str>) -> Result<String, JobError> {
