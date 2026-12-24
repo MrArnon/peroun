@@ -67,8 +67,6 @@ export function createChatStore(): ChatStore {
         if (e.log.length > LOG_LIMIT) e.log.shift();
       }
       e.state = reduce(e.state, action);
-      // A closed session takes no more messages, so its unsent text goes with it.
-      if (action.kind === "closed") e.draft = "";
       notify(e);
     },
     hydrate(key, history, hostState, seed = []) {

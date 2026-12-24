@@ -54,10 +54,3 @@ test("a_restarted_session_carries_the_draft", () => {
   expect(store.draft("new")).toBe("not sent yet");
   expect(store.draft("old")).toBe("");
 });
-
-test("a_closed_session_drops_its_draft", () => {
-  const store = createChatStore();
-  store.setDraft("k1", "never sent");
-  store.dispatch("k1", { kind: "closed", reason: "closed by user" });
-  expect(store.draft("k1")).toBe("");
-});
