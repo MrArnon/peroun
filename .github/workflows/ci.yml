@@ -63,7 +63,7 @@ jobs:
           mkdir -p "$dir"
           curl -fsSL -o "$dir/archive" "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_${file}"
           echo "${sum}  $dir/archive" | { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
-          tar -xf "$dir/archive" -C "$dir"
+          if [ "${RUNNER_OS}" = "Windows" ]; then tar --force-local -xf "$dir/archive" -C "$dir"; else tar -xf "$dir/archive" -C "$dir"; fi
           echo "$dir" >> "$GITHUB_PATH"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
