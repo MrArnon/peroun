@@ -1,1 +1,0 @@
-- A slim bar under the composer shows how full the context window is, with the token count in its tooltip.

@@ -71,7 +71,7 @@ files, not the table.
 | [P2-T43](P2-T43-groups-collapsed-by-default.md) | Groups collapsed by default | plan-2d-feedback | done | P7-T02 |
 | [P2-T44](P2-T44-hidden-repositories-hint.md) | Hidden repositories hint | plan-2d-feedback | done | P2-T43 |
 | [P2-T45](P2-T45-other-sessions-group.md) | Other sessions group | plan-2d-feedback | done | P2-T44 |
-| [P2-T46](P2-T46-verification-and-0-5-0.md) | Verification and 0.4.2 | plan-2d-feedback | todo | P2-T38, P2-T39, P2-T40, P2-T41, P2-T42, P2-T43, P2-T44, P2-T45 |
+| [P2-T46](P2-T46-verification-and-0-5-0.md) | Verification and 0.4.2 | plan-2d-feedback | done | P2-T38, P2-T39, P2-T40, P2-T41, P2-T42, P2-T43, P2-T44, P2-T45 |
 | [P3-S1](P3-S1-agent-cli-output-shapes.md) | Agent CLI output shapes | plan-3-plugins-and-mcp | done | P2-T14 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-and-mcp | planned | P2-T14, P3-T12 |
 | [P3-T02](P3-T02-the-peroun-cli-crate-and-runner.md) | The peroun-cli crate and runner | plan-3-plugins-and-mcp | todo | P3-S1 |
@@ -95,7 +95,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 43/47 done
+- Plan 2: 44/47 done
 - Plan 3: 1/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done

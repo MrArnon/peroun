@@ -7,6 +7,33 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-24
+
+### Added
+
+- A slim bar under the composer shows how full the context window is, with the token count in its
+  tooltip.
+- Drag tabs to reorder them, move them to another pane, or drop them on a pane's edge to split;
+  Alt+Shift+Left and Right do the same from the keyboard.
+- The composer shows the session's mode, model and effort as soon as it opens, and each can be
+  changed before the first message.
+
+### Changed
+
+- Pills show the exact model, effort and mode instead of Default; the app's own text names no
+  particular agent, provider or cloud.
+- Repository groups in the sidebar start collapsed; a group you open stays open. Settings →
+  Sessions can turn this off.
+- Settings shows a short hint instead of an empty hidden-repositories list.
+- Sessions without a folder are grouped as Other sessions at the end of the sidebar, and sessions
+  with no messages are left out of the list (search still finds them).
+
+### Fixed
+
+- Replies stream as they are written again, thinking included.
+- On Windows, Peroun finds the environment variables it reads, such as the one that moves the
+  agent's settings folder, in any letter case, as Windows does.
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
