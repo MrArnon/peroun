@@ -2762,6 +2762,7 @@ dependencies = [
  "peroun-paths",
  "peroun-pty",
  "peroun-secrets",
+ "rfd",
  "rusqlite",
  "serde",
  "serde_json",
