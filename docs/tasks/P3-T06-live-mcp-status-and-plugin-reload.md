@@ -2,10 +2,10 @@
 id: P3-T06
 title: "Live MCP status and plugin reload in open sessions"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P2-T14, P3-T04]
-test_commit: null
-feat_commit: null
+test_commit: da01fe4242b50242523b6a0783145b5fd67aa297
+feat_commit: 954304e2caabe45697993dcba266492deae4fbab
 ---
 
 # P3-T06: Live MCP status and plugin reload in open sessions
