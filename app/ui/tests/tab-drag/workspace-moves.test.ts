@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { LiveSession } from "../../src/api";
 import {
   canSplit,
   initialWorkspace,
@@ -83,4 +84,75 @@ test("split_button_rule_shares_can_split", () => {
   for (let i = 0; i < 5; i++) state = reduce(state, { type: "split" });
   expect(state.panes).toHaveLength(4);
   expect(canSplit(state)).toBe(false);
+});
+
+test("an_index_past_the_end_on_the_tab_own_place_changes_nothing", () => {
+  const only = ws([pane(1, ["a"])]);
+  expect(reduce(only, { type: "moveTab", tabId: "a", paneId: 1, index: 7 })).toBe(only);
+  const last = ws([pane(1, ["a", "b"], "b")]);
+  expect(reduce(last, { type: "moveTab", tabId: "b", paneId: 1, index: 9 })).toBe(last);
+  const first = ws([pane(1, ["a", "b"], "a")]);
+  expect(reduce(first, { type: "moveTab", tabId: "a", paneId: 1, index: -2 })).toBe(first);
+  expect(reduce(last, { type: "moveTab", tabId: "a", paneId: 1, index: 9 }).panes[0].tabs).toEqual([
+    "b",
+    "a",
+  ]);
+});
+
+const session = (key: string): LiveSession => ({
+  key,
+  cwd: `/work/${key}`,
+  resumeId: null,
+  agentSessionId: `agent-${key}`,
+  profileId: null,
+  state: "ready",
+});
+
+function chats(): WorkspaceState {
+  const live = ["k1", "k2", "k3"].map(session);
+  return {
+    ...initialWorkspace(),
+    tabs: live.map((s) => ({
+      id: `chat:${s.key}`,
+      kind: "chat",
+      key: s.key,
+      title: s.key,
+      cwd: s.cwd,
+    })),
+    panes: [pane(1, ["chat:k1", "chat:k2"]), pane(2, ["chat:k3"])],
+    focus: 1,
+    live,
+    chatSessions: Object.fromEntries(live.map((s) => [s.key, s])),
+    attention: { k2: "finished", k3: "needsYou" },
+    unseen: ["chat:k2"],
+    nextPane: 3,
+  };
+}
+
+test("moves_keep_each_session_chat_state", () => {
+  const start = chats();
+
+  const within = reduce(start, { type: "moveTab", tabId: "chat:k1", paneId: 1, index: 1 });
+  expect(within.panes[0].tabs).toEqual(["chat:k2", "chat:k1"]);
+  expect(within.tabs).toBe(start.tabs);
+  expect(within.live).toBe(start.live);
+  expect(within.chatSessions).toBe(start.chatSessions);
+  expect(within.attention).toEqual({ k2: "finished", k3: "needsYou" });
+  expect(within.unseen).toEqual(["chat:k2"]);
+
+  const across = reduce(start, { type: "moveTab", tabId: "chat:k2", paneId: 2, index: 0 });
+  expect(across.panes.map((p) => p.tabs)).toEqual([["chat:k1"], ["chat:k2", "chat:k3"]]);
+  expect(across.live).toBe(start.live);
+  expect(across.chatSessions).toBe(start.chatSessions);
+  for (const key of ["k1", "k2", "k3"]) {
+    expect(across.chatSessions[key]).toBe(start.chatSessions[key]);
+  }
+  expect(across.attention).toEqual({ k3: "needsYou" });
+  expect(across.unseen).toEqual([]);
+
+  const split = reduce(start, { type: "splitWithTab", tabId: "chat:k1", paneId: 2, side: "right" });
+  expect(split.panes.map((p) => p.tabs)).toEqual([["chat:k2"], ["chat:k3"], ["chat:k1"]]);
+  expect(split.live).toBe(start.live);
+  expect(split.chatSessions).toBe(start.chatSessions);
+  expect(split.attention).toEqual({ k2: "finished", k3: "needsYou" });
 });

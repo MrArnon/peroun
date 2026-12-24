@@ -67,8 +67,8 @@ const PathSpan = ({
 }) =>
   typeof ref === "string" ? <FileLink text={ref} /> : <span className={className}>{children}</span>;
 
-// The plugin types `this` by the one method it calls, which unified's Processor overloads.
-const REMARK_PLUGINS = [remarkGfmParse] as unknown as NonNullable<Options["remarkPlugins"]>;
+// unified's `Data` has no index signature, so the plugin's `this` type needs a cast.
+const REMARK_PLUGINS = [remarkGfmParse] as NonNullable<Options["remarkPlugins"]>;
 
 /** `links` is off while the text still streams, so half-written paths are never resolved. */
 export function MarkdownText({ text, links = true }: { text: string; links?: boolean }) {

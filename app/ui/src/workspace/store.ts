@@ -357,11 +357,11 @@ function moveTab(
   const source = state.panes.find((p) => p.tabs.includes(tabId));
   const target = state.panes.find((p) => p.id === paneId);
   if (!source || !target) return state;
-  const settled =
-    target.tabs.indexOf(tabId) === index && target.active === tabId && state.focus === paneId;
-  if (settled) return state;
   const rest = target.tabs.filter((t) => t !== tabId);
   const at = Math.min(Math.max(index, 0), rest.length);
+  const settled =
+    target.tabs.indexOf(tabId) === at && target.active === tabId && state.focus === paneId;
+  if (settled) return state;
   const panes = state.panes.map((p) =>
     p.id === paneId
       ? { ...p, tabs: [...rest.slice(0, at), tabId, ...rest.slice(at)], active: tabId }

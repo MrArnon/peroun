@@ -31,7 +31,7 @@ test("footnotes_and_literal_autolinks_still_parse", () => {
   const text = [
     "A claim.[^1]",
     "",
-    "See https://example.test/a and mail team@example.test today.",
+    "See https://example.test/a, www.example.test and mail team@example.test today.",
     "",
     "[^1]: The source.",
   ].join("\n");
@@ -43,6 +43,7 @@ test("footnotes_and_literal_autolinks_still_parse", () => {
 
   const inert = [...container.querySelectorAll("span.link")].map((s) => s.getAttribute("title"));
   expect(inert).toContain("https://example.test/a");
+  expect(inert).toContain("http://www.example.test");
   expect(inert).toContain("mailto:team@example.test");
   expect(container.querySelector("a")).toBeNull();
 });
