@@ -2,10 +2,10 @@
 id: P7-T02
 title: "First public release (0.4.1)"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P2-T35]
 test_commit: null
-feat_commit: null
+feat_commit: d18efc1
 ---
 
 # P7-T02: First public release (0.4.1)
@@ -21,8 +21,8 @@ The first version published on GitHub. It may be imperfect; it must install on e
   - Linux: `.deb`, `.rpm` and AppImage.
 - The workflow attaches the files and a `SHA256SUMS` file to a GitHub Release whose notes come
   from CHANGELOG.md.
-- Builds are unsigned for now. Signing and notarization switch on when their secrets exist
-  (future work).
+- Builds are unsigned. No paid services (user decision 2026-12-24). Signing is listed as future
+  work in the README; the workflow keeps an optional signing path that stays off without secrets.
 - THIRD_PARTY_NOTICES.md is generated from the Rust and npm dependency metadata and ships in the
   bundles.
 
@@ -53,3 +53,21 @@ The first version published on GitHub. It may be imperfect; it must install on e
   rosette reads as kolovrat-like to the user, so the new mark has no radial or rotational arms.
   It is a "P" monogram whose stem is a lightning stroke.
 - Version 0.4.1.
+
+## Done
+
+- [x] Release bundles ship the sidecar with the Agent SDK (no platform packages), the key helper
+  and the license files; `cargo xtask bundle-prep` stages them (`tauri.release.conf.json`). The
+  macOS `.app` was built locally and its resources checked; the bundled sidecar runs under
+  Node.js and resolves the SDK.
+- [x] `.github/workflows/release.yml`: macOS (both architectures), Windows (MSI, NSIS, portable
+  zip) and Linux (deb, rpm, AppImage); actions pinned by SHA; `contents: write` on the publishing
+  job only; release notes from CHANGELOG.md and `SHA256SUMS`; optional macOS signing.
+- [x] `cargo xtask notices` generates THIRD_PARTY_NOTICES.md; the gate fails when it is stale.
+- [x] Cask, Scoop and winget templates in `packaging/`, filled by `cargo xtask packages`.
+- [x] Public README with install steps per OS, the "Not signed yet" note, badges, screenshots in
+  both themes and a FAQ; About text and topics in `docs/publishing.md`.
+- [x] "New profile" heading, reset and focus, with a test.
+- [x] An abstract mark and app icon, without letters: a lightning stroke across an open ring
+  (the owner turned down the "P" monogram).
+- [x] Version 0.4.1 and its changelog.
