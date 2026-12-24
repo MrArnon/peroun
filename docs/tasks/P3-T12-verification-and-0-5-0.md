@@ -66,9 +66,9 @@ reads (so the debug `peroun-mcp-env` finds the entries), and a consent that answ
   and config-file values, the add form in both kinds, the problem marker.
 - Screenshots of each scene in light and dark at 1280×800 and 900×700, reviewed against the spec;
   findings fixed in one wave and re-shot.
-- The "store in clear" consent on each platform is the native dialog with "Cancel" first: Escape
-  cancels, Enter cancels on macOS (Cancel is the default there), and only a click on "Add anyway"
-  adds the server.
+- The "store in clear" consent on macOS, Windows and Linux is the native dialog with "Cancel"
+  first: on each OS, record what Enter does (it must never choose "Add anyway"), check that Escape
+  cancels, and that only a click on "Add anyway" adds the server.
 - Keyboard-only pass through all three tabs and the add form; a screen reader pass on macOS
   (VoiceOver) for the switch, the menus, the tabs and the live regions.
 - The two keychain end-to-end tests also run on Linux and Windows, since P3-S1 probed the

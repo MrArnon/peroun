@@ -225,10 +225,11 @@ plugin".
 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
 folder". The cancel button is "Cancel". Every consent is the native dialog of the dialog plugin,
-shown by the core, with custom buttons and "Cancel" first, so Cancel is the default button on
-macOS (where the first button is the default) and Enter cancels there; Escape cancels everywhere.
-For `StoreInClear`, "Add anyway" therefore needs an explicit click. There is no fallback window,
-and no webview window may grant consent. The body puts the program line on its own line.
+shown by the core, with custom buttons and "Cancel" first, so Cancel is the default button on macOS
+(where the first button is the default) and Enter cancels there; Escape cancels everywhere. For
+`StoreInClear`, Enter never chooses "Add anyway" on any platform; only an explicit click does. There
+is no fallback window, and no webview window may grant consent. The body puts the program line on
+its own line.
 
 ## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
