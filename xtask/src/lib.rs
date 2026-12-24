@@ -7,6 +7,7 @@ pub mod check;
 pub mod docker;
 pub mod hooks;
 pub mod licenses;
+pub mod notices;
 pub mod packages;
 pub mod prereqs;
 pub mod tasks;

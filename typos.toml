@@ -1,5 +1,12 @@
 [files]
-extend-exclude = ["Cargo.lock", "package-lock.json", "*.svg", "app/src-tauri/icons/"]
+extend-exclude = [
+  "Cargo.lock",
+  "package-lock.json",
+  "*.svg",
+  "app/src-tauri/icons/",
+  # generated from dependency metadata
+  "THIRD_PARTY_NOTICES.md",
+]
 
 [default.extend-words]
 # "café" with the accent stripped, in slug test data

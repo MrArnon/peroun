@@ -106,6 +106,11 @@ const STEPS: &[Step] = &[
         run: npm_licenses,
     },
     Step {
+        name: "notices",
+        fast: false,
+        run: notices_step,
+    },
+    Step {
         name: "coverage",
         fast: false,
         run: coverage,
@@ -410,6 +415,20 @@ fn npm_licenses(root: &Path) -> Outcome {
             println!("{report}");
             Outcome::Pass
         }
+        Err(msg) => Outcome::Fail(msg),
+    }
+}
+
+fn notices_step(root: &Path) -> Outcome {
+    if let Err(o) = npm_ready(root) {
+        return o;
+    }
+    match crate::notices::expected(root) {
+        Ok((current, updated)) if current == updated => Outcome::Pass,
+        Ok(_) => Outcome::Fail(format!(
+            "{} is stale; run `cargo xtask notices`",
+            crate::notices::NOTICES
+        )),
         Err(msg) => Outcome::Fail(msg),
     }
 }

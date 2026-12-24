@@ -6,7 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
 use xtask::{
-    bundle, check, check_commit_msg, docker, hooks, load_tasks, packages, prereqs, render_progress,
+    bundle, check, check_commit_msg, docker, hooks, load_tasks, notices, packages, prereqs,
+    render_progress,
 };
 
 const USAGE: &str = "\
@@ -19,6 +20,7 @@ commands:
   hooks                             install the pre-commit and commit-msg git hooks
   commit-msg <file>                 check a commit message file
   changelog <version> [--date D]    assemble changelog.d fragments into CHANGELOG.md
+  notices                           regenerate the dependency notices in THIRD_PARTY_NOTICES.md
   bundle-prep [--target TRIPLE]     build and stage the sidecar and key helper for a release bundle
   packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
                                     target/packages
@@ -44,6 +46,7 @@ fn main() -> ExitCode {
         ["commit-msg", file] => commit_msg(Path::new(file)),
         ["changelog", version] => changelog(&root, version, &today()),
         ["changelog", version, "--date", date] => changelog(&root, version, date),
+        ["notices"] => write_notices(&root),
         ["bundle-prep"] => bundle::prepare(&root, None),
         ["bundle-prep", "--target", triple] => bundle::prepare(&root, Some(triple)),
         ["packages", version, sums] => write_packages(&root, version, Path::new(sums)),
@@ -83,6 +86,18 @@ fn tasks(root: &Path) -> Result<(), String> {
     } else {
         fs::write(&readme, updated).map_err(|e| format!("{}: {e}", readme.display()))?;
         println!("{} tasks valid; progress table updated", tasks.len());
+    }
+    Ok(())
+}
+
+fn write_notices(root: &Path) -> Result<(), String> {
+    let (current, updated) = notices::expected(root)?;
+    if current == updated {
+        println!("{} is up to date", notices::NOTICES);
+    } else {
+        let path = root.join(notices::NOTICES);
+        fs::write(&path, updated).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("updated {}", notices::NOTICES);
     }
     Ok(())
 }
