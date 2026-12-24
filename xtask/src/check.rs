@@ -11,6 +11,7 @@ use crate::tasks::{PROGRESS_END, PROGRESS_START, load_tasks, render_progress, sp
 pub const COVERAGE_FLOOR: f64 = 80.0;
 pub const JS_BUDGET_KB: u32 = 170;
 pub const CSS_BUDGET_KB: u32 = 20;
+pub const LAZY_BUDGETS_KB: [(&str, u32); 1] = [("ExtensionsView", 30)];
 
 pub enum Outcome {
     Pass,
@@ -42,7 +43,7 @@ const STEPS: &[Step] = &[
     },
     Step {
         name: "markdownlint",
-        fast: false,
+        fast: true,
         run: markdownlint,
     },
     Step {
@@ -378,14 +379,20 @@ fn bundle_budget(root: &Path) -> Outcome {
         return build;
     }
     match budget::measure(&out).and_then(|chunks| {
-        for c in chunks.iter().filter(|c| c.initial) {
+        for c in chunks.iter().filter(|c| {
+            c.initial
+                || LAZY_BUDGETS_KB
+                    .iter()
+                    .any(|(n, _)| c.path.contains(&format!("/{n}-")))
+        }) {
             println!(
                 "    {}: {:.1} KB gzip",
                 c.path,
                 c.gzip_bytes as f64 / 1024.0
             );
         }
-        budget::check(&chunks, JS_BUDGET_KB, CSS_BUDGET_KB)
+        budget::check(&chunks, JS_BUDGET_KB, CSS_BUDGET_KB)?;
+        budget::check_lazy(&chunks, &LAZY_BUDGETS_KB)
     }) {
         Ok(()) => Outcome::Pass,
         Err(msg) => Outcome::Fail(msg),
@@ -572,6 +579,17 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
         entry.1 += lines["count"].as_u64().unwrap_or(0);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+
+    #[test]
+    fn markdownlint_runs_in_fast_mode() {
+        let step = STEPS.iter().find(|s| s.name == "markdownlint").unwrap();
+        assert!(step.fast);
+    }
 }
 
 #[cfg(test)]

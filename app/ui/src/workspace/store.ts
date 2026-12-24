@@ -6,7 +6,14 @@ export type Tab =
   | { id: string; kind: "start" }
   | { id: string; kind: "transcript"; sessionId: string; title: string; cwd: string | null }
   | { id: string; kind: "chat"; key: string; title: string; cwd: string }
-  | { id: string; kind: "terminal"; ptyId: string; sessionId: string; exited: number | null };
+  | {
+      id: string;
+      kind: "terminal";
+      ptyId: string;
+      sessionId: string;
+      exited: number | null;
+      title?: string;
+    };
 
 export type Pane = { id: number; tabs: string[]; active: string | null; error: string | null };
 
@@ -25,7 +32,7 @@ export type WorkspaceState = {
   nextPane: number;
 };
 
-export type PtyEntry = { id: string; sessionId: string; exited: number | null };
+export type PtyEntry = { id: string; sessionId: string; exited: number | null; title?: string };
 
 export type Layout = {
   panes: { tabs: string[]; active: string | null }[];
@@ -44,7 +51,7 @@ export type Action =
   | { type: "dismissLive"; key: string }
   | { type: "dismissLiveKeys"; keys: string[] }
   | { type: "addChat"; session: LiveSession; paneId?: number }
-  | { type: "addTerminal"; ptyId: string; sessionId: string }
+  | { type: "addTerminal"; ptyId: string; sessionId: string; title?: string }
   | { type: "openTranscript"; session: TranscriptSource }
   | { type: "activate"; tabId: string }
   | { type: "removeTab"; tabId: string }
@@ -255,6 +262,7 @@ const terminalTab = (p: PtyEntry): Tab => ({
   ptyId: p.id,
   sessionId: p.sessionId,
   exited: p.exited,
+  ...(p.title ? { title: p.title } : {}),
 });
 
 const transcriptTab = (s: TranscriptSource): Tab => ({
@@ -522,7 +530,7 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     case "addTerminal":
       return addTabs(
         state,
-        [terminalTab({ id: a.ptyId, sessionId: a.sessionId, exited: null })],
+        [terminalTab({ id: a.ptyId, sessionId: a.sessionId, exited: null, title: a.title })],
         true,
       );
     case "openTranscript":

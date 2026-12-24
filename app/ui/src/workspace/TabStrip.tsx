@@ -13,12 +13,14 @@ const ICON: Record<Tab["kind"], IconName> = {
 
 export function tabTitle(t: Tab): string {
   if (t.kind === "chat" || t.kind === "transcript") return t.title;
-  if (t.kind === "terminal") return "Terminal";
+  if (t.kind === "terminal") return t.title || "Terminal";
   return "Start";
 }
 
-const closeLabel = (t: Tab) =>
-  `Close ${t.kind === "terminal" ? `Terminal ${t.sessionId.slice(0, 8)}` : tabTitle(t)}`;
+const sessionMark = (t: Tab) =>
+  t.kind === "terminal" && !t.title && t.sessionId ? t.sessionId.slice(0, 8) : "";
+
+const closeLabel = (t: Tab) => `Close ${[tabTitle(t), sessionMark(t)].filter(Boolean).join(" ")}`;
 
 type Props = {
   label: string;
@@ -97,10 +99,10 @@ export function TabStrip(props: Props) {
               >
                 <Icon name={ICON[t.kind]} />
                 <span className="tab-title">{tabTitle(t)}</span>
-                {t.kind === "terminal" && (
+                {sessionMark(t) && (
                   <>
                     {" "}
-                    <span className="tab-session">{t.sessionId.slice(0, 8)}</span>
+                    <span className="tab-session">{sessionMark(t)}</span>
                   </>
                 )}
                 {mark ? (
