@@ -105,7 +105,19 @@ fn session_vars_are_stripped_and_path_is_passed() {
     let key = start(&host, work.path()).unwrap();
     let seen = report(&events, &key);
     let vars = seen["env"].as_object().unwrap();
-    assert_eq!(vars["PATH"], "/login/one:/login/two");
+    // Windows matches variable names in any case, and a child inherits the name the parent's
+    // environment already had (`Path`), not the case it was set under.
+    let path = vars
+        .iter()
+        .find(|(k, _)| {
+            if cfg!(windows) {
+                k.eq_ignore_ascii_case("PATH")
+            } else {
+                k.as_str() == "PATH"
+            }
+        })
+        .map(|(_, v)| v);
+    assert_eq!(path.and_then(Value::as_str), Some("/login/one:/login/two"));
     assert_eq!(vars["CLAUDE_CONFIG_DIR"], "/keep/me");
     assert_eq!(vars["CLAUDE_CODE_USE_VERTEX"], "1");
     let leaked: Vec<_> = vars
