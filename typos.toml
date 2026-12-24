@@ -13,3 +13,5 @@ extend-exclude = [
 caf = "caf"
 # a streamed text fragment in test data
 Hel = "Hel"
+# a streamed fragment of "Omega" in test data
+Ome = "Ome"
