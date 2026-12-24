@@ -23,10 +23,12 @@ pub use commands::{
     resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
 };
 pub use extensions::{
-    Changed, ChangedWhat, CliRunner, Consent, ConsentRequest, CoreConfig, DialogConsent, ErrorCode,
-    ExtEvent, ExtensionsCore, JobError, JobEvent, JobKind, JobState, KnownFolders,
-    MarketplaceAction, MarketplaceActionRequest, PluginAction, PluginActionRequest, Runner,
-    consent_text, consent_text_saving, needs_terminal,
+    Changed, ChangedWhat, CliRunner, Clock, Consent, ConsentRequest, CoreConfig, DialogConsent,
+    ErrorCode, ExtEvent, ExtensionsCore, HealthCommand, HealthResult, HealthSettings, JobError,
+    JobEvent, JobKind, JobState, KeychainRecord, KnownFolders, LoginOpened, LoginTerminal,
+    MarketplaceAction, MarketplaceActionRequest, McpAddRequest, McpAddServer, OpenSessions,
+    PickProgram, PluginAction, PluginActionRequest, Runner, SecretPair, consent_text,
+    consent_text_saving, needs_terminal,
 };
 pub use links::{
     EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
@@ -60,6 +62,7 @@ pub fn run() {
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .setup(|app| {
+            extensions::record_main_thread();
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
             let state = AppState::open(data_dir, &peroun_paths::Env::current());
             let handle = app.handle().clone();
@@ -74,6 +77,7 @@ pub fn run() {
             app.manage(extensions::commands::ExtState::new(move || {
                 extensions::commands::build_core(ext_app.clone())
             }));
+            extensions::commands::start_ticks(app.handle().clone());
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             let profiles_path = app
                 .path()
@@ -122,6 +126,10 @@ pub fn run() {
             ipc::agent_set_model,
             ipc::agent_set_effort,
             ipc::agent_respond,
+            ipc::agent_mcp_status,
+            ipc::agent_mcp_reconnect,
+            ipc::agent_mcp_toggle,
+            ipc::agent_reload_plugins,
             ipc::agent_close,
             ipc::agent_list,
             ipc::agent_history,
@@ -142,7 +150,20 @@ pub fn run() {
             extensions::commands::ext_marketplaces,
             extensions::commands::ext_marketplace_action,
             extensions::commands::ext_install_in_terminal,
-            extensions::commands::ext_agent_terminal
+            extensions::commands::ext_agent_terminal,
+            extensions::commands::ext_mcp_list,
+            extensions::commands::ext_mcp_get,
+            extensions::commands::ext_mcp_add,
+            extensions::commands::ext_mcp_remove,
+            extensions::commands::ext_mcp_login,
+            extensions::commands::ext_health_settings,
+            extensions::commands::ext_health_set_interval,
+            extensions::commands::ext_health_watch,
+            extensions::commands::ext_health_pick,
+            extensions::commands::ext_health_set_args,
+            extensions::commands::ext_health_remove,
+            extensions::commands::ext_health_run,
+            extensions::commands::ext_sessions_in_folder
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

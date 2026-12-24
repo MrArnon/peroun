@@ -151,9 +151,6 @@ impl DialogConsent {
     #[cfg(all(unix, not(target_os = "macos")))]
     fn ask(&self, (title, body, ok): (String, String, String)) -> bool {
         use tauri::Manager;
-        if std::thread::current().name() == Some("main") {
-            return false;
-        }
         let mut shown = rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title(title)
@@ -203,13 +200,30 @@ fn granted(answer: Option<rfd::MessageDialogResult>, ok: &str) -> bool {
     matches!(answer, Some(rfd::MessageDialogResult::Custom(label)) if label == ok && label != CANCEL)
 }
 
+static MAIN_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
+/// Called once from the app's setup, which runs on the thread that owns the windows.
+pub fn record_main_thread() {
+    let _ = MAIN_THREAD.set(std::thread::current().id());
+}
+
+/// Waiting for a dialog on the thread that must draw it would never end, so that thread, and
+/// any thread before the main one is known, is refused.
+fn refused_on(main: Option<std::thread::ThreadId>, current: std::thread::ThreadId) -> bool {
+    main.is_none_or(|main| main == current)
+}
+
+pub(crate) fn on_main_thread() -> bool {
+    refused_on(MAIN_THREAD.get().copied(), std::thread::current().id())
+}
+
 impl super::core::Consent for DialogConsent {
     fn confirm(&self, request: &ConsentRequest) -> bool {
-        self.ask(consent_text(request))
+        !on_main_thread() && self.ask(consent_text(request))
     }
 
     fn confirm_saving(&self, request: &ConsentRequest, saved: &[String]) -> bool {
-        self.ask(consent_text_saving(request, saved))
+        !on_main_thread() && self.ask(consent_text_saving(request, saved))
     }
 }
 
@@ -290,6 +304,17 @@ mod tests {
             assert_eq!(granted(Some(answer), ok), grants, "{os}: {action}");
         }
         assert!(!granted(None, ok), "no answer");
+    }
+
+    #[test]
+    fn dialogs_refused_on_the_main_thread_and_before_it_is_known() {
+        let here = std::thread::current().id();
+        let other = std::thread::spawn(|| std::thread::current().id())
+            .join()
+            .unwrap();
+        assert!(refused_on(Some(here), here));
+        assert!(!refused_on(Some(here), other));
+        assert!(refused_on(None, other));
     }
 
     #[test]

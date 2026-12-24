@@ -12,6 +12,8 @@ use super::core::{
 };
 use super::errors::{ErrorCode, JobError};
 use super::jobs::ExtEvent;
+use super::mcp::{LoginOpened, McpAddRequest};
+use super::settings::{HealthCommand, HealthSettings};
 use crate::pty::{Emit, PtyEvent};
 use crate::state::AppState;
 
@@ -35,6 +37,29 @@ impl ExtState {
     fn get(&self) -> &ExtensionsCore {
         self.built.get_or_init(|| (self.make)())
     }
+
+    /// Timed checks need a watched folder, which only a built core can have.
+    pub fn tick(&self) {
+        if let Some(core) = self.built.get() {
+            core.tick();
+        }
+    }
+}
+
+const TICK: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The one timer thread of the health schedule.
+pub fn start_ticks(app: AppHandle) {
+    let _ = std::thread::Builder::new()
+        .name("peroun-ext-tick".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(TICK);
+                if let Some(state) = app.try_state::<ExtState>() {
+                    state.tick();
+                }
+            }
+        });
 }
 
 const LOGIN_SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -51,7 +76,14 @@ pub fn build_core(app: AppHandle) -> ExtensionsCore {
     if !terminal {
         env_extra.extend(shell_vars);
     }
-    let (known_app, emit_app) = (app.clone(), app.clone());
+    let (known_app, emit_app, pick_app, sessions_app) =
+        (app.clone(), app.clone(), app.clone(), app.clone());
+    let settings_file = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join(SETTINGS_FILE))
+        .unwrap_or_default();
+    let mcp_helper = stable_helper(&app);
     ExtensionsCore::new(CoreConfig {
         program: peroun_paths::find_claude(&env),
         home: env.home,
@@ -65,7 +97,66 @@ pub fn build_core(app: AppHandle) -> ExtensionsCore {
                 ExtEvent::Changed(changed) => emit_app.emit("ext-changed", changed),
             };
         }),
+        secrets: Arc::new(peroun_secrets::KeyringStore),
+        mcp_helper,
+        settings_file,
+        pick_program: Arc::new(move || pick_program(&pick_app)),
+        clock: Arc::new(now_ms),
+        sessions: Arc::new(move || open_sessions(&sessions_app)),
     })
+}
+
+const SETTINGS_FILE: &str = "extensions.json";
+
+/// The agent's configuration keeps the helper's path for good, so it gets a copy in the local
+/// (on Windows, non-roaming) data folder rather than the bundled one, which can move. Refreshing
+/// it on every start keeps servers added earlier on the current helper. An empty path makes an
+/// add that saves values refuse.
+fn stable_helper(app: &AppHandle) -> PathBuf {
+    let bundled = std::env::current_exe().ok().and_then(|exe| {
+        exe.parent().map(|dir| {
+            dir.join(format!(
+                "{}{}",
+                peroun_secrets::MCP_HELPER,
+                std::env::consts::EXE_SUFFIX
+            ))
+        })
+    });
+    match (bundled, app.path().app_local_data_dir()) {
+        (Some(source), Ok(data)) => {
+            peroun_secrets::install_helper(&source, &data).unwrap_or_default()
+        }
+        _ => PathBuf::new(),
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The system's file dialog, opened by the core so the webview never names the program.
+fn pick_program(app: &AppHandle) -> Option<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    if super::consent::on_main_thread() {
+        return None;
+    }
+    let mut dialog = app.dialog().file().set_title("Choose a health command");
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog.blocking_pick_file()?.into_path().ok()
+}
+
+fn open_sessions(app: &AppHandle) -> Vec<(String, PathBuf)> {
+    app.try_state::<crate::agent::AgentState>()
+        .map(|agents| agents.list())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.state != "closed")
+        .map(|s| (s.key, PathBuf::from(s.cwd)))
+        .collect()
 }
 
 fn known_folders(app: &AppHandle) -> Vec<PathBuf> {
@@ -218,6 +309,112 @@ pub async fn ext_agent_terminal(
     .await
 }
 
+#[tauri::command]
+pub async fn ext_mcp_list(app: AppHandle, folder: Option<String>) -> Result<String, JobError> {
+    with_core(app, move |_, core| core.mcp_list(folder.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn ext_mcp_get(
+    app: AppHandle,
+    name: String,
+    folder: Option<String>,
+) -> Result<String, JobError> {
+    with_core(app, move |_, core| core.mcp_get(&name, folder.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn ext_mcp_add(app: AppHandle, req: McpAddRequest) -> Result<String, JobError> {
+    with_core(app, move |_, core| core.mcp_add(req)).await
+}
+
+#[tauri::command]
+pub async fn ext_mcp_remove(
+    app: AppHandle,
+    name: String,
+    scope: Scope,
+    folder: Option<String>,
+    in_keychain: bool,
+) -> Result<String, JobError> {
+    with_core(app, move |_, core| {
+        core.mcp_remove(&name, scope, folder.as_deref(), in_keychain)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ext_mcp_login(
+    app: AppHandle,
+    name: String,
+    folder: Option<String>,
+    cols: u16,
+    rows: u16,
+) -> Result<LoginOpened, JobError> {
+    with_core(app, move |app, core| {
+        let login = core.login_spec(&name, folder.as_deref(), cols, rows)?;
+        let pty_id = open_terminal(app, (login.spec, login.title))?;
+        Ok(LoginOpened {
+            pty_id,
+            hint: login.hint,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ext_health_settings(app: AppHandle) -> Result<HealthSettings, JobError> {
+    with_core(app, |_, core| Ok(core.health_settings())).await
+}
+
+#[tauri::command]
+pub async fn ext_health_set_interval(app: AppHandle, minutes: u32) -> Result<(), JobError> {
+    with_core(app, move |_, core| core.health_set_interval(minutes)).await
+}
+
+#[tauri::command]
+pub async fn ext_health_watch(
+    app: AppHandle,
+    on: bool,
+    folder: Option<String>,
+) -> Result<(), JobError> {
+    with_core(app, move |_, core| core.health_watch(on, folder.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn ext_health_pick(
+    app: AppHandle,
+    server: String,
+) -> Result<Option<HealthCommand>, JobError> {
+    with_core(app, move |_, core| core.health_pick(&server)).await
+}
+
+#[tauri::command]
+pub async fn ext_health_set_args(
+    app: AppHandle,
+    server: String,
+    args: Vec<String>,
+) -> Result<(), JobError> {
+    with_core(app, move |_, core| core.health_set_args(&server, args)).await
+}
+
+#[tauri::command]
+pub async fn ext_health_remove(app: AppHandle, server: String) -> Result<(), JobError> {
+    with_core(app, move |_, core| core.health_remove(&server)).await
+}
+
+#[tauri::command]
+pub async fn ext_health_run(app: AppHandle, folder: Option<String>) -> Result<String, JobError> {
+    with_core(app, move |_, core| core.health_run(folder.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn ext_sessions_in_folder(
+    app: AppHandle,
+    folder: String,
+) -> Result<Vec<String>, JobError> {
+    with_core(app, move |_, core| core.sessions_in_folder(&folder)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +446,12 @@ mod tests {
                 consent: Arc::new(Refuse),
                 known: Arc::new(Vec::new),
                 emit: Arc::new(|_| {}),
+                secrets: Arc::new(peroun_secrets::MemoryStore::new()),
+                mcp_helper: PathBuf::new(),
+                settings_file: PathBuf::new(),
+                pick_program: Arc::new(|| None),
+                clock: Arc::new(|| 0),
+                sessions: Arc::new(Vec::new),
             })
         });
         let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
