@@ -2,10 +2,10 @@
 id: P2-T39
 title: "Exact values instead of Default"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P2-T38]
-test_commit: null
-feat_commit: null
+test_commit: 9f6c20f0029da58f79dfeb55323ff92974ce4300
+feat_commit: aa313341339a4465a2be31dd378900f843e46c2e
 ---
 
 # P2-T39: Exact values instead of Default

@@ -2,10 +2,10 @@
 id: P2-T38
 title: "Model and effort before the first message"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P2-T40]
-test_commit: null
-feat_commit: null
+test_commit: d6dba27d8441b49fe8aec57430690ce4630387d1
+feat_commit: 79245a4c7cc4ce5308c293d70ff96bd5bae99f04
 ---
 
 # P2-T38: Model and effort before the first message

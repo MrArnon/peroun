@@ -2,10 +2,10 @@
 id: P2-T42
 title: "Token and context window bar"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P2-T39]
-test_commit: null
-feat_commit: null
+test_commit: 050766649c84e17c75574c6f192089c639eee3af
+feat_commit: 9563c24939a90fa4ca0e823b8bd7df778d8cb469
 ---
 
 # P2-T42: Token and context window bar

@@ -2,10 +2,10 @@
 id: P2-T40
 title: "Streaming replies"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P7-T02]
-test_commit: null
-feat_commit: null
+test_commit: f85de55d210ee535d7233a41cd3d81014a404721
+feat_commit: 3ed8894d545b40f94487cb8447e63a0da1e425df
 ---
 
 # P2-T40: Streaming replies

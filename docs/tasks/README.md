@@ -63,11 +63,11 @@ files, not the table.
 | [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | done | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36, P2-T37 |
 | [P2-T36](P2-T36-diff-colours.md) | Diff colours | plan-2c-usability | done | P2-T24 |
 | [P2-T37](P2-T37-a-git-repository-for-every-working-folder.md) | A git repository for every working folder | plan-2c-usability | done | P2-T24 |
-| [P2-T38](P2-T38-model-and-effort-before-the-first-message.md) | Model and effort before the first message | plan-2d-feedback | todo | P2-T40 |
-| [P2-T39](P2-T39-exact-values-instead-of-default.md) | Exact values instead of Default | plan-2d-feedback | todo | P2-T38 |
-| [P2-T40](P2-T40-streaming-replies.md) | Streaming replies | plan-2d-feedback | todo | P7-T02 |
+| [P2-T38](P2-T38-model-and-effort-before-the-first-message.md) | Model and effort before the first message | plan-2d-feedback | done | P2-T40 |
+| [P2-T39](P2-T39-exact-values-instead-of-default.md) | Exact values instead of Default | plan-2d-feedback | done | P2-T38 |
+| [P2-T40](P2-T40-streaming-replies.md) | Streaming replies | plan-2d-feedback | done | P7-T02 |
 | [P2-T41](P2-T41-drag-sessions-across-splits.md) | Drag sessions across splits | plan-2d-feedback | done | P7-T02 |
-| [P2-T42](P2-T42-token-and-context-bar.md) | Token and context window bar | plan-2d-feedback | todo | P2-T39 |
+| [P2-T42](P2-T42-token-and-context-bar.md) | Token and context window bar | plan-2d-feedback | done | P2-T39 |
 | [P2-T43](P2-T43-groups-collapsed-by-default.md) | Groups collapsed by default | plan-2d-feedback | done | P7-T02 |
 | [P2-T44](P2-T44-hidden-repositories-hint.md) | Hidden repositories hint | plan-2d-feedback | done | P2-T43 |
 | [P2-T45](P2-T45-other-sessions-group.md) | Other sessions group | plan-2d-feedback | done | P2-T44 |
@@ -95,7 +95,7 @@ files, not the table.
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 39/47 done
+- Plan 2: 43/47 done
 - Plan 3: 1/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
