@@ -105,7 +105,10 @@ test("no_folder_label", async () => {
   vi.mocked(api.listSessions).mockResolvedValue([row("n1", "Loose chat", null, 10)]);
   await renderSidebar();
 
-  expect(screen.getByRole("heading", { level: 2, name: "(no folder)" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 2, name: "Other sessions" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 2, name: "(no folder)" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Loose chat" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Other sessions" }));
   expect(screen.getByRole("option", { name: "Loose chat" })).toBeInTheDocument();
 });
 
