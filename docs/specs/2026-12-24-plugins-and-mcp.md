@@ -372,12 +372,12 @@ agent config (via `mcp add-json`, no values):
    (user info, a secret-named query parameter, a secret-named `NAME=value`, a secret flag's value)
    needs a native confirmation in the core first: "This looks like a secret. It will be stored in
    clear in the agent's configuration and passed on the server's command line each time it starts.",
-   where only an explicit click on "Add anyway" adds it (Enter and Escape cancel), because the agent
-   writes URLs and arguments to its config in clear. A plain query, a fragment or a long name asks
-   nothing. Servers that take a secret only as an argument cannot keep it out of the agent's config:
-   the wrapper starts them without a shell, so a variable in an argument is never expanded.
-   Validation rejects names and ids that start with `-` or hold control characters, so nothing
-   becomes an option.
+   in a native dialog with "Cancel" first (the default on macOS) and "Add anyway", so only an
+   explicit click adds it and Escape cancels, because the agent writes URLs and arguments to its
+   config in clear. A plain query, a fragment or a long name asks nothing. Servers that take a
+   secret only as an argument cannot keep it out of the agent's config: the wrapper starts them
+   without a shell, so a variable in an argument is never expanded. Validation rejects names and ids
+   that start with `-` or hold control characters, so nothing becomes an option.
 4. **No shell.** Every command is an argument list. The environment is the user's own, less the
    nested-session markers (ADR 0009), with `NO_COLOR=1`, `TERM=dumb` and
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so management commands make no update checks or
@@ -385,6 +385,8 @@ agent config (via `mcp add-json`, no values):
 5. **Consent in the core.** Installing a plugin, adding or replacing a local-program server and
    setting a health command make code run on the user's machine. The core asks with a native
    dialog that shows what will run before it acts; a script in the webview cannot skip it. The
+   answer is the native dialog's return value, read in the core; no webview window can grant
+   consent. The
    health command's program comes from a file dialog the core opens. Removing a marketplace, which
    makes the agent uninstall its plugins in every scope, is confirmed the same way, with the full
    list. See question 3.
@@ -478,6 +480,8 @@ owner's delegation:
    Peroun's wrapper (Security 2).
 10. `headersHelper` is confirmed; the conditional about leaving headers out was removed.
 11. Free text is redacted whole, before it is cut to its length bound (Security 1).
+12. Every consent is the native dialog with "Cancel" first, answered only by its return value in
+    the core; no webview window can grant consent (Security 3 and 5).
 
 ## Questions for the owner
 

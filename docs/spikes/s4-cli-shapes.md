@@ -330,10 +330,13 @@ coordinator on 2026-12-24.
    in clear in the agent's configuration and passed on the server's command line each time it
    starts." The JSON no longer passes on Peroun's command line, but the value sits in the server's
    argv whenever the agent starts it.
-4. **F4. Only a click adds.** "Add anyway" needs an explicit click; Enter and Escape cancel. The
-   dialog plugin cannot choose the default button (on macOS the first is the default), so when it
-   cannot make Cancel the default the core shows its own small consent window with those keys.
-   P3-T12 checks it by hand.
+4. **F4. Only a click adds.** "Add anyway" needs an explicit click; Escape cancels. P3-T12 checks
+   it by hand. (F5 below replaced the fallback window this ruling first named.)
+5. **F5. The consent dialog stays native.** A separate consent window would need an answer
+   command a webview script could also call, defeating "a script in the webview cannot skip it".
+   So every consent is the dialog plugin's native dialog with custom buttons and "Cancel" first,
+   which makes it the default on macOS; Escape cancels; the answer is the dialog's return value
+   in the core; there is no fallback window, and `capabilities/default.json` stays unchanged.
 
 ### Spec amended
 

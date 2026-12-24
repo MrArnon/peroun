@@ -224,11 +224,11 @@ plugin".
 | `RemoveMarketplace` | Remove marketplace? | Remove <name>? The agent will also uninstall these plugins and delete their saved data: <one line per plugin>, or "No installed plugin comes from it." | Remove |
 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
-folder". The cancel button is "Cancel". For `StoreInClear`, "Add anyway" requires an explicit
-click: Enter and Escape both cancel. If the native dialog cannot make Cancel the default (on
-macOS the first button is the default, and the dialog plugin has no option to choose it), the core
-shows its own small consent window with those keys instead. The body
-puts the program line on its own line.
+folder". The cancel button is "Cancel". Every consent is the native dialog of the dialog plugin,
+shown by the core, with custom buttons and "Cancel" first, so Cancel is the default button on
+macOS (where the first button is the default) and Enter cancels there; Escape cancels everywhere.
+For `StoreInClear`, "Add anyway" therefore needs an explicit click. There is no fallback window,
+and no webview window may grant consent. The body puts the program line on its own line.
 
 ## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
@@ -335,6 +335,8 @@ value, `known()` from temporary folders, and an `emit` that records events.
 - No job blocks the Tauri main thread; the consent dialog runs on the job's thread.
 - Nothing logs CLI output.
 - The webview gets no new capability; `capabilities/default.json` is unchanged.
+- A consent's answer comes only from the native dialog's return value, read in the core on the
+  job's thread; no Tauri command, event or webview window can answer one.
 
 ## Steps
 
