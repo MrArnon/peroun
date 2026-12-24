@@ -3,8 +3,7 @@
 ## Maintainers
 
 Peroun has a single maintainer for now, who reviews and merges changes, cuts releases and handles
-conduct and security reports. The maintainer's contact is added here when the repository is
-published.
+conduct and security reports: [@MrArnon](https://github.com/MrArnon) on GitHub.
 
 ## Decisions
 

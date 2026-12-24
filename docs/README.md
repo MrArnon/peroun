@@ -10,13 +10,5 @@
 | [adr/](adr/) | Architecture decision records |
 | [spikes/](spikes/) | Results of throwaway experiments |
 | [verification/](verification/) | End-of-plan verification reports |
-
-## Before publishing
-
-The repository is local while these are open:
-
-- Confirm who owns the code, and get approval to publish it under Apache-2.0.
-- Remove internal material from the docs (internal links, internal tool names and
-  workflows used as examples in the design and plans).
-- Run a trademark search for the name.
-- Add the maintainer contact to GOVERNANCE.md and SECURITY.md.
+| [publishing.md](publishing.md) | Cutting a release, the package managers and the repository's About text |
+| [../packaging/](../packaging/) | Homebrew, Scoop and winget manifest templates |

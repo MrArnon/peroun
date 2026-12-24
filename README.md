@@ -1,43 +1,171 @@
 # Peroun
 
-Peroun is a fast desktop workbench for AI coding agents. It puts every agent session from every
-repository in one window: search them, read their transcripts, resume them, and run several side
-by side. Work documents (spreadsheets, PDFs, slides) open natively, and a built-in editor covers
-day-to-day code changes. Claude Code is the first supported agent; others follow through one agent
-interface.
+[![CI](https://img.shields.io/github/actions/workflow/status/MrArnon/peroun/ci.yml?branch=main&label=CI)](https://github.com/MrArnon/peroun/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/MrArnon/peroun)](https://github.com/MrArnon/peroun/releases/latest)
+[![License](https://img.shields.io/github/license/MrArnon/peroun)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-3b4ea6)](#install)
+[![Rust](https://img.shields.io/badge/Rust-1.100-b7410e?logo=rust)](rust-toolchain.toml)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db)](app/src-tauri/tauri.conf.json)
 
-> **Status: pre-alpha, local only.** Nothing is released yet. See
-> [the task board](docs/tasks/README.md) for progress.
+Peroun is a desktop workbench for AI coding agents. It puts every agent session from every
+repository in one window, where you can search them, read them, resume them and run several side
+by side. It is written in Rust, starts fast and stays light. Everything stays on your machine.
+Claude Code is the agent it supports today; more agents are planned.
 
-## Platforms
+![Two chat sessions side by side, light theme](docs/images/chat-light.png)
 
-macOS 14+, Windows 10+ and Linux (Ubuntu 22.04+ or equivalent), on x64 and arm64.
+## Features
 
-## Build from source
+- **Every session in one place.** All Claude Code sessions from all your repositories, grouped by
+  repository, with subagent sessions nested under their parent. Full-text search covers titles,
+  prompts and file names.
+- **Readable transcripts.** Tool calls fold into one-line rows, edits show as diffs, and file paths
+  are links to the files.
+- **Chat with live sessions.** Replies stream in; permission requests, questions and plans are
+  answered from cards in the chat. Pick the model, effort and mode from the message box, and
+  slash commands are suggested as you type.
+- **Side by side.** Up to four panes, each with its own tabs. A session can run in its own git
+  worktree, with branch names from your own rules.
+- **Resume anything.** Continue a past session in chat, or in a built-in terminal.
+- **Knows when you are needed.** Each session shows whether it needs you, has finished or has
+  failed, and a system notification tells you while Peroun is in the background.
+- **Connection profiles.** Use your own Claude Code settings as they are, or a profile with an API
+  key, a gateway or a cloud provider. Keys live in the system keychain.
+- **Local only.** Peroun makes no network calls of its own and collects no telemetry.
+- Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
+
+![The model picker in the message box, light theme](docs/images/model-menu-light.png)
+
+## Before you install
+
+Peroun drives the Claude Code you already use. You need:
+
+- **Claude Code**, installed and signed in: run `claude` once in a terminal and finish the login.
+- **Node.js 22 or later**, which runs Peroun's agent bridge. Peroun looks for `node` on your
+  `PATH`, on your login shell's `PATH`, and in the folders that common Node.js version managers
+  use.
+
+## Install
+
+### macOS
+
+macOS 14 or later, Apple silicon or Intel.
+
+```sh
+brew install --cask mrarnon/tap/peroun
+```
+
+Or download `Peroun_<version>_aarch64.dmg` (Apple silicon) or `Peroun_<version>_x64.dmg` (Intel)
+from the [latest release](https://github.com/MrArnon/peroun/releases/latest) and drag Peroun to
+Applications.
+
+### Windows
+
+Windows 10 or later, x64.
+
+```powershell
+scoop bucket add peroun https://github.com/MrArnon/scoop-bucket
+scoop install peroun
+```
+
+Or download an installer from the
+[latest release](https://github.com/MrArnon/peroun/releases/latest):
+`Peroun_<version>_x64_en-US.msi` or `Peroun_<version>_x64-setup.exe`. A winget package is
+planned.
+
+### Linux
+
+Ubuntu 22.04 or later, or an equivalent distribution, x64.
+
+Debian and Ubuntu:
+
+```sh
+curl -LO https://github.com/MrArnon/peroun/releases/download/v0.4.1/Peroun_0.4.1_amd64.deb && sudo apt install ./Peroun_0.4.1_amd64.deb
+```
+
+Fedora, RHEL and openSUSE:
+
+```sh
+sudo dnf install https://github.com/MrArnon/peroun/releases/download/v0.4.1/Peroun-0.4.1-1.x86_64.rpm
+```
+
+AppImage, for any distribution (it needs FUSE 2: the `libfuse2` package on Ubuntu):
+
+```sh
+curl -LO https://github.com/MrArnon/peroun/releases/download/v0.4.1/Peroun_0.4.1_amd64.AppImage && chmod +x Peroun_0.4.1_amd64.AppImage && ./Peroun_0.4.1_amd64.AppImage
+```
+
+Every release lists the SHA-256 checksum of each file in `SHA256SUMS`.
+
+### Not signed yet
+
+The builds are not code-signed yet, so the first launch needs one extra step.
+
+- **macOS:** right-click Peroun in Applications, choose Open, then Open again. On macOS 15 and
+  later, open System Settings → Privacy & Security and choose Open Anyway. Or clear the download
+  flag in a terminal:
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/Peroun.app
+  ```
+
+- **Windows:** when SmartScreen says it protected your PC, choose More info, then Run anyway.
+
+Signed builds are possible future work.
+
+### Build from source
 
 1. Install the prerequisites. `cargo xtask prereqs` lists anything missing, with the install
    command for your OS. You need Rust (via [rustup](https://rustup.rs)), Node.js 22+ and npm, and
    the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
-2. Install the git hooks: `cargo xtask hooks`.
-3. Install the JavaScript dependencies: `npm install`.
-4. Run the full quality gate: `cargo xtask check`.
-5. Start the app in development mode, from the repository root: `npm run dev`. It first builds
-   the agent sidecar (`npm run --workspace sidecar build`) and the key helper
-   (`cargo build -p peroun-secrets`), then starts the app. `cargo` must be on your `PATH` (with
-   Homebrew's rustup, add `$HOME/.cargo/bin` and `$(brew --prefix rustup)/bin`). Chat sessions
-   also need Node.js on your `PATH` and an installed Claude Code (`claude`), until a later release
-   bundles Node.js.
+2. Install the JavaScript dependencies: `npm install`.
+3. Start the app in development mode, from the repository root: `npm run dev`. It builds the agent
+   bridge and the key helper first. `cargo` must be on your `PATH` (with Homebrew's rustup, add
+   `$HOME/.cargo/bin` and `$(brew --prefix rustup)/bin`).
+4. Or build the installers for your system:
+   `npx tauri build --config app/src-tauri/tauri.release.conf.json`. They land in
+   `target/release/bundle/`.
+
+Contributors also run `cargo xtask hooks` and the full quality gate, `cargo xtask check`; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+![Two chat sessions side by side, dark theme](docs/images/chat-dark.png)
+
+## FAQ
+
+**Does Peroun send my code or sessions anywhere?**
+No. Peroun reads the session files on your disk and makes no network calls of its own. A chat
+session talks to your provider through Claude Code, exactly as Claude Code does in a terminal.
+
+**Do I need a separate account or key?**
+No. By default a session uses your own Claude Code settings and login. Connection profiles are
+optional.
+
+**Peroun says Node.js or Claude Code was not found.**
+Install them, then check that `node --version` and `claude --version` work in a new terminal.
+Peroun reads the `PATH` of your login shell, so a `PATH` set only in an interactive shell's
+startup file can be missed; set it in your login profile instead.
+
+**Why does my system warn me when I open it?**
+The builds are not signed yet. See [Not signed yet](#not-signed-yet).
+
+**How do I update?**
+`brew upgrade --cask peroun`, `scoop update peroun`, or install the newer package from the
+release page over the old one.
+
+**Which agents are supported?**
+Claude Code today. Peroun talks to agents through one interface so that others can follow.
 
 ## Documentation
 
 | Read this | For |
 | --- | --- |
 | [docs/README.md](docs/README.md) | Map of all documentation |
-| [docs/specs/2026-12-21-design.md](docs/specs/2026-12-21-design.md) | What Peroun is and why |
 | [docs/architecture.md](docs/architecture.md) | How the parts fit together |
 | [docs/tasks/README.md](docs/tasks/README.md) | Progress, one file per task |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [AGENTS.md](AGENTS.md) | Rules for AI coding agents working on this repository |
+| [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
 
 ## License
 

@@ -10,4 +10,5 @@ feat_commit: null
 
 # P2-T43: Groups collapsed by default
 
-A setting, on by default, collapses repository groups; a group the user opens stays open. See docs/plans/plan-2d-feedback.md. Detailed with the writing-plans skill after P7-T02.
+A setting, on by default, collapses repository groups; a group the user opens stays open. See
+docs/plans/plan-2d-feedback.md. Detailed with the writing-plans skill after P7-T02.

@@ -2,9 +2,10 @@
 
 ## Reporting a vulnerability
 
-Please report security problems privately. Once the repository is published, use GitHub's
-**Report a vulnerability** button (private security advisories) on the repository's Security tab.
-Until then, contact the maintainers listed in [GOVERNANCE.md](GOVERNANCE.md) directly.
+Please report security problems privately, with GitHub's **Report a vulnerability** button
+(private security advisories) on the
+[repository's Security tab](https://github.com/MrArnon/peroun/security). If that is not possible,
+contact the maintainer listed in [GOVERNANCE.md](GOVERNANCE.md).
 
 Include what you found, how to reproduce it, and the impact you expect. Do not include real session
 transcripts, personal data or secrets; describe them instead. You will get an acknowledgement

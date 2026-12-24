@@ -14,7 +14,8 @@ Placeholder for Plan 3. It is detailed into tasks with the writing-plans skill w
 
 ## Scope
 
-Plan 2d note: the plugins, marketplaces and MCP panels follow the layout of the VS Code plugin (list with status dot, switch and actions; details view; short add form), with Peroun's own code and look.
+Plan 2d note: the plugins, marketplaces and MCP panels follow the layout of the VS Code plugin (list
+with status dot, switch and actions; details view; short add form), with Peroun's own code and look.
 
 `peroun-cli` crate; marketplaces; installed/available plugins with details and token cost;
 install/enable/disable/update/uninstall; MCP list per scope with health badges and refresh interval,

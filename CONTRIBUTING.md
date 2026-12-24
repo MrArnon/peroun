@@ -41,6 +41,9 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 | `cargo xtask prereqs` | Lists missing tools |
 | `cargo xtask hooks` | Installs git hooks |
 | `cargo xtask changelog <version>` | Assembles `changelog.d/` fragments into `CHANGELOG.md` |
+| `cargo xtask notices` | Regenerates the dependency notices in `THIRD_PARTY_NOTICES.md` |
+| `cargo xtask bundle-prep` | Builds and stages the sidecar and key helper for a release bundle |
+| `cargo xtask packages <version> <SHA256SUMS>` | Fills the Homebrew, Scoop and winget manifests |
 | `cargo xtask linux` | Runs the gate in a Linux container |
 | `cargo xtask windows-check` | Compiles for Windows in a container |
 
@@ -116,7 +119,8 @@ licenses: MIT, Apache-2.0 (with or without LLVM exception), BSD-2-Clause, BSD-3-
 Zlib, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, BlueOak-1.0.0, or MPL-2.0 (as an
 unmodified dependency only). Everything else, including GPL, LGPL and AGPL, is not accepted.
 `cargo xtask check` enforces this for Rust and npm dependencies. Copied code is credited in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Exceptions need an ADR; the current ones are
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), whose dependency section `cargo xtask notices`
+regenerates; the gate fails when it is out of date. Exceptions need an ADR; the current ones are
 in [ADR 0007](docs/adr/0007-dev-tooling-license-exceptions.md) (development tooling) and
 [ADR 0008](docs/adr/0008-agent-sdk-production-exception.md) (the SDK and its platform
 packages, the one production exception).
