@@ -1,4 +1,5 @@
 import type { AgentBackend, AgentSession } from "./backend.js";
+import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
 import {
   type AgentEvent,
   type AgentResponse,
@@ -68,6 +69,28 @@ function parseStart(params: unknown): StartParams {
 function parseMode(v: unknown): PermissionMode {
   if (!isPermissionMode(v)) throw new RpcError(INVALID_PARAMS, "unknown permission mode");
   return v;
+}
+
+const RELOAD_BUSY = "The session is busy; try again when it is idle.";
+const MAX_SERVER_NAME = 200;
+
+function parseServerName(v: unknown): string {
+  const length = typeof v === "string" ? [...v].length : 0;
+  if (!isString(v) || length < 1 || length > MAX_SERVER_NAME || /\p{Cc}/u.test(v)) {
+    throw new RpcError(INVALID_PARAMS, "name is not a server name");
+  }
+  return v;
+}
+
+const isClosed = (e: unknown): boolean => e instanceof Error && e.message === SESSION_CLOSED;
+
+// SDK error text can echo addresses and tokens, so it never reaches the reply.
+async function plain<T>(work: Promise<T>, message: string): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    throw new RpcError(BACKEND_ERROR, isClosed(e) ? SESSION_CLOSED : message);
+  }
 }
 
 const optionalString = (v: unknown): boolean => v === undefined || typeof v === "string";
@@ -185,6 +208,53 @@ export function createServer(
         const s = session(p);
         s.respond(requireString(p, "requestId"), parseResponse(p.response));
         return {};
+      }
+      case "session/mcpStatus": {
+        const s = session(objectParams(params));
+        if (!s.mcpStatus)
+          throw new RpcError(METHOD_NOT_FOUND, "this agent cannot report MCP status");
+        const servers = await plain(s.mcpStatus(), "Could not read the server status");
+        return { servers: servers.slice(0, MAX_LIVE_ROWS) };
+      }
+      case "session/mcpReconnect": {
+        const p = objectParams(params);
+        const s = session(p);
+        const name = parseServerName(p.name);
+        if (!s.mcpReconnect) {
+          throw new RpcError(METHOD_NOT_FOUND, "this agent cannot reconnect servers");
+        }
+        await plain(s.mcpReconnect(name), "Could not reconnect the server");
+        return {};
+      }
+      case "session/mcpToggle": {
+        const p = objectParams(params);
+        const s = session(p);
+        const name = parseServerName(p.name);
+        if (typeof p.enabled !== "boolean") {
+          throw new RpcError(INVALID_PARAMS, "enabled must be a boolean");
+        }
+        if (!s.mcpToggle)
+          throw new RpcError(METHOD_NOT_FOUND, "this agent cannot turn servers off");
+        await plain(s.mcpToggle(name, p.enabled), "Could not change the server");
+        return {};
+      }
+      case "session/reloadPlugins": {
+        const p = objectParams(params);
+        const s = session(p);
+        if (p.force !== undefined && typeof p.force !== "boolean") {
+          throw new RpcError(INVALID_PARAMS, "force must be a boolean");
+        }
+        if (!s.reloadPlugins)
+          throw new RpcError(METHOD_NOT_FOUND, "this agent cannot reload plugins");
+        try {
+          return await s.reloadPlugins(p.force === true);
+        } catch (e) {
+          if (isClosed(e)) throw new RpcError(BACKEND_ERROR, SESSION_CLOSED);
+          const busy =
+            (e as { errorCode?: unknown } | null)?.errorCode === "reload_plugins_busy" ||
+            (e instanceof Error && /busy/i.test(e.message));
+          throw new RpcError(BACKEND_ERROR, busy ? RELOAD_BUSY : "Could not reload plugins");
+        }
       }
       case "session/close": {
         const p = objectParams(params);

@@ -12,6 +12,7 @@ import {
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
+import { mcpMethods, SESSION_CLOSED } from "./mcp.js";
 import { createRequestBridge } from "./requests.js";
 import {
   clampEffort,
@@ -32,6 +33,13 @@ type SdkQuery = AsyncIterable<unknown> & {
   setModel?(model?: string): Promise<void>;
   applyFlagSettings?(settings: { effortLevel?: string }): Promise<void>;
   getSettings?(): Promise<unknown>;
+  mcpServerStatus?(): Promise<unknown>;
+  reconnectMcpServer?(name: string): Promise<void>;
+  toggleMcpServer?(name: string, enabled: boolean): Promise<void>;
+  reloadPlugins?(options: {
+    holdOnCacheImpact?: boolean;
+    refuseIfBusy?: boolean;
+  }): Promise<unknown>;
   close(): void;
 };
 
@@ -262,7 +270,7 @@ export function createClaudeBackend(
       };
 
       const assertOpen = () => {
-        if (closed) throw new Error("session is closed");
+        if (closed) throw new Error(SESSION_CLOSED);
       };
 
       const envOptions = {
@@ -519,6 +527,7 @@ export function createClaudeBackend(
           picked = { level, at: ++clock };
           updateModels(true);
         },
+        ...mcpMethods(q, assertOpen),
         respond: (id, r) => bridge.respond(id, r),
         async close() {
           if (closed) return;

@@ -186,6 +186,39 @@ pub async fn agent_set_effort(app: AppHandle, key: String, level: String) -> Res
 }
 
 #[tauri::command]
+#[expect(dead_code, reason = "registered with the extension commands")]
+pub async fn agent_mcp_status(app: AppHandle, key: String) -> Result<serde_json::Value, String> {
+    agents(app, move |s| s.host().mcp_status(&key)).await
+}
+
+#[tauri::command]
+#[expect(dead_code, reason = "registered with the extension commands")]
+pub async fn agent_mcp_reconnect(app: AppHandle, key: String, name: String) -> Result<(), String> {
+    agents(app, move |s| s.host().mcp_reconnect(&key, &name)).await
+}
+
+#[tauri::command]
+#[expect(dead_code, reason = "registered with the extension commands")]
+pub async fn agent_mcp_toggle(
+    app: AppHandle,
+    key: String,
+    name: String,
+    enabled: bool,
+) -> Result<(), String> {
+    agents(app, move |s| s.host().mcp_toggle(&key, &name, enabled)).await
+}
+
+#[tauri::command]
+#[expect(dead_code, reason = "registered with the extension commands")]
+pub async fn agent_reload_plugins(
+    app: AppHandle,
+    key: String,
+    force: bool,
+) -> Result<serde_json::Value, String> {
+    agents(app, move |s| s.host().reload_plugins(&key, force)).await
+}
+
+#[tauri::command]
 pub async fn agent_respond(
     app: AppHandle,
     key: String,

@@ -8,5 +8,5 @@ pub use commands::{
 };
 pub use host::{
     AgentHost, LiveSession, PERMISSION_MODES, SidecarSpec, StartRequest,
-    drop_disallowed_mode_updates, valid_permission_mode,
+    drop_disallowed_mode_updates, valid_mcp_name, valid_permission_mode,
 };

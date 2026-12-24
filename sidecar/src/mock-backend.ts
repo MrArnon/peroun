@@ -1,5 +1,33 @@
 import type { AgentBackend, AgentSession } from "./backend.js";
-import type { AgentEvent, AgentResponse, PermissionMode, StartParams } from "./protocol.js";
+import type {
+  AgentEvent,
+  AgentResponse,
+  McpLive,
+  PermissionMode,
+  PluginsReloaded,
+  StartParams,
+} from "./protocol.js";
+
+const MOCK_SERVERS: McpLive[] = [
+  {
+    name: "notes",
+    status: "connected",
+    source: "user",
+    scope: "user",
+    error: null,
+    toolCount: 4,
+    serverVersion: "1.0.0",
+  },
+  {
+    name: "plugin:demo:echo",
+    status: "failed",
+    source: "plugin:demo",
+    scope: "dynamic",
+    error: "Connection closed",
+    toolCount: 0,
+    serverVersion: null,
+  },
+];
 
 export interface MockSession extends AgentSession {
   prompts: string[];
@@ -7,6 +35,7 @@ export interface MockSession extends AgentSession {
   modes: string[];
   models: string[];
   efforts: string[];
+  mcpCalls: unknown[][];
   interrupted: number;
   closed: boolean;
   emit(e: AgentEvent): void;
@@ -28,6 +57,7 @@ export function createMockBackend(): MockBackend {
         modes: [],
         models: [],
         efforts: [],
+        mcpCalls: [],
         interrupted: 0,
         closed: false,
         emit,
@@ -45,6 +75,19 @@ export function createMockBackend(): MockBackend {
         },
         async setEffort(level: string) {
           session.efforts.push(level);
+        },
+        async mcpStatus() {
+          return MOCK_SERVERS.map((s) => ({ ...s }));
+        },
+        async mcpReconnect(name: string) {
+          session.mcpCalls.push(["reconnect", name]);
+        },
+        async mcpToggle(name: string, enabled: boolean) {
+          session.mcpCalls.push(["toggle", name, enabled]);
+        },
+        async reloadPlugins(force: boolean): Promise<PluginsReloaded> {
+          session.mcpCalls.push(["reload", force]);
+          return { held: !force, errorCount: 0, mcpAdded: ["plugin:demo:echo"], mcpRemoved: [] };
         },
         respond(requestId, response) {
           session.responses.push({ requestId, response });
