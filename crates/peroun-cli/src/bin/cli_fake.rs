@@ -1,6 +1,6 @@
 //! Test helper: stands in for the agent's command-line tool, as `CLI_FAKE` says.
 use std::io::{self, Read, Write};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
 const REPORTED: [&str; 5] = [
@@ -16,6 +16,7 @@ fn main() -> ExitCode {
     match mode.as_str() {
         "echo" => echo(),
         "sleep" => std::thread::sleep(Duration::from_secs(60)),
+        "tree" => tree(),
         "flood" => flood(&mut io::stdout().lock(), 40),
         "stderr-flood" => flood(&mut io::stderr().lock(), 1),
         "ansi" => {
@@ -57,6 +58,26 @@ fn echo() {
         "stdinClosed": stdin_closed,
     });
     println!("{report}");
+}
+
+/// Starts a sleeping grandchild, writes its pid to `CLI_FAKE_PID_FILE`, then sleeps.
+fn tree() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Ok(grandchild) = Command::new(exe)
+        .env("CLI_FAKE", "sleep")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    if let Some(file) = std::env::var_os("CLI_FAKE_PID_FILE") {
+        let _ = std::fs::write(file, grandchild.id().to_string());
+    }
+    std::thread::sleep(Duration::from_secs(60));
 }
 
 fn flood(out: &mut impl Write, mebibytes: usize) {

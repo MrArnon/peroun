@@ -59,3 +59,41 @@ fn unknown_fake_mode_fails() {
     assert_eq!(out.code, Some(2));
     assert!(!out.success());
 }
+
+#[test]
+fn debug_hides_cli_output() {
+    let out = peroun_cli::run::Output {
+        code: Some(0),
+        stdout: b"Environment:\n  API_KEY=fake-pass-long\n".to_vec(),
+        stderr: "https://u:fake-pass-long@x.invalid failed".to_string(),
+        stderr_truncated: false,
+    };
+    let shown = format!("{out:?} {:?}", Ok::<_, RunError>(out.clone()));
+    for fragment in ["fake", "pass", "long", "API_KEY", "x.invalid"] {
+        assert!(!shown.contains(fragment), "{shown}");
+    }
+    assert!(shown.contains("bytes"), "{shown}");
+}
+
+#[test]
+fn debug_hides_source_userinfo() {
+    let source =
+        peroun_cli::command::Source::parse("https://u:fake-pass-long@x.invalid/m.json").unwrap();
+    let cmd = CliCommand::MarketplaceAdd { source };
+    let spec = spec_for(&cmd, &PathBuf::from("agent"), &std::env::temp_dir());
+    let shown = format!("{cmd:?} {spec:?}");
+    assert!(!shown.contains("fake-pass"), "{shown}");
+    assert!(shown.contains("x.invalid/m.json"), "{shown}");
+
+    for plain in ["owner/repo#v1", "./a@b", "https://x.invalid/a@b"] {
+        let source = peroun_cli::command::Source::parse(plain).unwrap();
+        assert!(format!("{source:?}").contains(plain), "{plain}");
+    }
+}
+
+#[test]
+fn source_refuses_line_separators() {
+    for s in ["x\u{2028}y", "x\u{2029}y"] {
+        assert!(peroun_cli::command::Source::parse(s).is_err(), "{s:?}");
+    }
+}

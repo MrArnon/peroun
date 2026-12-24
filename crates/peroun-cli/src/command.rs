@@ -91,13 +91,38 @@ impl Name {
 }
 
 /// A marketplace source: a repository, a URL or a local path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Source(String);
+
+impl fmt::Debug for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Source")
+            .field(&hide_userinfo(&self.0))
+            .finish()
+    }
+}
+
+/// `scheme://user:token@host/…` with the user info replaced, for Debug output.
+pub(crate) fn hide_userinfo(s: &str) -> String {
+    let Some(scheme_end) = s.find("://").map(|i| i + 3) else {
+        return s.to_string();
+    };
+    let rest = &s[scheme_end..];
+    let authority = rest.find(['/', '?', '#']).map_or(rest, |i| &rest[..i]);
+    match authority.rfind('@') {
+        Some(at) => format!("{}***{}", &s[..scheme_end], &rest[at..]),
+        None => s.to_string(),
+    }
+}
 
 impl Source {
     pub fn parse(s: &str) -> Result<Source, InvalidInput> {
-        let forbidden =
-            |c: char| c < ' ' || ('\u{7f}'..='\u{9f}').contains(&c) || is_invisible_format(c);
+        let forbidden = |c: char| {
+            c < ' '
+                || ('\u{7f}'..='\u{9f}').contains(&c)
+                || matches!(c, '\u{2028}' | '\u{2029}')
+                || is_invisible_format(c)
+        };
         let ok = !s.is_empty()
             && s.len() <= MAX_SOURCE
             && !s.chars().any(forbidden)

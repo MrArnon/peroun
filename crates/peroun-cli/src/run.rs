@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::command::CliCommand;
+use crate::command::{CliCommand, hide_userinfo};
 use crate::text::{clean, clean_line};
 
 pub const STDOUT_LIMIT: usize = 32 * 1024 * 1024;
@@ -33,9 +33,10 @@ pub struct RunSpec {
 impl fmt::Debug for RunSpec {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let env_names: Vec<&str> = self.env_set.iter().map(|(k, _)| k.as_str()).collect();
+        let args: Vec<String> = self.args.iter().map(|a| hide_userinfo(a)).collect();
         f.debug_struct("RunSpec")
             .field("program", &self.program)
-            .field("args", &self.args)
+            .field("args", &args)
             .field("cwd", &self.cwd)
             .field("env_set", &env_names)
             .field("env_remove", &self.env_remove)
@@ -72,12 +73,23 @@ pub fn spec_for(cmd: &CliCommand, program: &Path, cwd: &Path) -> RunSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Output {
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
     pub stderr: String,
     pub stderr_truncated: bool,
+}
+
+impl fmt::Debug for Output {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Output")
+            .field("code", &self.code)
+            .field("stdout", &format_args!("<{} bytes>", self.stdout.len()))
+            .field("stderr", &format_args!("<{} bytes>", self.stderr.len()))
+            .field("stderr_truncated", &self.stderr_truncated)
+            .finish()
+    }
 }
 
 impl Output {
@@ -140,7 +152,7 @@ pub fn run(spec: &RunSpec) -> Result<Output, RunError> {
         .stderr(Stdio::piped());
     platform::remove_env(&mut command, &spec.env_remove);
     command.envs(spec.env_set.iter().map(|(k, v)| (k, v)));
-    platform::own_group(&mut command);
+    platform::configure(&mut command);
 
     let mut child = command.spawn().map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => RunError::NotFound,
@@ -284,7 +296,7 @@ mod platform {
         }
     }
 
-    pub fn own_group(command: &mut Command) {
+    pub fn configure(command: &mut Command) {
         command.process_group(0);
     }
 
@@ -297,7 +309,11 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
+    use std::os::windows::process::CommandExt;
+    use std::path::PathBuf;
     use std::process::{Child, Command};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     pub fn remove_env(command: &mut Command, names: &[String]) {
         for (key, _) in std::env::vars_os() {
@@ -308,7 +324,18 @@ mod platform {
         }
     }
 
-    pub fn own_group(_command: &mut Command) {}
+    pub fn configure(command: &mut Command) {
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
 
-    pub fn kill_tree(_child: &Child) {}
+    pub fn kill_tree(child: &Child) {
+        // A full path, so a taskkill.exe in the working directory or on PATH is never run.
+        let system_root = std::env::var_os("SystemRoot")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let _ = Command::new(system_root.join("System32").join("taskkill.exe"))
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
 }
