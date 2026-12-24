@@ -102,10 +102,10 @@ amend the "Shapes" sections of the parser and host tasks. See the task file for 
 
 ### P3-T02: The peroun-cli crate and runner
 
-**Files:** lane A. **Behaviour:** typed commands render exact argument lists; ids, names and
-sources are validated before anything runs; the runner starts the agent CLI with no shell, stdin
-closed, the environment scrubbed, a time limit and an output limit; a cleaner strips ANSI, control
-and bidi characters. **Tests:** `plugin_list_args`, `install_args_carry_scope`,
+**Files:** lane A. **Behaviour:** typed commands render exact argument lists; ids, names and sources
+are validated before anything runs; the runner starts the agent CLI with no shell, stdin closed, the
+environment scrubbed, a time limit and an output limit; a cleaner strips ANSI, control and bidi
+characters. **Tests:** `plugin_list_args`, `install_args_carry_scope`, `writes_use_json_form`,
 `enable_without_scope_has_no_scope_flag`, `marketplace_update_all_and_one`, `mcp_add_json_args`,
 `mcp_add_json_refuses_env_and_headers`, `plugin_id_validation`, `name_validation`,
 `source_validation`, `access_and_timeouts`, `spec_sets_traffic_color_and_term`,
@@ -118,10 +118,10 @@ and bidi characters. **Tests:** `plugin_list_args`, `install_args_carry_scope`,
 
 ### P3-T03: Plugin and marketplace parsing
 
-**Files:** lane B. **Behaviour:** tolerant parsers for `plugin list --json [--available]`,
-`plugin details` and `plugin marketplace list`; unknown fields ignored, wrong types dropped, items
-without an id dropped and counted; every string cleaned and bounded. **Tests:**
-`installed_fixture_parses`, `available_fixture_parses`, `unknown_fields_ignored`,
+**Files:** lane B. **Behaviour:** tolerant parsers for `plugin list --json [--available]`, `plugin
+details` and `plugin marketplace list`; unknown fields ignored, wrong types dropped, items without
+an id dropped and counted; every string cleaned and bounded. **Tests:** `installed_fixture_parses`,
+`mcp_config_never_kept`, `available_fixture_parses`, `unknown_fields_ignored`,
 `wrong_types_drop_the_field`, `items_without_id_counted`, `scope_values_mapped`,
 `strings_cleaned_and_bounded`, `top_level_shapes_accepted`, `not_json_is_an_error`,
 `details_fixture_parses`, `details_without_cost`, `marketplace_fixture_parses`,
@@ -133,16 +133,16 @@ without an id dropped and counted; every string cleaned and bounded. **Tests:**
 mapped; values of environment variables and headers never kept; URLs and arguments redacted;
 Peroun's own wrapper recognised. **Tests:** `list_fixture_parses`, `status_words_mapped`,
 `failed_wins_over_connected`, `transport_from_suffix`, `list_ignores_banner_and_blank_lines`,
-`get_stdio_fixture_parses`, `get_http_fixture_parses`, `values_never_kept`,
-`redact_url_hides_userinfo_query_fragment`, `redact_args_masks_secret_flags`,
-`redact_args_masks_token_shapes`, `wrapper_recognised`, `crlf_tolerated`,
-`never_panics_on_noise`.
+`list_redaction_fixture`, `detail_words_redacted`, `args_value_with_spaces_masked`,
+`args_unbalanced_quotes_masked`, `get_stdio_fixture_parses`, `get_http_fixture_parses`,
+`values_never_kept`, `redact_url_hides_userinfo_query_fragment`, `redact_args_masks_secret_flags`,
+`redact_args_masks_token_shapes`, `wrapper_recognised`, `crlf_tolerated`, `never_panics_on_noise`.
 
 ### P3-T05: MCP secrets in the keychain
 
-**Files:** lane D. **Behaviour:** one keychain entry per server; `peroun-mcp-env run` and
-`headers`; `add_json` builds the agent's server JSON with no values; the release bundle ships the
-helper; ADR 0012. **Tests:** `entry_round_trip`, `entry_ids_are_unique_and_valid`, `debug_shows_names_only`,
+**Files:** lane D. **Behaviour:** one keychain entry per server; `peroun-mcp-env run` and `headers`;
+`add_json` builds the agent's server JSON with no values; the release bundle ships the helper; ADR
+0012. **Tests:** `entry_round_trip`, `entry_ids_are_unique_and_valid`, `debug_shows_names_only`,
 `run_passes_saved_env`, `run_missing_entry_fails_without_values`, `run_forwards_exit_code`,
 `headers_prints_json`, `headers_missing_entry_fails`, `stdio_without_env_is_plain`,
 `stdio_with_env_uses_wrapper`, `http_with_headers_uses_helper`, `json_never_holds_values`,
@@ -168,7 +168,10 @@ error phrases; titled terminals for "install in a terminal" and a plain agent te
 `errors_use_fixed_phrases`, `stderr_line_cleaned_in_error`, `changed_event_after_write`,
 `user_scope_runs_in_home`, `project_scope_needs_known_folder`, `folder_outside_known_refused`,
 `symlink_out_of_known_refused`, `folders_listed_canonical_and_deduped`,
-`plugins_list_runs_list_json`, `available_adds_flag`, `spec_env_has_extra_and_traffic_flag`,
+`plugins_list_runs_list_json`, `plugins_filtered_by_folder`, `available_adds_flag`,
+`update_passes_row_scope`, `action_message_from_json_line`, `enable_unknown_plugin_refused`,
+`enable_checked_by_relisting`, `marketplace_remove_lists_every_scope`,
+`declined_marketplace_remove_runs_nothing`, `spec_env_has_extra_and_traffic_flag`,
 `install_asks_consent_first`, `declined_install_runs_nothing`, `needs_terminal_install_detected`,
 `marketplace_add_validates_source`, `plugin_id_validated_before_queue`,
 `install_terminal_spec_args_and_title`, `agent_terminal_spec_has_no_args`, `pty_info_has_title`.
@@ -180,9 +183,10 @@ values saved to the keychain first and deleted again on failure, remove with its
 interval only while the tab is watched; health commands picked by a dialog the core opens; the
 sign-in terminal; registers the commands of P3-T06. **Tests:** `mcp_list_coalesced`,
 `add_saves_secret_then_adds_json`, `add_failure_deletes_entry`, `remove_deletes_entry`,
+`remove_web_server_uses_record`, `remove_without_record_reports_and_keeps`,
 `stdio_add_asks_consent`, `http_add_needs_no_consent`, `paste_json_adds_like_the_form`,
-`values_never_in_job_events`, `interval_runs_only_while_watched`, `unsupported_interval_refused`,
-`health_command_runs_with_limit`, `health_program_from_core_dialog`,
+`values_never_in_job_events`, `interval_runs_only_while_watched`, `no_check_without_consent`,
+`unsupported_interval_refused`, `health_command_runs_with_limit`, `health_program_from_core_dialog`,
 `health_settings_file_mode_and_shape`, `login_spec_args_and_title`.
 
 ### P3-T09: Manager entry, lazy chunk and shared parts
@@ -206,18 +210,19 @@ terminal; marketplaces list, add, update, remove with the list of plugins it tak
 `uninstall_project_plugin_offers_turn_off`, `details_show_cost_and_components`,
 `cost_absent_says_after_install`, `reload_offer_after_change`, `held_reload_asks_again`,
 `needs_terminal_offers_terminal`, `available_list_searchable`, `text_rendered_inert`,
-`marketplace_add_form`, `marketplace_remove_lists_plugins`.
+`marketplace_add_form`, `marketplace_remove_asks_in_the_core`.
 
 ### P3-T11: MCP servers panel
 
-**Files:** lane I. **Behaviour:** server list with badges, merged live status, details with
-redacted values and per-session actions, add form and pasted JSON, remove, sign in, health
-interval and health command. **Tests:** `rows_show_status_text_and_scope`,
+**Files:** lane I. **Behaviour:** server list with badges, merged live status, details with redacted
+values, per-session reconnect and "Turn off in this folder", add form and pasted JSON, remove, sign
+in, health interval and health command. **Tests:** `rows_show_status_text_and_scope`,
 `live_status_merges_with_check`, `plugin_and_managed_servers_read_only`, `check_now_runs_check`,
-`interval_setting_persists_and_watches`, `details_never_show_values`,
-`per_session_reconnect_and_turn_off`, `add_form_stdio_args_one_per_line`, `add_form_http_headers`,
-`secret_fields_are_password_inputs`, `paste_json_mode`, `sign_in_opens_terminal`,
-`health_command_pick_and_remove`, `untrusted_folder_explained`, `text_rendered_inert`.
+`interval_setting_persists_and_watches`, `details_never_show_values`, `per_session_reconnect`,
+`turn_off_in_this_folder`, `needs_approval_row_explained`, `no_check_until_asked`,
+`add_form_stdio_args_one_per_line`, `add_form_http_headers`, `secret_fields_are_password_inputs`,
+`paste_json_mode`, `sign_in_opens_terminal`, `health_command_pick_and_remove`,
+`untrusted_folder_explained`, `text_rendered_inert`.
 
 ### P3-T12: Verification and 0.5.0
 

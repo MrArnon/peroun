@@ -1,0 +1,8 @@
+demo-quoted:
+  Scope: User config (available in all your projects)
+  Status: ✔ Connected
+  Type: stdio
+  Command: node
+  Args: /home/demo/srv.mjs --token "fake-token-1234 fake-part-3 --verbose
+
+To remove this server, run: claude mcp remove demo-quoted -s user

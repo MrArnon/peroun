@@ -216,31 +216,29 @@ ruling names the tasks it changed.
    the marketplace panel is P3-T10).
 8. **Enable and disable are checked by listing.** The agent CLI exits 0 for ids that are not
    installed, so the job checks the id before and the state after. P3-T07.
-9. **Health checks and trust.** A check starts local programs, even local-scope ones in an
-   untrusted folder, so timed checks never run in a folder the agent has not trusted or before a
-   first check the user started; the panel says up front that checking starts local servers; the
-   interval stays off by default. P3-T08, P3-T11.
+9. **Health checks only with the user's consent.** A check starts local programs, even
+   local-scope ones in an untrusted folder, and Peroun cannot tell reliably whether the agent
+   trusts a folder. So no check runs on its own: only Check now, or the interval the user turns on
+   (off by default), runs one, and the panel always says that checking starts every configured
+   local server. P3-T08, P3-T11.
 10. **Redaction reviewed against what the agent CLI printed.** Arguments, URL user info, query
     values and fragments, environment values and header values were already covered by P3-T04;
     status details were not, since server error bodies and the CLI's own messages can echo
     addresses and tokens. P3-T04 now redacts details word by word, and two test rows and a
     synthetic fixture (`mcp-list-redaction.txt`) cover them, with the diagnostics block. P3-T03
     gains a test that the plugin list's `mcpServers` values never reach its result.
+11. **Values with spaces after a secret flag.** `Args:` is one line split on whitespace, so a value
+    with spaces became several arguments and only the first was masked. After a secret-looking
+    flag, every following argument up to the next one starting with `-` is masked; when the text
+    holds an unbalanced `"` or `'`, everything after the flag is masked. P3-T04, with
+    `mcp-get-args-spaces.txt` and `mcp-get-args-quotes.txt`.
 
-### Spec text the rulings leave out of date
+### Spec amended
 
-The spec is approved and was not edited; these passages disagree with the tasks now.
-
-- Ruling 9 against "It runs when the tab is first shown in an app run" (MCP servers tab): the
-  first check is automatic, so the notice cannot be read before it runs unless that first check
-  waits for the user. P3-T11 keeps the spec's automatic first check and shows the notice from the
-  first render; whether the first check should wait is **not decided**.
-- Ruling 1 against Goal 4 ("turn-off for that session"), the details sketch ("Turn off here") and
-  the no-switch Call ("If the probe (P3-S1) finds a persistent command, the switch is added").
-- Ruling 3 against the row status list (Connected, Failed, Needs sign-in, Starting, Off, Not
-  checked, Unknown), which has no "Needs approval".
-- Ruling 2 against Call 12, which lists only health commands and the interval as the contents of
-  `extensions.json`.
+The four spec passages the first rulings left out of date (the automatic first check, "Turn off
+here" and the probe-dependent switch, the missing "Needs approval", and `extensions.json` in
+Call 12) were settled by the coordinator and the spec now carries them, with a dated "Amendments
+from P3-S1" note. The automatic first check was dropped: no check runs on its own.
 
 ## Not covered
 

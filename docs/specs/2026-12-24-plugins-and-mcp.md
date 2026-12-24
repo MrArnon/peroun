@@ -2,7 +2,8 @@
 
 Status: approved by the owner on 2026-12-24, with every recommended answer in
 [Questions for the owner](#questions-for-the-owner) accepted (questions 1 to 10). The
-calls the drafter made are marked **Call** and collected in [Calls](#calls).
+calls the drafter made are marked **Call** and collected in [Calls](#calls). The probe's findings
+changed some passages afterwards; see [Amendments from P3-S1](#amendments-from-p3-s1).
 
 ## Intent
 
@@ -27,7 +28,8 @@ it does today.
    JSON; remove; sign in through the agent's own login in a terminal tab; check health on demand
    and, if the user wants, on an interval; an optional health command of the user's own.
 4. **Live status:** for every open session, which of its servers are connected, failed or waiting
-   for sign-in, with reconnect and turn-off for that session; apply plugin changes to open
+   for sign-in, with reconnect for that session and "Turn off in this folder", which is persistent
+   for the folder and applied through an open session there; apply plugin changes to open
    sessions when the user asks.
 5. **Secrets stay in the keychain:** MCP environment values and headers that the user enters in
    Peroun are stored only in the OS keychain and reach the server through a Peroun helper.
@@ -222,18 +224,22 @@ Checked 1 min ago · Automatic checks: off
  ⊘  plugin:x:y   from plugin x                  Plugin   (read-only)
 ```
 
-- **Row:** status shape and text (Connected, Failed, Needs sign-in, Starting, Off, Not checked,
-  Unknown), name, transport and a redacted target (program name or host), scope badge, a line
-  merging the last check with live status from open sessions, and "More actions": Details, Sign
-  in, Remove. Servers from plugins and from managed settings are read-only.
-- **No switch on MCP rows.** **Call:** the agent's command-line tool is not known to have a
-  persistent on/off for a server; a switch that resets with the next session would mislead. The
-  details view turns a server off per open session. If the probe (P3-S1) finds a persistent
-  command, the switch is added. See question 6.
+- **Row:** status shape and text (Connected, Failed, Needs sign-in, Needs approval, Starting, Off,
+  Not checked, Unknown; Needs approval is a server the folder shares that waits for the user's
+  approval, with the hint "Approve it in a terminal session in this folder"), name, transport and a
+  redacted target (program name or host), scope badge, a line merging the last check with live
+  status from open sessions, and "More actions": Details, Sign in, Remove. Servers from plugins and
+  from managed settings are read-only.
+- **No switch on MCP rows.** **Call:** the agent's command-line tool has no on/off for a server;
+  the agent keeps one per folder, which only an open session can change. The details view offers
+  "Turn off in this folder" (or "Turn on in this folder"), persistent for that folder, through an
+  open session in it; with none it is disabled with "Open a session in this folder to turn it
+  off". No session is started for it. See question 6.
 - **Check now** runs the agent's `mcp list`, which starts local servers and contacts remote ones.
-  It runs when the tab is first shown in an app run, on Check now, and on the interval only while
-  the tab is visible. **Call:** the interval is Off by default, with 5, 15 and 60 minutes. See
-  question 2.
+  It never runs on its own: the tab shows the notice "Checking starts every configured local
+  server" beside the Check now button, and a check runs on Check now, or on the interval only
+  while the tab is visible. **Call:** the interval is Off by default, with 5, 15 and 60 minutes;
+  turning it on is the user's consent to timed checks. See question 2.
 - **Sign in** opens a terminal tab titled "Sign in: tracker" running the agent's own login for that
   server in the chosen folder. Tokens stay where the agent keeps them; Peroun never reads them.
 
@@ -248,7 +254,8 @@ Status          Needs sign-in                        [ Sign in in a terminal ]
 Headers         Authorization   •••• in the keychain
 Health command  /Users/me/bin/check-tracker --quick  [ Change… ] [ Remove ]
                 last run: healthy, 1 min ago
-Open sessions   api-service     Connected   [ Reconnect ] [ Turn off here ]
+This folder     [ Turn off in this folder ]          (needs an open session here)
+Open sessions   api-service     Connected   [ Reconnect ]
                 web-app         Failed      [ Reconnect ]
 [ Remove server… ]
 ```
@@ -395,9 +402,10 @@ points 2, 3 and 5.
 ## Calls
 
 1. A sidebar view with drill-down details, not a workspace tab (question 1).
-2. MCP rows have no switch unless the probe finds a persistent on/off (question 6).
-3. Automatic health checks are off by default and run only while the MCP tab is visible
-   (question 2).
+2. MCP rows have no switch; details offer "Turn off in this folder" through an open session in
+   that folder (question 6).
+3. Health checks never run on their own: only Check now, or the interval, which is off by default,
+   counts as consent, and runs only while the MCP tab is visible (question 2).
 4. Every MCP environment and header value entered in Peroun is a secret.
 5. Arguments are entered one per line.
 6. Plugin descriptions are plain text; web addresses are text, not links.
@@ -406,13 +414,30 @@ points 2, 3 and 5.
 9. Plugin reload in open sessions is offered, never automatic (question 8).
 10. "Install in a terminal" for plugins whose install runs a marketplace command; never `--yes`.
 11. Cached lists live in memory for the app run only; no cache file.
-12. Health commands and the interval are stored in `extensions.json` in the app data folder
-    (`0600`), with no secrets; the form warns not to put secrets in arguments.
+12. Health commands, the interval and the keychain entry records (server name, scope, folder and
+    entry id; never a value) are stored in `extensions.json` in the app data folder (`0600`), with
+    no secrets; the form warns not to put secrets in arguments. The agent CLI never shows a
+    `headersHelper`, so the records are how Peroun finds the entry to delete.
 13. Management commands get `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; the probe confirms that
     explicit marketplace and plugin updates still work with it.
 14. The probe is a spike (P3-S1), the repository's convention for experiments; tasks start at
     P3-T02.
 15. Version 0.5.0 after verification.
+
+## Amendments from P3-S1
+
+2026-12-24, after the probe (`docs/spikes/s4-cli-shapes.md`), decided by the coordinator under the
+owner's delegation:
+
+1. The off state of an MCP server lasts and belongs to a folder: "Turn off here" became "Turn off
+   in this folder" (Goal 4, the MCP servers tab, the details sketch, Call 2), applied through an
+   open session in that folder; the line "if the probe finds a persistent command, the switch is
+   added" was removed.
+2. "Needs approval" joined the row statuses.
+3. Health checks never run on their own; the automatic first check when the tab is shown was
+   dropped, and the tab shows a notice that checking starts every configured local server (Check
+   now, Call 3).
+4. `extensions.json` also holds keychain entry records (Call 12).
 
 ## Questions for the owner
 

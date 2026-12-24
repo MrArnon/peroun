@@ -74,7 +74,9 @@ pub fn redact_args(args: &[String]) -> Vec<String>;
 - **`redact_args`**, per argument:
   1. `--name=value` or `-name=value` where the lower-cased name contains `token`, `key`, `secret`,
      `pass`, `auth`, `bearer` or `cred` → `--name=•••` (the dashes as given);
-  2. an argument after such a flag (one without `=`) that does not start with `-` → `•••`;
+  2. after such a flag (one without `=`), every following argument up to the next one that
+     starts with `-` → `•••` each (the agent CLI prints arguments joined by spaces, so a value
+     with spaces arrives as several arguments);
   3. `NAME=value` with `NAME` matching `[A-Za-z_][A-Za-z0-9_]*` → `NAME=•••`;
   4. starting (any case) with `bearer` and a space, `sk-`, `ghp_`, `gho_`, `github_pat_`, `xox`,
      `glpat-` or `akia` → `•••`;
@@ -82,6 +84,10 @@ pub fn redact_args(args: &[String]) -> Vec<String>;
      `•••`;
   6. an `http://` or `https://` argument → `redact_url`;
   7. anything else unchanged.
+- **Unbalanced quotes.** Before splitting an `Args:` line or a program target, the parser counts
+  `"` and `'` in it. When either count is odd, the text cannot be split reliably: it is split on
+  whitespace up to and including the first secret-looking flag (rule 1 or 2), and everything after
+  that flag becomes one `•••`.
 - **Status detail.** The detail is split on whitespace and the words go through `redact_args` as
   one list (so a URL, a secret flag's value, `NAME=value` and token shapes are masked); a word
   that follows `bearer` or `basic` (any case) also becomes `•••`; the words are joined with single
@@ -172,6 +178,12 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
 - `detail_words_redacted`: `"✘ Failed to connect — https://u:p@h.invalid/?t=abc"` → detail
   `Failed to connect — https://•••@h.invalid/?t=•••`; `"✘ Failed — Bearer abc --token xyz"` →
   `Failed — Bearer ••• --token •••`.
+- `args_value_with_spaces_masked`: `mcp-get-args-spaces.txt` gives the args in `EXPECTED.md`
+  (both parts of the value masked, `--verbose` kept); `redact_args(["--token","a","b","-v","c"])`
+  → `["--token","•••","•••","-v","c"]`.
+- `args_unbalanced_quotes_masked`: `mcp-get-args-quotes.txt` gives the args in `EXPECTED.md`
+  (everything after `--token` is one `•••`); the same text as a `mcp list` program target gives
+  `node /home/demo/srv.mjs --token •••`; neither result holds `fake-token-1234` or `fake-part-3`.
 - `get_stdio_fixture_parses`: `mcp-get-stdio.txt` gives scope, command, args, environment names and
   status from `EXPECTED.md`.
 - `get_http_fixture_parses`: `mcp-get-http.txt` gives the redacted URL and header names from

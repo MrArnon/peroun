@@ -10,7 +10,7 @@ Values that look like secrets are fake. Parser tests assert against this file.
 
 No parsed value, `Debug` string or `serde_json` output of any fixture contains any of:
 `fake-token-1234`, `fake-plain-5678`, `fake-header-9012`, `fake-pass`, `[REDACTED]`,
-`/home/demo/logs/stdio.log`.
+`/home/demo/logs/stdio.log`, `fake-part-2`, `fake-part-3`.
 
 ## `plugin-list-installed.json`
 
@@ -221,6 +221,17 @@ read-only true.
 name `demo-project`, scope project, transport stdio, command `node`, args
 `/home/demo/servers/stdio-server.mjs`, env names `FAKE_PROJECT`, status needsApproval, read-only
 false.
+
+## `mcp-get-args-spaces.txt`
+
+Synthetic. name `demo-spaced`, scope user, transport stdio, command `node`, args
+`/home/demo/srv.mjs`, `--api-key`, `•••`, `•••`, `--verbose`, status connected.
+
+## `mcp-get-args-quotes.txt`
+
+Synthetic, with an unbalanced `"`. name `demo-quoted`, scope user, transport stdio, command
+`node`, args `/home/demo/srv.mjs`, `--token`, `•••` (everything after the flag is one mask),
+status connected.
 
 ## `errors/`
 

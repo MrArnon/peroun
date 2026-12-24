@@ -1,0 +1,8 @@
+demo-spaced:
+  Scope: User config (available in all your projects)
+  Status: ✔ Connected
+  Type: stdio
+  Command: node
+  Args: /home/demo/srv.mjs --api-key fake-plain-5678 fake-part-2 --verbose
+
+To remove this server, run: claude mcp remove demo-spaced -s user

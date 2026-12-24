@@ -162,11 +162,11 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
   calls it every 60 s from one timer thread) does nothing unless a folder is watched and the
   interval is not 0; when the interval has passed since the last scheduled check it submits
   `mcp_list(folder)` and, when commands exist, `health_run(folder)`.
-- **No timed check in a folder the agent has not trusted.** A check starts local programs, and
-  the agent CLI starts local-scope servers even in an untrusted folder. `tick()` submits nothing
-  for the watched folder unless an `mcp list` of that folder has completed in this app run (a
-  check the user started) and the latest one had no `NotChecked` row whose detail contains `not
-  trusted`. The interval is 0 (off) by default.
+- **No check runs on its own.** A check starts local programs (the agent CLI starts local-scope
+  servers even in an untrusted folder), so only two things run one: a check the user starts
+  (`mcp_list`, `health_run`), and `tick()` while the user has set a non-zero interval, which is the
+  user's consent to timed checks. The interval is 0 (off) by default; the core never submits a
+  check of its own otherwise.
 - `health_pick(server)`: validates the name, calls `pick_program()` (in the app, the core opens the
   system file dialog itself); `None` → `Ok(None)`. Then asks
   `consent.confirm(HealthCommand { server, program, args: [] })` (keeping existing arguments if a
@@ -234,15 +234,11 @@ and a temporary settings file.
 
 `tests/ext_health.rs`:
 
-- `interval_runs_only_while_watched`: interval 5, a first `mcp_list` of the folder done with
-  `mcp-list-empty.txt`; not watched → `tick()` at +6 min runs nothing; watched → one `mcp list`;
-  again at +7 min → nothing; at +11 min → another.
-- `timer_waits_for_a_first_check`: interval 5, watched, no `mcp_list` of the folder yet → `tick()`
-  at +6 and +11 min runs nothing.
-- `timer_skips_untrusted_folder`: interval 5, watched, the last `mcp_list` of the folder answered
-  the `demo-later` line of `mcp-list.txt` (Not checked, folder not trusted) →
-  `tick()` runs nothing, health commands included; after a manual check without such a row, the
-  next due `tick()` runs.
+- `interval_runs_only_while_watched`: interval 5, not watched → `tick()` at +6 min runs nothing;
+  watched → one `mcp list`; again at +7 min → nothing; at +11 min → another.
+- `no_check_without_consent`: interval 0 (the default, from a missing settings file), watched →
+  `tick()` at +6, +60 and +600 min runs nothing; setting interval 5 makes the next due `tick()`
+  run one.
 - `unsupported_interval_refused`: 7 → `invalidInput`.
 - `health_command_runs_with_limit`: a command that sleeps → unhealthy "timed out" within 15 s; one
   that prints `ok\nmore` and exits 0 → healthy, `line == "ok"`.
