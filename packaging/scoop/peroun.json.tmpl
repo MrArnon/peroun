@@ -1,0 +1,34 @@
+{
+  "version": "{{version}}",
+  "description": "Desktop workbench for AI coding agents",
+  "homepage": "https://github.com/MrArnon/peroun",
+  "license": "Apache-2.0",
+  "notes": [
+    "Peroun is not code-signed yet; Windows may warn about an unknown publisher.",
+    "It uses the Microsoft Edge WebView2 runtime, which Windows 11 and current Windows 10 include.",
+    "Peroun needs Node.js 22 or later and Claude Code, installed and signed in."
+  ],
+  "suggest": {
+    "Node.js": "nodejs-lts"
+  },
+  "architecture": {
+    "64bit": {
+      "url": "{{url_windows_portable}}",
+      "hash": "{{sha256_windows_portable}}"
+    }
+  },
+  "bin": "peroun.exe",
+  "shortcuts": [["peroun.exe", "Peroun"]],
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/MrArnon/peroun/releases/download/v$version/Peroun_$version_x64-portable.zip"
+      }
+    },
+    "hash": {
+      "url": "https://github.com/MrArnon/peroun/releases/download/v$version/SHA256SUMS",
+      "regex": "$sha256\\s+$basename"
+    }
+  }
+}

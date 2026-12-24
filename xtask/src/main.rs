@@ -5,7 +5,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
-use xtask::{check, check_commit_msg, docker, hooks, load_tasks, prereqs, render_progress};
+use xtask::{
+    bundle, check, check_commit_msg, docker, hooks, load_tasks, packages, prereqs, render_progress,
+};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -17,6 +19,9 @@ commands:
   hooks                             install the pre-commit and commit-msg git hooks
   commit-msg <file>                 check a commit message file
   changelog <version> [--date D]    assemble changelog.d fragments into CHANGELOG.md
+  bundle-prep [--target TRIPLE]     build and stage the sidecar and key helper for a release bundle
+  packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
+                                    target/packages
   linux                             run the gate in a Linux container (Docker)
   windows-check                     compile and lint for Windows in a container (Docker)";
 
@@ -39,6 +44,9 @@ fn main() -> ExitCode {
         ["commit-msg", file] => commit_msg(Path::new(file)),
         ["changelog", version] => changelog(&root, version, &today()),
         ["changelog", version, "--date", date] => changelog(&root, version, date),
+        ["bundle-prep"] => bundle::prepare(&root, None),
+        ["bundle-prep", "--target", triple] => bundle::prepare(&root, Some(triple)),
+        ["packages", version, sums] => write_packages(&root, version, Path::new(sums)),
         ["linux"] => docker::linux(&root),
         ["windows-check"] => docker::windows_check(&root),
         ["help" | "--help" | "-h"] => {
@@ -75,6 +83,14 @@ fn tasks(root: &Path) -> Result<(), String> {
     } else {
         fs::write(&readme, updated).map_err(|e| format!("{}: {e}", readme.display()))?;
         println!("{} tasks valid; progress table updated", tasks.len());
+    }
+    Ok(())
+}
+
+fn write_packages(root: &Path, version: &str, sums: &Path) -> Result<(), String> {
+    let out = root.join("target/packages");
+    for path in packages::write_all(root, version, sums, &out)? {
+        println!("wrote {}", path.display());
     }
     Ok(())
 }

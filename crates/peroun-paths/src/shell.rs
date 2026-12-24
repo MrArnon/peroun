@@ -210,16 +210,66 @@ pub fn with_login_shell(mut env: Env, timeout: Duration) -> (Env, Vec<(String, S
     }
 }
 
+/// `node` on PATH, else in a version manager's or installer's usual folder.
 pub fn find_node(env: &Env) -> Option<PathBuf> {
     let name = if env.os == Os::Windows {
         "node.exe"
     } else {
         "node"
     };
+    let mut extra = version_manager_dirs(env);
+    if env.os == Os::Windows
+        && let Some((_, dir)) = env
+            .vars
+            .iter()
+            .find(|(k, v)| k.eq_ignore_ascii_case("ProgramFiles") && !v.is_empty())
+    {
+        extra.push(PathBuf::from(dir).join("nodejs"));
+    }
     env.path
         .iter()
+        .chain(extra.iter())
         .map(|dir| dir.join(name))
         .find(|candidate| is_candidate(candidate, env.os))
+}
+
+/// Folders where version managers put `node` and globally installed tools. Their setup usually
+/// lives in an interactive shell's startup file, which the login-shell probe does not read.
+pub(crate) fn version_manager_dirs(env: &Env) -> Vec<PathBuf> {
+    if !env.has_home() || env.os == Os::Windows {
+        return Vec::new();
+    }
+    let home = &env.home;
+    let mut dirs = vec![home.join(".volta").join("bin")];
+    dirs.extend(newest_version_dir(
+        &home.join(".nvm").join("versions").join("node"),
+    ));
+    dirs.push(home.join(".local").join("share").join("mise").join("shims"));
+    dirs.push(home.join(".asdf").join("shims"));
+    let fnm = if env.os == Os::Macos {
+        home.join("Library").join("Application Support").join("fnm")
+    } else {
+        home.join(".local").join("share").join("fnm")
+    };
+    dirs.push(fnm.join("aliases").join("default").join("bin"));
+    dirs
+}
+
+/// The `bin` folder of the highest `v<major>.<minor>.<patch>` folder under `root`.
+fn newest_version_dir(root: &std::path::Path) -> Option<PathBuf> {
+    let version = |name: &str| -> Option<(u64, u64, u64)> {
+        let mut parts = name.strip_prefix('v')?.split('.').map(|p| p.parse().ok());
+        Some((parts.next()??, parts.next()??, parts.next()??))
+    };
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            Some((version(&name)?, e.path().join("bin")))
+        })
+        .max_by_key(|(v, _)| *v)
+        .map(|(_, dir)| dir)
 }
 
 #[cfg(all(test, unix))]

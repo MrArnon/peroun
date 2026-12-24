@@ -70,14 +70,14 @@ pub fn run() {
                 Box::new(peroun_secrets::KeyringStore),
             ));
             let events = app.handle().clone();
+            let script = agent::sidecar_script(app.path().resource_dir().ok().as_deref());
             app.manage(agent::AgentState::new(move || {
                 let current = peroun_paths::Env::current();
                 let terminal = peroun_paths::launched_from_terminal(&current);
                 let (env, shell_vars) = peroun_paths::with_login_shell(current, LOGIN_PATH_TIMEOUT);
-                let (host, claude) =
-                    agent::build_host(&env, agent::script_path(), move |name, payload| {
-                        let _ = events.emit(name, payload);
-                    });
+                let (host, claude) = agent::build_host(&env, script, move |name, payload| {
+                    let _ = events.emit(name, payload);
+                });
                 // A terminal launch already carries what the shell exports.
                 let inherit = if terminal { Vec::new() } else { shell_vars };
                 (host.with_inherit_env(inherit), claude)

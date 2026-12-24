@@ -30,6 +30,17 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 | Viewers | Tables (DuckDB, calamine), PDF, HTML, Office, images, notebooks | 4 |
 | Editor | Monaco, file tree, search, git, language servers over LSP | 5 |
 
+## Release bundles
+
+`cargo tauri build --config app/src-tauri/tauri.release.conf.json` runs `cargo xtask bundle-prep`
+first. It builds the interface and the sidecar, stages the compiled sidecar with the one runtime
+package it imports (the Claude Agent SDK, without its per-platform CLI packages, since the app
+runs the user's own `claude`) and builds the key helper for the target. The bundle ships the
+sidecar under `sidecar/` in the app's resources, the key helper next to the app binary, and the
+license files. At start the app runs `sidecar/main.js` from its resources when it is there, and
+the development build in the source tree otherwise. Node.js is not bundled: the app looks for
+`node` on `PATH`, the login shell's `PATH` and the usual version-manager folders.
+
 ## Data flow for the session list
 
 1. `peroun-paths` finds the agent's projects directory.

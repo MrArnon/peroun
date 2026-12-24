@@ -135,7 +135,7 @@ pub fn git_init_notice_with(
     }
 }
 
-/// Dev path of the compiled sidecar; a bundled build supplies its own.
+/// Dev path of the compiled sidecar, in the source tree.
 pub fn script_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -143,6 +143,23 @@ pub fn script_path() -> PathBuf {
         .join("sidecar")
         .join("dist")
         .join("main.js")
+}
+
+/// The sidecar shipped in the app's resources when there is one, else the dev build.
+pub fn sidecar_script(resource_dir: Option<&Path>) -> PathBuf {
+    resource_dir
+        .map(|dir| plain_path(&dir.join("sidecar").join("main.js")))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(script_path)
+}
+
+// Node resolves ES modules poorly from verbatim `\\?\` paths.
+fn plain_path(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with(r"UNC\") => PathBuf::from(rest),
+        _ => path.to_path_buf(),
+    }
 }
 
 fn sidecar_spec(env: &Env, script: PathBuf) -> SidecarSpec {
@@ -267,6 +284,31 @@ mod tests {
     #[test]
     fn script_path_points_at_the_sidecar_build() {
         assert!(script_path().ends_with("sidecar/dist/main.js"));
+    }
+
+    #[test]
+    fn bundled_sidecar_wins_over_the_dev_build() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(sidecar_script(Some(dir.path())), script_path());
+        assert_eq!(sidecar_script(None), script_path());
+        let bundled = dir.path().join("sidecar").join("main.js");
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        std::fs::write(&bundled, "").unwrap();
+        assert_eq!(sidecar_script(Some(dir.path())), bundled);
+    }
+
+    #[test]
+    fn verbatim_prefixes_are_dropped_except_for_shares() {
+        assert_eq!(
+            plain_path(Path::new(r"\\?\C:\Program Files\Peroun\sidecar\main.js")),
+            PathBuf::from(r"C:\Program Files\Peroun\sidecar\main.js")
+        );
+        let share = Path::new(r"\\?\UNC\host\share\main.js");
+        assert_eq!(plain_path(share), share);
+        assert_eq!(
+            plain_path(Path::new("/opt/main.js")),
+            PathBuf::from("/opt/main.js")
+        );
     }
 
     #[test]

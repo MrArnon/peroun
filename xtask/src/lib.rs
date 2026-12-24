@@ -1,11 +1,13 @@
 //! Repository tooling behind `cargo xtask`.
 
 pub mod budget;
+pub mod bundle;
 pub mod changelog;
 pub mod check;
 pub mod docker;
 pub mod hooks;
 pub mod licenses;
+pub mod packages;
 pub mod prereqs;
 pub mod tasks;
 

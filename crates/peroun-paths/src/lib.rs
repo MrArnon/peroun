@@ -135,10 +135,11 @@ pub fn find_claude(env: &Env) -> Option<PathBuf> {
         Os::Windows => &["claude.exe", "claude.cmd"],
         Os::Macos | Os::Linux => &["claude"],
     };
-    let local_bin = env.home.join(".local").join("bin");
+    let mut extra = vec![env.home.join(".local").join("bin")];
+    extra.extend(shell::version_manager_dirs(env));
     env.path
         .iter()
-        .chain(std::iter::once(&local_bin))
+        .chain(extra.iter())
         .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
         .find(|candidate| is_candidate(candidate, env.os))
 }

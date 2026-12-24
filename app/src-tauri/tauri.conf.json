@@ -32,12 +32,27 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "The Peroun Authors",
+    "copyright": "Copyright 2026 The Peroun Authors",
+    "license": "Apache-2.0",
+    "homepage": "https://github.com/MrArnon/peroun",
+    "category": "DeveloperTool",
+    "shortDescription": "Desktop workbench for AI coding agents",
+    "longDescription": "Every Claude Code session from every repository in one window: search, read, resume and run several side by side. Local only.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "minimumSystemVersion": "14.0"
+    },
+    "linux": {
+      "deb": {
+        "section": "devel"
+      }
+    }
   }
 }

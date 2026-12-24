@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": {
+      "script": "cargo xtask bundle-prep",
+      "cwd": "../.."
+    }
+  },
+  "bundle": {
+    "externalBin": ["../../target/bundle-prep/peroun-key"],
+    "resources": {
+      "../../target/bundle-prep/sidecar": "sidecar",
+      "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../../LICENSE": "LICENSE",
+      "../../NOTICE": "NOTICE"
+    },
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
+}
