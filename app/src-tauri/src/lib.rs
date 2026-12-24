@@ -1,5 +1,6 @@
 mod agent;
 mod commands;
+mod extensions;
 mod guard;
 mod ipc;
 mod links;
@@ -20,6 +21,12 @@ pub use agent::{
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
     resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
+};
+pub use extensions::{
+    Changed, ChangedWhat, CliRunner, Consent, ConsentRequest, CoreConfig, DialogConsent, ErrorCode,
+    ExtEvent, ExtensionsCore, JobError, JobEvent, JobKind, JobState, KnownFolders,
+    MarketplaceAction, MarketplaceActionRequest, PluginAction, PluginActionRequest, Runner,
+    consent_text, consent_text_saving, needs_terminal,
 };
 pub use links::{
     EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
@@ -59,7 +66,14 @@ pub fn run() {
             state.start_background(move |report| {
                 let _ = handle.emit("index-updated", report);
             });
+            state
+                .ptys()
+                .set_command_emit(extensions::commands::pty_emit(app.handle().clone()));
             app.manage(state);
+            let ext_app = app.handle().clone();
+            app.manage(extensions::commands::ExtState::new(move || {
+                extensions::commands::build_core(ext_app.clone())
+            }));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             let profiles_path = app
                 .path()
@@ -120,7 +134,15 @@ pub fn run() {
             ipc::worktree_create,
             ipc::resolve_path,
             ipc::open_path,
-            ipc::reveal_path
+            ipc::reveal_path,
+            extensions::commands::ext_folders,
+            extensions::commands::ext_plugins,
+            extensions::commands::ext_plugin_details,
+            extensions::commands::ext_plugin_action,
+            extensions::commands::ext_marketplaces,
+            extensions::commands::ext_marketplace_action,
+            extensions::commands::ext_install_in_terminal,
+            extensions::commands::ext_agent_terminal
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

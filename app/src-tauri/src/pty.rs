@@ -61,6 +61,8 @@ pub struct PtyInfo {
     pub id: String,
     pub session_id: String,
     pub exited: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 pub type Emit = Arc<dyn Fn(PtyEvent) + Send + Sync>;
@@ -79,6 +81,7 @@ struct Entry {
     pty: Arc<Pty>,
     writes: SyncSender<Vec<u8>>,
     session_id: String,
+    title: Option<String>,
     gate: Arc<Mutex<Gate>>,
     emit: Emit,
     id: String,
@@ -99,6 +102,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct PtyHub {
     next: AtomicU64,
     ptys: Mutex<HashMap<String, Arc<Entry>>>,
+    command_emit: Mutex<Option<Emit>>,
 }
 
 fn data_event(id: &str, bytes: &[u8]) -> PtyEvent {
@@ -109,9 +113,34 @@ fn data_event(id: &str, bytes: &[u8]) -> PtyEvent {
 }
 
 impl PtyHub {
+    /// Where the output of terminals opened with [`PtyHub::open_command`] goes.
+    pub fn set_command_emit(&self, emit: Emit) {
+        *lock(&self.command_emit) = Some(emit);
+    }
+
+    /// Opens a titled terminal that belongs to no session.
+    pub fn open_command(&self, spec: PtySpec, title: String) -> Result<String, String> {
+        let emit = lock(&self.command_emit)
+            .clone()
+            .unwrap_or_else(|| Arc::new(|_| {}));
+        let program = spec.program.display().to_string();
+        self.open(String::new(), Some(title), spec, emit)
+            .map_err(|e| format!("could not start {program}: {e}"))
+    }
+
     pub fn open_session(
         &self,
         session_id: &str,
+        spec: PtySpec,
+        emit: Emit,
+    ) -> std::io::Result<String> {
+        self.open(session_id.to_string(), None, spec, emit)
+    }
+
+    fn open(
+        &self,
+        session_id: String,
+        title: Option<String>,
         spec: PtySpec,
         emit: Emit,
     ) -> std::io::Result<String> {
@@ -156,7 +185,8 @@ impl PtyHub {
         let entry = Arc::new(Entry {
             pty,
             writes,
-            session_id: session_id.to_string(),
+            session_id,
+            title,
             gate,
             emit,
             id: id.clone(),
@@ -192,6 +222,7 @@ impl PtyHub {
                 id: e.id.clone(),
                 session_id: e.session_id.clone(),
                 exited: lock(&e.gate).exited,
+                title: e.title.clone(),
             })
             .collect();
         all.sort_by(|a, b| a.id.len().cmp(&b.id.len()).then_with(|| a.id.cmp(&b.id)));
