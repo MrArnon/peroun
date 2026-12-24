@@ -1,0 +1,1 @@
+- Settings shows a short hint instead of an empty hidden-repositories list.

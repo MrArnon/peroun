@@ -16,8 +16,15 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
-import { groupSessions, repoLabel } from "./grouping";
-import { COLLAPSED_KEY, HIDDEN_KEY, useGroupList } from "./groupPrefs";
+import { groupSessions, listedSessions, NO_FOLDER, repoLabel } from "./grouping";
+import {
+  COLLAPSED_KEY,
+  EXPANDED_KEY,
+  HIDDEN_KEY,
+  isGroupCollapsed,
+  useCollapseByDefault,
+  useGroupList,
+} from "./groupPrefs";
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
 
@@ -230,6 +237,9 @@ function useSearch(text: string) {
   return hits;
 }
 
+// Keys may hold spaces, which would split an id reference in two.
+const idOf = (key: string) => encodeURIComponent(key);
+
 function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
   const options = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
   const next = options[options.indexOf(from as HTMLElement) + step];
@@ -243,6 +253,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const [lastId, setLastId] = useState<string | null>(null);
   const hits = useSearch(text);
   const collapsed = useGroupList(COLLAPSED_KEY);
+  const expandedGroups = useGroupList(EXPANDED_KEY);
+  const byDefault = useCollapseByDefault();
   const hidden = useGroupList(HIDDEN_KEY);
   const focusAfterHide = useRef<string | null | undefined>(undefined);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -280,18 +292,34 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   };
 
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
-  const groups = groupSessions(hits ? hits.map((h) => h.session) : rows).filter(
-    (g) => hits || !hidden.list.includes(g.label),
+  const listed = listedSessions(rows);
+  const groups = groupSessions(hits ? hits.map((h) => h.session) : listed).filter(
+    (g) => hits || !hidden.list.includes(g.key),
   );
-  const hideGroup = (label: string) => {
-    const labels = groups.map((g) => g.label);
-    const at = labels.indexOf(label);
-    focusAfterHide.current = labels[at + 1] ?? labels[at - 1] ?? null;
-    hidden.add(label);
+  const hideGroup = (key: string) => {
+    const keys = groups.map((g) => g.key);
+    const at = keys.indexOf(key);
+    focusAfterHide.current = keys[at + 1] ?? keys[at - 1] ?? null;
+    // An unchanged list never runs the effect, which would leave the target armed.
+    if (!hidden.add(key)) focusAfterHide.current = undefined;
   };
-  const isCollapsed = (label: string) => !hits && collapsed.list.includes(label);
+  const prefsFor = (key: string) => ({
+    collapseByDefault: byDefault,
+    collapsed: collapsed.list,
+    expanded: expandedGroups.list,
+    startsCollapsed: key === NO_FOLDER,
+  });
+  const isCollapsed = (key: string) => !hits && isGroupCollapsed(key, prefsFor(key));
+  const toggleGroup = (key: string) => {
+    const open = isCollapsed(key);
+    if (byDefault || key === NO_FOLDER) {
+      if (open) expandedGroups.add(key);
+      else expandedGroups.remove(key);
+    } else if (open) collapsed.remove(key);
+    else collapsed.add(key);
+  };
   const renderedIds = groups
-    .filter((g) => !isCollapsed(g.label))
+    .filter((g) => !isCollapsed(g.key))
     .flatMap((g) =>
       g.sessions.flatMap((s) => [s.id, ...(hits ? [] : (children[s.id] ?? []).map((c) => c.id))]),
     );
@@ -307,41 +335,37 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      {loaded && rows.length === 0 && !hits && empty}
-      {loaded && rows.length > 0 && groups.length === 0 && !hits ? (
+      {loaded && listed.length === 0 && !hits && empty}
+      {loaded && listed.length > 0 && groups.length === 0 && !hits ? (
         <p className="sidebar-note">All repositories are hidden. Show them in Settings.</p>
       ) : null}
       <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
-          <div key={group.label} role="group" aria-labelledby={`group-${group.label}`}>
+          <div key={group.key} role="group" aria-labelledby={`group-head-${idOf(group.key)}`}>
             <div className={hits ? undefined : "group-head"}>
-              <h2 id={`group-${group.label}`}>
+              <h2 id={`group-head-${idOf(group.key)}`}>
                 {hits ? (
                   group.label
                 ) : (
                   <button
                     type="button"
                     className="group-toggle"
-                    data-group={group.label}
-                    aria-controls={`group-body-${group.label}`}
-                    aria-expanded={!isCollapsed(group.label)}
-                    onClick={() =>
-                      isCollapsed(group.label)
-                        ? collapsed.remove(group.label)
-                        : collapsed.add(group.label)
-                    }
+                    data-group={group.key}
+                    aria-controls={`group-body-${idOf(group.key)}`}
+                    aria-expanded={!isCollapsed(group.key)}
+                    onClick={() => toggleGroup(group.key)}
                   >
                     {group.label}
                   </button>
                 )}
               </h2>
-              {hits ? null : (
-                <GroupMenu label={group.label} onHide={() => hideGroup(group.label)} />
+              {hits || group.key === NO_FOLDER ? null : (
+                <GroupMenu label={group.label} onHide={() => hideGroup(group.key)} />
               )}
             </div>
-            <div id={`group-body-${group.label}`}>
-              {(isCollapsed(group.label) ? [] : group.sessions).map((s) => (
+            <div id={`group-body-${idOf(group.key)}`}>
+              {(isCollapsed(group.key) ? [] : group.sessions).map((s) => (
                 <div key={s.id}>
                   <SessionOption
                     session={s}

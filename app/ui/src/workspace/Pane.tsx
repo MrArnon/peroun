@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Icon } from "../ui/icons";
 import type { Attention } from "./attention";
 import type { Pane as PaneState, Tab } from "./store";
 import { TabStrip } from "./TabStrip";
+import type { DropTarget } from "./tabDrag";
+import "./tab-drag.css";
 
 type Props = {
   pane: PaneState;
@@ -19,20 +21,44 @@ type Props = {
   onDismissError: () => void;
   onActivate: (tabId: string) => void;
   onCloseTab: (tab: Tab) => void;
+  dragging?: string | null;
+  /** Where a dragged tab would land, when that is in this pane. */
+  drop?: DropTarget | null;
+  /** Height of the tab bar, where body markers start. */
+  dropTop?: number;
+  onTabMouseDown?: (tabId: string, e: MouseEvent) => void;
+  onMoveTab?: (tabId: string, by: -1 | 1) => void;
 };
 
+function BodyMarker({ drop, top }: { drop: DropTarget; top: number }) {
+  const kind = drop.kind === "edge" ? `edge-${drop.side}` : drop.kind;
+  return (
+    <div
+      className={`pane-drop-marker pane-drop-${kind}`}
+      data-drop-marker={kind}
+      aria-hidden="true"
+      style={{ top }}
+    />
+  );
+}
+
 export function Pane(props: Props) {
-  const { pane, index, tabs } = props;
+  const { pane, index, tabs, drop = null } = props;
   const name = `Pane ${index + 1}`;
+  const dropIndex = drop?.kind === "tab" ? drop.index : null;
   return (
     <section
+      data-pane-id={pane.id}
       aria-label={name}
       className={props.focused ? "pane pane-focused" : "pane"}
       onMouseDown={props.onFocus}
       onFocusCapture={props.onFocus}
     >
       {(tabs.length > 0 || props.closable) && (
-        <div className="pane-bar">
+        <div className="pane-bar" data-pane-bar>
+          {tabs.length === 0 && dropIndex !== null && (
+            <span className="tab-drop-marker" data-drop-marker="tab" aria-hidden="true" />
+          )}
           {tabs.length > 0 && (
             <TabStrip
               label={`${name} tabs`}
@@ -42,6 +68,10 @@ export function Pane(props: Props) {
               attention={props.attention}
               onActivate={props.onActivate}
               onClose={props.onCloseTab}
+              dragging={props.dragging}
+              dropIndex={dropIndex}
+              onTabMouseDown={props.onTabMouseDown}
+              onMoveTab={props.onMoveTab}
             />
           )}
           {props.closable && (
@@ -78,6 +108,7 @@ export function Pane(props: Props) {
           {props.renderPanel(t)}
         </div>
       ))}
+      {drop && drop.kind !== "tab" && <BodyMarker drop={drop} top={props.dropTop ?? 0} />}
     </section>
   );
 }

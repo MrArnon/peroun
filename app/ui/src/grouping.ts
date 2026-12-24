@@ -1,8 +1,10 @@
 import type { SessionRow } from "./api";
 
-export type Group = { label: string; sessions: SessionRow[] };
+export type Group = { key: string; label: string; sessions: SessionRow[] };
 
+// The key stays the 0.4.0 label so stored hidden, collapsed and expanded lists still match.
 export const NO_FOLDER = "(no folder)";
+export const OTHER_SESSIONS = "Other sessions";
 
 export function repoLabel(cwd: string | null): string {
   if (!cwd) return NO_FOLDER;
@@ -10,17 +12,30 @@ export function repoLabel(cwd: string | null): string {
   return parts[parts.length - 1] ?? NO_FOLDER;
 }
 
+export function groupLabel(key: string): string {
+  return key === NO_FOLDER ? OTHER_SESSIONS : key;
+}
+
 const time = (s: SessionRow) => s.updatedMs ?? 0;
 
 export function groupSessions(rows: SessionRow[]): Group[] {
-  const byLabel = new Map<string, SessionRow[]>();
+  const byKey = new Map<string, SessionRow[]>();
   for (const row of rows) {
-    const label = repoLabel(row.cwd);
-    byLabel.set(label, [...(byLabel.get(label) ?? []), row]);
+    const key = repoLabel(row.cwd);
+    byKey.set(key, [...(byKey.get(key) ?? []), row]);
   }
-  const groups = [...byLabel].map(([label, sessions]) => ({
-    label,
+  const groups = [...byKey].map(([key, sessions]) => ({
+    key,
+    label: groupLabel(key),
     sessions: [...sessions].sort((a, b) => time(b) - time(a)),
   }));
-  return groups.sort((a, b) => time(b.sessions[0]) - time(a.sessions[0]));
+  return groups.sort(
+    (a, b) =>
+      Number(a.key === NO_FOLDER) - Number(b.key === NO_FOLDER) ||
+      time(b.sessions[0]) - time(a.sessions[0]),
+  );
+}
+
+export function listedSessions(rows: SessionRow[]): SessionRow[] {
+  return rows.filter((r) => r.userMessages > 0);
 }

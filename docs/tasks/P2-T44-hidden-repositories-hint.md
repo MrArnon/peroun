@@ -2,10 +2,10 @@
 id: P2-T44
 title: "Hidden repositories hint"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P2-T43]
-test_commit: null
-feat_commit: null
+test_commit: 51327ba07c4d9abfa8e2cd2f1c6e9b9aad14a782
+feat_commit: 0f5c116
 ---
 
 # P2-T44: Hidden repositories hint

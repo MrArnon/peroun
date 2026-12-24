@@ -2,10 +2,10 @@
 id: P2-T41
 title: "Drag sessions across splits"
 plan: plan-2d-feedback
-status: todo
+status: done
 depends_on: [P7-T02]
-test_commit: null
-feat_commit: null
+test_commit: 3e63283
+feat_commit: 6d4bdf6
 ---
 
 # P2-T41: Drag sessions across splits
