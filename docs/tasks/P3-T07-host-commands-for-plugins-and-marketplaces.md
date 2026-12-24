@@ -2,10 +2,10 @@
 id: P3-T07
 title: "Host commands for plugins and marketplaces"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T03, P3-T04]
-test_commit: null
-feat_commit: null
+test_commit: e0c067d32012a00eff4c3426abba9fee19c37f4a
+feat_commit: 9de512b9d09566d9ed3f0c1a604e0d05502424a2
 ---
 
 # P3-T07: Host commands for plugins and marketplaces
