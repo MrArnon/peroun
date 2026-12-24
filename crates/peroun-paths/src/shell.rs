@@ -1,8 +1,9 @@
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::process::{Child, ExitStatus};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 use crate::{Env, Os, is_candidate};
 
@@ -14,6 +15,7 @@ const AGENT_PREFIXES: [&str; 2] = ["ANTHROPIC_", "CLAUDE_CODE_"];
 
 // Runs under /bin/sh whatever the login shell is. Variables come first, NUL-separated, so a
 // value can never be mistaken for the PATH marker, which `parse_shell_path` finds last.
+#[cfg(unix)]
 const PROBE: &str = r#"printf '__PEROUN_ENV__'
 for n in $(env | sed -n -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p'); do
   printf '\000%s=' "$n"; printenv "$n"
@@ -70,7 +72,9 @@ pub fn parse_shell_agent_vars(output: &[u8]) -> Vec<(String, String)> {
     Vec::new()
 }
 
+#[cfg(unix)]
 const MAX_OUTPUT: u64 = 64 * 1024;
+#[cfg(unix)]
 const POLL: Duration = Duration::from_millis(10);
 
 pub fn merge_paths(primary: &[PathBuf], extra: &[PathBuf]) -> Vec<PathBuf> {
@@ -110,6 +114,21 @@ pub fn read_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
     if env.os == Os::Windows {
         return None;
     }
+    probe_login_shell(env, timeout)
+}
+
+// The probe runs /bin/sh, which only Unix has.
+#[cfg(not(unix))]
+fn probe_login_shell(_env: &Env, _timeout: Duration) -> Option<LoginShell> {
+    None
+}
+
+#[cfg(unix)]
+fn probe_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+
     let shell = match env.vars.get("SHELL") {
         Some(s) if !s.is_empty() => s.as_str(),
         _ if env.os == Os::Macos => "/bin/zsh",
@@ -123,7 +142,6 @@ pub fn read_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
@@ -151,10 +169,12 @@ pub fn read_login_shell(env: &Env, timeout: Duration) -> Option<LoginShell> {
     })
 }
 
+#[cfg(unix)]
 fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
+#[cfg(unix)]
 #[derive(Debug, PartialEq, Eq)]
 enum Settled {
     Succeeded,
@@ -164,6 +184,7 @@ enum Settled {
 
 // A reaped shell's group id may already belong to another process, so only an unreaped shell
 // is signalled.
+#[cfg(unix)]
 fn settle(status: Option<ExitStatus>) -> Settled {
     match status {
         Some(s) if s.success() => Settled::Succeeded,
@@ -172,6 +193,7 @@ fn settle(status: Option<ExitStatus>) -> Settled {
     }
 }
 
+#[cfg(unix)]
 fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
     loop {
         match child.try_wait() {
@@ -183,8 +205,8 @@ fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
 }
 
 // Killing the whole group ends grandchildren that would keep the pipe, and the reader, alive.
+#[cfg(unix)]
 fn kill_group(child: &mut Child) {
-    #[cfg(unix)]
     if let Ok(pid) = i32::try_from(child.id()) {
         let _ = nix::sys::signal::killpg(
             nix::unistd::Pid::from_raw(pid),
