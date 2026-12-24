@@ -26,8 +26,10 @@ import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
+import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
+import { type LiveMcp, mcpProblems } from "./mcpProblems";
 import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
@@ -183,6 +185,26 @@ export function Workspace() {
     [],
   );
   const refocusTab = useRef<string | null>(null);
+  const [mcpRows, setMcpRowsState] = useState<ReadonlyMap<string, readonly LiveMcp[]>>(
+    () => new Map(),
+  );
+  const setMcpRows = useCallback((key: string, rows: readonly LiveMcp[] | null) => {
+    setMcpRowsState((prev) => {
+      if (!rows && !prev.has(key)) return prev;
+      const next = new Map(prev);
+      if (rows)
+        next.set(
+          key,
+          rows.map(({ name, status }) => ({ name, status })),
+        );
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  const problems = useMemo(() => mcpProblems(mcpRows), [mcpRows]);
+  const openCommandTerminal = useCallback((ptyId: string, title: string) => {
+    dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
+  }, []);
 
   // The next state is worked out here so the announcement names where the tab really landed.
   const moveTab = (action: Extract<WorkspaceAction, { type: "moveTab" | "splitWithTab" }>) => {
@@ -345,13 +367,15 @@ export function Workspace() {
         if (p.event.kind === "ready") {
           const agentSessionId = p.event.agentSessionId;
           dispatch({ type: "agentSession", key: p.sessionKey, agentSessionId });
+          setMcpRows(p.sessionKey, p.event.mcpServers);
         }
+        if (p.event.kind === "closed") setMcpRows(p.sessionKey, null);
         chats.dispatch(p.sessionKey, p.event, p.seq);
       });
     } catch {
       return undefined;
     }
-  }, [chats]);
+  }, [chats, setMcpRows]);
 
   const sessionFor = (key: string) =>
     state.chatSessions[key] ?? state.live.find((l) => l.key === key);
@@ -489,6 +513,7 @@ export function Workspace() {
   };
 
   const openTerminal = (sessionId: string) => {
+    if (!sessionId) return;
     const paneId = state.focus;
     ptyOpenResume(sessionId, { cols: 120, rows: 30 }).then(
       (ptyId) => dispatch({ type: "addTerminal", ptyId, sessionId }),
@@ -651,6 +676,13 @@ export function Workspace() {
         </>
       }
       settings={<SettingsView onProfilesChanged={loadProfileNames} />}
+      extensions={
+        <ExtensionsSlot
+          onOpenTerminal={openCommandTerminal}
+          onLiveStatus={(key, servers) => setMcpRows(key, servers)}
+        />
+      }
+      problems={problems}
       status={<StatusBar {...focused} needYou={needYou.length} onShowNeedYou={showNeedYou} />}
     >
       <main>
