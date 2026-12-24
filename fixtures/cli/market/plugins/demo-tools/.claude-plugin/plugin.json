@@ -1,0 +1,14 @@
+{
+  "name": "demo-tools",
+  "version": "1.2.0",
+  "description": "Greeting skill, review agent and a session hook",
+  "author": {
+    "name": "Demo Owner"
+  },
+  "mcpServers": {
+    "demo-echo": {
+      "command": "/usr/bin/true",
+      "args": ["--demo"]
+    }
+  }
+}

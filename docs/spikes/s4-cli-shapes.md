@@ -1,0 +1,194 @@
+# Spike S4: agent CLI output shapes (P3-S1)
+
+- Date: 2026-12-24
+- CLI: `claude` 2.1.358 (native build). SDK: `@anthropic-ai/claude-agent-sdk` 0.3.353, the version
+  the sidecar pins, installed in the ignored `spike/p3/` folder for C13 only. Node.js 26.7.0.
+- Scratch: every command ran under `env -i` with a fresh `mktemp -d` folder holding
+  `CLAUDE_CONFIG_DIR`, `HOME`, `TMPDIR`, two git folders as working folders (one untrusted, one
+  marked trusted in the scratch config) and copies of `fixtures/cli/market` and
+  `fixtures/cli/servers`. `HOME` was moved into the scratch folder too, so nothing under the real
+  home could be read. stdin was `/dev/null` for every run; stdout and stderr went to files, so no
+  run had a TTY.
+- Network: `HTTPS_PROXY` and `HTTP_PROXY` pointed at a local proxy that logs the request line and
+  answers 403; `NO_PROXY=127.0.0.1,localhost` let the CLI reach the local test servers directly.
+- Machine-wide managed settings: none present, so managed entries were not observed.
+- No sign-in, no prompt, no model request. Only `plugin`, `plugin marketplace` and `mcp`
+  subcommands, their `--help`, and one SDK session per C13 check that never received a prompt.
+- Scripts (ignored by git): `spike/p3/{c.sh,r.sh,proxy.mjs,sdk/toggle.mjs}`. Scratch removed after
+  the run.
+
+## Decisions
+
+- **C6, marketplace list: JSON.** `plugin marketplace list --json` exists and prints an array. The
+  text form stays as a fallback fixture only.
+- **C8, MCP list: text.** `mcp list` has no `--json`; neither has `mcp get`. Both are parsed as text.
+- **C10, `headersHelper`: usable.** `mcp add-json` accepts it on `http` servers; `mcp list`,
+  `mcp get` and SDK sessions run it and send its `Authorization` header; `mcp get` does not show it.
+- **C12, sign-in: `mcp login <name>` in a terminal.** It exists, refuses without a TTY ("this isn't
+  an interactive terminal"), and refuses stdio servers. `--no-browser` prints the address instead.
+- **C13, persistent MCP on/off: yes, per folder, but not on the command line.** There is no
+  `mcp enable` or `mcp disable` (exit 1, `unknown command`). The SDK's `toggleMcpServer(name,
+  false)` writes the name into `disabledMcpServers` of the session folder's entry in the agent's
+  user config; `mcp list` and `mcp get` in that folder then show `⊘ Disabled for this project
+  (re-enable via /mcp)`, a new session reports `disabled`, and another folder is unaffected.
+  `toggleMcpServer(name, true)` removes it. It works for user, project (`.mcp.json`) and plugin
+  servers alike. There is no switch for "every folder". This needs the owner (see Open points).
+- **C14, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: keep it.** Marketplace add and update,
+  install, disable, list, details and `mcp list` behave the same, and their background connections
+  drop from one per command to none.
+
+## Results
+
+Times are wall clock on the maintainer's laptop with a warm disk. "Proxy" counts connection
+attempts the refusing proxy logged during the run, without the flag of C14, unless the row says
+so.
+
+| # | Command | Exit | stdout | stderr | Time | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 | `plugin list --json`, nothing installed | 0 | JSON array of 7 built-in items (`<name>@builtin`) | empty | 0.14 s | Built-ins always present; proxy 1 |
+| C1 | `plugin list --json`, installed at user, project and local, one disabled, one failing | 0 | JSON array, one item per plugin per scope | empty | 0.09 s | Same id appears once per scope; a failing plugin has `errors` (`Hook load failed: JSON Parse error: …` for a broken hooks file, `Path not found: … (hooks)` for a missing one; a hooks file of the wrong schema loads silently with no error); proxy 1 |
+| C1 | `plugin list` (text) | 0 | `Installed plugins:` then `❯ <id>` blocks with `Version:`, `Read from:`, `Scope:`, `Status: ✔ enabled` or `✘ disabled`, then `Built-in plugins:` | empty | 0.09 s | Text form not needed |
+| C2 | `plugin list --json --available` | 0 | `{"installed":[…],"available":[…]}`; 5.3 KB here | empty | 0.12 s | Installed plugins are left out of `available`; no cost figures; proxy 3 (2 with C14's flag): it tries to refresh the built-in directory |
+| C3 | `plugin details <id>`, installed | 0 | Text: header, `Component inventory`, `Projected token cost`, optional per-component table | empty | 0.09 s | Built-ins work too |
+| C3 | `plugin details <id>`, not installed or unknown | 1 | `Plugin "<id>" not found. Run …` | empty | 0.09 s | Error on stdout |
+| C4 | `plugin install <id> --scope user` | 0 | `Installing plugin "<id>"...✔ Successfully installed plugin: <id> (scope: user)` | empty | 0.13 s | Spinner text and result on one line |
+| C4 | `plugin install <id> --scope project --json` | 0 | one JSON result line | empty | 0.11 s | Dependencies installed with it: message says `(+ 1 dependency: demo-tools)` |
+| C4 | `plugin install <id> --scope local` (local) | 0 | as above | empty | 0.12 s | Writes the folder's `.claude/settings.local.json` |
+| C4 | `command`-source plugin, stdin closed, no `--yes`, `--json` | 1 | Notice lines (command, mode, "Not an interactive terminal…") then the JSON line with `failureCode` `command_source_refused` and `shownCommand` | one-line reason | 0.09 s | Text form: same notice, `Installing plugin…`, reason on stderr. Nothing ran |
+| C5 | `plugin disable <id> --scope project --json` refused by a dependent | 1 | JSON line, `failureCode` `required_by_dependents`, `reverseDependents`, `disableFirst` | `✘ Failed to disable plugin "<id>": …` | 0.09 s | Text form: stdout empty |
+| C5 | `plugin enable` and `disable` with no scope | 0 | `✔ Successfully disabled plugin: <name> (scope: local)` | empty | 0.10 s | Auto-detects the scope that holds it |
+| C5 | `plugin enable` already enabled | 1 | JSON `failureCode` `already_in_goal_state` | `✘ Failed to enable…` | 0.08 s | |
+| C5 | `plugin update <id>` | 0 | text: `Checking for updates…` then `✔ Plugin "<name>" updated from 1.2.0 to 1.3.0 for scope local (<folder>). Restart to apply changes.`; JSON: `updateOutcome` `updated` or `up_to_date`, `oldVersion`, `newVersion` | empty | 0.11 s | No scope picks the innermost scope |
+| C5 | `plugin uninstall <id> --scope <s> --json` | 0 | JSON line, `keptData` | empty | 0.14 s | Wrong scope: exit 1, `not_installed_at_scope`, `installedScope`. Uninstalling a dependency of a disabled plugin is not refused |
+| C6 | `plugin marketplace list` | 0 | `Configured marketplaces:` then indented `❯ <name>` and `Source: <Kind> (<where>)` blocks | empty | 0.09 s | Text lists the built-in directory; JSON does not |
+| C6 | `plugin marketplace list --json` | 0 | JSON array: `name`, `source` (`directory`, `url`), `path` or `url`, `installLocation` | empty | 0.08 s | No plugin count in either form; `[]` when only the built-in exists |
+| C7 | `plugin marketplace add <dir>` | 0 | `Adding marketplace…✔ Successfully added marketplace: <name> (declared in user settings)` | empty | 0.13 s | Adding again: exit 0, "already on disk". A directory is read in place, not copied |
+| C7 | `plugin marketplace add <url> --json` (local HTTP server) | 0 | JSON line, `message` with the steps | empty | 0.17 s | `file://` git URLs are refused (`invalid_source`); git and GitHub sources not probed (network) |
+| C7 | `plugin marketplace update <name> --json` | 0 | JSON line | empty | 0.09 s | `--json` only with a name |
+| C7 | `plugin marketplace update` (all) | 0 | `Updating marketplaces...… could not be refreshed and was skipped (see --debug)` `✔ Successfully updated 1 marketplace` | empty | 0.11 s | The built-in directory refresh fails behind the proxy without failing the command |
+| C7 | `plugin marketplace remove <name> --json` | 0 | JSON line; `message` lists the plugins it uninstalled | empty | 0.70 s | **Removes every plugin from that marketplace in every scope**, with their data. Unknown name: exit 1, `not_configured` |
+| C8 | `mcp list`, nothing configured | 0 | `` No MCP servers configured. Use `claude mcp add` to add a server. `` | empty | 0.09 s | |
+| C8 | `mcp list`, trusted folder, 8 servers | 0 | `Checking MCP server health…`, blank, one line per server, optional diagnostics block | empty | 2.3 s | Every stdio server started; every remote one contacted |
+| C8 | `mcp list`, untrusted folder | 0 | as above | empty | 0.6 s (2.2 s with the OAuth server) | User and plugin stdio servers `- Not checked`; `.mcp.json` servers `⏸ Pending approval`; **local-scope stdio servers are started**; remote servers are contacted |
+| C9 | `mcp get <stdio name>` | 0 | `<name>:` then indented `Key: value` lines, an `Environment:` block of `NAME=value`, blank, `To remove this server, run: …` | empty | 0.7 s | Health-checks the server |
+| C9 | `mcp get <http name>` | 0 | same with `Issue:`, `URL:` and a `Headers:` block of `Name: value` | empty | 0.3 s | Values: see finding 6 |
+| C10 | `mcp add-json --scope user <name> <json>` with `headersHelper` | 0 | `Added http MCP server <name> to user config` | empty | 0.12 s | Accepted; run by `mcp list`, `mcp get` and sessions |
+| C10 | `mcp add-json --scope local <name> <json>`, stdio command = wrapper `run <id> -- node server.js` | 0 | `Added stdio MCP server <name> to local config` | empty | 0.29 s | The wrapper started the server; `mcp get` shows the wrapper and its args |
+| C10 | `mcp add-json` with JSON `-` and stdin closed | 1 | empty | `There is no JSON on stdin. Pipe it in, or pass it as the argument.` | 0.08 s | |
+| C11 | `mcp add-json` a name that exists in the same scope | 1 | empty | `MCP server <name> already exists in user config` | 1.2 s | Same name in another scope is accepted |
+| C11 | `mcp list` with one name in user, project and local | 0 | one line for the name (local wins), then a `MCP config diagnostics ⚠` block naming every scope | empty | 3.7 s | |
+| C11 | `mcp remove <name>` in several scopes, no `--scope` | 1 | empty | `MCP server "<name>" exists in multiple scopes:` with file paths, then one `claude mcp remove <name> -s <scope>` per scope | 0.5 s | |
+| C11 | `mcp remove --scope <s> <name>` | 0 | `Removed MCP server <name> from <scope> config` and `File modified: <path>` | empty | 0.7 s | Not in that scope: exit 1, `No MCP server named "<name>" in <scope> scope` (project: `… in .mcp.json`) |
+| C12 | `mcp login <http name>`, no TTY | 1 | empty | `Couldn't complete authentication for "<name>": this isn't an interactive terminal. …` | 0.4 s | `--no-browser` given; it contacted only the local server |
+| C12 | `mcp login <stdio name>` | 1 | empty | `"<name>" doesn't support OAuth login — it's only available for HTTP and SSE servers.` | 0.3 s | |
+| C13 | `mcp enable <name>`, `mcp disable <name>` | 1 | empty | `error: unknown command 'enable'` | 0.4 s | No CLI switch |
+| C13 | SDK `toggleMcpServer(name, false)` then `true`, no prompt | — | — | — | 1.3 s per session | Persists per folder; see Decisions |
+| C14 | C1, C2, C4, C7 add and update, C3, C8 with the flag | same as without | same | same | same | Proxy 0 for every command except `--available` (2) and `marketplace update` with no name (1) |
+| C15 | Any command, no TTY, with `TERM=xterm-256color FORCE_COLOR=1`, or `NO_COLOR=1 TERM=dumb` | — | no ESC byte in any of 168 recorded stdout files or their stderr | none | — | Glyphs (`❯ ✔ ✘ ⏸ ⊘ ⚠ ├ └ —`) remain |
+| C16 | Unknown plugin id: install / update / uninstall / details | 1 | JSON with `failureCode` `not_found` / `not_found` / `not_installed`; details prints `Plugin … not found` | `✘ Failed to …` | 0.08 s | |
+| C16 | Unknown plugin id: `enable` / `disable` | **0** | `Successfully enabled plugin: nope (scope: user)` | empty | 0.09 s | The CLI writes an entry for a plugin that does not exist |
+| C16 | Unknown server: `mcp get`, `mcp remove`, `mcp login` | 1 | empty | `No MCP server named "<name>". Configured servers: <every name>…` | 0.08 s | The list of every server name goes to stderr |
+| C16 | Bad scope: plugin commands | 1 | empty | `Unknown scope "bogus". Use one of: user, project, local` | 0.07 s | marketplace remove: `✘ Unknown scope 'bogus'. …` |
+| C16 | Bad scope: `mcp add-json`, `mcp remove` | 1 | empty | `Invalid scope: bogus. Must be one of: local, user, project, dynamic, enterprise, claudeai, managed, agent` | 0.08 s | Bad JSON and bad names: one line each on stderr |
+| C17 | `--` before the positional argument, every subcommand used | as without | as without | as without | — | Accepted by `plugin install, enable, disable, update, uninstall, details`, `marketplace add, update, remove`, `mcp get, add-json, remove, login`; `mcp get -- -x` looks up a server named `-x`, `mcp get -x` is `unknown option '-x'` |
+
+## Findings
+
+1. **Every run tries to reach the network** without C14's flag: 112 `CONNECT` attempts to the
+   vendor's API host and 6 to a storage host over the probe, about one per command. All were
+   refused and no command failed because of it. With the flag, only `plugin list --available` and
+   `plugin marketplace update` (no name) still try, to refresh the built-in directory. The spec's
+   point 4 (the flag on every management command) holds.
+2. **`--json` exists on most plugin writes**: `install`, `enable`, `disable`, `update`,
+   `uninstall`, `marketplace add`, `marketplace remove`, `marketplace update <name>`. The result is
+   one JSON object on the **last line** of stdout; human notices may come before it (a
+   command-source install prints four). Exit codes are the same as without `--json`. Failed runs
+   also print a `✘ …` line on stderr.
+3. **Installed list is global.** `plugin list --json` returns project and local installs of
+   **every** folder, each with `projectPath` (canonical: `/private/var/…` on macOS where the
+   working folder was `/var/…`). `enabled` is computed for the working folder: an item whose
+   `projectPath` is another folder reads `enabled: false` whatever its own settings say.
+   `projectEnabled` is true when the working folder's shared settings enable it.
+4. **No "update available" field.** For a directory marketplace, `folderVersion` is the version in
+   the marketplace folder; when it differs from `version`, an update is available. Git and URL
+   marketplaces were not probed for this field.
+5. **Plugin items carry `mcpServers`** with the plugin's server configuration, which can include
+   `env` values. The plugin parser must not keep this field.
+6. **Where MCP values appear.** `mcp list` prints each server's full command line and URL, with
+   user info, query and fragment, unredacted. `mcp get` prints `Args:` unredacted, the URL
+   unredacted, and each environment variable and header as `NAME=value` / `Name: value`, replacing
+   the value by `[REDACTED]` only for names it judges secret (`FAKE_TOKEN`, `Authorization`, plugin
+   paths); `FAKE_LOG`, `FAKE_PROJECT` and `X-Demo` were printed in clear. Plugin servers show
+   `Command: stdio` (a CLI quirk) and no `Args:` line.
+7. **`headersHelper` is invisible** in `mcp get` and `mcp list`; only the URL shows. The CLI's own
+   failure text names it `headers[redacted]` for `http` servers and `headersHelper` for `sse`
+   ones, so no parser may rely on that wording. So Peroun cannot learn from the
+   CLI which keychain entry an `http` server uses (see Open points).
+8. **Status glyphs** in `mcp list` and `mcp get`: `✔ Connected`, `✘ Failed to connect` (with
+   `— <detail>` in the list, an `Issue:` line in get), `! Needs authentication`, `⏸ Pending
+   approval (…)`, `- Not checked (folder not trusted; …)`, `⊘ Disabled for this project (…)`.
+   With `headers.Authorization` or a `headersHelper` set, a 401 is `Failed`, not `Needs
+   authentication`: the CLI turns off its OAuth fallback.
+9. **Scopes in `mcp get`**: `User config (available in all your projects)`, `Project config (shared
+   via .mcp.json)`, `Local config (private to you in this project)`, `Dynamic config (from command
+   line)` for plugin servers. Managed was not observed.
+10. **Trust.** In an untrusted folder the CLI does not start user, plugin or managed stdio servers
+    but **does** start local-scope ones (the wrapper server connected) and contacts every remote
+    server. A folder outside any git repository (the scratch home) behaved as trusted.
+11. **Marketplace remove uninstalls** the marketplace's plugins in every scope and deletes their
+    data; the JSON result names them only inside `message`.
+12. **`enable` and `disable` accept ids that are not installed** and report success. Peroun should
+    only offer them for ids its list returned.
+13. **SDK status rows** (`mcpServerStatus()`) have `name, status, error, config, transport, scope,
+    source`; statuses seen: `connected`, `failed`, `pending`, `needs-auth`, `disabled`; plugin
+    servers have scope `dynamic`. `config` holds the full configuration (P3-T06 already drops it).
+14. **No ANSI** in any output without a TTY, even with `FORCE_COLOR=1`. The cleaner is still needed
+    for server-provided text in `Issue:` lines and error details.
+
+## Open points for the owner
+
+1. **MCP switch (question 6).** A persistent off exists, per folder, through the SDK only. Two
+   consequences:
+   - the spec's per-session "Turn off here" (P3-T06 `session/mcpToggle`) is not per session: it
+     turns the server off for that folder in every later session and terminal, until turned on
+     again;
+   - a row switch is possible for a chosen folder, through an open session in that folder, but not
+     for "Everywhere" and not without a session.
+
+   Options: (a) keep no row switch and rename "Turn off here" to "Turn off in this folder" with
+   that meaning (smallest change: P3-T06 and P3-T11 wording); (b) add a per-folder switch that
+   needs an open session in that folder; (c) (b) plus a short-lived headless SDK session to apply
+   it, which approach C rejected. The tasks are unchanged until the owner chooses.
+2. **Keychain entry of a web server.** `mcp get` does not show `headersHelper`, so P3-T08's
+   remove cannot find the entry of an `http` or `sse` server from the CLI output. Options: keep a
+   name-to-entry map, without values, in `extensions.json`; or leave orphaned entries for web
+   servers. Stdio servers are unaffected (the wrapper shows in `Args:`).
+3. **Pending approval.** Under P3-T04's word rules `⏸ Pending approval` maps to `Pending`
+   ("starting"), but it means the folder's `.mcp.json` server waits for the user's approval in a
+   terminal. The UI may want to say so; this touches P3-T04's Behaviour, so it is listed, not
+   changed.
+
+4. **Folder of project and local plugins.** `plugin list --json` returns the project and local
+   installs of every folder, each with `projectPath`, and `enabled` is only right for the working
+   folder. P3-T03's `Plugin` has no field for the folder, so P3-T07 cannot keep only the chosen
+   folder's rows. Proposal: add `project_path: Option<String>` (canonical, as the CLI prints it)
+   to `Plugin`, run the list in the chosen folder, and keep user rows plus rows whose
+   `project_path` equals the folder's canonical path ("Everywhere": user rows only).
+5. **`plugin update` without a scope updates one scope only**, the innermost that holds the plugin
+   (local over project over user); the other scopes keep the old version. P3-T02's `PluginUpdate`
+   has no scope. Proposal: give it `scope: Option<Scope>` and pass the row's scope.
+6. **`--json` forms.** `plugin marketplace list --json` gives structured data, and the plugin
+   writes have a one-line JSON result (`failureCode`, `updateOutcome`, `reverseDependents`, …).
+   P3-T02's argument table uses the text forms; P3-T03 reads both list forms, so nothing breaks.
+   With the text forms, P3-T07's `{message: first stdout line}` is wrong for `update`, whose first
+   line is `Checking for updates…`. Proposal: `MarketplaceList` → `plugin marketplace list
+   --json`, and `--json` on install, uninstall, enable, disable, update, marketplace add, update
+   (with a name) and remove, with the message taken from the last line's `message`.
+
+## Not covered
+
+- GitHub and git marketplaces and remote plugin sources (network): their JSON `source` values and
+  `folderVersion` behaviour are unknown.
+- Managed settings and managed plugins or servers: none on this machine; nothing was faked.
+- A real OAuth sign-in (needs a browser and a TTY).
+- The size of `--available` with the built-in directory reachable (spike S2 saw over 1 MB).

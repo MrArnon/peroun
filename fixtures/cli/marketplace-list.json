@@ -1,0 +1,14 @@
+[
+  {
+    "name": "demo-market",
+    "source": "directory",
+    "path": "/home/demo/market",
+    "installLocation": "/home/demo/market"
+  },
+  {
+    "name": "demo-url-market",
+    "source": "url",
+    "url": "https://market.example.invalid/marketplace.json",
+    "installLocation": "/home/demo/.config/agent/plugins/marketplaces/demo-url-market"
+  }
+]

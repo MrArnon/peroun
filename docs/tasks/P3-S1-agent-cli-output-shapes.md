@@ -2,7 +2,7 @@
 id: P3-S1
 title: "Agent CLI output shapes"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: in-progress
 depends_on: [P2-T14]
 test_commit: null
 feat_commit: null
@@ -40,36 +40,36 @@ P3-T08.
 Each line is a row in the spike's results table: command, exit code, stdout shape, stderr shape,
 time, notes.
 
-- [ ] C1 `plugin list --json` with nothing installed, then with plugins at user, project and local
+- [x] C1 `plugin list --json` with nothing installed, then with plugins at user, project and local
   scope, one disabled, one failing to load.
-- [ ] C2 `plugin list --json --available`: top-level shape, fields per item, size, whether any
+- [x] C2 `plugin list --json --available`: top-level shape, fields per item, size, whether any
   context-cost figures appear, whether it touches the network.
-- [ ] C3 `plugin details <id>` for an installed plugin and for one not installed: text or JSON,
+- [x] C3 `plugin details <id>` for an installed plugin and for one not installed: text or JSON,
   the always-on token line, component rows.
-- [ ] C4 `plugin install <id> --scope user|project|local` with stdin closed: output, exit code;
+- [x] C4 `plugin install <id> --scope user|project|local` with stdin closed: output, exit code;
   the `command`-source plugin: exit code and stderr when confirmation is needed and stdin is
   closed (no `--yes`).
-- [ ] C5 `plugin enable|disable <id> [--scope]`, `plugin update <id>`, `plugin uninstall <id>
+- [x] C5 `plugin enable|disable <id> [--scope]`, `plugin update <id>`, `plugin uninstall <id>
   --scope …`: output and exit codes, including a disable refused because of a dependent plugin.
-- [ ] C6 `plugin marketplace list`: text shape; whether `--json` exists (`--help` only).
-- [ ] C7 `plugin marketplace add <dir>`, `update [name]`, `remove <name>`: output, exit codes,
+- [x] C6 `plugin marketplace list`: text shape; whether `--json` exists (`--help` only).
+- [x] C7 `plugin marketplace add <dir>`, `update [name]`, `remove <name>`: output, exit codes,
   what remove does to installed plugins.
-- [ ] C8 `mcp list` with: a working stdio server, a failing one, the 401 endpoint, a project
+- [x] C8 `mcp list` with: a working stdio server, a failing one, the 401 endpoint, a project
   `.mcp.json` server in an untrusted folder, a plugin's server; timing; whether `--json` exists.
-- [ ] C9 `mcp get <name>` for a stdio server with env values and for an HTTP server with headers.
+- [x] C9 `mcp get <name>` for a stdio server with env values and for an HTTP server with headers.
   Note exactly where values appear.
-- [ ] C10 `mcp add-json --scope <s> <name> <json>`: with a `headersHelper` for an HTTP server
+- [x] C10 `mcp add-json --scope <s> <name> <json>`: with a `headersHelper` for an HTTP server
   (does the CLI accept it, does a session call it, what does `mcp get` show), and with a stdio
   `command` pointing at a wrapper script with `run <id> -- node server.js`.
-- [ ] C11 `mcp remove --scope <s> <name>`; name collisions across scopes.
-- [ ] C12 Whether `mcp login <name>` exists (`mcp --help`); otherwise how sign-in is reached.
-- [ ] C13 Whether any persistent on or off for one MCP server exists on the command line, and
+- [x] C11 `mcp remove --scope <s> <name>`; name collisions across scopes.
+- [x] C12 Whether `mcp login <name>` exists (`mcp --help`); otherwise how sign-in is reached.
+- [x] C13 Whether any persistent on or off for one MCP server exists on the command line, and
   whether the SDK's `toggleMcpServer` persists across sessions.
-- [ ] C14 With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: C1, C2, C7 update and C4 still behave
+- [x] C14 With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`: C1, C2, C7 update and C4 still behave
   the same.
-- [ ] C15 With `NO_COLOR=1` and `TERM=dumb` and no TTY: any ANSI left in stdout or stderr.
-- [ ] C16 Exit codes and stderr for an unknown plugin id, an unknown server and a bad scope.
-- [ ] C17 Whether positional arguments accept a leading `--` separator for each subcommand.
+- [x] C15 With `NO_COLOR=1` and `TERM=dumb` and no TTY: any ANSI left in stdout or stderr.
+- [x] C16 Exit codes and stderr for an unknown plugin id, an unknown server and a bad scope.
+- [x] C17 Whether positional arguments accept a leading `--` separator for each subcommand.
 
 ## Output
 
@@ -91,3 +91,10 @@ time, notes.
 - Amendments: each "Shapes" section in P3-T03, P3-T04, P3-T05 and P3-T08 is updated to the recorded
   shapes before that task moves to `todo`. Interfaces outside the Shapes sections change only with
   the owner's agreement.
+
+## Result
+
+Recorded in `docs/spikes/s4-cli-shapes.md` (agent CLI 2.1.358, SDK 0.3.353); fixtures and
+`EXPECTED.md` in `fixtures/cli/`; the Shapes sections of P3-T03, P3-T04, P3-T05, P3-T07 and P3-T08
+replaced. Six open points for the owner are listed in the spike, among them the MCP switch: a
+persistent off exists per folder through the SDK, not on the command line.

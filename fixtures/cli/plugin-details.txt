@@ -1,0 +1,22 @@
+demo-tools 1.2.0
+  Description: Greeting skill, review agent and a session hook
+  Source: demo-tools@demo-market
+
+Component inventory
+  Skills (2)  greet, wave
+  Agents (1)  reviewer
+  Hooks (2)  SessionStart, PreToolUse  (harness-only — no model context cost)
+  MCP servers (1)  demo-echo  (tool schemas resolved at runtime; not counted)
+  LSP servers (0)
+
+Projected token cost
+  Always-on:   ~1,234 tok   added to every session
+
+Per-component (rounded)
+  component  always-on  on-invoke
+  greet           ~900      ~1,500
+  wave            ~320       < 20
+  reviewer        < 20       < 20
+
+  On-invoke cost is paid each time a skill or agent fires.
+  Token counts are estimates and may differ from actual usage.

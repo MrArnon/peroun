@@ -1,0 +1,11 @@
+demo-http:
+  Scope: User config (available in all your projects)
+  Status: ✘ Failed to connect
+  Issue: Server rejected the configured Authorization header (HTTP 401). Check that the token is valid for this MCP endpoint — OAuth fallback is disabled when headers.Authorization is set. Error detail: {"error":"unauthorized"}
+  Type: http
+  URL: http://demo:fake-pass@127.0.0.1:47001/mcp?token=fake-token-1234&x=1#frag
+  Headers:
+    Authorization: [REDACTED]
+    X-Demo: fake-header-9012
+
+To remove this server, run: claude mcp remove demo-http -s user

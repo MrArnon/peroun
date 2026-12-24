@@ -1,0 +1,100 @@
+[
+  {
+    "id": "demo-broken@demo-market",
+    "version": "0.0.1",
+    "scope": "local",
+    "enabled": true,
+    "installPath": "/home/demo/.config/agent/plugins/cache/demo-market/demo-broken/0.0.1",
+    "readFromFolder": "/home/demo/market/plugins/demo-broken",
+    "folderVersion": "0.0.1",
+    "installedAt": "2026-01-02T10:00:03.000Z",
+    "lastUpdated": "2026-01-02T10:00:03.000Z",
+    "projectPath": "/home/demo/work/api-service",
+    "errors": ["Path not found: /home/demo/market/plugins/demo-broken/hooks/missing.json (hooks)"],
+    "errorDetails": [
+      {
+        "type": "path-not-found",
+        "plugin": "demo-broken",
+        "component": "hooks",
+        "path": "/home/demo/market/plugins/demo-broken/hooks/missing.json"
+      }
+    ],
+    "projectEnabled": false
+  },
+  {
+    "id": "demo-extra@demo-market",
+    "version": "0.3.1",
+    "scope": "project",
+    "enabled": false,
+    "installPath": "/home/demo/.config/agent/plugins/cache/demo-market/demo-extra/0.3.1",
+    "readFromFolder": "/home/demo/market/plugins/demo-extra",
+    "folderVersion": "0.3.1",
+    "installedAt": "2026-01-02T10:00:02.000Z",
+    "lastUpdated": "2026-01-02T10:00:02.000Z",
+    "projectPath": "/home/demo/work/api-service",
+    "projectEnabled": false
+  },
+  {
+    "id": "demo-tools@demo-market",
+    "version": "1.2.0",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/demo/.config/agent/plugins/cache/demo-market/demo-tools/1.2.0",
+    "readFromFolder": "/home/demo/market/plugins/demo-tools",
+    "folderVersion": "1.4.0",
+    "installedAt": "2026-01-02T10:00:01.000Z",
+    "lastUpdated": "2026-01-02T10:00:01.000Z",
+    "mcpServers": {
+      "demo-echo": {
+        "command": "/usr/bin/true",
+        "args": ["--demo"],
+        "env": {
+          "DEMO_TOKEN": "fake-token-1234"
+        }
+      }
+    },
+    "mcpServerNamespace": "demo-tools",
+    "projectEnabled": true
+  },
+  {
+    "id": "demo-tools@demo-market",
+    "version": "1.4.0",
+    "scope": "project",
+    "enabled": true,
+    "installPath": "/home/demo/.config/agent/plugins/cache/demo-market/demo-tools/1.4.0",
+    "readFromFolder": "/home/demo/market/plugins/demo-tools",
+    "folderVersion": "1.4.0",
+    "installedAt": "2026-01-02T10:00:04.000Z",
+    "lastUpdated": "2026-01-02T10:00:04.000Z",
+    "projectPath": "/home/demo/work/api-service",
+    "mcpServers": {
+      "demo-echo": {
+        "command": "/usr/bin/true",
+        "args": ["--demo"]
+      }
+    },
+    "mcpServerNamespace": "demo-tools",
+    "projectEnabled": true
+  },
+  {
+    "id": "demo-helper@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Demo helper",
+    "summary": "A built-in plugin for tests",
+    "category": "background",
+    "defaultEnabled": true
+  },
+  {
+    "id": "demo-quiet@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": false,
+    "displayName": "Demo quiet",
+    "summary": "A built-in plugin the user turned off",
+    "category": "interface",
+    "defaultEnabled": true
+  }
+]

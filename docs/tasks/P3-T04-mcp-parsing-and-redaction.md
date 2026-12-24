@@ -94,21 +94,57 @@ pub fn redact_args(args: &[String]) -> Vec<String>;
 This crate already depends on `peroun-secrets` (P3-T02), for `valid_profile_id`; this task
 changes no manifest.
 
-## Shapes (provisional; P3-S1 replaces this section with the recorded shapes)
+## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
-- `mcp list`: one server per line, `<name>: <target> - <status text>`. The name is the text before
-  the first `": "`; the status text is after the last `" - "`. A target ending in `(HTTP)` or
-  `(SSE)`, any case, sets the transport and the suffix is removed; `(stdio)` likewise; with no
-  suffix, a target starting with `http://` or `https://` is `Http`, anything else `Stdio`. Web
-  targets go through `redact_url`; program targets are split on whitespace, the first word kept
-  and the rest passed through `redact_args`, then joined with single spaces. Banner and blank lines
-  are skipped. The list shows no scope, so `scope` is `None`, except `Plugin` for names starting
-  with `plugin:`.
-- `mcp get <name>`: the first non-empty line is `<name>:`; then indented `Key: value` lines:
-  `Scope` (contains `user`, `project`, `local`, `managed` or `enterprise`, `plugin`; else `Other`),
-  `Status`, `Type` (`stdio`, `http`, `sse`), `Command`, `Args` (split on whitespace), `URL`;
-  `Environment:` and `Headers:` start blocks of more deeply indented `NAME=value` and
-  `Name: value` lines.
+Neither `mcp list` nor `mcp get` has a `--json` form; both are text. No ANSI appears without a
+TTY, but the status and `Issue:` texts carry server-provided text, so cleaning stays.
+
+- `mcp list`:
+  - The first line is `Checking MCP server health…`, then a blank line. With no servers the only
+    line is `` No MCP servers configured. Use `claude mcp add` to add a server. `` (no servers,
+    `skipped == 1`).
+  - One server per line: `<name>: <target> - <glyph> <status text>`. The name is the text before
+    the first `": "` (plugin names such as `plugin:demo-tools:demo-echo` hold `:` but not `": "`).
+    The status starts at the first `" - "` that is followed by one of the glyphs `✔`, `✘`, `!`,
+    `⏸`, `⊘`, `-` and a space; with no such match, at the last `" - "`. `detail` is the status
+    text without the glyph and its space.
+  - Statuses seen: `✔ Connected`; `✘ Failed to connect — <detail>`; `! Needs authentication`;
+    `` ⏸ Pending approval (run `claude` here and approve when asked) ``;
+    `` - Not checked (folder not trusted; run `claude` here) ``;
+    `⊘ Disabled for this project (re-enable via /mcp)`. The word rules in Behaviour map them to
+    Connected, Failed, NeedsAuth, Pending, NotChecked and Disabled.
+    A 401 from a server with a configured `Authorization` header or a `headersHelper` is `Failed`
+    (its text mentions `Authorization`, so the `fail` rule must stay first).
+  - Targets: a stdio server prints its command and every argument, unredacted; a web server
+    prints its URL unredacted (user info, query, fragment) followed by a space and `(HTTP)` or
+    `(SSE)`. Other suffixes were not seen; the rules for `(stdio)` and for an unsuffixed
+    `http(s)://` stay.
+  - When a name is defined in several scopes, only the winning definition is listed (local over
+    project over user), and a block follows after a blank line: `MCP config diagnostics ⚠`, a
+    help line, `[Conflicting scopes]` and lines starting `├` or `└`. Parsing stops at the line
+    starting `MCP config diagnostics`; it and the lines after it are not counted in `skipped`.
+  - The list shows no scope; `scope` is `None`, except `Plugin` for names starting with `plugin:`.
+- `mcp get <name>` (exit 1 with `No MCP server named "<name>". Configured servers: …` on stderr
+  for an unknown name):
+  - The first line is `<name>:`. Then two-space-indented `Key: value` lines, in this order when
+    present: `Scope`, `Status` (glyph and text as in the list), `Issue` (the failure detail),
+    `Type` (`stdio`, `http`, `sse`), `Command`, `Args` (one line, split on whitespace), `URL`.
+    `Environment:` and `Headers:` open blocks of four-space-indented `NAME=value` and
+    `Name: value` lines. A blank line and `To remove this server, run: claude mcp remove <name> -s
+    <scope>` end the output; that line is ignored.
+  - Scope by the first two words of the value: `User config` → User, `Project config` → Project,
+    `Local config` → Local, `Dynamic config` → Plugin for a `plugin:` name, else Other; a value
+    containing `managed` or `enterprise` → Managed (not observed). Matching by "contains" is wrong:
+    `User config (available in all your projects)` contains `project`.
+  - Values: the CLI prints `[REDACTED]` in place of some values (names it judges secret, such as
+    `FAKE_TOKEN`, `Authorization`, `CLAUDE_PLUGIN_ROOT`) and others in clear (`FAKE_LOG`,
+    `X-Demo`). The parser keeps names only, whatever the value.
+  - A plugin's server prints `Command: stdio`, no `Args:` line, and the `Environment:` names
+    `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`. The command is kept as printed.
+  - A `headersHelper` is never printed, by `get` or `list`. The web-server branch of the wrapper
+    rule (a headers-helper line) therefore never matches; `keychain_entry` is set only by the stdio
+    wrapper in `Command:`/`Args:`.
+  - `get` health-checks the server, like `list` (0.1 to 2.7 s per server in the probe).
 
 ## Tests
 
@@ -149,7 +185,7 @@ changes no manifest.
 
 ## Steps
 
-- [ ] Shapes section confirmed or replaced by P3-S1.
+- [x] Shapes section confirmed or replaced by P3-S1.
 - [ ] Tests written blind and failing.
 - [ ] Parsers and redactors implemented.
 - [ ] `cargo xtask check` passes.

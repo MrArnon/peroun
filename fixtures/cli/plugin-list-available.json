@@ -1,0 +1,66 @@
+{
+  "installed": [
+    {
+      "id": "demo-tools@demo-market",
+      "version": "1.2.0",
+      "scope": "user",
+      "enabled": true,
+      "installPath": "/home/demo/.config/agent/plugins/cache/demo-market/demo-tools/1.2.0",
+      "readFromFolder": "/home/demo/market/plugins/demo-tools",
+      "folderVersion": "1.2.0",
+      "installedAt": "2026-01-02T10:00:01.000Z",
+      "lastUpdated": "2026-01-02T10:00:01.000Z",
+      "projectEnabled": false
+    },
+    {
+      "id": "demo-helper@builtin",
+      "version": "unknown",
+      "scope": "user",
+      "enabled": true,
+      "displayName": "Demo helper",
+      "summary": "A built-in plugin for tests",
+      "category": "background",
+      "defaultEnabled": true
+    }
+  ],
+  "available": [
+    {
+      "pluginId": "demo-extra@demo-market",
+      "name": "demo-extra",
+      "description": "Extra command that needs demo-tools",
+      "marketplaceName": "demo-market",
+      "version": "0.3.1",
+      "source": "./plugins/demo-extra"
+    },
+    {
+      "pluginId": "demo-broken@demo-market",
+      "name": "demo-broken",
+      "description": "Points at a hooks file that does not exist",
+      "marketplaceName": "demo-market",
+      "version": "0.0.1",
+      "source": "./plugins/demo-broken"
+    },
+    {
+      "pluginId": "demo-cmd@demo-market",
+      "name": "demo-cmd",
+      "description": "Installed by running a marketplace command",
+      "marketplaceName": "demo-market",
+      "version": "2.0.0",
+      "source": {
+        "source": "command",
+        "command": "/usr/bin/true"
+      }
+    },
+    {
+      "pluginId": "demo-remote@demo-url-market",
+      "name": "demo-remote",
+      "description": "Remote plugin",
+      "marketplaceName": "demo-url-market",
+      "version": "0.1.0",
+      "source": {
+        "source": "url",
+        "url": "https://git.example.invalid/demo-remote.git"
+      }
+    }
+  ]
+}

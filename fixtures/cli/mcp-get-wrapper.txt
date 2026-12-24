@@ -1,0 +1,8 @@
+demo-wrapper:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: stdio
+  Command: /opt/peroun/peroun-mcp-env
+  Args: run mcp-0123456789abcdef01234567 -- node /home/demo/servers/stdio-server.mjs --token fake-token-1234
+
+To remove this server, run: claude mcp remove demo-wrapper -s local

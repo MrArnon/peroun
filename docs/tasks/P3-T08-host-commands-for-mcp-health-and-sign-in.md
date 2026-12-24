@@ -158,11 +158,21 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
 resolved folder with the title `Sign in: <name>` and no hint. `ext_mcp_login` opens it with
 `open_command` and returns the pty id and the hint.
 
-## Shapes (provisional; P3-S1 replaces)
+## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
-- Sign-in command: `<program> mcp login <name>`. If P3-S1 finds no such command, the spec is the
-  agent started with no arguments in that folder, and `hint` is "In the terminal, type /mcp,
-  choose <name> and sign in."
+- Sign-in command: `<program> mcp login <name>`, `hint` `None`. It exists for HTTP and SSE
+  servers; without a TTY it exits 1 with `Couldn't complete authentication for "<name>": this
+  isn't an interactive terminal. …`, so it must run in a terminal tab. For a stdio server it exits
+  1 with `"<name>" doesn't support OAuth login — it's only available for HTTP and SSE servers.`
+  `--no-browser` prints the address instead of opening a browser; Peroun does not pass it.
+- `mcp list` takes about 0.3 s per server it starts or contacts (2.3 s for 8 servers, 3.7 s with
+  a scope conflict); the 60 s limit holds.
+- `mcp remove --scope <s> <name>`: exit 0, `Removed MCP server <name> from <scope> config` and
+  `File modified: <path>`. A name absent from that scope: exit 1, `No MCP server named "<name>" in
+  <scope> scope` (project: `… in .mcp.json`).
+- `mcp get` never shows a web server's `headersHelper` (P3-T05 Shapes), so for `http` and `sse`
+  servers the remove job finds no `keychain_entry` and deletes nothing; the stdio wrapper entry is
+  found as the tests expect.
 
 ## Tests
 
@@ -213,7 +223,7 @@ and a temporary settings file.
 
 ## Steps
 
-- [ ] Shapes section confirmed or replaced by P3-S1.
+- [x] Shapes section confirmed or replaced by P3-S1.
 - [ ] Tests written blind and failing.
 - [ ] MCP jobs, health, settings file, sign-in; every command registered in `lib.rs`.
 - [ ] `cargo xtask check` passes.

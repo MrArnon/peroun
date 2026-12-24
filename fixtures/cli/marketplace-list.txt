@@ -1,0 +1,11 @@
+Configured marketplaces:
+
+  ❯ builtin-directory
+    Source: Built in (Demo Directory)
+
+  ❯ demo-market
+    Source: Folder (/home/demo/market)
+
+  ❯ demo-url-market
+    Source: URL (https://market.example.invalid/marketplace.json)
+

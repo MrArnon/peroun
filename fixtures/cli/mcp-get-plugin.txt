@@ -1,0 +1,9 @@
+plugin:demo-tools:demo-echo:
+  Scope: Dynamic config (from command line)
+  Status: ✘ Failed to connect
+  Issue: CONNECTION_CLOSED: Connection closed
+  Type: stdio
+  Command: stdio
+  Environment:
+    CLAUDE_PLUGIN_ROOT=[REDACTED]
+    CLAUDE_PLUGIN_DATA=[REDACTED]

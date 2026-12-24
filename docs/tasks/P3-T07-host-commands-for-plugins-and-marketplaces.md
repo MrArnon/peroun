@@ -196,10 +196,23 @@ A failed `install` whose output satisfies `needs_terminal` gets `needsTerminal` 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
 folder". The cancel button is "Cancel". The body puts the program line on its own line.
 
-## Shapes (provisional; P3-S1 replaces)
+## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
-`needs_terminal`: the exit code is not 0 and the lower-cased stderr contains `--yes`, or contains
-`confirm` together with one of `stdin`, `interactive` or `tty`.
+- A `command`-source install with stdin closed and no `--yes` exits 1. stdout holds a notice of
+  four lines (a heading naming the plugin and marketplace, the command, its mode, and `Not an
+  interactive terminal, so the command was only displayed, not accepted. … pass -y/--yes …`), then
+  `Installing plugin "<id>"...` (with `--json`, the JSON result line instead); stderr holds one line:
+  `` <id> is installed by running a command on this machine (`<command>`) that has not been
+  reviewed yet, so it was not run. … `` (`errors/install-needs-confirmation.txt`; stdout in
+  `errors/install-needs-confirmation.stdout.txt`).
+- `needs_terminal`: the exit code is not 0 and the lower-cased stdout or stderr contains
+  `has not been reviewed`, `--yes` or `command_source_refused`.
+- Text results of writes: `install` prints `Installing plugin "<id>"...✔ Successfully installed
+  plugin: <id> (scope: <s>)` on one line; `update` prints `Checking for updates for plugin "<id>"…`
+  first and the result on the second line; `marketplace add` and `update` print a progress word and
+  the result on one line. A failed write prints `✘ Failed to …: <reason>` on stderr and usually
+  nothing on stdout.
+- `marketplace remove` uninstalls the marketplace's plugins in every scope; its message lists them.
 
 ## Tests
 
@@ -263,7 +276,7 @@ value, `known()` from temporary folders, and an `emit` that records events.
 
 ## Steps
 
-- [ ] Shapes section confirmed or replaced by P3-S1.
+- [x] Shapes section confirmed or replaced by P3-S1.
 - [ ] Tests written blind and failing.
 - [ ] Core, jobs, folders, consent, commands, titled terminals; registered in `lib.rs`.
 - [ ] `cargo xtask check` passes.
