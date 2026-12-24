@@ -47,8 +47,6 @@ pub struct McpServerDetails {
     pub url: Option<String>,       // redacted
     pub env_names: Vec<String>,
     pub header_names: Vec<String>,
-    #[serde(skip)]
-    pub keychain_entry: Option<String>, // the wrapper's entry id; for the host only, never serialised
     pub in_keychain: bool,         // Peroun's helper holds the values
     pub status: Option<McpStatus>,
     pub read_only: bool,
@@ -59,6 +57,7 @@ pub fn status_from_text(text: &str) -> McpStatus;
 pub fn redact_url(url: &str) -> String;
 pub fn redact_args(args: &[String]) -> Vec<String>;
 pub fn redact_detail(text: &str) -> String;   // free text from the agent CLI or an MCP server
+pub fn holds_secret(url: Option<&str>, args: &[String]) -> bool;   // P3-T08's add consent
 ```
 
 ## Behaviour
@@ -112,10 +111,15 @@ pub fn redact_detail(text: &str) -> String;   // free text from the agent CLI or
   `clean_line(_, 300)` (≤ 300 bytes, then `…`). The host uses it for every other piece of free
   text from the agent CLI or the SDK that reaches the webview (P3-T06, P3-T07, P3-T08). Server
   error bodies and the agent CLI's own messages can echo addresses and tokens.
+- **`holds_secret`** is true only for values redaction would mask as secrets: user info in the
+  URL; a query parameter whose key contains a secret word; and, in the arguments, a value masked
+  by rules 1 to 4 (a secret-looking flag's value, the word after `bearer` or `basic`, a
+  header-shaped value) or rule 6 (a token prefix). A plain query (`?page=2`), a fragment, rule 5
+  (`NAME=value`) and rule 7 (a long name such as a 40-character dashed server name) do not count.
 - **Wrapper.** When the command's file name, without `.exe` and compared case-insensitively, is
   `peroun-mcp-env`, and the arguments are `run <entry> -- <program> [args…]` with `<entry>`
   exactly `mcp-` and 24 lowercase hexadecimal digits (the form of P3-T05's `is_mcp_entry_id`,
-  checked here), then `keychain_entry = Some(entry)`, `in_keychain = true`, `command =
+  checked here), then `in_keychain = true`, `command =
   <program>`, `args = redact_args([args…])`. The same applies to `mcp list` program targets: the
   target becomes `<program> <redacted args>` and `in_keychain` is true, so lists show the real
   program, not the helper. Any other entry (a connection profile id such as `profile1`) is not
@@ -178,7 +182,7 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
   - A plugin's server prints `Command: stdio`, no `Args:` line, and the `Environment:` names
     `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`. The command is kept as printed.
   - A `headersHelper` is never printed, by `get` or `list`. The web-server branch of the wrapper
-    rule (a headers-helper line) therefore never matches; `keychain_entry` is set only by the stdio
+    rule (a headers-helper line) therefore never matches; `in_keychain` is set only by the stdio
     wrapper in `Command:`/`Args:`.
   - `get` health-checks the server, like `list` (0.1 to 2.7 s per server in the probe).
 
@@ -238,10 +242,14 @@ TTY, but the status and `Issue:` texts carry server-provided text, so cleaning s
   `["Bearer","•••"]`.
 - `redact_args_flag_with_equals_masks_following`: `["--token=a","b","--verbose"]` →
   `["--token=•••","•••","--verbose"]`.
-- `wrapper_recognised`: `mcp-get-wrapper.txt` → `keychain_entry` and the real command from
-  `EXPECTED.md`, `in_keychain` true, and `serde_json::to_string` holds no `mcp-` entry id; a
-  command named `peroun-mcp-env.exe` in another case is recognised too; a wrapper with an invalid
-  entry id, or with `profile1`, is shown as is, with `keychain_entry == None`.
+- `wrapper_recognised`: `mcp-get-wrapper.txt` → the real command and args from `EXPECTED.md`,
+  `in_keychain` true, and neither `format!("{:?}")` nor `serde_json::to_string` holds the `mcp-`
+  entry id; a command named `peroun-mcp-env.exe` in another case is recognised too; a wrapper with
+  an invalid entry id, or with `profile1`, is shown as is, with `in_keychain` false.
+- `holds_secret_only_for_masked_secrets`: true for `https://u:p@h.invalid/mcp`,
+  `https://h.invalid/mcp?api_key=x`, `["--api-key","x"]`, `["--token=x"]`, `["Bearer","x"]` and
+  `["ghp_x"]`; false for `https://h.invalid/mcp?page=2#top`, `["--verbose","-p","8080"]`,
+  `["LOG_LEVEL=debug"]` and the 39-character name `my-long-server-name-with-digits-2026-ab`.
 - `crlf_tolerated`: each fixture with `\r\n` line ends parses to the same result.
 - `never_panics_on_noise`: 1,000 byte strings from a fixed-seed generator written in the test, fed
   through `String::from_utf8_lossy` to both parsers and to both redactors: no panic.

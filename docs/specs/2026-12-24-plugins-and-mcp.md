@@ -357,21 +357,26 @@ agent config (via `mcp add-json`, no values):
    MCP servers and health commands is untrusted. The core (or the sidecar) strips ANSI sequences,
    control and bidirectional formatting characters, and bounds every string before it crosses IPC;
    the UI renders it as React text only. No Markdown, no links, no HTML. Free text from the agent
-   CLI and the SDK (status details, error lines, messages, live status errors) is also redacted
-   by the core with the rules of point 2 before it crosses IPC.
+   CLI and the SDK (status details, error lines, messages, live status errors, health command
+   lines) is also redacted by the core with the rules of point 2, whole, before it is cut to its
+   length bound and crosses IPC.
 2. **No secret leaves the keychain.** MCP parsers keep names, never values. `Debug` and serde of
    every parsed type are tested not to contain a value from the fixtures. URLs of any scheme lose
-   their user info, query values and fragment; every argument after a secret-looking flag up to
-   the next flag, header-shaped values, the word after `Bearer` or `Basic`, and token-shaped
-   arguments are masked; text with unbalanced quotes is masked from the quote or the flag on.
-   Lists show the real program behind Peroun's wrapper. Nothing is logged with a value or a path
-   the user did not type.
+   their user info, query values and fragment (in what is shown); every argument after a
+   secret-looking flag up to the next flag, header-shaped values, the word after `Bearer` or
+   `Basic`, and token-shaped arguments are masked; text with unbalanced quotes is masked from the
+   quote or the flag on. Lists show the real program behind Peroun's wrapper. Nothing is logged with
+   a value or a path the user did not type.
 3. **No secret in argv.** `add-json` receives JSON without `env` or `headers`, on stdin (its `-`
-   form), so the JSON never appears in an argument list. An address or argument that the
-   redaction rules would mask is refused before anything runs ("This address or argument looks
-   like a secret. Put it in a header or variable."), because the agent writes them to its config
-   in clear. Validation rejects names and ids that start with `-` or hold control characters, so
-   nothing becomes an option.
+   form), so the JSON never appears in an argument list. An address or argument that holds a secret
+   (user info, a secret-named query parameter, a secret flag's value) needs a native confirmation in
+   the core first: "This looks like a secret. It will be stored in clear in the agent's
+   configuration and visible to other local programs while it is added.", with Cancel as the default
+   and "Add anyway", because the agent writes URLs and arguments to its config in clear. A plain
+   query, a fragment or a long name asks nothing. Servers that take a secret only as an argument
+   cannot keep it out of the agent's config: the wrapper starts them without a shell, so a variable
+   in an argument is never expanded. Validation rejects names and ids that start with `-` or hold
+   control characters, so nothing becomes an option.
 4. **No shell.** Every command is an argument list. The environment is the user's own, less the
    nested-session markers (ADR 0009), with `NO_COLOR=1`, `TERM=dumb` and
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, so management commands make no update checks or
@@ -433,10 +438,10 @@ points 2, 3 and 5.
 9. Plugin reload in open sessions is offered, never automatic (question 8).
 10. "Install in a terminal" for plugins whose install runs a marketplace command; never `--yes`.
 11. Cached lists live in memory for the app run only; no cache file.
-12. Health commands, the interval and the keychain entry records (server name, scope, folder and
-    entry id; never a value) are stored in `extensions.json` in the app data folder (`0600`), with
-    no secrets; the form warns not to put secrets in arguments. The agent CLI never shows a
-    `headersHelper`, so the records are how Peroun finds the entry to delete.
+12. Health commands, the interval and the keychain entry records (server name, scope, folder, entry
+    id and the variable and header names; never a value) are stored in `extensions.json` in the app
+    data folder (`0600`), with no secrets; the form warns not to put secrets in arguments. The agent
+    CLI never shows a `headersHelper`, so the records are how Peroun finds the entry to delete.
 13. Management commands get `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; the probe confirms that
     explicit marketplace and plugin updates still work with it.
 14. The probe is a spike (P3-S1), the repository's convention for experiments; tasks start at
@@ -467,9 +472,11 @@ owner's delegation:
 8. The available plugin list loads only on "Show available plugins", and that action and opening
    server details join the user actions that may reach the network (anti-goals, Plugins tab,
    Security 10).
-9. `add-json` gets its JSON on stdin, and a secret-looking address or argument is refused
-   (Security 3). Lists show the real program behind Peroun's wrapper (Security 2).
+9. `add-json` gets its JSON on stdin, and an address or argument that holds a secret needs a native
+   confirmation before it is stored in clear (Security 3). Lists show the real program behind
+   Peroun's wrapper (Security 2).
 10. `headersHelper` is confirmed; the conditional about leaving headers out was removed.
+11. Free text is redacted whole, before it is cut to its length bound (Security 1).
 
 ## Questions for the owner
 

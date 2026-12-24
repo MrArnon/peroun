@@ -115,10 +115,10 @@ and `tauri.release.conf.json` lists each as an `externalBin`.
 secrets entered for MCP servers live in the keychain and reach servers through the helper; the
 parsers keep names only; values cross IPC once, webview to core, write-only; actions that make code
 run are confirmed by a native dialog the core shows (P3-T07, P3-T08); Peroun records which entry
-belongs to which server in `extensions.json` (ids only), because the agent CLI never shows a
-`headersHelper`; the consequences (servers added in Peroun need the helper; existing plain-text
-values are shown redacted, not moved; an entry missing from the record is reported, not guessed).
-Add the row to `docs/adr/README.md`.
+belongs to which server in `extensions.json` (the entry id and the variable and header names, never
+a value), because the agent CLI never shows a `headersHelper`; the consequences (servers added in
+Peroun need the helper; existing plain-text values are shown redacted, not moved; an entry missing
+from the record is reported, not guessed). Add the row to `docs/adr/README.md`.
 
 ## Shapes (confirmed by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
@@ -131,9 +131,9 @@ Add the row to `docs/adr/README.md`.
   With a helper that supplies `Authorization`, the agent turns off its OAuth fallback, so a 401 is
   "Failed to connect", not "Needs authentication".
 - The agent never prints the `headersHelper` value: not in `mcp get`, not in `mcp list`, so the
-  entry of a web server cannot be read back from the agent CLI. P3-T08 therefore records every
-  entry it creates in a name-to-entry map in `extensions.json` (server name, scope, folder and
-  entry id, never a value) and removes entries only through that map.
+  entry of a web server cannot be read back from the agent CLI. P3-T08 therefore records every entry
+  it creates in a name-to-entry map in `extensions.json` (server name, scope, folder, entry id and
+  the variable and header names, never a value) and removes entries only through that map.
 - A stdio server whose `command` is the wrapper and whose `args` are
   `["run", <entry>, "--", <program>, …]` starts through it (`mcp list` and `mcp get` reported it
   connected, and the server saw the wrapper's variable). `mcp get` shows `Command: <helper path>`

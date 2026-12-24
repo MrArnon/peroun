@@ -38,6 +38,9 @@ reads (so the debug `peroun-mcp-env` finds the entries), and a consent that answ
 - `http_server_receives_keychain_header`: the same for a local HTTP server and an `Authorization`
   header through `headersHelper` (P3-S1 confirmed the agent CLI runs it).
 - `remove_deletes_the_entry`: removing either server deletes its entry from the test store.
+- The two keychain tests above add their servers through `mcp add-json -` with the JSON piped on
+  stdin. P3-S1 recorded that form only with stdin closed, so a failure there is first read as a
+  question about the agent CLI's stdin shape.
 - `no_outbound_connection_from_reads`: with a refusing logging proxy in `HTTPS_PROXY` and
   `HTTP_PROXY`, and `NO_PROXY=127.0.0.1,localhost`, every read job except the `--available`
   plugin list records no connection attempt. `mcp list` and `mcp get` reach the local test

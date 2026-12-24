@@ -90,6 +90,7 @@ pub enum ConsentRequest {
     AddProgramServer { name: String, command: String, args: Vec<String> },   // args redacted
     HealthCommand { server: String, program: String, args: Vec<String> },
     RemoveMarketplace { name: String, plugins: Vec<String> },   // one line per plugin it takes
+    StoreInClear { name: String },             // an MCP add whose URL or arguments hold a secret
 }
 pub fn consent_text(request: &ConsentRequest) -> (String, String, String); // title, body, ok label
 pub struct DialogConsent { /* AppHandle */ }   // tauri-plugin-dialog, blocking, on the job thread
@@ -198,16 +199,19 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
 | `timeout` | Timed out after <n> seconds |
 | `tooLarge` | The output was too large |
 | `spawn` | Could not start the agent's command-line tool |
-| `failed` | The command failed: <`Output::first_error_line` through `redact_detail`>, or "The command failed" when there is none |
+| `failed` | The command failed: <the first non-empty line of `Output::stderr`, taken whole, through `redact_detail`, then `clean_line` 300>, or "The command failed" when there is none |
 | `needsTerminal` | This plugin runs an install command. Install it in a terminal to review that command first. |
 | `declined` | Cancelled |
 | `invalidInput` | the validator's message |
 | `unknownFolder` | Not a folder Peroun knows |
 | `parse` | Could not read the agent's answer |
 
-A failed `install` whose output satisfies `needs_terminal` gets `needsTerminal` instead of
-`failed`. The enable and disable checks use their own messages: `invalidInput` "This plugin is not
-installed here" and `failed` "The agent did not change the plugin".
+Text is always redacted before it is cut: `Output::first_error_line` is already bounded, so the host
+does not use it for messages, and a cut first could split a secret (`postgresql://admin:secr…`) so
+that redaction no longer recognises it. A failed `install` whose output satisfies `needs_terminal`
+gets `needsTerminal` instead of `failed`. The enable and disable checks use their own messages:
+`invalidInput` "This plugin is not installed here" and `failed` "The agent did not change the
+plugin".
 
 ### Consent text
 
@@ -216,10 +220,12 @@ installed here" and `failed` "The agent did not change the plugin".
 | `InstallPlugin` | Install plugin? | Install <id> for <scope phrase>? Plugins can run commands and programs on this computer. | Install |
 | `AddProgramServer` | Add MCP server? | Add <name>? Sessions will start this program: <command> <args joined by spaces> | Add server |
 | `HealthCommand` | Use this health command? | Peroun will run this program to check <server>: <program> <args joined by spaces> | Use command |
+| `StoreInClear` | Store this value in clear? | This looks like a secret. It will be stored in clear in the agent's configuration and visible to other local programs while it is added. | Add anyway |
 | `RemoveMarketplace` | Remove marketplace? | Remove <name>? The agent will also uninstall these plugins and delete their saved data: <one line per plugin>, or "No installed plugin comes from it." | Remove |
 
 Scope phrases: user "you, everywhere"; project "everyone in this folder"; local "you, in this
-folder". The cancel button is "Cancel". The body puts the program line on its own line.
+folder". The cancel button is "Cancel"; for `StoreInClear` it is also the default button. The body
+puts the program line on its own line.
 
 ## Shapes (recorded by P3-S1, agent CLI 2.1.358; see `docs/spikes/s4-cli-shapes.md`)
 
@@ -287,6 +293,8 @@ value, `known()` from temporary folders, and an `emit` that records events.
 - `error_and_message_redacted`: an exit 1 with stderr `bad https://u:p@h.invalid/?token=abc` →
   "The command failed: bad https://•••@h.invalid/?token=•••"; a JSON `message` holding
   `Bearer abc` → `Bearer •••`.
+- `error_redacted_before_cut`: an exit 1 with stderr `"x"` 280 times, a space and
+  `postgresql://admin:fake-pass-long-enough@h.invalid/db` → the error holds no `fake-pass`.
 - `turn_off_for_me_disables_project_plugin_locally`: the list holds `a@m` at project scope only;
   `disable` with scope local runs `plugin disable a@m --json --scope local`; the second list shows
   the project row disabled → `done`.

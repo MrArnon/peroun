@@ -87,7 +87,8 @@ impl AgentHost {
 - `toLive`: `null` unless the row is an object with a string `name`. `name` is
   `cleanLine(_, 200)`; `status` is kept when it is one of `MCP_LIVE_STATUSES`, else `unknown`;
   `source` and `scope` are `cleanLine(_, 64)` when strings, else `null`; `error` is
-  `cleanLine(_, 500)` when a non-empty string, else `null`; `toolCount` is the length of `tools`
+  `cleanLine(_, 65536)` when a non-empty string, else `null` (the host redacts it whole and then
+  bounds it to 500); `toolCount` is the length of `tools`
   when it is an array, else 0; `serverVersion` is `cleanLine(serverInfo.version, 64)` when a
   string, else `null`. `config`, the tools' contents and `_meta` are never read into the result.
 - `session/mcpReconnect` and `session/mcpToggle` validate `name` (a string of 1 to 200 characters
@@ -111,9 +112,10 @@ impl AgentHost {
 - Host: each method validates `name` with `valid_mcp_name` (else `Err("not a valid server name")`)
   and forwards over the existing RPC with the existing request timeout; `mcp_status` returns the
   `servers` array, `reload_plugins` the result object.
-- **Live errors are redacted in the host.** `mcp_status` passes every row's non-null `error`
-  through `peroun_cli::mcp::redact_detail` (P3-T04) and bounds it again with
-  `peroun_cli::text::clean_line(_, 500)` before returning, because the SDK's error text can echo
+- **Live errors are redacted in the host, then bounded.** `mcp_status` passes every row's
+  non-null `error`, whole, through `peroun_cli::mcp::redact_detail` (P3-T04) and only then bounds
+  it with `peroun_cli::text::clean_line(_, 500)` before returning (a cut first could split a
+  secret so that redaction no longer recognises it), because the SDK's error text can echo
   addresses and tokens like the agent CLI's details do. The sidecar's `cleanLine` stays as it is.
 
 ## Tests
@@ -126,8 +128,8 @@ impl AgentHost {
   env: { K: "fake-token-1234" }, url: "https://h.invalid/?k=fake-token-1234" }` → the JSON of
   the result contains neither `fake-token-1234` nor `config`.
 - `unknown_status_is_unknown`: `status: "weird"` → `unknown`; a row without a name is dropped.
-- `error_cleaned_and_bounded`: an error with ANSI codes, `\u202e` and 2,000 characters → no escape,
-  no bidi character, at most 503 bytes.
+- `error_cleaned_and_bounded`: an error with ANSI codes, `\u202e` and 70,000 characters → no
+  escape, no bidi character, at most 65,539 bytes.
 - `reconnect_and_toggle_call_sdk`: the fake records `reconnectMcpServer("a")` and
   `toggleMcpServer("a", false)`; a name with `\n` is refused before the SDK is called.
 - `missing_sdk_method_reports_error`: a query without `mcpServerStatus` → method-not-found with
@@ -151,7 +153,9 @@ impl AgentHost {
   server name")`, and the fake receives nothing.
 - `error_redacted`: the fake answers a row whose `error` is
   `"Failed https://u:p@h.invalid/?k=fake-token-1234 Bearer fake-token-1234"` → the returned
-  array holds no `fake-token-1234` and no `u:p@`.
+  array holds no `fake-token-1234` and no `u:p@`; an `error` of `"x"` 480 times, a space and
+  `postgresql://admin:fake-pass-long-enough@h.invalid/db` holds no `fake-pass` and is at most
+  503 bytes.
 
 ## Rulings
 

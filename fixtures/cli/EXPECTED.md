@@ -180,7 +180,7 @@ Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pa
 | url | None |
 | env names | `FAKE_TOKEN`, `FAKE_LOG`, `FAKE_PLAIN` |
 | header names | none |
-| keychain entry | None |
+| in keychain | false |
 | status | connected |
 | read-only | false |
 
@@ -196,7 +196,7 @@ Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pa
 | url | `http://•••@127.0.0.1:47001/mcp?token=•••&x=•••` |
 | env names | none |
 | header names | `Authorization`, `X-Demo` |
-| keychain entry | None |
+| in keychain | false |
 | status | failed |
 | read-only | false |
 
@@ -209,8 +209,7 @@ Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pa
 | transport | stdio |
 | command | `node` |
 | args | `/home/demo/servers/stdio-server.mjs`, `--token`, `•••` |
-| keychain entry | `mcp-0123456789abcdef01234567` (not serialised) |
-| in keychain | true |
+| in keychain | true (the entry id is not kept) |
 | env names | none |
 | status | connected |
 | read-only | false |
@@ -219,7 +218,7 @@ Secrets that must not appear anywhere in the result: `fake-token-1234`, `fake-pa
 
 An `http` server added with a `headersHelper`. The CLI does not print the helper, so:
 name `demo-helper`, scope user, transport http, url `http://127.0.0.1:47001/helper`, no header
-names, keychain entry None, status failed.
+names, in keychain false, status failed.
 
 ## `mcp-get-plugin.txt`
 

@@ -30,7 +30,7 @@ pub struct CoreConfig {
     pub pick_program: std::sync::Arc<dyn Fn() -> Option<std::path::PathBuf> + Send + Sync>,
     pub clock: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,   // ms since the epoch
     pub sessions: std::sync::Arc<dyn Fn() -> Vec<(String, std::path::PathBuf)> + Send + Sync>,
-                                               // open agent sessions: key and folder
+                                               // open (not closed) agent sessions: key, folder
 }
 impl ExtensionsCore {
     pub fn mcp_list(&self, folder: Option<&str>) -> Result<String, JobError>;
@@ -75,6 +75,7 @@ pub struct HealthSettings { pub interval_minutes: u32,
     pub commands: std::collections::BTreeMap<String, HealthCommand> }
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HealthCommand { pub program: String, pub args: Vec<String> }
+// ConsentRequest::StoreInClear { name } (P3-T07) is asked by the add job
 // settings.rs: which keychain entry belongs to which server; never sent to the webview
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -118,10 +119,12 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
   folder): its `env_names` (stdio) or `header_names` (http, sse) are added to the parsed names
   without duplicates, and `in_keychain` becomes true. A wrapped stdio server without a record
   keeps `in_keychain` true and only the names the agent CLI printed. No keychain entry is read and
-  no value enters the result; `keychain_entry` is never serialised.
-- **Free text is redacted.** Every `message` and every error line a job of this file reports
-  (`McpList`, `McpGet`, `McpAdd`, `McpRemove`, `HealthRun`) goes through
-  `peroun_cli::mcp::redact_detail` before it is bounded and emitted, as in P3-T07.
+  no value enters the result, and the entry id never does either.
+- **Free text is redacted, then bounded.** Every `message` and every error line a job of this file
+  reports (`McpList`, `McpGet`, `McpAdd`, `McpRemove`, `HealthRun`) is taken whole (bounded only
+  by `STDERR_LIMIT` or the output limit), goes through `peroun_cli::mcp::redact_detail`, and only
+  then is cut, as in P3-T07: a cut first could split a secret so that redaction no longer
+  recognises it.
 - **Record lookup key.** The folder of a record and of every lookup is `None` for user scope,
   whatever folder the UI has chosen, and the canonical resolved folder for project and local
   scope.
@@ -130,12 +133,15 @@ pub struct HealthResult { pub server: String, pub healthy: bool, pub line: Strin
 
 1. Validate the name (`Name::parse`), the scope and folder, and build the spec: the form kinds
    build `McpSpec` directly (`env`/`headers` names to the spec, values to `McpSecrets`); `json`
-   uses `mcp_spec::split_json`. `spec.validate()`. Then the URL goes through `redact_url` and the
-   program and arguments through `redact_args`: when either result differs from its input, the
-   add is refused with `invalidInput` "This address or argument looks like a secret. Put it in a
-   header or variable.", because the agent writes URLs and arguments to its config in clear. Any
-   failure → `Err(invalidInput)`, no event, nothing run.
-2. Queue an `mcpAdd` write job. For a `Stdio` spec, the job first asks
+   uses `mcp_spec::split_json`. `spec.validate()`. Any failure → `Err(invalidInput)`, no event,
+   nothing run.
+2. Queue an `mcpAdd` write job. When `peroun_cli::mcp::holds_secret(url, args)` is true (user
+   info, a secret-named query parameter, a secret flag's value; P3-T04), the job first asks
+   `consent.confirm(StoreInClear { name })`, because the agent writes URLs and arguments to its
+   config in clear; `false` → `declined`, nothing saved or run. A plain query, a fragment or a
+   long name asks nothing. Servers that take a secret only as an argument can be added only this
+   way: the wrapper starts the program without a shell, so a variable in an argument is never
+   expanded. Then, for a `Stdio` spec, the job asks
    `consent.confirm(AddProgramServer { name, command, args: redact_args(args) })`; `false` →
    `declined`, nothing saved.
 3. When the secrets are not empty: `entry = new_mcp_entry_id()`, `save_mcp(store, entry, secrets)`
@@ -176,9 +182,9 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
 
 - `extensions.json` (`settings_file`): `{"version":1,"intervalMinutes":<n>,"healthCommands":
   {"<server>":{"program":"…","args":[…]}},"keychainEntries":[{"server":"…","scope":"user",
-  "folder":null,"entry":"mcp-…"}]}`, written atomically (temporary file, then rename), mode `0600`
-  on Unix. A missing or unreadable file reads as interval 0, no commands and no records. It never
-  holds a value.
+  "folder":null,"entry":"mcp-…","envNames":["…"],"headerNames":["…"]}]}`, written atomically
+  (temporary file, then rename), mode `0600` on Unix. A missing or unreadable file reads as interval
+  0, no commands and no records. It never holds a value.
 - `health_set_interval` accepts 0, 5, 15 and 60, else `invalidInput` "not a supported interval".
 - `health_watch(true, folder)` records the watched folder; `false` clears it. `tick()` (the app
   calls it every 60 s from one timer thread) does nothing unless a folder is watched and the
@@ -198,8 +204,9 @@ result, an error, a log line or a `Debug` string. The only places a value goes a
 - `health_run(folder)`: a read job that runs each command (absolute program that exists, else
   unhealthy "program not found") with `args`, cwd the resolved folder, the runner's scrubbed
   environment plus `env_extra`, stdin closed, a 10 s limit and a 64 KiB output limit. Exit 0 →
-  healthy. `line` is the first non-empty stdout line, `clean_line(_, 200)`, or "timed out" and
-  "could not start" on those errors. Result: `HealthResult[]` sorted by server.
+  healthy. `line` is the first non-empty stdout line, taken whole, through `redact_detail`, then
+  `clean_line(_, 200)`, or "timed out" and "could not start" on those errors. Result:
+  `HealthResult[]` sorted by server.
 
 ### Sessions in a folder
 
@@ -242,11 +249,13 @@ and a temporary settings file.
   scope, entry id and `envNames` `["TOKEN"]` and no `fake-token-1234`; the runner's last args are
   `mcp add-json --scope user <name> -`, and its stdin holds JSON that names the helper, `run`, the
   entry, `--` and the real program, and holds no `fake-token-1234`.
-- `add_refuses_secret_looking_url`: an http add with URL `https://h.invalid/mcp?token=abc` →
-  `Err` `invalidInput` "This address or argument looks like a secret. Put it in a header or
-  variable."; nothing saved, nothing run.
-- `add_refuses_secret_looking_args`: a stdio add with args `["--api-key","x"]` → the same error,
-  before any consent call.
+- `add_secret_url_needs_consent`: an http add with URL `https://h.invalid/mcp?token=abc` →
+  consent sees `StoreInClear { name }` first; declined → `declined`, nothing saved, nothing run;
+  accepted → the add runs.
+- `add_secret_args_need_consent`: a stdio add with args `["--api-key","x"]` → `StoreInClear`
+  before `AddProgramServer`.
+- `add_plain_query_needs_no_consent`: an http add with URL `https://h.invalid/mcp?page=2#top` →
+  no consent call; the add runs.
 - `add_error_redacted`: add-json exits 1 with stderr
   `invalid url https://h.invalid/?token=fake-token-1234` → the job error reads `token=•••` and
   holds no `fake-token-1234`.
@@ -254,7 +263,7 @@ and a temporary settings file.
   left.
 - `get_lists_keychain_names_for_wrapper`: `mcp get` answering `mcp-get-wrapper.txt` and a record
   for `demo-wrapper` (local, the known folder) with `envNames` `["FAKE_SECRET"]` → the result has
-  `envNames` `["FAKE_SECRET"]`, `inKeychain` true, no `keychainEntry` field and no value; the store
+  `envNames` `["FAKE_SECRET"]`, `inKeychain` true, no entry id and no value; the store
   is never read.
 - `get_marks_web_server_from_record`: `mcp get` answering `mcp-get-helper.txt` and a record for
   `demo-helper` (user) with `headerNames` `["Authorization"]` → `headerNames` `["Authorization"]`,
@@ -269,6 +278,9 @@ and a temporary settings file.
 - `remove_without_record_reports_and_keeps`: no record and `in_keychain` true → the store keeps
   the entry and the result's `message` says it was left in the keychain; the runner never
   received `mcp get`.
+- `sessions_in_folder_canonical`: sessions `a` (the known folder), `b` (the same folder through a
+  symlink, Unix), `c` (another folder) and `d` (a folder that no longer exists) → `["a","b"]`; an
+  unknown folder → `unknownFolder`.
 - `stdio_add_asks_consent`: consent sees `AddProgramServer` with redacted args before any store
   write or run; declined → nothing saved, nothing run.
 - `http_add_needs_no_consent`: an http add with a header runs without a consent call and uses
@@ -288,6 +300,8 @@ and a temporary settings file.
 - `unsupported_interval_refused`: 7 → `invalidInput`.
 - `health_command_runs_with_limit`: a command that sleeps → unhealthy "timed out" within 15 s; one
   that prints `ok\nmore` and exits 0 → healthy, `line == "ok"`.
+- `health_line_redacted_before_cut`: a command that prints `"x"` 190 times, a space and
+  `postgresql://u:fake-pass-long-enough@h.invalid/db` → `line` holds no `fake-pass`.
 - `health_program_from_core_dialog`: `health_pick` uses `pick_program`'s path; consent sees it;
   declined → not saved.
 - `health_settings_file_mode_and_shape`: after a pick and an interval change, the file parses to
@@ -296,9 +310,6 @@ and a temporary settings file.
 
 `tests/ext_login.rs`:
 
-- `sessions_in_folder_canonical`: sessions `a` (the known folder), `b` (the same folder through a
-  symlink, Unix), `c` (another folder) and `d` (a folder that no longer exists) → `["a","b"]`; an
-  unknown folder → `unknownFolder`.
 - `login_spec_args_and_title`: the sign-in program, arguments and hint from the Shapes section, the
   resolved folder, title "Sign in: <name>"; an invalid name → `invalidInput`.
 

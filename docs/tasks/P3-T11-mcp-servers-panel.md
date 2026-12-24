@@ -88,7 +88,9 @@ as P3-T09 defines, using its parts and API wrappers. No new exports for other la
   health command…" (`extHealthPick`). A hint: "Do not put secrets in the arguments."
 - **This folder**: "Turn off in this folder", or "Turn on in this folder" when the server is Off in
   the chosen folder. It calls `agentMcpToggle(key, name, enabled)` with the first key that
-  `extSessionsInFolder(folder)` returns (the core compares canonical paths, P3-T08), then asks that
+  `extSessionsInFolder(folder)` returns (the core compares canonical paths, P3-T08; the panel asks
+  it when details open, when `folder` changes, and on every agent `ready` or `closed` event, so
+  the button's state is known before any click), then asks that
   session's status again (no check runs). The server counts as Off from that session's live status
   or the last check. The change is persistent: it holds for that folder in every later session and
   terminal until it is turned back. With no open session in the chosen folder the button is disabled
@@ -151,11 +153,12 @@ links.
   value from the mocked results (which carry none) and no input for a value.
 - `per_session_reconnect`: Reconnect sends the session key and the name, then asks that session's
   status again.
-- `turn_off_in_this_folder`: with an open session in the chosen folder, "Turn off in this folder"
-  sends that session's key, the name and `false`, then asks its status again and runs no check;
-  a server the check reports Off offers "Turn on in this folder" and sends `true`; with no open
-  session in the folder the button is disabled with "Open a session in this folder to turn it
-  off", and with `folder` `null` with "Choose a folder first"; nothing is sent.
+- `turn_off_in_this_folder`: with `extSessionsInFolder` mocked to return `["k1"]` for the chosen
+  folder, "Turn off in this folder" sends `k1`, the name and `false`, then asks its status again and
+  runs no check; a server the check reports Off offers "Turn on in this folder" and sends `true`;
+  with the mock returning `[]` the button is disabled with "Open a session in this folder to turn it
+  off", and with `folder` `null` with "Choose a folder first"; nothing is sent. Opening details, a
+  folder change and an agent `closed` event each call `extSessionsInFolder` again.
 - `needs_approval_row_explained`: a `needsApproval` server shows "Needs approval", an attention
   shape and "Approve it in a terminal session in this folder."
 - `no_check_until_asked`: becoming visible, a `folder` change and an `ext-changed` with `mcp`

@@ -196,9 +196,9 @@ ruling names the tasks it changed.
    started, because approach C was rejected for running servers and hooks unasked. P3-T06,
    P3-T11.
 2. **Keychain entry of a web server: a record in `extensions.json`.** The agent CLI never shows a
-   `headersHelper`, so Peroun keeps server name, scope, folder and entry id (never a value) and
-   removes entries only through that record; a missing record is reported, not guessed, so a
-   wrong entry is never deleted. P3-T05, P3-T08.
+   `headersHelper`, so Peroun keeps server name, scope, folder, entry id and the variable and header
+   names (never a value) and removes entries only through that record; a missing record is reported,
+   not guessed, so a wrong entry is never deleted. P3-T05, P3-T08.
 3. **Pending approval is its own status, "Needs approval".** It means a shared server waits for
    the user in a terminal, not that it is starting; the hint says "Approve it in a terminal
    session in this folder". P3-T04, P3-T11.
@@ -285,6 +285,33 @@ coordinator under the owner's delegation, 2026-12-24.
     parser, the user-scope record key, a canonical session-folder lookup through the core
     (`ext_sessions_in_folder`), P3-T12's stale skip and its new end-to-end and cross-platform
     checks, and `inKeychain` in place of the entry id across IPC.
+
+### Re-review of the probe
+
+A scoped re-review of the review's commit found 1 Important and 6 Minor points, ruled on by the
+coordinator on 2026-12-24.
+
+1. **R1. Redact first, then cut.** A cut before redaction can split a secret
+   (`postgresql://admin:secr…` has no `@` left), so the P3-T07 error line, the P3-T06 live error
+   and the P3-T08 health line are redacted whole and only then bounded; the sidecar keeps live
+   errors up to 64 KiB for that. Each has a test row with a URL cut at the boundary.
+2. **R2. Consent instead of refusal, and only for real secrets.** Refusing every URL with a query
+   or every long name blocked harmless servers, and servers that take a secret only as an
+   argument cannot use a variable (no shell expands it). `holds_secret` (P3-T04) is true only for
+   user info, a secret-named query parameter and a secret flag's value; then the core asks "This
+   looks like a secret. It will be stored in clear in the agent's configuration and visible to
+   other local programs while it is added." with Cancel as the default and "Add anyway". A plain
+   `?page=2` asks nothing.
+3. **R3.** Every description of the keychain record now names the variable and header names it
+   holds.
+4. **R4.** P3-T11 asks `extSessionsInFolder` when details open, on a folder change and on agent
+   `ready` and `closed` events; the test mocks it; `CoreConfig.sessions` lists open sessions only;
+   the plan names the command; its test moved to `ext_mcp.rs`.
+5. **R5.** The plan says the runner may feed stdin, and P3-T12 notes that the piped `add-json -`
+   form was not probed here (only the closed-stdin error was recorded).
+6. **R6.** `McpServerDetails.keychain_entry` had no consumer left and was removed; `in_keychain`
+   carries what the UI needs, and the entry id never leaves the core.
+7. **R7.** The plan's test lists follow the task files' order and are wrapped.
 
 ### Spec amended
 
