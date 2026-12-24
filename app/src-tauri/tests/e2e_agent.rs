@@ -2137,3 +2137,73 @@ fn gateway_model_and_effort_set_before_the_first_prompt() {
     );
     report(check, "pass", &captured.summary());
 }
+
+#[test]
+#[ignore = "drives the installed agent"]
+fn replies_stream_before_they_complete() {
+    let check = "a reply streams text before its message completes";
+    let (_tmp, dir) = scratch();
+    let mut p = probe(vec![]);
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let key = p.start(&dir, "default", None, haiku(json!({})), None);
+    let mut cursor = 0;
+    let outcome = p.turn(
+        &key,
+        &mut cursor,
+        "Write the numbers one to thirty as words, one per line.",
+        deadline,
+        &mut |_| deny("not needed"),
+    );
+    if skipped_by_user_hook(check, &outcome) {
+        return;
+    }
+    expect_ended(check, outcome);
+
+    let events: Vec<Value> = p
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(k, _)| *k == key)
+        .map(|(_, e)| e.clone())
+        .collect();
+    let holds_text = |e: &Value| {
+        e["blocks"]
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "text"))
+    };
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut completed: Vec<String> = Vec::new();
+    for e in &events {
+        let Some(id) = e["messageId"].as_str() else {
+            continue;
+        };
+        if completed.iter().any(|c| c == id) {
+            continue;
+        }
+        match e["kind"].as_str().unwrap_or_default() {
+            "textDelta" if e.get("thinking").is_none() => {
+                match counts.iter_mut().find(|(m, _)| m == id) {
+                    Some((_, n)) => *n += 1,
+                    None => counts.push((id.to_string(), 1)),
+                }
+            }
+            "assistantMessage" if holds_text(e) => completed.push(id.to_string()),
+            _ => {}
+        }
+    }
+    let streamed = counts
+        .iter()
+        .any(|(id, n)| *n >= 2 && completed.contains(id));
+    assert!(
+        streamed,
+        "no message had two textDelta events before its first assistantMessage with text: {counts:?}"
+    );
+    report(
+        check,
+        "pass",
+        &format!(
+            "textDelta events before the first text-holding assistantMessage, per message: {counts:?}"
+        ),
+    );
+}
