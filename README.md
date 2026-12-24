@@ -50,8 +50,12 @@ fast and stays light. Everything stays on your machine.
 macOS 14 or later, Apple silicon or Intel.
 
 ```sh
-brew install --cask mrarnon/tap/peroun
+brew tap mrarnon/tap
+brew trust mrarnon/tap
+brew install --cask peroun
 ```
+
+Homebrew asks you to trust a tap before it loads casks from it; the second line does that once.
 
 Or download `Peroun_<version>_aarch64.dmg` (Apple silicon) or `Peroun_<version>_x64.dmg` (Intel)
 from the [latest release](https://github.com/MrArnon/peroun/releases/latest) and drag Peroun to

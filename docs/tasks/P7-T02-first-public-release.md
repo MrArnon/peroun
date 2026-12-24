@@ -28,7 +28,7 @@ The first version published on GitHub. It may be imperfect; it must install on e
 
 ## One-command installs
 
-- macOS: `brew install --cask mrarnon/tap/peroun`, from the user's tap repository.
+- macOS: `brew tap mrarnon/tap`, `brew trust mrarnon/tap`, then `brew install --cask peroun`, from the user's tap repository.
 - Windows: `scoop bucket add peroun https://github.com/MrArnon/scoop-bucket`, then
   `scoop install peroun`.
 - Windows, later: winget, after Microsoft's review. The manifest is prepared now.

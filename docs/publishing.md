@@ -92,7 +92,7 @@ git -C /tmp/scoop-bucket commit -m "peroun $v"
 git -C /tmp/scoop-bucket push
 ```
 
-Check them: `brew install --cask mrarnon/tap/peroun` on a Mac, and
+Check them: `brew tap mrarnon/tap && brew trust mrarnon/tap && brew install --cask peroun` on a Mac, and
 `scoop bucket add peroun https://github.com/MrArnon/scoop-bucket` then `scoop install peroun`
 on Windows.
 
