@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canSplit, reduce } from "../../src/workspace/store";
+import { canSplit, initialWorkspace, reduce } from "../../src/workspace/store";
 
 type State = Parameters<typeof reduce>[0];
 type Action = Parameters<typeof reduce>[1];
@@ -13,7 +13,12 @@ const pane = (id: number, tabs: string[], active: string | null = tabs[0] ?? nul
 });
 
 const ws = (panes: PaneData[], nextPane = 5): State =>
-  ({ panes, focus: 0, nextPane }) as unknown as State;
+  ({
+    ...initialWorkspace(),
+    panes: panes.map((p) => ({ ...p, error: null })),
+    focus: 0,
+    nextPane,
+  }) as unknown as State;
 
 const view = (state: State): Shape => state as unknown as Shape;
 
