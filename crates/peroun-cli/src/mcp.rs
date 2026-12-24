@@ -46,7 +46,7 @@ const SECRET_NAMES: &[&str] = &[
     "cookie",
     "session",
 ];
-const SECRET_PARTS: &[&str] = &["key", "pw", "creds"];
+const SECRET_PARTS: &[&str] = &["key", "pw", "creds", "sid"];
 const MAX_DEPTH: usize = 32;
 const GLYPHS: &[char] = &['✔', '✘', '!', '⏸', '⊘', '-'];
 const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '<'];
@@ -998,6 +998,7 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
     let mut secret = false;
     let mut run = Run::Off;
     let mut mask_next = false;
+    let mut pending = Pending::None;
     for arg in args {
         let arg = visible(arg.as_ref());
         let arg = arg.as_ref();
@@ -1037,12 +1038,63 @@ fn redact_list<S: AsRef<str>>(args: &[S]) -> (Vec<String>, bool) {
             }
             run = Run::Off;
         }
+        let prior = std::mem::replace(&mut pending, Pending::None);
+        if prior == Pending::Name && is_separator_word(arg) {
+            pending = Pending::Separator;
+            out.push(arg.to_string());
+            continue;
+        }
+        // A value cut off from its name by a separator, or starting with one, as in `token =x`.
+        let joined = match prior {
+            Pending::Separator => Some(format!("token={arg}")),
+            Pending::Name if arg.starts_with(['=', ':']) => Some(format!("token{arg}")),
+            _ => None,
+        };
+        if let Some(joined) = joined {
+            let step = redact_word(&joined);
+            let prefix = &joined[..joined.len() - arg.len()];
+            let shown = step
+                .text
+                .as_deref()
+                .and_then(|text| text.strip_prefix(prefix))
+                .filter(|rest| *rest != arg)
+                .map_or_else(|| MASK.to_string(), str::to_string);
+            secret = true;
+            follow(step.then, &mut run, &mut mask_next);
+            out.push(shown);
+            continue;
+        }
         let step = redact_word(arg);
         secret |= step.secret;
+        if step.text.is_none() && matches!(step.then, Then::Nothing) && is_bare_secret_name(arg) {
+            pending = Pending::Name;
+        }
         follow(step.then, &mut run, &mut mask_next);
         out.push(step.text.unwrap_or_else(|| arg.to_string()));
     }
     (out, secret)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    None,
+    Name,
+    Separator,
+}
+
+/// A secret-like name standing alone, possibly quoted or in a JSON array.
+fn is_bare_secret_name(arg: &str) -> bool {
+    let name = arg.trim_matches(|c| matches!(c, '"' | '\'' | ',' | '[' | ']'));
+    !name.is_empty()
+        && name.len() <= NAME_BYTES
+        && !name.starts_with('-')
+        && name.bytes().all(is_name_byte)
+        && is_secret_key_name(name)
+}
+
+fn is_separator_word(arg: &str) -> bool {
+    let sep = arg.trim_matches(|c| matches!(c, '"' | '\'' | ','));
+    matches!(sep, "=" | ":" | "=>" | ":=")
 }
 
 fn upper_env_name(arg: &str) -> Option<&str> {
@@ -1105,6 +1157,15 @@ fn is_name_byte(b: u8) -> bool {
 
 fn is_name_sep(b: u8) -> bool {
     b.is_ascii_whitespace() || b"=:,;\"'()[]{}<>".contains(&b)
+}
+
+/// `%3D` or `%3A`, in either case, read as `=` or `:`.
+fn encoded_sep(b: &[u8]) -> Option<u8> {
+    match b.get(..3)? {
+        [b'%', b'3', c] if c.eq_ignore_ascii_case(&b'd') => Some(b'='),
+        [b'%', b'3', c] if c.eq_ignore_ascii_case(&b'a') => Some(b':'),
+        _ => None,
+    }
 }
 
 fn ends_value(b: u8) -> bool {
@@ -1191,6 +1252,7 @@ fn name_values(word: &str) -> Option<Step> {
     let b = word.as_bytes();
     let (mut out, mut copied) = (String::new(), 0);
     let (mut found, mut secret, mut then) = (false, false, Then::Nothing);
+    let mut seps = Vec::new();
     let mut i = 0;
     while i < b.len() {
         if !is_name_byte(b[i]) {
@@ -1207,11 +1269,23 @@ fn name_values(word: &str) -> Option<Step> {
         if name.len() > NAME_BYTES {
             continue;
         }
-        let sep_start = i;
-        while i < b.len() && is_name_sep(b[i]) {
-            i += 1;
+        let mut opener = None;
+        seps.clear();
+        while i < b.len() {
+            if is_name_sep(b[i]) {
+                if opener.is_none() && b"{[".contains(&b[i]) {
+                    opener = Some(i);
+                }
+                seps.push(b[i]);
+                i += 1;
+            } else if let Some(sep) = encoded_sep(&b[i..]) {
+                seps.push(sep);
+                i += 3;
+            } else {
+                break;
+            }
         }
-        let seps = &b[sep_start..i];
+        let seps = seps.as_slice();
         let keyed = seps.iter().any(|c| b":=".contains(c));
         let named = if flag {
             is_secret_flag_name(bare)
@@ -1223,10 +1297,6 @@ fn name_values(word: &str) -> Option<Step> {
         if !named {
             continue;
         }
-        let opener = seps
-            .iter()
-            .position(|c| b"{[".contains(c))
-            .map(|at| sep_start + at);
         // The first quote after a quoted name closes it; a later one opens the value.
         let quoted_name = start > 0 && b"\"'".contains(&b[start - 1]);
         let quote = seps.last().copied().filter(|&q| {

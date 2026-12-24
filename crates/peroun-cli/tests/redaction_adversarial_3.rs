@@ -132,3 +132,63 @@ fn malformed_and_deep_values_never_panic_and_stay_linear() {
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(!out.contains(r#""a""#), "{}", &out[..200.min(out.len())]);
 }
+
+#[test]
+fn a_separator_word_between_name_and_value_masks_the_value() {
+    hides("token = fake-spaced-eq", "fake-spaced-eq");
+    hides("token : fake-spaced-colon", "fake-spaced-colon");
+    hides(r#"password = "fake-toml-pass""#, "fake-toml-pass");
+    hides("password = fake-ini-pass", "fake-ini-pass");
+    hides("api_key => fake-arrow-key", "fake-arrow-key");
+    hides("secret := fake-walrus", "fake-walrus");
+    hides(r#"password = "fake toml words" next"#, "fake toml words");
+    hides(r#"["token","=","fake-sep-eq"]"#, "fake-sep-eq");
+    hides(r#"["token", "=", "fake-spaced-arr"]"#, "fake-spaced-arr");
+    assert_eq!(
+        redact_detail("token = fake-spaced-eq expired"),
+        "token = ••• expired"
+    );
+    assert_eq!(
+        redact_detail(r#"password = "fake toml words" next"#),
+        "password = ••• ••• •••\" next"
+    );
+}
+
+#[test]
+fn separator_elements_in_an_argument_list_mask_the_next_element() {
+    let args = strs(&["token", "=", "fake-sep-eq"]);
+    assert_eq!(redact_args(&args), ["token", "=", "•••"]);
+    assert!(holds_secret(None, &args));
+    let args = strs(&["token", ":", "fake-sep-colon", "--verbose"]);
+    assert_eq!(redact_args(&args), ["token", ":", "•••", "--verbose"]);
+    assert!(holds_secret(None, &args));
+    let args = strs(&["token", "=fake-attached-sep"]);
+    assert_eq!(redact_args(&args), ["token", "=•••"]);
+    assert!(holds_secret(None, &args));
+}
+
+#[test]
+fn a_name_followed_only_by_whitespace_stays_readable() {
+    assert_eq!(redact_detail("ApiKey value"), "ApiKey value");
+    assert_eq!(redact_detail("token expired"), "token expired");
+    assert_eq!(redact_detail("monkey = banana"), "monkey = banana");
+    assert!(!holds_secret(None, &strs(&["token", "expired"])));
+    assert!(!holds_secret(None, &strs(&["name", "=", "demo"])));
+}
+
+#[test]
+fn session_id_names_are_secret() {
+    hides("connect.sid=fake-sid2", "fake-sid2");
+    hides("Cookie-Sid: fake-sid-header", "fake-sid-header");
+    assert_eq!(redact_detail("connect.sid=fake-sid2"), "connect.sid=•••");
+    assert_eq!(redact_detail("inside sidecar: yes"), "inside sidecar: yes");
+}
+
+#[test]
+fn percent_encoded_separators_outside_urls_are_read() {
+    hides("token%3Dfake-pct-eq", "fake-pct-eq");
+    hides("token%3Afake-pct-colon", "fake-pct-colon");
+    hides("api_key%3dfake-pct-lower", "fake-pct-lower");
+    assert_eq!(redact_detail("token%3Dfake-pct-eq"), "token%3D•••");
+    assert_eq!(redact_detail("page%3D2"), "page%3D2");
+}
