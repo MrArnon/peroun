@@ -38,6 +38,7 @@ export function ActionsMenu({ label, items }: Props) {
   };
 
   const onButtonKey = (e: KeyboardEvent) => {
+    if (items.length === 0) return;
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") setAt(0);
     else if (e.key === "ArrowUp") setAt(items.length - 1);
     else return;
@@ -72,7 +73,7 @@ export function ActionsMenu({ label, items }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setAt(open ? null : 0)}
+        onClick={() => setAt(open || items.length === 0 ? null : 0)}
         onKeyDown={onButtonKey}
       >
         <ExtIcon name="more" />

@@ -201,6 +201,7 @@ export function Workspace() {
       return next;
     });
   }, []);
+  const closedKeys = useRef(new Set<string>());
   const problems = useMemo(() => mcpProblems(mcpRows), [mcpRows]);
   const openCommandTerminal = useCallback((ptyId: string, title: string) => {
     dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
@@ -367,9 +368,13 @@ export function Workspace() {
         if (p.event.kind === "ready") {
           const agentSessionId = p.event.agentSessionId;
           dispatch({ type: "agentSession", key: p.sessionKey, agentSessionId });
+          closedKeys.current.delete(p.sessionKey);
           setMcpRows(p.sessionKey, p.event.mcpServers);
         }
-        if (p.event.kind === "closed") setMcpRows(p.sessionKey, null);
+        if (p.event.kind === "closed") {
+          closedKeys.current.add(p.sessionKey);
+          setMcpRows(p.sessionKey, null);
+        }
         chats.dispatch(p.sessionKey, p.event, p.seq);
       });
     } catch {
@@ -679,7 +684,9 @@ export function Workspace() {
       extensions={
         <ExtensionsSlot
           onOpenTerminal={openCommandTerminal}
-          onLiveStatus={(key, servers) => setMcpRows(key, servers)}
+          onLiveStatus={(key, servers) => {
+            if (!closedKeys.current.has(key)) setMcpRows(key, servers);
+          }}
         />
       }
       problems={problems}
