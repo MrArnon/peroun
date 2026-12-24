@@ -55,3 +55,22 @@ Usability pass (0.4.0), in the debug bundle (`cargo tauri build --debug`, then o
   All") is revealed, not opened.
 - [ ] Before the first prompt, choose a model and an effort level in the composer; the first
   reply comes from that model and both pills still show the choice after it.
+
+Feedback pass (0.4.2):
+
+- [ ] A new session using the agent's own settings: before the first prompt the mode, model and
+  effort pills show real values (the mode the settings give, or Manual); after the first reply they
+  still match what ran.
+- [ ] A long reply streams as it is written; while the agent thinks, the collapsed thinking
+  disclosure shows a one-line live preview, and nothing shown earlier disappears when a tool call
+  or a new paragraph starts.
+- [ ] macOS, Windows and Linux webviews: drag a tab within its strip (the marker shows the
+  insertion point), to another pane, and onto a pane's left or right edge to split; Escape during
+  a drag cancels it.
+- [ ] With a screen reader running, Alt+Shift+Left and Right on a focused tab move it one place,
+  across to the next pane at a strip's end, and the move is announced.
+- [ ] The context bar appears under the composer after the first reply, its tooltip gives the
+  token count, and near the limit (80 % or more) it turns gold with a visible percentage.
+- [ ] At first start every repository group is collapsed; a group you open stays open after a
+  restart; "Other sessions" sits last.
+- [ ] About Peroun shows 0.4.2.
