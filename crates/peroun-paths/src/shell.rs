@@ -294,6 +294,43 @@ fn newest_version_dir(root: &std::path::Path) -> Option<PathBuf> {
         .map(|(_, dir)| dir)
 }
 
+// The parsers are plain text processing, so they are tested on every OS.
+#[cfg(test)]
+mod parse_tests {
+    use super::*;
+
+    #[test]
+    fn agent_vars_are_parsed_without_markers_or_blanks() {
+        let out = b"motd __PEROUN_ENV__ noise\n__PEROUN_ENV__\0ANTHROPIC_MODEL=m1\n\0\
+CLAUDE_CODE_USE_VERTEX=1\n\0CLAUDE_CODE_ENTRYPOINT=cli\n\0ANTHROPIC_EMPTY=\0\
+ANTHROPIC_MULTI=a\nb=c\n\0OTHER=x\n\0ANTHROPIC_MODEL=dup\n\0__PEROUN_ENV_END__\0\
+__PEROUN__/a__";
+        assert_eq!(
+            parse_shell_agent_vars(out),
+            [
+                ("ANTHROPIC_MODEL".to_string(), "m1".to_string()),
+                ("CLAUDE_CODE_USE_VERTEX".to_string(), "1".to_string()),
+                ("ANTHROPIC_MULTI".to_string(), "a\nb=c".to_string()),
+            ]
+        );
+        assert!(parse_shell_agent_vars(b"__PEROUN_ENV__\0ANTHROPIC_X=1").is_empty());
+        assert!(parse_shell_agent_vars(b"__PEROUN__/a__").is_empty());
+    }
+
+    #[test]
+    fn underscored_entries_and_marker_noise_survive() {
+        let out = "x __PEROUN__ banner\n__PEROUN__/a/__pypackages__:/my__dir__\nbye\n";
+        assert_eq!(
+            parse_shell_path(out, Os::Linux),
+            [
+                PathBuf::from("/a/__pypackages__"),
+                PathBuf::from("/my__dir")
+            ]
+        );
+        assert!(parse_shell_path("__PEROUN__/a", Os::Linux).is_empty());
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -381,24 +418,6 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(2));
     }
 
-    #[test]
-    fn agent_vars_are_parsed_without_markers_or_blanks() {
-        let out = b"motd __PEROUN_ENV__ noise\n__PEROUN_ENV__\0ANTHROPIC_MODEL=m1\n\0\
-CLAUDE_CODE_USE_VERTEX=1\n\0CLAUDE_CODE_ENTRYPOINT=cli\n\0ANTHROPIC_EMPTY=\0\
-ANTHROPIC_MULTI=a\nb=c\n\0OTHER=x\n\0ANTHROPIC_MODEL=dup\n\0__PEROUN_ENV_END__\0\
-__PEROUN__/a__";
-        assert_eq!(
-            parse_shell_agent_vars(out),
-            [
-                ("ANTHROPIC_MODEL".to_string(), "m1".to_string()),
-                ("CLAUDE_CODE_USE_VERTEX".to_string(), "1".to_string()),
-                ("ANTHROPIC_MULTI".to_string(), "a\nb=c".to_string()),
-            ]
-        );
-        assert!(parse_shell_agent_vars(b"__PEROUN_ENV__\0ANTHROPIC_X=1").is_empty());
-        assert!(parse_shell_agent_vars(b"__PEROUN__/a__").is_empty());
-    }
-
     fn paths(items: &[&str]) -> Vec<PathBuf> {
         items.iter().map(PathBuf::from).collect()
     }
@@ -452,18 +471,5 @@ PATH=/p1:/usr/bin:/bin exec /bin/sh -c \"$3\"\n",
         let start = Instant::now();
         assert_eq!(login_shell_path(&env, Duration::from_millis(300)), None);
         assert!(start.elapsed() < Duration::from_secs(2));
-    }
-
-    #[test]
-    fn underscored_entries_and_marker_noise_survive() {
-        let out = "x __PEROUN__ banner\n__PEROUN__/a/__pypackages__:/my__dir__\nbye\n";
-        assert_eq!(
-            parse_shell_path(out, Os::Linux),
-            [
-                PathBuf::from("/a/__pypackages__"),
-                PathBuf::from("/my__dir")
-            ]
-        );
-        assert!(parse_shell_path("__PEROUN__/a", Os::Linux).is_empty());
     }
 }
