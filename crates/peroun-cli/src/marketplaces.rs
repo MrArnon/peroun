@@ -9,6 +9,7 @@ use crate::plugins::lines;
 use crate::text::clean_line;
 
 const MAX_SOURCE: usize = 2048;
+const MAX_ITEMS: usize = 10_000;
 
 #[derive(Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +60,7 @@ fn parse_json(json: &str) -> Vec<Marketplace> {
         .iter()
         .filter_map(Value::as_object)
         .filter_map(json_entry)
+        .take(MAX_ITEMS)
         .collect()
 }
 
@@ -105,6 +107,9 @@ fn parse_text(text: &str) -> Vec<Marketplace> {
             && let Some(entry) = text_entry(name, rest.trim())
         {
             out.push(entry);
+            if out.len() == MAX_ITEMS {
+                break;
+            }
         }
     }
     out

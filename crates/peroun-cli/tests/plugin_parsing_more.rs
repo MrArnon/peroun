@@ -87,7 +87,7 @@ fn details_lone_cr_and_split_tilde() {
     let text = "Component inventory\r  Agents (1)  helper\r  Widgets (1)  gizmo\r\r\
         Always-on: ~ 12\r  component  always-on  on-invoke\r  helper  ~ 42  ~1\r  gizmo  7  ~1\r";
     let details = parse_plugin_details(text);
-    assert_eq!(details.always_on, None);
+    assert_eq!(details.always_on, Some(12));
     let got: Vec<_> = details
         .components
         .iter()
@@ -103,13 +103,20 @@ fn details_lone_cr_and_split_tilde() {
 }
 
 #[test]
-fn details_rows_that_are_not_inventory_end_it() {
-    let text = "Component inventory\n  Skills (x)  a\n  Skills (1)  b\n";
-    assert!(parse_plugin_details(text).components.is_empty());
-    let text = "Component inventory\n  Skills (2  a\n";
-    assert!(parse_plugin_details(text).components.is_empty());
+fn details_unreadable_rows_are_skipped() {
+    let names = |text: &str| -> Vec<(ComponentKind, String)> {
+        parse_plugin_details(text)
+            .components
+            .into_iter()
+            .map(|c| (c.kind, c.name))
+            .collect()
+    };
+    let text = "Component inventory\n  Skills (x)  a\n  Skills (2  a\n  (1)  c\n  Skills (1)  b\n";
+    assert_eq!(names(text), [(ComponentKind::Skill, "b".to_string())]);
     let text = "Component inventory\n  ~weird (1)  a\n";
-    assert!(parse_plugin_details(text).components.is_empty());
+    assert_eq!(names(text), [(ComponentKind::Other, "a".to_string())]);
+    let text = "Component inventory\n  Skills (1)  a\nNext heading\n  Agents (1)  b\n";
+    assert_eq!(names(text), [(ComponentKind::Skill, "a".to_string())]);
 }
 
 #[test]

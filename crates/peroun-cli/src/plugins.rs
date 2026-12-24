@@ -7,7 +7,9 @@ use serde_json::{Map, Value};
 use crate::command::PluginId;
 use crate::text::{clean, clean_line};
 
-const MAX_ID: usize = 256;
+// `PluginId` allows 128 bytes on each side of the `@`.
+const MAX_ID: usize = 257;
+const MAX_PART: usize = 256;
 const MAX_VERSION: usize = 64;
 const MAX_DESCRIPTION: usize = 2000;
 const MAX_ERROR: usize = 500;
@@ -15,6 +17,7 @@ const MAX_ERRORS: usize = 20;
 const MAX_COMPONENT_NAME: usize = 200;
 const MAX_COMPONENTS: usize = 1000;
 const MAX_PROJECT_PATH: usize = 4096;
+const MAX_ITEMS: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -163,14 +166,14 @@ pub fn parse_plugin_list(stdout: &[u8]) -> Result<PluginList, ParseError> {
     };
     for item in installed {
         match installed_item(item) {
-            Some(p) => list.installed.push(p),
-            None => list.dropped += 1,
+            Some(p) if list.installed.len() < MAX_ITEMS => list.installed.push(p),
+            _ => list.dropped += 1,
         }
     }
     for item in available {
         match available_item(item) {
-            Some(p) => list.available.push(p),
-            None => list.dropped += 1,
+            Some(p) if list.available.len() < MAX_ITEMS => list.available.push(p),
+            _ => list.dropped += 1,
         }
     }
     Ok(list)
@@ -249,16 +252,25 @@ fn installed_item(item: &Value) -> Option<Plugin> {
         .unwrap_or_default();
     Some(Plugin {
         id: clean_line(id.as_str(), MAX_ID),
-        name: clean_line(id.name(), MAX_ID),
-        marketplace: clean_line(id.marketplace(), MAX_ID),
+        name: clean_line(id.name(), MAX_PART),
+        marketplace: clean_line(id.marketplace(), MAX_PART),
         version: current,
         scope: scope(map),
         enabled: map.get("enabled").and_then(Value::as_bool).unwrap_or(true),
         description: description(map, ["summary", "description"]),
         errors,
         update,
-        project_path: string(map, "projectPath").and_then(|p| nonblank_line(p, MAX_PROJECT_PATH)),
+        project_path: string(map, "projectPath").and_then(project_path),
     })
+}
+
+// Spaces stay as printed: the host compares this with a real folder.
+fn project_path(raw: &str) -> Option<String> {
+    let path: String = clean(raw, MAX_PROJECT_PATH)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    (!path.is_empty()).then_some(path)
 }
 
 fn available_item(item: &Value) -> Option<AvailablePlugin> {
@@ -266,8 +278,8 @@ fn available_item(item: &Value) -> Option<AvailablePlugin> {
     let id = plugin_id(map)?;
     Some(AvailablePlugin {
         id: clean_line(id.as_str(), MAX_ID),
-        name: clean_line(id.name(), MAX_ID),
-        marketplace: clean_line(id.marketplace(), MAX_ID),
+        name: clean_line(id.name(), MAX_PART),
+        marketplace: clean_line(id.marketplace(), MAX_PART),
         version: version(map, "version"),
         description: description(map, ["description", "summary"]),
         installed: false,
@@ -279,7 +291,14 @@ fn available_item(item: &Value) -> Option<AvailablePlugin> {
 enum Section {
     None,
     Inventory,
-    Costs,
+    Costs(Columns),
+}
+
+/// Where the name and the always-on figure sit in a cost row, counted in cells.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Columns {
+    name: usize,
+    always_on: usize,
 }
 
 /// Reads `plugin details <id>`. Text in another layout gives no figure and no components.
@@ -295,15 +314,15 @@ pub fn parse_plugin_details(stdout: &str) -> PluginDetails {
             section = Section::Inventory;
             continue;
         }
-        if is_cost_header(line) {
-            section = Section::Costs;
-            continue;
-        }
         if let Some(rest) = strip_prefix_ignore_case(line, "Always-on:") {
             if details.always_on.is_none() {
-                details.always_on = figure(rest.trim_start().trim_start_matches('~'));
+                details.always_on = figure(rest.trim_start().trim_start_matches('~').trim_start());
             }
             section = Section::None;
+            continue;
+        }
+        if let Some(columns) = cost_header(line) {
+            section = Section::Costs(columns);
             continue;
         }
         match section {
@@ -321,10 +340,12 @@ pub fn parse_plugin_details(stdout: &str) -> PluginDetails {
                         }
                     }
                 }
-                None => section = Section::None,
+                // An unindented line is the next heading; anything else is one unreadable row.
+                None if !raw.starts_with(char::is_whitespace) => section = Section::None,
+                None => {}
             },
-            Section::Costs if line.is_empty() => section = Section::None,
-            Section::Costs => cost_row(line, &mut details.components),
+            Section::Costs(_) if line.is_empty() => section = Section::None,
+            Section::Costs(columns) => cost_row(line, columns, &mut details.components),
         }
     }
     details
@@ -342,12 +363,33 @@ fn strip_prefix_ignore_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
         .then(|| &s[prefix.len()..])
 }
 
-fn is_cost_header(line: &str) -> bool {
-    let mut words = line.split_whitespace();
-    ["component", "always-on", "on-invoke"]
-        .iter()
-        .all(|w| words.next().is_some_and(|got| got.eq_ignore_ascii_case(w)))
-        && words.next().is_none()
+/// A header naming an `always-on` column, such as `component  always-on  on-invoke`.
+fn cost_header(line: &str) -> Option<Columns> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let find = |name: &str| words.iter().position(|w| w.eq_ignore_ascii_case(name));
+    let always_on = find("always-on")?;
+    let named = find("component").or_else(|| find("name"));
+    let digits = words.iter().any(|w| w.bytes().any(|b| b.is_ascii_digit()));
+    if digits || (named.is_none() && find("on-invoke").is_none()) {
+        return None;
+    }
+    let name = named.unwrap_or(0);
+    (name != always_on).then_some(Columns { name, always_on })
+}
+
+/// Splits a cost row into cells, keeping `~ 900` and `< 20` as one cell each.
+fn cells(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut words = line.split_whitespace().peekable();
+    while let Some(word) = words.next() {
+        match words
+            .next_if(|n| matches!(word, "~" | "<") && n.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            Some(figure) => out.push(format!("{word}{figure}")),
+            None => out.push(word.to_string()),
+        }
+    }
+    out
 }
 
 /// Digits with `,` or `_` separators, up to the first other character.
@@ -383,7 +425,7 @@ fn component_kind(text: &str) -> ComponentKind {
 fn inventory_row(line: &str) -> Option<(ComponentKind, Vec<String>)> {
     let open = line.find('(')?;
     let kind_text = line[..open].trim();
-    if kind_text.is_empty() || !kind_text.chars().all(|c| c.is_alphabetic() || c == ' ') {
+    if !kind_text.chars().any(char::is_alphabetic) || kind_text.contains(')') {
         return None;
     }
     let after = &line[open + 1..];
@@ -405,18 +447,19 @@ fn inventory_row(line: &str) -> Option<(ComponentKind, Vec<String>)> {
     Some((component_kind(kind_text), names))
 }
 
-/// `greet  ~900  ~1,500` sets the always-on figure of the component named first.
-fn cost_row(line: &str, components: &mut [Component]) {
-    let mut words = line.split_whitespace();
-    let Some(name) = words.next() else {
+/// `greet  ~900  ~1,500` sets the always-on figure of the named component.
+fn cost_row(line: &str, columns: Columns, components: &mut [Component]) {
+    let cells = cells(line);
+    let Some(name) = cells.get(columns.name) else {
         return;
     };
-    let tokens = match words.next() {
-        Some(w) if w.starts_with('<') => None,
-        Some("~") => words.next().and_then(figure),
-        Some(w) => figure(w.strip_prefix('~').unwrap_or(w)),
-        None => None,
-    };
+    let tokens = cells.get(columns.always_on).and_then(|cell| {
+        if cell.starts_with('<') {
+            None
+        } else {
+            figure(cell.trim_start_matches('~').trim_start())
+        }
+    });
     let fires = |k: ComponentKind| {
         !matches!(
             k,
@@ -425,7 +468,7 @@ fn cost_row(line: &str, components: &mut [Component]) {
     };
     if let Some(c) = components
         .iter_mut()
-        .find(|c| c.name == name && fires(c.kind) && c.tokens.is_none())
+        .find(|c| c.name == *name && fires(c.kind) && c.tokens.is_none())
     {
         c.tokens = tokens;
     }
