@@ -1,0 +1,71 @@
+.panes[data-tab-drag],
+.panes[data-tab-drag] * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.tab[data-dragging] {
+  opacity: 0.5;
+}
+
+.tab-drop-marker {
+  flex: none;
+  align-self: stretch;
+  width: 2px;
+  /* The marker takes no room, so the tabs do not shift while it moves. */
+  margin-inline: -1px;
+  position: relative;
+  z-index: 1;
+  background: var(--accent-bg);
+  pointer-events: none;
+}
+
+.pane-drop-marker {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pane-drop-pane {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -4px;
+}
+
+.pane-drop-edge-left,
+.pane-drop-edge-right {
+  border: 2px solid var(--accent-bg);
+}
+
+.pane-drop-edge-left {
+  right: 50%;
+}
+
+.pane-drop-edge-right {
+  left: 50%;
+}
+
+/* The tint sits on its own layer so the edge line keeps full contrast. */
+.pane-drop-edge-left::before,
+.pane-drop-edge-right::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent-bg);
+  opacity: 0.16;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-drop-marker,
+  .pane-drop-marker {
+    animation: tab-drop-in 120ms ease-out;
+  }
+}
+
+@keyframes tab-drop-in {
+  from {
+    opacity: 0;
+  }
+}

@@ -49,6 +49,8 @@ export type Action =
   | { type: "activate"; tabId: string }
   | { type: "removeTab"; tabId: string }
   | { type: "moveHere"; paneId: number }
+  | { type: "moveTab"; tabId: string; paneId: number; index: number }
+  | { type: "splitWithTab"; tabId: string; paneId: number; side: "left" | "right" }
   | { type: "split" }
   | { type: "closePane"; paneId: number }
   | { type: "focusPane"; paneId: number }
@@ -307,7 +309,8 @@ function withoutTab(pane: Pane, tabId: string): Pane {
 
 /** A pane whose last tab left closes, unless it is the only pane. */
 function dropEmptied(state: WorkspaceState, before: Pane[]): WorkspaceState {
-  const idx = state.panes.findIndex((p, i) => p.tabs.length === 0 && before[i]?.tabs.length > 0);
+  const had = (id: number) => (before.find((b) => b.id === id)?.tabs.length ?? 0) > 0;
+  const idx = state.panes.findIndex((p) => p.tabs.length === 0 && had(p.id));
   if (idx < 0 || state.panes.length === 1) return state;
   const gone = state.panes[idx];
   const target = neighbourOf(state.panes, idx);
@@ -341,6 +344,52 @@ function moveHere(state: WorkspaceState, paneId: number): WorkspaceState {
         : p,
   );
   return dropEmptied({ ...state, panes, focus: paneId }, state.panes);
+}
+
+export const canSplit = (state: WorkspaceState): boolean => state.panes.length < MAX_PANES;
+
+function moveTab(
+  state: WorkspaceState,
+  tabId: string,
+  paneId: number,
+  index: number,
+): WorkspaceState {
+  const source = state.panes.find((p) => p.tabs.includes(tabId));
+  const target = state.panes.find((p) => p.id === paneId);
+  if (!source || !target) return state;
+  const settled =
+    target.tabs.indexOf(tabId) === index && target.active === tabId && state.focus === paneId;
+  if (settled) return state;
+  const rest = target.tabs.filter((t) => t !== tabId);
+  const at = Math.min(Math.max(index, 0), rest.length);
+  const panes = state.panes.map((p) =>
+    p.id === paneId
+      ? { ...p, tabs: [...rest.slice(0, at), tabId, ...rest.slice(at)], active: tabId }
+      : p.id === source.id
+        ? withoutTab(p, tabId)
+        : p,
+  );
+  return dropEmptied({ ...state, panes, focus: paneId }, state.panes);
+}
+
+function splitWithTab(
+  state: WorkspaceState,
+  tabId: string,
+  paneId: number,
+  side: "left" | "right",
+): WorkspaceState {
+  const source = state.panes.find((p) => p.tabs.includes(tabId));
+  const at = state.panes.findIndex((p) => p.id === paneId);
+  if (!canSplit(state) || !source || at < 0) return state;
+  if (source.id === paneId && source.tabs.length === 1) return state;
+  const pane: Pane = { id: state.nextPane, tabs: [tabId], active: tabId, error: null };
+  const kept = state.panes.map((p) => (p.id === source.id ? withoutTab(p, tabId) : p));
+  const cut = side === "left" ? at : at + 1;
+  const panes = [...kept.slice(0, cut), pane, ...kept.slice(cut)];
+  return dropEmptied(
+    { ...state, panes, focus: pane.id, nextPane: state.nextPane + 1 },
+    state.panes,
+  );
 }
 
 export const canMoveHere = (state: WorkspaceState, paneId: number): boolean =>
@@ -492,8 +541,12 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
       return removeTab(state, a.tabId);
     case "moveHere":
       return moveHere(state, a.paneId);
+    case "moveTab":
+      return moveTab(state, a.tabId, a.paneId, a.index);
+    case "splitWithTab":
+      return splitWithTab(state, a.tabId, a.paneId, a.side);
     case "split": {
-      if (state.panes.length >= MAX_PANES) return state;
+      if (!canSplit(state)) return state;
       const at = state.panes.findIndex((p) => p.id === state.focus) + 1;
       const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null };
       return {
