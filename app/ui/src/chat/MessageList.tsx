@@ -25,6 +25,11 @@ const INITIAL_ITEMS = 40;
 
 type Handlers = Pick<Props, "onRespond" | "onEdit">;
 
+// Thinking deltas leave the reply text alone, so they skip re-parsing it.
+const Body = memo(function Body({ text, links }: { text: string; links: boolean }) {
+  return <MarkdownText text={text} links={links} />;
+});
+
 const ItemView = memo(function ItemView({
   item,
   onRespond,
@@ -40,9 +45,15 @@ const ItemView = memo(function ItemView({
     case "assistant":
       return (
         <div className="msg msg-assistant" data-role="assistant">
-          {item.thinking && <Thinking text={item.thinking} streaming={item.streaming} />}
+          {item.thinking && (
+            <Thinking
+              text={item.thinking}
+              streaming={item.streaming}
+              live={item.streaming && item.deltaThinking === true}
+            />
+          )}
           <div className="markdown">
-            <MarkdownText text={item.text} links={!item.streaming} />
+            <Body text={item.text} links={!item.streaming} />
           </div>
         </div>
       );
@@ -68,9 +79,9 @@ const ItemView = memo(function ItemView({
   }
 });
 
-function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
+function Thinking({ text, streaming, live }: { text: string; streaming: boolean; live: boolean }) {
   const [open, setOpen] = useState(false);
-  const live = streaming && !open;
+  const preview = live && !open;
   return (
     <div className="thinking">
       <button
@@ -82,7 +93,7 @@ function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
         <Icon name={open ? "chevron-down" : "chevron-right"} />
         Thinking
       </button>
-      {live && (
+      {preview && (
         <>
           <span className="thinking-preview" aria-hidden="true">
             {thinkingPreview(text)}

@@ -21,6 +21,8 @@ export type ChatItem =
       nextIndex?: number;
       /** The stream block the latest delta belonged to. */
       deltaIndex?: number;
+      /** The latest delta was thinking, so thinking is what streams now. */
+      deltaThinking?: boolean;
     }
   | {
       kind: "tool";
@@ -197,6 +199,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
               [field]: action.text,
               streaming: true,
               deltaIndex: action.index,
+              deltaThinking: action.thinking === true ? true : undefined,
             },
           ],
         };
@@ -223,6 +226,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         [field]: before + (newBlock ? "\n\n" : "") + action.text,
         streaming: true,
         deltaIndex: action.index,
+        deltaThinking: action.thinking === true ? true : undefined,
       };
       return { ...state, items };
     }
