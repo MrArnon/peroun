@@ -2831,6 +2831,7 @@ name = "peroun-secrets"
 version = "0.4.2"
 dependencies = [
  "keyring",
+ "serde",
  "serde_json",
  "tempfile",
 ]

@@ -1,5 +1,5 @@
 //! Prepares what a release bundle ships besides the app binary: the agent sidecar with the one
-//! runtime package it needs, and the key helper.
+//! runtime package it needs, and the keychain helpers.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,10 @@ pub const STAGE_DIR: &str = "target/bundle-prep";
 
 const SDK: &str = "@anthropic-ai/claude-agent-sdk";
 
-/// Builds the UI and the sidecar, stages the sidecar and builds the key helper for `triple`.
+/// The keychain helper binaries of `peroun-secrets` that ship beside the app.
+pub const HELPERS: [&str; 2] = ["peroun-key", "peroun-mcp-env"];
+
+/// Builds the UI and the sidecar, stages the sidecar and builds the helpers for `triple`.
 pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
     let triple = match triple {
         Some(t) => t.to_string(),
@@ -27,15 +30,18 @@ pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
     let stage = root.join(STAGE_DIR);
     let files = stage_sidecar(root, &stage.join("sidecar"))?;
     println!("staged the sidecar: {files} files");
-    let helper = build_key_helper(root, &triple, release)?;
+    let built = build_helpers(root, &triple, release)?;
     let suffix = if triple.contains("windows") {
         ".exe"
     } else {
         ""
     };
-    let dest = stage.join(format!("peroun-key-{triple}{suffix}"));
-    fs::copy(&helper, &dest).map_err(|e| format!("{}: {e}", helper.display()))?;
-    println!("staged {}", dest.display());
+    for name in HELPERS {
+        let helper = built.join(format!("{name}{suffix}"));
+        let dest = stage.join(format!("{name}-{triple}{suffix}"));
+        fs::copy(&helper, &dest).map_err(|e| format!("{}: {e}", helper.display()))?;
+        println!("staged {}", dest.display());
+    }
     Ok(())
 }
 
@@ -61,28 +67,19 @@ fn host_triple(root: &Path) -> Result<String, String> {
         .ok_or_else(|| "rustc -vV printed no host triple".to_string())
 }
 
-fn build_key_helper(root: &Path, triple: &str, release: bool) -> Result<PathBuf, String> {
-    let mut args = vec![
-        "build",
-        "--locked",
-        "-p",
-        "peroun-secrets",
-        "--bin",
-        "peroun-key",
-        "--target",
-        triple,
-    ];
+/// Returns the folder that holds the built helpers.
+fn build_helpers(root: &Path, triple: &str, release: bool) -> Result<PathBuf, String> {
+    let mut args = vec!["build", "--locked", "-p", "peroun-secrets"];
+    for name in HELPERS {
+        args.extend(["--bin", name]);
+    }
+    args.extend(["--target", triple]);
     if release {
         args.push("--release");
     }
     step(run(&mut cmd(root, "cargo", &args)))?;
     let profile = if release { "release" } else { "debug" };
-    let name = if triple.contains("windows") {
-        "peroun-key.exe"
-    } else {
-        "peroun-key"
-    };
-    Ok(root.join("target").join(triple).join(profile).join(name))
+    Ok(root.join("target").join(triple).join(profile))
 }
 
 /// Copies the compiled sidecar and the SDK package into `out`, replacing what was there.

@@ -1,6 +1,6 @@
-//! Secret storage for connection profiles.
+//! Secret storage for connection profiles and MCP servers.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 pub const SERVICE: &str = "dev.peroun.desktop";
@@ -46,6 +46,109 @@ pub fn valid_profile_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Environment values and headers saved for one MCP server.
+#[derive(Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct McpSecrets {
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for McpSecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("McpSecrets")
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("headers", &self.headers.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+impl McpSecrets {
+    pub fn is_empty(&self) -> bool {
+        self.env.is_empty() && self.headers.is_empty()
+    }
+}
+
+const MCP_PREFIX: &str = "mcp-";
+const MCP_DIGITS: usize = 24;
+
+/// A fresh keychain entry id for an MCP server: `mcp-` and 24 lowercase hex digits.
+pub fn new_mcp_entry_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static SALT: OnceLock<u32> = OnceLock::new();
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let salt = *SALT.get_or_init(|| {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(now_nanos());
+        h.finish() as u32
+    });
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(now_nanos());
+    h.write_u32(count);
+    // The low part is unique per call in this process; the high part is random.
+    format!("{MCP_PREFIX}{:016x}{:08x}", h.finish(), count ^ salt)
+}
+
+fn now_nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos())
+}
+
+pub fn is_mcp_entry_id(id: &str) -> bool {
+    id.strip_prefix(MCP_PREFIX).is_some_and(|digits| {
+        digits.len() == MCP_DIGITS
+            && digits
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+const NOT_MCP: &str = "not an MCP entry";
+
+fn check_mcp_id(id: &str) -> Result<(), String> {
+    if is_mcp_entry_id(id) {
+        Ok(())
+    } else {
+        Err(NOT_MCP.to_string())
+    }
+}
+
+// Store errors are replaced by fixed phrases, so no value can travel in one.
+pub fn save_mcp(store: &dyn SecretStore, id: &str, secrets: &McpSecrets) -> Result<(), String> {
+    check_mcp_id(id)?;
+    let text =
+        serde_json::to_string(secrets).map_err(|_| "could not encode the secrets".to_string())?;
+    store
+        .set(id, &text)
+        .map_err(|_| "could not save to the keychain".to_string())
+}
+
+pub fn load_mcp(store: &dyn SecretStore, id: &str) -> Result<Option<McpSecrets>, String> {
+    check_mcp_id(id)?;
+    let Some(text) = store
+        .get(id)
+        .map_err(|_| "could not read the keychain".to_string())?
+    else {
+        return Ok(None);
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|_| "the saved secrets are not readable".to_string())
+}
+
+pub fn delete_mcp(store: &dyn SecretStore, id: &str) -> Result<(), String> {
+    check_mcp_id(id)?;
+    store
+        .delete(id)
+        .map_err(|_| "could not delete from the keychain".to_string())
 }
 
 #[derive(Default)]

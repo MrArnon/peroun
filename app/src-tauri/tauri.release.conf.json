@@ -7,7 +7,10 @@
     }
   },
   "bundle": {
-    "externalBin": ["../../target/bundle-prep/peroun-key"],
+    "externalBin": [
+      "../../target/bundle-prep/peroun-key",
+      "../../target/bundle-prep/peroun-mcp-env"
+    ],
     "resources": {
       "../../target/bundle-prep/sidecar": "sidecar",
       "../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
