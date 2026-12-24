@@ -63,19 +63,28 @@ files, not the table.
 | [P2-T35](P2-T35-verification-and-0-4-0.md) | Verification and 0.4.0 | plan-2c-usability | done | P2-T27, P2-T28, P2-T29, P2-T30, P2-T31, P2-T32, P2-T33, P2-T34, P2-T36, P2-T37 |
 | [P2-T36](P2-T36-diff-colours.md) | Diff colours | plan-2c-usability | done | P2-T24 |
 | [P2-T37](P2-T37-a-git-repository-for-every-working-folder.md) | A git repository for every working folder | plan-2c-usability | done | P2-T24 |
+| [P2-T38](P2-T38-model-and-effort-before-the-first-message.md) | Model and effort before the first message | plan-2d-feedback | planned | P7-T02 |
+| [P2-T39](P2-T39-exact-values-instead-of-default.md) | Exact values instead of Default | plan-2d-feedback | planned | P7-T02 |
+| [P2-T40](P2-T40-streaming-replies.md) | Streaming replies | plan-2d-feedback | planned | P7-T02 |
+| [P2-T41](P2-T41-drag-sessions-across-splits.md) | Drag sessions across splits | plan-2d-feedback | planned | P7-T02 |
+| [P2-T42](P2-T42-token-and-context-bar.md) | Token and context window bar | plan-2d-feedback | planned | P7-T02 |
+| [P2-T43](P2-T43-groups-collapsed-by-default.md) | Groups collapsed by default | plan-2d-feedback | planned | P7-T02 |
+| [P2-T44](P2-T44-hidden-repositories-hint.md) | Hidden repositories hint | plan-2d-feedback | planned | P7-T02 |
+| [P2-T45](P2-T45-other-sessions-group.md) | Other sessions group | plan-2d-feedback | planned | P7-T02 |
 | [P3-T01](P3-T01-plugins-mcp-manager.md) | Plugins & MCP manager | plan-3-plugins-mcp-manager | planned | P2-T14 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
+| [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | todo | P2-T35 |
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
-- Plan 2: 35/38 done
+- Plan 2: 35/46 done
 - Plan 3: 0/1 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
-- Plan 7: 0/1 done
+- Plan 7: 0/2 done
 - Plan 8: 0/1 done
 <!-- progress:end -->
