@@ -109,8 +109,6 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
 
 type Announcement = { text: string; n: number };
 
-const HEADER_ACTIONS = { display: "inline-flex", gap: "var(--space-1)", marginLeft: "auto" };
-
 function ChatActions(props: {
   sessionKey: string;
   cwd: string;
@@ -125,18 +123,16 @@ function ChatActions(props: {
   );
   const items = useSyncExternalStore(subscribe, () => store.get(sessionKey).items);
   const count = useMemo(() => {
-    const { inside, outside } = touchedFiles(items, cwd);
-    return inside.length + outside.length;
+    const t = touchedFiles(items, cwd);
+    return t.inside.length + t.outside.length;
   }, [items, cwd]);
-  const changes = count === 0 ? "Changes" : `Changes, ${count} ${count === 1 ? "file" : "files"}`;
-  const terminal = "Open a terminal in this folder";
   return (
-    <span style={HEADER_ACTIONS}>
+    <>
       <button
         type="button"
         className="toolbar-button"
-        aria-label={changes}
-        title={changes}
+        style={{ marginLeft: "auto" }}
+        aria-label={count ? `Changes, ${count} file${count > 1 ? "s" : ""}` : "Changes"}
         onClick={props.onChanges}
       >
         <Glyph name="diff" />
@@ -146,14 +142,13 @@ function ChatActions(props: {
       <button
         type="button"
         className="toolbar-button"
-        aria-label={terminal}
-        title={terminal}
+        aria-label="Open a terminal in this folder"
         onClick={props.onTerminal}
       >
         <Icon name="terminal" />
         Terminal
       </button>
-    </span>
+    </>
   );
 }
 
@@ -601,10 +596,13 @@ export function Workspace() {
   const openShell = (cwd: string | null) => {
     const paneId = focus.current;
     attempt(() => ptyOpenShell(cwd, { cols: 120, rows: 30 })).then(
-      (ptyId) => {
-        const title = cwd ? `Terminal — ${lastSegment(cwd)}` : "Terminal";
-        dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
-      },
+      (ptyId) =>
+        dispatch({
+          type: "addTerminal",
+          ptyId,
+          sessionId: "",
+          title: cwd ? `Terminal — ${lastSegment(cwd)}` : "Terminal",
+        }),
       (e) => fail(paneId, e),
     );
   };

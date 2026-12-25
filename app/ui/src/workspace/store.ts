@@ -120,18 +120,14 @@ export const EMPTY_LAYOUT: Layout = { panes: [{ tabs: [], active: null }], focus
 
 export const changesTabId = (key: string): string => `changes:${key}`;
 
-// Changes tabs are not saved: a reload closes them.
+// Changes tabs are not saved: a reload closes them, and a pane showing one shows its chat.
 export function layoutOf(state: WorkspaceState): Layout {
-  const unsaved = new Set(state.tabs.flatMap((t) => (t.kind === "changes" ? [t.id] : [])));
-  const savedPane = (p: Pane) => {
-    if (unsaved.size === 0) return { tabs: p.tabs, active: p.active };
-    const tabs = p.tabs.filter((id) => !unsaved.has(id));
-    if (p.active === null || !unsaved.has(p.active)) return { tabs, active: p.active };
-    const before = p.tabs.slice(0, p.tabs.indexOf(p.active)).filter((id) => !unsaved.has(id));
-    return { tabs, active: before[before.length - 1] ?? tabs[0] ?? null };
-  };
   return {
-    panes: state.panes.map(savedPane),
+    panes: state.panes.map((p) => {
+      const tabs = p.tabs.filter((id) => !id.startsWith("changes:"));
+      const active = p.active?.replace(/^changes:/, "chat:") ?? null;
+      return { tabs, active: active && !tabs.includes(active) ? (tabs[0] ?? null) : active };
+    }),
     focus: Math.max(
       0,
       state.panes.findIndex((p) => p.id === state.focus),
@@ -297,10 +293,9 @@ function addTabs(
   const fresh = added.filter((t) => !state.tabs.some((x) => x.id === t.id));
   if (fresh.length === 0) return state;
   const target = state.panes.some((p) => p.id === paneId) ? paneId : state.focus;
-  const ids = fresh.map((t) => t.id);
   const insert = (tabs: string[]) => {
-    const at = afterTabId ? tabs.indexOf(afterTabId) + 1 : 0;
-    return at > 0 ? [...tabs.slice(0, at), ...ids, ...tabs.slice(at)] : [...tabs, ...ids];
+    const at = tabs.indexOf(afterTabId as string) + 1 || tabs.length;
+    return [...tabs.slice(0, at), ...fresh.map((t) => t.id), ...tabs.slice(at)];
   };
   return {
     ...state,
@@ -324,10 +319,16 @@ const paneOf = (state: WorkspaceState, tabId: string): number =>
 
 function openChanges(state: WorkspaceState, key: string, cwd: string): WorkspaceState {
   const id = changesTabId(key);
-  if (state.tabs.some((t) => t.id === id)) return step(state, { type: "activate", tabId: id });
-  const tab: Tab = { id, kind: "changes", key, cwd, title: `Changes — ${lastSegment(cwd)}` };
   const chat = `chat:${key}`;
-  return addTabs(state, [tab], true, paneOf(state, chat), chat);
+  return state.tabs.some((t) => t.id === id)
+    ? step(state, { type: "activate", tabId: id })
+    : addTabs(
+        state,
+        [{ id, kind: "changes", key, cwd, title: `Changes — ${lastSegment(cwd)}` }],
+        true,
+        paneOf(state, chat),
+        chat,
+      );
 }
 
 function mergeLive(live: LiveSession[], incoming: LiveSession[]): LiveSession[] {
