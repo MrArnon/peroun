@@ -25,7 +25,9 @@ function Summary({ text, describedBy }: { text: string; describedBy: string }) {
   const folded = !open && lines.length > SUMMARY_LINES;
   return (
     <>
-      <p className="task-summary">{folded ? lines.slice(0, SUMMARY_LINES).join("\n") : text}</p>
+      <p className={folded ? "task-summary task-folded" : "task-summary"}>
+        {folded ? lines.slice(0, SUMMARY_LINES).join("\n") : text}
+      </p>
       {folded && (
         <button
           type="button"
