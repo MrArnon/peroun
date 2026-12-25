@@ -48,7 +48,13 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {
-      if (e.target instanceof Node && layer.current?.contains(e.target)) return;
+      const t = e.target;
+      const moves =
+        e.type === "resize" ||
+        t === document ||
+        t === window ||
+        (t instanceof Node && t.contains(button.current));
+      if (!moves) return;
       const hadFocus = layer.current?.contains(document.activeElement) ?? false;
       setAt(null);
       if (hadFocus) button.current?.focus({ preventScroll: true });

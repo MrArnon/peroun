@@ -107,3 +107,26 @@ test("install_menu_holds_only_items", async () => {
   fireEvent.pointerDown(hint);
   expect(screen.getByRole("menu")).toBeInTheDocument();
 });
+
+test("install_menu_stays_open_when_unrelated_content_scrolls", async () => {
+  const elsewhere = document.createElement("div");
+  document.body.append(elsewhere);
+  const button = await openMenu();
+  fireEvent.click(button);
+  fireEvent.scroll(elsewhere);
+  expect(screen.getByRole("menu", { name: "Install formatter" })).toBeInTheDocument();
+  fireEvent.scroll(screen.getByRole("menuitem", { name: "For you, everywhere" }));
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  elsewhere.remove();
+});
+
+test("install_menu_closes_when_the_page_or_an_ancestor_scrolls", async () => {
+  const button = await openMenu();
+  fireEvent.click(button);
+  fireEvent.scroll(document);
+  expect(screen.queryByRole("menu")).toBeNull();
+
+  fireEvent.click(button);
+  fireEvent.scroll(button.closest(".plg-panel") as Element);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
