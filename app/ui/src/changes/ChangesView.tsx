@@ -65,7 +65,11 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
       const run = ++diffRun.current;
       if (path === null) return;
       gitFileDiff(cwd, path).then(
-        (d) => run === diffRun.current && setDiff(d),
+        (d) => {
+          if (run !== diffRun.current) return;
+          setDiff(d);
+          setError(null);
+        },
         (e) => run === diffRun.current && setError(message(e)),
       );
     },

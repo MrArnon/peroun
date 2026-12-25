@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ChangeList, FileDiff } from "../../src/api";
 import * as api from "../../src/api";
@@ -76,4 +76,20 @@ test("becoming_visible_refreshes_the_list", async () => {
 
   await waitFor(() => expect(api.gitChanges).toHaveBeenCalledTimes(2));
   expect((await screen.findAllByText("fake-b.ts")).length).toBeGreaterThan(0);
+});
+
+test("a_diff_that_loads_clears_an_earlier_diff_failure", async () => {
+  vi.mocked(api.gitChanges).mockResolvedValue(list(["fake-a.ts", "fake-c.ts"]));
+  vi.mocked(api.gitFileDiff).mockImplementation((_cwd, path) =>
+    path === "fake-a.ts"
+      ? Promise.reject(new Error("fake diff failure"))
+      : Promise.resolve(diff(path)),
+  );
+  render(view(true));
+  expect((await screen.findByRole("alert")).textContent).toContain("fake diff failure");
+
+  const rows = await screen.findAllByText("fake-c.ts");
+  fireEvent.click(rows[0]);
+  await waitFor(() => expect(api.gitFileDiff).toHaveBeenCalledWith("/repo", "fake-c.ts"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
