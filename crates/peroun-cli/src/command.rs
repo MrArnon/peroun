@@ -96,9 +96,7 @@ pub struct Source(String);
 
 impl fmt::Debug for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Source")
-            .field(&hide_userinfo(&self.0))
-            .finish()
+        f.debug_tuple("Source").field(&debug_text(&self.0)).finish()
     }
 }
 
@@ -114,6 +112,11 @@ pub(crate) fn hide_userinfo(s: &str) -> String {
         Some(at) => format!("{}***{}", &s[..scheme_end], &rest[at..]),
         None => s.to_string(),
     }
+}
+
+/// Free text for Debug output: secret-shaped values masked, user info hidden.
+pub(crate) fn debug_text(s: &str) -> String {
+    hide_userinfo(&crate::mcp::redact_detail(s))
 }
 
 impl Source {

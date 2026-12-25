@@ -40,6 +40,8 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const [details, setDetails] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState<Plugin | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [opening, setOpening] = useState(false);
+  const installing = useRef(false);
   const [changes, setChanges] = useState(0);
   const names = useRef(new Map<string, HTMLButtonElement>());
   const returnTo = useRef<string | null>(null);
@@ -147,12 +149,27 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
     }
   };
 
-  const installInTerminal = (n: Notice) => {
-    setNotice(null);
-    void openTerminal(
-      () => extInstallInTerminal(n.id, n.scope, folder, COLS, ROWS),
-      `Install: ${n.name}`,
-    );
+  // The core asks first; a refusal keeps the notice so the user can choose again.
+  const installInTerminal = async (n: Notice, button: HTMLElement) => {
+    if (installing.current) return;
+    installing.current = true;
+    setOpening(true);
+    try {
+      const pty = await extInstallInTerminal(n.id, n.scope, folder, COLS, ROWS);
+      setNotice(null);
+      onOpenTerminal(pty, `Install: ${n.name}`);
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code === "declined") {
+        jobs.toast("Cancelled");
+        if (button.isConnected) button.focus();
+      } else {
+        setNotice(null);
+        jobs.toast(errorMessage(e), "error");
+      }
+    } finally {
+      installing.current = false;
+      setOpening(false);
+    }
   };
 
   const configure = (p: Plugin) =>
@@ -189,7 +206,13 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
         <div className="plg-banner plg-alert">
           <p role="alert">{notice.message}</p>
           <div className="plg-banner-actions">
-            <button type="button" className="plg-button" onClick={() => installInTerminal(notice)}>
+            <button
+              type="button"
+              className="plg-button"
+              aria-disabled={opening || undefined}
+              aria-busy={opening || undefined}
+              onClick={(e) => void installInTerminal(notice, e.currentTarget)}
+            >
               Install in a terminal
             </button>
           </div>

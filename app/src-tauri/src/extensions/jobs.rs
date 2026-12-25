@@ -208,7 +208,8 @@ fn drain(pool: &Pool, emit: &Emit, pending: &(Mutex<usize>, Condvar)) {
             next
         };
         let Some(job) = next else { break };
-        run(job, emit);
+        // A panic in `emit` must not lose this worker's count or the pending job.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(job, emit)));
         finished(pending);
     }
 }
@@ -299,6 +300,39 @@ mod tests {
         );
         drop(release);
         scheduler.wait_idle();
+    }
+
+    #[test]
+    fn a_panicking_emit_keeps_the_write_pool_going() {
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let scheduler = Scheduler::new(Arc::new(|e| {
+            if let ExtEvent::Job(j) = e
+                && j.job_id == "bad"
+                && j.state == JobState::Running
+            {
+                panic!("emit failed");
+            }
+        }));
+        for id in ["bad", "good"] {
+            let seen = Arc::clone(&ran);
+            let job = Job {
+                id: id.into(),
+                kind: JobKind::PluginAction,
+                changes: &[],
+                work: Box::new(move || {
+                    seen.lock().unwrap().push(id);
+                    Ok(Value::Null)
+                }),
+            };
+            scheduler.submit(job, true).unwrap();
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while *lock(&scheduler.pending.0) > 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(*lock(&scheduler.pending.0), 0, "a job stayed pending");
+        assert_eq!(*ran.lock().unwrap(), ["good"]);
+        assert_eq!(lock(&scheduler.writes.state).workers, 0);
     }
 
     #[test]

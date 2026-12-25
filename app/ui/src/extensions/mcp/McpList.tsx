@@ -1,10 +1,13 @@
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { McpLive, McpServer, Scope } from "../api";
+import { focusAfterDismiss } from "../parts/announce";
 import { McpRow } from "./McpRow";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { ago, badgeFor, type Check, type RemoveOutcome } from "./status";
 
 type Props = {
+  /** The folder's key; a change drops any question asked about the last folder's rows. */
+  folderKey: string;
   check: Check | undefined;
   checking: boolean;
   nowMs: number;
@@ -23,6 +26,8 @@ type Props = {
 /** backTo value that gives focus to "Add server". */
 export const TOOLBAR = "\u0000toolbar";
 
+const focusLost = () => !document.activeElement || document.activeElement === document.body;
+
 const INTERVALS = [
   { minutes: 0, label: "Off" },
   { minutes: 5, label: "Every 5 minutes" },
@@ -30,15 +35,29 @@ const INTERVALS = [
   { minutes: 60, label: "Every hour" },
 ];
 
-function ManyScopes({ message, onDetails }: { message: string; onDetails: () => void }) {
+type ManyProps = { message: string; onDetails: () => void; onDismiss: () => void };
+
+function ManyScopes({ message, onDetails, onDismiss }: ManyProps) {
   const open = useRef<HTMLButtonElement>(null);
   useEffect(() => open.current?.focus(), []);
   return (
-    <div className="mcp-confirm" role="alert">
+    <div
+      className="mcp-confirm"
+      role="alert"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onDismiss();
+        }
+      }}
+    >
       <p>{message}</p>
       <div className="mcp-actions">
         <button ref={open} type="button" className="dialog-button" onClick={onDetails}>
           Open details
+        </button>
+        <button type="button" className="dialog-button" onClick={onDismiss}>
+          Dismiss
         </button>
       </div>
     </div>
@@ -51,6 +70,15 @@ export function McpList(p: Props) {
   const add = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [scopes, setScopes] = useState<{ name: string; message: string } | null>(null);
+  const [shownFolder, setShownFolder] = useState(p.folderKey);
+  if (shownFolder !== p.folderKey) {
+    setShownFolder(p.folderKey);
+    if (confirming !== null || scopes !== null) {
+      if (document.activeElement?.closest(".mcp-confirm")) p.backTo.current = TOOLBAR;
+      setConfirming(null);
+      setScopes(null);
+    }
+  }
 
   useEffect(() => {
     const name = p.backTo.current;
@@ -66,10 +94,13 @@ export function McpList(p: Props) {
     setConfirming(s.name);
   };
 
+  const rowControl = (name: string) => () => names.current.get(name) ?? add.current;
+
   const confirmRemove = async (s: McpServer) => {
     setConfirming(null);
     const out = await p.onRemove(s.name, null, s.inKeychain);
     if (out.kind === "manyScopes") setScopes({ name: s.name, message: out.message });
+    else if (out.kind === "failed" && focusLost()) rowControl(s.name)()?.focus();
   };
 
   const status = p.checking
@@ -99,9 +130,7 @@ export function McpList(p: Props) {
         Checking starts every configured local server.
       </p>
       <div className="mcp-schedule">
-        <span role="status" className="mcp-checked">
-          {status}
-        </span>
+        <span className="mcp-checked">{status}</span>
         <label className="mcp-interval">
           <span>Automatic checks</span>
           <select
@@ -144,7 +173,14 @@ export function McpList(p: Props) {
             onRemove={() => askRemove(s)}
           >
             {scopes?.name === s.name && (
-              <ManyScopes message={scopes.message} onDetails={() => p.onDetails(s.name)} />
+              <ManyScopes
+                message={scopes.message}
+                onDetails={() => p.onDetails(s.name)}
+                onDismiss={() => {
+                  setScopes(null);
+                  focusAfterDismiss(null, rowControl(s.name));
+                }}
+              />
             )}
             {confirming === s.name && (
               <RemoveConfirm

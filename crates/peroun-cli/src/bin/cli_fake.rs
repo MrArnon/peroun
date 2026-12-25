@@ -74,8 +74,13 @@ fn tree() {
     else {
         return;
     };
+    // Renamed into place, so a kill mid-write never leaves a partial pid.
     if let Some(file) = std::env::var_os("CLI_FAKE_PID_FILE") {
-        let _ = std::fs::write(file, grandchild.id().to_string());
+        let file = std::path::PathBuf::from(file);
+        let tmp = file.with_extension("tmp");
+        if std::fs::write(&tmp, grandchild.id().to_string()).is_ok() {
+            let _ = std::fs::rename(&tmp, &file);
+        }
     }
     std::thread::sleep(Duration::from_secs(60));
 }

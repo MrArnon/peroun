@@ -33,6 +33,7 @@ type Props = {
   /** `folder` is the one the details were read for. */
   onRemove: (scope: Scope, inKeychain: boolean, folder: string | null) => void;
   onBack: () => void;
+  focusOnOpen?: boolean;
 };
 
 type Read =
@@ -102,7 +103,12 @@ export function McpDetails(props: Props) {
   };
 
   return (
-    <DetailsFrame title={name} backLabel="Back to MCP servers" onBack={props.onBack}>
+    <DetailsFrame
+      title={name}
+      backLabel="Back to MCP servers"
+      onBack={props.onBack}
+      focusOnOpen={props.focusOnOpen}
+    >
       <p className="mcp-warning">{WARNING}</p>
       {read.state === "reading" && <p className="mcp-muted">Reading the server…</p>}
       {read.state === "failed" && (

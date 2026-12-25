@@ -28,7 +28,10 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
     ...s,
     disabled: s.scope !== "user" && !folderChosen,
   }));
-  const m = useMenu(items, (item) => onInstall(item.scope, m.button.current), layer);
+  const m = useMenu(items, (item) => onInstall(item.scope, m.button.current), {
+    area: layer,
+    preventScroll: true,
+  });
   const { open, button } = m;
 
   useLayoutEffect(() => {

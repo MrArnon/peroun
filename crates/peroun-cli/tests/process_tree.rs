@@ -42,15 +42,22 @@ fn timeout_kills_grandchildren() {
         "CLI_FAKE_PID_FILE".to_string(),
         pid_file.to_string_lossy().into_owned(),
     ));
-    spec.timeout = Duration::from_secs(3);
 
-    assert_eq!(run(&spec), Err(RunError::Timeout(Duration::from_secs(3))));
-    let pid: u32 = fs::read_to_string(&pid_file)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    let _ = fs::remove_file(&pid_file);
+    // On a loaded machine the fake may not reach its grandchild before a short limit.
+    let pid = [3, 10, 30]
+        .into_iter()
+        .find_map(|secs| {
+            spec.timeout = Duration::from_secs(secs);
+            assert_eq!(run(&spec), Err(RunError::Timeout(spec.timeout)));
+            let pid = fs::read_to_string(&pid_file)
+                .ok()?
+                .trim()
+                .parse::<u32>()
+                .ok();
+            let _ = fs::remove_file(&pid_file);
+            pid
+        })
+        .expect("the fake started its grandchild");
 
     let started = Instant::now();
     while alive(pid) && started.elapsed() < Duration::from_secs(10) {

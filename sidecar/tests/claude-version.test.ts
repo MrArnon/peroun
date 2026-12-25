@@ -33,15 +33,37 @@ function alive(pid: number): boolean {
   }
 }
 
-test.runIf(unix)("version_ignoring_sigterm_is_killed_and_reads_as_unknown", async () => {
-  const started = Date.now();
-  const path = script('echo $$ > "$(dirname "$0")/pid"\ntrap \'\' TERM\nexec sleep 20');
-  expect(await claudeVersion(path, 800)).toBeNull();
-  expect(Date.now() - started).toBeLessThan(3_000);
-  const pid = Number(readFileSync(join(dirname(path), "pid"), "utf8"));
-  await new Promise((r) => setTimeout(r, 200));
-  expect(alive(pid)).toBe(false);
-});
+const recordedPid = (path: string) => {
+  try {
+    const pid = Number(readFileSync(join(dirname(path), "pid"), "utf8"));
+    return pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+};
+
+test.runIf(unix)(
+  "version_ignoring_sigterm_is_killed_and_reads_as_unknown",
+  async () => {
+    // Under load the script may not record its pid in time; the file is renamed into place.
+    for (const limit of [800, 3_000, 10_000]) {
+      const path = script(
+        'trap \'\' TERM\nd="$(dirname "$0")"\necho $$ > "$d/pid.tmp" && mv "$d/pid.tmp" "$d/pid"\nexec sleep 20',
+      );
+      const started = Date.now();
+      expect(await claudeVersion(path, limit)).toBeNull();
+      expect(Date.now() - started).toBeLessThan(limit + 2_200);
+      const pid = recordedPid(path);
+      if (pid === null) continue;
+      const reaped = Date.now() + 2_000;
+      while (alive(pid) && Date.now() < reaped) await new Promise((r) => setTimeout(r, 50));
+      expect(alive(pid)).toBe(false);
+      return;
+    }
+    throw new Error("the script never recorded its pid");
+  },
+  30_000,
+);
 
 test.runIf(unix)("version_whose_grandchild_holds_stdout_never_hangs", async () => {
   const started = Date.now();

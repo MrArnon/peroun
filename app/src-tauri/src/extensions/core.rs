@@ -193,7 +193,12 @@ impl Ctx {
 
     pub fn spec(&self, cmd: &CliCommand, cwd: &Path) -> Result<RunSpec, JobError> {
         let mut spec = spec_for(cmd, self.program()?, cwd);
-        spec.env_set.extend(self.env_extra.iter().cloned());
+        let fixed: Vec<String> = spec.env_set.iter().map(|(k, _)| k.clone()).collect();
+        let extra = self
+            .env_extra
+            .iter()
+            .filter(|(k, _)| !fixed.iter().any(|f| f.eq_ignore_ascii_case(k)));
+        spec.env_set.extend(extra.cloned());
         Ok(spec)
     }
 
@@ -309,6 +314,7 @@ impl ExtensionsCore {
             schedule: Mutex::new(Schedule {
                 watched: None,
                 last_ms: started,
+                seq: 0,
             }),
             pick_program,
             sessions,
@@ -449,6 +455,26 @@ impl ExtensionsCore {
         Ok((spec, format!("Install: {}", id.name())))
     }
 
+    /// The install terminal, opened only after the user agrees in the core's own dialog.
+    pub fn install_terminal(
+        &self,
+        id: &str,
+        scope: Scope,
+        folder: Option<&str>,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(PtySpec, String), JobError> {
+        let opened = self.install_terminal_spec(id, scope, folder, cols, rows)?;
+        let request = ConsentRequest::InstallPlugin {
+            id: PluginId::parse(id)?.as_str().to_string(),
+            scope,
+        };
+        if !self.ctx.consent.confirm(&request) {
+            return Err(JobError::declined());
+        }
+        Ok(opened)
+    }
+
     pub fn agent_terminal_spec(
         &self,
         folder: Option<&str>,
@@ -582,13 +608,31 @@ impl ExtensionsCore {
     }
 
     pub fn health_watch(&self, on: bool, folder: Option<&str>) -> Result<(), JobError> {
+        self.health_watch_seq(on, folder, None)
+    }
+
+    /// With `seq`, a call numbered at or below one already applied is ignored, since calls can
+    /// arrive out of order.
+    pub fn health_watch_seq(
+        &self,
+        on: bool,
+        folder: Option<&str>,
+        seq: Option<u64>,
+    ) -> Result<(), JobError> {
         let watched = if on {
             self.ctx.resolve(folder, None)?;
             Some(folder.map(str::to_string))
         } else {
             None
         };
-        lock(&self.schedule).watched = watched;
+        let mut schedule = lock(&self.schedule);
+        if let Some(seq) = seq {
+            if seq <= schedule.seq {
+                return Ok(());
+            }
+            schedule.seq = seq;
+        }
+        schedule.watched = watched;
         Ok(())
     }
 

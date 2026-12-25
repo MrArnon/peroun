@@ -1,7 +1,6 @@
 import "./mcp.css";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  type ActionMessage,
   extHealthRemove,
   extHealthRun,
   extHealthSetInterval,
@@ -16,15 +15,18 @@ import {
   type McpList as McpListResult,
   onExtChanged,
   onExtJob,
+  type RemoveMessage,
   type Scope,
 } from "../api";
 import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
+import { useAnnounce } from "../parts/announce";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
-import { badgeFor, type Check, checks, folderKey, MANY_SCOPES, type RemoveOutcome } from "./status";
+import { badgeFor, type Check, checks, folderKey, type RemoveOutcome } from "./status";
 import { useLive } from "./useLive";
 
+type Settings = HealthSettings | null;
 type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
 type Props = PanelProps & { onLiveStatus: ExtensionsViewProps["onLiveStatus"] };
 
@@ -40,17 +42,37 @@ const messageOf = (e: unknown) => {
 export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }: Props) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [view, setView] = useState<View>({ kind: "list" });
-  const [settings, setSettings] = useState<HealthSettings | null>(null);
+  const [settings, showSettings] = useState<HealthSettings | null>(null);
+  // Read by handlers that may run before the next render.
+  const settingsNow = useRef<HealthSettings | null>(null);
+  const setSettings = useCallback((next: Settings | ((was: Settings) => Settings)) => {
+    settingsNow.current = typeof next === "function" ? next(settingsNow.current) : next;
+    showSettings(settingsNow.current);
+  }, []);
   const settingsRead = useRef(false);
   const [checking, setChecking] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const live = useLive(visible, onLiveStatus);
+  const announce = useAnnounce();
   const mine = useRef(new Set<string>());
   const watched = useRef<string | null>(null);
   const timed = useRef(new Map<string, string>());
   const backTo = useRef<string | null>(null);
   const shown = useRef(visible);
   shown.current = visible;
+  // Opened details take focus unless the folder changed under a focus outside them.
+  const quietOpen = useRef(false);
+  const [shownFolder, setShownFolder] = useState(folder);
+  if (shownFolder !== folder) {
+    setShownFolder(folder);
+    const inside = !!document.activeElement?.closest(".ext-details");
+    quietOpen.current = !inside;
+    // The add form's scope belongs to one folder; details are read again for the new one.
+    if (view.kind === "add") {
+      if (inside) backTo.current = TOOLBAR;
+      setView({ kind: "list" });
+    }
+  }
   const key = folderKey(folder);
   const check = checks.get(key);
   const { refresh } = live;
@@ -72,7 +94,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
         },
         () => null,
       ),
-    [],
+    [setSettings],
   );
 
   // A failed read falls back to Off and is tried again the next time the tab is shown.
@@ -87,7 +109,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     return () => {
       alive = false;
     };
-  }, [visible, jobs, readSettings]);
+  }, [visible, jobs, readSettings, setSettings]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a folder change asks again.
   useEffect(() => {
@@ -158,16 +180,18 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const list = await jobs.run<McpListResult>(() => track(extMcpList(f)));
     if (list.ok) store(at, { servers: list.result.servers, checkedAtMs: list.result.checkedAtMs });
     else jobs.toast(list.error.message, "error");
-    const s = settingsRead.current ? settings : await readSettings();
+    const s = settingsRead.current ? settingsNow.current : await readSettings();
     if (s && Object.keys(s.commands).length > 0) {
       const health = await jobs.run<HealthResult[]>(() => track(extHealthRun(f)));
       if (health.ok) store(at, { health: health.result });
     }
     setChecking((c) => (c === at ? null : c));
+    // The shown time ticks every minute, so only the end of this check is spoken.
+    if (list.ok && shown.current) announce("Checked just now");
   };
 
   const saveInterval = (minutes: number) => {
-    const before = settings;
+    const before = settingsNow.current;
     setSettings((s) => (s ? { ...s, intervalMinutes: minutes } : s));
     extHealthSetInterval(minutes).catch(() => {
       setSettings(before);
@@ -205,17 +229,17 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     inKeychain: boolean,
     f: string | null = folder,
   ): Promise<RemoveOutcome> => {
-    const out = await jobs.run<ActionMessage>(() => extMcpRemove(name, scope, f, inKeychain));
+    const out = await jobs.run<RemoveMessage>(() => extMcpRemove(name, scope, f, inKeychain));
     if (!out.ok) {
-      if (out.error.message.startsWith(MANY_SCOPES)) {
+      if (out.error.code === "manyScopes") {
         return { kind: "manyScopes", message: out.error.message };
       }
       jobs.toast(out.error.code === "declined" ? "Cancelled" : out.error.message, "error");
       return { kind: "failed" };
     }
-    // The core adds a note when saved values stay in the keychain; it must not fade unread.
+    // A note that saved values stayed behind must not fade unread.
     const said = out.result?.message?.trim() ?? "";
-    jobs.toast(said || `Removed ${name}`, /keychain/i.test(said) ? "error" : "info");
+    jobs.toast(said || `Removed ${name}`, out.result?.keychain ? "error" : "info");
     extHealthRemove(name).then(
       () => setCommand(name, null),
       () => {},
@@ -247,8 +271,9 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const server = check?.servers.find((s) => s.name === name);
     return (
       <McpDetails
-        key={name}
+        key={`${name}\u0000${key}`}
         name={name}
+        focusOnOpen={!quietOpen.current}
         folder={folder}
         jobs={jobs}
         badge={server ? badgeFor(server, live.rows, check?.health ?? []) : null}
@@ -267,6 +292,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
 
   return (
     <McpList
+      folderKey={key}
       check={check}
       checking={checking === key}
       nowMs={nowMs}
@@ -276,7 +302,10 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       onCheck={checkNow}
       onAdd={() => setView({ kind: "add" })}
       onInterval={saveInterval}
-      onDetails={(name) => setView({ kind: "details", name })}
+      onDetails={(name) => {
+        quietOpen.current = false;
+        setView({ kind: "details", name });
+      }}
       onSignIn={signIn}
       onRemove={(name, scope, inKeychain) => remove(name, scope, inKeychain)}
     />

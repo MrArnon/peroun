@@ -42,7 +42,7 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 | `cargo xtask hooks` | Installs git hooks |
 | `cargo xtask changelog <version>` | Assembles `changelog.d/` fragments into `CHANGELOG.md` |
 | `cargo xtask notices` | Regenerates the dependency notices in `THIRD_PARTY_NOTICES.md` |
-| `cargo xtask bundle-prep` | Builds and stages the sidecar and key helper for a release bundle |
+| `cargo xtask bundle-prep` | Builds and stages the sidecar and the helpers `peroun-key` and `peroun-mcp-env` for a release bundle; the portable zip carries both. At start, `install_helper` copies the bundled `peroun-mcp-env` to a folder in the local data folder that only the user can reach |
 | `cargo xtask packages <version> <SHA256SUMS>` | Fills the Homebrew, Scoop and winget manifests |
 | `cargo xtask linux` | Runs the gate in a Linux container |
 | `cargo xtask windows-check` | Compiles for Windows in a container |
@@ -53,9 +53,10 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 so the look can be reviewed in a plain browser. It is for development only and never part of the
 build. Start the dev server with `npm run --workspace app/ui dev`, then open
 <http://localhost:1420/demo.html> for the list of states, or one state directly, such as
-<http://localhost:1420/demo.html?state=chat&theme=dark>. States: `empty`, `chat`, `attention`,
-`settings`, `new-session` and `profile-error`. The theme follows the system unless `theme=light`
-or `theme=dark` is given.
+<http://localhost:1420/demo.html?state=chat&theme=dark>. States include `empty`, `chat`,
+`attention`, `settings`, `new-session` and `profile-error`; the Plugins and MCP manager has its own,
+such as `plugins`, `install-menu`, `mcp-servers` and `problem-marker`. The index lists them all.
+The theme follows the system unless `theme=light` or `theme=dark` is given.
 
 ## How work is planned
 

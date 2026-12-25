@@ -205,6 +205,7 @@ A run that exits non-zero fails the job; a list that does not parse fails it wit
 | `invalidInput` | the validator's message |
 | `unknownFolder` | Not a folder Peroun knows |
 | `parse` | Could not read the agent's answer |
+| `manyScopes` | This server is set up in more than one scope. Open its details to choose which to remove. (an MCP remove without a scope, added in P3-T12) |
 
 Text is always redacted before it is cut: `Output::first_error_line` is already bounded, so the host
 does not use it for messages, and a cut first could split a secret (`postgresql://admin:secr…`) so

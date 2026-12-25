@@ -405,30 +405,28 @@ fn is_wrapper_path(path: &str) -> bool {
     file.eq_ignore_ascii_case(WRAPPER)
 }
 
-fn is_entry_id(s: &str) -> bool {
-    s.strip_prefix("mcp-").is_some_and(|hex| {
-        hex.len() == 24 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    })
-}
-
 /// `run <entry> -- <program> …` starting at `at`: the index of the program.
 fn wrapped_program(words: &[&str], at: usize) -> Option<usize> {
     let program = at + 3;
     (words.get(at) == Some(&"run")
-        && words.get(at + 1).is_some_and(|id| is_entry_id(id))
+        && words
+            .get(at + 1)
+            .is_some_and(|id| peroun_secrets::is_mcp_entry_id(id))
         && words.get(at + 2) == Some(&"--")
         && program < words.len())
     .then_some(program)
 }
 
-/// A command line split on whitespace; a Windows path with spaces may span several words.
+/// A command line split on whitespace; an absolute path with spaces may span several words.
 fn wrapper_in_words(words: &[&str]) -> Option<usize> {
-    let spans_words = words.first().is_some_and(|w| w.contains('\\'));
+    let spans_words = words
+        .first()
+        .is_some_and(|w| w.contains('\\') || w.trim_start_matches(QUOTES).starts_with('/'));
     for (i, word) in words.iter().enumerate() {
         if i > 0 && (!spans_words || word.starts_with('-')) {
             return None;
         }
-        if is_wrapper_path(word) {
+        if is_wrapper_path(word) && (i == 0 || word.contains(['/', '\\'])) {
             return wrapped_program(words, i + 1);
         }
     }
@@ -1280,6 +1278,9 @@ fn name_values(word: &str) -> Option<Step> {
                 }
                 seps.push(b[i]);
                 i += 1;
+            } else if b[i] == b'\\' && b.get(i + 1).is_some_and(|c| b"\"'".contains(c)) {
+                seps.push(b[i]);
+                i += 1;
             } else if let Some(sep) = encoded_sep(&b[i..]) {
                 seps.push(sep);
                 i += 3;
@@ -1606,6 +1607,20 @@ mod tests {
     }
 
     #[test]
+    fn escaped_json_inside_a_string_is_masked() {
+        let out =
+            redact_detail(r#"Error: {"body":"{\"password\":\"hunter2\",\"user\":\"a\"}"} next"#);
+        assert!(!out.contains("hunter2"), "{out}");
+        assert!(
+            out.starts_with(r#"Error: {"body":"{\"password\":\""#),
+            "{out}"
+        );
+        let out = redact_detail(r#"x {\'api_key\': \'fake-short\'} y"#);
+        assert!(!out.contains("fake-short"), "{out}");
+        assert_eq!(redact_detail(r"C:\tokens\file.txt"), r"C:\tokens\file.txt");
+    }
+
+    #[test]
     fn detail_cut_at_the_bound_masks_the_last_word() {
         let text = format!(
             "{} https://u:fake-pass-long@h.invalid/",
@@ -1633,6 +1648,22 @@ mod tests {
         assert!(quoted.in_keychain);
         assert_eq!(quoted.command.as_deref(), Some("node"));
         assert!(quoted.args.is_empty());
+    }
+
+    #[test]
+    fn wrapper_on_a_unix_path_with_spaces() {
+        let list = parse_mcp_list(
+            "m: /Users/a b/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             l: /home/a b/.local/share/dev.peroun.desktop/bin/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             s: /bin/sh peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             f: /usr/bin/a -v /x/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n",
+        );
+        for server in &list.servers[..2] {
+            assert_eq!(server.target, "node s.mjs");
+            assert!(server.in_keychain);
+        }
+        assert!(!list.servers[2].in_keychain);
+        assert!(!list.servers[3].in_keychain);
     }
 
     #[test]

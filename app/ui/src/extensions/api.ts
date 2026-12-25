@@ -16,7 +16,8 @@ export type JobErrorCode =
   | "declined"
   | "invalidInput"
   | "unknownFolder"
-  | "parse";
+  | "parse"
+  | "manyScopes";
 export type JobError = { code: JobErrorCode; message: string };
 
 export type JobKind =
@@ -42,6 +43,8 @@ export type Changed = { what: "plugins" | "marketplaces" | "mcp" };
 
 /** The result of a write job: what the agent's command-line tool said. */
 export type ActionMessage = { message: string };
+/** Set when saved values stayed in the keychain: no record of them, or the delete failed. */
+export type RemoveMessage = ActionMessage & { keychain?: "left" | "notDeleted" };
 
 export type PluginScope = "user" | "project" | "local" | "managed" | "other";
 export type Plugin = {
@@ -192,8 +195,13 @@ export const extMcpLogin = (name: string, folder: string | null, cols: number, r
 export const extHealthSettings = () => invoke<HealthSettings>("ext_health_settings");
 export const extHealthSetInterval = (minutes: number) =>
   invoke<void>("ext_health_set_interval", { minutes });
-export const extHealthWatch = (on: boolean, folder: string | null) =>
-  invoke<void>("ext_health_watch", { on, folder });
+// The core applies only a higher number than it has seen, so calls that land out of order, or
+// from a page before a reload, never undo a later one.
+let watchSeq = 0;
+export const extHealthWatch = (on: boolean, folder: string | null) => {
+  watchSeq = Math.max(watchSeq + 1, Date.now());
+  return invoke<void>("ext_health_watch", { on, folder, seq: watchSeq });
+};
 export const extHealthPick = (server: string) =>
   invoke<HealthCommand | null>("ext_health_pick", { server });
 export const extHealthSetArgs = (server: string, args: string[]) =>

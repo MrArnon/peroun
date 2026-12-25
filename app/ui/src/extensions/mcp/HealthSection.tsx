@@ -30,6 +30,8 @@ const codeOf = (e: unknown) =>
 /** The core's mask for a secret-looking part of an argument. */
 export const MASK = "•••";
 const isHidden = (arg: string) => arg.includes(MASK);
+export const READ_BACK =
+  "The arguments were saved, but could not be read back; the last ones read are shown.";
 export const RETYPE = `Enter the hidden arguments again: replace each ${MASK} with its value.`;
 
 export const toLines = (text: string) => {
@@ -42,6 +44,7 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
   const [editing, setEditing] = useState(false);
   const [args, setArgs] = useState("");
   const [refused, setRefused] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const hint = useId();
   const field = useId();
   const hidden = command?.args.some(isHidden) ?? false;
@@ -70,26 +73,31 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
 
   // Arguments come redacted, so a mask left in place would replace the real value.
   const save = async () => {
-    if (!command) return;
+    if (!command || saving) return;
     const next = toLines(args);
     if (next.some(isHidden)) {
       setRefused(RETYPE);
       return;
     }
+    setSaving(true);
     try {
       await extHealthSetArgs(server, next);
     } catch (e) {
       if (codeOf(e) === "invalidInput") setRefused(errorText(e));
       else fail(e);
       return;
+    } finally {
+      setSaving(false);
     }
     setEditing(false);
     setRefused(null);
-    const saved = await extHealthSettings().then(
-      (s) => s.commands[server],
-      () => undefined,
-    );
-    onCommand(saved ?? { ...command, args: next.map(() => MASK) });
+    // Only the core can say which parts to hide, so a failed read keeps the last view it gave.
+    try {
+      const saved = (await extHealthSettings()).commands[server];
+      if (saved) onCommand(saved);
+    } catch (e) {
+      jobs.toast(`${READ_BACK} ${errorText(e)}`, "error");
+    }
   };
 
   if (!command) {
@@ -161,7 +169,8 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
           />
           <span id={hint} className="mcp-hint">
             Do not put secrets in the arguments.
-            {hidden && ` Saving needs each ${MASK} replaced with its value.`}
+            {hidden &&
+              ` Saving needs each ${MASK} typed again; these arguments are stored in clear.`}
           </span>
           {refused && (
             <p className="mcp-error" role="alert">
@@ -169,7 +178,14 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
             </p>
           )}
           <div className="mcp-actions">
-            <button type="button" className="dialog-button" data-variant="primary" onClick={save}>
+            <button
+              type="button"
+              className="dialog-button"
+              data-variant="primary"
+              aria-disabled={saving || undefined}
+              aria-busy={saving || undefined}
+              onClick={save}
+            >
               Save arguments
             </button>
             <button type="button" className="dialog-button" onClick={() => setEditing(false)}>

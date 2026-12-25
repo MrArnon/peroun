@@ -952,3 +952,116 @@ fn a_scoped_remove_needs_the_scope_named_to_delete() {
     assert_eq!(entries(&h).len(), 1);
     assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
 }
+
+fn removed_from_user(_: &[String]) -> Output {
+    out(
+        0,
+        "Removed MCP server demo from user config\nFile modified: /x\n",
+    )
+}
+
+fn removed_kind(h: &H, scope: Option<Scope>) -> Result<Value, JobError> {
+    let id = h
+        .core
+        .mcp_remove("demo", scope, Some(&folder_of(h)), true)
+        .unwrap();
+    h.finish(&id).map(|result| result["keychain"].clone())
+}
+
+#[test]
+fn remove_outcomes_carry_stable_codes() {
+    let error = removed_kind(&recorded(in_several_scopes), None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::ManyScopes);
+    assert_eq!(
+        serde_json::to_value(&error).unwrap()["code"],
+        json!("manyScopes")
+    );
+
+    let clean = removed_kind(&recorded(removed_from_local), None).unwrap();
+    assert_eq!(clean, Value::Null);
+    let unknown = removed_kind(&recorded(ok_reply), None).unwrap();
+    assert_eq!(unknown, json!("left"));
+    let no_record = harness(Opts {
+        answer: removed_from_user,
+        ..Opts::default()
+    });
+    assert_eq!(
+        removed_kind(&no_record, Some(Scope::User)).unwrap(),
+        json!("left")
+    );
+
+    let h = harness(Opts {
+        store: Store {
+            fail_delete: true,
+            ..Store::default()
+        },
+        ..Opts::default()
+    });
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let config = CoreConfig {
+        runner: Arc::new(Agent {
+            answer: removed_from_local,
+            runs: Arc::clone(&h.runs),
+        }),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    let h = H {
+        core: ExtensionsCore::new(config),
+        ..h
+    };
+    assert_eq!(removed_kind(&h, None).unwrap(), json!("notDeleted"));
+}
+
+fn removed_two_lines(_: &[String]) -> Output {
+    out(
+        0,
+        "Removed MCP server demo from local config\nFile modified: /home/someone/.agent.json\n",
+    )
+}
+
+fn modified_only(_: &[String]) -> Output {
+    out(0, "File modified: /home/someone/.agent.json\nDone\n")
+}
+
+fn removed_message(h: &H, scope: Option<Scope>) -> String {
+    let id = h
+        .core
+        .mcp_remove("demo", scope, Some(&folder_of(h)), true)
+        .unwrap();
+    h.finish(&id).unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn a_remove_message_never_names_the_modified_file() {
+    for scope in [None, Some(Scope::Local)] {
+        let message = removed_message(&recorded(removed_two_lines), scope);
+        assert_eq!(message, "Removed MCP server demo from local config");
+    }
+    let message = removed_message(&recorded(modified_only), Some(Scope::Local));
+    assert!(message.starts_with("Done"), "{message}");
+    assert!(!message.contains("File modified"), "{message}");
+    assert!(!message.contains(".agent.json"), "{message}");
+}
+
+#[test]
+fn a_failed_settings_write_leaves_the_values_and_says_so() {
+    let h = recorded(removed_from_local);
+    let data = h.settings.parent().unwrap().to_path_buf();
+    fs::remove_dir_all(&data).unwrap();
+    fs::write(&data, "").unwrap();
+    let id = h
+        .core
+        .mcp_remove("demo", None, Some(&folder_of(&h)), true)
+        .unwrap();
+    let result = h.finish(&id).unwrap();
+    assert_eq!(result["keychain"], json!("left"));
+    let message = result["message"].as_str().unwrap();
+    assert!(
+        message.contains("could not update its settings"),
+        "{message}"
+    );
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+}

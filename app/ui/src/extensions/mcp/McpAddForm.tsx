@@ -66,6 +66,11 @@ export function McpAddForm({ folder, jobs, onAdded, onBack }: Props) {
     setError(null);
     setBusy(true);
     const request = extMcpAdd({ name: trimmed, scope, folder, server });
+    const retype = json
+      ? "Paste the JSON again."
+      : [...values.current.values()].some((el) => el.value !== "")
+        ? "Enter the values again."
+        : null;
     clearValues(values.current);
     if (jsonBox.current) jsonBox.current.value = "";
     const out = await jobs.run(() => request);
@@ -76,7 +81,8 @@ export function McpAddForm({ folder, jobs, onAdded, onBack }: Props) {
     } else if (out.error.code === "declined") {
       jobs.toast("Cancelled");
     } else {
-      setError(out.error.message);
+      const m = out.error.message;
+      setError(retype ? `${m}${/[.!?]$/.test(m) ? "" : "."} ${retype}` : m);
     }
   };
 
@@ -166,7 +172,13 @@ export function McpAddForm({ folder, jobs, onAdded, onBack }: Props) {
           </p>
         )}
         <div className="mcp-actions">
-          <button type="submit" className="dialog-button" data-variant="primary" disabled={busy}>
+          <button
+            type="submit"
+            className="dialog-button"
+            data-variant="primary"
+            aria-disabled={busy || undefined}
+            aria-busy={busy || undefined}
+          >
             Add server
           </button>
           <button type="button" className="dialog-button" onClick={onBack}>

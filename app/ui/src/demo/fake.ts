@@ -2,6 +2,8 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, Profile, SessionRow } from "../api";
+import { extCommand } from "./fakeExt";
+import { EMPTY_EXT, type ExtScene } from "./manager";
 
 export type Scene = {
   live: LiveSession[];
@@ -13,6 +15,8 @@ export type Scene = {
   files: string[];
   /** localStorage entries set before the app starts. */
   storage: Record<string, string>;
+  /** The Plugins and MCP manager; empty when not given. */
+  ext?: ExtScene;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -20,6 +24,7 @@ type Args = Record<string, unknown> | undefined;
 /** Answers the app's commands from `scene` in place of the Tauri host. */
 export function installFake(scene: Scene): void {
   let started = 0;
+  const ext = scene.ext ?? structuredClone(EMPTY_EXT);
   mockWindows("main");
   mockIPC(
     (cmd, payload) => {
@@ -72,7 +77,7 @@ export function installFake(scene: Scene): void {
         case "plugin:window|is_focused":
           return true;
         default:
-          return null;
+          return extCommand(cmd, args, ext);
       }
     },
     { shouldMockEvents: true },
