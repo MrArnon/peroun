@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { McpLive, McpServer, Scope } from "../api";
 import { McpRow } from "./McpRow";
 import { RemoveConfirm } from "./RemoveConfirm";
-import { ago, badgeFor, type Check } from "./status";
+import { ago, badgeFor, type Check, type RemoveOutcome } from "./status";
 
 type Props = {
   check: Check | undefined;
@@ -15,9 +15,9 @@ type Props = {
   onCheck: () => void;
   onAdd: () => void;
   onInterval: (minutes: number) => void;
-  onDetails: (name: string, remove: boolean) => void;
+  onDetails: (name: string) => void;
   onSignIn: (name: string) => void;
-  onRemove: (name: string, scope: Scope, inKeychain: boolean) => void;
+  onRemove: (name: string, scope: Scope | null, inKeychain: boolean) => Promise<RemoveOutcome>;
 };
 
 /** backTo value that gives focus to "Add server". */
@@ -33,11 +33,27 @@ const INTERVALS = [
   { minutes: 60, label: "Every hour" },
 ];
 
+function ManyScopes({ message, onDetails }: { message: string; onDetails: () => void }) {
+  const open = useRef<HTMLButtonElement>(null);
+  useEffect(() => open.current?.focus(), []);
+  return (
+    <div className="mcp-confirm" role="alert">
+      <p>{message}</p>
+      <div className="mcp-actions">
+        <button ref={open} type="button" className="dialog-button" onClick={onDetails}>
+          Open details
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function McpList(p: Props) {
   const ids = useId();
   const names = useRef(new Map<string, HTMLButtonElement>());
   const add = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [scopes, setScopes] = useState<{ name: string; message: string } | null>(null);
 
   useEffect(() => {
     const name = p.backTo.current;
@@ -46,10 +62,16 @@ export function McpList(p: Props) {
     (name === TOOLBAR ? add.current : names.current.get(name))?.focus();
   });
 
+  // Reading the server to learn its scope would start it, so the row asks with what it knows.
   const askRemove = (s: McpServer) => {
-    if (removableScope(s)) setConfirming(s.name);
-    // Without a known scope the details tell it, which means reading the server.
-    else p.onDetails(s.name, true);
+    setScopes(null);
+    setConfirming(s.name);
+  };
+
+  const confirmRemove = async (s: McpServer) => {
+    setConfirming(null);
+    const out = await p.onRemove(s.name, removableScope(s), s.inKeychain);
+    if (out.kind === "manyScopes") setScopes({ name: s.name, message: out.message });
   };
 
   const status = p.checking
@@ -119,18 +141,17 @@ export function McpList(p: Props) {
               if (el) names.current.set(s.name, el);
               else names.current.delete(s.name);
             }}
-            onDetails={() => p.onDetails(s.name, false)}
+            onDetails={() => p.onDetails(s.name)}
             onSignIn={() => p.onSignIn(s.name)}
             onRemove={() => askRemove(s)}
           >
+            {scopes?.name === s.name && (
+              <ManyScopes message={scopes.message} onDetails={() => p.onDetails(s.name)} />
+            )}
             {confirming === s.name && (
               <RemoveConfirm
                 name={s.name}
-                onRemove={() => {
-                  const scope = removableScope(s);
-                  setConfirming(null);
-                  if (scope) p.onRemove(s.name, scope, s.inKeychain);
-                }}
+                onRemove={() => void confirmRemove(s)}
                 onCancel={() => {
                   setConfirming(null);
                   names.current.get(s.name)?.focus();

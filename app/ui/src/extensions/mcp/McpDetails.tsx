@@ -22,8 +22,6 @@ type Props = {
   name: string;
   folder: string | null;
   jobs: Jobs;
-  /** Opened from the row's Remove…: ask as soon as the server is read. */
-  confirmRemove: boolean;
   badge: Badge | null;
   offByCheck: boolean;
   live: Live;
@@ -61,7 +59,7 @@ function Names({ names, kept }: { names: string[]; kept: boolean }) {
 export function McpDetails(props: Props) {
   const { name, folder, jobs, badge, live } = props;
   const [read, setRead] = useState<Read>({ state: "reading" });
-  const [confirming, setConfirming] = useState(props.confirmRemove);
+  const [confirming, setConfirming] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const started = useRef(false);

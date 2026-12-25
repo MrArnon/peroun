@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resetApi } from "../../workspace/helpers";
 import {
-  details,
   ext,
   freshFolder,
   jobResults,
@@ -90,26 +89,49 @@ test("remove from the row menu asks, then sends the row's scope without reading 
   expect(screen.getByRole("button", { name: "Add server" })).toHaveFocus();
 });
 
-test("remove without a known scope reads the details first", async () => {
+test("remove from a row with no known scope sends none and never reads the server", async () => {
   const folder = freshFolder();
-  jobResults.set("job-list", listResult([server("srv-vague", "connected")]));
-  jobResults.set("job-get:srv-vague", {
-    ok: true,
-    result: details("srv-vague", { scope: "project", inKeychain: false }),
-  });
+  jobResults.set(
+    "job-list",
+    listResult([server("srv-vague", "connected", { scope: null, inKeychain: true })]),
+  );
   renderPanel({ folder });
   await checkNow("srv-vague");
   const menu = await openMenu("srv-vague");
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
-  await screen.findByRole("heading", { name: "srv-vague" });
   const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-vague?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() =>
-    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-vague", "project", folder, false),
+    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-vague", null, folder, true),
   );
   await waitFor(() =>
     expect(screen.getByRole("list", { name: "MCP servers" })).toBeEmptyDOMElement(),
   );
+  expect(ext.extMcpGet).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { name: "srv-vague" })).toBeNull();
+});
+
+test("a server in several scopes says so on its row and offers its details", async () => {
+  const folder = freshFolder();
+  const message =
+    "This server is set up in more than one scope. Open its details to choose which to remove.";
+  jobResults.set("job-list", listResult([server("srv-twice", "connected")]));
+  jobResults.set("job-remove", { ok: false, error: { code: "failed", message } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-twice");
+  const menu = await openMenu("srv-twice");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-twice?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  const alert = await within(rowOf("srv-twice")).findByRole("alert");
+  expect(alert).toHaveTextContent(message);
+  expect(toastMessages(panel.toast)).not.toContain(message);
+  expect(ext.extMcpGet).not.toHaveBeenCalled();
+  const open = within(alert).getByRole("button", { name: "Open details" });
+  expect(open).toHaveFocus();
+  fireEvent.click(open);
+  await screen.findByRole("heading", { name: "srv-twice" });
+  await waitFor(() => expect(ext.extMcpGet).toHaveBeenCalledWith("srv-twice", folder));
 });
 
 test("health arguments are saved one per line", async () => {

@@ -19,10 +19,18 @@ import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
-import { badgeFor, type Check, checks, folderKey, type ListResult } from "./status";
+import {
+  badgeFor,
+  type Check,
+  checks,
+  folderKey,
+  type ListResult,
+  MANY_SCOPES,
+  type RemoveOutcome,
+} from "./status";
 import { useLive } from "./useLive";
 
-type View = { kind: "list" } | { kind: "details"; name: string; remove: boolean } | { kind: "add" };
+type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
 type Props = PanelProps & { onLiveStatus: ExtensionsViewProps["onLiveStatus"] };
 
 // Literal sizes: terminals resize when they attach.
@@ -169,12 +177,19 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     setView({ kind: "list" });
   };
 
-  const remove = async (name: string, scope: Scope, inKeychain: boolean) => {
+  const remove = async (
+    name: string,
+    scope: Scope | null,
+    inKeychain: boolean,
+  ): Promise<RemoveOutcome> => {
     const f = folder;
     const out = await jobs.run(() => extMcpRemove(name, scope, f, inKeychain));
     if (!out.ok) {
+      if (out.error.message.startsWith(MANY_SCOPES)) {
+        return { kind: "manyScopes", message: out.error.message };
+      }
       jobs.toast(out.error.code === "declined" ? "Cancelled" : out.error.message, "error");
-      return;
+      return { kind: "failed" };
     }
     jobs.toast(`Removed ${name}`);
     const at = folderKey(f);
@@ -182,6 +197,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     if (was) store(at, { servers: was.servers.filter((s) => s.name !== name) });
     backTo.current = TOOLBAR;
     setView((v) => (v.kind === "details" && v.name === name ? { kind: "list" } : v));
+    return { kind: "removed" };
   };
 
   if (view.kind === "add") {
@@ -207,7 +223,6 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
         name={name}
         folder={folder}
         jobs={jobs}
-        confirmRemove={view.remove}
         badge={server ? badgeFor(server, live.rows, check?.health ?? []) : null}
         offByCheck={server?.status === "disabled"}
         live={live}
@@ -233,7 +248,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       onCheck={checkNow}
       onAdd={() => setView({ kind: "add" })}
       onInterval={saveInterval}
-      onDetails={(name, remove) => setView({ kind: "details", name, remove })}
+      onDetails={(name) => setView({ kind: "details", name })}
       onSignIn={signIn}
       onRemove={remove}
     />
