@@ -405,17 +405,13 @@ fn is_wrapper_path(path: &str) -> bool {
     file.eq_ignore_ascii_case(WRAPPER)
 }
 
-fn is_entry_id(s: &str) -> bool {
-    s.strip_prefix("mcp-").is_some_and(|hex| {
-        hex.len() == 24 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    })
-}
-
 /// `run <entry> -- <program> …` starting at `at`: the index of the program.
 fn wrapped_program(words: &[&str], at: usize) -> Option<usize> {
     let program = at + 3;
     (words.get(at) == Some(&"run")
-        && words.get(at + 1).is_some_and(|id| is_entry_id(id))
+        && words
+            .get(at + 1)
+            .is_some_and(|id| peroun_secrets::is_mcp_entry_id(id))
         && words.get(at + 2) == Some(&"--")
         && program < words.len())
     .then_some(program)
