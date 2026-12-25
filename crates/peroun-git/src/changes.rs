@@ -566,15 +566,24 @@ fn ignored_flags(
         "--non-matching",
     ];
     let out = run_git_fed(git, dir, &args, input, limits, &[1])?;
-    let text = String::from_utf8_lossy(&out);
+    ignored_records(&out, rels.len())
+}
+
+// A missing record would read as "not ignored", so any count but one per path is a failure.
+fn ignored_records(out: &[u8], count: usize) -> Result<Vec<bool>, GitError> {
+    let text = String::from_utf8_lossy(out);
     let fields: Vec<&str> = text.split('\0').collect();
-    let mut flags: Vec<bool> = fields
+    let flags: Vec<bool> = fields
         .as_chunks::<4>()
         .0
         .iter()
         .map(|[_, _, pattern, _]| ignoring_pattern(pattern))
         .collect();
-    flags.resize(rels.len(), false);
+    if flags.len() != count {
+        return Err(GitError::Failed(
+            "git did not say which files it ignores".to_string(),
+        ));
+    }
     Ok(flags)
 }
 
@@ -840,5 +849,21 @@ mod tests {
         assert!(open_checked(&checked, &before).is_err());
         let target_meta = fs::symlink_metadata(&target).unwrap();
         assert!(open_checked(&target, &target_meta).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod ignore_tests {
+    use super::*;
+
+    #[test]
+    fn missing_ignore_records_fail_closed() {
+        let two = b".gitignore\x002\x00secret.txt\x00./secret.txt\x00\x00\x00\x00./plain.txt\x00";
+        assert_eq!(ignored_records(two, 2).unwrap(), [true, false]);
+        assert!(matches!(ignored_records(two, 3), Err(GitError::Failed(_))));
+        assert!(matches!(ignored_records(b"", 1), Err(GitError::Failed(_))));
+        let one = b".gitignore\x002\x00secret.txt\x00./secret.txt\x00";
+        assert!(matches!(ignored_records(one, 2), Err(GitError::Failed(_))));
+        assert_eq!(ignored_records(b"", 0).unwrap(), Vec::<bool>::new());
     }
 }
