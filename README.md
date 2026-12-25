@@ -30,6 +30,10 @@ fast and stays light. Everything stays on your machine.
   failed, and a system notification tells you while Peroun is in the background.
 - **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
   key, a gateway or a cloud provider. Keys live in the system keychain.
+- **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
+  and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
+  program or a web address, check their status and sign in where a server asks. The values a
+  server needs stay in the system keychain, and Peroun asks before anything runs on your machine.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
 
