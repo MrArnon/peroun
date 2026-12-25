@@ -48,8 +48,8 @@ Run by the controller on the release candidate, after this record.
 | Bundle: initial JavaScript, 170 KiB (0.5.0: 165.1 KiB) | pending: controller |
 | Bundle: initial CSS, 20 KiB (0.5.0: 7.7 KiB) | pending: controller |
 | Bundle: manager view, 30 KiB (0.5.0: 18.1 KiB) | pending: controller |
-| Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | pending: controller |
-| `cargo xtask check --fast`, UI tests (Vitest) and `tsc --noEmit` on `lane/p3b-rc` | pending |
+| Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: 6 hits, all identifiers or an environment variable name, none added since 0.5.0 |
+| `cargo xtask check --fast`, UI tests (Vitest) and `tsc --noEmit` | Pass at `73df0b2d8213f201e44c305c5c1992812a4ef49f`; UI 620 passed in 151 files |
 
 ## Layout check in the browser
 
