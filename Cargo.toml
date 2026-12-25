@@ -23,3 +23,8 @@ codegen-units = 1
 lto = true
 opt-level = 3
 strip = true
+
+# The redaction tests push megabytes through scans that are ~15x slower unoptimised. Level 1 is
+# not enough: it keeps sharing the unoptimised generic code of the dependencies.
+[profile.test.package.peroun-cli]
+opt-level = 2
