@@ -40,14 +40,14 @@ Run by the controller on the release candidate, after this record.
 
 | Check | Result |
 | --- | --- |
-| `cargo xtask check` on macOS | pending: controller |
-| `cargo xtask linux` (Debian bookworm container) | pending: controller |
-| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | pending: controller |
-| CI (GitHub Actions) on macOS, Windows and Linux | pending: controller |
-| Release workflow publishes "Peroun 0.5.1" | pending: controller |
-| Bundle: initial JavaScript, 170 KiB (0.5.0: 165.1 KiB) | pending: controller |
-| Bundle: initial CSS, 20 KiB (0.5.0: 7.7 KiB) | pending: controller |
-| Bundle: manager view, 30 KiB (0.5.0: 18.1 KiB) | pending: controller |
+| `cargo xtask check` on macOS | Pass at `2b630f571ae433d9ce387d31f2b3696f0607524f` (739 Rust, 620 UI, 237 sidecar tests) |
+| `cargo xtask linux` (Debian bookworm container) | Pass (736 Rust tests) |
+| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
+| CI (GitHub Actions) on macOS, Windows and Linux | Pass at the same commit (run 51782861760) |
+| Release workflow publishes "Peroun 0.5.1" | Recorded after the tag; see the release page |
+| Bundle: initial JavaScript, 170 KiB (0.5.0: 165.1 KiB) | 165.3 KiB |
+| Bundle: initial CSS, 20 KiB (0.5.0: 7.7 KiB) | 7.8 KiB |
+| Bundle: manager view, 30 KiB (0.5.0: 18.1 KiB) | 19.1 KiB, plus 2.4 KiB CSS |
 | Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: 6 hits, all identifiers or an environment variable name, none added since 0.5.0 |
 | `cargo xtask check --fast`, UI tests (Vitest) and `tsc --noEmit` | Pass at `73df0b2d8213f201e44c305c5c1992812a4ef49f`; UI 620 passed in 151 files |
 

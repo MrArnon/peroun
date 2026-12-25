@@ -113,8 +113,8 @@ The demo scene keys above; the rest is the checklist.
 
 ## Steps
 
-- [ ] Gates on merged `main`; bundle numbers.
-- [ ] Unused `.plg-menu-*` rules deleted; `cargo xtask check` still passes.
+- [x] Gates on merged `main`; bundle numbers.
+- [x] Unused `.plg-menu-*` rules deleted; `cargo xtask check` still passes.
 - [x] Demo scenes and their keys.
 - [x] Browser checks and screenshots at the three sizes, both themes, and after resizing; findings
   fixed in one wave and re-shot.
