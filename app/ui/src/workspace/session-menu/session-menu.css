@@ -1,0 +1,74 @@
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 8px;
+}
+
+.sidebar .sidebar-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.session-filter {
+  position: relative;
+}
+
+.session-filter > button {
+  padding: 4px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.session[data-unread] .session-title {
+  font-weight: 600;
+}
+
+.session-unread {
+  display: inline-flex;
+  align-self: center;
+  color: var(--accent-bg);
+}
+
+.session-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 18ch;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 4px 16px var(--overlay);
+}
+
+.session-menu button {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.session-menu button:hover,
+.session-menu button:focus {
+  background: var(--surface-2-bg);
+}
+
+.session-menu button:focus-visible,
+.session-filter > button:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}
