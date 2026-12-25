@@ -12,7 +12,7 @@ export function TasksSlot(props: {
   onClearFinished: () => void;
 }) {
   const id = useId();
-  const [expanded, setExpanded] = useState(openStrips.has(props.sessionKey));
+  const [expanded, setExpanded] = useState(!!openStrips[props.sessionKey]);
   if (!props.tasks.length) return null;
   return (
     <>
@@ -22,8 +22,7 @@ export function TasksSlot(props: {
         aria-expanded={expanded}
         aria-controls={id}
         onClick={() => {
-          if (expanded) openStrips.delete(props.sessionKey);
-          else openStrips.add(props.sessionKey);
+          openStrips[props.sessionKey] = !expanded;
           setExpanded(!expanded);
         }}
       >
