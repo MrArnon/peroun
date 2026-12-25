@@ -637,3 +637,53 @@ fn an_add_that_times_out_keeps_its_values() {
     let file: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
     assert_eq!(file["keychainEntries"].as_array().unwrap().len(), 1);
 }
+
+struct Gate {
+    runs: Calls,
+    open: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Runner for Gate {
+    fn run(&self, spec: &RunSpec) -> Result<Output, RunError> {
+        self.runs.lock().unwrap().push(spec.args.join(" "));
+        let _ = self
+            .open
+            .lock()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(10));
+        Ok(out(0, "ok\n"))
+    }
+}
+
+#[test]
+fn health_runs_are_coalesced_per_folder() {
+    let h = harness(Opts::default());
+    let program = h.work.join("check");
+    fs::write(&program, "").unwrap();
+    let mut file = record_file(&h.work, "demo");
+    file["healthCommands"]["demo"]["program"] = json!(program.to_string_lossy());
+    fs::write(&h.settings, file.to_string()).unwrap();
+    let (release, open) = std::sync::mpsc::channel();
+    let config = CoreConfig {
+        runner: Arc::new(Gate {
+            runs: Arc::clone(&h.runs),
+            open: Mutex::new(open),
+        }),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    let h = H {
+        core: ExtensionsCore::new(config),
+        ..h
+    };
+    let folder = h.work.to_string_lossy().into_owned();
+    let first = h.core.health_run(Some(&folder)).unwrap();
+    let second = h.core.health_run(Some(&folder)).unwrap();
+    assert_eq!(first, second);
+    release.send(()).unwrap();
+    h.finish(&first).unwrap();
+    let third = h.core.health_run(Some(&folder)).unwrap();
+    assert_ne!(third, first, "a finished run is not reused");
+    release.send(()).unwrap();
+    h.finish(&third).unwrap();
+    assert_eq!(h.runs().len(), 2);
+}

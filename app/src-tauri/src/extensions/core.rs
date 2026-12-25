@@ -259,7 +259,8 @@ pub struct ExtensionsCore {
     ctx: Arc<Ctx>,
     scheduler: Scheduler,
     next: AtomicU64,
-    listing: Arc<Mutex<HashMap<PathBuf, String>>>,
+    listing: Running,
+    checking: Running,
     schedule: Mutex<Schedule>,
     pick_program: PickProgram,
     sessions: OpenSessions,
@@ -273,24 +274,20 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Forgets a running list when its job ends, however it ends.
-/// A job refused at submit never ran, and its caller still holds the lock, so only a job that ran
-/// clears its entry.
+type Running = Arc<Mutex<HashMap<PathBuf, String>>>;
+
+/// Forgets a running job when it ends, however it ends.
 struct Listed {
-    listing: Arc<Mutex<HashMap<PathBuf, String>>>,
+    running: Running,
     key: PathBuf,
     id: String,
-    ran: bool,
 }
 
 impl Drop for Listed {
     fn drop(&mut self) {
-        if !self.ran {
-            return;
-        }
-        let mut listing = lock(&self.listing);
-        if listing.get(&self.key) == Some(&self.id) {
-            listing.remove(&self.key);
+        let mut running = lock(&self.running);
+        if running.get(&self.key) == Some(&self.id) {
+            running.remove(&self.key);
         }
     }
 }
@@ -334,6 +331,7 @@ impl ExtensionsCore {
             scheduler: Scheduler::new(emit),
             next: AtomicU64::new(0),
             listing: Arc::default(),
+            checking: Arc::default(),
             schedule: Mutex::new(Schedule {
                 watched: None,
                 last_ms: started,
@@ -501,37 +499,38 @@ fn not_saved(why: NotSaved) -> JobError {
 }
 
 impl ExtensionsCore {
-    /// One list per folder at a time: a call while one is queued or running gets its job id.
-    pub fn mcp_list(&self, folder: Option<&str>) -> Result<String, JobError> {
-        let cwd = self.ctx.resolve(folder, None)?;
-        let mut listing = lock(&self.listing);
-        if let Some(id) = listing.get(&cwd) {
-            return Ok(id.clone());
-        }
-        let id = self.next_id();
-        let mut guard = Listed {
-            listing: Arc::clone(&self.listing),
+    /// One job per folder in `running` at a time: a call while one is queued or running gets its
+    /// job id. The lock is not held across submit, so a job that ends at once can clear its entry.
+    fn coalesced(
+        &self,
+        running: &Running,
+        cwd: PathBuf,
+        kind: JobKind,
+        work: impl FnOnce(&Ctx, &Path) -> Result<Value, JobError> + Send + 'static,
+    ) -> Result<String, JobError> {
+        let id = {
+            let mut map = lock(running);
+            if let Some(id) = map.get(&cwd) {
+                return Ok(id.clone());
+            }
+            let id = self.next_id();
+            map.insert(cwd.clone(), id.clone());
+            id
+        };
+        let guard = Listed {
+            running: Arc::clone(running),
             key: cwd.clone(),
             id: id.clone(),
-            ran: false,
         };
-        listing.insert(cwd.clone(), id.clone());
-        let submitted = self.submit_as(
-            id.clone(),
-            JobKind::McpList,
-            Access::Read,
-            &[],
-            move |ctx| {
-                guard.ran = true;
-                let listed = mcp::list(ctx, &cwd);
-                drop(guard);
-                listed
-            },
-        );
-        if submitted.is_err() {
-            listing.retain(|_, v| *v != id);
-        }
-        submitted
+        self.submit_as(id, kind, Access::Read, &[], move |ctx| {
+            let _guard = guard;
+            work(ctx, &cwd)
+        })
+    }
+
+    pub fn mcp_list(&self, folder: Option<&str>) -> Result<String, JobError> {
+        let cwd = self.ctx.resolve(folder, None)?;
+        self.coalesced(&self.listing, cwd, JobKind::McpList, mcp::list)
     }
 
     pub fn mcp_get(&self, name: &str, folder: Option<&str>) -> Result<String, JobError> {
@@ -685,10 +684,11 @@ impl ExtensionsCore {
             .map_err(not_saved)
     }
 
+    /// Coalesced per folder like [`ExtensionsCore::mcp_list`], so a slow run never piles up.
     pub fn health_run(&self, folder: Option<&str>) -> Result<String, JobError> {
         let cwd = self.ctx.resolve(folder, None)?;
-        self.submit(JobKind::HealthRun, Access::Read, &[], move |ctx| {
-            Ok(serde_json::to_value(health::run(ctx, &cwd)).unwrap_or(Value::Null))
+        self.coalesced(&self.checking, cwd, JobKind::HealthRun, |ctx, cwd| {
+            Ok(serde_json::to_value(health::run(ctx, cwd)).unwrap_or(Value::Null))
         })
     }
 
