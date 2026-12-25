@@ -289,7 +289,7 @@ pub async fn ext_install_in_terminal(
     rows: u16,
 ) -> Result<String, JobError> {
     with_core(app, move |app, core| {
-        let opened = core.install_terminal_spec(&id, scope, folder.as_deref(), cols, rows)?;
+        let opened = core.install_terminal(&id, scope, folder.as_deref(), cols, rows)?;
         open_terminal(app, opened)
     })
     .await
@@ -378,8 +378,12 @@ pub async fn ext_health_watch(
     app: AppHandle,
     on: bool,
     folder: Option<String>,
+    seq: Option<u64>,
 ) -> Result<(), JobError> {
-    with_core(app, move |_, core| core.health_watch(on, folder.as_deref())).await
+    with_core(app, move |_, core| {
+        core.health_watch_seq(on, folder.as_deref(), seq)
+    })
+    .await
 }
 
 #[tauri::command]

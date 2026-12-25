@@ -45,11 +45,20 @@ fn part(text: &str) -> String {
     clean_line(text, PART_LIMIT)
 }
 
+/// An empty word, or one holding spaces, is quoted so every argument that runs is seen.
+fn shown_word(word: &str) -> String {
+    let shown = part(word);
+    if shown.is_empty() || word.contains(char::is_whitespace) {
+        format!("\"{shown}\"")
+    } else {
+        shown
+    }
+}
+
 fn program_line(program: &str, args: &[String]) -> String {
     std::iter::once(program)
         .chain(args.iter().map(String::as_str))
-        .map(part)
-        .filter(|word| !word.is_empty())
+        .map(shown_word)
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -237,6 +246,16 @@ impl super::core::Consent for DialogConsent {
 mod tests {
     use super::*;
     use rfd::MessageDialogResult as R;
+
+    #[test]
+    fn every_argument_is_shown() {
+        let (_, body, _) = consent_text(&ConsentRequest::AddProgramServer {
+            name: "s".into(),
+            command: "node".into(),
+            args: ["", "\u{200b}", "a b", "--x"].map(String::from).to_vec(),
+        });
+        assert!(body.ends_with("\nnode \"\" \"\" \"a b\" --x"), "{body}");
+    }
 
     #[test]
     fn only_the_confirming_label_grants() {

@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use crate::command::{Name, hide_userinfo};
+use crate::command::{Name, debug_text};
 use crate::plugins::lines;
 use crate::text::clean_line;
 
@@ -24,7 +24,7 @@ impl fmt::Debug for Marketplace {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Marketplace")
             .field("name", &self.name)
-            .field("source", &hide_userinfo(&self.source))
+            .field("source", &debug_text(&self.source))
             .field("kind", &self.kind)
             .field("plugins", &self.plugins)
             .finish()

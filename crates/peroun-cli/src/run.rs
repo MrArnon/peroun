@@ -33,7 +33,10 @@ pub struct RunSpec {
 impl fmt::Debug for RunSpec {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let env_names: Vec<&str> = self.env_set.iter().map(|(k, _)| k.as_str()).collect();
-        let args: Vec<String> = self.args.iter().map(|a| hide_userinfo(a)).collect();
+        let args: Vec<String> = crate::mcp::redact_args(&self.args)
+            .iter()
+            .map(|a| hide_userinfo(a))
+            .collect();
         f.debug_struct("RunSpec")
             .field("program", &self.program)
             .field("args", &args)
@@ -100,7 +103,7 @@ impl Output {
     pub fn first_error_line(&self) -> Option<String> {
         self.stderr
             .lines()
-            .map(|line| clean_line(line, ERROR_LINE_LIMIT))
+            .map(|line| clean_line(&crate::mcp::redact_detail(line), ERROR_LINE_LIMIT))
             .find(|line| !line.is_empty())
     }
 }

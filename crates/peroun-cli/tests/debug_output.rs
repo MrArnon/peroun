@@ -111,3 +111,41 @@ fn source_refuses_line_separators() {
         assert!(peroun_cli::command::Source::parse(s).is_err(), "{s:?}");
     }
 }
+
+#[test]
+fn debug_hides_secret_shaped_arguments_and_sources() {
+    let url = "https://x.invalid/repo.git?private_token=fake-secret-1";
+    let source = peroun_cli::command::Source::parse(url).unwrap();
+    let market = peroun_cli::Marketplace {
+        name: "m".into(),
+        source: url.into(),
+        kind: peroun_cli::SourceKind::Git,
+        plugins: None,
+    };
+    let mut spec = spec_for(
+        &CliCommand::McpList,
+        &PathBuf::from("agent"),
+        &std::env::temp_dir(),
+    );
+    spec.args = ["--token", "fake-secret-2", "sk-fake-secret-3", url]
+        .map(String::from)
+        .to_vec();
+    let shown = format!("{source:?} {market:?} {spec:?}");
+    assert!(!shown.contains("fake-secret"), "{shown}");
+    assert!(shown.contains("x.invalid/repo.git"), "{shown}");
+    assert!(shown.contains("--token"), "{shown}");
+}
+
+#[test]
+fn first_error_line_is_redacted() {
+    let out = peroun_cli::run::Output {
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: "\nerror: bad --token fake-secret-4 for https://u:fake-secret-5@x.invalid/\n"
+            .to_string(),
+        stderr_truncated: false,
+    };
+    let line = out.first_error_line().unwrap();
+    assert!(!line.contains("fake-secret"), "{line}");
+    assert!(line.starts_with("error: bad --token"), "{line}");
+}
