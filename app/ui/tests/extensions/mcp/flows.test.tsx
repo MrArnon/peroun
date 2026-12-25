@@ -208,3 +208,29 @@ test.each([
   expect(toastMessages(panel.toast)).not.toContain("Removed srv-kept");
   expect(panel.toast).toHaveBeenCalledWith(message, "error");
 });
+
+test("a removed server's health command is removed too", async () => {
+  const folder = freshFolder();
+  jobResults.set("job-list", listResult([server("srv-done", "connected", { scope: "user" })]));
+  renderPanel({ folder });
+  await checkNow("srv-done");
+  const menu = await openMenu("srv-done");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-done?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(ext.extHealthRemove).toHaveBeenCalledWith("srv-done"));
+});
+
+test("a failed remove keeps the health command", async () => {
+  const folder = freshFolder();
+  jobResults.set("job-list", listResult([server("srv-stays", "connected", { scope: "user" })]));
+  jobResults.set("job-remove", { ok: false, error: { code: "failed", message: "No luck." } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-stays");
+  const menu = await openMenu("srv-stays");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-stays?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(toastMessages(panel.toast)).toContain("No luck."));
+  expect(ext.extHealthRemove).not.toHaveBeenCalled();
+});

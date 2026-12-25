@@ -2,6 +2,7 @@ import "./mcp.css";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   type ActionMessage,
+  extHealthRemove,
   extHealthRun,
   extHealthSetInterval,
   extHealthSettings,
@@ -205,6 +206,10 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     // The core adds a note when saved values stay in the keychain; it must not fade unread.
     const said = out.result?.message?.trim() ?? "";
     jobs.toast(said || `Removed ${name}`, /keychain/i.test(said) ? "error" : "info");
+    extHealthRemove(name).then(
+      () => setCommand(name, null),
+      () => {},
+    );
     const at = folderKey(f);
     const was = checks.get(at);
     if (was) store(at, { servers: was.servers.filter((s) => s.name !== name) });
