@@ -1,0 +1,63 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { PanelProps } from "../../../src/extensions/ExtensionsView";
+import { PluginsPanel } from "../../../src/extensions/plugins/PluginsPanel";
+import { live, mocks, resetApi } from "../../workspace/helpers";
+import {
+  deferred,
+  ext,
+  type FakeJobs,
+  fakeJobs,
+  handlers,
+  list,
+  ok,
+  plugin,
+  reloaded,
+  resetExtApi,
+  toasted,
+} from "./helpers";
+
+vi.mock("../../../src/api", async () => (await import("../../workspace/helpers")).createApiMock());
+vi.mock("../../../src/extensions/api", async () => (await import("./helpers")).createExtApiMock());
+
+let jobs: FakeJobs;
+
+beforeEach(() => {
+  resetApi();
+  resetExtApi();
+  jobs = fakeJobs();
+});
+
+afterEach(cleanup);
+
+const props = (over: Partial<PanelProps> = {}): PanelProps => ({
+  folder: "/work/alpha",
+  jobs: jobs as unknown as PanelProps["jobs"],
+  visible: true,
+  onOpenTerminal: vi.fn(),
+  ...over,
+});
+
+const OFFER = /Open sessions keep their plugins until they reload/;
+
+test("stale_reload_pass_keeps_a_newer_offer", async () => {
+  handlers.extPlugins = () => ok(list([plugin("alpha"), plugin("beta")]));
+  mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "ready")]);
+  const first = deferred<ReturnType<typeof reloaded>>();
+  ext.agentReloadPlugins.mockImplementationOnce(() => first.promise);
+  render(<PluginsPanel {...props()} />);
+
+  fireEvent.click(await screen.findByRole("switch", { name: "alpha" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload open sessions" }));
+  await waitFor(() => expect(ext.agentReloadPlugins).toHaveBeenCalledTimes(1));
+
+  fireEvent.click(screen.getByRole("switch", { name: "beta" }));
+  await waitFor(() => expect(ext.extPluginAction).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("button", { name: "Reload open sessions" })).toBeInTheDocument();
+
+  await act(async () => first.resolve(reloaded(false)));
+  await act(async () => {});
+  expect(screen.getByText(OFFER)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reload open sessions" })).toBeInTheDocument();
+  expect(toasted(jobs, "Reloaded 1 session")).toBe(true);
+});

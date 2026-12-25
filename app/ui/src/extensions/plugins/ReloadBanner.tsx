@@ -18,7 +18,15 @@ export function ReloadBanner({ jobs, onDone }: Props) {
   const reloaded = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const anyway = useRef<HTMLButtonElement>(null);
-  const done = () => onDone(focusIn(root.current));
+  const alive = useRef(true);
+  const done = () => alive.current && onDone(focusIn(root.current));
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (phase.kind === "held" && focusIn(root.current)) {
@@ -42,7 +50,7 @@ export function ReloadBanner({ jobs, onDone }: Props) {
 
   const finish = (held: LiveSession[]) => {
     if (held.length > 0) {
-      setPhase({ kind: "held", sessions: held });
+      if (alive.current) setPhase({ kind: "held", sessions: held });
       return;
     }
     jobs.toast(`Reloaded ${plural(reloaded.current, "session", "sessions")}`);
