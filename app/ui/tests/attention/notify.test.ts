@@ -1,18 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  isPermissionGranted: vi.fn(),
-  requestPermission: vi.fn(),
-  sendNotification: vi.fn(),
+  notifySend: vi.fn(),
   isFocused: vi.fn(),
   setBadgeCount: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-notification", () => ({
-  isPermissionGranted: mocks.isPermissionGranted,
-  requestPermission: mocks.requestPermission,
-  sendNotification: mocks.sendNotification,
-}));
+vi.mock("../../src/api", () => ({ notifySend: mocks.notifySend }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     isFocused: mocks.isFocused,
@@ -23,69 +17,144 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 const SETTING = "peroun.notifications";
 
+const load = () => import("../../src/notify");
+
 beforeEach(() => {
+  vi.resetModules();
   localStorage.clear();
   for (const fn of Object.values(mocks)) fn.mockReset();
-  mocks.isPermissionGranted.mockResolvedValue(true);
-  mocks.requestPermission.mockResolvedValue("granted");
-  mocks.sendNotification.mockReturnValue(undefined);
+  mocks.notifySend.mockResolvedValue({ outcome: "sent" });
   mocks.isFocused.mockResolvedValue(false);
   mocks.setBadgeCount.mockResolvedValue(undefined);
 });
 
-test("notification_only_when_unfocused_and_enabled", async () => {
-  const { notifyAttention } = await import("../../src/notify");
+test("sends_when_unfocused_or_hidden", async () => {
+  const { notifyAttention } = await load();
 
-  await notifyAttention("alpha", "needsYou");
-  expect(mocks.sendNotification).toHaveBeenCalledTimes(1);
-  expect(mocks.sendNotification).toHaveBeenLastCalledWith({
-    title: "alpha",
-    body: "needs your input",
-  });
-
-  await notifyAttention("alpha", "finished");
-  expect(mocks.sendNotification).toHaveBeenLastCalledWith({ title: "alpha", body: "finished" });
-  await notifyAttention("alpha", "failed");
-  expect(mocks.sendNotification).toHaveBeenLastCalledWith({ title: "alpha", body: "failed" });
-  expect(mocks.sendNotification).toHaveBeenCalledTimes(3);
-
-  mocks.sendNotification.mockClear();
   mocks.isFocused.mockResolvedValue(true);
-  await notifyAttention("alpha", "finished");
-  expect(mocks.sendNotification).not.toHaveBeenCalled();
+  await notifyAttention("alpha", "needsYou", false);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(1);
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("needsYou", "alpha");
 
   mocks.isFocused.mockResolvedValue(false);
+  await notifyAttention("alpha", "finished", true);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(2);
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("finished", "alpha");
+
+  await notifyAttention("alpha", "failed", false);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(3);
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
+
+  mocks.isFocused.mockResolvedValue(true);
+  await notifyAttention("alpha", "finished", true);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(3);
+});
+
+test("setting_off_sends_nothing", async () => {
+  const { notifyAttention } = await load();
   localStorage.setItem(SETTING, "false");
-  await notifyAttention("alpha", "finished");
-  expect(mocks.sendNotification).not.toHaveBeenCalled();
+  for (const focused of [true, false]) {
+    mocks.isFocused.mockResolvedValue(focused);
+    for (const visible of [true, false]) {
+      await notifyAttention("alpha", "needsYou", visible);
+      await notifyAttention("alpha", "finished", visible);
+      await notifyAttention("alpha", "failed", visible);
+    }
+  }
+  expect(mocks.notifySend).not.toHaveBeenCalled();
 });
 
-test("notification_requests_permission_when_not_granted", async () => {
-  const { notifyAttention } = await import("../../src/notify");
-  mocks.isPermissionGranted.mockResolvedValue(false);
-  await notifyAttention("alpha", "finished");
-  expect(mocks.requestPermission).toHaveBeenCalled();
-  expect(mocks.sendNotification).toHaveBeenCalledTimes(1);
-
-  mocks.sendNotification.mockClear();
-  mocks.requestPermission.mockResolvedValue("denied");
-  await notifyAttention("alpha", "finished");
-  expect(mocks.sendNotification).not.toHaveBeenCalled();
-});
-
-test("notify_swallows_platform_errors", async () => {
-  const { notifyAttention, setBadge } = await import("../../src/notify");
+test("focus_check_failure_counts_as_not_focused", async () => {
+  const { notifyAttention } = await load();
   mocks.isFocused.mockRejectedValue(new Error("no window"));
-  await expect(notifyAttention("alpha", "failed")).resolves.toBeUndefined();
+  await expect(notifyAttention("alpha", "failed", true)).resolves.toBeUndefined();
+  expect(mocks.notifySend).toHaveBeenCalledTimes(1);
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
+});
 
-  mocks.isFocused.mockResolvedValue(false);
-  mocks.sendNotification.mockImplementation(() => {
-    throw new Error("denied by os");
+test("failure_is_recorded_not_thrown", async () => {
+  const { notifyAttention, lastNotifyProblem, onNotifyProblem } = await load();
+  expect(lastNotifyProblem()).toBeNull();
+  const listener = vi.fn();
+  const stop = onNotifyProblem(listener);
+
+  mocks.notifySend.mockResolvedValue({ outcome: "failed", reason: "noService" });
+  await expect(notifyAttention("alpha", "needsYou", false)).resolves.toBeUndefined();
+  const first = lastNotifyProblem();
+  expect(first).toEqual({ outcome: "failed", reason: "noService", at: expect.any(Number) });
+  expect(Number.isFinite(first?.at)).toBe(true);
+  expect(listener).toHaveBeenLastCalledWith(
+    expect.objectContaining({ outcome: "failed", reason: "noService", at: expect.any(Number) }),
+  );
+
+  mocks.notifySend.mockRejectedValue(new Error("ipc down"));
+  await expect(notifyAttention("alpha", "finished", false)).resolves.toBeUndefined();
+  expect(lastNotifyProblem()).toEqual({
+    outcome: "failed",
+    reason: "unavailable",
+    at: expect.any(Number),
   });
-  await expect(notifyAttention("alpha", "failed")).resolves.toBeUndefined();
+  expect(listener).toHaveBeenLastCalledWith(
+    expect.objectContaining({ outcome: "failed", reason: "unavailable" }),
+  );
+  expect(JSON.stringify(lastNotifyProblem())).not.toContain("ipc down");
 
-  mocks.setBadgeCount.mockRejectedValue(new Error("unsupported"));
-  await expect(setBadge(2)).resolves.toBeUndefined();
+  mocks.notifySend.mockResolvedValue({ outcome: "sent" });
+  await notifyAttention("alpha", "finished", false);
+  expect(lastNotifyProblem()).toBeNull();
+  expect(listener).toHaveBeenLastCalledWith(null);
+
+  stop();
+  const calls = listener.mock.calls.length;
+  mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
+  await notifyAttention("alpha", "failed", false);
+  expect(listener).toHaveBeenCalledTimes(calls);
+});
+
+test("blocked_is_recorded", async () => {
+  const { notifyAttention, lastNotifyProblem } = await load();
+  mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
+  await expect(notifyAttention("alpha", "needsYou", false)).resolves.toBeUndefined();
+  expect(lastNotifyProblem()).toMatchObject({ outcome: "blocked", at: expect.any(Number) });
+});
+
+test("test_notification_ignores_setting_and_focus", async () => {
+  const { notifyAttention, sendTestNotification, lastNotifyProblem, onNotifyProblem } =
+    await load();
+
+  mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
+  await notifyAttention("alpha", "needsYou", false);
+  const problem = lastNotifyProblem();
+  expect(problem).toMatchObject({ outcome: "blocked" });
+
+  localStorage.setItem(SETTING, "false");
+  mocks.isFocused.mockResolvedValue(true);
+  mocks.notifySend.mockReset();
+  const listener = vi.fn();
+  onNotifyProblem(listener);
+  const before = listener.mock.calls.length;
+
+  mocks.notifySend.mockResolvedValue({ outcome: "sent" });
+  await expect(sendTestNotification()).resolves.toEqual({ outcome: "sent" });
+  expect(mocks.notifySend).toHaveBeenCalledTimes(1);
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "");
+  expect(lastNotifyProblem()).toEqual(problem);
+
+  mocks.notifySend.mockResolvedValue({ outcome: "failed", reason: "refused" });
+  await expect(sendTestNotification()).resolves.toEqual({
+    outcome: "failed",
+    reason: "refused",
+  });
+  expect(lastNotifyProblem()).toEqual(problem);
+
+  mocks.notifySend.mockRejectedValue(new Error("ipc down"));
+  await expect(sendTestNotification()).resolves.toEqual({
+    outcome: "failed",
+    reason: "unavailable",
+  });
+  expect(mocks.notifySend).toHaveBeenCalledTimes(3);
+  expect(lastNotifyProblem()).toEqual(problem);
+  expect(listener).toHaveBeenCalledTimes(before);
 });
 
 test("set_badge_passes_count_and_clears_with_undefined", async () => {

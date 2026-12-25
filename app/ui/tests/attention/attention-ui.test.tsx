@@ -156,6 +156,7 @@ test("notification_fires_for_hidden_session_with_title_and_state", async () => {
     expect(notify.notifyAttention).toHaveBeenCalledWith(
       expect.stringContaining("beta"),
       "needsYou",
+      false,
     ),
   );
   push("k2", { kind: "answered", requestId: "r1", summary: "Allowed once" });
@@ -164,6 +165,7 @@ test("notification_fires_for_hidden_session_with_title_and_state", async () => {
     expect(notify.notifyAttention).toHaveBeenCalledWith(
       expect.stringContaining("beta"),
       "finished",
+      false,
     ),
   );
 });
@@ -193,6 +195,7 @@ test("notification_body_has_no_agent_text", async () => {
     expect(notify.notifyAttention).toHaveBeenCalledWith(
       expect.stringContaining("beta"),
       "finished",
+      false,
     ),
   );
   expect(notify.notifyAttention.mock.calls.length).toBeGreaterThan(0);
