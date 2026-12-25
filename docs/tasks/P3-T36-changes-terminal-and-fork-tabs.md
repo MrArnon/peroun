@@ -99,3 +99,14 @@ chat `s-1` in `/repo/alpha`, and `../../src/changes/touched` mocked to answer th
   `cargo xtask check` (the `ChangesView` chunk now exists and is within 16 KiB).
 - [ ] Changelog fragment ("Open a shell terminal in a session's folder from its header.") and
   `feat(P3-T36): …`.
+
+## Measured
+
+Initial JS, gzip -9, against the merged tests (169165 B), at the first fix round:
+
+- Header "Changes" button and count: 129 B; the Changes tab in the store and the tab strip: 128 B;
+  `ChangesSlot` (its lazy import and fallback): 131 B. Together 388 B, over the 0.2 KiB line.
+- The glyph module (`chat/glyphs.tsx`) newly in the initial chunk: 620 B, shared with the message
+  box once it imports the same module.
+- Terminal button and `openShell`: 133 B, within 0.15 KiB.
+- Total 170487 B (166.5 KiB), under the 170 KiB gate.

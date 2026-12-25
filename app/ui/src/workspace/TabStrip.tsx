@@ -13,9 +13,8 @@ const ICON: Record<Exclude<Tab["kind"], "changes">, IconName> = {
 };
 
 export function tabTitle(t: Tab): string {
-  if (t.kind === "chat" || t.kind === "transcript" || t.kind === "changes") return t.title;
-  if (t.kind === "terminal") return t.title || "Terminal";
-  return "Start";
+  if (t.kind === "start") return "Start";
+  return t.title || (t.kind === "terminal" ? "Terminal" : "");
 }
 
 const sessionMark = (t: Tab) =>

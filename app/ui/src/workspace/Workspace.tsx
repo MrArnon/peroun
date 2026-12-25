@@ -72,6 +72,7 @@ import { TranscriptPanel } from "./TranscriptPanel";
 import { type DropTarget, useTabDrag } from "./tabDrag";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useModal } from "./useModal";
+import "./chat-actions.css";
 
 const PANE_ACTIONS: Partial<Record<Action, number>> = {
   focusPane1: 0,
@@ -121,23 +122,21 @@ function ChatActions(props: {
     (listener: () => void) => store.subscribe(sessionKey, listener),
     [store, sessionKey],
   );
-  const items = useSyncExternalStore(subscribe, () => store.get(sessionKey).items);
-  const count = useMemo(() => {
-    const t = touchedFiles(items, cwd);
+  const count = useSyncExternalStore(subscribe, () => {
+    const t = touchedFiles(store.get(sessionKey).items, cwd);
     return t.inside.length + t.outside.length;
-  }, [items, cwd]);
+  });
   return (
-    <>
+    <span className="chat-actions">
       <button
         type="button"
         className="toolbar-button"
-        style={{ marginLeft: "auto" }}
-        aria-label={count ? `Changes, ${count} file${count > 1 ? "s" : ""}` : "Changes"}
+        aria-label={`Changes${count ? `, ${count} file${count > 1 ? "s" : ""}` : ""}`}
         onClick={props.onChanges}
       >
         <Glyph name="diff" />
         Changes
-        {count > 0 && <span aria-hidden="true">{count}</span>}
+        {count > 0 && <span>{count}</span>}
       </button>
       <button
         type="button"
@@ -148,7 +147,7 @@ function ChatActions(props: {
         <Icon name="terminal" />
         Terminal
       </button>
-    </>
+    </span>
   );
 }
 
