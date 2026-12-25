@@ -1,0 +1,18 @@
+diff --git a/notes/sample.txt b/notes/sample.txt
+index 1111111..2222222 100644
+--- a/notes/sample.txt
++++ b/notes/sample.txt
+@@ -1,4 +1,5 @@
+ first line
+-second line
++second line, edited
++inserted line
+ third line
+ fourth line
+@@ -10,3 +11,2 @@ section heading
+ tenth line
+-eleventh line
+-twelfth line
+\ No newline at end of file
++twelfth line, edited
+\ No newline at end of file
