@@ -114,9 +114,9 @@ when the view is first opened.
   keep what they know and ignore the rest. `ExtensionsCore` in `app/src-tauri` queues these runs
   as jobs. A command returns a job id at once; the result arrives as an `ext-job` event, and a
   change the UI should re-read as `ext-changed`.
-- **The core asks before code runs.** Installing a plugin, adding or changing a local-program
-  server, setting a health command and removing a marketplace each show a native confirmation
-  the core reads itself, so the web view cannot answer it. A value that looks like a secret and
+- **The core asks before code runs.** Installing a plugin, adding a local-program server,
+  setting a health command and removing a marketplace each show a native confirmation the core
+  reads itself, so the web view cannot answer it. A value that looks like a secret and
   cannot leave the agent's configuration gets its own dialog, with Cancel first.
 - **Values live in the keychain.** Environment and header values a user types go to one OS
   keychain entry per server through `peroun-secrets`. The agent's configuration names only the
@@ -126,9 +126,9 @@ when the view is first opened.
   [ADR 0012](adr/0012-mcp-secrets-and-consent-in-the-core.md).
 - **Status from three sources.** A server's badge comes from open sessions first (live status
   from the sidecar), then the last check (the tool's list command, which starts every configured
-  local server), then the user's health command. Checks run on Check now, or on an interval while
-  the tab is open. A server that failed or needs sign-in in an open session puts a problem marker
-  on the activity bar item.
+  local server), then the user's health command when the check could not tell. Checks run on
+  Check now, or on an interval while the tab is open. A server that failed or needs sign-in in
+  an open session puts a problem marker on the activity bar item.
 - **Reads stay local.** Every read except the list of available plugins works without the
   network; that list contacts the plugin directories, and the UI says so before it asks.
 - **Open sessions keep their plugins.** After a plugin change a banner offers to reload open

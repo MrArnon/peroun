@@ -33,7 +33,8 @@ fast and stays light. Everything stays on your machine.
 - **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
   and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
   program or a web address, check their status and sign in where a server asks. The values a
-  server needs stay in the system keychain, and Peroun asks before anything runs on your machine.
+  server needs stay in the system keychain, and Peroun asks first before it installs a plugin,
+  adds a program to run or sets a health command.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
 
