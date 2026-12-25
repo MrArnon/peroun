@@ -1,0 +1,93 @@
+---
+id: P3-T22
+title: "Task events, stop and background"
+plan: plan-3c-composer-and-sessions
+status: todo
+depends_on: [P3-T21]
+test_commit: null
+feat_commit: null
+---
+
+# P3-T22: Task events, stop and background
+
+Lane A, third. The agent's task frames become one `task` event each; the sidecar can stop a task
+and move foreground work to the background.
+
+## Files
+
+- Modify: `sidecar/src/claude/map.ts`, `sidecar/src/claude/backend.ts`, `sidecar/src/server.ts`
+- Create: `sidecar/src/claude/tasks.ts`
+- Tests: `sidecar/tests/tasks.test.ts`; fixtures read from `fixtures/sdk/tasks/` (P3-S2)
+- Changelog: none (P3-T33 describes the feature)
+
+## Shapes
+
+From P3-S2 K7: the `system` frames `task_started`, `task_progress`, `task_updated` and
+`task_notification` as the SDK types describe them; the probe records which field tells a shell
+command from a subagent (`task_type`, `subagent_type`) and when `is_backgrounded` is set.
+
+## Behaviour
+
+- The map keeps the latest `TaskInfo` per `task_id` in `MapState.tasks` and emits
+  `{ kind: "task", task }` with the whole merged record after each of the four frames. Before this
+  task they mapped to `other`; they no longer do.
+  - `task_started`: `status: "running"`; `description`; `kind` "subagent" when `subagent_type` is
+    set or `task_type` names an agent (per P3-S2), "shell" for a shell task, else "other";
+    `subagentType`; `toolUseId`; `backgrounded` from `is_backgrounded` (default false).
+  - `task_progress`: `description`, `lastToolName`, `summary`, and `usage` → `tokens`
+    (`total_tokens`), `toolUses` (`tool_uses`), `durationMs` (`duration_ms`).
+  - `task_updated`: the `patch` fields `status`, `description`, `is_backgrounded`, `error` (as
+    `summary` when there is no summary).
+  - `task_notification`: `status` (`completed`, `failed`, `stopped`), `summary`, `usage`.
+  - A frame for an unknown `task_id` other than `task_started` starts a record with
+    `description: ""` and `status` from the frame (`running` for progress).
+  - Strings are cleaned with `cleanLine`: `description` 200 bytes, `summary` 2,000,
+    `subagentType` and `lastToolName` 100; an unknown status keeps the previous one.
+  - At most 200 tasks are kept per session; the oldest finished one is dropped first.
+- `session/stopTask { sessionKey, taskId }` (`taskId` non-empty, at most 200 characters, no
+  control characters) calls the query's `stopTask`; answers `{}`.
+- `session/backgroundTasks { sessionKey, toolUseId? }` calls `backgroundTasks(toolUseId)`; answers
+  `{ moved: <its boolean> }`.
+- Missing SDK methods → `METHOD_NOT_FOUND`; SDK errors → `BACKEND_ERROR` "Could not stop the
+  task" or "Could not move the work to the background", never SDK text.
+
+## Interfaces
+
+```ts
+// sidecar/src/claude/tasks.ts
+export const MAX_TASKS = 200;
+export function applyTaskFrame(tasks: Map<string, TaskInfo>, frame: Record<string, unknown>):
+  TaskInfo | null;     // null when the frame has no task_id
+export function isTaskId(v: unknown): v is string;
+// map.ts: MapState gains tasks: Map<string, TaskInfo>
+```
+
+## Tests
+
+`sidecar/tests/tasks.test.ts`:
+
+- `started_frame_becomes_a_running_task`: the fixture `task_started` of a shell command → one
+  `task` event as `EXPECTED.md` says; no `other` event.
+- `subagent_is_told_apart`: the subagent fixture → `kind: "subagent"`, `subagentType` set.
+- `progress_and_notification_merge`: started, progress, notification → three events; the last
+  holds the summary, tokens, tool uses and `status: "completed"`.
+- `updated_patch_applies`: `task_updated` with `{ status: "killed", is_backgrounded: true }` →
+  both applied; an unknown status keeps the previous one.
+- `unknown_task_starts_a_record`: a progress frame first → a record with an empty description.
+- `task_text_is_cleaned_and_bounded`: description with ANSI and U+202E and 5,000 characters,
+  summary of 10,000 → within 200 and 2,000 bytes, cleaned.
+- `oldest_finished_task_goes_first`: 201 tasks of which the first is completed → the first is
+  dropped, all running ones kept.
+- `stop_and_background_are_passed_on`: `stopTask("t1")` called; `backgroundTasks` with and without
+  `toolUseId` → `{ moved }` from the fake.
+- `task_params_are_checked`: empty, 201-character and newline task ids → `-32602`.
+- `task_errors_hide_sdk_text`: the SDK methods throw → the fixed messages; absent → `-32601`.
+
+## Steps
+
+- [ ] Write the tests above in a sparse worktree without implementation sources.
+- [ ] Run `npm run --workspace sidecar test:run -- tasks`; they fail. Commit `test(P3-T22): …`.
+- [ ] `tasks.ts`; the map's system cases; the backend's two methods; the server's two methods.
+- [ ] The tests pass, and every existing sidecar test still passes (the four frames were `other`
+  before); `npm run --workspace sidecar typecheck`; `cargo xtask check --fast`.
+- [ ] `feat(P3-T22): …`.
