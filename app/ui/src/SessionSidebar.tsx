@@ -16,7 +16,7 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
-import { groupSessions, listedSessions, NO_FOLDER, repoLabel } from "./grouping";
+import { groupSessions, listedSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
 import {
   COLLAPSED_KEY,
   EXPANDED_KEY,
@@ -27,10 +27,20 @@ import {
 } from "./groupPrefs";
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
+import { Icon } from "./ui/icons";
+import {
+  FILTERS,
+  FilterButton,
+  readLater,
+  useSessionMenu,
+} from "./workspace/session-menu/SessionMenuSlot";
+import "./workspace/session-menu/session-menu.css";
+import { displayName, type SessionFilter, useSessionMarks } from "./workspace/session-menu/marks";
 
 const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
 const LIST_QUERY = { repo: null, limit: 500, offset: 0 };
+const FILTER_KEY = "peroun.sessionFilter";
 
 type Props = {
   onSelect?: (id: string) => void;
@@ -43,6 +53,9 @@ type Props = {
 
 type RowProps = {
   session: SessionRow;
+  unread?: boolean;
+  /** Set on rows that have the session menu. */
+  menuId?: string;
   selected: boolean;
   tabbable: boolean;
   viaChild: boolean;
@@ -54,6 +67,8 @@ type RowProps = {
 
 function SessionOption({
   session,
+  unread,
+  menuId,
   selected,
   tabbable,
   viaChild,
@@ -65,26 +80,43 @@ function SessionOption({
   const timeId = `time-${session.id}`;
   const branchId = `branch-${session.id}`;
   const badgeId = `badge-${session.id}`;
+  const unreadId = `unread-${session.id}`;
+  const name = displayName(session.id, session.title);
   const when = session.updatedMs != null ? relativeTime(session.updatedMs) : "";
-  const described = [when ? timeId : "", session.gitBranch ? branchId : "", viaChild ? badgeId : ""]
+  const described = [
+    unread ? unreadId : "",
+    when ? timeId : "",
+    session.gitBranch ? branchId : "",
+    viaChild ? badgeId : "",
+  ]
     .filter(Boolean)
     .join(" ");
   return (
     <div
       role="option"
-      aria-label={session.title}
+      aria-label={name}
       aria-selected={selected}
       aria-describedby={described || undefined}
       tabIndex={tabbable ? 0 : -1}
       className={nested ? "session session-nested" : "session"}
+      data-session-id={menuId}
+      data-unread={unread || undefined}
       onClick={() => onPick(session.id)}
       onFocus={() => onFocusRow(session.id)}
       onKeyDown={(e) => {
         if (e.key === "Enter") onPick(session.id);
       }}
     >
+      {unread ? (
+        <span className="session-unread">
+          <Icon name="dot" />
+          <span id={unreadId} className="visually-hidden">
+            Unread
+          </span>
+        </span>
+      ) : null}
       <span className="session-text">
-        <span className="session-title">{session.title}</span>
+        <span className="session-title">{name}</span>
         {when || session.gitBranch ? (
           <span className="session-meta">
             {when ? <span id={timeId}>{when}</span> : null}
@@ -169,6 +201,14 @@ function GroupMenu({ label, onHide }: { label: string; onHide: () => void }) {
   );
 }
 
+function storedFilter(): SessionFilter {
+  try {
+    const v = localStorage.getItem(FILTER_KEY);
+    for (const [key] of FILTERS) if (key === v) return key;
+  } catch {}
+  return "all";
+}
+
 function useSessionData() {
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -248,8 +288,11 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
   next?.focus();
 }
 
-export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
+export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Props) {
   const { rows, loaded, children, toggle, isExpanded } = useSessionData();
+  const marks = useSessionMarks();
+  const menu = useSessionMenu();
+  const [filter, setFilter] = useState(storedFilter);
   const [text, setText] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
@@ -272,6 +315,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   }, [hidden.list]);
 
   const pick = (id: string) => {
+    readLater(id);
     setSelectedId(id);
     setLastId(id);
     onSelect?.(id);
@@ -285,6 +329,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    menu.open(e);
     const option = (e.target as Element).closest('[role="option"]');
     if (!option) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -293,11 +338,44 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
     }
   };
 
+  // Stored marks are not checked on load, so only a literal true counts.
+  const flag = (id: string, f: "pinned" | "archived" | "unread") => marks[id]?.[f] === true;
+  const shows = ({ id }: SessionRow) => {
+    const archived = flag(id, "archived");
+    if (filter === "archived") return archived;
+    if (archived) return false;
+    if (filter === "needsYou" || filter === "running") return liveStates?.[id] === filter;
+    return filter === "all" || flag(id, filter);
+  };
+  const chooseFilter = (f: SessionFilter) => {
+    setFilter(f);
+    try {
+      localStorage.setItem(FILTER_KEY, f);
+    } catch {}
+  };
+
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
   const listed = listedSessions(rows);
-  const groups = groupSessions(hits ? hits.map((h) => h.session) : listed).filter(
-    (g) => hits || !hidden.list.includes(g.key),
-  );
+  const visible = listed.filter(shows);
+  const query = text.trim().toLowerCase();
+  // Custom names live only here, so the index cannot find them.
+  const named = listed.filter((r) => {
+    const name = marks[r.id]?.name;
+    return (
+      !viaChild.has(r.id) &&
+      shows(r) &&
+      typeof name === "string" &&
+      name.toLowerCase().includes(query)
+    );
+  });
+  const groups = hits
+    ? [
+        ...groupSessions(hits.map((h) => h.session).filter(shows)),
+        ...(named.length ? [{ key: "/named", label: "Matching names", sessions: named }] : []),
+      ]
+    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => flag(id, "pinned")))).filter(
+        (g) => !hidden.list.includes(g.key),
+      );
   const hideGroup = (key: string) => {
     const keys = groups.map((g) => g.key);
     const at = keys.indexOf(key);
@@ -306,7 +384,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
     if (!hidden.add(key)) focusAfterHide.current = undefined;
   };
   const prefsFor = (key: string) => ({
-    collapseByDefault: byDefault,
+    collapseByDefault: byDefault && key !== PINNED,
     collapsed: collapsed.list,
     expanded: expandedGroups.list,
     startsCollapsed: key === NO_FOLDER,
@@ -314,7 +392,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
   const isCollapsed = (key: string) => !hits && isGroupCollapsed(key, prefsFor(key));
   const toggleGroup = (key: string) => {
     const open = isCollapsed(key);
-    if (byDefault || key === NO_FOLDER) {
+    if (prefsFor(key).collapseByDefault || key === NO_FOLDER) {
       if (open) expandedGroups.add(key);
       else expandedGroups.remove(key);
     } else if (open) collapsed.remove(key);
@@ -329,19 +407,32 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
 
   return (
     <nav className="sidebar" aria-label="Session history">
-      <input
-        ref={searchBox}
-        type="search"
-        aria-label="Search sessions"
-        placeholder={`Search sessions (${shortcutLabel("focusSearch")})`}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      <div className="sidebar-search">
+        <input
+          ref={searchBox}
+          type="search"
+          aria-label="Search sessions"
+          placeholder={`Search sessions (${shortcutLabel("focusSearch")})`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <FilterButton value={filter} onChange={chooseFilter} />
+      </div>
       {loaded && listed.length === 0 && !hits && empty}
-      {loaded && listed.length > 0 && groups.length === 0 && !hits ? (
-        <p className="sidebar-note">All repositories are hidden. Show them in Settings.</p>
+      {loaded && groups.length === 0 && (filter !== "all" || (visible.length > 0 && !hits)) ? (
+        <p className="sidebar-note">
+          {filter === "all"
+            ? "All repositories are hidden. Show them in Settings."
+            : "No sessions match this filter."}
+        </p>
       ) : null}
-      <div role="listbox" aria-label="Sessions" tabIndex={-1} onKeyDown={onKeyDown}>
+      <div
+        role="listbox"
+        aria-label="Sessions"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        onContextMenu={menu.open}
+      >
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
           <div key={group.key} role="group" aria-labelledby={`group-head-${idOf(group.key)}`}>
@@ -362,7 +453,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
                   </button>
                 )}
               </h2>
-              {hits || group.key === NO_FOLDER ? null : (
+              {hits || group.key === NO_FOLDER || group.key === PINNED ? null : (
                 <GroupMenu label={group.label} onHide={() => hideGroup(group.key)} />
               )}
             </div>
@@ -371,6 +462,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
                 <div key={s.id}>
                   <SessionOption
                     session={s}
+                    unread={flag(s.id, "unread")}
+                    menuId={s.id}
                     selected={s.id === selectedId}
                     tabbable={s.id === tabbableId}
                     viaChild={viaChild.get(s.id) ?? false}
@@ -412,6 +505,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty }: Props) {
           </div>
         ))}
       </div>
+      {menu.slot}
     </nav>
   );
 }
