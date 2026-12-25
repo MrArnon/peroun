@@ -23,8 +23,9 @@ and `SandboxFrame` are shared with the notebook view (P4-T17).
   markdown.css}`, `app/ui/src/viewer/frame/{SandboxFrame.tsx,srcdoc.ts}`,
   `app/ui/src/viewer/html/html.css`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView}.json`
   (`{ "kb": 4 }`, `{ "kb": 2 }`)
-- Tests: `app/ui/tests/markdown-html-viewer/**`, with `../../src/viewer/viewerApi` mocked and
-  `CodeBlock` and `VIEWS.code` mocked
+- Tests: `app/ui/tests/markdown-html-viewer/**`, with `../../src/viewer/viewerApi`
+  (`viewerText`, `viewerOpenRelative`, `viewerBytes`) and `../../src/api` (`viewerClose`) mocked,
+  and `CodeBlock` and `VIEWS.code` mocked
 - Changelog: `changelog.d/markdown-and-html-viewers.added.md` ("Markdown and HTML files show
   rendered, with their source a click away; HTML never runs scripts or loads anything.")
 

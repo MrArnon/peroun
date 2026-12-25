@@ -21,10 +21,12 @@ and safe options only.
 - Create: `app/ui/src/viewer/image/{zoom.ts,image.css}`, `app/ui/src/viewer/pdf/{library.ts,
   Page.tsx,find.ts,pdf.css}`, `app/ui/lazy-chunks.d/{ImageView,PdfView}.json` (`{ "kb": 4 }`,
   `{ "kb": 8 }`), `pdfLibrary.json` (`{ "kb": 145 }`, the chunk P4-T02's group names),
-  `pdf.worker.min.json` (`{ "kb": 385 }`, the worker emitted as `.mjs`), and the two image
-  decoders copied as app files under `assets/pdf-decoders/` with `jbig2_nowasm_fallback.json`
-  (`{ "kb": 44 }`) and `openjpeg_nowasm_fallback.json` (`{ "kb": 92 }`), names as P4-S1 records
-- Tests: `app/ui/tests/media-viewer/**`, with `../../src/viewer/viewerApi` mocked,
+  `pdf.worker.min.json` (`{ "kb": 385 }`, the worker emitted as `.mjs`), and the budget files of
+  the two image decoders that P4-T02's build step copies under their exact names into
+  `assets/pdf-decoders/`: `jbig2_nowasm_fallback.json` (`{ "kb": 44 }`) and
+  `openjpeg_nowasm_fallback.json` (`{ "kb": 92 }`), replacing P4-T02's placeholders
+- Tests: `app/ui/tests/media-viewer/**`, with `../../src/viewer/viewerApi` (`viewerBytes`) and
+  `../../src/api` (`viewerOpenDefault`, behind "Open in default app") mocked,
   `URL.createObjectURL` stubbed, `IntersectionObserver` replaced by a test double that the test
   triggers per element, and `pdf/library.ts` mocked
 - Changelog: `changelog.d/image-and-pdf-viewers.added.md` ("Images and PDF files show in the

@@ -19,9 +19,9 @@ thread.
 - Modify: `crates/peroun-tables/src/lib.rs`, `crates/peroun-tables/src/open.rs` (the reader
   choice), `app/src-tauri/src/viewer/tables.rs` (the stub)
 - Create: `crates/peroun-tables/src/{parquet_table,sort,find}.rs`
-- Tests: `crates/peroun-tables/tests/{parquet,sort_find}.rs`, `app/src-tauri/tests/viewer_tables.rs`;
-  `.parquet` files written by the tests with the crate's own writer, and
-  `fixtures/viewers/brotli.parquet` from P4-S1 (read-only)
+- Tests: `crates/peroun-tables/tests/{parquet,sort_find}.rs`,
+  `app/src-tauri/tests/viewer_tables.rs`; `.parquet` files written by the tests with the crate's own
+  writer, and `fixtures/viewers/brotli.parquet` from P4-S1 (read-only)
 - Changelog: none (P4-T14 describes tables)
 
 ## Behaviour

@@ -119,7 +119,7 @@ lane run in the order listed, and `depends_on` records that order.
 | G — code viewer | P4-T12 → P4-T13 | `app/ui/src/viewer/code/**`, `app/ui/src/viewer/tokens/**`, `app/ui/lazy-chunks.d/{CodeView,codeTokens}.json`; tests: new `app/ui/tests/code-viewer/**` |
 | H — table grid | P4-T14 | `app/ui/src/viewer/table/**`, `app/ui/lazy-chunks.d/TableView.json`; tests: new `app/ui/tests/table-viewer/**` |
 | I — images and PDF | P4-T15 | `app/ui/src/viewer/{image,pdf}/**`, `app/ui/lazy-chunks.d/{ImageView,PdfView,pdfLibrary,pdf.worker.min,jbig2_nowasm_fallback,openjpeg_nowasm_fallback}.json`; tests: new `app/ui/tests/media-viewer/**` |
-| J — documents UI | P4-T16 → P4-T17 → P4-T18 | `app/ui/src/viewer/{markdown,html,frame,notebook,office}/**`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView,NotebookView,DocxView,PptxView,docxLibrary}.json`; tests: new `app/ui/tests/{markdown-html,notebook,office}-viewer/**` |
+| J — documents UI | P4-T16 → P4-T17 → P4-T18 | `app/ui/src/viewer/{markdown,html,frame,notebook,office}/**`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView,NotebookView,DocxView,PptxView,docxLibrary}.json`; tests: new `app/ui/tests/{markdown-html,notebook,office}-viewer/**`, `app/ui/tests/office-viewer-library/**` |
 | — (after the lanes) | P4-T19 | `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-4.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
@@ -186,14 +186,16 @@ The settings view moves to a lazy chunk; every dependency, type, stub, command r
 and placeholder view lands; the CSP gains `blob:` for images; nine syntax tokens per theme; the word
 pairing moves to its own module; four wrappers in `api.ts`, seventeen in `viewerApi.ts`;
 `check_with_root`; the virtual-list test helper; a stricter lazy gate (`.mjs`, no unbudgeted lazy
-chunk) with named chunk groups and budgets for today's chunks; `zip` without its default features.
-**Tests:** `viewer_wrappers_invoke_their_commands`, `initial_api_holds_four_viewer_wrappers`,
+chunk) with named chunk groups, exact-name matching, a copy step for the two PDF image decoders, and
+budgets for today's chunks; `zip` without its default features. **Tests:**
+`viewer_wrappers_invoke_their_commands`, `initial_api_holds_four_viewer_wrappers`,
 `virtuoso_helper_renders_the_chosen_range`, `check_with_root_answers_the_root`,
-`mjs_chunks_are_measured`, `unbudgeted_lazy_chunks_fail`, `repository_lazy_chunks_all_have_budgets`,
-`settings_view_is_a_lazy_chunk`, `viewer_slot_is_lazy`, `open_links_setting_defaults_on`,
-`open_links_setting_survives_storage_failure`, `word_pairs_match_the_changes_view`,
-`syntax_tokens_exist_in_both_themes`, `syntax_tokens_meet_contrast`,
-`viewer_types_serialise_in_camel_case`, `view_kind_names`, `csp_allows_blob_images_only`.
+`mjs_chunks_are_measured`, `unbudgeted_lazy_chunks_fail`, `exact_names_match_their_budget`,
+`repository_lazy_chunks_all_have_budgets`, `settings_view_is_a_lazy_chunk`, `viewer_slot_is_lazy`,
+`open_links_setting_defaults_on`, `open_links_setting_survives_storage_failure`,
+`word_pairs_match_the_changes_view`, `syntax_tokens_exist_in_both_themes`,
+`syntax_tokens_meet_contrast`, `viewer_types_serialise_in_camel_case`, `view_kind_names`,
+`csp_allows_blob_images_only`.
 
 ### P4-T03: File access, kinds and reads (lane A)
 
@@ -221,13 +223,15 @@ default app and folder through the link rule; the Open File dialog; ADR 0013. **
 
 `peroun-tables`: the table model; CSV and TSV with delimiter, encoding and header sniffing, a
 background row index and pages; spreadsheets by sheet with dates, errors and cached formula values;
-memory bounds checked before any allocation (ZIP directory limits, declared dimensions, an ODS
-pre-scan, an `.xls` cap) and a compact cell store for `.xlsx` and `.xlsb`. **Tests:**
-`sniffs_comma_tab_semicolon_and_pipe`, `extension_breaks_ties`,
-`quoted_fields_hold_delimiters_and_breaks`, `encodings`, `ragged_rows_are_padded`, `header_guess`,
-`header_switch`, `pages_while_counting`, `random_pages_after_counting`, `crlf_rows`, `empty_file`,
-`xlsx_sheets_and_values`, `dates_errors_and_formulas`, `ods_sheet`, `sheet_cell_bound`,
-`ods_repeat_bomb_is_refused`, `zip_bombs_are_refused`, `xls_size_cap`,
+memory bounds checked before any allocation (ZIP directory limits, counted part sizes, declared
+dimensions, an ODS pre-scan of the non-empty box); legacy `.xls` left to the default app and a
+compact cell store for `.xlsx` and `.xlsb`. **Tests:** `sniffs_comma_tab_semicolon_and_pipe`,
+`extension_breaks_ties`, `quoted_fields_hold_delimiters_and_breaks`, `encodings`,
+`ragged_rows_are_padded`, `header_guess`, `header_switch`, `pages_while_counting`,
+`random_pages_after_counting`, `crlf_rows`, `empty_file`, `xlsx_sheets_and_values`,
+`dates_errors_and_formulas`, `ods_sheet`, `sheet_cell_bound`, `ods_repeat_bomb_is_refused`,
+`ods_trailing_empty_repeats_open`, `zip_bombs_are_refused`, `lying_zip_headers_are_caught`,
+`repetitive_small_parts_pass_the_ratio`, `sheet_without_dimension_is_counted`, `xls_is_unsupported`,
 `malformed_files_fail_cleanly`.
 
 ### P4-T06: Tables: Parquet, sort, find and commands (lane B)

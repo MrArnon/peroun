@@ -35,7 +35,7 @@ and reloads the view when the file changes.
   from `kindLabel(file)`: for `code`, `Code · <name>` where `name =
   languageName(languageFor(file.language))`, or `Code` when that is `null`; for `table`, by the
   hint (`csv` → `Table · CSV`, `tsv` and `tab` → `Table · TSV`, `parquet` → `Table · Parquet`,
-  `xlsx`, `xlsm`, `xlsb`, `xls`, `ods` → `Table · Spreadsheet`, anything else, such as a
+  `xlsx`, `xlsm`, `xlsb`, `ods` → `Table · Spreadsheet`, anything else, such as a
   `.parquet` file under another name, → `Table`); `Image`, `PDF`, `Markdown`, `HTML`, `Notebook`,
   `Document`, `Slides`, `File` for the others; the size
   (`12 KB`, `3.4 MB`, decimal units); buttons "Open in default app" (`viewerOpenDefault`), "Show in

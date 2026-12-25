@@ -54,16 +54,25 @@ After this task the files the plan's "Frozen after P4-T02" names are frozen.
   after in the commit message.
 - **Stricter lazy gate.** `cargo xtask check` measures `.mjs` files as well as `.js` and `.css`,
   and fails on any non-initial JavaScript file (`.js` or `.mjs`) whose name matches no budget in
-  `app/ui/lazy-chunks.d/` ("<file>: lazy chunk without a budget"). This task adds a budget file
+  `app/ui/lazy-chunks.d/` ("<file>: lazy chunk without a budget"). A budget `<Name>.json` matches
+  a file named `<Name>-<hash>.js` or `.mjs` as before, and also one named exactly `<Name>.js` or
+  `<Name>.mjs` (files copied without a hash). This task adds a budget file
   for every lazy chunk the build emits today without one (its gzip size rounded up to whole KiB,
   plus 1 KiB), so the gate passes before the lanes start.
 - **Chunk groups.** `vite.config.ts` groups modules into named chunks with the bundler's code
   splitting groups (the option the build log names), so budgets match stable names:
   `viewerShared` (`viewer/tokens/{tokenize,languages,CodeBlock}`, `changes/{visible,wordPairs,
   HunkView}`, `viewer/markdown/MarkdownBody`, `viewer/frame/**`), `pdfLibrary` (`pdfjs-dist`),
-  `docxLibrary` (`docx-preview` with `jszip` and its dependencies). `viewerShared.json` holds
+  `docxLibrary` (`docx-preview` with `jszip` and its dependencies), `viewerApi`
+  (`viewer/viewerApi.ts`, which would otherwise fold into `ViewerView`). `viewerShared.json` holds
   `{ "kb": 8 }`; the library budgets come with their lanes. P4-S1 records the names the build
   gives with these groups; if a name differs, the probe's ruling corrects this passage.
+- **PDF image decoders.** A small inline plugin in `vite.config.ts` copies
+  `node_modules/pdfjs-dist/wasm/jbig2_nowasm_fallback.js` and `openjpeg_nowasm_fallback.js` into
+  the build's `assets/pdf-decoders/` under exactly those names (the library asks for them by
+  name, so they carry no hash). P4-T15 adds their two budget files, which the exact-name match
+  finds; until then the gate passes because P4-T02 adds placeholder budgets of 44 and 92 KiB for
+  them too.
 - **API split.** `api.ts` (initial) gains only the shared types and `viewerOpen`, `viewerPick`,
   `viewerClose` and `viewerOpenDefault`, which the routing needs. The other seventeen wrappers live
   in `viewer/viewerApi.ts`, which only lazy chunks import (`viewerApi.json`: `{ "kb": 2 }`).
@@ -343,6 +352,8 @@ Rust, `xtask/tests/lazy_gate.rs`, on temporary `dist` folders:
   budget named `pdf.worker.min`.
 - `unbudgeted_lazy_chunks_fail`: a non-initial `assets/extra-abc.js` with no budget fails with
   "lazy chunk without a budget" and its file name; an initial one is not affected.
+- `exact_names_match_their_budget`: `assets/pdf-decoders/jbig2_nowasm_fallback.js` is matched by
+  `jbig2_nowasm_fallback.json`; `jbig2_nowasm_fallback_extra.js` is not.
 - `repository_lazy_chunks_all_have_budgets`: the repository's own build (when `app/ui/dist`
   exists) has no unbudgeted lazy chunk.
 

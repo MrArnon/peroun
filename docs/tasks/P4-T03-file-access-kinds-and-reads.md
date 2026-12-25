@@ -53,16 +53,16 @@ records the access rule beside ADR 0010 (file links).
 ### Kinds (`kind.rs`)
 
 - `detect(path, head)` gets the first 8 KiB and may open `path` itself: for ZIP files it reads the
-  central directory with the `zip` crate (at most 10,000 entries, else `other`), and for `.ipynb`
-  it reads the last 4 KiB too. Tests therefore write real files. In this order: PDF magic; image
-  magic (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF and HEIC `ftyp` brands, TIFF); ZIP (`PK\x03\x04`)
-  holding `word/document.xml` → `docx`, `ppt/presentation.xml` → `pptx`, `xl/workbook.xml` or
-  `xl/workbook.bin` → `table`, or a first entry `mimetype` whose stored content (read from the
-  head) is `application/vnd.oasis.opendocument.spreadsheet` → `table`; `PAR1` → `table`; the OLE
-  header with a `.xls` name → `table`; then text checks (UTF-8 or UTF-16 with a BOM, no NUL):
+  central directory with the `zip` crate (at most 10,000 entries, else `other`). Tests therefore
+  write real files. In this order: PDF magic; image magic (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF and
+  HEIC `ftyp` brands, TIFF); ZIP (`PK\x03\x04`) holding `word/document.xml` → `docx`,
+  `ppt/presentation.xml` → `pptx`, `xl/workbook.xml` or `xl/workbook.bin` → `table`, or a first
+  entry `mimetype` whose stored content (read from the head) is
+  `application/vnd.oasis.opendocument.spreadsheet` → `table`; `PAR1` → `table`; the OLE header
+  (legacy `.xls`, `.doc`, `.ppt`) → `other`; then text checks (UTF-8 or UTF-16 with a BOM, no NUL):
   `.ipynb` starting with `{` (after whitespace) → `notebook`, its format checked later by
-  `notebook_read`; `.svg` whose first element is `svg` → `image`; `.csv`, `.tsv`, `.tab` →
-  `table`; Markdown and HTML names → `markdown`, `html`; any other text → `code`; else `other`.
+  `notebook_read`; `.svg` whose first element is `svg` → `image`; `.csv`, `.tsv`, `.tab` → `table`;
+  Markdown and HTML names → `markdown`, `html`; any other text → `code`; else `other`.
 - `media_type` for images (`image/png` …, `image/svg+xml`), `application/pdf` for PDF, else `None`.
 - `language` is a hint, not a grammar: `dockerfile`, `makefile` or `gitignore` for those names,
   else the lower-case extension without the dot, else `None`.
@@ -86,7 +86,8 @@ records the access rule beside ADR 0010 (file links).
 - `viewer_open_relative(id, rel)`: `admit_relative`, then the same facts.
 - `viewer_text(id)`: reads at most the limit; decodes a UTF-8 BOM (`utf-8-bom`), UTF-16 LE or BE
   with a BOM, valid UTF-8 (`utf-8`), else lossy UTF-8 with U+FFFD (`lossy`). `crlf` is `true` when
-  any line ends with `\r\n`; the answer's text has every `\r\n` turned into `\n` (a lone `\r` stays).
+  any line ends with `\r\n`; the answer's text has every `\r\n` turned into `\n` (a lone `\r`
+  stays).
 - `viewer_bytes(id)`: the file's bytes as a raw `tauri::ipc::Response`, at most the limit.
 - `viewer_stat(id)` (async, on the blocking pool like every read): `Some(FileStamp)` from the
   file's metadata; `None` when `granted_in` refuses.
@@ -184,7 +185,8 @@ Rust, `app/src-tauri/tests/viewer_kinds.rs`, with `fixtures/viewers/**` and byte
 
 - `kinds_come_from_bytes`: one case per row of the spec's kind table.
 - `misleading_names`: PNG bytes named `alpha.txt` → `image`; text named `beta.png` → `code`; HTML
-  named `gamma.svg` → `code`; PDF bytes named `delta.docx` → `pdf`.
+  named `gamma.svg` → `code`; PDF bytes named `delta.docx` → `pdf`; an OLE header named
+  `epsilon.xls` → `other`.
 - `svg_needs_an_svg_root`: `.svg` with `<?xml …?><svg …>` → `image`; with `<html>` → `code`.
 - `zip_kinds_by_part`: ZIP files written by the test with `word/document.xml`,
   `ppt/presentation.xml`, `xl/workbook.xml`, `xl/workbook.bin`, a stored `mimetype` of the ODS

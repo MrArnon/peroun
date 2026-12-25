@@ -27,3 +27,5 @@ What Plan 4 leaves, from its spec's [Plan 4b](../specs/2026-12-26-viewers.md#pla
 - PDF outlines, and the character maps some PDFs need.
 - A preview pane for other formats on Windows and Linux.
 - Opening a file by dropping it on a pane.
+- Reading legacy `.xls` behind a pre-scan of its records that Peroun writes itself (Plan 4 opens
+  it with the default app, spec Decision 41).

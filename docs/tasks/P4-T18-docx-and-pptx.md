@@ -20,8 +20,10 @@ the core's slide outline.
 - Create: `app/ui/src/viewer/office/{docxLibrary.ts,inertLinks.ts,SlideCard.tsx,office.css}`,
   `app/ui/lazy-chunks.d/{DocxView,PptxView}.json` (`{ "kb": 4 }` each) and the budget file for the
   library chunk, `docxLibrary.json` (`{ "kb": 56 }`, the group P4-T02 names; P4-S1 confirms)
-- Tests: `app/ui/tests/office-viewer/**`, with `../../src/viewer/viewerApi` and
-  `office/docxLibrary.ts` mocked
+- Tests: `app/ui/tests/office-viewer/**`, with `../../src/viewer/viewerApi` (`viewerBytes`,
+  `slidesRead`), `../../src/api` (`viewerOpenDefault`, behind "Open in default app") and
+  `office/docxLibrary.ts` mocked; `app/ui/tests/office-viewer-library/alt-chunks.test.ts` runs
+  the real `docxLibrary.ts` without that mock
 - Changelog: `changelog.d/office-viewers.added.md` ("DOCX files show as pages and PPTX files as a
   slide outline.")
 
@@ -88,8 +90,9 @@ UI, `app/ui/tests/office-viewer/`:
   node is a `ShadowRoot` attached to the view's host.
 - `docx_options_are_safe`: `DOCX_OPTIONS.renderAltChunks` is `false`, `renderChanges` `false`,
   `ignoreFonts` `true`, `useBase64URL` `true`, `experimental` `false`, `renderComments` `false`.
-- `alt_chunks_never_render`: rendering the P4-S1 altChunk fixture with the real library (in the
-  test environment) leaves no `iframe` anywhere in the document or the shadow root.
+- `alt_chunks_never_render` (in `office-viewer-library/alt-chunks.test.ts`, no library mock):
+  rendering the P4-S1 altChunk fixture with the real `renderDocx` leaves no `iframe` anywhere in the
+  document or the shadow root.
 - `document_styles_stay_in_the_shadow_root`: a mocked render that adds `<style>body { color: red
   }</style>` to the style container → the document's `body` computed colour is unchanged and the
   style element is inside the shadow root.
