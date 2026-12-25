@@ -1,0 +1,229 @@
+.mcp-panel,
+.mcp-form,
+.mcp-section-body,
+.mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mcp-toolbar,
+.mcp-actions,
+.mcp-schedule,
+.mcp-row-head,
+.mcp-row-line,
+.mcp-line,
+.mcp-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mcp-toolbar {
+  justify-content: space-between;
+}
+
+.mcp-notice,
+.mcp-empty,
+.mcp-warning,
+.mcp-error,
+.mcp-confirm p {
+  margin: 0;
+}
+
+.mcp-notice,
+.mcp-warning {
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--info-edge);
+  border-radius: var(--radius-control);
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.mcp-hint,
+.mcp-muted,
+.mcp-hidden,
+.mcp-owner,
+.mcp-checked,
+.mcp-empty {
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.mcp-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.mcp-interval select,
+.mcp-field input,
+.mcp-field textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
+.mcp-field textarea {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.mcp-field label,
+.mcp-fieldset legend {
+  font-weight: 600;
+}
+
+.mcp-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mcp-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mcp-choice input {
+  margin: 0;
+  accent-color: var(--accent-bg);
+}
+
+.mcp-pair input {
+  flex: 1 1 8em;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
+.mcp-mode,
+.mcp-add-pair {
+  align-self: flex-start;
+}
+
+.mcp-rows,
+.mcp-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.mcp-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--surface-1-fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mcp-name:hover {
+  text-decoration: underline;
+}
+
+.mcp-target,
+.mcp-mono {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.mcp-target {
+  flex: 1;
+  color: var(--muted-fg);
+}
+
+.mcp-scope {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+}
+
+.mcp-row-line {
+  font-size: var(--text-small);
+}
+
+.mcp-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.mcp-facts dt {
+  color: var(--muted-fg);
+  font-weight: 600;
+}
+
+.mcp-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.mcp-error {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--danger-bg);
+  border-radius: var(--radius-control);
+  background: var(--alert-bg);
+  color: var(--alert-fg);
+  overflow-wrap: anywhere;
+}
+
+.mcp-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--danger-bg);
+  border-radius: var(--radius-card);
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.mcp-confirm-title {
+  font-weight: 600;
+}
+
+.mcp-panel .dialog-button[aria-disabled="true"] {
+  color: var(--disabled-fg);
+  cursor: default;
+}

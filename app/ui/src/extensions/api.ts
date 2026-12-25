@@ -114,7 +114,7 @@ export type McpServer = {
   readOnly: boolean;
   inKeychain: boolean;
 };
-export type McpList = { servers: McpServer[]; skipped: number };
+export type McpList = { servers: McpServer[]; checkedAtMs: number };
 export type McpServerDetails = {
   name: string;
   scope: McpScope;
@@ -178,9 +178,10 @@ export const extMcpList = (folder: string | null) => invoke<string>("ext_mcp_lis
 export const extMcpGet = (name: string, folder: string | null) =>
   invoke<string>("ext_mcp_get", { name, folder });
 export const extMcpAdd = (req: McpAddRequest) => invoke<string>("ext_mcp_add", { req });
+/** With no scope the agent finds the server's scope itself. */
 export const extMcpRemove = (
   name: string,
-  scope: Scope,
+  scope: Scope | null,
   folder: string | null,
   inKeychain: boolean,
 ) => invoke<string>("ext_mcp_remove", { name, scope, folder, inKeychain });
