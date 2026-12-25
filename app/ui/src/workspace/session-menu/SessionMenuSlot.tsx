@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type SessionFilter, sessionMarks } from "../sessionMetaRead";
+import { type SessionFilter, sessionMarks } from "./marks";
 
 export type MenuProps = {
   id: string;

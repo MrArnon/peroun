@@ -151,3 +151,62 @@ test("a context menu event inside the open menu does not reach the webview", asy
 
   expect(fireEvent.contextMenu(within(menu).getByRole("menuitem", { name: "Pin" }))).toBe(false);
 });
+
+test("a press on the filter button released elsewhere closes the menu", async () => {
+  await renderSidebar();
+  fireEvent.click(filterButton());
+  const menu = await screen.findByRole("menu");
+  await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement));
+
+  fireEvent.pointerDown(filterButton());
+  act(() => (document.activeElement as HTMLElement).blur());
+  fireEvent.pointerUp(document.body);
+
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  expect(filterButton()).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a cancelled press on the filter button closes the menu", async () => {
+  await renderSidebar();
+  fireEvent.click(filterButton());
+  const menu = await screen.findByRole("menu");
+  await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement));
+
+  fireEvent.pointerDown(filterButton());
+  act(() => filterButton().focus());
+  fireEvent.pointerCancel(filterButton());
+
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+});
+
+test("a press inside the filter menu released elsewhere leaves it open", async () => {
+  await renderSidebar();
+  fireEvent.click(filterButton());
+  const menu = await screen.findByRole("menu");
+  await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement));
+
+  fireEvent.pointerDown(within(menu).getByRole("menuitemradio", { name: "Unread" }));
+  fireEvent.pointerUp(document.body);
+
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+});
+
+test("stored marks of the wrong type do not show and do not break search", async () => {
+  const sessions = { "id-1": { name: 7, unread: "yes", pinned: "yes", at: 1 }, "id-2": "x" };
+  localStorage.setItem(META_KEY, JSON.stringify({ version: 1, sessions }));
+  act(() => {
+    dispatchEvent(new StorageEvent("storage", { key: META_KEY }));
+  });
+  await renderSidebar();
+
+  const fix = screen.getByRole("option", { name: "Fix the parser" });
+  expect(fix).not.toHaveAttribute("data-unread");
+  expect(fix).not.toHaveAccessibleDescription(/Unread/);
+  expect(screen.queryByRole("heading", { name: "Pinned" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search sessions" }), {
+    target: { value: "7" },
+  });
+  await waitFor(() => expect(mocks.searchSessions).toHaveBeenCalled());
+  expect(screen.getByRole("listbox", { name: "Sessions" })).toBeInTheDocument();
+});

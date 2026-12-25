@@ -35,7 +35,7 @@ import {
   useSessionMenu,
 } from "./workspace/session-menu/SessionMenuSlot";
 import "./workspace/session-menu/session-menu.css";
-import { displayName, type SessionFilter, useSessionMarks } from "./workspace/sessionMetaRead";
+import { displayName, type SessionFilter, useSessionMarks } from "./workspace/session-menu/marks";
 
 const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
@@ -338,12 +338,14 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
     }
   };
 
+  // Stored marks are not checked on load, so only a literal true counts.
+  const flag = (id: string, f: string) => marks[id]?.[f as "pinned"] === true;
   const shows = ({ id }: SessionRow) => {
-    const m = marks[id];
-    if (filter === "archived") return !!m?.archived;
-    if (m?.archived) return false;
+    const archived = flag(id, "archived");
+    if (filter === "archived") return archived;
+    if (archived) return false;
     if (filter === "needsYou" || filter === "running") return liveStates?.[id] === filter;
-    return filter === "all" || !!m?.[filter];
+    return filter === "all" || flag(id, filter);
   };
   const chooseFilter = (f: SessionFilter) => {
     setFilter(f);
@@ -357,15 +359,21 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   const visible = listed.filter(shows);
   const query = text.trim().toLowerCase();
   // Custom names live only here, so the index cannot find them.
-  const named = listed.filter(
-    (r) => !viaChild.has(r.id) && shows(r) && marks[r.id]?.name?.toLowerCase().includes(query),
-  );
+  const named = listed.filter((r) => {
+    const name = marks[r.id]?.name;
+    return (
+      !viaChild.has(r.id) &&
+      shows(r) &&
+      typeof name === "string" &&
+      name.toLowerCase().includes(query)
+    );
+  });
   const groups = hits
     ? [
         ...groupSessions(hits.map((h) => h.session).filter(shows)),
         ...(named.length ? [{ key: "/named", label: "Matching names", sessions: named }] : []),
       ]
-    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => marks[id]?.pinned))).filter(
+    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => flag(id, "pinned")))).filter(
         (g) => !hidden.list.includes(g.key),
       );
   const hideGroup = (key: string) => {
@@ -454,7 +462,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
                 <div key={s.id}>
                   <SessionOption
                     session={s}
-                    unread={marks[s.id]?.unread}
+                    unread={flag(s.id, "unread")}
                     menuId={s.id}
                     selected={s.id === selectedId}
                     tabbable={s.id === tabbableId}

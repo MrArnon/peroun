@@ -3,8 +3,8 @@ import type { LiveSession } from "../api";
 import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import { ATTENTION_LABEL, type Attention } from "./attention";
+import { displayName, useSessionMarks } from "./session-menu/marks";
 import { useSessionMenu } from "./session-menu/SessionMenuSlot";
-import { displayName, useSessionMarks } from "./sessionMetaRead";
 import { lastSegment, liveRemoval, onLiveRemovalChange, STATUS_LABEL } from "./store";
 
 type Props = {

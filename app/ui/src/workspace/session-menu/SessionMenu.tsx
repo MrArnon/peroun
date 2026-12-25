@@ -41,14 +41,21 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
       pressedKeep.current = !!keep?.contains(e.target as Node);
       if (!(keep ?? el).contains(e.target as Node)) close.current(false);
     };
-    const up = () => {
+    // A press on the opener that ends without a click (released elsewhere, or cancelled) must
+    // still close a menu that has lost focus.
+    const up = (e: PointerEvent) => {
+      const pressed = pressedKeep.current;
       pressedKeep.current = false;
+      const clicks = e.type === "pointerup" && keep?.contains(e.target as Node);
+      if (pressed && !clicks && !el.contains(document.activeElement)) close.current(false);
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
     };
   }, [keep, style]);
 
@@ -131,13 +138,16 @@ export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
   };
   if (renaming) return <RenameDialog id={id} onClose={done} />;
   const m = sessionMarks(id);
-  const toggle = (key: keyof Omit<SessionMarks, "at" | "name">, on: string, off: string) => ({
-    label: m?.[key] ? off : on,
-    run: () => {
-      setSessionMarks(id, { [key]: !m?.[key] });
-      done();
-    },
-  });
+  const toggle = (key: keyof Omit<SessionMarks, "at" | "name">, on: string, off: string) => {
+    const set = m?.[key] === true;
+    return {
+      label: set ? off : on,
+      run: () => {
+        setSessionMarks(id, { [key]: !set });
+        done();
+      },
+    };
+  };
   return createPortal(
     <Menu
       label="Session"

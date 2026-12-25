@@ -1,4 +1,4 @@
-import { allMarks, META_KEY, putMarks, type SessionMarks } from "./sessionMetaRead";
+import { allMarks, META_KEY, putMarks, type SessionMarks } from "./session-menu/marks";
 
 export {
   displayName,
@@ -7,7 +7,7 @@ export {
   type SessionMarks,
   sessionMarks,
   useSessionMarks,
-} from "./sessionMetaRead";
+} from "./session-menu/marks";
 
 export const MAX_MARKED = 5000;
 export const MAX_NAME = 120;
