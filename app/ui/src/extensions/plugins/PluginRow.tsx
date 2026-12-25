@@ -65,6 +65,7 @@ export function PluginRow(props: Props) {
           ref={props.nameRef}
           type="button"
           className="plg-name plg-link"
+          data-row-focus
           onClick={() => props.onDetails(p)}
         >
           {p.name}

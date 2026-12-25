@@ -6,7 +6,7 @@ type Props = {
   name: string;
   folderChosen: boolean;
   pending: boolean;
-  onInstall: (scope: Scope) => void;
+  onInstall: (scope: Scope, from: HTMLButtonElement | null) => void;
 };
 
 export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
@@ -46,7 +46,7 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
     const item = items[i];
     if (item.disabled) return;
     close();
-    onInstall(item.scope);
+    onInstall(item.scope, button.current);
   };
 
   const onButtonKey = (e: KeyboardEvent) => {

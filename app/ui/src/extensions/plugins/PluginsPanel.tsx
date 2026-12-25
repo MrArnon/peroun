@@ -14,6 +14,7 @@ import type { PanelProps } from "../ExtensionsView";
 import { ExtIcon } from "../icons";
 import { StatusShape } from "../parts/StatusShape";
 import { AvailableList } from "./AvailableList";
+import { neighbour, useFocusRescue } from "./focusRescue";
 import { InstallMenu } from "./InstallMenu";
 import { PluginDetails } from "./PluginDetails";
 import { PluginRow } from "./PluginRow";
@@ -43,6 +44,10 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const names = useRef(new Map<string, HTMLButtonElement>());
   const returnTo = useRef<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const installedHeading = useRef<HTMLHeadingElement>(null);
+  const availableHeading = useRef<HTMLHeadingElement>(null);
+  const rescue = useFocusRescue();
+  const root = useRef<HTMLDivElement>(null);
   const [shownFolder, setShownFolder] = useState(folder);
   if (shownFolder !== folder) {
     setShownFolder(folder);
@@ -106,14 +111,30 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const toggle = (p: Plugin) =>
     void act(rowKey(p), p.enabled ? "disable" : "enable", p.id, actionScope(p.scope), p.name);
 
-  const install = (a: AvailablePlugin, scope: Scope) =>
-    void act(installKey(a.id), "install", a.id, scope, a.name);
+  const install = async (a: AvailablePlugin, scope: Scope, from: HTMLElement | null) => {
+    rescue.arm(from, () => {
+      const done = [...(root.current?.querySelectorAll<HTMLElement>("[data-installed]") ?? [])];
+      return done.find((el) => el.dataset.installed === a.id) ?? availableHeading.current;
+    });
+    if (!(await act(installKey(a.id), "install", a.id, scope, a.name))) rescue.disarm();
+  };
   const update = (p: Plugin) => void act(rowKey(p), "update", p.id, actionScope(p.scope), p.name);
 
   const chooseUninstall = (p: Plugin, choice: UninstallChoice) => {
     setUninstalling(null);
-    if (choice === "turnOff") void act(rowKey(p), "disable", p.id, "local", p.name);
-    else void act(rowKey(p), "uninstall", p.id, actionScope(p.scope), p.name);
+    if (choice === "turnOff") {
+      void act(rowKey(p), "disable", p.id, "local", p.name);
+      return;
+    }
+    const row = names.current.get(rowKey(p))?.closest("li");
+    if (row)
+      rescue.arm(
+        row,
+        neighbour(row, () => installedHeading.current ?? search.current),
+      );
+    void act(rowKey(p), "uninstall", p.id, actionScope(p.scope), p.name).then(
+      (ok) => ok || rescue.disarm(),
+    );
   };
 
   const openTerminal = async (start: () => Promise<string>, title: string, hint?: string) => {
@@ -184,7 +205,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
 
   if (opened) {
     return (
-      <div className="plg-panel">
+      <div ref={root} className="plg-panel">
         <PluginDetails
           plugin={opened}
           folder={folder}
@@ -204,7 +225,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   }
 
   return (
-    <div className="plg-panel">
+    <div ref={root} className="plg-panel">
       <div className="plg-toolbar">
         <input
           ref={search}
@@ -232,7 +253,9 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
         </p>
       )}
       {messages}
-      <h3 className="plg-heading">{`Installed · ${shown.length}`}</h3>
+      <h3 ref={installedHeading} tabIndex={-1} className="plg-heading">
+        {`Installed · ${shown.length}`}
+      </h3>
       <ul className="plg-list" aria-label="Installed plugins">
         {shown.map((p) => {
           const key = rowKey(p);
@@ -259,7 +282,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
         </p>
       )}
       <div className="plg-available-head">
-        <h3 className="plg-heading">
+        <h3 ref={availableHeading} tabIndex={-1} className="plg-heading">
           {lists.available === null ? "Available" : `Available · ${available.length}`}
         </h3>
         <button type="button" className="plg-button" onClick={lists.loadAvailable}>
@@ -276,7 +299,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
               name={a.name}
               folderChosen={folder !== null}
               pending={pending.has(installKey(a.id))}
-              onInstall={(scope) => install(a, scope)}
+              onInstall={(scope, from) => void install(a, scope, from)}
             />
           )}
         />

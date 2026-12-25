@@ -15,6 +15,7 @@ import type { PanelProps } from "../ExtensionsView";
 import { ExtIcon } from "../icons";
 import { ActionsMenu } from "../parts/ActionsMenu";
 import { StatusShape } from "../parts/StatusShape";
+import { neighbour, useFocusRescue } from "../plugins/focusRescue";
 import { errorMessage, plural } from "../plugins/text";
 
 const KIND: Record<SourceKind, string> = {
@@ -40,6 +41,9 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<ReadonlyMap<string, Pending>>(new Map());
   const running = useRef(new Set<string>());
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  const heading = useRef<HTMLHeadingElement>(null);
+  const rescue = useFocusRescue();
   const loadedAt = useRef<number | null>(null);
   const seq = useRef(0);
   const hintId = useId();
@@ -83,6 +87,18 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
         return next;
       });
     }
+  };
+
+  const remove = async (name: string) => {
+    const row = rows.current.get(name);
+    if (running.current.has(name)) return;
+    if (row)
+      rescue.arm(
+        row,
+        neighbour(row, () => heading.current),
+      );
+    const o = await track(name, `Removing ${name}…`, { action: "remove", name });
+    if (!o?.ok) rescue.disarm();
   };
 
   const act = async (req: MarketplaceActionRequest) => {
@@ -146,7 +162,7 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
         </p>
       </form>
       <div className="plg-available-head">
-        <h3 className="plg-heading">
+        <h3 ref={heading} tabIndex={-1} className="plg-heading">
           {markets === null ? "Marketplaces" : `Marketplaces · ${markets.length}`}
         </h3>
         <button
@@ -175,7 +191,15 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
           const busy = pending.get(m.name);
           const updating = busy?.action === "update";
           return (
-            <li key={m.name} className="plg-row" aria-busy={busy ? true : undefined}>
+            <li
+              key={m.name}
+              ref={(el) => {
+                if (el) rows.current.set(m.name, el);
+                else rows.current.delete(m.name);
+              }}
+              className="plg-row"
+              aria-busy={busy ? true : undefined}
+            >
               <div className="plg-line">
                 <span className="plg-name">{m.name}</span>
                 <span className="plg-end">
@@ -202,11 +226,7 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
                       {
                         label: busy?.action === "remove" ? "Removing…" : "Remove…",
                         disabled: busy !== undefined,
-                        onSelect: () =>
-                          void track(m.name, `Removing ${m.name}…`, {
-                            action: "remove",
-                            name: m.name,
-                          }),
+                        onSelect: () => void remove(m.name),
                       },
                     ]}
                   />

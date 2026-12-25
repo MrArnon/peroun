@@ -202,7 +202,9 @@
 
 .plg-link:focus-visible,
 .plg-button:focus-visible,
-.plg-search:focus-visible {
+.plg-search:focus-visible,
+.plg-heading:focus-visible,
+[data-installed]:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }

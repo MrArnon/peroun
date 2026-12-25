@@ -42,7 +42,9 @@ export function AvailableList({ plugins, installedIds, renderInstall }: Props) {
             <span className="plg-muted">{`from ${p.marketplace}`}</span>
             <span className="plg-end">
               {p.installed || installedIds.has(p.id) ? (
-                <span className="plg-muted">Installed</span>
+                <span className="plg-muted" tabIndex={-1} data-installed={p.id}>
+                  Installed
+                </span>
               ) : (
                 renderInstall(p)
               )}
