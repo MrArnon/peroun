@@ -108,6 +108,10 @@ fn listed_exit(hub: &PtyHub, id: &str) -> Option<i32> {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the line program does not exit under the hosted runner's pseudo-console; peroun-pty covers exit codes there"
+)]
 fn a_session_terminal_answers_input_and_reports_its_exit_code() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
@@ -132,6 +136,10 @@ fn a_session_terminal_answers_input_and_reports_its_exit_code() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the line program does not exit under the hosted runner's pseudo-console; peroun-pty covers exit codes there"
+)]
 fn output_and_exit_before_the_first_resize_are_held_for_it() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
