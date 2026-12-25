@@ -990,6 +990,7 @@ fn rewind_restores_a_scripted_edit() {
                 files,
                 insertions,
                 deletions,
+                ..
             },
         ] => (files.clone(), *insertions, *deletions),
         other => panic!("the dry run asked {other:?}"),
