@@ -34,19 +34,22 @@ for each release.
 With the built sidecar, the installed agent CLI found by `peroun_paths`, a temporary config folder,
 home and scratch repository, and the probe's fake model service
 (`app/src-tauri/tests/e2e/fake-model-service.mjs`) reached through a gateway profile, as
-`e2e_agent.rs` does; behind a refusing proxy; no model is called:
+`e2e_agent.rs` does; behind a refusing proxy; with `CLAUDE_CODE_TMPDIR` in the scratch too, since
+the agent writes image copies and task output there (default `/tmp`); no model is called:
 
-- `image_reaches_the_model_request`: a prompt with one synthetic PNG through `prompt_with` → the
-  fake service's recorded request holds the image block before the text.
+- `image_reaches_the_model_request`: a prompt with one synthetic PNG under 400 KB and 2000 px
+  (larger ones the agent re-encodes) through `prompt_with` → the fake service's recorded request
+  holds the image block, with the same length and SHA-256, before the prompt's text block; the
+  agent's own text blocks around them are skipped by content.
 - `mention_text_reaches_the_request`: a prompt with a file attachment → the request text holds
-  `@<path>` (and the file's content when P3-S2 found the agent expands mentions).
+  `@<path>`, and a reminder block holds the file's content (the agent expands mentions).
 - `rewind_restores_a_scripted_edit`: the fake service scripts a Write of `alpha.txt`; after the
   turn, `rewind_files` with a granting fake consent → `alpha.txt` is gone again and the consent
   request listed it.
 - `fork_resumes_before_the_message`: two turns, then `fork` at the second message → the new
   session's first request ends before the second message's text.
 - `background_task_is_stopped`: a scripted Bash with `run_in_background` → a `task` event with
-  `running`, then `stop_task` → a `task` event with `stopped`.
+  `running`, then `stop_task` → a `task` event with `stopped` (a `killed` one may come between).
 
 Run with `npm run --workspace sidecar build && cargo build -p peroun-secrets && cargo nextest run
 -p peroun --run-ignored only --test e2e_composer`; record each result.

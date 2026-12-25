@@ -22,6 +22,18 @@ message id.
 - Tests: `app/src-tauri/tests/attachments.rs`, `app/src-tauri/tests/agent_prompt_content.rs`
 - Changelog: none (P3-T28 describes the feature)
 
+## Shapes
+
+From P3-S2 K1, K2 and K6 (`docs/spikes/s5-composer-probe.md`):
+
+- The agent expands `@path` and `@"path with spaces"` (double quotes only) into the file's
+  content, and `@folder/` into its listing, also one mention per line after a blank line, as
+  step 3 writes them; relative, `./` and absolute paths resolve.
+- The agent re-encodes and scales large images itself and keeps image data in its own transcript;
+  the limits below are Peroun's own.
+- The agent silently drops a message whose `uuid` it has already seen (no answer, no result), so a
+  reused id must never reach it: hence `UsedId`.
+
 ## Behaviour
 
 ### Store
@@ -62,8 +74,7 @@ message id.
      before any is taken, so a refused prompt leaves the store as it was.
   3. The text sent is `text`, then for file and folder attachments a blank line and one
      `@<mention>` per line: the path relative to the session's folder with `/` when inside it,
-     else absolute; a folder ends in `/`; a path with whitespace is written `@"<path>"` (P3-S2 K6
-     may change the quoting).
+     else absolute; a folder ends in `/`; a path with whitespace is written `@"<path>"`.
   4. Images go to the sidecar as `images: [{ mediaType, data }]` in attachment order, base64.
   5. History records `{ kind: "userPrompt", text: <text sent>, uuid?, images?: [{ name,
      mediaType, bytes }] }`: never image data.

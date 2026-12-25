@@ -125,7 +125,8 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   Enter or Tab inserts `@<path>` and a space (folders end in `/`), Escape closes. The list comes
   from the core: in a git repository the tracked and untracked-but-not-ignored files (`git
   ls-files`); elsewhere a walk that skips dot-entries and `node_modules`, at most 12 levels and
-  20,000 entries. Paths that hold whitespace are quoted as the probe P3-S2 rules.
+  20,000 entries. A path that holds whitespace is written `@"<path>"`, the only quoting the
+  agent resolves.
 - Attachments waiting in a box survive moving its tab to another pane (kept per session key in
   the window) and are dropped when the session closes.
 
@@ -165,6 +166,8 @@ status region.
   text, its chip count, and Edit and Remove. Edit turns the row into a text field with Save and
   Cancel; Remove drops the message and its attachments. At most 10 queued messages.
 - When a turn ends normally and no request card is pending, the first queued message is sent.
+  A turn the agent starts by itself (after a background task ends) counts as running too; the
+  queue waits for its result.
   After a turn that was stopped or failed, the queue pauses: "Queue paused" with "Send next" and
   "Clear". Stop always stops the running turn and never sends a queued message by itself.
 - A message sent while others are queued joins the end of the queue. The queue lives in the
@@ -179,21 +182,27 @@ status region.
   with "Stop the agent first"; on a closed session "Restart the session first".
 - **Rewind files:** the core asks the agent for a dry run, then shows a native dialog: "Rewind
   files?", "Files go back to how they were before this message. 3 files will change (+12 −40):",
-  up to 15 paths (relative to the folder when inside it), "and N more", and "The conversation
-  stays as it is." Buttons "Cancel" (default, Escape) and "Rewind". On Rewind the agent restores
-  the files and the chat gets a notice "Files rewound: 3 files" (and "2 files were left as they are"
-  when the agent skipped some). A dry run that cannot rewind shows its reason as a notice.
+  up to 15 paths (relative to the folder when inside it), "and N more", and "Files created after
+  it are deleted. The conversation stays as it is." Buttons "Cancel" (default, Escape) and
+  "Rewind". On Rewind the agent restores the files and the chat gets a notice "Files rewound: 3
+  files" (and "2 files were left as they are" when the agent skipped some). A dry run that cannot
+  rewind shows its reason as a notice; one that lists no files shows "No files changed since this
+  message." and asks nothing.
 - **Fork:** a new session starts from the conversation before this message, in a new tab beside
   the current one, with the message's text in its box to edit and send. "Fork and rewind files"
   rewinds first, with the same dialog; Cancel forks nothing. The fork keeps the folder, profile
   and mode rule of a restart (never wider). Forking the first message starts a fresh session.
+  Messages a fork inherits have no message actions: the agent gives them new ids and the fork has
+  no file checkpoints; messages sent in the fork have them.
 - The agent's file checkpoints are turned on for every session Peroun starts; a managed setting
   that turns them off wins, and rewind then says "File checkpoints are off for this session".
 
 **Security:** the core runs its own dry run and shows the files from it; the webview cannot pass a
 file list or skip the dialog, and the answer is the dialog's return value in the core. Paths and
 the agent's reasons are cleaned (control, ANSI, bidi) and bounded before they reach the dialog or
-the webview. The message id is checked as a canonical lowercase UUID, unique per session. Queued
+the webview. The message id is checked as a canonical lowercase UUID, unique per session; the
+webview makes a new one for every send, a retry included, because the agent drops a message whose
+id it has already seen, without an answer. Queued
 text stays in the window; nothing is written.
 
 **Cross-platform:** the dialog is the one `DialogConsent` already shows on each system.
@@ -265,7 +274,8 @@ button and tab entry add at most 0.2 KiB initial.
 - Each task row: a status shape and word (Running, Finished, Failed, Stopped, Paused), its
   description, "Shell command" or "Subagent: <type>", elapsed time, tokens and tool uses when the
   agent reports them, and its summary when it ends. Running rows have "Stop"; foreground running
-  rows have "Move to background". Finished rows clear with "Clear finished".
+  rows have "Move to background" once the agent reports the task (about 3 s into a command).
+  Finished rows clear with "Clear finished".
 
 #### Keys
 
@@ -475,4 +485,37 @@ Made by the coordinator on 2026-12-25 under the owner's delegation; each has its
 
 ## Amendments from P3-S2
 
-None yet. The probe adds its rulings here.
+Made on 2026-12-25 from the probe's rulings ([spike S5](../spikes/s5-composer-probe.md)); each
+names the passage it changed.
+
+1. **Images: decision 11 stands.** The agent takes images far over Peroun's limits and re-encodes
+   them itself (JPEG above about 400 KB; at most 2000 px a side and about 3.7 megapixels), sniffs
+   the type from the bytes, and drops one it cannot decode with a text note. Peroun's limits stay
+   its own bounds on memory and IPC. The agent keeps image data in its transcript and writes a copy
+   to its temporary folder; Peroun's history reader never renders or copies that data.
+2. **Mentions: `@"<path>"` for whitespace.** Double quotes are the only quoting the agent resolves;
+   relative, `./` and absolute paths and folders (`@dir/`, expanded to a listing) work, also one
+   per line after a blank line, so attached files stay mentions. (Images, files and @-mentions.)
+3. **Message ids: never sent twice.** The agent keeps any string as the id and silently drops a
+   message whose id it has seen, also after a resume, so every send, a retry of a failed one, a
+   queued-message edit and a fork draft gets a new id, and the core refuses a reuse within a live
+   session. (Rewind and fork, Security.)
+4. **Rewind: deletions and empty dry runs.** A dry run lists files created after the message,
+   which the rewind deletes, so the dialog says "Files created after it are deleted."; a dry run
+   with no files shows "No files changed since this message." and asks nothing. Paths come
+   absolute and canonical; the core makes them relative to the canonical session folder.
+   Checkpoints survive a restart, so the actions work after "Restart the session" for messages
+   sent before it too: in a resumed session the core passes their ids to the agent's dry run.
+   (Rewind files.)
+5. **Fork: new ids, no checkpoints.** The fork point is the entry just before the user message;
+   the fork's entries get new ids and the fork has no checkpoints, so inherited messages have no
+   message actions. (Fork.)
+6. **Queue: agent-started turns.** After a background task ends the agent runs a turn by itself,
+   with no message id; the core marks the session running from that turn's start (its `ready`
+   event while idle) to its end, so the queue, rewind and fork wait for it. A message pushed
+   mid-turn would be folded into the running turn and get no checkpoint, which confirms decision 1.
+   (Queue.)
+7. **Tasks: Move to background after the task is reported.** A foreground command is reported
+   about 3 s after it starts; before that the agent cannot move it, and `backgroundTasks()` with
+   no id always answers `true`, so the UI moves one task by its tool use id only. (Background
+   tasks and subagents.)

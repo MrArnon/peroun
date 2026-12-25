@@ -91,7 +91,7 @@ files, not the table.
 | [P3-T16](P3-T16-long-text-wraps-inside-chat-cards.md) | Long text wraps inside chat cards | plan-3b-feedback | todo | P3-T13 |
 | [P3-T17](P3-T17-notifications-that-arrive.md) | Notifications that arrive | plan-3b-feedback | todo | — |
 | [P3-T18](P3-T18-verification-and-0-5-1.md) | Verification and 0.5.1 | plan-3b-feedback | todo | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17 |
-| [P3-S2](P3-S2-composer-probe.md) | Composer and checkpoints probe | plan-3c-composer-and-sessions | todo | — |
+| [P3-S2](P3-S2-composer-probe.md) | Composer and checkpoints probe | plan-3c-composer-and-sessions | in-progress | — |
 | [P3-T19](P3-T19-interfaces-and-slots.md) | Interfaces and slots | plan-3c-composer-and-sessions | todo | P3-S2, P3-T18 |
 | [P3-T20](P3-T20-images-and-message-ids-in-prompts.md) | Images and message ids in prompts | plan-3c-composer-and-sessions | todo | P3-T19 |
 | [P3-T21](P3-T21-checkpoints-rewind-and-fork-in-the-sidecar.md) | Checkpoints, rewind and fork in the sidecar | plan-3c-composer-and-sessions | todo | P3-T20 |

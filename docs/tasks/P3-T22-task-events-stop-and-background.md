@@ -22,23 +22,37 @@ and move foreground work to the background.
 
 ## Shapes
 
-From P3-S2 K7: the `system` frames `task_started`, `task_progress`, `task_updated` and
-`task_notification` as the SDK types describe them; the probe records which field tells a shell
-command from a subagent (`task_type`, `subagent_type`) and when `is_backgrounded` is set.
+From P3-S2 K7 (`docs/spikes/s5-composer-probe.md`; one frame per file in `fixtures/sdk/tasks/`,
+mapped in `fixtures/sdk/EXPECTED.md`):
+
+- `task_started` carries `task_type` (`local_bash` for a shell command, `local_agent` for a
+  subagent, with `subagent_type`), `is_backgrounded`, `tool_use_id`, `description`; a subagent's
+  own commands are tasks with `parent_task_id`. A foreground command's frame comes about 3 s after
+  it starts; a background one's at once.
+- `task_progress` came only for a subagent; its `description` is the current step ("Running …").
+- `task_updated` carries `patch` with `status` (`killed` when stopped, `completed`) or
+  `is_backgrounded: true` after a move.
+- `task_notification` carries `status` (`stopped` after a stop), `summary`, and either `usage`
+  (subagents) or a top-level `duration_ms` (shell commands).
+- `background_tasks_changed` frames carry the set of background tasks; they stay `other`.
+- `stopTask` resolves for an unknown id; `backgroundTasks()` with no id answers `true` even when
+  nothing runs.
 
 ## Behaviour
 
 - The map keeps the latest `TaskInfo` per `task_id` in `MapState.tasks` and emits
   `{ kind: "task", task }` with the whole merged record after each of the four frames. Before this
   task they mapped to `other`; they no longer do.
-  - `task_started`: `status: "running"`; `description`; `kind` "subagent" when `subagent_type` is
-    set or `task_type` names an agent (per P3-S2), "shell" for a shell task, else "other";
+  - `task_started`: `status: "running"`; `description`; `kind` "subagent" when `task_type` is
+    `local_agent` or `subagent_type` is set, "shell" when `task_type` is `local_bash`, else "other";
     `subagentType`; `toolUseId`; `backgrounded` from `is_backgrounded` (default false).
-  - `task_progress`: `description`, `lastToolName`, `summary`, and `usage` → `tokens`
-    (`total_tokens`), `toolUses` (`tool_uses`), `durationMs` (`duration_ms`).
+  - `task_progress`: `lastToolName`, `summary`, and `usage` → `tokens` (`total_tokens`),
+    `toolUses` (`tool_uses`), `durationMs` (`duration_ms`); its `description` (the current step)
+    does not replace the task's.
   - `task_updated`: the `patch` fields `status`, `description`, `is_backgrounded`, `error` (as
     `summary` when there is no summary).
-  - `task_notification`: `status` (`completed`, `failed`, `stopped`), `summary`, `usage`.
+  - `task_notification`: `status` (`completed`, `failed`, `stopped`), `summary`, `usage`, and a
+    top-level `duration_ms` → `durationMs` when there is no `usage`.
   - A frame for an unknown `task_id` other than `task_started` starts a record with
     `description: ""` and `status` from the frame (`running` for progress).
   - Strings are cleaned with `cleanLine`: `description` 200 bytes, `summary` 2,000,
@@ -69,8 +83,10 @@ export function isTaskId(v: unknown): v is string;
 - `started_frame_becomes_a_running_task`: the fixture `task_started` of a shell command → one
   `task` event as `EXPECTED.md` says; no `other` event.
 - `subagent_is_told_apart`: the subagent fixture → `kind: "subagent"`, `subagentType` set.
-- `progress_and_notification_merge`: started, progress, notification → three events; the last
-  holds the summary, tokens, tool uses and `status: "completed"`.
+- `progress_and_notification_merge`: the subagent's started, progress and completed fixtures →
+  three events; the last holds the summary, tokens, tool uses and `status: "completed"`, and the
+  description stays the started frame's; the shell's stopped fixture after its started one →
+  `durationMs` from `duration_ms`.
 - `updated_patch_applies`: `task_updated` with `{ status: "killed", is_backgrounded: true }` →
   both applied; an unknown status keeps the previous one.
 - `unknown_task_starts_a_record`: a progress frame first → a record with an empty description.

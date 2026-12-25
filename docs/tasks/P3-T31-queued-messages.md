@@ -22,6 +22,14 @@ edit and remove, and goes when the agent is next ready.
 - Tests: `app/ui/tests/queue/queue-store.test.ts`, `app/ui/tests/queue/queue-view.test.tsx`
 - Changelog: `changelog.d/queued-messages.added.md`
 
+## Shapes
+
+From P3-S2 K5 and K7 (`docs/spikes/s5-composer-probe.md`): a message pushed to the agent during a
+turn is folded into it at the next tool round, gets no answer of its own and no file checkpoint,
+so the queue stays in the window and sends only when the session is not running. The agent also
+starts turns by itself after a background task ends; the core reports those as `running`
+(P3-T24), so the queue waits for them like any turn.
+
 ## Behaviour
 
 - **When a message queues:** ChatView's `onSend` queues the message when the session is running

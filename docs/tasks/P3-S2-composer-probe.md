@@ -2,7 +2,7 @@
 id: P3-S2
 title: "Composer and checkpoints probe"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: in-progress
 depends_on: []
 test_commit: null
 feat_commit: null
@@ -47,35 +47,35 @@ the "Shapes" sections of P3-T20 to P3-T24 and P3-T29.
 
 Each line is a row in the results table: check, result, evidence.
 
-- [ ] K1 **Image blocks.** A user message whose content is `[{type:"image", source:{type:"base64",
+- [x] K1 **Image blocks.** A user message whose content is `[{type:"image", source:{type:"base64",
   media_type:"image/png", data}}, {type:"text", text}]`: the fake service's request holds the
   image block unchanged and before the text. The same with JPEG, GIF and WebP. A 6 MB PNG: does the
   CLI refuse it, resize it or send it (record which, and any error frame).
-- [ ] K2 **Message ids.** A user message with `uuid` set: the same id is the user entry's `uuid` in
+- [x] K2 **Message ids.** A user message with `uuid` set: the same id is the user entry's `uuid` in
   `getSessionMessages()` and in the transcript file; which frames carry `user_message_uuid`; a
   second message with the same `uuid` (what happens).
-- [ ] K3 **Checkpoints.** With `enableFileCheckpointing: true`: turn 1 writes `alpha.txt` (Write),
+- [x] K3 **Checkpoints.** With `enableFileCheckpointing: true`: turn 1 writes `alpha.txt` (Write),
   turn 2 edits it and writes `notes/beta.md`. `rewindFiles(uuid2, { dryRun: true })`: the exact
   result shape (paths absolute or relative, counts); the real rewind restores both; an unknown id
   and an id of turn 3 that made no edits; the error text shapes. After `close()` and a new `query`
   with `resume`: does `rewindFiles(uuid1)` still work.
-- [ ] K4 **Fork points.** With the ids of K3: `getSessionMessages()` order and fields;
+- [x] K4 **Fork points.** With the ids of K3: `getSessionMessages()` order and fields;
   `forkSession(id, { dir, upToMessageId })` with the entry just before user message 2 → resume the
   fork and send a message: the fake service's request ends before message 2's text. Fork while
   the source query is still open. Fork at the entry before the first user message, and with no
   `upToMessageId` before message 1 (what is allowed). Does the fork carry the checkpoints (the SDK
   says no).
-- [ ] K5 **Queued input.** A second user message pushed while turn 1 streams slowly (the fake
+- [x] K5 **Queued input.** A second user message pushed while turn 1 streams slowly (the fake
   service delays 3 s): folded into the running turn or run after it; with `priority: "later"`.
   Peroun holds its queue in the window either way; this row only informs the spec.
-- [ ] K6 **Mentions.** Text `see @alpha.txt` and `see @"dir with space/gamma.txt"`: does the request
+- [x] K6 **Mentions.** Text `see @alpha.txt` and `see @"dir with space/gamma.txt"`: does the request
   carry the file's content (expanded by the CLI) or only the text; which quoting of a path with
   spaces the CLI resolves.
-- [ ] K7 **Task frames.** A Bash `tool_use` with `run_in_background: true` running `sleep 30`; a
+- [x] K7 **Task frames.** A Bash `tool_use` with `run_in_background: true` running `sleep 30`; a
   foreground `sleep 20` then `backgroundTasks()` and `backgroundTasks(toolUseId)`; `stopTask(id)` on
   the background one; a subagent call. Record every `task_started`, `task_progress`,
   `task_updated` and `task_notification` frame, and the answers of `backgroundTasks`.
-- [ ] K8 **Network.** Across K1 to K7 the refusing proxy saw no connection; list anything it saw.
+- [x] K8 **Network.** Across K1 to K7 the refusing proxy saw no connection; list anything it saw.
 
 ## Output
 
@@ -94,3 +94,11 @@ Each line is a row in the results table: check, result, evidence.
 - `app/src-tauri/tests/e2e/fake-model-service.mjs`, tidy enough for P3-T38 to reuse.
 - Amendments to the spec, the plan and the task files the rulings touch, committed with the spike
   as `docs(P3-S2): …`, before P3-T19 starts.
+
+## Outcome
+
+Ready to mark done (2026-12-25): every row ran against agent CLI 2.1.358 and SDK 0.3.353 with the
+fake model service and no connection through the refusing proxy. Results, rulings and findings:
+`docs/spikes/s5-composer-probe.md`; fixtures and their mapping: `fixtures/sdk/` and
+`fixtures/sdk/EXPECTED.md`; amendments: the spec's "Amendments from P3-S2", the plan, and P3-T20
+to P3-T24, P3-T29, P3-T31 and P3-T38.

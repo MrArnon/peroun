@@ -20,6 +20,13 @@ fed by the core's git-aware list (P3-T25; mocked in tests).
 - Tests: `app/ui/tests/composer/mention-token.test.ts`, `app/ui/tests/composer/mentions.test.tsx`
 - Changelog: `changelog.d/mentions.added.md`
 
+## Shapes
+
+From P3-S2 K6 (`docs/spikes/s5-composer-probe.md`): the agent expands `@path` into the file's
+content and `@folder/` into its listing. For a path with whitespace it resolves only double
+quotes, `@"dir with space/gamma.txt"` and `@"dir with space/"`; single quotes, backslash escapes
+and a bare path with spaces stay plain text. `@file#2-3` reads those lines, which a user may type.
+
 ## Behaviour
 
 - **The token:** the text from an `@` to the caret, where the `@` is at the start of the text or
@@ -38,7 +45,7 @@ fed by the core's git-aware list (P3-T25; mocked in tests).
   for the open list, as for slash commands. The slash list and the picker are never open together.
 - **Inserting:** the token is replaced by `@<path>` (a folder `@<path>/`), followed by a space
   unless the next character already is whitespace; a path holding whitespace is written
-  `@"<path>"` (the quoting P3-S2 K6 rules, if it differs); the caret lands after that space.
+  `@"<path>"` (a folder `@"<path>/"`); the caret lands after that space.
 - Paths render as text. Initial JS grows by at most 0.7 KiB.
 
 ## Interfaces
