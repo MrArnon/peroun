@@ -267,10 +267,21 @@ fn submodule_filter_drivers_never_run() {
         &["config", "filter.evil.clean", clean.to_str().unwrap()],
     );
     write(&sub, "s.txt", "two\n");
+    sh(&git, &dir, &["config", "diff.submodule", "log"]);
 
     let got = changes(&dir, &git, None, DEFAULT_LIMITS).expect("changes succeed");
     assert_eq!(entry(&got, "sub").status, ChangeStatus::Modified);
-    peroun_git::file_diff(&dir, &git, "sub", DEFAULT_LIMITS).expect("file_diff succeeds");
+    let diff =
+        peroun_git::file_diff(&dir, &git, "sub", DEFAULT_LIMITS).expect("file_diff succeeds");
+    let texts: Vec<&str> = diff
+        .hunks
+        .iter()
+        .flat_map(|h| h.lines.iter().map(|l| l.text.as_str()))
+        .collect();
+    assert!(
+        texts.iter().any(|t| t.starts_with("Subproject commit ")),
+        "the submodule diff is not in the short form: {texts:?}"
+    );
     assert!(!marker.exists(), "the submodule's clean filter ran");
 }
 

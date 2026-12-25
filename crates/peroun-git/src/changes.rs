@@ -756,12 +756,9 @@ fn read_untracked(path: &Path) -> Untracked {
     if !meta.is_file() {
         return Untracked::Unreadable;
     }
-    let Ok(file) = open_no_follow(path) else {
+    let Ok(file) = open_checked(path, &meta) else {
         return Untracked::Unreadable;
     };
-    if !file.metadata().is_ok_and(|m| m.is_file()) {
-        return Untracked::Unreadable;
-    }
     let big = usize::try_from(meta.len()).map_or(true, |len| len > MAX_DIFF_BYTES);
     let cap = if big {
         BINARY_PROBE
@@ -781,23 +778,37 @@ fn read_untracked(path: &Path) -> Untracked {
     }
 }
 
-/// Opens `path` without following a link at its last component, and without waiting on a pipe,
-/// in case the file was swapped after its type was checked.
-fn open_no_follow(path: &Path) -> std::io::Result<fs::File> {
+/// Opens `path` and refuses it unless it is still the regular file `before` described, in case it
+/// was swapped for a link after its type was checked.
+fn open_checked(path: &Path, before: &fs::Metadata) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
         options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    let after = file.metadata()?;
+    if after.is_file() && same_file(before, &after) {
+        Ok(file)
+    } else {
+        Err(std::io::Error::other(
+            "the file changed while it was opened",
+        ))
+    }
+}
+
+#[cfg(unix)]
+fn same_file(before: &fs::Metadata, after: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    before.dev() == after.dev() && before.ino() == after.ino()
+}
+
+#[cfg(not(unix))]
+fn same_file(_before: &fs::Metadata, _after: &fs::Metadata) -> bool {
+    true
 }
 
 fn link_text(target: &Path) -> Vec<u8> {
@@ -817,13 +828,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn open_never_follows_a_link() {
+    fn open_refuses_a_file_swapped_for_a_link() {
         let tmp = tempfile::TempDir::new().unwrap();
         let target = tmp.path().join("target.txt");
         fs::write(&target, "FAKE_SECRET=not-a-real-value\n").unwrap();
-        let link = tmp.path().join("link");
-        std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert!(open_no_follow(&link).is_err());
-        assert!(open_no_follow(&target).is_ok());
+        let checked = tmp.path().join("checked.txt");
+        fs::write(&checked, "plain\n").unwrap();
+        let before = fs::symlink_metadata(&checked).unwrap();
+        fs::remove_file(&checked).unwrap();
+        std::os::unix::fs::symlink(&target, &checked).unwrap();
+        assert!(open_checked(&checked, &before).is_err());
+        let target_meta = fs::symlink_metadata(&target).unwrap();
+        assert!(open_checked(&target, &target_meta).is_ok());
     }
 }
