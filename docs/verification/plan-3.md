@@ -387,7 +387,7 @@ Filled in by the release controller.
 | P3-T09 | Manager entry, lazy chunk and shared parts | done |
 | P3-T10 | Plugins and marketplaces panels | done |
 | P3-T11 | MCP servers panel | done |
-| P3-T12 | Verification and 0.5.0 | done with this document |
+| P3-T12 | Verification and 0.5.0 | done when the gates are filled |
 
 Every feature task followed the blind-test protocol. P3-T01, the plan's umbrella entry, is done
 when P3-T12 is.
