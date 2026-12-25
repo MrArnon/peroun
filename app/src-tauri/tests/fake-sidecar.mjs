@@ -111,9 +111,13 @@ function rewindFiles(id, params) {
   if (mode === "refuse") {
     return reply(id, { ...none, canRewind: false, error: "\u001b[31mno checkpoint" });
   }
+  const folder = realFolder(params.sessionKey);
+  // The agent's real run names the files too, as absolute canonical paths.
+  if (params.dryRun !== true && mode === "named") {
+    return reply(id, { ...none, filesChanged: [join(folder, "src", "alpha.ts")] });
+  }
   if (params.dryRun !== true) return reply(id, { ...none, skipped: mode === "skip" ? 2 : 0 });
   if (mode === "empty") return reply(id, none);
-  const folder = realFolder(params.sessionKey);
   const files =
     mode === "many"
       ? Array.from({ length: 40 }, (_, i) =>

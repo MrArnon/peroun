@@ -704,7 +704,7 @@ impl AgentHost {
                 reason: real.refusal(),
             });
         }
-        // The agent's real run names no files, so the dry run's stand for it.
+        // Some agent versions name no files in the real run, so the dry run's stand for it.
         let done = if real.files_changed.is_empty() {
             &dry
         } else {
@@ -713,7 +713,7 @@ impl AgentHost {
         let files_changed: Vec<String> = done
             .files_changed
             .iter()
-            .map(|f| clean_line(f, LIVE_ERROR_BYTES))
+            .map(|f| shown_path(Path::new(&cwd), f))
             .collect();
         self.shared
             .notice(key, rewound_notice(files_changed.len(), real.skipped));
