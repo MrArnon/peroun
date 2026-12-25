@@ -1,9 +1,9 @@
+// @ts-expect-error the UI's types leave out Node.js
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEvent, TaskInfo } from "../../src/agent-types";
 import { ChatView } from "../../src/chat/ChatView";
-import { createChatStore } from "../../src/chat/sessionStore";
 import { listeners, mocks, resetApi } from "../workspace/helpers";
 
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
@@ -31,7 +31,7 @@ function task(overrides: Partial<TaskInfo> = {}): TaskInfo {
 }
 
 function mount(key = "s-1") {
-  render(<ChatView sessionKey={key} title="Chat" cwd="/fake/project" store={createChatStore()} />);
+  render(<ChatView sessionKey={key} title="Chat" cwd="/fake/project" />);
   push(
     {
       kind: "ready",
@@ -252,7 +252,10 @@ test("panel_is_lazy", () => {
   const staticImport =
     /(?:^|\n)\s*(?:import(?!\s+type\b)|export)\b[^;]*?from\s*["'][^"']*tasks\/TasksPanel(?:\.tsx?|\.js)?["']|(?:^|\n)\s*import\s*["'][^"']*tasks\/TasksPanel(?:\.tsx?|\.js)?["']/;
   for (const file of ["ChatView.tsx", "TasksStrip.tsx"]) {
-    const text = readFileSync(new URL(`../../src/chat/${file}`, import.meta.url), "utf8");
+    const text = readFileSync(
+      new URL(import.meta.url.replace(/tests\/tasks\/[^/]+$/, `src/chat/${file}`)),
+      "utf8",
+    );
     expect(text, file).not.toMatch(staticImport);
   }
 });
