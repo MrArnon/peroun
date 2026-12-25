@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use crate::ensure::REDIRECTING_VARS;
+use crate::ensure::{REDIRECTING_VARS, plain};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -43,12 +43,41 @@ const REASON_MAX_BYTES: usize = 200;
 
 enum Output {
     Done(Vec<u8>),
-    Overflow,
+    Overflow(Vec<u8>),
+}
+
+/// What [`run_git_prefix`] read: everything, or the first `max_output` bytes when git printed more.
+pub(crate) enum Printed {
+    All(Vec<u8>),
+    Prefix(Vec<u8>),
 }
 
 /// Runs git with the repository's own programs (fsmonitor, prompts) switched off, killing it
 /// when it runs past `limits.timeout` and giving up once it prints more than `limits.max_output`.
 pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<Vec<u8>, GitError> {
+    match run(git, dir, args, limits, false)? {
+        Printed::All(out) => Ok(out),
+        Printed::Prefix(_) => Err(GitError::TooLarge),
+    }
+}
+
+/// Like [`run_git`], but past `limits.max_output` it stops git and keeps what was read.
+pub(crate) fn run_git_prefix(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    limits: Limits,
+) -> Result<Printed, GitError> {
+    run(git, dir, args, limits, true)
+}
+
+fn run(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    limits: Limits,
+    keep_prefix: bool,
+) -> Result<Printed, GitError> {
     let mut cmd = Command::new(git);
     cmd.args([
         "-c",
@@ -57,7 +86,7 @@ pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<
         "core.quotepath=off",
         "-C",
     ])
-    .arg(dir)
+    .arg(plain(dir.to_path_buf()))
     .args(args)
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
@@ -79,19 +108,27 @@ pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(GitError::NotFound),
         Err(_) => return Err(GitError::Failed("git could not run".to_string())),
     };
-    let deadline = Instant::now() + limits.timeout;
+    let deadline = Instant::now().checked_add(limits.timeout);
+    let left = || deadline.map(|d| d.saturating_duration_since(Instant::now()));
     let stdout = read_stdout(child.stdout.take(), limits.max_output);
     let stderr = read_stderr(child.stderr.take());
 
-    let out = match stdout.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(Output::Done(out)) => out,
-        Ok(Output::Overflow) => return Err(stop(child, GitError::TooLarge)),
-        Err(_) => return Err(stop(child, GitError::TimedOut)),
+    let out = match stdout.recv_timeout(left().unwrap_or(Duration::MAX)).ok() {
+        Some(Output::Done(out)) => out,
+        Some(Output::Overflow(mut out)) if keep_prefix => {
+            out.truncate(limits.max_output);
+            end(child);
+            return Ok(Printed::Prefix(out));
+        }
+        Some(Output::Overflow(_)) => return Err(stop(child, GitError::TooLarge)),
+        None => return Err(stop(child, GitError::TimedOut)),
     };
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+            Ok(None) if deadline.is_none_or(|d| Instant::now() < d) => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             Ok(None) => return Err(stop(child, GitError::TimedOut)),
             Err(_) => {
                 return Err(stop(
@@ -102,19 +139,23 @@ pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<
         }
     };
     if status.success() {
-        return Ok(out);
+        return Ok(Printed::All(out));
     }
-    let left = deadline.saturating_duration_since(Instant::now());
-    let err = stderr
-        .recv_timeout(left.max(Duration::from_millis(200)))
-        .unwrap_or_default();
+    let wait = left()
+        .unwrap_or(Duration::MAX)
+        .max(Duration::from_millis(200));
+    let err = stderr.recv_timeout(wait).unwrap_or_default();
     Err(GitError::Failed(reason(&err, status.code())))
 }
 
-fn stop(mut child: Child, err: GitError) -> GitError {
+fn stop(child: Child, err: GitError) -> GitError {
+    end(child);
+    err
+}
+
+fn end(mut child: Child) {
     let _ = child.kill();
     let _ = child.wait();
-    err
 }
 
 fn read_stdout(source: Option<impl Read + Send + 'static>, max: usize) -> mpsc::Receiver<Output> {
@@ -128,7 +169,7 @@ fn read_stdout(source: Option<impl Read + Send + 'static>, max: usize) -> mpsc::
         let cap = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
         let read = source.take(cap).read_to_end(&mut buf);
         let _ = tx.send(match read {
-            Ok(_) if buf.len() > max => Output::Overflow,
+            Ok(_) if buf.len() > max => Output::Overflow(buf),
             _ => Output::Done(buf),
         });
     });

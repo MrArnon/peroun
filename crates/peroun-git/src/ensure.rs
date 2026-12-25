@@ -291,7 +291,7 @@ fn run(mut cmd: Command) -> Run {
 }
 
 #[cfg(windows)]
-fn plain(path: PathBuf) -> PathBuf {
+pub(crate) fn plain(path: PathBuf) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path;
     };
@@ -305,7 +305,7 @@ fn plain(path: PathBuf) -> PathBuf {
 }
 
 #[cfg(not(windows))]
-fn plain(path: PathBuf) -> PathBuf {
+pub(crate) fn plain(path: PathBuf) -> PathBuf {
     path
 }
 
@@ -313,6 +313,19 @@ fn plain(path: PathBuf) -> PathBuf {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_prefixes_are_dropped() {
+        assert_eq!(
+            plain(PathBuf::from(r"\\?\C:\repo")),
+            PathBuf::from(r"C:\repo")
+        );
+        assert_eq!(
+            plain(PathBuf::from(r"\\?\UNC\host\share\repo")),
+            PathBuf::from(r"\\host\share\repo")
+        );
+    }
 
     #[test]
     fn redirecting_variables_are_cleared() {

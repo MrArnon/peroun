@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use crate::run::{GitError, Limits, run_git};
+use crate::run::{GitError, Limits, Printed, run_git, run_git_prefix};
 
 pub const MAX_LISTED_FILES: usize = 50_000;
 pub const WALK_MAX_ENTRIES: usize = 20_000;
@@ -42,11 +42,17 @@ pub fn list_files(dir: &Path, git: &Path, limits: Limits) -> Result<FileList, Gi
         "--others",
         "--exclude-standard",
     ];
-    let out = run_git(git, dir, &args, limits)?;
-    Ok(from_git_output(&out))
+    match run_git_prefix(git, dir, &args, limits)? {
+        Printed::All(out) => Ok(from_git_output(&out, false)),
+        Printed::Prefix(mut out) => {
+            let whole = out.iter().rposition(|&b| b == 0).unwrap_or(0);
+            out.truncate(whole);
+            Ok(from_git_output(&out, true))
+        }
+    }
 }
 
-fn from_git_output(out: &[u8]) -> FileList {
+fn from_git_output(out: &[u8], cut: bool) -> FileList {
     let text = String::from_utf8_lossy(out);
     let pieces: Vec<&str> = if text.contains('\0') {
         text.split('\0').collect()
@@ -56,21 +62,23 @@ fn from_git_output(out: &[u8]) -> FileList {
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
     let mut folders = BTreeSet::new();
-    let mut truncated = false;
+    let mut truncated = cut;
     for piece in pieces {
-        let path = clean(piece.trim_end_matches(['\r', '\n']));
+        let piece = piece.trim_end_matches(['\r', '\n']);
+        let path = clean(piece);
         if path.is_empty() || !seen.insert(path.clone()) {
+            continue;
+        }
+        if piece.ends_with('/') {
+            add_parents(&mut folders, &path);
+            folders.insert(path);
             continue;
         }
         if entries.len() == MAX_LISTED_FILES {
             truncated = true;
             break;
         }
-        let mut parent = path.as_str();
-        while let Some((up, _)) = parent.rsplit_once('/') {
-            folders.insert(up.to_string());
-            parent = up;
-        }
+        add_parents(&mut folders, &path);
         entries.push(Entry {
             path,
             kind: EntryKind::File,
@@ -84,6 +92,14 @@ fn from_git_output(out: &[u8]) -> FileList {
         entries,
         truncated,
         repo: true,
+    }
+}
+
+fn add_parents(folders: &mut BTreeSet<String>, path: &str) {
+    let mut parent = path;
+    while let Some((up, _)) = parent.rsplit_once('/') {
+        folders.insert(up.to_string());
+        parent = up;
     }
 }
 
