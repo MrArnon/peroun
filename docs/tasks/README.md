@@ -80,7 +80,7 @@ files, not the table.
 | [P3-T05](P3-T05-mcp-secrets-in-the-keychain.md) | MCP secrets in the keychain | plan-3-plugins-and-mcp | done | P3-T02 |
 | [P3-T06](P3-T06-live-mcp-status-and-plugin-reload.md) | Live MCP status and plugin reload in open sessions | plan-3-plugins-and-mcp | done | P2-T14, P3-T04 |
 | [P3-T07](P3-T07-host-commands-for-plugins-and-marketplaces.md) | Host commands for plugins and marketplaces | plan-3-plugins-and-mcp | done | P3-T03, P3-T04 |
-| [P3-T08](P3-T08-host-commands-for-mcp-health-and-sign-in.md) | Host commands for MCP, health and sign-in | plan-3-plugins-and-mcp | todo | P3-T04, P3-T05, P3-T06, P3-T07 |
+| [P3-T08](P3-T08-host-commands-for-mcp-health-and-sign-in.md) | Host commands for MCP, health and sign-in | plan-3-plugins-and-mcp | done | P3-T04, P3-T05, P3-T06, P3-T07 |
 | [P3-T09](P3-T09-manager-entry-lazy-chunk-and-shared-parts.md) | Manager entry, lazy chunk and shared parts | plan-3-plugins-and-mcp | done | P3-T06, P2-T41 |
 | [P3-T10](P3-T10-plugins-and-marketplaces-panels.md) | Plugins and marketplaces panels | plan-3-plugins-and-mcp | todo | P3-T09 |
 | [P3-T11](P3-T11-mcp-servers-panel.md) | MCP servers panel | plan-3-plugins-and-mcp | todo | P3-T09 |
@@ -96,7 +96,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 8/13 done
+- Plan 3: 9/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
