@@ -1,5 +1,5 @@
 import "./plugins.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type ActionMessage,
   type AvailablePlugin,
@@ -13,9 +13,11 @@ import {
 import type { PanelProps } from "../ExtensionsView";
 import { ExtIcon } from "../icons";
 import { StatusShape } from "../parts/StatusShape";
+import { AvailableDetails } from "./AvailableDetails";
 import { AvailableList } from "./AvailableList";
 import { neighbour, useFocusRescue } from "./focusRescue";
 import { InstallMenu } from "./InstallMenu";
+import { MarketplaceFilter } from "./MarketplaceFilter";
 import { PluginDetails } from "./PluginDetails";
 import { PluginRow } from "./PluginRow";
 import { ReloadBanner } from "./ReloadBanner";
@@ -38,6 +40,10 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const [pending, setPending] = useState<ReadonlyMap<string, Pending>>(new Map());
   const running = useRef(new Set<string>());
   const [details, setDetails] = useState<string | null>(null);
+  const [market, setMarket] = useState<string | null>(null);
+  const [availOpen, setAvailOpen] = useState<string | null>(null);
+  const [availReturn, setAvailReturn] = useState<string | null>(null);
+  const clearAvailReturn = useCallback(() => setAvailReturn(null), []);
   const [uninstalling, setUninstalling] = useState<Plugin | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [opening, setOpening] = useState(false);
@@ -50,19 +56,55 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const availableHeading = useRef<HTMLHeadingElement>(null);
   const rescue = useFocusRescue();
   const root = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const panelRef = useCallback((el: HTMLDivElement | null) => {
+    root.current = el;
+    setPanel(el);
+  }, []);
   const noteId = useId();
   const [shownFolder, setShownFolder] = useState(folder);
   if (shownFolder !== folder) {
     setShownFolder(folder);
     setDetails(null);
+    setAvailOpen(null);
     setNotice(null);
   }
 
   const installed = lists.installed ?? [];
-  const shown = installed.filter((p) => matches(query, p.name, p.description));
-  const available = (lists.available ?? []).filter((p) => matches(query, p.name, p.description));
+  const shown = installed.filter((p) => matches(query, p.name, p.id, p.marketplace, p.description));
   const installedIds = useMemo(() => new Set(installed.map((p) => p.id)), [installed]);
   const opened = details === null ? null : (installed.find((p) => rowKey(p) === details) ?? null);
+
+  const markets = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of lists.available ?? [])
+      counts.set(p.marketplace, (counts.get(p.marketplace) ?? 0) + 1);
+    return [...counts]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }, [lists.available]);
+  if (market !== null && lists.available !== null && !markets.some((m) => m.name === market)) {
+    setMarket(null);
+  }
+  const deferredQuery = useDeferredValue(query);
+  const available = useMemo(
+    () =>
+      (lists.available ?? []).filter(
+        (p) =>
+          (market === null || p.marketplace === market) &&
+          matches(deferredQuery, p.name, p.id, p.marketplace, p.description),
+      ),
+    [lists.available, market, deferredQuery],
+  );
+  const openedAvail =
+    availOpen === null ? null : (lists.available?.find((p) => p.id === availOpen) ?? null);
+
+  useEffect(() => {
+    if (availOpen !== null && openedAvail === null) {
+      setAvailOpen(null);
+      search.current?.focus();
+    }
+  }, [availOpen, openedAvail]);
 
   useEffect(() => {
     if (details !== null && lists.installed !== null && opened === null) {
@@ -191,6 +233,20 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
     setDetails(null);
   };
 
+  const backFromAvailable = () => {
+    setAvailReturn(availOpen);
+    setAvailOpen(null);
+  };
+
+  const renderInstall = (a: AvailablePlugin) => (
+    <InstallMenu
+      name={a.name}
+      folderChosen={folder !== null}
+      pending={pending.has(installKey(a.id))}
+      onInstall={(scope, from) => void install(a, scope, from)}
+    />
+  );
+
   const working = [...pending.values()].map((w) => progress(w.action, w.name));
   const statusText = [...(lists.loading ? ["Loading…"] : []), ...working].join(" ");
   const statusLine = (
@@ -231,7 +287,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
 
   if (opened) {
     return (
-      <div ref={root} className="plg-panel">
+      <div ref={panelRef} className="plg-panel">
         <PluginDetails
           plugin={opened}
           folder={folder}
@@ -250,8 +306,23 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
     );
   }
 
+  if (openedAvail) {
+    return (
+      <div ref={panelRef} className="plg-panel">
+        <AvailableDetails
+          plugin={openedAvail}
+          installed={openedAvail.installed || installedIds.has(openedAvail.id)}
+          onBack={backFromAvailable}
+          renderInstall={renderInstall}
+        />
+        {statusLine}
+        {messages}
+      </div>
+    );
+  }
+
   return (
-    <div ref={root} className="plg-panel">
+    <div ref={panelRef} className="plg-panel">
       <div className="plg-toolbar">
         <input
           ref={search}
@@ -309,8 +380,13 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
       )}
       <div className="plg-available-head">
         <h3 ref={availableHeading} tabIndex={-1} className="plg-heading">
-          {lists.available === null ? "Available" : `Available · ${available.length}`}
+          {lists.available === null
+            ? "Available"
+            : `Available · ${available.length.toLocaleString("en-US")}`}
         </h3>
+        {lists.available !== null && (
+          <MarketplaceFilter value={market} options={markets} onChange={setMarket} />
+        )}
         <button
           type="button"
           className="plg-button"
@@ -323,18 +399,15 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
           This contacts the plugin directories.
         </span>
       </div>
-      {lists.available !== null && (
+      {lists.available !== null && panel && (
         <AvailableList
           plugins={available}
           installedIds={installedIds}
-          renderInstall={(a) => (
-            <InstallMenu
-              name={a.name}
-              folderChosen={folder !== null}
-              pending={pending.has(installKey(a.id))}
-              onInstall={(scope, from) => void install(a, scope, from)}
-            />
-          )}
+          renderInstall={renderInstall}
+          scrollParent={panel}
+          onOpen={setAvailOpen}
+          focusId={availReturn}
+          onFocused={clearAvailReturn}
         />
       )}
       {dialog}
