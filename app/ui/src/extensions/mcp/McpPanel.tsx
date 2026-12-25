@@ -292,6 +292,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
 
   return (
     <McpList
+      folderKey={key}
       check={check}
       checking={checking === key}
       nowMs={nowMs}

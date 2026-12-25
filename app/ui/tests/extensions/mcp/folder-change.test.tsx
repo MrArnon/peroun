@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resetApi } from "../../workspace/helpers";
 import { details, ext, freshFolder, jobResults, listResult, resetExtApi, server } from "./mocks";
-import { checkNow, openDetails, renderPanel } from "./render";
+import { checkNow, openDetails, openMenu, renderPanel, waitForRow } from "./render";
 
 vi.mock("../../../src/api", async () => (await import("../../workspace/helpers")).createApiMock());
 vi.mock("../../../src/extensions/api", async () => (await import("./mocks")).createExtApiMock());
@@ -76,4 +76,36 @@ test("the add form closes on a folder change and the picker keeps focus", async 
   expect(picker).toHaveFocus();
   fireEvent.click(addButton());
   expect(await screen.findByRole("textbox", { name: /Name/ })).toHaveValue("");
+});
+
+const askRemove = async (name: string) => {
+  const menu = await openMenu(name);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
+  return screen.findByRole("alertdialog", { name: `Remove ${name}?` });
+};
+
+test("a remove question on the list does not carry over to the new folder", async () => {
+  const a = freshFolder("a");
+  const b = freshFolder("b");
+  jobResults.set("job-list", listResult([server("tracker", "connected")]));
+  const panel = renderPanel({ folder: b });
+  await checkNow("tracker");
+  panel.update({ folder: a });
+  await checkNow("tracker");
+  const cancel = within(await askRemove("tracker")).getByRole("button", { name: "Cancel" });
+  await waitFor(() => expect(cancel).toHaveFocus());
+
+  panel.update({ folder: b });
+  await waitForRow("tracker");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await waitFor(() => expect(addButton()).toHaveFocus());
+  expect(ext.extMcpRemove).not.toHaveBeenCalled();
+
+  const picker = addPicker();
+  await askRemove("tracker");
+  picker.focus();
+  panel.update({ folder: a });
+  await waitForRow("tracker");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(picker).toHaveFocus();
 });

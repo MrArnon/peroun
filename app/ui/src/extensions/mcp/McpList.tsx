@@ -6,6 +6,8 @@ import { RemoveConfirm } from "./RemoveConfirm";
 import { ago, badgeFor, type Check, type RemoveOutcome } from "./status";
 
 type Props = {
+  /** The folder's key; a change drops any question asked about the last folder's rows. */
+  folderKey: string;
   check: Check | undefined;
   checking: boolean;
   nowMs: number;
@@ -68,6 +70,15 @@ export function McpList(p: Props) {
   const add = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [scopes, setScopes] = useState<{ name: string; message: string } | null>(null);
+  const [shownFolder, setShownFolder] = useState(p.folderKey);
+  if (shownFolder !== p.folderKey) {
+    setShownFolder(p.folderKey);
+    if (confirming !== null || scopes !== null) {
+      if (document.activeElement?.closest(".mcp-confirm")) p.backTo.current = TOOLBAR;
+      setConfirming(null);
+      setScopes(null);
+    }
+  }
 
   useEffect(() => {
     const name = p.backTo.current;
