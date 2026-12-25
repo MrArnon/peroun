@@ -1,6 +1,8 @@
 import {
   type KeyboardEvent,
+  lazy,
   type RefObject,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -9,16 +11,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
-import { attachmentAddImage, attachmentAddPaths, attachmentPick, attachmentRemove } from "../api";
+import { attachmentAddPaths, attachmentPick } from "../api";
 import { Icon } from "../ui/icons";
-import { AttachmentChips } from "./attachments/AttachmentChips";
-import {
-  clearPendingAttachments,
-  MAX_ATTACHMENTS,
-  pendingAttachments,
-  usePendingAttachments,
-} from "./attachments/pending";
-import { readAsBase64 } from "./attachments/readImage";
+import { clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
 import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
 import "./composer-extras.css";
@@ -58,18 +53,26 @@ const MAX_ROWS = 12;
 
 const EDGE = 8;
 
-const TOO_MANY = "Up to 10 attachments a message.";
-const REFUSALS = new Set([
-  "Images up to 5 MB.",
-  "Images up to 8000 pixels a side.",
-  "PNG, JPEG, GIF or WebP only.",
-  TOO_MANY,
-  "Too many attachments are waiting in this session.",
-  "This file name cannot be attached.",
-  "Drop the files again.",
-  "The file is no longer there.",
-  "An attachment is no longer available.",
-]);
+// Attaching is loaded on first use to keep the first chunk small; a chunk that cannot load
+// hides the chips instead of taking the chat down.
+const AttachmentChips = lazy(() =>
+  import("./attachments/AttachmentChips").then(
+    (m) => ({ default: m.AttachmentChips }),
+    () => ({ default: () => null }),
+  ),
+);
+type Actions = typeof import("./attachments/actions");
+const withActions = (run: (m: Actions) => unknown, say: (s: string) => void) =>
+  import("./attachments/actions").then(run, () => say("Could not attach that."));
+// The call starts at once, while the code that files its result loads.
+const adding = (
+  key: string,
+  call: Promise<Attachment | Attachment[]>,
+  say: (s: string) => void,
+) => {
+  call.catch(() => {});
+  return withActions((m) => m.add(key, call, say), say);
+};
 
 /** Shifts an open menu sideways so the chat pane does not cut it off. */
 function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
@@ -115,9 +118,12 @@ export function Composer({
   const [active, setActive] = useState(0);
   const listId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   const [pending, setPending] = usePendingAttachments(sessionKey);
   const [status, setStatus] = useState("");
-  const dropping = useFileDrop(box, (paths) => add(() => attachmentAddPaths(sessionKey, paths)));
+  const dropping = useFileDrop(area, (paths) =>
+    adding(sessionKey, attachmentAddPaths(sessionKey, paths), setStatus),
+  );
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
@@ -148,20 +154,6 @@ export function Composer({
   useEffect(() => {
     if (disabled) clearPendingAttachments(sessionKey);
   }, [disabled, sessionKey]);
-
-  const add = async (load: () => Promise<Attachment | Attachment[]>) => {
-    try {
-      const got = ([] as Attachment[]).concat(await load());
-      const now = pendingAttachments(sessionKey);
-      const room = Math.max(0, MAX_ATTACHMENTS - now.length);
-      setPending([...now, ...got.slice(0, room)]);
-      for (const a of got.slice(room)) attachmentRemove(sessionKey, a.id).catch(() => {});
-      setStatus(got.length > room ? TOO_MANY : "");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setStatus(REFUSALS.has(msg) ? msg : "Could not attach that.");
-    }
-  };
 
   const send = () => {
     const text = value.trim();
@@ -196,14 +188,16 @@ export function Composer({
           ))}
         </div>
       )}
-      <div className="composer-box" data-dropping={dropping || undefined}>
-        <AttachmentChips
-          items={pending}
-          onRemove={(a) => {
-            setPending(pending.filter((p) => p.id !== a.id));
-            attachmentRemove(sessionKey, a.id).catch(() => {});
-          }}
-        />
+      <div ref={area} className="composer-box" data-dropping={dropping || undefined}>
+        {pending.length > 0 && (
+          <Suspense fallback={null}>
+            <AttachmentChips
+              sessionKey={sessionKey}
+              items={pending}
+              onEmpty={() => box.current?.focus()}
+            />
+          </Suspense>
+        )}
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
         <textarea
           ref={box}
@@ -219,11 +213,7 @@ export function Composer({
             const files = [...(e.clipboardData?.files ?? [])];
             if (!files.length) return;
             e.preventDefault();
-            for (const f of files) {
-              add(async () =>
-                attachmentAddImage(sessionKey, f.type, await readAsBase64(f), f.name),
-              );
-            }
+            withActions((m) => m.paste(sessionKey, files, setStatus), setStatus);
           }}
           onChange={(e) => {
             setDismissed(false);
@@ -263,7 +253,7 @@ export function Composer({
             aria-label="Attach files"
             title="Attach files"
             disabled={disabled}
-            onClick={() => add(() => attachmentPick(sessionKey))}
+            onClick={() => adding(sessionKey, attachmentPick(sessionKey), setStatus)}
           >
             <Glyph name="paperclip" />
           </button>

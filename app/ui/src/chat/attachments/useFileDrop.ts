@@ -11,23 +11,9 @@ export function useFileDrop(
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
-    // The native positions are physical pixels.
-    const inside = ({ x, y }: { x: number; y: number }) => {
-      const r = box.current?.getBoundingClientRect();
-      const s = window.devicePixelRatio || 1;
-      return !!r && x / s >= r.left && x / s <= r.right && y / s >= r.top && y / s <= r.bottom;
-    };
     // Loaded apart so the webview API stays out of the first chunk; outside the app shell it fails.
-    import("@tauri-apps/api/webview")
-      .then(({ getCurrentWebview }) =>
-        getCurrentWebview().onDragDropEvent(({ payload: e }) => {
-          if (e.type === "leave") return setOver(false);
-          const hit = inside(e.position);
-          if (e.type !== "drop") return setOver(hit);
-          setOver(false);
-          if (hit) drop.current(e.paths);
-        }),
-      )
+    import("./listenDrop")
+      .then((m) => m.listenDrop(box, setOver, (paths) => drop.current(paths)))
       .then(
         (u) => {
           if (gone) u();
