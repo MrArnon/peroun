@@ -223,3 +223,128 @@ fn ignore_sources_with_colons_are_read_whole() {
     assert_eq!(got.ignored, ["u.log"]);
     assert_eq!(entry(&got, "keep.log").status, ChangeStatus::Untracked);
 }
+
+#[cfg(unix)]
+#[test]
+fn submodule_filter_drivers_never_run() {
+    let git = git_or_skip!();
+    let tmp = TempDir::new().unwrap();
+    let source = real(tmp.path()).join("source");
+    fs::create_dir_all(&source).unwrap();
+    sh(&git, &source, &["init", "-q"]);
+    write(&source, ".gitattributes", "*.txt filter=evil\n");
+    write(&source, "s.txt", "one\n");
+    commit_all(&git, &source);
+
+    let dir = repo(&tmp, &git);
+    write(&dir, "a.txt", "one\n");
+    let url = source.to_str().unwrap();
+    sh(
+        &git,
+        &dir,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            url,
+            "sub",
+        ],
+    );
+    commit_all(&git, &dir);
+
+    let sub = dir.join("sub");
+    write(&sub, "t.md", "moved\n");
+    commit_all(&git, &sub);
+    let tools = real(tmp.path()).join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let marker = tools.join("clean-ran");
+    let clean = marker_script(&tools, "clean.sh", &marker, "cat");
+    sh(
+        &git,
+        &sub,
+        &["config", "filter.evil.clean", clean.to_str().unwrap()],
+    );
+    write(&sub, "s.txt", "two\n");
+
+    let got = changes(&dir, &git, None, DEFAULT_LIMITS).expect("changes succeed");
+    assert_eq!(entry(&got, "sub").status, ChangeStatus::Modified);
+    peroun_git::file_diff(&dir, &git, "sub", DEFAULT_LIMITS).expect("file_diff succeeds");
+    assert!(!marker.exists(), "the submodule's clean filter ran");
+}
+
+/// A wrapper that points git at a global config file, since the tests cannot change their own
+/// environment.
+#[cfg(unix)]
+fn git_with_global(git: &Path, dir: &Path, global: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("git-wrapper");
+    let body = format!(
+        "#!/bin/sh\nGIT_CONFIG_GLOBAL='{}'\nexport GIT_CONFIG_GLOBAL\nexec '{}' \"$@\"\n",
+        global.display(),
+        git.display()
+    );
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[cfg(unix)]
+#[test]
+fn user_filter_drivers_still_apply() {
+    let git = git_or_skip!();
+    let tmp = TempDir::new().unwrap();
+    let dir = repo(&tmp, &git);
+    let tools = real(tmp.path()).join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let strip = tools.join("strip.sh");
+    write(
+        &tools,
+        "strip.sh",
+        "#!/bin/sh\ngrep -v '^local-only' || true\n",
+    );
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&strip, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let global = tools.join("global-config");
+    write(
+        &tools,
+        "global-config",
+        &format!("[filter \"strip\"]\n\tclean = {}\n", strip.display()),
+    );
+    let wrapped = git_with_global(&git, &tools, &global);
+    write(
+        &dir,
+        ".gitattributes",
+        "u.txt filter=strip\n*.md filter=evil\n",
+    );
+    write(&dir, "u.txt", "one\n");
+    write(&dir, "b.md", "one\n");
+    sh(&wrapped, &dir, &["add", "-A"]);
+    sh(&wrapped, &dir, &["commit", "-q", "-m", "synthetic commit"]);
+    let marker = tools.join("clean-ran");
+    let clean = marker_script(&tools, "clean.sh", &marker, "cat");
+    sh(
+        &git,
+        &dir,
+        &["config", "filter.evil.clean", clean.to_str().unwrap()],
+    );
+    write(&dir, "u.txt", "one\nlocal-only\n");
+    write(&dir, "b.md", "one\ntwo\n");
+
+    let got = changes(&dir, &wrapped, None, DEFAULT_LIMITS).expect("changes succeed");
+    let u = got.files.iter().find(|f| f.path == "u.txt");
+    assert!(
+        u.is_none_or(|f| f.additions.is_none()),
+        "the user's own driver was switched off: {got:?}"
+    );
+    let d = peroun_git::file_diff(&dir, &wrapped, "u.txt", DEFAULT_LIMITS).expect("file_diff");
+    assert!(
+        d.hunks.is_empty(),
+        "the user's own driver was switched off: {d:?}"
+    );
+    assert_eq!(entry(&got, "b.md").additions, Some(1));
+    assert!(!marker.exists(), "the repository's clean filter ran");
+}

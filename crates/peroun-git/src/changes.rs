@@ -240,6 +240,8 @@ pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<F
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
+        "--ignore-submodules=dirty",
+        "--submodule=short",
         "-U3",
         "-M",
         repo.base.as_str(),
@@ -470,33 +472,54 @@ fn open_repo(dir: &Path, git: &Path, limits: Limits) -> Result<Option<Repo>, Git
     Ok(Some(Repo { prefix, base, off }))
 }
 
-/// `-c` pairs that empty every `filter.<driver>` program in the config, so status and diff never
-/// run a clean or process filter. A driver whose name `-c` cannot carry is refused.
+/// `-c` pairs that switch off every filter driver the repository's own config names, so status
+/// and diff never run its clean or process programs. Drivers from the user's global or system
+/// config (such as large-file storage) still apply. A driver whose name `-c` cannot carry is
+/// refused.
 fn filters_off(dir: &Path, git: &Path, limits: Limits) -> Result<Vec<String>, GitError> {
     let args = [
         "config",
         "-z",
+        "--show-scope",
         "--name-only",
         "--get-regexp",
         r"^filter\..*\.(clean|smudge|process|required)$",
     ];
     let out = run_git_allowing(git, dir, &args, limits, &[1])?;
     let text = String::from_utf8_lossy(&out);
-    let mut off = Vec::new();
-    for key in text.split('\0').filter(|k| !k.is_empty()) {
-        let key = key.trim_end_matches(['\r', '\n']);
-        if key.contains('=') || key.contains('\n') {
+    let mut fields = text.split('\0');
+    let mut drivers: Vec<&str> = Vec::new();
+    while let (Some(scope), Some(key)) = (fields.next(), fields.next()) {
+        if matches!(scope, "system" | "global" | "command") {
+            continue;
+        }
+        let Some(name) = key
+            .strip_prefix("filter.")
+            .and_then(|rest| rest.rsplit_once('.'))
+            .map(|(name, _)| name)
+        else {
+            continue;
+        };
+        if name.contains(['=', '\n', '\r']) {
             return Err(GitError::Failed(
                 "a filter in the git config cannot be switched off".to_string(),
             ));
         }
-        let value = if key.to_ascii_lowercase().ends_with(".required") {
-            "false"
-        } else {
-            ""
-        };
-        off.push("-c".to_string());
-        off.push(format!("{key}={value}"));
+        if !drivers.contains(&name) {
+            drivers.push(name);
+        }
+    }
+    let mut off = Vec::new();
+    for name in drivers {
+        for (var, value) in [
+            ("clean", ""),
+            ("smudge", ""),
+            ("process", ""),
+            ("required", "false"),
+        ] {
+            off.push("-c".to_string());
+            off.push(format!("filter.{name}.{var}={value}"));
+        }
     }
     Ok(off)
 }
@@ -576,7 +599,15 @@ fn status(
     };
     let mut entries = Vec::new();
     for batch in batches(specs) {
-        let mut args = repo.args(&["status", "--porcelain=v2", "-z", mode, "--"]);
+        let mut args = repo.args(&[
+            "status",
+            "--porcelain=v2",
+            "-z",
+            mode,
+            // A dirty submodule would be examined by a child git that reads the submodule's config.
+            "--ignore-submodules=dirty",
+            "--",
+        ]);
         args.extend(batch.iter().map(String::as_str));
         let out = run_git(git, dir, &args, limits)?;
         entries.extend(parse_status(&String::from_utf8_lossy(&out), &repo.prefix));
@@ -677,6 +708,8 @@ fn numstat(
             "--relative",
             "--no-ext-diff",
             "--no-textconv",
+            "--ignore-submodules=dirty",
+            "--submodule=short",
             repo.base.as_str(),
             "--",
         ]);
@@ -723,9 +756,12 @@ fn read_untracked(path: &Path) -> Untracked {
     if !meta.is_file() {
         return Untracked::Unreadable;
     }
-    let Ok(file) = fs::File::open(path) else {
+    let Ok(file) = open_no_follow(path) else {
         return Untracked::Unreadable;
     };
+    if !file.metadata().is_ok_and(|m| m.is_file()) {
+        return Untracked::Unreadable;
+    }
     let big = usize::try_from(meta.len()).map_or(true, |len| len > MAX_DIFF_BYTES);
     let cap = if big {
         BINARY_PROBE
@@ -745,6 +781,25 @@ fn read_untracked(path: &Path) -> Untracked {
     }
 }
 
+/// Opens `path` without following a link at its last component, and without waiting on a pipe,
+/// in case the file was swapped after its type was checked.
+fn open_no_follow(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    options.open(path)
+}
+
 fn link_text(target: &Path) -> Vec<u8> {
     #[cfg(unix)]
     {
@@ -754,5 +809,21 @@ fn link_text(target: &Path) -> Vec<u8> {
     #[cfg(not(unix))]
     {
         target.to_string_lossy().replace('\\', "/").into_bytes()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_never_follows_a_link() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let target = tmp.path().join("target.txt");
+        fs::write(&target, "FAKE_SECRET=not-a-real-value\n").unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(open_no_follow(&link).is_err());
+        assert!(open_no_follow(&target).is_ok());
     }
 }

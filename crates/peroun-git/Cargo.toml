@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false }
+
 [dev-dependencies]
 tempfile = "3"
 
