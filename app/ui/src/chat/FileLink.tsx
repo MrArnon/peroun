@@ -1,6 +1,16 @@
-import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type KeyboardEvent,
+  type MouseEvent,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { openPath, revealPath } from "../api";
+import { currentPlatform } from "../keyboard";
 import { Icon } from "../ui/icons";
+import { linksOpenInViewer, OpenFileContext } from "../viewer/openFile";
 import { cachedPath, forgetPath, onForget, parsePathRef, resolveCached } from "./links";
 
 /** The session folder; paths link only when it is set and they resolve inside it. */
@@ -37,17 +47,21 @@ function useResolved(cwd: string | undefined, path: string, epoch = ""): string 
 /** `text` as written; a link that opens it and a button that reveals it once it resolves. */
 export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
   const cwd = useContext(LinkRoot);
+  const openFile = useContext(OpenFileContext);
   const { path, line } = parsePathRef(text);
   const abs = useResolved(cwd, path, epoch);
   if (!abs || !cwd) return text;
   const stale = () => forgetPath(cwd, path);
-  const open = () => {
-    openPath(abs).catch(stale);
+  // ⌘ on macOS, Ctrl elsewhere, keeps the default app.
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    const held = currentPlatform() === "mac" ? e.metaKey : e.ctrlKey;
+    if (openFile && !held && linksOpenInViewer()) openFile(abs, line === null ? {} : { line });
+    else openPath(abs).catch(stale);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      open();
+      open(e);
     }
   };
   return (

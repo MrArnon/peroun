@@ -10,6 +10,7 @@ const ICON: Record<Exclude<Tab["kind"], "changes">, IconName> = {
   transcript: "transcript",
   chat: "chat",
   terminal: "terminal",
+  viewer: "file",
 };
 
 export function tabTitle(t: Tab): string {
@@ -93,7 +94,7 @@ export function TabStrip(props: Props) {
                 aria-describedby={dot || mark ? `dot-${t.id}` : undefined}
                 tabIndex={selected ? 0 : -1}
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
-                title={t.kind === "chat" ? t.cwd : undefined}
+                title={t.kind === "chat" ? t.cwd : t.kind === "viewer" ? t.path : undefined}
                 onClick={() => onActivate(t.id)}
                 onMouseDown={(e) => props.onTabMouseDown?.(t.id, e)}
               >

@@ -18,11 +18,17 @@ import {
   agentStart,
   type LiveSession,
   onAgentEvent,
+  openPath,
   profilesList,
   ptyClose,
   ptyList,
   ptyOpenResume,
   ptyOpenShell,
+  type ViewerFile,
+  viewerClose,
+  viewerOpen,
+  viewerOpenDefault,
+  viewerPick,
   worktreeCreate,
 } from "../api";
 import { ChangesSlot } from "../changes/ChangesSlot";
@@ -39,6 +45,7 @@ import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
+import { type OpenFile, OpenFileContext } from "../viewer/openFile";
 import { ViewerSlot } from "../viewer/ViewerSlot";
 import type { Attention, AttentionInput } from "./attention";
 import type { KeyContext } from "./closedTabs";
@@ -70,6 +77,7 @@ import {
   stateFromEvent,
   type Tab,
   type TranscriptSource,
+  viewerEpoch,
   type Action as WorkspaceAction,
   type WorkspaceState,
 } from "./store";
@@ -148,6 +156,8 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
 }
 
 type Announcement = { text: string; n: number };
+
+type ViewerOpen = Extract<WorkspaceAction, { type: "openViewer" }>;
 
 function ChatActions(props: {
   sessionKey: string;
@@ -369,6 +379,43 @@ export function Workspace() {
     dispatch({ type: "error", paneId, message: message(e) });
   }, []);
 
+  // The tab opens its own id; the probe's id only names the file.
+  const showFile = useCallback(
+    (file: ViewerFile, o: Omit<ViewerOpen, "type" | "path">, paneId: number) => {
+      const close = () => viewerClose(file.id).catch(() => {});
+      if (file.kind === "other")
+        return void attempt(() => viewerOpenDefault(file.id))
+          .catch((e) => fail(paneId, e))
+          .finally(close);
+      dispatch({ type: "openViewer", path: file.path, ...o });
+      void close();
+    },
+    [fail],
+  );
+
+  // One stable function per source tab, so links do not render again with every change.
+  const openers = useRef(new Map<string, OpenFile>());
+  const openerFor = (from: string): OpenFile => {
+    let f = openers.current.get(from);
+    if (!f) {
+      f = (path, o = {}) => {
+        const s = current.current;
+        const tab = s.tabs.find((t) => t.id === from);
+        const paneId = s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus;
+        const cwd = o.cwd ?? (tab && "cwd" in tab ? tab.cwd : null) ?? undefined;
+        attempt(() => viewerOpen(path)).then(
+          (file) => showFile(file, { ...o, cwd, afterTabId: from }, paneId),
+          (e) =>
+            tab?.kind === "chat" || tab?.kind === "transcript"
+              ? attempt(() => openPath(path)).catch((e2) => fail(paneId, e2))
+              : fail(paneId, e),
+        );
+      };
+      openers.current.set(from, f);
+    }
+    return f;
+  };
+
   useEffect(() => {
     let alive = true;
     const paneId = focus.current;
@@ -471,6 +518,12 @@ export function Workspace() {
         if (p.event.kind === "closed") {
           closedKeys.current.add(p.sessionKey);
           setMcpRows(p.sessionKey, null);
+        }
+        if (p.event.kind === "turnEnd") {
+          const s = current.current;
+          const key = p.sessionKey;
+          const cwd = (s.chatSessions[key] ?? s.live.find((l) => l.key === key))?.cwd;
+          if (cwd) dispatch({ type: "turnEnded", cwd });
         }
         chats.dispatch(p.sessionKey, p.event, p.seq);
       });
@@ -805,6 +858,14 @@ export function Workspace() {
         openShell(t?.kind === "chat" ? t.cwd : null);
         return;
       }
+      case "openFile": {
+        const paneId = state.focus;
+        attempt(() => viewerPick()).then(
+          (file) => file && showFile(file, { paneId }, paneId),
+          (e) => fail(paneId, e),
+        );
+        return;
+      }
       case "closeTab": {
         if (!pane) return;
         const tab = pane.active ? tabsById.get(pane.active) : undefined;
@@ -816,7 +877,15 @@ export function Workspace() {
   };
   useShortcuts(runShortcut);
 
-  const renderPanel = (t: Tab, paneId: number) => {
+  useEffect(() => {
+    for (const id of openers.current.keys()) if (!tabsById.has(id)) openers.current.delete(id);
+  }, [tabsById]);
+
+  const renderPanel = (t: Tab, paneId: number) => (
+    <OpenFileContext.Provider value={openerFor(t.id)}>{panel(t, paneId)}</OpenFileContext.Provider>
+  );
+
+  const panel = (t: Tab, paneId: number) => {
     switch (t.kind) {
       case "start":
         return (
@@ -869,17 +938,16 @@ export function Workspace() {
         );
       case "terminal":
         return <TerminalTab ptyId={t.ptyId} exited={t.exited} />;
-      default:
-        // No tab reaches here until viewer tabs exist; the slot keeps the viewer chunks built.
+      case "viewer":
         return (
           <ViewerSlot
-            path=""
-            line={null}
-            mode="file"
-            cwd={null}
-            visible={false}
-            epoch={0}
-            openFile={() => {}}
+            path={t.path}
+            line={t.line}
+            mode={t.mode}
+            cwd={t.cwd}
+            visible={state.panes.some((p) => p.active === t.id)}
+            epoch={viewerEpoch(state, t)}
+            openFile={openerFor(t.id)}
           />
         );
     }

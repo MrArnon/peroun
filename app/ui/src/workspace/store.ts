@@ -14,7 +14,18 @@ export type Tab =
       sessionId: string;
       exited: number | null;
       title?: string;
-    };
+    }
+  | ViewerTab;
+
+export type ViewerTab = {
+  id: string;
+  kind: "viewer";
+  path: string;
+  title: string;
+  line: number | null;
+  mode: "file" | "diff";
+  cwd: string | null;
+};
 
 export type Pane = { id: number; tabs: string[]; active: string | null; error: string | null };
 
@@ -31,6 +42,8 @@ export type WorkspaceState = {
   /** What restarting needs, per session key with a chat tab; kept after it leaves Live. */
   chatSessions: Record<string, LiveSession>;
   nextPane: number;
+  /** Per folder: how many turns its sessions ended while a viewer tab showed a file of it. */
+  viewerEpochs: Record<string, number>;
 };
 
 export type PtyEntry = { id: string; sessionId: string; exited: number | null; title?: string };
@@ -70,7 +83,17 @@ export type Action =
   | { type: "windowFocus"; focused: boolean }
   | { type: "agentSession"; key: string; agentSessionId: string }
   | { type: "replaceChat"; oldKey: string; session: LiveSession }
-  | { type: "error"; paneId: number; message: string | null };
+  | { type: "error"; paneId: number; message: string | null }
+  | {
+      type: "openViewer";
+      path: string;
+      line?: number;
+      mode?: "file" | "diff";
+      cwd?: string;
+      paneId?: number;
+      afterTabId?: string;
+    }
+  | { type: "turnEnded"; cwd: string };
 
 export const MAX_PANES = 4;
 /** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
@@ -111,6 +134,7 @@ export function initialWorkspace(layout: Layout | null = null): WorkspaceState {
     live: [],
     chatSessions: {},
     nextPane: panes.length + 1,
+    viewerEpochs: {},
   };
 }
 
@@ -120,12 +144,27 @@ export const EMPTY_LAYOUT: Layout = { panes: [{ tabs: [], active: null }], focus
 
 export const changesTabId = (key: string): string => `changes:${key}`;
 
-// Changes tabs are not saved: a reload closes them, and a pane showing one shows its chat.
+export const viewerTabId = (path: string): string => `viewer:${path}`;
+
+const inside = (folder: string, path: string) =>
+  path === folder || (path.startsWith(folder) && /[\\/]/.test(path[folder.length]));
+
+/** Grows when a session in the tab's folder, or in a folder holding its file, ends a turn. */
+export const viewerEpoch = (state: WorkspaceState, t: ViewerTab): number =>
+  Object.entries(state.viewerEpochs).reduce(
+    (n, [folder, e]) => (folder === t.cwd || inside(folder, t.path) ? n + e : n),
+    0,
+  );
+
+// Changes and viewer tabs are not saved: a reload closes them, and a pane showing a Changes tab
+// shows its chat.
 export function layoutOf(state: WorkspaceState): Layout {
   return {
     panes: state.panes.map((p) => ({
-      tabs: p.tabs.filter((id) => !id.startsWith("changes:")),
-      active: p.active?.replace(/^changes:/, "chat:") ?? null,
+      tabs: p.tabs.filter((id) => !/^(changes|viewer):/.test(id)),
+      active: p.active?.startsWith("viewer:")
+        ? null
+        : (p.active?.replace(/^changes:/, "chat:") ?? null),
     })),
     focus: Math.max(
       0,
@@ -654,7 +693,43 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
         ...state,
         panes: state.panes.map((p) => (p.id === a.paneId ? { ...p, error: a.message } : p)),
       };
+    case "openViewer":
+      return openViewer(state, a);
+    case "turnEnded": {
+      const shown = state.tabs.some(
+        (t) => t.kind === "viewer" && (t.cwd === a.cwd || inside(a.cwd, t.path)),
+      );
+      const e = state.viewerEpochs;
+      return shown ? { ...state, viewerEpochs: { ...e, [a.cwd]: (e[a.cwd] ?? 0) + 1 } } : state;
+    }
   }
+}
+
+// One tab per file: opening it again shows that tab at the new line and mode.
+function openViewer(
+  state: WorkspaceState,
+  a: Extract<Action, { type: "openViewer" }>,
+): WorkspaceState {
+  const id = viewerTabId(a.path);
+  const line = a.line ?? null;
+  const mode = a.mode ?? "file";
+  const old = state.tabs.find((t) => t.id === id);
+  if (old?.kind !== "viewer") {
+    const cwd = a.cwd ?? null;
+    const tab: Tab = {
+      id,
+      kind: "viewer",
+      path: a.path,
+      title: lastSegment(a.path),
+      line,
+      mode,
+      cwd,
+    };
+    return addTabs(state, [tab], true, a.paneId, a.afterTabId);
+  }
+  const same = old.line === line && old.mode === mode;
+  const tabs = state.tabs.map((t) => (t.id === id ? { ...old, line, mode } : t));
+  return step(same ? state : { ...state, tabs }, { type: "activate", tabId: id });
 }
 
 /** Takes in what Live knows of each chat tab's session and forgets sessions whose tab closed. */
