@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type JobError, type JobEvent, onExtJob } from "../api";
-import type { AnnounceFn, Line } from "./announce";
+import { type AnnounceFn, focusAfterDismiss, type Line, openPanelControl } from "./announce";
 
 export type JobOutcome<T> = { ok: true; result: T } | { ok: false; error: JobError };
 
@@ -108,9 +108,16 @@ export function useJobs(): Jobs & {
         setToasts((all) => all.filter((t) => t.id !== id));
         setLines((all) => all.filter((l) => l.toast !== id));
       };
-      setToasts((all) => [...all, { id, message, tone, opener: focused(), dismiss }]);
+      const opener = focused();
+      setToasts((all) => [...all, { id, message, tone, opener, dismiss }]);
       say(message, id);
-      if (tone === "info") setTimeout(dismiss, INFO_MS);
+      if (tone !== "info") return;
+      setTimeout(() => {
+        // A toast that fades under the keyboard must not drop focus to the page.
+        const held = document.activeElement?.closest(`[data-toast="${id}"]`);
+        dismiss();
+        if (held) focusAfterDismiss(opener, () => openPanelControl(held));
+      }, INFO_MS);
     },
     [say],
   );

@@ -129,3 +129,29 @@ test("a banner mounted twice leaves one line in the region", () => {
     within(live).getAllByText("Open sessions keep their plugins until they reload."),
   ).toHaveLength(1);
 });
+
+test("an info toast that fades while focused hands focus on", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    renderView();
+    const opener = screen.getByRole("button", { name: "Enable alpha" });
+    opener.focus();
+    fireEvent.click(opener);
+    screen.getByRole("button", { name: "Dismiss" }).focus();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_100);
+    });
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(opener).toHaveFocus();
+
+    opener.blur();
+    act(() => jobs().toast("Refreshed"));
+    screen.getByRole("button", { name: "Dismiss" }).focus();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_100);
+    });
+    expect(screen.getByRole("textbox", { name: "Search plugins" })).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
+});

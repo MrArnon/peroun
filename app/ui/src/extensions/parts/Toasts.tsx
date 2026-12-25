@@ -11,7 +11,7 @@ export function Toasts({ toasts }: { toasts: Toast[] }) {
   return (
     <div className="ext-toasts" role="status" aria-live="off">
       {toasts.map((t) => (
-        <div key={t.id} className="ext-toast" data-tone={t.tone}>
+        <div key={t.id} className="ext-toast" data-tone={t.tone} data-toast={t.id}>
           <span className="ext-toast-text">{t.message}</span>
           <button
             type="button"
