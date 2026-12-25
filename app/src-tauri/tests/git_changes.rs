@@ -25,6 +25,7 @@ fn unknown_folders_are_refused() {
     let known: Vec<PathBuf> = vec![repo.clone()];
     let git = Path::new("git");
 
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut outside = vec![
         other.to_string_lossy().into_owned(),
         repo.join("..").join("other").to_string_lossy().into_owned(),

@@ -39,6 +39,7 @@ fn unix_os(name: &str) -> Os {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn paths(items: &[&str]) -> Vec<PathBuf> {
     items.iter().map(PathBuf::from).collect()
 }
