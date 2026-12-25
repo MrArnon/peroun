@@ -2,7 +2,8 @@ import { type ReactNode, useId, useState } from "react";
 import type { TaskInfo, TaskStatus } from "../../agent-types";
 import { agentBackgroundTasks, agentStopTask } from "../../api";
 import { elapsed, isActive, kindLine, statusWord, tokens, toolUses } from "./format";
-import "./tasks.css";
+// Inlined: a separate CSS file would add a preload entry to the initial chunk.
+import css from "./tasks.css?inline";
 
 const SUMMARY_LINES = 4;
 
@@ -97,6 +98,7 @@ export default function TasksPanel({ sessionKey, tasks, onClearFinished }: Props
   };
   return (
     <div className="tasks-panel">
+      <style>{css}</style>
       <ul aria-label="Tasks">
         {[...tasks].reverse().map((t) => (
           <Row key={t.taskId} task={t} onStop={() => stop(t.taskId)} onMove={move} />
