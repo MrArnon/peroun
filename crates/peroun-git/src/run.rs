@@ -59,7 +59,7 @@ pub(crate) enum Printed {
 /// Runs git with the repository's own programs (fsmonitor, prompts) switched off, killing it
 /// when it runs past `limits.timeout` and giving up once it prints more than `limits.max_output`.
 pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false, &[])? {
+    match run(git, dir, args, limits, false, &[], None)? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -73,7 +73,22 @@ pub(crate) fn run_git_allowing(
     limits: Limits,
     allowed: &[i32],
 ) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false, allowed)? {
+    match run(git, dir, args, limits, false, allowed, None)? {
+        Printed::All(out) => Ok(out),
+        Printed::Prefix(_) => Err(GitError::TooLarge),
+    }
+}
+
+/// Like [`run_git_allowing`], with `input` written to git's standard input.
+pub(crate) fn run_git_fed(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    input: Vec<u8>,
+    limits: Limits,
+    allowed: &[i32],
+) -> Result<Vec<u8>, GitError> {
+    match run(git, dir, args, limits, false, allowed, Some(input))? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -86,7 +101,7 @@ pub(crate) fn run_git_prefix(
     args: &[&str],
     limits: Limits,
 ) -> Result<Printed, GitError> {
-    run(git, dir, args, limits, true, &[])
+    run(git, dir, args, limits, true, &[], None)
 }
 
 fn run(
@@ -96,6 +111,7 @@ fn run(
     limits: Limits,
     keep_prefix: bool,
     allowed: &[i32],
+    input: Option<Vec<u8>>,
 ) -> Result<Printed, GitError> {
     let mut cmd = Command::new(git);
     cmd.args([
@@ -107,7 +123,11 @@ fn run(
     ])
     .arg(plain(dir.to_path_buf()))
     .args(args)
-    .stdin(Stdio::null())
+    .stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
     .env("GIT_OPTIONAL_LOCKS", "0")
@@ -127,6 +147,11 @@ fn run(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(GitError::NotFound),
         Err(_) => return Err(GitError::Failed("git could not run".to_string())),
     };
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut stdin, &input);
+        });
+    }
     let deadline = Instant::now().checked_add(limits.timeout);
     let left = || deadline.map(|d| d.saturating_duration_since(Instant::now()));
     let stdout = read_stdout(child.stdout.take(), limits.max_output);

@@ -3,7 +3,9 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path};
 
-use crate::run::{GitError, Limits, Printed, run_git, run_git_allowing, run_git_prefix};
+use crate::run::{
+    GitError, Limits, Printed, run_git, run_git_allowing, run_git_fed, run_git_prefix,
+};
 
 pub const MAX_CHANGED_FILES: usize = 2_000;
 pub const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
@@ -69,6 +71,16 @@ pub struct FileDiff {
 struct Repo {
     prefix: String,
     base: String,
+    off: Vec<String>,
+}
+
+impl Repo {
+    /// `args` after the `-c` pairs that switch off every filter driver the config names.
+    fn args<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
+        let mut all: Vec<&str> = self.off.iter().map(String::as_str).collect();
+        all.extend_from_slice(args);
+        all
+    }
 }
 
 struct Entry {
@@ -223,7 +235,7 @@ pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<F
     }
     let mut specs = vec![literal(&rel)];
     specs.extend(old_path.as_deref().map(literal));
-    let mut args = vec![
+    let mut args = repo.args(&[
         "diff",
         "--no-color",
         "--no-ext-diff",
@@ -232,7 +244,7 @@ pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<F
         "-M",
         repo.base.as_str(),
         "--",
-    ];
+    ]);
     args.extend(specs.iter().map(String::as_str));
     let capped = Limits {
         max_output: limits.max_output.min(MAX_DIFF_BYTES),
@@ -454,7 +466,39 @@ fn open_repo(dir: &Path, git: &Path, limits: Limits) -> Result<Option<Repo>, Git
             "git named no base to compare with".to_string(),
         ));
     }
-    Ok(Some(Repo { prefix, base }))
+    let off = filters_off(dir, git, limits)?;
+    Ok(Some(Repo { prefix, base, off }))
+}
+
+/// `-c` pairs that empty every `filter.<driver>` program in the config, so status and diff never
+/// run a clean or process filter. A driver whose name `-c` cannot carry is refused.
+fn filters_off(dir: &Path, git: &Path, limits: Limits) -> Result<Vec<String>, GitError> {
+    let args = [
+        "config",
+        "-z",
+        "--name-only",
+        "--get-regexp",
+        r"^filter\..*\.(clean|smudge|process|required)$",
+    ];
+    let out = run_git_allowing(git, dir, &args, limits, &[1])?;
+    let text = String::from_utf8_lossy(&out);
+    let mut off = Vec::new();
+    for key in text.split('\0').filter(|k| !k.is_empty()) {
+        let key = key.trim_end_matches(['\r', '\n']);
+        if key.contains('=') || key.contains('\n') {
+            return Err(GitError::Failed(
+                "a filter in the git config cannot be switched off".to_string(),
+            ));
+        }
+        let value = if key.to_ascii_lowercase().ends_with(".required") {
+            "false"
+        } else {
+            ""
+        };
+        off.push("-c".to_string());
+        off.push(format!("{key}={value}"));
+    }
+    Ok(off)
 }
 
 /// Groups `items` so each git call stays well inside the command-line limits of every system.
@@ -476,47 +520,45 @@ fn batches(items: &[String]) -> Vec<&[String]> {
     out
 }
 
-/// For each of `rels`, whether git ignores it. `check-ignore` takes no pathspec magic, so a
-/// leading `./` keeps a name that starts with `:` from being read as magic.
+/// For each of `rels`, whether git ignores it. Paths go in on standard input and records come
+/// back NUL-separated, so no name or ignore-file path can be misread; a leading `./` keeps a
+/// name that starts with `:` from being read as pathspec magic.
 fn ignored_flags(
     dir: &Path,
     git: &Path,
     rels: &[String],
     limits: Limits,
 ) -> Result<Vec<bool>, GitError> {
-    let dotted: Vec<String> = rels.iter().map(|r| format!("./{r}")).collect();
-    let mut flags = Vec::with_capacity(rels.len());
-    for batch in batches(&dotted) {
-        let mut args = vec!["check-ignore", "--verbose", "--non-matching", "--"];
-        args.extend(batch.iter().map(String::as_str));
-        let out = run_git_allowing(git, dir, &args, limits, &[1])?;
-        let text = String::from_utf8_lossy(&out);
-        let mut got: Vec<bool> = text
-            .split('\n')
-            .filter(|l| !l.is_empty())
-            .map(|l| ignoring_rule(l.split_once('\t').map_or(l, |(rule, _)| rule)))
-            .collect();
-        got.resize(batch.len(), false);
-        flags.extend(got);
+    let mut input = Vec::new();
+    for rel in rels {
+        input.extend_from_slice(b"./");
+        input.extend_from_slice(rel.as_bytes());
+        input.push(0);
     }
+    let args = [
+        "check-ignore",
+        "--stdin",
+        "-z",
+        "--verbose",
+        "--non-matching",
+    ];
+    let out = run_git_fed(git, dir, &args, input, limits, &[1])?;
+    let text = String::from_utf8_lossy(&out);
+    let fields: Vec<&str> = text.split('\0').collect();
+    let mut flags: Vec<bool> = fields
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|[_, _, pattern, _]| ignoring_pattern(pattern))
+        .collect();
+    flags.resize(rels.len(), false);
     Ok(flags)
 }
 
-/// Whether a `source:line:pattern` record from `check-ignore --verbose` ignores its path: empty
-/// for no match, and a `!` pattern re-includes it.
-fn ignoring_rule(rule: &str) -> bool {
-    let bytes = rule.as_bytes();
-    for (i, _) in rule.match_indices(':') {
-        let digits = bytes[i + 1..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count();
-        if digits > 0 && bytes.get(i + 1 + digits) == Some(&b':') {
-            let pattern = &rule[i + 2 + digits..];
-            return !pattern.is_empty() && !pattern.starts_with('!');
-        }
-    }
-    false
+/// Whether the pattern `check-ignore --verbose` names ignores its path: empty for no match, and
+/// a `!` pattern re-includes it.
+fn ignoring_pattern(pattern: &str) -> bool {
+    !pattern.is_empty() && !pattern.starts_with('!')
 }
 
 fn status(
@@ -534,7 +576,7 @@ fn status(
     };
     let mut entries = Vec::new();
     for batch in batches(specs) {
-        let mut args = vec!["status", "--porcelain=v2", "-z", mode, "--"];
+        let mut args = repo.args(&["status", "--porcelain=v2", "-z", mode, "--"]);
         args.extend(batch.iter().map(String::as_str));
         let out = run_git(git, dir, &args, limits)?;
         entries.extend(parse_status(&String::from_utf8_lossy(&out), &repo.prefix));
@@ -571,6 +613,16 @@ fn parse_status(text: &str, prefix: &str) -> Vec<Entry> {
             continue;
         }
         let old_path = old.and_then(relative);
+        if xy.starts_with('R') && xy.ends_with('D') && old.is_some() {
+            if let Some(path) = old_path.filter(|p| !p.is_empty()) {
+                entries.push(Entry {
+                    path,
+                    old_path: None,
+                    status: ChangeStatus::Deleted,
+                });
+            }
+            continue;
+        }
         let Some(status) = status_of(xy, old_path.is_some()) else {
             continue;
         };
@@ -617,7 +669,7 @@ fn numstat(
 ) -> Result<HashMap<String, Counts>, GitError> {
     let mut counts = HashMap::new();
     for batch in batches(specs) {
-        let mut args = vec![
+        let mut args = repo.args(&[
             "diff",
             "--numstat",
             "-z",
@@ -627,7 +679,7 @@ fn numstat(
             "--no-textconv",
             repo.base.as_str(),
             "--",
-        ];
+        ]);
         args.extend(batch.iter().map(String::as_str));
         let out = run_git(git, dir, &args, limits)?;
         let text = String::from_utf8_lossy(&out);
@@ -655,12 +707,19 @@ fn numstat(
     Ok(counts)
 }
 
-/// An untracked file's bytes when it is a regular text file of at most [`MAX_DIFF_BYTES`].
-/// The type is checked first so a pipe or device is never opened.
+/// An untracked file's bytes when it is a regular text file of at most [`MAX_DIFF_BYTES`], or a
+/// symlink's target as git records it. The type is checked first, without following a link, so a
+/// pipe, a device or a link's target is never opened.
 fn read_untracked(path: &Path) -> Untracked {
-    let Ok(meta) = fs::metadata(path) else {
+    let Ok(meta) = fs::symlink_metadata(path) else {
         return Untracked::Unreadable;
     };
+    if meta.file_type().is_symlink() {
+        return match fs::read_link(path) {
+            Ok(target) => Untracked::Text(link_text(&target)),
+            Err(_) => Untracked::Unreadable,
+        };
+    }
     if !meta.is_file() {
         return Untracked::Unreadable;
     }
@@ -683,5 +742,17 @@ fn read_untracked(path: &Path) -> Untracked {
         Untracked::TooLarge
     } else {
         Untracked::Text(buf)
+    }
+}
+
+fn link_text(target: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        target.as_os_str().as_bytes().to_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        target.to_string_lossy().replace('\\', "/").into_bytes()
     }
 }

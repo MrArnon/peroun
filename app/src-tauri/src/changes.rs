@@ -210,6 +210,7 @@ pub async fn git_changes(
 ) -> Result<ChangeList, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let known = known_folders(&app);
+        check_known(&cwd, &known)?;
         with_git(|git| git_changes_with(&cwd, paths, &known, git))
     })
     .await
@@ -220,6 +221,7 @@ pub async fn git_changes(
 pub async fn git_file_diff(app: AppHandle, cwd: String, path: String) -> Result<FileDiff, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let known = known_folders(&app);
+        check_known(&cwd, &known)?;
         with_git(|git| git_file_diff_with(&cwd, &path, &known, git))
     })
     .await
