@@ -140,3 +140,44 @@ test("one attachment is singular, two are plural", async () => {
   expect(within(rows[0]).getByText("+1 attachment")).toBeInTheDocument();
   expect(within(rows[1]).getByText("+2 attachments")).toBeInTheDocument();
 });
+
+test("emptying the last row focuses the message box, not a pending card's field", async () => {
+  await send("first");
+  await send("only");
+  act(() => {
+    store.dispatch(KEY, {
+      kind: "permissionRequest",
+      requestId: "req-fake-1",
+      toolName: "Bash",
+      input: { command: "echo fake" },
+      canAllowAlways: false,
+    });
+  });
+  await act(async () => {
+    fireEvent.click(editButtons()[0]);
+  });
+  fireEvent.change(field(), { target: { value: "" } });
+  await act(async () => {
+    fireEvent.keyDown(field(), { key: "Enter" });
+  });
+  expect(list()).toBeNull();
+  expect(box()).toHaveFocus();
+});
+
+test("Send next waits while the first row is in edit", async () => {
+  await send("first");
+  await send("next");
+  await act(async () => {
+    store.dispatch(KEY, { kind: "turnEnd", isError: true, durationMs: 1 });
+  });
+  const sendNext = () => screen.getByRole("button", { name: "Send next" });
+  expect(sendNext()).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(editButtons()[0]);
+  });
+  expect(sendNext()).toBeDisabled();
+  await act(async () => {
+    fireEvent.keyDown(field(), { key: "Escape" });
+  });
+  expect(sendNext()).toBeEnabled();
+});

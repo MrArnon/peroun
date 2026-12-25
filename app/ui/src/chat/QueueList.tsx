@@ -16,11 +16,11 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
   const field = useRef<HTMLInputElement>(null);
   const back = useRef<string | null>(null);
   const editingId = editing?.id;
-  editingRow.current = editingId ?? null;
 
   useEffect(() => {
+    editingRow.current = editingId ?? null;
     if (editingId) field.current?.focus();
-  }, [editingId]);
+  }, [editingId, editingRow]);
 
   const release = (q: Queued | null) => {
     for (const a of q?.message.attachments ?? []) attachmentRemove(key, a.id).catch(() => {});
@@ -32,7 +32,11 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
       const i = items.indexOf(q);
       const next = items[i + 1] ?? items[i - 1];
       if (next) back.current = next.id;
-      else field.current?.closest("section")?.querySelector("textarea")?.focus();
+      else
+        field.current
+          ?.closest("section")
+          ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
+          ?.focus();
       removeQueued(key, q.id);
     } else {
       if (save) updateQueued(key, editing.id, editing.text);
@@ -47,7 +51,11 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
       {paused && (
         <div className="queue-paused">
           <span>Queue paused</span>
-          <button type="button" disabled={!canSend} onClick={onSendNext}>
+          <button
+            type="button"
+            disabled={!canSend || editingId === items[0].id}
+            onClick={onSendNext}
+          >
             Send next
           </button>
           <button type="button" onClick={() => clearQueue(key).forEach(release)}>
