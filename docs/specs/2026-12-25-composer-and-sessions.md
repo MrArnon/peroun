@@ -185,7 +185,9 @@ status region.
   makes and the core checks). Such a message has a "Message actions" button (shown on hover and
   focus) with: "Rewind files to here", "Fork from here", "Fork and rewind files".
 - The actions are available while the session is open and idle; while it runs they are disabled
-  with "Stop the agent first"; on a closed session "Restart the session first".
+  with "Stop the agent first"; on a closed session "Restart the session first". A rewind holds
+  the session from its dry run to the end of its real run: another rewind or a fork is refused
+  with "Stop the agent first", and a message with "Wait for the files to be rewound."
 - **Rewind files:** the core asks the agent for a dry run, then shows a native dialog: "Rewind
   files?", "Files go back to how they were before this message. 3 files will change (+12 −40):",
   up to 15 paths (relative to the folder when inside it), "and N more", and "Files created after

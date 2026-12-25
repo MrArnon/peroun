@@ -502,3 +502,74 @@ fn long_file_lists_are_cut() {
     );
     host.shutdown();
 }
+
+const SECOND: &str = "33333333-3333-4333-8333-333333333333";
+
+// Tries a prompt and a second rewind while the consent dialog is open.
+struct WhileAsked<'a> {
+    host: &'a AgentHost,
+    key: &'a str,
+    answer: bool,
+    tried: Mutex<Vec<(Result<(), String>, Result<RewindAnswer, String>)>>,
+}
+
+impl Consent for WhileAsked<'_> {
+    fn confirm(&self, _: &ConsentRequest) -> bool {
+        let prompt = self.host.prompt_with(
+            self.key,
+            PromptInput {
+                text: "meanwhile".to_string(),
+                uuid: Some(SECOND.to_string()),
+                images: vec![],
+            },
+        );
+        let again = self
+            .host
+            .rewind_files(self.key, FIRST, &Recorder::new(true));
+        self.tried.lock().unwrap().push((prompt, again));
+        self.answer
+    }
+}
+
+#[test]
+fn rewind_is_exclusive_until_it_ends() {
+    let work = tempfile::tempdir().unwrap();
+    with_alpha(work.path());
+    let (host, events) = host(&[]);
+    let key = session(&host, work.path(), None);
+    prompted(&host, &events, &key, FIRST);
+
+    for answer in [false, true] {
+        let consent = WhileAsked {
+            host: &host,
+            key: &key,
+            answer,
+            tried: Mutex::new(Vec::new()),
+        };
+        let done = host.rewind_files(&key, FIRST, &consent).unwrap();
+        assert_eq!(
+            matches!(done, RewindAnswer::Rewound { .. }),
+            answer,
+            "{done:?}"
+        );
+        let tried = consent.tried.into_inner().unwrap();
+        assert_eq!(tried.len(), 1);
+        assert_eq!(
+            tried[0].0,
+            Err("Wait for the files to be rewound.".to_string())
+        );
+        assert_eq!(tried[0].1, unavailable("Stop the agent first"));
+        assert_eq!(state(&host, &key), "ready");
+    }
+    let runs: Vec<Value> = calls(&events, &key, "session/rewindFiles")
+        .iter()
+        .map(|p| p["dryRun"].clone())
+        .collect();
+    assert_eq!(
+        runs,
+        [Value::Bool(true), Value::Bool(true), Value::Bool(false)]
+    );
+
+    prompted(&host, &events, &key, SECOND);
+    host.shutdown();
+}

@@ -43,6 +43,7 @@ const MAX_TASK_ID_CHARS: usize = 200;
 const BAD_TASK_ID: &str = "not a valid task id";
 const STOP_FIRST: &str = "Stop the agent first";
 const MESSAGE_TOO_LONG: &str = "The message is too long to send.";
+const REWINDING: &str = "Wait for the files to be rewound.";
 
 pub fn valid_mcp_name(name: &str) -> bool {
     let count = name.chars().count();
@@ -147,6 +148,8 @@ struct Session {
     generation: u64,
     history: VecDeque<(u64, Value)>,
     used_ids: UsedIds,
+    // Beside `live.state`, which keeps following the agent's own turns while files are rewound.
+    rewinding: bool,
 }
 
 /// Message ids already sent in a session: the agent silently drops a repeated one.
@@ -323,6 +326,7 @@ impl AgentHost {
                 generation: sidecar.generation,
                 history: VecDeque::new(),
                 used_ids: UsedIds::default(),
+                rewinding: false,
             });
             let noticed = notice.map(|text| {
                 let event = json!({ "kind": "notice", "text": text });
@@ -654,7 +658,7 @@ impl AgentHost {
             .iter()
             .find(|s| s.live.key == key)
             .ok_or_else(|| format!("unknown session {key}"))?;
-        if let Some(reason) = busy_reason(&session.live.state) {
+        if let Some(reason) = session_busy(session) {
             return Ok(Some(reason.to_string()));
         }
         // A resumed session's earlier messages are known only to the agent.
@@ -674,6 +678,15 @@ impl AgentHost {
         uuid: &str,
         consent: &dyn Consent,
     ) -> Result<RewindAnswer, String> {
+        if let Some(reason) = self.shared.begin_rewind(key)? {
+            return Ok(RewindAnswer::Unavailable {
+                reason: reason.to_string(),
+            });
+        }
+        let _rewinding = Rewinding {
+            shared: &self.shared,
+            key,
+        };
         let dry = self.rewind_call(key, uuid, true)?;
         if !dry.can_rewind {
             return Ok(RewindAnswer::Unavailable {
@@ -1059,6 +1072,13 @@ impl Shared {
         {
             return Err(AttachError::UsedId.into());
         }
+        if inner
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.rewinding)
+        {
+            return Err(REWINDING.to_string());
+        }
         let begun = transition_in(&mut inner, key, |_| Some("running"))?;
         if let Some(id) = uuid
             && let Some(session) = inner.sessions.iter_mut().find(|s| s.live.key == key)
@@ -1066,6 +1086,21 @@ impl Shared {
             session.used_ids.insert(id);
         }
         Ok(begun)
+    }
+
+    // Marks the session as rewinding unless it is busy; one rewind runs at a time.
+    fn begin_rewind(&self, key: &str) -> Result<Option<&'static str>, String> {
+        let mut inner = lock(&self.inner);
+        let session = inner
+            .sessions
+            .iter_mut()
+            .find(|s| s.live.key == key)
+            .ok_or_else(|| format!("unknown session {key}"))?;
+        if let Some(reason) = session_busy(session) {
+            return Ok(Some(reason));
+        }
+        session.rewinding = true;
+        Ok(None)
     }
 
     fn revert(&self, key: &str, expected: &str, previous: &str) {
@@ -1100,6 +1135,27 @@ fn transition_in(
         session.live.state = state.to_string();
     }
     Ok((sidecar, previous))
+}
+
+struct Rewinding<'a> {
+    shared: &'a Shared,
+    key: &'a str,
+}
+
+impl Drop for Rewinding<'_> {
+    fn drop(&mut self) {
+        if let Some(session) = lock(&self.shared.inner)
+            .sessions
+            .iter_mut()
+            .find(|s| s.live.key == self.key)
+        {
+            session.rewinding = false;
+        }
+    }
+}
+
+fn session_busy(session: &Session) -> Option<&'static str> {
+    busy_reason(&session.live.state).or(session.rewinding.then_some(STOP_FIRST))
 }
 
 fn busy_reason(state: &str) -> Option<&'static str> {
@@ -1237,6 +1293,7 @@ mod history_tests {
             generation: 1,
             history: VecDeque::new(),
             used_ids: UsedIds::default(),
+            rewinding: false,
         }
     }
 
