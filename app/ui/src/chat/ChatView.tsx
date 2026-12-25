@@ -151,18 +151,18 @@ function ChatSession({
   // The queue moves only when a turn ends, so answering a request alone sends nothing.
   const wasRunning = useRef(state.running);
   const stopping = useRef(false);
+  const editingRow = useRef<string | null>(null);
   useEffect(() => {
     const ended = wasRunning.current && !state.running;
     wasRunning.current = state.running;
     if (!ended) return;
     const stopped = stopping.current;
     stopping.current = false;
-    if (state.closed || !queueOf(sessionKey).items.length) return;
-    if (stopped || state.lastTurn !== "ok") setPaused(sessionKey, true);
-    else if (
-      !queueOf(sessionKey).paused &&
-      !state.items.some((i) => i.kind === "request" && i.status === "pending")
-    )
+    const { items, paused } = queueOf(sessionKey);
+    if (state.closed || !items.length) return;
+    if (stopped || state.lastTurn !== "ok" || items[0].id === editingRow.current)
+      setPaused(sessionKey, true);
+    else if (!paused && !state.items.some((i) => i.kind === "request" && i.status === "pending"))
       sendNext();
   }, [state, sessionKey, sendNext]);
 
@@ -230,6 +230,7 @@ function ChatSession({
         sessionKey={sessionKey}
         canSend={!state.running && !state.closed}
         onSendNext={sendNext}
+        editingRow={editingRow}
       />
       <div
         className={note.shown ? "queue-note" : "visually-hidden"}

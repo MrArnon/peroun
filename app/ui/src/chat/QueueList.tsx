@@ -3,14 +3,20 @@ import { attachmentRemove } from "../api";
 import { Icon } from "../ui/icons";
 import { clearQueue, type Queued, removeQueued, updateQueued, useQueue } from "./queue";
 
-type Props = { sessionKey: string; canSend: boolean; onSendNext: () => void };
+type Props = {
+  sessionKey: string;
+  canSend: boolean;
+  onSendNext: () => void;
+  editingRow: { current: string | null };
+};
 
-export function QueueList({ sessionKey: key, canSend, onSendNext }: Props) {
+export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: Props) {
   const { items, paused } = useQueue(key);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const back = useRef<string | null>(null);
   const editingId = editing?.id;
+  editingRow.current = editingId ?? null;
 
   useEffect(() => {
     if (editingId) field.current?.focus();
@@ -23,6 +29,10 @@ export function QueueList({ sessionKey: key, canSend, onSendNext }: Props) {
     if (!editing) return;
     const q = items.find((i) => i.id === editing.id);
     if (save && q && !editing.text.trim() && !q.message.attachments.length) {
+      const i = items.indexOf(q);
+      const next = items[i + 1] ?? items[i - 1];
+      if (next) back.current = next.id;
+      else field.current?.closest("section")?.querySelector("textarea")?.focus();
       removeQueued(key, q.id);
     } else {
       if (save) updateQueued(key, editing.id, editing.text);
@@ -61,7 +71,7 @@ export function QueueList({ sessionKey: key, canSend, onSendNext }: Props) {
                     value={editing.text}
                     onChange={(e) => setEditing({ id: q.id, text: e.target.value })}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === "Escape") {
+                      if ((e.key === "Enter" || e.key === "Escape") && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         close(e.key === "Enter");
                       }
@@ -79,7 +89,11 @@ export function QueueList({ sessionKey: key, canSend, onSendNext }: Props) {
                   <span className="queue-text" id={textId} title={text}>
                     {text}
                   </span>
-                  {n > 0 && <span>+{n} attachments</span>}
+                  {n > 0 && (
+                    <span>
+                      +{n} attachment{n > 1 && "s"}
+                    </span>
+                  )}
                   <button
                     type="button"
                     aria-label="Edit queued message"
