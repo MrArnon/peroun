@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { Scope } from "../api";
+import { useMenu } from "../parts/useMenu";
 import { INSTALL_SCOPES, progress } from "./text";
 
 type Props = {
@@ -19,34 +20,16 @@ type Props = {
 };
 
 export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
-  const [at, setAt] = useState<number | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({});
-  const menuId = useId();
   const hintId = useId();
-  const open = at !== null;
   const label = pending ? progress("install", name) : `Install ${name}`;
   const items = INSTALL_SCOPES.map((s) => ({
     ...s,
     disabled: s.scope !== "user" && !folderChosen,
   }));
-
-  useLayoutEffect(() => {
-    if (at === null) return;
-    menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[at]?.focus();
-  }, [at]);
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!layer.current?.contains(t) && !button.current?.contains(t)) setAt(null);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
+  const m = useMenu(items, (item) => onInstall(item.scope, m.button.current), layer);
+  const { open, button } = m;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -59,8 +42,9 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
       top: up ? Math.max(0, b.top - height) : b.bottom,
       right: Math.max(0, document.documentElement.clientWidth - b.right),
     });
-  }, [open]);
+  }, [open, button]);
 
+  const setAt = m.setAt;
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {
@@ -75,44 +59,14 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
       window.removeEventListener("scroll", away, true);
       window.removeEventListener("resize", away);
     };
-  }, [open]);
-
-  const close = () => {
-    setAt(null);
-    button.current?.focus();
-  };
-
-  const choose = (i: number) => {
-    const item = items[i];
-    if (item.disabled) return;
-    close();
-    onInstall(item.scope, button.current);
-  };
-
-  const onButtonKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") setAt(0);
-    else if (e.key === "ArrowUp") setAt(items.length - 1);
-    else return;
-    e.preventDefault();
-  };
+  }, [open, button, setAt]);
 
   const onMenuKey = (e: KeyboardEvent) => {
-    if (at === null) return;
-    const last = items.length - 1;
-    if (e.key === "ArrowDown") setAt(at === last ? 0 : at + 1);
-    else if (e.key === "ArrowUp") setAt(at === 0 ? last : at - 1);
-    else if (e.key === "Home") setAt(0);
-    else if (e.key === "End") setAt(last);
-    else if (e.key === "Enter" || e.key === " ") choose(at);
-    else if (e.key === "Escape") close();
-    else if (e.key === "Tab") {
-      setAt(null);
-      button.current?.focus();
-      if (e.shiftKey) e.preventDefault();
-      return;
-    } else return;
-    e.preventDefault();
-    e.stopPropagation();
+    if (e.key !== "Tab") return m.onMenuKey(e);
+    // The layer sits after the list, so Tab starts again from the button.
+    setAt(null);
+    button.current?.focus();
+    if (e.shiftKey) e.preventDefault();
   };
 
   return (
@@ -124,11 +78,11 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open ? m.menuId : undefined}
         aria-disabled={pending || undefined}
         aria-busy={pending || undefined}
-        onClick={() => !pending && setAt(open ? null : 0)}
-        onKeyDown={(e) => !pending && onButtonKey(e)}
+        onClick={() => !pending && m.toggle()}
+        onKeyDown={(e) => !pending && m.onButtonKey(e)}
       >
         {pending ? progress("install") : "Install"}
         {!pending && <span aria-hidden="true"> ▾</span>}
@@ -137,8 +91,8 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
         createPortal(
           <div ref={layer} className="plg-menu-layer" style={place}>
             <div
-              ref={menu}
-              id={menuId}
+              ref={m.menu}
+              id={m.menuId}
               role="menu"
               aria-label={label}
               className="ext-menu-list"
@@ -153,8 +107,8 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
                   aria-disabled={item.disabled || undefined}
                   aria-describedby={item.disabled ? hintId : undefined}
                   className="ext-menu-item"
-                  onClick={() => choose(i)}
-                  onPointerMove={() => i !== at && setAt(i)}
+                  onClick={() => m.choose(i)}
+                  onPointerMove={() => i !== m.at && setAt(i)}
                 >
                   {item.label}
                 </button>
