@@ -46,3 +46,23 @@ pub fn known_folders(app: &AppHandle) -> Vec<PathBuf> {
     }
     known
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_path_or_a_file_is_not_a_known_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, "x").unwrap();
+        let known = vec![dir.path().to_path_buf()];
+        assert_eq!(check_known("", &known).unwrap_err(), NOT_KNOWN);
+        assert_eq!(
+            check_known(&file.to_string_lossy(), &known).unwrap_err(),
+            NOT_KNOWN
+        );
+        let inside = check_known(&dir.path().to_string_lossy(), &known).unwrap();
+        assert_eq!(inside, std::fs::canonicalize(dir.path()).unwrap());
+    }
+}
