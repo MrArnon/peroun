@@ -38,7 +38,7 @@ import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
-import { popClosed, pushClosed } from "./closedTabs";
+import type { KeyContext } from "./closedTabs";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
 import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
@@ -48,7 +48,7 @@ import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
-import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
+import { displayName, useSessionMarks } from "./session-menu/marks";
 import {
   canMoveHere,
   canSplit,
@@ -398,20 +398,6 @@ export function Workspace() {
     };
   }, []);
 
-  const notified = useRef<Record<string, Attention>>({});
-  useEffect(() => {
-    for (const [key, mark] of Object.entries(state.attention)) {
-      if (notified.current[key] === mark) continue;
-      const tab = state.tabs.find((t) => t.id === `chat:${key}`);
-      if (tab?.kind !== "chat") continue;
-      const visible = isSessionVisible(state, key);
-      void notifyAttention(tab.title, mark, visible);
-      const id = state.chatSessions[key]?.agentSessionId;
-      if (id && mark !== "needsYou" && !(visible && state.windowFocused)) setUnread(id, true);
-    }
-    notified.current = state.attention;
-  }, [state]);
-
   const needYou = useMemo(() => needingYou(state), [state]);
   const badge = useRef(0);
   useEffect(() => {
@@ -630,11 +616,8 @@ export function Workspace() {
 
   const remember = (tab: Tab) => {
     const t = tabsById.get(tab.id) ?? tab;
-    const id = t.kind === "chat" && sessionFor(t.key)?.agentSessionId;
-    if (id) pushClosed({ kind: "chat", agentSessionId: id, cwd: t.cwd, title: t.title });
-    if (t.kind === "transcript")
-      pushClosed({ kind: "transcript", session: { id: t.sessionId, title: t.title, cwd: t.cwd } });
-    if (t.kind === "changes") pushClosed({ kind: "changes", key: t.key, cwd: t.cwd });
+    const id = idOf(t);
+    if (t.kind !== "terminal") withKeys((m) => m.remember(t, id));
   };
 
   const requestClose = (tab: Tab, paneId: number) => {
@@ -693,44 +676,49 @@ export function Workspace() {
       : t;
   const front = state.panes.find((p) => p.id === state.focus)?.active ?? "";
   const lastChat = useRef("");
-  if (front.startsWith("chat:")) lastChat.current = front;
+  useEffect(() => {
+    if (front.startsWith("chat:")) lastChat.current = front;
+  }, [front]);
   const seenId = state.windowFocused && idOf(tabsById.get(front));
   useEffect(() => {
-    if (seenId && sessionMarks(seenId)?.unread) setUnread(seenId, false);
+    if (seenId) setUnread(seenId, false);
   }, [seenId]);
-  const liveStates: Record<string, "needsYou" | "running"> = {};
-  for (const l of state.live) {
-    const busy = l.state === "running" || l.state === "waiting";
-    const s = state.attention[l.key] === "needsYou" ? "needsYou" : busy && "running";
-    if (l.agentSessionId && s) liveStates[l.agentSessionId] = s;
-  }
-
-  // The host's close event decides; a close the user confirmed only marks the row.
-  const hostOpen = (l: LiveSession) =>
-    !closedKeys.current.has(l.key) && (l.state !== "closed" || closing.current.has(l.key));
-
-  const reopenTab = () => {
-    for (let t = popClosed(); t; t = popClosed()) {
-      if (t.kind === "transcript") return dispatch({ type: "openTranscript", session: t.session });
-      if (t.kind === "changes") {
-        if (sessionFor(t.key)) return dispatch({ type: "openChanges", key: t.key, cwd: t.cwd });
-        continue;
-      }
-      const id = t.agentSessionId;
-      const l = state.live.find((x) => x.agentSessionId === id && hostOpen(x));
-      if (!l) return void continueInChat(id, t.cwd, state.focus);
-      dispatch({ type: "addChat", session: l });
-      return dispatch({ type: "activate", tabId: `chat:${l.key}` });
+  const notified = useRef<Record<string, Attention>>({});
+  useEffect(() => {
+    for (const [key, mark] of Object.entries(state.attention)) {
+      if (notified.current[key] === mark) continue;
+      const tab = state.tabs.find((t) => t.id === `chat:${key}`);
+      if (tab?.kind !== "chat") continue;
+      const visible = isSessionVisible(state, key);
+      const id = state.chatSessions[key]?.agentSessionId;
+      void notifyAttention(displayName(id, tab.title), mark, visible);
+      // A transcript of the session in front counts as in view too.
+      const seen = (visible && state.windowFocused) || id === seenId;
+      if (id && mark !== "needsYou" && !seen) setUnread(id, true);
     }
-  };
+    notified.current = state.attention;
+  }, [state, seenId]);
+  const liveStates = useMemo(() => {
+    const out: Record<string, "needsYou" | "running"> = {};
+    for (const l of state.live) {
+      const busy = l.state === "running" || l.state === "waiting";
+      const s = state.attention[l.key] === "needsYou" ? "needsYou" : busy && "running";
+      if (l.agentSessionId && s) out[l.agentSessionId] = s;
+    }
+    return out;
+  }, [state.live, state.attention]);
 
-  const cycleSession = (by: number) => {
-    const order = chatTabOrder(state);
-    const at = Math.max(order.indexOf(lastChat.current), by > 0 ? -1 : 0);
-    const to = order[(at + by + order.length) % order.length];
-    if (!to || to === front) return;
-    dispatch({ type: "activate", tabId: to });
-    refocusTab.current = to;
+  const withKeys = (f: (m: typeof import("./closedTabs"), c: KeyContext) => void) => {
+    const c: KeyContext = {
+      state,
+      dispatch,
+      front,
+      last: lastChat.current,
+      closed: closedKeys.current,
+      closing: closing.current,
+      resume: continueInChat,
+    };
+    void import("./closedTabs").then((m) => f(m, c));
   };
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
   const appEmpty = state.panes.length === 1 && state.panes[0].tabs.length === 0;
@@ -762,13 +750,13 @@ export function Workspace() {
         return;
       case "nextSession":
       case "previousSession":
-        cycleSession(action === "nextSession" ? 1 : -1);
-        return;
+        return withKeys((m, c) => {
+          refocusTab.current = m.cycleSession(c, action === "nextSession" ? 1 : -1) ?? null;
+        });
       case "reopenTab":
-        reopenTab();
-        return;
+        return withKeys((m, c) => m.reopenTab(c));
       case "focusMessage": {
-        const t = tabsById.get(lastChat.current);
+        const t = tabsById.get(lastChat.current) ?? tabsById.get(chatTabOrder(state)[0]);
         if (t?.kind !== "chat") return;
         if (t.id === front) return focusComposer(t.key);
         composerFocus.current = t.key;
