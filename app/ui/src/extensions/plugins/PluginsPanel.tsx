@@ -164,7 +164,9 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
 
   const reloadDone = (hadFocus: boolean) => {
     setChanges(0);
-    if (hadFocus) search.current?.focus();
+    if (!hadFocus) return;
+    const heading = root.current?.querySelector<HTMLElement>(".ext-details-title");
+    (search.current ?? heading)?.focus();
   };
 
   const back = () => {

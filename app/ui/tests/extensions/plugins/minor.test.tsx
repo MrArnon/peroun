@@ -84,3 +84,19 @@ test("available_button_is_described_by_the_note", async () => {
     await screen.findByRole("button", { name: "Refresh available plugins" }),
   ).toHaveAccessibleDescription("This contacts the plugin directories.");
 });
+
+test("reload_done_in_details_focuses_the_heading", async () => {
+  handlers.extPlugins = () => ok(list([plugin("alpha")]));
+  mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "ready")]);
+  render(<PluginsPanel {...props()} />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "alpha" }));
+  const heading = await screen.findByRole("heading", { name: "alpha" });
+  fireEvent.click(screen.getByRole("switch", { name: "alpha" }));
+  const reload = await screen.findByRole("button", { name: "Reload open sessions" });
+  act(() => reload.focus());
+  fireEvent.click(reload);
+  await waitFor(() => expect(toasted(jobs, "Reloaded 1 session")).toBe(true));
+  await waitFor(() => expect(screen.queryByText(OFFER)).toBeNull());
+  expect(document.activeElement).toBe(heading);
+});
