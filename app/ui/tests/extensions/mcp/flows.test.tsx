@@ -282,3 +282,18 @@ test("a pending session still shows Starting when the check reported no approval
   await checkNow("srv-slow");
   await waitFor(() => expect(rowOf("srv-slow").textContent).toContain("Starting"));
 });
+
+test("a failed settings read falls back to Off and is tried again when shown", async () => {
+  const folder = freshFolder();
+  ext.extHealthSettings.mockRejectedValueOnce({ code: "failed", message: "unreadable" });
+  const panel = renderPanel({ folder });
+  const select = screen.getByRole("combobox", { name: "Automatic checks" });
+  await waitFor(() => expect(select).toHaveDisplayValue("Off"));
+  expect(select).toBeEnabled();
+  expect(panel.toast).toHaveBeenCalledWith("Could not read the automatic checks setting.", "error");
+  ext.extHealthSettings.mockResolvedValue({ intervalMinutes: 15, commands: {} });
+  panel.update({ visible: false });
+  panel.update({ visible: true });
+  await waitFor(() => expect(select).toHaveDisplayValue("Every 15 minutes"));
+  expect(ext.extHealthSettings).toHaveBeenCalledTimes(2);
+});

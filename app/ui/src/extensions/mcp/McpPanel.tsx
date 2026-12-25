@@ -41,6 +41,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [view, setView] = useState<View>({ kind: "list" });
   const [settings, setSettings] = useState<HealthSettings | null>(null);
+  const settingsRead = useRef(false);
   const [checking, setChecking] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const live = useLive(visible, onLiveStatus);
@@ -61,16 +62,32 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     rerender();
   }, []);
 
+  const readSettings = useCallback(
+    () =>
+      extHealthSettings().then(
+        (s) => {
+          settingsRead.current = true;
+          setSettings(s);
+          return s;
+        },
+        () => null,
+      ),
+    [],
+  );
+
+  // A failed read falls back to Off and is tried again the next time the tab is shown.
   useEffect(() => {
+    if (!visible || settingsRead.current) return;
     let alive = true;
-    extHealthSettings().then(
-      (s) => alive && setSettings(s),
-      () => {},
-    );
+    readSettings().then((s) => {
+      if (s || !alive) return;
+      setSettings((was) => was ?? { intervalMinutes: 0, commands: {} });
+      jobs.toast("Could not read the automatic checks setting.", "error");
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [visible, jobs, readSettings]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a folder change asks again.
   useEffect(() => {
@@ -141,7 +158,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const list = await jobs.run<McpListResult>(() => track(extMcpList(f)));
     if (list.ok) store(at, { servers: list.result.servers, checkedAtMs: list.result.checkedAtMs });
     else jobs.toast(list.error.message, "error");
-    const s = settings ?? (await extHealthSettings().catch(() => null));
+    const s = settingsRead.current ? settings : await readSettings();
     if (s && Object.keys(s.commands).length > 0) {
       const health = await jobs.run<HealthResult[]>(() => track(extHealthRun(f)));
       if (health.ok) store(at, { health: health.result });
