@@ -1,18 +1,26 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../../src/App";
-import { markRead, sessionMarks, setSessionMarks } from "../../src/workspace/sessionMeta";
+import {
+  markRead,
+  markUnread,
+  sessionMarks,
+  setSessionMarks,
+} from "../../src/workspace/sessionMeta";
 import { installMatchMedia, tauri } from "../theme/harness";
 import { type LiveSession, listeners, live, mocks, resetApi } from "../workspace/helpers";
 
 const notify = vi.hoisted(() => ({ notifyAttention: vi.fn(), setBadge: vi.fn() }));
+const hold = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
 
 vi.mock("@xterm/xterm", async () => (await import("../workspace/helpers")).xtermMock());
 vi.mock("@xterm/addon-fit", async () => (await import("../workspace/helpers")).fitMock());
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
 vi.mock("../../src/workspace/sessionMeta", async (original) => {
   const m = await original<typeof import("../../src/workspace/sessionMeta")>();
-  return { ...m, markRead: vi.fn(m.markRead) };
+  const markUnread = (id: string) =>
+    hold.gate ? hold.gate.then(() => m.markUnread(id)) : m.markUnread(id);
+  return { ...m, markRead: vi.fn(m.markRead), markUnread: vi.fn(markUnread) };
 });
 vi.mock("../../src/notify", async (original) => ({
   ...(await original<object>()),
@@ -85,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  hold.gate = null;
   cleanup();
   vi.restoreAllMocks();
   clearMarks();
@@ -155,4 +164,24 @@ test("seeing_a_read_session_writes_no_mark", async () => {
   fireEvent.click(screen.getByRole("tab", { name: /alpha/ }));
   await waitFor(() => expect(sessionMarks("id-1")?.unread).toBeFalsy());
   expect(markRead).toHaveBeenCalledWith("id-1");
+});
+
+test("a_mark_still_loading_is_cleared_when_seen", async () => {
+  await seed("chat:k2");
+  await settle();
+  let release = () => {};
+  hold.gate = new Promise((r) => {
+    release = r;
+  });
+  vi.mocked(markRead).mockClear();
+
+  push("k1", turnEnd);
+  await waitFor(() => expect(markUnread).toHaveBeenCalledWith("id-1"));
+  fireEvent.click(screen.getByRole("tab", { name: /alpha/ }));
+  await settle();
+  release();
+
+  await waitFor(() => expect(markRead).toHaveBeenCalledWith("id-1"));
+  await settle();
+  expect(sessionMarks("id-1")?.unread).toBeFalsy();
 });

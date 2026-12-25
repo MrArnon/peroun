@@ -101,11 +101,21 @@ const ATTENTION_KINDS = new Set<ChatAction["kind"]>([
 const attentionInput = (a: ChatAction): AttentionInput | null =>
   ATTENTION_KINDS.has(a.kind) ? (a as AttentionInput) : null;
 
-// The writing half of the marks store stays out of the initial bundle.
-const setUnread = (id: string, unread: boolean) =>
-  void import("./sessionMeta")
+// The writing half of the marks store stays out of the initial bundle; writes run in order,
+// and an unread mark still loading counts as unread.
+const pendingUnread = new Set<string>();
+let writes: Promise<unknown> = Promise.resolve();
+const setUnread = (id: string, unread: boolean) => {
+  if (unread) pendingUnread.add(id);
+  const write = writes
+    .then(() => import("./sessionMeta"))
     .then((m) => (unread ? m.markUnread(id) : m.markRead(id)))
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => {
+      if (writes === write) pendingUnread.clear();
+    });
+  writes = write;
+};
 
 const focusComposer = (key: string) =>
   document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
@@ -683,7 +693,8 @@ export function Workspace() {
   }, [front]);
   const seenId = state.windowFocused && idOf(tabsById.get(front));
   useEffect(() => {
-    if (seenId && sessionMarks(seenId)?.unread) setUnread(seenId, false);
+    if (seenId && (sessionMarks(seenId)?.unread || pendingUnread.has(seenId)))
+      setUnread(seenId, false);
   }, [seenId]);
   const notified = useRef<Record<string, Attention>>({});
   useEffect(() => {
