@@ -353,3 +353,52 @@ mod tests {
         assert!(state.list().is_empty());
     }
 }
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+    use crate::extensions::ConsentRequest;
+
+    struct Refuse;
+
+    impl Consent for Refuse {
+        fn confirm(&self, _: &ConsentRequest) -> bool {
+            false
+        }
+    }
+
+    const UUID: &str = "0f8e3a52-1c2d-4b6e-9a7f-0123456789ab";
+
+    fn idle_host() -> AgentHost {
+        let spec = SidecarSpec {
+            node: None,
+            searched: Vec::new(),
+            script: PathBuf::from("no-sidecar.mjs"),
+            env: Vec::new(),
+        };
+        AgentHost::new(spec, |_, _| {})
+    }
+
+    #[test]
+    fn history_before_the_host_is_built_knows_no_session() {
+        let state = AgentState::new(|| unreachable!("history must not build the host"));
+        assert_eq!(state.history("s-1").unwrap_err(), "unknown session s-1");
+        assert!(state.list().is_empty());
+    }
+
+    #[test]
+    fn forking_needs_the_agent_cli() {
+        let state = AgentState::new(|| (idle_host(), None));
+        let err = state.fork("s-1", UUID, false, &Refuse, None).unwrap_err();
+        assert_eq!(err, AGENT_NOT_FOUND);
+        assert_eq!(state.history("s-1").unwrap_err(), "unknown session s-1");
+    }
+
+    #[test]
+    fn forking_an_unknown_session_is_refused() {
+        let state = AgentState::new(|| (idle_host(), Some(PathBuf::from("/fake/bin/agent"))));
+        let err = state.fork("s-9", UUID, true, &Refuse, None).unwrap_err();
+        assert_eq!(err, "unknown session s-9");
+        assert!(state.host().list().is_empty());
+    }
+}

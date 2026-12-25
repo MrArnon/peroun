@@ -416,3 +416,133 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         state.drops.record(paths.clone(), Instant::now());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::SidecarSpec;
+
+    const KEY: &str = "k-1";
+
+    fn idle_host() -> AgentHost {
+        let spec = SidecarSpec {
+            node: None,
+            searched: Vec::new(),
+            script: PathBuf::from("no-sidecar.mjs"),
+            env: Vec::new(),
+        };
+        AgentHost::new(spec, |_, _| {})
+    }
+
+    #[test]
+    fn a_batch_with_one_bad_path_adds_none_of_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let store = AttachmentStore::default();
+
+        let missing = dir.path().join("gone.txt");
+        let err = add_all(&store, KEY, &[a.clone(), b.clone(), missing]).unwrap_err();
+        assert_eq!(err, AttachError::NotFound.message());
+        let added = add_all(&store, KEY, std::slice::from_ref(&a)).unwrap();
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0].name, "a.txt");
+        // Only the last good batch is pending: the first batch was rolled back.
+        let ids = vec![added[0].id.clone()];
+        assert_eq!(store.take(KEY, &ids).unwrap().len(), 1);
+        assert!(store.take(KEY, &ids).is_err());
+    }
+
+    #[test]
+    fn a_prompt_is_refused_before_the_session_is_looked_up() {
+        let (host, store) = (idle_host(), AttachmentStore::default());
+        let send = |text: &str, uuid: Option<&str>, ids: &[String]| {
+            send_prompt(&host, &store, KEY, text.into(), uuid.map(Into::into), ids)
+        };
+        assert_eq!(
+            send("hi", Some("not-a-uuid"), &[]).unwrap_err(),
+            "The message id is not valid."
+        );
+        let many: Vec<String> = (0..=MAX_PER_MESSAGE).map(|n| format!("a{n}")).collect();
+        assert_eq!(
+            send("hi", None, &many).unwrap_err(),
+            "Up to 10 attachments a message."
+        );
+        assert_eq!(send(" \n", None, &[]).unwrap_err(), "Nothing to send.");
+        assert_eq!(send("hi", None, &[]).unwrap_err(), "unknown session k-1");
+    }
+
+    fn path(kind: AttachmentKind, path: &Path) -> Taken {
+        Taken::Path {
+            kind,
+            path: path.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn mentions_join_the_text_or_stand_alone() {
+        let cwd = tempfile::tempdir().unwrap();
+        let root = cwd.path();
+        let file = path(AttachmentKind::File, &root.join("a.txt"));
+
+        let alone = prompt_input(root, "  ".into(), None, vec![file.clone()]);
+        assert_eq!(alone.text, "@a.txt");
+        let joined = prompt_input(root, "look".into(), None, vec![file]);
+        assert_eq!(joined.text, "look\n\n@a.txt");
+        let plain = prompt_input(root, "just text".into(), None, Vec::new());
+        assert_eq!(plain.text, "just text");
+
+        let image = Taken::Image {
+            name: "shot.png".into(),
+            media_type: "image/png",
+            data: vec![1, 2, 3],
+        };
+        let with_image = prompt_input(root, "see".into(), None, vec![image]);
+        assert_eq!(with_image.text, "see");
+        assert_eq!(
+            with_image.images,
+            vec![("shot.png".to_string(), "image/png", vec![1, 2, 3])]
+        );
+    }
+
+    #[test]
+    fn the_session_folder_itself_is_mentioned_as_dot() {
+        let cwd = tempfile::tempdir().unwrap();
+        assert_eq!(
+            mention(cwd.path(), AttachmentKind::Folder, cwd.path()),
+            "@./"
+        );
+        assert_eq!(mention(cwd.path(), AttachmentKind::File, cwd.path()), "@.");
+    }
+
+    #[test]
+    fn debug_output_names_paths_but_not_image_bytes() {
+        let shown = format!("{:?}", path(AttachmentKind::Folder, Path::new("/fake/dir")));
+        assert!(shown.starts_with("Path {"), "{shown}");
+        assert!(
+            shown.contains("Folder") && shown.contains("/fake/dir"),
+            "{shown}"
+        );
+
+        let image = Taken::Image {
+            name: "shot.png".into(),
+            media_type: "image/png",
+            data: vec![7; 5],
+        };
+        let shown = format!("{image:?}");
+        assert!(shown.contains("data_len: 5"), "{shown}");
+        assert!(!shown.contains("[7"), "{shown}");
+    }
+
+    #[test]
+    fn every_refusal_reads_as_a_sentence() {
+        for (e, text) in [
+            (AttachError::NotFound, "The file is no longer there."),
+            (AttachError::InvalidId, "The message id is not valid."),
+            (AttachError::Empty, "Nothing to send."),
+        ] {
+            assert_eq!(String::from(e), text);
+        }
+    }
+}

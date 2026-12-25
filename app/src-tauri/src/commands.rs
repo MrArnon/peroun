@@ -286,3 +286,197 @@ fn reveal(path: &Path) -> Result<(), String> {
     tauri_plugin_opener::reveal_item_in_dir(path)
         .map_err(|_| "could not show the item in its folder".to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    use crate::pty::PtyEvent;
+
+    const MAIN: &str = "sess-main";
+
+    fn line(id: &str, text: &str) -> String {
+        format!(
+            "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"timestamp\":\"2026-03-01T10:00:00.000Z\",\
+             \"cwd\":\"/tmp/proj\",\"message\":{{\"role\":\"user\",\"content\":\"{text}\"}}}}\n"
+        )
+    }
+
+    // One main session and one of its subagents, indexed.
+    fn indexed() -> (tempfile::TempDir, AppState) {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("projects").join("-tmp-proj");
+        let subagents = project.join(MAIN).join("subagents");
+        std::fs::create_dir_all(&subagents).unwrap();
+        std::fs::write(
+            project.join(format!("{MAIN}.jsonl")),
+            line(MAIN, "first ask"),
+        )
+        .unwrap();
+        std::fs::write(subagents.join("agent-a.jsonl"), line(MAIN, "helper ask")).unwrap();
+        let state =
+            AppState::new(&tmp.path().join("index.db"), &tmp.path().join("projects")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        state.start_background(move |r| {
+            let _ = tx.send(r);
+        });
+        rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        (tmp, state)
+    }
+
+    fn sub_id() -> String {
+        format!("{MAIN}/subagents/agent-a")
+    }
+
+    #[test]
+    fn transcripts_and_parents_come_from_the_index() {
+        let (_tmp, state) = indexed();
+        let items = get_transcript(&state, MAIN.into()).unwrap();
+        assert!(
+            matches!(items.as_slice(), [TranscriptItem::User { text, .. }] if text == "first ask"),
+            "{items:?}"
+        );
+        assert_eq!(
+            get_transcript(&state, "sess-none".into()).unwrap_err(),
+            "unknown session sess-none"
+        );
+
+        assert_eq!(session_parent(&state, sub_id()).unwrap(), Some(MAIN.into()));
+        assert_eq!(session_parent(&state, MAIN.into()).unwrap(), None);
+        assert_eq!(session_parent(&state, "sess-none".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn only_known_main_sessions_can_be_resumed() {
+        let (_tmp, state) = indexed();
+        let emit: Emit = Arc::new(|_| {});
+        let err = pty_open_resume(&state, "sess-none".into(), 80, 24, Arc::clone(&emit));
+        assert_eq!(err.unwrap_err(), "unknown session sess-none");
+        let err = pty_open_resume(&state, sub_id(), 80, 24, emit);
+        assert_eq!(err.unwrap_err(), RESUME_PARENT);
+        assert!(pty_list(&state).is_empty());
+    }
+
+    #[test]
+    fn a_missing_agent_names_every_place_searched() {
+        let mut env = Env::current();
+        env.home = PathBuf::from("/fake/home");
+        env.path = vec![PathBuf::from("/fake/one"), PathBuf::from("/fake/two")];
+        let local = Path::new("/fake/home").join(".local").join("bin");
+        assert_eq!(
+            claude_not_found(&env),
+            crate::agent::agent_not_found_in(&[
+                Path::new("/fake/one").display().to_string(),
+                Path::new("/fake/two").display().to_string(),
+                local.display().to_string(),
+            ])
+        );
+    }
+
+    fn fake_terminal() -> peroun_pty::PtySpec {
+        let path = std::env::var_os("PATH").unwrap();
+        let node = std::env::split_paths(&path)
+            .map(|d| d.join(if cfg!(windows) { "node.exe" } else { "node" }))
+            .find(|c| c.is_file())
+            .expect("node not found on PATH");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-terminal.mjs");
+        peroun_pty::PtySpec {
+            program: node,
+            args: vec![script.to_string_lossy().into_owned()],
+            cwd: std::env::temp_dir(),
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+        }
+    }
+
+    fn wait_text(state: &AppState, id: &str, out: &Mutex<Vec<u8>>, needle: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut answered = 0;
+        loop {
+            let text = String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
+            // ConPTY waits for an answer to its cursor query before it shows output.
+            while answered < text.matches("\x1b[6n").count() {
+                let _ = pty_write(state, id, &STANDARD.encode("\x1b[1;1R"));
+                answered += 1;
+            }
+            if text.contains(needle) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{needle:?} never came: {text:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn terminal_commands_reach_the_state_hub() {
+        let (_tmp, state) = indexed();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&out);
+        let emit: Emit = Arc::new(move |event| {
+            if let PtyEvent::Data { data_base64, .. } = event {
+                sink.lock()
+                    .unwrap()
+                    .extend(STANDARD.decode(data_base64).unwrap());
+            }
+        });
+        let id = state
+            .ptys()
+            .open_session(MAIN, fake_terminal(), emit)
+            .unwrap();
+        pty_resize(&state, &id, 100, 30).unwrap();
+        wait_text(&state, &id, &out, "ready");
+        pty_write(&state, &id, &STANDARD.encode("via-state\r")).unwrap();
+        wait_text(&state, &id, &out, "VIA-STATE");
+
+        let listed = pty_list(&state);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            (listed[0].id.as_str(), listed[0].session_id.as_str()),
+            (id.as_str(), MAIN)
+        );
+        pty_close(&state, &id);
+        assert!(pty_list(&state).is_empty());
+        assert_eq!(
+            pty_resize(&state, &id, 80, 24).unwrap_err(),
+            format!("unknown terminal {id}")
+        );
+
+        state
+            .ptys()
+            .open_session(MAIN, fake_terminal(), Arc::new(|_| {}))
+            .unwrap();
+        state.close_terminals();
+        assert!(pty_list(&state).is_empty());
+    }
+
+    #[test]
+    fn only_resolved_paths_that_still_exist_are_checked() {
+        let root = tempfile::tempdir().unwrap();
+        let real_root = std::fs::canonicalize(root.path()).unwrap();
+        let file = real_root.join("notes.txt");
+        std::fs::write(&file, "hi").unwrap();
+        let shown = file.to_string_lossy().into_owned();
+        let links = ResolvedPaths::new(8);
+        assert_eq!(
+            checked(&links, &shown).unwrap_err(),
+            PathRefusal::NotResolved.to_string()
+        );
+
+        links.remember(shown.clone(), real_root);
+        let (path, meta) = checked(&links, &shown).unwrap();
+        assert_eq!(path, plain_path(std::fs::canonicalize(&file).unwrap()));
+        assert!(meta.is_file());
+
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(
+            checked(&links, &shown).unwrap_err(),
+            PathRefusal::NotFound.to_string()
+        );
+    }
+}

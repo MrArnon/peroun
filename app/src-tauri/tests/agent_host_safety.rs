@@ -186,6 +186,44 @@ fn shutdown_force_kills_a_sidecar_that_ignores_stdin_close() {
     assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
 }
 
+#[cfg(windows)]
+fn alive(pid: u64) -> bool {
+    let filter = format!("PID eq {pid}");
+    std::process::Command::new("tasklist")
+        .args(["/FI", &filter, "/NH"])
+        .output()
+        .is_ok_and(|o| {
+            let pid = pid.to_string();
+            String::from_utf8_lossy(&o.stdout)
+                .split_whitespace()
+                .any(|word| word == pid)
+        })
+}
+
+// The stubborn fixture's grandchild is `sleep`, which Windows lacks; this one starts Node.
+#[cfg(windows)]
+#[test]
+fn shutdown_force_kills_a_stubborn_sidecar_and_its_tree_on_windows() {
+    let work = tempfile::tempdir().unwrap();
+    let env = [("FAKE_STUBBORN", "1"), ("FAKE_GRANDCHILD", "1")]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .to_vec();
+    let (host, events) = host("fake-sidecar-echo.mjs", env);
+    let key = start(&host, work.path()).unwrap();
+    let seen = report(&events, &key);
+    let (own, grandchild) = (
+        seen["self"].as_u64().unwrap(),
+        seen["grandchild"].as_u64().unwrap(),
+    );
+    assert!(alive(own) && alive(grandchild));
+
+    let started = Instant::now();
+    host.shutdown();
+    let took = started.elapsed();
+    assert!(took >= Duration::from_secs(1), "no grace period: {took:?}");
+    assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
+}
+
 #[test]
 fn unbuilt_sidecar_says_how_to_build_it() {
     let (host, events) = host("no-such-sidecar.mjs", vec![]);
