@@ -133,3 +133,11 @@
 .msg-actions-menu [aria-disabled="true"][role="menuitem"]:focus {
   background: var(--surface-2-bg);
 }
+.tasks-strip {
+  margin: 0 12px;
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}

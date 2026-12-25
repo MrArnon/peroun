@@ -29,6 +29,7 @@ import { QueueList } from "./QueueList";
 import { enqueue, queueOf, setPaused, takeNext } from "./queue";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
+import { TasksSlot } from "./TasksSlot";
 import "./chat-extras.css";
 
 type Props = {
@@ -270,6 +271,11 @@ function ChatSession({
           </button>
         </div>
       )}
+      <TasksSlot
+        sessionKey={sessionKey}
+        tasks={Object.values(state.tasks ?? {})}
+        onClearFinished={() => dispatch({ kind: "clearFinishedTasks" })}
+      />
       <QueueList
         sessionKey={sessionKey}
         canSend={!state.running && !state.closed}

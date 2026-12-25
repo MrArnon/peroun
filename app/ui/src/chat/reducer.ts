@@ -6,6 +6,7 @@ import type {
   SlashCommand,
   TaskInfo,
 } from "../agent-types";
+import { isActive } from "./tasks/active";
 
 const MAX_HOOK_ENTRIES = 50;
 
@@ -86,7 +87,8 @@ export type ChatAction =
   | { kind: "answered"; requestId: string; summary: string }
   | { kind: "responded"; requestId: string; response: AgentResponse }
   | { kind: "promptFailed" }
-  | { kind: "modeRequested"; mode: string | null };
+  | { kind: "modeRequested"; mode: string | null }
+  | { kind: "clearFinishedTasks" };
 
 export function summarizeResponse(r: AgentResponse): string {
   if (r.kind === "permission") {
@@ -368,6 +370,15 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return { ...state, items: [...state.items, { kind: "notice", text: action.text }] };
     case "error":
       return { ...state, items: [...state.items, { kind: "notice", text: action.message }] };
+    case "task":
+      return { ...state, tasks: { ...state.tasks, [action.task.taskId]: action.task } };
+    case "clearFinishedTasks":
+      return {
+        ...state,
+        tasks: Object.fromEntries(
+          Object.entries(state.tasks ?? {}).filter(([, t]) => isActive(t.status)),
+        ),
+      };
     default:
       return state;
   }
