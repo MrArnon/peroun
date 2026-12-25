@@ -505,12 +505,14 @@ fn long_file_lists_are_cut() {
 
 const SECOND: &str = "33333333-3333-4333-8333-333333333333";
 
+type Tried = (Result<(), String>, Result<RewindAnswer, String>);
+
 // Tries a prompt and a second rewind while the consent dialog is open.
 struct WhileAsked<'a> {
     host: &'a AgentHost,
     key: &'a str,
     answer: bool,
-    tried: Mutex<Vec<(Result<(), String>, Result<RewindAnswer, String>)>>,
+    tried: Mutex<Vec<Tried>>,
 }
 
 impl Consent for WhileAsked<'_> {
