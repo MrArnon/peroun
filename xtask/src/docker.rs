@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::check::{Outcome, cmd, run};
 
@@ -83,10 +83,39 @@ fn linux_volumes() -> Vec<String> {
     .collect()
 }
 
-/// Arguments for `docker run` of the Linux gate; `user` is `uid:gid` or none to run as root.
-pub fn linux_run_args(root: &Path, user: Option<&str>) -> Vec<String> {
+/// The repository's shared git folder when `root` is a worktree outside it: the worktree's
+/// `.git` file points there by absolute path, so the container needs it at the same path.
+pub fn git_common_dir(root: &Path, reported: &str) -> Option<PathBuf> {
+    let dir = Path::new(reported.trim());
+    let dir = if dir.is_absolute() {
+        dir.to_path_buf()
+    } else {
+        root.join(dir)
+    };
+    let real = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+    let inside = fs::canonicalize(root).is_ok_and(|r| real.starts_with(r));
+    (!inside && dir.to_str().is_some_and(|d| d.starts_with('/'))).then_some(dir)
+}
+
+fn host_git_common_dir(root: &Path) -> Option<PathBuf> {
+    let out = cmd(root, "git", &["rev-parse", "--git-common-dir"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    git_common_dir(root, &String::from_utf8_lossy(&out.stdout))
+}
+
+/// Arguments for `docker run` of the Linux gate; `user` is `uid:gid` or none to run as root,
+/// and `git_dir` is mounted read-only at its own path.
+pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -> Vec<String> {
     let mut args: Vec<String> = ["run", "--rm", "-v"].map(String::from).to_vec();
     args.push(mount(root));
+    if let Some(dir) = git_dir {
+        let dir = dir.display();
+        args.extend(["-v".to_string(), format!("{dir}:{dir}:ro")]);
+    }
     args.extend(linux_volumes());
     if let Some(user) = user {
         args.extend(["--user".to_string(), user.to_string()]);
@@ -132,7 +161,8 @@ pub fn linux(root: &Path) -> Result<(), String> {
     if let Some(user) = &user {
         own_volumes(root, user)?;
     }
-    let args = linux_run_args(root, user.as_deref());
+    let git_dir = host_git_common_dir(root);
+    let args = linux_run_args(root, user.as_deref(), git_dir.as_deref());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     docker(root, &args)
 }
@@ -190,7 +220,7 @@ mod tests {
 
     #[test]
     fn runs_as_the_given_user_with_writable_caches() {
-        let args = linux_run_args(Path::new("/repo"), Some("501:20"));
+        let args = linux_run_args(Path::new("/repo"), Some("501:20"), None);
         let joined = args.join(" ");
         assert!(joined.contains("--user 501:20"), "{joined}");
         assert!(joined.contains("-e CARGO_HOME=/cache/cargo"), "{joined}");
@@ -203,7 +233,30 @@ mod tests {
         for dir in CACHE_DIRS {
             assert!(joined.contains(&format!(":{dir}")), "{dir}");
         }
-        assert!(!linux_run_args(Path::new("/repo"), None).contains(&"--user".to_string()));
+        assert!(!linux_run_args(Path::new("/repo"), None, None).contains(&"--user".to_string()));
+        assert!(!joined.contains(":ro"), "{joined}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_worktree_mounts_the_shared_git_folder_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let (main, tree) = (dir.path().join("main"), dir.path().join("tree"));
+        fs::create_dir_all(main.join(".git")).unwrap();
+        fs::create_dir_all(&tree).unwrap();
+        let common = main.join(".git");
+        let found = git_common_dir(&tree, &format!("{}\n", common.display())).unwrap();
+        assert_eq!(found, common);
+        assert_eq!(git_common_dir(&main, ".git\n"), None);
+        assert_eq!(git_common_dir(&main, &common.display().to_string()), None);
+
+        let args = linux_run_args(&tree, None, Some(&found)).join(" ");
+        let shared = common.display();
+        assert!(args.contains(&format!("-v {shared}:{shared}:ro")), "{args}");
+        assert!(
+            args.contains(&format!("{}:/work", tree.display())),
+            "{args}"
+        );
     }
 
     #[cfg(unix)]

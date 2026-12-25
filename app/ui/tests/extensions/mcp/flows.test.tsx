@@ -152,7 +152,7 @@ test("a server in several scopes says so on its row and offers its details", asy
   const message =
     "This server is set up in more than one scope. Open its details to choose which to remove.";
   jobResults.set("job-list", listResult([server("srv-twice", "connected")]));
-  jobResults.set("job-remove", { ok: false, error: { code: "failed", message } });
+  jobResults.set("job-remove", { ok: false, error: { code: "manyScopes", message } });
   const panel = renderPanel({ folder });
   await checkNow("srv-twice");
   const menu = await openMenu("srv-twice");
@@ -197,15 +197,21 @@ test("health arguments are saved one per line", async () => {
 });
 
 test.each([
-  "Removed MCP server srv-kept. Peroun has no record of this server's saved values, so they were left in the keychain.",
-  "Removed MCP server srv-kept. Peroun could not delete this server's saved values from the keychain.",
-])("remove shows the core's keychain note: %s", async (message) => {
+  [
+    "left",
+    "Removed MCP server srv-kept. Peroun has no record of this server's saved values, so they were left in the keychain.",
+  ],
+  [
+    "notDeleted",
+    "Removed MCP server srv-kept. Peroun could not delete this server's saved values from the keychain.",
+  ],
+])("remove shows the core's keychain note (%s)", async (keychain, message) => {
   const folder = freshFolder();
   jobResults.set(
     "job-list",
     listResult([server("srv-kept", "connected", { scope: "user", inKeychain: true })]),
   );
-  jobResults.set("job-remove", { ok: true, result: { message } });
+  jobResults.set("job-remove", { ok: true, result: { message, keychain } });
   const panel = renderPanel({ folder });
   await checkNow("srv-kept");
   const menu = await openMenu("srv-kept");
@@ -215,6 +221,29 @@ test.each([
   await waitFor(() => expect(toastMessages(panel.toast)).toContain(message));
   expect(toastMessages(panel.toast)).not.toContain("Removed srv-kept");
   expect(panel.toast).toHaveBeenCalledWith(message, "error");
+});
+
+test("remove follows the core's codes, not its words", async () => {
+  const folder = freshFolder();
+  const words = "Removed srv-word; the keychain was not involved.";
+  jobResults.set("job-list", listResult([server("srv-word", "connected", { scope: "user" })]));
+  jobResults.set("job-remove", { ok: true, result: { message: words } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-word");
+  fireEvent.click(within(await openMenu("srv-word")).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-word?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(panel.toast).toHaveBeenCalledWith(words, "info"));
+
+  const many = "This server is set up in more than one scope, said as a plain failure.";
+  jobResults.set("job-list", listResult([server("srv-plain", "connected")]));
+  jobResults.set("job-remove", { ok: false, error: { code: "failed", message: many } });
+  await checkNow("srv-plain");
+  fireEvent.click(within(await openMenu("srv-plain")).getByRole("menuitem", { name: "Remove…" }));
+  const again = await screen.findByRole("alertdialog", { name: "Remove srv-plain?" });
+  fireEvent.click(within(again).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(panel.toast).toHaveBeenCalledWith(many, "error"));
+  expect(within(rowOf("srv-plain")).queryByRole("alert")).toBeNull();
 });
 
 test("a removed server's health command is removed too", async () => {
@@ -387,4 +416,94 @@ test("the core's refusal of hidden arguments is shown in the editor", async () =
   expect(await screen.findByRole("alert")).toHaveTextContent("Enter the hidden arguments again");
   expect(screen.getByRole("textbox", { name: "Arguments, one per line" })).toBeInTheDocument();
   expect(panel.toast).not.toHaveBeenCalledWith("Enter the hidden arguments again", "error");
+});
+
+const nameButton = (name: string) => within(rowOf(name)).getByRole("button", { name });
+
+test("a failed row remove gives focus back to the row", async () => {
+  const folder = freshFolder();
+  jobResults.set("job-list", listResult([server("srv-stuck", "connected", { scope: "user" })]));
+  jobResults.set("job-remove", { ok: false, error: { code: "failed", message: "No luck." } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-stuck");
+  fireEvent.click(within(await openMenu("srv-stuck")).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-stuck?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(panel.toast).toHaveBeenCalledWith("No luck.", "error"));
+  await waitFor(() => expect(nameButton("srv-stuck")).toHaveFocus());
+});
+
+test("the several-scopes row alert can be dismissed", async () => {
+  const folder = freshFolder();
+  const message = "This server is set up in more than one scope.";
+  jobResults.set("job-list", listResult([server("srv-two", "connected")]));
+  jobResults.set("job-remove", { ok: false, error: { code: "manyScopes", message } });
+  renderPanel({ folder });
+  await checkNow("srv-two");
+  fireEvent.click(within(await openMenu("srv-two")).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-two?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  const alert = await within(rowOf("srv-two")).findByRole("alert");
+  fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+  expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull();
+  expect(nameButton("srv-two")).toHaveFocus();
+
+  fireEvent.click(within(await openMenu("srv-two")).getByRole("menuitem", { name: "Remove…" }));
+  const again = await screen.findByRole("alertdialog", { name: "Remove srv-two?" });
+  fireEvent.click(within(again).getByRole("button", { name: "Remove" }));
+  const second = await within(rowOf("srv-two")).findByRole("alert");
+  fireEvent.keyDown(within(second).getByRole("button", { name: "Open details" }), {
+    key: "Escape",
+  });
+  expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull();
+});
+
+test("a failed read after saving health arguments keeps the last redacted view", async () => {
+  maskedCommand();
+  const panel = renderPanel({ folder: freshFolder() });
+  await checkNow("srv-m");
+  await openDetails("srv-m");
+  await waitFor(() => expect(document.body.textContent).toContain("--quick --token=••• (hidden)"));
+  fireEvent.click(await screen.findByRole("button", { name: "Arguments…" }));
+  const box = screen.getByRole("textbox", { name: "Arguments, one per line" });
+  fireEvent.change(box, { target: { value: "--plain\n--token=fake-pass-long" } });
+  ext.extHealthSettings.mockRejectedValueOnce({ code: "failed", message: "unreadable" });
+  fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
+  await waitFor(() =>
+    expect(panel.toast).toHaveBeenCalledWith(
+      "The arguments were saved, but could not be read back; the last ones read are shown. unreadable",
+      "error",
+    ),
+  );
+  const text = document.body.textContent ?? "";
+  expect(text).toContain("/opt/checks/check-m --quick --token=••• (hidden)");
+  expect(text).not.toContain("--plain");
+  expect(text).not.toContain("fake-pass-long");
+  expect(text).not.toMatch(/check-m ••• \(hidden\) •••/);
+});
+
+test("check now pressed before the read settings render still runs the health commands", async () => {
+  const folder = freshFolder();
+  let finishRead: (s: unknown) => void = () => {};
+  ext.extHealthSettings.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishRead = resolve;
+    }),
+  );
+  jobResults.set("job-list", listResult([server("srv-h", "connected")]));
+  renderPanel({ folder });
+  await waitFor(() => expect(ext.extHealthSettings).toHaveBeenCalledTimes(1));
+  const button = screen.getByRole("button", { name: "Check now" });
+  await act(async () => {
+    finishRead({
+      intervalMinutes: 0,
+      commands: { "srv-h": { program: "/opt/checks/h", args: [] } },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    fireEvent.click(button);
+  });
+  await waitFor(() => expect(ext.extMcpList).toHaveBeenCalledWith(folder));
+  await waitFor(() => expect(ext.extHealthRun).toHaveBeenCalledWith(folder));
+  expect(ext.extHealthSettings).toHaveBeenCalledTimes(1);
 });

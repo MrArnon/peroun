@@ -74,7 +74,6 @@ export const SCOPE_PHRASE: Record<McpScope, string> = {
 export const NOT_TRUSTED =
   "this folder is not trusted yet. Open a session in it and trust the folder.";
 export const APPROVE_HINT = "Approve it in a terminal session in this folder.";
-export const MANY_SCOPES = "This server is set up in more than one scope.";
 
 export type RemoveOutcome =
   { kind: "removed" } | { kind: "failed" } | { kind: "manyScopes"; message: string };

@@ -485,6 +485,11 @@ owner's delegation:
 13. 2026-12-24: a URL path segment or a query key with no value that matches a token shape (a
     known token prefix, a JWT, or a run of 32 or more letters and digits) is masked too, and needs
     the confirmation (Security 2 and 3).
+14. 2026-12-25: a remove reports its outcome in stable fields as well as in words. A remove
+    without a scope that finds the server in several scopes fails with the error code
+    `manyScopes`. A successful remove whose saved values stayed in the keychain carries
+    `keychain: "left"` or `keychain: "notDeleted"`. Its message never names the agent's
+    modified config file.
 
 ## Questions for the owner
 

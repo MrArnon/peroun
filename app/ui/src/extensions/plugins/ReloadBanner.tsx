@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { agentList, type LiveSession } from "../../api";
 import { agentReloadPlugins } from "../api";
+import { useAnnounce } from "../parts/announce";
 import type { Jobs } from "../parts/jobs";
 import { errorMessage, lastSegment, plural } from "./text";
 
@@ -19,6 +20,7 @@ export function ReloadBanner({ jobs, onDone }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const anyway = useRef<HTMLButtonElement>(null);
   const alive = useRef(true);
+  const announce = useAnnounce();
   const done = () => alive.current && onDone(focusIn(root.current));
 
   useEffect(() => {
@@ -84,12 +86,17 @@ export function ReloadBanner({ jobs, onDone }: Props) {
 
   const held = phase.kind === "held" ? phase.sessions : null;
   const running = phase.kind === "running";
+  const text = held
+    ? `Reloading would cost one uncached request in ${plural(held.length, "session", "sessions")}.`
+    : "Open sessions keep their plugins until they reload.";
+
+  // The returned withdraw runs on unmount, so a double mount leaves one line.
+  useEffect(() => announce(text), [announce, text]);
+
   return (
     <div className="plg-banner" ref={root}>
-      <p role="status">
-        {held
-          ? `Reloading would cost one uncached request in ${plural(held.length, "session", "sessions")}.`
-          : "Open sessions keep their plugins until they reload."}
+      <p role="status" aria-live="off">
+        {text}
       </p>
       <div className="plg-banner-actions">
         {held ? (

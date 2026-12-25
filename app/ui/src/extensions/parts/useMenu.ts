@@ -10,10 +10,17 @@ import {
 
 type Choice = { disabled?: boolean };
 
+type Options = {
+  /** Holds the menu and anything else a click may land on without closing it. */
+  area?: RefObject<HTMLElement | null>;
+  /** For a menu in a fixed layer, where scrolling the page would move the layer off its button. */
+  preventScroll?: boolean;
+};
+
 export function useMenu<T extends Choice>(
   items: readonly T[],
   onChoose: (item: T) => void,
-  area?: RefObject<HTMLElement | null>,
+  { area, preventScroll = false }: Options = {},
 ) {
   const [at, setAt] = useState<number | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -24,10 +31,8 @@ export function useMenu<T extends Choice>(
 
   useLayoutEffect(() => {
     if (at === null) return;
-    menu.current
-      ?.querySelectorAll<HTMLElement>('[role="menuitem"]')
-      [at]?.focus({ preventScroll: true });
-  }, [at]);
+    menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[at]?.focus({ preventScroll });
+  }, [at, preventScroll]);
 
   useEffect(() => {
     if (!open) return;
