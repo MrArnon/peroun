@@ -8,9 +8,21 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { ModelOption, SlashCommand } from "../agent-types";
+import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
+import { attachmentAddImage, attachmentAddPaths, attachmentPick, attachmentRemove } from "../api";
 import { Icon } from "../ui/icons";
+import { AttachmentChips } from "./attachments/AttachmentChips";
+import {
+  clearPendingAttachments,
+  MAX_ATTACHMENTS,
+  pendingAttachments,
+  usePendingAttachments,
+} from "./attachments/pending";
+import { readAsBase64 } from "./attachments/readImage";
+import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
+import "./composer-extras.css";
+import { Glyph } from "./glyphs";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
@@ -46,6 +58,19 @@ const MAX_ROWS = 12;
 
 const EDGE = 8;
 
+const TOO_MANY = "Up to 10 attachments a message.";
+const REFUSALS = new Set([
+  "Images up to 5 MB.",
+  "Images up to 8000 pixels a side.",
+  "PNG, JPEG, GIF or WebP only.",
+  TOO_MANY,
+  "Too many attachments are waiting in this session.",
+  "This file name cannot be attached.",
+  "Drop the files again.",
+  "The file is no longer there.",
+  "An attachment is no longer available.",
+]);
+
 /** Shifts an open menu sideways so the chat pane does not cut it off. */
 function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
   useLayoutEffect(() => {
@@ -61,6 +86,7 @@ function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
 }
 
 export function Composer({
+  sessionKey,
   disabled = false,
   slashCommands = [],
   onSend,
@@ -89,6 +115,9 @@ export function Composer({
   const [active, setActive] = useState(0);
   const listId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
+  const [pending, setPending] = usePendingAttachments(sessionKey);
+  const [status, setStatus] = useState("");
+  const dropping = useFileDrop(box, (paths) => add(() => attachmentAddPaths(sessionKey, paths)));
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
@@ -116,11 +145,31 @@ export function Composer({
     setActive(0);
   };
 
+  useEffect(() => {
+    if (disabled) clearPendingAttachments(sessionKey);
+  }, [disabled, sessionKey]);
+
+  const add = async (load: () => Promise<Attachment | Attachment[]>) => {
+    try {
+      const got = ([] as Attachment[]).concat(await load());
+      const now = pendingAttachments(sessionKey);
+      const room = Math.max(0, MAX_ATTACHMENTS - now.length);
+      setPending([...now, ...got.slice(0, room)]);
+      for (const a of got.slice(room)) attachmentRemove(sessionKey, a.id).catch(() => {});
+      setStatus(got.length > room ? TOO_MANY : "");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setStatus(REFUSALS.has(msg) ? msg : "Could not attach that.");
+    }
+  };
+
   const send = () => {
     const text = value.trim();
-    if (!text || disabled) return;
-    if (onSend({ text, attachments: [] }) === false) return;
+    if ((!text && !pending.length) || disabled) return;
+    if (onSend({ text, attachments: pending }) === false) return;
     onChange("");
+    setPending([]);
+    setStatus("");
   };
 
   return (
@@ -147,7 +196,14 @@ export function Composer({
           ))}
         </div>
       )}
-      <div className="composer-box">
+      <div className="composer-box" data-dropping={dropping || undefined}>
+        <AttachmentChips
+          items={pending}
+          onRemove={(a) => {
+            setPending(pending.filter((p) => p.id !== a.id));
+            attachmentRemove(sessionKey, a.id).catch(() => {});
+          }}
+        />
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
         <textarea
           ref={box}
@@ -159,6 +215,16 @@ export function Composer({
           disabled={disabled}
           rows={rows}
           placeholder="Message the agent, / for commands"
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            if (!files.length) return;
+            e.preventDefault();
+            for (const f of files) {
+              add(async () =>
+                attachmentAddImage(sessionKey, f.type, await readAsBase64(f), f.name),
+              );
+            }
+          }}
           onChange={(e) => {
             setDismissed(false);
             setActive(0);
@@ -191,6 +257,16 @@ export function Composer({
           }}
         />
         <div className="composer-toolbar">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Attach files"
+            title="Attach files"
+            disabled={disabled}
+            onClick={() => add(() => attachmentPick(sessionKey))}
+          >
+            <Glyph name="paperclip" />
+          </button>
           {mode && onSetMode && (
             <ModeMenu
               mode={mode}
@@ -253,14 +329,16 @@ export function Composer({
             className="composer-send"
             aria-label={running ? "Queue message" : "Send"}
             title={running ? "Queue message (Enter)" : "Send (Enter)"}
-            style={running ? { marginLeft: 0 } : undefined}
-            disabled={disabled || !value.trim()}
+            disabled={disabled || (!value.trim() && !pending.length)}
             onClick={send}
           >
             <Icon name="send" />
           </button>
         </div>
       </div>
+      <p className="composer-status" role="status">
+        {status}
+      </p>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
         <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
       )}
