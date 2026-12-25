@@ -20,6 +20,18 @@ agent as one user message.
 - Tests: `sidecar/tests/prompt-content.test.ts`
 - Changelog: none (P3-T28 describes the feature)
 
+## Shapes
+
+From P3-S2 K1 and K2 (`docs/spikes/s5-composer-probe.md`), the shape below is what the agent takes:
+
+- Image blocks first, then the text block, in one user message with `uuid` beside `message`. The
+  agent keeps that order and adds text blocks of its own (a reminder before a session's first
+  prompt, a note naming its copy of each image), which the sidecar never builds.
+- The agent re-encodes large images itself and drops one it cannot decode, so the sidecar passes
+  the data unchanged and checks only form and size.
+- The agent checks no id and silently drops a message whose `uuid` it has already seen; the
+  sidecar checks the form here, and the core refuses a reuse (P3-T23).
+
 ## Behaviour
 
 - `session/prompt` takes `{ sessionKey, text, uuid?, images? }`.
@@ -38,8 +50,6 @@ agent as one user message.
   `{ type: "image", source: { type: "base64", media_type, data } }`. `uuid` is set only when given.
 - The mock backend's `MockSession` gains `extras: ({ uuid?: string; images?: PromptImage[] } |
   undefined)[]`, one entry per prompt beside `prompts`.
-- Shapes from P3-S2 K1 and K2 may refine the block order and the id field; follow the probe's
-  rulings where they differ.
 
 ## Interfaces
 

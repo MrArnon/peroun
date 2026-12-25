@@ -1,0 +1,15 @@
+{
+  "type": "system",
+  "subtype": "task_started",
+  "task_id": "bfix00004",
+  "run_id": "0fixture-bfix00004",
+  "owned_by_subagent": true,
+  "tool_use_id": "toolu_fixture_0005",
+  "description": "List the notes folder",
+  "is_backgrounded": false,
+  "parent_task_id": "afix000000000001",
+  "task_type": "local_bash",
+  "uuid": "f0000000-0000-4000-8000-000000000012",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:12.000Z"
+}

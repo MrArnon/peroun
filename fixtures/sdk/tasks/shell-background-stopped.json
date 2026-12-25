@@ -1,0 +1,14 @@
+{
+  "type": "system",
+  "subtype": "task_notification",
+  "task_id": "bfix00001",
+  "run_id": "0fixture-bfix00001",
+  "tool_use_id": "toolu_fixture_0001",
+  "status": "stopped",
+  "output_file": "/tmp/peroun-fixture/agent-tmp/5e550000-0000-4000-8000-000000000001/tasks/bfix00001.output",
+  "summary": "Run sleep 30",
+  "duration_ms": 2046,
+  "uuid": "f0000000-0000-4000-8000-000000000003",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:03.000Z"
+}

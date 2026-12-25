@@ -1,0 +1,12 @@
+{
+  "type": "system",
+  "subtype": "task_updated",
+  "task_id": "afix000000000001",
+  "run_id": "0fixture-afix000000000001",
+  "patch": {
+    "is_backgrounded": true
+  },
+  "uuid": "f0000000-0000-4000-8000-000000000011",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:11.000Z"
+}

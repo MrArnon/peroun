@@ -23,6 +23,21 @@ run, forks a session and starts the fork, and passes task stop and background ca
   `app/src-tauri/tests/agent_tasks.rs`
 - Changelog: none (P3-T32 and P3-T33 describe the features)
 
+## Shapes
+
+From P3-S2 K3 and K4 (`docs/spikes/s5-composer-probe.md`):
+
+- A dry run lists absolute canonical paths (`/private/var/…` on macOS for a folder opened as
+  `/var/…`), files created after the message included (the rewind deletes them); with nothing to
+  change it answers `canRewind: true` and no files.
+- Checkpoints survive a restart: after `close()` and a start with `resume_id`, the agent rewinds
+  to messages sent before the restart, whose ids this live session's history does not hold.
+- A fork's entries get new ids and the fork has no checkpoints.
+- The agent starts a turn by itself when a background command or subagent ends: an `init` frame
+  (the sidecar's `ready` event) arrives while the session is `ready`, then the turn's events and a
+  `result` (the `turnEnd` event) with no message id. Every turn, prompted or not, begins with an
+  `init`.
+
 ## Behaviour
 
 ### When a message can be rewound or forked
@@ -31,23 +46,25 @@ run, forks a session and starts the fork, and passes task stop and background ca
   "Stop the agent first"; `closed` → "Restart the session first"; `starting` → "The session has
   not started yet".
 - The id is the `uuid` of a `userPrompt` in this session's history; else `Unavailable` "This
-  message cannot be rewound" (or "…forked").
+  message cannot be rewound" (or "…forked"). A session started with `resume_id` also passes any
+  message id (P3-T23's form) on to the agent, whose dry run and saved conversation decide, so the
+  messages of the session before a restart can be rewound and forked.
 
 ### Rewind files
 
 1. Dry run: `session/rewindFiles { uuid, dryRun: true }`. `canRewind: false` → `Unavailable`
    with the result's `error`, or "The agent cannot rewind these files" when it has none. No files
-   → `Unavailable` "No files changed since this message".
+   → `Unavailable` "No files changed since this message", and no consent is asked.
 2. Consent: `ConsentRequest::RewindFiles { files, insertions, deletions }` with the dry run's
-   files, each shown relative to the session's folder (with `/`) when inside it, cleaned with
-   `clean_line(…, 300)`. Title "Rewind files?", button "Rewind", body:
+   files, each shown relative to the session's folder (with `/`) when inside it, both made
+   canonical first, cleaned with `clean_line(…, 300)`. Title "Rewind files?", button "Rewind", body:
 
    ```text
    Files go back to how they were before this message. 3 files will change (+12 −40):
    src/alpha.ts
    notes/beta.md
    /elsewhere/gamma.txt
-   The conversation stays as it is.
+   Files created after it are deleted. The conversation stays as it is.
    ```
 
    One file says "1 file will change"; after 15 paths a line "and N more". Declined → `Cancelled`.
@@ -59,7 +76,8 @@ run, forks a session and starts the fork, and passes task stop and background ca
 ### Fork
 
 - `fork(key, uuid, rewind, …)`: when `rewind`, the rewind flow runs first; `Cancelled` or
-  `Unavailable` there ends the fork with the same answer and no fork call. Then `session/fork
+  `Unavailable` there ends the fork with the same answer and no fork call, except "No files
+  changed since this message", after which the fork goes on with `rewound: null`. Then `session/fork
   { uuid }` gives the new session id or `null`.
 - The fork starts like `agent_start`: the same folder and profile, `resume_id` the fork's id (none
   when `null`, so a fresh session starts), `init_git` false, and the mode by the restart rule:
@@ -68,6 +86,12 @@ run, forks a session and starts the fork, and passes task stop and background ca
   started mode. `bypassPermissions` is never sent.
 - The answer is `Forked { session, rewound }` with the new `LiveSession` and the rewind's answer
   when one ran.
+
+### Turns the agent starts
+
+- A `ready` event while the session is `ready` and already has its agent session id marks a turn
+  the agent started by itself: the state becomes `running` until its `turnEnd`, so rewind, fork and
+  the window's queue wait for it as for any turn.
 
 ### Tasks
 
@@ -107,11 +131,13 @@ thread, as the consent dialog requires), and `agent_fork` passes the profile set
 
 The fake sidecar gains `session/rewindFiles` (a dry run answers two files, one inside the session's
 folder and one outside, `+12 −40`; `FAKE_REWIND` set to `refuse` answers `canRewind: false` with
-`error` "\u001b[31mno checkpoint"; `many` answers 40 files), `session/fork` (answers
+`error` "\u001b[31mno checkpoint"; `many` answers 40 files; `empty` answers no files),
+`session/fork` (answers
 `FAKE_FORK_ID` or a fixed synthetic id, `null` when it is `none`), `session/stopTask` and
 `session/backgroundTasks`, each echoed as a notice `call <json>`, and turns that end with `wait`
-keep the session running for 300 ms. A recording fake `Consent` answers as told and keeps the
-requests.
+keep the session running for 300 ms; a prompt `self-turn` ends its turn, then emits `ready` and,
+300 ms later, `turnEnd`, as an agent-started turn does. A recording fake `Consent` answers as
+told and keeps the requests.
 
 `app/src-tauri/tests/agent_rewind.rs`:
 
@@ -126,6 +152,12 @@ requests.
   → "Restart the session first"; no rewind call in either.
 - `rewind_needs_a_message_of_this_session`: an id never prompted → "This message cannot be
   rewound"; no call.
+- `resumed_session_rewinds_earlier_messages`: in a session started with a `resume_id`, an id not in
+  its history reaches the dry run; a malformed one is refused before it.
+- `paths_are_relative_to_the_canonical_folder`: the session started in a folder reached through a
+  symlink, the dry run's path under the canonical folder → shown relative.
+- `nothing_to_rewind_asks_nothing`: `FAKE_REWIND=empty` → `Unavailable` "No files changed since
+  this message"; no consent asked.
 - `dry_run_refusal_is_unavailable`: `FAKE_REWIND=refuse` → `Unavailable` with "no checkpoint"
   cleaned of ANSI; no consent asked.
 - `long_file_lists_are_cut`: `FAKE_REWIND=many` → the body lists 15 paths and "and 25 more".
@@ -140,6 +172,8 @@ requests.
   unknown mode → the started mode; never `bypassPermissions`.
 - `fork_and_rewind_cancel_forks_nothing`: `rewind: true`, consent declines → `Cancelled`, no
   `session/fork` and no new session.
+- `fork_and_rewind_with_nothing_to_rewind_forks`: `rewind: true`, `FAKE_REWIND=empty` → `Forked`
+  with `rewound: None`; no consent asked.
 - `fork_needs_an_idle_session`: during a turn → `Unavailable` "Stop the agent first".
 
 `app/src-tauri/tests/agent_tasks.rs`:
@@ -148,6 +182,9 @@ requests.
   `background_tasks(None)` → the fake's echoes hold those params; `background_tasks` answers the
   fake's `moved`.
 - `bad_task_ids_are_refused`: empty, 201 characters, and `"a\nb"` → refused; no call.
+- `agent_started_turn_is_running`: after a turn ends, the fake emits `ready` then, 300 ms later,
+  `turnEnd` → the session's state is `running` in between and `ready` after; a rewind in between
+  → "Stop the agent first".
 - `task_events_replace_in_history`: three `task` events for `t1` and one for `t2` → history holds
   the last `t1` and the `t2`.
 

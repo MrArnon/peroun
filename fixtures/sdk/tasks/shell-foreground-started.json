@@ -1,0 +1,13 @@
+{
+  "type": "system",
+  "subtype": "task_started",
+  "task_id": "bfix00002",
+  "run_id": "0fixture-bfix00002",
+  "tool_use_id": "toolu_fixture_0002",
+  "description": "Run sleep 20",
+  "is_backgrounded": false,
+  "task_type": "local_bash",
+  "uuid": "f0000000-0000-4000-8000-000000000004",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:04.000Z"
+}

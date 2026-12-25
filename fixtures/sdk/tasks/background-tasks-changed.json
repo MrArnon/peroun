@@ -1,0 +1,16 @@
+{
+  "type": "system",
+  "subtype": "background_tasks_changed",
+  "tasks": [
+    {
+      "task_id": "bfix00002",
+      "run_id": "0fixture-bfix00002",
+      "task_type": "local_bash",
+      "description": "Run sleep 20",
+      "start_time": 1767261600000
+    }
+  ],
+  "uuid": "f0000000-0000-4000-8000-000000000016",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:16.000Z"
+}

@@ -1,0 +1,14 @@
+{
+  "type": "system",
+  "subtype": "task_notification",
+  "task_id": "bfix00002",
+  "run_id": "0fixture-bfix00002",
+  "tool_use_id": "toolu_fixture_0002",
+  "status": "completed",
+  "output_file": "/tmp/peroun-fixture/agent-tmp/5e550000-0000-4000-8000-000000000001/tasks/bfix00002.output",
+  "summary": "Background command \"Run sleep 20\" completed (exit code 0)",
+  "duration_ms": 20041,
+  "uuid": "f0000000-0000-4000-8000-000000000007",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:07.000Z"
+}

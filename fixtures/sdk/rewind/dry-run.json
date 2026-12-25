@@ -1,0 +1,6 @@
+{
+  "canRewind": true,
+  "filesChanged": ["/tmp/peroun-fixture/repo/alpha.txt", "/tmp/peroun-fixture/repo/notes/beta.md"],
+  "insertions": 1,
+  "deletions": 2
+}

@@ -89,7 +89,9 @@ with its [Decisions](../specs/2026-12-25-composer-and-sessions.md#decisions)).
 
 The owner chose the four groups on 2026-12-25 and delegated every other call. The spec's
 [Decisions](../specs/2026-12-25-composer-and-sessions.md#decisions) record each with its reason;
-P3-S2's rulings will amend the spec, this plan and the task files before the lanes start.
+P3-S2's rulings amended the spec, this plan and the task files on 2026-12-25, before the lanes
+start ([spike S5](../spikes/s5-composer-probe.md); the spec's
+[Amendments from P3-S2](../specs/2026-12-25-composer-and-sessions.md#amendments-from-p3-s2)).
 
 ## Lanes
 
@@ -139,6 +141,10 @@ Cross-lane facts that hold without shared files:
   makes the chunk reachable: `ImagePreview` (P3-T28), `TasksPanel` (P3-T33), `SessionMenu`
   (P3-T35), `ChangesView` (P3-T36).
 - The probe's fixtures (`fixtures/sdk/**`) and fake model service are read-only for every lane.
+- From the probe: the agent drops a message whose id it has seen, so every send (a retry and a
+  queued edit included) gets a new id (lanes B, E, F); a turn the agent starts by itself after a
+  background task ends is `running` from P3-T24 on, which the queue (P3-T31) relies on; messages a
+  fork inherits have no message actions (P3-T32).
 
 ---
 
@@ -147,7 +153,8 @@ Cross-lane facts that hold without shared files:
 Against the installed agent CLI in a temporary config folder, with a local fake model service:
 image blocks, message ids, checkpoints and rewind across a resume, fork points, queued input,
 mention expansion and task frames; synthetic fixtures; rulings amend the spec, this plan and the
-tasks before P3-T19.
+tasks before P3-T19. Done: `docs/spikes/s5-composer-probe.md`, `fixtures/sdk/**` with
+`EXPECTED.md`, and the fake model service.
 
 ### P3-T19: Interfaces and slots (lane 0, after P3-S2 and 0.5.1)
 
@@ -198,13 +205,17 @@ mentions and a checked message id; history without image data. **Tests:**
 
 Rewind after a native confirmation listing the core's dry run; fork with or without a rewind, then
 start the fork by the restart mode rule; task stop and background; task events replace each other
-in history. **Tests:** `cancel_rewinds_nothing`, `consent_lists_the_core_dry_run`,
+in history; a turn the agent starts by itself counts as running. **Tests:**
+`cancel_rewinds_nothing`, `consent_lists_the_core_dry_run`,
 `rewind_reports_and_records_a_notice`, `skipped_files_are_said`,
 `rewind_needs_an_idle_open_session`, `rewind_needs_a_message_of_this_session`,
-`dry_run_refusal_is_unavailable`, `long_file_lists_are_cut`, `fork_starts_a_resumed_session`,
-`fork_of_the_first_message_starts_fresh`, `fork_never_widens_the_mode`,
-`fork_and_rewind_cancel_forks_nothing`, `fork_needs_an_idle_session`, `task_calls_pass_through`,
-`bad_task_ids_are_refused`, `task_events_replace_in_history`.
+`resumed_session_rewinds_earlier_messages`, `paths_are_relative_to_the_canonical_folder`,
+`nothing_to_rewind_asks_nothing`, `dry_run_refusal_is_unavailable`, `long_file_lists_are_cut`,
+`fork_starts_a_resumed_session`, `fork_of_the_first_message_starts_fresh`,
+`fork_never_widens_the_mode`, `fork_and_rewind_cancel_forks_nothing`,
+`fork_and_rewind_with_nothing_to_rewind_forks`, `fork_needs_an_idle_session`,
+`task_calls_pass_through`, `bad_task_ids_are_refused`, `agent_started_turn_is_running`,
+`task_events_replace_in_history`.
 
 ### P3-T25: Git-aware file list (lane C)
 

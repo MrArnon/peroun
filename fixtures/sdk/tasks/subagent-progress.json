@@ -1,0 +1,18 @@
+{
+  "type": "system",
+  "subtype": "task_progress",
+  "task_id": "afix000000000001",
+  "run_id": "0fixture-afix000000000001",
+  "tool_use_id": "toolu_fixture_0004",
+  "description": "Running List the notes folder",
+  "subagent_type": "general-purpose",
+  "usage": {
+    "total_tokens": 22,
+    "tool_uses": 1,
+    "duration_ms": 75
+  },
+  "last_tool_name": "Bash",
+  "uuid": "f0000000-0000-4000-8000-000000000010",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:10.000Z"
+}

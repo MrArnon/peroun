@@ -1,0 +1,16 @@
+{
+  "type": "system",
+  "subtype": "task_started",
+  "task_id": "afix000000000002",
+  "run_id": "0fixture-afix000000000002",
+  "tool_use_id": "toolu_fixture_0006",
+  "description": "Check the readme",
+  "subagent_type": "general-purpose",
+  "is_backgrounded": true,
+  "spawn_depth": 1,
+  "task_type": "local_agent",
+  "prompt": "Check README.md",
+  "uuid": "f0000000-0000-4000-8000-000000000015",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:15.000Z"
+}
