@@ -187,3 +187,24 @@ test("health arguments are saved one per line", async () => {
     expect(document.body.textContent).toContain("/opt/checks/check-a --quick --json"),
   );
 });
+
+test.each([
+  "Removed MCP server srv-kept. Peroun has no record of this server's saved values, so they were left in the keychain.",
+  "Removed MCP server srv-kept. Peroun could not delete this server's saved values from the keychain.",
+])("remove shows the core's keychain note: %s", async (message) => {
+  const folder = freshFolder();
+  jobResults.set(
+    "job-list",
+    listResult([server("srv-kept", "connected", { scope: "user", inKeychain: true })]),
+  );
+  jobResults.set("job-remove", { ok: true, result: { message } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-kept");
+  const menu = await openMenu("srv-kept");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-kept?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(toastMessages(panel.toast)).toContain(message));
+  expect(toastMessages(panel.toast)).not.toContain("Removed srv-kept");
+  expect(panel.toast).toHaveBeenCalledWith(message, "error");
+});
