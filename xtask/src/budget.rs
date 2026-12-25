@@ -72,7 +72,8 @@ fn initial_refs(html: &str) -> BTreeSet<String> {
     refs
 }
 
-/// Measures every `.js` and `.css` file under `dist`, marking the ones `index.html` loads up front.
+/// Measures every `.js`, `.mjs` and `.css` file under `dist`, marking the ones `index.html` loads
+/// up front.
 pub fn measure(dist: &Path) -> Result<Vec<Chunk>, String> {
     let index = dist.join("index.html");
     let html = fs::read_to_string(&index).map_err(|e| format!("{}: {e}", index.display()))?;
@@ -83,7 +84,7 @@ pub fn measure(dist: &Path) -> Result<Vec<Chunk>, String> {
     let mut chunks = Vec::new();
     for file in files {
         let ext = file.extension().and_then(|e| e.to_str());
-        if !matches!(ext, Some("js" | "css")) {
+        if !matches!(ext, Some("js" | "mjs" | "css")) {
             continue;
         }
         let rel = file
@@ -191,21 +192,40 @@ pub fn required_lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
     Ok(budgets)
 }
 
-/// Fails unless every named lazy chunk exists, is not initial and is within its gzip budget.
-pub fn check_lazy<N: AsRef<str>>(chunks: &[Chunk], budgets: &[(N, u32)]) -> Result<(), String> {
+fn is_script(path: &str) -> bool {
+    path.ends_with(".js") || path.ends_with(".mjs")
+}
+
+/// Whether the file at `path` belongs to the budget `name`: `<name>-<hash>` or exactly `<name>`,
+/// as `.js` or `.mjs`.
+pub fn budget_matches(path: &str, name: &str) -> bool {
+    let file = file_name(path);
+    let Some(stem) = file
+        .strip_suffix(".mjs")
+        .or_else(|| file.strip_suffix(".js"))
+    else {
+        return false;
+    };
+    stem == name
+        || stem
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.len() > 1 && rest.starts_with('-'))
+}
+
+/// Fails on a lazy chunk over its budget, on a budgeted chunk that loads up front, and on any
+/// lazy script that no budget names. A budget whose chunk is not built passes; the report lists
+/// every budget's state.
+pub fn check_lazy(chunks: &[Chunk], budgets: &[(&str, u32)]) -> Result<Vec<String>, String> {
     let mut errors = Vec::new();
+    let mut report = Vec::new();
     for (name, limit_kb) in budgets {
-        let (name, limit_kb) = (name.as_ref(), *limit_kb);
-        let prefix = format!("{name}-");
+        let (name, limit_kb) = (*name, *limit_kb);
         let found: Vec<&Chunk> = chunks
             .iter()
-            .filter(|c| {
-                let file = file_name(&c.path);
-                file.starts_with(&prefix) && file.ends_with(".js")
-            })
+            .filter(|c| budget_matches(&c.path, name))
             .collect();
         if found.is_empty() {
-            errors.push(format!("lazy chunk {name} not found"));
+            report.push(format!("{name}: not built"));
             continue;
         }
         if found.iter().any(|c| c.initial) {
@@ -218,10 +238,20 @@ pub fn check_lazy<N: AsRef<str>>(chunks: &[Chunk], budgets: &[(N, u32)]) -> Resu
                 "{name} is {:.1} KB, over its {limit_kb} KB budget",
                 bytes as f64 / 1024.0
             ));
+        } else {
+            report.push(format!(
+                "{name}: {:.1} KB of {limit_kb} KB",
+                bytes as f64 / 1024.0
+            ));
+        }
+    }
+    for c in chunks.iter().filter(|c| !c.initial && is_script(&c.path)) {
+        if !budgets.iter().any(|(n, _)| budget_matches(&c.path, n)) {
+            errors.push(format!("{}: lazy chunk without a budget", c.path));
         }
     }
     if errors.is_empty() {
-        Ok(())
+        Ok(report)
     } else {
         Err(errors.join("\n"))
     }

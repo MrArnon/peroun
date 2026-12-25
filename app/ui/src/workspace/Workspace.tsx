@@ -39,6 +39,7 @@ import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
+import { ViewerSlot } from "../viewer/ViewerSlot";
 import type { Attention, AttentionInput } from "./attention";
 import type { KeyContext } from "./closedTabs";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
@@ -48,7 +49,7 @@ import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import { type LiveMcp, mcpProblems } from "./mcpProblems";
 import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
-import { SettingsView } from "./SettingsView";
+import { SettingsSlot } from "./SettingsSlot";
 import { Shell, type ShellHandle } from "./Shell";
 import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
 import {
@@ -868,6 +869,19 @@ export function Workspace() {
         );
       case "terminal":
         return <TerminalTab ptyId={t.ptyId} exited={t.exited} />;
+      default:
+        // No tab reaches here until viewer tabs exist; the slot keeps the viewer chunks built.
+        return (
+          <ViewerSlot
+            path=""
+            line={null}
+            mode="file"
+            cwd={null}
+            visible={false}
+            epoch={0}
+            openFile={() => {}}
+          />
+        );
     }
   };
 
@@ -909,7 +923,7 @@ export function Workspace() {
           />
         </>
       }
-      settings={<SettingsView onProfilesChanged={loadProfileNames} />}
+      settings={<SettingsSlot onProfilesChanged={loadProfileNames} />}
       extensions={
         <ExtensionsSlot
           onOpenTerminal={openCommandTerminal}

@@ -299,3 +299,79 @@ export type NotifyOutcome =
   { outcome: "sent" } | { outcome: "blocked" } | { outcome: "failed"; reason: NotifyFailure };
 export const notifySend = (kind: NotifyKind, title: string) =>
   invoke<NotifyOutcome>("notify_send", { kind, title });
+
+export type ViewKind =
+  "code" | "markdown" | "html" | "image" | "pdf" | "table" | "notebook" | "docx" | "pptx" | "other";
+export type ViewerFile = {
+  id: string;
+  path: string;
+  name: string;
+  kind: ViewKind;
+  bytes: number;
+  modifiedMs: number;
+  mediaType: string | null;
+  // A hint from the name ("ts", "dockerfile"), not a grammar.
+  language: string | null;
+  tooLarge: boolean;
+  repo: { cwd: string; path: string } | null;
+  // From the root, with "/"; path has no "\\?\" prefix.
+  relative: string | null;
+  quickLook: boolean;
+};
+export type TextContent = {
+  text: string;
+  encoding: "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be" | "lossy";
+  crlf: boolean;
+};
+export type FileStamp = { bytes: number; modifiedMs: number };
+export type ColumnType = "text" | "number" | "date" | "bool" | "mixed";
+export type TableFormat = "csv" | "tsv" | "xlsx" | "xlsm" | "xlsb" | "ods" | "parquet";
+export type TableInfo = {
+  tableId: string;
+  format: TableFormat;
+  sheets: string[];
+  sheet: number;
+  columns: { name: string; type: ColumnType }[];
+  rows: number;
+  counting: boolean;
+  header: boolean;
+  delimiter: string | null;
+  encoding: string | null;
+  sort: { column: number; descending: boolean } | null;
+  note: string | null;
+};
+export type TableRows = { offset: number; rows: (string | null)[][] };
+export type CellRef = { row: number; column: number };
+export type NotebookImage = {
+  mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/svg+xml";
+  dataBase64: string;
+};
+export type NotebookOutput =
+  | { kind: "text"; stream: "stdout" | "stderr" | null; text: string }
+  | ({ kind: "image" } & NotebookImage)
+  | { kind: "html"; html: string }
+  | { kind: "markdown"; text: string }
+  | { kind: "error"; name: string; value: string; traceback: string[] }
+  | { kind: "omitted"; mediaTypes: string[] };
+export type NotebookCell =
+  | { kind: "markdown"; source: string; attachments: Record<string, NotebookImage> }
+  | { kind: "code"; source: string; executionCount: number | null; outputs: NotebookOutput[] }
+  | { kind: "raw"; source: string };
+export type Notebook = { language: string | null; cells: NotebookCell[]; truncated: boolean };
+export type SlideBlock =
+  | { kind: "text"; paragraphs: { level: number; bullet: boolean; text: string }[] }
+  | { kind: "table"; rows: string[][] }
+  | { kind: "picture"; name: string | null };
+export type Slide = {
+  number: number;
+  hidden: boolean;
+  title: string | null;
+  blocks: SlideBlock[];
+  notes: string | null;
+};
+export type SlideDeck = { slides: Slide[]; thumbnail: NotebookImage | null; truncated: boolean };
+
+export const viewerOpen = (path: string) => invoke<ViewerFile>("viewer_open", { path });
+export const viewerPick = () => invoke<ViewerFile | null>("viewer_pick");
+export const viewerClose = (id: string) => invoke<void>("viewer_close", { id });
+export const viewerOpenDefault = (id: string) => invoke<void>("viewer_open_default", { id });
