@@ -700,10 +700,15 @@ export function Workspace() {
       : t?.kind === "transcript"
         ? t.sessionId
         : null;
-  const named = (t: Tab): Tab =>
-    t.kind === "chat" || t.kind === "transcript"
+  // A Changes tab takes its session's name, so two sessions in one folder can be told apart.
+  const named = (t: Tab): Tab => {
+    const chat = t.kind === "changes" && tabsById.get(`chat:${t.key}`);
+    return t.kind === "chat" || t.kind === "transcript"
       ? { ...t, title: displayName(idOf(t), t.title) }
-      : t;
+      : chat
+        ? { ...t, title: `Changes — ${tabTitle(named(chat))}` }
+        : t;
+  };
   const front = state.panes.find((p) => p.id === state.focus)?.active ?? "";
   const lastChat = useRef("");
   useEffect(() => {
