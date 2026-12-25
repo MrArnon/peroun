@@ -74,3 +74,18 @@ Feedback pass (0.4.2):
 - [ ] At first start every repository group is collapsed; a group you open stays open after a
   restart; "Other sessions" sits last.
 - [ ] About Peroun shows 0.4.2.
+
+Fix pass (0.5.1), on macOS, Windows and Linux:
+
+- [ ] Settings → Notifications → "Send a test notification" in a release build: write down the
+  result and whether the notification appeared. On macOS, when it says Sent and nothing appears,
+  check the Peroun entry in System Settings → Notifications (allowed? banners or alerts?) and
+  Focus.
+- [ ] A session that needs you in a background tab while Peroun is in front: a notification
+  arrives. The same with Peroun in the background.
+- [ ] Resize the window by dragging, in dark mode, from small to large: no light band, no blank
+  area, no page scroll; the window stops at 720×480.
+- [ ] The "…" menu on the last row of each panel, by mouse and keyboard; VoiceOver (macOS) reads
+  it as a menu of items.
+- [ ] The available list with the real directories: scrolling, search, the marketplace filter,
+  details, install.
