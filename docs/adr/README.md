@@ -17,3 +17,4 @@ supersedes an earlier one and both say so.
 | [0010](0010-file-link-security.md) | File links open documents and reveal everything else | Accepted |
 | [0011](0011-git-init-guard.md) | Guard the git repository created for a working folder | Accepted |
 | [0012](0012-mcp-secrets-and-consent-in-the-core.md) | MCP secrets live in the keychain, and the core asks before code runs | Accepted |
+| [0013](0013-viewer-file-access.md) | The viewer reads files by id, inside a root the core chose | Accepted |
