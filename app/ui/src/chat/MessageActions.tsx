@@ -1,4 +1,4 @@
-import { type MouseEvent, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 const LABELS = ["Rewind files to here", "Fork from here", "Fork and rewind files"];
@@ -27,6 +27,13 @@ export function MessageActions(props: {
     setOpen(false);
     button.current?.focus();
   };
+  // The button is disabled while the action runs, which drops focus to the page; take it back.
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (busy || !chosen.current) return;
+    chosen.current = false;
+    if (document.activeElement === document.body) button.current?.focus();
+  }, [busy]);
 
   return (
     <div className="msg-actions">
@@ -83,6 +90,7 @@ export function MessageActions(props: {
               aria-describedby={off ? `${id}d` : undefined}
               onClick={() => {
                 if (off) return;
+                chosen.current = true;
                 close();
                 if (n) props.onFork(n > 1);
                 else props.onRewind();

@@ -126,6 +126,12 @@ export function Composer({
   const [pending] = usePendingAttachments(sessionKey);
   const [status, setStatus] = useState("");
   const [modeSaid, setModeSaid] = useState("");
+  // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
+  const askedMode = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` and `modeNote` are the triggers
+  useEffect(() => {
+    askedMode.current = null;
+  }, [mode, modeNote]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {
@@ -144,7 +150,9 @@ export function Composer({
       },
     );
   };
-  const dropping = useFileDrop(area, (paths) => adding(attachmentAddPaths(sessionKey, paths)));
+  const [dropping, glyph] = useFileDrop(area, (paths) =>
+    adding(attachmentAddPaths(sessionKey, paths)),
+  );
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || closed === "/"
@@ -194,9 +202,11 @@ export function Composer({
     box.current?.setSelectionRange(next.caret, next.caret);
   };
 
+  // The chunk loads on first use, so a chat with nothing attached never fetches it.
+  const has = pending.length > 0;
   useEffect(() => {
-    loadAttaching().then(setMod, () => {});
-  }, []);
+    if (has) loadAttaching().then(setMod, () => {});
+  }, [has]);
 
   useEffect(() => {
     if (disabled) clearPendingAttachments(sessionKey);
@@ -286,6 +296,8 @@ export function Composer({
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (count) {
+              // A modified Tab keeps its own meaning, such as switching the session tab.
+              if (e.key === "Tab" && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 setActive((current + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
@@ -319,7 +331,8 @@ export function Composer({
               onSetMode
             ) {
               e.preventDefault();
-              const next = nextMode(mode);
+              const next = nextMode(askedMode.current ?? mode);
+              askedMode.current = next;
               onSetMode(next);
               setModeSaid(`Mode: ${modeLabel(next)}`);
             }
@@ -334,7 +347,7 @@ export function Composer({
             disabled={disabled}
             onClick={() => adding(attachmentPick(sessionKey))}
           >
-            {mod && <mod.Paperclip />}
+            {glyph && <glyph.Paperclip />}
           </button>
           {mode && onSetMode && (
             <ModeMenu

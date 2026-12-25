@@ -177,8 +177,8 @@ export const agentFork = (key: string, uuid: string, rewindFiles: boolean) =>
   invoke<ForkAnswer>("agent_fork", { key, uuid, rewindFiles });
 export const agentStopTask = (key: string, taskId: string) =>
   invoke<void>("agent_stop_task", { key, taskId });
-export const agentBackgroundTasks = (key: string, toolUseId?: string) =>
-  invoke<boolean>("agent_background_tasks", { key, toolUseId: toolUseId ?? null });
+export const agentBackgroundTasks = (key: string, toolUseId: string) =>
+  invoke<boolean>("agent_background_tasks", { key, toolUseId });
 
 export type FileMatch = { path: string; kind: "file" | "folder" };
 export type FileMatches = { files: FileMatch[]; truncated: boolean; repo: boolean };

@@ -42,8 +42,17 @@ export async function add(
   }
 }
 
-export function paste(key: string, files: File[], say: Say) {
-  return Promise.all(files.map((f) => add(key, readImage(key, f), say)));
+// Each file's answer comes back on its own; the first refusal is the one shown.
+export async function paste(key: string, files: File[], say: Say) {
+  const said: string[] = [];
+  await Promise.all(
+    files.map((f, i) =>
+      add(key, readImage(key, f), (s) => {
+        said[i] = s;
+      }),
+    ),
+  );
+  say(said.find(Boolean) ?? "");
 }
 
 async function readImage(key: string, f: File) {

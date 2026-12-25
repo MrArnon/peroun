@@ -13,31 +13,36 @@ type Props = {
 export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: Props) {
   const { items, paused } = useQueue(key);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const back = useRef<string | null>(null);
   const editingId = editing?.id;
 
   useEffect(() => {
     editingRow.current = editingId ?? null;
-    if (editingId) field.current?.focus();
+    if (editingId) root.current?.querySelector("input")?.focus();
   }, [editingId, editingRow]);
 
   const release = (q: Queued | null) => {
     for (const a of q?.message.attachments ?? []) attachmentRemove(key, a.id).catch(() => {});
   };
+  const toBox = () =>
+    root.current
+      ?.closest("section")
+      ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
+      ?.focus();
+  // Focus goes to the next row, else the message box, before the row's buttons go.
+  const drop = (q: Queued) => {
+    const i = items.indexOf(q);
+    const next = items[i + 1] ?? items[i - 1];
+    if (next) back.current = next.id;
+    else toBox();
+    release(removeQueued(key, q.id));
+  };
   const close = (save: boolean) => {
     if (!editing) return;
     const q = items.find((i) => i.id === editing.id);
     if (save && q && !editing.text.trim() && !q.message.attachments.length) {
-      const i = items.indexOf(q);
-      const next = items[i + 1] ?? items[i - 1];
-      if (next) back.current = next.id;
-      else
-        field.current
-          ?.closest("section")
-          ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
-          ?.focus();
-      removeQueued(key, q.id);
+      drop(q);
     } else {
       if (save) updateQueued(key, editing.id, editing.text);
       back.current = editing.id;
@@ -47,18 +52,27 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
 
   if (!items.length) return null;
   return (
-    <div className="queue">
+    <div className="queue" ref={root}>
       {paused && (
         <div className="queue-paused">
           <span>Queue paused</span>
           <button
             type="button"
             disabled={!canSend || editingId === items[0].id}
-            onClick={onSendNext}
+            onClick={() => {
+              toBox();
+              onSendNext();
+            }}
           >
             Send next
           </button>
-          <button type="button" onClick={() => clearQueue(key).forEach(release)}>
+          <button
+            type="button"
+            onClick={() => {
+              toBox();
+              clearQueue(key).forEach(release);
+            }}
+          >
             Clear
           </button>
         </div>
@@ -74,7 +88,6 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
               {editing?.id === q.id ? (
                 <>
                   <input
-                    ref={field}
                     aria-label="Queued message"
                     value={editing.text}
                     onChange={(e) => setEditing({ id: q.id, text: e.target.value })}
@@ -120,7 +133,7 @@ export function QueueList({ sessionKey: key, canSend, onSendNext, editingRow }: 
                     type="button"
                     aria-label="Remove queued message"
                     aria-describedby={textId}
-                    onClick={() => release(removeQueued(key, q.id))}
+                    onClick={() => drop(q)}
                   >
                     <Icon name="close" />
                   </button>

@@ -130,6 +130,10 @@ function updateRequest(
   };
 }
 
+// A closed session runs nothing, so its active tasks go; clearing keeps only those.
+const tasksThat = (tasks: ChatState["tasks"], active: boolean) =>
+  Object.fromEntries(Object.entries(tasks ?? {}).filter(([, t]) => isActive(t.status) === active));
+
 export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.kind) {
     case "userPrompt": {
@@ -208,6 +212,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         running: false,
         closed: true,
         items: [...items, { kind: "notice", text: closedNotice(action.reason) }],
+        tasks: tasksThat(state.tasks, false),
       };
     }
     case "textDelta": {
@@ -375,9 +380,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "clearFinishedTasks":
       return {
         ...state,
-        tasks: Object.fromEntries(
-          Object.entries(state.tasks ?? {}).filter(([, t]) => isActive(t.status)),
-        ),
+        tasks: tasksThat(state.tasks, true),
       };
     default:
       return state;

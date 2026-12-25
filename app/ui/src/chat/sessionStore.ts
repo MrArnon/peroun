@@ -106,7 +106,7 @@ export function createChatStore(): ChatStore {
       const e = entry(to);
       if (!e.draft) e.draft = source.draft;
       source.draft = "";
-      moveQueue(from, to);
+      const lost = moveQueue(from, to);
       // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
         {
@@ -124,7 +124,10 @@ export function createChatStore(): ChatStore {
           effort: e.state.effort,
           context: e.state.context,
         },
-        { kind: "notice", text: notice },
+        {
+          kind: "notice",
+          text: lost ? `${notice}. Queued attachments were dropped; attach them again.` : notice,
+        },
       );
       notify(e);
     },

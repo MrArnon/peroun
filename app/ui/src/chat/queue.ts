@@ -54,9 +54,17 @@ export function clearQueue(key: string): Queued[] {
   return items;
 }
 
-export function moveQueue(from: string, to: string) {
-  const items = clearQueue(from);
+/** Moves a restarted session's queue; true when attachments were dropped on the way. */
+export function moveQueue(from: string, to: string): boolean {
+  let lost = false;
+  // The core keeps attachments per session, so the old ids cannot be sent from the new one.
+  const items = clearQueue(from).flatMap((q) => {
+    if (!q.message.attachments.length) return [q];
+    lost = true;
+    return q.message.text ? [{ ...q, message: { ...q.message, attachments: [] } }] : [];
+  });
   if (items.length) put(to, [...queueOf(to).items, ...items], true);
+  return lost;
 }
 
 const subscribe = (l: () => void) => {

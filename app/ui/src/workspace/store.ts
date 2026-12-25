@@ -451,7 +451,7 @@ function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession
   if (!state.tabs.some((t) => t.id === oldId)) {
     return step(state, { type: "addChat", session });
   }
-  return swapTab(
+  const next = swapTab(
     {
       ...state,
       live: mergeLive(
@@ -462,6 +462,10 @@ function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession
     oldId,
     chatTab(session),
   );
+  const changes = next.tabs.find((t) => t.id === changesTabId(oldKey));
+  return changes?.kind === "changes"
+    ? swapTab(next, changes.id, { ...changes, id: changesTabId(session.key), key: session.key })
+    : next;
 }
 
 // A transcript opened from the start tab takes its place.

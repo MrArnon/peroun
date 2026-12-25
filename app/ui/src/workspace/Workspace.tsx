@@ -120,7 +120,10 @@ const setUnread = (id: string, unread: boolean) => {
 };
 
 const focusComposer = (key: string) =>
-  document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
+  document
+    .getElementById(`panel-chat:${key}`)
+    ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
+    ?.focus();
 
 const NewSessionDialog = lazyPart(
   () => import("./NewSessionDialog").then((m) => m.NewSessionDialog),
@@ -697,10 +700,15 @@ export function Workspace() {
       : t?.kind === "transcript"
         ? t.sessionId
         : null;
-  const named = (t: Tab): Tab =>
-    t.kind === "chat" || t.kind === "transcript"
+  // A Changes tab takes its session's name, so two sessions in one folder can be told apart.
+  const named = (t: Tab): Tab => {
+    const chat = t.kind === "changes" && tabsById.get(`chat:${t.key}`);
+    return t.kind === "chat" || t.kind === "transcript"
       ? { ...t, title: displayName(idOf(t), t.title) }
-      : t;
+      : chat
+        ? { ...t, title: `Changes — ${tabTitle(named(chat))}` }
+        : t;
+  };
   const front = state.panes.find((p) => p.id === state.focus)?.active ?? "";
   const lastChat = useRef("");
   useEffect(() => {
@@ -850,7 +858,14 @@ export function Workspace() {
           />
         );
       case "changes":
-        return <ChangesSlot sessionKey={t.key} cwd={t.cwd} store={chats} />;
+        return (
+          <ChangesSlot
+            sessionKey={t.key}
+            cwd={t.cwd}
+            store={chats}
+            visible={state.panes.some((p) => p.active === t.id)}
+          />
+        );
       case "terminal":
         return <TerminalTab ptyId={t.ptyId} exited={t.exited} />;
     }
