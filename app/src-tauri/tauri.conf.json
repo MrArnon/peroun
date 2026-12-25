@@ -22,7 +22,9 @@
         "create": false,
         "title": "Peroun",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "minWidth": 720,
+        "minHeight": 480
       }
     ],
     "security": {
