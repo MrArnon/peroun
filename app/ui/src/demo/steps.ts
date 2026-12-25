@@ -70,7 +70,7 @@ const choose = (select: HTMLSelectElement, value: string) => {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
-const frames = () => new Promise((r) => setTimeout(r, 100));
+const frames = () => new Promise((r) => setTimeout(r, 300));
 
 const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
   plugins: async () => {
@@ -167,8 +167,17 @@ const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
 };
 
 const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
-  "long-text": async () =>
-    (await until(() => document.querySelector<HTMLButtonElement>(".tool-toggle"))).click(),
+  "long-text": async () => {
+    // The list opens at its end and renders only rows in view; a row scrolled away loses its state.
+    const scroller = await until(() => {
+      const found = document.querySelector(".message-list [data-virtuoso-scroller]");
+      return found && (found.scrollTop > 0 || found.scrollHeight === 0) ? found : null;
+    });
+    await frames();
+    scroller.scrollTop = 0;
+    await frames();
+    (await until(() => document.querySelector<HTMLButtonElement>(".tool-toggle"))).click();
+  },
   notifications: async () => {
     await notifyAttention("alpha", "needsYou", false);
     await click("Settings");
