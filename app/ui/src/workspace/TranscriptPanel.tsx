@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { sessionParent } from "../api";
-import { TranscriptView } from "../TranscriptView";
+import { lazyPart, whenIdle } from "../ui/lazyPart";
+
+const TranscriptView = lazyPart(
+  () => import("../TranscriptView").then((m) => m.TranscriptView),
+  () => <p role="alert">The transcript could not load.</p>,
+);
+whenIdle(() => void TranscriptView.preload());
 
 type Props = {
   sessionId: string;
@@ -29,11 +35,13 @@ export function TranscriptPanel({ sessionId, onOpenTerminal, onContinue, onError
   }, [sessionId]);
 
   return (
-    <TranscriptView
-      sessionId={sessionId}
-      parentId={parentId}
-      onOpenTerminal={onOpenTerminal}
-      onContinue={onContinue}
-    />
+    <Suspense>
+      <TranscriptView
+        sessionId={sessionId}
+        parentId={parentId}
+        onOpenTerminal={onOpenTerminal}
+        onContinue={onContinue}
+      />
+    </Suspense>
   );
 }

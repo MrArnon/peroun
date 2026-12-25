@@ -18,7 +18,7 @@ export type NewSessionValues = {
   worktree: { description: string; ticket: string } | null;
 };
 
-type Props = {
+export type Props = {
   onStart: (v: NewSessionValues) => void;
   onCancel: () => void;
   onError: (message: string) => void;

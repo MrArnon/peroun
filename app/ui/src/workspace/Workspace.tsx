@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -37,6 +38,7 @@ import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
+import { lazyPart, whenIdle } from "../ui/lazyPart";
 import type { Attention, AttentionInput } from "./attention";
 import type { KeyContext } from "./closedTabs";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
@@ -44,7 +46,7 @@ import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import { type LiveMcp, mcpProblems } from "./mcpProblems";
-import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
+import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
@@ -119,6 +121,17 @@ const setUnread = (id: string, unread: boolean) => {
 
 const focusComposer = (key: string) =>
   document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
+
+const NewSessionDialog = lazyPart(
+  () => import("./NewSessionDialog").then((m) => m.NewSessionDialog),
+  ({ onError, onCancel }: NewSessionProps) => {
+    useEffect(() => {
+      onError("The new session dialog could not load");
+      onCancel();
+    });
+    return null;
+  },
+);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -330,6 +343,8 @@ export function Workspace() {
     const to = inside ? index : by < 0 ? over.tabs.length : 0;
     if (moveTab({ type: "moveTab", tabId, paneId: over.id, index: to })) refocusTab.current = tabId;
   };
+
+  useEffect(() => whenIdle(() => void NewSessionDialog.preload()), []);
 
   const composerFocus = useRef<string | null>(null);
   useEffect(() => {
@@ -959,15 +974,17 @@ export function Workspace() {
         </div>
       </main>
       {dialogPane !== null && (
-        <NewSessionDialog
-          onCancel={() => setDialogPane(null)}
-          onError={(m) => fail(dialogPane, m)}
-          onStart={(v) => {
-            const paneId = dialogPane;
-            setDialogPane(null);
-            void startSession(paneId, v);
-          }}
-        />
+        <Suspense>
+          <NewSessionDialog
+            onCancel={() => setDialogPane(null)}
+            onError={(m) => fail(dialogPane, m)}
+            onStart={(v) => {
+              const paneId = dialogPane;
+              setDialogPane(null);
+              void startSession(paneId, v);
+            }}
+          />
+        </Suspense>
       )}
       {confirm && (
         <CloseConfirm
