@@ -39,6 +39,7 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
   const [source, setSource] = useState("");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
   const [pending, setPending] = useState<ReadonlyMap<string, Pending>>(new Map());
   const running = useRef(new Set<string>());
   const rows = useRef(new Map<string, HTMLLIElement>());
@@ -115,9 +116,12 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
   const add = async (e: FormEvent) => {
     e.preventDefault();
     const value = source.trim();
-    if (!value || adding) return;
+    if (!value || addingRef.current) return;
+    addingRef.current = true;
     setAdding(true);
+    setSourceError(null);
     const o = await act({ action: "add", source: value });
+    addingRef.current = false;
     setAdding(false);
     if (o.ok) {
       setSource("");
@@ -148,7 +152,12 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
             aria-describedby={sourceError ? `${errorId} ${hintId}` : hintId}
             onChange={(e) => setSource(e.target.value)}
           />
-          <button type="submit" className="plg-button" disabled={adding}>
+          <button
+            type="submit"
+            className="plg-button"
+            aria-disabled={adding || undefined}
+            aria-busy={adding || undefined}
+          >
             Add
           </button>
         </div>
