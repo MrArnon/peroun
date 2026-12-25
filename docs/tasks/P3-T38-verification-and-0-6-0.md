@@ -2,10 +2,10 @@
 id: P3-T38
 title: "Verification and 0.6.0"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T20, P3-T21, P3-T22, P3-T23, P3-T24, P3-T25, P3-T26, P3-T27, P3-T28, P3-T29, P3-T30, P3-T31, P3-T32, P3-T33, P3-T34, P3-T35, P3-T36, P3-T37]
-test_commit: null
-feat_commit: null
+test_commit: 4473b04d44b5397dbd3dca5ef16372c55b9aa07a
+feat_commit: f0b1c986dff648dab4899a0e56310f023853abf4
 ---
 
 # P3-T38: Verification and 0.6.0

@@ -2,10 +2,10 @@
 id: P3-T25
 title: "Git-aware file list"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: b51e6e83f04fdc68911b767d13895ebb082760ec
+feat_commit: 42a40042cc8e171167ef9641ada160812be2f197
 ---
 
 # P3-T25: Git-aware file list

@@ -2,10 +2,10 @@
 id: P3-T23
 title: "Attachments in the core"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: 356fa0d404c7dfef238ae7dd14f4de8eb6e2b7f4
+feat_commit: bde3b421ca779d96e96f8e181c38b23d68b19b32
 ---
 
 # P3-T23: Attachments in the core

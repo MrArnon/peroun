@@ -44,6 +44,7 @@ type Props = {
   mode?: string | null;
   modeFromSettings?: boolean;
   modeNote?: string;
+  modeRefusals?: number;
   onSetMode?: (mode: string) => void;
   models?: ModelOption[];
   model?: string | null;
@@ -103,6 +104,7 @@ export function Composer({
   mode,
   modeFromSettings = false,
   modeNote,
+  modeRefusals,
   onSetMode,
   models = [],
   model = null,
@@ -128,10 +130,10 @@ export function Composer({
   const [modeSaid, setModeSaid] = useState("");
   // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
   const askedMode = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` and `modeNote` are the triggers
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a report or a refusal is the trigger
   useEffect(() => {
     askedMode.current = null;
-  }, [mode, modeNote]);
+  }, [mode, modeNote, modeRefusals]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {

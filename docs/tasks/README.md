@@ -92,26 +92,26 @@ files, not the table.
 | [P3-T17](P3-T17-notifications-that-arrive.md) | Notifications that arrive | plan-3b-feedback | done | — |
 | [P3-T18](P3-T18-verification-and-0-5-1.md) | Verification and 0.5.1 | plan-3b-feedback | done | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17 |
 | [P3-S2](P3-S2-composer-probe.md) | Composer and checkpoints probe | plan-3c-composer-and-sessions | done | — |
-| [P3-T19](P3-T19-interfaces-and-slots.md) | Interfaces and slots | plan-3c-composer-and-sessions | todo | P3-S2, P3-T18 |
-| [P3-T20](P3-T20-images-and-message-ids-in-prompts.md) | Images and message ids in prompts | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T21](P3-T21-checkpoints-rewind-and-fork-in-the-sidecar.md) | Checkpoints, rewind and fork in the sidecar | plan-3c-composer-and-sessions | todo | P3-T20 |
-| [P3-T22](P3-T22-task-events-stop-and-background.md) | Task events, stop and background | plan-3c-composer-and-sessions | todo | P3-T21 |
-| [P3-T23](P3-T23-attachments-in-the-core.md) | Attachments in the core | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T24](P3-T24-rewind-fork-and-task-commands.md) | Rewind, fork and task commands | plan-3c-composer-and-sessions | todo | P3-T23 |
-| [P3-T25](P3-T25-git-aware-file-list.md) | Git-aware file list | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T26](P3-T26-working-tree-changes.md) | Working-tree changes | plan-3c-composer-and-sessions | todo | P3-T25 |
-| [P3-T27](P3-T27-shell-terminal.md) | Shell terminal | plan-3c-composer-and-sessions | todo | P3-T25 |
-| [P3-T28](P3-T28-attachments-in-the-message-box.md) | Attachments in the message box | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T29](P3-T29-mention-picker.md) | Mention picker | plan-3c-composer-and-sessions | todo | P3-T28 |
-| [P3-T30](P3-T30-shift-tab-cycles-the-mode.md) | Shift+Tab cycles the mode | plan-3c-composer-and-sessions | todo | P3-T29 |
-| [P3-T31](P3-T31-queued-messages.md) | Queued messages | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T32](P3-T32-rewind-and-fork-from-a-message.md) | Rewind and fork from a message | plan-3c-composer-and-sessions | todo | P3-T31 |
-| [P3-T33](P3-T33-tasks-panel.md) | Tasks panel | plan-3c-composer-and-sessions | todo | P3-T32 |
-| [P3-T34](P3-T34-changes-view.md) | Changes view | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T35](P3-T35-session-marks-and-filter.md) | Session marks and filter | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T36](P3-T36-changes-terminal-and-fork-tabs.md) | Changes, terminal and fork tabs | plan-3c-composer-and-sessions | todo | P3-T19 |
-| [P3-T37](P3-T37-keys-reopened-tabs-and-session-names.md) | Keys, reopened tabs and session names | plan-3c-composer-and-sessions | todo | P3-T36, P3-T35 |
-| [P3-T38](P3-T38-verification-and-0-6-0.md) | Verification and 0.6.0 | plan-3c-composer-and-sessions | todo | P3-T20, P3-T21, P3-T22, P3-T23, P3-T24, P3-T25, P3-T26, P3-T27, P3-T28, P3-T29, P3-T30, P3-T31, P3-T32, P3-T33, P3-T34, P3-T35, P3-T36, P3-T37 |
+| [P3-T19](P3-T19-interfaces-and-slots.md) | Interfaces and slots | plan-3c-composer-and-sessions | done | P3-S2, P3-T18 |
+| [P3-T20](P3-T20-images-and-message-ids-in-prompts.md) | Images and message ids in prompts | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T21](P3-T21-checkpoints-rewind-and-fork-in-the-sidecar.md) | Checkpoints, rewind and fork in the sidecar | plan-3c-composer-and-sessions | done | P3-T20 |
+| [P3-T22](P3-T22-task-events-stop-and-background.md) | Task events, stop and background | plan-3c-composer-and-sessions | done | P3-T21 |
+| [P3-T23](P3-T23-attachments-in-the-core.md) | Attachments in the core | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T24](P3-T24-rewind-fork-and-task-commands.md) | Rewind, fork and task commands | plan-3c-composer-and-sessions | done | P3-T23 |
+| [P3-T25](P3-T25-git-aware-file-list.md) | Git-aware file list | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T26](P3-T26-working-tree-changes.md) | Working-tree changes | plan-3c-composer-and-sessions | done | P3-T25 |
+| [P3-T27](P3-T27-shell-terminal.md) | Shell terminal | plan-3c-composer-and-sessions | done | P3-T25 |
+| [P3-T28](P3-T28-attachments-in-the-message-box.md) | Attachments in the message box | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T29](P3-T29-mention-picker.md) | Mention picker | plan-3c-composer-and-sessions | done | P3-T28 |
+| [P3-T30](P3-T30-shift-tab-cycles-the-mode.md) | Shift+Tab cycles the mode | plan-3c-composer-and-sessions | done | P3-T29 |
+| [P3-T31](P3-T31-queued-messages.md) | Queued messages | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T32](P3-T32-rewind-and-fork-from-a-message.md) | Rewind and fork from a message | plan-3c-composer-and-sessions | done | P3-T31 |
+| [P3-T33](P3-T33-tasks-panel.md) | Tasks panel | plan-3c-composer-and-sessions | done | P3-T32 |
+| [P3-T34](P3-T34-changes-view.md) | Changes view | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T35](P3-T35-session-marks-and-filter.md) | Session marks and filter | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T36](P3-T36-changes-terminal-and-fork-tabs.md) | Changes, terminal and fork tabs | plan-3c-composer-and-sessions | done | P3-T19 |
+| [P3-T37](P3-T37-keys-reopened-tabs-and-session-names.md) | Keys, reopened tabs and session names | plan-3c-composer-and-sessions | done | P3-T36, P3-T35 |
+| [P3-T38](P3-T38-verification-and-0-6-0.md) | Verification and 0.6.0 | plan-3c-composer-and-sessions | done | P3-T20, P3-T21, P3-T22, P3-T23, P3-T24, P3-T25, P3-T26, P3-T27, P3-T28, P3-T29, P3-T30, P3-T31, P3-T32, P3-T33, P3-T34, P3-T35, P3-T36, P3-T37 |
 | [P3-T39](P3-T39-mode-colours.md) | Mode colours | plan-3d-mode-colours | todo | P3-T38 |
 | [P3-T40](P3-T40-verification-and-0-6-1.md) | Verification and 0.6.1 | plan-3d-mode-colours | todo | P3-T39 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
@@ -125,7 +125,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 20/42 done
+- Plan 3: 40/42 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done

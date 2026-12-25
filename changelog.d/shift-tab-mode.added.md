@@ -1,1 +1,0 @@
-- Shift+Tab in the message box switches to the next mode; Settings can turn it off.

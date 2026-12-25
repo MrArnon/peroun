@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { McpLive, McpServer, Scope } from "../api";
 import { focusAfterDismiss } from "../parts/announce";
 import { McpRow } from "./McpRow";
@@ -39,7 +39,8 @@ type ManyProps = { message: string; onDetails: () => void; onDismiss: () => void
 
 function ManyScopes({ message, onDetails, onDismiss }: ManyProps) {
   const open = useRef<HTMLButtonElement>(null);
-  useEffect(() => open.current?.focus(), []);
+  // Shown when a job ends; a passive effect could run after the first click and take focus.
+  useLayoutEffect(() => open.current?.focus(), []);
   return (
     <div
       className="mcp-confirm"

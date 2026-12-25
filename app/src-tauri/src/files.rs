@@ -143,3 +143,44 @@ pub async fn workspace_files(
     .await
     .map_err(|_| "The file list could not be read".to_string())?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_keep_their_path_and_kind() {
+        let file = FileMatch::from(Entry {
+            path: "src/a.rs".into(),
+            kind: EntryKind::File,
+        });
+        assert_eq!(file.path, "src/a.rs");
+        assert_eq!(file.kind, FileMatchKind::File);
+        let folder = FileMatch::from(Entry {
+            path: "src".into(),
+            kind: EntryKind::Folder,
+        });
+        assert_eq!(folder.kind, FileMatchKind::Folder);
+        assert_eq!(serde_json::to_value(folder).unwrap()["kind"], "folder");
+    }
+
+    #[test]
+    fn a_plain_folder_is_walked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src").join("a.rs"), "").unwrap();
+        let list = load(dir.path()).unwrap();
+        assert!(!list.repo);
+        assert!(!list.truncated);
+        let mut found: Vec<_> = list
+            .entries
+            .iter()
+            .map(|e| (e.path.as_str(), e.kind))
+            .collect();
+        found.sort_by_key(|f| f.0);
+        assert_eq!(
+            found,
+            [("src", EntryKind::Folder), ("src/a.rs", EntryKind::File)]
+        );
+    }
+}
