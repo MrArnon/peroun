@@ -12,7 +12,8 @@ use peroun_cli::text::clean_line;
 use super::sniff::has_image_magic;
 use super::{
     AttachError, Attachment, AttachmentKind, DROP_TTL, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE,
-    MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken, sniff_image,
+    MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken,
+    sniff_image,
 };
 
 const NAME_MAX_BYTES: usize = 120;
@@ -25,6 +26,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Pending {
     shown: Attachment,
     taken: Taken,
+}
+
+/// Attachments taken for one message, in the order asked for.
+pub struct Held(Vec<Pending>);
+
+impl Held {
+    #[must_use]
+    pub fn items(&self) -> Vec<Taken> {
+        self.0.iter().map(|p| p.taken.clone()).collect()
+    }
+
+    #[must_use]
+    pub fn into_taken(self) -> Vec<Taken> {
+        self.0.into_iter().map(|p| p.taken).collect()
+    }
 }
 
 #[derive(Default)]
@@ -89,6 +105,11 @@ impl AttachmentStore {
     }
 
     pub fn take(&self, key: &str, ids: &[String]) -> Result<Vec<Taken>, AttachError> {
+        Ok(self.hold(key, ids)?.into_taken())
+    }
+
+    /// Takes the attachments out but keeps them whole, so `put_back` can return them.
+    pub fn hold(&self, key: &str, ids: &[String]) -> Result<Held, AttachError> {
         if ids.len() > MAX_PER_MESSAGE {
             return Err(AttachError::TooMany);
         }
@@ -103,13 +124,22 @@ impl AttachmentStore {
                 .ok_or(AttachError::Unknown)?;
             at.push(found);
         }
+        let image_bytes: usize = at.iter().map(|&i| image_len(&list[i].taken)).sum();
+        if image_bytes > MAX_MESSAGE_IMAGE_BYTES {
+            return Err(AttachError::MessageTooLarge);
+        }
         let mut slots: Vec<Option<Pending>> = std::mem::take(list).into_iter().map(Some).collect();
-        let taken = at
-            .iter()
-            .filter_map(|&i| slots[i].take().map(|p| p.taken))
-            .collect();
+        let held = at.iter().filter_map(|&i| slots[i].take()).collect();
         *list = slots.into_iter().flatten().collect();
-        Ok(taken)
+        Ok(Held(held))
+    }
+
+    /// Returns held attachments to the front of the session's list, ids unchanged.
+    pub fn put_back(&self, key: &str, held: Held) {
+        let mut inner = lock(&self.inner);
+        let list = inner.sessions.entry(key.to_string()).or_default();
+        let rest = std::mem::take(list);
+        *list = held.0.into_iter().chain(rest).collect();
     }
 
     pub fn drop_session(&self, key: &str) {

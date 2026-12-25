@@ -42,6 +42,7 @@ const BAD_MCP_NAME: &str = "not a valid server name";
 const MAX_TASK_ID_CHARS: usize = 200;
 const BAD_TASK_ID: &str = "not a valid task id";
 const STOP_FIRST: &str = "Stop the agent first";
+const MESSAGE_TOO_LONG: &str = "The message is too long to send.";
 
 pub fn valid_mcp_name(name: &str) -> bool {
     let count = name.chars().count();
@@ -359,7 +360,6 @@ impl AgentHost {
         if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
             return Err(AttachError::InvalidId.into());
         }
-        let (sidecar, previous) = self.shared.begin_prompt(key, uuid.as_deref())?;
         let mut recorded = json!({ "kind": "userPrompt", "text": text });
         let mut params = json!({ "sessionKey": key, "text": text });
         if let Some(id) = &uuid {
@@ -381,6 +381,11 @@ impl AgentHost {
                 .collect();
         }
         drop(images);
+        // Room for the request's envelope around the params.
+        if params.to_string().len() + 200 > rpc::MAX_LINE {
+            return Err(MESSAGE_TOO_LONG.to_string());
+        }
+        let (sidecar, previous) = self.shared.begin_prompt(key, uuid.as_deref())?;
         self.shared.record(key, recorded);
         let result = self.shared.request(&sidecar, "session/prompt", params);
         if result.is_err() {

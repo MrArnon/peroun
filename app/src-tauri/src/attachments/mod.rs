@@ -10,14 +10,18 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::agent::{AgentHost, PromptInput};
+
 pub use sniff::{ImageInfo, sniff_image};
-pub use store::{AttachmentStore, DropLog};
+pub use store::{AttachmentStore, DropLog, Held};
 
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_IMAGE_SIDE: u32 = 8000;
 pub const MAX_PER_MESSAGE: usize = 10;
 pub const MAX_PENDING: usize = 40;
 pub const MAX_PENDING_IMAGE_BYTES: usize = 40 * 1024 * 1024;
+// Encoded, this keeps a prompt line under the sidecar protocol's 16 MiB limit.
+pub const MAX_MESSAGE_IMAGE_BYTES: usize = 11 * 1024 * 1024;
 pub const DROP_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -68,6 +72,7 @@ pub enum AttachError {
     TooBig,
     NotImage,
     TooMany,
+    MessageTooLarge,
     SessionFull,
     BadName,
     NotDropped,
@@ -86,6 +91,7 @@ impl AttachError {
             AttachError::TooBig => "Images up to 8000 pixels a side.",
             AttachError::NotImage => "PNG, JPEG, GIF or WebP only.",
             AttachError::TooMany => "Up to 10 attachments a message.",
+            AttachError::MessageTooLarge => "Images up to 11 MB a message.",
             AttachError::SessionFull => "Too many attachments are waiting in this session.",
             AttachError::BadName => "This file name cannot be attached.",
             AttachError::NotDropped => "Drop the files again.",
@@ -172,6 +178,65 @@ pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
     } else {
         format!("@{text}")
     }
+}
+
+/// Sends a prompt with the session's pending attachments; on any failure they stay pending.
+pub fn send_prompt(
+    host: &AgentHost,
+    store: &AttachmentStore,
+    key: &str,
+    text: String,
+    uuid: Option<String>,
+    ids: &[String],
+) -> Result<(), String> {
+    if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
+        return Err(AttachError::InvalidId.into());
+    }
+    if ids.len() > MAX_PER_MESSAGE {
+        return Err(AttachError::TooMany.into());
+    }
+    if text.trim().is_empty() && ids.is_empty() {
+        return Err(AttachError::Empty.into());
+    }
+    let cwd = host
+        .list()
+        .into_iter()
+        .find(|l| l.key == key)
+        .map(|l| PathBuf::from(l.cwd))
+        .ok_or_else(|| format!("unknown session {key}"))?;
+    if uuid.as_deref().is_some_and(|id| host.is_used_id(key, id)) {
+        return Err(AttachError::UsedId.into());
+    }
+    if ids.is_empty() {
+        return host.prompt_with(key, prompt_input(&cwd, text, uuid, Vec::new()));
+    }
+    let held = store.hold(key, ids)?;
+    let result = host.prompt_with(key, prompt_input(&cwd, text, uuid, held.items()));
+    if result.is_err() {
+        store.put_back(key, held);
+    }
+    result
+}
+
+fn prompt_input(cwd: &Path, text: String, uuid: Option<String>, taken: Vec<Taken>) -> PromptInput {
+    let mut mentions = Vec::new();
+    let mut images = Vec::new();
+    for item in taken {
+        match item {
+            Taken::Image {
+                name,
+                media_type,
+                data,
+            } => images.push((name, media_type, data)),
+            Taken::Path { kind, path } => mentions.push(mention(cwd, kind, &path)),
+        }
+    }
+    let text = match (text.trim().is_empty(), mentions.is_empty()) {
+        (_, true) => text,
+        (true, false) => mentions.join("\n"),
+        (false, false) => format!("{text}\n\n{}", mentions.join("\n")),
+    };
+    PromptInput { text, uuid, images }
 }
 
 /// A canonical lowercase version 4 UUID.

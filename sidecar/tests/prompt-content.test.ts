@@ -197,6 +197,16 @@ test("bad_images_are_refused", async () => {
   ]);
 });
 
+test("images_over_eleven_mb_a_message_are_refused", async () => {
+  const { prompt, pushed } = await openClaude();
+  const big = { mediaType: "image/png", data: "A".repeat(6_000_000) };
+  const reply = await prompt({ images: [big, big, big] });
+  expect(reply.error?.code).toBe(-32602);
+  expect(reply.error?.message).toBe("images are not valid");
+  expect((await prompt({ images: [big, big] })).error).toBeUndefined();
+  await vi.waitFor(() => expect(pushed).toHaveLength(1));
+});
+
 test("user_content_helper", () => {
   expect(userContent("t", [])).toBe("t");
   expect(userContent("t", [png])).toEqual([pngBlock, { type: "text", text: "t" }]);

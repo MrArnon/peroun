@@ -111,11 +111,14 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   name; a file chip a file or folder glyph and the name. Each chip has a remove button. An image
   chip opens a preview dialog (the image fitted to 80% of the window, its name, size and pixel
   dimensions) by click or Enter.
-- Limits: 5 MB and 8000 px a side per image, 10 attachments per message, 40 MB of images waiting
-  per session. A dropped or picked image over a limit becomes a file attachment (the agent's own
-  tools can read and shrink it); a pasted one is refused. A refused attachment shows one line under
+- Limits: 5 MB and 8000 px a side per image, 10 attachments and 11 MB of images per message (so
+  the encoded message fits the 16 MiB protocol line), 40 MB of images waiting per session. A
+  dropped or picked image over a limit becomes a file attachment (the agent's own tools can read
+  and shrink it); a pasted one is refused. A refused attachment shows one line under
   the box ("Images up to 5 MB.", "PNG, JPEG, GIF or WebP only.", "Up to 10 attachments a
-  message.") and adds nothing. A message may be attachments alone.
+  message.") and adds nothing. A send over 11 MB of images is refused with "Images up to 11 MB a
+  message." A message may be attachments alone. A send that fails for any reason keeps its
+  attachments pending in the core, under the same ids, for a retry.
 - On send, images go as image content blocks before the text; file and folder attachments are
   added after the text as mentions, one per line: `@<path>`, relative to the session's folder with
   `/` separators when inside it, else absolute. Sent messages show their image and file chips
@@ -444,8 +447,9 @@ Made by the coordinator on 2026-12-25 under the owner's delegation; each has its
    read files, PDFs included, and it keeps prompts small; images have no other way in.
 10. **Dropped paths count only when the core saw the drop; attach uses the core's dialog.** A
     script in the webview cannot make the core read and send an arbitrary file.
-11. **Image limits: PNG, JPEG, GIF, WebP; 5 MB and 8000 px a side; 10 per message; 40 MB waiting
-    per session; SVG refused.** They follow what model services accept, without an image decoder.
+11. **Image limits: PNG, JPEG, GIF, WebP; 5 MB and 8000 px a side; 10 and 11 MB per message;
+    40 MB waiting per session; SVG refused.** They follow what model services accept, without an
+    image decoder.
 12. **@-mentions are inline text; attached files are chips.** Typing keeps the agent's own syntax;
     chips are for what came from a drop or the dialog.
 13. **The mention list is git-aware (tracked plus untracked, not ignored); outside git a bounded
