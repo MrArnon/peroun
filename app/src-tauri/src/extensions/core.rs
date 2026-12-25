@@ -193,7 +193,12 @@ impl Ctx {
 
     pub fn spec(&self, cmd: &CliCommand, cwd: &Path) -> Result<RunSpec, JobError> {
         let mut spec = spec_for(cmd, self.program()?, cwd);
-        spec.env_set.extend(self.env_extra.iter().cloned());
+        let fixed: Vec<String> = spec.env_set.iter().map(|(k, _)| k.clone()).collect();
+        let extra = self
+            .env_extra
+            .iter()
+            .filter(|(k, _)| !fixed.iter().any(|f| f.eq_ignore_ascii_case(k)));
+        spec.env_set.extend(extra.cloned());
         Ok(spec)
     }
 
