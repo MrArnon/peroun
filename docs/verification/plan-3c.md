@@ -320,7 +320,7 @@ wave, the visual check, the Minors and the coverage lane had merged.
 | `cargo xtask check` on macOS | Pass: 884 tests; `app/src-tauri` line coverage 84.8% (81.4% before the coverage lane) |
 | `cargo xtask linux` (Debian bookworm container) | Pass: 882 tests |
 | `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
-| CI (GitHub Actions) on macOS, Windows and Linux | `ci/p3c-int-f424c2d`: macOS and Linux pass; Windows fails on the two new portable terminal exit tests, whose line program never exits under the hosted runner's pseudo console. `54c983b7a1d81b628297068d01e049e136bac0cd` skips those two on Windows. Pending: the rerun on `ci/p3c-int-54c983b` |
+| CI (GitHub Actions) on macOS, Windows and Linux | `ci/p3c-int-f424c2d`: macOS and Linux pass; Windows fails on the two new portable terminal exit tests, whose line program never exits under the hosted runner's pseudo console. `54c983b7a1d81b628297068d01e049e136bac0cd` skips those two on Windows. The rerun on `ci/p3c-int-54c983b` passes on macOS, Windows and Linux. |
 | Release workflow publishes "Peroun 0.6.0" | Pending: after the tag |
 | Bundle on the release candidate | Pass: 173620 B initial at `54c983b7a1d81b628297068d01e049e136bac0cd`, 50 B under the plan cap; 169.8 KB by the gate's measure (see [Bundle](#bundle)) |
 | Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: brand words appear only in code identifiers |
