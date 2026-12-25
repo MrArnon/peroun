@@ -1,0 +1,28 @@
+// @vitest-environment node
+// @ts-expect-error the UI's types leave out Node.js
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const read = (path: string): string =>
+  readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+
+const rule = (css: string, selector: string): string => {
+  const bodies = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+    .filter(([, selectors]) => selectors.split(",").some((s) => s.trim() === selector))
+    .map(([, , body]) => body);
+  expect(bodies.length, selector).toBeGreaterThan(0);
+  return bodies.join(";");
+};
+
+const declares = (css: string, selector: string, property: string, value: string) =>
+  expect(rule(css, selector), `${selector} ${property}`).toMatch(
+    new RegExp(`(^|[;\\s])${property}\\s*:\\s*${value.replace(/[.()]/g, "\\$&")}\\s*(;|$)`),
+  );
+
+test("available_row_marketplace_shrinks_before_the_name", () => {
+  const css = read("extensions/plugins/plugins.css");
+  declares(css, ".plg-avail-from", "flex-shrink", "1000");
+});

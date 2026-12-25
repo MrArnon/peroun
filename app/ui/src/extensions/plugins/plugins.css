@@ -199,6 +199,11 @@
   flex-shrink: 0;
 }
 
+/* The marketplace gives up its room before the name does. */
+.plg-avail-from {
+  flex-shrink: 1000;
+}
+
 .plg-clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
