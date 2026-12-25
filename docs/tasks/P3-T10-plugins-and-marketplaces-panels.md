@@ -2,10 +2,10 @@
 id: P3-T10
 title: "Plugins and marketplaces panels"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T09]
-test_commit: null
-feat_commit: null
+test_commit: a0855d28ee057c61e81a8ea8f2c4cd6adbf42ab0
+feat_commit: ed29339cb0e61c2cc060820ef3947eb443323764
 ---
 
 # P3-T10: Plugins and marketplaces panels
