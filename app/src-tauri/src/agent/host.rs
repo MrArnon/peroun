@@ -610,13 +610,11 @@ impl AgentHost {
         )
     }
 
-    /// Whether the agent moved the work to the background.
-    pub fn background_tasks(&self, key: &str, tool_use_id: Option<&str>) -> Result<bool, String> {
-        let mut params = json!({ "sessionKey": key });
-        if let Some(id) = tool_use_id {
-            check_task_id(id)?;
-            params["toolUseId"] = json!(id);
-        }
+    /// Whether the agent moved the work to the background. Without an id the agent would move
+    /// every foreground task, so one is required.
+    pub fn background_tasks(&self, key: &str, tool_use_id: &str) -> Result<bool, String> {
+        check_task_id(tool_use_id)?;
+        let params = json!({ "sessionKey": key, "toolUseId": tool_use_id });
         let result = self.call(key, "session/backgroundTasks", params)?;
         result["moved"]
             .as_bool()

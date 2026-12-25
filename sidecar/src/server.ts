@@ -319,7 +319,7 @@ export function createServer(
       case "session/backgroundTasks": {
         const p = objectParams(params);
         const s = session(p);
-        if (p.toolUseId !== undefined && !isTaskId(p.toolUseId)) {
+        if (!isTaskId(p.toolUseId)) {
           throw new RpcError(INVALID_PARAMS, "toolUseId is not a tool use id");
         }
         if (!s.backgroundTasks) {

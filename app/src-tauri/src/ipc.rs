@@ -225,12 +225,9 @@ pub async fn agent_stop_task(app: AppHandle, key: String, task_id: String) -> Re
 pub async fn agent_background_tasks(
     app: AppHandle,
     key: String,
-    tool_use_id: Option<String>,
+    tool_use_id: String,
 ) -> Result<bool, String> {
-    agents(app, move |s| {
-        s.host().background_tasks(&key, tool_use_id.as_deref())
-    })
-    .await
+    agents(app, move |s| s.host().background_tasks(&key, &tool_use_id)).await
 }
 
 #[tauri::command]

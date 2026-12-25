@@ -566,12 +566,9 @@ export function createClaudeBackend(
           : {}),
         ...(toBackground
           ? {
-              backgroundTasks: async (toolUseId?: string) => {
+              backgroundTasks: async (toolUseId: string) => {
                 assertOpen();
-                const moved = await (toolUseId === undefined
-                  ? toBackground()
-                  : toBackground(toolUseId));
-                return moved === true;
+                return (await toBackground(toolUseId)) === true;
               },
             }
           : {}),

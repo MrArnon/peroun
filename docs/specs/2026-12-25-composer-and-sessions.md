@@ -338,7 +338,7 @@ slots before the lanes start. Names here are binding.
 | `agent_rewind_files` | `key`, `uuid` | `RewindAnswer` | P3-T24 |
 | `agent_fork` | `key`, `uuid`, `rewindFiles: bool` | `ForkAnswer` | P3-T24 |
 | `agent_stop_task` | `key`, `taskId` | `()` | P3-T24 |
-| `agent_background_tasks` | `key`, `toolUseId: Option<String>` | `bool` | P3-T24 |
+| `agent_background_tasks` | `key`, `toolUseId: String` | `bool` | P3-T24 |
 | `workspace_files` | `cwd`, `query`, `limit` | `FileMatches` | P3-T25 |
 | `git_changes` | `cwd`, `paths: Option<Vec<String>>` | `ChangeList` | P3-T26 |
 | `git_file_diff` | `cwd`, `path` | `FileDiff` | P3-T26 |
@@ -352,7 +352,7 @@ slots before the lanes start. Names here are binding.
 | `session/rewindFiles` | `sessionKey`, `uuid`, `dryRun` | `RewindResult` |
 | `session/fork` | `sessionKey`, `uuid` | `{ agentSessionId: string \| null }` |
 | `session/stopTask` | `sessionKey`, `taskId` | `{}` |
-| `session/backgroundTasks` | `sessionKey`, `toolUseId?` | `{ moved: boolean }` |
+| `session/backgroundTasks` | `sessionKey`, `toolUseId` | `{ moved: boolean }` |
 
 New event: `{ kind: "task", task: TaskInfo }`. `session/start` sets `enableFileCheckpointing: true`.
 

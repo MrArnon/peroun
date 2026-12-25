@@ -451,10 +451,13 @@ test("stop_and_background_are_passed_on", async () => {
   });
   expect(withId.error).toBeUndefined();
   expect(withId.result).toEqual({ moved: false });
-  const without = await call("session/backgroundTasks", { sessionKey: "k1" });
-  expect(without.error).toBeUndefined();
-  expect(without.result).toEqual({ moved: true });
-  expect(moved).toEqual(["toolu_fake_0001", undefined]);
+  // Without an id the agent would move every foreground task.
+  for (const toolUseId of [undefined, null, "", "t\n1"]) {
+    const without = await call("session/backgroundTasks", { sessionKey: "k1", toolUseId });
+    expect(without.result).toBeUndefined();
+    expect(without.error?.code).toBe(-32602);
+  }
+  expect(moved).toEqual(["toolu_fake_0001"]);
 });
 
 test("task_params_are_checked", async () => {
@@ -498,7 +501,7 @@ test("task_errors_hide_sdk_text", async () => {
   expect(stop.result).toBeUndefined();
   expect(stop.error?.code).toBe(-32000);
   expect(stop.error?.message).toBe("Could not stop the task");
-  for (const params of [{ sessionKey: "k1" }, { sessionKey: "k1", toolUseId: "toolu_fake_0001" }]) {
+  for (const params of [{ sessionKey: "k1", toolUseId: "toolu_fake_0001" }]) {
     const reply = await call("session/backgroundTasks", params);
     expect(reply.result).toBeUndefined();
     expect(reply.error?.code).toBe(-32000);
@@ -511,7 +514,10 @@ test("task_errors_hide_sdk_text", async () => {
   const missingStop = await bare.call("session/stopTask", { sessionKey: "k1", taskId: "t1" });
   expect(missingStop.result).toBeUndefined();
   expect(missingStop.error?.code).toBe(-32601);
-  const missingMove = await bare.call("session/backgroundTasks", { sessionKey: "k1" });
+  const missingMove = await bare.call("session/backgroundTasks", {
+    sessionKey: "k1",
+    toolUseId: "toolu_fake_0001",
+  });
   expect(missingMove.result).toBeUndefined();
   expect(missingMove.error?.code).toBe(-32601);
 });
