@@ -1,6 +1,7 @@
 mod answers;
 mod commands;
 mod host;
+pub(crate) mod rewind;
 mod rpc;
 
 pub use answers::{ForkAnswer, RewindAnswer};

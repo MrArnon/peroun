@@ -6,8 +6,10 @@ use peroun_paths::Env;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::answers::ForkAnswer;
 use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest};
 use crate::commands::{temp_roots, usable_repos};
+use crate::extensions::Consent;
 
 pub const AGENT_NOT_FOUND: &str =
     "The agent CLI was not found; install it and make sure it is on your PATH";
@@ -234,6 +236,19 @@ impl AgentState {
 
     pub fn host(&self) -> &AgentHost {
         &self.get().0
+    }
+
+    pub fn fork(
+        &self,
+        key: &str,
+        uuid: &str,
+        rewind: bool,
+        consent: &dyn Consent,
+        settings: Option<Value>,
+    ) -> Result<ForkAnswer, String> {
+        let (host, claude) = self.get();
+        let claude = claude.as_deref().ok_or(AGENT_NOT_FOUND)?;
+        host.fork(key, uuid, rewind, consent, claude, settings)
     }
 
     pub fn list(&self) -> Vec<LiveSession> {
