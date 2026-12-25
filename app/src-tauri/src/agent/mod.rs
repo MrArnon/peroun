@@ -13,3 +13,4 @@ pub use host::{
     AgentHost, LiveSession, PERMISSION_MODES, PromptInput, SidecarSpec, StartRequest,
     drop_disallowed_mode_updates, valid_mcp_name, valid_permission_mode,
 };
+pub use rewind::{SHOWN_FILES, fork_mode, rewind_body};

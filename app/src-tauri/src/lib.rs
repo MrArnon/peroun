@@ -3,17 +3,17 @@ mod attachments;
 mod changes;
 mod commands;
 mod extensions;
-mod files;
+pub mod files;
 mod guard;
 mod ipc;
-mod known_folder;
+pub mod known_folder;
 mod links;
 mod menu;
 mod notify;
 mod profiles;
 mod pty;
 mod settings;
-mod shell;
+pub mod shell;
 mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
@@ -21,11 +21,19 @@ use tauri::{Emitter, Manager, WebviewWindowBuilder};
 pub use agent::valid_mcp_name;
 pub use agent::{
     AGENT_NOT_FOUND, AgentHost, AgentStartRequest, ForkAnswer, GitInitGuard, LiveSession,
-    PERMISSION_MODES, RewindAnswer, SidecarSpec, StartRequest, agent_not_found_in,
-    drop_disallowed_mode_updates, git_init_notice, git_init_notice_with, valid_permission_mode,
+    PERMISSION_MODES, PromptInput, RewindAnswer, SHOWN_FILES, SidecarSpec, StartRequest,
+    agent_not_found_in, drop_disallowed_mode_updates, fork_mode, git_init_notice,
+    git_init_notice_with, rewind_body, valid_permission_mode,
 };
-pub use attachments::{Attachment, AttachmentKind, AttachmentState};
-pub use changes::{ChangeList, ChangeStatus, ChangedFile, DiffLine, DiffOp, FileDiff, Hunk};
+pub use attachments::{
+    AttachError, Attachment, AttachmentKind, AttachmentState, AttachmentStore, DROP_TTL, DropLog,
+    ImageInfo, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_PENDING, MAX_PENDING_IMAGE_BYTES,
+    MAX_PER_MESSAGE, Taken, is_message_id, mention, sniff_image,
+};
+pub use changes::{
+    ChangeList, ChangeStatus, ChangedFile, DiffLine, DiffOp, FileDiff, Hunk, git_changes_with,
+    git_error_message, git_file_diff_with,
+};
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
     resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
