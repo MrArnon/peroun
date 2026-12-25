@@ -272,7 +272,7 @@ test("a failed remove keeps the health command", async () => {
   expect(ext.extHealthRemove).not.toHaveBeenCalled();
 });
 
-test("remove from details targets the folder the details were read for", async () => {
+test("a folder change drops an open remove and reads the details again", async () => {
   const first = freshFolder("first");
   const second = freshFolder("second");
   jobResults.set("job-list", listResult([server("srv-here", "connected")]));
@@ -284,13 +284,13 @@ test("remove from details targets the folder the details were read for", async (
   await checkNow("srv-here");
   await openDetails("srv-here");
   await waitFor(() => expect(ext.extMcpGet).toHaveBeenCalledWith("srv-here", first));
-  panel.update({ folder: second });
   fireEvent.click(await screen.findByRole("button", { name: "Remove server…" }));
   const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-here?" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-  await waitFor(() =>
-    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-here", "local", first, true),
-  );
+  panel.update({ folder: second });
+  await waitFor(() => expect(ext.extMcpGet).toHaveBeenLastCalledWith("srv-here", second));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(dialog).not.toBeInTheDocument();
+  expect(ext.extMcpRemove).not.toHaveBeenCalled();
 });
 
 test("a session waiting on an approval the check reported shows Needs approval", async () => {

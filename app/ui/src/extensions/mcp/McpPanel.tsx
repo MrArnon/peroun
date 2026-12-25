@@ -60,6 +60,19 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   const backTo = useRef<string | null>(null);
   const shown = useRef(visible);
   shown.current = visible;
+  // Opened details take focus unless the folder changed under a focus outside them.
+  const quietOpen = useRef(false);
+  const [shownFolder, setShownFolder] = useState(folder);
+  if (shownFolder !== folder) {
+    setShownFolder(folder);
+    const inside = !!document.activeElement?.closest(".ext-details");
+    quietOpen.current = !inside;
+    // The add form's scope belongs to one folder; details are read again for the new one.
+    if (view.kind === "add") {
+      if (inside) backTo.current = TOOLBAR;
+      setView({ kind: "list" });
+    }
+  }
   const key = folderKey(folder);
   const check = checks.get(key);
   const { refresh } = live;
@@ -258,8 +271,9 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const server = check?.servers.find((s) => s.name === name);
     return (
       <McpDetails
-        key={name}
+        key={`${name}\u0000${key}`}
         name={name}
+        focusOnOpen={!quietOpen.current}
         folder={folder}
         jobs={jobs}
         badge={server ? badgeFor(server, live.rows, check?.health ?? []) : null}
@@ -287,7 +301,10 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       onCheck={checkNow}
       onAdd={() => setView({ kind: "add" })}
       onInterval={saveInterval}
-      onDetails={(name) => setView({ kind: "details", name })}
+      onDetails={(name) => {
+        quietOpen.current = false;
+        setView({ kind: "details", name });
+      }}
       onSignIn={signIn}
       onRemove={(name, scope, inKeychain) => remove(name, scope, inKeychain)}
     />

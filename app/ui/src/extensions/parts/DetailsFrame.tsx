@@ -1,11 +1,20 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { ExtIcon } from "../icons";
 
-type Props = { title: string; backLabel: string; onBack: () => void; children: ReactNode };
+type Props = {
+  title: string;
+  backLabel: string;
+  onBack: () => void;
+  children: ReactNode;
+  focusOnOpen?: boolean;
+};
 
-export function DetailsFrame({ title, backLabel, onBack, children }: Props) {
+export function DetailsFrame({ title, backLabel, onBack, children, focusOnOpen = true }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const takeFocus = useRef(focusOnOpen);
+  useEffect(() => {
+    if (takeFocus.current) heading.current?.focus();
+  }, []);
   return (
     <section className="ext-details" aria-label={title}>
       <button type="button" className="ext-back" onClick={onBack}>
