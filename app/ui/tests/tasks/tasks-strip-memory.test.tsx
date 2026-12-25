@@ -52,3 +52,11 @@ test("strip_state_is_kept_per_session", async () => {
     "false",
   );
 });
+
+test("strip_starts_closed_for_a_key_named_like_an_object_method", () => {
+  strip("constructor");
+  expect(screen.getByRole("button", { name: "1 task running" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
