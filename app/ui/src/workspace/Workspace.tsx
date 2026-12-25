@@ -38,6 +38,7 @@ import { StatusBar } from "../StatusBar";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import type { Attention, AttentionInput } from "./attention";
+import { popClosed, pushClosed } from "./closedTabs";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
 import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
@@ -47,9 +48,11 @@ import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
+import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
 import {
   canMoveHere,
   canSplit,
+  chatTabOrder,
   initGit,
   initialWorkspace,
   isActivity,
@@ -97,6 +100,13 @@ const ATTENTION_KINDS = new Set<ChatAction["kind"]>([
 ]);
 const attentionInput = (a: ChatAction): AttentionInput | null =>
   ATTENTION_KINDS.has(a.kind) ? (a as AttentionInput) : null;
+
+// The writing half of the marks store stays out of the initial bundle.
+const setUnread = (id: string, unread: boolean) =>
+  void import("./sessionMeta").then((m) => (unread ? m.markUnread(id) : m.markRead(id)));
+
+const focusComposer = (key: string) =>
+  document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -314,7 +324,7 @@ export function Workspace() {
     const key = composerFocus.current;
     if (!key || !state.tabs.some((t) => t.id === `chat:${key}`)) return;
     composerFocus.current = null;
-    document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
+    focusComposer(key);
   });
 
   useEffect(() => {
@@ -393,7 +403,11 @@ export function Workspace() {
     for (const [key, mark] of Object.entries(state.attention)) {
       if (notified.current[key] === mark) continue;
       const tab = state.tabs.find((t) => t.id === `chat:${key}`);
-      if (tab?.kind === "chat") void notifyAttention(tab.title, mark, isSessionVisible(state, key));
+      if (tab?.kind !== "chat") continue;
+      const visible = isSessionVisible(state, key);
+      void notifyAttention(tab.title, mark, visible);
+      const id = state.chatSessions[key]?.agentSessionId;
+      if (id && mark !== "needsYou" && !(visible && state.windowFocused)) setUnread(id, true);
     }
     notified.current = state.attention;
   }, [state]);
@@ -614,31 +628,39 @@ export function Workspace() {
     dispatch({ type: "addChat", session, afterTabId: `chat:${from}` });
   };
 
+  const remember = (tab: Tab) => {
+    const t = tabsById.get(tab.id) ?? tab;
+    const id = t.kind === "chat" && sessionFor(t.key)?.agentSessionId;
+    if (id) pushClosed({ kind: "chat", agentSessionId: id, cwd: t.cwd, title: t.title });
+    if (t.kind === "transcript")
+      pushClosed({ kind: "transcript", session: { id: t.sessionId, title: t.title, cwd: t.cwd } });
+    if (t.kind === "changes") pushClosed({ kind: "changes", key: t.key, cwd: t.cwd });
+  };
+
   const requestClose = (tab: Tab, paneId: number) => {
-    if (tab.kind === "terminal") {
-      ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
-      dispatch({ type: "removeTab", tabId: tab.id });
-    } else if (tab.kind === "chat") {
+    if (tab.kind === "terminal") ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
+    else if (tab.kind === "chat") {
       const live = state.live.find((l) => l.key === tab.key);
-      if (live && live.state !== "closed")
+      if (live && live.state !== "closed") {
         setConfirm({ tabId: tab.id, key: tab.key, paneId, title: tab.title });
-      else {
-        // Closing the tab discards the unsent text; a crash keeps it for a restart.
-        chats.setDraft(tab.key, "");
-        dispatch({ type: "removeTab", tabId: tab.id });
+        return;
       }
-    } else {
-      dispatch({ type: "removeTab", tabId: tab.id });
+      // Closing the tab discards the unsent text; a crash keeps it for a restart.
+      chats.setDraft(tab.key, "");
     }
+    remember(tab);
+    dispatch({ type: "removeTab", tabId: tab.id });
   };
 
   const confirmClose = () => {
     if (!confirm) return;
     const { tabId, key, paneId } = confirm;
+    const tab = tabsById.get(tabId);
     setConfirm(null);
     closing.current.add(key);
     agentClose(key).then(
       () => {
+        if (tab) remember(tab);
         dispatch({ type: "liveState", key, state: "closed" });
         chats.setDraft(key, "");
         dispatch({ type: "removeTab", tabId });
@@ -658,6 +680,58 @@ export function Workspace() {
   };
 
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);
+  useSessionMarks();
+  const idOf = (t: Tab | undefined) =>
+    t?.kind === "chat"
+      ? sessionFor(t.key)?.agentSessionId
+      : t?.kind === "transcript"
+        ? t.sessionId
+        : null;
+  const named = (t: Tab): Tab =>
+    t.kind === "chat" || t.kind === "transcript"
+      ? { ...t, title: displayName(idOf(t), t.title) }
+      : t;
+  const front = state.panes.find((p) => p.id === state.focus)?.active ?? "";
+  const lastChat = useRef("");
+  if (front.startsWith("chat:")) lastChat.current = front;
+  const seenId = state.windowFocused && idOf(tabsById.get(front));
+  useEffect(() => {
+    if (seenId && sessionMarks(seenId)?.unread) setUnread(seenId, false);
+  }, [seenId]);
+  const liveStates: Record<string, "needsYou" | "running"> = {};
+  for (const l of state.live) {
+    const busy = l.state === "running" || l.state === "waiting";
+    const s = state.attention[l.key] === "needsYou" ? "needsYou" : busy && "running";
+    if (l.agentSessionId && s) liveStates[l.agentSessionId] = s;
+  }
+
+  // The host's close event decides; a close the user confirmed only marks the row.
+  const hostOpen = (l: LiveSession) =>
+    !closedKeys.current.has(l.key) && (l.state !== "closed" || closing.current.has(l.key));
+
+  const reopenTab = () => {
+    for (let t = popClosed(); t; t = popClosed()) {
+      if (t.kind === "transcript") return dispatch({ type: "openTranscript", session: t.session });
+      if (t.kind === "changes") {
+        if (sessionFor(t.key)) return dispatch({ type: "openChanges", key: t.key, cwd: t.cwd });
+        continue;
+      }
+      const id = t.agentSessionId;
+      const l = state.live.find((x) => x.agentSessionId === id && hostOpen(x));
+      if (!l) return void continueInChat(id, t.cwd, state.focus);
+      dispatch({ type: "addChat", session: l });
+      return dispatch({ type: "activate", tabId: `chat:${l.key}` });
+    }
+  };
+
+  const cycleSession = (by: number) => {
+    const order = chatTabOrder(state);
+    const at = Math.max(order.indexOf(lastChat.current), by > 0 ? -1 : 0);
+    const to = order[(at + by + order.length) % order.length];
+    if (!to || to === front) return;
+    dispatch({ type: "activate", tabId: to });
+    refocusTab.current = to;
+  };
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
   const appEmpty = state.panes.length === 1 && state.panes[0].tabs.length === 0;
   const nothingOpen = state.live.length === 0 && state.tabs.every((t) => t.kind === "start");
@@ -686,6 +760,26 @@ export function Workspace() {
       case "split":
         if (state.panes.length < MAX_PANES) dispatch({ type: "split" });
         return;
+      case "nextSession":
+      case "previousSession":
+        cycleSession(action === "nextSession" ? 1 : -1);
+        return;
+      case "reopenTab":
+        reopenTab();
+        return;
+      case "focusMessage": {
+        const t = tabsById.get(lastChat.current);
+        if (t?.kind !== "chat") return;
+        if (t.id === front) return focusComposer(t.key);
+        composerFocus.current = t.key;
+        dispatch({ type: "activate", tabId: t.id });
+        return;
+      }
+      case "newTerminal": {
+        const t = tabsById.get(front);
+        openShell(t?.kind === "chat" ? t.cwd : null);
+        return;
+      }
       case "closeTab": {
         if (!pane) return;
         const tab = pane.active ? tabsById.get(pane.active) : undefined;
@@ -777,7 +871,11 @@ export function Workspace() {
               )
             }
           />
-          <SessionSidebar onSelectRow={openTranscript} empty={<EmptyState variant="history" />} />
+          <SessionSidebar
+            onSelectRow={openTranscript}
+            empty={<EmptyState variant="history" />}
+            liveStates={liveStates}
+          />
         </>
       }
       settings={<SettingsView onProfilesChanged={loadProfileNames} />}
@@ -818,7 +916,10 @@ export function Workspace() {
               index={i}
               focused={pane.id === state.focus}
               closable={state.panes.length > 1}
-              tabs={pane.tabs.flatMap((id) => tabsById.get(id) ?? [])}
+              tabs={pane.tabs.flatMap((id) => {
+                const t = tabsById.get(id);
+                return t ? [named(t)] : [];
+              })}
               unseen={unseen}
               attention={state.attention}
               empty={

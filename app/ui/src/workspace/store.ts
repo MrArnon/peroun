@@ -518,6 +518,10 @@ export function isSessionVisible(state: WorkspaceState, key: string): boolean {
   );
 }
 
+/** Chat tab ids in pane order, then tab order. */
+export const chatTabOrder = (state: WorkspaceState): string[] =>
+  state.panes.flatMap((p) => p.tabs.filter((id) => id.startsWith("chat:")));
+
 /** Sessions that need the user, in Live sessions order. */
 export const needingYou = (state: WorkspaceState): string[] =>
   state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key);
