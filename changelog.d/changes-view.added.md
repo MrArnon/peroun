@@ -1,0 +1,1 @@
+- A Changes view lists the files a session changed and shows each diff against the last commit.
