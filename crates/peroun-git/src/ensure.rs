@@ -15,7 +15,7 @@ const GIT_TIMEOUT: Duration = Duration::from_secs(5);
 const OUTPUT_LIMIT: u64 = 64 * 1024;
 
 // Variables that would point git at another repository or stop its search early.
-const REDIRECTING_VARS: [&str; 8] = [
+pub(crate) const REDIRECTING_VARS: [&str; 8] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
