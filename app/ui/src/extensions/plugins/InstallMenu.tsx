@@ -49,6 +49,7 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
         layer={layer}
         host={button.current?.closest(".plg-panel")}
         onAway={m.dismiss}
+        watch={folderChosen}
       >
         <div
           ref={m.menu}

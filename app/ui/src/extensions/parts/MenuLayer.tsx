@@ -17,6 +17,8 @@ type Props = {
   host?: Element | null;
   /** Called when a scroll or resize moves the layer away from its button. */
   onAway: () => void;
+  /** The layer is placed again when this changes while it is open. */
+  watch?: unknown;
   children: ReactNode;
 };
 
@@ -26,10 +28,12 @@ export function MenuLayer({
   layer,
   host,
   onAway,
+  watch,
   children,
 }: Props): ReactPortal | null {
   const [place, setPlace] = useState<CSSProperties>({});
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: watch re-places a layer whose size changed
   useLayoutEffect(() => {
     if (!open) return;
     const b = button.current?.getBoundingClientRect();
@@ -44,7 +48,7 @@ export function MenuLayer({
       top: up ? Math.max(0, b.top - height) : b.bottom,
       right: Math.max(0, right),
     });
-  }, [open, button, layer]);
+  }, [open, button, layer, watch]);
 
   useEffect(() => {
     if (!open) return;
