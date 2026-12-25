@@ -88,10 +88,10 @@
 .msg-actions-button[aria-busy="true"] {
   opacity: 1;
 }
-/* Anchored to the bubble's end, so it opens over the message and stays inside the pane. */
+/* Just under the button's row and aligned to the bubble's end, so it stays inside the pane. */
 .msg-actions-menu {
   position: absolute;
-  top: 100%;
+  top: 26px;
   right: 0;
   z-index: 3;
   display: flex;
