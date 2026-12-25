@@ -103,7 +103,7 @@ test("a check's own job event is not applied twice", async () => {
   expect(rowOf("srv-a")).toBeDefined();
 });
 
-test("remove from the row menu asks, then sends the row's scope without reading it", async () => {
+test("remove from the row menu asks, then sends no scope and never reads the server", async () => {
   const folder = freshFolder();
   jobResults.set(
     "job-list",
@@ -117,7 +117,7 @@ test("remove from the row menu asks, then sends the row's scope without reading 
   expect(dialog).toHaveTextContent("Sessions started after this will not have it.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() =>
-    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-gone", "local", folder, true),
+    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-gone", null, folder, true),
   );
   await waitFor(() => expect(toastMessages(panel.toast)).toContain("Removed srv-gone"));
   expect(ext.extMcpGet).not.toHaveBeenCalled();

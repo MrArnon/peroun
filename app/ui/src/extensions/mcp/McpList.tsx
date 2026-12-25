@@ -23,9 +23,6 @@ type Props = {
 /** backTo value that gives focus to "Add server". */
 export const TOOLBAR = "\u0000toolbar";
 
-const removableScope = (s: McpServer): Scope | null =>
-  s.scope === "user" || s.scope === "project" || s.scope === "local" ? s.scope : null;
-
 const INTERVALS = [
   { minutes: 0, label: "Off" },
   { minutes: 5, label: "Every 5 minutes" },
@@ -62,7 +59,8 @@ export function McpList(p: Props) {
     (name === TOOLBAR ? add.current : names.current.get(name))?.focus();
   });
 
-  // Reading the server to learn its scope would start it, so the row asks with what it knows.
+  // Reading the server would start it, and a row's recorded scope may be another server's of
+  // the same name, so the row removes with no scope and the core finds the server.
   const askRemove = (s: McpServer) => {
     setScopes(null);
     setConfirming(s.name);
@@ -70,7 +68,7 @@ export function McpList(p: Props) {
 
   const confirmRemove = async (s: McpServer) => {
     setConfirming(null);
-    const out = await p.onRemove(s.name, removableScope(s), s.inKeychain);
+    const out = await p.onRemove(s.name, null, s.inKeychain);
     if (out.kind === "manyScopes") setScopes({ name: s.name, message: out.message });
   };
 
