@@ -311,8 +311,10 @@ fn slow_or_noisy_git_is_stopped() {
     );
 
     let talker = fake_git(&tmp.path().join("noisy"), noisy);
+    // A slow shell start on a loaded Windows runner must not turn the size limit into a timeout.
     let limits = Limits {
         max_output: 1024 * 1024,
+        timeout: Duration::from_secs(120),
         ..DEFAULT_LIMITS
     };
     assert_eq!(
