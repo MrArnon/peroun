@@ -140,10 +140,13 @@ impl AttachmentStore {
         Ok(Held(held))
     }
 
-    /// Returns held attachments to the front of the session's list, ids unchanged.
+    /// Returns held attachments to the front of the session's list, ids unchanged. A session
+    /// dropped meanwhile gets nothing back.
     pub fn put_back(&self, key: &str, held: Held) {
         let mut inner = lock(&self.inner);
-        let list = inner.sessions.entry(key.to_string()).or_default();
+        let Some(list) = inner.sessions.get_mut(key) else {
+            return;
+        };
         let rest = std::mem::take(list);
         *list = held.0.into_iter().chain(rest).collect();
     }
