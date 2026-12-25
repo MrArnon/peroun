@@ -19,6 +19,7 @@ import {
   type Scope,
 } from "../api";
 import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
+import { useAnnounce } from "../parts/announce";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
@@ -52,6 +53,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   const [checking, setChecking] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const live = useLive(visible, onLiveStatus);
+  const announce = useAnnounce();
   const mine = useRef(new Set<string>());
   const watched = useRef<string | null>(null);
   const timed = useRef(new Map<string, string>());
@@ -171,6 +173,8 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       if (health.ok) store(at, { health: health.result });
     }
     setChecking((c) => (c === at ? null : c));
+    // The shown time ticks every minute, so only the end of this check is spoken.
+    if (list.ok && shown.current) announce("Checked just now");
   };
 
   const saveInterval = (minutes: number) => {

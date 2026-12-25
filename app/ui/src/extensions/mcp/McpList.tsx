@@ -119,9 +119,7 @@ export function McpList(p: Props) {
         Checking starts every configured local server.
       </p>
       <div className="mcp-schedule">
-        <span role="status" className="mcp-checked">
-          {status}
-        </span>
+        <span className="mcp-checked">{status}</span>
         <label className="mcp-interval">
           <span>Automatic checks</span>
           <select
