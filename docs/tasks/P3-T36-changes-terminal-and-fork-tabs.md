@@ -110,3 +110,10 @@ Initial JS, gzip -9, against the merged tests (169165 B), at the first fix round
   box once it imports the same module.
 - Terminal button and `openShell`: 133 B, within 0.15 KiB.
 - Total 170487 B (166.5 KiB), under the 170 KiB gate.
+
+At the third fix round, measured by removing each piece from the build (170512 B in all):
+
+- Header "Changes" button and count with the Changes tab: 251 B, over the 0.2 KiB line (205 B).
+  Removing either one alone shows less (86 B and 94 B), because the other keeps the glyph module.
+- `ChangesSlot` entry: 115 B. With it, the Changes entry is 366 B.
+- The glyph module: 620 B, as before.
