@@ -14,6 +14,9 @@ fn plain(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
         if let Some(rest) = text.strip_prefix(r"\\?\")
             && rest.as_bytes().get(1) == Some(&b':')
         {
@@ -21,6 +24,34 @@ fn plain(path: PathBuf) -> PathBuf {
         }
     }
     path
+}
+
+/// One spelling per folder for matching records; `extensions.json` may hold any spelling.
+pub(crate) fn key(folder: &str) -> String {
+    let path = Path::new(folder);
+    match path.is_absolute().then(|| canonical(path)).flatten() {
+        Some(real) => spelled(&real),
+        None => by_text(path),
+    }
+}
+
+/// A folder that is gone or relative is matched by its tidied text, never resolved.
+fn by_text(path: &Path) -> String {
+    let tidy = path
+        .components()
+        .filter(|c| *c != std::path::Component::CurDir)
+        .collect();
+    spelled(&plain(tidy))
+}
+
+/// Windows compares paths without case and with either separator.
+fn spelled(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        text.replace('/', r"\").to_lowercase()
+    } else {
+        text
+    }
 }
 
 /// Canonical known folders, sorted and without duplicates; entries that do not resolve are left out.
@@ -80,5 +111,17 @@ mod tests {
             Ok(home.clone())
         );
         assert_eq!(resolve(None, None, &home, &[]), Ok(home));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_missing_unc_folder_matches_its_plain_spelling() {
+        let plain = by_text(Path::new(r"\\host.invalid\share\gone"));
+        assert_eq!(plain, r"\\host.invalid\share\gone");
+        assert_eq!(
+            by_text(Path::new(r"\\?\UNC\HOST.invalid\share\gone\")),
+            plain
+        );
+        assert_ne!(by_text(Path::new(r"\\host.invalid\share\other")), plain);
     }
 }
