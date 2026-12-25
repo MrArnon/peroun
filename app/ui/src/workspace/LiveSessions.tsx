@@ -4,7 +4,7 @@ import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import { ATTENTION_LABEL, type Attention } from "./attention";
 import { useSessionMenu } from "./session-menu/SessionMenuSlot";
-import { displayName, useSessionMarks } from "./sessionMeta";
+import { displayName, useSessionMarks } from "./sessionMetaRead";
 import { lastSegment, liveRemoval, onLiveRemovalChange, STATUS_LABEL } from "./store";
 
 type Props = {
@@ -45,7 +45,12 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
   useSessionMarks();
   const menu = useSessionMenu();
   return (
-    <section className="live" aria-label="Live sessions">
+    <section
+      className="live"
+      aria-label="Live sessions"
+      onContextMenu={menu.open}
+      onKeyDown={menu.open}
+    >
       <div className="live-heading">
         <h2>Live</h2>
         {sessions.some((s) => s.state === "closed") && (
@@ -72,8 +77,6 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
               aria-describedby={describe ? markId : undefined}
               data-session-id={s.agentSessionId ?? undefined}
               onClick={() => onOpen(s.key)}
-              onContextMenu={(e) => menu.trigger(e, e.currentTarget, s.agentSessionId)}
-              onKeyDown={(e) => menu.trigger(e, e.currentTarget, s.agentSessionId)}
             >
               <span className={`status-dot status-${s.state}`} aria-hidden="true" />
               <span id={titleId} className="live-title">

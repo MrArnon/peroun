@@ -1,6 +1,5 @@
 import {
   type KeyboardEvent,
-  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -29,14 +28,14 @@ import {
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
 import { Icon } from "./ui/icons";
-import { FILTERS, FilterButton, useSessionMenu } from "./workspace/session-menu/SessionMenuSlot";
-import "./workspace/session-menu/session-menu.css";
 import {
-  displayName,
-  markRead,
-  type SessionFilter,
-  useSessionMarks,
-} from "./workspace/sessionMeta";
+  FILTERS,
+  FilterButton,
+  readLater,
+  useSessionMenu,
+} from "./workspace/session-menu/SessionMenuSlot";
+import "./workspace/session-menu/session-menu.css";
+import { displayName, type SessionFilter, useSessionMarks } from "./workspace/sessionMetaRead";
 
 const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
@@ -316,7 +315,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   }, [hidden.list]);
 
   const pick = (id: string) => {
-    markRead(id);
+    readLater(id);
     setSelectedId(id);
     setLastId(id);
     onSelect?.(id);
@@ -329,13 +328,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
     if (row) onSelectRow?.(row);
   };
 
-  const onMenu = (e: KeyboardEvent | MouseEvent) => {
-    const el = (e.target as Element).closest<HTMLElement>("[data-session-id]");
-    if (el) menu.trigger(e, el, el.dataset.sessionId);
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    onMenu(e);
+    menu.open(e);
     const option = (e.target as Element).closest('[role="option"]');
     if (!option) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -369,9 +363,9 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   const groups = hits
     ? [
         ...groupSessions(hits.map((h) => h.session).filter(shows)),
-        ...groupSessions(named).map((g) => ({ ...g, key: `${g.key}/named` })),
+        ...(named.length ? [{ key: "/named", label: "Matching names", sessions: named }] : []),
       ]
-    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => marks[id].pinned))).filter(
+    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => marks[id]?.pinned))).filter(
         (g) => !hidden.list.includes(g.key),
       );
   const hideGroup = (key: string) => {
@@ -417,18 +411,19 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
         <FilterButton value={filter} onChange={chooseFilter} />
       </div>
       {loaded && listed.length === 0 && !hits && empty}
-      {loaded && visible.length > 0 && groups.length === 0 && !hits ? (
-        <p className="sidebar-note">All repositories are hidden. Show them in Settings.</p>
-      ) : null}
-      {loaded && filter !== "all" && groups.length === 0 && (hits || visible.length === 0) ? (
-        <p className="sidebar-note">No sessions match this filter.</p>
+      {loaded && groups.length === 0 && (filter !== "all" || (visible.length > 0 && !hits)) ? (
+        <p className="sidebar-note">
+          {filter === "all"
+            ? "All repositories are hidden. Show them in Settings."
+            : "No sessions match this filter."}
+        </p>
       ) : null}
       <div
         role="listbox"
         aria-label="Sessions"
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        onContextMenu={onMenu}
+        onContextMenu={menu.open}
       >
         {groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox

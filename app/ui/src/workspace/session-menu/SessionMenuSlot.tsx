@@ -7,12 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import type { SessionFilter } from "../sessionMeta";
+import { type SessionFilter, sessionMarks } from "../sessionMetaRead";
 
 export type MenuProps = {
   id: string;
-  x: number;
-  y: number;
+  /** Unset when the keyboard opened it: the menu then sits under the row. */
+  x?: number;
+  y?: number;
   opener: HTMLElement;
   onClose: () => void;
 };
@@ -33,41 +34,46 @@ export const FILTERS: [SessionFilter, string][] = [
   ["archived", "Archived"],
 ];
 
+type Chunk = typeof import("./SessionMenu");
 const chunk = () => import("./SessionMenu");
 // A chunk that fails to load leaves the menu closed rather than taking the sidebar down.
-const none = () => ({ default: () => null });
-const SessionMenu = lazy<ComponentType<MenuProps>>(() => chunk().catch(none));
-const FilterList = lazy<ComponentType<FilterProps>>(() =>
-  chunk()
-    .then((m) => ({ default: m.FilterList }))
-    .catch(none),
-);
+const part = <P,>(pick: (m: Chunk) => ComponentType<P>) =>
+  lazy(() =>
+    chunk().then(
+      (m) => ({ default: pick(m) }),
+      () => ({ default: (() => null) as ComponentType<P> }),
+    ),
+  );
+const SessionMenu = part((m) => m.default);
+const FilterList = part((m) => m.FilterList);
+
+// The write path lives in the lazy chunk; reading a row is the only write the list makes itself.
+export const readLater = (id: string) => {
+  if (sessionMarks(id)?.unread)
+    chunk().then(
+      (m) => m.markRead(id),
+      () => {},
+    );
+};
 
 export function useSessionMenu() {
   const [at, setAt] = useState<Omit<MenuProps, "onClose"> | null>(null);
-  const trigger = (
-    e: MouseEvent | KeyboardEvent,
-    opener: HTMLElement,
-    id: string | null | undefined,
-  ) => {
-    const { key, shiftKey } = e as KeyboardEvent;
-    const r = opener.getBoundingClientRect();
-    const point =
-      e.type === "contextmenu"
-        ? { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY }
-        : key === "ContextMenu" || (key === "F10" && shiftKey)
-          ? { x: r.left, y: r.bottom }
-          : null;
-    if (!point || !id) return;
+  // Rows that have the menu carry their session id.
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    const { key, shiftKey, clientX: x, clientY: y } = e as KeyboardEvent & MouseEvent;
+    const opener = (e.target as Element).closest<HTMLElement>("[data-session-id]");
+    const id = opener?.dataset.sessionId;
+    if (!opener || !id) return;
+    if (e.type !== "contextmenu" && key !== "ContextMenu" && !(key === "F10" && shiftKey)) return;
     e.preventDefault();
-    setAt({ id, opener, ...point });
+    setAt({ id, opener, x, y });
   };
   const slot = at ? (
     <Suspense>
       <SessionMenu key={`${at.id}${at.x}${at.y}`} {...at} onClose={() => setAt(null)} />
     </Suspense>
   ) : null;
-  return { trigger, slot };
+  return { open, slot };
 }
 
 export function FilterButton({ value, onChange }: Omit<FilterProps, "keep" | "onClose">) {

@@ -27,10 +27,6 @@
   cursor: pointer;
 }
 
-.session-filter .group-menu-list [aria-checked="true"]::before {
-  content: "✓ ";
-}
-
 .session[data-unread] .session-title {
   font-weight: 600;
 }

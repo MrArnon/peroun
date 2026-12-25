@@ -4,6 +4,8 @@ import { type SessionMarks, sessionMarks, setSessionMarks } from "../sessionMeta
 import { RenameDialog } from "./RenameDialog";
 import { FILTERS, type FilterProps, type MenuProps } from "./SessionMenuSlot";
 
+export { markRead } from "../sessionMeta";
+
 type Item = { label: string; run: () => void; checked?: boolean };
 
 type ListProps = {
@@ -20,6 +22,8 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Some engines blur a focused element as it is removed; that must not close what replaces it.
   const leaving = useRef(false);
+  // A press on the opener blurs the menu first; the opener's own click then closes it.
+  const pressedKeep = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
   const radio = items.some((i) => i.checked !== undefined);
@@ -34,10 +38,18 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
     }
     (el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector("button"))?.focus();
     const away = (e: PointerEvent) => {
+      pressedKeep.current = !!keep?.contains(e.target as Node);
       if (!(keep ?? el).contains(e.target as Node)) close.current(false);
     };
+    const up = () => {
+      pressedKeep.current = false;
+    };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    document.addEventListener("pointerup", up);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("pointerup", up);
+    };
   }, [keep, style]);
 
   const leave = (back: boolean) => {
@@ -53,9 +65,10 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
       className={className}
       style={style}
       onMouseDown={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
       onBlur={(e) => {
-        if (!leaving.current && !ref.current?.contains(e.relatedTarget as Node))
-          close.current(false);
+        const inside = (keep ?? ref.current)?.contains(e.relatedTarget as Node);
+        if (!leaving.current && !pressedKeep.current && !inside) close.current(false);
       }}
       onKeyDown={(e) => {
         const all = [...(ref.current?.querySelectorAll("button") ?? [])];
@@ -85,6 +98,7 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
             i.run();
           }}
         >
+          {i.checked ? <span aria-hidden="true">✓ </span> : null}
           {i.label}
         </button>
       ))}
@@ -107,7 +121,10 @@ function refocus(opener: HTMLElement, id: string) {
 
 export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
   const [renaming, setRenaming] = useState(false);
-  const [style] = useState({ left: x, top: y });
+  const [style] = useState(() => {
+    const r = opener.getBoundingClientRect();
+    return { left: x ?? r.left, top: y ?? r.bottom };
+  });
   const done = () => {
     onClose();
     refocus(opener, id);
