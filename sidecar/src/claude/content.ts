@@ -2,8 +2,8 @@ import { IMAGE_MEDIA_TYPES, type ImageMediaType, type PromptImage } from "../pro
 
 export const MAX_PROMPT_IMAGES = 10;
 export const MAX_IMAGE_DATA_CHARS = 7_000_000;
-// The core's 11 MiB of image bytes a message, encoded.
-export const MAX_PROMPT_IMAGE_CHARS = 4 * Math.ceil((11 * 1024 * 1024) / 3);
+// The core's 11 MiB of image bytes a message, encoded, with room for each image's padding.
+export const MAX_PROMPT_IMAGE_CHARS = 4 * Math.ceil((11 * 1024 * 1024) / 3) + 4 * MAX_PROMPT_IMAGES;
 
 const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
