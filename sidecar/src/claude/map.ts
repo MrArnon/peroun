@@ -1,4 +1,5 @@
-import type { AgentEvent, Block, SlashCommand } from "../protocol.js";
+import type { AgentEvent, Block, SlashCommand, TaskInfo } from "../protocol.js";
+import { applyTaskFrame } from "./tasks.js";
 
 type HeldBlock = { type: string; key: string; block: Block | null };
 
@@ -15,10 +16,18 @@ export type MapState = {
   usedTokens: number | null;
   /** The current model's context window, from the latest turn result. */
   windowTokens: number | null;
+  /** The latest record per task id. */
+  tasks: Map<string, TaskInfo>;
 };
 
 export function createMapState(): MapState {
-  return { held: new Map(), started: new Map(), usedTokens: null, windowTokens: null };
+  return {
+    held: new Map(),
+    started: new Map(),
+    usedTokens: null,
+    windowTokens: null,
+    tasks: new Map(),
+  };
 }
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -140,6 +149,13 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
     }
     case "hook_response":
       return [mapHook(m)];
+    case "task_started":
+    case "task_progress":
+    case "task_updated":
+    case "task_notification": {
+      const task = applyTaskFrame(state.tasks, m);
+      return task ? [{ kind: "task", task }] : [otherEvent(m)];
+    }
     case "commands_changed":
       return Array.isArray(m.commands)
         ? [{ kind: "commands", commands: commandList(m.commands) }]
