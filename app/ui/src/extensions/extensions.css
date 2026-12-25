@@ -169,7 +169,6 @@
 }
 
 .ext-menu {
-  position: relative;
   display: inline-flex;
 }
 
@@ -191,6 +190,7 @@
 }
 
 .ext-menu-item {
+  box-sizing: border-box;
   width: 100%;
   padding: var(--space-1) var(--space-3);
   border: 0;
