@@ -117,3 +117,29 @@ Mode colours (0.6.1), on macOS, Windows and Linux:
 - [ ] With high contrast (Windows) or increased contrast (macOS) on, the message box still has a
   visible edge, and a focused box is told from one at rest.
 - [ ] A screen reader announces the mode by name only, not by colour.
+
+Viewer webview probe (P4-S1, before the Plan 4 lanes), in a release build on each system; the
+fixtures are in `fixtures/viewers/` and `node fixtures/viewers/recording-server.mjs 47801 <log>`
+records any request a hostile fixture makes (the log must stay empty). P4-S1 ran these headlessly
+in stand-in engines only (`docs/spikes/s6-viewer-probe.md`); the rows below are the real webviews:
+
+- [ ] macOS, Windows and Linux: `hostile.html` in the HTML viewer and as the notebook's HTML
+  output (`zeta.ipynb`): the recording log stays empty, Peroun does not navigate, the styled
+  paragraph and the `data:` image show.
+- [ ] macOS, Windows and Linux: `iota.pdf` renders with selectable text; `kappa-jbig2.pdf` and
+  `lambda-jpx.pdf` show their images; `mu-hostile.pdf` records nothing. In the web inspector,
+  note whether the PDF worker loaded or the library fell back to its in-page worker ("Setting up
+  fake worker" in the console), and whether the worker's requests carry a CSP (Tauri sends the
+  CSP only with HTML, so the probe expects none).
+- [ ] macOS, Windows and Linux: open a 1, 16 and 64 MB file through `viewer_bytes` (an image or
+  a PDF made for the check); write down the time until it shows and the webview process's peak
+  memory (Activity Monitor, Task Manager or `ps`).
+- [ ] macOS, Windows and Linux: each `nu.*` image opens in the image viewer, or says "This image
+  type cannot be shown here"; write down which types each system shows (the probe's Chromium
+  showed all but TIFF and HEIC, its WebKit all eleven). `hostile.svg` shows as an image and
+  records nothing.
+- [ ] macOS, Windows and Linux: a 1 MB TypeScript file in the code viewer highlights (the probe
+  took 0.1 s off the main thread); with the worker blocked or broken the lines stay plain.
+- [ ] macOS: Quick preview of `eta.docx`, `theta.pptx`, `gamma.xlsx` and `iota.pdf`: the panel
+  shows each; write down whether it comes to the front; closing the panel ends the child; a second
+  preview while one is open replaces it; quitting Peroun closes an open panel.

@@ -14,7 +14,9 @@
   `qlmanage -p`. Every webview check ran headlessly in the two engines; the checks that need the
   real app window (V1 to V5 in the app, V7's panel) are rows of the P2-T16 manual list. Where
   the spec needs an answer for macOS before the lanes, the WebKit engine stands in and the row
-  says so.
+  says so. One slip: a scratch release binary run once for V8 was meant to exit after printing,
+  but went on to open the app window for about two seconds per run; it was killed at once and
+  reported, and no app binary was run again.
 - Network: none beyond `127.0.0.1`. Pages were served by a small static server under
   `spike/p4/` with the app's CSP as a header (`connect-src` widened only where a row says), and
   every hostile reference pointed at `fixtures/viewers/recording-server.mjs` on port 47801.
@@ -26,7 +28,79 @@
 
 ## Rulings
 
-None yet.
+Each ruling names the documents it changes; the spec lists them under "Amendments from P4-S1".
+
+1. **V1: the inherited CSP alone holds; keep the frame's meta.** In both engines nothing left the
+   frame with or without the meta, and the page never navigated. The meta stays for defence in
+   depth (notebook outputs share the frame, and a later CSP change must not open it). No change;
+   the real webviews are a P2-T16 row.
+2. **V2: `PDF_OPTIONS` stand as written; leave `rendererSrc` unset.** The decoders load by
+   `import(wasmUrl + name)` inside the worker, so `script-src 'self'` governs them and
+   `connect-src` never does; `useWorkerFetch: true` and `iccUrl: null` cause no request. Each
+   document starts its own worker, so a replaced or closed document is destroyed. Changes P4-T15.
+3. **V2: the decoder copy also serves the dev server.** A copy made only when the bundle is
+   written leaves the dev server answering the decoders' paths with an error, and JBIG2 and JPEG
+   2000 images stay blank there. P4-T02's step adds a dev-server middleware for the same two
+   paths. Changes P4-T02 and the plan.
+4. **The app's CSP does not reach workers.** Tauri 2.13 attaches the CSP only to `.html` assets
+   (`manager/mod.rs`: `is_html`), and a module worker takes its policy from its own response, so
+   the PDF worker and the tokens worker run without one. Nothing in them evaluates code today:
+   `pdf.worker.min.mjs` 6.5.438 holds no `new Function(` or `eval(` (only the class name
+   `FunctionBasedShading`), nor do the decoders, `prismjs` or `docx-preview`. So the eval guard
+   inside the worker is the library itself, and P4-T15 adds a test that reads the installed
+   worker file and fails if either appears. Changes the spec (Images and PDF → Security) and
+   P4-T15; P2-T16 checks the real worker.
+5. **V3: raw bytes are a P2-T16 row; `blob:` in `img-src` is needed and enough.** Without it
+   every `blob:` image fails in both engines; with it every decodable type loads. No change.
+6. **V4: Decision 15 stands.** The Chromium-family engine decodes PNG, JPEG, GIF, WebP, BMP, ICO,
+   AVIF and SVG and fails TIFF and HEIC with an `error` event, the path P4-T15 already turns into
+   "This image type cannot be shown here"; the hostile SVG loads as an image and does nothing.
+   The real lists per system are P2-T16 rows. No change.
+7. **V5: the tokenizer worker stands as P4-T12 writes it.** The flag module must come first:
+   without it the library answers a foreign message with HTML. 1 MB tokenizes in about 0.1 s off
+   the main thread, so the 2 MB and 50,000-line cut-offs stay. No change.
+8. **V6: P4-T18's options stand.** Styles stay in the shadow root, images are `data:` URLs, the
+   capture-phase handler holds links, `ignoreFonts` skips the font table, and
+   `renderAltChunks: false` creates no frame (the default creates an unsandboxed `srcdoc` frame,
+   held back here only by the CSP). No change.
+9. **V7: the live preview is a P2-T16 row; a missing path never ends `qlmanage`.** P4-T04's kill
+   on replace and on quit is also what ends such a child. Changes P4-T04 (a sentence).
+10. **V8: `calamine` 0.41, `zip` 9.1 and `quick-xml` 0.42, not 0.31, 4.6 and 0.38.** The planned
+    versions fail `cargo deny` with ten advisories (two of them `calamine`'s own: crafted
+    `.xlsb` and `.ods` files panic or allocate without bound before 0.39). 0.41 compiles against
+    the same reader calls, reads the fixtures the same, and passes every licence step. The app
+    grows by 33 KB with the skeleton crates and by 1.83 MiB with the readers in use (1.62 MiB on
+    0.31). Changes the spec (Measurements, Constraints, Decision 11) and P4-T02.
+11. **V8: a `.parquet` read stops at its first error.** The row iterator answers the same error
+    for ever once a column chunk fails (a codec left out, a corrupt page), so skipping errors
+    never ends. P4-T06 already refuses a file by its codecs at open; its reads also end at the
+    first `Err`. The fixture is `epsilon-brotli.parquet`. Changes P4-T06.
+12. **V9: the grid keeps `Virtuoso`, for a different reason.** The whole list library is already
+    in the first chunk; `TableVirtuoso` would add 12 B, not grow it. The test helper and P4-T14
+    are written for `Virtuoso`, so the plan keeps it. Changes the spec (Tables → Budget, Decision
+    13).
+13. **V10: no chunk groups; a naming function instead.** The bundler's groups pull their
+    dependencies with them (`react-markdown`, the IPC core, `react`), which makes `viewerShared`
+    and `viewerApi` initial, or, without that, split the first chunk into seven files: 175.8 to
+    177.2 KB of initial JS, over the gate either way. A `chunkFileNames` function names the
+    chunks without moving modules: `pdfLibrary`, `docxLibrary`, and `viewerShared` for each
+    shared chunk made only of shared viewer modules (several files; the gate already sums every
+    file of one budget). `viewerApi` folds into `ViewerView`, so it has no chunk and no budget.
+    Changes the spec (Constraints, Decision 33), the plan and P4-T02.
+14. **V10: P4-T02 makes the viewer chunks exist, and the plan's initial share is 1.2 KiB.** If
+    nothing imports `ViewerSlot`, the build emits none of the viewer chunks and every budget the
+    lanes add reports "not found". So P4-T02's workspace imports the slot (rendered for no tab
+    until P4-T11); that alone measured 227 B, over P4-T02's 0.2 KiB share. P4-T02 gets 0.3 KiB
+    (the four wrappers and the open-file context stay unused, so tree-shaken, until P4-T11) and
+    P4-T11 0.9 KiB (its routing and menu item plus the wrappers and context it brings to life).
+    The 1.2 KiB total leaves about 0.9 KiB under the gate (173,743 B at 0.6.1 by this probe's
+    measure, less the settings view's 1,778 B, plus 1,229 B). Changes the spec (Goals,
+    Constraints, Opening files → Budget, Decision 25), the plan, P4-T02, P4-T11 and P4-T19. P4-T02
+    also adds budgets for today's unbudgeted chunks: `xterm` (81), `sessionMeta`, `closedTabs`,
+    `addon-fit`, `field` and `dist-js` (2 each).
+15. **Fixtures: `.ods` error cells read as their cached value.** `calamine` reads an `.ods` error
+    cell as its `office:value` (`0`), not as `#DIV/0!`; `.xlsx` errors read as errors. A known
+    limit; P4-T05's error test uses `.xlsx`. Changes the spec (Tables → Reading) and P4-T05.
 
 ## Results
 
