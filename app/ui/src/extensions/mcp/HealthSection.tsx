@@ -30,6 +30,8 @@ const codeOf = (e: unknown) =>
 /** The core's mask for a secret-looking part of an argument. */
 export const MASK = "•••";
 const isHidden = (arg: string) => arg.includes(MASK);
+export const READ_BACK =
+  "The arguments were saved, but could not be read back; the last ones read are shown.";
 export const RETYPE = `Enter the hidden arguments again: replace each ${MASK} with its value.`;
 
 export const toLines = (text: string) => {
@@ -85,11 +87,13 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
     }
     setEditing(false);
     setRefused(null);
-    const saved = await extHealthSettings().then(
-      (s) => s.commands[server],
-      () => undefined,
-    );
-    onCommand(saved ?? { ...command, args: next.map(() => MASK) });
+    // Only the core can say which parts to hide, so a failed read keeps the last view it gave.
+    try {
+      const saved = (await extHealthSettings()).commands[server];
+      if (saved) onCommand(saved);
+    } catch (e) {
+      jobs.toast(`${READ_BACK} ${errorText(e)}`, "error");
+    }
   };
 
   if (!command) {
