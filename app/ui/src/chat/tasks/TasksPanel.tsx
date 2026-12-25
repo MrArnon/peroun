@@ -107,7 +107,17 @@ export default function TasksPanel({ sessionKey, tasks, onClearFinished }: Props
         ))}
       </ul>
       {tasks.some((t) => !isActive(t.status)) && (
-        <button type="button" onClick={onClearFinished}>
+        <button
+          type="button"
+          onClick={(e) => {
+            // The button goes with the finished rows; the message box keeps the focus.
+            e.currentTarget
+              .closest("section")
+              ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
+              ?.focus();
+            onClearFinished();
+          }}
+        >
           Clear finished
         </button>
       )}
