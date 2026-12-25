@@ -2,10 +2,10 @@
 id: P3-T31
 title: "Queued messages"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: 9a216d31c761b9048af7a6d5fccb51783d4717a6
+feat_commit: 493c7b2e270dc3c876d83c67223b61bac447550e
 ---
 
 # P3-T31: Queued messages

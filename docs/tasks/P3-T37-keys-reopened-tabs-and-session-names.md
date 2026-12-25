@@ -2,10 +2,10 @@
 id: P3-T37
 title: "Keys, reopened tabs and session names"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T36, P3-T35]
-test_commit: null
-feat_commit: null
+test_commit: 3335ea95866eaff5a29ca1c3b407a79c18693feb
+feat_commit: 9148ba19cd776c6528d8a407371ab49f051f54b2
 ---
 
 # P3-T37: Keys, reopened tabs and session names

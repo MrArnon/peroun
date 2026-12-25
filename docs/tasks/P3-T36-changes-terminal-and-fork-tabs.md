@@ -2,10 +2,10 @@
 id: P3-T36
 title: "Changes, terminal and fork tabs"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: 021fe384d5760a6c2a0ca10246def5cde150a415
+feat_commit: c194f9590a3a378a18e9874ae070dbe64eabb7b7
 ---
 
 # P3-T36: Changes, terminal and fork tabs

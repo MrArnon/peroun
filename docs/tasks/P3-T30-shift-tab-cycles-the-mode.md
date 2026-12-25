@@ -2,10 +2,10 @@
 id: P3-T30
 title: "Shift+Tab cycles the mode"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T29]
-test_commit: null
-feat_commit: null
+test_commit: aa821c3c0a2d6dda483d4aea83eb12bc4b48b657
+feat_commit: c747fced4ce70ddca1b2c32281f5ff12c573dcf3
 ---
 
 # P3-T30: Shift+Tab cycles the mode

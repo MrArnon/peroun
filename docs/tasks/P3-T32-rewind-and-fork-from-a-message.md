@@ -2,10 +2,10 @@
 id: P3-T32
 title: "Rewind and fork from a message"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T31]
-test_commit: null
-feat_commit: null
+test_commit: 695a03cdf69a52d2dd86b85ddc0f2c0102e1d5f2
+feat_commit: bbf26e2c776fc1d2bf50cef0aa16f377abaf8c77
 ---
 
 # P3-T32: Rewind and fork from a message
