@@ -9,6 +9,7 @@ import {
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
+import { userContent } from "./content.js";
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
@@ -486,13 +487,14 @@ export function createClaudeBackend(
       })();
 
       return {
-        async prompt(text) {
+        async prompt(text, extra) {
           assertOpen();
           input.push({
             type: "user",
-            message: { role: "user", content: text },
+            message: { role: "user", content: userContent(text, extra?.images ?? []) },
             parent_tool_use_id: null,
             origin: { kind: "human" },
+            ...(extra?.uuid === undefined ? {} : { uuid: extra.uuid }),
           });
         },
         async interrupt() {

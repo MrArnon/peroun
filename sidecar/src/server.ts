@@ -1,4 +1,5 @@
 import type { AgentBackend, AgentSession } from "./backend.js";
+import { isMessageId, parseImages } from "./claude/content.js";
 import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
 import {
   type AgentEvent,
@@ -7,6 +8,7 @@ import {
   isEffortLevel,
   isPermissionMode,
   type PermissionMode,
+  type PromptImage,
   type StartParams,
 } from "./protocol.js";
 
@@ -69,6 +71,24 @@ function parseStart(params: unknown): StartParams {
 function parseMode(v: unknown): PermissionMode {
   if (!isPermissionMode(v)) throw new RpcError(INVALID_PARAMS, "unknown permission mode");
   return v;
+}
+
+function parsePromptExtra(
+  p: Record<string, unknown>,
+): { uuid?: string; images?: PromptImage[] } | undefined {
+  const extra: { uuid?: string; images?: PromptImage[] } = {};
+  if (p.uuid !== undefined) {
+    if (!isMessageId(p.uuid)) throw new RpcError(INVALID_PARAMS, "uuid is not a message id");
+    extra.uuid = p.uuid;
+  }
+  if (p.images !== undefined) {
+    try {
+      extra.images = parseImages(p.images);
+    } catch {
+      throw new RpcError(INVALID_PARAMS, "images are not valid");
+    }
+  }
+  return extra.uuid === undefined && extra.images === undefined ? undefined : extra;
 }
 
 const RELOAD_BUSY = "The session is busy; try again when it is idle.";
@@ -170,7 +190,8 @@ export function createServer(
       case "session/prompt": {
         const p = objectParams(params);
         const s = session(p);
-        await s.prompt(requireString(p, "text"));
+        const text = requireString(p, "text");
+        await s.prompt(text, parsePromptExtra(p));
         return {};
       }
       case "session/interrupt": {

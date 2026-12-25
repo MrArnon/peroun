@@ -5,6 +5,7 @@ import type {
   McpLive,
   PermissionMode,
   PluginsReloaded,
+  PromptImage,
   StartParams,
 } from "./protocol.js";
 
@@ -31,6 +32,7 @@ const MOCK_SERVERS: McpLive[] = [
 
 export interface MockSession extends AgentSession {
   prompts: string[];
+  extras: ({ uuid?: string; images?: PromptImage[] } | undefined)[];
   responses: { requestId: string; response: AgentResponse }[];
   modes: string[];
   models: string[];
@@ -53,6 +55,7 @@ export function createMockBackend(): MockBackend {
     async start(p, emit) {
       const session: MockSession = {
         prompts: [],
+        extras: [],
         responses: [],
         modes: [],
         models: [],
@@ -61,8 +64,9 @@ export function createMockBackend(): MockBackend {
         interrupted: 0,
         closed: false,
         emit,
-        async prompt(text: string) {
+        async prompt(text: string, extra?: { uuid?: string; images?: PromptImage[] }) {
           session.prompts.push(text);
+          session.extras.push(extra);
         },
         async interrupt() {
           session.interrupted += 1;
