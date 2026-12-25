@@ -67,6 +67,11 @@
   --border: #8a847a44;
   --border-strong: #8a847a66;
   --overlay: #1c1a1766;
+  --mode-plan: #005fb8;
+  --mode-auto: #c6613f;
+  --mode-bypass: #ce1f3c;
+  --mode-color: var(--border-strong);
+  --mode-tint: transparent;
 }
 
 :root[data-theme="dark"] {
@@ -118,6 +123,9 @@
   --border: #a39d9344;
   --border-strong: #a39d9366;
   --overlay: #0d0c0ba0;
+  --mode-plan: #2b8fed;
+  --mode-auto: #c6613f;
+  --mode-bypass: #f84e5d;
 }
 
 html,
@@ -1996,6 +2004,30 @@ button {
   padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
+.composer[data-mode="plan"] {
+  --mode-color: var(--mode-plan);
+  --mode-tint: color-mix(in srgb, var(--mode-color) 18%, transparent);
+}
+
+.composer[data-mode="acceptEdits"] {
+  --mode-color: var(--fg);
+  --mode-tint: color-mix(in srgb, var(--mode-color) 7%, transparent);
+}
+
+[data-theme="dark"] .composer[data-mode="acceptEdits"] {
+  --mode-tint: color-mix(in srgb, var(--mode-color) 10%, transparent);
+}
+
+.composer[data-mode="auto"] {
+  --mode-color: var(--mode-auto);
+  --mode-tint: transparent;
+}
+
+.composer[data-mode="bypassPermissions"] {
+  --mode-color: var(--mode-bypass);
+  --mode-tint: color-mix(in srgb, var(--mode-color) 16%, transparent);
+}
+
 .composer-box {
   display: flex;
   flex-direction: column;
@@ -2008,6 +2040,28 @@ button {
 .composer-box:focus-within {
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);
+}
+
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .composer-box {
+  border-color: color-mix(in srgb, var(--mode-color) 30%, var(--surface-2-bg));
+  background: linear-gradient(var(--mode-tint), var(--mode-tint)) var(--surface-2-bg);
+}
+
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .composer-box:focus-within {
+  border-color: var(--mode-color);
+  box-shadow: 0 0 0 1px var(--mode-color);
 }
 
 .composer textarea {
@@ -2064,6 +2118,31 @@ button {
 
 .mode-pill:hover:not(:disabled) {
   border-color: var(--accent-bg);
+}
+
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .mode-pill {
+  border-color: var(--mode-color);
+  background: linear-gradient(var(--mode-tint), var(--mode-tint)) var(--surface-1-bg);
+}
+
+.mode-pill .mode-icon {
+  display: inline-flex;
+  color: var(--mode-color);
+}
+
+.mode-pill .mode-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mode-pill .mode-icon circle {
+  fill: currentColor;
 }
 
 .mode-list {
@@ -2277,9 +2356,29 @@ button {
   }
 }
 
+@media (prefers-contrast: more) {
+  .composer:is(
+      [data-mode="plan"],
+      [data-mode="acceptEdits"],
+      [data-mode="auto"],
+      [data-mode="bypassPermissions"]
+    )
+    .composer-box {
+    border-color: var(--mode-color);
+  }
+}
+
 @media (forced-colors: active) {
   .sidebar-resize:focus-visible {
     outline: 2px solid Highlight;
+  }
+
+  .composer[data-mode] :is(.composer-box, .mode-pill) {
+    background-image: none;
+  }
+
+  .mode-pill .mode-icon {
+    color: inherit;
   }
 }
 

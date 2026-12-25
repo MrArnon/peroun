@@ -222,7 +222,7 @@ export function Composer({
   };
 
   return (
-    <div className="composer">
+    <div className="composer" data-mode={mode || undefined}>
       {open && (
         <div role="listbox" id={listId} aria-label="Slash commands" className="slash-list">
           {options.map((c, n) => (
@@ -455,6 +455,12 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const shown = open && !disabled;
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
+  const icon =
+    mode === "acceptEdits"
+      ? "check"
+      : ["plan", "auto", "bypassPermissions"].includes(mode)
+        ? "dot"
+        : null;
   const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
   useKeepInPane(list, shown);
 
@@ -556,6 +562,11 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
         }}
       >
         {note && <Icon name="info" />}
+        {icon && (
+          <span className="mode-icon">
+            <Icon name={icon} />
+          </span>
+        )}
         <span>{modeLabel(mode)}</span>
         <Icon name="chevron-down" />
       </button>
