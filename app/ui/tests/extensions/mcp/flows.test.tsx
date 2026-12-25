@@ -481,3 +481,29 @@ test("a failed read after saving health arguments keeps the last redacted view",
   expect(text).not.toContain("fake-pass-long");
   expect(text).not.toMatch(/check-m ••• \(hidden\) •••/);
 });
+
+test("check now pressed before the read settings render still runs the health commands", async () => {
+  const folder = freshFolder();
+  let finishRead: (s: unknown) => void = () => {};
+  ext.extHealthSettings.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishRead = resolve;
+    }),
+  );
+  jobResults.set("job-list", listResult([server("srv-h", "connected")]));
+  renderPanel({ folder });
+  await waitFor(() => expect(ext.extHealthSettings).toHaveBeenCalledTimes(1));
+  const button = screen.getByRole("button", { name: "Check now" });
+  await act(async () => {
+    finishRead({
+      intervalMinutes: 0,
+      commands: { "srv-h": { program: "/opt/checks/h", args: [] } },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    fireEvent.click(button);
+  });
+  await waitFor(() => expect(ext.extMcpList).toHaveBeenCalledWith(folder));
+  await waitFor(() => expect(ext.extHealthRun).toHaveBeenCalledWith(folder));
+  expect(ext.extHealthSettings).toHaveBeenCalledTimes(1);
+});

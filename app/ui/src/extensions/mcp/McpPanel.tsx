@@ -25,6 +25,7 @@ import { McpList, TOOLBAR } from "./McpList";
 import { badgeFor, type Check, checks, folderKey, type RemoveOutcome } from "./status";
 import { useLive } from "./useLive";
 
+type Settings = HealthSettings | null;
 type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
 type Props = PanelProps & { onLiveStatus: ExtensionsViewProps["onLiveStatus"] };
 
@@ -40,7 +41,13 @@ const messageOf = (e: unknown) => {
 export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }: Props) {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [view, setView] = useState<View>({ kind: "list" });
-  const [settings, setSettings] = useState<HealthSettings | null>(null);
+  const [settings, showSettings] = useState<HealthSettings | null>(null);
+  // Read by handlers that may run before the next render.
+  const settingsNow = useRef<HealthSettings | null>(null);
+  const setSettings = useCallback((next: Settings | ((was: Settings) => Settings)) => {
+    settingsNow.current = typeof next === "function" ? next(settingsNow.current) : next;
+    showSettings(settingsNow.current);
+  }, []);
   const settingsRead = useRef(false);
   const [checking, setChecking] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -72,7 +79,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
         },
         () => null,
       ),
-    [],
+    [setSettings],
   );
 
   // A failed read falls back to Off and is tried again the next time the tab is shown.
@@ -87,7 +94,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     return () => {
       alive = false;
     };
-  }, [visible, jobs, readSettings]);
+  }, [visible, jobs, readSettings, setSettings]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a folder change asks again.
   useEffect(() => {
@@ -158,7 +165,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const list = await jobs.run<McpListResult>(() => track(extMcpList(f)));
     if (list.ok) store(at, { servers: list.result.servers, checkedAtMs: list.result.checkedAtMs });
     else jobs.toast(list.error.message, "error");
-    const s = settingsRead.current ? settings : await readSettings();
+    const s = settingsRead.current ? settingsNow.current : await readSettings();
     if (s && Object.keys(s.commands).length > 0) {
       const health = await jobs.run<HealthResult[]>(() => track(extHealthRun(f)));
       if (health.ok) store(at, { health: health.result });
@@ -167,7 +174,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   };
 
   const saveInterval = (minutes: number) => {
-    const before = settings;
+    const before = settingsNow.current;
     setSettings((s) => (s ? { ...s, intervalMinutes: minutes } : s));
     extHealthSetInterval(minutes).catch(() => {
       setSettings(before);
