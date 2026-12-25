@@ -16,8 +16,15 @@ enum Section {
     Panes,
 }
 
-const ACTIONS: [(&str, &str, &str, Section); 9] = [
+const ACTIONS: [(&str, &str, &str, Section); 14] = [
     ("newSession", "New Session", "CmdOrCtrl+N", Section::File),
+    ("newTerminal", "New Terminal", "Ctrl+`", Section::File),
+    (
+        "reopenTab",
+        "Reopen Closed Tab",
+        "CmdOrCtrl+Shift+T",
+        Section::File,
+    ),
     ("closeTab", "Close Tab", "CmdOrCtrl+W", Section::File),
     (
         "focusSearch",
@@ -29,6 +36,19 @@ const ACTIONS: [(&str, &str, &str, Section); 9] = [
         "toggleSidebar",
         "Toggle Sidebar",
         "CmdOrCtrl+B",
+        Section::View,
+    ),
+    (
+        "focusMessage",
+        "Focus Message Box",
+        "CmdOrCtrl+L",
+        Section::View,
+    ),
+    ("nextSession", "Next Session", "Ctrl+Tab", Section::View),
+    (
+        "previousSession",
+        "Previous Session",
+        "Ctrl+Shift+Tab",
         Section::View,
     ),
     ("split", "Split Pane", "CmdOrCtrl+\\", Section::Panes),
@@ -77,11 +97,20 @@ fn native_items(section: Section) -> Vec<MenuSpec> {
         .collect()
 }
 
-fn items<R: Runtime>(app: &AppHandle<R>, section: Section) -> tauri::Result<Vec<MenuItem<R>>> {
-    native_items(section)
-        .into_iter()
-        .map(|s| MenuItem::with_id(app, s.id, s.label, true, s.accelerator))
-        .collect()
+fn append_items<R: Runtime>(
+    app: &AppHandle<R>,
+    menu: &Submenu<R>,
+    section: Section,
+) -> tauri::Result<()> {
+    for s in native_items(section) {
+        let item = MenuItem::with_id(app, s.id, s.label, true, s.accelerator)?;
+        // A key the menu library refuses only leaves the menu; the webview's keydown still runs it.
+        if menu.append(&item).is_err() {
+            item.set_accelerator(None::<&str>)?;
+            menu.append(&item)?;
+        }
+    }
+    Ok(())
 }
 
 /// An item the OS provides, so this platform's menus can be listed without an app handle.
@@ -157,19 +186,13 @@ const WINDOW_TITLE: &str = "&Window";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let file = Submenu::with_id(app, "file", FILE_TITLE, true)?;
-    for item in items(app, Section::File)? {
-        file.append(&item)?;
-    }
+    append_items(app, &file, Section::File)?;
     platform::finish_file(app, &file)?;
 
     let view = Submenu::with_id(app, "view", VIEW_TITLE, true)?;
-    for item in items(app, Section::View)? {
-        view.append(&item)?;
-    }
+    append_items(app, &view, Section::View)?;
     view.append(&PredefinedMenuItem::separator(app)?)?;
-    for item in items(app, Section::Panes)? {
-        view.append(&item)?;
-    }
+    append_items(app, &view, Section::Panes)?;
 
     let menu = Menu::new(app)?;
     let name = app.package_info().name.clone();
@@ -201,7 +224,8 @@ mod platform {
     use tauri::menu::Submenu;
     use tauri::{AppHandle, Runtime};
 
-    // ⌘ shortcuts never collide with terminal control keys.
+    // ⌘ shortcuts never collide with terminal control keys, and a shell has no use for ⌃Tab
+    // or ⌃`.
     pub(super) const NATIVE_ACCELERATORS: bool = true;
 
     // The predefined quit item quits without a menu event.

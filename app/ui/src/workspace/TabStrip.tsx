@@ -1,10 +1,11 @@
 import { Fragment, type KeyboardEvent, type MouseEvent } from "react";
+import { Glyph } from "../chat/glyphs";
 import { Icon, type IconName } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import type { Attention } from "./attention";
 import type { Tab } from "./store";
 
-const ICON: Record<Tab["kind"], IconName> = {
+const ICON: Record<Exclude<Tab["kind"], "changes">, IconName> = {
   start: "sessions",
   transcript: "transcript",
   chat: "chat",
@@ -12,9 +13,8 @@ const ICON: Record<Tab["kind"], IconName> = {
 };
 
 export function tabTitle(t: Tab): string {
-  if (t.kind === "chat" || t.kind === "transcript") return t.title;
-  if (t.kind === "terminal") return t.title || "Terminal";
-  return "Start";
+  if (t.kind === "start") return "Start";
+  return t.title || (t.kind === "terminal" ? "Terminal" : "");
 }
 
 const sessionMark = (t: Tab) =>
@@ -97,7 +97,7 @@ export function TabStrip(props: Props) {
                 onClick={() => onActivate(t.id)}
                 onMouseDown={(e) => props.onTabMouseDown?.(t.id, e)}
               >
-                <Icon name={ICON[t.kind]} />
+                {t.kind === "changes" ? <Glyph name="diff" /> : <Icon name={ICON[t.kind]} />}
                 <span className="tab-title">{tabTitle(t)}</span>
                 {sessionMark(t) && (
                   <>

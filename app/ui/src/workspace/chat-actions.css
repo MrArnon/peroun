@@ -1,0 +1,22 @@
+.chat-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.chat-header select ~ .chat-actions,
+.chat-header .chat-actions ~ select {
+  margin-left: 0;
+}
+
+/* Narrow panes keep the icons and the count; the buttons' names stay in their labels. */
+@container (max-width: 400px) {
+  .chat-actions > button {
+    font-size: 0;
+  }
+
+  .chat-actions span {
+    font-size: var(--text-ui);
+  }
+}

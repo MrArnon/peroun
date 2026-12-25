@@ -17,6 +17,11 @@ fn menu_has_action_items_with_accelerators() {
         ("focusPane3", "CmdOrCtrl+3"),
         ("focusPane4", "CmdOrCtrl+4"),
         ("toggleSidebar", "CmdOrCtrl+B"),
+        ("newTerminal", "Ctrl+`"),
+        ("reopenTab", "CmdOrCtrl+Shift+T"),
+        ("focusMessage", "CmdOrCtrl+L"),
+        ("nextSession", "Ctrl+Tab"),
+        ("previousSession", "Ctrl+Shift+Tab"),
     ];
     for (id, accelerator) in expected {
         let item = by_id.get(id).unwrap_or_else(|| panic!("missing item {id}"));
