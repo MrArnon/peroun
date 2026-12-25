@@ -104,14 +104,21 @@ button.attachment-name {
   z-index: 2;
   min-width: 16ch;
   max-width: min(60ch, calc(100% - 2 * var(--space-4)));
+  display: flex;
+  flex-direction: column;
   max-height: 12em;
-  overflow-y: auto;
+  overflow: hidden;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--overlay-bg);
   color: var(--overlay-fg);
   font-family: var(--font-mono);
   font-size: var(--text-ui);
+}
+
+.mention-list [role="listbox"] {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .mention-list [role="option"] {
@@ -139,6 +146,7 @@ button.attachment-name {
 }
 
 .mention-list > p {
+  flex: none;
   margin: 0;
   padding: var(--space-1) var(--space-2);
   border-top: 1px solid var(--border);

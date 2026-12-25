@@ -612,7 +612,12 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
-.toolbar-button {
+.toolbar-button,
+.queue button,
+.tasks-strip,
+.tasks-panel button,
+.changes-header button,
+.changes-diff-header button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -625,9 +630,22 @@ button {
   cursor: pointer;
 }
 
-.toolbar-button:hover:not(:disabled) {
+.toolbar-button:hover:not(:disabled),
+.queue button:hover:not(:disabled),
+.tasks-strip:hover,
+.tasks-panel button:hover:not(:disabled),
+.changes-header button:hover:not(:disabled),
+.changes-diff-header button:hover:not(:disabled) {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
+}
+
+.queue button:disabled,
+.tasks-panel button:disabled {
+  border-color: var(--border);
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
 }
 
 .sidebar-action[hidden] {
@@ -1369,6 +1387,11 @@ button {
   flex: 1;
   min-height: 0;
   padding: 4px;
+}
+
+/* Over xterm.css, which loads later and paints the viewport black around the rows. */
+.terminal .xterm .xterm-viewport {
+  background-color: transparent;
 }
 
 .link {
