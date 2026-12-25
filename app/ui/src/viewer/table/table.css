@@ -1,0 +1,131 @@
+.tv {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: var(--text-ui);
+}
+
+.tv-bar,
+.tv-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.tv-tabs {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+}
+
+.tv-tabs [role="tab"][aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--accent-bg);
+}
+
+.tv-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.tv-grid {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-mono);
+}
+
+.tv-row {
+  display: flex;
+  height: 24px;
+  line-height: 24px;
+}
+
+.tv-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-bg);
+  color: var(--surface-fg);
+  font-family: var(--font-ui);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.tv-cell,
+.tv-num {
+  flex: none;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-inline-end: 1px solid var(--border);
+}
+
+.tv-num {
+  position: sticky;
+  left: 0;
+  background: var(--surface-bg);
+  color: var(--muted-fg);
+  text-align: end;
+}
+
+.tv-right {
+  text-align: end;
+}
+
+.tv-pending .tv-cell {
+  background: var(--placeholder-bg);
+}
+
+.tv-cell[aria-selected="true"] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.tv-head button {
+  display: flex;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tv-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-cellbar {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+}
+
+.tv-address {
+  flex: none;
+  color: var(--muted-fg);
+}
+
+.tv-value {
+  max-height: 6em;
+  overflow: auto;
+  white-space: pre;
+}
+
+.tv-status {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
