@@ -8,6 +8,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use peroun_cli::command::Scope;
 
+use super::folders;
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthSettings {
@@ -59,7 +61,9 @@ pub struct KeychainRecord {
 
 impl KeychainRecord {
     fn is(&self, server: &str, scope: Scope, folder: Option<&str>) -> bool {
-        self.server == server && self.scope == scope && self.folder.as_deref() == folder
+        self.server == server
+            && self.scope == scope
+            && self.folder.as_deref().map(folders::key) == folder.map(folders::key)
     }
 }
 
@@ -440,5 +444,75 @@ mod tests {
         assert!(file.record("s", Scope::Local, None).is_none());
         file.drop_entry("mcp-b");
         assert_eq!(file.record("s", Scope::User, None).unwrap().entry, "mcp-a");
+    }
+
+    fn local(folder: &str) -> KeychainRecord {
+        KeychainRecord {
+            server: "s".into(),
+            scope: Scope::Local,
+            folder: Some(folder.into()),
+            entry: "mcp-a".into(),
+            env_names: vec![],
+            header_names: vec![],
+        }
+    }
+
+    fn finds(stored: &str, asked: &str) -> bool {
+        let mut file = SettingsFile::default();
+        file.add_record(local(stored));
+        let found = file.record("s", Scope::Local, Some(asked)).is_some();
+        let key = ("s".to_string(), Scope::Local, Some(asked.to_string()));
+        assert_eq!(found, file.drop_older(&key, "other").len() == 1, "{stored}");
+        found
+    }
+
+    #[test]
+    fn any_spelling_of_a_folder_finds_its_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::create_dir(dir.path().join("other")).unwrap();
+        let real = folders::canonical(&work).unwrap();
+        let real = real.to_string_lossy().into_owned();
+        let sep = std::path::MAIN_SEPARATOR;
+        let mut spellings = vec![
+            work.to_string_lossy().into_owned(),
+            std::fs::canonicalize(&work)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            format!("{real}{sep}"),
+            format!("{real}{sep}.{sep}"),
+            format!("{}{sep}..{sep}work", dir.path().join("other").display()),
+        ];
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&work, &link).unwrap();
+            spellings.push(link.to_string_lossy().into_owned());
+        }
+        if cfg!(windows) {
+            spellings.push(format!(r"\\?\{real}"));
+            spellings.push(real.to_uppercase());
+            spellings.push(real.replace('\\', "/"));
+        }
+        for stored in &spellings {
+            assert!(finds(stored, &real), "{stored} against {real}");
+            assert!(finds(&real, stored), "{real} against {stored}");
+        }
+        let other = dir.path().join("other").to_string_lossy().into_owned();
+        assert!(!finds(&other, &real));
+    }
+
+    #[test]
+    fn a_deleted_folder_is_matched_by_its_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = dir.path().join("gone").to_string_lossy().into_owned();
+        let sep = std::path::MAIN_SEPARATOR;
+        assert!(finds(&format!("{gone}{sep}"), &gone));
+        assert!(!finds(&format!("{gone}2"), &gone));
+        if cfg!(windows) {
+            assert!(finds(&format!(r"\\?\{gone}"), &gone.to_uppercase()));
+        }
     }
 }

@@ -23,6 +23,24 @@ fn plain(path: PathBuf) -> PathBuf {
     path
 }
 
+/// The one spelling records are matched by, so any spelling of a folder finds its record: the
+/// real folder when it exists, else the text tidied; `extensions.json` may hold either. Windows
+/// compares paths without case and with either separator.
+pub(crate) fn key(folder: &str) -> String {
+    let path = Path::new(folder);
+    let real = path
+        .is_absolute()
+        .then(|| canonical(path))
+        .flatten()
+        .unwrap_or_else(|| plain(path.components().collect()));
+    let text = real.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        text.replace('/', r"\").to_lowercase()
+    } else {
+        text
+    }
+}
+
 /// Canonical known folders, sorted and without duplicates; entries that do not resolve are left out.
 pub(crate) fn known_folders(known: &[PathBuf]) -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = known.iter().filter_map(|p| canonical(p)).collect();
