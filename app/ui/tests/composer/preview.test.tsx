@@ -100,7 +100,10 @@ test("focus_stays_in_the_preview", async () => {
 
 test("preview_is_lazy", () => {
   const source = (rel: string): string =>
-    readFileSync(new URL(`../../src/chat/${rel}`, import.meta.url), "utf8");
+    readFileSync(
+      new URL(import.meta.url.replace(/tests\/composer\/[^/]+$/, `src/chat/${rel}`)),
+      "utf8",
+    );
   const staticImport = /import\s+(?!type\b)[^;]*?from\s*["'][^"']*ImagePreview(\.tsx?)?["']/;
   const bareImport = /import\s*["'][^"']*ImagePreview(\.tsx?)?["']/;
   for (const rel of ["Composer.tsx", "attachments/AttachmentChips.tsx"]) {
