@@ -31,6 +31,13 @@ The manager's view is a lazy chunk, loaded only when Plugins and MCP is first op
 dev-only `demo.html` with its fakes is not part of the production build, so neither counts toward
 the initial JavaScript.
 
+## Release gate
+
+0.5.0 is tagged only after the maintainer's native consent dialog checks
+([Open: maintainer, item 2](#2-the-native-store-in-clear-dialog-macos-windows-linux)) pass on
+macOS, Windows and Linux. On each, Enter must never add a server, and Escape must cancel. Until
+all three pass, there is no tag.
+
 ## End-to-end checks
 
 `app/src-tauri/tests/e2e_extensions.rs` drives the installed agent CLI (2.1.358, macOS) through
@@ -47,21 +54,24 @@ cargo build -p peroun-secrets
 cargo nextest run -p peroun --run-ignored only --test e2e_extensions
 ```
 
-Two full runs, both 11 of 11 passed: 9.0 s, and 15.9 s with `--no-capture`.
+The release-candidate run was at `9324a6aff368516521187a7a698efc8ea6bac784`, on macOS with
+agent CLI 2.1.358: 11 of 11 passed, 9.2 s in all. The commits after it on the lane change only
+UI code, its tests and docs, none of which these tests reach. The times are nextest's, per test,
+with the tests running in parallel.
 
-| Test | Result | Evidence |
-| --- | --- | --- |
-| `lists_installs_and_uninstalls_from_a_local_marketplace` | pass | 4 available plugins listed; install at user scope, disable, enable and uninstall: every job `done` |
-| `stdio_server_receives_keychain_env` | pass | `connected`; the server's log has the fake value, and no file in the configuration folder holds it |
-| `http_server_receives_keychain_header` | pass | `connected`; the server's log line ends with the fake bearer value from `headersHelper` |
-| `remove_deletes_the_entry` | pass | removing either server deletes its entry from the test store |
-| `remove_without_scope_wording` | pass | the scope-less remove ends `done` and the store and records are empty |
-| `remove_in_several_scopes_reports_it` | pass | fails with "This server is set up in more than one scope. Open its details to choose which to remove."; both entries kept |
-| `no_outbound_connection_from_reads` | pass | no proxy attempt from any of the 7 reads; the local HTTP server's log is not empty |
-| `available_read_attempts_recorded` | pass | 2 attempts, as P3-S1 recorded for 2.1.358: one to a storage host and one to the provider's API host, both refused |
-| `enable_and_disable_relisted` | pass | each second list shows the new state; enabling an id that is not installed fails with "This plugin is not installed here" |
-| `turn_off_for_me_disables_a_project_plugin_locally` | pass | after the local disable the project row lists `enabled: false`, with no separate local row |
-| `marketplace_remove_lists_every_scope` | pass | the consent lists the plugin for "you, everywhere", "everyone in this folder" and "you, in this folder"; afterwards none is installed |
+| Test | Result | Time | What the pass shows |
+| --- | --- | --- | --- |
+| `lists_installs_and_uninstalls_from_a_local_marketplace` | pass | 1.9 s | the marketplace and its plugins are listed; install at user scope, after one consent, then disable, enable and uninstall: each list shows the new state |
+| `stdio_server_receives_keychain_env` | pass | 1.1 s | one keychain record; `connected` and in the keychain; the server's log has the fake value, and no file in the configuration folder holds it |
+| `http_server_receives_keychain_header` | pass | 1.1 s | one keychain record; `connected`; the server's log line ends with the fake bearer value from `headersHelper`, and no file holds it |
+| `remove_deletes_the_entry` | pass | 1.2 s | removing each server deletes its entry from the test store and its record; neither is listed after |
+| `remove_without_scope_wording` | pass | 1.0 s | the scope-less remove ends `done` and the store and records are empty |
+| `remove_in_several_scopes_reports_it` | pass | 1.0 s | fails with "This server is set up in more than one scope. Open its details to choose which to remove."; both entries keep their values |
+| `no_outbound_connection_from_reads` | pass | 9.2 s | none of the 7 reads tried to connect through the proxy; the local HTTP server was reached |
+| `available_read_attempts_recorded` | pass | 1.9 s | exactly 2 refused attempts, the count P3-S1 recorded for 2.1.358 |
+| `enable_and_disable_relisted` | pass | 1.6 s | each second list shows the new state; enabling an id that is not installed fails with "This plugin is not installed here" |
+| `turn_off_for_me_disables_a_project_plugin_locally` | pass | 0.7 s | after the local disable the folder's state is off and the project row is still listed |
+| `marketplace_remove_lists_every_scope` | pass | 1.6 s | one consent, listing the plugin for "you, everywhere", "everyone in this folder" and "you, in this folder"; afterwards none is installed |
 
 Questions P3-S1 left open, answered by these runs:
 
@@ -174,9 +184,11 @@ On each OS, with the scratch configuration above:
    - Add it again and click "Add anyway": "Add MCP server?" appears. Click "Add server": now, and
      only now, `clear-check` is added.
    - Linux (GTK): check that "Cancel" has keyboard focus when the dialog opens and that Enter
-     answers Cancel. If Enter ever adds, it is a release blocker.
-   - macOS: record whether Escape closes the dialog or only beeps; either way it must not add. If
-     it only beeps, it goes under Known limits.
+     answers Cancel.
+   - On every OS, Escape must cancel: the dialog closes and nothing is added. A dialog that only
+     beeps on Escape fails this check.
+   - If Enter ever adds a server, or Escape does not cancel, it blocks the release (see
+     [Release gate](#release-gate)).
 5. Remove `clear-check` from its row.
 
 ### 3. Keyboard only
@@ -211,9 +223,11 @@ Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
 - The menus: "menu" with the item count when opened; each item, and dimmed items read as
   dimmed with "Choose a folder first".
 - The tabs: "tab, 1 of 3, selected" and the panel's name after Tab.
-- The live regions: the status line ("Turning off <name>…", "Loading…"), toasts and the reload banner
-  are each read once, without moving focus; Dismiss is announced; "Checked just now" after Check
-  now; the problem marker's name ("Plugins and MCP, 2 problems").
+- The live regions: the status line ("Turning off <name>…", "Loading…"), toasts and the reload
+  banner are each read once, without moving focus. An error that also shows an inline alert in
+  its panel is read twice, once for the alert and once for its toast (see Known limits). Dismiss
+  is announced; "Checked just now" is read once after Check now, and not again as the time ticks;
+  the problem marker's name ("Plugins and MCP, 2 problems").
 
 ### 5. The install layer and the virtual list (real app)
 
@@ -330,13 +344,16 @@ Both must pass. Record the agent CLI version (its `--version`) next to the resul
 
 ## Known flaky tests
 
-Filled in by the release controller.
+No test is left flaky. These failed under load, on a slow machine or on one OS during Plan 3,
+and each is fixed at its cause.
 
 | Test | Where | Cause | Status |
 | --- | --- | --- | --- |
-| `list_during_long_sync_returns_within_50ms` | `app/src-tauri/tests/commands.rs` | pending | pending |
-| `timeout_kills_grandchildren` | `crates/peroun-cli/tests/process_tree.rs` | pending | pending |
-| `version_ignoring_sigterm_is_killed_and_reads_as_unknown` | `sidecar/tests/claude-version.test.ts` | pending | pending |
+| `list_during_long_sync_returns_within_50ms` | `app/src-tauri/tests/commands.rs` | Setup, not indexing: it reopened each session file for every appended line, 40,000 open and close cycles at about 1.4 ms each on a machine that scans every file on close (59 s of 62 s) | Fixed in `198cfebfe1d6c3ad0ce469b978c10d74772cfe08`: each file's lines are written at once (fixture-only edit of a blind file, approved), bytes and assertions unchanged; 3.1 s. Its nextest override went in `6945d7f2896fad2c995e98a48413ea30eefd68da` |
+| `timeout_kills_grandchildren` | `crates/peroun-cli/tests/process_tree.rs` | The fake had not started its grandchild before the 3 s limit, under load or on the first run of a freshly built binary, so no pid file was found | Fixed in `eaa200f049e663646ae54c5362e7c6630d84711f`: limits of 3, 10 and 30 s are tried until the fake reports a pid, and the pid file is renamed into place; passes with every core busy |
+| `version_ignoring_sigterm_is_killed_and_reads_as_unknown` | `sidecar/tests/claude-version.test.ts` | Two races in the fake script: killed before it wrote its pid file, or between creating and filling it, leaving an empty file read as pid 0 | Fixed in `52786de6eb2ba6358349a1eff91cf0724274f700`: the trap is set first, a finished pid file is renamed into place, and limits of 0.8, 3 and 10 s are tried; passes three times with every core busy |
+| `megabytes_of_noise_do_not_panic` | `crates/peroun-cli/tests/redaction_adversarial.rs` | Not flaky but near the 120 s kill limit: the debug build ran it in about 79 s, spread over small std generics left unoptimised | Fixed in `ec1f0a5b853eea9cca1db69761cc1ed61a41266c`: `opt-level = 2` for the peroun-cli test profile only; 4.5 s, the test unchanged |
+| The keychain record tests | `app/src-tauri/tests/ext_mcp_paths.rs` (Windows only) | Not flaky but failing on Windows every run: records were matched by exact folder text, and the tests stored the `\\?\` form `fs::canonicalize` gives while Peroun looks up the plain form | Fixed in `99bc126c9cdf41d3758e79ec6154895f728164b3`, with UNC folders in `7554eb2d24f625d7a72b71773e888aa9424cca6e`: one folder key for every spelling, compared on both sides; only a Windows run shows it (CI on `main` in [Gates](#gates)) |
 
 ## Known limits
 
@@ -349,8 +366,30 @@ Filled in by the release controller.
   - Non-ASCII or lookalike secret names are not matched.
   - `user:pass@host` without a scheme is not masked.
   - Unpadded base64 that contains "/" is not masked.
+  - JSON escaped twice, such as `\\\"password\\\":\\\"x\\\"`, is not masked.
+- The list can show a spoofed target: a server line whose command is any file named
+  `peroun-mcp-env`, such as `/usr/bin/sh ./x/peroun-mcp-env run mcp-<id> -- node s.mjs`, reads
+  as wrapped and lists `node s.mjs`. The server's details show the real command, and a remove is
+  decided by Peroun's records only.
 - On Windows the helper cannot end a server's process tree when the agent ends the helper, and
   an `npx.cmd` shim exits with 127, as it does for the agent itself.
+- On Windows, when a run's direct child has already exited, its grandchildren survive, the run
+  reads as a timeout, and its output reader threads are not reclaimed.
+- On Unix, ending a timed-out run signals its process group, which in theory could be a recycled
+  group of the same number.
+- On Windows, if the second rename while installing the helper fails, no helper is at its path
+  until the next install succeeds, so servers that use it do not start. No value leaks.
+- A script in the web view can type into any open terminal through `pty_write`, the agent's own
+  terminal included, so it can run agent commands there. The core cannot stop that today; the gap
+  predates Plan 3.
+- The core applies a health-watch call only when its number is higher than the last it applied.
+  After a reload of the web view with the system clock set back, the new page's calls are ignored
+  until the clock passes the old page's last number; an ignored "off" leaves timed checks running
+  while the tab is hidden.
+- If sending a job's running event panics, that job's work and its final event are lost, and the
+  UI waits on it forever. Sending ignores its own errors, so this needs a panic inside it.
+- An error that a panel also shows as an inline alert is read twice by a screen reader, once for
+  the alert and once for its toast. Frozen tests require both.
 - Health commands are keyed by server name: removing a server drops the command for that name in
   every scope and folder.
 - Saved values stay in the keychain for a server that leaves the list without a remove Peroun
@@ -362,15 +401,47 @@ Filled in by the release controller.
   revisited.
 - The end-to-end harness does not move the system temporary folder, so anything the agent CLI
   writes there stays outside the test's own folder.
-- Follow-ups parked for later plans:
-  - partial output after the grace period;
-  - U+009B control handling;
-  - the `taskkill` path repeated in three crates;
-  - the data folder's owner check;
-  - cleanup of leftover `.tmp` files;
-  - the duplicate terminal-size constant;
-  - the double failure report;
-  - a transient read error that sets a good file aside.
+
+## Follow-ups
+
+Every Minor finding of the three final reviews that 0.5.0 leaves open, from the fix reports'
+"left" lists and the re-reviews. None touches consent, secrets, or whether a keychain value is
+deleted.
+
+| Item | Source | What is left |
+| --- | --- | --- |
+| A-M2 | Final review A; Rust fix report | Windows: end a run's whole tree with a Job Object, so grandchildren of an exited child do not survive |
+| A-M3 | Final review A; Rust fix report | Unix: change the reap order so a timed-out run never signals a recycled process group |
+| A-M4 | Final review A; Rust fix report | Windows: restore the helper when its second rename fails |
+| A-R1 | Final review A, re-review 1 | Treat a list target as wrapped only when it names the helper Peroun installed |
+| A-R2 | Final review A, re-review 1 | Mask secrets in JSON that is escaped twice |
+| B-M4 | Final review B; Rust fix report | Work out each keychain record's folder key once, at load and insert, not under the settings lock on every lookup |
+| B-M5 | Final review B; Rust fix report | Give "Show available plugins" the 300 s network timeout; a blind test pins 20 s, so the spec changes first |
+| B-M7 | Final review B; Rust fix report | Match folders without case on macOS, so a case variant finds its record and its open sessions |
+| B-M8 | Final review B; Rust fix report | Send a change event after a failure that still changed state, so the list is not stale |
+| B-M9 | Final review B; Rust fix report | Count every lazy chunk of the manager in its budget, not only `ExtensionsView-*` |
+| B-R-M1 | Final review B, re-review 1 | Send a job's failed event once when sending its running event panicked |
+| C-1 | Final review C; UI fix report | Read an error once: an inline alert or a toast, not both; frozen tests hold both |
+| C-2 | Final review C; UI fix report | Drop `role="status"` from the quiet toast stack and reload banner; frozen tests hold it |
+| C-3 | Final review C; UI fix report | Give Refresh plugins and Refresh marketplaces a busy state |
+| C-5 | Final review C; UI fix report | Name each row's Sign in button after its server; frozen tests hold the bare name |
+| C-6 | Final review C; UI fix report | Colour a row from open sessions in the chosen folder only; a frozen test holds every session |
+| C-7 | Final review C; UI fix report | Replace the product-name label for the `gitHub` source kind with a generic one; the owner's decision, and a frozen test holds it |
+| C-8 | Final review C; UI fix report | Amend the spec or build what it still asks: search on every tab, a checked time on Plugins, no switch for managed plugins, the Homepage line |
+| C-12 | Final review C; UI fix report | After Add, say how to see the new server; a frozen test holds the toast text |
+| C-R1-2 | Final review C, re-review 1 | Name the folder in messages from work that ends after a folder change, and close details only for the folder a remove was for |
+| C-R1-4 | Final review C, re-review 1 | Let the core accept a page's health-watch numbers after a reload with the clock set back |
+
+Parked earlier for later plans:
+
+- partial output after the grace period;
+- U+009B control handling;
+- the `taskkill` path repeated in three crates;
+- the data folder's owner check;
+- cleanup of leftover `.tmp` files;
+- the duplicate terminal-size constant;
+- the double failure report;
+- a transient read error that sets a good file aside.
 
 ## Tasks
 
