@@ -8,6 +8,7 @@ use std::time::Instant;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_cli::text::clean_line;
+use serde_json::Value;
 
 use super::sniff::has_image_magic;
 use super::{
@@ -154,6 +155,17 @@ impl AttachmentStore {
 
     pub fn drop_session(&self, key: &str) {
         lock(&self.inner).sessions.remove(key);
+    }
+
+    /// Forgets what waits for a session once the agent reports it closed. A restarted session
+    /// takes a new key, so nothing could send these again.
+    pub fn on_agent_event(&self, name: &str, payload: &Value) {
+        if name == "agent-event"
+            && payload["event"]["kind"] == "closed"
+            && let Some(key) = payload["sessionKey"].as_str()
+        {
+            self.drop_session(key);
+        }
     }
 
     /// Forgets what waits for a session that closed or is gone.
