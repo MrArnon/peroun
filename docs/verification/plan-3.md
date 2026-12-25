@@ -197,10 +197,28 @@ Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
 
 ### 5. The install layer and the virtual list (real app)
 
-1. With network access, Show available plugins on a marketplace with more than 10 plugins.
-2. Open an Install menu near the middle of the list and leave the pointer still for a few
-   seconds while the list measures its rows: the menu must stay open.
-3. Then scroll the list by hand and record what the menu does.
+1. Make a synthetic local marketplace of 30 plugins. Each holds one command file and nothing
+   that runs:
+
+   ```sh
+   node scripts/make-marketplace.mjs /tmp/peroun-check/market 30
+   ```
+
+   On Windows: `node scripts\make-marketplace.mjs "$env:TEMP\peroun-check\market" 30`.
+2. With the scratch configuration, open Plugins and MCP, Marketplaces, and add the folder
+   `/tmp/peroun-check/market` (on Windows, the folder printed by the script). `check-market`
+   lists 30 plugins.
+3. Plugins: Show available plugins. The `check-plugin-…` rows fill a scrolling list.
+4. Open the Install menu of a row near the middle of the list as soon as the list appears, and
+   leave the pointer still for a few seconds while the list measures its rows and scrolls itself.
+   Expected: the menu stays open.
+5. Open the menu with the keyboard (Enter on Install), so focus is in the menu, then scroll the
+   list that holds the button with the wheel or trackpad. Expected: the menu closes and focus is
+   back on that row's Install button. Do the same by scrolling the panel around the list, with
+   the same result.
+6. Nothing else closes the menu while it is open, apart from Escape, Tab, a choice, a click
+   outside it and a window resize.
+7. Remove `check-market` on the Marketplaces tab.
 
 ### 6. The helper on Windows
 
