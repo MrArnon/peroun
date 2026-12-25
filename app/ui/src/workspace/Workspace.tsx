@@ -120,7 +120,10 @@ const setUnread = (id: string, unread: boolean) => {
 };
 
 const focusComposer = (key: string) =>
-  document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
+  document
+    .getElementById(`panel-chat:${key}`)
+    ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
+    ?.focus();
 
 const NewSessionDialog = lazyPart(
   () => import("./NewSessionDialog").then((m) => m.NewSessionDialog),
