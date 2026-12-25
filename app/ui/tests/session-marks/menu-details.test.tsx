@@ -210,3 +210,18 @@ test("stored marks of the wrong type do not show and do not break search", async
   await waitFor(() => expect(mocks.searchSessions).toHaveBeenCalled());
   expect(screen.getByRole("listbox", { name: "Sessions" })).toBeInTheDocument();
 });
+
+test("a stored name of the wrong type leaves the rename field empty", async () => {
+  const sessions = { "id-1": { name: 7, at: 1 } };
+  localStorage.setItem(META_KEY, JSON.stringify({ version: 1, sessions }));
+  act(() => {
+    dispatchEvent(new StorageEvent("storage", { key: META_KEY }));
+  });
+  await renderSidebar();
+
+  fireEvent.contextMenu(screen.getByRole("option", { name: "Fix the parser" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename session" });
+  expect(within(dialog).getByRole("textbox", { name: "Session name" })).toHaveValue("");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+});

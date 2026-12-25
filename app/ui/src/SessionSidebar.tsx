@@ -339,7 +339,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   };
 
   // Stored marks are not checked on load, so only a literal true counts.
-  const flag = (id: string, f: string) => marks[id]?.[f as "pinned"] === true;
+  const flag = (id: string, f: "pinned" | "archived" | "unread") => marks[id]?.[f] === true;
   const shows = ({ id }: SessionRow) => {
     const archived = flag(id, "archived");
     if (filter === "archived") return archived;

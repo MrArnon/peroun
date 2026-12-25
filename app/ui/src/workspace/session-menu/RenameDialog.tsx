@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { sessionMarks, setSessionMarks } from "../sessionMeta";
+import { displayName, setSessionMarks } from "../sessionMeta";
 import { useModal } from "../useModal";
 
 export function RenameDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const ref = useRef<HTMLFormElement>(null);
-  const [text, setText] = useState(() => sessionMarks(id)?.name ?? "");
+  const [text, setText] = useState(() => displayName(id, ""));
   const uid = useId();
   useModal(ref, onClose);
   return createPortal(
