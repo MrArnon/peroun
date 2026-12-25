@@ -7,15 +7,87 @@ import {
   useCollapseByDefault,
   useGroupList,
 } from "../groupPrefs";
+import {
+  lastNotifyProblem,
+  type NotifyProblem,
+  onNotifyProblem,
+  REASON_TEXT,
+  sendTestNotification,
+  type TestResult,
+} from "../notify";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
+function testText(result: TestResult): string {
+  switch (result.outcome) {
+    case "sent":
+      return "Sent. If nothing appeared, allow notifications for Peroun in your system's notification settings and check that do-not-disturb is off.";
+    case "blocked":
+      return "Blocked by the system. Allow notifications for Peroun in your system's notification settings, then try again.";
+    case "failed":
+      return `Not sent: ${REASON_TEXT[result.reason]}.`;
+  }
+}
+
+function ProblemLine({ problem }: { problem: NotifyProblem }) {
+  const when = new Date(problem.at);
+  return (
+    <p className="settings-hint">
+      The last notification, at{" "}
+      <time dateTime={when.toISOString()}>{when.toLocaleTimeString()}</time>,{" "}
+      {problem.outcome === "blocked"
+        ? "was blocked by the system. Allow notifications for Peroun in your system's notification settings."
+        : `was not shown: ${REASON_TEXT[problem.reason]}.`}
+    </p>
+  );
+}
+
+function TestNotification() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // Disabling the focused button drops focus to the body; give it back unless the user moved on.
+    if (document.activeElement === document.body) button.current?.focus();
+  }, [busy]);
+  const send = async () => {
+    refocus.current = document.activeElement === button.current;
+    setBusy(true);
+    setResult("");
+    const answer = await sendTestNotification();
+    setResult(testText(answer));
+    setBusy(false);
+  };
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="dialog-button"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        onClick={() => void send()}
+      >
+        Send a test notification
+      </button>
+      <p role="status" className="settings-hint">
+        {result}
+      </p>
+    </>
+  );
+}
+
 export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => void }) {
   const themeId = useId();
   const notifyHint = useId();
   const [notify, setNotify] = useState(notificationsEnabled);
+  const [problem, setProblem] = useState(lastNotifyProblem);
+  useEffect(() => onNotifyProblem(setProblem), []);
   const modeId = useId();
   const modeHint = useId();
   const [mode, setMode] = useState(defaultMode);
@@ -158,9 +230,11 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           Notify me when a session needs me or finishes
         </label>
         <p id={notifyHint} className="settings-hint">
-          Only while Peroun is in the background. A notification shows the session name and its
-          state, never what was said.
+          When a session is out of view: Peroun is in the background, or the session's tab is not
+          showing. A notification shows the session name and its state, never what was said.
         </p>
+        {problem && <ProblemLine problem={problem} />}
+        <TestNotification />
       </section>
       <section className="settings-section">
         <h3>Connections</h3>

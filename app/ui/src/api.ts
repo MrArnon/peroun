@@ -199,3 +199,10 @@ export const resolvePath = (cwd: string, path: string) =>
   invoke<string | null>("resolve_path", { cwd, path });
 export const openPath = (abs: string) => invoke<void>("open_path", { path: abs });
 export const revealPath = (abs: string) => invoke<void>("reveal_path", { path: abs });
+
+export type NotifyKind = "needsYou" | "finished" | "failed" | "test";
+export type NotifyFailure = "noService" | "refused" | "timedOut";
+export type NotifyOutcome =
+  { outcome: "sent" } | { outcome: "blocked" } | { outcome: "failed"; reason: NotifyFailure };
+export const notifySend = (kind: NotifyKind, title: string) =>
+  invoke<NotifyOutcome>("notify_send", { kind, title });

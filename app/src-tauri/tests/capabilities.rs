@@ -20,10 +20,9 @@ fn permissions() -> Vec<String> {
 }
 
 #[test]
-fn notification_permission_granted() {
+fn badge_and_theme_permissions_granted() {
     let perms = permissions();
     for needed in [
-        "notification:default",
         "core:window:allow-set-badge-count",
         "core:window:allow-set-theme",
     ] {
@@ -32,4 +31,15 @@ fn notification_permission_granted() {
             "missing permission {needed}; have {perms:?}"
         );
     }
+}
+
+#[test]
+fn webview_has_no_notification_permission() {
+    let perms = permissions();
+    assert!(!perms.is_empty());
+    let found: Vec<&String> = perms
+        .iter()
+        .filter(|p| p.starts_with("notification:"))
+        .collect();
+    assert!(found.is_empty(), "notification permissions left: {found:?}");
 }

@@ -495,6 +495,15 @@ function settleAttention(state: WorkspaceState): WorkspaceState {
   return { ...state, attention: Object.fromEntries(kept.map((k) => [k, state.attention[k]])) };
 }
 
+/** True when the session's chat tab is the active tab of some pane. */
+export function isSessionVisible(state: WorkspaceState, key: string): boolean {
+  const id = `chat:${key}`;
+  return (
+    state.tabs.some((t) => t.id === id && t.kind === "chat") &&
+    state.panes.some((p) => p.active === id)
+  );
+}
+
 /** Sessions that need the user, in Live sessions order. */
 export const needingYou = (state: WorkspaceState): string[] =>
   state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key);
