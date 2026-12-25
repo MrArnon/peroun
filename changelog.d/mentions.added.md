@@ -1,0 +1,1 @@
+- Type @ in the message box to mention a file or folder of the session's folder.

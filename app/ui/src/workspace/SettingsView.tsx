@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
 import { groupLabel, NO_FOLDER } from "../grouping";
 import {
@@ -94,6 +95,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const removalId = useId();
   const [removal, setRemoval] = useState(liveRemoval);
   const [git, setGit] = useState(initGit);
+  const [cycles, setCycles] = useState(shiftTabCycles);
+  const cyclesHint = useId();
   const hidden = useGroupList(HIDDEN_KEY);
   const collapseGroups = useCollapseByDefault();
   const collapseBox = useRef<HTMLInputElement>(null);
@@ -177,6 +180,21 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           />
           Create a git repository when a folder has none
         </label>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={cycles}
+            aria-describedby={cyclesHint}
+            onChange={(e) => {
+              setCycles(e.target.checked);
+              setShiftTabCycles(e.target.checked);
+            }}
+          />
+          Shift+Tab in the message box changes the mode
+        </label>
+        <p id={cyclesHint} className="settings-hint">
+          Turn off to move focus back with Shift+Tab, as elsewhere.
+        </p>
         <label className="settings-check">
           <input
             ref={collapseBox}
