@@ -410,8 +410,32 @@ const NOT_DELETED: &str = "Peroun could not delete this server's saved values fr
 const NOT_FORGOTTEN: &str = "Peroun could not update its settings, so this server's saved values were left in the keychain.";
 const GONE_DELETED: &str = "Peroun deleted the values it had saved for this server.";
 
-fn with_note(mut result: Value, note: Option<&str>) -> Value {
-    if let Some(note) = note {
+/// Why saved values stayed in the keychain after a remove.
+#[derive(Clone, Copy)]
+enum Kept {
+    Left(&'static str),
+    NotDeleted,
+}
+
+impl Kept {
+    fn text(self) -> &'static str {
+        match self {
+            Kept::Left(text) => text,
+            Kept::NotDeleted => NOT_DELETED,
+        }
+    }
+
+    fn kind(self) -> &'static str {
+        match self {
+            Kept::Left(_) => "left",
+            Kept::NotDeleted => "notDeleted",
+        }
+    }
+}
+
+fn with_note(mut result: Value, kept: Option<Kept>) -> Value {
+    if let Some(kept) = kept {
+        let note = kept.text();
         let text = result["message"].as_str().unwrap_or_default();
         let joined = if text.is_empty() {
             note.to_string()
@@ -419,12 +443,7 @@ fn with_note(mut result: Value, note: Option<&str>) -> Value {
             format!("{text} {note}")
         };
         result["message"] = Value::String(joined);
-        let kept = if note == NOT_DELETED {
-            "notDeleted"
-        } else {
-            "left"
-        };
-        result["keychain"] = Value::String(kept.to_string());
+        result["keychain"] = Value::String(kept.kind().to_string());
     }
     result
 }
@@ -448,15 +467,15 @@ fn says_not_in_scope(out: &peroun_cli::run::Output, name: &str, scope: Scope) ->
 type Key = (String, Scope, Option<String>);
 
 /// Records first, then entries: a failed write deletes nothing.
-fn forget_servers(ctx: &Ctx, keys: &[Key]) -> Option<&'static str> {
+fn forget_servers(ctx: &Ctx, keys: &[Key]) -> Option<Kept> {
     let dropped = ctx.settings.update(|s| {
         keys.iter()
             .flat_map(|k| s.drop_older(k, ""))
             .collect::<Vec<_>>()
     });
     match dropped {
-        Err(_) => Some(NOT_FORGOTTEN),
-        Ok(entries) => (!delete_entries(ctx, &entries)).then_some(NOT_DELETED),
+        Err(_) => Some(Kept::Left(NOT_FORGOTTEN)),
+        Ok(entries) => (!delete_entries(ctx, &entries)).then_some(Kept::NotDeleted),
     }
 }
 
@@ -525,7 +544,7 @@ pub(crate) fn remove(
             }
             None => (!recorded.is_empty()).then_some(OPEN_DETAILS),
             Some(scope) if !recorded.is_empty() && says_not_in_scope(&out, &server, scope) => {
-                Some(forget_servers(ctx, &recorded).unwrap_or(GONE_DELETED))
+                Some(forget_servers(ctx, &recorded).map_or(GONE_DELETED, Kept::text))
             }
             Some(_) => None,
         };
@@ -539,9 +558,9 @@ pub(crate) fn remove(
     let note = match confirmed {
         Some(removed) => match recorded.iter().find(|k| k.1 == removed) {
             Some(k) => forget_servers(ctx, std::slice::from_ref(k)),
-            None => in_keychain.then_some(NO_RECORD),
+            None => in_keychain.then_some(Kept::Left(NO_RECORD)),
         },
-        None => (!recorded.is_empty() || in_keychain).then_some(SCOPE_UNKNOWN),
+        None => (!recorded.is_empty() || in_keychain).then_some(Kept::Left(SCOPE_UNKNOWN)),
     };
     Ok(with_note(removed_message(&out), note))
 }
