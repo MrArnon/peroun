@@ -17,7 +17,7 @@ function decode(dataBase64: string): Uint8Array {
   return bytes;
 }
 
-const PANE_KEY = /^focusPane[1-4]$/;
+const APP_KEY = /^(focusPane[1-4]|nextSession|previousSession|reopenTab|newTerminal)$/;
 
 export function attach(
   el: HTMLElement,
@@ -28,12 +28,13 @@ export function attach(
 ): () => void {
   let alive = true;
   term.loadAddon(fit);
-  // xterm cancels the Ctrl keys it turns into control codes; the pane keys must reach the app
-  // so focus can always leave the terminal.
+  // xterm cancels the Ctrl keys it turns into control codes; the pane and session keys must
+  // reach the app so focus can always leave the terminal. Ctrl+L stays the shell's.
   const platform = currentPlatform();
-  term.attachCustomKeyEventHandler?.(
-    (e) => !(e.type === "keydown" && PANE_KEY.test(actionFor(e, platform) ?? "")),
-  );
+  term.attachCustomKeyEventHandler?.((e) => {
+    const action = e.type === "keydown" ? (actionFor(e, platform) ?? "") : "";
+    return !(APP_KEY.test(action) || (action === "focusMessage" && platform === "mac"));
+  });
   term.open(el);
   if (alreadyExited) term.write("\r\n[process exited]\r\n");
   const offTheme = onResolvedThemeChange((t) => {
