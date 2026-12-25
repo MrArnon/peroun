@@ -1,11 +1,15 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { loadAttaching } from "./load";
 
+type Dropping = typeof import("./dropping");
+let loaded: Dropping | undefined;
+
+/** Listens for files dropped on `box`; also hands back the attach glyph from the same chunk. */
 export function useFileDrop(
   box: RefObject<HTMLElement | null>,
   onDrop: (paths: string[]) => void,
-): boolean {
+): [boolean, Dropping | undefined] {
   const [over, setOver] = useState(false);
+  const [mod, setMod] = useState(loaded);
   const drop = useRef(onDrop);
   drop.current = onDrop;
 
@@ -13,8 +17,12 @@ export function useFileDrop(
     let off: (() => void) | undefined;
     let gone = false;
     // Outside the app shell the webview API fails, and drops are simply not heard.
-    loadAttaching()
-      .then((m) => m.listenDrop(box, setOver, (paths) => drop.current(paths)))
+    import("./dropping")
+      .then((m) => {
+        loaded = m;
+        setMod(m);
+        return m.listenDrop(box, setOver, (paths) => drop.current(paths));
+      })
       .then(
         (u) => {
           if (gone) u();
@@ -28,5 +36,5 @@ export function useFileDrop(
     };
   }, [box]);
 
-  return over;
+  return [over, mod];
 }

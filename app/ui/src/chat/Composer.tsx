@@ -144,7 +144,9 @@ export function Composer({
       },
     );
   };
-  const dropping = useFileDrop(area, (paths) => adding(attachmentAddPaths(sessionKey, paths)));
+  const [dropping, glyph] = useFileDrop(area, (paths) =>
+    adding(attachmentAddPaths(sessionKey, paths)),
+  );
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || closed === "/"
@@ -194,9 +196,11 @@ export function Composer({
     box.current?.setSelectionRange(next.caret, next.caret);
   };
 
+  // The chunk loads on first use, so a chat with nothing attached never fetches it.
+  const has = pending.length > 0;
   useEffect(() => {
-    loadAttaching().then(setMod, () => {});
-  }, []);
+    if (has) loadAttaching().then(setMod, () => {});
+  }, [has]);
 
   useEffect(() => {
     if (disabled) clearPendingAttachments(sessionKey);
@@ -334,7 +338,7 @@ export function Composer({
             disabled={disabled}
             onClick={() => adding(attachmentPick(sessionKey))}
           >
-            {mod && <mod.Paperclip />}
+            {glyph && <glyph.Paperclip />}
           </button>
           {mode && onSetMode && (
             <ModeMenu
