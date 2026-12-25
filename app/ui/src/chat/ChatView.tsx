@@ -300,7 +300,10 @@ function ChatSession({
         running={state.running}
         onInterrupt={() => {
           stopping.current = true;
-          agentInterrupt(sessionKey).catch((e) => fail(e, false));
+          agentInterrupt(sessionKey).catch((e) => {
+            stopping.current = false;
+            fail(e, false);
+          });
         }}
         mode={state.mode}
         modeFromSettings={state.modeFromSettings === true}
