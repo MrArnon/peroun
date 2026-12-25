@@ -18,6 +18,9 @@ export const STATUS: Record<McpStatus, { kind: StatusKind; text: string }> = {
   unknown: { kind: "unknown", text: "Unknown" },
 };
 
+/** A status this build does not know reads as Unknown. */
+export const knownStatus = (s: McpStatus): McpStatus => (Object.hasOwn(STATUS, s) ? s : "unknown");
+
 const FROM_LIVE: Record<McpLive["status"], McpStatus> = {
   failed: "failed",
   "needs-auth": "needsAuth",
@@ -36,7 +39,13 @@ const LIVE_ORDER: McpLive["status"][] = [
   "unknown",
 ];
 
-export const liveStatus = (row: McpLive): McpStatus => FROM_LIVE[row.status] ?? "unknown";
+const rank = (s: McpLive["status"]) => {
+  const i = LIVE_ORDER.indexOf(s);
+  return i < 0 ? LIVE_ORDER.length : i;
+};
+
+export const liveStatus = (row: McpLive): McpStatus =>
+  Object.hasOwn(FROM_LIVE, row.status) ? FROM_LIVE[row.status] : "unknown";
 
 export const TRANSPORT: Record<Transport, string> = {
   stdio: "program",
@@ -86,9 +95,7 @@ export function badgeFor(
   health: readonly HealthResult[],
 ): Badge {
   const rows = [...live.values()].flatMap((list) => list.filter((r) => r.name === server.name));
-  const worst = [...rows].sort(
-    (a, b) => LIVE_ORDER.indexOf(a.status) - LIVE_ORDER.indexOf(b.status),
-  )[0];
+  const worst = [...rows].sort((a, b) => rank(a.status) - rank(b.status))[0];
   // A session waits for the approval the check reported: that is not Starting.
   const waiting = worst?.status === "pending" && server.status === "needsApproval";
   if (worst && !waiting) {
@@ -112,9 +119,10 @@ export function badgeFor(
       detail: failed.line || null,
     };
   }
+  const status = knownStatus(server.status);
   return {
-    status: server.status,
-    ...STATUS[server.status],
+    status,
+    ...STATUS[status],
     source: "check",
     sessions: 0,
     detail: server.detail,

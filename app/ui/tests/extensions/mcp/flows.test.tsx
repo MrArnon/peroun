@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { McpLive } from "../../../src/agent-types";
 import { live, mocks, resetApi } from "../../workspace/helpers";
 import {
   details,
@@ -296,4 +297,29 @@ test("a failed settings read falls back to Off and is tried again when shown", a
   panel.update({ visible: true });
   await waitFor(() => expect(select).toHaveDisplayValue("Every 15 minutes"));
   expect(ext.extHealthSettings).toHaveBeenCalledTimes(2);
+});
+
+test("a status this build does not know reads as Unknown", async () => {
+  const folder = freshFolder();
+  mocks.agentList.mockResolvedValue([live("k1", folder, "ready")]);
+  const odd = { ...liveRow("srv-live", "connected"), status: "warming" } as unknown as McpLive;
+  liveByKey.set("k1", [odd, liveRow("srv-live", "connected")]);
+  jobResults.set(
+    "job-list",
+    listResult([
+      server("srv-new", "brandNew" as ServerRow["status"]),
+      server("srv-live", "connected"),
+    ]),
+  );
+  jobResults.set("job-get:srv-new", {
+    ok: true,
+    result: details("srv-new", { status: "brandNew" as ServerRow["status"] }),
+  });
+  renderPanel({ folder });
+  await checkNow("srv-new");
+  expect(within(rowOf("srv-new")).getAllByText("Unknown").length).toBeGreaterThan(0);
+  await waitFor(() => expect(rowOf("srv-live").textContent).toMatch(/in 2 open sessions/));
+  expect(within(rowOf("srv-live")).getAllByText("Connected").length).toBeGreaterThan(0);
+  await openDetails("srv-new");
+  expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
 });

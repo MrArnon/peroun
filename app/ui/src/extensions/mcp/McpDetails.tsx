@@ -12,7 +12,7 @@ import { StatusShape } from "../parts/StatusShape";
 import { HealthSection } from "./HealthSection";
 import { FolderSection, SessionsSection } from "./LiveSections";
 import { RemoveConfirm } from "./RemoveConfirm";
-import { type Badge, SCOPE_PHRASE, STATUS, TRANSPORT } from "./status";
+import { type Badge, knownStatus, SCOPE_PHRASE, STATUS, TRANSPORT } from "./status";
 import type { Live } from "./useLive";
 
 export const WARNING =
@@ -90,8 +90,8 @@ export function McpDetails(props: Props) {
   }, [jobs, name]);
 
   const details = read.state === "read" ? read.details : null;
-  const status =
-    badge ?? (details?.status ? { ...STATUS[details.status], status: details.status } : null);
+  const known = details?.status ? knownStatus(details.status) : null;
+  const status = badge ?? (known ? { ...STATUS[known], status: known } : null);
   const web = details ? details.transport === "http" || details.transport === "sse" : false;
   const removable = details !== null && !details.readOnly && REMOVABLE.includes(details.scope);
 
