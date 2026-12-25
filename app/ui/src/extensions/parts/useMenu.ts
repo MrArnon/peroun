@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -46,8 +47,10 @@ export function useMenu<T extends Choice>(
 
   const close = () => {
     setAt(null);
-    button.current?.focus();
+    button.current?.focus({ preventScroll });
   };
+
+  const dismiss = useCallback(() => setAt(null), []);
 
   const choose = (i: number) => {
     const item = items[i];
@@ -76,12 +79,27 @@ export function useMenu<T extends Choice>(
     else if (e.key === "Enter" || e.key === " ") choose(at);
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") {
-      setAt(null);
+      // A menu in a layer sits outside the row, so Tab starts again from the button.
+      close();
+      if (e.shiftKey) e.preventDefault();
       return;
     } else return;
     e.preventDefault();
     e.stopPropagation();
   };
 
-  return { at, open, setAt, button, menu, menuId, close, choose, toggle, onButtonKey, onMenuKey };
+  return {
+    at,
+    open,
+    setAt,
+    button,
+    menu,
+    menuId,
+    close,
+    dismiss,
+    choose,
+    toggle,
+    onButtonKey,
+    onMenuKey,
+  };
 }

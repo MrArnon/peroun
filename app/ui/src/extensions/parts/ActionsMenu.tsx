@@ -1,11 +1,14 @@
+import { useRef } from "react";
 import { ExtIcon } from "../icons";
+import { MenuLayer } from "./MenuLayer";
 import { useMenu } from "./useMenu";
 
 type Item = { label: string; onSelect: () => void; disabled?: boolean };
 type Props = { label: string; items: Item[] };
 
 export function ActionsMenu({ label, items }: Props) {
-  const m = useMenu(items, (item) => item.onSelect());
+  const layer = useRef<HTMLDivElement>(null);
+  const m = useMenu(items, (item) => item.onSelect(), { area: layer, preventScroll: true });
 
   return (
     <span className="ext-menu">
@@ -23,7 +26,7 @@ export function ActionsMenu({ label, items }: Props) {
       >
         <ExtIcon name="more" />
       </button>
-      {m.open && (
+      <MenuLayer open={m.open} button={m.button} layer={layer} onAway={m.dismiss}>
         <div
           ref={m.menu}
           id={m.menuId}
@@ -47,7 +50,7 @@ export function ActionsMenu({ label, items }: Props) {
             </button>
           ))}
         </div>
-      )}
+      </MenuLayer>
     </span>
   );
 }
