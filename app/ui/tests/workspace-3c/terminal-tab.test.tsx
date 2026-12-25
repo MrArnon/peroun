@@ -40,6 +40,10 @@ afterEach(() => {
 });
 
 const seed = async () => {
+  localStorage.setItem(
+    "peroun.workspace.layout",
+    JSON.stringify({ panes: [{ tabs: ["chat:s-1"], active: "chat:s-1" }], focus: 0 }),
+  );
   mocks.agentList.mockResolvedValue([live("s-1", "/repo/alpha", "ready")]);
   await renderApp();
   const pane = await screen.findByRole("region", { name: "Pane 1" });
