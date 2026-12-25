@@ -1,4 +1,12 @@
-import type { Component, ComponentKind, JobError, Plugin, PluginScope, Scope } from "../api";
+import type {
+  Component,
+  ComponentKind,
+  JobError,
+  Plugin,
+  PluginAction,
+  PluginScope,
+  Scope,
+} from "../api";
 
 export const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -18,6 +26,17 @@ export const SCOPE_PHRASE: Record<PluginScope, string> = {
   managed: "set by your organisation",
   other: "installed",
 };
+
+const PROGRESS: Record<PluginAction, string> = {
+  install: "Installing",
+  uninstall: "Uninstalling",
+  enable: "Turning on",
+  disable: "Turning off",
+  update: "Updating",
+};
+
+export const progress = (action: PluginAction, name?: string) =>
+  name ? `${PROGRESS[action]} ${name}…` : `${PROGRESS[action]}…`;
 
 export const INSTALL_SCOPES: { scope: Scope; label: string }[] = [
   { scope: "user", label: "For you, everywhere" },

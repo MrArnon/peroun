@@ -6,6 +6,7 @@ import {
   extMarketplaceAction,
   extMarketplaces,
   type Marketplace,
+  type MarketplaceAction,
   type MarketplaceActionRequest,
   onExtChanged,
   type SourceKind,
@@ -13,6 +14,7 @@ import {
 import type { PanelProps } from "../ExtensionsView";
 import { ExtIcon } from "../icons";
 import { ActionsMenu } from "../parts/ActionsMenu";
+import { StatusShape } from "../parts/StatusShape";
 import { errorMessage, plural } from "../plugins/text";
 
 const KIND: Record<SourceKind, string> = {
@@ -24,6 +26,10 @@ const KIND: Record<SourceKind, string> = {
   other: "Other",
 };
 
+type Pending = { action: MarketplaceAction; text: string };
+
+const ALL = "\u0000all";
+
 export function MarketplacesPanel({ jobs, visible }: PanelProps) {
   const [markets, setMarkets] = useState<Marketplace[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -32,6 +38,8 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
   const [source, setSource] = useState("");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [pending, setPending] = useState<ReadonlyMap<string, Pending>>(new Map());
+  const running = useRef(new Set<string>());
   const loadedAt = useRef<number | null>(null);
   const seq = useRef(0);
   const hintId = useId();
@@ -61,6 +69,22 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
     void load();
   }, [visible, changes, load]);
 
+  const track = async (key: string, text: string, req: MarketplaceActionRequest) => {
+    if (running.current.has(key)) return null;
+    running.current.add(key);
+    setPending((m) => new Map(m).set(key, { action: req.action, text }));
+    try {
+      return await act(req);
+    } finally {
+      running.current.delete(key);
+      setPending((m) => {
+        const next = new Map(m);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
   const act = async (req: MarketplaceActionRequest) => {
     const o = await jobs.run<ActionMessage>(() => extMarketplaceAction(req));
     if (o.ok) {
@@ -84,6 +108,10 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
       setSourceError(null);
     } else if (o.error.code === "invalidInput") setSourceError(errorMessage(o.error));
   };
+
+  const working = [...pending.values()].map((w) => w.text);
+  const statusText = [...(loading ? ["Loading…"] : []), ...working].join(" ");
+  const all = pending.get(ALL);
 
   return (
     <div className="plg-panel">
@@ -132,7 +160,7 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
         </button>
       </div>
       <p className="plg-status" role="status">
-        {loading ? "Loading…" : ""}
+        {working.length > 0 ? <StatusShape kind="busy" text={statusText} /> : statusText}
       </p>
       {error && (
         <p className="plg-error" role="alert">
@@ -143,48 +171,67 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
         <p className="plg-muted">No marketplaces added.</p>
       )}
       <ul className="plg-list" aria-label="Marketplaces">
-        {(markets ?? []).map((m) => (
-          <li key={m.name} className="plg-row">
-            <div className="plg-line">
-              <span className="plg-name">{m.name}</span>
-              <span className="plg-end">
-                <button
-                  type="button"
-                  className="ext-icon-button"
-                  aria-label={`Update ${m.name}`}
-                  title={`Update ${m.name}`}
-                  onClick={() => void act({ action: "update", name: m.name })}
-                >
-                  <ExtIcon name="refresh" />
-                </button>
-                <ActionsMenu
-                  label={`More actions for ${m.name}`}
-                  items={[
-                    {
-                      label: "Remove…",
-                      onSelect: () => void act({ action: "remove", name: m.name }),
-                    },
-                  ]}
-                />
-              </span>
-            </div>
-            <p className="plg-sub mkt-sub">
-              <span className="plg-muted">{`${KIND[m.kind] ?? KIND.other} · `}</span>
-              <span className="mkt-source">{m.source}</span>
-              {m.plugins !== null && (
-                <span className="plg-muted">{` · ${plural(m.plugins, "plugin", "plugins")}`}</span>
-              )}
-            </p>
-          </li>
-        ))}
+        {(markets ?? []).map((m) => {
+          const busy = pending.get(m.name);
+          const updating = busy?.action === "update";
+          return (
+            <li key={m.name} className="plg-row" aria-busy={busy ? true : undefined}>
+              <div className="plg-line">
+                <span className="plg-name">{m.name}</span>
+                <span className="plg-end">
+                  <button
+                    type="button"
+                    className="ext-icon-button"
+                    aria-label={updating ? `Updating ${m.name}…` : `Update ${m.name}`}
+                    title={updating ? `Updating ${m.name}…` : `Update ${m.name}`}
+                    aria-disabled={busy ? true : undefined}
+                    aria-busy={updating || undefined}
+                    onClick={() =>
+                      void track(m.name, `Updating ${m.name}…`, { action: "update", name: m.name })
+                    }
+                  >
+                    {updating ? (
+                      <StatusShape kind="busy" text="" showText={false} />
+                    ) : (
+                      <ExtIcon name="refresh" />
+                    )}
+                  </button>
+                  <ActionsMenu
+                    label={`More actions for ${m.name}`}
+                    items={[
+                      {
+                        label: busy?.action === "remove" ? "Removing…" : "Remove…",
+                        disabled: busy !== undefined,
+                        onSelect: () =>
+                          void track(m.name, `Removing ${m.name}…`, {
+                            action: "remove",
+                            name: m.name,
+                          }),
+                      },
+                    ]}
+                  />
+                </span>
+              </div>
+              <p className="plg-sub mkt-sub">
+                <span className="plg-muted">{`${KIND[m.kind] ?? KIND.other} · `}</span>
+                <span className="mkt-source">{m.source}</span>
+                {m.plugins !== null && (
+                  <span className="plg-muted">{` · ${plural(m.plugins, "plugin", "plugins")}`}</span>
+                )}
+              </p>
+            </li>
+          );
+        })}
       </ul>
       {markets !== null && markets.length > 0 && (
         <button
           type="button"
           className="plg-button mkt-update-all"
-          onClick={() => void act({ action: "update" })}
+          aria-disabled={all ? true : undefined}
+          aria-busy={all ? true : undefined}
+          onClick={() => void track(ALL, "Updating all marketplaces…", { action: "update" })}
         >
-          Update all
+          {all ? "Updating all…" : "Update all"}
         </button>
       )}
     </div>

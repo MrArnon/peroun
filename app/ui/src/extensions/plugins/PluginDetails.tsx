@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { type PluginDetails as Details, extPluginDetails, type Plugin } from "../api";
+import {
+  type PluginDetails as Details,
+  extPluginDetails,
+  type Plugin,
+  type PluginAction,
+} from "../api";
 import { DetailsFrame } from "../parts/DetailsFrame";
 import type { Jobs } from "../parts/jobs";
 import { PluginSwitch } from "./PluginRow";
@@ -11,6 +16,7 @@ import {
   keyed,
   kindLabel,
   plural,
+  progress,
   SCOPE_PHRASE,
 } from "./text";
 
@@ -18,7 +24,7 @@ type Props = {
   plugin: Plugin;
   folder: string | null;
   jobs: Jobs;
-  busy: boolean;
+  pending?: PluginAction;
   onBack: () => void;
   onToggle: (plugin: Plugin) => void;
   onUpdate: (plugin: Plugin) => void;
@@ -41,6 +47,18 @@ export function PluginDetails(props: Props) {
   const { plugin: p, folder, jobs } = props;
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const managed = isManaged(p);
+  const busy = props.pending !== undefined;
+  const actionButton = (action: PluginAction, label: string, run: () => void) => (
+    <button
+      type="button"
+      className="plg-button"
+      aria-disabled={busy || undefined}
+      aria-busy={props.pending === action || undefined}
+      onClick={() => !busy && run()}
+    >
+      {props.pending === action ? progress(action) : label}
+    </button>
+  );
 
   useEffect(() => {
     let alive = true;
@@ -69,7 +87,7 @@ export function PluginDetails(props: Props) {
     <DetailsFrame title={p.name} backLabel="Back to plugins" onBack={props.onBack}>
       <div className="plg-line">
         <p className="plg-muted plg-grow">{meta}</p>
-        <PluginSwitch plugin={p} busy={props.busy} onToggle={props.onToggle} />
+        <PluginSwitch plugin={p} busy={busy} onToggle={props.onToggle} />
       </div>
       {p.description && <p className="plg-text">{p.description}</p>}
       <dl className="plg-facts">
@@ -109,16 +127,9 @@ export function PluginDetails(props: Props) {
         </dd>
       </dl>
       <div className="plg-actions">
-        {!managed && (
-          <button type="button" className="plg-button" onClick={() => props.onUpdate(p)}>
-            Update
-          </button>
-        )}
-        {actionScope(p.scope) && (
-          <button type="button" className="plg-button" onClick={() => props.onUninstall(p)}>
-            Uninstall…
-          </button>
-        )}
+        {!managed && actionButton("update", "Update", () => props.onUpdate(p))}
+        {actionScope(p.scope) &&
+          actionButton("uninstall", "Uninstall…", () => props.onUninstall(p))}
         <button type="button" className="plg-button" onClick={() => props.onConfigure(p)}>
           Configure in a terminal
         </button>

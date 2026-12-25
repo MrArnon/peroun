@@ -1,17 +1,22 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Scope } from "../api";
-import { INSTALL_SCOPES } from "./text";
+import { INSTALL_SCOPES, progress } from "./text";
 
-type Props = { name: string; folderChosen: boolean; onInstall: (scope: Scope) => void };
+type Props = {
+  name: string;
+  folderChosen: boolean;
+  pending: boolean;
+  onInstall: (scope: Scope) => void;
+};
 
-export function InstallMenu({ name, folderChosen, onInstall }: Props) {
+export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const hintId = useId();
   const open = at !== null;
-  const label = `Install ${name}`;
+  const label = pending ? progress("install", name) : `Install ${name}`;
   const items = INSTALL_SCOPES.map((s) => ({
     ...s,
     disabled: s.scope !== "user" && !folderChosen,
@@ -78,11 +83,13 @@ export function InstallMenu({ name, folderChosen, onInstall }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setAt(open ? null : 0)}
-        onKeyDown={onButtonKey}
+        aria-disabled={pending || undefined}
+        aria-busy={pending || undefined}
+        onClick={() => !pending && setAt(open ? null : 0)}
+        onKeyDown={(e) => !pending && onButtonKey(e)}
       >
-        Install
-        <span aria-hidden="true"> ▾</span>
+        {pending ? progress("install") : "Install"}
+        {!pending && <span aria-hidden="true"> ▾</span>}
       </button>
       {open && (
         <div

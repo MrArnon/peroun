@@ -12,12 +12,13 @@ import {
 } from "../api";
 import type { PanelProps } from "../ExtensionsView";
 import { ExtIcon } from "../icons";
+import { StatusShape } from "../parts/StatusShape";
 import { AvailableList } from "./AvailableList";
 import { InstallMenu } from "./InstallMenu";
 import { PluginDetails } from "./PluginDetails";
 import { PluginRow } from "./PluginRow";
 import { ReloadBanner } from "./ReloadBanner";
-import { actionScope, errorMessage, matches } from "./text";
+import { actionScope, errorMessage, matches, progress } from "./text";
 import { type UninstallChoice, UninstallDialog } from "./UninstallDialog";
 import { usePluginLists } from "./usePluginLists";
 
@@ -25,13 +26,16 @@ const COLS = 100;
 const ROWS = 30;
 
 type Notice = { id: string; name: string; scope: Scope; message: string };
+type Pending = { action: PluginAction; name: string };
 
 const rowKey = (p: Plugin) => `${p.id}\u0000${p.scope}\u0000${p.projectPath ?? ""}`;
+const installKey = (id: string) => `install\u0000${id}`;
 
 export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelProps) {
   const lists = usePluginLists(folder, visible, jobs);
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [pending, setPending] = useState<ReadonlyMap<string, Pending>>(new Map());
+  const running = useRef(new Set<string>());
   const [details, setDetails] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState<Plugin | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -65,35 +69,51 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
     returnTo.current = null;
   }, [details]);
 
-  const act = async (action: PluginAction, id: string, scope: Scope | undefined, name: string) => {
-    const req = { action, id, ...(scope ? { scope } : {}), folder };
-    const o = await jobs.run<ActionMessage>(() => extPluginAction(req));
-    if (o.ok) {
-      setNotice(null);
-      setChanges((n) => n + 1);
-      if (o.result?.message) jobs.toast(o.result.message);
-      return;
+  const act = async (
+    key: string,
+    action: PluginAction,
+    id: string,
+    scope: Scope | undefined,
+    name: string,
+  ) => {
+    if (running.current.has(key)) return false;
+    running.current.add(key);
+    setPending((m) => new Map(m).set(key, { action, name }));
+    try {
+      const req = { action, id, ...(scope ? { scope } : {}), folder };
+      const o = await jobs.run<ActionMessage>(() => extPluginAction(req));
+      if (o.ok) {
+        setNotice(null);
+        setChanges((n) => n + 1);
+        if (o.result?.message) jobs.toast(o.result.message);
+        return true;
+      }
+      if (o.error.code === "needsTerminal" && action === "install" && scope) {
+        setNotice({ id, name, scope, message: o.error.message });
+      } else if (o.error.code === "declined") jobs.toast("Cancelled");
+      else jobs.toast(errorMessage(o.error), "error");
+      return false;
+    } finally {
+      running.current.delete(key);
+      setPending((m) => {
+        const next = new Map(m);
+        next.delete(key);
+        return next;
+      });
     }
-    if (o.error.code === "needsTerminal" && action === "install" && scope) {
-      setNotice({ id, name, scope, message: o.error.message });
-    } else if (o.error.code === "declined") jobs.toast("Cancelled");
-    else jobs.toast(errorMessage(o.error), "error");
   };
 
-  const toggle = async (p: Plugin) => {
-    const key = rowKey(p);
-    setBusy((b) => new Set([...b, key]));
-    await act(p.enabled ? "disable" : "enable", p.id, actionScope(p.scope), p.name);
-    setBusy((b) => new Set([...b].filter((k) => k !== key)));
-  };
+  const toggle = (p: Plugin) =>
+    void act(rowKey(p), p.enabled ? "disable" : "enable", p.id, actionScope(p.scope), p.name);
 
-  const install = (a: AvailablePlugin, scope: Scope) => void act("install", a.id, scope, a.name);
-  const update = (p: Plugin) => void act("update", p.id, actionScope(p.scope), p.name);
+  const install = (a: AvailablePlugin, scope: Scope) =>
+    void act(installKey(a.id), "install", a.id, scope, a.name);
+  const update = (p: Plugin) => void act(rowKey(p), "update", p.id, actionScope(p.scope), p.name);
 
   const chooseUninstall = (p: Plugin, choice: UninstallChoice) => {
     setUninstalling(null);
-    if (choice === "turnOff") void act("disable", p.id, "local", p.name);
-    else void act("uninstall", p.id, actionScope(p.scope), p.name);
+    if (choice === "turnOff") void act(rowKey(p), "disable", p.id, "local", p.name);
+    else void act(rowKey(p), "uninstall", p.id, actionScope(p.scope), p.name);
   };
 
   const openTerminal = async (start: () => Promise<string>, title: string, hint?: string) => {
@@ -130,6 +150,14 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
     setDetails(null);
   };
 
+  const working = [...pending.values()].map((w) => progress(w.action, w.name));
+  const statusText = [...(lists.loading ? ["Loading…"] : []), ...working].join(" ");
+  const statusLine = (
+    <p className="plg-status" role="status">
+      {working.length > 0 ? <StatusShape kind="busy" text={statusText} /> : statusText}
+    </p>
+  );
+
   const messages = (
     <>
       {changes > 0 && <ReloadBanner key={changes} jobs={jobs} onDone={reloadDone} />}
@@ -161,13 +189,14 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
           plugin={opened}
           folder={folder}
           jobs={jobs}
-          busy={busy.has(rowKey(opened))}
+          pending={pending.get(rowKey(opened))?.action}
           onBack={back}
           onToggle={toggle}
           onUpdate={update}
           onUninstall={setUninstalling}
           onConfigure={configure}
         />
+        {statusLine}
         {messages}
         {dialog}
       </div>
@@ -196,9 +225,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
           <ExtIcon name="refresh" />
         </button>
       </div>
-      <p className="plg-status" role="status">
-        {lists.loading ? "Loading…" : ""}
-      </p>
+      {statusLine}
       {lists.error && (
         <p className="plg-error" role="alert">
           {lists.error}
@@ -213,7 +240,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
             <PluginRow
               key={key}
               plugin={p}
-              busy={busy.has(key)}
+              pending={pending.get(key)?.action}
               nameRef={(el) => {
                 if (el) names.current.set(key, el);
                 else names.current.delete(key);
@@ -248,6 +275,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
             <InstallMenu
               name={a.name}
               folderChosen={folder !== null}
+              pending={pending.has(installKey(a.id))}
               onInstall={(scope) => install(a, scope)}
             />
           )}

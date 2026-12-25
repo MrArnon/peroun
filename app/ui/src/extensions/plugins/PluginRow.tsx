@@ -1,12 +1,12 @@
-import type { Plugin } from "../api";
+import type { Plugin, PluginAction } from "../api";
 import { ActionsMenu } from "../parts/ActionsMenu";
 import { StatusShape } from "../parts/StatusShape";
 import { Switch } from "../parts/Switch";
-import { actionScope, isManaged, SCOPE_BADGE } from "./text";
+import { actionScope, isManaged, progress, SCOPE_BADGE } from "./text";
 
 type Props = {
   plugin: Plugin;
-  busy: boolean;
+  pending?: PluginAction;
   nameRef: (el: HTMLButtonElement | null) => void;
   onToggle: (plugin: Plugin) => void;
   onDetails: (plugin: Plugin) => void;
@@ -26,29 +26,39 @@ export function PluginSwitch({
   plugin,
   busy,
   onToggle,
-}: Pick<Props, "plugin" | "busy" | "onToggle">) {
+}: Pick<Props, "plugin" | "onToggle"> & { busy: boolean }) {
   return (
     <Switch
       checked={plugin.enabled}
       label={plugin.name}
-      disabled={isManaged(plugin) || busy}
+      disabled={isManaged(plugin)}
+      busy={busy}
       onChange={() => onToggle(plugin)}
     />
   );
 }
 
 export function PluginRow(props: Props) {
-  const { plugin: p } = props;
+  const { plugin: p, pending } = props;
   const status = pluginStatus(p);
   const managed = isManaged(p);
+  const busy = pending !== undefined;
   const items = [
     { label: "Details", onSelect: () => props.onDetails(p) },
-    { label: "Update", onSelect: () => props.onUpdate(p) },
+    {
+      label: pending === "update" ? progress("update") : "Update",
+      disabled: busy,
+      onSelect: () => props.onUpdate(p),
+    },
   ];
   if (actionScope(p.scope))
-    items.push({ label: "Uninstall…", onSelect: () => props.onUninstall(p) });
+    items.push({
+      label: pending === "uninstall" ? progress("uninstall") : "Uninstall…",
+      disabled: busy,
+      onSelect: () => props.onUninstall(p),
+    });
   return (
-    <li className="plg-row">
+    <li className="plg-row" aria-busy={busy || undefined}>
       <div className="plg-line">
         <StatusShape kind={status.kind} text={status.text} showText={false} />
         <button
@@ -62,11 +72,15 @@ export function PluginRow(props: Props) {
         <span className="plg-muted">{p.version ?? "—"}</span>
         <span className="plg-badge">{SCOPE_BADGE[p.scope]}</span>
         <span className="plg-end">
-          <PluginSwitch plugin={p} busy={props.busy} onToggle={props.onToggle} />
+          <PluginSwitch plugin={p} busy={busy} onToggle={props.onToggle} />
           {!managed && <ActionsMenu label={`More actions for ${p.name}`} items={items} />}
         </span>
       </div>
-      {p.errors.length > 0 ? (
+      {pending ? (
+        <p className="plg-sub">
+          <StatusShape kind="busy" text={progress(pending)} />
+        </p>
+      ) : p.errors.length > 0 ? (
         <p className="plg-sub" data-tone="problem">
           {p.errors[0]}
         </p>
