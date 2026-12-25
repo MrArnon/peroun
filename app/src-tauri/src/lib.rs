@@ -123,6 +123,9 @@ pub fn run() {
                 let terminal = peroun_paths::launched_from_terminal(&current);
                 let (env, shell_vars) = peroun_paths::with_login_shell(current, LOGIN_PATH_TIMEOUT);
                 let (host, claude) = agent::build_host(&env, script, move |name, payload| {
+                    if let Some(state) = events.try_state::<AttachmentState>() {
+                        state.store.on_agent_event(name, &payload);
+                    }
                     let _ = events.emit(name, payload);
                 });
                 // A terminal launch already carries what the shell exports.

@@ -260,6 +260,9 @@ fn open_session(app: &AppHandle, key: &str) -> Result<(), String> {
         .try_state::<AgentState>()
         .map(|s| s.list())
         .unwrap_or_default();
+    if let Some(state) = app.try_state::<AttachmentState>() {
+        state.store.drop_closed(&sessions);
+    }
     Ok(check_open(&sessions, key)?)
 }
 

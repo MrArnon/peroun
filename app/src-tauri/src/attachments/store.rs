@@ -8,6 +8,7 @@ use std::time::Instant;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_cli::text::clean_line;
+use serde_json::Value;
 
 use super::sniff::has_image_magic;
 use super::{
@@ -15,6 +16,7 @@ use super::{
     MAX_IMAGE_SIDE, MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE,
     Taken, sniff_image,
 };
+use crate::agent::LiveSession;
 
 const NAME_MAX_BYTES: usize = 120;
 const SNIFF_BYTES: usize = 32;
@@ -140,16 +142,37 @@ impl AttachmentStore {
         Ok(Held(held))
     }
 
-    /// Returns held attachments to the front of the session's list, ids unchanged.
+    /// Returns held attachments to the front of the session's list, ids unchanged. A session
+    /// dropped meanwhile gets nothing back.
     pub fn put_back(&self, key: &str, held: Held) {
         let mut inner = lock(&self.inner);
-        let list = inner.sessions.entry(key.to_string()).or_default();
+        let Some(list) = inner.sessions.get_mut(key) else {
+            return;
+        };
         let rest = std::mem::take(list);
         *list = held.0.into_iter().chain(rest).collect();
     }
 
     pub fn drop_session(&self, key: &str) {
         lock(&self.inner).sessions.remove(key);
+    }
+
+    /// Forgets what waits for a session once the agent reports it closed. A restarted session
+    /// takes a new key, so nothing could send these again.
+    pub fn on_agent_event(&self, name: &str, payload: &Value) {
+        if name == "agent-event"
+            && payload["event"]["kind"] == "closed"
+            && let Some(key) = payload["sessionKey"].as_str()
+        {
+            self.drop_session(key);
+        }
+    }
+
+    /// Forgets what waits for a session that closed or is gone.
+    pub fn drop_closed(&self, sessions: &[LiveSession]) {
+        lock(&self.inner)
+            .sessions
+            .retain(|key, _| super::check_open(sessions, key).is_ok());
     }
 
     /// Bytes every session's waiting attachments hold.
@@ -193,11 +216,11 @@ fn image_len(taken: &Taken) -> usize {
     }
 }
 
-// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
 fn held_len(p: &Pending) -> usize {
     image_len(&p.taken) + p.shown.preview_data_url.as_ref().map_or(0, String::len)
 }
 
+// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
 fn bad_name(path: &Path) -> bool {
     let Some(text) = path.to_str() else {
         return true;
