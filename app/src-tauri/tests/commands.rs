@@ -23,12 +23,19 @@ fn write_session(dir: &Path, id: &str, title: &str, prompt: &str, ts: u32) -> Pa
 }
 
 fn append_prompt(path: &Path, id: &str, prompt: &str) {
+    append_prompts(path, id, [prompt.to_string()]);
+}
+
+// One open per file: reopening for every line made setup the slow part.
+fn append_prompts(path: &Path, id: &str, prompts: impl IntoIterator<Item = String>) {
+    let mut lines = String::new();
+    for prompt in prompts {
+        lines.push_str(&format!(
+            "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"timestamp\":\"2026-03-01T11:00:00.000Z\",\"cwd\":\"/tmp/proj\",\"message\":{{\"role\":\"user\",\"content\":\"{prompt}\"}}}}\n"
+        ));
+    }
     let mut f = fs::OpenOptions::new().append(true).open(path).unwrap();
-    writeln!(
-        f,
-        "{{\"type\":\"user\",\"sessionId\":\"{id}\",\"timestamp\":\"2026-03-01T11:00:00.000Z\",\"cwd\":\"/tmp/proj\",\"message\":{{\"role\":\"user\",\"content\":\"{prompt}\"}}}}"
-    )
-    .unwrap();
+    f.write_all(lines.as_bytes()).unwrap();
 }
 
 fn query() -> ListQuery {
@@ -114,9 +121,8 @@ fn list_during_long_sync_returns_within_50ms() {
     let long_text = "lorem ipsum dolor sit amet ".repeat(40);
     for i in 0..400 {
         let path = write_session(&projects, &format!("bulk-{i}"), "Bulk", &long_text, i);
-        for j in 0..100 {
-            append_prompt(&path, &format!("bulk-{i}"), &format!("{long_text} {j}"));
-        }
+        let prompts = (0..100).map(|j| format!("{long_text} {j}"));
+        append_prompts(&path, &format!("bulk-{i}"), prompts);
     }
     let sync_started = Instant::now();
     let (state, rx) = started(&projects, &tmp.path().join("index.db"));
@@ -154,9 +160,8 @@ fn status_reports_progress_then_idle() {
     let long_text = "lorem ipsum dolor sit amet ".repeat(40);
     for i in 0..200 {
         let path = write_session(&projects, &format!("st-{i}"), "Status", &long_text, i);
-        for j in 0..50 {
-            append_prompt(&path, &format!("st-{i}"), &format!("{long_text} {j}"));
-        }
+        let prompts = (0..50).map(|j| format!("{long_text} {j}"));
+        append_prompts(&path, &format!("st-{i}"), prompts);
     }
     let (state, rx) = started(&projects, &tmp.path().join("index.db"));
     let mut saw_indexing = false;
