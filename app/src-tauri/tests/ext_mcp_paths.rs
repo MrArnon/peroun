@@ -1045,3 +1045,23 @@ fn a_remove_message_never_names_the_modified_file() {
     assert!(!message.contains("File modified"), "{message}");
     assert!(!message.contains(".agent.json"), "{message}");
 }
+
+#[test]
+fn a_failed_settings_write_leaves_the_values_and_says_so() {
+    let h = recorded(removed_from_local);
+    let data = h.settings.parent().unwrap().to_path_buf();
+    fs::remove_dir_all(&data).unwrap();
+    fs::write(&data, "").unwrap();
+    let id = h
+        .core
+        .mcp_remove("demo", None, Some(&folder_of(&h)), true)
+        .unwrap();
+    let result = h.finish(&id).unwrap();
+    assert_eq!(result["keychain"], json!("left"));
+    let message = result["message"].as_str().unwrap();
+    assert!(
+        message.contains("could not update its settings"),
+        "{message}"
+    );
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+}
