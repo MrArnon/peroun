@@ -47,7 +47,7 @@ cargo build -p peroun-secrets
 cargo nextest run -p peroun --run-ignored only --test e2e_extensions
 ```
 
-Two full runs, both 11 of 11 passed (one with `--no-capture`, 15.9 s).
+Two full runs, both 11 of 11 passed: 9.0 s, and 15.9 s with `--no-capture`.
 
 | Test | Result | Evidence |
 | --- | --- | --- |
@@ -78,8 +78,9 @@ Questions P3-S1 left open, answered by these runs:
 commands and job events from synthetic data (`app/ui/src/demo/manager.ts`), and each scene's steps
 open the view and click through it as a user would (`app/ui/src/demo/steps.ts`).
 `app/ui/tests/demo/manager-scenes.test.tsx` renders the app for every scene, runs its steps and
-finds the key element by role and name: 11 of 11 passed, three runs in a row. It also checks that
-the manager's text holds no product name.
+finds the key element by role and name; for the two "every state" scenes it also checks each
+state's text. It passed in the lane's full gate (UI 522 passed, this file included). It also checks
+that the page holds no product name.
 
 | Scene (`?state=`) | Shows | Key element in the test |
 | --- | --- | --- |
@@ -125,11 +126,14 @@ Before going on, open Plugins and MCP and check that it lists none of your own p
 
 ### 1. Screenshots of every demo scene
 
-1. `npm run --workspace app/ui dev`, then open <http://localhost:1420/demo.html>.
+1. Stop the app if it is running from the setup above (its dev server holds port 1420), then
+   `npm run --workspace app/ui dev` and open <http://localhost:1420/demo.html>.
 2. For each scene in [Demo scenes](#demo-scenes), open
    `http://localhost:1420/demo.html?state=<scene>&theme=light` and `…&theme=dark`, and take each
-   at a window content size of 1280×800 and of 900×700: four shots per scene, 44 in all. Wait for
-   the scene's steps to finish (the key element in the table is on screen).
+   at a page size of 1280×800 and of 900×700: four shots per scene, 44 in all. Set the size with
+   the browser's responsive design mode (in Firefox, Command-Option-M; in Chrome, the device
+   toolbar of the developer tools) and take the shot from there. Wait for the scene's steps to
+   finish (the key element in the table is on screen).
 3. Check each shot against the spec,
    [2026-12-24-plugins-and-mcp.md](../specs/2026-12-24-plugins-and-mcp.md):
 
@@ -186,8 +190,8 @@ With the pointer untouched, from the app's start:
 3. Plugins: Space turns a plugin's switch on and off; Enter on "More actions" opens the menu, Up
    and Down move, Enter chooses, Escape closes it and focus returns to the button. Open Details,
    then "Back to plugins": focus returns to that plugin's name. Show available plugins, open an
-   Install menu, check the dimmed folder scopes are skipped or announced, and that Tab out of the
-   menu closes it and lands back on its button.
+   Install menu: the arrows reach the two dimmed folder scopes too, and Enter on one does
+   nothing. Tab out of the menu closes it and lands back on its button.
 4. After a change, reach the reload banner and its button by Tab. Dismiss a toast with the
    keyboard; focus lands on the control that opened it, else the panel's first control.
 5. MCP servers: Add server, Check now and the Automatic checks list by Tab; each row's name, menu
@@ -207,7 +211,7 @@ Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
 - The menus: "menu" with the item count when opened; each item, and dimmed items read as
   dimmed with "Choose a folder first".
 - The tabs: "tab, 1 of 3, selected" and the panel's name after Tab.
-- The live regions: the status line ("Turning off …", "Loading…"), toasts and the reload banner
+- The live regions: the status line ("Turning off <name>…", "Loading…"), toasts and the reload banner
   are each read once, without moving focus; Dismiss is announced; "Checked just now" after Check
   now; the problem marker's name ("Plugins and MCP, 2 problems").
 
@@ -287,17 +291,23 @@ Both must pass. Record the agent CLI version (its `--version`) next to the resul
    `cargo tauri build --debug --bundles app --config app/src-tauri/tauri.release.conf.json`.
 2. `ls target/debug/bundle/macos/Peroun.app/Contents/MacOS/`: `peroun-mcp-env` sits beside the
    app binary, with `peroun-key`.
-3. In a shell with the scratch configuration, start the app binary from that folder directly
-   (`open` drops the shell's environment).
+3. Stop the app if it is running. In the shell with the scratch configuration, start the bundle's
+   binary directly, `target/debug/bundle/macos/Peroun.app/Contents/MacOS/peroun` (`open` drops
+   the shell's environment).
 4. `cp fixtures/cli/servers/stdio-server.mjs /tmp/peroun-check/server.mjs`, then add a local
    program server `env-check`: program `node`, argument `/tmp/peroun-check/server.mjs`, variables
-   `FAKE_SECRET` = `fake-token-1234` and `FAKE_LOG` = `/tmp/peroun-check/server.log`.
-5. `grep -r fake-token-1234 "$CLAUDE_CONFIG_DIR"` finds nothing, and the server's entry names
-   `~/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env`.
-6. In a terminal session in `/tmp/peroun-check` with the same `CLAUDE_CONFIG_DIR`, run the
-   agent's `mcp list`: `env-check` is connected, and `server.log` has a `start` line with
-   `FAKE_SECRET=fake-token-1234`. With a signed-in configuration instead of the scratch one, an
-   agent session in Peroun's terminal lists the server as connected too.
+   `FAKE_SECRET` = `fake-token-1234` and `FAKE_LOG` = `/tmp/peroun-check/server.log`, Save for
+   You, everywhere. Confirm "Add MCP server?" with "Add server".
+5. `grep -r fake-token-1234 "$CLAUDE_CONFIG_DIR"` finds nothing, and the server's entry in
+   `$CLAUDE_CONFIG_DIR/.claude.json` names
+   `~/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env` as its command.
+6. In the system terminal, in `/tmp/peroun-check` and with the same `CLAUDE_CONFIG_DIR`, run
+   `claude mcp list`: `env-check` is connected, and `server.log` has a `start` line with
+   `FAKE_SECRET=fake-token-1234`. The scratch configuration has no sign-in, so an agent session
+   cannot start in it. To see the server start inside an agent session as well, repeat steps 4
+   to 6 with a configuration that is signed in, open a Peroun terminal tab with the agent
+   (Configure in a terminal on any plugin), type `/mcp` and check that `env-check` is
+   connected.
 7. Remove `env-check` in the app; its keychain entry goes with it.
 
 ### 9. Earlier manual checks still open
@@ -309,13 +319,13 @@ Both must pass. Record the agent CLI version (its `--version`) next to the resul
 
 ## Known flaky tests
 
-Filled in by the release controller from lane J2's findings.
+Filled in by the release controller.
 
 | Test | Where | Cause | Status |
 | --- | --- | --- | --- |
-| `list_during_long_sync_returns_within_50ms` | `app/src-tauri/tests/commands.rs` | see J2 | see J2 |
-| `timeout_kills_grandchildren` | `crates/peroun-cli` | see J2 | see J2 |
-| `version_ignoring_sigterm_is_killed_and_reads_as_unknown` | `sidecar` `claude-version.test.ts` | see J2 | see J2 |
+| `list_during_long_sync_returns_within_50ms` | `app/src-tauri/tests/commands.rs` | pending | pending |
+| `timeout_kills_grandchildren` | `crates/peroun-cli/tests/process_tree.rs` | pending | pending |
+| `version_ignoring_sigterm_is_killed_and_reads_as_unknown` | `sidecar/tests/claude-version.test.ts` | pending | pending |
 
 ## Known limits
 
