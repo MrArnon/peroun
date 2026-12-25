@@ -421,14 +421,16 @@ fn wrapped_program(words: &[&str], at: usize) -> Option<usize> {
     .then_some(program)
 }
 
-/// A command line split on whitespace; a Windows path with spaces may span several words.
+/// A command line split on whitespace; an absolute path with spaces may span several words.
 fn wrapper_in_words(words: &[&str]) -> Option<usize> {
-    let spans_words = words.first().is_some_and(|w| w.contains('\\'));
+    let spans_words = words
+        .first()
+        .is_some_and(|w| w.contains('\\') || w.trim_start_matches(QUOTES).starts_with('/'));
     for (i, word) in words.iter().enumerate() {
         if i > 0 && (!spans_words || word.starts_with('-')) {
             return None;
         }
-        if is_wrapper_path(word) {
+        if is_wrapper_path(word) && (i == 0 || word.contains(['/', '\\'])) {
             return wrapped_program(words, i + 1);
         }
     }
@@ -1633,6 +1635,22 @@ mod tests {
         assert!(quoted.in_keychain);
         assert_eq!(quoted.command.as_deref(), Some("node"));
         assert!(quoted.args.is_empty());
+    }
+
+    #[test]
+    fn wrapper_on_a_unix_path_with_spaces() {
+        let list = parse_mcp_list(
+            "m: /Users/a b/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             l: /home/a b/.local/share/dev.peroun.desktop/bin/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             s: /bin/sh peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n\
+             f: /usr/bin/a -v /x/peroun-mcp-env run mcp-0123456789abcdef01234567 -- node s.mjs - ✔ Connected\n",
+        );
+        for server in &list.servers[..2] {
+            assert_eq!(server.target, "node s.mjs");
+            assert!(server.in_keychain);
+        }
+        assert!(!list.servers[2].in_keychain);
+        assert!(!list.servers[3].in_keychain);
     }
 
     #[test]
