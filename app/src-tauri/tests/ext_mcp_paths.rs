@@ -952,3 +952,62 @@ fn a_scoped_remove_needs_the_scope_named_to_delete() {
     assert_eq!(entries(&h).len(), 1);
     assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
 }
+
+fn removed_from_user(_: &[String]) -> Output {
+    out(
+        0,
+        "Removed MCP server demo from user config\nFile modified: /x\n",
+    )
+}
+
+fn removed_kind(h: &H, scope: Option<Scope>) -> Result<Value, JobError> {
+    let id = h
+        .core
+        .mcp_remove("demo", scope, Some(&folder_of(h)), true)
+        .unwrap();
+    h.finish(&id).map(|result| result["keychain"].clone())
+}
+
+#[test]
+fn remove_outcomes_carry_stable_codes() {
+    let error = removed_kind(&recorded(in_several_scopes), None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::ManyScopes);
+    assert_eq!(
+        serde_json::to_value(&error).unwrap()["code"],
+        json!("manyScopes")
+    );
+
+    let clean = removed_kind(&recorded(removed_from_local), None).unwrap();
+    assert_eq!(clean, Value::Null);
+    let unknown = removed_kind(&recorded(ok_reply), None).unwrap();
+    assert_eq!(unknown, json!("left"));
+    let no_record = harness(Opts {
+        answer: removed_from_user,
+        ..Opts::default()
+    });
+    assert_eq!(
+        removed_kind(&no_record, Some(Scope::User)).unwrap(),
+        json!("left")
+    );
+
+    let h = harness(Opts {
+        store: Store {
+            fail_delete: true,
+            ..Store::default()
+        },
+        ..Opts::default()
+    });
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let config = CoreConfig {
+        runner: Arc::new(Agent {
+            answer: removed_from_local,
+            runs: Arc::clone(&h.runs),
+        }),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    let h = H {
+        core: ExtensionsCore::new(config),
+        ..h
+    };
+    assert_eq!(removed_kind(&h, None).unwrap(), json!("notDeleted"));
+}

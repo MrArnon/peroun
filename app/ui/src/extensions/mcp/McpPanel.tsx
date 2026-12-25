@@ -1,7 +1,6 @@
 import "./mcp.css";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  type ActionMessage,
   extHealthRemove,
   extHealthRun,
   extHealthSetInterval,
@@ -16,13 +15,14 @@ import {
   type McpList as McpListResult,
   onExtChanged,
   onExtJob,
+  type RemoveMessage,
   type Scope,
 } from "../api";
 import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
-import { badgeFor, type Check, checks, folderKey, MANY_SCOPES, type RemoveOutcome } from "./status";
+import { badgeFor, type Check, checks, folderKey, type RemoveOutcome } from "./status";
 import { useLive } from "./useLive";
 
 type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
@@ -205,17 +205,17 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     inKeychain: boolean,
     f: string | null = folder,
   ): Promise<RemoveOutcome> => {
-    const out = await jobs.run<ActionMessage>(() => extMcpRemove(name, scope, f, inKeychain));
+    const out = await jobs.run<RemoveMessage>(() => extMcpRemove(name, scope, f, inKeychain));
     if (!out.ok) {
-      if (out.error.message.startsWith(MANY_SCOPES)) {
+      if (out.error.code === "manyScopes") {
         return { kind: "manyScopes", message: out.error.message };
       }
       jobs.toast(out.error.code === "declined" ? "Cancelled" : out.error.message, "error");
       return { kind: "failed" };
     }
-    // The core adds a note when saved values stay in the keychain; it must not fade unread.
+    // A note that saved values stayed behind must not fade unread.
     const said = out.result?.message?.trim() ?? "";
-    jobs.toast(said || `Removed ${name}`, /keychain/i.test(said) ? "error" : "info");
+    jobs.toast(said || `Removed ${name}`, out.result?.keychain ? "error" : "info");
     extHealthRemove(name).then(
       () => setCommand(name, null),
       () => {},

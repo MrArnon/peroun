@@ -419,6 +419,12 @@ fn with_note(mut result: Value, note: Option<&str>) -> Value {
             format!("{text} {note}")
         };
         result["message"] = Value::String(joined);
+        let kept = if note == NOT_DELETED {
+            "notDeleted"
+        } else {
+            "left"
+        };
+        result["keychain"] = Value::String(kept.to_string());
     }
     result
 }
@@ -514,7 +520,9 @@ pub(crate) fn remove(
     if !out.success() {
         let mut error = JobError::failed(&out);
         let note = match scope {
-            None if in_several_scopes(&out) => return Err(failed(IN_SEVERAL_SCOPES)),
+            None if in_several_scopes(&out) => {
+                return Err(JobError::new(ErrorCode::ManyScopes, IN_SEVERAL_SCOPES));
+            }
             None => (!recorded.is_empty()).then_some(OPEN_DETAILS),
             Some(scope) if !recorded.is_empty() && says_not_in_scope(&out, &server, scope) => {
                 Some(forget_servers(ctx, &recorded).unwrap_or(GONE_DELETED))

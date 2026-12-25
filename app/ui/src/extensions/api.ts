@@ -16,7 +16,8 @@ export type JobErrorCode =
   | "declined"
   | "invalidInput"
   | "unknownFolder"
-  | "parse";
+  | "parse"
+  | "manyScopes";
 export type JobError = { code: JobErrorCode; message: string };
 
 export type JobKind =
@@ -42,6 +43,8 @@ export type Changed = { what: "plugins" | "marketplaces" | "mcp" };
 
 /** The result of a write job: what the agent's command-line tool said. */
 export type ActionMessage = { message: string };
+/** Set when saved values stayed in the keychain: no record of them, or the delete failed. */
+export type RemoveMessage = ActionMessage & { keychain?: "left" | "notDeleted" };
 
 export type PluginScope = "user" | "project" | "local" | "managed" | "other";
 export type Plugin = {

@@ -24,6 +24,8 @@ pub enum ErrorCode {
     InvalidInput,
     UnknownFolder,
     Parse,
+    /// A remove without a scope found the server in several scopes.
+    ManyScopes,
 }
 
 impl JobError {

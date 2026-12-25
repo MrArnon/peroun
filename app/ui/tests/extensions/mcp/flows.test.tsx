@@ -152,7 +152,7 @@ test("a server in several scopes says so on its row and offers its details", asy
   const message =
     "This server is set up in more than one scope. Open its details to choose which to remove.";
   jobResults.set("job-list", listResult([server("srv-twice", "connected")]));
-  jobResults.set("job-remove", { ok: false, error: { code: "failed", message } });
+  jobResults.set("job-remove", { ok: false, error: { code: "manyScopes", message } });
   const panel = renderPanel({ folder });
   await checkNow("srv-twice");
   const menu = await openMenu("srv-twice");
@@ -197,15 +197,21 @@ test("health arguments are saved one per line", async () => {
 });
 
 test.each([
-  "Removed MCP server srv-kept. Peroun has no record of this server's saved values, so they were left in the keychain.",
-  "Removed MCP server srv-kept. Peroun could not delete this server's saved values from the keychain.",
-])("remove shows the core's keychain note: %s", async (message) => {
+  [
+    "left",
+    "Removed MCP server srv-kept. Peroun has no record of this server's saved values, so they were left in the keychain.",
+  ],
+  [
+    "notDeleted",
+    "Removed MCP server srv-kept. Peroun could not delete this server's saved values from the keychain.",
+  ],
+])("remove shows the core's keychain note (%s)", async (keychain, message) => {
   const folder = freshFolder();
   jobResults.set(
     "job-list",
     listResult([server("srv-kept", "connected", { scope: "user", inKeychain: true })]),
   );
-  jobResults.set("job-remove", { ok: true, result: { message } });
+  jobResults.set("job-remove", { ok: true, result: { message, keychain } });
   const panel = renderPanel({ folder });
   await checkNow("srv-kept");
   const menu = await openMenu("srv-kept");
@@ -215,6 +221,29 @@ test.each([
   await waitFor(() => expect(toastMessages(panel.toast)).toContain(message));
   expect(toastMessages(panel.toast)).not.toContain("Removed srv-kept");
   expect(panel.toast).toHaveBeenCalledWith(message, "error");
+});
+
+test("remove follows the core's codes, not its words", async () => {
+  const folder = freshFolder();
+  const words = "Removed srv-word; the keychain was not involved.";
+  jobResults.set("job-list", listResult([server("srv-word", "connected", { scope: "user" })]));
+  jobResults.set("job-remove", { ok: true, result: { message: words } });
+  const panel = renderPanel({ folder });
+  await checkNow("srv-word");
+  fireEvent.click(within(await openMenu("srv-word")).getByRole("menuitem", { name: "Remove…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-word?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(panel.toast).toHaveBeenCalledWith(words, "info"));
+
+  const many = "This server is set up in more than one scope, said as a plain failure.";
+  jobResults.set("job-list", listResult([server("srv-plain", "connected")]));
+  jobResults.set("job-remove", { ok: false, error: { code: "failed", message: many } });
+  await checkNow("srv-plain");
+  fireEvent.click(within(await openMenu("srv-plain")).getByRole("menuitem", { name: "Remove…" }));
+  const again = await screen.findByRole("alertdialog", { name: "Remove srv-plain?" });
+  fireEvent.click(within(again).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(panel.toast).toHaveBeenCalledWith(many, "error"));
+  expect(within(rowOf("srv-plain")).queryByRole("alert")).toBeNull();
 });
 
 test("a removed server's health command is removed too", async () => {
