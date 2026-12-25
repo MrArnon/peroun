@@ -136,6 +136,52 @@ when the view is first opened.
 - **Open sessions keep their plugins.** After a plugin change a banner offers to reload open
   sessions; a session where that would cost an uncached request is held until the user agrees.
 
+## Composer and sessions
+
+The message box, the chat's message actions, the tasks panel, the Changes view and the session
+marks. The design and its decisions are in the
+[composer and sessions spec](specs/2026-12-25-composer-and-sessions.md).
+
+- **The attachment store.** The core keeps each session's waiting attachments in memory and
+  hands the web view only an id, the name, the type, the size and, for images, a small preview.
+  It reads a file only when the user chose it: from its own file dialog (`attachment_pick`) or
+  from a native drop it saw itself in the last 60 s, each drop used once
+  (`attachment_add_paths`); pasted image bytes come from the user's paste
+  (`attachment_add_image`). Image types are read from the bytes and the size from the header,
+  without decoding; SVG and names with control or bidirectional characters are refused. On send
+  (`agent_prompt` with the attachment ids) images become image blocks before the text, and
+  files and folders become mentions after it; the history keeps names and sizes, never image
+  data.
+- **Mentions.** `workspace_files` lists a session folder's paths for the mention picker: the
+  tracked and untracked files git does not ignore, or outside a repository a bounded walk that
+  skips dot-entries and `node_modules`. It returns paths only, never contents.
+- **The queue lives in the web view.** Messages written while the agent works wait in the
+  window's memory per session and go one at a time after a turn that ended normally; nothing is
+  written to disk.
+- **The rewind consent.** Every message Peroun sends carries a message id that the web view
+  makes and the core checks (a lowercase UUID, never reused in a live session). For
+  `agent_rewind_files` and `agent_fork` with rewind, the core asks the agent for a dry run,
+  shows the files it lists in a native confirmation (Cancel is the default) and only then
+  rewinds; the web view cannot pass a file list or skip the dialog. Both work only while the
+  session is open and idle. A fork starts a new session from before the message, with the
+  restart's folder, profile and mode.
+- **Background tasks.** The sidecar maps the agent's task frames to `task` events, cleaned and
+  bounded; `agent_stop_task` and `agent_background_tasks` stop a task or move a running command
+  to the background. The tasks panel is a lazy chunk.
+- **The git readers.** `git_changes` and `git_file_diff` in `peroun-git` run git as an argument
+  list with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false`,
+  `--no-ext-diff`, `--no-textconv` and a 10 s limit, so a repository's configuration cannot run
+  a program and the index is never locked under the agent. They take only an open session's
+  folder or a known repository, and paths that stay inside it. Ignored files are named, never
+  read; diffs compare with the last commit and stop at 20,000 lines or 2 MiB. The Changes view
+  is a lazy chunk and shows bidirectional and zero-width characters as visible marks.
+- **Session marks.** Names, pins, archive and unread marks live in the web view's storage under
+  `peroun.sessionMeta`, keyed by the agent's session id, at most 5,000 entries. The row menu and
+  the rename dialog are a lazy chunk.
+- **The shell terminal.** `pty_open_shell` opens the user's shell in an open session's folder
+  or a known repository (else the home folder) through the same `PtyHub`, with the user's own
+  environment less the nested-session markers.
+
 ## Principles
 
 - The agent's own program runs every session, so its hooks, permissions and provider settings
