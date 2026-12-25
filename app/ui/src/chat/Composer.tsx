@@ -310,7 +310,9 @@ export function Composer({
             if (
               e.key === "Tab" &&
               e.shiftKey &&
-              !(e.ctrlKey || e.altKey || e.metaKey) &&
+              !e.ctrlKey &&
+              !e.altKey &&
+              !e.metaKey &&
               shiftTabCycles() &&
               !disabled &&
               mode &&
@@ -406,7 +408,7 @@ export function Composer({
       <p className="composer-status" role="status">
         {status}
       </p>
-      <p className="visually-hidden" aria-live="polite">
+      <p className="visually-hidden" role="status">
         {modeSaid}
       </p>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
