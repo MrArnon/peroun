@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 const LABELS = ["Rewind files to here", "Fork from here", "Fork and rewind files"];
+
+// Keeps focus where it is on click, where WebKit would otherwise blur the menu first.
+const keep = (e: MouseEvent) => e.preventDefault();
 
 export function MessageActions(props: {
   availability: "ready" | "running" | "closed";
@@ -15,15 +19,14 @@ export function MessageActions(props: {
   const id = useId();
   const off = availability !== "ready";
   const item = (n: number) => (menu.current?.children[(n + 3) % 3] as HTMLElement)?.focus();
+  const show = (n: number) => {
+    flushSync(() => setOpen(true));
+    item(n);
+  };
   const close = () => {
     setOpen(false);
     button.current?.focus();
   };
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves in only when the menu opens
-  useEffect(() => {
-    if (open) item(0);
-  }, [open]);
 
   return (
     <div className="msg-actions">
@@ -34,18 +37,27 @@ export function MessageActions(props: {
         aria-label="Message actions"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? id : undefined}
         aria-busy={busy || undefined}
         disabled={busy}
-        onClick={() => setOpen(!open)}
+        onMouseDown={keep}
+        onClick={() => (open ? close() : show(0))}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          show(e.key === "ArrowUp" ? 2 : 0);
+        }}
       >
         ⋯
       </button>
       {open && (
         <div
           ref={menu}
+          id={id}
           role="menu"
           aria-label="Message actions"
           className="msg-actions-menu"
+          onMouseDown={keep}
           onBlur={(e) => {
             const to = e.relatedTarget as Node | null;
             if (to !== button.current && !e.currentTarget.contains(to)) setOpen(false);
@@ -68,7 +80,7 @@ export function MessageActions(props: {
               role="menuitem"
               tabIndex={-1}
               aria-disabled={off || undefined}
-              aria-describedby={off ? id : undefined}
+              aria-describedby={off ? `${id}d` : undefined}
               onClick={() => {
                 if (off) return;
                 close();
@@ -82,7 +94,7 @@ export function MessageActions(props: {
         </div>
       )}
       {off && (
-        <span id={id} hidden>
+        <span id={`${id}d`} hidden>
           {availability === "running" ? "Stop the agent first" : "Restart the session first"}
         </span>
       )}

@@ -119,9 +119,9 @@ function ChatSession({
       const images: (SentImage & { previewDataUrl?: string })[] = [];
       const files: { kind: "file" | "folder"; name: string }[] = [];
       for (const { kind, name, mediaType, bytes, previewDataUrl } of m.attachments) {
-        if (kind !== "image") files.push({ kind, name });
-        else if (mediaType)
+        if (kind === "image" && mediaType)
           images.push({ name, mediaType, bytes, previewDataUrl: previewDataUrl ?? undefined });
+        else files.push({ kind: kind === "folder" ? kind : "file", name });
       }
       dispatch({ kind: "userPrompt", text: m.text, uuid, images, files });
       agentPrompt(sessionKey, m.text, {
@@ -201,17 +201,16 @@ function ChatSession({
     },
     [sessionKey, onForked, dispatch, fail],
   );
+  const onRewind = useCallback((uuid: string) => act(uuid, ""), [act]);
   const messageActions = useMemo(
-    () => ({
-      availability: (state.closed ? "closed" : state.running ? "running" : "ready") as
-        | "closed"
-        | "running"
-        | "ready",
-      busy,
-      onRewind: (uuid: string) => act(uuid, ""),
-      onFork: act,
-    }),
-    [state.closed, state.running, busy, act],
+    () =>
+      ({
+        availability: state.closed ? "closed" : state.running ? "running" : "ready",
+        busy,
+        onRewind,
+        onFork: act,
+      }) as const,
+    [state.closed, state.running, busy, onRewind, act],
   );
 
   const setMode = useCallback(

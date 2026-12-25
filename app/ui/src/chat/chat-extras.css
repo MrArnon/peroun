@@ -62,13 +62,25 @@
   object-fit: cover;
   border-radius: var(--radius-control);
 }
-.msg-actions {
+.msg-actions-button {
   position: absolute;
   top: 2px;
   left: -28px;
-}
-.msg-actions-button {
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-fg);
+  font: inherit;
+  cursor: pointer;
   opacity: 0;
+}
+.msg-actions-button:hover {
+  background: var(--surface-1-bg);
+}
+.msg-actions-button:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: 1px;
 }
 .msg-bubble:hover .msg-actions-button,
 .msg-bubble:focus-within .msg-actions-button,
@@ -76,29 +88,48 @@
 .msg-actions-button[aria-busy="true"] {
   opacity: 1;
 }
+/* Anchored to the bubble's end, so it opens over the message and stays inside the pane. */
 .msg-actions-menu {
   position: absolute;
   top: 100%;
   right: 0;
-  z-index: 10;
-  min-width: max-content;
-  padding: 4px 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 18ch;
+  padding: var(--space-1);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-1-bg);
-  color: var(--surface-1-fg);
-  font-size: 12px;
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 4px 16px var(--overlay);
   white-space: nowrap;
 }
 .msg-actions-menu [role="menuitem"] {
-  padding: 4px 12px;
-  cursor: default;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-ui);
+  text-align: start;
+  cursor: pointer;
 }
+.msg-actions-menu [role="menuitem"]:hover,
 .msg-actions-menu [role="menuitem"]:focus {
-  outline: none;
   background: var(--info-bg);
   color: var(--info-fg);
 }
-.msg-actions-menu [aria-disabled="true"] {
+.msg-actions-menu [role="menuitem"]:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+}
+.msg-actions-menu [aria-disabled="true"][role="menuitem"] {
   color: var(--muted-fg);
+  cursor: default;
+}
+.msg-actions-menu [aria-disabled="true"][role="menuitem"]:hover,
+.msg-actions-menu [aria-disabled="true"][role="menuitem"]:focus {
+  background: var(--surface-2-bg);
 }

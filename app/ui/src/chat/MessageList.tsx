@@ -188,7 +188,7 @@ export function MessageList({ items, onRespond, onEdit, messageActions: actions 
                 item={row.item}
                 onRespond={onRespond}
                 onEdit={onEdit}
-                messageActions={actions}
+                messageActions={row.item.kind === "user" ? actions : undefined}
               />
             )}
           </div>
