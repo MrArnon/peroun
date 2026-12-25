@@ -112,7 +112,9 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   chip opens a preview dialog (the image fitted to 80% of the window, its name, size and pixel
   dimensions) by click or Enter.
 - Limits: 5 MB and 8000 px a side per image, 10 attachments and 11 MB of images per message (so
-  the encoded message fits the 16 MiB protocol line), 40 MB of images waiting per session. A
+  the encoded message fits the 16 MiB protocol line), 40 MB of images waiting per session and
+  160 MB across sessions. Only an open session takes attachments ("The session is not open."),
+  and the core keeps no preview once it has returned one. A
   dropped or picked image over a limit becomes a file attachment (the agent's own tools can read
   and shrink it); a pasted one is refused. A refused attachment shows one line under
   the box ("Images up to 5 MB.", "PNG, JPEG, GIF or WebP only.", "Up to 10 attachments a

@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::agent::{AgentHost, PromptInput};
+use crate::agent::{AgentHost, AgentState, LiveSession, PromptInput};
 
 pub use sniff::{ImageInfo, sniff_image};
 pub use store::{AttachmentStore, DropLog, Held};
@@ -22,6 +22,7 @@ pub const MAX_PENDING: usize = 40;
 pub const MAX_PENDING_IMAGE_BYTES: usize = 40 * 1024 * 1024;
 // Encoded, this keeps a prompt line under the sidecar protocol's 16 MiB limit.
 pub const MAX_MESSAGE_IMAGE_BYTES: usize = 11 * 1024 * 1024;
+pub const MAX_HELD_IMAGE_BYTES: usize = 160 * 1024 * 1024;
 pub const DROP_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -81,6 +82,7 @@ pub enum AttachError {
     InvalidId,
     UsedId,
     Empty,
+    NoSession,
 }
 
 impl AttachError {
@@ -100,6 +102,7 @@ impl AttachError {
             AttachError::InvalidId => "The message id is not valid.",
             AttachError::UsedId => "The message id was used already.",
             AttachError::Empty => "Nothing to send.",
+            AttachError::NoSession => "The session is not open.",
         }
     }
 }
@@ -243,6 +246,23 @@ fn prompt_input(cwd: &Path, text: String, uuid: Option<String>, taken: Vec<Taken
     PromptInput { text, uuid, images }
 }
 
+/// Attachments wait only for a session that is open, so stray keys cannot hold memory.
+pub fn check_open(sessions: &[LiveSession], key: &str) -> Result<(), AttachError> {
+    if sessions.iter().any(|s| s.key == key && s.state != "closed") {
+        Ok(())
+    } else {
+        Err(AttachError::NoSession)
+    }
+}
+
+fn open_session(app: &AppHandle, key: &str) -> Result<(), String> {
+    let sessions = app
+        .try_state::<AgentState>()
+        .map(|s| s.list())
+        .unwrap_or_default();
+    Ok(check_open(&sessions, key)?)
+}
+
 /// A canonical lowercase version 4 UUID.
 #[must_use]
 pub fn is_message_id(s: &str) -> bool {
@@ -299,6 +319,7 @@ pub async fn attachment_add_image(
     name: String,
 ) -> Result<Attachment, String> {
     let _ = media_type;
+    open_session(&app, &key)?;
     if data_base64.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 + 4 {
         return Err(AttachError::TooLarge.into());
     }
@@ -314,6 +335,7 @@ pub async fn attachment_add_paths(
     key: String,
     paths: Vec<String>,
 ) -> Result<Vec<Attachment>, String> {
+    open_session(&app, &key)?;
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     state(&app)?.drops.claim(&paths, Instant::now())?;
     add_blocking(app, key, paths).await
@@ -353,6 +375,7 @@ fn add_all(
 
 #[tauri::command]
 pub async fn attachment_pick(app: AppHandle, key: String) -> Result<Vec<Attachment>, String> {
+    open_session(&app, &key)?;
     let picker = app.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || pick_files(&picker))
         .await

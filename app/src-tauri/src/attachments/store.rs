@@ -11,9 +11,9 @@ use peroun_cli::text::clean_line;
 
 use super::sniff::has_image_magic;
 use super::{
-    AttachError, Attachment, AttachmentKind, DROP_TTL, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE,
-    MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken,
-    sniff_image,
+    AttachError, Attachment, AttachmentKind, DROP_TTL, MAX_HELD_IMAGE_BYTES, MAX_IMAGE_BYTES,
+    MAX_IMAGE_SIDE, MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE,
+    Taken, sniff_image,
 };
 
 const NAME_MAX_BYTES: usize = 120;
@@ -152,19 +152,34 @@ impl AttachmentStore {
         lock(&self.inner).sessions.remove(key);
     }
 
+    /// Bytes every session's waiting attachments hold.
+    pub fn held_bytes(&self) -> usize {
+        lock(&self.inner)
+            .sessions
+            .values()
+            .flatten()
+            .map(held_len)
+            .sum()
+    }
+
+    // The preview goes back to the caller once and is not kept.
     fn insert(&self, key: &str, pending: Pending) -> Result<Attachment, AttachError> {
         let mut inner = lock(&self.inner);
         let id = format!("a-{}", inner.next_id + 1);
+        let held: usize = inner.sessions.values().flatten().map(held_len).sum();
         let list = inner.sessions.entry(key.to_string()).or_default();
         let image_bytes: usize = list.iter().map(|p| image_len(&p.taken)).sum();
+        let adding = image_len(&pending.taken);
         if list.len() >= MAX_PENDING
-            || image_bytes + image_len(&pending.taken) > MAX_PENDING_IMAGE_BYTES
+            || image_bytes + adding > MAX_PENDING_IMAGE_BYTES
+            || held + adding > MAX_HELD_IMAGE_BYTES
         {
             return Err(AttachError::SessionFull);
         }
         let mut pending = pending;
         pending.shown.id = id;
         let shown = pending.shown.clone();
+        pending.shown.preview_data_url = None;
         list.push(pending);
         inner.next_id += 1;
         Ok(shown)
@@ -179,6 +194,10 @@ fn image_len(taken: &Taken) -> usize {
 }
 
 // A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
+fn held_len(p: &Pending) -> usize {
+    image_len(&p.taken) + p.shown.preview_data_url.as_ref().map_or(0, String::len)
+}
+
 fn bad_name(path: &Path) -> bool {
     let Some(text) = path.to_str() else {
         return true;

@@ -27,9 +27,9 @@ pub use agent::{
 };
 pub use attachments::{
     AttachError, Attachment, AttachmentKind, AttachmentState, AttachmentStore, DROP_TTL, DropLog,
-    Held, ImageInfo, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING,
-    MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken, is_message_id, mention, send_prompt,
-    sniff_image,
+    Held, ImageInfo, MAX_HELD_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE,
+    MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken,
+    check_open, is_message_id, mention, send_prompt, sniff_image,
 };
 pub use changes::{
     ChangeList, ChangeStatus, ChangedFile, DiffLine, DiffOp, FileDiff, Hunk, git_changes_with,

@@ -6,8 +6,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_lib::{
     AttachError, Attachment, AttachmentKind, AttachmentStore, DROP_TTL, DropLog, ImageInfo,
-    MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken,
-    is_message_id, mention, sniff_image,
+    LiveSession, MAX_HELD_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_PENDING,
+    MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken, check_open, is_message_id, mention,
+    sniff_image,
 };
 
 const KEY: &str = "s-1";
@@ -511,6 +512,63 @@ fn a_pipe_attaches_as_a_file_without_being_opened() {
     assert_eq!(added.kind, AttachmentKind::File);
     assert_eq!(added.preview_data_url, None);
     assert_eq!(added.bytes, 0);
+}
+
+#[test]
+fn waiting_images_hold_their_bytes_only() {
+    let store = AttachmentStore::default();
+    let bytes = padded(png(4, 4), MIB);
+    let added = store.add_image(KEY, bytes, "shot.png").unwrap();
+    assert!(added.preview_data_url.as_ref().unwrap().len() > MIB);
+    assert_eq!(store.held_bytes(), MIB);
+    let ids = [added.id];
+    let held = store.hold(KEY, &ids).unwrap();
+    assert_eq!(store.held_bytes(), 0);
+    store.put_back(KEY, held);
+    assert_eq!(store.held_bytes(), MIB);
+}
+
+#[test]
+fn waiting_images_have_a_limit_across_sessions() {
+    assert_eq!(MAX_HELD_IMAGE_BYTES, 4 * MAX_PENDING_IMAGE_BYTES);
+    let store = AttachmentStore::default();
+    let full = padded(png(1, 1), MAX_IMAGE_BYTES);
+    let per_session = MAX_PENDING_IMAGE_BYTES / MAX_IMAGE_BYTES;
+    for session in 0..4 {
+        for n in 0..per_session {
+            store
+                .add_image(&format!("s-{session}"), full.clone(), &format!("{n}.png"))
+                .unwrap();
+        }
+    }
+    assert_eq!(
+        store.add_image("s-5", png(1, 1), "one.png").unwrap_err(),
+        AttachError::SessionFull
+    );
+}
+
+#[test]
+fn attachments_wait_only_for_open_sessions() {
+    let live = |key: &str, state: &str| LiveSession {
+        key: key.to_string(),
+        cwd: "/work".to_string(),
+        resume_id: None,
+        agent_session_id: None,
+        profile_id: None,
+        permission_mode: None,
+        state: state.to_string(),
+    };
+    let sessions = [
+        live("s-1", "ready"),
+        live("s-2", "closed"),
+        live("s-3", "starting"),
+    ];
+    assert_eq!(check_open(&sessions, "s-1"), Ok(()));
+    assert_eq!(check_open(&sessions, "s-3"), Ok(()));
+    assert_eq!(check_open(&sessions, "s-2"), Err(AttachError::NoSession));
+    assert_eq!(check_open(&sessions, "s-404"), Err(AttachError::NoSession));
+    assert_eq!(check_open(&[], "s-1"), Err(AttachError::NoSession));
+    assert_eq!(AttachError::NoSession.message(), "The session is not open.");
 }
 
 #[test]
