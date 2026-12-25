@@ -13,19 +13,19 @@
 
 ## Gates
 
-Filled in by the release controller after the lanes merge.
+Results at the release candidate, after every lane merged.
 
 | Check | Result |
 | --- | --- |
-| `cargo xtask check` on macOS | pending: controller |
-| `cargo xtask linux` (Debian bookworm container) | pending: controller |
-| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | pending: controller |
-| CI on `main` | pending: controller |
-| Rust tests (nextest) | pending: controller |
-| UI tests (Vitest) | pending: controller |
-| Sidecar tests (Vitest) | pending: controller |
-| Bundle budget: initial JavaScript, 170 KiB | pending: controller |
-| Bundle budget: CSS, 20 KiB | pending: controller |
+| `cargo xtask check` on macOS | Pass at `bf8502574d0d33ebde47562ae8d2caf0ca2052ed` |
+| `cargo xtask linux` (Debian bookworm container) | Pass (724 Rust tests, coverage ok) |
+| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
+| CI (GitHub Actions) | Pass on macOS, Windows and Linux at the same commit (run 51723964546) |
+| Rust tests (nextest) | 727 passed, 35 skipped; 11 end-to-end tests run separately |
+| UI tests (Vitest) | 553 passed |
+| Sidecar tests (Vitest) | 237 passed |
+| Bundle budget: initial JavaScript, 170 KiB | 165.1 KiB; manager view 18.1 KiB of its 30 KiB |
+| Bundle budget: CSS, 20 KiB | 7.7 KiB; manager view 2.2 KiB |
 
 The manager's view is a lazy chunk, loaded only when Plugins and MCP is first opened, and the
 dev-only `demo.html` with its fakes is not part of the production build, so neither counts toward
