@@ -130,9 +130,9 @@ when the view is first opened.
   Check now, or on an interval while the tab is open. A server that failed or needs sign-in in
   an open session puts a problem marker on the activity bar item.
 - **Network only on request.** Peroun itself makes no network calls. The agent's tool reaches the
-  network on Show available plugins (it contacts the plugin directories), on Check now and on
-  opening a server's details (both contact every configured remote server), and when a
-  marketplace is added or updated. The UI says so before each.
+  network on Show available plugins (it contacts the plugin directories), on Check now (it
+  contacts every configured remote server), on opening a server's details (it contacts that
+  server), and when a marketplace is added or updated. The UI says so before each.
 - **Open sessions keep their plugins.** After a plugin change a banner offers to reload open
   sessions; a session where that would cost an uncached request is held until the user agrees.
 
