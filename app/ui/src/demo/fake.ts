@@ -2,7 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, Profile, SessionRow } from "../api";
-import { extCommand, isHandled } from "./fakeExt";
+import { extCommand } from "./fakeExt";
 import { EMPTY_EXT, type ExtScene } from "./manager";
 
 export type Scene = {
@@ -76,10 +76,8 @@ export function installFake(scene: Scene): void {
           return { path: "/work/demo/alpha-worktree", branch: "demo/worktree" };
         case "plugin:window|is_focused":
           return true;
-        default: {
-          const answer = extCommand(cmd, args, ext);
-          return isHandled(answer) ? answer : null;
-        }
+        default:
+          return extCommand(cmd, args, ext);
       }
     },
     { shouldMockEvents: true },

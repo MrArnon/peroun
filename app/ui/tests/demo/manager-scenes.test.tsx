@@ -1,5 +1,5 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { type ByRoleOptions, cleanup, render, screen } from "@testing-library/react";
+import { type ByRoleOptions, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "../../src/App";
 import { installFake } from "../../src/demo/fake";
@@ -38,6 +38,40 @@ const KEY: Record<ManagerState, Key> = {
 
 const BRAND = /claude|anthropic/i;
 
+const texts = (root: HTMLElement, all: string[]) => {
+  for (const t of all) expect(within(root).getAllByText(t).length, t).toBeGreaterThan(0);
+};
+
+// The scenes that stand for "every state" are checked state by state.
+const STATES: Partial<Record<ManagerState, () => void>> = {
+  plugins: () => {
+    const list = screen.getByRole("list", { name: "Installed plugins" });
+    const on = (name: string) => within(list).getByRole("switch", { name });
+    expect(on("code-review")).toHaveAttribute("aria-checked", "true");
+    expect(on("test-runner")).toHaveAttribute("aria-checked", "false");
+    expect(on("org-standards")).toBeDisabled();
+    texts(list, ["On", "Off", "Problem", "Managed", "Update to 2.1.0", "set by your organisation"]);
+    texts(list, ["The plugin's manifest could not be read: the name is missing."]);
+  },
+  "mcp-servers": () => {
+    const list = screen.getByRole("list", { name: "MCP servers" });
+    texts(list, [
+      "Connected",
+      "Failed",
+      "Needs sign-in",
+      "Needs approval",
+      "Starting",
+      "Off",
+      "Not checked",
+      "Unknown",
+      "Health command failed",
+      "from plugin code-review",
+      "set by your organisation",
+    ]);
+    expect(list.textContent).toContain("in 1 open session");
+  },
+};
+
 beforeEach(() => {
   localStorage.clear();
   installMatchMedia(false);
@@ -66,8 +100,8 @@ test.each(MANAGER_STATES)(
     const { role, options, text } = KEY[state];
     expect(await screen.findByRole(role, options, { timeout: 3000 })).toBeInTheDocument();
     if (text) expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
-    const view = document.querySelector(".ext-view");
-    expect(view?.textContent ?? "").not.toMatch(BRAND);
+    STATES[state]?.();
+    expect(document.body.textContent ?? "").not.toMatch(BRAND);
   },
   15_000,
 );

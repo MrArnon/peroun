@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import type { JobKind, PluginActionRequest } from "../extensions/api";
+import type { JobKind, McpServerDetails, PluginActionRequest } from "../extensions/api";
 import type { ExtScene } from "./manager";
 
 type Args = Record<string, unknown> | undefined;
@@ -17,11 +17,11 @@ const JOBS: Record<string, JobKind> = {
   ext_health_run: "healthRun",
 };
 
-const NOT_HANDLED = Symbol("not handled");
+const STUCK = Symbol("stuck");
 
-/** Starts a job that ends with `result` on the next tick; `null` leaves it running. */
+/** Starts a job that ends with `result` on the next tick; `STUCK` leaves it running. */
 function job(kind: JobKind, id: string, result: unknown): string {
-  if (result !== null) {
+  if (result !== STUCK) {
     setTimeout(() => {
       void emit("ext-job", { jobId: id, kind, state: "done", result, error: null });
     }, 0);
@@ -30,7 +30,7 @@ function job(kind: JobKind, id: string, result: unknown): string {
 }
 
 function pluginAction(ext: ExtScene, req: PluginActionRequest): unknown {
-  if (ext.stuck.includes(req.id)) return null;
+  if (ext.stuck.includes(req.id)) return STUCK;
   if (req.action === "enable" || req.action === "disable") {
     ext.installed = ext.installed.map((p) =>
       p.id === req.id ? { ...p, enabled: req.action === "enable" } : p,
@@ -38,6 +38,29 @@ function pluginAction(ext: ExtScene, req: PluginActionRequest): unknown {
     setTimeout(() => void emit("ext-changed", { what: "plugins" }), 0);
   }
   return { message: "" };
+}
+
+// A server without its own details reads as its list row, with no names.
+function serverDetails(ext: ExtScene, name: string): McpServerDetails | null {
+  const given = ext.serverDetails[name];
+  if (given) return given;
+  const row = ext.servers.find((s) => s.name === name);
+  if (!row) return null;
+  const web = row.transport === "http" || row.transport === "sse";
+  const [command = null, ...args] = web ? [] : row.target.split(" ");
+  return {
+    name,
+    scope: row.scope ?? "other",
+    transport: row.transport,
+    command,
+    args,
+    url: web ? row.target : null,
+    envNames: [],
+    headerNames: [],
+    inKeychain: row.inKeychain,
+    status: row.status,
+    readOnly: row.readOnly,
+  };
 }
 
 function jobResult(cmd: string, args: Args, ext: ExtScene, now: number): unknown {
@@ -57,7 +80,7 @@ function jobResult(cmd: string, args: Args, ext: ExtScene, now: number): unknown
     case "ext_mcp_list":
       return { servers: ext.servers, checkedAtMs: now };
     case "ext_mcp_get":
-      return ext.serverDetails[String(args?.name)] ?? null;
+      return serverDetails(ext, String(args?.name));
     case "ext_health_run":
       return ext.healthResults;
     default:
@@ -67,7 +90,7 @@ function jobResult(cmd: string, args: Args, ext: ExtScene, now: number): unknown
 
 let jobs = 0;
 
-/** Answers the manager's commands from `ext`, or `NOT_HANDLED` for any other command. */
+/** Answers the manager's commands from `ext`; any other command answers `null`. */
 export function extCommand(cmd: string, args: Args, ext: ExtScene): unknown {
   const kind = JOBS[cmd];
   if (kind) {
@@ -92,8 +115,6 @@ export function extCommand(cmd: string, args: Args, ext: ExtScene): unknown {
     case "agent_reload_plugins":
       return { held: false, errorCount: 0, mcpAdded: [], mcpRemoved: [] };
     default:
-      return cmd.startsWith("ext_") || cmd.startsWith("agent_mcp_") ? null : NOT_HANDLED;
+      return null;
   }
 }
-
-export const isHandled = (answer: unknown) => answer !== NOT_HANDLED;
