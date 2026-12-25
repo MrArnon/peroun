@@ -2,10 +2,10 @@
 id: P3-T11
 title: "MCP servers panel"
 plan: plan-3-plugins-and-mcp
-status: todo
+status: done
 depends_on: [P3-T09]
-test_commit: null
-feat_commit: null
+test_commit: c15480639271f848601aa2c2ff9bc84348eca8c2
+feat_commit: 4800f09a5a727ac00578dbf03bf582a45038c8ed
 ---
 
 # P3-T11: MCP servers panel
