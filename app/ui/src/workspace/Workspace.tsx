@@ -312,10 +312,9 @@ export function Workspace() {
   const composerFocus = useRef<string | null>(null);
   useEffect(() => {
     const key = composerFocus.current;
-    const box = key && document.getElementById(`panel-chat:${key}`)?.querySelector("textarea");
-    if (!box) return;
+    if (!key || !state.tabs.some((t) => t.id === `chat:${key}`)) return;
     composerFocus.current = null;
-    box.focus();
+    document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
   });
 
   useEffect(() => {
