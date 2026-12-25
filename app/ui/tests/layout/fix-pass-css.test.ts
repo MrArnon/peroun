@@ -35,3 +35,8 @@ test("installed_row_cuts_the_name_and_keeps_its_controls_on_the_line", () => {
   declares(css, ".plg-row > .plg-line > .plg-name", "text-overflow", "ellipsis");
   declares(css, ".plg-row > .plg-line > .plg-name", "white-space", "nowrap");
 });
+
+test("menu_items_use_the_panel_text_size_wherever_the_layer_is_portalled", () => {
+  const css = read("extensions/extensions.css");
+  declares(css, ".ext-menu-layer", "font-size", "var(--text-ui)");
+});
