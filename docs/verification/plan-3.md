@@ -220,7 +220,7 @@ Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
    node scripts/make-marketplace.mjs /tmp/peroun-check/market 30
    ```
 
-   On Windows: `node scripts\make-marketplace.mjs "$env:TEMP\peroun-check\market" 30`.
+   On Windows, in PowerShell: `node scripts\make-marketplace.mjs (Join-Path $check market) 30`.
 2. With the scratch configuration, open Plugins and MCP, Marketplaces, and add the folder
    `/tmp/peroun-check/market` (on Windows, the folder printed by the script). `check-market`
    lists 30 plugins.
@@ -238,13 +238,28 @@ Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
 
 ### 6. The helper on Windows
 
-1. Start the app on Windows with the scratch configuration (`$env:CLAUDE_CONFIG_DIR` set to an
-   empty folder in PowerShell).
-2. Add a local program server with one variable (`FAKE_SECRET` = `fake-token-1234`).
-3. Check that `%LOCALAPPDATA%\dev.peroun.desktop\bin\peroun-mcp-env.exe` exists, and that the
-   server's entry in the scratch configuration names that copy as its command.
-4. Check now: the server reads Connected, which means it started through the helper.
-5. Remove the server.
+In PowerShell, with the scratch configuration and `$check` from the Windows setup above, and
+the app started from that window with `npm run dev`:
+
+1. Copy the synthetic server:
+   `Copy-Item fixtures\cli\servers\stdio-server.mjs (Join-Path $check server.mjs)`. Print the
+   two paths the form needs: `Join-Path $check server.mjs` and `Join-Path $check server.log`.
+2. In the app: Plugins and MCP, MCP servers, Add server. Name `env-check`, kind Local program,
+   program `node`, arguments the `server.mjs` path on one line. Add variable twice:
+   `FAKE_SECRET` = `fake-token-1234`, and `FAKE_LOG` = the `server.log` path. Save for: You,
+   everywhere. Add server, then confirm "Add MCP server?" with "Add server".
+3. The helper copy exists:
+   `Test-Path (Join-Path $env:LOCALAPPDATA "dev.peroun.desktop\bin\peroun-mcp-env.exe")` prints
+   `True`.
+4. The agent's configuration names that copy and holds no value:
+   `Select-String -Path (Join-Path $env:CLAUDE_CONFIG_DIR ".claude.json") -Pattern peroun-mcp-env`
+   shows the `env-check` entry, and
+   `Get-ChildItem $env:CLAUDE_CONFIG_DIR -Recurse -File | Select-String fake-token-1234` prints
+   nothing.
+5. Check now: `env-check` reads Connected, and
+   `Get-Content (Join-Path $check server.log)` has a `start` line with
+   `FAKE_SECRET=fake-token-1234`, so the server started through the helper with its saved value.
+6. Remove `env-check` from its row.
 
 ### 7. The keychain end-to-end tests on Linux and Windows
 
@@ -255,6 +270,13 @@ desktop and on Windows, with the agent CLI and Node.js installed:
 cargo build -p peroun-secrets
 cargo nextest run -p peroun --run-ignored only --test e2e_extensions \
   -E 'test(=stdio_server_receives_keychain_env) | test(=http_server_receives_keychain_header)'
+```
+
+On Windows, in PowerShell, the second command on one line:
+
+```powershell
+cargo build -p peroun-secrets
+cargo nextest run -p peroun --run-ignored only --test e2e_extensions -E 'test(=stdio_server_receives_keychain_env) | test(=http_server_receives_keychain_header)'
 ```
 
 Both must pass. Record the agent CLI version (its `--version`) next to the result.
