@@ -2126,23 +2126,29 @@ button {
     [data-mode="auto"],
     [data-mode="bypassPermissions"]
   )
-  .mode-pill {
+  .mode-pill.permission-pill {
   border-color: var(--mode-color);
   background: linear-gradient(var(--mode-tint), var(--mode-tint)) var(--surface-1-bg);
 }
 
-.mode-pill .mode-icon {
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .mode-pill.permission-pill:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--mode-color);
+}
+
+.mode-pill.permission-pill .mode-icon {
   display: inline-flex;
   color: var(--mode-color);
 }
 
-.mode-pill .mode-icon svg {
+.mode-icon svg {
   width: 12px;
   height: 12px;
-}
-
-.mode-pill .mode-icon circle {
-  fill: currentColor;
 }
 
 .mode-list {
@@ -2373,12 +2379,9 @@ button {
     outline: 2px solid Highlight;
   }
 
-  .composer[data-mode] :is(.composer-box, .mode-pill) {
-    background-image: none;
-  }
-
-  .mode-pill .mode-icon {
-    color: inherit;
+  :root .composer[data-mode] {
+    --mode-color: CanvasText;
+    --mode-tint: transparent;
   }
 }
 

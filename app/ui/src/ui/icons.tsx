@@ -24,6 +24,7 @@ export type IconName =
   | "warning"
   | "info"
   | "dot"
+  | "mode-dot"
   | "brand";
 
 const PATHS: Record<IconName, ReactNode> = {
@@ -154,6 +155,11 @@ const PATHS: Record<IconName, ReactNode> = {
   dot: (
     <>
       <circle cx="8" cy="8" r="2.5" />
+    </>
+  ),
+  "mode-dot": (
+    <>
+      <circle cx="8" cy="8" r="4.5" fill="currentColor" />
     </>
   ),
   brand: (
