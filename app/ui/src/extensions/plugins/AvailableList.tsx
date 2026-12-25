@@ -5,6 +5,8 @@ import type { AvailablePlugin } from "../api";
 const INITIAL_ROWS = 30;
 const ROW_ESTIMATE = 56;
 const MAX_HEIGHT = 480;
+// Rows past the edge exist before Tab reaches them.
+const OVERSCAN_PX = 200;
 
 const List = ({ ref, ...props }: ListProps<HTMLUListElement> & { ref?: Ref<HTMLUListElement> }) => (
   <ul {...props} ref={ref} aria-label="Available plugins" className="plg-list" />
@@ -33,6 +35,7 @@ export function AvailableList({ plugins, installedIds, renderInstall }: Props) {
       data={plugins}
       totalListHeightChanged={setTotal}
       initialItemCount={Math.min(plugins.length, INITIAL_ROWS)}
+      increaseViewportBy={OVERSCAN_PX}
       components={COMPONENTS as never}
       computeItemKey={(_, p) => p.id}
       itemContent={(_, p) => (
