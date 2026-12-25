@@ -1,4 +1,5 @@
-import { writeSync } from "node:fs";
+import { realpathSync, writeSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 
 const send = (msg) => writeSync(1, JSON.stringify(msg) + "\n");
@@ -18,10 +19,57 @@ const echoed = (params) => ({
   }),
 });
 
+const folders = new Map();
+const agents = new Map();
+
+const ready = (key) => ({
+  kind: "ready",
+  agentSessionId: agents.get(key),
+  model: "fake",
+  permissionMode: "default",
+  cwd: folders.get(key) ?? "",
+  mcpServers: [],
+  slashCommands: [],
+});
+
+const taskInfo = (taskId, status) => ({
+  taskId,
+  status,
+  description: `fake task ${taskId}`,
+  kind: "shell",
+  subagentType: null,
+  toolUseId: `tu-${taskId}`,
+  backgrounded: true,
+  lastToolName: null,
+  summary: null,
+  tokens: null,
+  toolUses: null,
+  durationMs: null,
+});
+
 function prompt(id, key, params) {
   const { text } = params;
   reply(id, {});
   if (text === "crash") process.exit(3);
+  if (text === "self-turn") {
+    event(key, { kind: "textDelta", messageId: "m1", text });
+    event(key, turnEnd());
+    event(key, ready(key));
+    setTimeout(() => event(key, turnEnd()), 300);
+    return;
+  }
+  if (text === "tasks") {
+    for (const [taskId, status] of [
+      ["t1", "pending"],
+      ["t1", "running"],
+      ["t2", "running"],
+      ["t1", "completed"],
+    ]) {
+      event(key, { kind: "task", task: taskInfo(taskId, status) });
+    }
+    event(key, turnEnd());
+    return;
+  }
   if (text === "ask") {
     event(key, {
       kind: "permissionRequest",
@@ -32,12 +80,58 @@ function prompt(id, key, params) {
     });
     return;
   }
-  if (text !== "wait" && !UNECHOED.has(text)) {
+  const waits = typeof text === "string" && text.endsWith("wait");
+  if (!waits && !UNECHOED.has(text)) {
     event(key, { kind: "notice", text: `prompt ${JSON.stringify(echoed(params))}` });
   }
-  event(key, { kind: "textDelta", messageId: "m1", text: text === "wait" ? "waiting" : text });
-  if (text === "wait") setTimeout(() => event(key, turnEnd()), 300);
+  event(key, { kind: "textDelta", messageId: "m1", text: waits ? "waiting" : text });
+  if (waits) setTimeout(() => event(key, turnEnd()), 300);
   else event(key, turnEnd());
+}
+
+function realFolder(key) {
+  const folder = folders.get(key) ?? "";
+  try {
+    return realpathSync(folder);
+  } catch {
+    return folder;
+  }
+}
+
+function rewindFiles(id, params) {
+  const mode = process.env.FAKE_REWIND ?? "";
+  const none = {
+    canRewind: true,
+    error: null,
+    filesChanged: [],
+    insertions: 0,
+    deletions: 0,
+    skipped: 0,
+  };
+  if (mode === "refuse") {
+    return reply(id, { ...none, canRewind: false, error: "\u001b[31mno checkpoint" });
+  }
+  if (params.dryRun !== true) return reply(id, { ...none, skipped: mode === "skip" ? 2 : 0 });
+  if (mode === "empty") return reply(id, none);
+  const folder = realFolder(params.sessionKey);
+  const files =
+    mode === "many"
+      ? Array.from({ length: 40 }, (_, i) =>
+          join(folder, "src", `file-${String(i + 1).padStart(2, "0")}.ts`),
+        )
+      : [join(folder, "src", "alpha.ts"), resolve(sep, "elsewhere", "gamma.txt")];
+  return reply(id, { ...none, filesChanged: files, insertions: 12, deletions: 40 });
+}
+
+function agentCall(id, method, params) {
+  event(params.sessionKey, { kind: "notice", text: `call ${JSON.stringify({ method, params })}` });
+  if (method === "session/rewindFiles") return rewindFiles(id, params);
+  if (method === "session/fork") {
+    const forkId = process.env.FAKE_FORK_ID ?? "fake-fork-0001";
+    return reply(id, { agentSessionId: forkId === "none" ? null : forkId });
+  }
+  if (method === "session/backgroundTasks") return reply(id, { moved: params.toolUseId === "tu1" });
+  return reply(id, {});
 }
 
 const mcpRows = () => [
@@ -82,16 +176,10 @@ function handle(msg) {
     case "initialize":
       return reply(id, { protocolVersion: 1, backends: ["claude"] });
     case "session/start":
+      folders.set(key, params.cwd ?? "");
+      agents.set(key, params.resumeId ?? `agent-${key}`);
       reply(id, { sessionKey: key });
-      return event(key, {
-        kind: "ready",
-        agentSessionId: "agent-" + key,
-        model: "fake",
-        permissionMode: "default",
-        cwd: params.cwd ?? "",
-        mcpServers: [],
-        slashCommands: [],
-      });
+      return event(key, ready(key));
     case "session/prompt":
       return prompt(id, key, params);
     case "session/respond":
@@ -110,6 +198,11 @@ function handle(msg) {
     case "session/mcpToggle":
     case "session/reloadPlugins":
       return mcp(id, method, params);
+    case "session/rewindFiles":
+    case "session/fork":
+    case "session/stopTask":
+    case "session/backgroundTasks":
+      return agentCall(id, method, params);
     case "session/close":
       reply(id, {});
       return event(key, { kind: "closed", reason: "closed" });
