@@ -454,6 +454,26 @@ impl ExtensionsCore {
         Ok((spec, format!("Install: {}", id.name())))
     }
 
+    /// The install terminal, opened only after the user agrees in the core's own dialog.
+    pub fn install_terminal(
+        &self,
+        id: &str,
+        scope: Scope,
+        folder: Option<&str>,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(PtySpec, String), JobError> {
+        let opened = self.install_terminal_spec(id, scope, folder, cols, rows)?;
+        let request = ConsentRequest::InstallPlugin {
+            id: PluginId::parse(id)?.as_str().to_string(),
+            scope,
+        };
+        if !self.ctx.consent.confirm(&request) {
+            return Err(JobError::declined());
+        }
+        Ok(opened)
+    }
+
     pub fn agent_terminal_spec(
         &self,
         folder: Option<&str>,

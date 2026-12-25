@@ -2,8 +2,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use peroun_cli::command::Scope;
 use peroun_cli::run::{Output, RunError, RunSpec};
-use peroun_lib::{Consent, ConsentRequest, CoreConfig, ExtEvent, ExtensionsCore, Runner};
+use peroun_lib::{
+    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, Runner,
+};
 
 struct FakeRunner(Mutex<Vec<RunSpec>>);
 
@@ -34,6 +37,7 @@ impl Consent for FakeConsent {
 struct Harness {
     core: ExtensionsCore,
     runner: Arc<FakeRunner>,
+    consent: Arc<FakeConsent>,
     _home: tempfile::TempDir,
 }
 
@@ -64,6 +68,7 @@ fn harness(env_extra: Vec<(String, String)>, answer: bool) -> Harness {
     Harness {
         core,
         runner,
+        consent,
         _home: home,
     }
 }
@@ -104,4 +109,37 @@ fn fixed_management_variables_win_over_the_login_shell() {
     assert_eq!(value("NO_COLOR").as_deref(), Some("1"));
     assert_eq!(value("TERM").as_deref(), Some("dumb"));
     assert_eq!(value("PATH").as_deref(), Some("/login/bin"));
+}
+
+#[test]
+fn install_in_a_terminal_asks_first() {
+    let asked = vec![ConsentRequest::InstallPlugin {
+        id: "a@m".into(),
+        scope: Scope::User,
+    }];
+    let no = harness(Vec::new(), false);
+    let refused = no
+        .core
+        .install_terminal("a@m", Scope::User, None, 80, 24)
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Declined);
+    assert_eq!(*no.consent.seen.lock().unwrap(), asked);
+
+    let yes = harness(Vec::new(), true);
+    let (spec, title) = yes
+        .core
+        .install_terminal("a@m", Scope::User, None, 80, 24)
+        .unwrap();
+    assert_eq!(spec.args, ["plugin", "install", "a@m", "--scope", "user"]);
+    assert_eq!(title, "Install: a");
+    assert_eq!(*yes.consent.seen.lock().unwrap(), asked);
+
+    let bad = harness(Vec::new(), true);
+    assert!(
+        bad.core
+            .install_terminal("-a@m", Scope::User, None, 80, 24)
+            .is_err()
+    );
+    assert!(bad.consent.seen.lock().unwrap().is_empty());
+    assert!(yes.runner.0.lock().unwrap().is_empty());
 }

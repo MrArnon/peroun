@@ -289,7 +289,7 @@ pub async fn ext_install_in_terminal(
     rows: u16,
 ) -> Result<String, JobError> {
     with_core(app, move |app, core| {
-        let opened = core.install_terminal_spec(&id, scope, folder.as_deref(), cols, rows)?;
+        let opened = core.install_terminal(&id, scope, folder.as_deref(), cols, rows)?;
         open_terminal(app, opened)
     })
     .await
