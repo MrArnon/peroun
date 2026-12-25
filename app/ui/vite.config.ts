@@ -63,7 +63,9 @@ function chunkFileName(chunk: { moduleIds: string[]; isDynamicEntry: boolean }):
   const shared =
     !chunk.isDynamicEntry &&
     ids.some((id) => SHARED_VIEWER.test(id)) &&
-    ids.every((id) => SHARED_VIEWER.test(id) || id.includes("/node_modules/"));
+    ids.every(
+      (id) => SHARED_VIEWER.test(id) || id.includes("/node_modules/") || id.startsWith("\0"),
+    );
   return shared ? "assets/viewerShared-[hash].js" : "assets/[name]-[hash].js";
 }
 

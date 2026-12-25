@@ -19,7 +19,7 @@ create-tauri-app: Copyright (c) 2019 - 2020 Tauri Programme within The Commons C
 
 ## Bundled parts of dependencies
 
-`pdfjs-dist` ships two image decoders in its `wasm/` folder, which the interface's build copies
+`pdfjs-dist` ships two image decoders in its `wasm/` folder, which the UI build copies
 into `assets/pdf-decoders/` unchanged: JBIG2 (`jbig2_nowasm_fallback.js`, from PDFium,
 BSD-3-Clause; PDFium's license file also carries the Apache-2.0 text) and OpenJPEG
 (`openjpeg_nowasm_fallback.js`, BSD-2-Clause). Their license texts, from
@@ -273,7 +273,8 @@ POSSIBILITY OF SUCH DAMAGE.
 The Rust crates linked into the app and its key helper, on every platform, and the npm packages
 that ship in the app: the interface's production dependencies and the Claude Agent SDK used by
 the agent sidecar. The SDK is distributed under its own terms (ADR 0008), shown in its license
-text below; its per-platform packages are not shipped.
+text below; its per-platform packages are not shipped. `jszip`, offered under
+`(MIT OR GPL-3.0-or-later)`, is used under MIT.
 
 <!-- dependencies:start -->
 
