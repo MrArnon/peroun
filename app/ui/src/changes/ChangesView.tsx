@@ -32,7 +32,7 @@ function DiffBody({ diff }: { diff: FileDiff }) {
   return diff.hunks.length > 0 ? <HunkView hunks={diff.hunks} /> : null;
 }
 
-export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps) {
+export default function ChangesView({ sessionKey, cwd, store, visible = true }: ChangesViewProps) {
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(sessionKey, listener),
     [store, sessionKey],
@@ -72,8 +72,10 @@ export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps
     [cwd],
   );
 
+  // A hidden tab waits: becoming visible runs the refresh it missed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `settled` and `tick` are the triggers
   useEffect(() => {
+    if (!visible) return;
     const run = ++listRun.current;
     const paths = scope === "session" ? touchedRef.current.inside : null;
     if (paths?.length === 0) {
@@ -93,7 +95,7 @@ export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps
       },
       (e) => run === listRun.current && setError(message(e)),
     );
-  }, [cwd, scope, settled, tick, show]);
+  }, [cwd, scope, settled, tick, show, visible]);
 
   const open = (path: string) =>
     resolvePath(cwd, path)

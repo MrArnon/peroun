@@ -850,7 +850,14 @@ export function Workspace() {
           />
         );
       case "changes":
-        return <ChangesSlot sessionKey={t.key} cwd={t.cwd} store={chats} />;
+        return (
+          <ChangesSlot
+            sessionKey={t.key}
+            cwd={t.cwd}
+            store={chats}
+            visible={state.panes.some((p) => p.active === t.id)}
+          />
+        );
       case "terminal":
         return <TerminalTab ptyId={t.ptyId} exited={t.exited} />;
     }
