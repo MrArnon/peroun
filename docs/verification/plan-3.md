@@ -303,12 +303,23 @@ Both must pass. Record the agent CLI version (its `--version`) next to the resul
    `~/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env` as its command.
 6. In the system terminal, in `/tmp/peroun-check` and with the same `CLAUDE_CONFIG_DIR`, run
    `claude mcp list`: `env-check` is connected, and `server.log` has a `start` line with
-   `FAKE_SECRET=fake-token-1234`. The scratch configuration has no sign-in, so an agent session
-   cannot start in it. To see the server start inside an agent session as well, repeat steps 4
-   to 6 with a configuration that is signed in, open a Peroun terminal tab with the agent
-   (Configure in a terminal on any plugin), type `/mcp` and check that `env-check` is
-   connected.
+   `FAKE_SECRET=fake-token-1234`.
 7. Remove `env-check` in the app; its keychain entry goes with it.
+8. The scratch configuration has no sign-in, so an agent session cannot start in it. To see the
+   server start inside an agent session as well, use a second scratch configuration that you sign
+   into, never your own:
+   1. Quit the app. In a new shell, `export CLAUDE_CONFIG_DIR="$(mktemp -d)"`, run `claude`, sign
+      in, and quit it.
+   2. From that shell, start the bundle's binary again (step 3).
+   3. If `/tmp/peroun-check/market` is not there from step 5, make it:
+      `node scripts/make-marketplace.mjs /tmp/peroun-check/market 30`. Add it on the Marketplaces
+      tab, then on Plugins, Show available plugins and install `check-plugin-001` For you,
+      everywhere, confirming "Install plugin?".
+   4. Add `env-check` again as in step 4.
+   5. Open `check-plugin-001`'s details and choose Configure in a terminal. In the agent session
+      that opens in a Peroun terminal tab, type `/mcp`: `env-check` is connected.
+   6. Remove `env-check`, uninstall `check-plugin-001`, and remove `check-market`. Quit the app,
+      run `claude` in that shell, type `/logout`, then delete the second scratch folder.
 
 ### 9. Earlier manual checks still open
 
