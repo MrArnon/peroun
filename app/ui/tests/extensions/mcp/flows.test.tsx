@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resetApi } from "../../workspace/helpers";
 import {
+  details,
   ext,
   freshFolder,
   jobResults,
@@ -233,4 +234,25 @@ test("a failed remove keeps the health command", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(toastMessages(panel.toast)).toContain("No luck."));
   expect(ext.extHealthRemove).not.toHaveBeenCalled();
+});
+
+test("remove from details targets the folder the details were read for", async () => {
+  const first = freshFolder("first");
+  const second = freshFolder("second");
+  jobResults.set("job-list", listResult([server("srv-here", "connected")]));
+  jobResults.set("job-get:srv-here", {
+    ok: true,
+    result: details("srv-here", { scope: "local", inKeychain: true }),
+  });
+  const panel = renderPanel({ folder: first });
+  await checkNow("srv-here");
+  await openDetails("srv-here");
+  await waitFor(() => expect(ext.extMcpGet).toHaveBeenCalledWith("srv-here", first));
+  panel.update({ folder: second });
+  fireEvent.click(await screen.findByRole("button", { name: "Remove server…" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove srv-here?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() =>
+    expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-here", "local", first, true),
+  );
 });

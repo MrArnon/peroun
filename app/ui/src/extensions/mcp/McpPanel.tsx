@@ -193,8 +193,8 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     name: string,
     scope: Scope | null,
     inKeychain: boolean,
+    f: string | null = folder,
   ): Promise<RemoveOutcome> => {
-    const f = folder;
     const out = await jobs.run<ActionMessage>(() => extMcpRemove(name, scope, f, inKeychain));
     if (!out.ok) {
       if (out.error.message.startsWith(MANY_SCOPES)) {
@@ -249,7 +249,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
         nowMs={nowMs}
         onCommand={(c) => setCommand(name, c)}
         onSignIn={() => signIn(name)}
-        onRemove={(scope, inKeychain) => remove(name, scope, inKeychain)}
+        onRemove={(scope, inKeychain, at) => remove(name, scope, inKeychain, at)}
         onBack={back}
       />
     );
@@ -268,7 +268,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       onInterval={saveInterval}
       onDetails={(name) => setView({ kind: "details", name })}
       onSignIn={signIn}
-      onRemove={remove}
+      onRemove={(name, scope, inKeychain) => remove(name, scope, inKeychain)}
     />
   );
 }

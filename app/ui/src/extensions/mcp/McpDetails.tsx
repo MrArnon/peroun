@@ -30,7 +30,8 @@ type Props = {
   nowMs: number;
   onCommand: (command: HealthCommand | null) => void;
   onSignIn: () => void;
-  onRemove: (scope: Scope, inKeychain: boolean) => void;
+  /** `folder` is the one the details were read for. */
+  onRemove: (scope: Scope, inKeychain: boolean, folder: string | null) => void;
   onBack: () => void;
 };
 
@@ -63,6 +64,7 @@ export function McpDetails(props: Props) {
   const removeButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const started = useRef(false);
+  const readFor = useRef(folder);
 
   useEffect(() => {
     mounted.current = true;
@@ -72,12 +74,11 @@ export function McpDetails(props: Props) {
   }, []);
 
   // Reading the server checks it, so it runs once per opening, after the warning is shown.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the folder at opening is the one read.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     jobs
-      .run<McpServerDetails>(() => extMcpGet(name, folder))
+      .run<McpServerDetails>(() => extMcpGet(name, readFor.current))
       .then((out) => {
         if (!mounted.current) return;
         setRead(
@@ -97,7 +98,7 @@ export function McpDetails(props: Props) {
   const remove = () => {
     if (!details) return;
     setConfirming(false);
-    props.onRemove(details.scope as Scope, details.inKeychain);
+    props.onRemove(details.scope as Scope, details.inKeychain, readFor.current);
   };
 
   return (
