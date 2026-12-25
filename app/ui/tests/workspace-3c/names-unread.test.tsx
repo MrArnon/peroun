@@ -112,16 +112,15 @@ test("visible_finish_stays_read", async () => {
   expect(screen.getByRole("tab", { name: /alpha/ })).toHaveAttribute("aria-selected", "true");
 
   push("k1", turnEnd);
-  await waitFor(() =>
-    expect(notify.notifyAttention).toHaveBeenCalledWith(
-      expect.stringContaining("alpha"),
-      "finished",
-      true,
-    ),
-  );
   await act(async () => {
     await new Promise((r) => setTimeout(r, 50));
   });
+  // A finish the user can see sets no attention mark, so nothing is notified.
+  expect(notify.notifyAttention).not.toHaveBeenCalledWith(
+    expect.stringContaining("alpha"),
+    "finished",
+    expect.anything(),
+  );
   expect(sessionMarks("id-1")?.unread).toBeFalsy();
 });
 
