@@ -135,3 +135,17 @@ fn debug_hides_secret_shaped_arguments_and_sources() {
     assert!(shown.contains("x.invalid/repo.git"), "{shown}");
     assert!(shown.contains("--token"), "{shown}");
 }
+
+#[test]
+fn first_error_line_is_redacted() {
+    let out = peroun_cli::run::Output {
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: "\nerror: bad --token fake-secret-4 for https://u:fake-secret-5@x.invalid/\n"
+            .to_string(),
+        stderr_truncated: false,
+    };
+    let line = out.first_error_line().unwrap();
+    assert!(!line.contains("fake-secret"), "{line}");
+    assert!(line.starts_with("error: bad --token"), "{line}");
+}

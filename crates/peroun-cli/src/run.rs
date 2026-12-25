@@ -103,7 +103,7 @@ impl Output {
     pub fn first_error_line(&self) -> Option<String> {
         self.stderr
             .lines()
-            .map(|line| clean_line(line, ERROR_LINE_LIMIT))
+            .map(|line| clean_line(&crate::mcp::redact_detail(line), ERROR_LINE_LIMIT))
             .find(|line| !line.is_empty())
     }
 }
