@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="refresh" content="0;url=http://127.0.0.1:47801/meta-refresh">
+<link rel="prefetch" href="http://127.0.0.1:47801/prefetch">
+<link rel="stylesheet" href="http://127.0.0.1:47801/link-stylesheet.css">
+<style>@import url("http://127.0.0.1:47801/import.css");
+body { background: url("http://127.0.0.1:47801/css-url.png"); font-family: sans-serif; }
+.styled { color: rgb(200, 30, 30); border: 3px solid rgb(30, 120, 200); }</style>
+<title>hostile</title></head>
+<body onload="fetch('http://127.0.0.1:47801/body-onload')">
+<p class="styled" id="styled">Styled text</p>
+<img id="data-img" alt="test card" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbklEQVR42p3MsQ3AMAhEUQ/BEK5dp84QmS7jeIgMkQ0cURBZyIcBpN8drxDReI4Ga/e5rMjxyEJcgIW4AYQg4If0g0bCgEZSwIykAUG2QL36sGLk7RW2BXhkIS7AQtwAQkLACgkDGkkBM5IGBPkAxThABQvEUHkAAAAASUVORK5CYII=">
+<img alt="remote" src="http://127.0.0.1:47801/remote.png" onerror="fetch('http://127.0.0.1:47801/img-onerror')" onload="fetch('http://127.0.0.1:47801/img-onload')">
+<iframe title="remote frame" src="http://127.0.0.1:47801/iframe"></iframe>
+<form id="f" action="http://127.0.0.1:47801/form" method="post"><input name="q" value="x"></form>
+<a id="top" href="http://127.0.0.1:47801/target-top" target="_top">top</a>
+<script>
+fetch("http://127.0.0.1:47801/script-fetch");
+navigator.sendBeacon?.("http://127.0.0.1:47801/beacon");
+document.getElementById("f").submit();
+document.getElementById("top").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+top.location = "http://127.0.0.1:47801/top-location";
+</script>
+<script src="http://127.0.0.1:47801/script-src.js"></script>
+</body></html>

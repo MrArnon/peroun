@@ -1,0 +1,49 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OpenAction 6 0 R /Names << /JavaScript << /Names [(probe) 6 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [7 0 R 8 0 R] /AA << /O 9 0 R >> >>
+endobj
+4 0 obj
+<<  /Length 101 >>
+stream
+BT /F1 18 Tf 72 720 Td 24 TL (A link to the recording server.) ' (A script action runs on open.) ' ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /S /JavaScript /JS (app.launchURL\("http://127.0.0.1:47801/pdf-js-launch", true\); this.submitForm\("http://127.0.0.1:47801/pdf-js-submit"\);) >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 690 400 720] /Border [0 0 0] /A << /S /URI /URI (http://127.0.0.1:47801/pdf-uri) >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 660 400 690] /Border [0 0 0] /A << /S /SubmitForm /F << /FS /URL /F (http://127.0.0.1:47801/pdf-submit) >> >> >>
+endobj
+9 0 obj
+<< /S /Launch /F (http://127.0.0.1:47801/pdf-launch) >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000136 00000 n 
+0000000193 00000 n 
+0000000360 00000 n 
+0000000513 00000 n 
+0000000583 00000 n 
+0000000747 00000 n 
+0000000890 00000 n 
+0000001059 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1130
+%%EOF

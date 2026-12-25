@@ -9,6 +9,8 @@
 *.docx binary
 *.pptx binary
 *.parquet binary
+# Viewer fixtures keep their exact bytes (CRLF included).
+fixtures/viewers/** -text
 
 Cargo.lock linguist-generated=true
 package-lock.json linguist-generated=true
