@@ -87,7 +87,7 @@ export function PluginDetails(props: Props) {
     <DetailsFrame title={p.name} backLabel="Back to plugins" onBack={props.onBack}>
       <div className="plg-line">
         <p className="plg-muted plg-grow">{meta}</p>
-        <PluginSwitch plugin={p} busy={busy} onToggle={props.onToggle} />
+        <PluginSwitch plugin={p} pending={props.pending} onToggle={props.onToggle} />
       </div>
       {p.description && <p className="plg-text">{p.description}</p>}
       <dl className="plg-facts">

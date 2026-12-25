@@ -3,10 +3,11 @@ type Props = {
   label: string;
   disabled?: boolean;
   busy?: boolean;
+  locked?: boolean;
   onChange: (next: boolean) => void;
 };
 
-export function Switch({ checked, label, disabled, busy, onChange }: Props) {
+export function Switch({ checked, label, disabled, busy, locked, onChange }: Props) {
   return (
     <button
       type="button"
@@ -16,9 +17,9 @@ export function Switch({ checked, label, disabled, busy, onChange }: Props) {
       aria-label={label}
       title={label}
       disabled={disabled}
-      aria-disabled={busy || undefined}
+      aria-disabled={busy || locked || undefined}
       aria-busy={busy || undefined}
-      onClick={() => !busy && onChange(!checked)}
+      onClick={() => !busy && !locked && onChange(!checked)}
     >
       <span className="ext-switch-thumb" aria-hidden="true" />
     </button>

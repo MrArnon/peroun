@@ -24,15 +24,16 @@ export function pluginStatus(p: Plugin) {
 
 export function PluginSwitch({
   plugin,
-  busy,
+  pending,
   onToggle,
-}: Pick<Props, "plugin" | "onToggle"> & { busy: boolean }) {
+}: Pick<Props, "plugin" | "pending" | "onToggle">) {
   return (
     <Switch
       checked={plugin.enabled}
       label={plugin.name}
       disabled={isManaged(plugin)}
-      busy={busy}
+      busy={pending === "enable" || pending === "disable"}
+      locked={pending !== undefined}
       onChange={() => onToggle(plugin)}
     />
   );
@@ -58,7 +59,7 @@ export function PluginRow(props: Props) {
       onSelect: () => props.onUninstall(p),
     });
   return (
-    <li className="plg-row" aria-busy={busy || undefined}>
+    <li className="plg-row">
       <div className="plg-line">
         <StatusShape kind={status.kind} text={status.text} showText={false} />
         <button
@@ -73,7 +74,7 @@ export function PluginRow(props: Props) {
         <span className="plg-muted">{p.version ?? "—"}</span>
         <span className="plg-badge">{SCOPE_BADGE[p.scope]}</span>
         <span className="plg-end">
-          <PluginSwitch plugin={p} busy={busy} onToggle={props.onToggle} />
+          <PluginSwitch plugin={p} pending={pending} onToggle={props.onToggle} />
           {!managed && <ActionsMenu label={`More actions for ${p.name}`} items={items} />}
         </span>
       </div>

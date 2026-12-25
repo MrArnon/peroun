@@ -69,11 +69,11 @@ test("plugin_update_shows_progress_and_runs_once", async () => {
   await waitFor(() => expect(ext.extPluginAction).toHaveBeenCalledTimes(1));
 
   const row = rowOf("alpha");
-  expect(row).toHaveAttribute("aria-busy", "true");
+  expect(row).not.toHaveAttribute("aria-busy");
   expect(within(row).getByText("Updating…")).toBeInTheDocument();
   expect(status()).toHaveTextContent("Updating alpha…");
   const toggle = screen.getByRole("switch", { name: "alpha" });
-  expect(toggle).toHaveAttribute("aria-busy", "true");
+  expect(toggle).not.toHaveAttribute("aria-busy");
   expect(isDisabled(toggle)).toBe(true);
   fireEvent.click(toggle);
 
@@ -86,8 +86,9 @@ test("plugin_update_shows_progress_and_runs_once", async () => {
   expect(ext.extPluginAction).toHaveBeenCalledTimes(1);
 
   await act(async () => gate.resolve());
-  await waitFor(() => expect(rowOf("alpha")).not.toHaveAttribute("aria-busy"));
+  await waitFor(() => expect(within(rowOf("alpha")).queryByText("Updating…")).toBeNull());
   expect(status()).toHaveTextContent("");
+  expect(isDisabled(screen.getByRole("switch", { name: "alpha" }))).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "More actions for alpha" }));
   expect(isDisabled(screen.getByRole("menuitem", { name: "Update" }))).toBe(false);
 });
@@ -193,4 +194,24 @@ test("marketplace_remove_shows_progress", async () => {
   await tick();
   expect(ext.extMarketplaceAction).toHaveBeenCalledTimes(1);
   await act(async () => gate.resolve());
+});
+
+test("running_toggle_is_the_only_busy_control", async () => {
+  handlers.extPlugins = () => ok(list([plugin("alpha")]));
+  const gate = hold("extPluginAction");
+  render(<PluginsPanel {...props()} />);
+
+  const toggle = await screen.findByRole("switch", { name: "alpha" });
+  act(() => toggle.focus());
+  fireEvent.click(toggle);
+  await waitFor(() => expect(ext.extPluginAction).toHaveBeenCalledTimes(1));
+  expect(toggle).toHaveAttribute("aria-busy", "true");
+  expect(isDisabled(toggle)).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+  expect(rowOf("alpha")).not.toHaveAttribute("aria-busy");
+  fireEvent.click(toggle);
+  await tick();
+  expect(ext.extPluginAction).toHaveBeenCalledTimes(1);
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-busy"));
 });

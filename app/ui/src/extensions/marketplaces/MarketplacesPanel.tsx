@@ -207,7 +207,6 @@ export function MarketplacesPanel({ jobs, visible }: PanelProps) {
                 else rows.current.delete(m.name);
               }}
               className="plg-row"
-              aria-busy={busy ? true : undefined}
             >
               <div className="plg-line">
                 <span className="plg-name">{m.name}</span>
