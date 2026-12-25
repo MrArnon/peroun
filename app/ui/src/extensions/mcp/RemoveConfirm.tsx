@@ -25,11 +25,11 @@ export function RemoveConfirm({ name, onRemove, onCancel }: Props) {
       </p>
       <p id={body}>Sessions started after this will not have it.</p>
       <div className="mcp-actions">
-        <button type="button" className="dialog-button" data-variant="danger" onClick={onRemove}>
-          Remove
-        </button>
         <button ref={cancel} type="button" className="dialog-button" onClick={onCancel}>
           Cancel
+        </button>
+        <button type="button" className="dialog-button" data-variant="danger" onClick={onRemove}>
+          Remove
         </button>
       </div>
     </div>
