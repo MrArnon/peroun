@@ -90,6 +90,7 @@ export function ReloadBanner({ jobs, onDone }: Props) {
     ? `Reloading would cost one uncached request in ${plural(held.length, "session", "sessions")}.`
     : "Open sessions keep their plugins until they reload.";
 
+  // The returned withdraw runs on unmount, so a double mount leaves one line.
   useEffect(() => announce(text), [announce, text]);
 
   return (

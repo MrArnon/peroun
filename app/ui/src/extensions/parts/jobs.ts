@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type JobError, type JobEvent, onExtJob } from "../api";
-import type { Line } from "./announce";
+import type { AnnounceFn, Line } from "./announce";
 
 export type JobOutcome<T> = { ok: true; result: T } | { ok: false; error: JobError };
 
@@ -47,7 +47,7 @@ const focused = () => {
 export function useJobs(): Jobs & {
   toasts: Toast[];
   lines: Line[];
-  announce: (text: string) => void;
+  announce: AnnounceFn;
 } {
   const waiting = useRef(new Map<string, (e: JobEvent) => void>());
   const early = useRef(new Map<string, JobEvent>());
@@ -94,8 +94,10 @@ export function useJobs(): Jobs & {
 
   const say = useCallback((text: string, toast?: number) => {
     const line = { key: nextLine.current++, text, toast };
+    const withdraw = () => setLines((all) => all.filter((l) => l !== line));
     setLines((all) => [...all, line].slice(-LINES_KEPT));
-    setTimeout(() => setLines((all) => all.filter((l) => l !== line)), INFO_MS);
+    setTimeout(withdraw, INFO_MS);
+    return withdraw;
   }, []);
   const announce = useCallback((text: string) => say(text), [say]);
 

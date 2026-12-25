@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ExtensionsView, { type PanelProps } from "../../../src/extensions/ExtensionsView";
-import { Announce } from "../../../src/extensions/parts/announce";
+import { Announce, LiveRegion } from "../../../src/extensions/parts/announce";
+import { useJobs } from "../../../src/extensions/parts/jobs";
 import { ReloadBanner } from "../../../src/extensions/plugins/ReloadBanner";
 import { resetExtApi } from "./helpers";
 
@@ -100,7 +102,30 @@ test("reload_banner_speaks_through_the_shared_region", () => {
       <ReloadBanner jobs={{ run: vi.fn(), toast: vi.fn() }} onDone={vi.fn()} />
     </Announce.Provider>,
   );
+  expect(announce).toHaveBeenCalledTimes(1);
   expect(announce).toHaveBeenCalledWith("Open sessions keep their plugins until they reload.");
   const sentence = screen.getByText("Open sessions keep their plugins until they reload.");
   expect(sentence).toHaveAttribute("aria-live", "off");
+});
+
+function BannerWithRegion() {
+  const { announce, lines } = useJobs();
+  return (
+    <Announce.Provider value={announce}>
+      <ReloadBanner jobs={{ run: vi.fn(), toast: vi.fn() }} onDone={vi.fn()} />
+      <LiveRegion lines={lines} />
+    </Announce.Provider>
+  );
+}
+
+test("a banner mounted twice leaves one line in the region", () => {
+  render(
+    <StrictMode>
+      <BannerWithRegion />
+    </StrictMode>,
+  );
+  const live = region();
+  expect(
+    within(live).getAllByText("Open sessions keep their plugins until they reload."),
+  ).toHaveLength(1);
 });

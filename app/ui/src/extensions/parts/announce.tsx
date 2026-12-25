@@ -2,7 +2,10 @@ import { createContext, useContext } from "react";
 
 export type Line = { key: number; text: string; toast?: number };
 
-export const Announce = createContext<(text: string) => void>(() => {});
+/** Adds a message to the shared region; the returned function withdraws it. */
+export type AnnounceFn = (text: string) => () => void;
+
+export const Announce = createContext<AnnounceFn>(() => () => {});
 
 export const useAnnounce = () => useContext(Announce);
 
