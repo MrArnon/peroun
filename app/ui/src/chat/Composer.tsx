@@ -290,6 +290,8 @@ export function Composer({
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (count) {
+              // A modified Tab keeps its own meaning, such as switching the session tab.
+              if (e.key === "Tab" && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 setActive((current + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
