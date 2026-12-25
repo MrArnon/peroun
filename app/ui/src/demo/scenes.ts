@@ -46,7 +46,7 @@ export const MANAGER_STATES = [
 export type ManagerState = (typeof MANAGER_STATES)[number];
 
 /** Scenes for the layout check: long text in chat cards, and the notification status lines. */
-export const CHECK_STATES = ["long-text", "notifications"] as const;
+export const CHECK_STATES = ["long-text", "notifications", "modes"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 
 export { COMPOSER_STATES, type ComposerState } from "./composer";
@@ -85,6 +85,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "mcp-actions-menu", title: "Actions menu on an MCP server" },
   { id: "long-text", title: "Long paths, URLs, commands and tables in chat cards" },
   { id: "notifications", title: "Notification settings with a problem and a test result" },
+  { id: "modes", title: "Mode colours beside Needs you and Failed" },
   ...COMPOSER_STATES.map((id) => ({ id, title: COMPOSER_TITLES[id] })),
 ];
 
@@ -372,6 +373,35 @@ const closedBrief = (name: string, prompt: string, reply: string): AgentHistoryE
   { seq: 5, event: { kind: "closed", reason: "exited" } },
 ];
 
+const moded = (name: string, mode: string, prompt: string, reply: string, ask = false) =>
+  history(
+    ready(name, mode),
+    models("demo-medium", "high"),
+    { kind: "userPrompt", text: prompt },
+    {
+      kind: "assistantMessage",
+      messageId: `${name}-1`,
+      blocks: [{ type: "text", text: reply }],
+    },
+    ask
+      ? {
+          kind: "permissionRequest",
+          requestId: `${name}-r1`,
+          toolName: "Bash",
+          input: { command: "npm test", description: "Run the test suite" },
+          canAllowAlways: true,
+        }
+      : { kind: "turnEnd", isError: false, durationMs: 1800 },
+  );
+
+const MODE_PANES: [string, string, string, string][] = [
+  ["alpha", "plan", "Plan the cache split.", "Here is a plan in three steps."],
+  ["beta", "auto", "Run the tests.", "Running the suite now."],
+  ["gamma", "acceptEdits", "Fix the typo in the guide.", "Fixed the typo."],
+  ["delta", "default", "Explain the retry order.", "Retries go oldest first."],
+  ["epsilon", "bypassPermissions", "Tidy the scripts.", "Tidied four scripts."],
+];
+
 export type DemoScene = Scene & { layout: Layout };
 
 const isComposerState = (s: DemoState): s is ComposerState =>
@@ -440,6 +470,39 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
       };
     case "notifications":
       return { ...chat, notify: { outcome: "failed", reason: "noService" } };
+    case "modes":
+      return {
+        ...base,
+        live: [
+          ...MODE_PANES.map(([name, mode]) =>
+            live(
+              name,
+              name === "beta" ? "waiting" : "ready",
+              null,
+              mode === "bypassPermissions" ? null : mode,
+            ),
+          ),
+          live("zeta", "running"),
+        ],
+        history: {
+          ...Object.fromEntries(
+            MODE_PANES.map(([name, mode, prompt, reply]) => [
+              `demo-${name}`,
+              moded(name, mode, prompt, reply, name === "beta"),
+            ]),
+          ),
+          "demo-zeta": brief("zeta", "Rebuild the index.", "Starting the rebuild."),
+        },
+        layout: {
+          panes: [
+            { tabs: [chatTab("alpha")], active: chatTab("alpha") },
+            { tabs: [chatTab("beta")], active: chatTab("beta") },
+            { tabs: [chatTab("gamma")], active: chatTab("gamma") },
+            { tabs: [chatTab("delta"), chatTab("epsilon")], active: chatTab("delta") },
+          ],
+          focus: 0,
+        },
+      };
     case "groups":
       return {
         ...chat,

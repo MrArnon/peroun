@@ -2,10 +2,10 @@
 id: P3-T39
 title: "Mode colours"
 plan: plan-3d-mode-colours
-status: todo
+status: done
 depends_on: [P3-T38]
-test_commit: null
-feat_commit: null
+test_commit: 975ed0a7688ee7377f5f57b661ce2b85e9d557c5
+feat_commit: 871701a52919b1de36ca509caae89e3c89c490d4
 ---
 
 # P3-T39: Mode colours

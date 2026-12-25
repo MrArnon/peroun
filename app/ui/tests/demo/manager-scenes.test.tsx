@@ -70,6 +70,7 @@ const KEY: Record<State, Key> = {
     options: { name: "Send a test notification" },
     text: "Sent. If nothing appeared, allow notifications for Peroun in your system's notification settings and check that do-not-disturb is off.",
   },
+  modes: { role: "button", options: { name: "Mode: Accept edits" }, text: "Failed" },
   attachments: { role: "list", options: { name: "Attachments" }, text: REFUSED },
   "image-preview": { role: "dialog", options: { name: "Image preview" } },
   "mention-picker": {
@@ -155,6 +156,20 @@ const STATES: Partial<Record<State, () => void>> = {
     expect(document.body.textContent).toContain(
       "was not shown: no notification service is running.",
     );
+  },
+  modes: () => {
+    const pills = ["Plan", "Auto", "Accept edits", "Manual"].map((m) =>
+      screen.getByRole("button", { name: `Mode: ${m}` }),
+    );
+    expect(pills.map((p) => p.closest(".composer")?.getAttribute("data-mode"))).toEqual([
+      "plan",
+      "auto",
+      "acceptEdits",
+      "default",
+    ]);
+    expect(screen.getAllByText("Needs you").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("tab", { name: /epsilon/ }).length).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(pills[0].closest(".composer")?.querySelector("textarea"));
   },
   attachments: () => {
     const list = screen.getByRole("list", { name: "Attachments" });
