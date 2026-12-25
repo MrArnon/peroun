@@ -1,9 +1,11 @@
 import type { AgentEvent, ModelOption, SlashCommand } from "../agent-types";
-import type { AgentHistoryEntry, HostEntry, LiveSession, Profile, SessionRow } from "../api";
+import type { AgentHistoryEntry, Profile, SessionRow } from "../api";
 import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
+import { COMPOSER_STATES, COMPOSER_TITLES, type ComposerState, composerScene } from "./composer";
 import type { Scene } from "./fake";
 import { longManagerScene, managerScene } from "./manager";
+import { chatTab, dir, HOUR, history, live, ready } from "./parts";
 
 export type DemoState =
   | "empty"
@@ -19,7 +21,8 @@ export type DemoState =
   | "new-session"
   | "profile-error"
   | CheckState
-  | ManagerState;
+  | ManagerState
+  | ComposerState;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -45,6 +48,8 @@ export type ManagerState = (typeof MANAGER_STATES)[number];
 /** Scenes for the layout check: long text in chat cards, and the notification status lines. */
 export const CHECK_STATES = ["long-text", "notifications"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
+
+export { COMPOSER_STATES, type ComposerState } from "./composer";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "empty", title: "Empty app with the brand mark" },
@@ -80,42 +85,8 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "mcp-actions-menu", title: "Actions menu on an MCP server" },
   { id: "long-text", title: "Long paths, URLs, commands and tables in chat cards" },
   { id: "notifications", title: "Notification settings with a problem and a test result" },
+  ...COMPOSER_STATES.map((id) => ({ id, title: COMPOSER_TITLES[id] })),
 ];
-
-const HOUR = 3_600_000;
-const ROOT = "/work/demo";
-const dir = (name: string) => `${ROOT}/${name}`;
-
-const live = (
-  name: string,
-  state: LiveSession["state"],
-  profileId: string | null = null,
-  permissionMode: string | null = "auto",
-): LiveSession => ({
-  key: `demo-${name}`,
-  cwd: dir(name),
-  resumeId: null,
-  agentSessionId: `demo-session-${name}`,
-  profileId,
-  permissionMode,
-  state,
-});
-
-const chatTab = (name: string) => `chat:demo-${name}`;
-
-function history(...events: (AgentEvent | HostEntry)[]): AgentHistoryEntry[] {
-  return events.map((event, n) => ({ seq: n + 1, event }));
-}
-
-const ready = (name: string, permissionMode = "auto"): AgentEvent => ({
-  kind: "ready",
-  agentSessionId: `demo-${name}`,
-  model: "demo-medium",
-  permissionMode,
-  cwd: dir(name),
-  mcpServers: [],
-  slashCommands: [],
-});
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
@@ -403,6 +374,9 @@ const closedBrief = (name: string, prompt: string, reply: string): AgentHistoryE
 
 export type DemoScene = Scene & { layout: Layout };
 
+const isComposerState = (s: DemoState): s is ComposerState =>
+  (COMPOSER_STATES as readonly string[]).includes(s);
+
 const twoPanes: Layout = {
   panes: [
     { tabs: [chatTab("alpha")], active: chatTab("alpha") },
@@ -425,6 +399,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
     history: { "demo-alpha": ALPHA, "demo-beta": BETA },
     layout: twoPanes,
   };
+  if (isComposerState(state)) return composerScene(state, base, chat);
   switch (state) {
     case "empty":
     case "new-session":

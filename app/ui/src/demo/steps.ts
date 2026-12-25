@@ -1,32 +1,8 @@
 import { notifyAttention } from "../notify";
+import { COMPOSER_STEPS } from "./composerSteps";
+import { button, byLabel, click, frames, typeInto, until } from "./drive";
 import { sendAgentEvent } from "./fake";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
-
-async function until<T>(find: () => T | null | undefined, ms = 5000): Promise<T> {
-  const end = performance.now() + ms;
-  for (;;) {
-    const found = find();
-    if (found) return found;
-    if (performance.now() > end) throw new Error("demo: the expected element never appeared");
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
-
-const button = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
-  );
-
-function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
-  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-  Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-const click = async (name: string) => (await until(() => button(name))).click();
-
-const byLabel = <T extends HTMLElement>(label: string) =>
-  document.querySelector<T>(`[aria-label="${label}"]`);
 
 const fieldNamed = (label: string) => {
   const found = [...document.querySelectorAll<HTMLLabelElement>(".mcp-field label")].find(
@@ -69,8 +45,6 @@ const choose = (select: HTMLSelectElement, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
   select.dispatchEvent(new Event("change", { bubbles: true }));
 };
-
-const frames = () => new Promise((r) => setTimeout(r, 300));
 
 const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
   plugins: async () => {
@@ -189,6 +163,7 @@ const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
 export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...MANAGER_STEPS,
   ...CHECK_STEPS,
+  ...COMPOSER_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {
