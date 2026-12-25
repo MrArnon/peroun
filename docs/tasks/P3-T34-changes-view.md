@@ -2,10 +2,10 @@
 id: P3-T34
 title: "Changes view"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: 0b00e7dd604f595f019a66be578d020cb713d3c1
+feat_commit: bcb050c7e28dbad4e877abdbe46f831b822c5f39
 ---
 
 # P3-T34: Changes view

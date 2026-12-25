@@ -157,6 +157,11 @@ const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
     await click("Settings");
     await click("Send a test notification");
   },
+  modes: async () => {
+    await until(() => document.getElementById("dot-chat:demo-beta"));
+    await sendAgentEvent("demo-zeta", { kind: "error", message: "The index rebuild failed." }, 100);
+    (await until(() => document.querySelector<HTMLTextAreaElement>(".composer textarea"))).focus();
+  },
 };
 
 // Steps that bring the rendered app to the state, as a user would.

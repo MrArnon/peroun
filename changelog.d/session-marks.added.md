@@ -1,1 +1,0 @@
-- Rename, pin, archive and mark sessions unread from a row's menu, and filter the list by status.

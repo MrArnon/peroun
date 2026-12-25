@@ -7,6 +7,37 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
+### Added
+
+- The message box and the mode pill show the session's mode in colour: blue for Plan, orange for
+  Auto, the text colour for Accept edits, red when the agent reports bypass.
+
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- Paste, drop or attach images and files in the message box. Each shows as a chip; images open a preview.
+- A Changes view lists the files a session changed and shows each diff against the last commit.
+- Type @ in the message box to mention a file or folder of the session's folder.
+- Messages sent while the agent works wait in a queue you can edit; the next one goes when the
+  agent is ready.
+- From any of your messages: rewind files to before it, fork the conversation there, or both.
+  Rewinding asks first and lists the files.
+- New keys: next and previous session, reopen a closed tab, focus the message box, new terminal.
+  Renamed sessions keep their names in tabs, and sessions that finish out of view are marked unread.
+- Rename, pin, archive and mark sessions unread from a row's menu, and filter the list by status.
+- Shift+Tab in the message box switches to the next mode; Settings can turn it off.
+- A tasks panel shows a session's background commands and subagents, with Stop and Move to
+  background.
+- Open a shell terminal in a session's folder from its header.
+
+### Changed
+
+- Sessions Peroun starts keep the agent's file checkpoints on, so their files can be rewound; a
+  setting your organisation manages can still turn them off.
+
 ## [0.5.1] - 2026-12-25
 
 ### Fixed

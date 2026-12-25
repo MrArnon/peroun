@@ -2,10 +2,10 @@
 id: P3-T21
 title: "Checkpoints, rewind and fork in the sidecar"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T20]
-test_commit: null
-feat_commit: null
+test_commit: 866875b8bb35e82fb02e5faed5433207a8d99ebb
+feat_commit: 6b15c2b616af055b3a563429d3e7c32660ef3b28
 ---
 
 # P3-T21: Checkpoints, rewind and fork in the sidecar

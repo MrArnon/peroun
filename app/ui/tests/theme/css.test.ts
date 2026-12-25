@@ -81,6 +81,8 @@ const NAMED = [
   "seagreen",
 ];
 
+const MODE_VARS = ["--mode-color", "--mode-tint"];
+
 test("css_has_no_literal_colours_outside_tokens", () => {
   blocks();
   const outside = css
@@ -90,7 +92,8 @@ test("css_has_no_literal_colours_outside_tokens", () => {
   for (const m of outside.matchAll(/([\w-]+)\s*:\s*([^;{}]+)(?:;|(?=\}))/g)) {
     const prop = m[1];
     const value = m[2].replace(/var\([^)]*\)/g, "");
-    if (prop.startsWith("--")) {
+    // The mode colours are set per mode on the composer; their scope has its own test.
+    if (prop.startsWith("--") && !MODE_VARS.includes(prop)) {
       offenders.push(`${prop}: ${m[2]} (custom property outside token blocks)`);
       continue;
     }

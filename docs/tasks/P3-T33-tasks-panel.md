@@ -2,10 +2,10 @@
 id: P3-T33
 title: "Tasks panel"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T32]
-test_commit: null
-feat_commit: null
+test_commit: 777fb51e2514006a65f78781abf45f2561709c5e
+feat_commit: 79e99ab212eb5ee7c72205d3816c11d2596a9561
 ---
 
 # P3-T33: Tasks panel

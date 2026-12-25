@@ -691,7 +691,7 @@ impl AgentHost {
                 reason: dry.refusal(),
             });
         }
-        if dry.files_changed.is_empty() {
+        if dry.total() == 0 {
             return Ok(RewindAnswer::Unavailable {
                 reason: NOTHING_CHANGED.to_string(),
             });

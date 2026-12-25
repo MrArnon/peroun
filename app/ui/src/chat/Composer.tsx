@@ -10,7 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
 import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
-import { Icon } from "../ui/icons";
+import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
 import { useFileDrop } from "./attachments/useFileDrop";
@@ -44,6 +44,7 @@ type Props = {
   mode?: string | null;
   modeFromSettings?: boolean;
   modeNote?: string;
+  modeRefusals?: number;
   onSetMode?: (mode: string) => void;
   models?: ModelOption[];
   model?: string | null;
@@ -103,6 +104,7 @@ export function Composer({
   mode,
   modeFromSettings = false,
   modeNote,
+  modeRefusals,
   onSetMode,
   models = [],
   model = null,
@@ -128,10 +130,10 @@ export function Composer({
   const [modeSaid, setModeSaid] = useState("");
   // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
   const askedMode = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` and `modeNote` are the triggers
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a report or a refusal is the trigger
   useEffect(() => {
     askedMode.current = null;
-  }, [mode, modeNote]);
+  }, [mode, modeNote, modeRefusals]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {
@@ -222,7 +224,7 @@ export function Composer({
   };
 
   return (
-    <div className="composer">
+    <div className="composer" data-mode={mode || undefined}>
       {open && (
         <div role="listbox" id={listId} aria-label="Slash commands" className="slash-list">
           {options.map((c, n) => (
@@ -431,6 +433,13 @@ export function Composer({
   );
 }
 
+const MODE_ICON: Record<string, IconName> = {
+  plan: "mode-dot",
+  auto: "mode-dot",
+  bypassPermissions: "mode-dot",
+  acceptEdits: "check",
+};
+
 type ModeMenuProps = {
   mode: string;
   fromSettings: boolean;
@@ -455,6 +464,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const shown = open && !disabled;
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
+  const icon = Object.hasOwn(MODE_ICON, mode) ? MODE_ICON[mode] : null;
   const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
   useKeepInPane(list, shown);
 
@@ -535,7 +545,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
       <button
         ref={pill}
         type="button"
-        className="mode-pill"
+        className="mode-pill permission-pill"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={shown}
@@ -556,6 +566,11 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
         }}
       >
         {note && <Icon name="info" />}
+        {icon && (
+          <span className="mode-icon">
+            <Icon name={icon} />
+          </span>
+        )}
         <span>{modeLabel(mode)}</span>
         <Icon name="chevron-down" />
       </button>

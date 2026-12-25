@@ -2,10 +2,10 @@
 id: P3-T27
 title: "Shell terminal"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T25]
-test_commit: null
-feat_commit: null
+test_commit: 4f9e9c1cdc7da7d7bd0c450d710224f5c3a0128f
+feat_commit: 86f5a6c67b8e43f37097f43d59424455053b2d8e
 ---
 
 # P3-T27: Shell terminal

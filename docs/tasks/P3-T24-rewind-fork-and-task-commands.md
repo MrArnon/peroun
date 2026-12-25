@@ -2,10 +2,10 @@
 id: P3-T24
 title: "Rewind, fork and task commands"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T23]
-test_commit: null
-feat_commit: null
+test_commit: 045ac1ab1f3fdf8419d8d48baac846ef61a14c9e
+feat_commit: 78f844a11e9c43b4969a54242dcb6b388b651e4b
 ---
 
 # P3-T24: Rewind, fork and task commands

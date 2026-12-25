@@ -14,6 +14,9 @@
   gap: 6px;
   padding: 2px 0;
 }
+.queue li {
+  flex-wrap: wrap;
+}
 .queue-tag,
 .queue-paused span,
 .queue-note {
@@ -27,7 +30,7 @@
   text-overflow: ellipsis;
 }
 .queue input {
-  flex: 1;
+  flex: 1 1 16ch;
   min-width: 0;
 }
 .queue-note {

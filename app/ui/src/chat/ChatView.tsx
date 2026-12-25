@@ -308,6 +308,7 @@ function ChatSession({
         mode={state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
+        modeRefusals={state.modeRefusals}
         onSetMode={setMode}
         models={state.models}
         model={state.model}

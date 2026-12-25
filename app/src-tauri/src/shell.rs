@@ -71,3 +71,27 @@ pub async fn pty_open_shell(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_folder_and_no_home_is_refused() {
+        let mut env = Env::current();
+        env.home = PathBuf::new();
+        assert_eq!(
+            shell_spec(&env, None, &[], 80, 24).unwrap_err(),
+            "No home folder"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_without_a_name_is_titled_by_its_path() {
+        let root = PathBuf::from("/");
+        let (spec, title) = shell_spec(&Env::current(), Some("/"), &[root], 80, 24).unwrap();
+        assert_eq!(title, "Terminal — /");
+        assert_eq!(spec.cwd, PathBuf::from("/"));
+    }
+}

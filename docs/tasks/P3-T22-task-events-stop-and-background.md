@@ -2,10 +2,10 @@
 id: P3-T22
 title: "Task events, stop and background"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T21]
-test_commit: null
-feat_commit: null
+test_commit: 4662f3c574352722d1163d5e1b0e3f15ba0b858d
+feat_commit: 29a9f505f62e262e093f4f438cc506dc12ee8412
 ---
 
 # P3-T22: Task events, stop and background

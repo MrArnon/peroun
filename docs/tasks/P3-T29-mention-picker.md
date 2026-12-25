@@ -2,10 +2,10 @@
 id: P3-T29
 title: "Mention picker"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T28]
-test_commit: null
-feat_commit: null
+test_commit: b61eff780eed61474792ca09b007fd256ab3b63c
+feat_commit: 4e9638b23e76d2e8c972d1a035e0761b9e2aea41
 ---
 
 # P3-T29: Mention picker

@@ -2,10 +2,10 @@
 id: P3-T19
 title: "Interfaces and slots"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-S2, P3-T18]
-test_commit: null
-feat_commit: null
+test_commit: 509d9b27945c8de3d3e50a2b6563a67a8b91e0b0
+feat_commit: 440594a3237e68c5deb45a550a41bb2d99e07297
 ---
 
 # P3-T19: Interfaces and slots
