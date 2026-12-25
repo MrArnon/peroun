@@ -7,11 +7,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { AgentResponse } from "../agent-types";
+import type { AgentResponse, SentImage } from "../agent-types";
 import {
+  agentFork,
   agentInterrupt,
   agentPrompt,
   agentRespond,
+  agentRewindFiles,
   agentSetEffort,
   agentSetMode,
   agentSetModel,
@@ -76,6 +78,7 @@ function ChatSession({
   store: shared,
   onRestart,
   actions,
+  onForked,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -113,7 +116,14 @@ function ChatSession({
   const send = useCallback(
     (m: OutgoingMessage) => {
       const uuid = crypto.randomUUID();
-      dispatch({ kind: "userPrompt", text: m.text, uuid });
+      const images: (SentImage & { previewDataUrl?: string })[] = [];
+      const files: { kind: "file" | "folder"; name: string }[] = [];
+      for (const { kind, name, mediaType, bytes, previewDataUrl } of m.attachments) {
+        if (kind !== "image") files.push({ kind, name });
+        else if (mediaType)
+          images.push({ name, mediaType, bytes, previewDataUrl: previewDataUrl ?? undefined });
+      }
+      dispatch({ kind: "userPrompt", text: m.text, uuid, images, files });
       agentPrompt(sessionKey, m.text, {
         uuid,
         attachments: m.attachments.map((a) => a.id),
@@ -174,6 +184,36 @@ function ChatSession({
     [sessionKey, fail, dispatch],
   );
 
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const act = useCallback(
+    (uuid: string, text: string, rewind?: boolean) => {
+      setBusy((b) => new Set(b).add(uuid));
+      (rewind === undefined
+        ? agentRewindFiles(sessionKey, uuid)
+        : agentFork(sessionKey, uuid, rewind)
+      )
+        .then((a) => {
+          if (a.outcome === "forked") onForked?.(a.session, text);
+          if (a.outcome === "unavailable") dispatch({ kind: "notice", text: a.reason });
+        })
+        .catch((e) => fail(e, false))
+        .finally(() => setBusy((b) => new Set([...b].filter((u) => u !== uuid))));
+    },
+    [sessionKey, onForked, dispatch, fail],
+  );
+  const messageActions = useMemo(
+    () => ({
+      availability: (state.closed ? "closed" : state.running ? "running" : "ready") as
+        | "closed"
+        | "running"
+        | "ready",
+      busy,
+      onRewind: (uuid: string) => act(uuid, ""),
+      onFork: act,
+    }),
+    [state.closed, state.running, busy, act],
+  );
+
   const setMode = useCallback(
     (mode: string) => {
       agentSetMode(sessionKey, mode).catch((e) => fail(e, false));
@@ -217,7 +257,12 @@ function ChatSession({
         {actions}
       </header>
       <LinkRoot.Provider value={cwd}>
-        <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
+        <MessageList
+          items={state.items}
+          onRespond={respond}
+          onEdit={setDraft}
+          messageActions={messageActions}
+        />
       </LinkRoot.Provider>
       {state.closed && onRestart && (
         <div className="chat-closed">

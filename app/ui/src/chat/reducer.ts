@@ -130,13 +130,17 @@ function updateRequest(
 
 export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.kind) {
-    case "userPrompt":
+    case "userPrompt": {
+      const { kind, uuid, ...sent } = action;
+      // An id names one message, so a repeat of it cannot be rewound or forked from.
+      const repeat = state.items.some((i) => i.kind === "user" && i.uuid === uuid);
       return {
         ...state,
         running: true,
         lastTurn: undefined,
-        items: [...state.items, { kind: "user", text: action.text }],
+        items: [...state.items, { ...sent, kind: "user", uuid: repeat ? undefined : uuid }],
       };
+    }
     case "userMessage":
       return { ...state, items: [...state.items, { kind: "user", text: action.text }] };
     case "answered":
