@@ -169,7 +169,7 @@ pub fn lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
             .and_then(|kb| u32::try_from(kb).ok())
             .ok_or_else(|| {
                 format!(
-                    "{}: expected {{ \"kb\": <positive number> }}",
+                    "{}: expected {{ \"kb\": <positive whole number> }}",
                     path.display()
                 )
             })?;
@@ -248,5 +248,18 @@ mod tests {
             .map(String::from)
             .into();
         assert_eq!(refs, want);
+    }
+
+    #[test]
+    fn fractional_budget_asks_for_a_whole_number() {
+        let dir = std::env::temp_dir().join(format!("lazy-frac-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Half.json"), r#"{ "kb": 12.5 }"#).unwrap();
+        let err = lazy_budgets(&dir).unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            err.contains("Half.json") && err.contains("positive whole number"),
+            "{err}"
+        );
     }
 }

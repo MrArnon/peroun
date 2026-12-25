@@ -5,7 +5,13 @@ const ChangesView = lazy(() => import("./ChangesView"));
 
 export function ChangesSlot(props: ChangesViewProps) {
   return (
-    <Suspense fallback={<p className="changes-loading">Loading changes…</p>}>
+    <Suspense
+      fallback={
+        <p className="changes-loading" role="status">
+          Loading changes…
+        </p>
+      }
+    >
       <ChangesView {...props} />
     </Suspense>
   );
