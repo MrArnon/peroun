@@ -68,11 +68,13 @@ export const componentCounts = (components: Component[]) =>
 export const actionScope = (scope: PluginScope): Scope | undefined =>
   scope === "user" || scope === "project" || scope === "local" ? scope : undefined;
 
-export const matches = (query: string, name: string, description: string | null) => {
+export const matches = (query: string, ...fields: (string | null)[]) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return name.toLowerCase().includes(q) || (description ?? "").toLowerCase().includes(q);
+  return fields.some((f) => f?.toLowerCase().includes(q));
 };
+
+export const tokenCount = (n: number) => `about ${plural(n, "token", "tokens")}`;
 
 export const lastSegment = (path: string) =>
   path

@@ -198,6 +198,55 @@
   flex-shrink: 0;
 }
 
+.plg-avail {
+  cursor: pointer;
+}
+
+.plg-avail-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plg-avail-name,
+.plg-avail-from {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plg-avail-line .plg-end {
+  flex-shrink: 0;
+}
+
+.plg-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding-inline-start: 0;
+}
+
+.plg-select {
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
+.plg-id {
+  color: var(--muted-fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
 .plg-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -220,6 +269,7 @@
 .plg-link:focus-visible,
 .plg-button:focus-visible,
 .plg-search:focus-visible,
+.plg-select:focus-visible,
 .plg-heading:focus-visible,
 [data-installed]:focus-visible {
   outline: 2px solid var(--focus);
