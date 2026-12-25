@@ -172,7 +172,13 @@ export function McpAddForm({ folder, jobs, onAdded, onBack }: Props) {
           </p>
         )}
         <div className="mcp-actions">
-          <button type="submit" className="dialog-button" data-variant="primary" disabled={busy}>
+          <button
+            type="submit"
+            className="dialog-button"
+            data-variant="primary"
+            aria-disabled={busy || undefined}
+            aria-busy={busy || undefined}
+          >
             Add server
           </button>
           <button type="button" className="dialog-button" onClick={onBack}>

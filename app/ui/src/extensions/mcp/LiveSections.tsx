@@ -54,7 +54,7 @@ export function FolderSection({
         : "This holds for this folder in every later session and terminal until you change it back.";
 
   const toggle = async () => {
-    if (!key) return;
+    if (!key || busy) return;
     setBusy(true);
     try {
       await agentMcpToggle(key, name, off);
@@ -71,7 +71,9 @@ export function FolderSection({
       <button
         type="button"
         className="dialog-button"
-        disabled={key === undefined || busy}
+        disabled={key === undefined}
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
         aria-describedby={why}
         onClick={toggle}
       >
@@ -98,13 +100,25 @@ export function SessionsSection({ name, sessions, rows, jobs, askOne }: Sessions
     return row ? [{ session: s, row }] : [];
   });
 
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const mark = (key: string, on: boolean) =>
+    setBusy((was) => {
+      const next = new Set(was);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
   const reconnect = async (key: string) => {
+    if (busy.has(key)) return;
+    mark(key, true);
     try {
       await agentMcpReconnect(key, name);
     } catch {
       jobs.toast(`Could not reconnect ${name}.`, "error");
     }
     await askOne(key);
+    mark(key, false);
   };
 
   if (lines.length === 0) return <span className="mcp-muted">None</span>;
@@ -124,6 +138,8 @@ export function SessionsSection({ name, sessions, rows, jobs, askOne }: Sessions
               type="button"
               className="dialog-button"
               aria-label={`Reconnect in ${where}`}
+              aria-disabled={busy.has(session.key) || undefined}
+              aria-busy={busy.has(session.key) || undefined}
               onClick={() => reconnect(session.key)}
             >
               Reconnect

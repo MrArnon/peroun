@@ -44,6 +44,7 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
   const [editing, setEditing] = useState(false);
   const [args, setArgs] = useState("");
   const [refused, setRefused] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const hint = useId();
   const field = useId();
   const hidden = command?.args.some(isHidden) ?? false;
@@ -72,18 +73,21 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
 
   // Arguments come redacted, so a mask left in place would replace the real value.
   const save = async () => {
-    if (!command) return;
+    if (!command || saving) return;
     const next = toLines(args);
     if (next.some(isHidden)) {
       setRefused(RETYPE);
       return;
     }
+    setSaving(true);
     try {
       await extHealthSetArgs(server, next);
     } catch (e) {
       if (codeOf(e) === "invalidInput") setRefused(errorText(e));
       else fail(e);
       return;
+    } finally {
+      setSaving(false);
     }
     setEditing(false);
     setRefused(null);
@@ -174,7 +178,14 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
             </p>
           )}
           <div className="mcp-actions">
-            <button type="button" className="dialog-button" data-variant="primary" onClick={save}>
+            <button
+              type="button"
+              className="dialog-button"
+              data-variant="primary"
+              aria-disabled={saving || undefined}
+              aria-busy={saving || undefined}
+              onClick={save}
+            >
               Save arguments
             </button>
             <button type="button" className="dialog-button" onClick={() => setEditing(false)}>
