@@ -109,3 +109,11 @@ Composer and sessions (0.6.0), on macOS, Windows and Linux, in a release build:
   Restart session.
 - [ ] Rename and pin a session, then restart Peroun: the name and the pin stay.
 - [ ] About Peroun shows 0.6.0.
+
+Mode colours (0.6.1), on macOS, Windows and Linux:
+
+- [ ] Switch modes with the pill and with Shift+Tab, in both themes: the box and the pill change
+  colour at once.
+- [ ] With high contrast (Windows) or increased contrast (macOS) on, the message box still has a
+  visible edge, and a focused box is told from one at rest.
+- [ ] A screen reader announces the mode by name only, not by colour.
