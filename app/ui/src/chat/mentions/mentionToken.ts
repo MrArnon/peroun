@@ -14,7 +14,8 @@ export function mentionAt(text: string, caret: number): MentionToken | null {
 export const mentionPath = (m: FileMatch) => (m.kind === "folder" ? `${m.path}/` : m.path);
 
 export function mentionText(m: FileMatch): string {
-  const path = mentionPath(m);
+  // A leading `~`, `@` or `-` would read as the home folder, a mention or an option.
+  const path = /^[~@-]/.test(m.path) ? `./${mentionPath(m)}` : mentionPath(m);
   return SPACE.test(path) ? `@"${path}"` : `@${path}`;
 }
 
