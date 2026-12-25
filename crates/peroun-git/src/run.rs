@@ -23,6 +23,8 @@ pub enum GitError {
     TimedOut,
     TooLarge,
     Failed(String),
+    InvalidPath,
+    Ignored,
 }
 
 impl std::fmt::Display for GitError {
@@ -32,6 +34,8 @@ impl std::fmt::Display for GitError {
             GitError::TimedOut => f.write_str("git did not answer in time"),
             GitError::TooLarge => f.write_str("git printed more than Peroun reads"),
             GitError::Failed(reason) => f.write_str(reason),
+            GitError::InvalidPath => f.write_str("the path is outside the folder"),
+            GitError::Ignored => f.write_str("git ignores the path"),
         }
     }
 }
@@ -55,7 +59,21 @@ pub(crate) enum Printed {
 /// Runs git with the repository's own programs (fsmonitor, prompts) switched off, killing it
 /// when it runs past `limits.timeout` and giving up once it prints more than `limits.max_output`.
 pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false)? {
+    match run(git, dir, args, limits, false, &[])? {
+        Printed::All(out) => Ok(out),
+        Printed::Prefix(_) => Err(GitError::TooLarge),
+    }
+}
+
+/// Like [`run_git`], but an exit with one of `allowed` codes also returns what git printed.
+pub(crate) fn run_git_allowing(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    limits: Limits,
+    allowed: &[i32],
+) -> Result<Vec<u8>, GitError> {
+    match run(git, dir, args, limits, false, allowed)? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -68,7 +86,7 @@ pub(crate) fn run_git_prefix(
     args: &[&str],
     limits: Limits,
 ) -> Result<Printed, GitError> {
-    run(git, dir, args, limits, true)
+    run(git, dir, args, limits, true, &[])
 }
 
 fn run(
@@ -77,6 +95,7 @@ fn run(
     args: &[&str],
     limits: Limits,
     keep_prefix: bool,
+    allowed: &[i32],
 ) -> Result<Printed, GitError> {
     let mut cmd = Command::new(git);
     cmd.args([
@@ -138,7 +157,7 @@ fn run(
             }
         }
     };
-    if status.success() {
+    if status.success() || status.code().is_some_and(|c| allowed.contains(&c)) {
         return Ok(Printed::All(out));
     }
     let wait = left()

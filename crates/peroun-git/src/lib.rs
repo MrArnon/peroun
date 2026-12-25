@@ -1,11 +1,16 @@
 //! Git worktrees for parallel agent sessions, a repository for folders that have none, and the
-//! file list a session's folder offers for mentions.
+//! file list a session's folder offers for mentions, and what changed in it.
+mod changes;
 mod ensure;
 mod files;
 mod rules;
 mod run;
 mod worktree;
 
+pub use changes::{
+    ChangeList, ChangeStatus, ChangedFile, DiffLine, FileDiff, Hunk, MAX_CHANGED_FILES,
+    MAX_DIFF_BYTES, MAX_DIFF_LINES, changes, file_diff, parse_patch,
+};
 pub use ensure::{
     EnsureRepo, NO_GIT, REFUSED, ensure_repo, ensure_repo_guarded, ensure_repo_with_git,
     git_program, init_target, pick_git,
