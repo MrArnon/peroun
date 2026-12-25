@@ -68,6 +68,11 @@ export function ReloadBanner({ jobs, onDone }: Props) {
       setPhase({ kind: "offer" });
       return;
     }
+    if (open.length === 0) {
+      jobs.toast("No open sessions to reload.");
+      done();
+      return;
+    }
     finish(await pass(open, false));
   };
 

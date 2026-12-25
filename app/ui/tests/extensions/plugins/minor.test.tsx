@@ -61,3 +61,16 @@ test("stale_reload_pass_keeps_a_newer_offer", async () => {
   expect(screen.getByRole("button", { name: "Reload open sessions" })).toBeInTheDocument();
   expect(toasted(jobs, "Reloaded 1 session")).toBe(true);
 });
+
+test("reload_with_no_open_sessions_says_so", async () => {
+  handlers.extPlugins = () => ok(list([plugin("alpha")]));
+  mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "closed")]);
+  render(<PluginsPanel {...props()} />);
+
+  fireEvent.click(await screen.findByRole("switch", { name: "alpha" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload open sessions" }));
+  await waitFor(() => expect(toasted(jobs, "No open sessions to reload.")).toBe(true));
+  expect(toasted(jobs, "Reloaded 0 sessions")).toBe(false);
+  expect(ext.agentReloadPlugins).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByText(OFFER)).toBeNull());
+});
