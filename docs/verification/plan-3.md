@@ -1,0 +1,318 @@
+# Plan 3 verification (Plugins and MCP manager)
+
+- Date: 2026-12-25
+- Machine: macOS 26.7.3, Apple silicon; agent CLI 2.1.358 for the end-to-end checks; Linux checks
+  in Docker; Windows compile and clippy through the x86_64-pc-windows-gnu target in Docker
+- Commit range: the 0.4.2 release commit (`4651bcb131495b46d1d44e07f1e7c24023c1a82d`) through the
+  0.5.0 release commit on `main`
+- Spec: [2026-12-24-plugins-and-mcp.md](../specs/2026-12-24-plugins-and-mcp.md); plan:
+  [plan-3-plugins-and-mcp.md](../plans/plan-3-plugins-and-mcp.md); decision:
+  [ADR 0012](../adr/0012-mcp-secrets-and-consent-in-the-core.md)
+- No screenshots and no browser checks in this release, by the maintainer's rule. Everything that
+  needs a person at a desktop is listed under [Open: maintainer](#open-maintainer) with its steps.
+
+## Gates
+
+Filled in by the release controller after the lanes merge.
+
+| Check | Result |
+| --- | --- |
+| `cargo xtask check` on macOS | pending: controller |
+| `cargo xtask linux` (Debian bookworm container) | pending: controller |
+| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | pending: controller |
+| CI on `main` | pending: controller |
+| Rust tests (nextest) | pending: controller |
+| UI tests (Vitest) | pending: controller |
+| Sidecar tests (Vitest) | pending: controller |
+| Bundle budget: initial JavaScript, 170 KiB | pending: controller |
+| Bundle budget: CSS, 20 KiB | pending: controller |
+
+The manager's view is a lazy chunk, loaded only when Plugins and MCP is first opened, and the
+dev-only `demo.html` with its fakes is not part of the production build, so neither counts toward
+the initial JavaScript.
+
+## End-to-end checks
+
+`app/src-tauri/tests/e2e_extensions.rs` drives the installed agent CLI (2.1.358, macOS) through
+`ExtensionsCore` with the real runner. Each test makes a temporary agent configuration folder, a
+scratch git folder and copies of the synthetic marketplace and servers, and removes them
+afterwards. A guard refuses to run when the temporary configuration resolves inside the real one.
+The configuration holds no credentials, so no model runs: "connected" comes from the CLI's own
+`mcp list` check. Secrets go to a file-backed test store that the debug `peroun-mcp-env` reads.
+Every test runs behind a refusing logging proxy (`HTTPS_PROXY`, `HTTP_PROXY`), with `NO_PROXY`
+for the local test servers.
+
+```sh
+cargo build -p peroun-secrets
+cargo nextest run -p peroun --run-ignored only --test e2e_extensions
+```
+
+Two full runs, both 11 of 11 passed (one with `--no-capture`, 15.9 s).
+
+| Test | Result | Evidence |
+| --- | --- | --- |
+| `lists_installs_and_uninstalls_from_a_local_marketplace` | pass | 4 available plugins listed; install at user scope, disable, enable and uninstall: every job `done` |
+| `stdio_server_receives_keychain_env` | pass | `connected`; the server's log has the fake value, and no file in the configuration folder holds it |
+| `http_server_receives_keychain_header` | pass | `connected`; the server's log line ends with the fake bearer value from `headersHelper` |
+| `remove_deletes_the_entry` | pass | removing either server deletes its entry from the test store |
+| `remove_without_scope_wording` | pass | the scope-less remove ends `done` and the store and records are empty; the job message is the CLI's last line, `File modified: <config file>` |
+| `remove_in_several_scopes_reports_it` | pass | fails with "This server is set up in more than one scope. Open its details to choose which to remove."; both entries kept |
+| `no_outbound_connection_from_reads` | pass | no proxy attempt from any of the 7 reads; the local HTTP server's log is not empty |
+| `available_read_attempts_recorded` | pass | 2 attempts, as P3-S1 recorded for 2.1.358: one to a storage host and one to the provider's API host, both refused |
+| `enable_and_disable_relisted` | pass | each second list shows the new state; enabling an id that is not installed fails with "This plugin is not installed here" |
+| `turn_off_for_me_disables_a_project_plugin_locally` | pass | after the local disable the project row lists `enabled: false`, with no separate local row |
+| `marketplace_remove_lists_every_scope` | pass | the consent lists the plugin for "you, everywhere", "everyone in this folder" and "you, in this folder"; afterwards none is installed |
+
+Questions P3-S1 left open, answered by these runs:
+
+- `mcp add-json --scope <s> <name> -` with the JSON on stdin works with 2.1.358; both keychain
+  tests' adds ended `done` and their servers then reported connected.
+- The `--available` plugin list makes exactly 2 outbound attempts with the traffic flag set, as
+  recorded; the "Show available plugins" note ("This contacts the plugin directories.") stands.
+- A project plugin turned off at local scope is accepted, and the folder's effective state is off.
+- One plugin installed at user, project and local scope in one folder lists all three rows.
+
+## Demo scenes
+
+`app/ui/demo.html` has one scene per manager state. The demo's fake answers the manager's
+commands and job events from synthetic data (`app/ui/src/demo/manager.ts`), and each scene's steps
+open the view and click through it as a user would (`app/ui/src/demo/steps.ts`).
+`app/ui/tests/demo/manager-scenes.test.tsx` renders the app for every scene, runs its steps and
+finds the key element by role and name: 11 of 11 passed, three runs in a row. It also checks that
+the manager's text holds no product name.
+
+| Scene (`?state=`) | Shows | Key element in the test |
+| --- | --- | --- |
+| `plugins` | Installed plugins: on, off, problem, managed, update available, and one busy turning off | switch "slow-indexer", busy |
+| `plugin-details` | Details of `code-review`: about 1,840 tokens every turn, five parts | region "code-review" and the cost line |
+| `install-menu` | Available plugins with the install scope menu open on `release-notes`, Everywhere chosen | menu "Install release-notes" |
+| `reload-banner` | The banner after a plugin was turned on | button "Reload open sessions" |
+| `marketplaces` | Marketplaces from a git repository, a folder, a web address and a file | button "Update shared-list" |
+| `mcp-servers` | Servers with every badge: live, connected, needs sign-in, needs approval, failed, starting, off, not checked, unknown, health command failed, from a plugin, set by the organisation | button "Sign in" and "Health command failed" |
+| `mcp-details-keychain` | A web server whose header values are in the keychain | region "docs-search" and "•••• in the keychain" |
+| `mcp-details-config` | A program server whose values are in the agent's config file, with a masked argument | region "files" and "•••• in the agent's config file" |
+| `mcp-add-program` | The add form for a local program with one variable filled | text box "Variable name 1" |
+| `mcp-add-web` | The add form for a web address with one header filled | text box "Header name 1" |
+| `problem-marker` | The activity bar marker after a session reports two servers in trouble | button "Plugins and MCP, 2 problems" |
+
+All values are made up (`fake-token-0000`, hosts under `example.test`, folders under
+`/work/demo`).
+
+## Open: maintainer
+
+None of these has been done. Each needs a person at a real desktop. Where a check adds servers or
+plugins, run the app against a scratch agent configuration so your own stays untouched:
+
+```sh
+export CLAUDE_CONFIG_DIR="$(mktemp -d)"
+mkdir -p /tmp/peroun-check && git -C /tmp/peroun-check init
+npm run dev   # from the repository root, in the same shell
+```
+
+Before going on, open Plugins and MCP and check that it lists none of your own plugins or servers.
+
+### 1. Screenshots of every demo scene
+
+1. `npm run --workspace app/ui dev`, then open <http://localhost:1420/demo.html>.
+2. For each scene in [Demo scenes](#demo-scenes), open
+   `http://localhost:1420/demo.html?state=<scene>&theme=light` and `…&theme=dark`, and take each
+   at a window content size of 1280×800 and of 900×700: four shots per scene, 44 in all. Wait for
+   the scene's steps to finish (the key element in the table is on screen).
+3. Check each shot against the spec,
+   [2026-12-24-plugins-and-mcp.md](../specs/2026-12-24-plugins-and-mcp.md):
+
+   | Scene | Check |
+   | --- | --- |
+   | every scene | Text and icons readable in both themes; nothing clipped or overlapping at 900×700; focus ring visible where a step left focus; no product name anywhere |
+   | `plugins` | One shape per state, told apart without colour (● on, ○ off, ✕ problem, ▲ update, ■ managed); scope badges aligned; the managed row has no switch action and reads "set by your organisation"; the busy row shows its spinner and "Turning off…" |
+   | `plugin-details` | Back link, title, meta line with marketplace, version and scope; context cost line; the parts list with token counts; Problems "None" |
+   | `install-menu` | The menu sits under (or above, near the bottom) its button and inside the window; the two folder scopes are dimmed with "Choose a folder first"; the note about the plugin directories is next to the button |
+   | `reload-banner` | The banner sits above the list, its text and button on one line at 1280, wrapping cleanly at 900 |
+   | `marketplaces` | Add form, one row per source kind with its label and plugin count, row actions |
+   | `mcp-servers` | Every badge's shape and text; the second line of each row (where the status came from); Sign in on the needs-sign-in row; the approval hint; owners on the plugin and organisation rows |
+   | `mcp-details-keychain`, `mcp-details-config` | The warning line first; names only, each with its "••••" mark; the masked argument; the health command and folder sections; Remove server |
+   | `mcp-add-program`, `mcp-add-web` | Kind radios, fields with their hints, the value fields masked, "Values are kept in the system keychain.", Save for with "Choose a folder first" |
+   | `problem-marker` | The red dot on the Plugins and MCP item, clear of the icon, in both themes |
+
+4. Write down every finding, fix them in one wave, and take the shots again.
+
+### 2. The native "store in clear" dialog (macOS, Windows, Linux)
+
+On each OS, with the scratch configuration above:
+
+1. `cp fixtures/cli/servers/stdio-server.mjs /tmp/peroun-check/server.mjs`. In the app: Plugins
+   and MCP, MCP servers, Add server. Name `clear-check`, kind Local program, program `node`,
+   arguments `/tmp/peroun-check/server.mjs` and `--token=fake-token-1234` on the next line. Save
+   for: You, everywhere. Add server.
+2. Confirm the "Add server" dialog if it comes first. The next is "Store this value in clear?"
+   with "Cancel" and "Add anyway".
+3. Check and record:
+   - "Cancel" is the first button, and the default.
+   - Press Enter: write down what it does. It must never choose "Add anyway"; nothing is added.
+   - Open the dialog again and press Escape: it cancels, and nothing is added.
+   - Open it again and click "Add anyway": now, and only now, the server is added.
+   - Linux (GTK): "Cancel" has keyboard focus when the dialog opens, so Enter answers Cancel. The
+     library sets no default response, so this rests on GTK's focus order; if Enter ever adds,
+     it is a release blocker.
+   - macOS: the first button takes the Return key, and "Cancel" may not also take Escape. Record
+     whether Escape closes the dialog or only beeps; either way it must not add. If it only
+     beeps, it goes under Known limits.
+4. Remove `clear-check` from its row.
+
+### 3. Keyboard only
+
+With the pointer untouched, from the app's start:
+
+1. Tab to the activity bar and press Enter on Plugins and MCP. The Folder picker and the tab row
+   follow in Tab order.
+2. In the tab row, Left and Right move between Plugins, MCP servers and Marketplaces and select
+   each; Home and End go to the first and last. Tab leaves the row into the selected panel.
+3. Plugins: Space turns a plugin's switch on and off; Enter on "More actions" opens the menu, Up
+   and Down move, Enter chooses, Escape closes it and focus returns to the button. Open Details,
+   then "Back to plugins": focus returns to that plugin's name. Show available plugins, open an
+   Install menu, check the dimmed folder scopes are skipped or announced, and that Tab out of the
+   menu closes it and lands back on its button.
+4. After a change, reach the reload banner and its button by Tab. Dismiss a toast with the
+   keyboard; focus lands on the control that opened it, else the panel's first control.
+5. MCP servers: Add server, Check now and the Automatic checks list by Tab; each row's name, menu
+   and Sign in button. Remove… and its confirmation, Cancel returning focus to the row.
+6. The add form: every field, the Kind and Save for radios with the arrow keys, Add variable and
+   each pair's Remove, Paste JSON and back, Add server and Cancel. An error appears and is
+   reachable.
+7. Marketplaces: the add field and button, each row's Update and menu.
+8. Write down any control that cannot be reached, any focus that is lost to the page, and any
+   trap.
+
+### 4. VoiceOver (macOS)
+
+Turn VoiceOver on (Command-F5) and repeat the walk above, listening for:
+
+- The switch: its name, "switch", and on or off; the new state after Space.
+- The menus: "menu" with the item count when opened; each item, and dimmed items read as
+  dimmed with "Choose a folder first".
+- The tabs: "tab, 1 of 3, selected" and the panel's name after Tab.
+- The live regions: the status line ("Turning off …", "Loading…"), toasts and the reload banner
+  are each read once, without moving focus; Dismiss is announced; "Checked just now" after Check
+  now; the problem marker's name ("Plugins and MCP, 2 problems").
+
+### 5. The install layer and the virtual list (real app)
+
+1. With network access, Show available plugins on a marketplace with more than 10 plugins.
+2. Open an Install menu near the middle of the list and leave the pointer still for a few
+   seconds while the list measures its rows: the menu must stay open.
+3. Then scroll the list by hand and record what the menu does.
+
+### 6. The helper on Windows
+
+1. Start the app on Windows with the scratch configuration (`$env:CLAUDE_CONFIG_DIR` set to an
+   empty folder in PowerShell).
+2. Add a local program server with one variable (`FAKE_SECRET` = `fake-token-1234`).
+3. Check that `%LOCALAPPDATA%\dev.peroun.desktop\bin\peroun-mcp-env.exe` exists, and that the
+   server's entry in the scratch configuration names that copy as its command.
+4. Check now: the server reads Connected, which means it started through the helper.
+5. Remove the server.
+
+### 7. The keychain end-to-end tests on Linux and Windows
+
+P3-S1 probed the `headersHelper` quoting and the helper's `run` form on macOS only. On a Linux
+desktop and on Windows, with the agent CLI and Node.js installed:
+
+```sh
+cargo build -p peroun-secrets
+cargo nextest run -p peroun --run-ignored only --test e2e_extensions \
+  -E 'test(=stdio_server_receives_keychain_env) | test(=http_server_receives_keychain_header)'
+```
+
+Both must pass. Record the agent CLI version (its `--version`) next to the result.
+
+### 8. Debug bundle on macOS
+
+1. From the repository root:
+   `cargo tauri build --debug --bundles app --config app/src-tauri/tauri.release.conf.json`.
+2. `ls target/debug/bundle/macos/Peroun.app/Contents/MacOS/`: `peroun-mcp-env` sits beside the
+   app binary, with `peroun-key`.
+3. In a shell with the scratch configuration, start the app binary from that folder directly
+   (`open` drops the shell's environment).
+4. `cp fixtures/cli/servers/stdio-server.mjs /tmp/peroun-check/server.mjs`, then add a local
+   program server `env-check`: program `node`, argument `/tmp/peroun-check/server.mjs`, variables
+   `FAKE_SECRET` = `fake-token-1234` and `FAKE_LOG` = `/tmp/peroun-check/server.log`.
+5. `grep -r fake-token-1234 "$CLAUDE_CONFIG_DIR"` finds nothing, and the server's entry names
+   `~/Library/Application Support/dev.peroun.desktop/bin/peroun-mcp-env`.
+6. In a terminal session in `/tmp/peroun-check` with the same `CLAUDE_CONFIG_DIR`, run the
+   agent's `mcp list`: `env-check` is connected, and `server.log` has a `start` line with
+   `FAKE_SECRET=fake-token-1234`. With a signed-in configuration instead of the scratch one, an
+   agent session in Peroun's terminal lists the server as connected too.
+7. Remove `env-check` in the app; its keychain entry goes with it.
+
+### 9. Earlier manual checks still open
+
+- [P1-T16](../tasks/P1-T16-manual-checks-on-a-real-desktop.md): the Plan 1 desktop checks.
+- [P2-T16](../tasks/P2-T16-manual-checks-on-a-real-desktop.md): the Plan 2 desktop checks,
+  including the feedback pass (0.4.2).
+- [P7-T04](../tasks/P7-T04-manual-windows-terminal-check.md): the Windows terminal by hand.
+
+## Known flaky tests
+
+Filled in by the release controller from lane J2's findings.
+
+| Test | Where | Cause | Status |
+| --- | --- | --- | --- |
+| `list_during_long_sync_returns_within_50ms` | `app/src-tauri/tests/commands.rs` | see J2 | see J2 |
+| `timeout_kills_grandchildren` | `crates/peroun-cli` | see J2 | see J2 |
+| `version_ignoring_sigterm_is_killed_and_reads_as_unknown` | `sidecar` `claude-version.test.ts` | see J2 | see J2 |
+
+## Known limits
+
+- Redaction masks too much in places:
+  - `Name:` in prose hides the rest of the line.
+  - `monkey:` and `hotkey:` read as secret names.
+  - The values of `--session-name`, `--author`, `--pwd` and `--auth-url` are masked.
+  - An unclosed quote or bracket masks to the end of the line.
+- Redaction misses some secrets:
+  - Non-ASCII or lookalike secret names are not matched.
+  - `user:pass@host` without a scheme is not masked.
+  - Unpadded base64 that contains "/" is not masked.
+- On Windows the helper cannot end a server's process tree when the agent ends the helper, and
+  an `npx.cmd` shim exits with 127, as it does for the agent itself.
+- Health commands are keyed by server name: removing a server drops the command for that name in
+  every scope and folder.
+- Saved values stay in the keychain for a server that leaves the list without a remove Peroun
+  saw; there is no cleanup screen yet.
+- After an unreadable `extensions.json`, the first write is refused once, after the file is
+  backed up (three copies kept).
+- The scope-less remove reports the agent's last output line, `File modified: <config file>`,
+  rather than a sentence naming the server (see the end-to-end table).
+- `available_read_attempts_recorded` pins the attempt count of agent CLI 2.1.358; a newer CLI
+  that changes it fails the test, and the record and the "Show available plugins" note are then
+  revisited.
+- The end-to-end harness does not move the system temporary folder, so anything the agent CLI
+  writes there stays outside the test's own folder.
+- Follow-ups parked for later plans:
+  - partial output after the grace period;
+  - U+009B control handling;
+  - the `taskkill` path repeated in three crates;
+  - the data folder's owner check;
+  - cleanup of leftover `.tmp` files;
+  - the duplicate terminal-size constant;
+  - the double failure report;
+  - a transient read error that sets a good file aside.
+
+## Tasks
+
+| Id | Task | Status |
+| --- | --- | --- |
+| P3-S1 | Agent CLI output shapes | done |
+| P3-T02 | The peroun-cli crate and runner | done |
+| P3-T03 | Plugin and marketplace parsing | done |
+| P3-T04 | MCP parsing and redaction | done |
+| P3-T05 | MCP secrets in the keychain | done |
+| P3-T06 | Live MCP status and plugin reload in open sessions | done |
+| P3-T07 | Host commands for plugins and marketplaces | done |
+| P3-T08 | Host commands for MCP, health and sign-in | done |
+| P3-T09 | Manager entry, lazy chunk and shared parts | done |
+| P3-T10 | Plugins and marketplaces panels | done |
+| P3-T11 | MCP servers panel | done |
+| P3-T12 | Verification and 0.5.0 | done with this document |
+
+Every feature task followed the blind-test protocol. P3-T01, the plan's umbrella entry, is done
+when P3-T12 is.
