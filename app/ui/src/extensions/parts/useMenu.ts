@@ -10,10 +10,6 @@ import {
 
 type Choice = { disabled?: boolean };
 
-/**
- * Keyboard and pointer model of a menu button and its menu. A press outside the button and
- * `area` (the menu by default) closes it.
- */
 export function useMenu<T extends Choice>(
   items: readonly T[],
   onChoose: (item: T) => void,
@@ -28,7 +24,9 @@ export function useMenu<T extends Choice>(
 
   useLayoutEffect(() => {
     if (at === null) return;
-    menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[at]?.focus();
+    menu.current
+      ?.querySelectorAll<HTMLElement>('[role="menuitem"]')
+      [at]?.focus({ preventScroll: true });
   }, [at]);
 
   useEffect(() => {

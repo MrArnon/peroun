@@ -11,17 +11,13 @@ const focusLost = () => {
 const rowTarget = (row: Element | null) =>
   row?.isConnected ? row.querySelector<HTMLElement>("[data-row-focus], button") : null;
 
-/** Picks the next row, else the previous row, else the fallback. */
 export const neighbour = (row: Element, fallback: () => HTMLElement | null | undefined) => {
   const next = row.nextElementSibling;
   const prev = row.previousElementSibling;
   return () => rowTarget(next) ?? rowTarget(prev) ?? fallback() ?? null;
 };
 
-/**
- * After `arm(anchor, pick)`, the first change that leaves focus on the body with `anchor` gone
- * focuses what `pick` returns. Focus moving outside `anchor` first cancels the plan.
- */
+// React may drop the focused control in a later commit than the one that started the action.
 export function useFocusRescue() {
   const plan = useRef<Plan | null>(null);
 
