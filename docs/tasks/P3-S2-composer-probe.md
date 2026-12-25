@@ -2,10 +2,10 @@
 id: P3-S2
 title: "Composer and checkpoints probe"
 plan: plan-3c-composer-and-sessions
-status: in-progress
+status: done
 depends_on: []
 test_commit: null
-feat_commit: null
+feat_commit: f2b41b9d032ba6f5b64825d11186e8660bcca034
 ---
 
 # P3-S2: Composer and checkpoints probe
