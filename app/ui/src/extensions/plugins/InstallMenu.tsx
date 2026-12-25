@@ -42,7 +42,7 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
     if (!open) return;
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!menu.current?.contains(t) && !button.current?.contains(t)) setAt(null);
+      if (!layer.current?.contains(t) && !button.current?.contains(t)) setAt(null);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
@@ -159,12 +159,12 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
                   {item.label}
                 </button>
               ))}
-              {!folderChosen && (
-                <span id={hintId} className="plg-menu-hint">
-                  Choose a folder first
-                </span>
-              )}
             </div>
+            {!folderChosen && (
+              <span id={hintId} className="plg-menu-hint">
+                Choose a folder first
+              </span>
+            )}
           </div>,
           button.current?.closest(".plg-panel") ?? document.body,
         )}

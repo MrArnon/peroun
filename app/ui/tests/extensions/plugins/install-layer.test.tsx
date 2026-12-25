@@ -90,3 +90,20 @@ test("install_menu_closes_on_scroll_and_tab_returns_to_button", async () => {
   expect(screen.queryByRole("menu")).toBeNull();
   expect(document.activeElement).toBe(button);
 });
+
+test("install_menu_holds_only_items", async () => {
+  render(<PluginsPanel {...props()} folder={null} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Show available plugins" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Install formatter" }));
+  const menu = screen.getByRole("menu", { name: "Install formatter" });
+  for (const child of Array.from(menu.children)) {
+    expect(child).toHaveAttribute("role", "menuitem");
+  }
+  const hint = screen.getByText("Choose a folder first");
+  expect(menu.contains(hint)).toBe(false);
+  expect(
+    screen.getByRole("menuitem", { name: "For you, in this folder" }),
+  ).toHaveAccessibleDescription("Choose a folder first");
+  fireEvent.pointerDown(hint);
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+});
