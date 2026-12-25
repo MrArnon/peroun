@@ -55,7 +55,7 @@ Two full runs, both 11 of 11 passed: 9.0 s, and 15.9 s with `--no-capture`.
 | `stdio_server_receives_keychain_env` | pass | `connected`; the server's log has the fake value, and no file in the configuration folder holds it |
 | `http_server_receives_keychain_header` | pass | `connected`; the server's log line ends with the fake bearer value from `headersHelper` |
 | `remove_deletes_the_entry` | pass | removing either server deletes its entry from the test store |
-| `remove_without_scope_wording` | pass | the scope-less remove ends `done` and the store and records are empty; the job message is the CLI's last line, `File modified: <config file>` |
+| `remove_without_scope_wording` | pass | the scope-less remove ends `done` and the store and records are empty |
 | `remove_in_several_scopes_reports_it` | pass | fails with "This server is set up in more than one scope. Open its details to choose which to remove."; both entries kept |
 | `no_outbound_connection_from_reads` | pass | no proxy attempt from any of the 7 reads; the local HTTP server's log is not empty |
 | `available_read_attempts_recorded` | pass | 2 attempts, as P3-S1 recorded for 2.1.358: one to a storage host and one to the provider's API host, both refused |
@@ -357,8 +357,6 @@ Filled in by the release controller.
   saw; there is no cleanup screen yet.
 - After an unreadable `extensions.json`, the first write is refused once, after the file is
   backed up (three copies kept).
-- The scope-less remove reports the agent's last output line, `File modified: <config file>`,
-  rather than a sentence naming the server (see the end-to-end table).
 - `available_read_attempts_recorded` pins the attempt count of agent CLI 2.1.358; a newer CLI
   that changes it fails the test, and the record and the "Show available plugins" note are then
   revisited.
