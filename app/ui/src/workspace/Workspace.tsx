@@ -40,6 +40,7 @@ import {
   initGit,
   initialWorkspace,
   isActivity,
+  isSessionVisible,
   layoutOf,
   loadLayout,
   MAX_PANES,
@@ -327,10 +328,10 @@ export function Workspace() {
     for (const [key, mark] of Object.entries(state.attention)) {
       if (notified.current[key] === mark) continue;
       const tab = state.tabs.find((t) => t.id === `chat:${key}`);
-      if (tab?.kind === "chat") void notifyAttention(tab.title, mark);
+      if (tab?.kind === "chat") void notifyAttention(tab.title, mark, isSessionVisible(state, key));
     }
     notified.current = state.attention;
-  }, [state.attention, state.tabs]);
+  }, [state]);
 
   const needYou = useMemo(() => needingYou(state), [state]);
   const badge = useRef(0);
