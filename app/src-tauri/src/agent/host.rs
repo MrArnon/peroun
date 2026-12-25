@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -7,17 +7,21 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use peroun_cli::mcp::redact_detail;
 use peroun_cli::text::clean_line;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::rpc::{self, Incoming, Line};
+use crate::attachments::{AttachError, is_message_id};
 use crate::guard::{is_session_var, kill_tree, valid_session_id};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events kept per session so a reloaded window can rebuild its chat.
 pub const HISTORY_LIMIT: usize = 2000;
+const USED_IDS_LIMIT: usize = 10_000;
 /// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
 pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
 const BYPASS_MODE: &str = "bypassPermissions";
@@ -135,6 +139,35 @@ struct Session {
     live: LiveSession,
     generation: u64,
     history: VecDeque<(u64, Value)>,
+    used_ids: UsedIds,
+}
+
+/// Message ids already sent in a session: the agent silently drops a repeated one.
+#[derive(Default)]
+struct UsedIds {
+    order: VecDeque<String>,
+    set: HashSet<String>,
+}
+
+impl UsedIds {
+    fn insert(&mut self, id: &str) {
+        if !self.set.insert(id.to_string()) {
+            return;
+        }
+        self.order.push_back(id.to_string());
+        if self.order.len() > USED_IDS_LIMIT
+            && let Some(old) = self.order.pop_front()
+        {
+            self.set.remove(&old);
+        }
+    }
+}
+
+/// A prompt as the sidecar receives it: images are name, media type and bytes.
+pub struct PromptInput {
+    pub text: String,
+    pub uuid: Option<String>,
+    pub images: Vec<(String, &'static str, Vec<u8>)>,
 }
 
 impl Session {
@@ -277,6 +310,7 @@ impl AgentHost {
                 },
                 generation: sidecar.generation,
                 history: VecDeque::new(),
+                used_ids: UsedIds::default(),
             });
             let noticed = notice.map(|text| {
                 let event = json!({ "kind": "notice", "text": text });
@@ -300,16 +334,57 @@ impl AgentHost {
     }
 
     pub fn prompt(&self, key: &str, text: &str) -> Result<(), String> {
-        let (sidecar, previous) = self.shared.transition(key, |_| Some("running"))?;
-        self.shared
-            .record(key, json!({ "kind": "userPrompt", "text": text }));
-        let params = json!({ "sessionKey": key, "text": text });
+        let input = PromptInput {
+            text: text.to_string(),
+            uuid: None,
+            images: Vec::new(),
+        };
+        self.prompt_with(key, input)
+    }
+
+    /// Text-only prompts keep today's path; `prompt(key, text)` stays as a shorthand.
+    pub fn prompt_with(&self, key: &str, input: PromptInput) -> Result<(), String> {
+        let PromptInput { text, uuid, images } = input;
+        if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
+            return Err(AttachError::InvalidId.into());
+        }
+        let (sidecar, previous) = self.shared.begin_prompt(key, uuid.as_deref())?;
+        let mut recorded = json!({ "kind": "userPrompt", "text": text });
+        let mut params = json!({ "sessionKey": key, "text": text });
+        if let Some(id) = &uuid {
+            recorded["uuid"] = json!(id);
+            params["uuid"] = json!(id);
+        }
+        if !images.is_empty() {
+            recorded["images"] = images
+                .iter()
+                .map(|(name, media_type, data)| {
+                    json!({ "name": name, "mediaType": media_type, "bytes": data.len() })
+                })
+                .collect();
+            params["images"] = images
+                .iter()
+                .map(|(_, media_type, data)| {
+                    json!({ "mediaType": media_type, "data": STANDARD.encode(data) })
+                })
+                .collect();
+        }
+        drop(images);
+        self.shared.record(key, recorded);
         let result = self.shared.request(&sidecar, "session/prompt", params);
         if result.is_err() {
             self.shared.revert(key, "running", &previous);
             self.shared.record(key, json!({ "kind": "promptFailed" }));
         }
         result.map(|_| ())
+    }
+
+    /// Whether `uuid` was sent in this session already.
+    pub fn is_used_id(&self, key: &str, uuid: &str) -> bool {
+        lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.used_ids.set.contains(uuid))
     }
 
     pub fn interrupt(&self, key: &str) -> Result<(), String> {
@@ -764,24 +839,31 @@ impl Shared {
         key: &str,
         next: impl FnOnce(&str) -> Option<&'static str>,
     ) -> Result<(Arc<Sidecar>, String), String> {
+        transition_in(&mut lock(&self.inner), key, next)
+    }
+
+    // The id check, its record and the state change share one lock, so no two prompts share an id.
+    fn begin_prompt(
+        &self,
+        key: &str,
+        uuid: Option<&str>,
+    ) -> Result<(Arc<Sidecar>, String), String> {
         let mut inner = lock(&self.inner);
-        let sidecar = inner.sidecar.clone();
-        let session = inner
-            .sessions
-            .iter_mut()
-            .find(|s| s.live.key == key)
-            .ok_or_else(|| format!("unknown session {key}"))?;
-        let previous = session.live.state.clone();
-        if previous == "closed" {
-            return Err("session is closed".to_string());
+        if let Some(id) = uuid
+            && inner
+                .sessions
+                .iter()
+                .any(|s| s.live.key == key && s.used_ids.set.contains(id))
+        {
+            return Err(AttachError::UsedId.into());
         }
-        let sidecar = sidecar
-            .filter(|s| s.generation == session.generation)
-            .ok_or_else(|| EXIT_REASON.to_string())?;
-        if let Some(state) = next(&previous) {
-            session.live.state = state.to_string();
+        let begun = transition_in(&mut inner, key, |_| Some("running"))?;
+        if let Some(id) = uuid
+            && let Some(session) = inner.sessions.iter_mut().find(|s| s.live.key == key)
+        {
+            session.used_ids.insert(id);
         }
-        Ok((sidecar, previous))
+        Ok(begun)
     }
 
     fn revert(&self, key: &str, expected: &str, previous: &str) {
@@ -792,6 +874,30 @@ impl Shared {
             session.live.state = previous.to_string();
         }
     }
+}
+
+fn transition_in(
+    inner: &mut Inner,
+    key: &str,
+    next: impl FnOnce(&str) -> Option<&'static str>,
+) -> Result<(Arc<Sidecar>, String), String> {
+    let sidecar = inner.sidecar.clone();
+    let session = inner
+        .sessions
+        .iter_mut()
+        .find(|s| s.live.key == key)
+        .ok_or_else(|| format!("unknown session {key}"))?;
+    let previous = session.live.state.clone();
+    if previous == "closed" {
+        return Err("session is closed".to_string());
+    }
+    let sidecar = sidecar
+        .filter(|s| s.generation == session.generation)
+        .ok_or_else(|| EXIT_REASON.to_string())?;
+    if let Some(state) = next(&previous) {
+        session.live.state = state.to_string();
+    }
+    Ok((sidecar, previous))
 }
 
 fn exit_event() -> Value {
@@ -910,6 +1016,7 @@ mod history_tests {
             },
             generation: 1,
             history: VecDeque::new(),
+            used_ids: UsedIds::default(),
         }
     }
 

@@ -1,0 +1,314 @@
+mod sniff;
+mod store;
+
+use std::fmt;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+
+pub use sniff::{ImageInfo, sniff_image};
+pub use store::{AttachmentStore, DropLog};
+
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+pub const MAX_IMAGE_SIDE: u32 = 8000;
+pub const MAX_PER_MESSAGE: usize = 10;
+pub const MAX_PENDING: usize = 40;
+pub const MAX_PENDING_IMAGE_BYTES: usize = 40 * 1024 * 1024;
+pub const DROP_TTL: Duration = Duration::from_secs(60);
+
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub kind: AttachmentKind,
+    pub name: String,
+    pub path: Option<String>,
+    pub media_type: Option<String>,
+    pub bytes: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub preview_data_url: Option<String>,
+}
+
+// Image data stays out of logs and panics: the preview shows only its length.
+impl fmt::Debug for Attachment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Attachment")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("path", &self.path)
+            .field("media_type", &self.media_type)
+            .field("bytes", &self.bytes)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field(
+                "preview_len",
+                &self.preview_data_url.as_ref().map(String::len),
+            )
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AttachmentKind {
+    Image,
+    File,
+    Folder,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachError {
+    TooLarge,
+    TooBig,
+    NotImage,
+    TooMany,
+    SessionFull,
+    BadName,
+    NotDropped,
+    NotFound,
+    Unknown,
+    InvalidId,
+    UsedId,
+    Empty,
+}
+
+impl AttachError {
+    #[must_use]
+    pub fn message(self) -> &'static str {
+        match self {
+            AttachError::TooLarge => "Images up to 5 MB.",
+            AttachError::TooBig => "Images up to 8000 pixels a side.",
+            AttachError::NotImage => "PNG, JPEG, GIF or WebP only.",
+            AttachError::TooMany => "Up to 10 attachments a message.",
+            AttachError::SessionFull => "Too many attachments are waiting in this session.",
+            AttachError::BadName => "This file name cannot be attached.",
+            AttachError::NotDropped => "Drop the files again.",
+            AttachError::NotFound => "The file is no longer there.",
+            AttachError::Unknown => "An attachment is no longer available.",
+            AttachError::InvalidId => "The message id is not valid.",
+            AttachError::UsedId => "The message id was used already.",
+            AttachError::Empty => "Nothing to send.",
+        }
+    }
+}
+
+impl From<AttachError> for String {
+    fn from(e: AttachError) -> String {
+        e.message().to_string()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum Taken {
+    Image {
+        name: String,
+        media_type: &'static str,
+        data: Vec<u8>,
+    },
+    Path {
+        kind: AttachmentKind,
+        path: PathBuf,
+    },
+}
+
+impl fmt::Debug for Taken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Taken::Image {
+                name,
+                media_type,
+                data,
+            } => f
+                .debug_struct("Image")
+                .field("name", name)
+                .field("media_type", media_type)
+                .field("data_len", &data.len())
+                .finish(),
+            Taken::Path { kind, path } => f
+                .debug_struct("Path")
+                .field("kind", kind)
+                .field("path", path)
+                .finish(),
+        }
+    }
+}
+
+/// The `@` mention the agent expands: relative with `/` inside `cwd`, else absolute.
+#[must_use]
+pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
+    let inside = path
+        .strip_prefix(cwd)
+        .ok()
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            let real = plain(std::fs::canonicalize(cwd).ok()?);
+            path.strip_prefix(real).ok().map(Path::to_path_buf)
+        });
+    let mut text = match inside {
+        Some(rel) if rel.components().all(|c| matches!(c, Component::Normal(_))) => {
+            let parts: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            if parts.is_empty() {
+                ".".to_string()
+            } else {
+                parts.join("/")
+            }
+        }
+        _ => path.display().to_string(),
+    };
+    if kind == AttachmentKind::Folder && !text.ends_with(['/', '\\']) {
+        text.push('/');
+    }
+    if text.chars().any(char::is_whitespace) {
+        format!("@\"{text}\"")
+    } else {
+        format!("@{text}")
+    }
+}
+
+/// A canonical lowercase version 4 UUID.
+#[must_use]
+pub fn is_message_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36
+        && b.iter().enumerate().all(|(i, &c)| match i {
+            8 | 13 | 18 | 23 => c == b'-',
+            _ => c.is_ascii_digit() || (b'a'..=b'f').contains(&c),
+        })
+        && b[14] == b'4'
+        && matches!(b[19], b'8' | b'9' | b'a' | b'b')
+}
+
+/// Drops Windows' verbatim prefix on drive and share paths, which the agent does not resolve.
+pub(crate) fn plain(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\")
+            && rest.as_bytes().get(1) == Some(&b':')
+        {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
+#[derive(Default)]
+pub struct AttachmentState {
+    pub store: AttachmentStore,
+    pub drops: DropLog,
+}
+
+impl fmt::Debug for AttachmentState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AttachmentState")
+    }
+}
+
+fn state(app: &AppHandle) -> Result<tauri::State<'_, AttachmentState>, String> {
+    app.try_state::<AttachmentState>()
+        .ok_or_else(|| "Peroun is still starting".to_string())
+}
+
+#[tauri::command]
+pub async fn attachment_add_image(
+    app: AppHandle,
+    key: String,
+    media_type: String,
+    data_base64: String,
+    name: String,
+) -> Result<Attachment, String> {
+    let _ = media_type;
+    if data_base64.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 + 4 {
+        return Err(AttachError::TooLarge.into());
+    }
+    let bytes = STANDARD
+        .decode(data_base64.as_bytes())
+        .map_err(|_| AttachError::NotImage)?;
+    Ok(state(&app)?.store.add_image(&key, bytes, &name)?)
+}
+
+#[tauri::command]
+pub async fn attachment_add_paths(
+    app: AppHandle,
+    key: String,
+    paths: Vec<String>,
+) -> Result<Vec<Attachment>, String> {
+    let state = state(&app)?;
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    state.drops.claim(&paths, Instant::now())?;
+    add_all(&state.store, &key, &paths)
+}
+
+// One refused path leaves nothing of the call pending.
+fn add_all(
+    store: &AttachmentStore,
+    key: &str,
+    paths: &[PathBuf],
+) -> Result<Vec<Attachment>, String> {
+    let mut added: Vec<Attachment> = Vec::with_capacity(paths.len());
+    for path in paths {
+        match store.add_path(key, path) {
+            Ok(a) => added.push(a),
+            Err(e) => {
+                for a in &added {
+                    store.remove(key, &a.id);
+                }
+                return Err(e.into());
+            }
+        }
+    }
+    Ok(added)
+}
+
+#[tauri::command]
+pub async fn attachment_pick(app: AppHandle, key: String) -> Result<Vec<Attachment>, String> {
+    let picker = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || pick_files(&picker))
+        .await
+        .map_err(|e| e.to_string())?;
+    let state = state(&app)?;
+    add_all(&state.store, &key, &picked)
+}
+
+fn pick_files(app: &AppHandle) -> Vec<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file().set_title("Attach files");
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect()
+}
+
+#[tauri::command]
+pub fn attachment_remove(app: AppHandle, key: String, id: String) -> Result<(), String> {
+    state(&app)?.store.remove(&key, &id);
+    Ok(())
+}
+
+pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != "main" {
+        return;
+    }
+    if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+        && let Some(state) = window.app_handle().try_state::<AttachmentState>()
+    {
+        state.drops.record(paths.clone(), Instant::now());
+    }
+}

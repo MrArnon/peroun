@@ -1,11 +1,17 @@
 use peroun_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::NOT_AVAILABLE;
-use crate::agent::{AgentStartRequest, AgentState, ForkAnswer, LiveSession, RewindAnswer};
+use crate::agent::{
+    AgentStartRequest, AgentState, ForkAnswer, LiveSession, PromptInput, RewindAnswer,
+};
+use crate::attachments::{
+    AttachError, AttachmentState, MAX_PER_MESSAGE, Taken, is_message_id, mention,
+};
 use crate::commands;
 use crate::profiles::{Profile, ProfileStore, key_helper_path};
 use crate::pty::{PtyEvent, PtyInfo};
@@ -166,11 +172,59 @@ pub async fn agent_prompt(
     uuid: Option<String>,
     attachments: Vec<String>,
 ) -> Result<(), String> {
-    let _ = uuid;
-    if !attachments.is_empty() {
-        return Err(NOT_AVAILABLE.to_string());
+    if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
+        return Err(AttachError::InvalidId.into());
     }
-    agents(app, move |s| s.host().prompt(&key, &text)).await
+    if attachments.len() > MAX_PER_MESSAGE {
+        return Err(AttachError::TooMany.into());
+    }
+    if text.trim().is_empty() && attachments.is_empty() {
+        return Err(AttachError::Empty.into());
+    }
+    let pending = app.clone();
+    agents(app, move |s| {
+        let host = s.host();
+        let cwd = host
+            .list()
+            .into_iter()
+            .find(|l| l.key == key)
+            .map(|l| PathBuf::from(l.cwd))
+            .ok_or_else(|| format!("unknown session {key}"))?;
+        if uuid.as_deref().is_some_and(|id| host.is_used_id(&key, id)) {
+            return Err(AttachError::UsedId.into());
+        }
+        let taken = if attachments.is_empty() {
+            Vec::new()
+        } else {
+            let state = pending
+                .try_state::<AttachmentState>()
+                .ok_or(AttachError::Unknown)?;
+            state.store.take(&key, &attachments)?
+        };
+        host.prompt_with(&key, prompt_input(&cwd, text, uuid, taken))
+    })
+    .await
+}
+
+fn prompt_input(cwd: &Path, text: String, uuid: Option<String>, taken: Vec<Taken>) -> PromptInput {
+    let mut mentions = Vec::new();
+    let mut images = Vec::new();
+    for item in taken {
+        match item {
+            Taken::Image {
+                name,
+                media_type,
+                data,
+            } => images.push((name, media_type, data)),
+            Taken::Path { kind, path } => mentions.push(mention(cwd, kind, &path)),
+        }
+    }
+    let text = match (text.trim().is_empty(), mentions.is_empty()) {
+        (_, true) => text,
+        (true, false) => mentions.join("\n"),
+        (false, false) => format!("{text}\n\n{}", mentions.join("\n")),
+    };
+    PromptInput { text, uuid, images }
 }
 
 #[tauri::command]
@@ -274,6 +328,9 @@ pub async fn agent_respond(
 
 #[tauri::command]
 pub async fn agent_close(app: AppHandle, key: String) -> Result<(), String> {
+    if let Some(state) = app.try_state::<AttachmentState>() {
+        state.store.drop_session(&key);
+    }
     agents(app, move |s| s.host().close(&key)).await
 }
 

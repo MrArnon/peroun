@@ -8,7 +8,18 @@ const event = (sessionKey, ev) =>
 
 const turnEnd = () => ({ kind: "turnEnd", isError: false, durationMs: 1 });
 
-function prompt(id, key, text) {
+// Older tests count a plain prompt's events exactly, so these texts are not echoed.
+const UNECHOED = new Set(["alpha", "bravo"]);
+
+const echoed = (params) => ({
+  ...params,
+  ...(params.images && {
+    images: params.images.map((i) => ({ ...i, data: String(i.data ?? "").length })),
+  }),
+});
+
+function prompt(id, key, params) {
+  const { text } = params;
   reply(id, {});
   if (text === "crash") process.exit(3);
   if (text === "ask") {
@@ -20,6 +31,9 @@ function prompt(id, key, text) {
       canAllowAlways: true,
     });
     return;
+  }
+  if (text !== "wait" && !UNECHOED.has(text)) {
+    event(key, { kind: "notice", text: `prompt ${JSON.stringify(echoed(params))}` });
   }
   event(key, { kind: "textDelta", messageId: "m1", text: text === "wait" ? "waiting" : text });
   if (text === "wait") setTimeout(() => event(key, turnEnd()), 300);
@@ -79,7 +93,7 @@ function handle(msg) {
         slashCommands: [],
       });
     case "session/prompt":
-      return prompt(id, key, params.text);
+      return prompt(id, key, params);
     case "session/respond":
       reply(id, {});
       return event(key, {
