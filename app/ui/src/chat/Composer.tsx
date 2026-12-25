@@ -126,6 +126,12 @@ export function Composer({
   const [pending] = usePendingAttachments(sessionKey);
   const [status, setStatus] = useState("");
   const [modeSaid, setModeSaid] = useState("");
+  // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
+  const askedMode = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` and `modeNote` are the triggers
+  useEffect(() => {
+    askedMode.current = null;
+  }, [mode, modeNote]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {
@@ -325,7 +331,8 @@ export function Composer({
               onSetMode
             ) {
               e.preventDefault();
-              const next = nextMode(mode);
+              const next = nextMode(askedMode.current ?? mode);
+              askedMode.current = next;
               onSetMode(next);
               setModeSaid(`Mode: ${modeLabel(next)}`);
             }
