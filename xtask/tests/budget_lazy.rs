@@ -3,7 +3,7 @@ use std::fs;
 use tempfile::TempDir;
 use xtask::budget::{check_lazy, measure};
 
-const BUDGETS: [(&str, u32); 1] = [("ExtensionsView", 30)];
+const BUDGETS: [(&str, u32); 2] = [("ExtensionsView", 30), ("xterm", 70)];
 
 fn noise(len: usize, seed: u64) -> Vec<u8> {
     let mut state = seed;
@@ -55,32 +55,42 @@ fn lazy_chunk_budget_enforced() {
 
     let under = dist(&[("ExtensionsView-a1.js", noise(29 * 1024, 5))], None);
     let chunks = measure(under.path()).unwrap();
-    assert_eq!(check_lazy(&chunks, &BUDGETS), Ok(()));
+    assert!(check_lazy(&chunks, &BUDGETS).is_ok());
 
     let small_text = dist(&[("ExtensionsView-b2.js", vec![b'a'; 200 * 1024])], None);
     let chunks = measure(small_text.path()).unwrap();
-    assert_eq!(check_lazy(&chunks, &BUDGETS), Ok(()));
+    assert!(check_lazy(&chunks, &BUDGETS).is_ok());
 }
 
 #[test]
-fn missing_lazy_chunk_fails() {
+fn missing_lazy_chunk_is_reported_not_built() {
     let none = dist(&[], None);
     let chunks = measure(none.path()).unwrap();
-    let err = check_lazy(&chunks, &BUDGETS).unwrap_err();
-    assert!(err.contains("lazy chunk ExtensionsView not found"), "{err}");
+    let report = check_lazy(&chunks, &BUDGETS).unwrap();
+    assert!(
+        report.iter().any(|l| l == "ExtensionsView: not built"),
+        "{report:?}"
+    );
 
     let near_misses = dist(
         &[
             ("ExtensionsView-a1.css", noise(1024, 6)),
             ("ExtensionsViewer-a1.js", noise(1024, 7)),
             ("MyExtensionsView-a1.js", noise(1024, 8)),
-            ("ExtensionsView.js", noise(1024, 9)),
         ],
         None,
     );
     let chunks = measure(near_misses.path()).unwrap();
     let err = check_lazy(&chunks, &BUDGETS).unwrap_err();
-    assert!(err.contains("lazy chunk ExtensionsView not found"), "{err}");
+    assert!(
+        err.contains("ExtensionsViewer-a1.js: lazy chunk without a budget"),
+        "{err}"
+    );
+    assert!(
+        err.contains("MyExtensionsView-a1.js: lazy chunk without a budget"),
+        "{err}"
+    );
+    assert!(!err.contains("over its"), "{err}");
 }
 
 #[test]

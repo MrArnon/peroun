@@ -195,7 +195,7 @@ test("old_hidden_no_folder_entry", async () => {
 
   fireEvent.click(activity().getByRole("button", { name: "Settings" }));
   const settings = screen.getByRole("complementary", { name: "Settings" });
-  expect(settings).toHaveTextContent("Other sessions");
+  await waitFor(() => expect(settings).toHaveTextContent("Other sessions"));
   expect(settings).not.toHaveTextContent("(no folder)");
   const show = within(settings).getByRole("button", { name: "Show Other sessions" });
 

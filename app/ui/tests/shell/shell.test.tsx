@@ -119,7 +119,7 @@ test("settings_shows_appearance_and_connections", async () => {
   await renderApp();
   fireEvent.click(activity().getByRole("button", { name: "Settings" }));
   const sidebar = screen.getByRole("complementary", { name: "Settings" });
-  const appearance = within(sidebar).getByRole("heading", { name: "Appearance" });
+  const appearance = await within(sidebar).findByRole("heading", { name: "Appearance" });
   const connections = within(sidebar).getByRole("heading", { name: "Connections" });
   expect(appearance).toBeInTheDocument();
   expect(connections).toBeInTheDocument();

@@ -83,7 +83,7 @@ test("changing_the_setting_reschedules_removal", async () => {
       name: "Settings",
     }),
   );
-  const select = within(screen.getByRole("complementary", { name: "Settings" })).getByRole(
+  const select = await within(screen.getByRole("complementary", { name: "Settings" })).findByRole(
     "combobox",
     { name: "Remove closed sessions from Live after" },
   );

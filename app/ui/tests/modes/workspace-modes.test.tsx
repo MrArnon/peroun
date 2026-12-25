@@ -88,7 +88,7 @@ test("new_session_follows_the_settings_choice", async () => {
   await renderApp();
   openSettings();
   const settings = screen.getByRole("complementary", { name: "Settings" });
-  expect(within(settings).getByRole("heading", { name: "Sessions" })).toBeInTheDocument();
+  expect(await within(settings).findByRole("heading", { name: "Sessions" })).toBeInTheDocument();
   const select = within(settings).getByRole("combobox", {
     name: "Default mode for new sessions",
   }) as HTMLSelectElement;
