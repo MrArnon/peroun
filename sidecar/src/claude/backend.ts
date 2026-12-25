@@ -233,7 +233,6 @@ function createInputQueue() {
   };
 }
 
-// Read at call time, so a module without them fails only when a fork is asked for.
 const sdkSessions: SessionFns = {
   getSessionMessages: async (id, o) => (await getSessionMessages(id, o)) as SessionEntry[],
   forkSession: (id, o) => forkSession(id, o),
