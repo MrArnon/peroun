@@ -42,7 +42,7 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 | `cargo xtask hooks` | Installs git hooks |
 | `cargo xtask changelog <version>` | Assembles `changelog.d/` fragments into `CHANGELOG.md` |
 | `cargo xtask notices` | Regenerates the dependency notices in `THIRD_PARTY_NOTICES.md` |
-| `cargo xtask bundle-prep` | Builds and stages the sidecar and key helper for a release bundle |
+| `cargo xtask bundle-prep` | Builds and stages the sidecar and the helpers `peroun-key` and `peroun-mcp-env` for a release bundle; the portable zip carries both. At start, `install_helper` copies the bundled `peroun-mcp-env` to a folder in the local data folder that only the user can reach |
 | `cargo xtask packages <version> <SHA256SUMS>` | Fills the Homebrew, Scoop and winget manifests |
 | `cargo xtask linux` | Runs the gate in a Linux container |
 | `cargo xtask windows-check` | Compiles for Windows in a container |
