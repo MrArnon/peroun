@@ -2,10 +2,10 @@
 id: P3-T01
 title: "Plugins & MCP manager"
 plan: plan-3-plugins-and-mcp
-status: planned
+status: done
 depends_on: [P2-T14, P3-T12]
-test_commit: null
-feat_commit: null
+test_commit: c959b5084b96b1aae479221db08fd9b66dd805e4
+feat_commit: 981f20798f561f38b89900d1f98675212a5fdc9b
 ---
 
 # P3-T01: Plugins & MCP manager
