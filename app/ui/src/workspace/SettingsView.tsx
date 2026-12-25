@@ -47,7 +47,16 @@ function ProblemLine({ problem }: { problem: NotifyProblem }) {
 function TestNotification() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // Disabling the focused button drops focus to the body; give it back unless the user moved on.
+    if (document.activeElement === document.body) button.current?.focus();
+  }, [busy]);
   const send = async () => {
+    refocus.current = document.activeElement === button.current;
     setBusy(true);
     setResult("");
     const answer = await sendTestNotification();
@@ -56,7 +65,14 @@ function TestNotification() {
   };
   return (
     <>
-      <button type="button" disabled={busy} aria-busy={busy} onClick={() => void send()}>
+      <button
+        ref={button}
+        type="button"
+        className="dialog-button"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        onClick={() => void send()}
+      >
         Send a test notification
       </button>
       <p role="status" className="settings-hint">
