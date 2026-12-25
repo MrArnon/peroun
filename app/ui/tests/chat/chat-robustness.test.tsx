@@ -84,7 +84,11 @@ test("slash_combobox_keyboard", () => {
   fireEvent.keyDown(box(), { key: "Escape" });
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   fireEvent.keyDown(box(), { key: "Enter" });
-  expect(api.agentPrompt).toHaveBeenCalledWith("k1", "/c");
+  expect(api.agentPrompt).toHaveBeenCalledWith(
+    "k1",
+    "/c",
+    expect.objectContaining({ uuid: expect.any(String), attachments: [] }),
+  );
 });
 
 test("ime_keycode_229_does_not_send", () => {
