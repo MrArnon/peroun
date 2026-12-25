@@ -1,0 +1,13 @@
+{
+  "type": "system",
+  "subtype": "task_updated",
+  "task_id": "bfix00002",
+  "run_id": "0fixture-bfix00002",
+  "patch": {
+    "status": "completed",
+    "end_time": 1767261620000
+  },
+  "uuid": "f0000000-0000-4000-8000-000000000006",
+  "session_id": "5e550000-0000-4000-8000-000000000001",
+  "written_at": "2026-01-01T10:00:06.000Z"
+}
