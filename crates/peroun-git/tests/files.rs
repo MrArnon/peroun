@@ -315,7 +315,6 @@ fn slow_or_noisy_git_is_stopped() {
     let limits = Limits {
         max_output: 1024 * 1024,
         timeout: Duration::from_secs(120),
-        ..DEFAULT_LIMITS
     };
     assert_eq!(
         run_git(&talker, &work, &["status"], limits),
