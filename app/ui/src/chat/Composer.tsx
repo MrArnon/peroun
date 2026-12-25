@@ -24,12 +24,14 @@ import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
+type Command = Pick<SlashCommand, "name"> & Partial<SlashCommand>;
+
 type Props = {
   sessionKey: string;
   cwd?: string;
   disabled?: boolean;
   /** Full commands, or bare names as the agent's init message lists them. */
-  slashCommands?: (SlashCommand | string)[];
+  slashCommands?: (Command | string)[];
   /** Called also while running; returning false keeps the text in the box. */
   // biome-ignore lint/suspicious/noConfusingVoidType: a handler may return nothing
   onSend: (m: OutgoingMessage) => boolean | void;
@@ -148,7 +150,7 @@ export function Composer({
     word === null || closed === "/"
       ? []
       : slashCommands
-          .map((c) => (typeof c === "string" ? ({ name: c } as SlashCommand) : c))
+          .map((c) => (typeof c === "string" ? { name: c } : c))
           .filter((c) => bare(c.name).startsWith(word));
   const open = options.length > 0;
   const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
@@ -175,7 +177,7 @@ export function Composer({
     }
   }, [value]);
 
-  const accept = (c: SlashCommand) => {
+  const accept = (c: Command) => {
     onChange(`/${bare(c.name)} `);
     setActive(0);
   };

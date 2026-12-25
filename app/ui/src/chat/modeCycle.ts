@@ -2,12 +2,10 @@ import { MAIN_MODES } from "./modes";
 
 export const SHIFT_TAB_KEY = "peroun.shiftTabCyclesMode";
 
-let cycles: boolean;
+let cycles = true;
 try {
   cycles = localStorage.getItem(SHIFT_TAB_KEY) !== "false";
-} catch {
-  cycles = true;
-}
+} catch {}
 
 // Unknown modes give -1, so they and the last main mode all lead to the first.
 export const nextMode = (mode: string | null): string =>
