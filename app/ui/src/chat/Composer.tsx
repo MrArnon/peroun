@@ -19,6 +19,7 @@ import "./composer-extras.css";
 import { MentionList } from "./mentions/MentionList";
 import { insertMention, mentionAt } from "./mentions/mentionToken";
 import { useMentions } from "./mentions/useMentions";
+import { nextMode, shiftTabCycles } from "./modeCycle";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
@@ -27,7 +28,8 @@ type Props = {
   sessionKey: string;
   cwd?: string;
   disabled?: boolean;
-  slashCommands?: SlashCommand[];
+  /** Full commands, or bare names as the agent's init message lists them. */
+  slashCommands?: (SlashCommand | string)[];
   /** Called also while running; returning false keeps the text in the box. */
   // biome-ignore lint/suspicious/noConfusingVoidType: a handler may return nothing
   onSend: (m: OutgoingMessage) => boolean | void;
@@ -121,6 +123,7 @@ export function Composer({
   const area = useRef<HTMLDivElement>(null);
   const [pending] = usePendingAttachments(sessionKey);
   const [status, setStatus] = useState("");
+  const [modeSaid, setModeSaid] = useState("");
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {
@@ -144,7 +147,9 @@ export function Composer({
   const options =
     word === null || closed === "/"
       ? []
-      : slashCommands.filter((c) => bare(c.name).startsWith(word));
+      : slashCommands
+          .map((c) => (typeof c === "string" ? ({ name: c } as SlashCommand) : c))
+          .filter((c) => bare(c.name).startsWith(word));
   const open = options.length > 0;
   const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
   const token = !open && caret?.text === value ? mentionAt(value, caret.at) : null;
@@ -300,6 +305,20 @@ export function Composer({
               e.preventDefault();
               send();
             }
+            if (
+              e.key === "Tab" &&
+              e.shiftKey &&
+              !(e.ctrlKey || e.altKey || e.metaKey) &&
+              shiftTabCycles() &&
+              !disabled &&
+              mode &&
+              onSetMode
+            ) {
+              e.preventDefault();
+              const next = nextMode(mode);
+              onSetMode(next);
+              setModeSaid(`Mode: ${modeLabel(next)}`);
+            }
           }}
         />
         <div className="composer-toolbar">
@@ -384,6 +403,9 @@ export function Composer({
       </div>
       <p className="composer-status" role="status">
         {status}
+      </p>
+      <p className="visually-hidden" aria-live="polite">
+        {modeSaid}
       </p>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
         <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
