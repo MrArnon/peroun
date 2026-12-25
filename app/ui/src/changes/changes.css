@@ -8,6 +8,7 @@
   padding: var(--space-3);
   overflow: auto;
   font-size: var(--text-ui);
+  container-type: inline-size;
 }
 
 .changes-header {
@@ -71,7 +72,7 @@
   min-height: 0;
 }
 
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .changes-body {
     grid-template-columns: 1fr;
   }
@@ -109,6 +110,13 @@
 .changes-row[aria-current="true"] {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
+}
+
+@media (forced-colors: active) {
+  .changes-row[aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .changes-row:focus-visible {

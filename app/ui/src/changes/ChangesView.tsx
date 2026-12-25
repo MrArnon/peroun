@@ -42,7 +42,9 @@ export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps
   const touchedRef = useRef(touched);
   touchedRef.current = touched;
   // The transcript changes while the agent is idle when a turn ends; files have settled then.
-  const settled = state.running ? null : state.items;
+  const settledRef = useRef(state.items);
+  if (!state.running) settledRef.current = state.items;
+  const settled = settledRef.current;
 
   const radios = useId();
   const [scope, setScope] = useState<Scope>("session");
@@ -95,7 +97,11 @@ export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps
 
   const open = (path: string) =>
     resolvePath(cwd, path)
-      .then((abs) => (abs ? openPath(abs) : setError("The file is not in this folder any more.")))
+      .then((abs) =>
+        abs
+          ? openPath(abs).then(() => setError(null))
+          : setError("The file is not in this folder any more."),
+      )
       .catch((e) => setError(message(e)));
 
   const shownFile = list?.repo ? list.files.find((f) => f.path === shown) : undefined;
@@ -155,6 +161,9 @@ export default function ChangesView({ sessionKey, cwd, store }: ChangesViewProps
           {!empty && list?.repo && (
             <>
               <FileRows files={list.files} shown={shown} onShow={show} />
+              {scope === "folder" && list.files.length === 0 && (
+                <p className="changes-note">No changes against the last commit.</p>
+              )}
               {unchanged > 0 && (
                 <p className="changes-note">
                   {unchanged === 1

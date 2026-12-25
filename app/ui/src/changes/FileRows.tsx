@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { ChangedFile, ChangeStatus } from "../api";
 import { visibleText } from "./visible";
 
@@ -21,7 +22,7 @@ function Counts({ file }: { file: ChangedFile }) {
   );
 }
 
-export function FileRows({
+export const FileRows = memo(function FileRows({
   files,
   shown,
   onShow,
@@ -61,7 +62,7 @@ export function FileRows({
       })}
     </ul>
   );
-}
+});
 
 export function PathList({ title, paths }: { title?: string; paths: string[] }) {
   if (paths.length === 0) return null;

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, memo, useMemo } from "react";
 import type { DiffLine, Hunk } from "../api";
 import { tokenCount, type WordPart, wordDiff } from "../chat/wordDiff";
 import { visibleText } from "./visible";
@@ -63,15 +63,19 @@ function withWords(lines: DiffLine[], budget: { cells: number }): Marked[] {
 
 const KIND = { " ": "ctx", "-": "del", "+": "add" } as const;
 
-export function HunkView({ hunks }: { hunks: Hunk[] }) {
-  const budget = { cells: 0 };
+export const HunkView = memo(function HunkView({ hunks }: { hunks: Hunk[] }) {
+  const marked = useMemo(() => {
+    const budget = { cells: 0 };
+    return hunks.map((h) => withWords(h.lines, budget));
+  }, [hunks]);
   return (
-    <figure aria-label="Diff" className="diff changes-diff">
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: lets the keyboard scroll long lines
+    <figure aria-label="Diff" className="diff changes-diff" tabIndex={0}>
       {hunks.map((h, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: hunks are static per answer
         <Fragment key={n}>
           <div className="diff-line changes-hunk">{visibleText(h.header)}</div>
-          {withWords(h.lines, budget).map((l, i) => (
+          {marked[n].map((l, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: lines are static per answer
             <div key={i} className={`diff-line diff-${KIND[l.op]}`}>
               <span className="diff-gutter" aria-hidden="true">
@@ -100,4 +104,4 @@ export function HunkView({ hunks }: { hunks: Hunk[] }) {
       ))}
     </figure>
   );
-}
+});
