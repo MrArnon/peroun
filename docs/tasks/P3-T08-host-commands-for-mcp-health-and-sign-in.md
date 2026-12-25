@@ -173,6 +173,17 @@ server. It looks up the `KeychainRecord` for (name, scope, folder key), then run
 
 `Changed { mcp }`.
 
+Shipped contract, as of P3-T12. A remove from a list row passes no scope and runs
+`mcp remove <name>`, so the agent picks the one scope that has the server. A failed remove that
+finds the server in several scopes fails with the code `manyScopes`. A `done` remove returns:
+
+| Field | Value |
+| --- | --- |
+| `message` | The agent's `Removed MCP server <name> from <scope> config` line when present, else its first other line, never its `File modified:` line; a keychain note is appended |
+| `keychain` | Present only when saved values stayed in the keychain: `"notDeleted"` when deleting them failed, `"left"` when Peroun has no record of them, could not update its settings, or could not tell which scope the server was removed from |
+
+The UI branches on `manyScopes` and `keychain`, never on the message text.
+
 ### Values
 
 No `SecretPair::value`, `McpSecrets` value or anything derived from one appears in an event, a
