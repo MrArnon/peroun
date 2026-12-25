@@ -73,6 +73,22 @@
   overflow-wrap: anywhere;
 }
 
+/* A long name is cut so the switch and the actions stay on the row's first line. */
+.plg-row > .plg-line {
+  flex-wrap: nowrap;
+}
+
+.plg-row > .plg-line > * {
+  flex-shrink: 0;
+}
+
+.plg-row > .plg-line > .plg-name {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .plg-link {
   padding: 0;
   border: 0;

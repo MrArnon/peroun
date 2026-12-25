@@ -26,3 +26,12 @@ test("available_row_marketplace_shrinks_before_the_name", () => {
   const css = read("extensions/plugins/plugins.css");
   declares(css, ".plg-avail-from", "flex-shrink", "1000");
 });
+
+test("installed_row_cuts_the_name_and_keeps_its_controls_on_the_line", () => {
+  const css = read("extensions/plugins/plugins.css");
+  declares(css, ".plg-row > .plg-line", "flex-wrap", "nowrap");
+  declares(css, ".plg-row > .plg-line > *", "flex-shrink", "0");
+  declares(css, ".plg-row > .plg-line > .plg-name", "flex-shrink", "1");
+  declares(css, ".plg-row > .plg-line > .plg-name", "text-overflow", "ellipsis");
+  declares(css, ".plg-row > .plg-line > .plg-name", "white-space", "nowrap");
+});
