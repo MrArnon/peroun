@@ -223,12 +223,6 @@ checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
 
 [[package]]
 name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-
-[[package]]
-name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -2288,9 +2282,9 @@ dependencies = [
 
 [[package]]
 name = "nix"
-version = "0.30.1"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74523f3a35e05aba87a1d978330aef40f67b0304ac79c1c00b294c9830543db6"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
@@ -2300,9 +2294,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "8.2.2"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c41a04a5f59df9322cc657286dd2d79f90816119b22c5f847607c850110205ab"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags 2.13.2",
  "inotify",
@@ -2314,7 +2308,8 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -2754,8 +2749,8 @@ name = "peroun"
 version = "0.5.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
- "nix 0.30.1",
+ "base64 0.23.1",
+ "nix 0.32.0",
  "peroun-cli",
  "peroun-git",
  "peroun-index",
@@ -2781,7 +2776,7 @@ dependencies = [
 name = "peroun-cli"
 version = "0.5.0"
 dependencies = [
- "nix 0.30.1",
+ "nix 0.32.0",
  "peroun-paths",
  "peroun-secrets",
  "serde",
@@ -2800,7 +2795,7 @@ name = "peroun-index"
 version = "0.5.0"
 dependencies = [
  "anyhow",
- "nix 0.30.1",
+ "nix 0.32.0",
  "notify",
  "rusqlite",
  "serde",
@@ -2813,7 +2808,7 @@ dependencies = [
 name = "peroun-paths"
 version = "0.5.0"
 dependencies = [
- "nix 0.30.1",
+ "nix 0.32.0",
  "tempfile",
 ]
 
@@ -2821,7 +2816,7 @@ dependencies = [
 name = "peroun-pty"
 version = "0.5.0"
 dependencies = [
- "nix 0.30.1",
+ "nix 0.32.0",
  "peroun-paths",
  "portable-pty",
  "terminal_size",
@@ -5379,6 +5374,12 @@ dependencies = [
  "tempfile",
  "toml",
 ]
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yoke"
