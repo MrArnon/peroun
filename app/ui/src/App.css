@@ -1570,12 +1570,14 @@ button {
 }
 
 .msg-bubble {
+  min-width: 0;
   max-width: 80%;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-card);
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .msg-notice {
@@ -1631,6 +1633,7 @@ button {
 }
 
 .markdown pre {
+  max-width: 100%;
   padding: var(--space-2) var(--space-3);
   overflow-x: auto;
   border-radius: var(--radius-card);
@@ -1642,9 +1645,14 @@ button {
 .markdown pre code {
   padding: 0;
   background: none;
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
 .markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: var(--text-ui);
 }
@@ -1752,7 +1760,9 @@ button {
 }
 
 .tool-detail {
+  min-width: 0;
   margin: var(--space-1) 0 var(--space-2) var(--space-5);
+  overflow-wrap: anywhere;
 }
 
 .tool-label {
@@ -1768,6 +1778,7 @@ button {
 }
 
 .card {
+  min-width: 0;
   margin: var(--space-2) 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-strong);
@@ -1776,6 +1787,7 @@ button {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
   font-size: var(--text-ui);
+  overflow-wrap: anywhere;
 }
 
 .card-collapsed {
@@ -1829,6 +1841,7 @@ button {
   font-family: var(--font-mono);
   font-size: var(--text-small);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .card .card-input,
@@ -1855,9 +1868,16 @@ button {
 }
 
 .question-group {
+  min-width: 0;
   margin: 0 0 var(--space-3);
   border: none;
   padding: 0;
+}
+
+.question-group input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
 }
 
 .question-group legend {
@@ -1867,7 +1887,8 @@ button {
 }
 
 .option-description {
-  margin-left: var(--space-2);
+  display: block;
+  margin-left: var(--space-5);
   color: var(--muted-fg);
 }
 
