@@ -86,10 +86,12 @@ export function badgeFor(
   health: readonly HealthResult[],
 ): Badge {
   const rows = [...live.values()].flatMap((list) => list.filter((r) => r.name === server.name));
-  if (rows.length > 0) {
-    const worst = [...rows].sort(
-      (a, b) => LIVE_ORDER.indexOf(a.status) - LIVE_ORDER.indexOf(b.status),
-    )[0];
+  const worst = [...rows].sort(
+    (a, b) => LIVE_ORDER.indexOf(a.status) - LIVE_ORDER.indexOf(b.status),
+  )[0];
+  // A session waits for the approval the check reported: that is not Starting.
+  const waiting = worst?.status === "pending" && server.status === "needsApproval";
+  if (worst && !waiting) {
     const status = liveStatus(worst);
     return {
       status,

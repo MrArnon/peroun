@@ -1,12 +1,14 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { resetApi } from "../../workspace/helpers";
+import { live, mocks, resetApi } from "../../workspace/helpers";
 import {
   details,
   ext,
   freshFolder,
   jobResults,
   listResult,
+  liveByKey,
+  liveRow,
   resetExtApi,
   type ServerRow,
   server,
@@ -255,4 +257,28 @@ test("remove from details targets the folder the details were read for", async (
   await waitFor(() =>
     expect(ext.extMcpRemove).toHaveBeenCalledWith("srv-here", "local", first, true),
   );
+});
+
+test("a session waiting on an approval the check reported shows Needs approval", async () => {
+  const folder = freshFolder();
+  mocks.agentList.mockResolvedValue([live("k1", folder, "ready")]);
+  liveByKey.set("k1", [liveRow("srv-shared", "pending")]);
+  jobResults.set("job-list", listResult([server("srv-shared", "needsApproval")]));
+  renderPanel({ folder });
+  await checkNow("srv-shared");
+  await waitFor(() => expect(ext.agentMcpStatus).toHaveBeenCalledWith("k1"));
+  const row = rowOf("srv-shared");
+  expect(within(row).getAllByText("Needs approval").length).toBeGreaterThan(0);
+  expect(row.textContent).not.toContain("Starting");
+  expect(row.textContent).toContain("Approve it in a terminal session in this folder.");
+});
+
+test("a pending session still shows Starting when the check reported no approval", async () => {
+  const folder = freshFolder();
+  mocks.agentList.mockResolvedValue([live("k1", folder, "ready")]);
+  liveByKey.set("k1", [liveRow("srv-slow", "pending")]);
+  jobResults.set("job-list", listResult([server("srv-slow", "connected")]));
+  renderPanel({ folder });
+  await checkNow("srv-slow");
+  await waitFor(() => expect(rowOf("srv-slow").textContent).toContain("Starting"));
 });
