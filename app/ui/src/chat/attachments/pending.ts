@@ -5,6 +5,7 @@ export const MAX_ATTACHMENTS = 10;
 
 const NONE: Attachment[] = [];
 const store = new Map<string, Attachment[]>();
+const clears = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 const subscribe = (l: () => void) => {
@@ -25,8 +26,12 @@ export function setPendingAttachments(key: string, list: Attachment[]): void {
 }
 
 export function clearPendingAttachments(key: string): void {
+  clears.set(key, clearCount(key) + 1);
   setPendingAttachments(key, NONE);
 }
+
+/** Changes on every clear, so an add that finishes later can tell its message is gone. */
+export const clearCount = (key: string) => clears.get(key) ?? 0;
 
 export function usePendingAttachments(key: string): [Attachment[], (l: Attachment[]) => void] {
   const list = useSyncExternalStore(subscribe, () => pendingAttachments(key));

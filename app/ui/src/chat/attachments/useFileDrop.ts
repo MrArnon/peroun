@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { loadAttaching } from "./load";
 
 export function useFileDrop(
   box: RefObject<HTMLElement | null>,
@@ -11,8 +12,8 @@ export function useFileDrop(
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
-    // Loaded apart so the webview API stays out of the first chunk; outside the app shell it fails.
-    import("./listenDrop")
+    // Outside the app shell the webview API fails, and drops are simply not heard.
+    loadAttaching()
       .then((m) => m.listenDrop(box, setOver, (paths) => drop.current(paths)))
       .then(
         (u) => {

@@ -127,13 +127,53 @@ test("a_pasted_image_over_the_limit_is_refused_unread", async () => {
 test("removing_a_chip_keeps_the_focus_in_the_composer", async () => {
   setPendingAttachments("s-1", [fileAtt(1), fileAtt(2)]);
   mount();
-  const list = await screen.findByRole("list", { name: "Attachments" });
-  const first = within(list).getByRole("button", { name: "Remove fake-1.txt" });
+  const first = await screen.findByRole("button", { name: "Remove fake-1.txt" });
+  const list = screen.getByRole("list", { name: "Attachments" });
   first.focus();
   fireEvent.click(first);
   expect(within(list).getByRole("button", { name: "Remove fake-2.txt" })).toHaveFocus();
 
   fireEvent.click(within(list).getByRole("button", { name: "Remove fake-2.txt" }));
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+});
+
+function pasteFile(file: File) {
+  fireEvent.paste(screen.getByRole("textbox", { name: "Message" }), {
+    clipboardData: { files: [file], items: [], types: ["Files"], getData: () => "" },
+  });
+}
+
+test("a_large_pasted_file_that_is_not_an_image_goes_to_the_core", async () => {
+  vi.mocked(api.attachmentAddImage).mockRejectedValueOnce(
+    new Error("PNG, JPEG, GIF or WebP only."),
+  );
+  mount();
+  const big = new File([new Uint8Array(3)], "huge.txt", { type: "text/plain" });
+  Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 });
+  await act(async () => pasteFile(big));
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole("status").some((el) => el.textContent === "PNG, JPEG, GIF or WebP only."),
+    ).toBe(true),
+  );
+  expect(api.attachmentAddImage).toHaveBeenCalledTimes(1);
+});
+
+test("an_add_that_lands_after_the_send_is_dropped", async () => {
+  let resolve: (l: Attachment[]) => void = () => {};
+  vi.mocked(api.attachmentPick).mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+    target: { value: "fake words" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await act(async () => resolve([fileAtt(1)]));
+  await waitFor(() => expect(api.attachmentRemove).toHaveBeenCalledWith("s-1", "att-fake-1"));
   expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });

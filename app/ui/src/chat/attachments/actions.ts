@@ -1,6 +1,6 @@
 import type { Attachment } from "../../agent-types";
 import { attachmentAddImage, attachmentRemove } from "../../api";
-import { MAX_ATTACHMENTS, pendingAttachments, setPendingAttachments } from "./pending";
+import { clearCount, MAX_ATTACHMENTS, pendingAttachments, setPendingAttachments } from "./pending";
 import { readAsBase64 } from "./readImage";
 
 type Say = (status: string) => void;
@@ -22,14 +22,20 @@ const REFUSALS = new Set([
 // The core decides; this only spares reading and sending a file it would refuse anyway.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-export async function add(key: string, load: Promise<Attachment | Attachment[]>, say: Say) {
+export async function add(
+  key: string,
+  load: Promise<Attachment | Attachment[]>,
+  say: Say,
+  since = clearCount(key),
+) {
   try {
     const got = ([] as Attachment[]).concat(await load);
     const now = pendingAttachments(key);
-    const room = Math.max(0, MAX_ATTACHMENTS - now.length);
-    setPendingAttachments(key, [...now, ...got.slice(0, room)]);
+    // Sent or closed meanwhile: what came back belongs to no message.
+    const room = clearCount(key) === since ? Math.max(0, MAX_ATTACHMENTS - now.length) : 0;
+    if (room) setPendingAttachments(key, [...now, ...got.slice(0, room)]);
     for (const a of got.slice(room)) attachmentRemove(key, a.id).catch(() => {});
-    say(got.length > room ? TOO_MANY : "");
+    if (clearCount(key) === since) say(got.length > room ? TOO_MANY : "");
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     say(REFUSALS.has(msg) ? msg : "Could not attach that.");
@@ -41,6 +47,6 @@ export function paste(key: string, files: File[], say: Say) {
 }
 
 async function readImage(key: string, f: File) {
-  if (f.size > MAX_IMAGE_BYTES) throw TOO_LARGE;
+  if (f.type.startsWith("image/") && f.size > MAX_IMAGE_BYTES) throw new Error(TOO_LARGE);
   return attachmentAddImage(key, f.type, await readAsBase64(f), f.name);
 }

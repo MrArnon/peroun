@@ -1,8 +1,6 @@
 import {
   type KeyboardEvent,
-  lazy,
   type RefObject,
-  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -11,13 +9,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
-import { attachmentAddPaths, attachmentPick } from "../api";
+import { attachmentAddPaths, attachmentPick, attachmentRemove } from "../api";
 import { Icon } from "../ui/icons";
-import { clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
+import { attaching, loadAttaching } from "./attachments/load";
+import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
 import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
 import "./composer-extras.css";
-import { Glyph } from "./glyphs";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
@@ -53,26 +51,23 @@ const MAX_ROWS = 12;
 
 const EDGE = 8;
 
-// Attaching is loaded on first use to keep the first chunk small; a chunk that cannot load
-// hides the chips instead of taking the chat down.
-const AttachmentChips = lazy(() =>
-  import("./attachments/AttachmentChips").then(
-    (m) => ({ default: m.AttachmentChips }),
-    () => ({ default: () => null }),
-  ),
-);
-type Actions = typeof import("./attachments/actions");
-const withActions = (run: (m: Actions) => unknown, say: (s: string) => void) =>
-  import("./attachments/actions").then(run, () => say("Could not attach that."));
-// The call starts at once, while the code that files its result loads.
-const adding = (
-  key: string,
-  call: Promise<Attachment | Attachment[]>,
-  say: (s: string) => void,
-) => {
-  call.catch(() => {});
-  return withActions((m) => m.add(key, call, say), say);
-};
+const NOT_ATTACHED = "Could not attach that.";
+
+// Shown until the attaching chunk is in, and for good if it cannot load: what will be sent
+// stays visible.
+function ChipNames({ items }: { items: Attachment[] }) {
+  return (
+    <ul className="attachment-chips" aria-label="Attachments">
+      {items.map((a) => (
+        <li key={a.id} className="attachment-chip">
+          <span className="attachment-name" title={a.name}>
+            {a.name}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** Shifts an open menu sideways so the chat pane does not cut it off. */
 function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
@@ -119,11 +114,27 @@ export function Composer({
   const listId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const area = useRef<HTMLDivElement>(null);
-  const [pending, setPending] = usePendingAttachments(sessionKey);
+  const [pending] = usePendingAttachments(sessionKey);
   const [status, setStatus] = useState("");
-  const dropping = useFileDrop(area, (paths) =>
-    adding(sessionKey, attachmentAddPaths(sessionKey, paths), setStatus),
-  );
+  const [mod, setMod] = useState(attaching);
+  // The call starts at once, while the code that files its result loads.
+  const adding = (call: Promise<Attachment | Attachment[]>) => {
+    const since = clearCount(sessionKey);
+    call.catch(() => {});
+    loadAttaching().then(
+      (m) => m.add(sessionKey, call, setStatus, since),
+      () => {
+        setStatus(NOT_ATTACHED);
+        call.then(
+          (got) => {
+            for (const a of [got].flat()) attachmentRemove(sessionKey, a.id).catch(() => {});
+          },
+          () => {},
+        );
+      },
+    );
+  };
+  const dropping = useFileDrop(area, (paths) => adding(attachmentAddPaths(sessionKey, paths)));
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
@@ -152,6 +163,10 @@ export function Composer({
   };
 
   useEffect(() => {
+    loadAttaching().then(setMod, () => {});
+  }, []);
+
+  useEffect(() => {
     if (disabled) clearPendingAttachments(sessionKey);
   }, [disabled, sessionKey]);
 
@@ -160,7 +175,7 @@ export function Composer({
     if ((!text && !pending.length) || disabled) return;
     if (onSend({ text, attachments: pending }) === false) return;
     onChange("");
-    setPending([]);
+    clearPendingAttachments(sessionKey);
     setStatus("");
   };
 
@@ -189,15 +204,16 @@ export function Composer({
         </div>
       )}
       <div ref={area} className="composer-box" data-dropping={dropping || undefined}>
-        {pending.length > 0 && (
-          <Suspense fallback={null}>
-            <AttachmentChips
+        {pending.length > 0 &&
+          (mod ? (
+            <mod.AttachmentChips
               sessionKey={sessionKey}
               items={pending}
               onEmpty={() => box.current?.focus()}
             />
-          </Suspense>
-        )}
+          ) : (
+            <ChipNames items={pending} />
+          ))}
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
         <textarea
           ref={box}
@@ -213,7 +229,10 @@ export function Composer({
             const files = [...(e.clipboardData?.files ?? [])];
             if (!files.length) return;
             e.preventDefault();
-            withActions((m) => m.paste(sessionKey, files, setStatus), setStatus);
+            loadAttaching().then(
+              (m) => m.paste(sessionKey, files, setStatus),
+              () => setStatus(NOT_ATTACHED),
+            );
           }}
           onChange={(e) => {
             setDismissed(false);
@@ -253,9 +272,9 @@ export function Composer({
             aria-label="Attach files"
             title="Attach files"
             disabled={disabled}
-            onClick={() => adding(sessionKey, attachmentPick(sessionKey), setStatus)}
+            onClick={() => adding(attachmentPick(sessionKey))}
           >
-            <Glyph name="paperclip" />
+            {mod && <mod.Paperclip />}
           </button>
           {mode && onSetMode && (
             <ModeMenu
