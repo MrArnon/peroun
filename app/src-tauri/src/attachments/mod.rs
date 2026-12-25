@@ -10,14 +10,19 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::agent::{AgentHost, AgentState, LiveSession, PromptInput};
+
 pub use sniff::{ImageInfo, sniff_image};
-pub use store::{AttachmentStore, DropLog};
+pub use store::{AttachmentStore, DropLog, Held};
 
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_IMAGE_SIDE: u32 = 8000;
 pub const MAX_PER_MESSAGE: usize = 10;
 pub const MAX_PENDING: usize = 40;
 pub const MAX_PENDING_IMAGE_BYTES: usize = 40 * 1024 * 1024;
+// Encoded, this keeps a prompt line under the sidecar protocol's 16 MiB limit.
+pub const MAX_MESSAGE_IMAGE_BYTES: usize = 11 * 1024 * 1024;
+pub const MAX_HELD_IMAGE_BYTES: usize = 160 * 1024 * 1024;
 pub const DROP_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -68,6 +73,7 @@ pub enum AttachError {
     TooBig,
     NotImage,
     TooMany,
+    MessageTooLarge,
     SessionFull,
     BadName,
     NotDropped,
@@ -76,6 +82,7 @@ pub enum AttachError {
     InvalidId,
     UsedId,
     Empty,
+    NoSession,
 }
 
 impl AttachError {
@@ -86,6 +93,7 @@ impl AttachError {
             AttachError::TooBig => "Images up to 8000 pixels a side.",
             AttachError::NotImage => "PNG, JPEG, GIF or WebP only.",
             AttachError::TooMany => "Up to 10 attachments a message.",
+            AttachError::MessageTooLarge => "Images up to 11 MB a message.",
             AttachError::SessionFull => "Too many attachments are waiting in this session.",
             AttachError::BadName => "This file name cannot be attached.",
             AttachError::NotDropped => "Drop the files again.",
@@ -94,6 +102,7 @@ impl AttachError {
             AttachError::InvalidId => "The message id is not valid.",
             AttachError::UsedId => "The message id was used already.",
             AttachError::Empty => "Nothing to send.",
+            AttachError::NoSession => "The session is not open.",
         }
     }
 }
@@ -139,7 +148,8 @@ impl fmt::Debug for Taken {
     }
 }
 
-/// The `@` mention the agent expands: relative with `/` inside `cwd`, else absolute.
+/// The `@` mention the agent expands: relative with `/` inside `cwd`, else absolute. Paths reach
+/// it through `AttachmentStore::add_path`, which refuses quotes and names that are not UTF-8.
 #[must_use]
 pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
     let inside = path
@@ -156,10 +166,13 @@ pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
                 .components()
                 .map(|c| c.as_os_str().to_string_lossy().into_owned())
                 .collect();
-            if parts.is_empty() {
-                ".".to_string()
-            } else {
-                parts.join("/")
+            match parts.first() {
+                None => ".".to_string(),
+                // Such a start would read as the home folder, a mention or an option.
+                Some(first) if first.starts_with(['~', '@', '-']) => {
+                    format!("./{}", parts.join("/"))
+                }
+                Some(_) => parts.join("/"),
             }
         }
         _ => path.display().to_string(),
@@ -172,6 +185,82 @@ pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
     } else {
         format!("@{text}")
     }
+}
+
+/// Sends a prompt with the session's pending attachments; on any failure they stay pending.
+pub fn send_prompt(
+    host: &AgentHost,
+    store: &AttachmentStore,
+    key: &str,
+    text: String,
+    uuid: Option<String>,
+    ids: &[String],
+) -> Result<(), String> {
+    if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
+        return Err(AttachError::InvalidId.into());
+    }
+    if ids.len() > MAX_PER_MESSAGE {
+        return Err(AttachError::TooMany.into());
+    }
+    if text.trim().is_empty() && ids.is_empty() {
+        return Err(AttachError::Empty.into());
+    }
+    let cwd = host
+        .list()
+        .into_iter()
+        .find(|l| l.key == key)
+        .map(|l| PathBuf::from(l.cwd))
+        .ok_or_else(|| format!("unknown session {key}"))?;
+    if uuid.as_deref().is_some_and(|id| host.is_used_id(key, id)) {
+        return Err(AttachError::UsedId.into());
+    }
+    if ids.is_empty() {
+        return host.prompt_with(key, prompt_input(&cwd, text, uuid, Vec::new()));
+    }
+    let held = store.hold(key, ids)?;
+    let result = host.prompt_with(key, prompt_input(&cwd, text, uuid, held.items()));
+    if result.is_err() {
+        store.put_back(key, held);
+    }
+    result
+}
+
+fn prompt_input(cwd: &Path, text: String, uuid: Option<String>, taken: Vec<Taken>) -> PromptInput {
+    let mut mentions = Vec::new();
+    let mut images = Vec::new();
+    for item in taken {
+        match item {
+            Taken::Image {
+                name,
+                media_type,
+                data,
+            } => images.push((name, media_type, data)),
+            Taken::Path { kind, path } => mentions.push(mention(cwd, kind, &path)),
+        }
+    }
+    let text = match (text.trim().is_empty(), mentions.is_empty()) {
+        (_, true) => text,
+        (true, false) => mentions.join("\n"),
+        (false, false) => format!("{text}\n\n{}", mentions.join("\n")),
+    };
+    PromptInput { text, uuid, images }
+}
+
+/// Attachments wait only for a session that is open, so stray keys cannot hold memory.
+pub fn check_open(sessions: &[LiveSession], key: &str) -> Result<(), AttachError> {
+    if sessions.iter().any(|s| s.key == key && s.state != "closed") {
+        Ok(())
+    } else {
+        Err(AttachError::NoSession)
+    }
+}
+
+fn open_session(app: &AppHandle, key: &str) -> Result<(), String> {
+    let sessions = app
+        .try_state::<AgentState>()
+        .map(|s| s.list())
+        .unwrap_or_default();
+    Ok(check_open(&sessions, key)?)
 }
 
 /// A canonical lowercase version 4 UUID.
@@ -230,6 +319,7 @@ pub async fn attachment_add_image(
     name: String,
 ) -> Result<Attachment, String> {
     let _ = media_type;
+    open_session(&app, &key)?;
     if data_base64.len() > MAX_IMAGE_BYTES.div_ceil(3) * 4 + 4 {
         return Err(AttachError::TooLarge.into());
     }
@@ -245,10 +335,21 @@ pub async fn attachment_add_paths(
     key: String,
     paths: Vec<String>,
 ) -> Result<Vec<Attachment>, String> {
-    let state = state(&app)?;
+    open_session(&app, &key)?;
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    state.drops.claim(&paths, Instant::now())?;
-    add_all(&state.store, &key, &paths)
+    state(&app)?.drops.claim(&paths, Instant::now())?;
+    add_blocking(app, key, paths).await
+}
+
+// Reading files blocks, so it stays off the async runtime's worker threads.
+async fn add_blocking(
+    app: AppHandle,
+    key: String,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<Attachment>, String> {
+    tauri::async_runtime::spawn_blocking(move || add_all(&state(&app)?.store, &key, &paths))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // One refused path leaves nothing of the call pending.
@@ -274,12 +375,12 @@ fn add_all(
 
 #[tauri::command]
 pub async fn attachment_pick(app: AppHandle, key: String) -> Result<Vec<Attachment>, String> {
+    open_session(&app, &key)?;
     let picker = app.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || pick_files(&picker))
         .await
         .map_err(|e| e.to_string())?;
-    let state = state(&app)?;
-    add_all(&state.store, &key, &picked)
+    add_blocking(app, key, picked).await
 }
 
 fn pick_files(app: &AppHandle) -> Vec<PathBuf> {

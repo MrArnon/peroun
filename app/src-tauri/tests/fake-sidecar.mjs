@@ -118,6 +118,10 @@ function rewindFiles(id, params) {
   }
   if (params.dryRun !== true) return reply(id, { ...none, skipped: mode === "skip" ? 2 : 0 });
   if (mode === "empty") return reply(id, none);
+  if (mode === "capped") {
+    const capped = Array.from({ length: 200 }, (_, i) => join(folder, `gen-${i}.ts`));
+    return reply(id, { ...none, filesChanged: capped, filesTotal: 350, insertions: 1 });
+  }
   const files =
     mode === "many"
       ? Array.from({ length: 40 }, (_, i) =>

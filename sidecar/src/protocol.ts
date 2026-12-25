@@ -91,6 +91,8 @@ export type RewindResult = {
   canRewind: boolean;
   error: string | null;
   filesChanged: string[];
+  /** Every file the agent listed, including any left out of `filesChanged`. */
+  filesTotal: number;
   insertions: number;
   deletions: number;
   skipped: number;
@@ -213,13 +215,27 @@ export function encode(msg: object): string {
 
 export const MAX_LINE_LENGTH = 16 * 1024 * 1024;
 
+const HEAD_LENGTH = 256;
+const REQUEST_ID = /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(\d{1,15})\s*,/;
+
+/** The id of a request line, read from its start only, as the core writes it. */
+export function requestIdOf(head: string): number | null {
+  const m = REQUEST_ID.exec(head);
+  return m ? Number(m[1]) : null;
+}
+
 export function createLineDecoder(
   onMessage: (m: unknown) => void,
   onError: (line: string) => void,
+  onTooLong: (head: string) => void = () => {},
 ): (chunk: string) => void {
   let buffer = "";
   let scanned = 0;
   let skipping = false;
+  const tooLong = (line: string) => {
+    onError("line too long");
+    onTooLong(line.slice(0, HEAD_LENGTH));
+  };
   return (chunk) => {
     buffer += chunk;
     let nl = buffer.indexOf("\n", scanned);
@@ -230,7 +246,7 @@ export function createLineDecoder(
       if (skipping) {
         skipping = false;
       } else if (line.length > MAX_LINE_LENGTH) {
-        onError("line too long");
+        tooLong(line);
       } else if (line.trim() !== "") {
         try {
           onMessage(JSON.parse(line));
@@ -242,7 +258,7 @@ export function createLineDecoder(
     }
     scanned = buffer.length;
     if (buffer.length > MAX_LINE_LENGTH) {
-      if (!skipping) onError("line too long");
+      if (!skipping) tooLong(buffer);
       buffer = "";
       scanned = 0;
       skipping = true;

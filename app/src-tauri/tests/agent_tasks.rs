@@ -146,8 +146,8 @@ fn task_calls_pass_through() {
     let key = session(&host, work.path(), None);
 
     host.stop_task(&key, "t1").unwrap();
-    assert!(host.background_tasks(&key, Some("tu1")).unwrap());
-    assert!(!host.background_tasks(&key, None).unwrap());
+    assert!(host.background_tasks(&key, "tu1").unwrap());
+    assert!(!host.background_tasks(&key, "tu2").unwrap());
 
     let stops = calls(&events, &key, "session/stopTask");
     assert_eq!(stops.len(), 1, "{stops:?}");
@@ -156,10 +156,7 @@ fn task_calls_pass_through() {
     let moves = calls(&events, &key, "session/backgroundTasks");
     assert_eq!(moves.len(), 2, "{moves:?}");
     assert_eq!(moves[0]["toolUseId"], "tu1");
-    assert!(
-        moves[1].get("toolUseId").is_none_or(Value::is_null),
-        "{moves:?}"
-    );
+    assert_eq!(moves[1]["toolUseId"], "tu2");
     host.shutdown();
 }
 
@@ -172,7 +169,7 @@ fn bad_task_ids_are_refused() {
     let long = "x".repeat(201);
     for bad in ["", long.as_str(), "a\nb", "a\u{1b}[31mb"] {
         assert!(host.stop_task(&key, bad).is_err(), "{bad:?}");
-        assert!(host.background_tasks(&key, Some(bad)).is_err(), "{bad:?}");
+        assert!(host.background_tasks(&key, bad).is_err(), "{bad:?}");
     }
     assert!(calls(&events, &key, "session/stopTask").is_empty());
     assert!(calls(&events, &key, "session/backgroundTasks").is_empty());

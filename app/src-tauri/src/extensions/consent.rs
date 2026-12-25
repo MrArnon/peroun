@@ -33,6 +33,8 @@ pub enum ConsentRequest {
     },
     RewindFiles {
         files: Vec<String>,
+        /// Every file that changes, at least `files.len()`.
+        total: usize,
         insertions: u64,
         deletions: u64,
     },
@@ -117,11 +119,12 @@ pub fn consent_text(request: &ConsentRequest) -> (String, String, String) {
         ),
         ConsentRequest::RewindFiles {
             files,
+            total,
             insertions,
             deletions,
         } => (
             "Rewind files?",
-            crate::agent::rewind::rewind_body(files, *insertions, *deletions),
+            crate::agent::rewind::rewind_body(files, *total, *insertions, *deletions),
             "Rewind",
         ),
         ConsentRequest::RemoveMarketplace { name, plugins } => {

@@ -1,16 +1,11 @@
 use peroun_index::{ListQuery, SearchHit, SessionRow, TranscriptItem};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::agent::{
-    AgentStartRequest, AgentState, ForkAnswer, LiveSession, PromptInput, RewindAnswer,
-};
-use crate::attachments::{
-    AttachError, AttachmentState, MAX_PER_MESSAGE, Taken, is_message_id, mention,
-};
+use crate::agent::{AgentStartRequest, AgentState, ForkAnswer, LiveSession, RewindAnswer};
+use crate::attachments::{AttachError, AttachmentState, send_prompt};
 use crate::commands;
 use crate::extensions::DialogConsent;
 use crate::profiles::{Profile, ProfileStore, key_helper_path};
@@ -172,59 +167,14 @@ pub async fn agent_prompt(
     uuid: Option<String>,
     attachments: Vec<String>,
 ) -> Result<(), String> {
-    if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
-        return Err(AttachError::InvalidId.into());
-    }
-    if attachments.len() > MAX_PER_MESSAGE {
-        return Err(AttachError::TooMany.into());
-    }
-    if text.trim().is_empty() && attachments.is_empty() {
-        return Err(AttachError::Empty.into());
-    }
     let pending = app.clone();
     agents(app, move |s| {
-        let host = s.host();
-        let cwd = host
-            .list()
-            .into_iter()
-            .find(|l| l.key == key)
-            .map(|l| PathBuf::from(l.cwd))
-            .ok_or_else(|| format!("unknown session {key}"))?;
-        if uuid.as_deref().is_some_and(|id| host.is_used_id(&key, id)) {
-            return Err(AttachError::UsedId.into());
-        }
-        let taken = if attachments.is_empty() {
-            Vec::new()
-        } else {
-            let state = pending
-                .try_state::<AttachmentState>()
-                .ok_or(AttachError::Unknown)?;
-            state.store.take(&key, &attachments)?
-        };
-        host.prompt_with(&key, prompt_input(&cwd, text, uuid, taken))
+        let state = pending
+            .try_state::<AttachmentState>()
+            .ok_or(AttachError::Unknown)?;
+        send_prompt(s.host(), &state.store, &key, text, uuid, &attachments)
     })
     .await
-}
-
-fn prompt_input(cwd: &Path, text: String, uuid: Option<String>, taken: Vec<Taken>) -> PromptInput {
-    let mut mentions = Vec::new();
-    let mut images = Vec::new();
-    for item in taken {
-        match item {
-            Taken::Image {
-                name,
-                media_type,
-                data,
-            } => images.push((name, media_type, data)),
-            Taken::Path { kind, path } => mentions.push(mention(cwd, kind, &path)),
-        }
-    }
-    let text = match (text.trim().is_empty(), mentions.is_empty()) {
-        (_, true) => text,
-        (true, false) => mentions.join("\n"),
-        (false, false) => format!("{text}\n\n{}", mentions.join("\n")),
-    };
-    PromptInput { text, uuid, images }
 }
 
 // The consent dialog waits for the main thread, so these run on a blocking thread.
@@ -275,12 +225,9 @@ pub async fn agent_stop_task(app: AppHandle, key: String, task_id: String) -> Re
 pub async fn agent_background_tasks(
     app: AppHandle,
     key: String,
-    tool_use_id: Option<String>,
+    tool_use_id: String,
 ) -> Result<bool, String> {
-    agents(app, move |s| {
-        s.host().background_tasks(&key, tool_use_id.as_deref())
-    })
-    .await
+    agents(app, move |s| s.host().background_tasks(&key, &tool_use_id)).await
 }
 
 #[tauri::command]

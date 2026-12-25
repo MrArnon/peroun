@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use tempfile::TempDir;
-use xtask::budget::lazy_budgets;
+use xtask::budget::{lazy_budgets, required_lazy_budgets};
 
 fn folder(files: &[(&str, &str)]) -> TempDir {
     let dir = TempDir::new().unwrap();
@@ -42,11 +42,33 @@ fn bad_budget_file_names_its_path() {
 }
 
 #[test]
+fn the_gate_needs_its_folder() {
+    let empty = TempDir::new().unwrap();
+    let absent = empty.path().join("absent");
+    let err = required_lazy_budgets(&absent).unwrap_err();
+    assert!(err.contains(&absent.display().to_string()), "{err}");
+    assert!(required_lazy_budgets(empty.path()).is_err());
+    let dir = folder(&[("Alpha.json", r#"{ "kb": 16 }"#)]);
+    assert_eq!(
+        required_lazy_budgets(dir.path()),
+        Ok(vec![("Alpha".to_string(), 16)])
+    );
+}
+
+#[test]
 fn repository_declares_extensions_view() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/ui/lazy-chunks.d");
-    let budgets = lazy_budgets(&dir).unwrap();
-    assert!(
-        budgets.contains(&("ExtensionsView".to_string(), 30)),
-        "{budgets:?}"
-    );
+    let budgets = required_lazy_budgets(&dir).unwrap();
+    let want = [
+        ("ChangesView", 16),
+        ("ExtensionsView", 30),
+        ("ImagePreview", 3),
+        ("NewSessionDialog", 3),
+        ("ProfileForm", 3),
+        ("SessionMenu", 4),
+        ("TasksPanel", 6),
+        ("TranscriptView", 2),
+    ]
+    .map(|(n, kb)| (n.to_string(), kb));
+    assert_eq!(budgets, want);
 }

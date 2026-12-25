@@ -11,8 +11,9 @@ use peroun_cli::text::clean_line;
 
 use super::sniff::has_image_magic;
 use super::{
-    AttachError, Attachment, AttachmentKind, DROP_TTL, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE,
-    MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken, sniff_image,
+    AttachError, Attachment, AttachmentKind, DROP_TTL, MAX_HELD_IMAGE_BYTES, MAX_IMAGE_BYTES,
+    MAX_IMAGE_SIDE, MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE,
+    Taken, sniff_image,
 };
 
 const NAME_MAX_BYTES: usize = 120;
@@ -25,6 +26,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct Pending {
     shown: Attachment,
     taken: Taken,
+}
+
+/// Attachments taken for one message, in the order asked for.
+pub struct Held(Vec<Pending>);
+
+impl Held {
+    #[must_use]
+    pub fn items(&self) -> Vec<Taken> {
+        self.0.iter().map(|p| p.taken.clone()).collect()
+    }
+
+    #[must_use]
+    pub fn into_taken(self) -> Vec<Taken> {
+        self.0.into_iter().map(|p| p.taken).collect()
+    }
 }
 
 #[derive(Default)]
@@ -63,8 +79,11 @@ impl AttachmentStore {
         if !path.is_absolute() {
             return Err(AttachError::NotFound);
         }
+        if bad_name(path) {
+            return Err(AttachError::BadName);
+        }
         let real = super::plain(std::fs::canonicalize(path).map_err(|_| AttachError::NotFound)?);
-        if [path, real.as_path()].iter().any(|p| bad_name(p)) {
+        if bad_name(&real) {
             return Err(AttachError::BadName);
         }
         let meta = std::fs::metadata(&real).map_err(|_| AttachError::NotFound)?;
@@ -76,7 +95,10 @@ impl AttachmentStore {
         if meta.is_dir() {
             return self.insert(key, at_path(AttachmentKind::Folder, name, real, 0));
         }
-        if let Some((info, bytes)) = read_image(&real, meta.len())? {
+        // Opening a pipe or a device could block for good, so only regular files are read.
+        if meta.is_file()
+            && let Some((info, bytes)) = read_image(&real, meta.len())?
+        {
             return self.insert(key, image(name, info, Some(&real), bytes));
         }
         self.insert(key, at_path(AttachmentKind::File, name, real, meta.len()))
@@ -89,6 +111,11 @@ impl AttachmentStore {
     }
 
     pub fn take(&self, key: &str, ids: &[String]) -> Result<Vec<Taken>, AttachError> {
+        Ok(self.hold(key, ids)?.into_taken())
+    }
+
+    /// Takes the attachments out but keeps them whole, so `put_back` can return them.
+    pub fn hold(&self, key: &str, ids: &[String]) -> Result<Held, AttachError> {
         if ids.len() > MAX_PER_MESSAGE {
             return Err(AttachError::TooMany);
         }
@@ -103,32 +130,56 @@ impl AttachmentStore {
                 .ok_or(AttachError::Unknown)?;
             at.push(found);
         }
+        let image_bytes: usize = at.iter().map(|&i| image_len(&list[i].taken)).sum();
+        if image_bytes > MAX_MESSAGE_IMAGE_BYTES {
+            return Err(AttachError::MessageTooLarge);
+        }
         let mut slots: Vec<Option<Pending>> = std::mem::take(list).into_iter().map(Some).collect();
-        let taken = at
-            .iter()
-            .filter_map(|&i| slots[i].take().map(|p| p.taken))
-            .collect();
+        let held = at.iter().filter_map(|&i| slots[i].take()).collect();
         *list = slots.into_iter().flatten().collect();
-        Ok(taken)
+        Ok(Held(held))
+    }
+
+    /// Returns held attachments to the front of the session's list, ids unchanged.
+    pub fn put_back(&self, key: &str, held: Held) {
+        let mut inner = lock(&self.inner);
+        let list = inner.sessions.entry(key.to_string()).or_default();
+        let rest = std::mem::take(list);
+        *list = held.0.into_iter().chain(rest).collect();
     }
 
     pub fn drop_session(&self, key: &str) {
         lock(&self.inner).sessions.remove(key);
     }
 
+    /// Bytes every session's waiting attachments hold.
+    pub fn held_bytes(&self) -> usize {
+        lock(&self.inner)
+            .sessions
+            .values()
+            .flatten()
+            .map(held_len)
+            .sum()
+    }
+
+    // The preview goes back to the caller once and is not kept.
     fn insert(&self, key: &str, pending: Pending) -> Result<Attachment, AttachError> {
         let mut inner = lock(&self.inner);
         let id = format!("a-{}", inner.next_id + 1);
+        let held: usize = inner.sessions.values().flatten().map(held_len).sum();
         let list = inner.sessions.entry(key.to_string()).or_default();
         let image_bytes: usize = list.iter().map(|p| image_len(&p.taken)).sum();
+        let adding = image_len(&pending.taken);
         if list.len() >= MAX_PENDING
-            || image_bytes + image_len(&pending.taken) > MAX_PENDING_IMAGE_BYTES
+            || image_bytes + adding > MAX_PENDING_IMAGE_BYTES
+            || held + adding > MAX_HELD_IMAGE_BYTES
         {
             return Err(AttachError::SessionFull);
         }
         let mut pending = pending;
         pending.shown.id = id;
         let shown = pending.shown.clone();
+        pending.shown.preview_data_url = None;
         list.push(pending);
         inner.next_id += 1;
         Ok(shown)
@@ -142,9 +193,18 @@ fn image_len(taken: &Taken) -> usize {
     }
 }
 
+// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
+fn held_len(p: &Pending) -> usize {
+    image_len(&p.taken) + p.shown.preview_data_url.as_ref().map_or(0, String::len)
+}
+
 fn bad_name(path: &Path) -> bool {
-    path.to_string_lossy().chars().any(|c| {
+    let Some(text) = path.to_str() else {
+        return true;
+    };
+    text.chars().any(|c| {
         c.is_control()
+            || c == '"'
             || matches!(
                 c,
                 '\u{61c}'

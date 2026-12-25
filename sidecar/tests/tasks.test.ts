@@ -451,10 +451,13 @@ test("stop_and_background_are_passed_on", async () => {
   });
   expect(withId.error).toBeUndefined();
   expect(withId.result).toEqual({ moved: false });
-  const without = await call("session/backgroundTasks", { sessionKey: "k1" });
-  expect(without.error).toBeUndefined();
-  expect(without.result).toEqual({ moved: true });
-  expect(moved).toEqual(["toolu_fake_0001", undefined]);
+  // Without an id the agent would move every foreground task.
+  for (const toolUseId of [undefined, null, "", "t\n1"]) {
+    const without = await call("session/backgroundTasks", { sessionKey: "k1", toolUseId });
+    expect(without.result).toBeUndefined();
+    expect(without.error?.code).toBe(-32602);
+  }
+  expect(moved).toEqual(["toolu_fake_0001"]);
 });
 
 test("task_params_are_checked", async () => {
@@ -498,7 +501,7 @@ test("task_errors_hide_sdk_text", async () => {
   expect(stop.result).toBeUndefined();
   expect(stop.error?.code).toBe(-32000);
   expect(stop.error?.message).toBe("Could not stop the task");
-  for (const params of [{ sessionKey: "k1" }, { sessionKey: "k1", toolUseId: "toolu_fake_0001" }]) {
+  for (const params of [{ sessionKey: "k1", toolUseId: "toolu_fake_0001" }]) {
     const reply = await call("session/backgroundTasks", params);
     expect(reply.result).toBeUndefined();
     expect(reply.error?.code).toBe(-32000);
@@ -511,7 +514,30 @@ test("task_errors_hide_sdk_text", async () => {
   const missingStop = await bare.call("session/stopTask", { sessionKey: "k1", taskId: "t1" });
   expect(missingStop.result).toBeUndefined();
   expect(missingStop.error?.code).toBe(-32601);
-  const missingMove = await bare.call("session/backgroundTasks", { sessionKey: "k1" });
+  const missingMove = await bare.call("session/backgroundTasks", {
+    sessionKey: "k1",
+    toolUseId: "toolu_fake_0001",
+  });
   expect(missingMove.result).toBeUndefined();
   expect(missingMove.error?.code).toBe(-32601);
+});
+
+test("task_ids_pass_unchanged_or_not_at_all", () => {
+  const tasks = new Map<string, TaskInfo>();
+  const started = (task_id: unknown, tool_use_id: unknown) =>
+    applyTaskFrame(tasks, {
+      type: "system",
+      subtype: "task_started",
+      task_id,
+      tool_use_id,
+      description: "fake",
+      task_type: "local_bash",
+    });
+  const spaced = "toolu  fake\u202e0001";
+  expect(started("tfake-a", spaced)?.toolUseId).toBe(spaced);
+  expect(started("tfake-b", "t".repeat(201))?.toolUseId).toBeNull();
+  expect(started("tfake-c", "toolu\u0007fake")?.toolUseId).toBeNull();
+  expect(started("t".repeat(201), "toolu_fake_0002")).toBeNull();
+  expect(started("tfake\nd", "toolu_fake_0003")).toBeNull();
+  expect(started("t".repeat(200), "toolu_fake_0004")?.taskId).toBe("t".repeat(200));
 });

@@ -6,8 +6,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_lib::{
     AttachError, Attachment, AttachmentKind, AttachmentStore, DROP_TTL, DropLog, ImageInfo,
-    MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken,
-    is_message_id, mention, sniff_image,
+    LiveSession, MAX_HELD_IMAGE_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_PENDING,
+    MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE, Taken, check_open, is_message_id, mention,
+    sniff_image,
 };
 
 const KEY: &str = "s-1";
@@ -427,6 +428,147 @@ fn mentions_are_relative_inside_the_folder() {
         mention(&cwd, AttachmentKind::File, &outside),
         quoted(&outside)
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_quote_in_a_path_cannot_break_out_of_its_mention() {
+    let store = AttachmentStore::default();
+    let root = tempfile::tempdir().unwrap();
+    let cwd = fs::canonicalize(root.path()).unwrap();
+    let nested = cwd.join("a\" @~").join(".ssh");
+    fs::create_dir_all(&nested).unwrap();
+    let file = write(&nested, "id_rsa \"b", &text_bytes());
+    assert!(file.ends_with("a\" @~/.ssh/id_rsa \"b"));
+    assert_eq!(store.add_path(KEY, &file), Err(AttachError::BadName));
+    assert_eq!(
+        store.add_path(KEY, &cwd.join("a\" @~")),
+        Err(AttachError::BadName)
+    );
+    let quoted = write(&cwd, "say \"hi\".txt", &text_bytes());
+    assert_eq!(store.add_path(KEY, &quoted), Err(AttachError::BadName));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_that_is_not_utf8_is_refused() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let store = AttachmentStore::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(OsStr::from_bytes(b"caf\xe9.txt"));
+    // Some file systems refuse such a name, so only a created file is checked by name.
+    let _ = fs::write(&path, text_bytes());
+    assert_eq!(store.add_path(KEY, &path), Err(AttachError::BadName));
+}
+
+#[test]
+fn a_relative_mention_never_starts_like_home_a_mention_or_an_option() {
+    let store = AttachmentStore::default();
+    let root = tempfile::tempdir().unwrap();
+    let cwd = fs::canonicalize(root.path()).unwrap();
+    let home_like = cwd.join("~").join(".ssh");
+    fs::create_dir_all(&home_like).unwrap();
+    let key = write(&home_like, "id_rsa", &text_bytes());
+    let at = write(&cwd, "@notes.md", &text_bytes());
+    let dash = write(&cwd, "-rf.txt", &text_bytes());
+    let plain = write(&cwd, "a~b.txt", &text_bytes());
+
+    let added = store.add_path(KEY, &key).unwrap();
+    let taken = store.take(KEY, std::slice::from_ref(&added.id)).unwrap();
+    let Taken::Path { kind, path } = &taken[0] else {
+        panic!("expected a path, got {taken:?}");
+    };
+    assert_eq!(mention(&cwd, *kind, path), "@./~/.ssh/id_rsa");
+    assert_eq!(
+        mention(&cwd, AttachmentKind::Folder, &cwd.join("~")),
+        "@./~/"
+    );
+    assert_eq!(mention(&cwd, AttachmentKind::File, &at), "@./@notes.md");
+    assert_eq!(mention(&cwd, AttachmentKind::File, &dash), "@./-rf.txt");
+    assert_eq!(mention(&cwd, AttachmentKind::File, &plain), "@a~b.txt");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_attaches_as_a_file_without_being_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("shot.png");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let asked = pipe.clone();
+    std::thread::spawn(move || {
+        let store = AttachmentStore::default();
+        let _ = tx.send(store.add_path(KEY, &asked));
+    });
+    let added = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("adding a pipe must not wait for a writer")
+        .unwrap();
+    assert_eq!(added.kind, AttachmentKind::File);
+    assert_eq!(added.preview_data_url, None);
+    assert_eq!(added.bytes, 0);
+}
+
+#[test]
+fn waiting_images_hold_their_bytes_only() {
+    let store = AttachmentStore::default();
+    let bytes = padded(png(4, 4), MIB);
+    let added = store.add_image(KEY, bytes, "shot.png").unwrap();
+    assert!(added.preview_data_url.as_ref().unwrap().len() > MIB);
+    assert_eq!(store.held_bytes(), MIB);
+    let ids = [added.id];
+    let held = store.hold(KEY, &ids).unwrap();
+    assert_eq!(store.held_bytes(), 0);
+    store.put_back(KEY, held);
+    assert_eq!(store.held_bytes(), MIB);
+}
+
+#[test]
+fn waiting_images_have_a_limit_across_sessions() {
+    assert_eq!(MAX_HELD_IMAGE_BYTES, 4 * MAX_PENDING_IMAGE_BYTES);
+    let store = AttachmentStore::default();
+    let full = padded(png(1, 1), MAX_IMAGE_BYTES);
+    let per_session = MAX_PENDING_IMAGE_BYTES / MAX_IMAGE_BYTES;
+    for session in 0..4 {
+        for n in 0..per_session {
+            store
+                .add_image(&format!("s-{session}"), full.clone(), &format!("{n}.png"))
+                .unwrap();
+        }
+    }
+    assert_eq!(
+        store.add_image("s-5", png(1, 1), "one.png").unwrap_err(),
+        AttachError::SessionFull
+    );
+}
+
+#[test]
+fn attachments_wait_only_for_open_sessions() {
+    let live = |key: &str, state: &str| LiveSession {
+        key: key.to_string(),
+        cwd: "/work".to_string(),
+        resume_id: None,
+        agent_session_id: None,
+        profile_id: None,
+        permission_mode: None,
+        state: state.to_string(),
+    };
+    let sessions = [
+        live("s-1", "ready"),
+        live("s-2", "closed"),
+        live("s-3", "starting"),
+    ];
+    assert_eq!(check_open(&sessions, "s-1"), Ok(()));
+    assert_eq!(check_open(&sessions, "s-3"), Ok(()));
+    assert_eq!(check_open(&sessions, "s-2"), Err(AttachError::NoSession));
+    assert_eq!(check_open(&sessions, "s-404"), Err(AttachError::NoSession));
+    assert_eq!(check_open(&[], "s-1"), Err(AttachError::NoSession));
+    assert_eq!(AttachError::NoSession.message(), "The session is not open.");
 }
 
 #[test]

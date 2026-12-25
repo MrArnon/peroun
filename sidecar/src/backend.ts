@@ -23,7 +23,7 @@ export interface AgentSession {
   rewindFiles?(uuid: string, dryRun: boolean): Promise<RewindResult>;
   fork?(uuid: string): Promise<ForkResult>;
   stopTask?(taskId: string): Promise<void>;
-  backgroundTasks?(toolUseId?: string): Promise<boolean>;
+  backgroundTasks?(toolUseId: string): Promise<boolean>;
   respond(requestId: string, r: AgentResponse): void;
   close(): Promise<void>;
 }
