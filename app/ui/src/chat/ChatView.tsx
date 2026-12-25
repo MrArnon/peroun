@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -22,8 +23,11 @@ import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
 import type { OutgoingMessage } from "./outgoing";
+import { QueueList } from "./QueueList";
+import { enqueue, queueOf, setPaused, takeNext } from "./queue";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
+import "./chat-extras.css";
 
 type Props = {
   sessionKey: string;
@@ -118,6 +122,50 @@ function ChatSession({
     [sessionKey, fail, dispatch],
   );
 
+  const [note, setNote] = useState({ n: 0, text: "", shown: false });
+  const say = useCallback(
+    (text: string, shown = false) => setNote((p) => ({ n: p.n + 1, text, shown })),
+    [],
+  );
+
+  const sendNext = useCallback(() => {
+    const q = takeNext(sessionKey);
+    if (!q) return;
+    setPaused(sessionKey, false);
+    say("Sending queued message");
+    send(q.message);
+  }, [sessionKey, say, send]);
+
+  const onSend = useCallback(
+    (m: OutgoingMessage) => {
+      if (!store.get(sessionKey).running && !queueOf(sessionKey).items.length) return send(m);
+      if (!enqueue(sessionKey, m)) {
+        say("Up to 10 queued messages.", true);
+        return false;
+      }
+      say("Message queued");
+    },
+    [store, sessionKey, send, say],
+  );
+
+  // The queue moves only when a turn ends, so answering a request alone sends nothing.
+  const wasRunning = useRef(state.running);
+  const stopping = useRef(false);
+  useEffect(() => {
+    const ended = wasRunning.current && !state.running;
+    wasRunning.current = state.running;
+    if (!ended) return;
+    const stopped = stopping.current;
+    stopping.current = false;
+    if (state.closed || !queueOf(sessionKey).items.length) return;
+    if (stopped || state.lastTurn !== "ok") setPaused(sessionKey, true);
+    else if (
+      !queueOf(sessionKey).paused &&
+      !state.items.some((i) => i.kind === "request" && i.status === "pending")
+    )
+      sendNext();
+  }, [state, sessionKey, sendNext]);
+
   const respond = useCallback(
     (requestId: string, response: AgentResponse) => {
       agentRespond(sessionKey, requestId, response).catch((e) => fail(e, false));
@@ -178,16 +226,31 @@ function ChatSession({
           </button>
         </div>
       )}
+      <QueueList
+        sessionKey={sessionKey}
+        canSend={!state.running && !state.closed}
+        onSendNext={sendNext}
+      />
+      <div
+        className={note.shown ? "queue-note" : "visually-hidden"}
+        role="status"
+        aria-live="polite"
+      >
+        {note.text && <p key={note.n}>{note.text}</p>}
+      </div>
       <Composer
         sessionKey={sessionKey}
         cwd={cwd}
         disabled={state.closed}
         slashCommands={commands}
-        onSend={send}
+        onSend={onSend}
         value={draft}
         onChange={setDraft}
         running={state.running}
-        onInterrupt={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
+        onInterrupt={() => {
+          stopping.current = true;
+          agentInterrupt(sessionKey).catch((e) => fail(e, false));
+        }}
         mode={state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}

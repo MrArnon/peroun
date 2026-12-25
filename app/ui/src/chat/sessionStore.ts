@@ -1,4 +1,5 @@
 import type { AgentState } from "../api";
+import { moveQueue } from "./queue";
 import { type ChatAction, type ChatState, initialChatState, reduce } from "./reducer";
 
 export type HistoryEntry = { seq: number; event: ChatAction };
@@ -105,6 +106,7 @@ export function createChatStore(): ChatStore {
       const e = entry(to);
       if (!e.draft) e.draft = source.draft;
       source.draft = "";
+      moveQueue(from, to);
       // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
         {

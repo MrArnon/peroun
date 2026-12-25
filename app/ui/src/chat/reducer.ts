@@ -77,6 +77,7 @@ export type ChatState = {
   /** How full the context window is, from the usage the agent sends; absent until it does. */
   context?: { usedTokens: number; windowTokens: number | null };
   tasks?: Record<string, TaskInfo>;
+  lastTurn?: "ok" | "error";
 };
 
 export type ChatAction =
@@ -133,6 +134,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         running: true,
+        lastTurn: undefined,
         items: [...state.items, { kind: "user", text: action.text }],
       };
     case "userMessage":
@@ -181,9 +183,14 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "modeUnavailable":
       return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
     case "promptFailed":
-      return { ...state, running: false };
+      return { ...state, running: false, lastTurn: "error" };
     case "turnEnd":
-      return { ...state, running: false, items: endStreaming(state.items) };
+      return {
+        ...state,
+        running: false,
+        lastTurn: action.isError ? "error" : "ok",
+        items: endStreaming(state.items),
+      };
     case "closed": {
       if (state.closed) return state;
       // Nothing can answer a request once its session is gone.

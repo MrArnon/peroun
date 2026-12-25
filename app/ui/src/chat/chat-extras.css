@@ -1,0 +1,39 @@
+.queue {
+  margin: 0 12px;
+  font-size: 12px;
+}
+.queue ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.queue li,
+.queue-paused {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.queue-tag,
+.queue-paused span,
+.queue-note {
+  color: var(--muted-fg);
+}
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.queue input {
+  flex: 1;
+  min-width: 0;
+}
+.queue-note {
+  margin: 0 12px;
+  font-size: 12px;
+}
+.queue-note p {
+  margin: 0;
+}
