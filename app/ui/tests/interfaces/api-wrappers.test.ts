@@ -95,10 +95,15 @@ test("wrappers_invoke_their_commands", async () => {
     key: "k1",
     taskId: "task-1",
   });
-  await expectInvoke(() => agentBackgroundTasks("k1"), true, "agent_background_tasks", {
-    key: "k1",
-    toolUseId: null,
-  });
+  await expectInvoke(
+    () => agentBackgroundTasks("k1", "toolu_test"),
+    true,
+    "agent_background_tasks",
+    {
+      key: "k1",
+      toolUseId: "toolu_test",
+    },
+  );
   await expectInvoke(
     () => agentBackgroundTasks("k1", "tool-use-1"),
     true,
