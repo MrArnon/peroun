@@ -122,9 +122,14 @@ function ChatActions(props: {
     (listener: () => void) => store.subscribe(sessionKey, listener),
     [store, sessionKey],
   );
+  const last = useRef<{ items: unknown; cwd: string; n: number } | null>(null);
   const count = useSyncExternalStore(subscribe, () => {
-    const t = touchedFiles(store.get(sessionKey).items, cwd);
-    return t.inside.length + t.outside.length;
+    const items = store.get(sessionKey).items;
+    const c = last.current;
+    if (c?.items === items && c.cwd === cwd) return c.n;
+    const t = touchedFiles(items, cwd);
+    last.current = { items, cwd, n: t.inside.length + t.outside.length };
+    return last.current.n;
   });
   return (
     <span className="chat-actions">
