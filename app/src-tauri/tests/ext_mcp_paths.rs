@@ -1011,3 +1011,37 @@ fn remove_outcomes_carry_stable_codes() {
     };
     assert_eq!(removed_kind(&h, None).unwrap(), json!("notDeleted"));
 }
+
+fn removed_two_lines(_: &[String]) -> Output {
+    out(
+        0,
+        "Removed MCP server demo from local config\nFile modified: /home/someone/.agent.json\n",
+    )
+}
+
+fn modified_only(_: &[String]) -> Output {
+    out(0, "File modified: /home/someone/.agent.json\nDone\n")
+}
+
+fn removed_message(h: &H, scope: Option<Scope>) -> String {
+    let id = h
+        .core
+        .mcp_remove("demo", scope, Some(&folder_of(h)), true)
+        .unwrap();
+    h.finish(&id).unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn a_remove_message_never_names_the_modified_file() {
+    for scope in [None, Some(Scope::Local)] {
+        let message = removed_message(&recorded(removed_two_lines), scope);
+        assert_eq!(message, "Removed MCP server demo from local config");
+    }
+    let message = removed_message(&recorded(modified_only), Some(Scope::Local));
+    assert!(message.starts_with("Done"), "{message}");
+    assert!(!message.contains("File modified"), "{message}");
+    assert!(!message.contains(".agent.json"), "{message}");
+}

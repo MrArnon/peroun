@@ -543,7 +543,21 @@ pub(crate) fn remove(
         },
         None => (!recorded.is_empty() || in_keychain).then_some(SCOPE_UNKNOWN),
     };
-    Ok(with_note(message(&out), note))
+    Ok(with_note(removed_message(&out), note))
+}
+
+/// The `Removed MCP server` line, else the first line; never the `File modified:` path.
+fn removed_message(out: &peroun_cli::run::Output) -> Value {
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = super::errors::lines(&stdout)
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("File modified:"))
+        .collect();
+    let line = lines
+        .iter()
+        .find(|line| line.starts_with("Removed MCP server "))
+        .or(lines.first());
+    json!({ "message": super::errors::shown(line.copied().unwrap_or_default()) })
 }
 
 pub struct LoginTerminal {
