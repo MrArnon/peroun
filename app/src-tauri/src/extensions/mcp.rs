@@ -7,7 +7,6 @@ use peroun_cli::mcp::{
     MASK, McpScope, Transport, holds_secret, parse_mcp_get, parse_mcp_list, redact_args,
 };
 use peroun_cli::mcp_spec::{McpSpec, add_json, split_json};
-use peroun_cli::text::clean_line;
 use peroun_secrets::{McpSecrets, delete_mcp, save_mcp};
 use serde_json::{Value, json};
 
@@ -266,10 +265,14 @@ pub(crate) fn add(ctx: &Ctx, plan: AddPlan) -> Result<Value, JobError> {
     let Some(entry) = plan.entry else {
         return Ok(message(&ctx.run_ok(&plan.cmd, &plan.cwd)?));
     };
-    let _adding = ctx.start_adding(&entry);
     let store = ctx.secrets.as_ref();
     save_mcp(store, &entry, &plan.secrets)
         .map_err(|_| failed("Could not save the values in the keychain"))?;
+    let record_key = (
+        plan.name.clone(),
+        plan.scope,
+        record_folder(plan.scope, &plan.cwd),
+    );
     let record = KeychainRecord {
         server: plan.name,
         scope: plan.scope,
@@ -285,18 +288,42 @@ pub(crate) fn add(ctx: &Ctx, plan: AddPlan) -> Result<Value, JobError> {
         ));
     }
     match ctx.run_ok(&plan.cmd, &plan.cwd) {
-        Ok(out) => Ok(message(&out)),
-        // The agent may have saved the server before it was stopped, so its values stay; a later
-        // list that does not show it deletes them.
+        Ok(out) => {
+            // The agent took the name, so older records for it point at nothing still in use.
+            let older = ctx
+                .settings
+                .update(|s| s.drop_older(&record_key, &entry))
+                .unwrap_or_default();
+            delete_entries(ctx, &older);
+            Ok(message(&out))
+        }
+        // The agent may have saved the server before it was stopped, so its values stay.
         Err(error) if matches!(error.code, ErrorCode::Timeout | ErrorCode::TooLarge) => {
             Err(JobError::new(error.code, UNFINISHED))
         }
         Err(error) => {
-            let _ = delete_mcp(store, &entry);
-            let _ = ctx.settings.update(|s| s.drop_entry(&entry));
+            delete_entries(ctx, &forget(ctx, &entry));
             Err(error)
         }
     }
+}
+
+/// Drops the record first, so a failed write leaves an orphan entry rather than a record that
+/// points at a deleted one; returns the entries that may now be deleted.
+fn forget(ctx: &Ctx, entry: &str) -> Vec<String> {
+    match ctx.settings.update(|s| s.drop_entry(entry)) {
+        Ok(()) => vec![entry.to_string()],
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Whether every entry was deleted.
+fn delete_entries(ctx: &Ctx, entries: &[String]) -> bool {
+    let failed = entries
+        .iter()
+        .filter(|entry| delete_mcp(ctx.secrets.as_ref(), entry).is_err())
+        .count();
+    failed == 0
 }
 
 fn scope_of(scope: McpScope) -> Option<Scope> {
@@ -315,60 +342,11 @@ fn record_for(ctx: &Ctx, name: &str, scope: McpScope, cwd: &Path) -> Option<Keyc
         .read(|s| s.record(name, scope, folder.as_deref()).cloned())
 }
 
-/// Every line before the diagnostics was a server row or a banner, so the list is whole.
-fn whole_list(stdout: &str, skipped: usize) -> bool {
-    let banners = stdout
-        .lines()
-        .map(|line| clean_line(line.trim_end(), 64))
-        .take_while(|line| !line.starts_with("MCP config diagnostics"))
-        .filter(|line| {
-            line.starts_with("Checking MCP server health") || line.starts_with("No MCP servers")
-        })
-        .count();
-    skipped == banners
-}
-
-/// Records this folder's list can vouch for, taken before it runs; an add still running is left
-/// out, since its server may not be saved yet.
-fn prunable(ctx: &Ctx, cwd: &Path) -> Vec<KeychainRecord> {
-    let here = cwd.to_string_lossy();
-    let adding = ctx.adding();
-    ctx.settings.read(|s| {
-        s.records()
-            .iter()
-            .filter(|r| r.folder.as_deref().is_none_or(|f| f == here))
-            .filter(|r| !adding.contains(&r.entry))
-            .cloned()
-            .collect()
-    })
-}
-
-/// Deletes the entries of servers that are gone; a record whose entry cannot be deleted stays.
-fn prune(ctx: &Ctx, records: Vec<KeychainRecord>, listed: &[&str]) {
-    let gone: Vec<String> = records
-        .into_iter()
-        .filter(|r| !listed.contains(&r.server.as_str()))
-        .filter(|r| delete_mcp(ctx.secrets.as_ref(), &r.entry).is_ok())
-        .map(|r| r.entry)
-        .collect();
-    if !gone.is_empty() {
-        let _ = ctx.settings.update(|s| {
-            for entry in &gone {
-                s.drop_entry(entry);
-            }
-        });
-    }
-}
-
+/// A server missing from the list keeps its values: absence is not proof it is gone, as on a
+/// branch without the project's `.mcp.json`.
 pub(crate) fn list(ctx: &Ctx, cwd: &Path) -> Result<Value, JobError> {
-    let records = prunable(ctx, cwd);
     let out = ctx.run_ok(&CliCommand::McpList, cwd)?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let list = parse_mcp_list(&stdout);
-    if whole_list(&stdout, list.skipped) {
-        let names: Vec<&str> = list.servers.iter().map(|s| s.name.as_str()).collect();
-        prune(ctx, records, &names);
-    }
+    let list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
     Ok(json!({ "servers": list.servers, "checkedAtMs": (ctx.clock)() }))
 }
 
@@ -402,28 +380,10 @@ pub(crate) const NO_RECORD: &str =
     "Peroun has no record of this server's saved values, so they were left in the keychain.";
 const NOT_DELETED: &str = "Peroun could not delete this server's saved values from the keychain.";
 
-/// Decides from Peroun's record alone: `mcp get` would start the server.
-pub(crate) fn remove(
-    ctx: &Ctx,
-    name: Name,
-    scope: Scope,
-    cwd: &Path,
-    in_keychain: bool,
-) -> Result<Value, JobError> {
-    let folder = record_folder(scope, cwd);
-    let record = ctx
-        .settings
-        .read(|s| s.record(name.as_str(), scope, folder.as_deref()).cloned());
-    let out = ctx.run_ok(&CliCommand::McpRemove { name, scope }, cwd)?;
-    let mut result = message(&out);
-    let note = match record {
-        Some(record) => {
-            let deleted = delete_mcp(ctx.secrets.as_ref(), &record.entry).is_ok();
-            let _ = ctx.settings.update(|s| s.drop_entry(&record.entry));
-            (!deleted).then_some(NOT_DELETED)
-        }
-        None => in_keychain.then_some(NO_RECORD),
-    };
+const NOT_FORGOTTEN: &str = "Peroun could not update its settings, so this server's saved values were left in the keychain.";
+const GONE_DELETED: &str = "Peroun deleted the values it had saved for this server.";
+
+fn with_note(mut result: Value, note: Option<&str>) -> Value {
     if let Some(note) = note {
         let text = result["message"].as_str().unwrap_or_default();
         let joined = if text.is_empty() {
@@ -433,7 +393,53 @@ pub(crate) fn remove(
         };
         result["message"] = Value::String(joined);
     }
-    Ok(result)
+    result
+}
+
+/// The agent's answer when the server is not in that scope: proof that nothing uses its values.
+fn says_no_such_server(out: &peroun_cli::run::Output, name: &str) -> bool {
+    let shape = format!("No MCP server named \"{name}\"");
+    super::errors::lines(&out.stderr)
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .is_some_and(|line| line.starts_with(&shape))
+}
+
+/// Records first, then entries: a failed write deletes nothing.
+fn forget_server(ctx: &Ctx, key: &(String, Scope, Option<String>)) -> Option<&'static str> {
+    match ctx.settings.update(|s| s.drop_older(key, "")) {
+        Err(_) => Some(NOT_FORGOTTEN),
+        Ok(entries) => (!delete_entries(ctx, &entries)).then_some(NOT_DELETED),
+    }
+}
+
+/// Decides from Peroun's record alone: `mcp get` would start the server.
+pub(crate) fn remove(
+    ctx: &Ctx,
+    name: Name,
+    scope: Scope,
+    cwd: &Path,
+    in_keychain: bool,
+) -> Result<Value, JobError> {
+    let key = (name.as_str().to_string(), scope, record_folder(scope, cwd));
+    let recorded = ctx
+        .settings
+        .read(|s| s.record(&key.0, scope, key.2.as_deref()).is_some());
+    let out = ctx.run(&CliCommand::McpRemove { name, scope }, cwd)?;
+    if !out.success() {
+        let mut error = JobError::failed(&out);
+        if recorded && says_no_such_server(&out, &key.0) {
+            let note = forget_server(ctx, &key).unwrap_or(GONE_DELETED);
+            error.message = format!("{} {note}", error.message);
+        }
+        return Err(error);
+    }
+    let note = if recorded {
+        forget_server(ctx, &key)
+    } else {
+        in_keychain.then_some(NO_RECORD)
+    };
+    Ok(with_note(message(&out), note))
 }
 
 pub struct LoginTerminal {

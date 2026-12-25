@@ -82,12 +82,22 @@ impl SettingsFile {
             .find(|r| r.is(server, scope, folder))
     }
 
-    pub fn records(&self) -> &[KeychainRecord] {
-        &self.keychain_entries
-    }
-
     pub fn add_record(&mut self, record: KeychainRecord) {
         self.keychain_entries.push(record);
+    }
+
+    /// Drops every record for the same server, scope and folder except `keep`'s; returns
+    /// their entries.
+    pub fn drop_older(
+        &mut self,
+        (server, scope, folder): &(String, Scope, Option<String>),
+        keep: &str,
+    ) -> Vec<String> {
+        let (older, rest) = std::mem::take(&mut self.keychain_entries)
+            .into_iter()
+            .partition(|r| r.is(server, *scope, folder.as_deref()) && r.entry != keep);
+        self.keychain_entries = rest;
+        older.into_iter().map(|r: KeychainRecord| r.entry).collect()
     }
 
     pub fn drop_entry(&mut self, entry: &str) {

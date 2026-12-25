@@ -589,16 +589,102 @@ fn listed(answer: fn(&[String]) -> Output) -> (H, Value) {
 }
 
 #[test]
-fn a_whole_list_without_the_server_deletes_its_record_and_entry() {
-    let (h, file) = listed(list_without_demo);
-    assert_eq!(file["keychainEntries"], json!([]));
-    assert!(h.store.map.lock().unwrap().is_empty());
-
-    for answer in [list_with_demo, list_with_an_unread_row] {
+fn a_list_never_deletes_saved_values() {
+    for answer in [list_without_demo, list_with_demo, list_with_an_unread_row] {
         let (h, file) = listed(answer);
         assert_eq!(file["keychainEntries"].as_array().unwrap().len(), 1);
         assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
     }
+}
+
+fn recorded(answer: fn(&[String]) -> Output) -> H {
+    let h = harness(Opts::default());
+    h.store.map.lock().unwrap().insert(ENTRY.into(), "v".into());
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let config = CoreConfig {
+        runner: Arc::new(Agent {
+            answer,
+            runs: Arc::clone(&h.runs),
+        }),
+        mcp_helper: h.work.join("helper"),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
+    H {
+        core: ExtensionsCore::new(config),
+        ..h
+    }
+}
+
+fn entries(h: &H) -> Vec<Value> {
+    let file: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
+    file["keychainEntries"].as_array().unwrap().clone()
+}
+
+#[test]
+fn an_add_drops_older_records_of_the_same_server() {
+    let h = recorded(ok_reply);
+    let folder = h.work.to_string_lossy().into_owned();
+    let id = h
+        .core
+        .mcp_add(McpAddRequest {
+            scope: Scope::Local,
+            folder: Some(folder),
+            ..stdio(&[], pair("TOKEN"))
+        })
+        .unwrap();
+    h.finish(&id).unwrap();
+    let left = entries(&h);
+    assert_eq!(left.len(), 1);
+    assert_ne!(left[0]["entry"], json!(ENTRY));
+    let store = h.store.map.lock().unwrap();
+    assert!(!store.contains_key(ENTRY));
+    assert!(store.contains_key(left[0]["entry"].as_str().unwrap()));
+}
+
+fn no_such_server(_: &[String]) -> Output {
+    Output {
+        stderr: "No MCP server named \"demo\" in local scope\n".into(),
+        ..out(1, "")
+    }
+}
+
+fn other_failure(_: &[String]) -> Output {
+    Output {
+        stderr: "could not write the config\n".into(),
+        ..out(1, "")
+    }
+}
+
+#[test]
+fn a_remove_of_a_server_already_gone_deletes_its_values() {
+    let h = recorded(no_such_server);
+    let folder = h.work.to_string_lossy().into_owned();
+    let id = h
+        .core
+        .mcp_remove("demo", Scope::Local, Some(&folder), true)
+        .unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert!(
+        error.message.contains("deleted the values"),
+        "{}",
+        error.message
+    );
+    assert!(entries(&h).is_empty());
+    assert!(h.store.map.lock().unwrap().is_empty());
+
+    let h = recorded(other_failure);
+    let id = h
+        .core
+        .mcp_remove("demo", Scope::Local, Some(&folder_of(&h)), true)
+        .unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert!(!error.message.contains("deleted"), "{}", error.message);
+    assert_eq!(entries(&h).len(), 1);
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+}
+
+fn folder_of(h: &H) -> String {
+    h.work.to_string_lossy().into_owned()
 }
 
 struct TimesOut {
