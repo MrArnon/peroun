@@ -1282,6 +1282,9 @@ fn name_values(word: &str) -> Option<Step> {
                 }
                 seps.push(b[i]);
                 i += 1;
+            } else if b[i] == b'\\' && b.get(i + 1).is_some_and(|c| b"\"'".contains(c)) {
+                seps.push(b[i]);
+                i += 1;
             } else if let Some(sep) = encoded_sep(&b[i..]) {
                 seps.push(sep);
                 i += 3;
@@ -1605,6 +1608,20 @@ mod tests {
             redact_args(&args(&["Bearer", "--token", "x", "-v"])),
             args(&["Bearer", MASK, MASK, "-v"])
         );
+    }
+
+    #[test]
+    fn escaped_json_inside_a_string_is_masked() {
+        let out =
+            redact_detail(r#"Error: {"body":"{\"password\":\"hunter2\",\"user\":\"a\"}"} next"#);
+        assert!(!out.contains("hunter2"), "{out}");
+        assert!(
+            out.starts_with(r#"Error: {"body":"{\"password\":\""#),
+            "{out}"
+        );
+        let out = redact_detail(r#"x {\'api_key\': \'fake-short\'} y"#);
+        assert!(!out.contains("fake-short"), "{out}");
+        assert_eq!(redact_detail(r"C:\tokens\file.txt"), r"C:\tokens\file.txt");
     }
 
     #[test]
