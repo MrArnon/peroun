@@ -4,8 +4,10 @@ import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
 import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
+import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
 import { HooksItem } from "./HooksItem";
+import { MessageActions } from "./MessageActions";
 import { PermissionCard } from "./PermissionCard";
 import { PlanCard } from "./PlanCard";
 import { thinkingPreview } from "./preview";
@@ -19,11 +21,38 @@ type Props = {
   items: ChatItem[];
   onRespond: (requestId: string, response: AgentResponse) => void;
   onEdit: (text: string) => void;
+  messageActions?: {
+    availability: "ready" | "running" | "closed";
+    onRewind(uuid: string): void;
+    onFork(uuid: string, text: string, rewind: boolean): void;
+    busy: ReadonlySet<string>;
+  };
 };
 
 const INITIAL_ITEMS = 40;
 
-type Handlers = Pick<Props, "onRespond" | "onEdit">;
+type Handlers = Pick<Props, "onRespond" | "onEdit" | "messageActions">;
+
+function Attachments({ item }: { item: Extract<ChatItem, { kind: "user" }> }) {
+  const all = [...(item.images ?? []), ...(item.files ?? [])];
+  return all.length > 0 ? (
+    <ul className="msg-attachments" aria-label="Attachments">
+      {all.map((a, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's attachments never change
+        <li key={n}>
+          {"kind" in a ? (
+            <Icon name={a.kind} />
+          ) : a.previewDataUrl ? (
+            <img src={a.previewDataUrl} alt="" />
+          ) : (
+            <Glyph name="image" />
+          )}
+          {a.name}
+        </li>
+      ))}
+    </ul>
+  ) : null;
+}
 
 // Thinking deltas leave the reply text alone, so they skip re-parsing it.
 const Body = memo(function Body({ text, links }: { text: string; links: boolean }) {
@@ -34,14 +63,28 @@ const ItemView = memo(function ItemView({
   item,
   onRespond,
   onEdit,
+  messageActions: actions,
 }: Handlers & { item: ChatItem }) {
   switch (item.kind) {
-    case "user":
+    case "user": {
+      const { uuid } = item;
       return (
         <div className="msg msg-user" data-role="user">
-          <div className="msg-bubble">{item.text}</div>
+          <div className="msg-bubble">
+            <div>{item.text}</div>
+            <Attachments item={item} />
+            {uuid && actions && (
+              <MessageActions
+                availability={actions.availability}
+                busy={actions.busy.has(uuid)}
+                onRewind={() => actions.onRewind(uuid)}
+                onFork={(rewind) => actions.onFork(uuid, item.text, rewind)}
+              />
+            )}
+          </div>
         </div>
       );
+    }
     case "assistant":
       return (
         <div className="msg msg-assistant" data-role="assistant">
@@ -127,7 +170,7 @@ function itemKey(item: ChatItem, n: number): string {
   }
 }
 
-export function MessageList({ items, onRespond, onEdit }: Props) {
+export function MessageList({ items, onRespond, onEdit, messageActions: actions }: Props) {
   const rows = useMemo(() => groupItems(items), [items]);
   return (
     <div className="message-list" role="log" aria-label="Messages">
@@ -141,7 +184,12 @@ export function MessageList({ items, onRespond, onEdit }: Props) {
             {row.kind === "readGroup" ? (
               <ToolGroup items={row.items} />
             ) : (
-              <ItemView item={row.item} onRespond={onRespond} onEdit={onEdit} />
+              <ItemView
+                item={row.item}
+                onRespond={onRespond}
+                onEdit={onEdit}
+                messageActions={row.item.kind === "user" ? actions : undefined}
+              />
             )}
           </div>
         )}
