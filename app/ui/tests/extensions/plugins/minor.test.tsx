@@ -74,3 +74,13 @@ test("reload_with_no_open_sessions_says_so", async () => {
   expect(ext.agentReloadPlugins).not.toHaveBeenCalled();
   await waitFor(() => expect(screen.queryByText(OFFER)).toBeNull());
 });
+
+test("available_button_is_described_by_the_note", async () => {
+  render(<PluginsPanel {...props()} />);
+  const show = await screen.findByRole("button", { name: "Show available plugins" });
+  expect(show).toHaveAccessibleDescription("This contacts the plugin directories.");
+  fireEvent.click(show);
+  expect(
+    await screen.findByRole("button", { name: "Refresh available plugins" }),
+  ).toHaveAccessibleDescription("This contacts the plugin directories.");
+});

@@ -1,5 +1,5 @@
 import "./plugins.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type ActionMessage,
   type AvailablePlugin,
@@ -48,6 +48,7 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
   const availableHeading = useRef<HTMLHeadingElement>(null);
   const rescue = useFocusRescue();
   const root = useRef<HTMLDivElement>(null);
+  const noteId = useId();
   const [shownFolder, setShownFolder] = useState(folder);
   if (shownFolder !== folder) {
     setShownFolder(folder);
@@ -285,10 +286,17 @@ export function PluginsPanel({ folder, jobs, visible, onOpenTerminal }: PanelPro
         <h3 ref={availableHeading} tabIndex={-1} className="plg-heading">
           {lists.available === null ? "Available" : `Available · ${available.length}`}
         </h3>
-        <button type="button" className="plg-button" onClick={lists.loadAvailable}>
+        <button
+          type="button"
+          className="plg-button"
+          aria-describedby={noteId}
+          onClick={lists.loadAvailable}
+        >
           {lists.available === null ? "Show available plugins" : "Refresh available plugins"}
         </button>
-        <span className="plg-muted">This contacts the plugin directories.</span>
+        <span id={noteId} className="plg-muted">
+          This contacts the plugin directories.
+        </span>
       </div>
       {lists.available !== null && (
         <AvailableList
