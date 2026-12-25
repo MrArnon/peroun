@@ -2383,6 +2383,11 @@ button {
     --mode-color: CanvasText;
     --mode-tint: transparent;
   }
+
+  /* Box shadows are dropped here and the message box has no outline of its own. */
+  .composer-box:focus-within {
+    outline: 2px solid Highlight;
+  }
 }
 
 .group-head {
