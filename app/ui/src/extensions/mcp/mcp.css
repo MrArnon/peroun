@@ -181,6 +181,10 @@
   font-size: var(--text-small);
 }
 
+.mcp-row-line .dialog-button {
+  font-size: var(--text-ui);
+}
+
 .mcp-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

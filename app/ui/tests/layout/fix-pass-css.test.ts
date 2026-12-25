@@ -40,3 +40,8 @@ test("menu_items_use_the_panel_text_size_wherever_the_layer_is_portalled", () =>
   const css = read("extensions/extensions.css");
   declares(css, ".ext-menu-layer", "font-size", "var(--text-ui)");
 });
+
+test("a_button_in_a_server_row_keeps_the_panel_button_size", () => {
+  const css = read("extensions/mcp/mcp.css");
+  declares(css, ".mcp-row-line .dialog-button", "font-size", "var(--text-ui)");
+});
