@@ -84,7 +84,7 @@ files, not the table.
 | [P3-T09](P3-T09-manager-entry-lazy-chunk-and-shared-parts.md) | Manager entry, lazy chunk and shared parts | plan-3-plugins-and-mcp | done | P3-T06, P2-T41 |
 | [P3-T10](P3-T10-plugins-and-marketplaces-panels.md) | Plugins and marketplaces panels | plan-3-plugins-and-mcp | done | P3-T09 |
 | [P3-T11](P3-T11-mcp-servers-panel.md) | MCP servers panel | plan-3-plugins-and-mcp | done | P3-T09 |
-| [P3-T12](P3-T12-verification-and-0-5-0.md) | Verification and 0.5.0 | plan-3-plugins-and-mcp | in-progress | P3-T08, P3-T10, P3-T11 |
+| [P3-T12](P3-T12-verification-and-0-5-0.md) | Verification and 0.5.0 | plan-3-plugins-and-mcp | done | P3-T08, P3-T10, P3-T11 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
@@ -96,7 +96,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 11/13 done
+- Plan 3: 12/13 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done

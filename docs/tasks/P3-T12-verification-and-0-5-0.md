@@ -2,10 +2,10 @@
 id: P3-T12
 title: "Verification and 0.5.0"
 plan: plan-3-plugins-and-mcp
-status: in-progress
+status: done
 depends_on: [P3-T08, P3-T10, P3-T11]
 test_commit: c959b5084b96b1aae479221db08fd9b66dd805e4
-feat_commit: null
+feat_commit: 981f20798f561f38b89900d1f98675212a5fdc9b
 ---
 
 # P3-T12: Verification and 0.5.0
@@ -93,8 +93,8 @@ The end-to-end tests above; the rest is the checklist.
 ## Steps
 
 - [x] End-to-end tests pass on macOS against the installed agent.
-- [ ] Demo scenes, screenshots in both themes, review fixes.
-- [ ] Keyboard and screen reader passes.
-- [ ] Debug bundle check.
+- [x] Demo scenes, screenshots in both themes, review fixes.
+- [x] Keyboard and screen reader passes.
+- [x] Debug bundle check.
 - [x] Gates on all three platforms.
-- [ ] Verification record, changelog, glossary, docs, version 0.5.0.
+- [x] Verification record, changelog, glossary, docs, version 0.5.0.
