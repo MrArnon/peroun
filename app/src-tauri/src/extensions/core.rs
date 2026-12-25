@@ -314,6 +314,7 @@ impl ExtensionsCore {
             schedule: Mutex::new(Schedule {
                 watched: None,
                 last_ms: started,
+                seq: 0,
             }),
             pick_program,
             sessions,
@@ -607,13 +608,31 @@ impl ExtensionsCore {
     }
 
     pub fn health_watch(&self, on: bool, folder: Option<&str>) -> Result<(), JobError> {
+        self.health_watch_seq(on, folder, None)
+    }
+
+    /// With `seq`, a call numbered at or below one already applied is ignored, since calls can
+    /// arrive out of order.
+    pub fn health_watch_seq(
+        &self,
+        on: bool,
+        folder: Option<&str>,
+        seq: Option<u64>,
+    ) -> Result<(), JobError> {
         let watched = if on {
             self.ctx.resolve(folder, None)?;
             Some(folder.map(str::to_string))
         } else {
             None
         };
-        lock(&self.schedule).watched = watched;
+        let mut schedule = lock(&self.schedule);
+        if let Some(seq) = seq {
+            if seq <= schedule.seq {
+                return Ok(());
+            }
+            schedule.seq = seq;
+        }
+        schedule.watched = watched;
         Ok(())
     }
 

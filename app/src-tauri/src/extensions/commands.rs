@@ -378,8 +378,12 @@ pub async fn ext_health_watch(
     app: AppHandle,
     on: bool,
     folder: Option<String>,
+    seq: Option<u64>,
 ) -> Result<(), JobError> {
-    with_core(app, move |_, core| core.health_watch(on, folder.as_deref())).await
+    with_core(app, move |_, core| {
+        core.health_watch_seq(on, folder.as_deref(), seq)
+    })
+    .await
 }
 
 #[tauri::command]

@@ -38,6 +38,7 @@ struct Harness {
     core: ExtensionsCore,
     runner: Arc<FakeRunner>,
     consent: Arc<FakeConsent>,
+    now: Arc<AtomicU64>,
     _home: tempfile::TempDir,
 }
 
@@ -69,6 +70,7 @@ fn harness(env_extra: Vec<(String, String)>, answer: bool) -> Harness {
         core,
         runner,
         consent,
+        now,
         _home: home,
     }
 }
@@ -142,4 +144,32 @@ fn install_in_a_terminal_asks_first() {
     );
     assert!(bad.consent.seen.lock().unwrap().is_empty());
     assert!(yes.runner.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_stale_health_watch_call_never_wins() {
+    const MINUTE: u64 = 60_000;
+    let h = harness(Vec::new(), true);
+    let lists = || h.runner.0.lock().unwrap().len();
+    h.core.health_set_interval(5).unwrap();
+
+    h.core.health_watch_seq(false, None, Some(2)).unwrap();
+    h.core.health_watch_seq(true, None, Some(1)).unwrap();
+    h.now.store(6 * MINUTE, Ordering::SeqCst);
+    h.core.tick();
+    h.core.wait_idle();
+    assert_eq!(lists(), 0, "the later off holds");
+
+    h.core.health_watch_seq(true, None, Some(3)).unwrap();
+    h.core.health_watch_seq(false, None, Some(3)).unwrap();
+    h.now.store(12 * MINUTE, Ordering::SeqCst);
+    h.core.tick();
+    h.core.wait_idle();
+    assert_eq!(lists(), 1, "a repeated number is stale too");
+
+    h.core.health_watch_seq(false, None, Some(4)).unwrap();
+    h.now.store(18 * MINUTE, Ordering::SeqCst);
+    h.core.tick();
+    h.core.wait_idle();
+    assert_eq!(lists(), 1);
 }

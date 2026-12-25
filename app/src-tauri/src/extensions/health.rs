@@ -98,6 +98,8 @@ pub(crate) fn run(ctx: &Ctx, cwd: &Path) -> Vec<HealthResult> {
 pub(crate) struct Schedule {
     pub watched: Option<Option<String>>,
     pub last_ms: u64,
+    /// The highest watch call number applied, so a call that arrives late is ignored.
+    pub seq: u64,
 }
 
 impl Schedule {
@@ -122,6 +124,7 @@ mod tests {
         let mut s = Schedule {
             watched: None,
             last_ms: 0,
+            seq: 0,
         };
         assert_eq!(s.due(5, 10 * MINUTE_MS), None);
         s.watched = Some(None);
