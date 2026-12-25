@@ -9,7 +9,10 @@ const notify = vi.hoisted(() => ({ notifyAttention: vi.fn(), setBadge: vi.fn() }
 vi.mock("@xterm/xterm", async () => (await import("../workspace/helpers")).xtermMock());
 vi.mock("@xterm/addon-fit", async () => (await import("../workspace/helpers")).fitMock());
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
-vi.mock("../../src/notify", () => notify);
+vi.mock("../../src/notify", async (original) => ({
+  ...(await original<object>()),
+  ...notify,
+}));
 
 // Load the mocked api once so its factory does not reset mocks seeded inside the first test.
 await import("../../src/api");

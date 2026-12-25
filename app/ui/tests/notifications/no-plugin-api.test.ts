@@ -5,8 +5,12 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 const PLUGIN = "@tauri-apps/plugin-notification";
-const srcDir: string = fileURLToPath(new URL("../../src/", import.meta.url));
-const packagePath: string = fileURLToPath(new URL("../../package.json", import.meta.url));
+// A plain string, so Vite does not rewrite it into an http URL.
+const here: string = import.meta.url;
+const srcDir: string = fileURLToPath(here.replace(/tests\/notifications\/[^/]+$/, "src/"));
+const packagePath: string = fileURLToPath(
+  here.replace(/tests\/notifications\/[^/]+$/, "package.json"),
+);
 
 function filesUnder(dir: string): string[] {
   const out: string[] = [];
