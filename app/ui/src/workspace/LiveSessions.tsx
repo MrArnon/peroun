@@ -3,6 +3,8 @@ import type { LiveSession } from "../api";
 import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import { ATTENTION_LABEL, type Attention } from "./attention";
+import { useSessionMenu } from "./session-menu/SessionMenuSlot";
+import { displayName, useSessionMarks } from "./sessionMeta";
 import { lastSegment, liveRemoval, onLiveRemovalChange, STATUS_LABEL } from "./store";
 
 type Props = {
@@ -40,6 +42,8 @@ export function useClosedRemoval(
 }
 
 export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearClosed }: Props) {
+  useSessionMarks();
+  const menu = useSessionMenu();
   return (
     <section className="live" aria-label="Live sessions">
       <div className="live-heading">
@@ -52,7 +56,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
       </div>
       {sessions.length === 0 && <p className="live-empty">No live sessions</p>}
       {sessions.map((s) => {
-        const title = lastSegment(s.cwd);
+        const title = displayName(s.agentSessionId, lastSegment(s.cwd));
         const mark = attention[s.key];
         const titleId = `live-title-${s.key.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`)}`;
         const markId = `live-mark-${s.key}`;
@@ -66,7 +70,10 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
               className="live-row"
               aria-label={`${title} — ${status}`}
               aria-describedby={describe ? markId : undefined}
+              data-session-id={s.agentSessionId ?? undefined}
               onClick={() => onOpen(s.key)}
+              onContextMenu={(e) => menu.trigger(e, e.currentTarget, s.agentSessionId)}
+              onKeyDown={(e) => menu.trigger(e, e.currentTarget, s.agentSessionId)}
             >
               <span className={`status-dot status-${s.state}`} aria-hidden="true" />
               <span id={titleId} className="live-title">
@@ -91,6 +98,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
           </div>
         );
       })}
+      {menu.slot}
     </section>
   );
 }
