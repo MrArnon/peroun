@@ -4,11 +4,13 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 mod shell;
+mod user_shell;
 
 pub use shell::{
     LoginShell, find_node, login_shell_path, merge_paths, parse_shell_agent_vars, parse_shell_path,
     read_login_shell, with_login_path, with_login_shell,
 };
+pub use user_shell::{ShellProgram, user_shell};
 
 /// Set by a running Claude Code for the processes it starts. A child agent that inherits them
 /// believes it is nested inside that session, or talks to the parent's IDE and message channel.
