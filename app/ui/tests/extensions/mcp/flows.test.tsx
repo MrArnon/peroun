@@ -373,7 +373,9 @@ test("masked health arguments are marked hidden and must be retyped before savin
   await waitFor(() => expect(document.body.textContent).toContain("--token=••• (hidden)"));
   fireEvent.click(await screen.findByRole("button", { name: "Arguments…" }));
   const box = screen.getByRole("textbox", { name: "Arguments, one per line" });
-  expect(box).toHaveAccessibleDescription(/Saving needs each ••• replaced with its value\./);
+  expect(box).toHaveAccessibleDescription(
+    "Do not put secrets in the arguments. Saving needs each ••• typed again; these arguments are stored in clear.",
+  );
   fireEvent.change(box, { target: { value: "--quick\n--json\n--token=•••" } });
   fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(

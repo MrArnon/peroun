@@ -165,7 +165,8 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
           />
           <span id={hint} className="mcp-hint">
             Do not put secrets in the arguments.
-            {hidden && ` Saving needs each ${MASK} replaced with its value.`}
+            {hidden &&
+              ` Saving needs each ${MASK} typed again; these arguments are stored in clear.`}
           </span>
           {refused && (
             <p className="mcp-error" role="alert">
