@@ -96,3 +96,53 @@ button.attachment-name {
 .image-preview-name {
   overflow-wrap: anywhere;
 }
+
+.mention-list {
+  position: absolute;
+  bottom: 100%;
+  left: var(--space-4);
+  z-index: 2;
+  min-width: 16ch;
+  max-width: min(60ch, calc(100% - 2 * var(--space-4)));
+  max-height: 12em;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
+}
+
+.mention-list [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.mention-list [aria-selected="true"] {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.mention-list svg {
+  flex: none;
+}
+
+.mention-list [role="option"] span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-list > p {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-fg);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}

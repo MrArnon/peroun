@@ -9,13 +9,16 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
-import { attachmentAddPaths, attachmentPick, attachmentRemove } from "../api";
+import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
 import { Icon } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
 import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
 import "./composer-extras.css";
+import { MentionList } from "./mentions/MentionList";
+import { insertMention, mentionAt } from "./mentions/mentionToken";
+import { useMentions } from "./mentions/useMentions";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
@@ -85,6 +88,7 @@ function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
 
 export function Composer({
   sessionKey,
+  cwd,
   disabled = false,
   slashCommands = [],
   onSend,
@@ -109,7 +113,8 @@ export function Composer({
     if (shownValue === undefined) setOwnValue(text);
     report?.(text);
   };
-  const [dismissed, setDismissed] = useState(false);
+  // Escape closes a list until the next edit: "/" the slash list, a token's key its mentions.
+  const [closed, setClosed] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const listId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -137,9 +142,17 @@ export function Composer({
   const dropping = useFileDrop(area, (paths) => adding(attachmentAddPaths(sessionKey, paths)));
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
-    word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
+    word === null || closed === "/"
+      ? []
+      : slashCommands.filter((c) => bare(c.name).startsWith(word));
   const open = options.length > 0;
-  const current = Math.min(active, Math.max(options.length - 1, 0));
+  const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
+  const token = !open && caret?.text === value ? mentionAt(value, caret.at) : null;
+  const tokenKey = token && `${token.start}:${token.query}`;
+  const { matches, truncated } = useMentions(cwd, token);
+  const mentioning = token !== null && tokenKey !== closed && matches.length > 0;
+  const count = open ? options.length : mentioning ? matches.length : 0;
+  const current = Math.min(active, Math.max(count - 1, 0));
   const optionId = (n: number) => `${listId}-opt-${n}`;
   const rows = Math.min(MAX_ROWS, value.split("\n").length);
   const currentModel = models.find((m) => m.value === model);
@@ -160,6 +173,18 @@ export function Composer({
   const accept = (c: SlashCommand) => {
     onChange(`/${bare(c.name)} `);
     setActive(0);
+  };
+
+  const track = (el: HTMLTextAreaElement) => setCaret({ text: el.value, at: el.selectionStart });
+
+  const mention = (m: FileMatch) => {
+    if (!token) return;
+    const next = insertMention(value, token, m);
+    setCaret({ text: next.text, at: next.caret });
+    setActive(0);
+    flushSync(() => onChange(next.text));
+    box.current?.focus();
+    box.current?.setSelectionRange(next.caret, next.caret);
   };
 
   useEffect(() => {
@@ -203,6 +228,16 @@ export function Composer({
           ))}
         </div>
       )}
+      {mentioning && (
+        <MentionList
+          id={listId}
+          matches={matches}
+          active={current}
+          truncated={truncated}
+          optionId={optionId}
+          onPick={mention}
+        />
+      )}
       <div ref={area} className="composer-box" data-dropping={dropping || undefined}>
         {pending.length > 0 &&
           (mod ? (
@@ -218,9 +253,9 @@ export function Composer({
         <textarea
           ref={box}
           aria-label="Message"
-          aria-controls={open ? listId : undefined}
-          aria-expanded={open}
-          aria-activedescendant={open ? optionId(current) : undefined}
+          aria-controls={count ? listId : undefined}
+          aria-expanded={count > 0}
+          aria-activedescendant={count ? optionId(current) : undefined}
           value={value}
           disabled={disabled}
           rows={rows}
@@ -235,27 +270,29 @@ export function Composer({
             );
           }}
           onChange={(e) => {
-            setDismissed(false);
+            setClosed(null);
             setActive(0);
+            track(e.target);
             onChange(e.target.value);
           }}
+          onSelect={(e) => track(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (open) {
+            if (count) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                const step = e.key === "ArrowDown" ? 1 : options.length - 1;
-                setActive((current + step) % options.length);
+                setActive((current + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
                 return;
               }
               if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
                 e.preventDefault();
-                accept(options[current]);
+                if (open) accept(options[current]);
+                else mention(matches[current]);
                 return;
               }
               if (e.key === "Escape") {
                 e.preventDefault();
-                setDismissed(true);
+                setClosed(tokenKey ?? "/");
                 return;
               }
             }
