@@ -14,10 +14,13 @@ export function elapsed(ms: number): string {
   return min ? `${h} ${min} min` : h;
 }
 
+const oneDecimal = (n: number): string => n.toFixed(1).replace(/\.0$/, "");
+
 export function tokens(n: number): string {
   if (n < 1000) return `${n} tokens`;
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k tokens`;
-  return `${(n / 1_000_000).toFixed(1)}M tokens`;
+  // 999_950 would round up to "1000.0k".
+  if (n < 999_950) return `${oneDecimal(n / 1000)}k tokens`;
+  return `${oneDecimal(n / 1_000_000)}M tokens`;
 }
 
 export const toolUses = (n: number): string => `${n} tool ${n === 1 ? "use" : "uses"}`;
