@@ -32,7 +32,7 @@
   color: var(--danger-bg);
 }
 .task-desc {
-  flex: 1;
+  flex: 1 1 16ch;
   min-width: 0;
   overflow-wrap: anywhere;
 }
