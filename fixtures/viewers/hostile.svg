@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40" onload="fetch('http://127.0.0.1:47801/svg-onload')">
+<script>fetch("http://127.0.0.1:47801/svg-script")</script>
+<rect width="80" height="40" fill="#5fb3c4"/>
+<image href="http://127.0.0.1:47801/svg-image.png" xlink:href="http://127.0.0.1:47801/svg-xlink.png" width="20" height="20"/>
+<style>@import url("http://127.0.0.1:47801/svg-import.css"); rect { fill: url(http://127.0.0.1:47801/svg-fill#a); }</style>
+</svg>

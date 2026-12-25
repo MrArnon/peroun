@@ -17,3 +17,6 @@ extend-ignore-re = ['(?:text|visible): "Ome"']
 caf = "caf"
 # a streamed text fragment in test data
 Hel = "Hel"
+# feature names of the parquet crate (flate2, flate2-rust_backened)
+flate = "flate"
+backened = "backened"
