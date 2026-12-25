@@ -3,7 +3,7 @@ import type { AgentHistoryEntry, HostEntry, LiveSession, Profile, SessionRow } f
 import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
 import type { Scene } from "./fake";
-import { managerScene } from "./manager";
+import { longManagerScene, managerScene } from "./manager";
 
 export type DemoState =
   | "empty"
@@ -18,6 +18,7 @@ export type DemoState =
   | "settings"
   | "new-session"
   | "profile-error"
+  | CheckState
   | ManagerState;
 
 /** Scenes of the Plugins and MCP manager. */
@@ -33,8 +34,17 @@ export const MANAGER_STATES = [
   "mcp-add-program",
   "mcp-add-web",
   "problem-marker",
+  "available-long",
+  "available-filter",
+  "available-details",
+  "actions-menu-last-row",
+  "mcp-actions-menu",
 ] as const;
 export type ManagerState = (typeof MANAGER_STATES)[number];
+
+/** Scenes for the layout check: long text in chat cards, and the notification status lines. */
+export const CHECK_STATES = ["long-text", "notifications"] as const;
+export type CheckState = (typeof CHECK_STATES)[number];
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "empty", title: "Empty app with the brand mark" },
@@ -63,6 +73,13 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "mcp-add-program", title: "Add an MCP server: local program" },
   { id: "mcp-add-web", title: "Add an MCP server: web address" },
   { id: "problem-marker", title: "Problem marker on Plugins and MCP" },
+  { id: "available-long", title: "Available plugins: 5,000 from three marketplaces" },
+  { id: "available-filter", title: "Available plugins with a marketplace and a search" },
+  { id: "available-details", title: "Available plugin details with both cost lines" },
+  { id: "actions-menu-last-row", title: "Actions menu on the last installed plugin" },
+  { id: "mcp-actions-menu", title: "Actions menu on an MCP server" },
+  { id: "long-text", title: "Long paths, URLs, commands and tables in chat cards" },
+  { id: "notifications", title: "Notification settings with a problem and a test result" },
 ];
 
 const HOUR = 3_600_000;
@@ -320,6 +337,50 @@ const BETA = history(
   },
 );
 
+const LONG_PATH = `${dir("omega")}/${Array.from({ length: 14 }, (_, n) => `nested-folder-level-${n + 1}`).join("/")}/a-file-name-without-any-spaces-at-all.config.json`;
+const LONG_URL = `https://docs.example.test/reference/${"very-long-section-name-".repeat(8)}end?query=${"x".repeat(60)}`;
+const LONG_COMMAND = `node scripts/check.js --input ${LONG_PATH} --report=${"report-part-".repeat(10)}end.txt`;
+const WIDE_TABLE = `| ${Array.from({ length: 12 }, (_, n) => `Column number ${n + 1}`).join(" | ")} |\n|${" --- |".repeat(12)}\n| ${Array.from({ length: 12 }, (_, n) => `value ${n + 1}`).join(" | ")} |`;
+
+const LONG = history(
+  ready("omega"),
+  models("demo-medium", "high"),
+  { kind: "userPrompt", text: `Check ${LONG_PATH} against ${LONG_URL}` },
+  {
+    kind: "assistantMessage",
+    messageId: "l1",
+    blocks: [{ type: "toolUse", id: "l-t1", name: "Read", input: { file_path: LONG_PATH } }],
+  },
+  { kind: "toolResult", toolUseId: "l-t1", text: `Read ${LONG_PATH}: 12 lines`, isError: false },
+  {
+    kind: "questionRequest",
+    requestId: "l-q1",
+    questions: [
+      {
+        question: `Which file should the check use? The config sits at ${LONG_PATH}`,
+        header: "Source",
+        multiSelect: false,
+        options: [
+          { label: LONG_PATH, description: `The file in the folder, as found at ${LONG_PATH}` },
+          { label: LONG_URL, description: `The published copy at ${LONG_URL}` },
+        ],
+      },
+    ],
+  },
+  {
+    kind: "planRequest",
+    requestId: "l-p1",
+    plan: `## Plan\n\n${WIDE_TABLE}\n\n\`\`\`\n${LONG_COMMAND}\n\`\`\`\n\nThen read ${LONG_URL} and compare.`,
+  },
+  {
+    kind: "permissionRequest",
+    requestId: "l-r1",
+    toolName: "Bash",
+    input: { command: LONG_COMMAND, description: "Run the check" },
+    canAllowAlways: true,
+  },
+);
+
 // A session that has not had its first prompt: no `ready` yet, so no mode pill.
 const OMEGA = history(gitNotice("omega"), commands, models(null, null));
 
@@ -388,6 +449,22 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
     case "mcp-add-web":
     case "problem-marker":
       return { ...chat, ext: managerScene(now) };
+    case "available-long":
+    case "available-filter":
+    case "available-details":
+    case "mcp-actions-menu":
+      return { ...chat, ext: longManagerScene(now) };
+    case "actions-menu-last-row":
+      return { ...chat, ext: longManagerScene(now, 40) };
+    case "long-text":
+      return {
+        ...base,
+        live: [live("omega", "waiting")],
+        history: { "demo-omega": LONG },
+        layout: { panes: [{ tabs: [chatTab("omega")], active: chatTab("omega") }], focus: 0 },
+      };
+    case "notifications":
+      return { ...chat, notify: { outcome: "failed", reason: "noService" } };
     case "groups":
       return {
         ...chat,

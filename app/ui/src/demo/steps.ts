@@ -1,5 +1,6 @@
+import { notifyAttention } from "../notify";
 import { sendAgentEvent } from "./fake";
-import type { DemoState, ManagerState } from "./scenes";
+import type { CheckState, DemoState, ManagerState } from "./scenes";
 
 async function until<T>(find: () => T | null | undefined, ms = 5000): Promise<T> {
   const end = performance.now() + ms;
@@ -57,6 +58,19 @@ const openAddForm = async (name: string) => {
   await click("Add server");
   await fill(() => fieldNamed("Name"), name);
 };
+
+const showAvailable = async () => {
+  await openManager();
+  await click("Show available plugins");
+  await until(() => byLabel("Available plugins"));
+};
+
+const choose = (select: HTMLSelectElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+const frames = () => new Promise((r) => setTimeout(r, 100));
 
 const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
   plugins: async () => {
@@ -127,11 +141,45 @@ const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
       100,
     );
   },
+  "available-long": showAvailable,
+  "available-filter": async () => {
+    await showAvailable();
+    choose(await until(() => byLabel<HTMLSelectElement>("Marketplace")), "m:local-plugins");
+    await fill(() => byLabel<HTMLInputElement>("Search plugins"), "harbor");
+  },
+  "available-details": async () => {
+    await showAvailable();
+    await click("harbor-beacon-15 details");
+  },
+  "actions-menu-last-row": async () => {
+    await openManager();
+    const last = await until(() => button("More actions for installed-harbor-40"));
+    const panel = last.closest<HTMLElement>(".plg-panel");
+    if (panel) panel.scrollTop = panel.scrollHeight;
+    // The panel's scroll event would close a menu opened before it lands.
+    await frames();
+    last.click();
+  },
+  "mcp-actions-menu": async () => {
+    await checkServers();
+    await click("More actions for docs-search");
+  },
+};
+
+const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
+  "long-text": async () =>
+    (await until(() => document.querySelector<HTMLButtonElement>(".tool-toggle"))).click(),
+  notifications: async () => {
+    await notifyAttention("alpha", "needsYou", false);
+    await click("Settings");
+    await click("Send a test notification");
+  },
 };
 
 // Steps that bring the rendered app to the state, as a user would.
 export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...MANAGER_STEPS,
+  ...CHECK_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {

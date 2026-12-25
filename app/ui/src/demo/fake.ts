@@ -1,7 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
-import type { AgentHistoryEntry, LiveSession, Profile, SessionRow } from "../api";
+import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
 import { extCommand } from "./fakeExt";
 import { EMPTY_EXT, type ExtScene } from "./manager";
 
@@ -17,6 +17,8 @@ export type Scene = {
   storage: Record<string, string>;
   /** The Plugins and MCP manager; empty when not given. */
   ext?: ExtScene;
+  /** What the system answers to a session's notification; a test is always sent. */
+  notify?: NotifyOutcome;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -76,6 +78,10 @@ export function installFake(scene: Scene): void {
           return { path: "/work/demo/alpha-worktree", branch: "demo/worktree" };
         case "plugin:window|is_focused":
           return true;
+        case "notify_send":
+          return args?.kind === "test"
+            ? { outcome: "sent" }
+            : (scene.notify ?? { outcome: "sent" });
         default:
           return extCommand(cmd, args, ext);
       }

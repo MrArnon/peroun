@@ -237,3 +237,46 @@ export function managerScene(now: number): ExtScene {
     live: { "demo-alpha": [liveRow("docs-search", "connected")] },
   };
 }
+
+const WORDS = ["atlas", "beacon", "cobalt", "drift", "ember", "fjord", "garnet", "harbor"];
+const MARKETS = ["team-plugins", "shared-directory-of-community-made-extensions", "local-plugins"];
+const LONG_TEXT =
+  "Checks every file the change touches against the folder's style rules, explains each finding in plain words, suggests a fix for the ones it can repair, and keeps a short record of what it changed so the review can follow along.";
+
+// Deterministic, so screenshots of the scene compare from run to run.
+function longOffer(n: number): AvailablePlugin {
+  const name =
+    n % 97 === 0
+      ? `extremely-long-plugin-name-for-checking-the-ellipsis-${WORDS[n % 8]}-${n}`
+      : `${WORDS[n % 8]}-${WORDS[(n >> 3) % 8]}-${n}`;
+  const marketplace = MARKETS[n % 3];
+  const description =
+    n % 7 === 0 ? null : n % 3 === 0 ? `${LONG_TEXT} Variant ${n}.` : `Helper number ${n}.`;
+  return {
+    id: `${name}@${marketplace}`,
+    name,
+    marketplace,
+    version: n % 11 === 0 ? null : `0.${n % 10}.${n % 4}`,
+    description,
+    installed: n % 50 === 1,
+    cost: n % 5 === 0 ? { everyTurn: 120 + n, whenInvoked: 2400 + n } : null,
+  };
+}
+
+/** The manager with 5,000 available plugins, and `installed` installed ones for a long list. */
+export function longManagerScene(now: number, installed = 0): ExtScene {
+  const base = managerScene(now);
+  const extra = Array.from({ length: installed }, (_, n) =>
+    plugin(`installed-${WORDS[n % 8]}-${n + 1}`, {
+      description: n % 2 === 0 ? LONG_TEXT : null,
+      scope: n % 4 === 0 ? "project" : "user",
+      projectPath: n % 4 === 0 ? FOLDER : null,
+    }),
+  );
+  return {
+    ...base,
+    installed: [...base.installed, ...extra],
+    available: Array.from({ length: 5000 }, (_, n) => longOffer(n + 1)),
+    stuck: [],
+  };
+}
