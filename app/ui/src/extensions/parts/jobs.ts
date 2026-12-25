@@ -20,8 +20,10 @@ export type Toast = {
 
 const INFO_MS = 6000;
 const LINES_KEPT = 5;
-// Kept so a job that ends before its start call returns is still seen.
-const EARLY_LIMIT = 50;
+// Kept so a job that ends before its start call returns is still seen, and so a later caller
+// handed the same coalesced id gets the result too.
+const ENDED_MS = 60_000;
+const ENDED_LIMIT = 500;
 
 const isJobError = (e: unknown): e is JobError =>
   typeof e === "object" &&
@@ -49,8 +51,8 @@ export function useJobs(): Jobs & {
   lines: Line[];
   announce: AnnounceFn;
 } {
-  const waiting = useRef(new Map<string, (e: JobEvent) => void>());
-  const early = useRef(new Map<string, JobEvent>());
+  const waiting = useRef(new Map<string, ((e: JobEvent) => void)[]>());
+  const ended = useRef(new Map<string, { event: JobEvent; atMs: number }>());
   const nextId = useRef(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
@@ -60,17 +62,16 @@ export function useJobs(): Jobs & {
     () =>
       onExtJob((e) => {
         if (e.state !== "done" && e.state !== "failed") return;
+        const now = Date.now();
+        const kept = ended.current;
+        for (const [id, { atMs }] of kept) {
+          if (now - atMs < ENDED_MS && kept.size < ENDED_LIMIT) break;
+          kept.delete(id);
+        }
+        kept.set(e.jobId, { event: e, atMs: now });
         const settle = waiting.current.get(e.jobId);
-        if (settle) {
-          waiting.current.delete(e.jobId);
-          settle(e);
-          return;
-        }
-        early.current.set(e.jobId, e);
-        if (early.current.size > EARLY_LIMIT) {
-          const oldest = early.current.keys().next().value;
-          if (oldest !== undefined) early.current.delete(oldest);
-        }
+        waiting.current.delete(e.jobId);
+        for (const s of settle ?? []) s(e);
       }),
     [],
   );
@@ -82,13 +83,12 @@ export function useJobs(): Jobs & {
     } catch (e) {
       return { ok: false, error: asJobError(e) };
     }
-    const seen = early.current.get(jobId);
-    if (seen) {
-      early.current.delete(jobId);
-      return outcome<T>(seen);
-    }
+    const seen = ended.current.get(jobId);
+    if (seen) return outcome<T>(seen.event);
     return new Promise((resolve) => {
-      waiting.current.set(jobId, (e) => resolve(outcome<T>(e)));
+      const all = waiting.current.get(jobId) ?? [];
+      all.push((e) => resolve(outcome<T>(e)));
+      waiting.current.set(jobId, all);
     });
   }, []);
 
