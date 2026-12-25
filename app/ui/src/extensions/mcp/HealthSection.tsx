@@ -3,6 +3,7 @@ import {
   extHealthPick,
   extHealthRemove,
   extHealthSetArgs,
+  extHealthSettings,
   type HealthCommand,
   type HealthResult,
 } from "../api";
@@ -23,8 +24,13 @@ const errorText = (e: unknown) =>
     ? (e as { message: string }).message
     : "That did not work.";
 
-const isDeclined = (e: unknown) =>
-  typeof e === "object" && e !== null && (e as { code?: unknown }).code === "declined";
+const codeOf = (e: unknown) =>
+  typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+
+/** The core's mask for a secret-looking part of an argument. */
+export const MASK = "•••";
+const isHidden = (arg: string) => arg.includes(MASK);
+export const RETYPE = `Enter the hidden arguments again: replace each ${MASK} with its value.`;
 
 export const toLines = (text: string) => {
   const lines = text.replace(/\r/g, "").split("\n");
@@ -35,10 +41,13 @@ export const toLines = (text: string) => {
 export function HealthSection({ server, command, result, nowMs, jobs, onCommand }: Props) {
   const [editing, setEditing] = useState(false);
   const [args, setArgs] = useState("");
+  const [refused, setRefused] = useState<string | null>(null);
   const hint = useId();
   const field = useId();
+  const hidden = command?.args.some(isHidden) ?? false;
 
-  const fail = (e: unknown) => jobs.toast(isDeclined(e) ? "Cancelled" : errorText(e), "error");
+  const fail = (e: unknown) =>
+    jobs.toast(codeOf(e) === "declined" ? "Cancelled" : errorText(e), "error");
 
   const pick = async () => {
     try {
@@ -59,16 +68,28 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
     }
   };
 
+  // Arguments come redacted, so a mask left in place would replace the real value.
   const save = async () => {
     if (!command) return;
     const next = toLines(args);
+    if (next.some(isHidden)) {
+      setRefused(RETYPE);
+      return;
+    }
     try {
       await extHealthSetArgs(server, next);
-      onCommand({ ...command, args: next });
-      setEditing(false);
     } catch (e) {
-      fail(e);
+      if (codeOf(e) === "invalidInput") setRefused(errorText(e));
+      else fail(e);
+      return;
     }
+    setEditing(false);
+    setRefused(null);
+    const saved = await extHealthSettings().then(
+      (s) => s.commands[server],
+      () => undefined,
+    );
+    onCommand(saved ?? { ...command, args: next.map(() => MASK) });
   };
 
   if (!command) {
@@ -84,7 +105,18 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
 
   return (
     <div className="mcp-section-body">
-      <span className="mcp-mono">{[command.program, ...command.args].join(" ")}</span>
+      <span className="mcp-mono">
+        {command.program}
+        {command.args.map((a, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: arguments repeat and keep their order.
+          <span key={i}>
+            {" "}
+            {a}
+            {isHidden(a) && <span className="mcp-hidden"> (hidden)</span>}
+          </span>
+        ))}
+      </span>
+      {hidden && <span className="mcp-hint">{MASK} marks a hidden part of an argument.</span>}
       {result && (
         <span className="mcp-muted">
           last run: {result.healthy ? "healthy" : "failed"}
@@ -101,6 +133,7 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
           aria-expanded={editing}
           onClick={() => {
             setArgs(command.args.join("\n"));
+            setRefused(null);
             setEditing((v) => !v);
           }}
         >
@@ -128,7 +161,13 @@ export function HealthSection({ server, command, result, nowMs, jobs, onCommand 
           />
           <span id={hint} className="mcp-hint">
             Do not put secrets in the arguments.
+            {hidden && ` Saving needs each ${MASK} replaced with its value.`}
           </span>
+          {refused && (
+            <p className="mcp-error" role="alert">
+              {refused}
+            </p>
+          )}
           <div className="mcp-actions">
             <button type="button" className="dialog-button" data-variant="primary" onClick={save}>
               Save arguments

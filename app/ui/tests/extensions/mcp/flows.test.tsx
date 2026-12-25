@@ -183,6 +183,10 @@ test("health arguments are saved one per line", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Arguments…" }));
   const box = screen.getByRole("textbox", { name: "Arguments, one per line" });
   fireEvent.change(box, { target: { value: "--quick\r\n--json\n\n" } });
+  ext.extHealthSettings.mockResolvedValue({
+    intervalMinutes: 0,
+    commands: { "srv-a": { program: "/opt/checks/check-a", args: ["--quick", "--json"] } },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
   await waitFor(() =>
     expect(ext.extHealthSetArgs).toHaveBeenCalledWith("srv-a", ["--quick", "--json"]),
@@ -322,4 +326,65 @@ test("a status this build does not know reads as Unknown", async () => {
   expect(within(rowOf("srv-live")).getAllByText("Connected").length).toBeGreaterThan(0);
   await openDetails("srv-new");
   expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+});
+
+const maskedCommand = () => {
+  ext.extHealthSettings.mockResolvedValue({
+    intervalMinutes: 0,
+    commands: { "srv-m": { program: "/opt/checks/check-m", args: ["--quick", "--token=•••"] } },
+  });
+  jobResults.set("job-list", listResult([server("srv-m", "connected")]));
+};
+
+test("masked health arguments are marked hidden and must be retyped before saving", async () => {
+  maskedCommand();
+  renderPanel({ folder: freshFolder() });
+  await checkNow("srv-m");
+  await openDetails("srv-m");
+  await waitFor(() => expect(document.body.textContent).toContain("--token=••• (hidden)"));
+  fireEvent.click(await screen.findByRole("button", { name: "Arguments…" }));
+  const box = screen.getByRole("textbox", { name: "Arguments, one per line" });
+  expect(box).toHaveAccessibleDescription(/Saving needs each ••• replaced with its value\./);
+  fireEvent.change(box, { target: { value: "--quick\n--json\n--token=•••" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Enter the hidden arguments again: replace each ••• with its value.",
+  );
+  expect(ext.extHealthSetArgs).not.toHaveBeenCalled();
+
+  ext.extHealthSettings.mockResolvedValue({
+    intervalMinutes: 0,
+    commands: {
+      "srv-m": { program: "/opt/checks/check-m", args: ["--quick", "--json", "--token=•••"] },
+    },
+  });
+  fireEvent.change(box, { target: { value: "--quick\n--json\n--token=fake-pass-long" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
+  await waitFor(() =>
+    expect(ext.extHealthSetArgs).toHaveBeenCalledWith("srv-m", [
+      "--quick",
+      "--json",
+      "--token=fake-pass-long",
+    ]),
+  );
+  await waitFor(() => expect(document.body.textContent).toContain("--json --token=••• (hidden)"));
+  expect(document.body.textContent).not.toContain("fake-pass-long");
+});
+
+test("the core's refusal of hidden arguments is shown in the editor", async () => {
+  maskedCommand();
+  ext.extHealthSetArgs.mockRejectedValue({
+    code: "invalidInput",
+    message: "Enter the hidden arguments again",
+  });
+  const panel = renderPanel({ folder: freshFolder() });
+  await checkNow("srv-m");
+  await openDetails("srv-m");
+  fireEvent.click(await screen.findByRole("button", { name: "Arguments…" }));
+  const box = screen.getByRole("textbox", { name: "Arguments, one per line" });
+  fireEvent.change(box, { target: { value: "--token=fake-pass-long" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save arguments" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter the hidden arguments again");
+  expect(screen.getByRole("textbox", { name: "Arguments, one per line" })).toBeInTheDocument();
+  expect(panel.toast).not.toHaveBeenCalledWith("Enter the hidden arguments again", "error");
 });
