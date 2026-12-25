@@ -43,6 +43,8 @@ type SdkQuery = AsyncIterable<unknown> & {
     refuseIfBusy?: boolean;
   }): Promise<unknown>;
   rewindFiles?(userMessageId: string, options: { dryRun: boolean }): Promise<unknown>;
+  stopTask?(taskId: string): Promise<void>;
+  backgroundTasks?(toolUseId?: string): Promise<boolean>;
   close(): void;
 };
 
@@ -308,6 +310,9 @@ export function createClaudeBackend(
       let modeChecked = requested === undefined;
       const q = queryFn({ prompt: input.iterable, options });
       const rewind = typeof q.rewindFiles === "function" ? q.rewindFiles.bind(q) : undefined;
+      const stop = typeof q.stopTask === "function" ? q.stopTask.bind(q) : undefined;
+      const toBackground =
+        typeof q.backgroundTasks === "function" ? q.backgroundTasks.bind(q) : undefined;
 
       let commandsAsked = 0;
       // Asked when the session opens, before any prompt; the agent answers without the model.
@@ -548,6 +553,25 @@ export function createClaudeBackend(
               rewindFiles: async (uuid: string, dryRun: boolean) => {
                 assertOpen();
                 return toRewindResult(await rewind(uuid, { dryRun }), dryRun);
+              },
+            }
+          : {}),
+        ...(stop
+          ? {
+              stopTask: async (taskId: string) => {
+                assertOpen();
+                await stop(taskId);
+              },
+            }
+          : {}),
+        ...(toBackground
+          ? {
+              backgroundTasks: async (toolUseId?: string) => {
+                assertOpen();
+                const moved = await (toolUseId === undefined
+                  ? toBackground()
+                  : toBackground(toolUseId));
+                return moved === true;
               },
             }
           : {}),

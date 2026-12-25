@@ -2,6 +2,7 @@ import type { AgentBackend, AgentSession } from "./backend.js";
 import { FORK_FAILED, FORK_NOT_SAVED, FORK_NOT_STARTED } from "./claude/checkpoints.js";
 import { isMessageId, parseImages } from "./claude/content.js";
 import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
+import { isTaskId } from "./claude/tasks.js";
 import {
   type AgentEvent,
   type AgentResponse,
@@ -306,6 +307,29 @@ export function createServer(
           const known = e instanceof Error && FORK_MESSAGES.includes(e.message);
           throw new RpcError(BACKEND_ERROR, known ? (e as Error).message : FORK_FAILED);
         }
+      }
+      case "session/stopTask": {
+        const p = objectParams(params);
+        const s = session(p);
+        if (!isTaskId(p.taskId)) throw new RpcError(INVALID_PARAMS, "taskId is not a task id");
+        if (!s.stopTask) throw new RpcError(METHOD_NOT_FOUND, "this agent cannot stop tasks");
+        await plain(s.stopTask(p.taskId), "Could not stop the task");
+        return {};
+      }
+      case "session/backgroundTasks": {
+        const p = objectParams(params);
+        const s = session(p);
+        if (p.toolUseId !== undefined && !isTaskId(p.toolUseId)) {
+          throw new RpcError(INVALID_PARAMS, "toolUseId is not a tool use id");
+        }
+        if (!s.backgroundTasks) {
+          throw new RpcError(METHOD_NOT_FOUND, "this agent cannot move work to the background");
+        }
+        const moved = await plain(
+          s.backgroundTasks(p.toolUseId),
+          "Could not move the work to the background",
+        );
+        return { moved };
       }
       case "session/close": {
         const p = objectParams(params);
