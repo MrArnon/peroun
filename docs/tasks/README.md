@@ -114,7 +114,7 @@ files, not the table.
 | [P3-T38](P3-T38-verification-and-0-6-0.md) | Verification and 0.6.0 | plan-3c-composer-and-sessions | done | P3-T20, P3-T21, P3-T22, P3-T23, P3-T24, P3-T25, P3-T26, P3-T27, P3-T28, P3-T29, P3-T30, P3-T31, P3-T32, P3-T33, P3-T34, P3-T35, P3-T36, P3-T37 |
 | [P3-T39](P3-T39-mode-colours.md) | Mode colours | plan-3d-mode-colours | done | P3-T38 |
 | [P3-T40](P3-T40-verification-and-0-6-1.md) | Verification and 0.6.1 | plan-3d-mode-colours | done | P3-T39 |
-| [P4-S1](P4-S1-viewer-webview-probe.md) | Viewer webview probe | plan-4-viewers | todo | P3-T40 |
+| [P4-S1](P4-S1-viewer-webview-probe.md) | Viewer webview probe | plan-4-viewers | done | P3-T40 |
 | [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | todo | P2-T14, P4-T19 |
 | [P4-T02](P4-T02-interfaces-room-and-slots.md) | Interfaces, room and slots | plan-4-viewers | todo | P4-S1, P3-T40 |
 | [P4-T03](P4-T03-file-access-kinds-and-reads.md) | File access, kinds and reads | plan-4-viewers | todo | P4-T02 |
@@ -146,7 +146,7 @@ files, not the table.
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
-- Plan 4: 0/21 done
+- Plan 4: 1/21 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
 - Plan 7: 2/4 done
