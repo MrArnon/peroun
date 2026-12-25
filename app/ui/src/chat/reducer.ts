@@ -65,6 +65,8 @@ export type ChatState = {
   modeFromSettings?: boolean;
   /** Why the agent did not start in the requested mode. */
   modeNote?: string;
+  /** Counts the agent's mode refusals, so one that repeats the last note still shows as new. */
+  modeRefusals?: number;
   /** The mode the session was started with; null when the user's settings decide. */
   requestedMode?: string | null;
   slashCommands: string[];
@@ -191,7 +193,12 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "settingsMode":
       return state.mode === null ? { ...state, mode: action.mode, modeFromSettings: true } : state;
     case "modeUnavailable":
-      return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
+      return {
+        ...state,
+        mode: action.actual || state.mode,
+        modeNote: action.reason,
+        modeRefusals: (state.modeRefusals ?? 0) + 1,
+      };
     case "promptFailed":
       return { ...state, running: false, lastTurn: "error" };
     case "turnEnd":
