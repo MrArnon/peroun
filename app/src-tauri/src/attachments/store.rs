@@ -204,11 +204,11 @@ fn image_len(taken: &Taken) -> usize {
     }
 }
 
-// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
 fn held_len(p: &Pending) -> usize {
     image_len(&p.taken) + p.shown.preview_data_url.as_ref().map_or(0, String::len)
 }
 
+// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
 fn bad_name(path: &Path) -> bool {
     let Some(text) = path.to_str() else {
         return true;
