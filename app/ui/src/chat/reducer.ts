@@ -1,4 +1,12 @@
-import type { AgentEvent, AgentResponse, ModelOption, SlashCommand } from "../agent-types";
+import type {
+  AgentEvent,
+  AgentResponse,
+  ModelOption,
+  SentImage,
+  SlashCommand,
+  TaskInfo,
+} from "../agent-types";
+import { isActive } from "./tasks/active";
 
 const MAX_HOOK_ENTRIES = 50;
 
@@ -9,8 +17,14 @@ type RequestEvent = Extract<
   { kind: "permissionRequest" | "questionRequest" | "planRequest" }
 >;
 
+type UserExtras = {
+  uuid?: string;
+  images?: (SentImage & { previewDataUrl?: string })[];
+  files?: { kind: "file" | "folder"; name: string }[];
+};
+
 export type ChatItem =
-  | { kind: "user"; text: string }
+  | ({ kind: "user"; text: string } & UserExtras)
   | {
       kind: "assistant";
       messageId: string;
@@ -51,6 +65,8 @@ export type ChatState = {
   modeFromSettings?: boolean;
   /** Why the agent did not start in the requested mode. */
   modeNote?: string;
+  /** Counts the agent's mode refusals, so one that repeats the last note still shows as new. */
+  modeRefusals?: number;
   /** The mode the session was started with; null when the user's settings decide. */
   requestedMode?: string | null;
   slashCommands: string[];
@@ -63,15 +79,18 @@ export type ChatState = {
   pendingResults?: Record<string, { text: string; isError: boolean }>;
   /** How full the context window is, from the usage the agent sends; absent until it does. */
   context?: { usedTokens: number; windowTokens: number | null };
+  tasks?: Record<string, TaskInfo>;
+  lastTurn?: "ok" | "error";
 };
 
 export type ChatAction =
   | AgentEvent
-  | { kind: "userPrompt"; text: string }
+  | ({ kind: "userPrompt"; text: string } & UserExtras)
   | { kind: "answered"; requestId: string; summary: string }
   | { kind: "responded"; requestId: string; response: AgentResponse }
   | { kind: "promptFailed" }
-  | { kind: "modeRequested"; mode: string | null };
+  | { kind: "modeRequested"; mode: string | null }
+  | { kind: "clearFinishedTasks" };
 
 export function summarizeResponse(r: AgentResponse): string {
   if (r.kind === "permission") {
@@ -113,14 +132,23 @@ function updateRequest(
   };
 }
 
+// A closed session runs nothing, so its active tasks go; clearing keeps only those.
+const tasksThat = (tasks: ChatState["tasks"], active: boolean) =>
+  Object.fromEntries(Object.entries(tasks ?? {}).filter(([, t]) => isActive(t.status) === active));
+
 export function reduce(state: ChatState, action: ChatAction): ChatState {
   switch (action.kind) {
-    case "userPrompt":
+    case "userPrompt": {
+      const { kind, uuid, ...sent } = action;
+      // An id names one message, so a repeat of it cannot be rewound or forked from.
+      const repeat = state.items.some((i) => i.kind === "user" && i.uuid === uuid);
       return {
         ...state,
         running: true,
-        items: [...state.items, { kind: "user", text: action.text }],
+        lastTurn: undefined,
+        items: [...state.items, { ...sent, kind: "user", uuid: repeat ? undefined : uuid }],
       };
+    }
     case "userMessage":
       return { ...state, items: [...state.items, { kind: "user", text: action.text }] };
     case "answered":
@@ -165,11 +193,21 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "settingsMode":
       return state.mode === null ? { ...state, mode: action.mode, modeFromSettings: true } : state;
     case "modeUnavailable":
-      return { ...state, mode: action.actual || state.mode, modeNote: action.reason };
+      return {
+        ...state,
+        mode: action.actual || state.mode,
+        modeNote: action.reason,
+        modeRefusals: (state.modeRefusals ?? 0) + 1,
+      };
     case "promptFailed":
-      return { ...state, running: false };
+      return { ...state, running: false, lastTurn: "error" };
     case "turnEnd":
-      return { ...state, running: false, items: endStreaming(state.items) };
+      return {
+        ...state,
+        running: false,
+        lastTurn: action.isError ? "error" : "ok",
+        items: endStreaming(state.items),
+      };
     case "closed": {
       if (state.closed) return state;
       // Nothing can answer a request once its session is gone.
@@ -181,6 +219,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         running: false,
         closed: true,
         items: [...items, { kind: "notice", text: closedNotice(action.reason) }],
+        tasks: tasksThat(state.tasks, false),
       };
     }
     case "textDelta": {
@@ -343,6 +382,13 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       return { ...state, items: [...state.items, { kind: "notice", text: action.text }] };
     case "error":
       return { ...state, items: [...state.items, { kind: "notice", text: action.message }] };
+    case "task":
+      return { ...state, tasks: { ...state.tasks, [action.task.taskId]: action.task } };
+    case "clearFinishedTasks":
+      return {
+        ...state,
+        tasks: tasksThat(state.tasks, true),
+      };
     default:
       return state;
   }

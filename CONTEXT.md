@@ -25,3 +25,12 @@ Use these terms consistently in code, docs, commit messages and the UI.
 | Scope | Where a plugin or MCP server is set up and who it applies to: user (you, in every folder), project (everyone in a folder, saved in the folder), local (you, in one folder) or managed (set by your organisation, read-only) |
 | Health command | An optional program of the user's own, picked per MCP server, that Peroun runs to check the server: exit 0 means healthy |
 | Keychain helper | `peroun-mcp-env`, the small program the agent starts in place of a server, or runs for its headers, so a server's saved values reach it from the OS keychain and never sit in the agent's configuration |
+| Attachment | An image, file or folder added to a message from the attach dialog, a drop or a paste. Images go to the agent as image content; files and folders go as mentions after the text |
+| Mention | `@<path>` in a message (`@"<path>"` when the path holds whitespace), naming a file or folder of the session's folder for the agent to read; the mention picker offers them while typing |
+| Queued message | A message written while the agent works, held in Peroun and sent when the turn ends normally. The queue pauses after a stopped or failed turn and is lost on a reload |
+| Checkpoint | The agent's own record of the files before each message, turned on for every session Peroun starts; rewind needs it |
+| Rewind | Putting the session's files back to how they were before one of its messages, after a confirmation that lists them. The conversation stays as it is |
+| Fork | A new session that continues the conversation from before one message, in a new tab with that message in its box to edit; the original session is left as it is |
+| Background task | A shell command or subagent a session runs beside its turn, shown in the tasks strip and panel with its status, and stopped from there |
+| Changes view | A tab that lists the files a session changed, or every change in its folder, and shows each diff against the last commit |
+| Session marks | Peroun's own name, pin, archive and unread mark for a session, kept in the window's storage on this machine; the agent's history files are never written |

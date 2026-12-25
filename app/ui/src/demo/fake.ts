@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
+import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
 import { extCommand } from "./fakeExt";
 import { EMPTY_EXT, type ExtScene } from "./manager";
 
@@ -19,6 +20,7 @@ export type Scene = {
   ext?: ExtScene;
   /** What the system answers to a session's notification; a test is always sent. */
   notify?: NotifyOutcome;
+  composer?: ComposerFake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -26,7 +28,14 @@ type Args = Record<string, unknown> | undefined;
 /** Answers the app's commands from `scene` in place of the Tauri host. */
 export function installFake(scene: Scene): void {
   let started = 0;
+  let seq = 1000;
   const ext = scene.ext ?? structuredClone(EMPTY_EXT);
+  // The host answers a command before the agent's events about it arrive.
+  const later = (key: string, event: AgentEvent) => {
+    const n = ++seq;
+    // A scene that ends first has taken the fake host down with it.
+    setTimeout(() => sendAgentEvent(key, event, n).catch(() => {}), 30 + (n - 1000) * 10);
+  };
   mockWindows("main");
   mockIPC(
     (cmd, payload) => {
@@ -82,8 +91,10 @@ export function installFake(scene: Scene): void {
           return args?.kind === "test"
             ? { outcome: "sent" }
             : (scene.notify ?? { outcome: "sent" });
-        default:
-          return extCommand(cmd, args, ext);
+        default: {
+          const answer = composerCommand(cmd, args, scene.composer ?? {}, scene.live, later);
+          return notHandled(answer) ? extCommand(cmd, args, ext) : answer;
+        }
       }
     },
     { shouldMockEvents: true },

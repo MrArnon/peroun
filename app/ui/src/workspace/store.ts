@@ -6,6 +6,7 @@ export type Tab =
   | { id: string; kind: "start" }
   | { id: string; kind: "transcript"; sessionId: string; title: string; cwd: string | null }
   | { id: string; kind: "chat"; key: string; title: string; cwd: string }
+  | { id: string; kind: "changes"; key: string; cwd: string; title: string }
   | {
       id: string;
       kind: "terminal";
@@ -50,7 +51,8 @@ export type Action =
   | { type: "restore"; sessions: LiveSession[]; ptys: PtyEntry[]; layout: Layout | null }
   | { type: "dismissLive"; key: string }
   | { type: "dismissLiveKeys"; keys: string[] }
-  | { type: "addChat"; session: LiveSession; paneId?: number }
+  | { type: "addChat"; session: LiveSession; paneId?: number; afterTabId?: string }
+  | { type: "openChanges"; key: string; cwd: string }
   | { type: "addTerminal"; ptyId: string; sessionId: string; title?: string }
   | { type: "openTranscript"; session: TranscriptSource }
   | { type: "activate"; tabId: string }
@@ -116,9 +118,15 @@ const LAYOUT_KEY = "peroun.workspace.layout";
 
 export const EMPTY_LAYOUT: Layout = { panes: [{ tabs: [], active: null }], focus: 0 };
 
+export const changesTabId = (key: string): string => `changes:${key}`;
+
+// Changes tabs are not saved: a reload closes them, and a pane showing one shows its chat.
 export function layoutOf(state: WorkspaceState): Layout {
   return {
-    panes: state.panes.map((p) => ({ tabs: p.tabs, active: p.active })),
+    panes: state.panes.map((p) => ({
+      tabs: p.tabs.filter((id) => !id.startsWith("changes:")),
+      active: p.active?.replace(/^changes:/, "chat:") ?? null,
+    })),
     focus: Math.max(
       0,
       state.panes.findIndex((p) => p.id === state.focus),
@@ -277,11 +285,17 @@ function addTabs(
   state: WorkspaceState,
   added: Tab[],
   activate: boolean,
-  paneId = state.focus,
+  paneId?: number,
+  afterTabId?: string,
 ): WorkspaceState {
   const fresh = added.filter((t) => !state.tabs.some((x) => x.id === t.id));
   if (fresh.length === 0) return state;
-  const target = state.panes.some((p) => p.id === paneId) ? paneId : state.focus;
+  const want = paneId ?? state.panes.find((p) => p.tabs.includes(afterTabId as string))?.id;
+  const target = state.panes.some((p) => p.id === want) ? (want as number) : state.focus;
+  const insert = (tabs: string[]) => {
+    const at = tabs.indexOf(afterTabId as string) + 1 || tabs.length;
+    return [...tabs.slice(0, at), ...fresh.map((t) => t.id), ...tabs.slice(at)];
+  };
   return {
     ...state,
     tabs: [...state.tabs, ...fresh],
@@ -290,7 +304,7 @@ function addTabs(
       p.id === target
         ? {
             ...p,
-            tabs: [...p.tabs, ...fresh.map((t) => t.id)],
+            tabs: insert(p.tabs),
             active: activate ? fresh[0].id : (p.active ?? fresh[0].id),
           }
         : p,
@@ -437,7 +451,7 @@ function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession
   if (!state.tabs.some((t) => t.id === oldId)) {
     return step(state, { type: "addChat", session });
   }
-  return swapTab(
+  const next = swapTab(
     {
       ...state,
       live: mergeLive(
@@ -448,6 +462,10 @@ function replaceChat(state: WorkspaceState, oldKey: string, session: LiveSession
     oldId,
     chatTab(session),
   );
+  const changes = next.tabs.find((t) => t.id === changesTabId(oldKey));
+  return changes?.kind === "changes"
+    ? swapTab(next, changes.id, { ...changes, id: changesTabId(session.key), key: session.key })
+    : next;
 }
 
 // A transcript opened from the start tab takes its place.
@@ -504,6 +522,10 @@ export function isSessionVisible(state: WorkspaceState, key: string): boolean {
   );
 }
 
+/** Chat tab ids in pane order, then tab order. */
+export const chatTabOrder = (state: WorkspaceState): string[] =>
+  state.panes.flatMap((p) => p.tabs.filter((id) => id.startsWith("chat:")));
+
 /** Sessions that need the user, in Live sessions order. */
 export const needingYou = (state: WorkspaceState): string[] =>
   state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key);
@@ -535,7 +557,28 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
         [chatTab(a.session)],
         true,
         a.paneId,
+        a.afterTabId,
       );
+    case "openChanges": {
+      const id = changesTabId(a.key);
+      return state.tabs.some((t) => t.id === id)
+        ? step(state, { type: "activate", tabId: id })
+        : addTabs(
+            state,
+            [
+              {
+                id,
+                kind: "changes",
+                key: a.key,
+                cwd: a.cwd,
+                title: `Changes — ${lastSegment(a.cwd)}`,
+              },
+            ],
+            true,
+            undefined,
+            `chat:${a.key}`,
+          );
+    }
     case "addTerminal":
       return addTabs(
         state,

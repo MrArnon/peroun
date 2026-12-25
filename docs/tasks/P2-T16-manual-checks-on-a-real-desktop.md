@@ -89,3 +89,23 @@ Fix pass (0.5.1), on macOS, Windows and Linux:
   it as a menu of items.
 - [ ] The available list with the real directories: scrolling, search, the marketplace filter,
   details, install.
+
+Composer and sessions (0.6.0), on macOS, Windows and Linux, in a release build:
+
+- [ ] Drop a file and an image from the system's file manager onto a message box, and onto the
+  second pane's: only the box under the pointer shows the outline and gets the chips. Paste a
+  screenshot.
+- [ ] Rewind a real edit: the dialog lists the files, Cancel is the default, Escape cancels, and
+  Rewind restores the files.
+- [ ] Fork from a message and send the edited message in the new tab; a message sent while the
+  agent works is queued and goes after the turn.
+- [ ] The shell terminal opens in the session's folder, without the nested-session variables;
+  `exit` shows that the process exited, on Windows too (see the
+  [manual Windows terminal check](P7-T04-manual-windows-terminal-check.md)).
+- [ ] ⌃Tab or Ctrl+Tab, ⌘⇧T or Ctrl+Shift+T, ⌘L or Ctrl+L, and ⌃\` or Ctrl+\`, with focus in a
+  chat and in a terminal.
+- [ ] Shift+Tab with the setting on and off, and with VoiceOver, Narrator or Orca running.
+- [ ] The Changes view in a real repository: the list, a diff, Refresh, and the tab after
+  Restart session.
+- [ ] Rename and pin a session, then restart Peroun: the name and the pin stay.
+- [ ] About Peroun shows 0.6.0.

@@ -67,6 +67,12 @@ function cut(s: string, maxBytes: number): string {
   return out + ELLIPSIS;
 }
 
+/** Whether `s` holds a control or invisible formatting character. */
+export function hasHidden(s: string): boolean {
+  for (const ch of s) if (isDropped(ch.codePointAt(0) ?? 0)) return true;
+  return false;
+}
+
 /** Plain, inert, one-line text: escapes, controls and invisible formatting removed,
  *  whitespace runs made one space, trimmed, and cut to `maxBytes` with an ellipsis. */
 export function cleanLine(s: string, maxBytes: number): string {

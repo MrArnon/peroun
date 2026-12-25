@@ -22,6 +22,11 @@ app and a signed-in agent CLI.
 - [ ] Resize: resizing the window or the pane reflows the output, and a full-screen program (for
   example the agent CLI) redraws at the new size.
 - [ ] Exit: `exit`, and closing the tab, end the process; the tab shows that the process exited.
+- [ ] Exit code: in a terminal tab whose program exits by itself, for example the shell after
+  `exit 3`, the tab shows "[process exited]" at once, and still shows it after a UI reload
+  (Ctrl+R), which reads the exit code the core kept. The tab does not print the code itself. Two
+  hub tests that check the reported exit code are skipped on Windows, because their line program
+  never exits under the hosted runner's pseudo console, so this check stands in for them.
 - [ ] Resume: "Open in terminal" on an indexed session starts `claude --resume` in the session's
   folder, and the conversation continues.
 

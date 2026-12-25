@@ -2,10 +2,10 @@
 id: P3-T20
 title: "Images and message ids in prompts"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: cba1814479f881f0acfc9f0da8f38f4d24308a06
+feat_commit: e228b9dd9cb885fe96100e2d2a2e6e8ffa462103
 ---
 
 # P3-T20: Images and message ids in prompts

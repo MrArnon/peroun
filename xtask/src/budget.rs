@@ -136,10 +136,66 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// Reads `<dir>/<Name>.json` files (`{ "kb": <positive integer> }`) as lazy chunk budgets, in
+/// name order. A missing folder has no budgets.
+pub fn lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
+        if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("json") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    let mut budgets = Vec::new();
+    for path in files {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| format!("{}: file name is not valid text", path.display()))?
+            .to_string();
+        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let kb = value
+            .get("kb")
+            .and_then(serde_json::Value::as_u64)
+            .filter(|kb| *kb > 0)
+            .and_then(|kb| u32::try_from(kb).ok())
+            .ok_or_else(|| {
+                format!(
+                    "{}: expected {{ \"kb\": <positive whole number> }}",
+                    path.display()
+                )
+            })?;
+        budgets.push((name, kb));
+    }
+    Ok(budgets)
+}
+
+/// [`lazy_budgets`] for the repository's own folder, which always has some: a missing or empty
+/// folder would turn the lazy chunk gate off without a failure.
+pub fn required_lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
+    if !dir.is_dir() {
+        return Err(format!("{}: lazy chunk budgets are missing", dir.display()));
+    }
+    let budgets = lazy_budgets(dir)?;
+    if budgets.is_empty() {
+        return Err(format!("{}: no lazy chunk budgets", dir.display()));
+    }
+    Ok(budgets)
+}
+
 /// Fails unless every named lazy chunk exists, is not initial and is within its gzip budget.
-pub fn check_lazy(chunks: &[Chunk], budgets: &[(&str, u32)]) -> Result<(), String> {
+pub fn check_lazy<N: AsRef<str>>(chunks: &[Chunk], budgets: &[(N, u32)]) -> Result<(), String> {
     let mut errors = Vec::new();
-    for &(name, limit_kb) in budgets {
+    for (name, limit_kb) in budgets {
+        let (name, limit_kb) = (name.as_ref(), *limit_kb);
         let prefix = format!("{name}-");
         let found: Vec<&Chunk> = chunks
             .iter()
@@ -205,5 +261,18 @@ mod tests {
             .map(String::from)
             .into();
         assert_eq!(refs, want);
+    }
+
+    #[test]
+    fn fractional_budget_asks_for_a_whole_number() {
+        let dir = std::env::temp_dir().join(format!("lazy-frac-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Half.json"), r#"{ "kb": 12.5 }"#).unwrap();
+        let err = lazy_budgets(&dir).unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            err.contains("Half.json") && err.contains("positive whole number"),
+            "{err}"
+        );
     }
 }

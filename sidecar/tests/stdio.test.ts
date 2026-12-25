@@ -93,3 +93,38 @@ test("oversized_line_reported_and_skipped", () => {
   expect(errors).toEqual(["line too long"]);
   expect(messages).toEqual([{ a: 1 }]);
 });
+
+test("oversized_request_is_answered_with_its_id", () => {
+  const { input, output, logs } = setup();
+  const head = `{"id":42,"jsonrpc":"2.0","method":"session/prompt","params":{"text":"`;
+  input.emit("data", head);
+  input.emit("data", "x".repeat(MAX_LINE_LENGTH));
+  input.emit("data", `"}}\n${req(43, "initialize", {})}`);
+  const msgs = output.lines.map((l) => JSON.parse(l));
+  expect(msgs[0]).toEqual({
+    jsonrpc: "2.0",
+    id: 42,
+    error: { code: -32600, message: "The message is too long to send." },
+  });
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).not.toContain("xxxx");
+});
+
+test("oversized_line_in_one_chunk_is_answered_too", () => {
+  const { input, output } = setup();
+  const big = `{"jsonrpc":"2.0","id":7,"method":"session/prompt","params":{"text":"${"y".repeat(MAX_LINE_LENGTH)}"}}`;
+  input.emit("data", `${big}\n`);
+  const msgs = output.lines.map((l) => JSON.parse(l));
+  expect(msgs).toEqual([
+    { jsonrpc: "2.0", id: 7, error: { code: -32600, message: "The message is too long to send." } },
+  ]);
+});
+
+test("oversized_line_without_an_id_is_only_logged", () => {
+  const { input, output, logs, exits } = setup();
+  input.emit("data", `{"method":"x","params":"${"z".repeat(MAX_LINE_LENGTH)}"}\n`);
+  input.emit("data", `[${"1,".repeat(MAX_LINE_LENGTH / 2)}1]\n`);
+  expect(output.lines).toEqual([]);
+  expect(logs).toHaveLength(2);
+  expect(exits).toEqual([]);
+});

@@ -19,7 +19,11 @@ export type Method =
   | "session/mcpStatus"
   | "session/mcpReconnect"
   | "session/mcpToggle"
-  | "session/reloadPlugins";
+  | "session/reloadPlugins"
+  | "session/rewindFiles"
+  | "session/fork"
+  | "session/stopTask"
+  | "session/backgroundTasks";
 
 export const MCP_LIVE_STATUSES = [
   "connected",
@@ -64,7 +68,55 @@ export type StartParams = {
   env?: Record<string, string>;
 };
 
-export type PromptParams = { sessionKey: string; text: string };
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+export const IMAGE_MEDIA_TYPES: readonly ImageMediaType[] = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+];
+
+/** `data` is base64 without a `data:` prefix. */
+export type PromptImage = { mediaType: ImageMediaType; data: string };
+
+export type PromptParams = {
+  sessionKey: string;
+  text: string;
+  uuid?: string;
+  images?: PromptImage[];
+};
+
+export type RewindResult = {
+  canRewind: boolean;
+  error: string | null;
+  filesChanged: string[];
+  /** Every file the agent listed, including any left out of `filesChanged`. */
+  filesTotal: number;
+  insertions: number;
+  deletions: number;
+  skipped: number;
+};
+
+export type ForkResult = { agentSessionId: string | null };
+
+export type TaskStatus =
+  "pending" | "running" | "paused" | "completed" | "failed" | "stopped" | "killed";
+
+export type TaskInfo = {
+  taskId: string;
+  status: TaskStatus;
+  description: string;
+  kind: "shell" | "subagent" | "other";
+  subagentType: string | null;
+  toolUseId: string | null;
+  backgrounded: boolean;
+  lastToolName: string | null;
+  summary: string | null;
+  tokens: number | null;
+  toolUses: number | null;
+  durationMs: number | null;
+};
 
 export type AgentResponse =
   | { kind: "permission"; decision: "allowOnce" | "allowAlways" | "deny"; message?: string }
@@ -148,6 +200,7 @@ export type AgentEvent =
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }
   | { kind: "closed"; reason: string }
+  | { kind: "task"; task: TaskInfo }
   | { kind: "other"; type: string };
 
 export type EventNotification = {
@@ -162,13 +215,27 @@ export function encode(msg: object): string {
 
 export const MAX_LINE_LENGTH = 16 * 1024 * 1024;
 
+const HEAD_LENGTH = 256;
+const REQUEST_ID = /^\s*\{\s*(?:"jsonrpc"\s*:\s*"2\.0"\s*,\s*)?"id"\s*:\s*(\d{1,15})\s*,/;
+
+/** The id of a request line, read from its start only, as the core writes it. */
+export function requestIdOf(head: string): number | null {
+  const m = REQUEST_ID.exec(head);
+  return m ? Number(m[1]) : null;
+}
+
 export function createLineDecoder(
   onMessage: (m: unknown) => void,
   onError: (line: string) => void,
+  onTooLong: (head: string) => void = () => {},
 ): (chunk: string) => void {
   let buffer = "";
   let scanned = 0;
   let skipping = false;
+  const tooLong = (line: string) => {
+    onError("line too long");
+    onTooLong(line.slice(0, HEAD_LENGTH));
+  };
   return (chunk) => {
     buffer += chunk;
     let nl = buffer.indexOf("\n", scanned);
@@ -179,7 +246,7 @@ export function createLineDecoder(
       if (skipping) {
         skipping = false;
       } else if (line.length > MAX_LINE_LENGTH) {
-        onError("line too long");
+        tooLong(line);
       } else if (line.trim() !== "") {
         try {
           onMessage(JSON.parse(line));
@@ -191,7 +258,7 @@ export function createLineDecoder(
     }
     scanned = buffer.length;
     if (buffer.length > MAX_LINE_LENGTH) {
-      if (!skipping) onError("line too long");
+      if (!skipping) tooLong(buffer);
       buffer = "";
       scanned = 0;
       skipping = true;

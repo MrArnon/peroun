@@ -447,8 +447,8 @@ test("the several-scopes row alert can be dismissed", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   const alert = await within(rowOf("srv-two")).findByRole("alert");
   fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
-  expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull();
-  expect(nameButton("srv-two")).toHaveFocus();
+  await waitFor(() => expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(nameButton("srv-two")).toHaveFocus());
 
   fireEvent.click(within(await openMenu("srv-two")).getByRole("menuitem", { name: "Remove…" }));
   const again = await screen.findByRole("alertdialog", { name: "Remove srv-two?" });
@@ -457,7 +457,7 @@ test("the several-scopes row alert can be dismissed", async () => {
   fireEvent.keyDown(within(second).getByRole("button", { name: "Open details" }), {
     key: "Escape",
   });
-  expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull();
+  await waitFor(() => expect(within(rowOf("srv-two")).queryByRole("alert")).toBeNull());
 });
 
 test("a failed read after saving health arguments keeps the last redacted view", async () => {

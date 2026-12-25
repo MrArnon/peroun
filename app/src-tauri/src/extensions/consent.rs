@@ -31,6 +31,13 @@ pub enum ConsentRequest {
     StoreInClear {
         name: String,
     },
+    RewindFiles {
+        files: Vec<String>,
+        /// Every file that changes, at least `files.len()`.
+        total: usize,
+        insertions: u64,
+        deletions: u64,
+    },
 }
 
 pub(crate) fn scope_phrase(scope: Scope) -> &'static str {
@@ -109,6 +116,16 @@ pub fn consent_text(request: &ConsentRequest) -> (String, String, String) {
              and passed on the server's command line each time it starts."
                 .to_string(),
             "Add anyway",
+        ),
+        ConsentRequest::RewindFiles {
+            files,
+            total,
+            insertions,
+            deletions,
+        } => (
+            "Rewind files?",
+            crate::agent::rewind::rewind_body(files, *total, *insertions, *deletions),
+            "Rewind",
         ),
         ConsentRequest::RemoveMarketplace { name, plugins } => {
             let list = if plugins.is_empty() {

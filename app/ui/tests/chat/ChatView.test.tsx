@@ -71,7 +71,11 @@ test("enter_sends_shift_enter_newline", () => {
   fireEvent.change(box, { target: { value: "line one\nline two" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(api.agentPrompt).toHaveBeenCalledTimes(1);
-  expect(api.agentPrompt).toHaveBeenCalledWith("k1", "line one\nline two");
+  expect(api.agentPrompt).toHaveBeenCalledWith(
+    "k1",
+    "line one\nline two",
+    expect.objectContaining({ uuid: expect.any(String), attachments: [] }),
+  );
   expect((box as HTMLTextAreaElement).value).toBe("");
 });
 

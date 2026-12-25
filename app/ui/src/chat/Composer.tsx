@@ -8,24 +8,43 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { ModelOption, SlashCommand } from "../agent-types";
+import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
+import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
 import { Icon } from "../ui/icons";
+import { attaching, loadAttaching } from "./attachments/load";
+import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
+import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
+import "./composer-extras.css";
+import { MentionList } from "./mentions/MentionList";
+import { insertMention, mentionAt } from "./mentions/mentionToken";
+import { useMentions } from "./mentions/useMentions";
+import { nextMode, shiftTabCycles } from "./modeCycle";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
+import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
+type Command = Pick<SlashCommand, "name"> & Partial<SlashCommand>;
+
 type Props = {
-  disabled: boolean;
-  slashCommands: SlashCommand[];
-  onSend: (text: string) => void;
-  value: string;
-  onChange: (text: string) => void;
+  sessionKey: string;
+  cwd?: string;
+  disabled?: boolean;
+  /** Full commands, or bare names as the agent's init message lists them. */
+  slashCommands?: (Command | string)[];
+  /** Called also while running; returning false keeps the text in the box. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler may return nothing
+  onSend: (m: OutgoingMessage) => boolean | void;
+  /** Without `value` the box keeps its own text. */
+  value?: string;
+  onChange?: (text: string) => void;
   running?: boolean;
   onInterrupt?: () => void;
   /** The mode the agent reports; the pill stays hidden until it is known. */
   mode?: string | null;
   modeFromSettings?: boolean;
   modeNote?: string;
+  modeRefusals?: number;
   onSetMode?: (mode: string) => void;
   models?: ModelOption[];
   model?: string | null;
@@ -39,6 +58,24 @@ const bare = (c: string) => c.replace(/^\//, "");
 const MAX_ROWS = 12;
 
 const EDGE = 8;
+
+const NOT_ATTACHED = "Could not attach that.";
+
+// Shown until the attaching chunk is in, and for good if it cannot load: what will be sent
+// stays visible.
+function ChipNames({ items }: { items: Attachment[] }) {
+  return (
+    <ul className="attachment-chips" aria-label="Attachments">
+      {items.map((a) => (
+        <li key={a.id} className="attachment-chip">
+          <span className="attachment-name" title={a.name}>
+            {a.name}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** Shifts an open menu sideways so the chat pane does not cut it off. */
 function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
@@ -55,16 +92,19 @@ function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
 }
 
 export function Composer({
-  disabled,
-  slashCommands,
+  sessionKey,
+  cwd,
+  disabled = false,
+  slashCommands = [],
   onSend,
-  value,
-  onChange,
+  value: shownValue,
+  onChange: report,
   running = false,
   onInterrupt,
   mode,
   modeFromSettings = false,
   modeNote,
+  modeRefusals,
   onSetMode,
   models = [],
   model = null,
@@ -73,15 +113,63 @@ export function Composer({
   onSetEffort,
   context,
 }: Props) {
-  const [dismissed, setDismissed] = useState(false);
+  const [ownValue, setOwnValue] = useState("");
+  const value = shownValue ?? ownValue;
+  const onChange = (text: string) => {
+    if (shownValue === undefined) setOwnValue(text);
+    report?.(text);
+  };
+  // Escape closes a list until the next edit: "/" the slash list, a token's key its mentions.
+  const [closed, setClosed] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const listId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const [pending] = usePendingAttachments(sessionKey);
+  const [status, setStatus] = useState("");
+  const [modeSaid, setModeSaid] = useState("");
+  // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
+  const askedMode = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a report or a refusal is the trigger
+  useEffect(() => {
+    askedMode.current = null;
+  }, [mode, modeNote, modeRefusals]);
+  const [mod, setMod] = useState(attaching);
+  // The call starts at once, while the code that files its result loads.
+  const adding = (call: Promise<Attachment | Attachment[]>) => {
+    const since = clearCount(sessionKey);
+    call.catch(() => {});
+    loadAttaching().then(
+      (m) => m.add(sessionKey, call, setStatus, since),
+      () => {
+        setStatus(NOT_ATTACHED);
+        call.then(
+          (got) => {
+            for (const a of [got].flat()) attachmentRemove(sessionKey, a.id).catch(() => {});
+          },
+          () => {},
+        );
+      },
+    );
+  };
+  const [dropping, glyph] = useFileDrop(area, (paths) =>
+    adding(attachmentAddPaths(sessionKey, paths)),
+  );
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
-    word === null || dismissed ? [] : slashCommands.filter((c) => bare(c.name).startsWith(word));
+    word === null || closed === "/"
+      ? []
+      : slashCommands
+          .map((c) => (typeof c === "string" ? { name: c } : c))
+          .filter((c) => bare(c.name).startsWith(word));
   const open = options.length > 0;
-  const current = Math.min(active, Math.max(options.length - 1, 0));
+  const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
+  const token = !open && caret?.text === value ? mentionAt(value, caret.at) : null;
+  const tokenKey = token && `${token.start}:${token.query}`;
+  const { matches, truncated } = useMentions(cwd, token);
+  const mentioning = token !== null && tokenKey !== closed && matches.length > 0;
+  const count = open ? options.length : mentioning ? matches.length : 0;
+  const current = Math.min(active, Math.max(count - 1, 0));
   const optionId = (n: number) => `${listId}-opt-${n}`;
   const rows = Math.min(MAX_ROWS, value.split("\n").length);
   const currentModel = models.find((m) => m.value === model);
@@ -99,16 +187,40 @@ export function Composer({
     }
   }, [value]);
 
-  const accept = (c: SlashCommand) => {
+  const accept = (c: Command) => {
     onChange(`/${bare(c.name)} `);
     setActive(0);
   };
 
+  const track = (el: HTMLTextAreaElement) => setCaret({ text: el.value, at: el.selectionStart });
+
+  const mention = (m: FileMatch) => {
+    if (!token) return;
+    const next = insertMention(value, token, m);
+    setCaret({ text: next.text, at: next.caret });
+    setActive(0);
+    flushSync(() => onChange(next.text));
+    box.current?.focus();
+    box.current?.setSelectionRange(next.caret, next.caret);
+  };
+
+  // The chunk loads on first use, so a chat with nothing attached never fetches it.
+  const has = pending.length > 0;
+  useEffect(() => {
+    if (has) loadAttaching().then(setMod, () => {});
+  }, [has]);
+
+  useEffect(() => {
+    if (disabled) clearPendingAttachments(sessionKey);
+  }, [disabled, sessionKey]);
+
   const send = () => {
     const text = value.trim();
-    if (!text || disabled) return;
-    onSend(text);
+    if ((!text && !pending.length) || disabled) return;
+    if (onSend({ text, attachments: pending }) === false) return;
     onChange("");
+    clearPendingAttachments(sessionKey);
+    setStatus("");
   };
 
   return (
@@ -135,40 +247,73 @@ export function Composer({
           ))}
         </div>
       )}
-      <div className="composer-box">
+      {mentioning && (
+        <MentionList
+          id={listId}
+          matches={matches}
+          active={current}
+          truncated={truncated}
+          optionId={optionId}
+          onPick={mention}
+        />
+      )}
+      <div ref={area} className="composer-box" data-dropping={dropping || undefined}>
+        {pending.length > 0 &&
+          (mod ? (
+            <mod.AttachmentChips
+              sessionKey={sessionKey}
+              items={pending}
+              onEmpty={() => box.current?.focus()}
+            />
+          ) : (
+            <ChipNames items={pending} />
+          ))}
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: combobox state on the message box */}
         <textarea
           ref={box}
           aria-label="Message"
-          aria-controls={open ? listId : undefined}
-          aria-expanded={open}
-          aria-activedescendant={open ? optionId(current) : undefined}
+          aria-controls={count ? listId : undefined}
+          aria-expanded={count > 0}
+          aria-activedescendant={count ? optionId(current) : undefined}
           value={value}
           disabled={disabled}
           rows={rows}
           placeholder="Message the agent, / for commands"
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            if (!files.length) return;
+            e.preventDefault();
+            loadAttaching().then(
+              (m) => m.paste(sessionKey, files, setStatus),
+              () => setStatus(NOT_ATTACHED),
+            );
+          }}
           onChange={(e) => {
-            setDismissed(false);
+            setClosed(null);
             setActive(0);
+            track(e.target);
             onChange(e.target.value);
           }}
+          onSelect={(e) => track(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (open) {
+            if (count) {
+              // A modified Tab keeps its own meaning, such as switching the session tab.
+              if (e.key === "Tab" && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                const step = e.key === "ArrowDown" ? 1 : options.length - 1;
-                setActive((current + step) % options.length);
+                setActive((current + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
                 return;
               }
               if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
                 e.preventDefault();
-                accept(options[current]);
+                if (open) accept(options[current]);
+                else mention(matches[current]);
                 return;
               }
               if (e.key === "Escape") {
                 e.preventDefault();
-                setDismissed(true);
+                setClosed(tokenKey ?? "/");
                 return;
               }
             }
@@ -176,9 +321,36 @@ export function Composer({
               e.preventDefault();
               send();
             }
+            if (
+              e.key === "Tab" &&
+              e.shiftKey &&
+              !e.ctrlKey &&
+              !e.altKey &&
+              !e.metaKey &&
+              shiftTabCycles() &&
+              !disabled &&
+              mode &&
+              onSetMode
+            ) {
+              e.preventDefault();
+              const next = nextMode(askedMode.current ?? mode);
+              askedMode.current = next;
+              onSetMode(next);
+              setModeSaid(`Mode: ${modeLabel(next)}`);
+            }
           }}
         />
         <div className="composer-toolbar">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Attach files"
+            title="Attach files"
+            disabled={disabled}
+            onClick={() => adding(attachmentPick(sessionKey))}
+          >
+            {glyph && <glyph.Paperclip />}
+          </button>
           {mode && onSetMode && (
             <ModeMenu
               mode={mode}
@@ -225,7 +397,7 @@ export function Composer({
               onSelect={onSetEffort}
             />
           )}
-          {running ? (
+          {running && (
             <button
               type="button"
               className="composer-send composer-stop"
@@ -235,20 +407,25 @@ export function Composer({
             >
               <Icon name="stop" />
             </button>
-          ) : (
-            <button
-              type="button"
-              className="composer-send"
-              aria-label="Send"
-              title="Send (Enter)"
-              disabled={disabled || !value.trim()}
-              onClick={send}
-            >
-              <Icon name="send" />
-            </button>
           )}
+          <button
+            type="button"
+            className="composer-send"
+            aria-label={running ? "Queue message" : "Send"}
+            title={running ? "Queue message (Enter)" : "Send (Enter)"}
+            disabled={disabled || (!value.trim() && !pending.length)}
+            onClick={send}
+          >
+            <Icon name="send" />
+          </button>
         </div>
       </div>
+      <p className="composer-status" role="status">
+        {status}
+      </p>
+      <p className="visually-hidden" role="status">
+        {modeSaid}
+      </p>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
         <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
       )}

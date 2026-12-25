@@ -111,22 +111,31 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   name; a file chip a file or folder glyph and the name. Each chip has a remove button. An image
   chip opens a preview dialog (the image fitted to 80% of the window, its name, size and pixel
   dimensions) by click or Enter.
-- Limits: 5 MB and 8000 px a side per image, 10 attachments per message, 40 MB of images waiting
-  per session. A dropped or picked image over a limit becomes a file attachment (the agent's own
-  tools can read and shrink it); a pasted one is refused. A refused attachment shows one line under
+- Limits: 5 MB and 8000 px a side per image, 10 attachments and 11 MB of images per message (so
+  the encoded message fits the 16 MiB protocol line), 40 MB of images waiting per session and
+  160 MB across sessions. Only an open session takes attachments ("The session is not open."),
+  and the core keeps no preview once it has returned one. A
+  dropped or picked image over a limit becomes a file attachment (the agent's own tools can read
+  and shrink it); a pasted one is refused. A refused attachment shows one line under
   the box ("Images up to 5 MB.", "PNG, JPEG, GIF or WebP only.", "Up to 10 attachments a
-  message.") and adds nothing. A message may be attachments alone.
+  message.") and adds nothing. A send over 11 MB of images is refused with "Images up to 11 MB a
+  message." A message may be attachments alone. A send that fails for any reason keeps its
+  attachments pending in the core, under the same ids, for a retry.
 - On send, images go as image content blocks before the text; file and folder attachments are
   added after the text as mentions, one per line: `@<path>`, relative to the session's folder with
-  `/` separators when inside it, else absolute. Sent messages show their image and file chips
+  `/` separators when inside it, else absolute. A relative path whose first part starts with
+  `~`, `@` or `-` is written `./<path>`, so it never reads as the home folder. A path holding a
+  double quote or a name that is not UTF-8 cannot be attached ("This file name cannot be
+  attached."), and the mention picker never lists one. Sent messages show their image and file chips
   (thumbnails while the window lives; names only after a reload).
 - Typing `@` at the start of the text or after whitespace opens the mention picker: up to 50 files
   and folders of the session's folder matching what follows the `@`, best first. Arrow keys move,
   Enter or Tab inserts `@<path>` and a space (folders end in `/`), Escape closes. The list comes
   from the core: in a git repository the tracked and untracked-but-not-ignored files (`git
-  ls-files`); elsewhere a walk that skips dot-entries and `node_modules`, at most 12 levels and
-  20,000 entries. A path that holds whitespace is written `@"<path>"`, the only quoting the
-  agent resolves.
+  ls-files`); outside any repository a walk that skips dot-entries and `node_modules`, at most
+  12 levels and 20,000 entries. A repository git cannot read (for example one it does not trust)
+  lists nothing, never a walk that would show ignored files. A path that holds whitespace is
+  written `@"<path>"`, the only quoting the agent resolves.
 - Attachments waiting in a box survive moving its tab to another pane (kept per session key in
   the window) and are dropped when the session closes.
 
@@ -179,14 +188,18 @@ status region.
   makes and the core checks). Such a message has a "Message actions" button (shown on hover and
   focus) with: "Rewind files to here", "Fork from here", "Fork and rewind files".
 - The actions are available while the session is open and idle; while it runs they are disabled
-  with "Stop the agent first"; on a closed session "Restart the session first".
+  with "Stop the agent first"; on a closed session "Restart the session first". A rewind holds
+  the session from its dry run to the end of its real run: another rewind or a fork is refused
+  with "Stop the agent first", and a message with "Wait for the files to be rewound."
 - **Rewind files:** the core asks the agent for a dry run, then shows a native dialog: "Rewind
   files?", "Files go back to how they were before this message. 3 files will change (+12 −40):",
   up to 15 paths (relative to the folder when inside it), "and N more", and "Files created after
   it are deleted. The conversation stays as it is." Buttons "Cancel" (default, Escape) and
-  "Rewind". On Rewind the agent restores the files and the chat gets a notice "Files rewound: 3
-  files" (and "2 files were left as they are" when the agent skipped some). A dry run that cannot
-  rewind shows its reason as a notice; one that lists no files shows "No files changed since this
+  "Rewind". The count is every file the dry run named, even past the 200 paths the sidecar passes
+  on, or a path it leaves out (one with a control or invisible character, or over 1 KB). On
+  Rewind the agent restores the files and the chat gets a notice "Files rewound: 3 files" (and
+  "2 files were left as they are" when the agent skipped some). A dry run that cannot rewind
+  shows its reason as a notice; one that lists no files shows "No files changed since this
   message." and asks nothing.
 - **Fork:** a new session starts from the conversation before this message, in a new tab beside
   the current one, with the message's text in its box to edit and send. "Fork and rewind files"
@@ -327,7 +340,7 @@ slots before the lanes start. Names here are binding.
 | `agent_rewind_files` | `key`, `uuid` | `RewindAnswer` | P3-T24 |
 | `agent_fork` | `key`, `uuid`, `rewindFiles: bool` | `ForkAnswer` | P3-T24 |
 | `agent_stop_task` | `key`, `taskId` | `()` | P3-T24 |
-| `agent_background_tasks` | `key`, `toolUseId: Option<String>` | `bool` | P3-T24 |
+| `agent_background_tasks` | `key`, `toolUseId: String` | `bool` | P3-T24 |
 | `workspace_files` | `cwd`, `query`, `limit` | `FileMatches` | P3-T25 |
 | `git_changes` | `cwd`, `paths: Option<Vec<String>>` | `ChangeList` | P3-T26 |
 | `git_file_diff` | `cwd`, `path` | `FileDiff` | P3-T26 |
@@ -341,7 +354,7 @@ slots before the lanes start. Names here are binding.
 | `session/rewindFiles` | `sessionKey`, `uuid`, `dryRun` | `RewindResult` |
 | `session/fork` | `sessionKey`, `uuid` | `{ agentSessionId: string \| null }` |
 | `session/stopTask` | `sessionKey`, `taskId` | `{}` |
-| `session/backgroundTasks` | `sessionKey`, `toolUseId?` | `{ moved: boolean }` |
+| `session/backgroundTasks` | `sessionKey`, `toolUseId` | `{ moved: boolean }` |
 
 New event: `{ kind: "task", task: TaskInfo }`. `session/start` sets `enableFileCheckpointing: true`.
 
@@ -356,7 +369,7 @@ type Attachment = {
 };
 type SentImage = { name: string; mediaType: ImageMediaType; bytes: number };
 type RewindResult = { canRewind: boolean; error: string | null; filesChanged: string[];
-  insertions: number; deletions: number; skipped: number };
+  filesTotal: number; insertions: number; deletions: number; skipped: number };
 type RewindAnswer = { outcome: "cancelled" } | { outcome: "unavailable"; reason: string }
   | { outcome: "rewound"; filesChanged: string[]; insertions: number; deletions: number;
       skipped: number };
@@ -444,8 +457,9 @@ Made by the coordinator on 2026-12-25 under the owner's delegation; each has its
    read files, PDFs included, and it keeps prompts small; images have no other way in.
 10. **Dropped paths count only when the core saw the drop; attach uses the core's dialog.** A
     script in the webview cannot make the core read and send an arbitrary file.
-11. **Image limits: PNG, JPEG, GIF, WebP; 5 MB and 8000 px a side; 10 per message; 40 MB waiting
-    per session; SVG refused.** They follow what model services accept, without an image decoder.
+11. **Image limits: PNG, JPEG, GIF, WebP; 5 MB and 8000 px a side; 10 and 11 MB per message;
+    40 MB waiting per session; SVG refused.** They follow what model services accept, without an
+    image decoder.
 12. **@-mentions are inline text; attached files are chips.** Typing keeps the agent's own syntax;
     chips are for what came from a drop or the dialog.
 13. **The mention list is git-aware (tracked plus untracked, not ignored); outside git a bounded

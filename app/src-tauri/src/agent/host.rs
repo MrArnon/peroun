@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -7,17 +7,24 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use peroun_cli::mcp::redact_detail;
 use peroun_cli::text::clean_line;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::answers::{ForkAnswer, RewindAnswer};
+use super::rewind::{NOTHING_CHANGED, RewindResult, fork_mode, rewound_notice, shown_path};
 use super::rpc::{self, Incoming, Line};
+use crate::attachments::{AttachError, is_message_id};
+use crate::extensions::{Consent, ConsentRequest};
 use crate::guard::{is_session_var, kill_tree, valid_session_id};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events kept per session so a reloaded window can rebuild its chat.
 pub const HISTORY_LIMIT: usize = 2000;
+const USED_IDS_LIMIT: usize = 10_000;
 /// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
 pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
 const BYPASS_MODE: &str = "bypassPermissions";
@@ -32,6 +39,11 @@ const MAX_MCP_NAME_CHARS: usize = 200;
 const LIVE_ERROR_BYTES: usize = 500;
 const MAX_LIVE_ROWS: usize = 200;
 const BAD_MCP_NAME: &str = "not a valid server name";
+const MAX_TASK_ID_CHARS: usize = 200;
+const BAD_TASK_ID: &str = "not a valid task id";
+const STOP_FIRST: &str = "Stop the agent first";
+const MESSAGE_TOO_LONG: &str = "The message is too long to send.";
+const REWINDING: &str = "Wait for the files to be rewound.";
 
 pub fn valid_mcp_name(name: &str) -> bool {
     let count = name.chars().count();
@@ -135,6 +147,37 @@ struct Session {
     live: LiveSession,
     generation: u64,
     history: VecDeque<(u64, Value)>,
+    used_ids: UsedIds,
+    // Beside `live.state`, which keeps following the agent's own turns while files are rewound.
+    rewinding: bool,
+}
+
+/// Message ids already sent in a session: the agent silently drops a repeated one.
+#[derive(Default)]
+struct UsedIds {
+    order: VecDeque<String>,
+    set: HashSet<String>,
+}
+
+impl UsedIds {
+    fn insert(&mut self, id: &str) {
+        if !self.set.insert(id.to_string()) {
+            return;
+        }
+        self.order.push_back(id.to_string());
+        if self.order.len() > USED_IDS_LIMIT
+            && let Some(old) = self.order.pop_front()
+        {
+            self.set.remove(&old);
+        }
+    }
+}
+
+/// A prompt as the sidecar receives it: images are name, media type and bytes.
+pub struct PromptInput {
+    pub text: String,
+    pub uuid: Option<String>,
+    pub images: Vec<(String, &'static str, Vec<u8>)>,
 }
 
 impl Session {
@@ -144,6 +187,11 @@ impl Session {
             let id = &event["messageId"];
             self.history
                 .retain(|(_, e)| !(e["kind"] == "textDelta" && &e["messageId"] == id));
+        }
+        if event["kind"] == "task" {
+            let id = &event["task"]["taskId"];
+            self.history
+                .retain(|(_, e)| !(e["kind"] == "task" && &e["task"]["taskId"] == id));
         }
         if self.history.len() >= HISTORY_LIMIT {
             self.history.pop_front();
@@ -277,6 +325,8 @@ impl AgentHost {
                 },
                 generation: sidecar.generation,
                 history: VecDeque::new(),
+                used_ids: UsedIds::default(),
+                rewinding: false,
             });
             let noticed = notice.map(|text| {
                 let event = json!({ "kind": "notice", "text": text });
@@ -300,16 +350,61 @@ impl AgentHost {
     }
 
     pub fn prompt(&self, key: &str, text: &str) -> Result<(), String> {
-        let (sidecar, previous) = self.shared.transition(key, |_| Some("running"))?;
-        self.shared
-            .record(key, json!({ "kind": "userPrompt", "text": text }));
-        let params = json!({ "sessionKey": key, "text": text });
+        let input = PromptInput {
+            text: text.to_string(),
+            uuid: None,
+            images: Vec::new(),
+        };
+        self.prompt_with(key, input)
+    }
+
+    /// Text-only prompts keep today's path; `prompt(key, text)` stays as a shorthand.
+    pub fn prompt_with(&self, key: &str, input: PromptInput) -> Result<(), String> {
+        let PromptInput { text, uuid, images } = input;
+        if uuid.as_deref().is_some_and(|id| !is_message_id(id)) {
+            return Err(AttachError::InvalidId.into());
+        }
+        let mut recorded = json!({ "kind": "userPrompt", "text": text });
+        let mut params = json!({ "sessionKey": key, "text": text });
+        if let Some(id) = &uuid {
+            recorded["uuid"] = json!(id);
+            params["uuid"] = json!(id);
+        }
+        if !images.is_empty() {
+            recorded["images"] = images
+                .iter()
+                .map(|(name, media_type, data)| {
+                    json!({ "name": name, "mediaType": media_type, "bytes": data.len() })
+                })
+                .collect();
+            params["images"] = images
+                .iter()
+                .map(|(_, media_type, data)| {
+                    json!({ "mediaType": media_type, "data": STANDARD.encode(data) })
+                })
+                .collect();
+        }
+        drop(images);
+        // Room for the request's envelope around the params.
+        if params.to_string().len() + 200 > rpc::MAX_LINE {
+            return Err(MESSAGE_TOO_LONG.to_string());
+        }
+        let (sidecar, previous) = self.shared.begin_prompt(key, uuid.as_deref())?;
+        self.shared.record(key, recorded);
         let result = self.shared.request(&sidecar, "session/prompt", params);
         if result.is_err() {
             self.shared.revert(key, "running", &previous);
             self.shared.record(key, json!({ "kind": "promptFailed" }));
         }
         result.map(|_| ())
+    }
+
+    /// Whether `uuid` was sent in this session already.
+    pub fn is_used_id(&self, key: &str, uuid: &str) -> bool {
+        lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.used_ids.set.contains(uuid))
     }
 
     pub fn interrupt(&self, key: &str) -> Result<(), String> {
@@ -451,6 +546,81 @@ impl AgentHost {
             .collect())
     }
 
+    /// Rewinds files to before `uuid` after `consent` grants the core's own dry run.
+    pub fn rewind_files(
+        &self,
+        key: &str,
+        uuid: &str,
+        consent: &dyn Consent,
+    ) -> Result<RewindAnswer, String> {
+        if let Some(reason) = self.unusable(key, uuid, "rewound")? {
+            return Ok(RewindAnswer::Unavailable { reason });
+        }
+        self.rewind_checked(key, uuid, consent)
+    }
+
+    pub fn fork(
+        &self,
+        key: &str,
+        uuid: &str,
+        rewind: bool,
+        consent: &dyn Consent,
+        claude: &Path,
+        settings: Option<Value>,
+    ) -> Result<ForkAnswer, String> {
+        if let Some(reason) = self.unusable(key, uuid, "forked")? {
+            return Ok(ForkAnswer::Unavailable { reason });
+        }
+        let rewound = if rewind {
+            match self.rewind_checked(key, uuid, consent)? {
+                RewindAnswer::Cancelled => return Ok(ForkAnswer::Cancelled),
+                RewindAnswer::Unavailable { reason } if reason == NOTHING_CHANGED => None,
+                RewindAnswer::Unavailable { reason } => {
+                    return Ok(ForkAnswer::Unavailable { reason });
+                }
+                done => Some(done),
+            }
+        } else {
+            None
+        };
+        let params = json!({ "sessionKey": key, "uuid": uuid });
+        let result = self.call(key, "session/fork", params)?;
+        let resume_id = result["agentSessionId"].as_str().map(str::to_string);
+        let source = self.session(key)?;
+        let history = self.history(key)?;
+        let req = StartRequest {
+            cwd: source.cwd,
+            resume_id,
+            permission_mode: fork_mode(&history, source.permission_mode.as_deref()),
+            profile_id: source.profile_id,
+        };
+        let forked = self.start(req, claude, settings)?;
+        Ok(ForkAnswer::Forked {
+            session: self.session(&forked)?,
+            rewound,
+        })
+    }
+
+    pub fn stop_task(&self, key: &str, task_id: &str) -> Result<(), String> {
+        check_task_id(task_id)?;
+        self.simple(
+            key,
+            "session/stopTask",
+            json!({ "sessionKey": key, "taskId": task_id }),
+        )
+    }
+
+    /// Whether the agent moved the work to the background. Without an id the agent would move
+    /// every foreground task, so one is required.
+    pub fn background_tasks(&self, key: &str, tool_use_id: &str) -> Result<bool, String> {
+        check_task_id(tool_use_id)?;
+        let params = json!({ "sessionKey": key, "toolUseId": tool_use_id });
+        let result = self.call(key, "session/backgroundTasks", params)?;
+        result["moved"]
+            .as_bool()
+            .ok_or_else(|| "the agent sent no answer".to_string())
+    }
+
     /// Closes the sidecar's stdin so it can clean up, then kills its whole process tree.
     pub fn shutdown(&self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
@@ -476,6 +646,113 @@ impl AgentHost {
             std::thread::sleep(Duration::from_millis(20));
         }
         sidecar.force_kill();
+    }
+
+    // Why the message cannot be rewound or forked now, if it cannot.
+    fn unusable(&self, key: &str, uuid: &str, done: &str) -> Result<Option<String>, String> {
+        let inner = lock(&self.shared.inner);
+        let session = inner
+            .sessions
+            .iter()
+            .find(|s| s.live.key == key)
+            .ok_or_else(|| format!("unknown session {key}"))?;
+        if let Some(reason) = session_busy(session) {
+            return Ok(Some(reason.to_string()));
+        }
+        // A resumed session's earlier messages are known only to the agent.
+        let known = is_message_id(uuid)
+            && (session.live.resume_id.is_some()
+                || session.used_ids.set.contains(uuid)
+                || session
+                    .history
+                    .iter()
+                    .any(|(_, e)| e["kind"] == "userPrompt" && e["uuid"] == uuid));
+        Ok((!known).then(|| format!("This message cannot be {done}")))
+    }
+
+    fn rewind_checked(
+        &self,
+        key: &str,
+        uuid: &str,
+        consent: &dyn Consent,
+    ) -> Result<RewindAnswer, String> {
+        if let Some(reason) = self.shared.begin_rewind(key)? {
+            return Ok(RewindAnswer::Unavailable {
+                reason: reason.to_string(),
+            });
+        }
+        let _rewinding = Rewinding {
+            shared: &self.shared,
+            key,
+        };
+        let dry = self.rewind_call(key, uuid, true)?;
+        if !dry.can_rewind {
+            return Ok(RewindAnswer::Unavailable {
+                reason: dry.refusal(),
+            });
+        }
+        if dry.total() == 0 {
+            return Ok(RewindAnswer::Unavailable {
+                reason: NOTHING_CHANGED.to_string(),
+            });
+        }
+        let cwd = self.session(key)?.cwd;
+        let request = ConsentRequest::RewindFiles {
+            files: dry
+                .files_changed
+                .iter()
+                .map(|f| shown_path(Path::new(&cwd), f))
+                .collect(),
+            total: dry.total(),
+            insertions: dry.insertions,
+            deletions: dry.deletions,
+        };
+        if !consent.confirm(&request) {
+            return Ok(RewindAnswer::Cancelled);
+        }
+        if let Some(reason) = busy_reason(&self.session(key)?.state) {
+            return Ok(RewindAnswer::Unavailable {
+                reason: reason.to_string(),
+            });
+        }
+        let real = self.rewind_call(key, uuid, false)?;
+        if !real.can_rewind {
+            return Ok(RewindAnswer::Unavailable {
+                reason: real.refusal(),
+            });
+        }
+        // Some agent versions name no files in the real run, so the dry run's stand for it.
+        let done = if real.files_changed.is_empty() {
+            &dry
+        } else {
+            &real
+        };
+        let files_changed: Vec<String> = done
+            .files_changed
+            .iter()
+            .map(|f| shown_path(Path::new(&cwd), f))
+            .collect();
+        self.shared
+            .notice(key, rewound_notice(done.total(), real.skipped));
+        Ok(RewindAnswer::Rewound {
+            files_changed,
+            insertions: done.insertions,
+            deletions: done.deletions,
+            skipped: real.skipped,
+        })
+    }
+
+    fn rewind_call(&self, key: &str, uuid: &str, dry_run: bool) -> Result<RewindResult, String> {
+        let params = json!({ "sessionKey": key, "uuid": uuid, "dryRun": dry_run });
+        let result = self.call(key, "session/rewindFiles", params)?;
+        serde_json::from_value(result).map_err(|_| "the agent sent no rewind result".to_string())
+    }
+
+    fn session(&self, key: &str) -> Result<LiveSession, String> {
+        self.list()
+            .into_iter()
+            .find(|s| s.key == key)
+            .ok_or_else(|| format!("unknown session {key}"))
     }
 
     fn simple(&self, key: &str, method: &str, params: Value) -> Result<(), String> {
@@ -648,6 +925,14 @@ impl Shared {
         lock(&self.inner).record(key, event);
     }
 
+    fn notice(&self, key: &str, text: String) {
+        let event = json!({ "kind": "notice", "text": text });
+        let seq = lock(&self.inner).record(key, event.clone());
+        if let Some(seq) = seq {
+            self.emit_event(key, event, seq);
+        }
+    }
+
     // Returns None for a session this sidecar does not own, so nothing crosses sessions;
     // otherwise records the event and returns its sequence number.
     fn apply_event(&self, generation: u64, key: &str, event: &Value) -> Option<u64> {
@@ -658,10 +943,14 @@ impl Shared {
             .find(|s| s.live.key == key && s.generation == generation)?;
         let live = &mut session.live;
         match event["kind"].as_str() {
+            // A ready event while idle starts a turn the agent began by itself.
             Some("ready") => {
+                let known = live.agent_session_id.is_some();
                 live.agent_session_id = event["agentSessionId"].as_str().map(str::to_string);
                 if live.state == "starting" {
                     live.state = "ready".to_string();
+                } else if live.state == "ready" && known {
+                    live.state = "running".to_string();
                 }
             }
             Some("turnEnd") if live.state != "closed" => live.state = "ready".to_string(),
@@ -764,24 +1053,53 @@ impl Shared {
         key: &str,
         next: impl FnOnce(&str) -> Option<&'static str>,
     ) -> Result<(Arc<Sidecar>, String), String> {
+        transition_in(&mut lock(&self.inner), key, next)
+    }
+
+    // The id check, its record and the state change share one lock, so no two prompts share an id.
+    fn begin_prompt(
+        &self,
+        key: &str,
+        uuid: Option<&str>,
+    ) -> Result<(Arc<Sidecar>, String), String> {
         let mut inner = lock(&self.inner);
-        let sidecar = inner.sidecar.clone();
+        if let Some(id) = uuid
+            && inner
+                .sessions
+                .iter()
+                .any(|s| s.live.key == key && s.used_ids.set.contains(id))
+        {
+            return Err(AttachError::UsedId.into());
+        }
+        if inner
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.rewinding)
+        {
+            return Err(REWINDING.to_string());
+        }
+        let begun = transition_in(&mut inner, key, |_| Some("running"))?;
+        if let Some(id) = uuid
+            && let Some(session) = inner.sessions.iter_mut().find(|s| s.live.key == key)
+        {
+            session.used_ids.insert(id);
+        }
+        Ok(begun)
+    }
+
+    // Marks the session as rewinding unless it is busy; one rewind runs at a time.
+    fn begin_rewind(&self, key: &str) -> Result<Option<&'static str>, String> {
+        let mut inner = lock(&self.inner);
         let session = inner
             .sessions
             .iter_mut()
             .find(|s| s.live.key == key)
             .ok_or_else(|| format!("unknown session {key}"))?;
-        let previous = session.live.state.clone();
-        if previous == "closed" {
-            return Err("session is closed".to_string());
+        if let Some(reason) = session_busy(session) {
+            return Ok(Some(reason));
         }
-        let sidecar = sidecar
-            .filter(|s| s.generation == session.generation)
-            .ok_or_else(|| EXIT_REASON.to_string())?;
-        if let Some(state) = next(&previous) {
-            session.live.state = state.to_string();
-        }
-        Ok((sidecar, previous))
+        session.rewinding = true;
+        Ok(None)
     }
 
     fn revert(&self, key: &str, expected: &str, previous: &str) {
@@ -791,6 +1109,69 @@ impl Shared {
         {
             session.live.state = previous.to_string();
         }
+    }
+}
+
+fn transition_in(
+    inner: &mut Inner,
+    key: &str,
+    next: impl FnOnce(&str) -> Option<&'static str>,
+) -> Result<(Arc<Sidecar>, String), String> {
+    let sidecar = inner.sidecar.clone();
+    let session = inner
+        .sessions
+        .iter_mut()
+        .find(|s| s.live.key == key)
+        .ok_or_else(|| format!("unknown session {key}"))?;
+    let previous = session.live.state.clone();
+    if previous == "closed" {
+        return Err("session is closed".to_string());
+    }
+    let sidecar = sidecar
+        .filter(|s| s.generation == session.generation)
+        .ok_or_else(|| EXIT_REASON.to_string())?;
+    if let Some(state) = next(&previous) {
+        session.live.state = state.to_string();
+    }
+    Ok((sidecar, previous))
+}
+
+struct Rewinding<'a> {
+    shared: &'a Shared,
+    key: &'a str,
+}
+
+impl Drop for Rewinding<'_> {
+    fn drop(&mut self) {
+        if let Some(session) = lock(&self.shared.inner)
+            .sessions
+            .iter_mut()
+            .find(|s| s.live.key == self.key)
+        {
+            session.rewinding = false;
+        }
+    }
+}
+
+fn session_busy(session: &Session) -> Option<&'static str> {
+    busy_reason(&session.live.state).or(session.rewinding.then_some(STOP_FIRST))
+}
+
+fn busy_reason(state: &str) -> Option<&'static str> {
+    match state {
+        "ready" => None,
+        "closed" => Some("Restart the session first"),
+        "starting" => Some("The session has not started yet"),
+        _ => Some(STOP_FIRST),
+    }
+}
+
+fn check_task_id(id: &str) -> Result<(), String> {
+    let count = id.chars().count();
+    if (1..=MAX_TASK_ID_CHARS).contains(&count) && !id.chars().any(char::is_control) {
+        Ok(())
+    } else {
+        Err(BAD_TASK_ID.to_string())
     }
 }
 
@@ -910,6 +1291,8 @@ mod history_tests {
             },
             generation: 1,
             history: VecDeque::new(),
+            used_ids: UsedIds::default(),
+            rewinding: false,
         }
     }
 

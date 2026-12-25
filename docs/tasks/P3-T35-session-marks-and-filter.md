@@ -2,10 +2,10 @@
 id: P3-T35
 title: "Session marks and filter"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: d48afd79d0e3f93d4e0d62af75a6f1811cd8b60e
+feat_commit: 42270396bc32cd53a8438dc157c390946722f174
 ---
 
 # P3-T35: Session marks and filter

@@ -4,8 +4,10 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::agent::{AgentStartRequest, AgentState, LiveSession};
+use crate::agent::{AgentStartRequest, AgentState, ForkAnswer, LiveSession, RewindAnswer};
+use crate::attachments::{AttachError, AttachmentState, send_prompt};
 use crate::commands;
+use crate::extensions::DialogConsent;
 use crate::profiles::{Profile, ProfileStore, key_helper_path};
 use crate::pty::{PtyEvent, PtyInfo};
 use crate::state::{AppState, IndexStatus};
@@ -158,8 +160,74 @@ pub async fn agent_start(app: AppHandle, req: AgentStartRequest) -> Result<Strin
 }
 
 #[tauri::command]
-pub async fn agent_prompt(app: AppHandle, key: String, text: String) -> Result<(), String> {
-    agents(app, move |s| s.host().prompt(&key, &text)).await
+pub async fn agent_prompt(
+    app: AppHandle,
+    key: String,
+    text: String,
+    uuid: Option<String>,
+    attachments: Vec<String>,
+) -> Result<(), String> {
+    let pending = app.clone();
+    agents(app, move |s| {
+        let state = pending
+            .try_state::<AttachmentState>()
+            .ok_or(AttachError::Unknown)?;
+        send_prompt(s.host(), &state.store, &key, text, uuid, &attachments)
+    })
+    .await
+}
+
+// The consent dialog waits for the main thread, so these run on a blocking thread.
+#[tauri::command]
+pub async fn agent_rewind_files(
+    app: AppHandle,
+    key: String,
+    uuid: String,
+) -> Result<RewindAnswer, String> {
+    let consent = DialogConsent::new(app.clone());
+    agents(app, move |s| s.host().rewind_files(&key, &uuid, &consent)).await
+}
+
+#[tauri::command]
+pub async fn agent_fork(
+    app: AppHandle,
+    key: String,
+    uuid: String,
+    rewind_files: bool,
+) -> Result<ForkAnswer, String> {
+    let profile_id = app
+        .try_state::<AgentState>()
+        .and_then(|s| s.list().into_iter().find(|l| l.key == key))
+        .ok_or_else(|| format!("unknown session {key}"))?
+        .profile_id;
+    let settings = match profile_id {
+        Some(id) => {
+            profile_blocking(app.clone(), move |s| {
+                s.settings_for_start(&id, &key_helper_path()?)
+            })
+            .await?
+        }
+        None => None,
+    };
+    let consent = DialogConsent::new(app.clone());
+    agents(app, move |s| {
+        s.fork(&key, &uuid, rewind_files, &consent, settings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn agent_stop_task(app: AppHandle, key: String, task_id: String) -> Result<(), String> {
+    agents(app, move |s| s.host().stop_task(&key, &task_id)).await
+}
+
+#[tauri::command]
+pub async fn agent_background_tasks(
+    app: AppHandle,
+    key: String,
+    tool_use_id: String,
+) -> Result<bool, String> {
+    agents(app, move |s| s.host().background_tasks(&key, &tool_use_id)).await
 }
 
 #[tauri::command]
@@ -226,6 +294,9 @@ pub async fn agent_respond(
 
 #[tauri::command]
 pub async fn agent_close(app: AppHandle, key: String) -> Result<(), String> {
+    if let Some(state) = app.try_state::<AttachmentState>() {
+        state.store.drop_session(&key);
+    }
     agents(app, move |s| s.host().close(&key)).await
 }
 

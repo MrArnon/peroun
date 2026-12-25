@@ -1,0 +1,71 @@
+.tasks-panel {
+  margin: 4px 12px;
+  max-height: 40vh;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.tasks-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+.task-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.task-status svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.task-failed {
+  color: var(--danger-bg);
+}
+.task-desc {
+  flex: 1 1 16ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-meta,
+.tasks-note {
+  color: var(--muted-fg);
+}
+.task-summary {
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.task-actions {
+  display: flex;
+  gap: 4px;
+}
+.tasks-note p {
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-running svg {
+    animation: task-spin 1s linear infinite;
+  }
+}
+@keyframes task-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

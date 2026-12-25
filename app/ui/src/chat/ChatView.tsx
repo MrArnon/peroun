@@ -1,20 +1,36 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { AgentResponse } from "../agent-types";
 import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { AgentResponse, SentImage } from "../agent-types";
+import {
+  agentFork,
   agentInterrupt,
   agentPrompt,
   agentRespond,
+  agentRewindFiles,
   agentSetEffort,
   agentSetMode,
   agentSetModel,
+  type LiveSession,
   onAgentEvent,
 } from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
+import type { OutgoingMessage } from "./outgoing";
+import { QueueList } from "./QueueList";
+import { enqueue, queueOf, setPaused, takeNext } from "./queue";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
+import { TasksSlot } from "./TasksSlot";
+import "./chat-extras.css";
 
 type Props = {
   sessionKey: string;
@@ -26,6 +42,9 @@ type Props = {
   store?: ChatStore;
   /** Offered once the session has closed. */
   onRestart?: () => void;
+  /** Rendered at the end of the chat header. */
+  actions?: ReactNode;
+  onForked?: (session: LiveSession, draft: string) => void;
 };
 
 const DEFAULT_PROFILE = "Use my settings";
@@ -59,6 +78,8 @@ function ChatSession({
   branch,
   store: shared,
   onRestart,
+  actions,
+  onForked,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -94,12 +115,67 @@ function ChatSession({
   );
 
   const send = useCallback(
-    (text: string) => {
-      dispatch({ kind: "userPrompt", text });
-      agentPrompt(sessionKey, text).catch((e) => fail(e, true));
+    (m: OutgoingMessage) => {
+      const uuid = crypto.randomUUID();
+      const images: (SentImage & { previewDataUrl?: string })[] = [];
+      const files: { kind: "file" | "folder"; name: string }[] = [];
+      for (const { kind, name, mediaType, bytes, previewDataUrl } of m.attachments) {
+        if (kind === "image" && mediaType)
+          images.push({ name, mediaType, bytes, previewDataUrl: previewDataUrl ?? undefined });
+        else files.push({ kind: kind === "folder" ? kind : "file", name });
+      }
+      dispatch({ kind: "userPrompt", text: m.text, uuid, images, files });
+      agentPrompt(sessionKey, m.text, {
+        uuid,
+        attachments: m.attachments.map((a) => a.id),
+      }).catch((e) => fail(e, true));
     },
     [sessionKey, fail, dispatch],
   );
+
+  const [note, setNote] = useState({ n: 0, text: "", shown: false });
+  const say = useCallback(
+    (text: string, shown = false) => setNote((p) => ({ n: p.n + 1, text, shown })),
+    [],
+  );
+
+  const sendNext = useCallback(() => {
+    const q = takeNext(sessionKey);
+    if (!q) return;
+    setPaused(sessionKey, false);
+    say("Sending queued message");
+    send(q.message);
+  }, [sessionKey, say, send]);
+
+  const onSend = useCallback(
+    (m: OutgoingMessage) => {
+      if (!store.get(sessionKey).running && !queueOf(sessionKey).items.length) return send(m);
+      if (!enqueue(sessionKey, m)) {
+        say("Up to 10 queued messages.", true);
+        return false;
+      }
+      say("Message queued");
+    },
+    [store, sessionKey, send, say],
+  );
+
+  // The queue moves only when a turn ends, so answering a request alone sends nothing.
+  const wasRunning = useRef(state.running);
+  const stopping = useRef(false);
+  const editingRow = useRef<string | null>(null);
+  useEffect(() => {
+    const ended = wasRunning.current && !state.running;
+    wasRunning.current = state.running;
+    if (!ended) return;
+    const stopped = stopping.current;
+    stopping.current = false;
+    const { items, paused } = queueOf(sessionKey);
+    if (state.closed || !items.length) return;
+    if (stopped || state.lastTurn !== "ok" || items[0].id === editingRow.current)
+      setPaused(sessionKey, true);
+    else if (!paused && !state.items.some((i) => i.kind === "request" && i.status === "pending"))
+      sendNext();
+  }, [state, sessionKey, sendNext]);
 
   const respond = useCallback(
     (requestId: string, response: AgentResponse) => {
@@ -107,6 +183,35 @@ function ChatSession({
       dispatch({ kind: "answered", requestId, summary: summarizeResponse(response) });
     },
     [sessionKey, fail, dispatch],
+  );
+
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const act = useCallback(
+    (uuid: string, text: string, rewind?: boolean) => {
+      setBusy((b) => new Set(b).add(uuid));
+      (rewind === undefined
+        ? agentRewindFiles(sessionKey, uuid)
+        : agentFork(sessionKey, uuid, rewind)
+      )
+        .then((a) => {
+          if (a.outcome === "forked") onForked?.(a.session, text);
+          if (a.outcome === "unavailable") dispatch({ kind: "notice", text: a.reason });
+        })
+        .catch((e) => fail(e, false))
+        .finally(() => setBusy((b) => new Set([...b].filter((u) => u !== uuid))));
+    },
+    [sessionKey, onForked, dispatch, fail],
+  );
+  const onRewind = useCallback((uuid: string) => act(uuid, ""), [act]);
+  const messageActions = useMemo(
+    () =>
+      ({
+        availability: state.closed ? "closed" : state.running ? "running" : "ready",
+        busy,
+        onRewind,
+        onFork: act,
+      }) as const,
+    [state.closed, state.running, busy, onRewind, act],
   );
 
   const setMode = useCallback(
@@ -149,9 +254,15 @@ function ChatSession({
         {profileName && profileName !== DEFAULT_PROFILE && (
           <span className="chat-profile">{profileName}</span>
         )}
+        {actions}
       </header>
       <LinkRoot.Provider value={cwd}>
-        <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
+        <MessageList
+          items={state.items}
+          onRespond={respond}
+          onEdit={setDraft}
+          messageActions={messageActions}
+        />
       </LinkRoot.Provider>
       {state.closed && onRestart && (
         <div className="chat-closed">
@@ -160,17 +271,44 @@ function ChatSession({
           </button>
         </div>
       )}
+      <TasksSlot
+        sessionKey={sessionKey}
+        tasks={Object.values(state.tasks ?? {})}
+        onClearFinished={() => dispatch({ kind: "clearFinishedTasks" })}
+      />
+      <QueueList
+        sessionKey={sessionKey}
+        canSend={!state.running && !state.closed}
+        onSendNext={sendNext}
+        editingRow={editingRow}
+      />
+      <div
+        className={note.shown ? "queue-note" : "visually-hidden"}
+        role="status"
+        aria-live="polite"
+      >
+        {note.text && <p key={note.n}>{note.text}</p>}
+      </div>
       <Composer
+        sessionKey={sessionKey}
+        cwd={cwd}
         disabled={state.closed}
         slashCommands={commands}
-        onSend={send}
+        onSend={onSend}
         value={draft}
         onChange={setDraft}
         running={state.running}
-        onInterrupt={() => agentInterrupt(sessionKey).catch((e) => fail(e, false))}
+        onInterrupt={() => {
+          stopping.current = true;
+          agentInterrupt(sessionKey).catch((e) => {
+            stopping.current = false;
+            fail(e, false);
+          });
+        }}
         mode={state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
+        modeRefusals={state.modeRefusals}
         onSetMode={setMode}
         models={state.models}
         model={state.model}

@@ -40,7 +40,11 @@ test("sending_clears_the_kept_draft", async () => {
   await act(async () => {
     fireEvent.keyDown(box(), { key: "Enter" });
   });
-  expect(mocks.agentPrompt).toHaveBeenCalledWith("k1", "send me");
+  expect(mocks.agentPrompt).toHaveBeenCalledWith(
+    "k1",
+    "send me",
+    expect.objectContaining({ uuid: expect.any(String), attachments: [] }),
+  );
   expect(store.draft("k1")).toBe("");
   cleanup();
   mount(store);

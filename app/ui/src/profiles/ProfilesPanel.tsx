@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
-import { ProfileForm } from "./ProfileForm";
+import { lazyPart, whenIdle } from "../ui/lazyPart";
+
+const ProfileForm = lazyPart(
+  () => import("./ProfileForm").then((m) => m.ProfileForm),
+  () => <p role="alert">The profile form could not load.</p>,
+);
+whenIdle(() => void ProfileForm.preload());
 
 const INHERIT = "inherit";
 const NEW = "\u0000new";
@@ -93,12 +99,14 @@ export function ProfilesPanel({ onChanged }: Props) {
       {selected === INHERIT ? (
         <p className="settings-hint">Uses your agent's own settings.</p>
       ) : (
-        <ProfileForm
-          key={current ? selected : `${NEW}${fresh}`}
-          profile={current}
-          onSave={save}
-          focusFirst={!current && fresh > 0}
-        />
+        <Suspense>
+          <ProfileForm
+            key={current ? selected : `${NEW}${fresh}`}
+            profile={current}
+            onSave={save}
+            focusFirst={!current && fresh > 0}
+          />
+        </Suspense>
       )}
     </section>
   );

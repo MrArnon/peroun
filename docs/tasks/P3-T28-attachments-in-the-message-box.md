@@ -2,10 +2,10 @@
 id: P3-T28
 title: "Attachments in the message box"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T19]
-test_commit: null
-feat_commit: null
+test_commit: 23508c8d3384e642cb58ba8994036305e4032002
+feat_commit: 80363120e21adc32dfe40cb6173be2b4f9d84975
 ---
 
 # P3-T28: Attachments in the message box

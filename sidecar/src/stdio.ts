@@ -1,6 +1,9 @@
 import type { AgentBackend } from "./backend.js";
-import { createLineDecoder } from "./protocol.js";
+import { createLineDecoder, encode, requestIdOf } from "./protocol.js";
 import { createServer } from "./server.js";
+
+const INVALID_REQUEST = -32600;
+const TOO_LONG = "The message is too long to send.";
 
 export interface Input {
   setEncoding(encoding: "utf8"): unknown;
@@ -39,6 +42,13 @@ export function runStdio(
     (m) => track(server.handle(JSON.stringify(m))),
     (line) => {
       log(`sidecar: ignoring malformed line (${line.length} bytes)`);
+    },
+    (head) => {
+      const id = requestIdOf(head);
+      if (id === null) return;
+      output.write(
+        encode({ jsonrpc: "2.0", id, error: { code: INVALID_REQUEST, message: TOO_LONG } }),
+      );
     },
   );
 

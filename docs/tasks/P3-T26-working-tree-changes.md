@@ -2,10 +2,10 @@
 id: P3-T26
 title: "Working-tree changes"
 plan: plan-3c-composer-and-sessions
-status: todo
+status: done
 depends_on: [P3-T25]
-test_commit: null
-feat_commit: null
+test_commit: c0a21e8062e95334c04844a3317d874af5f95637
+feat_commit: 37ec3782d6a4ffad31a972a9558dd0a98c707ab0
 ---
 
 # P3-T26: Working-tree changes

@@ -2,10 +2,13 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { type ByRoleOptions, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "../../src/App";
+import { LONG_FILE, REFUSED } from "../../src/demo/composer";
 import { installFake } from "../../src/demo/fake";
 import {
   CHECK_STATES,
   type CheckState,
+  COMPOSER_STATES,
+  type ComposerState,
   MANAGER_STATES,
   type ManagerState,
   sceneFor,
@@ -16,7 +19,7 @@ import { installMatchMedia, tauri } from "../theme/harness";
 
 type Key = { role: string; options: ByRoleOptions; text?: string };
 
-type State = ManagerState | CheckState;
+type State = ManagerState | CheckState | ComposerState;
 
 const KEY: Record<State, Key> = {
   plugins: { role: "switch", options: { name: "slow-indexer", busy: true } },
@@ -67,9 +70,47 @@ const KEY: Record<State, Key> = {
     options: { name: "Send a test notification" },
     text: "Sent. If nothing appeared, allow notifications for Peroun in your system's notification settings and check that do-not-disturb is off.",
   },
+  attachments: { role: "list", options: { name: "Attachments" }, text: REFUSED },
+  "image-preview": { role: "dialog", options: { name: "Image preview" } },
+  "mention-picker": {
+    role: "listbox",
+    options: { name: "Files and folders" },
+    text: "More match; keep typing.",
+  },
+  "mode-cycle": { role: "button", options: { name: "Mode: Plan" }, text: "Mode: Plan" },
+  queue: { role: "textbox", options: { name: "Queued message" }, text: "Queue paused" },
+  "message-actions": { role: "menu", options: { name: "Message actions" } },
+  "message-actions-running": {
+    role: "menuitem",
+    options: { name: "Rewind files to here", description: "Stop the agent first" },
+  },
+  rewind: {
+    role: "log",
+    options: { name: "Messages" },
+    text: "Files rewound: 4 files 1 file was left as it is.",
+  },
+  tasks: { role: "list", options: { name: "Tasks" }, text: "Clear finished" },
+  changes: { role: "region", options: { name: "Changes" }, text: "<U+202E>" },
+  "session-marks": { role: "menu", options: { name: "Session" } },
+  "session-filter": {
+    role: "menuitemradio",
+    options: { name: /Archived/, checked: true },
+  },
+  "rename-dialog": { role: "dialog", options: { name: "Rename session" } },
+  "terminal-tab": { role: "tab", options: { name: "Terminal — granite", selected: true } },
+  "fork-tab": { role: "tab", options: { name: "prism", selected: true } },
 };
 
 const BRAND = /claude|anthropic|openai|codex|gemini|copilot|cursor/i;
+
+// Style sheets the terminal adds name its own classes, which are no text on the page.
+const shownText = () => {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let out = "";
+  for (let n = walk.nextNode(); n; n = walk.nextNode())
+    if (!n.parentElement?.closest("style, script")) out += n.textContent;
+  return out;
+};
 
 const texts = (root: HTMLElement, all: string[]) => {
   for (const t of all) expect(within(root).getAllByText(t).length, t).toBeGreaterThan(0);
@@ -115,6 +156,70 @@ const STATES: Partial<Record<State, () => void>> = {
       "was not shown: no notification service is running.",
     );
   },
+  attachments: () => {
+    const list = screen.getByRole("list", { name: "Attachments" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(list).getByRole("button", { name: "Preview flow-diagram.webp" })).toBeVisible();
+    texts(list, ["components", LONG_FILE]);
+  },
+  "image-preview": () => {
+    expect(screen.getByRole("dialog", { name: "Image preview" })).toHaveTextContent(
+      "1600 × 900 pixels",
+    );
+  },
+  "mention-picker": () => {
+    const list = screen.getByRole("listbox", { name: "Files and folders" });
+    expect(within(list).getByRole("option", { name: "src/components/" })).toBeVisible();
+    expect(within(list).getAllByRole("option").length).toBeGreaterThan(5);
+  },
+  queue: () => {
+    expect(screen.getAllByRole("list", { name: "Queued messages" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Send next" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Edit queued message" })).toHaveLength(4);
+  },
+  "message-actions": () => {
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "Rewind files to here",
+      "Fork from here",
+      "Fork and rewind files",
+    ]);
+    for (const i of items) expect(i).not.toHaveAttribute("aria-disabled");
+    const sent = screen.getByRole("list", { name: "Attachments" });
+    expect(sent.querySelectorAll("img")).toHaveLength(2);
+  },
+  tasks: () => {
+    const list = screen.getByRole("list", { name: "Tasks" });
+    texts(list, ["Running", "Finished", "Failed", "Show more"]);
+    texts(list, ["Subagent: code-reviewer · 1 min 34 s · 18.4k tokens · 12 tool uses"]);
+    expect(within(list).getAllByRole("button", { name: "Stop" })).toHaveLength(2);
+  },
+  changes: () => {
+    const view = screen.getByRole("region", { name: "Changes" });
+    texts(view, ["<U+200B>", "Not shown: ignored by git", ".env.local", "/work/shared/notes.md"]);
+    texts(view, ["Binary", "Compared with the last commit"]);
+    expect(within(view).getByRole("button", { current: true })).toHaveTextContent("export.ts");
+  },
+  "session-marks": () => {
+    expect(screen.getByRole("group", { name: "Pinned" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Sync job: retry with backoff" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Unpin" })).toBeVisible();
+    expect(screen.getAllByText("Unread").length).toBeGreaterThan(1);
+  },
+  "session-filter": () => {
+    expect(screen.getByRole("option", { name: "Tidy the build script" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Draft release notes" })).toBeNull();
+  },
+  "rename-dialog": () => {
+    expect(screen.getByRole("textbox", { name: "Session name" })).toHaveValue(
+      "Sync job: retry with backoff",
+    );
+  },
+  "fork-tab": () => {
+    expect(screen.getAllByRole("tab", { name: "prism" })).toHaveLength(2);
+    const boxes = screen.getAllByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    expect(boxes.map((b) => b.value)).toContain("Why did you move the guide?");
+  },
 };
 
 beforeEach(() => {
@@ -131,11 +236,13 @@ afterEach(() => {
   clearMocks();
 });
 
-test.each([...MANAGER_STATES, ...CHECK_STATES])(
+test.each([...MANAGER_STATES, ...CHECK_STATES, ...COMPOSER_STATES])(
   "scene %s shows its key element",
   async (state) => {
     const scene = sceneFor(state, Date.now());
     for (const [key, value] of Object.entries(scene.storage)) localStorage.setItem(key, value);
+    // Session marks are read once per page, and every scene here shares one.
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
     saveLayout(scene.layout);
     installFake(scene);
     render(<App />);
@@ -146,7 +253,7 @@ test.each([...MANAGER_STATES, ...CHECK_STATES])(
     expect(await screen.findByRole(role, options, { timeout: 3000 })).toBeInTheDocument();
     if (text) expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
     STATES[state]?.();
-    expect(document.body.textContent ?? "").not.toMatch(BRAND);
+    expect(shownText()).not.toMatch(BRAND);
   },
   15_000,
 );

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { AgentEvent, AgentResponse } from "./agent-types";
+import type { AgentEvent, AgentResponse, Attachment, SentImage } from "./agent-types";
 
 export type SessionRow = {
   id: string;
@@ -115,8 +115,17 @@ export type LiveSession = {
 };
 
 export const agentStart = (req: AgentStartRequest) => invoke<string>("agent_start", { req });
-export const agentPrompt = (key: string, text: string) =>
-  invoke<void>("agent_prompt", { key, text });
+export const agentPrompt = (
+  key: string,
+  text: string,
+  opts?: { uuid?: string; attachments?: string[] },
+) =>
+  invoke<void>("agent_prompt", {
+    key,
+    text,
+    uuid: opts?.uuid ?? null,
+    attachments: opts?.attachments ?? [],
+  });
 export const agentInterrupt = (key: string) => invoke<void>("agent_interrupt", { key });
 export const agentSetMode = (key: string, mode: string) =>
   invoke<void>("agent_set_mode", { key, mode });
@@ -131,10 +140,94 @@ export const agentList = () => invoke<LiveSession[]>("agent_list");
 export type AgentHistoryEntry = { seq: number; event: AgentEvent | HostEntry };
 /** Entries the host records besides the agent's events: what the user did in the chat. */
 export type HostEntry =
-  | { kind: "userPrompt"; text: string }
+  | { kind: "userPrompt"; text: string; uuid?: string; images?: SentImage[] }
   | { kind: "promptFailed" }
   | { kind: "responded"; requestId: string; response: AgentResponse };
 export const agentHistory = (key: string) => invoke<AgentHistoryEntry[]>("agent_history", { key });
+
+export const attachmentAddImage = (
+  key: string,
+  mediaType: string,
+  dataBase64: string,
+  name: string,
+) => invoke<Attachment>("attachment_add_image", { key, mediaType, dataBase64, name });
+export const attachmentAddPaths = (key: string, paths: string[]) =>
+  invoke<Attachment[]>("attachment_add_paths", { key, paths });
+export const attachmentPick = (key: string) => invoke<Attachment[]>("attachment_pick", { key });
+export const attachmentRemove = (key: string, id: string) =>
+  invoke<void>("attachment_remove", { key, id });
+
+export type RewindAnswer =
+  | { outcome: "cancelled" }
+  | { outcome: "unavailable"; reason: string }
+  | {
+      outcome: "rewound";
+      filesChanged: string[];
+      insertions: number;
+      deletions: number;
+      skipped: number;
+    };
+export type ForkAnswer =
+  | { outcome: "cancelled" }
+  | { outcome: "unavailable"; reason: string }
+  | { outcome: "forked"; session: LiveSession; rewound: RewindAnswer | null };
+export const agentRewindFiles = (key: string, uuid: string) =>
+  invoke<RewindAnswer>("agent_rewind_files", { key, uuid });
+export const agentFork = (key: string, uuid: string, rewindFiles: boolean) =>
+  invoke<ForkAnswer>("agent_fork", { key, uuid, rewindFiles });
+export const agentStopTask = (key: string, taskId: string) =>
+  invoke<void>("agent_stop_task", { key, taskId });
+export const agentBackgroundTasks = (key: string, toolUseId: string) =>
+  invoke<boolean>("agent_background_tasks", { key, toolUseId });
+
+export type FileMatch = { path: string; kind: "file" | "folder" };
+export type FileMatches = { files: FileMatch[]; truncated: boolean; repo: boolean };
+export const workspaceFiles = (cwd: string, query: string, limit: number) =>
+  invoke<FileMatches>("workspace_files", { cwd, query, limit });
+
+export type ChangeStatus =
+  "added" | "modified" | "deleted" | "renamed" | "untracked" | "typeChanged";
+export type ChangedFile = {
+  path: string;
+  oldPath: string | null;
+  status: ChangeStatus;
+  additions: number | null;
+  deletions: number | null;
+  binary: boolean;
+};
+export type ChangeList = {
+  repo: boolean;
+  files: ChangedFile[];
+  ignored: string[];
+  truncated: boolean;
+};
+export type DiffLine = {
+  op: " " | "-" | "+";
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+};
+export type Hunk = {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  header: string;
+  lines: DiffLine[];
+};
+export type FileDiff = {
+  path: string;
+  status: ChangeStatus;
+  binary: boolean;
+  tooLarge: boolean;
+  hunks: Hunk[];
+};
+export const gitChanges = (cwd: string, paths: string[] | null) =>
+  invoke<ChangeList>("git_changes", { cwd, paths });
+export const gitFileDiff = (cwd: string, path: string) =>
+  invoke<FileDiff>("git_file_diff", { cwd, path });
+export const ptyOpenShell = (cwd: string | null, { cols, rows }: Rect) =>
+  invoke<string>("pty_open_shell", { cwd, cols, rows });
 
 export type AgentEventPayload = { sessionKey: string; event: AgentEvent; seq?: number };
 

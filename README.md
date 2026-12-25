@@ -23,6 +23,19 @@ fast and stays light. Everything stays on your machine.
 - **Chat with live sessions.** Replies stream in; permission requests, questions and plans are
   answered from cards in the chat. Pick the model, effort and mode from the message box, and
   slash commands are suggested as you type.
+- **Images, files and mentions.** Attach images, files and folders by dropping them on the
+  message box, pasting a screenshot or picking them; type `@` to mention any file or folder of the
+  session's folder. Images can be previewed before you send.
+- **Queue, rewind and fork.** Keep writing while the agent works: messages queue up, can be
+  edited or removed, and go out when the turn ends. From any message you sent, rewind the files to
+  how they were before it, or fork the conversation into a new tab and send the message again
+  differently.
+- **Change review.** A Changes tab lists the files a session touched, or every change in its
+  folder, with a diff against the last commit. Hidden and right-to-left characters show as visible
+  marks. Background commands and helper agents show in a tasks panel, where you can stop them.
+- **Sessions and keys.** Rename, pin, archive and mark sessions unread, and filter the list by
+  what needs you, what runs, unread, pinned or archived. Open a terminal in a session's folder,
+  cycle the mode with Shift+Tab, move between sessions with Ctrl+Tab and reopen a closed tab.
 - **Side by side.** Up to four panes, each with its own tabs. A session can run in its own git
   worktree, with branch names from your own rules.
 - **Resume anything.** Continue a past session in chat, or in a built-in terminal.

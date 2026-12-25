@@ -10,7 +10,12 @@ export type Action =
   | "focusPane2"
   | "focusPane3"
   | "focusPane4"
-  | "toggleSidebar";
+  | "toggleSidebar"
+  | "nextSession"
+  | "previousSession"
+  | "reopenTab"
+  | "focusMessage"
+  | "newTerminal";
 
 export type Platform = "mac" | "other";
 
@@ -50,15 +55,34 @@ const LETTERS: Record<string, Action> = {
   KeyB: "toggleSidebar",
 };
 
-const ACTIONS = new Set<string>(Object.values(KEYS));
+// [action, Ctrl rather than the primary modifier, Shift, key]
+const MORE: [Action, boolean, boolean, string][] = [
+  ["nextSession", true, false, "Tab"],
+  ["previousSession", true, true, "Tab"],
+  ["reopenTab", false, true, "T"],
+  ["focusMessage", false, false, "L"],
+  ["newTerminal", true, false, "`"],
+];
+
+const ACTIONS = new Set<string>([...Object.values(KEYS), ...MORE.map((m) => m[0])]);
 
 const printableAscii = (key: string) => key.length === 1 && key >= " " && key <= "~";
 
 export function actionFor(e: KeyInput, platform: Platform): Action | null {
   const primary = platform === "mac" ? e.metaKey : e.ctrlKey;
   const other = platform === "mac" ? e.ctrlKey : e.metaKey;
-  if (!primary || other || e.shiftKey || e.altKey) return null;
   const code = e.code ?? "";
+  for (const [action, ctrl, shift, k] of MORE) {
+    const mods = ctrl ? e.ctrlKey && !e.metaKey : primary && !other;
+    const key =
+      k === "`"
+        ? code === "Backquote" || e.key === k
+        : printableAscii(e.key)
+          ? e.key.toUpperCase() === k
+          : code === (k[1] ? k : `Key${k}`);
+    if (mods && key && shift === e.shiftKey && !e.altKey) return action;
+  }
+  if (!primary || other || e.shiftKey || e.altKey) return null;
   if (DIGITS[code]) return DIGITS[code];
   // Non-Latin layouts report their own letter; a Latin one keeps its letter, so Dvorak's
   // physical W (a comma) never closes a tab.
@@ -71,8 +95,16 @@ export function currentPlatform(): Platform {
 }
 
 export function shortcutLabel(action: Action, platform: Platform = currentPlatform()): string {
-  const key = Object.keys(KEYS).find((k) => KEYS[k] === action) ?? "";
-  return platform === "mac" ? `⌘${key.toUpperCase()}` : `Ctrl+${key.toUpperCase()}`;
+  const [, ctrl, shift, more] = MORE.find((m) => m[0] === action) ?? [];
+  const key =
+    more ??
+    Object.keys(KEYS)
+      .find((k) => KEYS[k] === action)
+      ?.toUpperCase() ??
+    "";
+  return platform === "mac"
+    ? `${ctrl ? "⌃" : "⌘"}${shift ? "⇧" : ""}${key}`
+    : `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
 
 // On macOS the native menu accelerator and the webview keydown can both report one press.
