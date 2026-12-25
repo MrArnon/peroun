@@ -60,7 +60,7 @@ Turn on private vulnerability reporting (Settings → Code security) so that
 After the release workflow has finished, fill the manifests from the release checksums:
 
 ```sh
-v=0.4.2
+v=0.5.0
 gh release download "v$v" --repo MrArnon/peroun --pattern SHA256SUMS --dir "/tmp/peroun-$v"
 cargo xtask packages "$v" "/tmp/peroun-$v/SHA256SUMS"
 ```
