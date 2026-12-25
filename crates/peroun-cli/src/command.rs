@@ -298,7 +298,7 @@ impl CliCommand {
             McpRemove { name, scope } => {
                 vec!["mcp", "remove", "--scope", scope.as_arg(), name.as_str()]
             }
-            McpRemoveAnyScope { name } => vec!["mcp", "remove", "--", name.as_str()],
+            McpRemoveAnyScope { name } => vec!["mcp", "remove", name.as_str()],
         };
         args.into_iter().map(str::to_string).collect()
     }

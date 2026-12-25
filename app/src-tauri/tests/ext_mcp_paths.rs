@@ -373,8 +373,15 @@ fn a_failed_delete_is_reported_and_the_record_dropped() {
         ..Opts::default()
     });
     fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let config = CoreConfig {
+        runner: Arc::new(Agent {
+            answer: removed_from_local,
+            runs: Arc::clone(&h.runs),
+        }),
+        ..rebuilt(&h, Arc::new(|| T0))
+    };
     let h = H {
-        core: ExtensionsCore::new(rebuilt(&h, Arc::new(|| T0))),
+        core: ExtensionsCore::new(config),
         ..h
     };
     let folder = h.work.to_string_lossy().into_owned();
@@ -386,7 +393,6 @@ fn a_failed_delete_is_reported_and_the_record_dropped() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(message.starts_with("done "), "{message}");
     assert!(message.contains("could not delete"), "{message}");
     let left: Value = serde_json::from_str(&fs::read_to_string(&h.settings).unwrap()).unwrap();
     assert_eq!(left["keychainEntries"], json!([]));
@@ -868,7 +874,7 @@ fn a_remove_without_a_scope_lets_the_agent_choose() {
         error.message,
         "This server is set up in more than one scope. Open its details to choose which to remove."
     );
-    assert_eq!(h.runs(), ["mcp remove -- demo"]);
+    assert_eq!(h.runs(), ["mcp remove demo"]);
     assert_eq!(entries(&h).len(), 1);
     assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
 
@@ -892,5 +898,57 @@ fn a_remove_without_a_scope_lets_the_agent_choose() {
         .to_string();
     assert!(message.contains("could not tell which scope"), "{message}");
     assert_eq!(entries(&h).len(), 1, "no scope named, nothing guessed");
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+}
+
+fn unknown_server(_: &[String]) -> Output {
+    let text = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/cli/errors/unknown-server.txt"
+    ))
+    .unwrap();
+    Output {
+        stderr: text.replace("\"nope\"", "\"demo\""),
+        ..out(1, "")
+    }
+}
+
+#[test]
+fn the_scope_less_unknown_server_answer_deletes_nothing() {
+    for scope in [None, Some(Scope::Local)] {
+        let h = recorded(unknown_server);
+        let id = h
+            .core
+            .mcp_remove("demo", scope, Some(&folder_of(&h)), true)
+            .unwrap();
+        let error = h.finish(&id).unwrap_err();
+        assert!(
+            error.message.contains("No MCP server named"),
+            "{}",
+            error.message
+        );
+        assert!(!error.message.contains("deleted"), "{}", error.message);
+        assert_eq!(entries(&h).len(), 1, "{scope:?}");
+        assert!(h.store.map.lock().unwrap().contains_key(ENTRY), "{scope:?}");
+    }
+}
+
+fn removed_without_a_scope(_: &[String]) -> Output {
+    out(0, "Removed MCP server demo\n")
+}
+
+#[test]
+fn a_scoped_remove_needs_the_scope_named_to_delete() {
+    let h = recorded(removed_without_a_scope);
+    let id = h
+        .core
+        .mcp_remove("demo", Scope::Local, Some(&folder_of(&h)), true)
+        .unwrap();
+    let message = h.finish(&id).unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(message.contains("could not tell which scope"), "{message}");
+    assert_eq!(entries(&h).len(), 1);
     assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
 }

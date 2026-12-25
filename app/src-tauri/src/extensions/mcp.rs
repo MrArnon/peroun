@@ -423,13 +423,20 @@ fn with_note(mut result: Value, note: Option<&str>) -> Value {
     result
 }
 
-/// The agent's answer when the server is not in that scope: proof that nothing uses its values.
-fn says_no_such_server(out: &peroun_cli::run::Output, name: &str) -> bool {
-    let shape = format!("No MCP server named \"{name}\"");
-    super::errors::lines(&out.stderr)
+/// The agent's per-scope answer that the server is not in `scope`: proof that nothing there uses
+/// its values. The scope-less form leaves out project servers awaiting approval, so it is not.
+fn says_not_in_scope(out: &peroun_cli::run::Output, name: &str, scope: Scope) -> bool {
+    let named = format!("No MCP server named \"{name}\" in ");
+    let Some(line) = super::errors::lines(&out.stderr)
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .is_some_and(|line| line.starts_with(&shape))
+    else {
+        return false;
+    };
+    line.strip_prefix(&named).is_some_and(|rest| {
+        rest.starts_with(&format!("{} scope", scope.as_arg()))
+            || (scope == Scope::Project && rest.starts_with(".mcp.json"))
+    })
 }
 
 type Key = (String, Scope, Option<String>);
@@ -447,6 +454,7 @@ fn forget_servers(ctx: &Ctx, keys: &[Key]) -> Option<&'static str> {
     }
 }
 
+const OPEN_DETAILS: &str = "Open its details to remove its saved values.";
 const IN_SEVERAL_SCOPES: &str =
     "This server is set up in more than one scope. Open its details to choose which to remove.";
 const SCOPE_UNKNOWN: &str = "Peroun could not tell which scope the server was removed from, so \
@@ -504,17 +512,23 @@ pub(crate) fn remove(
     };
     let out = ctx.run(&cmd, cwd)?;
     if !out.success() {
-        if scope.is_none() && in_several_scopes(&out) {
-            return Err(failed(IN_SEVERAL_SCOPES));
-        }
         let mut error = JobError::failed(&out);
-        if !recorded.is_empty() && says_no_such_server(&out, &server) {
-            let note = forget_servers(ctx, &recorded).unwrap_or(GONE_DELETED);
+        let note = match scope {
+            None if in_several_scopes(&out) => return Err(failed(IN_SEVERAL_SCOPES)),
+            None => (!recorded.is_empty()).then_some(OPEN_DETAILS),
+            Some(scope) if !recorded.is_empty() && says_not_in_scope(&out, &server, scope) => {
+                Some(forget_servers(ctx, &recorded).unwrap_or(GONE_DELETED))
+            }
+            Some(_) => None,
+        };
+        if let Some(note) = note {
             error.message = format!("{} {note}", error.message);
         }
         return Err(error);
     }
-    let note = match scope.or_else(|| removed_scope(&out)) {
+    // Only a success line that names the scope proves which scope's values are unused now.
+    let confirmed = removed_scope(&out).filter(|removed| scope.is_none_or(|s| s == *removed));
+    let note = match confirmed {
         Some(removed) => match recorded.iter().find(|k| k.1 == removed) {
             Some(k) => forget_servers(ctx, std::slice::from_ref(k)),
             None => in_keychain.then_some(NO_RECORD),
@@ -535,4 +549,33 @@ pub struct LoginTerminal {
 pub struct LoginOpened {
     pub pty_id: String,
     pub hint: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed_with(stderr: &str) -> peroun_cli::run::Output {
+        peroun_cli::run::Output {
+            code: Some(1),
+            stdout: Vec::new(),
+            stderr: stderr.to_string(),
+            stderr_truncated: false,
+        }
+    }
+
+    #[test]
+    fn only_the_per_scope_answer_proves_a_server_is_gone() {
+        let local = failed_with("No MCP server named \"s\" in local scope");
+        assert!(says_not_in_scope(&local, "s", Scope::Local));
+        assert!(!says_not_in_scope(&local, "s", Scope::User));
+        let project = failed_with("No MCP server named \"s\" in .mcp.json");
+        assert!(says_not_in_scope(&project, "s", Scope::Project));
+        assert!(!says_not_in_scope(&project, "s", Scope::Local));
+        let any = failed_with("No MCP server named \"s\". Configured servers: a, b");
+        for scope in [Scope::User, Scope::Project, Scope::Local] {
+            assert!(!says_not_in_scope(&any, "s", scope));
+        }
+        assert!(!says_not_in_scope(&local, "t", Scope::Local));
+    }
 }
