@@ -1,0 +1,46 @@
+.mkt-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mkt-add p {
+  margin: 0;
+}
+
+.mkt-input-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.mkt-input-row input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
+.mkt-input-row input[aria-invalid="true"] {
+  border-color: var(--danger-bg);
+}
+
+.mkt-input-row input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.mkt-sub {
+  padding-inline-start: 0;
+}
+
+.mkt-source {
+  font-family: var(--font-mono);
+}
+
+.mkt-update-all {
+  align-self: flex-start;
+}
