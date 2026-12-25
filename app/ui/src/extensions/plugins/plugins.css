@@ -73,7 +73,7 @@
   overflow-wrap: anywhere;
 }
 
-/* A long name is cut so the switch and the actions stay on the row's first line. */
+/* A long name or version is cut so the switch and the actions stay on the row's first line. */
 .plg-row > .plg-line {
   flex-wrap: nowrap;
 }
@@ -82,7 +82,9 @@
   flex-shrink: 0;
 }
 
-.plg-row > .plg-line > .plg-name {
+.plg-row > .plg-line > .plg-name,
+.plg-row > .plg-line > .plg-muted {
+  min-width: 0;
   flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
