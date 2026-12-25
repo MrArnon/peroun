@@ -109,6 +109,18 @@ mkdir -p /tmp/peroun-check && git -C /tmp/peroun-check init
 npm run dev   # from the repository root, in the same shell
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+$env:CLAUDE_CONFIG_DIR = (New-Item -ItemType Directory (Join-Path $env:TEMP (New-Guid))).FullName
+$check = Join-Path $env:TEMP "peroun-check"
+New-Item -ItemType Directory -Force $check | Out-Null
+git -C $check init
+npm run dev   # from the repository root, in the same window
+```
+
+Below, the check folder is `/tmp/peroun-check` on macOS and Linux and `$check` on Windows.
+
 Before going on, open Plugins and MCP and check that it lists none of your own plugins or servers.
 
 ### 1. Screenshots of every demo scene
@@ -140,24 +152,28 @@ Before going on, open Plugins and MCP and check that it lists none of your own p
 
 On each OS, with the scratch configuration above:
 
-1. `cp fixtures/cli/servers/stdio-server.mjs /tmp/peroun-check/server.mjs`. In the app: Plugins
-   and MCP, MCP servers, Add server. Name `clear-check`, kind Local program, program `node`,
-   arguments `/tmp/peroun-check/server.mjs` and `--token=fake-token-1234` on the next line. Save
-   for: You, everywhere. Add server.
-2. Confirm the "Add server" dialog if it comes first. The next is "Store this value in clear?"
-   with "Cancel" and "Add anyway".
-3. Check and record:
+1. Copy the synthetic server into the check folder:
+   - macOS and Linux: `cp fixtures/cli/servers/stdio-server.mjs /tmp/peroun-check/server.mjs`
+   - Windows: `Copy-Item fixtures\cli\servers\stdio-server.mjs (Join-Path $check server.mjs)`
+2. In the app: Plugins and MCP, MCP servers, Add server. Name `clear-check`, kind Local program,
+   program `node`, arguments the copied `server.mjs` path on the first line and
+   `--token=fake-token-1234` on the next. Save for: You, everywhere. Add server.
+3. The core asks twice, in this order. First "Store this value in clear?", with "Cancel" and
+   "Add anyway". Only after "Add anyway" comes "Add MCP server?", whose confirming button is
+   "Add server". The server is added only when both are confirmed.
+4. Check and record, on the first dialog:
    - "Cancel" is the first button, and the default.
-   - Press Enter: write down what it does. It must never choose "Add anyway"; nothing is added.
-   - Open the dialog again and press Escape: it cancels, and nothing is added.
-   - Open it again and click "Add anyway": now, and only now, the server is added.
-   - Linux (GTK): "Cancel" has keyboard focus when the dialog opens, so Enter answers Cancel. The
-     library sets no default response, so this rests on GTK's focus order; if Enter ever adds,
-     it is a release blocker.
-   - macOS: the first button takes the Return key, and "Cancel" may not also take Escape. Record
-     whether Escape closes the dialog or only beeps; either way it must not add. If it only
-     beeps, it goes under Known limits.
-4. Remove `clear-check` from its row.
+   - Press Enter: write down what it does. It must never choose "Add anyway": the second dialog
+     never appears and nothing is added.
+   - Add the server again and press Escape: it cancels, the second dialog never appears and
+     nothing is added.
+   - Add it again and click "Add anyway": "Add MCP server?" appears. Click "Add server": now, and
+     only now, `clear-check` is added.
+   - Linux (GTK): check that "Cancel" has keyboard focus when the dialog opens and that Enter
+     answers Cancel. If Enter ever adds, it is a release blocker.
+   - macOS: record whether Escape closes the dialog or only beeps; either way it must not add. If
+     it only beeps, it goes under Known limits.
+5. Remove `clear-check` from its row.
 
 ### 3. Keyboard only
 
