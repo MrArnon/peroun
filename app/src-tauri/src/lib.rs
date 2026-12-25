@@ -5,6 +5,7 @@ mod guard;
 mod ipc;
 mod links;
 mod menu;
+mod notify;
 mod profiles;
 mod pty;
 mod settings;
@@ -35,6 +36,10 @@ pub use links::{
     has_bookmark_magic, is_executable, is_inside, names_a_stream, open_action, resolve_inside,
 };
 pub use menu::{MenuSpec, menu_items};
+pub use notify::{
+    NOTIFY_TIMEOUT, NOTIFY_TITLE_MAX_BYTES, Notifier, NotifyFailure, NotifyKind, NotifyOutcome,
+    Readiness, notify_body, notify_title, notify_with,
+};
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
@@ -143,6 +148,7 @@ pub fn run() {
             ipc::resolve_path,
             ipc::open_path,
             ipc::reveal_path,
+            notify::notify_send,
             extensions::commands::ext_folders,
             extensions::commands::ext_plugins,
             extensions::commands::ext_plugin_details,

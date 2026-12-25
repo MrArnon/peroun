@@ -36,6 +36,12 @@ rfd = { version = "0.18", default-features = false, features = ["common-controls
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["UI_Notifications"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+notify-rust = "4.19.1"
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.30", default-features = false, features = ["signal"] }
 
