@@ -7,6 +7,13 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
+### Added
+
+- The message box and the mode pill show the session's mode in colour: blue for Plan, orange for
+  Auto, the text colour for Accept edits, red when the agent reports bypass.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

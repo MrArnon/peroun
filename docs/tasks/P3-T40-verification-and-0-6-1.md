@@ -2,10 +2,10 @@
 id: P3-T40
 title: "Verification and 0.6.1"
 plan: plan-3d-mode-colours
-status: todo
+status: done
 depends_on: [P3-T39]
 test_commit: null
-feat_commit: null
+feat_commit: 998adb5441177563c4e3f70d1a282cfc830204c1
 ---
 
 # P3-T40: Verification and 0.6.1
