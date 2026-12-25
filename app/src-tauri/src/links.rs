@@ -233,6 +233,11 @@ impl ResolvedPaths {
 
     /// The path's current canonical form, if it was resolved before and is still inside its root.
     pub fn check(&self, shown: &str) -> Result<PathBuf, PathRefusal> {
+        self.check_with_root(shown).map(|(real, _)| real)
+    }
+
+    /// What [`Self::check`] answers, with the root the path was resolved in.
+    pub fn check_with_root(&self, shown: &str) -> Result<(PathBuf, PathBuf), PathRefusal> {
         let root = self
             .inner
             .lock()
@@ -246,7 +251,7 @@ impl ResolvedPaths {
             return Err(PathRefusal::NotFound);
         }
         if is_inside(&real, &root) {
-            Ok(real)
+            Ok((real, root))
         } else {
             Err(PathRefusal::Outside)
         }

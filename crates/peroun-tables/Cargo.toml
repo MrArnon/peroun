@@ -1,0 +1,28 @@
+[package]
+name = "peroun-tables"
+version = "0.6.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+calamine = { version = "0.41", features = ["dates"] }
+csv = "1"
+encoding_rs = "0.8"
+parquet = { version = "57", default-features = false, features = [
+  "snap",
+  "zstd",
+  "flate2-rust_backened",
+  "lz4",
+] }
+quick-xml = "0.42"
+serde_json = "1"
+zip = { version = "9.1", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+rust_xlsxwriter = { version = "0.107", default-features = false }
+tempfile = "3"
+
+[lints]
+workspace = true
