@@ -45,3 +45,8 @@ test("a_button_in_a_server_row_keeps_the_panel_button_size", () => {
   const css = read("extensions/mcp/mcp.css");
   declares(css, ".mcp-row-line .dialog-button", "font-size", "var(--text-ui)");
 });
+
+test("plugin_buttons_have_the_same_padding_as_the_other_panel_buttons", () => {
+  const plugins = read("extensions/plugins/plugins.css");
+  declares(plugins, ".plg-button", "padding", "var(--space-1) var(--space-3)");
+});
