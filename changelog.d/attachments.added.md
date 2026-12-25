@@ -1,1 +1,0 @@
-- Paste, drop or attach images and files in the message box. Each shows as a chip; images open a preview.
