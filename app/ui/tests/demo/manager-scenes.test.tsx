@@ -36,7 +36,7 @@ const KEY: Record<ManagerState, Key> = {
   "problem-marker": { role: "button", options: { name: "Plugins and MCP, 2 problems" } },
 };
 
-const BRAND = /claude|anthropic/i;
+const BRAND = /claude|anthropic|openai|codex|gemini|copilot|cursor/i;
 
 const texts = (root: HTMLElement, all: string[]) => {
   for (const t of all) expect(within(root).getAllByText(t).length, t).toBeGreaterThan(0);
