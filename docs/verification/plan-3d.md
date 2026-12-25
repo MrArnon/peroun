@@ -26,7 +26,7 @@ Run on `6652987`.
 | `cargo xtask check` on macOS | Pass (884 tests; app core 84.8 % lines) |
 | `cargo xtask linux` (Debian bookworm container) | Pass (882 tests) |
 | `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
-| CI and the release workflow | Pending: controller |
+| CI and the release workflow | CI on `ci/p3d-7a007e7` passes on macOS, Windows and Linux. The release workflow now builds both macOS targets on one runner (`9d054ce`), since hosted capacity dropped a macOS job on two of three 0.6.0 runs. |
 | Bundle, initial JavaScript (gzip -9; limit +0.3 KiB) | 173,620 B at 0.6.0, 173,743 B now: +123 B |
 | Bundle, initial CSS (gzip -9; limit +0.4 KiB) | 8,872 B at 0.6.0, 9,226 B now: +354 B |
 | `cargo xtask check` bundle report | 169.9 KB JS, 9.0 KB CSS |
