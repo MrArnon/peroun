@@ -51,6 +51,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   const live = useLive(visible, onLiveStatus);
   const mine = useRef(new Set<string>());
   const watched = useRef<string | null>(null);
+  const timed = useRef(new Map<string, string>());
   const backTo = useRef<string | null>(null);
   const shown = useRef(visible);
   shown.current = visible;
@@ -106,12 +107,21 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   );
 
   // The core starts timed checks for the watched folder; their results arrive as job events.
+  // The folder is the one watched when the job was queued: it may change before the job ends.
   useEffect(
     () =>
       onExtJob((e) => {
-        if (e.state !== "done" || mine.current.delete(e.jobId)) return;
-        const at = watched.current;
-        if (at === null) return;
+        if (e.kind !== "mcpList" && e.kind !== "healthRun") return;
+        if (e.state === "queued") {
+          if (!mine.current.has(e.jobId) && watched.current !== null) {
+            timed.current.set(e.jobId, watched.current);
+          }
+          return;
+        }
+        if (e.state !== "done" && e.state !== "failed") return;
+        const at = timed.current.get(e.jobId);
+        timed.current.delete(e.jobId);
+        if (mine.current.delete(e.jobId) || e.state !== "done" || at === undefined) return;
         if (e.kind === "mcpList") {
           const r = e.result as ListResult;
           store(at, { servers: r.servers, checkedAtMs: r.checkedAtMs });

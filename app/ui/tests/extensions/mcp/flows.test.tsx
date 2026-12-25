@@ -7,10 +7,11 @@ import {
   jobResults,
   listResult,
   resetExtApi,
+  type ServerRow,
   server,
   toastMessages,
 } from "./mocks";
-import { checkNow, openDetails, openMenu, renderPanel, rowOf, waitForRow } from "./render";
+import { checkNow, findRow, openDetails, openMenu, renderPanel, rowOf, waitForRow } from "./render";
 
 vi.mock("../../../src/api", async () => (await import("../../workspace/helpers")).createApiMock());
 vi.mock("../../../src/extensions/api", async () => (await import("./mocks")).createExtApiMock());
@@ -32,22 +33,53 @@ afterEach(() => {
   cleanup();
 });
 
+const timedList = (jobId: string, state: string, servers: ServerRow[] = []) =>
+  act(() => {
+    jobEvent?.({
+      jobId,
+      kind: "mcpList",
+      state,
+      result: state === "done" ? { servers, checkedAtMs: Date.now() } : null,
+      error: null,
+    });
+  });
+
 test("timed check results fill the watched folder", async () => {
   const folder = freshFolder();
   renderPanel({ folder });
   await waitFor(() => expect(ext.extHealthWatch).toHaveBeenLastCalledWith(true, folder));
   expect(screen.getByText(/Not checked yet/)).toBeInTheDocument();
-  act(() => {
-    jobEvent?.({
-      jobId: "timed-1",
-      kind: "mcpList",
-      state: "done",
-      result: { servers: [server("srv-timed", "connected")], checkedAtMs: Date.now() },
-      error: null,
-    });
-  });
+  timedList("timed-1", "queued");
+  timedList("timed-1", "running");
+  timedList("timed-1", "done", [server("srv-timed", "connected")]);
   await waitForRow("srv-timed");
   expect(ext.extMcpList).not.toHaveBeenCalled();
+});
+
+test("a timed check keeps the folder it was queued for", async () => {
+  const first = freshFolder("first");
+  const second = freshFolder("second");
+  const panel = renderPanel({ folder: first });
+  await waitFor(() => expect(ext.extHealthWatch).toHaveBeenLastCalledWith(true, first));
+  timedList("timed-2", "queued");
+  panel.update({ folder: second });
+  await waitFor(() => expect(ext.extHealthWatch).toHaveBeenLastCalledWith(true, second));
+  timedList("timed-2", "done", [server("srv-first", "connected")]);
+  expect(screen.getByText(/Not checked yet/)).toBeInTheDocument();
+  expect(screen.queryByText("Checked just now")).toBeNull();
+  expect(findRow("srv-first")).toBeUndefined();
+  panel.update({ folder: first });
+  await waitForRow("srv-first");
+  expect(screen.getByText("Checked just now")).toBeInTheDocument();
+});
+
+test("a timed result whose queueing was not seen is dropped", async () => {
+  const folder = freshFolder();
+  renderPanel({ folder });
+  await waitFor(() => expect(ext.extHealthWatch).toHaveBeenLastCalledWith(true, folder));
+  timedList("timed-3", "done", [server("srv-unseen", "connected")]);
+  expect(screen.getByText(/Not checked yet/)).toBeInTheDocument();
+  expect(findRow("srv-unseen")).toBeUndefined();
 });
 
 test("a check's own job event is not applied twice", async () => {
