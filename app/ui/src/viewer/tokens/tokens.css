@@ -1,0 +1,48 @@
+.tok-keyword {
+  color: var(--syntax-keyword);
+}
+.tok-string {
+  color: var(--syntax-string);
+}
+.tok-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+.tok-number {
+  color: var(--syntax-number);
+}
+.tok-function {
+  color: var(--syntax-function);
+}
+.tok-type {
+  color: var(--syntax-type);
+}
+.tok-constant {
+  color: var(--syntax-constant);
+}
+.tok-tag {
+  color: var(--syntax-tag);
+}
+.tok-punctuation {
+  color: var(--syntax-punctuation);
+}
+
+.code-block {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-card);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+:is(.code-block, .code-view) .text-control {
+  padding: 0 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  font-size: 0.9em;
+}
