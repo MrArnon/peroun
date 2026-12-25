@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use peroun_cli::command::{Access, CliCommand, Name, PluginId, Scope, Source};
-use peroun_cli::mcp::redact_detail;
+use peroun_cli::mcp::{holds_secret, redact_args, redact_detail};
 use peroun_cli::run::{Output, RunError, RunSpec, spec_for};
 use peroun_pty::PtySpec;
 use serde_json::Value;
@@ -668,11 +668,21 @@ impl ExtensionsCore {
             .map_err(not_saved)
     }
 
+    /// Arguments that look like a secret are kept in clear in the settings file, so that is
+    /// asked first.
     fn ask_health(&self, server: &str, command: &HealthCommand) -> bool {
-        self.ctx.consent.confirm(&ConsentRequest::HealthCommand {
+        let consent = &self.ctx.consent;
+        if holds_secret(None, &command.args)
+            && !consent.confirm(&ConsentRequest::StoreInClear {
+                name: server.to_string(),
+            })
+        {
+            return false;
+        }
+        consent.confirm(&ConsentRequest::HealthCommand {
             server: server.to_string(),
             program: command.program.clone(),
-            args: command.args.clone(),
+            args: redact_args(&command.args),
         })
     }
 

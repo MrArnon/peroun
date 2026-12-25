@@ -687,3 +687,45 @@ fn health_runs_are_coalesced_per_folder() {
     h.finish(&third).unwrap();
     assert_eq!(h.runs().len(), 2);
 }
+
+#[test]
+fn a_secret_looking_command_asks_before_it_is_kept_in_clear() {
+    let h = harness(Opts::default());
+    let request = McpAddRequest {
+        server: McpAddServer::Stdio {
+            command: "https://u:fake-pass-77@h.invalid/run".into(),
+            args: Vec::new(),
+            env: Vec::new(),
+        },
+        ..stdio(&[], Vec::new())
+    };
+    assert!(!format!("{request:?}").contains("fake-pass-77"));
+    let id = h.core.mcp_add(request).unwrap();
+    h.finish(&id).unwrap();
+    let asked = h.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].starts_with("confirm StoreInClear"), "{asked:?}");
+    assert!(asked[1].starts_with("saving AddProgramServer"), "{asked:?}");
+    assert!(!asked[1].contains("fake-pass-77"), "{asked:?}");
+}
+
+#[test]
+fn secret_looking_health_arguments_need_consent() {
+    let h = harness(Opts::default());
+    fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
+    let h = H {
+        core: ExtensionsCore::new(rebuilt(&h, Arc::new(|| T0))),
+        ..h
+    };
+    let args = vec!["--api-key".to_string(), "fake-value-77".to_string()];
+    h.core.health_set_args("demo", args.clone()).unwrap();
+    let asked = h.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[0].starts_with("confirm StoreInClear"), "{asked:?}");
+    assert!(asked[1].starts_with("confirm HealthCommand"), "{asked:?}");
+    assert!(!asked[1].contains("fake-value-77"), "{asked:?}");
+    assert_eq!(h.core.health_settings().commands["demo"].args, args);
+
+    h.core.health_set_args("demo", vec!["-q".into()]).unwrap();
+    assert_eq!(h.asked().len(), 3, "plain arguments ask once");
+}

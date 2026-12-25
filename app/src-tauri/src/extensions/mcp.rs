@@ -68,7 +68,7 @@ impl fmt::Debug for McpAddServer {
         match self {
             McpAddServer::Stdio { command, args, env } => f
                 .debug_struct("Stdio")
-                .field("command", command)
+                .field("command", &redact_args(std::slice::from_ref(command)))
                 .field("args", &redact_args(args))
                 .field("env", env)
                 .finish(),
@@ -188,10 +188,18 @@ pub(crate) fn plan_add(ctx: &Ctx, req: McpAddRequest) -> Result<AddPlan, JobErro
     let parsed = Name::parse(&name)?;
     let cwd = ctx.resolve(folder.as_deref(), Some(scope))?;
     let (spec, secrets) = spec_of(server)?;
+    // The command is checked with the arguments: both are kept in clear.
     let (url, args, env_names, header_names) = match &spec {
         McpSpec::Stdio {
-            args, env_names, ..
-        } => (None, args.clone(), env_names.clone(), vec![]),
+            command,
+            args,
+            env_names,
+        } => (
+            None,
+            std::iter::once(command).chain(args).cloned().collect(),
+            env_names.clone(),
+            vec![],
+        ),
         McpSpec::Http { url, header_names } | McpSpec::Sse { url, header_names } => {
             (Some(url.as_str()), vec![], vec![], header_names.clone())
         }
@@ -203,7 +211,7 @@ pub(crate) fn plan_add(ctx: &Ctx, req: McpAddRequest) -> Result<AddPlan, JobErro
     if let McpSpec::Stdio { command, args, .. } = &spec {
         asks.push(ConsentRequest::AddProgramServer {
             name: name.clone(),
-            command: command.clone(),
+            command: redact_args(std::slice::from_ref(command)).concat(),
             args: redact_args(args),
         });
     }
