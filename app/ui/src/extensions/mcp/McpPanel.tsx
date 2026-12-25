@@ -13,6 +13,7 @@ import {
   type HealthCommand,
   type HealthResult,
   type HealthSettings,
+  type McpList as McpListResult,
   onExtChanged,
   onExtJob,
   type Scope,
@@ -21,15 +22,7 @@ import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
-import {
-  badgeFor,
-  type Check,
-  checks,
-  folderKey,
-  type ListResult,
-  MANY_SCOPES,
-  type RemoveOutcome,
-} from "./status";
+import { badgeFor, type Check, checks, folderKey, MANY_SCOPES, type RemoveOutcome } from "./status";
 import { useLive } from "./useLive";
 
 type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
@@ -125,7 +118,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
         timed.current.delete(e.jobId);
         if (mine.current.delete(e.jobId) || e.state !== "done" || at === undefined) return;
         if (e.kind === "mcpList") {
-          const r = e.result as ListResult;
+          const r = e.result as McpListResult;
           store(at, { servers: r.servers, checkedAtMs: r.checkedAtMs });
         } else if (e.kind === "healthRun") {
           store(at, { health: e.result as HealthResult[] });
@@ -145,7 +138,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const at = folderKey(f);
     setChecking(at);
     void refresh();
-    const list = await jobs.run<ListResult>(() => track(extMcpList(f)));
+    const list = await jobs.run<McpListResult>(() => track(extMcpList(f)));
     if (list.ok) store(at, { servers: list.result.servers, checkedAtMs: list.result.checkedAtMs });
     else jobs.toast(list.error.message, "error");
     const s = settings ?? (await extHealthSettings().catch(() => null));

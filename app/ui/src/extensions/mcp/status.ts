@@ -1,7 +1,6 @@
 import type { HealthResult, McpLive, McpScope, McpServer, McpStatus, Transport } from "../api";
 import type { StatusKind } from "../parts/StatusShape";
 
-export type ListResult = { servers: McpServer[]; checkedAtMs: number };
 export type Check = { servers: McpServer[]; checkedAtMs: number; health: HealthResult[] };
 
 /** Checks are kept for the app run, by folder ("" is Everywhere). */

@@ -114,7 +114,7 @@ export type McpServer = {
   readOnly: boolean;
   inKeychain: boolean;
 };
-export type McpList = { servers: McpServer[]; skipped: number };
+export type McpList = { servers: McpServer[]; checkedAtMs: number };
 export type McpServerDetails = {
   name: string;
   scope: McpScope;
