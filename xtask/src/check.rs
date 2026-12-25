@@ -360,6 +360,10 @@ fn bundle_budget(root: &Path) -> Outcome {
     if let Err(o) = npm_ready(root) {
         return o;
     }
+    let lazy = match budget::required_lazy_budgets(&root.join(LAZY_BUDGETS_DIR)) {
+        Ok(lazy) => lazy,
+        Err(msg) => return Outcome::Fail(msg),
+    };
     let out = root.join("target/ui-dist");
     let out_arg = out.to_string_lossy().into_owned();
     let build = run(&mut cmd(
@@ -378,10 +382,6 @@ fn bundle_budget(root: &Path) -> Outcome {
     if !matches!(build, Outcome::Pass) {
         return build;
     }
-    let lazy = match budget::lazy_budgets(&root.join(LAZY_BUDGETS_DIR)) {
-        Ok(lazy) => lazy,
-        Err(msg) => return Outcome::Fail(msg),
-    };
     match budget::measure(&out).and_then(|chunks| {
         for c in chunks
             .iter()

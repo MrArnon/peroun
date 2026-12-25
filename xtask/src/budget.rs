@@ -178,6 +178,19 @@ pub fn lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
     Ok(budgets)
 }
 
+/// [`lazy_budgets`] for the repository's own folder, which always has some: a missing or empty
+/// folder would turn the lazy chunk gate off without a failure.
+pub fn required_lazy_budgets(dir: &Path) -> Result<Vec<(String, u32)>, String> {
+    if !dir.is_dir() {
+        return Err(format!("{}: lazy chunk budgets are missing", dir.display()));
+    }
+    let budgets = lazy_budgets(dir)?;
+    if budgets.is_empty() {
+        return Err(format!("{}: no lazy chunk budgets", dir.display()));
+    }
+    Ok(budgets)
+}
+
 /// Fails unless every named lazy chunk exists, is not initial and is within its gzip budget.
 pub fn check_lazy<N: AsRef<str>>(chunks: &[Chunk], budgets: &[(N, u32)]) -> Result<(), String> {
     let mut errors = Vec::new();
