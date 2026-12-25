@@ -488,6 +488,31 @@ fn a_relative_mention_never_starts_like_home_a_mention_or_an_option() {
     assert_eq!(mention(&cwd, AttachmentKind::File, &plain), "@a~b.txt");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_pipe_attaches_as_a_file_without_being_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("shot.png");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let asked = pipe.clone();
+    std::thread::spawn(move || {
+        let store = AttachmentStore::default();
+        let _ = tx.send(store.add_path(KEY, &asked));
+    });
+    let added = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("adding a pipe must not wait for a writer")
+        .unwrap();
+    assert_eq!(added.kind, AttachmentKind::File);
+    assert_eq!(added.preview_data_url, None);
+    assert_eq!(added.bytes, 0);
+}
+
 #[test]
 fn message_ids() {
     let good = "12345678-1234-4abc-8def-1234567890ab";

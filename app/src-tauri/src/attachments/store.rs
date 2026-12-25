@@ -95,7 +95,10 @@ impl AttachmentStore {
         if meta.is_dir() {
             return self.insert(key, at_path(AttachmentKind::Folder, name, real, 0));
         }
-        if let Some((info, bytes)) = read_image(&real, meta.len())? {
+        // Opening a pipe or a device could block for good, so only regular files are read.
+        if meta.is_file()
+            && let Some((info, bytes)) = read_image(&real, meta.len())?
+        {
             return self.insert(key, image(name, info, Some(&real), bytes));
         }
         self.insert(key, at_path(AttachmentKind::File, name, real, meta.len()))

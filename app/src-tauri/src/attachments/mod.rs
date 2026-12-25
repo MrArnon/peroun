@@ -314,10 +314,20 @@ pub async fn attachment_add_paths(
     key: String,
     paths: Vec<String>,
 ) -> Result<Vec<Attachment>, String> {
-    let state = state(&app)?;
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    state.drops.claim(&paths, Instant::now())?;
-    add_all(&state.store, &key, &paths)
+    state(&app)?.drops.claim(&paths, Instant::now())?;
+    add_blocking(app, key, paths).await
+}
+
+// Reading files blocks, so it stays off the async runtime's worker threads.
+async fn add_blocking(
+    app: AppHandle,
+    key: String,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<Attachment>, String> {
+    tauri::async_runtime::spawn_blocking(move || add_all(&state(&app)?.store, &key, &paths))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // One refused path leaves nothing of the call pending.
@@ -347,8 +357,7 @@ pub async fn attachment_pick(app: AppHandle, key: String) -> Result<Vec<Attachme
     let picked = tauri::async_runtime::spawn_blocking(move || pick_files(&picker))
         .await
         .map_err(|e| e.to_string())?;
-    let state = state(&app)?;
-    add_all(&state.store, &key, &picked)
+    add_blocking(app, key, picked).await
 }
 
 fn pick_files(app: &AppHandle) -> Vec<PathBuf> {
