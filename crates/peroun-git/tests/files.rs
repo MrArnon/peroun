@@ -10,7 +10,9 @@ use peroun_git::{
 };
 
 fn find_git() -> Option<PathBuf> {
-    let found = git_program().map(|p| p.to_path_buf());
+    let path: Vec<PathBuf> =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    let found = git_program(&path).map(|p| p.to_path_buf());
     if found.is_none() {
         eprintln!("skipped: git was not found");
     }
