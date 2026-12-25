@@ -50,3 +50,14 @@ test("plugin_buttons_have_the_same_padding_as_the_other_panel_buttons", () => {
   const plugins = read("extensions/plugins/plugins.css");
   declares(plugins, ".plg-button", "padding", "var(--space-1) var(--space-3)");
 });
+
+test("server_row_cuts_the_address_and_keeps_its_controls_on_the_first_line", () => {
+  const css = read("extensions/mcp/mcp.css");
+  declares(css, ".mcp-row-head", "flex-wrap", "nowrap");
+  declares(css, ".mcp-row-head > *", "flex-shrink", "0");
+  for (const part of [".mcp-row-head > .mcp-name", ".mcp-row-head > .mcp-target"]) {
+    declares(css, part, "flex-shrink", "1");
+    declares(css, part, "text-overflow", "ellipsis");
+    declares(css, part, "white-space", "nowrap");
+  }
+});

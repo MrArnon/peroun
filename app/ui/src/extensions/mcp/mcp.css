@@ -141,6 +141,24 @@
   border-radius: var(--radius-card);
 }
 
+/* The name and address are cut so the badge and the actions stay on the row's first line. */
+.mcp-row-head {
+  flex-wrap: nowrap;
+}
+
+.mcp-row-head > * {
+  flex-shrink: 0;
+}
+
+.mcp-row-head > .mcp-name,
+.mcp-row-head > .mcp-target {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mcp-name {
   padding: 0;
   border: 0;
