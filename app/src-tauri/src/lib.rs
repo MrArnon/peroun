@@ -1,24 +1,31 @@
 mod agent;
+mod attachments;
+mod changes;
 mod commands;
 mod extensions;
+mod files;
 mod guard;
 mod ipc;
+mod known_folder;
 mod links;
 mod menu;
 mod notify;
 mod profiles;
 mod pty;
 mod settings;
+mod shell;
 mod state;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::valid_mcp_name;
 pub use agent::{
-    AGENT_NOT_FOUND, AgentHost, AgentStartRequest, GitInitGuard, LiveSession, PERMISSION_MODES,
-    SidecarSpec, StartRequest, agent_not_found_in, drop_disallowed_mode_updates, git_init_notice,
-    git_init_notice_with, valid_permission_mode,
+    AGENT_NOT_FOUND, AgentHost, AgentStartRequest, ForkAnswer, GitInitGuard, LiveSession,
+    PERMISSION_MODES, RewindAnswer, SidecarSpec, StartRequest, agent_not_found_in,
+    drop_disallowed_mode_updates, git_init_notice, git_init_notice_with, valid_permission_mode,
 };
+pub use attachments::{Attachment, AttachmentKind, AttachmentState};
+pub use changes::{ChangeList, ChangeStatus, ChangedFile, DiffLine, DiffOp, FileDiff, Hunk};
 pub use commands::{
     RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
     resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
@@ -31,6 +38,8 @@ pub use extensions::{
     McpAddServer, OpenSessions, PickProgram, PluginAction, PluginActionRequest, Runner, SecretPair,
     consent_text, consent_text_saving, needs_terminal,
 };
+pub use files::{FileListCache, FileMatch, FileMatchKind, FileMatches};
+pub use known_folder::{check_known, known_folders};
 pub use links::{
     EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
     has_bookmark_magic, is_executable, is_inside, names_a_stream, open_action, resolve_inside,
@@ -50,6 +59,8 @@ pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
 pub use settings::load_worktree_rules;
 pub use state::{AppState, IndexStatus};
 
+pub const NOT_AVAILABLE: &str = "Not available yet";
+
 const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -66,6 +77,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
+        .on_window_event(attachments::on_window_event)
         .setup(|app| {
             extensions::record_main_thread();
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
@@ -84,6 +96,8 @@ pub fn run() {
             }));
             extensions::commands::start_ticks(app.handle().clone());
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
+            app.manage(AttachmentState::default());
+            app.manage(FileListCache::default());
             let profiles_path = app
                 .path()
                 .app_data_dir()
@@ -126,6 +140,10 @@ pub fn run() {
             ipc::session_parent,
             ipc::agent_start,
             ipc::agent_prompt,
+            ipc::agent_rewind_files,
+            ipc::agent_fork,
+            ipc::agent_stop_task,
+            ipc::agent_background_tasks,
             ipc::agent_interrupt,
             ipc::agent_set_mode,
             ipc::agent_set_model,
@@ -148,6 +166,14 @@ pub fn run() {
             ipc::resolve_path,
             ipc::open_path,
             ipc::reveal_path,
+            attachments::attachment_add_image,
+            attachments::attachment_add_paths,
+            attachments::attachment_pick,
+            attachments::attachment_remove,
+            files::workspace_files,
+            changes::git_changes,
+            changes::git_file_diff,
+            shell::pty_open_shell,
             notify::notify_send,
             extensions::commands::ext_folders,
             extensions::commands::ext_plugins,

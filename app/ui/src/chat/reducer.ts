@@ -1,4 +1,11 @@
-import type { AgentEvent, AgentResponse, ModelOption, SlashCommand } from "../agent-types";
+import type {
+  AgentEvent,
+  AgentResponse,
+  ModelOption,
+  SentImage,
+  SlashCommand,
+  TaskInfo,
+} from "../agent-types";
 
 const MAX_HOOK_ENTRIES = 50;
 
@@ -9,8 +16,14 @@ type RequestEvent = Extract<
   { kind: "permissionRequest" | "questionRequest" | "planRequest" }
 >;
 
+type UserExtras = {
+  uuid?: string;
+  images?: (SentImage & { previewDataUrl?: string })[];
+  files?: { kind: "file" | "folder"; name: string }[];
+};
+
 export type ChatItem =
-  | { kind: "user"; text: string }
+  | ({ kind: "user"; text: string } & UserExtras)
   | {
       kind: "assistant";
       messageId: string;
@@ -63,11 +76,12 @@ export type ChatState = {
   pendingResults?: Record<string, { text: string; isError: boolean }>;
   /** How full the context window is, from the usage the agent sends; absent until it does. */
   context?: { usedTokens: number; windowTokens: number | null };
+  tasks?: Record<string, TaskInfo>;
 };
 
 export type ChatAction =
   | AgentEvent
-  | { kind: "userPrompt"; text: string }
+  | ({ kind: "userPrompt"; text: string } & UserExtras)
   | { kind: "answered"; requestId: string; summary: string }
   | { kind: "responded"; requestId: string; response: AgentResponse }
   | { kind: "promptFailed" }

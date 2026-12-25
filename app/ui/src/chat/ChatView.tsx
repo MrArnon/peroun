@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AgentResponse } from "../agent-types";
 import {
   agentInterrupt,
@@ -7,12 +14,14 @@ import {
   agentSetEffort,
   agentSetMode,
   agentSetModel,
+  type LiveSession,
   onAgentEvent,
 } from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
+import type { OutgoingMessage } from "./outgoing";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
 
@@ -26,6 +35,9 @@ type Props = {
   store?: ChatStore;
   /** Offered once the session has closed. */
   onRestart?: () => void;
+  /** Rendered at the end of the chat header. */
+  actions?: ReactNode;
+  onForked?: (session: LiveSession, draft: string) => void;
 };
 
 const DEFAULT_PROFILE = "Use my settings";
@@ -59,6 +71,7 @@ function ChatSession({
   branch,
   store: shared,
   onRestart,
+  actions,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -94,9 +107,13 @@ function ChatSession({
   );
 
   const send = useCallback(
-    (text: string) => {
-      dispatch({ kind: "userPrompt", text });
-      agentPrompt(sessionKey, text).catch((e) => fail(e, true));
+    (m: OutgoingMessage) => {
+      const uuid = crypto.randomUUID();
+      dispatch({ kind: "userPrompt", text: m.text, uuid });
+      agentPrompt(sessionKey, m.text, {
+        uuid,
+        attachments: m.attachments.map((a) => a.id),
+      }).catch((e) => fail(e, true));
     },
     [sessionKey, fail, dispatch],
   );
@@ -149,6 +166,7 @@ function ChatSession({
         {profileName && profileName !== DEFAULT_PROFILE && (
           <span className="chat-profile">{profileName}</span>
         )}
+        {actions}
       </header>
       <LinkRoot.Provider value={cwd}>
         <MessageList items={state.items} onRespond={respond} onEdit={setDraft} />
@@ -161,6 +179,8 @@ function ChatSession({
         </div>
       )}
       <Composer
+        sessionKey={sessionKey}
+        cwd={cwd}
         disabled={state.closed}
         slashCommands={commands}
         onSend={send}

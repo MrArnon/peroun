@@ -12,14 +12,20 @@ import type { ModelOption, SlashCommand } from "../agent-types";
 import { Icon } from "../ui/icons";
 import { ContextBar } from "./ContextBar";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
+import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
 type Props = {
-  disabled: boolean;
-  slashCommands: SlashCommand[];
-  onSend: (text: string) => void;
-  value: string;
-  onChange: (text: string) => void;
+  sessionKey: string;
+  cwd?: string;
+  disabled?: boolean;
+  slashCommands?: SlashCommand[];
+  /** Called also while running; returning false keeps the text in the box. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler may return nothing
+  onSend: (m: OutgoingMessage) => boolean | void;
+  /** Without `value` the box keeps its own text. */
+  value?: string;
+  onChange?: (text: string) => void;
   running?: boolean;
   onInterrupt?: () => void;
   /** The mode the agent reports; the pill stays hidden until it is known. */
@@ -55,11 +61,11 @@ function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
 }
 
 export function Composer({
-  disabled,
-  slashCommands,
+  disabled = false,
+  slashCommands = [],
   onSend,
-  value,
-  onChange,
+  value: shownValue,
+  onChange: report,
   running = false,
   onInterrupt,
   mode,
@@ -73,6 +79,12 @@ export function Composer({
   onSetEffort,
   context,
 }: Props) {
+  const [ownValue, setOwnValue] = useState("");
+  const value = shownValue ?? ownValue;
+  const onChange = (text: string) => {
+    if (shownValue === undefined) setOwnValue(text);
+    report?.(text);
+  };
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -107,7 +119,7 @@ export function Composer({
   const send = () => {
     const text = value.trim();
     if (!text || disabled) return;
-    onSend(text);
+    if (onSend({ text, attachments: [] }) === false) return;
     onChange("");
   };
 
@@ -225,7 +237,7 @@ export function Composer({
               onSelect={onSetEffort}
             />
           )}
-          {running ? (
+          {running && (
             <button
               type="button"
               className="composer-send composer-stop"
@@ -235,18 +247,18 @@ export function Composer({
             >
               <Icon name="stop" />
             </button>
-          ) : (
-            <button
-              type="button"
-              className="composer-send"
-              aria-label="Send"
-              title="Send (Enter)"
-              disabled={disabled || !value.trim()}
-              onClick={send}
-            >
-              <Icon name="send" />
-            </button>
           )}
+          <button
+            type="button"
+            className="composer-send"
+            aria-label={running ? "Queue message" : "Send"}
+            title={running ? "Queue message (Enter)" : "Send (Enter)"}
+            style={running ? { marginLeft: 0 } : undefined}
+            disabled={disabled || !value.trim()}
+            onClick={send}
+          >
+            <Icon name="send" />
+          </button>
         </div>
       </div>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (

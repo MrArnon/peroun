@@ -1,14 +1,17 @@
 import type {
   AgentEvent,
   AgentResponse,
+  ForkResult,
   McpLive,
   PermissionMode,
   PluginsReloaded,
+  PromptImage,
+  RewindResult,
   StartParams,
 } from "./protocol.js";
 
 export interface AgentSession {
-  prompt(text: string): Promise<void>;
+  prompt(text: string, extra?: { uuid?: string; images?: PromptImage[] }): Promise<void>;
   interrupt(): Promise<void>;
   setMode(mode: PermissionMode): Promise<void>;
   setModel?(model: string): Promise<void>;
@@ -17,6 +20,10 @@ export interface AgentSession {
   mcpReconnect?(name: string): Promise<void>;
   mcpToggle?(name: string, enabled: boolean): Promise<void>;
   reloadPlugins?(force: boolean): Promise<PluginsReloaded>;
+  rewindFiles?(uuid: string, dryRun: boolean): Promise<RewindResult>;
+  fork?(uuid: string): Promise<ForkResult>;
+  stopTask?(taskId: string): Promise<void>;
+  backgroundTasks?(toolUseId?: string): Promise<boolean>;
   respond(requestId: string, r: AgentResponse): void;
   close(): Promise<void>;
 }

@@ -1,7 +1,9 @@
+mod answers;
 mod commands;
 mod host;
 mod rpc;
 
+pub use answers::{ForkAnswer, RewindAnswer};
 pub use commands::{
     AGENT_NOT_FOUND, AgentStartRequest, AgentState, GitInitGuard, agent_not_found_in, build_host,
     git_init_notice, git_init_notice_with, sidecar_script,

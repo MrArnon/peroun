@@ -37,6 +37,8 @@ type Props = {
   onSelectRow?: (row: SessionRow) => void;
   /** Shown once the history has loaded and turned out empty. */
   empty?: ReactNode;
+  /** Live sessions' states by agent session id. */
+  liveStates?: Readonly<Record<string, "needsYou" | "running">>;
 };
 
 type RowProps = {

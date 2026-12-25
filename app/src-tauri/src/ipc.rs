@@ -4,7 +4,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::agent::{AgentStartRequest, AgentState, LiveSession};
+use crate::NOT_AVAILABLE;
+use crate::agent::{AgentStartRequest, AgentState, ForkAnswer, LiveSession, RewindAnswer};
 use crate::commands;
 use crate::profiles::{Profile, ProfileStore, key_helper_path};
 use crate::pty::{PtyEvent, PtyInfo};
@@ -158,8 +159,55 @@ pub async fn agent_start(app: AppHandle, req: AgentStartRequest) -> Result<Strin
 }
 
 #[tauri::command]
-pub async fn agent_prompt(app: AppHandle, key: String, text: String) -> Result<(), String> {
+pub async fn agent_prompt(
+    app: AppHandle,
+    key: String,
+    text: String,
+    uuid: Option<String>,
+    attachments: Vec<String>,
+) -> Result<(), String> {
+    let _ = uuid;
+    if !attachments.is_empty() {
+        return Err(NOT_AVAILABLE.to_string());
+    }
     agents(app, move |s| s.host().prompt(&key, &text)).await
+}
+
+#[tauri::command]
+pub async fn agent_rewind_files(
+    app: AppHandle,
+    key: String,
+    uuid: String,
+) -> Result<RewindAnswer, String> {
+    let _ = (app, key, uuid);
+    Err(NOT_AVAILABLE.to_string())
+}
+
+#[tauri::command]
+pub async fn agent_fork(
+    app: AppHandle,
+    key: String,
+    uuid: String,
+    rewind_files: bool,
+) -> Result<ForkAnswer, String> {
+    let _ = (app, key, uuid, rewind_files);
+    Err(NOT_AVAILABLE.to_string())
+}
+
+#[tauri::command]
+pub fn agent_stop_task(app: AppHandle, key: String, task_id: String) -> Result<(), String> {
+    let _ = (app, key, task_id);
+    Err(NOT_AVAILABLE.to_string())
+}
+
+#[tauri::command]
+pub fn agent_background_tasks(
+    app: AppHandle,
+    key: String,
+    tool_use_id: Option<String>,
+) -> Result<bool, String> {
+    let _ = (app, key, tool_use_id);
+    Err(NOT_AVAILABLE.to_string())
 }
 
 #[tauri::command]

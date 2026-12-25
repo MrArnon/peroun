@@ -19,7 +19,11 @@ export type Method =
   | "session/mcpStatus"
   | "session/mcpReconnect"
   | "session/mcpToggle"
-  | "session/reloadPlugins";
+  | "session/reloadPlugins"
+  | "session/rewindFiles"
+  | "session/fork"
+  | "session/stopTask"
+  | "session/backgroundTasks";
 
 export const MCP_LIVE_STATUSES = [
   "connected",
@@ -64,7 +68,53 @@ export type StartParams = {
   env?: Record<string, string>;
 };
 
-export type PromptParams = { sessionKey: string; text: string };
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+export const IMAGE_MEDIA_TYPES: readonly ImageMediaType[] = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+];
+
+/** `data` is base64 without a `data:` prefix. */
+export type PromptImage = { mediaType: ImageMediaType; data: string };
+
+export type PromptParams = {
+  sessionKey: string;
+  text: string;
+  uuid?: string;
+  images?: PromptImage[];
+};
+
+export type RewindResult = {
+  canRewind: boolean;
+  error: string | null;
+  filesChanged: string[];
+  insertions: number;
+  deletions: number;
+  skipped: number;
+};
+
+export type ForkResult = { agentSessionId: string | null };
+
+export type TaskStatus =
+  "pending" | "running" | "paused" | "completed" | "failed" | "stopped" | "killed";
+
+export type TaskInfo = {
+  taskId: string;
+  status: TaskStatus;
+  description: string;
+  kind: "shell" | "subagent" | "other";
+  subagentType: string | null;
+  toolUseId: string | null;
+  backgrounded: boolean;
+  lastToolName: string | null;
+  summary: string | null;
+  tokens: number | null;
+  toolUses: number | null;
+  durationMs: number | null;
+};
 
 export type AgentResponse =
   | { kind: "permission"; decision: "allowOnce" | "allowAlways" | "deny"; message?: string }
@@ -148,6 +198,7 @@ export type AgentEvent =
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }
   | { kind: "closed"; reason: string }
+  | { kind: "task"; task: TaskInfo }
   | { kind: "other"; type: string };
 
 export type EventNotification = {

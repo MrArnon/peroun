@@ -26,6 +26,40 @@ export type ModelOption = {
 
 export type SlashCommand = { name: string; description: string; argumentHint: string };
 
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+
+export type TaskStatus =
+  "pending" | "running" | "paused" | "completed" | "failed" | "stopped" | "killed";
+
+export type TaskInfo = {
+  taskId: string;
+  status: TaskStatus;
+  description: string;
+  kind: "shell" | "subagent" | "other";
+  subagentType: string | null;
+  toolUseId: string | null;
+  backgrounded: boolean;
+  lastToolName: string | null;
+  summary: string | null;
+  tokens: number | null;
+  toolUses: number | null;
+  durationMs: number | null;
+};
+
+export type Attachment = {
+  id: string;
+  kind: "image" | "file" | "folder";
+  name: string;
+  path: string | null;
+  mediaType: ImageMediaType | null;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  previewDataUrl: string | null;
+};
+
+export type SentImage = { name: string; mediaType: ImageMediaType; bytes: number };
+
 export type AgentEvent =
   | {
       kind: "ready";
@@ -73,6 +107,7 @@ export type AgentEvent =
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
   | { kind: "error"; message: string }
   | { kind: "closed"; reason: string }
+  | { kind: "task"; task: TaskInfo }
   | { kind: "other"; type: string };
 
 export type McpLiveStatus =

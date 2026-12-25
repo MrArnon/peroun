@@ -11,7 +11,7 @@ use crate::tasks::{PROGRESS_END, PROGRESS_START, load_tasks, render_progress, sp
 pub const COVERAGE_FLOOR: f64 = 80.0;
 pub const JS_BUDGET_KB: u32 = 170;
 pub const CSS_BUDGET_KB: u32 = 20;
-pub const LAZY_BUDGETS_KB: [(&str, u32); 1] = [("ExtensionsView", 30)];
+pub const LAZY_BUDGETS_DIR: &str = "app/ui/lazy-chunks.d";
 
 pub enum Outcome {
     Pass,
@@ -378,13 +378,15 @@ fn bundle_budget(root: &Path) -> Outcome {
     if !matches!(build, Outcome::Pass) {
         return build;
     }
+    let lazy = match budget::lazy_budgets(&root.join(LAZY_BUDGETS_DIR)) {
+        Ok(lazy) => lazy,
+        Err(msg) => return Outcome::Fail(msg),
+    };
     match budget::measure(&out).and_then(|chunks| {
-        for c in chunks.iter().filter(|c| {
-            c.initial
-                || LAZY_BUDGETS_KB
-                    .iter()
-                    .any(|(n, _)| c.path.contains(&format!("/{n}-")))
-        }) {
+        for c in chunks
+            .iter()
+            .filter(|c| c.initial || lazy.iter().any(|(n, _)| c.path.contains(&format!("/{n}-"))))
+        {
             println!(
                 "    {}: {:.1} KB gzip",
                 c.path,
@@ -392,7 +394,7 @@ fn bundle_budget(root: &Path) -> Outcome {
             );
         }
         budget::check(&chunks, JS_BUDGET_KB, CSS_BUDGET_KB)?;
-        budget::check_lazy(&chunks, &LAZY_BUDGETS_KB)
+        budget::check_lazy(&chunks, &lazy)
     }) {
         Ok(()) => Outcome::Pass,
         Err(msg) => Outcome::Fail(msg),
