@@ -521,3 +521,23 @@ test("task_errors_hide_sdk_text", async () => {
   expect(missingMove.result).toBeUndefined();
   expect(missingMove.error?.code).toBe(-32601);
 });
+
+test("task_ids_pass_unchanged_or_not_at_all", () => {
+  const tasks = new Map<string, TaskInfo>();
+  const started = (task_id: unknown, tool_use_id: unknown) =>
+    applyTaskFrame(tasks, {
+      type: "system",
+      subtype: "task_started",
+      task_id,
+      tool_use_id,
+      description: "fake",
+      task_type: "local_bash",
+    });
+  const spaced = "toolu  fake\u202e0001";
+  expect(started("tfake-a", spaced)?.toolUseId).toBe(spaced);
+  expect(started("tfake-b", "t".repeat(201))?.toolUseId).toBeNull();
+  expect(started("tfake-c", "toolu\u0007fake")?.toolUseId).toBeNull();
+  expect(started("t".repeat(201), "toolu_fake_0002")).toBeNull();
+  expect(started("tfake\nd", "toolu_fake_0003")).toBeNull();
+  expect(started("t".repeat(200), "toolu_fake_0004")?.taskId).toBe("t".repeat(200));
+});

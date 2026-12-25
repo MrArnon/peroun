@@ -120,17 +120,18 @@ function makeRoom(tasks: Map<string, TaskInfo>): void {
 
 /** Merges one task frame into `tasks` and answers a copy of the merged record. */
 export function applyTaskFrame(tasks: Map<string, TaskInfo>, frame: Dict): TaskInfo | null {
-  const taskId = str(frame.task_id);
-  if (!taskId || !FRAMES.has(str(frame.subtype) ?? "")) return null;
+  // Ids go back to the agent as they came, so one that cannot round-trip is never shown.
+  const taskId = frame.task_id;
+  if (!isTaskId(taskId) || !FRAMES.has(str(frame.subtype) ?? "")) return null;
   let task = tasks.get(taskId);
   if (!task) {
     makeRoom(tasks);
     task = blank(taskId);
     tasks.set(taskId, task);
   }
-  const toolUseId = str(frame.tool_use_id);
-  if (toolUseId !== undefined && (frame.subtype === "task_started" || task.toolUseId === null)) {
-    task.toolUseId = cleanLine(toolUseId, MAX_TASK_ID);
+  const toolUseId = frame.tool_use_id;
+  if (isTaskId(toolUseId) && (frame.subtype === "task_started" || task.toolUseId === null)) {
+    task.toolUseId = toolUseId;
   }
   switch (frame.subtype) {
     case "task_started":
