@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../../src/App";
-import { sessionMarks, setSessionMarks } from "../../src/workspace/sessionMeta";
+import { markRead, sessionMarks, setSessionMarks } from "../../src/workspace/sessionMeta";
 import { installMatchMedia, tauri } from "../theme/harness";
 import { type LiveSession, listeners, live, mocks, resetApi } from "../workspace/helpers";
 
@@ -10,6 +10,10 @@ const notify = vi.hoisted(() => ({ notifyAttention: vi.fn(), setBadge: vi.fn() }
 vi.mock("@xterm/xterm", async () => (await import("../workspace/helpers")).xtermMock());
 vi.mock("@xterm/addon-fit", async () => (await import("../workspace/helpers")).fitMock());
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
+vi.mock("../../src/workspace/sessionMeta", async (original) => {
+  const m = await original<typeof import("../../src/workspace/sessionMeta")>();
+  return { ...m, markRead: vi.fn(m.markRead) };
+});
 vi.mock("../../src/notify", async (original) => ({
   ...(await original<object>()),
   ...notify,
@@ -136,4 +140,19 @@ test("focus_message_box_falls_back_when_the_last_chat_closed", async () => {
   await waitFor(() =>
     expect(within(panel).getByRole("textbox", { name: "Message" })).toHaveFocus(),
   );
+});
+
+test("seeing_a_read_session_writes_no_mark", async () => {
+  await seed("chat:k1");
+  await settle();
+  vi.mocked(markRead).mockClear();
+
+  fireEvent.click(screen.getByRole("tab", { name: /beta/ }));
+  await settle();
+  expect(markRead).not.toHaveBeenCalled();
+
+  setSessionMarks("id-1", { unread: true });
+  fireEvent.click(screen.getByRole("tab", { name: /alpha/ }));
+  await waitFor(() => expect(sessionMarks("id-1")?.unread).toBeFalsy());
+  expect(markRead).toHaveBeenCalledWith("id-1");
 });

@@ -48,7 +48,7 @@ import { NewSessionDialog, type NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { SettingsView } from "./SettingsView";
 import { Shell, type ShellHandle } from "./Shell";
-import { displayName, useSessionMarks } from "./session-menu/marks";
+import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
 import {
   canMoveHere,
   canSplit,
@@ -103,7 +103,9 @@ const attentionInput = (a: ChatAction): AttentionInput | null =>
 
 // The writing half of the marks store stays out of the initial bundle.
 const setUnread = (id: string, unread: boolean) =>
-  void import("./sessionMeta").then((m) => (unread ? m.markUnread(id) : m.markRead(id)));
+  void import("./sessionMeta")
+    .then((m) => (unread ? m.markUnread(id) : m.markRead(id)))
+    .catch(() => {});
 
 const focusComposer = (key: string) =>
   document.getElementById(`panel-chat:${key}`)?.querySelector("textarea")?.focus();
@@ -681,7 +683,7 @@ export function Workspace() {
   }, [front]);
   const seenId = state.windowFocused && idOf(tabsById.get(front));
   useEffect(() => {
-    if (seenId) setUnread(seenId, false);
+    if (seenId && sessionMarks(seenId)?.unread) setUnread(seenId, false);
   }, [seenId]);
   const notified = useRef<Record<string, Attention>>({});
   useEffect(() => {
@@ -718,7 +720,7 @@ export function Workspace() {
       closing: closing.current,
       resume: continueInChat,
     };
-    void import("./closedTabs").then((m) => f(m, c));
+    void import("./closedTabs").then((m) => f(m, c)).catch((e) => fail(state.focus, e));
   };
   const unseen = useMemo(() => new Set(state.unseen), [state.unseen]);
   const appEmpty = state.panes.length === 1 && state.panes[0].tabs.length === 0;
