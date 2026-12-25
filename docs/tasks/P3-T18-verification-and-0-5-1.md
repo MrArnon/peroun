@@ -2,10 +2,10 @@
 id: P3-T18
 title: "Verification and 0.5.1"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: [P3-T13, P3-T14, P3-T15, P3-T16, P3-T17]
 test_commit: null
-feat_commit: null
+feat_commit: 35c6858cc47c066e2f7a8daff0c9778fff3b49bf
 ---
 
 # P3-T18: Verification and 0.5.1
@@ -115,11 +115,11 @@ The demo scene keys above; the rest is the checklist.
 
 - [ ] Gates on merged `main`; bundle numbers.
 - [ ] Unused `.plg-menu-*` rules deleted; `cargo xtask check` still passes.
-- [ ] Demo scenes and their keys.
-- [ ] Browser checks and screenshots at the three sizes, both themes, and after resizing; findings
+- [x] Demo scenes and their keys.
+- [x] Browser checks and screenshots at the three sizes, both themes, and after resizing; findings
   fixed in one wave and re-shot.
-- [ ] Product-name sweep.
-- [ ] `docs/verification/plan-3b.md`; P2-T16 manual checks.
-- [ ] Changelog assembled; version 0.5.1; task board updated; the two commits.
+- [x] Product-name sweep.
+- [x] `docs/verification/plan-3b.md`; P2-T16 manual checks.
+- [x] Changelog assembled; version 0.5.1; task board updated; the two commits.
 - [ ] Push `main`, tag `v0.5.1`, push the tag; release workflow green; tap, bucket and README
   links.

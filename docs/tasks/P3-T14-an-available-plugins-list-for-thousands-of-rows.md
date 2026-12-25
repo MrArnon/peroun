@@ -2,10 +2,10 @@
 id: P3-T14
 title: "An available plugins list for thousands of rows"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: 0d1dd96c2d9a92decaf64774af8d4bcb2108623c
+feat_commit: dc6058c82cc69083acbaaf365b45e81aab536533
 ---
 
 # P3-T14: An available plugins list for thousands of rows
@@ -211,15 +211,15 @@ Existing tests that must keep passing unchanged: everything under
 
 ## Steps
 
-- [ ] Write the tests above in a sparse worktree without implementation sources.
-- [ ] Run `npm run --workspace app/ui test:run -- tests/extensions/plugins`; the new tests fail.
+- [x] Write the tests above in a sparse worktree without implementation sources.
+- [x] Run `npm run --workspace app/ui test:run -- tests/extensions/plugins`; the new tests fail.
   Commit `test(P3-T14): …`.
-- [ ] Compact rows and the one scroll area in `AvailableList.tsx` and `plugins.css`.
-- [ ] Search fields in `text.ts`; `MarketplaceFilter.tsx`; the heading count.
-- [ ] `AvailableDetails.tsx`, the row click rule, Back to the row.
-- [ ] The command passes, with every existing plugins test.
-- [ ] `cargo xtask check` passes (the lazy `ExtensionsView` chunk stays within 30 KiB).
-- [ ] Changelog fragment ("The available plugins list is compact and quick with thousands of
+- [x] Compact rows and the one scroll area in `AvailableList.tsx` and `plugins.css`.
+- [x] Search fields in `text.ts`; `MarketplaceFilter.tsx`; the heading count.
+- [x] `AvailableDetails.tsx`, the row click rule, Back to the row.
+- [x] The command passes, with every existing plugins test.
+- [x] `cargo xtask check` passes (the lazy `ExtensionsView` chunk stays within 30 KiB).
+- [x] Changelog fragment ("The available plugins list is compact and quick with thousands of
   plugins: one line per name with Install beside it, a two-line description, a marketplace
   filter, search over names, ids, marketplaces and descriptions, and details for each plugin.")
   and `feat(P3-T14): …`.

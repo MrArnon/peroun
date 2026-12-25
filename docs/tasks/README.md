@@ -85,12 +85,12 @@ files, not the table.
 | [P3-T10](P3-T10-plugins-and-marketplaces-panels.md) | Plugins and marketplaces panels | plan-3-plugins-and-mcp | done | P3-T09 |
 | [P3-T11](P3-T11-mcp-servers-panel.md) | MCP servers panel | plan-3-plugins-and-mcp | done | P3-T09 |
 | [P3-T12](P3-T12-verification-and-0-5-0.md) | Verification and 0.5.0 | plan-3-plugins-and-mcp | done | P3-T08, P3-T10, P3-T11 |
-| [P3-T13](P3-T13-the-page-never-scrolls.md) | The page never scrolls, and the app fills the window at every size | plan-3b-feedback | todo | — |
-| [P3-T14](P3-T14-an-available-plugins-list-for-thousands-of-rows.md) | An available plugins list for thousands of rows | plan-3b-feedback | todo | — |
-| [P3-T15](P3-T15-the-actions-menu.md) | The "…" actions menu as a real menu | plan-3b-feedback | todo | — |
-| [P3-T16](P3-T16-long-text-wraps-inside-chat-cards.md) | Long text wraps inside chat cards | plan-3b-feedback | todo | P3-T13 |
-| [P3-T17](P3-T17-notifications-that-arrive.md) | Notifications that arrive | plan-3b-feedback | todo | — |
-| [P3-T18](P3-T18-verification-and-0-5-1.md) | Verification and 0.5.1 | plan-3b-feedback | todo | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17 |
+| [P3-T13](P3-T13-the-page-never-scrolls.md) | The page never scrolls, and the app fills the window at every size | plan-3b-feedback | done | — |
+| [P3-T14](P3-T14-an-available-plugins-list-for-thousands-of-rows.md) | An available plugins list for thousands of rows | plan-3b-feedback | done | — |
+| [P3-T15](P3-T15-the-actions-menu.md) | The "…" actions menu as a real menu | plan-3b-feedback | done | — |
+| [P3-T16](P3-T16-long-text-wraps-inside-chat-cards.md) | Long text wraps inside chat cards | plan-3b-feedback | done | P3-T13 |
+| [P3-T17](P3-T17-notifications-that-arrive.md) | Notifications that arrive | plan-3b-feedback | done | — |
+| [P3-T18](P3-T18-verification-and-0-5-1.md) | Verification and 0.5.1 | plan-3b-feedback | done | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17 |
 | [P3-S2](P3-S2-composer-probe.md) | Composer and checkpoints probe | plan-3c-composer-and-sessions | todo | — |
 | [P3-T19](P3-T19-interfaces-and-slots.md) | Interfaces and slots | plan-3c-composer-and-sessions | todo | P3-S2, P3-T18 |
 | [P3-T20](P3-T20-images-and-message-ids-in-prompts.md) | Images and message ids in prompts | plan-3c-composer-and-sessions | todo | P3-T19 |
@@ -125,7 +125,7 @@ files, not the table.
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
-- Plan 3: 13/42 done
+- Plan 3: 19/42 done
 - Plan 4: 0/1 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done

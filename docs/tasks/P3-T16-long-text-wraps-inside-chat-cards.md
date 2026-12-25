@@ -2,10 +2,10 @@
 id: P3-T16
 title: "Long text wraps inside chat cards"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: [P3-T13]
-test_commit: null
-feat_commit: null
+test_commit: 5cc72ba589b54c22dc21ce58656e9995fb33e123
+feat_commit: e3c8903e9dc3795548707d06f3a33fcd5a4c50ec
 ---
 
 # P3-T16: Long text wraps inside chat cards
@@ -96,12 +96,12 @@ rule), the test looks at the rule whose selector is exactly the one named.
 
 ## Steps
 
-- [ ] Write the tests above in a sparse worktree without implementation sources.
-- [ ] Run `npm run --workspace app/ui test:run -- tests/layout/card-text-css.test.ts`; it fails.
+- [x] Write the tests above in a sparse worktree without implementation sources.
+- [x] Run `npm run --workspace app/ui test:run -- tests/layout/card-text-css.test.ts`; it fails.
   Commit `test(P3-T16): …`.
-- [ ] Add the declarations in the table.
-- [ ] The command passes, and so do `tests/layout` and `tests/layout-css.test.ts`.
-- [ ] `cargo xtask check` passes.
-- [ ] Changelog fragment ("Long paths, URLs and words wrap inside question, permission, plan and
+- [x] Add the declarations in the table.
+- [x] The command passes, and so do `tests/layout` and `tests/layout-css.test.ts`.
+- [x] `cargo xtask check` passes.
+- [x] Changelog fragment ("Long paths, URLs and words wrap inside question, permission, plan and
   tool cards instead of running past them; wide code blocks and tables scroll inside the card.")
   and `feat(P3-T16): …`.

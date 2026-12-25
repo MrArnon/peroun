@@ -2,10 +2,10 @@
 id: P3-T17
 title: "Notifications that arrive"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: b55b32c094d78190acaa811a46a9fdd56a3bd4d9
+feat_commit: f4ea90c977d9ccb62783ece2b9dfe5da67474417
 ---
 
 # P3-T17: Notifications that arrive
@@ -346,19 +346,19 @@ UI, `app/ui/tests/notifications/no-plugin-api.test.ts`, reading files as text:
 
 ## Steps
 
-- [ ] Write the tests above in a sparse worktree without implementation sources.
-- [ ] Run `npm run --workspace app/ui test:run -- tests/attention tests/notifications` and
+- [x] Write the tests above in a sparse worktree without implementation sources.
+- [x] Run `npm run --workspace app/ui test:run -- tests/attention tests/notifications` and
   `cargo nextest run -p peroun --test notify --test capabilities`; they fail. Commit
   `test(P3-T17): …`.
-- [ ] `notify.rs` with the fake-testable core and the three system notifiers; register
+- [x] `notify.rs` with the fake-testable core and the three system notifiers; register
   `notify_send`; dependencies; capability.
-- [ ] `api.ts`, `notify.ts`, `isSessionVisible`, the `notified` effect.
-- [ ] Settings: hint, test button and result line, problem line.
-- [ ] Remove `@tauri-apps/plugin-notification` from the UI (`npm uninstall --workspace app/ui
+- [x] `api.ts`, `notify.ts`, `isSessionVisible`, the `notified` effect.
+- [x] Settings: hint, test button and result line, problem line.
+- [x] Remove `@tauri-apps/plugin-notification` from the UI (`npm uninstall --workspace app/ui
   @tauri-apps/plugin-notification`); `cargo xtask notices` when the gate asks.
-- [ ] The commands pass; `cargo xtask check` and `cargo xtask windows-check` pass (the Windows
+- [x] The commands pass; `cargo xtask check` and `cargo xtask windows-check` pass (the Windows
   readiness compiles only there).
-- [ ] Changelog fragment ("Notifications arrive when a session needs you, finishes or fails while
+- [x] Changelog fragment ("Notifications arrive when a session needs you, finishes or fails while
   it is out of view, also when Peroun is in front but the session's tab is hidden. Settings shows
   when one could not be shown, and a Send a test notification button says whether the system
   took it.") and `feat(P3-T17): …`.

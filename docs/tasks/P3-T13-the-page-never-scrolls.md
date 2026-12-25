@@ -2,10 +2,10 @@
 id: P3-T13
 title: "The page never scrolls, and the app fills the window at every size"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: 5157cfdca004cef1873907db992113b72743408b
+feat_commit: e3ed7cfc170d610f5009a5ed07885ef9132ca26d
 ---
 
 # P3-T13: The page never scrolls, and the app fills the window at every size
@@ -89,12 +89,12 @@ Rust, `app/src-tauri/tests/window_config.rs` (reads `tauri.conf.json` from
 
 ## Steps
 
-- [ ] Write the tests above in a sparse worktree without implementation sources.
-- [ ] Run `npm run --workspace app/ui test:run -- tests/layout` and
+- [x] Write the tests above in a sparse worktree without implementation sources.
+- [x] Run `npm run --workspace app/ui test:run -- tests/layout` and
   `cargo nextest run -p peroun --test window_config`; they fail. Commit `test(P3-T13): …`.
-- [ ] Add the page rule, change `.app` and `.app main`, add the window's minimum size.
-- [ ] The two commands pass, and so does the existing `tests/layout-css.test.ts`.
-- [ ] `cargo xtask check` passes.
-- [ ] Changelog fragment ("The window no longer scrolls as a page: after a resize, or with a menu
+- [x] Add the page rule, change `.app` and `.app main`, add the window's minimum size.
+- [x] The two commands pass, and so does the existing `tests/layout-css.test.ts`.
+- [x] `cargo xtask check` passes.
+- [x] Changelog fragment ("The window no longer scrolls as a page: after a resize, or with a menu
   open near the bottom, the app always fills the window and only its panels scroll. The window
   keeps a minimum size of 720×480.") and `feat(P3-T13): …`.

@@ -2,10 +2,10 @@
 id: P3-T15
 title: "The \"…\" actions menu as a real menu"
 plan: plan-3b-feedback
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: b62995b01ec23e53f052f7a8a73316d251220b3d
+feat_commit: c42884bb9ebd5db5e4861acf5cf283f49528f79a
 ---
 
 # P3-T15: The "…" actions menu as a real menu
@@ -177,15 +177,15 @@ and every plugins, marketplaces and MCP test that opens a "…" menu.
 
 ## Steps
 
-- [ ] Write the tests above in a sparse worktree without implementation sources.
-- [ ] Run `npm run --workspace app/ui test:run -- tests/extensions`; the new and changed tests
+- [x] Write the tests above in a sparse worktree without implementation sources.
+- [x] Run `npm run --workspace app/ui test:run -- tests/extensions`; the new and changed tests
   fail. Commit `test(P3-T15): …`.
-- [ ] Move the install menu's layer into `parts/MenuLayer.tsx`, with the left-edge rule; use it
+- [x] Move the install menu's layer into `parts/MenuLayer.tsx`, with the left-edge rule; use it
   from `InstallMenu.tsx`; the layer styles move to `extensions.css` as `.ext-menu-layer` and
   `.ext-menu-hint`.
-- [ ] `ActionsMenu` renders through `MenuLayer`; the menu list and item styles.
-- [ ] The command passes, with every existing extensions test.
-- [ ] `cargo xtask check` passes.
-- [ ] Changelog fragment ("The … menus in Plugins, Marketplaces and MCP servers open as a proper
+- [x] `ActionsMenu` renders through `MenuLayer`; the menu list and item styles.
+- [x] The command passes, with every existing extensions test.
+- [x] `cargo xtask check` passes.
+- [x] Changelog fragment ("The … menus in Plugins, Marketplaces and MCP servers open as a proper
   list of items, are never cut off by the list, and open upward near the bottom of the window.")
   and `feat(P3-T15): …`.
