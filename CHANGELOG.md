@@ -7,6 +7,61 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- A small keychain helper, `peroun-mcp-env`, ships beside the app and in the portable zip. Peroun
+  copies it to a folder only you can reach, and the agent starts MCP servers through it, so a
+  server's saved values reach it from the keychain and never sit in a file.
+- The MCP servers tab lists each folder's servers with a status shape and text, merges the last
+  check with live status from open sessions, and checks only when you press Check now or turn on
+  automatic checks.
+- Server details show environment and header names, never their values; reconnect a server in an
+  open session, turn it off or on in a folder, add a health command, or remove the server.
+- Add a server as a local program or a web address, or paste its JSON; values go to the system
+  keychain. Sign in opens a terminal running the agent's own sign-in.
+- The Plugins tab lists installed plugins with their state, scope and problems, turns them on and
+  off, updates and uninstalls them (a plugin shared by a folder can be turned off just for you),
+  and shows each one's context cost and parts. Available plugins load only when you ask, and can
+  be installed for you or for a folder.
+- After a plugin change, open sessions can be reloaded from the same place; a reload that would
+  cost an uncached request asks first.
+- The Marketplaces tab adds, updates and removes plugin marketplaces.
+- A "Plugins and MCP" item in the activity bar opens a sidebar view with a folder selector and
+  Plugins, MCP servers and Marketplaces tabs. Its marker counts the servers that failed or need
+  sign-in in open sessions, and the view's code loads only when it is first opened.
+- Terminal tabs opened for an install or a sign-in carry a title that says what they are for.
+
+### Security
+
+- The confirmations before plugin or server code runs, and before a secret is kept in clear, are
+  system dialogs that the core shows and reads itself, so the window cannot answer them. ADR 0012
+  records this and why MCP server values live in the keychain.
+- Peroun runs the agent's command-line tool with no shell, a time and an output limit, and
+  checks names and sources before anything starts.
+- MCP servers are added, removed and checked through the agent's command-line tool. Saved values
+  stay in the system keychain, a server that keeps a secret in its command, address or arguments
+  asks before it is stored in clear, and checks run only when you start them or turn on the
+  interval. A health command whose arguments look like a secret says so before it is kept, and
+  its arguments reach the panel redacted.
+- A settings file Peroun cannot read is set aside as `extensions.json.corrupt-<time>` before
+  anything replaces it, so the map from servers to saved values is never lost. Saved values are
+  deleted only when a remove succeeds, the agent says the server does not exist, or a new add
+  replaces them; a server missing from a list keeps its values.
+- Open sessions report their MCP servers' live status, reconnect a server, turn one off or on in
+  their folder and reload plugins; a server's configuration never leaves the agent process, and
+  every status error is cleaned and redacted before it is shown.
+- MCP server lists and details show environment and header names only, and hide passwords,
+  tokens and query values in addresses, arguments and status text.
+- Secrets entered for an MCP server stay in the system keychain; the agent's configuration holds
+  only a reference to them.
+- Installing a plugin or removing a marketplace first asks in a system dialog where Cancel is the
+  default; removing a marketplace lists every plugin it would uninstall, in every scope and folder.
+- Plugin and marketplace lists from the agent's command-line tool are read tolerantly: a field a
+  newer version adds or changes degrades one row, never the list, and every text is cleaned and
+  cut to a length bound.
+
 ## [0.4.2] - 2026-12-24
 
 ### Added
