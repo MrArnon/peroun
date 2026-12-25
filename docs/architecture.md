@@ -129,8 +129,10 @@ when the view is first opened.
   local server), then the user's health command when the check could not tell. Checks run on
   Check now, or on an interval while the tab is open. A server that failed or needs sign-in in
   an open session puts a problem marker on the activity bar item.
-- **Reads stay local.** Every read except the list of available plugins works without the
-  network; that list contacts the plugin directories, and the UI says so before it asks.
+- **Network only on request.** Peroun itself makes no network calls. The agent's tool reaches the
+  network on Show available plugins (it contacts the plugin directories), on Check now and on
+  opening a server's details (both contact every configured remote server), and when a
+  marketplace is added or updated. The UI says so before each.
 - **Open sessions keep their plugins.** After a plugin change a banner offers to reload open
   sessions; a session where that would cost an uncached request is held until the user agrees.
 
