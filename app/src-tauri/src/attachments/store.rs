@@ -15,6 +15,7 @@ use super::{
     MAX_IMAGE_SIDE, MAX_MESSAGE_IMAGE_BYTES, MAX_PENDING, MAX_PENDING_IMAGE_BYTES, MAX_PER_MESSAGE,
     Taken, sniff_image,
 };
+use crate::agent::LiveSession;
 
 const NAME_MAX_BYTES: usize = 120;
 const SNIFF_BYTES: usize = 32;
@@ -153,6 +154,13 @@ impl AttachmentStore {
 
     pub fn drop_session(&self, key: &str) {
         lock(&self.inner).sessions.remove(key);
+    }
+
+    /// Forgets what waits for a session that closed or is gone.
+    pub fn drop_closed(&self, sessions: &[LiveSession]) {
+        lock(&self.inner)
+            .sessions
+            .retain(|key, _| super::check_open(sessions, key).is_ok());
     }
 
     /// Bytes every session's waiting attachments hold.
