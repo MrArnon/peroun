@@ -121,7 +121,10 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   attachments pending in the core, under the same ids, for a retry.
 - On send, images go as image content blocks before the text; file and folder attachments are
   added after the text as mentions, one per line: `@<path>`, relative to the session's folder with
-  `/` separators when inside it, else absolute. Sent messages show their image and file chips
+  `/` separators when inside it, else absolute. A relative path whose first part starts with
+  `~`, `@` or `-` is written `./<path>`, so it never reads as the home folder. A path holding a
+  double quote or a name that is not UTF-8 cannot be attached ("This file name cannot be
+  attached."), and the mention picker never lists one. Sent messages show their image and file chips
   (thumbnails while the window lives; names only after a reload).
 - Typing `@` at the start of the text or after whitespace opens the mention picker: up to 50 files
   and folders of the session's folder matching what follows the `@`, best first. Arrow keys move,

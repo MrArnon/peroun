@@ -52,13 +52,19 @@ pub fn list_files(dir: &Path, git: &Path, limits: Limits) -> Result<FileList, Gi
     }
 }
 
+// A double quote would end the `@"..."` mention the picker writes. Names that are not UTF-8 are
+// skipped where they are read, as they would name a file that does not exist.
+fn mentionable(name: &str) -> bool {
+    !name.contains('"')
+}
+
 fn from_git_output(out: &[u8], cut: bool) -> FileList {
-    let text = String::from_utf8_lossy(out);
-    let pieces: Vec<&str> = if text.contains('\0') {
-        text.split('\0').collect()
-    } else {
-        text.split('\n').collect()
-    };
+    let sep = if out.contains(&0) { 0 } else { b'\n' };
+    let pieces: Vec<&str> = out
+        .split(|&b| b == sep)
+        .filter_map(|p| std::str::from_utf8(p).ok())
+        .filter(|p| mentionable(p))
+        .collect();
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
     let mut folders = BTreeSet::new();
@@ -138,10 +144,15 @@ pub fn walk_files(dir: &Path) -> Result<FileList, GitError> {
         children.sort_by_key(std::fs::DirEntry::file_name);
         let (prefix, depth) = (&current.0, current.1 + 1);
         for child in children {
-            let name = child.file_name().to_string_lossy().into_owned();
+            let Some(name) = child.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
             let Ok(kind) = child.file_type() else {
                 continue;
             };
+            if !mentionable(&name) {
+                continue;
+            }
             if name.starts_with('.') || (kind.is_dir() && name == "node_modules") {
                 continue;
             }

@@ -429,6 +429,65 @@ fn mentions_are_relative_inside_the_folder() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_quote_in_a_path_cannot_break_out_of_its_mention() {
+    let store = AttachmentStore::default();
+    let root = tempfile::tempdir().unwrap();
+    let cwd = fs::canonicalize(root.path()).unwrap();
+    let nested = cwd.join("a\" @~").join(".ssh");
+    fs::create_dir_all(&nested).unwrap();
+    let file = write(&nested, "id_rsa \"b", &text_bytes());
+    assert!(file.ends_with("a\" @~/.ssh/id_rsa \"b"));
+    assert_eq!(store.add_path(KEY, &file), Err(AttachError::BadName));
+    assert_eq!(
+        store.add_path(KEY, &cwd.join("a\" @~")),
+        Err(AttachError::BadName)
+    );
+    let quoted = write(&cwd, "say \"hi\".txt", &text_bytes());
+    assert_eq!(store.add_path(KEY, &quoted), Err(AttachError::BadName));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_that_is_not_utf8_is_refused() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let store = AttachmentStore::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(OsStr::from_bytes(b"caf\xe9.txt"));
+    // Some file systems refuse such a name, so only a created file is checked by name.
+    let _ = fs::write(&path, text_bytes());
+    assert_eq!(store.add_path(KEY, &path), Err(AttachError::BadName));
+}
+
+#[test]
+fn a_relative_mention_never_starts_like_home_a_mention_or_an_option() {
+    let store = AttachmentStore::default();
+    let root = tempfile::tempdir().unwrap();
+    let cwd = fs::canonicalize(root.path()).unwrap();
+    let home_like = cwd.join("~").join(".ssh");
+    fs::create_dir_all(&home_like).unwrap();
+    let key = write(&home_like, "id_rsa", &text_bytes());
+    let at = write(&cwd, "@notes.md", &text_bytes());
+    let dash = write(&cwd, "-rf.txt", &text_bytes());
+    let plain = write(&cwd, "a~b.txt", &text_bytes());
+
+    let added = store.add_path(KEY, &key).unwrap();
+    let taken = store.take(KEY, std::slice::from_ref(&added.id)).unwrap();
+    let Taken::Path { kind, path } = &taken[0] else {
+        panic!("expected a path, got {taken:?}");
+    };
+    assert_eq!(mention(&cwd, *kind, path), "@./~/.ssh/id_rsa");
+    assert_eq!(
+        mention(&cwd, AttachmentKind::Folder, &cwd.join("~")),
+        "@./~/"
+    );
+    assert_eq!(mention(&cwd, AttachmentKind::File, &at), "@./@notes.md");
+    assert_eq!(mention(&cwd, AttachmentKind::File, &dash), "@./-rf.txt");
+    assert_eq!(mention(&cwd, AttachmentKind::File, &plain), "@a~b.txt");
+}
+
 #[test]
 fn message_ids() {
     let good = "12345678-1234-4abc-8def-1234567890ab";

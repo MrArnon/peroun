@@ -145,7 +145,8 @@ impl fmt::Debug for Taken {
     }
 }
 
-/// The `@` mention the agent expands: relative with `/` inside `cwd`, else absolute.
+/// The `@` mention the agent expands: relative with `/` inside `cwd`, else absolute. Paths reach
+/// it through `AttachmentStore::add_path`, which refuses quotes and names that are not UTF-8.
 #[must_use]
 pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
     let inside = path
@@ -162,10 +163,13 @@ pub fn mention(cwd: &Path, kind: AttachmentKind, path: &Path) -> String {
                 .components()
                 .map(|c| c.as_os_str().to_string_lossy().into_owned())
                 .collect();
-            if parts.is_empty() {
-                ".".to_string()
-            } else {
-                parts.join("/")
+            match parts.first() {
+                None => ".".to_string(),
+                // Such a start would read as the home folder, a mention or an option.
+                Some(first) if first.starts_with(['~', '@', '-']) => {
+                    format!("./{}", parts.join("/"))
+                }
+                Some(_) => parts.join("/"),
             }
         }
         _ => path.display().to_string(),

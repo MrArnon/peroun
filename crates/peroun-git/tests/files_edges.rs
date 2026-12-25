@@ -105,3 +105,49 @@ fn a_huge_timeout_does_not_panic() {
     let out = run_git(&program, tmp.path(), &["--version"], limits).unwrap();
     assert!(String::from_utf8_lossy(&out).starts_with("git version"));
 }
+
+#[cfg(unix)]
+#[test]
+fn names_with_a_quote_are_not_listed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("work");
+    fs::create_dir_all(dir.join("a\" @~").join(".ssh")).unwrap();
+    fs::write(dir.join("a\" @~").join(".ssh").join("id_rsa \"b"), "x").unwrap();
+    fs::write(dir.join("say \"hi\".txt"), "x").unwrap();
+    fs::write(dir.join("plain.txt"), "x").unwrap();
+    let only_plain = |paths: Vec<String>| {
+        assert!(paths.iter().all(|p| !p.contains('"')), "{paths:?}");
+        assert!(paths.contains(&"plain.txt".to_string()), "{paths:?}");
+    };
+
+    let walked = peroun_git::walk_files(&dir).unwrap();
+    only_plain(walked.entries.into_iter().map(|e| e.path).collect());
+
+    let Some(program) = find_git() else { return };
+    init_repo(&program, &dir);
+    git(&program, &dir, &["add", "-A"]);
+    git(&program, &dir, &["commit", "-q", "-m", "first"]);
+    let listed = list_files(&dir, &program, DEFAULT_LIMITS).unwrap();
+    assert!(listed.repo);
+    only_plain(listed.entries.into_iter().map(|e| e.path).collect());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn names_that_are_not_utf8_are_not_listed() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("work");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(OsStr::from_bytes(b"caf\xe9.txt")), "x").unwrap();
+    fs::write(dir.join("plain.txt"), "x").unwrap();
+    let paths = |list: peroun_git::FileList| -> Vec<String> {
+        list.entries.into_iter().map(|e| e.path).collect()
+    };
+    assert_eq!(paths(peroun_git::walk_files(&dir).unwrap()), ["plain.txt"]);
+    let Some(program) = find_git() else { return };
+    init_repo(&program, &dir);
+    let listed = list_files(&dir, &program, DEFAULT_LIMITS).unwrap();
+    assert_eq!(paths(listed), ["plain.txt"]);
+}

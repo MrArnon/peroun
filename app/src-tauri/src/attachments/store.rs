@@ -79,8 +79,11 @@ impl AttachmentStore {
         if !path.is_absolute() {
             return Err(AttachError::NotFound);
         }
+        if bad_name(path) {
+            return Err(AttachError::BadName);
+        }
         let real = super::plain(std::fs::canonicalize(path).map_err(|_| AttachError::NotFound)?);
-        if [path, real.as_path()].iter().any(|p| bad_name(p)) {
+        if bad_name(&real) {
             return Err(AttachError::BadName);
         }
         let meta = std::fs::metadata(&real).map_err(|_| AttachError::NotFound)?;
@@ -172,9 +175,14 @@ fn image_len(taken: &Taken) -> usize {
     }
 }
 
+// A double quote would end the agent's `@"..."` mention, so it is refused with the rest.
 fn bad_name(path: &Path) -> bool {
-    path.to_string_lossy().chars().any(|c| {
+    let Some(text) = path.to_str() else {
+        return true;
+    };
+    text.chars().any(|c| {
         c.is_control()
+            || c == '"'
             || matches!(
                 c,
                 '\u{61c}'
