@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { forkSession, getSessionMessages, query } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import {
   type AgentEvent,
@@ -9,6 +9,7 @@ import {
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
+import { forkBefore, type SessionEntry, type SessionFns, toRewindResult } from "./checkpoints.js";
 import { userContent } from "./content.js";
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
@@ -41,6 +42,7 @@ type SdkQuery = AsyncIterable<unknown> & {
     holdOnCacheImpact?: boolean;
     refuseIfBusy?: boolean;
   }): Promise<unknown>;
+  rewindFiles?(userMessageId: string, options: { dryRun: boolean }): Promise<unknown>;
   close(): void;
 };
 
@@ -229,6 +231,12 @@ function createInputQueue() {
   };
 }
 
+// Read at call time, so a module without them fails only when a fork is asked for.
+const sdkSessions: SessionFns = {
+  getSessionMessages: async (id, o) => (await getSessionMessages(id, o)) as SessionEntry[],
+  forkSession: (id, o) => forkSession(id, o),
+};
+
 /**
  * `readSettings` and `processEnv` feed only what the pills show before the first turn. Their
  * defaults read nothing, so a test never sees the real user's settings or environment; the
@@ -240,6 +248,7 @@ export function createClaudeBackend(
   readSettings: ReadSettings = noSettings,
   processEnv: NodeJS.ProcessEnv = {},
   platform: string = process.platform,
+  sessions: SessionFns = sdkSessions,
 ): AgentBackend {
   return {
     async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
@@ -288,14 +297,17 @@ export function createClaudeBackend(
         canUseTool: bridge.canUseTool,
         // A person answers every request here, so a call auto mode cannot check is asked, not refused.
         askWhenAutoModeCannotCheck: true,
+        enableFileCheckpointing: true,
         env: childEnv(envOptions),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(requested ? { permissionMode: requested } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),
       };
       const state = createMapState();
+      let agentSessionId: string | null = null;
       let modeChecked = requested === undefined;
       const q = queryFn({ prompt: input.iterable, options });
+      const rewind = typeof q.rewindFiles === "function" ? q.rewindFiles.bind(q) : undefined;
 
       let commandsAsked = 0;
       // Asked when the session opens, before any prompt; the agent answers without the model.
@@ -463,6 +475,7 @@ export function createClaudeBackend(
               if (e.kind === "ready") readyArrived = true;
               emit(e);
               if (e.kind !== "ready") continue;
+              agentSessionId = e.agentSessionId || agentSessionId;
               void announceCommands();
               onReady(e.model, m);
               if (modeChecked) continue;
@@ -530,6 +543,17 @@ export function createClaudeBackend(
           updateModels(true);
         },
         ...mcpMethods(q, assertOpen),
+        ...(rewind
+          ? {
+              rewindFiles: async (uuid: string, dryRun: boolean) => {
+                assertOpen();
+                return toRewindResult(await rewind(uuid, { dryRun }), dryRun);
+              },
+            }
+          : {}),
+        fork: async (uuid) => ({
+          agentSessionId: await forkBefore(sessions, agentSessionId, p.cwd, uuid),
+        }),
         respond: (id, r) => bridge.respond(id, r),
         async close() {
           if (closed) return;

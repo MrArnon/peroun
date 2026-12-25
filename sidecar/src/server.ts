@@ -1,4 +1,5 @@
 import type { AgentBackend, AgentSession } from "./backend.js";
+import { FORK_FAILED, FORK_NOT_SAVED, FORK_NOT_STARTED } from "./claude/checkpoints.js";
 import { isMessageId, parseImages } from "./claude/content.js";
 import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
 import {
@@ -112,6 +113,13 @@ async function plain<T>(work: Promise<T>, message: string): Promise<T> {
     throw new RpcError(BACKEND_ERROR, isClosed(e) ? SESSION_CLOSED : message);
   }
 }
+
+function parseMessageId(p: Record<string, unknown>): string {
+  if (!isMessageId(p.uuid)) throw new RpcError(INVALID_PARAMS, "uuid is not a message id");
+  return p.uuid;
+}
+
+const FORK_MESSAGES = [FORK_NOT_STARTED, FORK_NOT_SAVED, FORK_FAILED];
 
 const optionalString = (v: unknown): boolean => v === undefined || typeof v === "string";
 
@@ -275,6 +283,28 @@ export function createServer(
             (e as { errorCode?: unknown } | null)?.errorCode === "reload_plugins_busy" ||
             (e instanceof Error && /busy/i.test(e.message));
           throw new RpcError(BACKEND_ERROR, busy ? RELOAD_BUSY : "Could not reload plugins");
+        }
+      }
+      case "session/rewindFiles": {
+        const p = objectParams(params);
+        const s = session(p);
+        const uuid = parseMessageId(p);
+        if (typeof p.dryRun !== "boolean") {
+          throw new RpcError(INVALID_PARAMS, "dryRun must be a boolean");
+        }
+        if (!s.rewindFiles) throw new RpcError(METHOD_NOT_FOUND, "this agent cannot rewind files");
+        return await plain(s.rewindFiles(uuid, p.dryRun), "Could not rewind files");
+      }
+      case "session/fork": {
+        const p = objectParams(params);
+        const s = session(p);
+        const uuid = parseMessageId(p);
+        if (!s.fork) throw new RpcError(METHOD_NOT_FOUND, "this agent cannot fork sessions");
+        try {
+          return await s.fork(uuid);
+        } catch (e) {
+          const known = e instanceof Error && FORK_MESSAGES.includes(e.message);
+          throw new RpcError(BACKEND_ERROR, known ? (e as Error).message : FORK_FAILED);
         }
       }
       case "session/close": {
