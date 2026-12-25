@@ -1,5 +1,9 @@
 use peroun_cli::command::Scope;
+use peroun_cli::mcp::MASK;
 use peroun_cli::text::clean_line;
+
+const HEALTH_SECRET: &str = "\nAn argument looks like a secret. It will be kept in clear in \
+                             Peroun's settings and passed on the health command's command line.";
 
 const PART_LIMIT: usize = 2000;
 pub(crate) const CANCEL: &str = "Cancel";
@@ -79,15 +83,17 @@ pub fn consent_text(request: &ConsentRequest) -> (String, String, String) {
             server,
             program,
             args,
-        } => (
-            "Use this health command?",
-            format!(
+        } => {
+            let mut body = format!(
                 "Peroun will run this program to check {}:\n{}",
                 part(server),
                 program_line(program, args)
-            ),
-            "Use command",
-        ),
+            );
+            if args.iter().any(|a| a.contains(MASK)) {
+                body.push_str(HEALTH_SECRET);
+            }
+            ("Use this health command?", body, "Use command")
+        }
         ConsentRequest::StoreInClear { .. } => (
             "Store this value in clear?",
             "This looks like a secret. It will be stored in clear in the agent's configuration \
@@ -315,6 +321,21 @@ mod tests {
         assert!(refused_on(Some(here), here));
         assert!(!refused_on(Some(here), other));
         assert!(refused_on(None, other));
+    }
+
+    #[test]
+    fn a_masked_health_argument_gets_its_own_sentence() {
+        let request = |args: Vec<String>| ConsentRequest::HealthCommand {
+            server: "s".into(),
+            program: "/bin/check".into(),
+            args,
+        };
+        let (_, plain, _) = consent_text(&request(vec!["--quick".into()]));
+        assert!(!plain.contains("looks like a secret"), "{plain}");
+        let (_, body, _) = consent_text(&request(vec!["--api-key".into(), MASK.into()]));
+        assert!(body.ends_with(HEALTH_SECRET), "{body}");
+        assert!(!body.contains("agent's configuration"), "{body}");
+        assert!(!body.contains("server's command line"), "{body}");
     }
 
     #[test]

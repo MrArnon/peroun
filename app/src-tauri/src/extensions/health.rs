@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use peroun_cli::mcp::redact_detail;
+use peroun_cli::mcp::{MASK, redact_detail};
 use peroun_cli::run::{RunError, RunSpec};
 use peroun_cli::text::clean_line;
 
@@ -28,11 +28,14 @@ pub struct HealthResult {
 
 pub(crate) fn check_args(args: &[String]) -> Result<(), JobError> {
     let ok = |a: &String| a.len() <= MAX_ARG && !a.contains('\0');
-    if args.len() <= MAX_ARGS && args.iter().all(ok) {
-        Ok(())
-    } else {
-        Err(JobError::invalid("an argument is not valid"))
+    if !(args.len() <= MAX_ARGS && args.iter().all(ok)) {
+        return Err(JobError::invalid("an argument is not valid"));
     }
+    // The webview gets arguments redacted, so a mask sent back would replace the real value.
+    if args.iter().any(|a| a.contains(MASK)) {
+        return Err(JobError::invalid("Enter the hidden arguments again"));
+    }
+    Ok(())
 }
 
 /// The first non-empty line, redacted whole before it is cut.

@@ -21,6 +21,31 @@ pub struct HealthCommand {
     pub args: Vec<String>,
 }
 
+impl HealthCommand {
+    /// For the webview: arguments go through the same redaction as MCP rows.
+    #[must_use]
+    pub fn redacted(&self) -> HealthCommand {
+        HealthCommand {
+            program: self.program.clone(),
+            args: peroun_cli::mcp::redact_args(&self.args),
+        }
+    }
+}
+
+impl HealthSettings {
+    #[must_use]
+    pub fn redacted(&self) -> HealthSettings {
+        HealthSettings {
+            interval_minutes: self.interval_minutes,
+            commands: self
+                .commands
+                .iter()
+                .map(|(server, command)| (server.clone(), command.redacted()))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeychainRecord {

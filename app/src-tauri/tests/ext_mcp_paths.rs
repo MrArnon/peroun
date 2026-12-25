@@ -796,7 +796,7 @@ fn a_secret_looking_command_asks_before_it_is_kept_in_clear() {
 }
 
 #[test]
-fn secret_looking_health_arguments_need_consent() {
+fn secret_looking_health_arguments_get_one_accurate_dialog() {
     let h = harness(Opts::default());
     fs::write(&h.settings, record_file(&h.work, "demo").to_string()).unwrap();
     let h = H {
@@ -806,12 +806,18 @@ fn secret_looking_health_arguments_need_consent() {
     let args = vec!["--api-key".to_string(), "fake-value-77".to_string()];
     h.core.health_set_args("demo", args.clone()).unwrap();
     let asked = h.asked();
-    assert_eq!(asked.len(), 2, "{asked:?}");
-    assert!(asked[0].starts_with("confirm StoreInClear"), "{asked:?}");
-    assert!(asked[1].starts_with("confirm HealthCommand"), "{asked:?}");
-    assert!(!asked[1].contains("fake-value-77"), "{asked:?}");
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].starts_with("confirm HealthCommand"), "{asked:?}");
+    assert!(!asked[0].contains("fake-value-77"), "{asked:?}");
     assert_eq!(h.core.health_settings().commands["demo"].args, args);
 
-    h.core.health_set_args("demo", vec!["-q".into()]).unwrap();
-    assert_eq!(h.asked().len(), 3, "plain arguments ask once");
+    let shown = h.core.health_settings().redacted();
+    assert!(!format!("{shown:?}").contains("fake-value-77"));
+    assert_eq!(shown.commands["demo"].args.len(), 2);
+    assert_eq!(shown.commands["demo"].program, "/no/such/health-program");
+
+    let masked = shown.commands["demo"].args.clone();
+    let error = h.core.health_set_args("demo", masked).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert_eq!(h.core.health_settings().commands["demo"].args, args);
 }

@@ -365,7 +365,7 @@ pub async fn ext_mcp_login(
 
 #[tauri::command]
 pub async fn ext_health_settings(app: AppHandle) -> Result<HealthSettings, JobError> {
-    with_core(app, |_, core| Ok(core.health_settings())).await
+    with_core(app, |_, core| Ok(core.health_settings().redacted())).await
 }
 
 #[tauri::command]
@@ -387,7 +387,10 @@ pub async fn ext_health_pick(
     app: AppHandle,
     server: String,
 ) -> Result<Option<HealthCommand>, JobError> {
-    with_core(app, move |_, core| core.health_pick(&server)).await
+    with_core(app, move |_, core| {
+        Ok(core.health_pick(&server)?.map(|c| c.redacted()))
+    })
+    .await
 }
 
 #[tauri::command]
