@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   type AgentState,
   agentClose,
@@ -7,14 +15,19 @@ import {
   agentSetEffort,
   agentSetModel,
   agentStart,
+  type LiveSession,
   onAgentEvent,
   profilesList,
   ptyClose,
   ptyList,
   ptyOpenResume,
+  ptyOpenShell,
   worktreeCreate,
 } from "../api";
+import { ChangesSlot } from "../changes/ChangesSlot";
+import { touchedFiles } from "../changes/touched";
 import { ChatView } from "../chat/ChatView";
+import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
@@ -41,6 +54,7 @@ import {
   initialWorkspace,
   isActivity,
   isSessionVisible,
+  lastSegment,
   layoutOf,
   loadLayout,
   MAX_PANES,
@@ -94,6 +108,54 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
 }
 
 type Announcement = { text: string; n: number };
+
+const HEADER_ACTIONS = { display: "inline-flex", gap: "var(--space-1)", marginLeft: "auto" };
+
+function ChatActions(props: {
+  sessionKey: string;
+  cwd: string;
+  store: ChatStore;
+  onChanges: () => void;
+  onTerminal: () => void;
+}) {
+  const { sessionKey, cwd, store } = props;
+  const subscribe = useCallback(
+    (listener: () => void) => store.subscribe(sessionKey, listener),
+    [store, sessionKey],
+  );
+  const items = useSyncExternalStore(subscribe, () => store.get(sessionKey).items);
+  const count = useMemo(() => {
+    const { inside, outside } = touchedFiles(items, cwd);
+    return inside.length + outside.length;
+  }, [items, cwd]);
+  const changes = count === 0 ? "Changes" : `Changes, ${count} ${count === 1 ? "file" : "files"}`;
+  const terminal = "Open a terminal in this folder";
+  return (
+    <span style={HEADER_ACTIONS}>
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label={changes}
+        title={changes}
+        onClick={props.onChanges}
+      >
+        <Glyph name="diff" />
+        Changes
+        {count > 0 && <span aria-hidden="true">{count}</span>}
+      </button>
+      <button
+        type="button"
+        className="toolbar-button"
+        aria-label={terminal}
+        title={terminal}
+        onClick={props.onTerminal}
+      >
+        <Icon name="terminal" />
+        Terminal
+      </button>
+    </span>
+  );
+}
 
 function moveAnnouncement(next: WorkspaceState, tabId: string, split: boolean): string | null {
   const at = next.panes.findIndex((p) => p.tabs.includes(tabId));
@@ -251,6 +313,15 @@ export function Workspace() {
     const to = inside ? index : by < 0 ? over.tabs.length : 0;
     if (moveTab({ type: "moveTab", tabId, paneId: over.id, index: to })) refocusTab.current = tabId;
   };
+
+  const composerFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const key = composerFocus.current;
+    const box = key && document.getElementById(`panel-chat:${key}`)?.querySelector("textarea");
+    if (!box) return;
+    composerFocus.current = null;
+    box.focus();
+  });
 
   useEffect(() => {
     const id = refocusTab.current;
@@ -527,6 +598,25 @@ export function Workspace() {
     );
   };
 
+  const openShell = (cwd: string | null) => {
+    const paneId = focus.current;
+    attempt(() => ptyOpenShell(cwd, { cols: 120, rows: 30 })).then(
+      (ptyId) => {
+        const title = cwd ? `Terminal — ${lastSegment(cwd)}` : "Terminal";
+        dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
+      },
+      (e) => fail(paneId, e),
+    );
+  };
+
+  const openForked = (from: string, session: LiveSession, draft: string) => {
+    chats.dispatch(session.key, { kind: "modeRequested", mode: session.permissionMode ?? null });
+    chats.settle(session.key, session.state);
+    chats.setDraft(session.key, draft);
+    composerFocus.current = session.key;
+    dispatch({ type: "addChat", session, afterTabId: `chat:${from}` });
+  };
+
   const requestClose = (tab: Tab, paneId: number) => {
     if (tab.kind === "terminal") {
       ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
@@ -640,8 +730,20 @@ export function Workspace() {
             branch={branches[t.key]}
             store={chats}
             onRestart={restartFor(t.key, paneId)}
+            onForked={(session, draft) => openForked(t.key, session, draft)}
+            actions={
+              <ChatActions
+                sessionKey={t.key}
+                cwd={t.cwd}
+                store={chats}
+                onChanges={() => dispatch({ type: "openChanges", key: t.key, cwd: t.cwd })}
+                onTerminal={() => openShell(t.cwd)}
+              />
+            }
           />
         );
+      case "changes":
+        return <ChangesSlot sessionKey={t.key} cwd={t.cwd} store={chats} />;
       case "terminal":
         return <TerminalTab ptyId={t.ptyId} exited={t.exited} />;
     }

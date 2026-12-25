@@ -1,0 +1,1 @@
+- Open a shell terminal in a session's folder from its header.
