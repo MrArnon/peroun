@@ -114,7 +114,27 @@ files, not the table.
 | [P3-T38](P3-T38-verification-and-0-6-0.md) | Verification and 0.6.0 | plan-3c-composer-and-sessions | todo | P3-T20, P3-T21, P3-T22, P3-T23, P3-T24, P3-T25, P3-T26, P3-T27, P3-T28, P3-T29, P3-T30, P3-T31, P3-T32, P3-T33, P3-T34, P3-T35, P3-T36, P3-T37 |
 | [P3-T39](P3-T39-mode-colours.md) | Mode colours | plan-3d-mode-colours | todo | P3-T38 |
 | [P3-T40](P3-T40-verification-and-0-6-1.md) | Verification and 0.6.1 | plan-3d-mode-colours | todo | P3-T39 |
-| [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | planned | P2-T14 |
+| [P4-S1](P4-S1-viewer-webview-probe.md) | Viewer webview probe | plan-4-viewers | todo | P3-T40 |
+| [P4-T01](P4-T01-viewers.md) | Viewers | plan-4-viewers | todo | P2-T14, P4-T19 |
+| [P4-T02](P4-T02-interfaces-room-and-slots.md) | Interfaces, room and slots | plan-4-viewers | todo | P4-S1, P3-T40 |
+| [P4-T03](P4-T03-file-access-kinds-and-reads.md) | File access, kinds and reads | plan-4-viewers | todo | P4-T02 |
+| [P4-T04](P4-T04-quick-preview-on-macos.md) | Quick preview on macOS | plan-4-viewers | todo | P4-T03 |
+| [P4-T05](P4-T05-tables-csv-and-spreadsheets.md) | Tables: CSV and spreadsheets | plan-4-viewers | todo | P4-T02 |
+| [P4-T06](P4-T06-tables-parquet-sort-find-and-commands.md) | Tables: Parquet, sort, find and commands | plan-4-viewers | todo | P4-T05 |
+| [P4-T07](P4-T07-whole-file-diff.md) | Whole-file diff | plan-4-viewers | todo | P4-T02 |
+| [P4-T08](P4-T08-notebooks-in-the-core.md) | Notebooks in the core | plan-4-viewers | todo | P4-T02 |
+| [P4-T09](P4-T09-slide-outlines-in-the-core.md) | Slide outlines in the core | plan-4-viewers | todo | P4-T08 |
+| [P4-T10](P4-T10-viewer-shell.md) | Viewer shell | plan-4-viewers | todo | P4-T02 |
+| [P4-T11](P4-T11-opening-files-from-links-changes-and-the-menu.md) | Opening files from links, Changes and the menu | plan-4-viewers | todo | P4-T02 |
+| [P4-T12](P4-T12-code-viewer.md) | Code viewer | plan-4-viewers | todo | P4-T02 |
+| [P4-T13](P4-T13-changes-in-the-code-viewer.md) | Changes in the code viewer | plan-4-viewers | todo | P4-T12 |
+| [P4-T14](P4-T14-table-grid.md) | Table grid | plan-4-viewers | todo | P4-T02 |
+| [P4-T15](P4-T15-images-and-pdf.md) | Images and PDF | plan-4-viewers | todo | P4-T02 |
+| [P4-T16](P4-T16-markdown-and-html.md) | Markdown and HTML | plan-4-viewers | todo | P4-T02 |
+| [P4-T17](P4-T17-notebooks.md) | Notebooks | plan-4-viewers | todo | P4-T16 |
+| [P4-T18](P4-T18-docx-and-pptx.md) | DOCX and PPTX | plan-4-viewers | todo | P4-T17 |
+| [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | todo | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
+| [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | planned | P4-T19 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
@@ -126,7 +146,7 @@ files, not the table.
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
 - Plan 3: 20/42 done
-- Plan 4: 0/1 done
+- Plan 4: 0/21 done
 - Plan 5: 0/1 done
 - Plan 6: 0/1 done
 - Plan 7: 2/4 done
