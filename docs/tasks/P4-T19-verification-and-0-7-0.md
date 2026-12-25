@@ -72,9 +72,10 @@ and the code view.
 
 - Gates on merged `main`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`,
   each with its result and duration.
-- Bundle table: initial JS and CSS, `SettingsView`, `viewerApi`, `viewerShared` and every viewer
-  chunk, the tokenizer worker, the two libraries, the PDF worker and the two PDF image decoders
-  (gzip -9), with the change from 0.6.1; initial JS within 1.0 KiB over P4-T02's; the gate reports
+- Bundle table: initial JS and CSS, `SettingsView`, `viewerShared` (all its files) and every
+  viewer chunk, the tokenizer worker, the two libraries, the PDF worker and the two PDF image
+  decoders (gzip -9), with the change from 0.6.1; initial JS within 1.2 KiB over the size after
+  the settings view's move, and within 0.9 KiB over P4-T02's; the gate reports
   no lazy chunk without a budget.
 - Binary table: the release app binary on macOS arm64 against 0.6.1, with the share of the two
   new crates; the installer sizes on the three systems from the release workflow.

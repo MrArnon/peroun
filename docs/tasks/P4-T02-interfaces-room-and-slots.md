@@ -20,8 +20,9 @@ After this task the files the plan's "Frozen after P4-T02" names are frozen.
 ## Files
 
 - Modify: `app/ui/src/api.ts`, `app/ui/src/workspace/Workspace.tsx` (the settings view through
-  its slot only), `app/ui/src/changes/HunkView.tsx` (uses `wordPairs.ts`), `app/ui/src/App.css`
-  (syntax tokens), `app/ui/vite.config.ts` (chunk groups), `app/ui/package.json`,
+  its slot, and an import of `ViewerSlot`), `app/ui/src/changes/HunkView.tsx` (uses
+  `wordPairs.ts`), `app/ui/src/App.css` (syntax tokens), `app/ui/vite.config.ts` (chunk names, the
+  decoder copy), `app/ui/package.json`,
   `package-lock.json`, `app/src-tauri/tauri.conf.json` (CSP), `app/src-tauri/Cargo.toml`,
   `Cargo.lock`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/links.rs` (`check_with_root`),
   `app/src-tauri/src/changes.rs` (`with_git` becomes `pub(crate)`), `crates/peroun-git/src/lib.rs`,
@@ -32,8 +33,8 @@ After this task the files the plan's "Frozen after P4-T02" names are frozen.
   placeholders `app/ui/src/viewer/{code/CodeView,table/TableView,image/ImageView,pdf/PdfView,
   markdown/MarkdownView,html/HtmlView,notebook/NotebookView,office/DocxView,office/PptxView}.tsx`,
   `app/ui/src/viewer/tokens/{tokenize.ts,languages.ts,CodeBlock.tsx}`, `app/ui/lazy-chunks.d/`
-  files for `SettingsView`, `viewerApi`, `viewerShared` and every lazy chunk the build emits today
-  without one, `crates/peroun-tables/{Cargo.toml,src/lib.rs}`,
+  files for `SettingsView`, `viewerShared`, `ViewerView` and the nine views, and every lazy chunk
+  the build emits today without one, `crates/peroun-tables/{Cargo.toml,src/lib.rs}`,
   `crates/peroun-docs/{Cargo.toml,src/lib.rs}`, `crates/peroun-git/src/full.rs`,
   `app/src-tauri/src/viewer/{mod,access,kind,read,quicklook,diff,tables,docs}.rs`
 - Tests: `app/ui/tests/interfaces-4/{api-wrappers.test.ts,slots.test.tsx,word-pairs.test.ts,
@@ -50,38 +51,53 @@ After this task the files the plan's "Frozen after P4-T02" names are frozen.
   Python's `gzip` at level 9, this move takes the initial JS from 173,580 B to 171,802 B (1,778 B
   freed; the chunk is 2,597 B). It must free at least 1.5 KiB (1,536 B): from the 173,723 B
   expected after 0.6.1 (173,620 B at 0.6.0 plus Plan 3d's 103 B) that leaves at least 1,893 B
-  under the 174,080 B gate, of which the plan spends at most 1.0 KiB. Record the sizes before and
+  under the 174,080 B gate, of which the plan spends at most 1.2 KiB (0.3 KiB here, for the
+  viewer slot below; P4-S1 measured 227 B). Record the sizes before and
   after in the commit message.
 - **Stricter lazy gate.** `cargo xtask check` measures `.mjs` files as well as `.js` and `.css`,
   and fails on any non-initial JavaScript file (`.js` or `.mjs`) whose name matches no budget in
   `app/ui/lazy-chunks.d/` ("<file>: lazy chunk without a budget"). A budget `<Name>.json` matches
   a file named `<Name>-<hash>.js` or `.mjs` as before, and also one named exactly `<Name>.js` or
-  `<Name>.mjs` (files copied without a hash). This task adds a budget file
-  for every lazy chunk the build emits today without one (its gzip size rounded up to whole KiB,
-  plus 1 KiB), so the gate passes before the lanes start.
-- **Chunk groups.** `vite.config.ts` groups modules into named chunks with the bundler's code
-  splitting groups (the option the build log names), so budgets match stable names:
-  `viewerShared` (`viewer/tokens/{tokenize,languages,CodeBlock}`, `changes/{visible,wordPairs,
-  HunkView}`, `viewer/markdown/MarkdownBody`, `viewer/frame/**`), `pdfLibrary` (`pdfjs-dist`),
-  `docxLibrary` (`docx-preview` with `jszip` and its dependencies), `viewerApi`
-  (`viewer/viewerApi.ts`, which would otherwise fold into `ViewerView`). `viewerShared.json` holds
-  `{ "kb": 8 }`; the library budgets come with their lanes. P4-S1 records the names the build
-  gives with these groups; if a name differs, the probe's ruling corrects this passage.
+  `<Name>.mjs` (files copied without a hash). A budget whose chunk is not built yet is listed as
+  "not built" and passes, so a lane's budget can land before the code that makes its chunk (today
+  "lazy chunk <name> not found" fails). This task adds a budget file for every lazy chunk the
+  build emits today without one (its gzip size rounded up to whole KiB, plus 1 KiB: P4-S1 found
+  `xterm` 81, and `sessionMeta`, `closedTabs`, `addon-fit`, `field` and `dist-js` 2 each), and the
+  ten budgets of the chunks its placeholders make (`ViewerView` 6, `CodeView` 14, `TableView` 10,
+  `ImageView` 4, `PdfView` 8, `MarkdownView` 4, `HtmlView` 2, `NotebookView` 6, `DocxView` 4,
+  `PptxView` 4, the spec's sizes), so the gate passes before the lanes start; a lane whose task
+  lists one of these files as created finds it present and keeps it.
+- **Chunk names.** No code-splitting groups: P4-S1 found that they pull their dependencies
+  (`react`, `react-markdown`, the IPC core) out of the first chunk, which then loads them up front
+  or splits into seven files, over the gate either way. Instead `build.rolldownOptions.output.
+  chunkFileNames` is a function of the chunk's `moduleIds` that only names chunks, so budgets match
+  stable names: a chunk holding `pdfjs-dist/build/pdf.mjs` is `assets/pdfLibrary-[hash].js`, one
+  holding `docx-preview` `assets/docxLibrary-[hash].js`, and a shared (not dynamic-entry) chunk
+  made only of `viewer/{tokens,markdown,frame}/` and `changes/{visible,wordPairs,HunkView}`
+  modules (and `node_modules`) `assets/viewerShared-[hash].js`; every other chunk keeps
+  `[name]-[hash].js`. The bundler may make several `viewerShared` files (P4-S1: three); the gate
+  sums every file of one budget, as it does today. `viewer/viewerApi.ts` folds into the
+  `ViewerView` chunk, which every view loads first, so it has no chunk and no budget of its own.
+  `viewerShared.json` holds `{ "kb": 8 }`; the library budgets come with their lanes.
 - **PDF image decoders.** A small inline plugin in `vite.config.ts` copies
   `node_modules/pdfjs-dist/wasm/jbig2_nowasm_fallback.js` and `openjpeg_nowasm_fallback.js` into
   the build's `assets/pdf-decoders/` under exactly those names (the library asks for them by
-  name, so they carry no hash). P4-T15 adds their two budget files, which the exact-name match
+  name, so they carry no hash). The same plugin serves both files at those paths under the dev
+  server (`configureServer`), since a copy made only when the bundle is written leaves JBIG2 and
+  JPEG 2000 images blank there (P4-S1). P4-T15 adds their two budget files, which the exact-name match
   finds; until then the gate passes because P4-T02 adds placeholder budgets of 44 and 92 KiB for
   them too.
 - **API split.** `api.ts` (initial) gains only the shared types and `viewerOpen`, `viewerPick`,
   `viewerClose` and `viewerOpenDefault`, which the routing needs. The other seventeen wrappers live
-  in `viewer/viewerApi.ts`, which only lazy chunks import (`viewerApi.json`: `{ "kb": 2 }`).
+  in `viewer/viewerApi.ts`, which only lazy chunks import (it folds into `ViewerView`'s chunk).
 - **Dependencies.** UI: `prismjs` ^1.30, `pdfjs-dist` ^6.5, `docx-preview` ^0.4 (with `jszip`),
   pinned by `package-lock.json`; the npm licence step accepts `jszip`'s `(MIT OR GPL-3.0-or-later)`
   as MIT; `pdfjs-dist`'s optional native canvas package (MIT) installs with `npm ci` but is never
   bundled. Rust, in `crates/peroun-tables/Cargo.toml`: `csv = "1"`, `encoding_rs = "0.8"`, `calamine
-  = { version = "0.31", features = ["dates"] }`, `quick-xml` and `zip` as `calamine` pins them
-  (`zip` with `default-features = false, features = ["deflate"]`), `parquet` 57 with
+  = { version = "0.41", features = ["dates"] }`, `quick-xml = "0.42"` and `zip = "9.1"` as
+  `calamine` pins them (`zip` with `default-features = false, features = ["deflate"]`; P4-S1:
+  `calamine` 0.31 with `zip` 4.6 and `quick-xml` 0.38 fails `cargo deny` with ten advisories, 0.41
+  passes), `parquet` 57 with
   `default-features = false` and only the features for the snappy, zstd, gzip (its pure-Rust
   backend) and lz4 codecs, `serde_json = "1"`; dev: `tempfile`, `rust_xlsxwriter` (with default
   features off where they pull compression or crypto it does not need; `cargo tree -e features`
@@ -115,8 +131,10 @@ After this task the files the plan's "Frozen after P4-T02" names are frozen.
   moves to `changes/wordPairs.ts` as `pairWords`, exporting `WORD_CELL_BUDGET` (1,000,000) too;
   `HunkView` imports it and renders the same.
 - **Viewer slot.** `ViewerSlot` renders `ViewerView` through `lazy` with a "Loading…" fallback.
-  `ViewerView.tsx` is a placeholder returning `null`; so is each kind's view. Nothing renders the
-  slot until P4-T11.
+  `ViewerView.tsx` is a placeholder returning `null`; so is each kind's view. `Workspace.tsx`
+  imports the slot and renders it for no tab until P4-T11 adds the tab kind, so the build emits
+  `ViewerView` and every view's chunk from this task on and each lane's chunk is measured when it
+  merges (P4-S1: without the import none is built).
 - **Placeholders.** `tokenize` answers each line as one untyped token; `languageFor` and
   `languageName` answer `null`; `CodeBlock` renders a plain `<pre>`.
 - Everything else is types, stubs and registrations.
@@ -356,6 +374,8 @@ Rust, `xtask/tests/lazy_gate.rs`, on temporary `dist` folders:
   `jbig2_nowasm_fallback.json`; `jbig2_nowasm_fallback_extra.js` is not.
 - `repository_lazy_chunks_all_have_budgets`: the repository's own build (when `app/ui/dist`
   exists) has no unbudgeted lazy chunk.
+- `unbuilt_budgets_pass`: a budget `alpha.json` with no `alpha-*` file passes and is reported as
+  not built; with an `alpha-abc.js` over it, it fails.
 
 ## Steps
 
@@ -365,7 +385,8 @@ Rust, `xtask/tests/lazy_gate.rs`, on temporary `dist` folders:
   `cargo nextest run -p xtask --test lazy_gate`; they fail. Commit
   `test(P4-T02): …`.
 - [ ] Settings slot and its budget file; measure the initial JS before and after.
-- [ ] The stricter gate, the chunk groups and the budget files for today's lazy chunks.
+- [ ] The stricter gate, the chunk names and the budget files for today's lazy chunks and the
+  placeholder views.
 - [ ] Dependencies, the two crate skeletons, `cargo xtask notices`; `cargo deny check` passes.
 - [ ] UI types, wrappers, the viewer contract and placeholders, `wordPairs.ts`, the tokens.
 - [ ] Rust stubs, `viewer/mod.rs`, registration, managed state, the `peroun-git` stub, the CSP.

@@ -57,9 +57,11 @@ and safe options only.
   `openPdf(bytes)` calling `getDocument({ data, ...PDF_OPTIONS })` with `PDF_OPTIONS = {
   enableXfa: false, disableAutoFetch: true, disableStream: true, useSystemFonts: true, useWasm:
   false, wasmUrl: <the app folder of the two decoders, ending in "/">, iccUrl: null,
-  useWorkerFetch: true }` (P4-S1 confirms the last two), never with a `url`, `cMapUrl` or
+  useWorkerFetch: true }` (P4-S1: the decoders then load by `import()` inside the worker, which
+  `script-src 'self'` allows, and nothing else is requested), never with a `url`, `cMapUrl` or
   `standardFontDataUrl`. The library has no eval option any more; the app's CSP, which allows
-  neither `'unsafe-eval'` nor `'wasm-unsafe-eval'`, is what keeps it from evaluating code.
+  neither `'unsafe-eval'` nor `'wasm-unsafe-eval'`, is what keeps it from evaluating code in the
+  window; in its worker, which the CSP does not reach, the guard is `pdf_worker_never_evaluates`.
 - The JBIG2 and JPEG 2000 decoders (`jbig2_nowasm_fallback.js`, BSD-3-Clause with the library's
   Apache-2.0 glue; `openjpeg_nowasm_fallback.js`, BSD-2-Clause) ship as app files and load only
   when a PDF holds such an image, so scanned PDFs render; P4-T02 names their licences in
@@ -117,7 +119,12 @@ UI, `app/ui/tests/media-viewer/`:
 - `pdf_library_gets_bytes_and_safe_options`: `library.ts`'s source passes `data` and
   `PDF_OPTIONS` to `getDocument` and names no `url`, `cMapUrl`, `standardFontDataUrl` or
   annotation layer; `PDF_OPTIONS.useWasm` is `false`, `iccUrl` `null`, and `wasmUrl` a path of the
-  app ending in `/`.
+  app ending in `/`; nothing sets `GlobalWorkerOptions.rendererSrc` (the library's rendering
+  worker, an extra chunk nothing budgets).
+- `pdf_worker_never_evaluates`: the installed `pdfjs-dist/build/pdf.worker.min.mjs` and the two
+  decoders in `pdfjs-dist/wasm/` hold no `new Function(` and no `eval(`. The app's CSP does not
+  reach the worker (Tauri sends it only with HTML; P4-S1), so this is the worker's eval guard; a
+  library update that adds either fails here.
 - `pdf_reload_keeps_the_page`: on page 7 of 20, a new `reloadKey` opens the new document and
   shows page 7; with 5 pages it shows page 5.
 - `image_reload_keeps_zoom_and_scroll`: at 200% scrolled to (300, 120), a reload keeps both.

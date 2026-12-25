@@ -21,7 +21,8 @@ thread.
 - Create: `crates/peroun-tables/src/{parquet_table,sort,find}.rs`
 - Tests: `crates/peroun-tables/tests/{parquet,sort_find}.rs`,
   `app/src-tauri/tests/viewer_tables.rs`; `.parquet` files written by the tests with the crate's own
-  writer, and `fixtures/viewers/brotli.parquet` from P4-S1 (read-only)
+  writer, and `fixtures/viewers/epsilon-brotli.parquet` from P4-S1 (read-only; the folder also
+  holds `epsilon-{snappy,zstd,gzip,lz4}.parquet` with the same 30 rows in two row groups)
 - Changelog: none (P4-T14 describes tables)
 
 ## Behaviour
@@ -35,7 +36,10 @@ thread.
   fields (the crate's `json` feature stays off), nulls `None`. `rows(offset, limit)` finds the row
   group holding `offset` from the metadata and reads only what it needs. `Table::open` checks
   every column chunk's codec in the metadata: brotli, or any codec not built in, refuses the file
-  with `UnsupportedCodec` ("This compression is not supported here") before reading data.
+  with `UnsupportedCodec` ("This compression is not supported here") before reading data. A read
+  ends at the first `Err` from the row iterator and answers `Unreadable`: once a column chunk
+  fails, the iterator answers the same error for every later call (P4-S1: still after 100,000), so
+  a loop that skips errors never ends.
 - **Sort.** `sort(Some(c), descending)` orders all rows of the current sheet by column `c`;
   `sort(None, _)` returns to the file's order. Numbers compare as numbers, `Date` columns as their
   text (ISO order), others by Unicode code points after ASCII case-folding; empty cells go last

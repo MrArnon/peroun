@@ -95,9 +95,13 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
     P4-T11 0.9 KiB (its routing and menu item plus the wrappers and context it brings to life).
     The 1.2 KiB total leaves about 0.9 KiB under the gate (173,743 B at 0.6.1 by this probe's
     measure, less the settings view's 1,778 B, plus 1,229 B). Changes the spec (Goals,
-    Constraints, Opening files → Budget, Decision 25), the plan, P4-T02, P4-T11 and P4-T19. P4-T02
-    also adds budgets for today's unbudgeted chunks: `xterm` (81), `sessionMeta`, `closedTabs`,
-    `addon-fit`, `field` and `dist-js` (2 each).
+    Constraints, Opening files → Budget, Decision 25), the plan, P4-T02, P4-T11 and P4-T19. With
+    the slot imported, P4-T02's placeholders emit `ViewerView` and the nine view chunks, so P4-T02
+    adds their ten budgets at the spec's sizes (the lanes keep them); and the gate lets a budget
+    whose chunk is not built yet pass ("not built"), since `viewerShared`, the workers and the
+    libraries appear only when their lanes merge, in any order. P4-T02 also adds budgets for
+    today's unbudgeted chunks: `xterm` (81), `sessionMeta`, `closedTabs`, `addon-fit`, `field` and
+    `dist-js` (2 each).
 15. **Fixtures: `.ods` error cells read as their cached value.** `calamine` reads an `.ods` error
     cell as its `office:value` (`0`), not as `#DIV/0!`; `.xlsx` errors read as errors. A known
     limit; P4-T05's error test uses `.xlsx`. Changes the spec (Tables → Reading) and P4-T05.

@@ -847,7 +847,7 @@ publish = false
 [dependencies]
 arrow = { version = "57", default-features = false }
 parquet = { version = "57", default-features = false, features = ["arrow", "snap", "zstd", "flate2", "flate2-rust_backened", "lz4", "brotli"] }
-calamine = { version = "0.31", features = ["dates"] }
+calamine = { version = "0.41", features = ["dates"] }
 ```
 
 ### `spike/p4/parquet-gen/src/main.rs`

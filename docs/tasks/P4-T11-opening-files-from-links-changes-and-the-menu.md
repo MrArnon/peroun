@@ -12,7 +12,8 @@ feat_commit: null
 
 Lane F. The workspace gains the viewer tab kind and the ways to open it: chat file links, "Open"
 in the Changes view, File → Open File… with ⌘O or Ctrl+O, and ⌘⇧T. This task holds most of the
-plan's initial JS (at most 0.8 KiB of the 1.0 KiB).
+plan's initial JS (at most 0.9 KiB of the 1.2 KiB, with the four `api.ts` wrappers and the
+open-file context it puts to use; P4-S1).
 
 ## Files
 
@@ -148,6 +149,6 @@ Rust, `app/src-tauri/tests/menu.rs`:
   `test(P4-T11): …`.
 - [ ] The store's tab kind, actions and epochs; the closed-tab stack; rendering and contexts.
 - [ ] `FileLink`, the Changes view's "Open", the menu item and key, the setting.
-- [ ] The tests pass; `cargo xtask check` passes; initial JS grows by at most 0.8 KiB over
+- [ ] The tests pass; `cargo xtask check` passes; initial JS grows by at most 0.9 KiB over
   P4-T02's (record both in the commit message).
 - [ ] `feat(P4-T11): …`.

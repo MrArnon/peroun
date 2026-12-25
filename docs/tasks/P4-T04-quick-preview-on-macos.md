@@ -30,7 +30,9 @@ command says so.
   quitting Peroun kills a running one (`QuickLookState`'s `Drop` calls `stop`; `lib.rs`
   is not touched).
 - The child is reaped on a background thread when it exits by itself (the user closed the panel),
-  so no zombie stays.
+  so no zombie stays. It may never exit by itself: given a path that no longer exists (a file
+  removed after the access check), `qlmanage` waits for ever (P4-S1), so the kill on a new preview
+  and on quit is what ends it; nothing waits on the child on the command's thread.
 - Other systems: `Err("Quick preview is only on macOS")`; `preview_command` answers `None`.
 - Errors: a missing `/usr/bin/qlmanage` answers `"Quick preview is not available"`.
 

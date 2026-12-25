@@ -29,9 +29,10 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
   `src/beta.ts`, `gamma.pdf`) and synthetic content made by the tests or committed under
   `fixtures/viewers/` by P4-S1.
 - Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the bundle budget gate). P4-T02 moves the settings
-  view into a lazy chunk first; the plan then adds at most 1.0 KiB of initial JS, split as each
+  view into a lazy chunk first; the plan then adds at most 1.2 KiB of initial JS, split as each
   task file says. Every viewer, the tokenizer worker and each library is a lazy chunk with a file in
-  `app/ui/lazy-chunks.d/`, added by the task that fills it.
+  `app/ui/lazy-chunks.d/`, added by the task that fills it (by P4-T02 for `ViewerView` and the
+  nine views, whose placeholder chunks exist from P4-T02 on).
 - No network calls or telemetry. No viewer fetches anything, and no document can make the webview
   fetch: HTML only in a `sandbox=""` frame with its own CSP; SVG only as an image; the PDF library
   gets bytes and no map or font URLs.
@@ -71,7 +72,9 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
 5. The PDF view passes bytes and `PDF_OPTIONS` (`useWasm: false`, the app's decoder folder,
    `iccUrl: null`), and no `url`, `cMapUrl` or `standardFontDataUrl`; no annotation layer; the
    CSP allows neither `'unsafe-eval'` nor `'wasm-unsafe-eval'` (P4-T15,
-   `pdf_library_gets_bytes_and_safe_options`; P4-T02, `csp_allows_blob_images_only`).
+   `pdf_library_gets_bytes_and_safe_options`; P4-T02, `csp_allows_blob_images_only`). The CSP
+   does not reach the PDF worker, so the installed worker must hold no `eval` or `new Function`
+   (P4-T15, `pdf_worker_never_evaluates`; P4-S1).
 6. A repository whose config sets `core.fsmonitor`, `diff.external` and a textconv driver to a
    marker script → `git_file_diff_full` never runs it; an ignored file is refused (P4-T07).
 7. Code with `<script>`, ANSI and U+202E → shown as text with a visible `<U+202E>` mark, in the
@@ -88,7 +91,7 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
     holds one column's keys (P4-T05, P4-T06).
 11. `qlmanage` is started as an argument list, only on macOS, one at a time (P4-T04).
 12. The settings view and every viewer chunk are not loaded at start; initial JS grows by at most
-    1.0 KiB after P4-T02's move (P4-T02, P4-T19).
+    1.2 KiB after P4-T02's move (P4-T02, P4-T19).
 13. A chat file link with the setting on opens one viewer tab per file at the line, keyed by the
     core's canonical path (one tab for a link and the Changes view to the same file); ⌘-click or
     Ctrl-click and kind `other` go to the default app (P4-T11).
@@ -145,7 +148,10 @@ Cross-lane facts that hold without shared files:
   P4-T03. Lanes B, C and D call it only in their thin command wrappers; their tests target their
   `*_with` functions on paths, as Plan 3c's git readers do.
 - `app/ui/src/viewer/kinds.ts` lazily imports one placeholder view per kind from P4-T02; each lane
-  replaces only its own view's file and adds its budget file in the task that fills the view.
+  replaces only its own view's file. P4-T02 imports the slot, so every view's chunk exists from
+  P4-T02 on, and adds the ten view budgets (`ViewerView` and the nine views) with the spec's sizes;
+  a lane whose task file lists one of them as created finds it present and keeps it, and adds the
+  budgets of the other chunks it makes (workers, libraries, decoders).
 - The tokenizer interface (`viewer/tokens/{tokenize,languages}.ts`, `viewer/tokens/CodeBlock.tsx`)
   exists from P4-T02 with plain-text placeholders; lane G fills it in P4-T12; lane E shows
   `languageName` in the header, lane J uses `CodeBlock` for fenced code and notebook cells.
@@ -164,7 +170,8 @@ Cross-lane facts that hold without shared files:
   `links.rs`.
 - From P4-T02 on the bundle gate fails on any lazy chunk without a budget; a lane whose chunk the
   bundler names differently from its budget file reports it, and the orchestrator adjusts the
-  chunk groups in `vite.config.ts`.
+  chunk-naming function in `vite.config.ts` (P4-S1: no chunk groups, which pull the first chunk's
+  modules into shared chunks).
 
 ---
 
@@ -186,12 +193,15 @@ The settings view moves to a lazy chunk; every dependency, type, stub, command r
 and placeholder view lands; the CSP gains `blob:` for images; nine syntax tokens per theme; the word
 pairing moves to its own module; four wrappers in `api.ts`, seventeen in `viewerApi.ts`;
 `check_with_root`; the virtual-list test helper; a stricter lazy gate (`.mjs`, no unbudgeted lazy
-chunk) with named chunk groups, exact-name matching, a copy step for the two PDF image decoders, and
-budgets for today's chunks; `zip` without its default features. **Tests:**
+chunk) with a chunk-naming function, exact-name matching, a copy step for the two PDF image
+decoders that the dev server serves too, and budgets for today's chunks; the workspace imports the
+slot so every viewer chunk is built; `calamine` 0.41 with `zip` 9.1 (no default features) and
+`quick-xml` 0.42. **Tests:**
 `viewer_wrappers_invoke_their_commands`, `initial_api_holds_four_viewer_wrappers`,
 `virtuoso_helper_renders_the_chosen_range`, `check_with_root_answers_the_root`,
 `mjs_chunks_are_measured`, `unbudgeted_lazy_chunks_fail`, `exact_names_match_their_budget`,
-`repository_lazy_chunks_all_have_budgets`, `settings_view_is_a_lazy_chunk`, `viewer_slot_is_lazy`,
+`repository_lazy_chunks_all_have_budgets`, `unbuilt_budgets_pass`, `settings_view_is_a_lazy_chunk`,
+`viewer_slot_is_lazy`,
 `open_links_setting_defaults_on`, `open_links_setting_survives_storage_failure`,
 `word_pairs_match_the_changes_view`, `syntax_tokens_exist_in_both_themes`,
 `syntax_tokens_meet_contrast`, `viewer_types_serialise_in_camel_case`, `view_kind_names`,
@@ -334,7 +344,8 @@ interface, lazy pages watched by an observer, text layer, page jump, zoom, find,
 the two JavaScript image decoders as app files; both keep their place on reload). **Tests:**
 `image_shows_through_a_blob_url`, `fit_and_actual_size`, `zoom_keys_and_wheel`,
 `dimensions_in_the_toolbar`, `undecodable_image_says_so`, `svg_only_as_an_image`,
-`blob_urls_are_revoked`, `pdf_library_gets_bytes_and_safe_options`, `pages_render_when_visible`,
+`blob_urls_are_revoked`, `pdf_library_gets_bytes_and_safe_options`, `pdf_worker_never_evaluates`,
+`pages_render_when_visible`,
 `page_jump_and_count`, `pdf_zoom`, `pdf_find_moves_to_the_page`, `password_pdf_says_so`,
 `pdf_reload_keeps_the_page`, `image_reload_keeps_zoom_and_scroll`, `pdf_is_destroyed_on_unmount`,
 `pdf_library_is_lazy`, `image_and_pdf_views_are_lazy`.

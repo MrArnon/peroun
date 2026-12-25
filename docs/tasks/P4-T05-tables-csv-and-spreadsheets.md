@@ -52,7 +52,8 @@ adds `.parquet`, sorting, find and the commands.
   `select_sheet(n)` loads that sheet. Values: integers without a decimal point, floats in their
   shortest round-trip form, strings as they are, booleans `TRUE` and `FALSE`, dates `YYYY-MM-DD`
   (then a space and `HH:MM:SS` when not midnight; `calamine`'s `dates` feature, which honours the
-  1904 date base), durations as `[h]:mm:ss`, errors as their text (`#DIV/0!`, `#N/A` …), formulas
+  1904 date base), durations as `[h]:mm:ss`, errors as their text (`#DIV/0!`, `#N/A` …; in `.ods`
+  the reader gives an error cell's cached value, often `0`, a known limit found by P4-S1), formulas
   as their cached value. The header rule applies to the sheet's first row; the used range's
   top-left cell is row 0, column 0.
 - **Memory bounds, before any allocation.** An allocation that fails aborts the whole app, which
