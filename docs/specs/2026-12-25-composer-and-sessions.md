@@ -193,9 +193,11 @@ status region.
   files?", "Files go back to how they were before this message. 3 files will change (+12 −40):",
   up to 15 paths (relative to the folder when inside it), "and N more", and "Files created after
   it are deleted. The conversation stays as it is." Buttons "Cancel" (default, Escape) and
-  "Rewind". On Rewind the agent restores the files and the chat gets a notice "Files rewound: 3
-  files" (and "2 files were left as they are" when the agent skipped some). A dry run that cannot
-  rewind shows its reason as a notice; one that lists no files shows "No files changed since this
+  "Rewind". The count is every file the dry run named, even past the 200 paths the sidecar passes
+  on, or a path it leaves out (one with a control or invisible character, or over 1 KB). On
+  Rewind the agent restores the files and the chat gets a notice "Files rewound: 3 files" (and
+  "2 files were left as they are" when the agent skipped some). A dry run that cannot rewind
+  shows its reason as a notice; one that lists no files shows "No files changed since this
   message." and asks nothing.
 - **Fork:** a new session starts from the conversation before this message, in a new tab beside
   the current one, with the message's text in its box to edit and send. "Fork and rewind files"
@@ -365,7 +367,7 @@ type Attachment = {
 };
 type SentImage = { name: string; mediaType: ImageMediaType; bytes: number };
 type RewindResult = { canRewind: boolean; error: string | null; filesChanged: string[];
-  insertions: number; deletions: number; skipped: number };
+  filesTotal: number; insertions: number; deletions: number; skipped: number };
 type RewindAnswer = { outcome: "cancelled" } | { outcome: "unavailable"; reason: string }
   | { outcome: "rewound"; filesChanged: string[]; insertions: number; deletions: number;
       skipped: number };

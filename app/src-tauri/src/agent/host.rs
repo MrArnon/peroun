@@ -705,6 +705,7 @@ impl AgentHost {
                 .iter()
                 .map(|f| shown_path(Path::new(&cwd), f))
                 .collect(),
+            total: dry.total(),
             insertions: dry.insertions,
             deletions: dry.deletions,
         };
@@ -734,7 +735,7 @@ impl AgentHost {
             .map(|f| clean_line(f, LIVE_ERROR_BYTES))
             .collect();
         self.shared
-            .notice(key, rewound_notice(files_changed.len(), real.skipped));
+            .notice(key, rewound_notice(done.total(), real.skipped));
         Ok(RewindAnswer::Rewound {
             files_changed,
             insertions: done.insertions,

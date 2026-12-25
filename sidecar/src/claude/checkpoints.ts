@@ -1,4 +1,4 @@
-import { cleanLine } from "../clean.js";
+import { cleanLine, hasHidden } from "../clean.js";
 import type { RewindResult } from "../protocol.js";
 
 export type SessionEntry = { type: string; uuid: string; message?: unknown };
@@ -28,25 +28,30 @@ const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null;
 const count = (v: unknown): number =>
   Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0;
 
-function cleanPaths(v: unknown): string[] {
-  const out: string[] = [];
-  if (!Array.isArray(v)) return out;
+// Paths pass unchanged so the core can resolve them; one it could not is left out of the list
+// but still counted, so the consent dialog's count stays exact.
+function listedPaths(v: unknown): { paths: string[]; total: number } {
+  const paths: string[] = [];
+  let total = 0;
+  if (!Array.isArray(v)) return { paths, total };
   for (const p of v) {
-    if (out.length >= MAX_REWIND_FILES) break;
-    if (typeof p !== "string") continue;
-    const cleaned = cleanLine(p, MAX_PATH_BYTES);
-    if (cleaned !== "") out.push(cleaned);
+    if (typeof p !== "string" || p === "") continue;
+    total++;
+    const shown = Buffer.byteLength(p, "utf8") <= MAX_PATH_BYTES && !hasHidden(p);
+    if (shown && paths.length < MAX_REWIND_FILES) paths.push(p);
   }
-  return out;
+  return { paths, total };
 }
 
 export function toRewindResult(raw: unknown, dryRun: boolean): RewindResult {
   const r = isDict(raw) ? raw : {};
   const error = typeof r.error === "string" ? cleanLine(r.error, MAX_ERROR_BYTES) : "";
+  const { paths, total } = listedPaths(r.filesChanged);
   return {
     canRewind: r.canRewind === true,
     error: error === "" ? null : error,
-    filesChanged: cleanPaths(r.filesChanged),
+    filesChanged: paths,
+    filesTotal: total,
     insertions: count(r.insertions),
     deletions: count(r.deletions),
     skipped: count(dryRun ? r.skippedForFailedBackup : r.skippedLinks),

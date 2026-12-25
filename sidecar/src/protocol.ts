@@ -91,6 +91,8 @@ export type RewindResult = {
   canRewind: boolean;
   error: string | null;
   filesChanged: string[];
+  /** Every file the agent listed, including any left out of `filesChanged`. */
+  filesTotal: number;
   insertions: number;
   deletions: number;
   skipped: number;

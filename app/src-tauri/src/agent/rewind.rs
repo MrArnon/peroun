@@ -20,12 +20,20 @@ pub(super) struct RewindResult {
     pub can_rewind: bool,
     pub error: Option<String>,
     pub files_changed: Vec<String>,
+    files_total: u64,
     pub insertions: u64,
     pub deletions: u64,
     pub skipped: u64,
 }
 
 impl RewindResult {
+    /// Every file the agent listed; the sidecar sends at most a bounded list of them.
+    pub fn total(&self) -> usize {
+        usize::try_from(self.files_total)
+            .unwrap_or(usize::MAX)
+            .max(self.files_changed.len())
+    }
+
     pub fn refusal(&self) -> String {
         self.error
             .as_deref()
@@ -43,18 +51,22 @@ fn files_phrase(n: usize) -> String {
     }
 }
 
-pub fn rewind_body(files: &[String], insertions: u64, deletions: u64) -> String {
+/// `total` counts every file that changes, `files` only those that can be named.
+pub fn rewind_body(files: &[String], total: usize, insertions: u64, deletions: u64) -> String {
+    let total = total.max(files.len());
     let mut body = format!(
         "Files go back to how they were before this message. {} will change (+{insertions} \
          \u{2212}{deletions}):",
-        files_phrase(files.len())
+        files_phrase(total)
     );
-    for file in files.iter().take(SHOWN_FILES) {
+    let shown = files.iter().take(SHOWN_FILES);
+    let more = total - shown.len();
+    for file in shown {
         body.push('\n');
         body.push_str(&clean_line(file, PATH_BYTES));
     }
-    if files.len() > SHOWN_FILES {
-        body.push_str(&format!("\nand {} more", files.len() - SHOWN_FILES));
+    if more > 0 {
+        body.push_str(&format!("\nand {more} more"));
     }
     body.push_str("\nFiles created after it are deleted. The conversation stays as it is.");
     body

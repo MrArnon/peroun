@@ -204,17 +204,26 @@ test("dry_run_is_passed_and_mapped", async () => {
     canRewind: true,
     error: null,
     filesChanged: ["/tmp/peroun-fixture/repo/alpha.txt", "/tmp/peroun-fixture/repo/notes/beta.md"],
+    filesTotal: 2,
     insertions: 1,
     deletions: 2,
     skipped: 0,
   });
 
   const paths = ["/tmp/peroun-fixture/repo/alpha.txt", "/tmp/peroun-fixture/repo/notes/beta.md"];
-  const none = { canRewind: true, error: null, filesChanged: [], insertions: 0, deletions: 0 };
+  const none = {
+    canRewind: true,
+    error: null,
+    filesChanged: [],
+    filesTotal: 0,
+    insertions: 0,
+    deletions: 0,
+  };
   expect(toRewindResult(fixture("rewind/dry-run-first-message.json"), true)).toEqual({
     canRewind: true,
     error: null,
     filesChanged: paths,
+    filesTotal: 2,
     insertions: 0,
     deletions: 2,
     skipped: 0,
@@ -246,6 +255,7 @@ test("real_run_counts_skipped_links", async () => {
     canRewind: true,
     error: null,
     filesChanged: [],
+    filesTotal: 0,
     insertions: 0,
     deletions: 0,
     skipped: 2,
@@ -286,17 +296,18 @@ test("rewind_text_is_cleaned_and_bounded", async () => {
   expect(MAX_REWIND_FILES).toBe(200);
   expect(got.filesChanged).toHaveLength(200);
   expect(got.filesChanged).not.toContain("");
-  expect(got.filesChanged[3]).toBe("/tmp/peroun-fixture/repo/evil.txt");
   expect(got.filesChanged.join("\n")).not.toContain("\u202e");
-  const kept = paths.filter((p) => p !== "").map((p) => p.replace("\u202e", ""));
+  const kept = paths.filter((p) => p !== "" && !p.includes("\u202e"));
   expect(got.filesChanged).toEqual(kept.slice(0, 200));
+  expect(got.filesTotal).toBe(249);
   expect(got.insertions).toBe(7);
   expect(got.deletions).toBe(9);
 
   const long = `/tmp/peroun-fixture/${"d".repeat(2_000)}`;
-  const one = toRewindResult({ canRewind: true, filesChanged: [long] }, true);
-  expect(one.filesChanged[0]).toBe(cleanLine(long, 1024));
-  expect(one.filesChanged).toHaveLength(1);
+  const spaced = "/tmp/peroun-fixture/a  b.txt";
+  const one = toRewindResult({ canRewind: true, filesChanged: [long, spaced, "x\ny"] }, true);
+  expect(one.filesChanged).toEqual([spaced]);
+  expect(one.filesTotal).toBe(3);
   expect(toRewindResult({ canRewind: true, insertions: "3", deletions: -1 }, true)).toMatchObject({
     insertions: 0,
   });

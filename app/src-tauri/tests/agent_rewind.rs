@@ -176,6 +176,7 @@ fn rewind_files_of(request: &ConsentRequest) -> (Vec<String>, u64, u64) {
             files,
             insertions,
             deletions,
+            ..
         } => (files.clone(), *insertions, *deletions),
         other => panic!("unexpected consent request: {other:?}"),
     }
@@ -216,6 +217,7 @@ fn consent_lists_the_core_dry_run() {
         consent.seen(),
         vec![ConsentRequest::RewindFiles {
             files: vec!["src/alpha.ts".to_string(), outside()],
+            total: 2,
             insertions: 12,
             deletions: 40,
         }]
@@ -224,7 +226,7 @@ fn consent_lists_the_core_dry_run() {
     let files: Vec<String> = ["src/alpha.ts", "notes/beta.md", "/elsewhere/gamma.txt"]
         .map(str::to_string)
         .to_vec();
-    let body = rewind_body(&files, 12, 40);
+    let body = rewind_body(&files, 3, 12, 40);
     assert_eq!(
         body,
         "Files go back to how they were before this message. 3 files will change (+12 \u{2212}40):\n\
@@ -235,6 +237,7 @@ fn consent_lists_the_core_dry_run() {
     );
     let (title, shown, ok) = consent_text(&ConsentRequest::RewindFiles {
         files: files.clone(),
+        total: 3,
         insertions: 12,
         deletions: 40,
     });
@@ -242,7 +245,7 @@ fn consent_lists_the_core_dry_run() {
     assert_eq!(shown.to_string(), body);
     assert_eq!(ok.to_string(), "Rewind");
 
-    let one = rewind_body(&["src/alpha.ts".to_string()], 1, 0);
+    let one = rewind_body(&["src/alpha.ts".to_string()], 1, 1, 0);
     assert!(
         one.contains(" 1 file will change (+1 \u{2212}0):\n"),
         "{one}"
@@ -485,7 +488,10 @@ fn long_file_lists_are_cut() {
 
     let (_, body, _) = consent_text(&seen[0]);
     let body = body.to_string();
-    assert_eq!(body, rewind_body(&files, insertions, deletions));
+    assert_eq!(
+        body,
+        rewind_body(&files, files.len(), insertions, deletions)
+    );
     let lines: Vec<&str> = body.lines().collect();
     let shown: Vec<&str> = lines
         .iter()
@@ -504,6 +510,38 @@ fn long_file_lists_are_cut() {
 }
 
 const SECOND: &str = "33333333-3333-4333-8333-333333333333";
+
+#[test]
+fn a_capped_file_list_still_counts_every_file() {
+    let work = tempfile::tempdir().unwrap();
+    let (host, events) = host(&[("FAKE_REWIND", "capped")]);
+    let key = session(&host, work.path(), None);
+    prompted(&host, &events, &key, FIRST);
+
+    let consent = Recorder::new(true);
+    let done = host.rewind_files(&key, FIRST, &consent).unwrap();
+    assert!(matches!(done, RewindAnswer::Rewound { .. }), "{done:?}");
+    let seen = consent.seen();
+    let ConsentRequest::RewindFiles { files, total, .. } = &seen[0] else {
+        panic!("unexpected consent request: {seen:?}");
+    };
+    assert_eq!((files.len(), *total), (200, 350));
+    let (_, body, _) = consent_text(&seen[0]);
+    let body = body.to_string();
+    assert!(body.contains(" 350 files will change "), "{body}");
+    assert!(body.lines().any(|l| l == "and 335 more"), "{body}");
+    assert_eq!(
+        rewind_body(&files[..3], 2, 0, 0).lines().nth(4),
+        Some("Files created after it are deleted. The conversation stays as it is.")
+    );
+    let want = "Files rewound: 350 files";
+    assert!(
+        notices(&events, &key).iter().any(|t| t == want),
+        "{:?}",
+        notices(&events, &key)
+    );
+    host.shutdown();
+}
 
 type Tried = (Result<(), String>, Result<RewindAnswer, String>);
 
