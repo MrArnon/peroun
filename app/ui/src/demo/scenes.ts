@@ -3,6 +3,7 @@ import type { AgentHistoryEntry, HostEntry, LiveSession, Profile, SessionRow } f
 import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
 import type { Scene } from "./fake";
+import { managerScene } from "./manager";
 
 export type DemoState =
   | "empty"
@@ -16,7 +17,24 @@ export type DemoState =
   | "attention"
   | "settings"
   | "new-session"
-  | "profile-error";
+  | "profile-error"
+  | ManagerState;
+
+/** Scenes of the Plugins and MCP manager. */
+export const MANAGER_STATES = [
+  "plugins",
+  "plugin-details",
+  "install-menu",
+  "reload-banner",
+  "marketplaces",
+  "mcp-servers",
+  "mcp-details-keychain",
+  "mcp-details-config",
+  "mcp-add-program",
+  "mcp-add-web",
+  "problem-marker",
+] as const;
+export type ManagerState = (typeof MANAGER_STATES)[number];
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "empty", title: "Empty app with the brand mark" },
@@ -34,6 +52,17 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "settings", title: "Settings, with a hidden repository" },
   { id: "new-session", title: "New session dialog" },
   { id: "profile-error", title: "Profile form with a validation error" },
+  { id: "plugins", title: "Plugins: on, off, problem, managed, update and busy" },
+  { id: "plugin-details", title: "Plugin details with the context cost and parts" },
+  { id: "install-menu", title: "Available plugins with the install scope menu open" },
+  { id: "reload-banner", title: "Reload banner after a plugin change" },
+  { id: "marketplaces", title: "Marketplaces of each source kind" },
+  { id: "mcp-servers", title: "MCP servers with every badge" },
+  { id: "mcp-details-keychain", title: "MCP server details: values in the keychain" },
+  { id: "mcp-details-config", title: "MCP server details: values in the config file" },
+  { id: "mcp-add-program", title: "Add an MCP server: local program" },
+  { id: "mcp-add-web", title: "Add an MCP server: web address" },
+  { id: "problem-marker", title: "Problem marker on Plugins and MCP" },
 ];
 
 const HOUR = 3_600_000;
@@ -347,6 +376,18 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
       return chat;
     case "settings":
       return { ...chat, storage: { [HIDDEN_KEY]: JSON.stringify(["gamma"]) } };
+    case "plugins":
+    case "plugin-details":
+    case "install-menu":
+    case "reload-banner":
+    case "marketplaces":
+    case "mcp-servers":
+    case "mcp-details-keychain":
+    case "mcp-details-config":
+    case "mcp-add-program":
+    case "mcp-add-web":
+    case "problem-marker":
+      return { ...chat, ext: managerScene(now) };
     case "groups":
       return {
         ...chat,

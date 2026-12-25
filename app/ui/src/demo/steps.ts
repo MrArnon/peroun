@@ -1,0 +1,179 @@
+import { sendAgentEvent } from "./fake";
+import type { DemoState, ManagerState } from "./scenes";
+
+async function until<T>(find: () => T | null | undefined, ms = 5000): Promise<T> {
+  const end = performance.now() + ms;
+  for (;;) {
+    const found = find();
+    if (found) return found;
+    if (performance.now() > end) throw new Error("demo: the expected element never appeared");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
+  );
+
+function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const click = async (name: string) => (await until(() => button(name))).click();
+
+const byLabel = <T extends HTMLElement>(label: string) =>
+  document.querySelector<T>(`[aria-label="${label}"]`);
+
+const fieldNamed = (label: string) => {
+  const found = [...document.querySelectorAll<HTMLLabelElement>(".mcp-field label")].find(
+    (l) => l.textContent === label,
+  );
+  return found
+    ? (document.getElementById(found.htmlFor) as HTMLInputElement | HTMLTextAreaElement | null)
+    : null;
+};
+
+const fill = async (find: () => HTMLInputElement | HTMLTextAreaElement | null, value: string) =>
+  typeInto(await until(find), value);
+
+const openManager = async (tab?: string) => {
+  await click("Plugins and MCP");
+  if (tab) await click(tab);
+};
+
+const checkServers = async () => {
+  await openManager("MCP servers");
+  // Check now runs the health commands only once their settings are read.
+  await until(() => document.querySelector(".mcp-interval select:enabled"));
+  await click("Check now");
+  await until(() => button("metrics"));
+};
+
+const openAddForm = async (name: string) => {
+  await openManager("MCP servers");
+  await click("Add server");
+  await fill(() => fieldNamed("Name"), name);
+};
+
+const MANAGER_STEPS: Record<ManagerState, () => Promise<void>> = {
+  plugins: async () => {
+    await openManager();
+    (await until(() => byLabel<HTMLButtonElement>("slow-indexer"))).click();
+  },
+  "plugin-details": async () => {
+    await openManager();
+    await click("code-review");
+  },
+  "install-menu": async () => {
+    await openManager();
+    await click("Show available plugins");
+    await click("Install release-notes");
+  },
+  "reload-banner": async () => {
+    await openManager();
+    (await until(() => byLabel<HTMLButtonElement>("test-runner"))).click();
+    await until(() => button("Reload open sessions"));
+  },
+  marketplaces: () => openManager("Marketplaces"),
+  "mcp-servers": checkServers,
+  "mcp-details-keychain": async () => {
+    await checkServers();
+    await click("docs-search");
+  },
+  "mcp-details-config": async () => {
+    await checkServers();
+    await click("files");
+  },
+  "mcp-add-program": async () => {
+    await openAddForm("demo-files");
+    await fill(() => fieldNamed("Program"), "node");
+    await fill(() => fieldNamed("Arguments"), "files.js\n--root\n/work/demo/alpha");
+    await click("Add variable");
+    await fill(() => byLabel("Variable name 1"), "FILES_API_KEY");
+    await fill(() => byLabel("Value 1"), "fake-token-0000");
+  },
+  "mcp-add-web": async () => {
+    await openAddForm("demo-docs");
+    const web = [...document.querySelectorAll("label.mcp-choice")].find(
+      (l) => l.textContent?.trim() === "Web address (HTTP)",
+    );
+    web?.querySelector("input")?.click();
+    await fill(() => fieldNamed("URL"), "https://docs.example.test/mcp");
+    await click("Add header");
+    await fill(() => byLabel("Header name 1"), "Authorization");
+    await fill(() => byLabel("Value 1"), "Bearer fake-token-0000");
+  },
+  "problem-marker": async () => {
+    // The marker counts servers from a session's ready event, sent after the listener is set up.
+    await until(() => document.getElementById("dot-chat:demo-alpha"));
+    await sendAgentEvent(
+      "demo-alpha",
+      {
+        kind: "ready",
+        agentSessionId: "demo-alpha",
+        model: "demo-medium",
+        permissionMode: "auto",
+        cwd: "/work/demo/alpha",
+        mcpServers: [
+          { name: "build-cache", status: "failed" },
+          { name: "issue-tracker", status: "needs-auth" },
+          { name: "docs-search", status: "connected" },
+        ],
+        slashCommands: [],
+      },
+      100,
+    );
+  },
+};
+
+// Steps that bring the rendered app to the state, as a user would.
+export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
+  ...MANAGER_STEPS,
+  settings: async () => (await until(() => button("Settings"))).click(),
+  "new-session": async () => (await until(() => button("New session"))).click(),
+  "mode-menu": async () => {
+    await click("Mode: Auto");
+    await click("More");
+  },
+  "model-menu": () => click("Model: Medium model"),
+  "effort-menu": () => click("Effort: High"),
+  "first-prompt": async () => {
+    const box = await until(() =>
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]'),
+    );
+    box.focus();
+    typeInto(box, "/");
+  },
+  groups: () => click("Options for alpha"),
+  live: async () => {
+    // alpha's mark comes from its hydrated history, which lands after the event listener is set up.
+    await until(() => document.getElementById("dot-chat:demo-alpha"));
+    await sendAgentEvent("demo-gamma", { kind: "closed", reason: "The agent exited." }, 4);
+  },
+  "profile-error": async () => {
+    (await until(() => button("Settings"))).click();
+    (await until(() => button("Team gateway"))).click();
+    const name = await until(() => {
+      const label = [...document.querySelectorAll(".profile-form label")].find(
+        (l) => l.firstChild?.textContent?.trim() === "Name",
+      );
+      const input = label?.querySelector("input");
+      return input?.value === "Team gateway" ? input : null;
+    });
+    typeInto(name, "");
+    (await until(() => button("Save"))).click();
+  },
+  attention: async () => {
+    // beta's mark comes from its hydrated history, which lands after the event listener is set up.
+    await until(() => document.getElementById("dot-chat:demo-beta"));
+    await sendAgentEvent("demo-gamma", { kind: "turnEnd", isError: false, durationMs: 4200 }, 100);
+    await sendAgentEvent(
+      "demo-delta",
+      { kind: "error", message: "The index rebuild failed." },
+      100,
+    );
+  },
+};

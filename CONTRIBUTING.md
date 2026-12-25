@@ -53,9 +53,10 @@ Everything runs through `cargo xtask`, so the same commands work on every OS.
 so the look can be reviewed in a plain browser. It is for development only and never part of the
 build. Start the dev server with `npm run --workspace app/ui dev`, then open
 <http://localhost:1420/demo.html> for the list of states, or one state directly, such as
-<http://localhost:1420/demo.html?state=chat&theme=dark>. States: `empty`, `chat`, `attention`,
-`settings`, `new-session` and `profile-error`. The theme follows the system unless `theme=light`
-or `theme=dark` is given.
+<http://localhost:1420/demo.html?state=chat&theme=dark>. States include `empty`, `chat`,
+`attention`, `settings`, `new-session` and `profile-error`; the Plugins and MCP manager has its own,
+such as `plugins`, `install-menu`, `mcp-servers` and `problem-marker`. The index lists them all.
+The theme follows the system unless `theme=light` or `theme=dark` is given.
 
 ## How work is planned
 
