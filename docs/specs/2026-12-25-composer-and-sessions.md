@@ -130,9 +130,10 @@ Sidebar marks                         localStorage `peroun.sessionMeta` (webview
   and folders of the session's folder matching what follows the `@`, best first. Arrow keys move,
   Enter or Tab inserts `@<path>` and a space (folders end in `/`), Escape closes. The list comes
   from the core: in a git repository the tracked and untracked-but-not-ignored files (`git
-  ls-files`); elsewhere a walk that skips dot-entries and `node_modules`, at most 12 levels and
-  20,000 entries. A path that holds whitespace is written `@"<path>"`, the only quoting the
-  agent resolves.
+  ls-files`); outside any repository a walk that skips dot-entries and `node_modules`, at most
+  12 levels and 20,000 entries. A repository git cannot read (for example one it does not trust)
+  lists nothing, never a walk that would show ignored files. A path that holds whitespace is
+  written `@"<path>"`, the only quoting the agent resolves.
 - Attachments waiting in a box survive moving its tab to another pane (kept per session key in
   the window) and are dropped when the session closes.
 

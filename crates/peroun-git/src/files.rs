@@ -7,6 +7,7 @@ pub const MAX_LISTED_FILES: usize = 50_000;
 pub const WALK_MAX_ENTRIES: usize = 20_000;
 pub const WALK_MAX_DEPTH: usize = 12;
 const RANK_MAX: usize = 200;
+const NOT_A_REPO: &str = "fatal: not a git repository";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -32,7 +33,10 @@ pub struct FileList {
 pub fn list_files(dir: &Path, git: &Path, limits: Limits) -> Result<FileList, GitError> {
     match run_git(git, dir, &["rev-parse", "--is-inside-work-tree"], limits) {
         Ok(out) if String::from_utf8_lossy(&out).trim() == "true" => {}
-        Ok(_) | Err(GitError::NotFound | GitError::Failed(_)) => return walk_files(dir),
+        Ok(_) | Err(GitError::NotFound) => return walk_files(dir),
+        Err(GitError::Failed(reason)) if reason.starts_with(NOT_A_REPO) => return walk_files(dir),
+        // A repository git cannot read, such as one it does not trust, is never walked: the
+        // walk would list the files it ignores.
         Err(e) => return Err(e),
     }
     let args = [

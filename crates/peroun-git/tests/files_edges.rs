@@ -151,3 +151,44 @@ fn names_that_are_not_utf8_are_not_listed() {
     let listed = list_files(&dir, &program, DEFAULT_LIMITS).unwrap();
     assert_eq!(paths(listed), ["plain.txt"]);
 }
+
+#[cfg(unix)]
+fn fake_git(dir: &Path, stderr: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(format!("git-{}", stderr.len()));
+    fs::write(
+        &path,
+        format!("#!/bin/sh\necho \"{stderr}\" >&2\nexit 128\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repository_git_cannot_read_is_never_walked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("work");
+    fs::create_dir_all(dir.join("config")).unwrap();
+    fs::write(dir.join("config").join("secrets.yml"), "x").unwrap();
+    let git = fake_git(
+        tmp.path(),
+        "fatal: detected dubious ownership in repository at '/x'",
+    );
+    let err = list_files(&dir, &git, DEFAULT_LIMITS).unwrap_err();
+    assert!(err.to_string().contains("dubious ownership"), "{err}");
+
+    let outside = fake_git(
+        tmp.path(),
+        "fatal: not a git repository (or any of the parent directories): .git",
+    );
+    let walked = list_files(&dir, &outside, DEFAULT_LIMITS).unwrap();
+    assert!(!walked.repo);
+    assert!(
+        walked
+            .entries
+            .iter()
+            .any(|e| e.path == "config/secrets.yml")
+    );
+}
