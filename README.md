@@ -101,19 +101,19 @@ Ubuntu 22.04 or later, or an equivalent distribution, x64.
 Debian and Ubuntu:
 
 ```sh
-curl -LO https://github.com/MrArnon/peroun/releases/download/v0.5.1/Peroun_0.5.1_amd64.deb && sudo apt install ./Peroun_0.5.1_amd64.deb
+curl -LO https://github.com/MrArnon/peroun/releases/download/v0.6.0/Peroun_0.6.0_amd64.deb && sudo apt install ./Peroun_0.6.0_amd64.deb
 ```
 
 Fedora, RHEL and openSUSE:
 
 ```sh
-sudo dnf install https://github.com/MrArnon/peroun/releases/download/v0.5.1/Peroun-0.5.1-1.x86_64.rpm
+sudo dnf install https://github.com/MrArnon/peroun/releases/download/v0.6.0/Peroun-0.6.0-1.x86_64.rpm
 ```
 
 AppImage, for any distribution (it needs FUSE 2: the `libfuse2` package on Ubuntu):
 
 ```sh
-curl -LO https://github.com/MrArnon/peroun/releases/download/v0.5.1/Peroun_0.5.1_amd64.AppImage && chmod +x Peroun_0.5.1_amd64.AppImage && ./Peroun_0.5.1_amd64.AppImage
+curl -LO https://github.com/MrArnon/peroun/releases/download/v0.6.0/Peroun_0.6.0_amd64.AppImage && chmod +x Peroun_0.6.0_amd64.AppImage && ./Peroun_0.6.0_amd64.AppImage
 ```
 
 Every release lists the SHA-256 checksum of each file in `SHA256SUMS`.
