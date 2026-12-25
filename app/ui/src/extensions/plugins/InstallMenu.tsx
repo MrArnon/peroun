@@ -1,4 +1,13 @@
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import type { Scope } from "../api";
 import { INSTALL_SCOPES, progress } from "./text";
 
@@ -13,6 +22,8 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties>({});
   const menuId = useId();
   const hintId = useId();
   const open = at !== null;
@@ -35,6 +46,35 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const b = button.current?.getBoundingClientRect();
+    if (!b) return;
+    const height = layer.current?.offsetHeight ?? 0;
+    const below = window.innerHeight - b.bottom;
+    const up = below < height && b.top > below;
+    setPlace({
+      top: up ? Math.max(0, b.top - height) : b.bottom,
+      right: Math.max(0, document.documentElement.clientWidth - b.right),
+    });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (e.target instanceof Node && layer.current?.contains(e.target)) return;
+      const hadFocus = layer.current?.contains(document.activeElement) ?? false;
+      setAt(null);
+      if (hadFocus) button.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("scroll", away, true);
+    window.addEventListener("resize", away);
+    return () => {
+      window.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", away);
+    };
   }, [open]);
 
   const close = () => {
@@ -67,6 +107,8 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") {
       setAt(null);
+      button.current?.focus();
+      if (e.shiftKey) e.preventDefault();
       return;
     } else return;
     e.preventDefault();
@@ -91,37 +133,41 @@ export function InstallMenu({ name, folderChosen, pending, onInstall }: Props) {
         {pending ? progress("install") : "Install"}
         {!pending && <span aria-hidden="true"> ▾</span>}
       </button>
-      {open && (
-        <div
-          ref={menu}
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          className="ext-menu-list"
-          onKeyDown={onMenuKey}
-        >
-          {items.map((item, i) => (
-            <button
-              type="button"
-              key={item.scope}
-              role="menuitem"
-              tabIndex={-1}
-              aria-disabled={item.disabled || undefined}
-              aria-describedby={item.disabled ? hintId : undefined}
-              className="ext-menu-item"
-              onClick={() => choose(i)}
-              onPointerMove={() => i !== at && setAt(i)}
+      {open &&
+        createPortal(
+          <div ref={layer} className="plg-menu-layer" style={place}>
+            <div
+              ref={menu}
+              id={menuId}
+              role="menu"
+              aria-label={label}
+              className="ext-menu-list"
+              onKeyDown={onMenuKey}
             >
-              {item.label}
-            </button>
-          ))}
-          {!folderChosen && (
-            <span id={hintId} className="plg-menu-hint">
-              Choose a folder first
-            </span>
-          )}
-        </div>
-      )}
+              {items.map((item, i) => (
+                <button
+                  type="button"
+                  key={item.scope}
+                  role="menuitem"
+                  tabIndex={-1}
+                  aria-disabled={item.disabled || undefined}
+                  aria-describedby={item.disabled ? hintId : undefined}
+                  className="ext-menu-item"
+                  onClick={() => choose(i)}
+                  onPointerMove={() => i !== at && setAt(i)}
+                >
+                  {item.label}
+                </button>
+              ))}
+              {!folderChosen && (
+                <span id={hintId} className="plg-menu-hint">
+                  Choose a folder first
+                </span>
+              )}
+            </div>
+          </div>,
+          button.current?.closest(".plg-panel") ?? document.body,
+        )}
     </span>
   );
 }
