@@ -7,6 +7,26 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
+### Fixed
+
+- The … menus in Plugins, Marketplaces and MCP servers open as a proper list of items, are never
+  cut off by the list, and open upward near the bottom of the window.
+- The available plugins list is compact and quick with thousands of plugins: one line per name
+  with Install beside it, a two-line description, a marketplace filter, search over names, ids,
+  marketplaces and descriptions, and details for each plugin.
+- Long paths, URLs and words wrap inside question, permission, plan and tool cards instead of
+  running past them; wide code blocks and tables scroll inside the card.
+- Notifications arrive when a session needs you, finishes or fails while it is out of view, also
+  when Peroun is in front but the session's tab is hidden. Settings shows when one could not be
+  shown, and a Send a test notification button says whether the system took it.
+- The window no longer scrolls as a page: after a resize, or with a menu open near the bottom, the
+  app always fills the window and only its panels scroll. The window keeps a minimum size of
+  720×480.
+- Buttons and menus in Plugins, Marketplaces and MCP servers share one size and spacing, and a
+  long plugin or server name is cut short so its switch and … stay on the same line.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
