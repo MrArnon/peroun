@@ -112,6 +112,12 @@ impl Harness {
             consent: Arc::clone(&consent) as Arc<dyn Consent>,
             known: Arc::new(move || known.clone()),
             emit: Arc::new(move |event: ExtEvent| sink.lock().unwrap().push(event)),
+            secrets: Arc::new(peroun_secrets::MemoryStore::new()),
+            mcp_helper: PathBuf::new(),
+            settings_file: PathBuf::new(),
+            pick_program: Arc::new(|| None),
+            clock: Arc::new(|| 0),
+            sessions: Arc::new(Vec::new),
         });
         Harness {
             core,

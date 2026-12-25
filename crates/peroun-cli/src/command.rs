@@ -157,21 +157,56 @@ fn is_token(s: &str, extra: impl Fn(char) -> bool) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliCommand {
-    PluginList { available: bool },
-    PluginDetails { id: PluginId },
-    PluginInstall { id: PluginId, scope: Scope },
-    PluginUninstall { id: PluginId, scope: Scope },
-    PluginEnable { id: PluginId, scope: Option<Scope> },
-    PluginDisable { id: PluginId, scope: Option<Scope> },
-    PluginUpdate { id: PluginId, scope: Option<Scope> },
+    PluginList {
+        available: bool,
+    },
+    PluginDetails {
+        id: PluginId,
+    },
+    PluginInstall {
+        id: PluginId,
+        scope: Scope,
+    },
+    PluginUninstall {
+        id: PluginId,
+        scope: Scope,
+    },
+    PluginEnable {
+        id: PluginId,
+        scope: Option<Scope>,
+    },
+    PluginDisable {
+        id: PluginId,
+        scope: Option<Scope>,
+    },
+    PluginUpdate {
+        id: PluginId,
+        scope: Option<Scope>,
+    },
     MarketplaceList,
-    MarketplaceAdd { source: Source },
-    MarketplaceRemove { name: Name },
-    MarketplaceUpdate { name: Option<Name> },
+    MarketplaceAdd {
+        source: Source,
+    },
+    MarketplaceRemove {
+        name: Name,
+    },
+    MarketplaceUpdate {
+        name: Option<Name>,
+    },
     McpList,
-    McpGet { name: Name },
+    McpGet {
+        name: Name,
+    },
     McpAddJson(McpAddJson),
-    McpRemove { name: Name, scope: Scope },
+    McpRemove {
+        name: Name,
+        scope: Scope,
+    },
+    /// No `--scope`: the agent removes the server from the one scope that has it, or refuses
+    /// when several do.
+    McpRemoveAnyScope {
+        name: Name,
+    },
 }
 
 /// An `mcp add-json` request; the server JSON goes to the child on stdin.
@@ -263,6 +298,7 @@ impl CliCommand {
             McpRemove { name, scope } => {
                 vec!["mcp", "remove", "--scope", scope.as_arg(), name.as_str()]
             }
+            McpRemoveAnyScope { name } => vec!["mcp", "remove", name.as_str()],
         };
         args.into_iter().map(str::to_string).collect()
     }

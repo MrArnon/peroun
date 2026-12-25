@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use peroun_cli::command::{Access, CliCommand, Name, PluginId, Scope, Source};
+use peroun_cli::mcp::{redact_args, redact_detail};
 use peroun_cli::run::{Output, RunError, RunSpec, spec_for};
 use peroun_pty::PtySpec;
 use serde_json::Value;
@@ -10,8 +12,11 @@ use serde_json::Value;
 use super::consent::ConsentRequest;
 use super::errors::JobError;
 use super::folders;
+use super::health::{self, Schedule};
 use super::jobs::{ChangedWhat, ExtEvent, Job, JobKind, Scheduler};
+use super::mcp::{self, McpAddRequest};
 use super::plugins;
+use super::settings::{HealthCommand, HealthSettings, NotSaved, Settings};
 
 pub trait Runner: Send + Sync {
     fn run(&self, spec: &RunSpec) -> Result<Output, RunError>;
@@ -37,6 +42,9 @@ pub trait Consent: Send + Sync {
 }
 
 pub type KnownFolders = Arc<dyn Fn() -> Vec<PathBuf> + Send + Sync>;
+pub type PickProgram = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+pub type OpenSessions = Arc<dyn Fn() -> Vec<(String, PathBuf)> + Send + Sync>;
 
 pub struct CoreConfig {
     pub program: Option<PathBuf>,
@@ -46,6 +54,15 @@ pub struct CoreConfig {
     pub consent: Arc<dyn Consent>,
     pub known: KnownFolders,
     pub emit: Arc<dyn Fn(ExtEvent) + Send + Sync>,
+    pub secrets: Arc<dyn peroun_secrets::SecretStore + Send + Sync>,
+    /// The helper copy whose path the agent's configuration keeps.
+    pub mcp_helper: PathBuf,
+    pub settings_file: PathBuf,
+    pub pick_program: PickProgram,
+    /// Milliseconds since the epoch.
+    pub clock: Clock,
+    /// Open agent sessions: key and folder.
+    pub sessions: OpenSessions,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -112,9 +129,56 @@ pub(crate) struct Ctx {
     runner: Arc<dyn Runner>,
     pub consent: Arc<dyn Consent>,
     known: KnownFolders,
+    pub secrets: Arc<dyn peroun_secrets::SecretStore + Send + Sync>,
+    helper: Mutex<Helper>,
+    pub settings: Settings,
+    pub clock: Clock,
+}
+
+/// Installs the helper copy and returns its path, or a short reason it could not.
+pub type InstallHelper = Arc<dyn Fn() -> Result<PathBuf, String> + Send + Sync>;
+
+struct Helper {
+    path: PathBuf,
+    install: Option<InstallHelper>,
 }
 
 impl Ctx {
+    pub fn env_extra(&self) -> &[(String, String)] {
+        &self.env_extra
+    }
+
+    /// The helper's path, installing it again when an earlier try failed.
+    pub fn mcp_helper(&self) -> Result<PathBuf, JobError> {
+        let mut helper = lock(&self.helper);
+        if helper.path.is_absolute() {
+            return Ok(helper.path.clone());
+        }
+        let failed = |message: String| JobError::new(super::errors::ErrorCode::Failed, message);
+        let Some(install) = helper.install.clone() else {
+            return Err(failed(
+                "Peroun's helper for saved values is not available".to_string(),
+            ));
+        };
+        match install() {
+            Ok(path) if path.is_absolute() => {
+                helper.path.clone_from(&path);
+                Ok(path)
+            }
+            Ok(_) => Err(failed(
+                "Peroun could not install its helper for saved values".to_string(),
+            )),
+            Err(reason) => Err(failed(format!(
+                "Peroun could not install its helper for saved values: {}",
+                peroun_cli::text::clean_line(&redact_detail(&reason), 160)
+            ))),
+        }
+    }
+
+    pub fn runner(&self) -> &dyn Runner {
+        self.runner.as_ref()
+    }
+
     pub fn known(&self) -> Vec<PathBuf> {
         (self.known)()
     }
@@ -170,10 +234,38 @@ pub struct ExtensionsCore {
     ctx: Arc<Ctx>,
     scheduler: Scheduler,
     next: AtomicU64,
+    listing: Running,
+    checking: Running,
+    schedule: Mutex<Schedule>,
+    pick_program: PickProgram,
+    sessions: OpenSessions,
 }
 
 const PLUGINS_CHANGED: &[ChangedWhat] = &[ChangedWhat::Plugins];
 const MARKETPLACES_CHANGED: &[ChangedWhat] = &[ChangedWhat::Marketplaces, ChangedWhat::Plugins];
+const MCP_CHANGED: &[ChangedWhat] = &[ChangedWhat::Mcp];
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+type Running = Arc<Mutex<HashMap<PathBuf, String>>>;
+
+/// Forgets a running job when it ends, however it ends.
+struct Listed {
+    running: Running,
+    key: PathBuf,
+    id: String,
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        let mut running = lock(&self.running);
+        if running.get(&self.key) == Some(&self.id) {
+            running.remove(&self.key);
+        }
+    }
+}
 
 impl ExtensionsCore {
     pub fn new(config: CoreConfig) -> ExtensionsCore {
@@ -185,7 +277,15 @@ impl ExtensionsCore {
             consent,
             known,
             emit,
+            secrets,
+            mcp_helper,
+            settings_file,
+            pick_program,
+            clock,
+            sessions,
         } = config;
+        // Timed checks count from the core's start.
+        let started = clock();
         ExtensionsCore {
             ctx: Arc::new(Ctx {
                 program,
@@ -194,10 +294,36 @@ impl ExtensionsCore {
                 runner,
                 consent,
                 known,
+                secrets,
+                helper: Mutex::new(Helper {
+                    path: mcp_helper,
+                    install: None,
+                }),
+                settings: Settings::open(settings_file),
+                clock,
             }),
             scheduler: Scheduler::new(emit),
             next: AtomicU64::new(0),
+            listing: Arc::default(),
+            checking: Arc::default(),
+            schedule: Mutex::new(Schedule {
+                watched: None,
+                last_ms: started,
+            }),
+            pick_program,
+            sessions,
         }
+    }
+
+    /// Lets an add that saves values retry a helper install that failed.
+    #[must_use]
+    pub fn with_helper_install(self, install: InstallHelper) -> ExtensionsCore {
+        lock(&self.ctx.helper).install = Some(install);
+        self
+    }
+
+    fn next_id(&self) -> String {
+        format!("job-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1)
     }
 
     fn submit(
@@ -207,7 +333,17 @@ impl ExtensionsCore {
         changes: &'static [ChangedWhat],
         work: impl FnOnce(&Ctx) -> Result<Value, JobError> + Send + 'static,
     ) -> Result<String, JobError> {
-        let id = format!("job-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        self.submit_as(self.next_id(), kind, access, changes, work)
+    }
+
+    fn submit_as(
+        &self,
+        id: String,
+        kind: JobKind,
+        access: Access,
+        changes: &'static [ChangedWhat],
+        work: impl FnOnce(&Ctx) -> Result<Value, JobError> + Send + 'static,
+    ) -> Result<String, JobError> {
         let ctx = Arc::clone(&self.ctx);
         let job = Job {
             id: id.clone(),
@@ -326,5 +462,222 @@ impl ExtensionsCore {
 
     pub fn wait_idle(&self) {
         self.scheduler.wait_idle();
+    }
+}
+
+fn not_saved(why: NotSaved) -> JobError {
+    JobError::new(
+        super::errors::ErrorCode::Failed,
+        why.message_or("Could not save Peroun's settings"),
+    )
+}
+
+impl ExtensionsCore {
+    /// One job per folder in `running` at a time: a call while one is queued or running gets its
+    /// job id. The lock is not held across submit, so a job that ends at once can clear its entry.
+    fn coalesced(
+        &self,
+        running: &Running,
+        cwd: PathBuf,
+        kind: JobKind,
+        work: impl FnOnce(&Ctx, &Path) -> Result<Value, JobError> + Send + 'static,
+    ) -> Result<String, JobError> {
+        let id = {
+            let mut map = lock(running);
+            if let Some(id) = map.get(&cwd) {
+                return Ok(id.clone());
+            }
+            let id = self.next_id();
+            map.insert(cwd.clone(), id.clone());
+            id
+        };
+        let guard = Listed {
+            running: Arc::clone(running),
+            key: cwd.clone(),
+            id: id.clone(),
+        };
+        self.submit_as(id, kind, Access::Read, &[], move |ctx| {
+            let _guard = guard;
+            work(ctx, &cwd)
+        })
+    }
+
+    pub fn mcp_list(&self, folder: Option<&str>) -> Result<String, JobError> {
+        let cwd = self.ctx.resolve(folder, None)?;
+        self.coalesced(&self.listing, cwd, JobKind::McpList, mcp::list)
+    }
+
+    pub fn mcp_get(&self, name: &str, folder: Option<&str>) -> Result<String, JobError> {
+        let name = Name::parse(name)?;
+        let cwd = self.ctx.resolve(folder, None)?;
+        self.submit(JobKind::McpGet, Access::Read, &[], move |ctx| {
+            mcp::get(ctx, name, &cwd)
+        })
+    }
+
+    pub fn mcp_add(&self, req: McpAddRequest) -> Result<String, JobError> {
+        let plan = mcp::plan_add(&self.ctx, req)?;
+        self.submit(JobKind::McpAdd, Access::Write, MCP_CHANGED, move |ctx| {
+            mcp::add(ctx, plan)
+        })
+    }
+
+    /// `in_keychain` is what the details showed; the record alone decides what is deleted. With
+    /// no scope (a list row without one) the agent chooses, or refuses when several have it.
+    pub fn mcp_remove(
+        &self,
+        name: &str,
+        scope: impl Into<Option<Scope>>,
+        folder: Option<&str>,
+        in_keychain: bool,
+    ) -> Result<String, JobError> {
+        let scope = scope.into();
+        let name = Name::parse(name)?;
+        let cwd = self.ctx.resolve(folder, scope)?;
+        self.submit(JobKind::McpRemove, Access::Write, MCP_CHANGED, move |ctx| {
+            mcp::remove(ctx, name, scope, &cwd, in_keychain)
+        })
+    }
+
+    pub fn login_spec(
+        &self,
+        name: &str,
+        folder: Option<&str>,
+        cols: u16,
+        rows: u16,
+    ) -> Result<mcp::LoginTerminal, JobError> {
+        let name = Name::parse(name)?;
+        let cwd = self.ctx.resolve(folder, None)?;
+        let args = ["mcp", "login", name.as_str()].map(str::to_string).to_vec();
+        Ok(mcp::LoginTerminal {
+            spec: self.ctx.terminal(args, cwd, cols, rows)?,
+            title: format!("Sign in: {}", name.as_str()),
+            hint: None,
+        })
+    }
+
+    pub fn sessions_in_folder(&self, folder: &str) -> Result<Vec<String>, JobError> {
+        let target = self.ctx.resolve(Some(folder), None)?;
+        Ok((self.sessions)()
+            .into_iter()
+            .filter(|(_, path)| folders::canonical(path).as_ref() == Some(&target))
+            .map(|(key, _)| key)
+            .collect())
+    }
+}
+
+impl ExtensionsCore {
+    pub fn health_settings(&self) -> HealthSettings {
+        self.ctx.settings.read(|s| s.health())
+    }
+
+    pub fn health_set_interval(&self, minutes: u32) -> Result<(), JobError> {
+        if !health::INTERVALS.contains(&minutes) {
+            return Err(JobError::invalid("not a supported interval"));
+        }
+        self.ctx
+            .settings
+            .update(|s| s.set_interval(minutes))
+            .map_err(not_saved)
+    }
+
+    pub fn health_watch(&self, on: bool, folder: Option<&str>) -> Result<(), JobError> {
+        let watched = if on {
+            self.ctx.resolve(folder, None)?;
+            Some(folder.map(str::to_string))
+        } else {
+            None
+        };
+        lock(&self.schedule).watched = watched;
+        Ok(())
+    }
+
+    /// Opens the program dialog, then asks before keeping the command; `None` when either
+    /// is cancelled.
+    pub fn health_pick(&self, server: &str) -> Result<Option<HealthCommand>, JobError> {
+        Name::parse(server)?;
+        let Some(path) = (self.pick_program)() else {
+            return Ok(None);
+        };
+        let program = path
+            .to_str()
+            .filter(|_| path.is_absolute())
+            .ok_or_else(|| JobError::invalid("Peroun cannot use a program at this path"))?
+            .to_string();
+        let args = self
+            .health_settings()
+            .commands
+            .get(server)
+            .map(|c| c.args.clone());
+        let command = HealthCommand {
+            program,
+            args: args.unwrap_or_default(),
+        };
+        if !self.ask_health(server, &command) {
+            return Ok(None);
+        }
+        self.save_health(server, command.clone())?;
+        Ok(Some(command))
+    }
+
+    pub fn health_set_args(&self, server: &str, args: Vec<String>) -> Result<(), JobError> {
+        Name::parse(server)?;
+        health::check_args(&args)?;
+        let program = self
+            .health_settings()
+            .commands
+            .get(server)
+            .map(|c| c.program.clone())
+            .ok_or_else(|| JobError::invalid("Choose a program first"))?;
+        let command = HealthCommand { program, args };
+        if !self.ask_health(server, &command) {
+            return Err(JobError::declined());
+        }
+        self.save_health(server, command)
+    }
+
+    pub fn health_remove(&self, server: &str) -> Result<(), JobError> {
+        self.ctx
+            .settings
+            .update(|s| s.commands_mut().remove(server))
+            .map(|_| ())
+            .map_err(not_saved)
+    }
+
+    /// The dialog shows the arguments redacted and says when one looks like a secret.
+    fn ask_health(&self, server: &str, command: &HealthCommand) -> bool {
+        self.ctx.consent.confirm(&ConsentRequest::HealthCommand {
+            server: server.to_string(),
+            program: command.program.clone(),
+            args: redact_args(&command.args),
+        })
+    }
+
+    fn save_health(&self, server: &str, command: HealthCommand) -> Result<(), JobError> {
+        self.ctx
+            .settings
+            .update(|s| s.commands_mut().insert(server.to_string(), command))
+            .map(|_| ())
+            .map_err(not_saved)
+    }
+
+    /// Coalesced per folder like [`ExtensionsCore::mcp_list`], so a slow run never piles up.
+    pub fn health_run(&self, folder: Option<&str>) -> Result<String, JobError> {
+        let cwd = self.ctx.resolve(folder, None)?;
+        self.coalesced(&self.checking, cwd, JobKind::HealthRun, |ctx, cwd| {
+            Ok(serde_json::to_value(health::run(ctx, cwd)).unwrap_or(Value::Null))
+        })
+    }
+
+    /// The timer's step. Checks run only while a folder is watched and the user turned the
+    /// interval on, since a check starts every configured local server.
+    pub fn tick(&self) {
+        let settings = self.health_settings();
+        let due = lock(&self.schedule).due(settings.interval_minutes, (self.ctx.clock)());
+        let Some(folder) = due else { return };
+        let _ = self.mcp_list(folder.as_deref());
+        if !settings.commands.is_empty() {
+            let _ = self.health_run(folder.as_deref());
+        }
     }
 }

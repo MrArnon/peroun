@@ -90,16 +90,32 @@ struct PoolState {
     workers: usize,
 }
 
+type Spawn = fn(Box<dyn FnOnce() + Send>) -> std::io::Result<()>;
+
+fn spawn_thread(work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("peroun-ext-job".into())
+        .spawn(work)
+        .map(drop)
+}
+
 /// Runs jobs in submit order: writes one at a time, reads at most [`MAX_READERS`] at once.
 pub(crate) struct Scheduler {
     emit: Emit,
     writes: Arc<Pool>,
     reads: Arc<Pool>,
     pending: Arc<(Mutex<usize>, Condvar)>,
+    spawn: Spawn,
 }
+
+const NO_WORKER: &str = "Peroun could not start this request; try again";
 
 impl Scheduler {
     pub fn new(emit: Emit) -> Scheduler {
+        Scheduler::with_spawn(emit, spawn_thread)
+    }
+
+    fn with_spawn(emit: Emit, spawn: Spawn) -> Scheduler {
         let pool = |limit| {
             Arc::new(Pool {
                 limit,
@@ -111,6 +127,7 @@ impl Scheduler {
             writes: pool(1),
             reads: pool(MAX_READERS),
             pending: Arc::new((Mutex::new(0), Condvar::new())),
+            spawn,
         }
     }
 
@@ -122,25 +139,50 @@ impl Scheduler {
             return Err(JobError::new(ErrorCode::Failed, "Too many requests"));
         }
         *lock(&self.pending.0) += 1;
-        (self.emit)(ExtEvent::Job(event(&job.id, job.kind, JobState::Queued)));
+        let id = job.id.clone();
+        (self.emit)(ExtEvent::Job(event(&id, job.kind, JobState::Queued)));
         state.waiting.push_back(job);
         if state.workers < pool.limit {
             state.workers += 1;
             drop(state);
-            self.spawn_worker(Arc::clone(pool));
+            let (worker, emit, pending) = (
+                Arc::clone(pool),
+                Arc::clone(&self.emit),
+                Arc::clone(&self.pending),
+            );
+            if (self.spawn)(Box::new(move || drain(&worker, &emit, &pending))).is_err() {
+                return self.no_worker(pool, &id);
+            }
         }
         Ok(())
     }
 
-    fn spawn_worker(&self, pool: Arc<Pool>) {
-        let (emit, pending) = (Arc::clone(&self.emit), Arc::clone(&self.pending));
-        let fallback = Arc::clone(&pool);
-        let spawned = std::thread::Builder::new()
-            .name("peroun-ext-job".into())
-            .spawn(move || drain(&pool, &emit, &pending));
-        if spawned.is_err() {
-            // Without a thread the queued job could never finish, so this one runs it.
-            drain(&fallback, &self.emit, &self.pending);
+    /// With no worker left, every job still waiting fails at once rather than wait forever; the
+    /// caller's job is refused unless a running worker already took it.
+    fn no_worker(&self, pool: &Pool, id: &str) -> Result<(), JobError> {
+        let orphans: Vec<Job> = {
+            let mut state = lock(&pool.state);
+            state.workers -= 1;
+            if state.workers > 0 {
+                Vec::new()
+            } else {
+                state.waiting.drain(..).collect()
+            }
+        };
+        let refused = orphans.iter().any(|job| job.id == id);
+        for job in orphans {
+            let error = JobError::new(ErrorCode::Failed, NO_WORKER);
+            (self.emit)(ExtEvent::Job(JobEvent {
+                error: Some(error),
+                ..event(&job.id, job.kind, JobState::Failed)
+            }));
+            drop(job);
+            finished(&self.pending);
+        }
+        if refused {
+            Err(JobError::new(ErrorCode::Failed, NO_WORKER))
+        } else {
+            Ok(())
         }
     }
 
@@ -167,12 +209,16 @@ fn drain(pool: &Pool, emit: &Emit, pending: &(Mutex<usize>, Condvar)) {
         };
         let Some(job) = next else { break };
         run(job, emit);
-        let (count, idle) = pending;
-        let mut count = lock(count);
-        *count -= 1;
-        if *count == 0 {
-            idle.notify_all();
-        }
+        finished(pending);
+    }
+}
+
+fn finished(pending: &(Mutex<usize>, Condvar)) {
+    let (count, idle) = pending;
+    let mut count = lock(count);
+    *count -= 1;
+    if *count == 0 {
+        idle.notify_all();
     }
 }
 
@@ -253,5 +299,46 @@ mod tests {
         );
         drop(release);
         scheduler.wait_idle();
+    }
+
+    #[test]
+    fn without_a_thread_a_job_is_refused_and_nothing_waits() {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let scheduler =
+            Scheduler::with_spawn(Arc::new(move |e| sink.lock().unwrap().push(e)), |_| {
+                Err(std::io::Error::other("no threads"))
+            });
+        let ran = Arc::new(Mutex::new(false));
+        let flag = Arc::clone(&ran);
+        let refused = scheduler.submit(
+            Job {
+                id: "job-1".into(),
+                kind: JobKind::McpList,
+                changes: &[],
+                work: Box::new(move || {
+                    *flag.lock().unwrap() = true;
+                    Ok(Value::Null)
+                }),
+            },
+            false,
+        );
+        assert_eq!(refused.unwrap_err().message, NO_WORKER);
+        scheduler.wait_idle();
+        assert!(
+            !*ran.lock().unwrap(),
+            "the job never runs on the caller's thread"
+        );
+        let states: Vec<JobState> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                ExtEvent::Job(j) => Some(j.state.clone()),
+                ExtEvent::Changed(_) => None,
+            })
+            .collect();
+        assert_eq!(states, [JobState::Queued, JobState::Failed]);
+        assert_eq!(lock(&scheduler.reads.state).workers, 0);
     }
 }
