@@ -5,4 +5,11 @@ let loading: Promise<Attaching> | undefined;
 export let attaching: Attaching | undefined;
 
 // One chunk outside the first one; the composer starts it at mount.
-export const loadAttaching = () => (loading ??= import("./attaching").then((m) => (attaching = m)));
+export const loadAttaching = () =>
+  (loading ??= import("./attaching").then(
+    (m) => (attaching = m),
+    (e) => {
+      loading = undefined;
+      throw e;
+    },
+  ));
