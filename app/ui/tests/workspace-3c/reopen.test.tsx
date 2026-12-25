@@ -129,7 +129,7 @@ test("closed_transcript_reopens", async () => {
 });
 
 test("stack_is_bounded_and_skips_terminals", async () => {
-  mocks.ptyList.mockResolvedValue([{ id: "pty-1", sessionId: "s-1", exited: null }]);
+  mocks.ptyList.mockResolvedValue([{ id: "pty-1", sessionId: "", exited: null }]);
   render(<App />);
   await screen.findByRole("tab", { name: /Terminal/ });
   await closeWithoutSession("Terminal");
