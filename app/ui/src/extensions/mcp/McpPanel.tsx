@@ -17,7 +17,6 @@ import {
   onExtChanged,
   onExtJob,
   type Scope,
-  TERMINAL_SIZE,
 } from "../api";
 import type { ExtensionsViewProps, PanelProps } from "../ExtensionsView";
 import { McpAddForm } from "./McpAddForm";
@@ -28,6 +27,10 @@ import { useLive } from "./useLive";
 
 type View = { kind: "list" } | { kind: "details"; name: string } | { kind: "add" };
 type Props = PanelProps & { onLiveStatus: ExtensionsViewProps["onLiveStatus"] };
+
+// Literal sizes: terminals resize when they attach.
+const COLS = 100;
+const ROWS = 30;
 
 const messageOf = (e: unknown) => {
   const m = (e as { message?: unknown } | null)?.message;
@@ -183,7 +186,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
 
   const signIn = async (name: string) => {
     try {
-      const opened = await extMcpLogin(name, folder, TERMINAL_SIZE.cols, TERMINAL_SIZE.rows);
+      const opened = await extMcpLogin(name, folder, COLS, ROWS);
       onOpenTerminal(opened.ptyId, `Sign in: ${name}`);
       if (opened.hint) jobs.toast(opened.hint);
     } catch (e) {
