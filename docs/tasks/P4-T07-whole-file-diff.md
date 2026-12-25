@@ -25,11 +25,11 @@ are those of `git_file_diff`.
 ## Behaviour
 
 - `file_diff_full(dir, git, path, limits)` answers what `file_diff` answers for the same file,
-  except that the context covers the whole file: `-U<n>` where `n` is one more than the working
-  file's byte size plus the base blob's (`git cat-file -s <base>:<path>`, 0 when the path is new
-  to the base), clamped to 100,000,000. Bytes bound lines from above, and the clamp keeps the
-  number inside git's 32-bit arithmetic on Windows; anything that large is past the patch limit
-  anyway. A changed file is exactly one hunk whose lines are every line of both sides in order.
+  except that the context covers the whole file: `-U<MAX_DIFF_LINES + 1>` (`-U20001`). Any file
+  with a side longer than that gives a patch over `MAX_DIFF_LINES` lines and answers `tooLarge`
+  anyway, so within the limit this context always reaches both ends; it needs no size lookup, and
+  the number stays inside git's 32-bit arithmetic on Windows. A changed file within the limit is
+  exactly one hunk whose lines are every line of both sides in order.
 - A file with no change answers no hunks (status `Modified`, as `file_diff` does); an untracked
   file is one hunk of added lines; a binary file `binary: true`; past 20,000 lines or 2 MiB of
   patch `tooLarge: true`. A renamed file diffs against its old path.
@@ -64,6 +64,8 @@ Rust, `crates/peroun-git/tests/full_diff.rs`, on temporary repositories as `chan
 - `renames_keep_the_old_side`: a staged rename with one line changed → the old side's lines come
   from the old path.
 - `limits_are_the_changes_limits`: a file of 20,001 changed lines → `too_large`.
+- `whole_file_in_a_subfolder`: with `dir` a subfolder of the work tree, a file there that shrank
+  from 50 lines to 10 → one hunk with all 50 old and 10 new lines.
 - `repository_programs_never_run`: the repository config of P3-T26's test (`core.fsmonitor`,
   `diff.external`, a textconv driver for `*.txt`, all pointing at a marker script) → the marker
   file is never written.

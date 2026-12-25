@@ -44,6 +44,7 @@ impl QuickLookState {
     pub fn start_with(&self, program: &Path, args: &[OsString], dir: &Path) -> Result<(), String>;
     pub fn stop(&self);
     pub fn running(&self) -> bool;
+    pub fn pid(&self) -> Option<u32>;     // the running child's, for tests
 }
 ```
 
@@ -56,7 +57,8 @@ Rust, `app/src-tauri/tests/quick_look.rs`:
   space/-alpha.docx"]`.
 - `other_systems_have_none` (not macOS): `preview_command` answers `None`.
 - `a_second_preview_replaces_the_first` (Unix): `start_with` a `sleep 30` stand-in, then again →
-  the first process is gone (its pid no longer runs), `running()` is `true`; `stop()` → `false`.
+  the first `pid()` no longer runs (`kill -0` fails), `pid()` changed, `running()` is `true`;
+  `stop()` → `false` and `pid()` `None`.
 - `paths_stay_one_argument` (Unix): `start_with` a script that writes its argument count and
   arguments to a file, with a path holding spaces, quotes and a newline → one argument after `-p`,
   byte for byte.

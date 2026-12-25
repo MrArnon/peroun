@@ -19,7 +19,9 @@ with three lines of context or the whole file.
 - Modify: `app/ui/src/viewer/code/CodeView.tsx`, `app/ui/src/viewer/code/{lines.tsx,code.css}`
 - Create: `app/ui/src/viewer/code/changes/{model.ts,Gutter.tsx,SummaryLine.tsx,ModeSwitch.tsx,
   SideBySide.tsx,InlineDiff.tsx,changes.css}`
-- Tests: `app/ui/tests/code-viewer/changes/**`, with `../../src/api` mocked
+- Tests: `app/ui/tests/code-viewer/changes/**`, with `../../src/api` (for `gitFileDiff`) and
+  `../../src/viewer/viewerApi` (for `gitFileDiffFull`) mocked and the virtual list through
+  `tests/helpers/virtuoso.tsx`
 - Changelog: `changelog.d/code-changes.added.md` ("The code viewer shows a file's changes against
   the last commit in place, and as a diff inline or side by side.")
 
@@ -59,6 +61,32 @@ with three lines of context or the whole file.
 - Diff text passes through `visibleText`; nothing renders as markup.
 
 ## Interfaces
+
+Existing interfaces this task uses (unchanged):
+
+```ts
+// api.ts
+export type ChangeStatus = "added" | "modified" | "deleted" | "renamed" | "untracked"
+  | "typeChanged";
+export type DiffLine = { op: " " | "-" | "+"; text: string; oldNo: number | null;
+  newNo: number | null };
+export type Hunk = { oldStart: number; oldLines: number; newStart: number; newLines: number;
+  header: string; lines: DiffLine[] };
+export type FileDiff = { path: string; status: ChangeStatus; binary: boolean; tooLarge: boolean;
+  hunks: Hunk[] };
+export const gitFileDiff = (cwd: string, path: string) =>
+  invoke<FileDiff>("git_file_diff", { cwd, path });
+// changes/HunkView.tsx
+export const HunkView: React.MemoExoticComponent<(props: { hunks: Hunk[] }) => JSX.Element>;
+  // a <figure aria-label="Diff"> of rows with classes diff-ctx, diff-del, diff-add
+// changes/wordPairs.ts (P4-T02): pairWords, Marked, WORD_CELL_BUDGET
+// changes/visible.tsx: visibleText(text: string): ReactNode
+```
+
+The side-by-side list uses `Virtuoso` with `totalCount`, `itemContent` and a ref's
+`scrollToIndex` only.
+
+New:
 
 ```ts
 // code/changes/model.ts

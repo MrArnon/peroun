@@ -19,7 +19,8 @@ and reloads the view when the file changes.
 - Modify: `app/ui/src/viewer/ViewerView.tsx` (the placeholder)
 - Create: `app/ui/src/viewer/{viewer.css,useStamp.ts}`, `app/ui/src/viewer/header/**`,
   `app/ui/lazy-chunks.d/ViewerView.json` (`{ "kb": 6 }`)
-- Tests: `app/ui/tests/viewer-shell/**`, with `../../src/api` mocked and the kind views mocked
+- Tests: `app/ui/tests/viewer-shell/**`, with `../../src/api` and `../../src/viewer/viewerApi`
+  mocked and the kind views mocked
 - Changelog: `changelog.d/viewers.added.md` ("A viewer tab shows code, tables, images, PDF,
   Markdown, HTML, notebooks, DOCX and PPTX files read-only, opened from chat links, the Changes
   view or File → Open File….")
@@ -28,10 +29,15 @@ and reloads the view when the file changes.
 
 - **Open.** On mount and when `path` changes: `viewerOpen(path)` → `ViewerFile`; the previous id,
   if any, is closed (`viewerClose`). While it runs the view shows "Opening…" in a status region.
-- **Header.** A toolbar labelled with the file name: the name; the location (the path relative to
-  `cwd` with `/` when inside it, else the absolute path; the full path in the tooltip); the kind
-  label (`Code · <languageName>` or `Code`, `Table · CSV`, `Table · Spreadsheet`, `Table ·
-  Parquet`, `Image`, `PDF`, `Markdown`, `HTML`, `Notebook`, `Document`, `Slides`, `File`); the size
+- **Header.** A toolbar labelled with the file name: the name; the location (`file.relative`
+  when set, else `file.path`; the full path in the tooltip; the core computes `relative` from
+  canonical paths, so a symlinked `cwd` such as macOS's `/tmp` does not matter); the kind label
+  from `kindLabel(file)`: for `code`, `Code · <name>` where `name =
+  languageName(languageFor(file.language))`, or `Code` when that is `null`; for `table`, by the
+  hint (`csv` → `Table · CSV`, `tsv` and `tab` → `Table · TSV`, `parquet` → `Table · Parquet`,
+  `xlsx`, `xlsm`, `xlsb`, `xls`, `ods` → `Table · Spreadsheet`, anything else, such as a
+  `.parquet` file under another name, → `Table`); `Image`, `PDF`, `Markdown`, `HTML`, `Notebook`,
+  `Document`, `Slides`, `File` for the others; the size
   (`12 KB`, `3.4 MB`, decimal units); buttons "Open in default app" (`viewerOpenDefault`), "Show in
   folder" (`viewerReveal`), "Quick preview" (`viewerQuickLook`, only when `quickLook`; ⌘Y while the
   view has focus) and "Reload". A failed button call shows its fixed line under the header for 6 s.
@@ -61,18 +67,24 @@ export const STAMP_EVERY_MS = 2000;
 export function Header(props: { file: ViewerFile; cwd: string | null; onReload: () => void })
   : JSX.Element;
 export function formatSize(bytes: number): string;     // 999 → "999 B", 12_300 → "12 KB"
-export function location(path: string, cwd: string | null): string;
+export function location(file: ViewerFile): string;
+export function kindLabel(file: ViewerFile): string;
 ```
 
 ## Tests
 
 UI, `app/ui/tests/viewer-shell/`, with fake timers where they poll:
 
-- `opens_the_file_and_shows_its_header`: `viewerOpen("/r/src/beta.ts")` answering a code file →
-  the toolbar named `beta.ts` holds the name, `src/beta.ts`, `Code · TypeScript` (with
-  `languageName` mocked), the size and the four buttons when `quickLook` is true.
-- `location_is_relative_inside_the_folder`: `location` with `cwd` `/r` → `src/beta.ts`; outside it
-  → the absolute path; Windows `C:\r\src\beta.ts` with `cwd` `C:\r` → `src/beta.ts`.
+- `opens_the_file_and_shows_its_header`: `viewerOpen("/r/src/beta.ts")` answering a code file
+  with `language: "ts"` and `relative: "src/beta.ts"` → the toolbar named `beta.ts` holds the
+  name, `src/beta.ts`, `Code · TypeScript` (with `languageFor` mocked to map `ts` →
+  `typescript` and `languageName` to map `typescript` → `TypeScript`), the size and the four
+  buttons when `quickLook` is true.
+- `location_is_relative_inside_the_folder`: `location` with `relative: "src/beta.ts"` →
+  `src/beta.ts`; with `relative: null` → `file.path` (also a Windows `C:\r\src\beta.ts`).
+- `kind_labels`: `kindLabel` for hints `csv`, `tab`, `parquet`, `xlsb` and `dat` of kind `table`
+  → `Table · CSV`, `Table · TSV`, `Table · Parquet`, `Table · Spreadsheet`, `Table`; a `code` file
+  whose `languageFor` is `null` → `Code`.
 - `kind_view_is_lazy`: the mocked `VIEWS.table` resolves after a tick; "Loading…" shows first,
   then the view with `file`, `line`, `mode`, `cwd`, `visible`, `reloadKey` and `openFile` props.
 - `other_and_too_large_offer_the_default_app`: kind `other` → "This file is not shown here";

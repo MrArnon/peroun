@@ -28,47 +28,58 @@ records the access rule beside ADR 0010 (file links).
 
 - `admit(state, path, links, known)`: `path` is canonicalised (`..` and symlinks resolved). It is
   admitted when the result is a regular file (not a directory, FIFO, socket or device; not a name
-  `names_a_stream` refuses) and one of: `links.check(path)` passes (root: the session folder it was
-  resolved in); it lies inside one of `known` (`check_known` on its parent; root: that known
-  folder, canonical); or its canonical path is in the state's grants (root: the grant's root).
-  Refusal: `"Peroun cannot open this file here"`.
+  `names_a_stream` refuses) and one of: `links.check_with_root(path)` passes (root: the root it
+  answers, the session folder the link was resolved in); it lies inside one of `known`
+  (`check_known` on its parent; root: that known folder, canonical); or its canonical path is in
+  the state's grants (root: the grant's root). Refusal: `"Peroun cannot open this file here"`.
 - `admit_picked(state, path)`: the file the core's own dialog returned; it is granted with its
   parent folder as root.
 - `admit_relative(state, id, rel)`: `rel` must be relative, without a NUL or a drive or root, and
   is joined to the folder of the id's file; the canonical result must be a regular file inside the
   id's root, else `"Peroun cannot open this file here"`. The result is granted with the same root,
   so a later `viewer_open` of that path is admitted.
-- Ids are 128-bit random, lower-case hex, and map to `Granted { path, root }`. At most 256 open ids
-  (the oldest is dropped) and 4,096 grants (the oldest first). `close(id)` forgets the id, not the
-  grant.
+- Ids are 128 bits from `std::hash::RandomState` hashes of a counter and the time (as
+  `peroun-secrets` makes its nonces; no new dependency), as 32 lower-case hex characters, and map
+  to `Granted { path, root }`. At most 256 open ids, the least recently used dropped first
+  (`granted_in` counts as a use), and 4,096 grants (the oldest first). `close(id)` forgets the id,
+  not the grant.
 - `granted_in(state, id)` answers the id's `Granted` after checking again that the canonical form
-  of its path is still the same regular file inside its root, else `"The file was moved or
-  deleted"`; `granted(app, id)` is the same through the managed state, for the other lanes.
+  of its path is unchanged, is a regular file, and lies inside its root; a file replaced by an
+  atomic save (a new file renamed over the old one) still passes. Else `"The file was moved or
+  deleted"`. `granted(app, id)` is the same through the managed state, for the other lanes.
+- Paths in answers are canonical without the Windows verbatim prefix (`\\?\C:\…` becomes
+  `C:\…`, `\\?\UNC\…` becomes `\\…`), as `links.rs` compares them.
 
 ### Kinds (`kind.rs`)
 
-- `detect(path, head)` with the first 8 KiB, by the spec's kind table, in this order: PDF magic;
-  image magic (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF and HEIC `ftyp` brands, TIFF); ZIP (`PK\x03\x04`)
-  holding `word/document.xml` → `docx`, `ppt/presentation.xml` → `pptx`, `xl/workbook.xml` or the
-  `.ods` mimetype → `table` (the ZIP's central directory is read with the `zip` crate, names only);
-  `PAR1` → `table`; the OLE header with a `.xls` name → `table`; then text checks (UTF-8 or UTF-16
-  with a BOM, no NUL): `.ipynb` whose JSON has `nbformat` 4 → `notebook` (an older one → `code`);
-  `.svg` whose first element is `svg` → `image`; `.csv`, `.tsv`, `.tab` → `table`; Markdown and
-  HTML names → `markdown`, `html`; any other text → `code`; else `other`.
+- `detect(path, head)` gets the first 8 KiB and may open `path` itself: for ZIP files it reads the
+  central directory with the `zip` crate (at most 10,000 entries, else `other`), and for `.ipynb`
+  it reads the last 4 KiB too. Tests therefore write real files. In this order: PDF magic; image
+  magic (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF and HEIC `ftyp` brands, TIFF); ZIP (`PK\x03\x04`)
+  holding `word/document.xml` → `docx`, `ppt/presentation.xml` → `pptx`, `xl/workbook.xml` or
+  `xl/workbook.bin` → `table`, or a first entry `mimetype` whose stored content (read from the
+  head) is `application/vnd.oasis.opendocument.spreadsheet` → `table`; `PAR1` → `table`; the OLE
+  header with a `.xls` name → `table`; then text checks (UTF-8 or UTF-16 with a BOM, no NUL):
+  `.ipynb` starting with `{` (after whitespace) → `notebook`, its format checked later by
+  `notebook_read`; `.svg` whose first element is `svg` → `image`; `.csv`, `.tsv`, `.tab` →
+  `table`; Markdown and HTML names → `markdown`, `html`; any other text → `code`; else `other`.
 - `media_type` for images (`image/png` …, `image/svg+xml`), `application/pdf` for PDF, else `None`.
-- `language` is the hint: `dockerfile`, `makefile` or `gitignore` for those names, else the
-  lower-case extension without the dot, else `None`.
-- Limits by kind (`limit_for`): text kinds 10 MB; `image` 64 MB; `pdf` 200 MB; `docx` 50 MB;
-  `notebook` 64 MB; `pptx` 200 MB; `table` none. Over it, `too_large` is `true` and reads answer
-  `"Too large to show here"`.
+- `language` is a hint, not a grammar: `dockerfile`, `makefile` or `gitignore` for those names,
+  else the lower-case extension without the dot, else `None`.
+- Limits by kind (`limit_for`), in bytes, from the constants under Interfaces: text kinds
+  `TEXT_LIMIT`, `image` `IMAGE_LIMIT`, `pdf` `PDF_LIMIT`, `docx` `DOCX_LIMIT`, `notebook`
+  `NOTEBOOK_LIMIT`, `pptx` `PPTX_LIMIT`, `table` none. Over it, `too_large` is `true` and reads
+  answer `"Too large to show here"`.
 
 ### Reads and commands (`read.rs`)
 
 - `viewer_open(path)`: `admit` with the app's `ResolvedPaths` and `known_folders`, then the file's
   facts: `name`, `bytes`, `modified_ms` (milliseconds since the epoch, 0 when unknown), `kind`,
-  `media_type`, `language`, `too_large`, `quick_look` (`true` on macOS only), and `repo` when a
-  `.git` file or folder exists in the root or one of its ancestors (`cwd`: the root; `path`: the
-  file relative to it with `/`). `path` in the answer is the canonical path as the system writes it.
+  `media_type`, `language`, `too_large`, `quick_look` (`true` on macOS only), `relative` (the
+  file's path from its root with `/`), and `repo` when the root passes `check_known` and a `.git`
+  file or folder exists in the root or one of its ancestors (`cwd`: the root; `path`: `relative`),
+  so a picked file outside every known folder gets none. `path` in the answer is the canonical
+  path without a verbatim prefix; the UI keys tabs by it.
 - `viewer_pick()`: the core's file dialog (one file, "Open File" title, starting in the focused
   session's folder when the UI passed none; it passes none), then `admit_picked`; `None` when
   cancelled.
@@ -77,8 +88,8 @@ records the access rule beside ADR 0010 (file links).
   with a BOM, valid UTF-8 (`utf-8`), else lossy UTF-8 with U+FFFD (`lossy`). `crlf` is `true` when
   any line ends with `\r\n`; the answer's text has every `\r\n` turned into `\n` (a lone `\r` stays).
 - `viewer_bytes(id)`: the file's bytes as a raw `tauri::ipc::Response`, at most the limit.
-- `viewer_stat(id)`: `Some(FileStamp)` from the file's metadata; `None` when it is gone or no
-  longer a regular file inside its root.
+- `viewer_stat(id)` (async, on the blocking pool like every read): `Some(FileStamp)` from the
+  file's metadata; `None` when `granted_in` refuses.
 - `viewer_close(id)`: forgets the id; an unknown id is not an error.
 - `viewer_open_default(id)` and `viewer_reveal(id)`: the existing link rule (`open_action` with
   `entry_facts`): documents open with the default app, executables and aliases are only shown in
@@ -110,18 +121,27 @@ impl ViewerState {
 }
 pub const MAX_OPEN_IDS: usize = 256;
 pub const MAX_GRANTS: usize = 4096;
+pub const MAX_ZIP_ENTRIES: usize = 10_000;
+// kind.rs, limits in bytes
+pub const TEXT_LIMIT: u64 = 10 * 1024 * 1024;
+pub const IMAGE_LIMIT: u64 = 64 * 1024 * 1024;
+pub const PDF_LIMIT: u64 = 200 * 1024 * 1024;
+pub const DOCX_LIMIT: u64 = 50 * 1024 * 1024;
+pub const NOTEBOOK_LIMIT: u64 = 64 * 1024 * 1024;
+pub const PPTX_LIMIT: u64 = 200 * 1024 * 1024;
 // kind.rs
 pub fn detect(path: &Path, head: &[u8]) -> ViewKind;
 pub fn media_type(kind: ViewKind, head: &[u8]) -> Option<&'static str>;
 pub fn language_hint(path: &Path) -> Option<String>;
 pub fn limit_for(kind: ViewKind) -> Option<u64>;
 // read.rs
-pub fn file_facts(id: String, granted: &Granted) -> Result<ViewerFile, String>;
+pub fn file_facts(id: String, granted: &Granted, known: &[PathBuf]) -> Result<ViewerFile, String>;
+pub fn display_path(canonical: &Path) -> String;   // drops the Windows verbatim prefix
 pub fn decode_text(bytes: &[u8]) -> TextContent;
 pub fn read_text(granted: &Granted) -> Result<TextContent, String>;
 pub fn read_bytes(granted: &Granted) -> Result<Vec<u8>, String>;
 pub fn stamp(granted: &Granted) -> Option<FileStamp>;
-pub fn default_action(path: &Path) -> crate::links::OpenAction;
+pub fn default_action(path: &Path) -> crate::OpenAction;
 ```
 
 ## Tests
@@ -149,8 +169,16 @@ Rust, `app/src-tauri/tests/viewer_access.rs`, on temporary folders (canonicalise
   `granted_in` refuses an id after `close`.
 - `reads_check_the_root_again`: after admit, the file is replaced by a symlink out of the root →
   `granted_in` answers `"The file was moved or deleted"`.
+- `atomic_saves_keep_the_id`: after admit, a new file written beside it and renamed over it →
+  `granted_in` still answers the same path.
 - `grants_are_bounded`: after 4,097 picks the first is no longer granted; after 257 admits the
-  first id is gone.
+  least recently used id is gone, and an id used by `granted_in` in between is kept.
+- `paths_have_no_verbatim_prefix` (Windows): `display_path` of `\\?\C:\r\a.txt` is
+  `C:\r\a.txt` and of `\\?\UNC\h\s\a.txt` is `\\h\s\a.txt`; `file_facts` answers that form.
+- `relative_is_from_the_root`: a file `R/src/beta.ts` admitted with root `R` has `relative`
+  `src/beta.ts`, also when `R` was given through a symlink (macOS `/tmp` → `/private/tmp`).
+- `repo_needs_a_known_root`: a picked file in a git work tree outside every known folder has no
+  `repo`; inside a known one it has `{ cwd: R, path: relative }`.
 
 Rust, `app/src-tauri/tests/viewer_kinds.rs`, with `fixtures/viewers/**` and bytes made inline:
 
@@ -158,15 +186,17 @@ Rust, `app/src-tauri/tests/viewer_kinds.rs`, with `fixtures/viewers/**` and byte
 - `misleading_names`: PNG bytes named `alpha.txt` → `image`; text named `beta.png` → `code`; HTML
   named `gamma.svg` → `code`; PDF bytes named `delta.docx` → `pdf`.
 - `svg_needs_an_svg_root`: `.svg` with `<?xml …?><svg …>` → `image`; with `<html>` → `code`.
-- `zip_kinds_by_part`: ZIPs made by the test with `word/document.xml`, `ppt/presentation.xml`,
-  `xl/workbook.xml`, the ODS mimetype, and none of them → `docx`, `pptx`, `table`, `table`,
-  `other`.
+- `zip_kinds_by_part`: ZIP files written by the test with `word/document.xml`,
+  `ppt/presentation.xml`, `xl/workbook.xml`, `xl/workbook.bin`, a stored `mimetype` of the ODS
+  type, and none of them → `docx`, `pptx`, `table`, `table`, `table`, `other`; a ZIP with 10,001
+  entries → `other`.
 - `text_versus_binary`: UTF-8, UTF-16 LE with a BOM → `code`; a NUL in the first 8 KiB → `other`.
-- `notebook_needs_nbformat_4`: `.ipynb` with `"nbformat": 4` → `notebook`; with 3 → `code`.
+- `notebooks_by_name_and_brace`: a 100 KB `.ipynb` whose `"nbformat": 4` comes last →
+  `notebook`; a `.ipynb` that does not start with `{` → `code`.
 - `language_hints`: `Dockerfile` → `dockerfile`, `src/beta.TS` → `ts`, `.gitignore` →
   `gitignore`, `README` → `None`.
-- `limits_per_kind`: `limit_for` answers the spec's numbers; a 10 MB + 1 byte text file is
-  `too_large`.
+- `limits_per_kind`: `limit_for` answers the constants; a text file of `TEXT_LIMIT + 1` bytes is
+  `too_large`, one of `TEXT_LIMIT` bytes is not.
 
 Rust, `app/src-tauri/tests/viewer_read.rs`:
 

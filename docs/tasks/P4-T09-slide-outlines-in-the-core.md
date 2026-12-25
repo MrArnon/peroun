@@ -24,7 +24,8 @@ thumbnail, through bounded ZIP and XML reading.
 
 ## Behaviour
 
-- **Bounded ZIP.** `zipread` opens the archive and reads a named part only through a reader that
+- **Bounded ZIP.** `zipread` opens the archive (refusing one whose central directory holds more
+  than 10,000 entries, `TooLarge`) and reads a named part only through a reader that
   stops at 8 MB unpacked per part and 64 MB per deck (`TooLarge`, "This deck is too large to show
   here"); entry names are never used as paths. A part that is missing → `Unreadable` ("This deck
   could not be read").
@@ -57,6 +58,7 @@ thumbnail, through bounded ZIP and XML reading.
 pub const MAX_PART_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_DECK_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_SLIDES: usize = 1_000;
+pub const MAX_ZIP_ENTRIES: usize = 10_000;
 pub const MAX_THUMBNAIL_BYTES: u64 = 2 * 1024 * 1024;
 pub struct Paragraph { pub level: u8, pub bullet: bool, pub text: String }
 pub enum Block { Text(Vec<Paragraph>), Table(Vec<Vec<String>>), Picture(Option<String>) }
@@ -86,7 +88,8 @@ presentation, rels, slides, notes; synthetic text):
   `hidden`.
 - `thumbnail_when_present`: a JPEG thumbnail → its base64 and `image/jpeg`; none → `None`.
 - `zip_bomb_parts_are_refused`: a slide part that unpacks past `MAX_PART_BYTES` (a highly
-  compressible stream) → `TooLarge`, read no further than the bound.
+  compressible stream) → `TooLarge`, read no further than the bound; a deck with 10,001 entries →
+  `TooLarge`.
 - `doctype_is_refused`: a slide with `<!DOCTYPE x [<!ENTITY a "aaaa">]>` → `Unreadable`.
 - `missing_parts_fail_cleanly`: a slide rel pointing at a missing part and a ZIP that is not a
   deck → `Unreadable`; a notes target `../notesSlides/notesSlide1.xml` is found; a target

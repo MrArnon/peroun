@@ -23,8 +23,8 @@ and `SandboxFrame` are shared with the notebook view (P4-T17).
   markdown.css}`, `app/ui/src/viewer/frame/{SandboxFrame.tsx,srcdoc.ts}`,
   `app/ui/src/viewer/html/html.css`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView}.json`
   (`{ "kb": 4 }`, `{ "kb": 2 }`)
-- Tests: `app/ui/tests/markdown-html-viewer/**`, with `../../src/api` mocked and `CodeBlock` and
-  `VIEWS.code` mocked
+- Tests: `app/ui/tests/markdown-html-viewer/**`, with `../../src/viewer/viewerApi` mocked and
+  `CodeBlock` and `VIEWS.code` mocked
 - Changelog: `changelog.d/markdown-and-html-viewers.added.md` ("Markdown and HTML files show
   rendered, with their source a click away; HTML never runs scripts or loads anything.")
 
@@ -40,17 +40,23 @@ and `SandboxFrame` are shared with the notebook view (P4-T17).
   components:
   - **Links.** `#anchor` → a button that scrolls to the heading with that slug (headings get ids
     by the common slug rule: lower case, spaces to `-`, punctuation dropped). A relative path
-    (no scheme, not starting with `//`), with an optional `#…` part dropped → a link-styled
-    button: `viewerOpenRelative(base.id, path)` then `openFile(result.path, {})`; a refusal shows
-    "Peroun cannot open this file here" under the button for 6 s. Anything else → the chat's
+    (no scheme, not starting with `//`), with an optional `#…` part dropped and percent-escapes
+    decoded (`my%20notes.md` → `my notes.md`; a malformed escape keeps the text as written) → a
+    link-styled button: `viewerOpenRelative(base.id, path)`, then `viewerClose` of that probe id,
+    then `openFile(result.path, {})`; a refusal shows "Peroun cannot open this file here" under the
+    button for 6 s. Anything else → the chat's
     inert link (text with the address as its tooltip).
-  - **Images.** A relative `src` → `RelativeImage`: `viewerOpenRelative` and `viewerBytes` → a
-    `blob:` URL (revoked on unmount); a refusal or an `error` shows the alt text in a frame.
-    Anything else → the alt text and "Remote image not loaded".
+  - **Images.** `attachment:<name>` with `attachments` given → that data URL (notebooks); without
+    a match, the alt text. A relative `src` (percent-decoded as above) → `RelativeImage`:
+    `viewerOpenRelative`; an answer whose kind is not `image` is shown as the alt text; else
+    `viewerBytes` → a `blob:` URL, and the probe id is closed at once (the bytes are held). The URL
+    is revoked on unmount and when the image is fetched again on a reload. A refusal or an `error`
+    shows the alt text in a frame. Anything else → the alt text and "Remote image not loaded".
   - **Code.** Fenced code → `CodeBlock` with `languageFor(info)`; inline code as in the chat.
 - A readable column (about 80 characters wide), headings, tables and quotes styled from existing
   tokens.
 - "Source" (a toggle in the view's toolbar) shows `VIEWS.code` with the same file instead.
+- A reload keeps the view's scroll offset (as a fraction of its height when the length changed).
 
 ### HTML
 
@@ -90,13 +96,22 @@ UI, `app/ui/tests/markdown-html-viewer/`:
 - `markdown_renders_with_tables_and_tasks`: a table, a task list and a footnote render; raw
   `<script>` in the Markdown shows as text.
 - `relative_links_open_in_a_viewer`: `[b](docs/b.md#x)` → a click calls `viewerOpenRelative(id,
-  "docs/b.md")` then `openFile` with the answer's path; a refusal shows the fixed line.
+  "docs/b.md")`, `viewerClose` of its id, then `openFile` with the answer's path; a refusal shows
+  the fixed line.
 - `anchor_links_scroll`: `[x](#setup-steps)` scrolls to `## Setup steps` (`scrollIntoView`
   mocked); `slug("Setup, steps!")` is `setup-steps`.
 - `other_links_are_inert`: `https://x.test`, `mailto:` and `//x.test` render as text with the
   address in `title`; no `a[href]` exists.
 - `relative_images_load_through_the_core`: `![a](img/a.png)` → `viewerOpenRelative` and
-  `viewerBytes` → an `img` with a `blob:` URL; unmount revokes it.
+  `viewerBytes` → an `img` with a `blob:` URL and `viewerClose` of the probe id; unmount revokes
+  the URL; an answer of kind `code` → the alt text, no bytes read, the id closed.
+- `percent_escapes_are_decoded`: `[n](my%20notes.md)` and `![i](img/a%20b.png)` ask for `my
+  notes.md` and `img/a b.png`; `[x](bad%zz.md)` asks for `bad%zz.md`.
+- `attachments_resolve_to_data_urls`: `MarkdownBody` with `attachments: { "alpha.png":
+  "data:image/png;base64,AAAA" }` renders `![a](attachment:alpha.png)` as that `img`; an unknown
+  attachment shows the alt text.
+- `reload_keeps_the_scroll_offset`: scrolled to 400 px, a new `reloadKey` with the same text keeps
+  400 px.
 - `remote_images_are_not_loaded`: `![logo](https://x.test/l.png)` → "logo" and "Remote image not
   loaded"; no `img` element.
 - `fenced_code_is_highlighted`: a `ts` fence → `CodeBlock` with `language` `typescript`.

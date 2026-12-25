@@ -19,16 +19,19 @@ kind, HTML only in the sandboxed frame.
 - Modify: `app/ui/src/viewer/notebook/NotebookView.tsx` (the placeholder)
 - Create: `app/ui/src/viewer/notebook/{Cell.tsx,Output.tsx,notebook.css}`,
   `app/ui/lazy-chunks.d/NotebookView.json` (`{ "kb": 6 }`)
-- Tests: `app/ui/tests/notebook-viewer/**`, with `../../src/api` mocked and `CodeBlock`
-  mocked
+- Uses (unchanged): `app/ui/src/viewer/markdown/MarkdownBody.tsx` with its `attachments` prop and
+  `app/ui/src/viewer/frame/SandboxFrame.tsx` (P4-T16)
+- Tests: `app/ui/tests/notebook-viewer/**`, with `../../src/viewer/viewerApi` and `CodeBlock`
+  mocked and the virtual list through `tests/helpers/virtuoso.tsx`
 - Changelog: `changelog.d/notebook-viewer.added.md` ("Notebooks show their cells and outputs,
   without running anything.")
 
 ## Behaviour
 
 - `notebookRead(file.id)` on mount and on each `reloadKey`; a refusal shows its message.
-- Cells in the chat's `Virtuoso` list (variable heights), each an article labelled by its kind
-  and number ("Code cell 3").
+- Cells in the chat's `Virtuoso` list (variable heights; props `totalCount`, `itemContent` and
+  `initialTopMostItemIndex`, which keeps the first shown cell across a reload), each an article
+  labelled by its kind and number ("Code cell 3").
 - **Markdown cells** through `MarkdownBody` with `base` the notebook's file and `attachments`
   mapped to `data:<mediaType>;base64,<data>` URLs (`attachment:name` sources resolve to them).
 - **Code cells**: the label `In [3]` (`In [ ]` without a count) and `CodeBlock` with
@@ -66,6 +69,8 @@ UI, `app/ui/tests/notebook-viewer/`:
 - `collapse_outputs`: the toggle hides the outputs and shows "2 outputs hidden".
 - `truncated_notebook_says_so`: the note shows.
 - `output_text_is_inert`: a text output `<img src=x onerror=alert(1)>` renders as text.
+- `reload_keeps_the_first_cell`: with cell 12 the first shown, a new `reloadKey` gives the new
+  list `initialTopMostItemIndex` 12.
 - `notebook_view_is_lazy`: `VIEWS.notebook` imports the view dynamically.
 
 ## Steps

@@ -36,8 +36,10 @@ plan's initial JS (at most 0.8 KiB of the 1.0 KiB).
   whose `cwd` is the tab's `cwd`, or contains its `path`, ends a turn (the same signal the Changes
   view refreshes on).
 - **Open a file.** `openFile(path, { line, mode, cwd })` from a tab: `viewerOpen(path)` → for kind
-  `other` call `viewerOpenDefault(id)`; otherwise dispatch `openViewer` beside that tab; then
-  `viewerClose(id)` (the tab opens its own id). A refused `viewerOpen` falls back to
+  `other` call `viewerOpenDefault(id)`; otherwise dispatch `openViewer` beside that tab with the
+  answer's `path` (canonical, without a Windows verbatim prefix), so one file reached from a
+  link, from the Changes view or through a symlink gets one tab; then `viewerClose(id)` (the tab
+  opens its own id). A refused `viewerOpen` falls back to
   `openPath(path)` (the link rule of before) for a chat link, and to the fixed error line of the
   pane for the others.
 - **Context.** Each chat, transcript and Changes tab's content is wrapped in an
@@ -64,8 +66,40 @@ export type ViewerTab = { id: string; kind: "viewer"; path: string; title: strin
 //   | { type: "openViewer"; path: string; line?: number; mode?: "file" | "diff";
 //       cwd?: string; paneId?: number; afterTabId?: string }
 //   | { type: "turnEnded"; cwd: string }
-export function viewerTabId(path: string): string;      // "viewer:" + path
-// keyboard.ts: the action "openFile" with ⌘O / Ctrl+O; menu.rs: the item `open_file`
+export function viewerTabId(path: string): string;      // "viewer:" + the probe's ViewerFile.path
+// closedTabs.ts: ClosedTab gains { kind: "viewer"; path; line; mode; cwd }
+// keyboard.ts: the action "openFile" with ⌘O / Ctrl+O; menu.rs: the item `openFile`, like
+// `newSession` and `reopenTab`, so `menu::on_event` emits it as that action
+```
+
+Existing interfaces the tests rely on (unchanged by this task):
+
+```ts
+// workspace/store.ts
+export type Tab = { id: string; kind: "start" } | { id: string; kind: "transcript"; … }
+  | { id: string; kind: "chat"; key: string; title: string; cwd: string }
+  | { id: string; kind: "changes"; key: string; cwd: string; title: string }
+  | { id: string; kind: "terminal"; … };               // gains ViewerTab
+export type Layout = { panes: { tabs: string[]; active: string | null }[]; focus: number };
+export function layoutOf(state: WorkspaceState): Layout;
+export function saveLayout(layout: Layout): void;     // localStorage "peroun.workspace.layout"
+export function loadLayout(): Layout | null;
+// workspace/closedTabs.ts
+export const MAX_CLOSED = 10;
+export type ClosedTab = { kind: "chat"; … } | { kind: "transcript"; … }
+  | { kind: "changes"; key: string; cwd: string };
+export function pushClosed(t: ClosedTab): void; export function popClosed(): ClosedTab | null;
+// api.ts
+export const openPath = (abs: string) => invoke<void>("open_path", { path: abs });
+export const resolvePath = (cwd: string, path: string) =>
+  invoke<string | null>("resolve_path", { cwd, path });
+// chat/FileLink.tsx
+export const LinkRoot: React.Context<string | undefined>;   // the session folder
+export function FileLink(props: { text: string; epoch?: string }): ReactNode;
+  // text like "src/beta.ts:42"; a resolved link renders a role="link" span and a button
+  // "Reveal <text>"; the line comes from `parsePathRef(text)` in chat/links.ts
+// changes/ChangesView.tsx: the shown file's header has a button named "Open"; its handler
+//   resolves the path with `resolvePath(cwd, path)` and today calls `openPath(abs)`
 ```
 
 The workspace state gains `viewerEpochs: Record<string, number>` (by folder); `turnEnded` bumps
@@ -84,7 +118,9 @@ UI, `app/ui/tests/viewer-routing/`, with `../../src/api` mocked:
 - `other_kind_goes_to_the_default_app`: `viewerOpen` answering kind `other` →
   `viewerOpenDefault(id)`, no tab.
 - `refused_link_falls_back_to_the_default_app`: `viewerOpen` rejecting → `openPath(abs)`.
-- `one_tab_per_file`: opening the same path twice from two chats → one tab, activated.
+- `one_tab_per_file`: opening the same path twice from two chats → one tab, activated; a link to
+  `/r/link/a.ts` and Changes' `/r/a.ts`, both probes answering `path` `/r/a.ts` → one tab keyed
+  `viewer:/r/a.ts`.
 - `reopening_moves_to_the_new_line`: the second open with line 7 sets the tab's `line` to 7.
 - `opens_beside_the_source_tab`: from a chat in pane 2 at index 0 of three tabs → the viewer tab
   is at index 1 of pane 2.
@@ -102,7 +138,7 @@ UI, `app/ui/tests/viewer-routing/`, with `../../src/api` mocked:
 
 Rust, `app/src-tauri/tests/menu.rs`:
 
-- `menu_has_action_items_with_accelerators` (extended): the File menu holds `open_file` with
+- `menu_has_action_items_with_accelerators` (extended): the File menu holds `openFile` with
   `CmdOrCtrl+O`.
 
 ## Steps

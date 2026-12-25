@@ -20,10 +20,13 @@ and safe options only.
   (placeholders)
 - Create: `app/ui/src/viewer/image/{zoom.ts,image.css}`, `app/ui/src/viewer/pdf/{library.ts,
   Page.tsx,find.ts,pdf.css}`, `app/ui/lazy-chunks.d/{ImageView,PdfView}.json` (`{ "kb": 4 }`,
-  `{ "kb": 8 }`) and the two budget files for the library chunk and its worker under the names
-  P4-S1 recorded (`{ "kb": 145 }`, `{ "kb": 385 }`)
-- Tests: `app/ui/tests/media-viewer/**`, with `../../src/api` mocked, `URL.createObjectURL`
-  stubbed, and `pdf/library.ts` mocked
+  `{ "kb": 8 }`), `pdfLibrary.json` (`{ "kb": 145 }`, the chunk P4-T02's group names),
+  `pdf.worker.min.json` (`{ "kb": 385 }`, the worker emitted as `.mjs`), and the two image
+  decoders copied as app files under `assets/pdf-decoders/` with `jbig2_nowasm_fallback.json`
+  (`{ "kb": 44 }`) and `openjpeg_nowasm_fallback.json` (`{ "kb": 92 }`), names as P4-S1 records
+- Tests: `app/ui/tests/media-viewer/**`, with `../../src/viewer/viewerApi` mocked,
+  `URL.createObjectURL` stubbed, `IntersectionObserver` replaced by a test double that the test
+  triggers per element, and `pdf/library.ts` mocked
 - Changelog: `changelog.d/image-and-pdf-viewers.added.md` ("Images and PDF files show in the
   viewer, with zoom, and for PDF page jump and find.")
 
@@ -49,11 +52,19 @@ and safe options only.
 
 - `pdf/library.ts` is the only module that imports `pdfjs-dist`, dynamically, with the worker as
   an app file URL (`pdfjs-dist/build/pdf.worker.min.mjs?url`) set once as `workerSrc`. It exposes
-  `openPdf(bytes)` calling `getDocument({ data, isEvalSupported: false, enableXfa: false,
-  disableAutoFetch: true, disableStream: true, useSystemFonts: true })`, never with a `url`,
-  `cMapUrl` or `standardFontDataUrl`.
-- Pages: a virtual column of page boxes sized from each page's viewport at the current scale;
-  a page renders to a canvas when it comes within one screen of view and releases its canvas when
+  `openPdf(bytes)` calling `getDocument({ data, ...PDF_OPTIONS })` with `PDF_OPTIONS = {
+  enableXfa: false, disableAutoFetch: true, disableStream: true, useSystemFonts: true, useWasm:
+  false, wasmUrl: <the app folder of the two decoders, ending in "/">, iccUrl: null,
+  useWorkerFetch: true }` (P4-S1 confirms the last two), never with a `url`, `cMapUrl` or
+  `standardFontDataUrl`. The library has no eval option any more; the app's CSP, which allows
+  neither `'unsafe-eval'` nor `'wasm-unsafe-eval'`, is what keeps it from evaluating code.
+- The JBIG2 and JPEG 2000 decoders (`jbig2_nowasm_fallback.js`, BSD-3-Clause with the library's
+  Apache-2.0 glue; `openjpeg_nowasm_fallback.js`, BSD-2-Clause) ship as app files and load only
+  when a PDF holds such an image, so scanned PDFs render; P4-T02 names their licences in
+  `THIRD_PARTY_NOTICES.md`.
+- Pages: a column of page boxes sized from each page's viewport at the current scale, each
+  watched by an `IntersectionObserver` (root: the view, `rootMargin` one view height); a page
+  renders to a canvas when it comes within one screen of view and releases its canvas when
   it is three screens away; a text layer over it allows selection. No annotation layer, no forms,
   no links.
 - Toolbar: "Page 3 of 20" with a number field (Enter jumps), Previous and Next page, "Fit width"
@@ -62,7 +73,9 @@ and safe options only.
   holding the text (case-insensitive) and marks its matches in the text layer; "No more matches".
 - A password-protected PDF → "This PDF is protected by a password" with "Open in default app";
   another failure → "This PDF could not be shown".
-- Unmount and reload destroy the document (`destroy()`), cancelling renders.
+- Unmount and reload destroy the document (`destroy()`), cancelling renders. A reload opens the
+  new document at the page that was shown, clamped to its page count, and keeps the zoom. The
+  image view keeps its zoom and scroll offset across a reload.
 - In both themes pages are white with a subtle border, on the view's background.
 
 ## Interfaces
@@ -99,11 +112,15 @@ UI, `app/ui/tests/media-viewer/`:
 - `undecodable_image_says_so`: an `error` event → the fixed line and "Open in default app".
 - `svg_only_as_an_image`: an SVG file → one `img` element and no `svg` element in the page.
 - `blob_urls_are_revoked`: a new `reloadKey` revokes the old URL; unmount revokes the last.
-- `pdf_library_gets_bytes_and_safe_options`: `library.ts`'s source passes `data` and the options
-  above to `getDocument` and names no `url`, `cMapUrl`, `standardFontDataUrl` or annotation layer;
-  `PDF_OPTIONS.isEvalSupported` is `false`.
-- `pages_render_when_visible`: with a 20-page mocked document, only the pages within a screen
-  render; scrolling renders the next and releases far ones.
+- `pdf_library_gets_bytes_and_safe_options`: `library.ts`'s source passes `data` and
+  `PDF_OPTIONS` to `getDocument` and names no `url`, `cMapUrl`, `standardFontDataUrl` or
+  annotation layer; `PDF_OPTIONS.useWasm` is `false`, `iccUrl` `null`, and `wasmUrl` a path of the
+  app ending in `/`.
+- `pdf_reload_keeps_the_page`: on page 7 of 20, a new `reloadKey` opens the new document and
+  shows page 7; with 5 pages it shows page 5.
+- `image_reload_keeps_zoom_and_scroll`: at 200% scrolled to (300, 120), a reload keeps both.
+- `pages_render_when_visible`: with a 20-page mocked document, triggering the observer for pages
+  1 and 2 renders those two only; triggering page 6 and leaving page 1 releases page 1's canvas.
 - `page_jump_and_count`: "Page 1 of 20"; typing 7 and Enter scrolls to page 7; Next goes to 8.
 - `pdf_zoom`: "Fit width" scales to the view's width; Zoom in grows the page boxes.
 - `pdf_find_moves_to_the_page`: page texts `["a", "b", "alpha"]` → finding "ALPHA" goes to page 3;

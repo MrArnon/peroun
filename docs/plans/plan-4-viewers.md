@@ -20,7 +20,8 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
 **Tech stack:** as before, plus the dependencies the spec's Constraints name, all added in P4-T02.
 
 **Spec:** `docs/specs/2026-12-26-viewers.md` (decided under the owner's delegation, with its
-[Decisions](../specs/2026-12-26-viewers.md#decisions) and [Measurements](../specs/2026-12-26-viewers.md#measurements)).
+[Decisions](../specs/2026-12-26-viewers.md#decisions) and
+[Measurements](../specs/2026-12-26-viewers.md#measurements)).
 
 ## Global Constraints
 
@@ -46,9 +47,7 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
   visible focus; animation only without `prefers-reduced-motion: reduce`.
 - macOS, Windows and Linux; OS-specific code only in `#[cfg]` modules; paths through `Path`; CRLF
   tolerated.
-- No lane edits a manifest, a lock file, `tauri.conf.json`, `app/src-tauri/src/lib.rs`,
-  `app/src-tauri/src/viewer/mod.rs`, `app/ui/src/api.ts` or `app/ui/src/viewer/{types,openFile,kinds}.ts`
-  after P4-T02.
+- No lane edits a file the "Frozen after P4-T02" list below names.
 - Each feature task adds one changelog fragment in `changelog.d/` with the name its task file gives.
 - Commits: `test(<id>): …`, then `feat(<id>): …`; signed off (`-s`) with the `Co-Authored-By`
   trailer the orchestrator's instructions name; identity MrArnon
@@ -69,24 +68,32 @@ a DOCX view (`docx-preview` in a shadow root) and a slide outline.
    a CSS `url()`, a form, a link with `target=_top`) in the HTML view and as a notebook output →
    the frame has `sandbox=""`, the CSP meta comes first, and the probe's recording server sees no
    request (P4-S1, P4-T16, P4-T17, P4-T19).
-5. The PDF view passes bytes, `isEvalSupported: false`, and no `cMapUrl`, `standardFontDataUrl` or
-   URL; no annotation layer (P4-T15, `pdf_library_gets_bytes_and_safe_options`).
+5. The PDF view passes bytes and `PDF_OPTIONS` (`useWasm: false`, the app's decoder folder,
+   `iccUrl: null`), and no `url`, `cMapUrl` or `standardFontDataUrl`; no annotation layer; the
+   CSP allows neither `'unsafe-eval'` nor `'wasm-unsafe-eval'` (P4-T15,
+   `pdf_library_gets_bytes_and_safe_options`; P4-T02, `csp_allows_blob_images_only`).
 6. A repository whose config sets `core.fsmonitor`, `diff.external` and a textconv driver to a
    marker script → `git_file_diff_full` never runs it; an ignored file is refused (P4-T07).
 7. Code with `<script>`, ANSI and U+202E → shown as text with a visible `<U+202E>` mark, in the
    file view and both diffs (P4-T12, P4-T13).
 8. A DOCX whose styles target `body` and whose links point outside → the styles stay in the shadow
-   root; a click on a link does nothing (P4-T18).
-9. A malformed spreadsheet, `.parquet` and notebook, a ZIP part that unpacks past its bound, and an
-   XML part with a DTD → the fixed errors, no panic reaches the window, memory bounded (P4-T05,
-   P4-T06, P4-T08, P4-T09).
+   root; a click on a link does nothing; a DOCX with an embedded HTML part (altChunk) creates no
+   `iframe` at all, since `renderAltChunks` is off (P4-T18, `alt_chunks_never_render`).
+9. A malformed spreadsheet, `.parquet` and notebook, a ZIP part that unpacks past its bound, an
+   `.xlsx` with cells at `A1` and `XFD1048576`, an `.ods` repeat bomb and an XML part with a DTD →
+   the fixed errors, refused before any large allocation. A failed allocation aborts the app,
+   which `catch_unwind` cannot catch, so a bound checked after allocating is a crash, not a pass
+   (P4-T05, P4-T06, P4-T08, P4-T09).
 10. A 1,000,000-row CSV opens before it is counted; random pages are right while counting; sort
     holds one column's keys (P4-T05, P4-T06).
 11. `qlmanage` is started as an argument list, only on macOS, one at a time (P4-T04).
 12. The settings view and every viewer chunk are not loaded at start; initial JS grows by at most
     1.0 KiB after P4-T02's move (P4-T02, P4-T19).
-13. A chat file link with the setting on opens one viewer tab per file at the line; ⌘-click or
+13. A chat file link with the setting on opens one viewer tab per file at the line, keyed by the
+    core's canonical path (one tab for a link and the Changes view to the same file); ⌘-click or
     Ctrl-click and kind `other` go to the default app (P4-T11).
+14. A README with many relative images, reloaded often, never loses its tab's id: probes close
+    their ids and ids leave least recently used first (P4-T03, P4-T16).
 
 ## Owner decisions
 
@@ -111,8 +118,8 @@ lane run in the order listed, and `depends_on` records that order.
 | F — routing | P4-T11 | `app/ui/src/workspace/{store,closedTabs}.ts`, `app/ui/src/workspace/{Workspace,SettingsView}.tsx`, `app/ui/src/keyboard.ts`, `app/ui/src/chat/FileLink.tsx`, `app/ui/src/changes/ChangesView.tsx`, `app/src-tauri/src/menu.rs`; tests: new `app/ui/tests/viewer-routing/**`, `app/src-tauri/tests/menu.rs` (extended) |
 | G — code viewer | P4-T12 → P4-T13 | `app/ui/src/viewer/code/**`, `app/ui/src/viewer/tokens/**`, `app/ui/lazy-chunks.d/{CodeView,codeTokens}.json`; tests: new `app/ui/tests/code-viewer/**` |
 | H — table grid | P4-T14 | `app/ui/src/viewer/table/**`, `app/ui/lazy-chunks.d/TableView.json`; tests: new `app/ui/tests/table-viewer/**` |
-| I — images and PDF | P4-T15 | `app/ui/src/viewer/{image,pdf}/**`, `app/ui/lazy-chunks.d/{ImageView,PdfView}.json` and the PDF library's two budget files; tests: new `app/ui/tests/media-viewer/**` |
-| J — documents UI | P4-T16 → P4-T17 → P4-T18 | `app/ui/src/viewer/{markdown,html,frame,notebook,office}/**`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView,NotebookView,DocxView,PptxView}.json` and the DOCX library's budget file; tests: new `app/ui/tests/{markdown-html,notebook,office}-viewer/**` |
+| I — images and PDF | P4-T15 | `app/ui/src/viewer/{image,pdf}/**`, `app/ui/lazy-chunks.d/{ImageView,PdfView,pdfLibrary,pdf.worker.min,jbig2_nowasm_fallback,openjpeg_nowasm_fallback}.json`; tests: new `app/ui/tests/media-viewer/**` |
+| J — documents UI | P4-T16 → P4-T17 → P4-T18 | `app/ui/src/viewer/{markdown,html,frame,notebook,office}/**`, `app/ui/lazy-chunks.d/{MarkdownView,HtmlView,NotebookView,DocxView,PptxView,docxLibrary}.json`; tests: new `app/ui/tests/{markdown-html,notebook,office}-viewer/**` |
 | — (after the lanes) | P4-T19 | `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-4.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
@@ -121,11 +128,13 @@ Order: P4-S1 starts on `main` after 0.6.1 (P3-T40); P4-T02 after P4-S1. Then eve
 once; no lane waits for another. Each lane merges after its own final `cargo xtask check` on a
 rebase onto `main`. P4-T19 starts after all lanes have merged.
 
-Frozen after P4-T02: `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kinds}.ts`,
+Frozen after P4-T02: `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kinds,viewerApi}.ts`,
 `app/ui/src/viewer/ViewerSlot.tsx`, `app/ui/src/changes/wordPairs.ts`, `app/ui/src/App.css`,
-`app/src-tauri/src/lib.rs`, `app/src-tauri/src/viewer/mod.rs`, `app/src-tauri/tauri.conf.json`,
-`crates/peroun-git/src/lib.rs`, every `Cargo.toml`, `Cargo.lock`, `app/ui/package.json`,
-`package-lock.json`, `deny.toml` and `THIRD_PARTY_NOTICES.md`. A lane that needs a change there
+`app/ui/vite.config.ts`, `app/ui/tests/helpers/virtuoso.tsx`, `app/src-tauri/src/lib.rs`,
+`app/src-tauri/src/links.rs`, `app/src-tauri/src/viewer/mod.rs`, `app/src-tauri/tauri.conf.json`,
+`crates/peroun-git/src/lib.rs`, `xtask/src/{budget,check}.rs`, every `Cargo.toml`, `Cargo.lock`,
+`app/ui/package.json`, `package-lock.json`, `deny.toml`, `typos.toml` and
+`THIRD_PARTY_NOTICES.md`. A lane that needs a change there
 reports it, and the orchestrator makes it on `main` and rebases the lanes.
 
 Cross-lane facts that hold without shared files:
@@ -147,6 +156,15 @@ Cross-lane facts that hold without shared files:
 - `markdown/MarkdownBody.tsx` and `frame/SandboxFrame.tsx` are made by P4-T16 and used by P4-T17,
   in the same lane.
 - The probe's fixtures (`fixtures/viewers/**`) and recording server are read-only for every lane.
+- Lazy views import their wrappers from `viewer/viewerApi.ts`, never new ones from `api.ts`, so
+  the first chunk does not grow with the lanes; only lane F's routing adds initial code.
+- UI tests drive the virtual list through `app/ui/tests/helpers/virtuoso.tsx` (P4-T02); each view
+  passes only the props its task names.
+- `ResolvedPaths::check_with_root` (P4-T02) gives lane A a link's root without touching
+  `links.rs`.
+- From P4-T02 on the bundle gate fails on any lazy chunk without a budget; a lane whose chunk the
+  bundler names differently from its budget file reports it, and the orchestrator adjusts the
+  chunk groups in `vite.config.ts`.
 
 ---
 
@@ -154,17 +172,24 @@ Cross-lane facts that hold without shared files:
 
 In the app on macOS and in the test browser driver's two engines (standing in for the Windows and
 Linux webviews): the sandboxed `srcdoc` frame against a hostile HTML fixture with a local recording
-server; the PDF library and its worker under the app's CSP; raw IPC bytes and `blob:` images;
-image types per engine; `prismjs` in a module worker; `docx-preview` in a shadow root; `qlmanage
--p` from the app; the app's binary growth with the new crates; the chunk names the build gives the
-libraries. Done: `docs/spikes/s6-viewer-probe.md`, `fixtures/viewers/**` with `README.md`, the
-recording server, and the rulings applied to the spec, this plan and the tasks.
+server; the PDF library and its worker under the app's CSP; raw IPC bytes and `blob:` images; image
+types per engine; `prismjs` in a module worker; `docx-preview` in a shadow root; `qlmanage -p` from
+the app; the app's binary growth with the new crates; the chunk names the build gives the libraries,
+and every chunk the planned import graph emits; the Windows and Linux rows of the webview checks go
+to the P2-T16 list for the real app. Done: `docs/spikes/s6-viewer-probe.md`, `fixtures/viewers/**`
+with `README.md`, the recording server, and the rulings applied to the spec, this plan and the
+tasks.
 
 ### P4-T02: Interfaces, room and slots (lane 0, after P4-S1 and 0.6.1)
 
 The settings view moves to a lazy chunk; every dependency, type, stub, command registration, slot
-and placeholder view lands; the CSP gains `blob:` for images; nine syntax tokens per theme; the
-word pairing moves to its own module. **Tests:** `viewer_wrappers_invoke_their_commands`,
+and placeholder view lands; the CSP gains `blob:` for images; nine syntax tokens per theme; the word
+pairing moves to its own module; four wrappers in `api.ts`, seventeen in `viewerApi.ts`;
+`check_with_root`; the virtual-list test helper; a stricter lazy gate (`.mjs`, no unbudgeted lazy
+chunk) with named chunk groups and budgets for today's chunks; `zip` without its default features.
+**Tests:** `viewer_wrappers_invoke_their_commands`, `initial_api_holds_four_viewer_wrappers`,
+`virtuoso_helper_renders_the_chosen_range`, `check_with_root_answers_the_root`,
+`mjs_chunks_are_measured`, `unbudgeted_lazy_chunks_fail`, `repository_lazy_chunks_all_have_budgets`,
 `settings_view_is_a_lazy_chunk`, `viewer_slot_is_lazy`, `open_links_setting_defaults_on`,
 `open_links_setting_survives_storage_failure`, `word_pairs_match_the_changes_view`,
 `syntax_tokens_exist_in_both_themes`, `syntax_tokens_meet_contrast`,
@@ -178,8 +203,10 @@ default app and folder through the link rule; the Open File dialog; ADR 0013. **
 `paths_outside_every_root_are_refused`, `dot_dot_and_symlinks_cannot_leave_a_root`,
 `special_files_are_refused`, `relative_resources_stay_in_the_root`,
 `relative_opens_are_granted_by_path`, `ids_are_opaque_and_closed`, `reads_check_the_root_again`,
-`grants_are_bounded`, `kinds_come_from_bytes`, `misleading_names`, `svg_needs_an_svg_root`,
-`zip_kinds_by_part`, `text_versus_binary`, `notebook_needs_nbformat_4`, `language_hints`,
+`atomic_saves_keep_the_id`, `grants_are_bounded`, `paths_have_no_verbatim_prefix`,
+`relative_is_from_the_root`, `repo_needs_a_known_root`, `kinds_come_from_bytes`,
+`misleading_names`, `svg_needs_an_svg_root`, `zip_kinds_by_part`, `text_versus_binary`,
+`notebooks_by_name_and_brace`, `language_hints`,
 `limits_per_kind`, `utf8_and_bom`, `utf16_with_bom`, `other_bytes_are_lossy`,
 `crlf_is_normalised_and_reported`, `text_over_the_limit_is_too_large`, `bytes_are_raw`,
 `stamps_change_with_the_file`, `gone_file_has_no_stamp`, `default_app_rule_is_the_link_rule`.
@@ -194,10 +221,13 @@ default app and folder through the link rule; the Open File dialog; ADR 0013. **
 
 `peroun-tables`: the table model; CSV and TSV with delimiter, encoding and header sniffing, a
 background row index and pages; spreadsheets by sheet with dates, errors and cached formula values;
-bounds. **Tests:** `sniffs_comma_tab_semicolon_and_pipe`, `extension_breaks_ties`,
+memory bounds checked before any allocation (ZIP directory limits, declared dimensions, an ODS
+pre-scan, an `.xls` cap) and a compact cell store for `.xlsx` and `.xlsb`. **Tests:**
+`sniffs_comma_tab_semicolon_and_pipe`, `extension_breaks_ties`,
 `quoted_fields_hold_delimiters_and_breaks`, `encodings`, `ragged_rows_are_padded`, `header_guess`,
 `header_switch`, `pages_while_counting`, `random_pages_after_counting`, `crlf_rows`, `empty_file`,
 `xlsx_sheets_and_values`, `dates_errors_and_formulas`, `ods_sheet`, `sheet_cell_bound`,
+`ods_repeat_bomb_is_refused`, `zip_bombs_are_refused`, `xls_size_cap`,
 `malformed_files_fail_cleanly`.
 
 ### P4-T06: Tables: Parquet, sort, find and commands (lane B)
@@ -215,7 +245,8 @@ bounds. **Tests:** `sniffs_comma_tab_semicolon_and_pipe`, `extension_breaks_ties
 `peroun-git::file_diff_full` and `git_file_diff_full`: the Changes view's diff with the whole file
 as context, same base, rules and limits. **Tests:** `whole_file_is_one_hunk`,
 `unchanged_file_has_no_hunks`, `empty_tree_base`, `untracked_is_all_added`,
-`renames_keep_the_old_side`, `limits_are_the_changes_limits`, `repository_programs_never_run`,
+`renames_keep_the_old_side`, `limits_are_the_changes_limits`, `whole_file_in_a_subfolder`,
+`repository_programs_never_run`,
 `ignored_files_are_refused`, `crlf_lines`, `full_diff_needs_a_known_folder`,
 `paths_must_stay_inside`, `dto_matches_git_file_diff`.
 
@@ -240,7 +271,7 @@ hidden marks and the thumbnail, through bounded ZIP and XML reading. **Tests:**
 
 The lazy `ViewerView`: open by path, header toolbar, the kind's lazy view, fixed errors, the
 stamp poll and reload, quick preview, default app and folder, close on unmount. **Tests:**
-`opens_the_file_and_shows_its_header`, `location_is_relative_inside_the_folder`,
+`opens_the_file_and_shows_its_header`, `location_is_relative_inside_the_folder`, `kind_labels`,
 `kind_view_is_lazy`, `other_and_too_large_offer_the_default_app`, `errors_are_fixed_lines`,
 `header_buttons_call_the_core`, `quick_preview_only_when_offered`, `stamp_change_reloads`,
 `epoch_change_reloads`, `gone_file_says_so`, `polling_stops_when_hidden`,
@@ -289,17 +320,20 @@ sheet tabs, header switch, keys, copy, cell bar, find, status line. **Tests:**
 `sheets_switch`, `header_toggle`, `sort_cycles_and_sets_aria_sort`, `numbers_align_right`,
 `widths_from_the_first_rows`, `keys_move_the_selection`, `copy_cell_and_row`,
 `cell_bar_shows_the_full_value`, `find_selects_the_cell`, `no_more_matches`, `status_line`,
-`closes_on_unmount`, `cell_text_is_inert`, `table_view_is_lazy`.
+`closes_on_unmount`, `reload_keeps_the_selection_and_first_row`, `cell_text_is_inert`,
+`table_view_is_lazy`.
 
 ### P4-T15: Images and PDF (lane I)
 
 The lazy `ImageView` (blob URL, fit, 100%, zoom, pan) and `PdfView` (the library behind a small
-interface, lazy pages, text layer, page jump, zoom, find, password message). **Tests:**
+interface, lazy pages watched by an observer, text layer, page jump, zoom, find, password message,
+the two JavaScript image decoders as app files; both keep their place on reload). **Tests:**
 `image_shows_through_a_blob_url`, `fit_and_actual_size`, `zoom_keys_and_wheel`,
 `dimensions_in_the_toolbar`, `undecodable_image_says_so`, `svg_only_as_an_image`,
 `blob_urls_are_revoked`, `pdf_library_gets_bytes_and_safe_options`, `pages_render_when_visible`,
 `page_jump_and_count`, `pdf_zoom`, `pdf_find_moves_to_the_page`, `password_pdf_says_so`,
-`pdf_is_destroyed_on_unmount`, `pdf_library_is_lazy`, `image_and_pdf_views_are_lazy`.
+`pdf_reload_keeps_the_page`, `image_reload_keeps_zoom_and_scroll`, `pdf_is_destroyed_on_unmount`,
+`pdf_library_is_lazy`, `image_and_pdf_views_are_lazy`.
 
 ### P4-T16: Markdown and HTML (lane J)
 
@@ -308,7 +342,9 @@ remote ones, highlighted fences, front matter, Source); `SandboxFrame` and the l
 **Tests:** `markdown_renders_with_tables_and_tasks`, `relative_links_open_in_a_viewer`,
 `anchor_links_scroll`, `other_links_are_inert`, `relative_images_load_through_the_core`,
 `remote_images_are_not_loaded`, `fenced_code_is_highlighted`, `front_matter_is_a_code_block`,
-`source_toggle_shows_the_code_view`, `html_frame_is_sandboxed`, `csp_meta_comes_first`,
+`source_toggle_shows_the_code_view`, `percent_escapes_are_decoded`,
+`attachments_resolve_to_data_urls`, `reload_keeps_the_scroll_offset`, `html_frame_is_sandboxed`,
+`csp_meta_comes_first`,
 `csp_meta_with_and_without_a_head`, `html_source_toggle`, `views_are_lazy`.
 
 ### P4-T17: Notebooks (lane J)
@@ -318,17 +354,20 @@ notebook's language, every output kind, Collapse outputs, the cut note. **Tests:
 `cells_in_order_with_labels`, `markdown_cells_with_attachments`,
 `code_is_highlighted_in_the_notebook_language`, `text_and_stream_outputs`, `image_outputs`,
 `html_outputs_are_sandboxed`, `error_outputs`, `omitted_outputs_say_their_type`,
-`collapse_outputs`, `truncated_notebook_says_so`, `output_text_is_inert`, `notebook_view_is_lazy`.
+`collapse_outputs`, `truncated_notebook_says_so`, `output_text_is_inert`,
+`reload_keeps_the_first_cell`, `notebook_view_is_lazy`.
 
 ### P4-T18: DOCX and PPTX (lane J)
 
 The lazy `DocxView` (the library into a shadow root, fonts ignored, inert links, zoom) and
-`PptxView` (slide cards with notes, hidden marks, tables, pictures and the thumbnail). **Tests:**
-`docx_renders_into_a_shadow_root`, `docx_options_ignore_fonts_and_use_blob_urls`,
+`PptxView` (slide cards with notes, hidden marks, tables, pictures and the thumbnail); embedded
+HTML parts, tracked changes and comments off, images as `data:` URLs. **Tests:**
+`docx_renders_into_a_shadow_root`, `docx_options_are_safe`, `alt_chunks_never_render`,
 `document_styles_stay_in_the_shadow_root`, `links_are_inert_with_their_address`, `docx_zoom`,
 `docx_failure_says_so`, `docx_library_is_lazy`, `slides_show_in_order_with_numbers`,
 `levels_and_bullets`, `tables_and_pictures`, `notes_fold`, `hidden_slides_are_marked`,
-`thumbnail_above_the_first_slide`, `slide_text_is_inert`, `office_views_are_lazy`.
+`thumbnail_above_the_first_slide`, `slide_text_is_inert`, `reload_keeps_the_scroll_offset`,
+`office_views_are_lazy`.
 
 ### P4-T19: Verification and 0.7.0 (after the lanes)
 

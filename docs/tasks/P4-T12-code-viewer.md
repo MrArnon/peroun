@@ -22,7 +22,8 @@ colours.
 - Create: `app/ui/src/viewer/tokens/{codeTokens.ts,prismSetup.ts,flatten.ts,tokens.css}`,
   `app/ui/src/viewer/code/{lines.tsx,FindBar.tsx,GoToLine.tsx,find.ts,code.css}`,
   `app/ui/lazy-chunks.d/{CodeView,codeTokens}.json` (`{ "kb": 14 }`, `{ "kb": 34 }`)
-- Tests: `app/ui/tests/code-viewer/**`, with `../../src/api` mocked and the worker replaced by a
+- Tests: `app/ui/tests/code-viewer/**`, with `../../src/viewer/viewerApi` mocked, the virtual list
+  through `tests/helpers/virtuoso.tsx`, and the worker replaced by a
   fake `Worker` (except `prism_tokens_flatten`, which runs the real tokenizer in the test process)
 - Changelog: `changelog.d/code-viewer.added.md` ("Code files show with syntax colours, line
   numbers, find and go to line.")
@@ -48,27 +49,32 @@ colours.
   once, no worker; else one shared worker made on first use (`new Worker(new URL("./codeTokens.ts",
   import.meta.url), { type: "module" })`), one request id per call; a worker error or a `null`
   answer → plain lines. The worker is kept for the window's life.
-- **Languages.** `languageFor(hint, firstLine)` maps extensions and names to the 28 grammars
-  (`ts`, `mts`, `cts` → `typescript`; `js`, `mjs`, `cjs` → `javascript`; `py`, `pyi` → `python`;
-  `rs`; `cs`; `java`; `go`; `c`, `h`; `cpp`, `cc`, `cxx`, `hpp`, `hh`; `sql`; `sh`, `bash`, `zsh`,
-  `ksh` → `bash`; `ps1`, `psm1` → `powershell`; `json`, `jsonc`; `yaml`, `yml`; `toml`; `md`,
-  `markdown`; `html`, `htm`, `xhtml`, `xml`, `svg`, `plist`, `csproj`, `props`, `targets`, `xaml`
-  → `markup`; `css`; `scss`; `dockerfile` → `docker`; `ini`, `cfg`, `conf`, `editorconfig` →
-  `ini`; `diff`, `patch`; `kt`, `kts` → `kotlin`; `swift`; `rb` → `ruby`; `php`), the same names
-  spelled out (`typescript`, `python`, `shell`, `console` → `bash` …) for fences, and else a `#!`
-  first line (`python`, `bash`, `sh`, `zsh`, `node` → `javascript`, `ruby`, `php`, `pwsh`).
+- **Languages.** `languageFor(hint, firstLine)` maps extensions and names to the 28 grammars (`ts`,
+  `mts`, `cts` → `typescript`; `tsx`; `js`, `mjs`, `cjs` → `javascript`; `jsx`; `py`, `pyi` →
+  `python`; `rs`; `cs`; `java`; `go`; `c`, `h`; `cpp`, `cc`, `cxx`, `hpp`, `hh`; `sql`; `sh`,
+  `bash`, `zsh`, `ksh` → `bash`; `ps1`, `psm1` → `powershell`; `json`, `jsonc`; `yaml`, `yml`;
+  `toml`; `md`, `markdown`; `html`, `htm`, `xhtml`, `xml`, `svg`, `plist`, `csproj`, `props`,
+  `targets`, `xaml` → `markup`; `css`; `scss`; `dockerfile` → `docker`; `ini`, `cfg`, `conf`,
+  `editorconfig` → `ini`; `diff`, `patch`; `kt`, `kts` → `kotlin`; `swift`; `rb` → `ruby`; `php`),
+  the same names spelled out (`typescript`, `python`, `shell`, `console` → `bash` …) for fences, and
+  else a `#!` first line (`python`, `bash`, `sh`, `zsh`, `node` → `javascript`, `ruby`, `php`,
+  `pwsh`). `makefile`, `gitignore` and other hints without a grammar answer `null` (plain text).
   `languageName` gives the display name ("TypeScript", "C#", "Shell", "HTML and XML" …).
 - **Text.** `viewerText(file.id)` on mount and on each `reloadKey`, keeping the first shown line.
   Lines split at `\n`; a final empty line after a trailing `\n` is not shown. A note line under
   the toolbar says "CRLF line ends" when `crlf`, and "Some characters could not be read" when
   `lossy`.
-- **Lines.** The chat's `Virtuoso` list, one row per line: a line-number gutter (`aria-hidden`)
+- **Lines.** The chat's `Virtuoso` list (props: `totalCount` = lines, `itemContent`,
+  `initialTopMostItemIndex` to keep the first shown line on reload, and a ref whose
+  `scrollToIndex` moves to lines; nothing else, so the test helper of P4-T02 drives it), one row
+  per line: a line-number gutter (`aria-hidden`)
   and the code with token spans (`class="tok tok-<type>"`, colours from the `--syntax-*` tokens in
   `tokens.css`). Every token's text passes through `visibleText`, so bidi and zero-width
   characters show as `<U+202E>` marks. Tokens arrive after the first paint; until then, and for a
   file over 2 MB or 50,000 lines (note "Highlighting is off for large files"), lines are plain. A
   line over 10,000 characters is plain on its own.
-- **Toolbar** (a second row under the header): "Wrap lines" (a toggle, Alt+Z, kept in
+- **Toolbar** (a second row under the header): "Wrap lines" (a toggle, Alt+Z matched on
+  `event.code` `KeyZ`, since Option+Z types a character on macOS, kept in
   `peroun.viewer.wrap`), "Go to line" (Ctrl+G on every system), "Find" (⌘F, Ctrl+F elsewhere).
 - **Go to line.** A small field "Line (1–<n>)"; Enter scrolls the line to the middle and marks it;
   Escape closes; an out-of-range number does nothing.
@@ -111,9 +117,9 @@ UI, `app/ui/tests/code-viewer/`:
   when the promise resolves; a newer `reloadKey` drops an older answer.
 - `large_files_stay_plain`: 50,001 lines → `tokenize` is not called and the note shows.
 - `long_lines_stay_plain`: a 10,001-character line renders without token spans; others keep them.
-- `language_from_name_extension_and_shebang`: `languageFor("ts")` → `typescript`, `("dockerfile")`
-  → `docker`, `("typescript")` → `typescript`, `(null, "#!/usr/bin/env python3")` → `python`,
-  `("gitignore")` → `null`; `languageName("csharp")` → `C#`.
+- `language_from_name_extension_and_shebang`: `languageFor("ts")` → `typescript`, `("tsx")` → `tsx`,
+  `("dockerfile")` → `docker`, `("makefile")` → `null`, `("typescript")` → `typescript`, `(null,
+  "#!/usr/bin/env python3")` → `python`, `("gitignore")` → `null`; `languageName("csharp")` → `C#`.
 - `worker_message_shape`: with a fake `Worker`, `tokenize("x", "rust")` posts `{ id, text: "x",
   language: "rust" }` once and resolves with the matching `id`'s lines; a `null` answer and an
   `error` event resolve plain lines; two calls share one worker.
@@ -126,15 +132,15 @@ UI, `app/ui/tests/code-viewer/`:
 - `bidi_marks_are_visible`: a line with U+202E and U+200B shows `<U+202E>` and `<U+200B>`.
 - `markup_is_text`: a line `<script>alert(1)</script>` and an ANSI sequence render as text; no
   `script` element exists.
-- `go_to_line`: Ctrl+G, `40`, Enter → the list's `scrollToIndex` gets index 39 with `align:
-  "center"` and row 40 carries `line-target`; `0` and `9999` do nothing.
+- `go_to_line` (with `mockVirtuoso()`): Ctrl+G, `40`, Enter → `scrolls()` holds `{ index: 39,
+  align: "center" }` and row 40 carries `line-target`; `0` and `9999` do nothing.
 - `link_line_is_centred_and_marked`: `line: 12` → index 11 centred and marked; a new `line` moves
   the mark.
 - `find_counts_and_moves`: three matches → "1 of 3"; Enter → "2 of 3" and a scroll; Shift+Enter
   back; Escape closes and focus returns to the find button.
 - `match_case`: `Alpha alpha` with "alpha": 2 matches, 1 with "Match case" pressed.
-- `wrap_toggle_is_kept`: Alt+Z toggles `aria-pressed` and stores `peroun.viewer.wrap`; a remount
-  starts wrapped.
+- `wrap_toggle_is_kept`: Alt with `code: "KeyZ"` (and `key: "Ω"`) toggles `aria-pressed` and
+  stores `peroun.viewer.wrap`; a remount starts wrapped.
 - `crlf_and_lossy_notes`: `crlf: true` → "CRLF line ends"; `encoding: "lossy"` → "Some characters
   could not be read".
 - `code_block_highlights`: `CodeBlock` with mocked tokens shows the spans inside `pre code`.

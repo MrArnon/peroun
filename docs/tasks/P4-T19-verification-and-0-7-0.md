@@ -72,15 +72,19 @@ and the code view.
 
 - Gates on merged `main`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`,
   each with its result and duration.
-- Bundle table: initial JS and CSS, `SettingsView` and every viewer chunk, the worker and the two
-  libraries (gzip -9), with the change from 0.6.1; initial JS within 1.0 KiB over P4-T02's.
+- Bundle table: initial JS and CSS, `SettingsView`, `viewerApi`, `viewerShared` and every viewer
+  chunk, the tokenizer worker, the two libraries, the PDF worker and the two PDF image decoders
+  (gzip -9), with the change from 0.6.1; initial JS within 1.0 KiB over P4-T02's; the gate reports
+  no lazy chunk without a budget.
 - Binary table: the release app binary on macOS arm64 against 0.6.1, with the share of the two
   new crates; the installer sizes on the three systems from the release workflow.
 - Product-name sweep, as in P3-T18.
 - `docs/verification/plan-4.md`, in the shape of `plan-3c.md`: date, machine, commit range, plan
   link; gates, bundle, binary, browser checks and findings; P4-S1's rulings in short; the manual
   checks added; known limits (at least: changes compare with the last commit; viewer tabs do not
-  survive a restart; HTML shows without its relative files; PDF without unshipped character maps;
+  survive a restart; HTML shows without its relative files and starts at its top on reload; PDF
+  without unshipped character maps and with approximate CMYK colours; `.xls` and `.ods` sheets
+  past 5,000,000 cells and `.xlsx` sheets past 10,000,000 need the default app;
   TIFF and HEIC only where the webview decodes them; slides as text outside macOS; no filters or
   SQL on tables).
 - `CONTEXT.md` gains Viewer, Viewer id, Kind, Change overlay, Table id and Sandboxed frame;

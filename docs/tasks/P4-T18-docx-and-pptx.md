@@ -19,8 +19,9 @@ the core's slide outline.
 - Modify: `app/ui/src/viewer/office/{DocxView,PptxView}.tsx` (the placeholders)
 - Create: `app/ui/src/viewer/office/{docxLibrary.ts,inertLinks.ts,SlideCard.tsx,office.css}`,
   `app/ui/lazy-chunks.d/{DocxView,PptxView}.json` (`{ "kb": 4 }` each) and the budget file for the
-  library chunk under the name P4-S1 recorded (`{ "kb": 56 }`)
-- Tests: `app/ui/tests/office-viewer/**`, with `../../src/api` and `office/docxLibrary.ts` mocked
+  library chunk, `docxLibrary.json` (`{ "kb": 56 }`, the group P4-T02 names; P4-S1 confirms)
+- Tests: `app/ui/tests/office-viewer/**`, with `../../src/viewer/viewerApi` and
+  `office/docxLibrary.ts` mocked
 - Changelog: `changelog.d/office-viewers.added.md` ("DOCX files show as pages and PPTX files as a
   slide outline.")
 
@@ -32,8 +33,12 @@ the core's slide outline.
   `renderDocx(bytes, body, styles)` calling `renderAsync(blob, body, styles, DOCX_OPTIONS)` with
   `DOCX_OPTIONS = { className: "docx", inWrapper: true, ignoreWidth: false, ignoreHeight: false,
   ignoreFonts: true, breakPages: true, ignoreLastRenderedPageBreak: true, experimental: false,
-  trimXmlDeclaration: true, useBase64URL: false, renderHeaders: true, renderFooters: true,
-  renderFootnotes: true, renderEndnotes: true, renderComments: false, debug: false }`.
+  trimXmlDeclaration: true, useBase64URL: true, renderHeaders: true, renderFooters: true,
+  renderFootnotes: true, renderEndnotes: true, renderComments: false, renderChanges: false,
+  renderAltChunks: false, debug: false }`. `renderAltChunks: false` matters most: the library
+  otherwise renders a document's embedded HTML part as an unsandboxed `iframe srcdoc` in the
+  app's origin, outside the shadow root. `useBase64URL: true` gives images `data:` URLs, which the
+  library would otherwise leave as `blob:` URLs it never revokes.
 - `DocxView`: `viewerBytes(file.id)` on mount and on each `reloadKey`; a host element attaches an
   open shadow root holding a `<style>` container and a body container, cleared before each render;
   `renderDocx` renders into them.
@@ -45,6 +50,8 @@ the core's slide outline.
   "100%", by a CSS scale on the wrapper.
 - Pages are white with a shadow on the view's background, in both themes.
 - A failure → "This document could not be shown" with "Open in default app".
+- A reload keeps the scroll offset of the pages (as a fraction when the height changed); the
+  slide outline keeps its scroll offset and which notes are open.
 
 ### PPTX
 
@@ -79,14 +86,16 @@ UI, `app/ui/tests/office-viewer/`:
 
 - `docx_renders_into_a_shadow_root`: the mocked `renderDocx` is called with elements whose root
   node is a `ShadowRoot` attached to the view's host.
-- `docx_options_ignore_fonts_and_use_blob_urls`: `DOCX_OPTIONS.ignoreFonts` is `true`,
-  `useBase64URL` `false`, `experimental` `false`, `renderComments` `false`.
+- `docx_options_are_safe`: `DOCX_OPTIONS.renderAltChunks` is `false`, `renderChanges` `false`,
+  `ignoreFonts` `true`, `useBase64URL` `true`, `experimental` `false`, `renderComments` `false`.
+- `alt_chunks_never_render`: rendering the P4-S1 altChunk fixture with the real library (in the
+  test environment) leaves no `iframe` anywhere in the document or the shadow root.
 - `document_styles_stay_in_the_shadow_root`: a mocked render that adds `<style>body { color: red
   }</style>` to the style container → the document's `body` computed colour is unchanged and the
   style element is inside the shadow root.
 - `links_are_inert_with_their_address`: after rendering `<a href="https://x.test">x</a>`, the
   anchor has no `href`, `title` `https://x.test` and `aria-disabled`; a click is default-prevented
-  and does not reach a window listener.
+  and does not reach a window listener in the bubble phase.
 - `docx_zoom`: "100%" and "Fit width" change the wrapper's scale.
 - `docx_failure_says_so`: a rejecting `renderDocx` → the fixed line and "Open in default app".
 - `docx_library_is_lazy`: no module outside `office/docxLibrary.ts` imports `docx-preview`, and it
@@ -101,6 +110,8 @@ UI, `app/ui/tests/office-viewer/`:
 - `hidden_slides_are_marked`: a hidden slide shows "Hidden".
 - `thumbnail_above_the_first_slide`: an `img` with alt "Deck thumbnail" precedes the first article.
 - `slide_text_is_inert`: slide text `<b>x</b>` renders as text.
+- `reload_keeps_the_scroll_offset`: a DOCX scrolled to 600 px and a deck scrolled to 300 px with
+  slide 2's notes open keep both after a new `reloadKey`.
 - `office_views_are_lazy`: `VIEWS.docx` and `VIEWS.pptx` import their views dynamically.
 
 ## Steps

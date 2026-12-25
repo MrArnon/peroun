@@ -19,19 +19,23 @@ and find.
 - Modify: `app/ui/src/viewer/table/TableView.tsx` (the placeholder)
 - Create: `app/ui/src/viewer/table/{pages.ts,Grid.tsx,HeaderRow.tsx,SheetTabs.tsx,FindBar.tsx,
   widths.ts,table.css}`, `app/ui/lazy-chunks.d/TableView.json` (`{ "kb": 10 }`)
-- Tests: `app/ui/tests/table-viewer/**`, with `../../src/api` mocked and the virtual list's
-  rendered range controlled by the test
+- Tests: `app/ui/tests/table-viewer/**`, with `../../src/viewer/viewerApi` mocked and the virtual
+  list through `tests/helpers/virtuoso.tsx` (the test sets the rendered range)
 - Changelog: `changelog.d/table-viewer.added.md` ("Tables (CSV, TSV, spreadsheets and Parquet)
   show in a grid with sorting and find.")
 
 ## Behaviour
 
 - **Open.** `tableOpen(file.id)` on mount and on each `reloadKey` (closing the previous table
-  id), then pages of 500 rows from `tableRows(tableId, offset, 500)` as the visible range needs
+  id; a reload keeps the selected cell, clamped to the new size, and the first shown row, passed
+  back as `initialTopMostItemIndex`; a reload while sorted asks `tableSort` again for the same
+  order), then pages of 500 rows from `tableRows(tableId, offset, 500)` as the visible range needs
   them, cached by page (at most 20 pages kept, the farthest dropped). Rows not loaded yet show as
   empty placeholder rows. While `counting`, `tableStatus` every 500 ms updates the row count; it
   stops when counting ends or the view hides.
-- **Grid.** The chat's `Virtuoso` list renders the rows; a header row stays above it, scrolling
+- **Grid.** The chat's `Virtuoso` list renders the rows (props: `totalCount` = rows,
+  `itemContent`, `rangeChanged` to load pages, `initialTopMostItemIndex`, and a ref whose
+  `scrollToIndex` keeps the selection in view); a header row stays above it, scrolling
   sideways with it. `role="grid"` with `aria-rowcount` (rows + 1) and `aria-colcount`; each cell
   `role="gridcell"` with `aria-colindex`; the header cells `role="columnheader"`. A first column of
   row numbers (`rowheader`). Column widths from the header and the first 200 loaded rows: about 7.5
@@ -107,6 +111,10 @@ UI, `app/ui/tests/table-viewer/`:
 - `no_more_matches`: `tableFind` answering `null` → "No more matches".
 - `status_line`: "1,200 rows × 3 columns", "CSV", "comma", "UTF-8".
 - `closes_on_unmount`: unmount → `tableClose(tableId)`.
+- `reload_keeps_the_selection_and_first_row`: with cell (700, 2) selected and the range at row
+  690, a new `reloadKey` → `tableOpen` again, the new `Virtuoso` gets `initialTopMostItemIndex`
+  690, and (700, 2) is still selected; with only 100 rows after the reload it is clamped to
+  (99, 2).
 - `cell_text_is_inert`: a value `=HYPERLINK("http://x")` and `<b>x</b>` render as text.
 - `table_view_is_lazy`: `VIEWS.table` imports `./table/TableView` dynamically; the grid imports
   only `Virtuoso` from the virtual list library.

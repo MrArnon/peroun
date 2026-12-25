@@ -46,8 +46,8 @@ note past the bounds.
   `BEL` or `ESC \`), other two-byte `ESC` sequences and lone control characters except `\n` and
   `\t`.
 - **Bounds.** A text, HTML or Markdown output over 1 MB is cut at a character boundary with
-  `truncated` set; an image over 10 MB decoded, or past 100 MB of images in the notebook, becomes
-  `Omitted` with its media type and sets `truncated`.
+  `truncated` set; an image over 5 MB decoded, or past 20 MB of images in the notebook (so one
+  JSON answer stays small), becomes `Omitted` with its media type and sets `truncated`.
 - **Command.** `notebook_read(id)`: `granted(app, id)`, read at most 64 MB ("Too large to show
   here"), `read_notebook`, the DTO of P4-T02.
 
@@ -57,8 +57,8 @@ note past the bounds.
 // crates/peroun-docs/src/lib.rs re-exports these from notebook.rs and ansi.rs
 pub const MAX_CELLS: usize = 2_000;
 pub const MAX_OUTPUT_TEXT: usize = 1_000_000;
-pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
-pub const MAX_NOTEBOOK_IMAGES: usize = 100 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+pub const MAX_NOTEBOOK_IMAGES: usize = 20 * 1024 * 1024;
 pub struct Notebook { pub language: Option<String>, pub cells: Vec<Cell>, pub truncated: bool }
 pub enum Cell {
     Markdown { source: String, attachments: BTreeMap<String, Image> },
@@ -101,7 +101,8 @@ Rust, `crates/peroun-docs/tests/notebook.rs`:
   one `Image` under `alpha.png`.
 - `svg_outputs_are_images`: an `image/svg+xml` text → an `Image` whose base64 decodes to it.
 - `bounds_cut_and_say_so`: 2,001 cells → 2,000 and `truncated`; a 1.5 MB text output → cut at
-  1 MB on a character boundary; an 11 MB image → `Omitted`; base64 with `<` in it → `Omitted`.
+  1 MB on a character boundary; a 6 MB image → `Omitted`; five 4.5 MB images → the fifth
+  `Omitted`; base64 with `<` in it → `Omitted`.
 - `old_or_broken_notebooks_fail_cleanly`: `nbformat` 3 → `TooOld`; `{}`, `[]` and invalid JSON →
   `Unreadable`.
 
