@@ -85,7 +85,7 @@ test("details_close_when_plugin_goes", async () => {
     for (const call of ext.onExtChanged.mock.calls) call[0]({ what: "plugins" });
   });
   await waitFor(() => expect(screen.queryByRole("heading", { name: "alpha" })).toBeNull());
-  expect(screen.getByLabelText("Search plugins")).toHaveFocus();
+  await waitFor(() => expect(screen.getByLabelText("Search plugins")).toHaveFocus());
 });
 
 test("folder_change_hides_available", async () => {
