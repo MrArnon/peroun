@@ -231,7 +231,7 @@ fn prune_backups(dir: &Path, prefix: &str) {
             Some((order, e.path()))
         })
         .collect();
-    backups.sort_by(|a, b| b.0.cmp(&a.0));
+    backups.sort_by_key(|b| std::cmp::Reverse(b.0));
     for (_, old) in backups.into_iter().skip(BACKUPS_KEPT) {
         let _ = std::fs::remove_file(old);
     }
