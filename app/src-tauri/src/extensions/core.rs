@@ -522,16 +522,18 @@ impl ExtensionsCore {
         })
     }
 
-    /// `in_keychain` is what the details showed; the record alone decides what is deleted.
+    /// `in_keychain` is what the details showed; the record alone decides what is deleted. With
+    /// no scope (a list row without one) the agent chooses, or refuses when several have it.
     pub fn mcp_remove(
         &self,
         name: &str,
-        scope: Scope,
+        scope: impl Into<Option<Scope>>,
         folder: Option<&str>,
         in_keychain: bool,
     ) -> Result<String, JobError> {
+        let scope = scope.into();
         let name = Name::parse(name)?;
-        let cwd = self.ctx.resolve(folder, Some(scope))?;
+        let cwd = self.ctx.resolve(folder, scope)?;
         self.submit(JobKind::McpRemove, Access::Write, MCP_CHANGED, move |ctx| {
             mcp::remove(ctx, name, scope, &cwd, in_keychain)
         })

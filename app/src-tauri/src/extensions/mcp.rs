@@ -346,8 +346,35 @@ fn record_for(ctx: &Ctx, name: &str, scope: McpScope, cwd: &Path) -> Option<Keyc
 /// branch without the project's `.mcp.json`.
 pub(crate) fn list(ctx: &Ctx, cwd: &Path) -> Result<Value, JobError> {
     let out = ctx.run_ok(&CliCommand::McpList, cwd)?;
-    let list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
+    let mut list = parse_mcp_list(&String::from_utf8_lossy(&out.stdout));
+    for row in list
+        .servers
+        .iter_mut()
+        .filter(|r| r.scope.is_none() && !r.read_only)
+    {
+        if let Some(scope) = recorded_scope(ctx, &row.name, cwd) {
+            row.scope = Some(scope);
+            row.in_keychain = true;
+        }
+    }
     Ok(json!({ "servers": list.servers, "checkedAtMs": (ctx.clock)() }))
+}
+
+/// The scope of Peroun's record for a list row, local over project over user as the agent
+/// shows them; the keychain is never read.
+fn recorded_scope(ctx: &Ctx, name: &str, cwd: &Path) -> Option<McpScope> {
+    [
+        (Scope::Local, McpScope::Local),
+        (Scope::Project, McpScope::Project),
+        (Scope::User, McpScope::User),
+    ]
+    .into_iter()
+    .find(|(scope, _)| {
+        let folder = record_folder(*scope, cwd);
+        ctx.settings
+            .read(|s| s.record(name, *scope, folder.as_deref()).is_some())
+    })
+    .map(|(_, row)| row)
 }
 
 fn merge(names: &mut Vec<String>, more: &[String]) {
@@ -405,39 +432,94 @@ fn says_no_such_server(out: &peroun_cli::run::Output, name: &str) -> bool {
         .is_some_and(|line| line.starts_with(&shape))
 }
 
+type Key = (String, Scope, Option<String>);
+
 /// Records first, then entries: a failed write deletes nothing.
-fn forget_server(ctx: &Ctx, key: &(String, Scope, Option<String>)) -> Option<&'static str> {
-    match ctx.settings.update(|s| s.drop_older(key, "")) {
+fn forget_servers(ctx: &Ctx, keys: &[Key]) -> Option<&'static str> {
+    let dropped = ctx.settings.update(|s| {
+        keys.iter()
+            .flat_map(|k| s.drop_older(k, ""))
+            .collect::<Vec<_>>()
+    });
+    match dropped {
         Err(_) => Some(NOT_FORGOTTEN),
         Ok(entries) => (!delete_entries(ctx, &entries)).then_some(NOT_DELETED),
     }
 }
 
-/// Decides from Peroun's record alone: `mcp get` would start the server.
+const IN_SEVERAL_SCOPES: &str =
+    "This server is set up in more than one scope. Open its details to choose which to remove.";
+const SCOPE_UNKNOWN: &str = "Peroun could not tell which scope the server was removed from, so \
+                             its saved values were left in the keychain.";
+
+fn in_several_scopes(out: &peroun_cli::run::Output) -> bool {
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    super::errors::lines(&out.stderr)
+        .chain(super::errors::lines(&stdout))
+        .any(|line| line.contains("exists in multiple scopes"))
+}
+
+/// The scope in `Removed MCP server <name> from <scope> config`, when the agent names one.
+fn removed_scope(out: &peroun_cli::run::Output) -> Option<Scope> {
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|line| {
+            let rest = line.trim().strip_prefix("Removed MCP server ")?;
+            let (_, tail) = rest.rsplit_once(" from ")?;
+            match tail.strip_suffix(" config")? {
+                "user" => Some(Scope::User),
+                "project" => Some(Scope::Project),
+                "local" => Some(Scope::Local),
+                _ => None,
+            }
+        })
+}
+
+/// Decides from Peroun's record and the agent's answer alone: `mcp get` would start the server.
+/// Without a scope the agent picks the one scope that has the server, or refuses.
 pub(crate) fn remove(
     ctx: &Ctx,
     name: Name,
-    scope: Scope,
+    scope: Option<Scope>,
     cwd: &Path,
     in_keychain: bool,
 ) -> Result<Value, JobError> {
-    let key = (name.as_str().to_string(), scope, record_folder(scope, cwd));
-    let recorded = ctx
-        .settings
-        .read(|s| s.record(&key.0, scope, key.2.as_deref()).is_some());
-    let out = ctx.run(&CliCommand::McpRemove { name, scope }, cwd)?;
+    let server = name.as_str().to_string();
+    let key = |scope: Scope| (server.clone(), scope, record_folder(scope, cwd));
+    let tried = scope.map_or_else(
+        || vec![Scope::Local, Scope::Project, Scope::User],
+        |s| vec![s],
+    );
+    let recorded: Vec<Key> = tried
+        .into_iter()
+        .map(key)
+        .filter(|k| {
+            ctx.settings
+                .read(|s| s.record(&k.0, k.1, k.2.as_deref()).is_some())
+        })
+        .collect();
+    let cmd = match scope {
+        Some(scope) => CliCommand::McpRemove { name, scope },
+        None => CliCommand::McpRemoveAnyScope { name },
+    };
+    let out = ctx.run(&cmd, cwd)?;
     if !out.success() {
+        if scope.is_none() && in_several_scopes(&out) {
+            return Err(failed(IN_SEVERAL_SCOPES));
+        }
         let mut error = JobError::failed(&out);
-        if recorded && says_no_such_server(&out, &key.0) {
-            let note = forget_server(ctx, &key).unwrap_or(GONE_DELETED);
+        if !recorded.is_empty() && says_no_such_server(&out, &server) {
+            let note = forget_servers(ctx, &recorded).unwrap_or(GONE_DELETED);
             error.message = format!("{} {note}", error.message);
         }
         return Err(error);
     }
-    let note = if recorded {
-        forget_server(ctx, &key)
-    } else {
-        in_keychain.then_some(NO_RECORD)
+    let note = match scope.or_else(|| removed_scope(&out)) {
+        Some(removed) => match recorded.iter().find(|k| k.1 == removed) {
+            Some(k) => forget_servers(ctx, std::slice::from_ref(k)),
+            None => in_keychain.then_some(NO_RECORD),
+        },
+        None => (!recorded.is_empty() || in_keychain).then_some(SCOPE_UNKNOWN),
     };
     Ok(with_note(message(&out), note))
 }

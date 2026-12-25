@@ -821,3 +821,76 @@ fn secret_looking_health_arguments_get_one_accurate_dialog() {
     assert_eq!(error.code, ErrorCode::InvalidInput);
     assert_eq!(h.core.health_settings().commands["demo"].args, args);
 }
+
+fn list_with_demo_and_other(_: &[String]) -> Output {
+    out(
+        0,
+        "Checking MCP server health…\n\ndemo: node x.js - ✔ Connected\nother: node y.js - ✔ Connected\n",
+    )
+}
+
+#[test]
+fn list_rows_take_their_scope_from_peroun_s_record() {
+    let h = recorded(list_with_demo_and_other);
+    let id = h.core.mcp_list(Some(&folder_of(&h))).unwrap();
+    let result = h.finish(&id).unwrap();
+    let rows = result["servers"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|r| r["name"] == json!(name)).unwrap();
+    assert_eq!(row("demo")["scope"], json!("local"));
+    assert_eq!(row("demo")["inKeychain"], json!(true));
+    assert_eq!(row("other")["scope"], Value::Null);
+    assert_eq!(row("other")["inKeychain"], json!(false));
+}
+
+fn in_several_scopes(_: &[String]) -> Output {
+    Output {
+        stderr: "MCP server \"demo\" exists in multiple scopes:\n  - local\n  - user\n".into(),
+        ..out(1, "")
+    }
+}
+
+fn removed_from_local(_: &[String]) -> Output {
+    out(
+        0,
+        "Removed MCP server demo from local config\nFile modified: /x\n",
+    )
+}
+
+#[test]
+fn a_remove_without_a_scope_lets_the_agent_choose() {
+    let h = recorded(in_several_scopes);
+    let id = h
+        .core
+        .mcp_remove("demo", None, Some(&folder_of(&h)), true)
+        .unwrap();
+    let error = h.finish(&id).unwrap_err();
+    assert_eq!(
+        error.message,
+        "This server is set up in more than one scope. Open its details to choose which to remove."
+    );
+    assert_eq!(h.runs(), ["mcp remove -- demo"]);
+    assert_eq!(entries(&h).len(), 1);
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+
+    let h = recorded(removed_from_local);
+    let id = h
+        .core
+        .mcp_remove("demo", None, Some(&folder_of(&h)), true)
+        .unwrap();
+    h.finish(&id).unwrap();
+    assert!(entries(&h).is_empty());
+    assert!(h.store.map.lock().unwrap().is_empty());
+
+    let h = recorded(ok_reply);
+    let id = h
+        .core
+        .mcp_remove("demo", None, Some(&folder_of(&h)), true)
+        .unwrap();
+    let message = h.finish(&id).unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(message.contains("could not tell which scope"), "{message}");
+    assert_eq!(entries(&h).len(), 1, "no scope named, nothing guessed");
+    assert!(h.store.map.lock().unwrap().contains_key(ENTRY));
+}

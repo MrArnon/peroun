@@ -334,7 +334,7 @@ pub async fn ext_mcp_add(app: AppHandle, req: McpAddRequest) -> Result<String, J
 pub async fn ext_mcp_remove(
     app: AppHandle,
     name: String,
-    scope: Scope,
+    scope: Option<Scope>,
     folder: Option<String>,
     in_keychain: bool,
 ) -> Result<String, JobError> {
