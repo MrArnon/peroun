@@ -60,10 +60,11 @@ pub struct KeychainRecord {
 }
 
 impl KeychainRecord {
-    fn is(&self, server: &str, scope: Scope, folder: Option<&str>) -> bool {
+    /// `key` is the probe's [`folders::key`], computed once per lookup.
+    fn is(&self, server: &str, scope: Scope, key: Option<&str>) -> bool {
         self.server == server
             && self.scope == scope
-            && self.folder.as_deref().map(folders::key) == folder.map(folders::key)
+            && self.folder.as_deref().map(folders::key).as_deref() == key
     }
 }
 
@@ -105,10 +106,11 @@ impl SettingsFile {
         scope: Scope,
         folder: Option<&str>,
     ) -> Option<&KeychainRecord> {
+        let key = folder.map(folders::key);
         self.keychain_entries
             .iter()
             .rev()
-            .find(|r| r.is(server, scope, folder))
+            .find(|r| r.is(server, scope, key.as_deref()))
     }
 
     pub fn add_record(&mut self, record: KeychainRecord) {
@@ -122,9 +124,10 @@ impl SettingsFile {
         (server, scope, folder): &(String, Scope, Option<String>),
         keep: &str,
     ) -> Vec<String> {
+        let key = folder.as_deref().map(folders::key);
         let (older, rest) = std::mem::take(&mut self.keychain_entries)
             .into_iter()
-            .partition(|r| r.is(server, *scope, folder.as_deref()) && r.entry != keep);
+            .partition(|r| r.is(server, *scope, key.as_deref()) && r.entry != keep);
         self.keychain_entries = rest;
         older.into_iter().map(|r: KeychainRecord| r.entry).collect()
     }
@@ -514,5 +517,40 @@ mod tests {
         if cfg!(windows) {
             assert!(finds(&format!(r"\\?\{gone}"), &gone.to_uppercase()));
         }
+    }
+
+    #[test]
+    fn a_record_without_a_folder_never_matches_one_with_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_string_lossy().into_owned();
+        for scope in [Scope::User, Scope::Local] {
+            let mut file = SettingsFile::default();
+            file.add_record(KeychainRecord {
+                scope,
+                folder: None,
+                ..local("")
+            });
+            assert!(file.record("s", scope, Some(&folder)).is_none());
+            let key = ("s".to_string(), scope, Some(folder.clone()));
+            assert!(file.drop_older(&key, "other").is_empty());
+            assert!(file.record("s", scope, None).is_some());
+        }
+        let mut file = SettingsFile::default();
+        file.add_record(local(&folder));
+        assert!(file.record("s", Scope::Local, None).is_none());
+        let key = ("s".to_string(), Scope::Local, None);
+        assert!(file.drop_older(&key, "other").is_empty());
+    }
+
+    #[test]
+    fn a_relative_folder_is_never_resolved_against_the_process_folder() {
+        let here = std::env::current_dir().unwrap();
+        let here = folders::canonical(&here).unwrap();
+        let here = here.to_string_lossy().into_owned();
+        for relative in [".", "src", "./src"] {
+            assert!(!finds(relative, &here), "{relative}");
+            assert!(!finds(&here, relative), "{relative}");
+        }
+        assert!(finds("src", "./src/"), "the same text still matches");
     }
 }
