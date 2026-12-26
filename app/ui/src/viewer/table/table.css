@@ -21,6 +21,30 @@
   overflow-x: auto;
 }
 
+.tv-tabs [role="tab"],
+.tv-find button {
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tv-find button {
+  border-color: var(--border);
+}
+
+.tv-find input {
+  padding: 2px var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
 .tv-tabs [role="tab"][aria-selected="true"] {
   box-shadow: inset 0 -2px 0 var(--accent-bg);
 }

@@ -20,6 +20,25 @@
   font-size: var(--text-ui);
 }
 
+.code-toolbar button,
+.code-find button,
+.code-goto button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.code-toolbar button:hover,
+.code-find button:hover,
+.code-goto button:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
 .code-toolbar button[aria-pressed="true"],
 .code-find-case[aria-pressed="true"] {
   background: var(--accent-bg);
@@ -29,6 +48,11 @@
 .code-find input,
 .code-goto input {
   min-width: 12em;
+  padding: 2px var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
   font: inherit;
 }
 

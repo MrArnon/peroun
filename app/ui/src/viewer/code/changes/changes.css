@@ -10,6 +10,16 @@
   font-size: var(--text-small);
 }
 
+.code-summary button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
 .code-summary-plus,
 .code-summary-minus {
   font-family: var(--font-mono);
