@@ -79,6 +79,8 @@ const handle = (message) => {
     if (scenario.noRead) {
       process.stdin.pause();
       process.stdin.removeAllListeners("data");
+      // A paused input keeps no handle alive, so without this node would exit instead.
+      setInterval(() => {}, 60_000);
     }
   } else if (method === "textDocument/didOpen") {
     sendAll(scenario.onOpen, message.params?.textDocument?.uri);
