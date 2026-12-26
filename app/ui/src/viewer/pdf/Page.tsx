@@ -74,9 +74,10 @@ type Props = {
   scale: number;
   watcher: Watcher;
   query: string;
+  onSize?: (n: number, height: number) => void;
 };
 
-export function Page({ doc, n, base, scale, watcher, query }: Props) {
+export function Page({ doc, n, base, scale, watcher, query, onSize }: Props) {
   const [page, setPage] = useState<PdfPage | null>(null);
   const [near, setNear] = useState(false);
   const [layer, setLayer] = useState(0);
@@ -89,13 +90,17 @@ export function Page({ doc, n, base, scale, watcher, query }: Props) {
   useEffect(() => {
     let live = true;
     doc.page(n).then(
-      (p) => live && setPage(p),
+      (p) => {
+        if (!live) return;
+        setPage(p);
+        if (p.height !== base.h) onSize?.(n, p.height);
+      },
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [doc, n]);
+  }, [doc, n, base.h, onSize]);
 
   useEffect(() => {
     const el = box.current;

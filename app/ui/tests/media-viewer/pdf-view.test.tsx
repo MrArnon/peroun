@@ -108,7 +108,7 @@ const button = (name: RegExp) => screen.getByRole("button", { name });
 async function show(doc: FakeDoc, reloadKey = 0) {
   vi.mocked(library.openPdf).mockResolvedValueOnce(doc);
   const view = render(<PdfView {...viewProps(file, reloadKey)} />);
-  await waitFor(() => expect(watchedBoxes()).toHaveLength(doc.pages));
+  await waitFor(() => expect(watchedBoxes()).toHaveLength(Math.min(doc.pages, 3)));
   return view;
 }
 
@@ -136,12 +136,12 @@ test("pages_render_when_visible", async () => {
   expect(boxes[0].querySelector("canvas")).not.toBeNull();
   expect(boxes[1].querySelector("canvas")).not.toBeNull();
 
-  await trigger(boxes[5], true);
+  await trigger(boxes[2], true);
   await trigger(boxes[0], false);
-  await waitFor(() => expect(doc.rendered).toContain(6));
+  await waitFor(() => expect(doc.rendered).toContain(3));
   await waitFor(() => expect(released(watchedBoxes()[0])).toBe(true));
   expect(released(watchedBoxes()[1])).toBe(false);
-  expect(new Set(doc.rendered)).toEqual(new Set([1, 2, 6]));
+  expect(new Set(doc.rendered)).toEqual(new Set([1, 2, 3]));
 });
 
 test("page_jump_and_count", async () => {
@@ -149,7 +149,7 @@ test("page_jump_and_count", async () => {
   await expectPage(1, 20);
   await jumpTo(7);
   await expectPage(7, 20);
-  const box7 = watchedBoxes()[6];
+  const box7 = document.querySelector('.pdf-page[data-page="7"]') as Element;
   const scrolled =
     scrollIntoView.mock.contexts.some((el) => box7.contains(el as Element)) ||
     [...document.body.querySelectorAll("*")].some((el) => el.scrollTop > 0);
@@ -226,13 +226,15 @@ test("pdf_reload_keeps_the_page", async () => {
   await waitFor(() => expect(library.openPdf).toHaveBeenCalledTimes(2));
   expect(viewerApi.viewerBytes).toHaveBeenCalledTimes(2);
   await waitFor(() => expect(first.destroy).toHaveBeenCalled());
-  await waitFor(() => expect(watchedBoxes()).toHaveLength(20));
+  await waitFor(() =>
+    expect(watchedBoxes().map((b) => b.getAttribute("data-page"))).toContain("7"),
+  );
   await expectPage(7, 20);
 
   const third = fakeDoc(5);
   vi.mocked(library.openPdf).mockResolvedValueOnce(third);
   view.rerender(<PdfView {...viewProps(file, 2)} />);
-  await waitFor(() => expect(watchedBoxes()).toHaveLength(5));
+  await waitFor(() => expect(watchedBoxes().at(-1)?.getAttribute("data-page")).toBe("5"));
   await expectPage(5, 5);
   expect(second.destroy).toHaveBeenCalled();
   expect(third.destroy).not.toHaveBeenCalled();

@@ -2,6 +2,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +18,11 @@ import { makeWatcher, Page } from "./Page";
 import "./pdf.css";
 
 const PAD = 16;
+// Matches the gap between pages in pdf.css.
+const GAP = 12;
+// Pages mount within this many of the shown ones, and never more than MOST at once.
+const AROUND = 2;
+const MOST = 64;
 const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 const stepFrom = (scale: number, direction: 1 | -1) =>
@@ -90,23 +96,55 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const jumped = useRef<number | null>(null);
   const pageRef = useRef(page);
   pageRef.current = page;
+  const [view, setView] = useState({ top: 0, height: 0 });
+  // Heights of the pages that differ from the first one, by page number.
+  const odd = useRef(new Map<number, number>());
+  const [, setOddCount] = useState(0);
 
   const doc = open?.doc ?? null;
   const fit = open && viewW > 0 ? (viewW - 2 * PAD) / open.base.w : 1;
   const scale = zoom ?? fit;
+  const geo = useRef({ baseH: 0, scale, count: 0, first: 1 });
+  geo.current = { ...geo.current, baseH: open?.base.h ?? 0, scale, count: doc?.pages ?? 0 };
 
-  const boxOf = (n: number) =>
-    scroller.current?.querySelector<HTMLElement>(`.pdf-page[data-page="${n}"]`) ?? null;
+  // Page layout is worked out from the first page's size and the odd ones, never from the DOM.
+  const heightOf = (n: number) => (odd.current.get(n) ?? geo.current.baseH) * geo.current.scale;
+  const offsetOf = (n: number) => {
+    const g = geo.current;
+    let y = (n - 1) * (g.baseH * g.scale + GAP);
+    for (const [k, h] of odd.current) if (k < n) y += (h - g.baseH) * g.scale;
+    return y;
+  };
+  const pageAt = (y: number) => {
+    const g = geo.current;
+    const slot = g.baseH * g.scale + GAP;
+    let at = 0;
+    let from = 1;
+    for (const [k, h] of [...odd.current].sort((a, b) => a[0] - b[0])) {
+      if (y < at + (k - from) * slot) break;
+      at += (k - from) * slot;
+      const own = h * g.scale + GAP;
+      if (y < at + own) return k;
+      at += own;
+      from = k + 1;
+    }
+    return Math.max(1, Math.min(g.count, from + Math.floor(Math.max(0, y - at) / slot)));
+  };
+
+  const onSize = useCallback((n: number, h: number) => {
+    const g = geo.current;
+    odd.current.set(n, h);
+    const el = scroller.current;
+    if (el && n < g.first) el.scrollTop += (h - g.baseH) * g.scale;
+    setOddCount(odd.current.size);
+  }, []);
 
   // Where the shown page sits in the view, so a zoom or a reload can keep it there.
   const place = (): Keep => {
     const n = pageRef.current;
-    const box = boxOf(n);
     const el = scroller.current;
-    const frac =
-      box && el && box.offsetHeight > 0
-        ? (el.scrollTop + PAD - box.offsetTop) / box.offsetHeight
-        : 0;
+    const h = heightOf(n);
+    const frac = el && h > 0 ? (el.scrollTop - offsetOf(n)) / h : 0;
     return { n, frac: Math.max(0, Math.min(1, frac)) };
   };
 
@@ -125,6 +163,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
         if (shown.current) keep.current = { ...place(), n: Math.min(pageRef.current, next.pages) };
         shown.current = true;
         texts.current = new Map();
+        odd.current = new Map();
         setPage((p) => Math.min(p, next.pages));
         setError(null);
         setOpen({ doc: next, base: { w: first.width, h: first.height }, gen });
@@ -151,6 +190,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     if (!el) return;
     const observer = new ResizeObserver(() => {
       setViewW(el.clientWidth);
+      setView({ top: el.scrollTop, height: el.clientHeight });
       watcher.resize();
     });
     observer.observe(el);
@@ -162,9 +202,9 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     const k = keep.current;
     const el = scroller.current;
     keep.current = null;
-    const box = k && boxOf(k.n);
-    if (!k || !el || !box) return;
-    el.scrollTop = box.offsetTop - PAD + k.frac * box.offsetHeight;
+    if (!k || !el) return;
+    el.scrollTop = offsetOf(k.n) + k.frac * heightOf(k.n);
+    setView({ top: el.scrollTop, height: el.clientHeight });
   }, [open, scale]);
 
   useEffect(() => setDraft(String(page)), [page]);
@@ -174,7 +214,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     const target = Math.max(1, Math.min(doc.pages, Math.round(n)));
     setPage(target);
     jumped.current = target;
-    boxOf(target)?.scrollIntoView({ block: "start" });
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = offsetOf(target);
+    setView({ top: el.scrollTop, height: el.clientHeight });
   };
 
   const zoomTo = (next: number | null) => {
@@ -185,18 +228,13 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const onScroll = () => {
     const el = scroller.current;
     if (!el || !doc) return;
+    setView({ top: el.scrollTop, height: el.clientHeight });
     const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
     // A page jumped to near the end cannot reach the top of the view; it stays the shown one.
     const j = jumped.current;
     jumped.current = null;
     if (atEnd) return setPage(j ?? doc.pages);
-    const line = el.scrollTop + el.clientHeight * 0.3;
-    let n = 1;
-    for (const box of el.querySelectorAll<HTMLElement>(".pdf-page")) {
-      if (box.offsetTop > line) break;
-      n = Number(box.dataset.page);
-    }
-    setPage(n);
+    setPage(pageAt(el.scrollTop + el.clientHeight * 0.3 - PAD));
   };
 
   const search = async () => {
@@ -226,6 +264,13 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     setFound(null);
     setNone(false);
   };
+
+  const count = doc?.pages ?? 0;
+  const first = pageAt(view.top - PAD);
+  const lo = Math.max(1, first - AROUND);
+  const hi = Math.min(count, pageAt(view.top + view.height - PAD) + AROUND, lo + MOST - 1);
+  geo.current.first = first;
+  const mounted = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
 
   const failure = error ? (
     <div className="pdf-failed">
@@ -363,18 +408,25 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
       >
         {open ? (
           <div className="pdf-pages" key={open.gen}>
-            {Array.from({ length: open.doc.pages }, (_, i) => (
+            {lo > 1 ? <div className="pdf-spacer" style={{ height: offsetOf(lo) - GAP }} /> : null}
+            {mounted.map((n) => (
               <Page
-                // biome-ignore lint/suspicious/noArrayIndexKey: a document's pages are fixed
-                key={i + 1}
+                key={n}
                 doc={open.doc}
-                n={i + 1}
+                n={n}
                 base={open.base}
                 scale={scale}
                 watcher={watcher}
                 query={finding ? query : ""}
+                onSize={onSize}
               />
             ))}
+            {hi < count ? (
+              <div
+                className="pdf-spacer"
+                style={{ height: offsetOf(count + 1) - offsetOf(hi + 1) - GAP }}
+              />
+            ) : null}
           </div>
         ) : null}
       </section>
