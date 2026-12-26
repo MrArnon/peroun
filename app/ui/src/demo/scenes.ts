@@ -6,6 +6,7 @@ import { COMPOSER_STATES, COMPOSER_TITLES, type ComposerState, composerScene } f
 import type { Scene } from "./fake";
 import { longManagerScene, managerScene } from "./manager";
 import { chatTab, dir, HOUR, history, live, ready } from "./parts";
+import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
   | "empty"
@@ -22,7 +23,8 @@ export type DemoState =
   | "profile-error"
   | CheckState
   | ManagerState
-  | ComposerState;
+  | ComposerState
+  | ViewerState;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -50,6 +52,7 @@ export const CHECK_STATES = ["long-text", "notifications", "modes"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 
 export { COMPOSER_STATES, type ComposerState } from "./composer";
+export { VIEWER_STATES, type ViewerState } from "./viewers";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "empty", title: "Empty app with the brand mark" },
@@ -87,6 +90,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "notifications", title: "Notification settings with a problem and a test result" },
   { id: "modes", title: "Mode colours beside Needs you and Failed" },
   ...COMPOSER_STATES.map((id) => ({ id, title: COMPOSER_TITLES[id] })),
+  ...VIEWER_STATES.map((id) => ({ id, title: VIEWER_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -407,6 +411,9 @@ export type DemoScene = Scene & { layout: Layout };
 const isComposerState = (s: DemoState): s is ComposerState =>
   (COMPOSER_STATES as readonly string[]).includes(s);
 
+const isViewerState = (s: DemoState): s is ViewerState =>
+  (VIEWER_STATES as readonly string[]).includes(s);
+
 const twoPanes: Layout = {
   panes: [
     { tabs: [chatTab("alpha")], active: chatTab("alpha") },
@@ -430,6 +437,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
     layout: twoPanes,
   };
   if (isComposerState(state)) return composerScene(state, base, chat);
+  if (isViewerState(state)) return viewerScene(state, base);
   switch (state) {
     case "empty":
     case "new-session":
