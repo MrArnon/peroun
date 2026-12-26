@@ -147,11 +147,15 @@ export function Results({ results, onOpen }: Props) {
                     {l.open ? "▾" : "▸"}
                   </span>
                   <span className="search-path">{visibleText(l.path)}</span>
+                  <span className="visually-hidden">, </span>
                   <span className="search-count">{l.count}</span>
+                  <span className="visually-hidden">{l.count === 1 ? " match" : " matches"}</span>
                 </>
               ) : (
                 <>
+                  <span className="visually-hidden">Line </span>
                   <span className="search-line">{l.hit.line}</span>
+                  <span className="visually-hidden">: </span>
                   <Marked hit={l.hit} />
                 </>
               )}

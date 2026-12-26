@@ -11,11 +11,15 @@ const LIMIT = 50;
 const RECENT = 20;
 
 type Row = { path: string; name: string; dir: string };
+type Found = { folder: string; rows: Row[]; truncated: boolean; failed: string | null };
 
-function rowOf(path: string, base: string): Row {
+function rowOf(path: string, folder: string): Row {
+  const base = folder.replace(/[\\/]+$/, "");
   const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   let dir = i < 0 ? "" : path.slice(0, i);
-  if (base && dir.startsWith(base)) dir = dir.slice(base.length).replace(/^[\\/]/, "");
+  if (base && (dir === base || dir.startsWith(`${base}/`) || dir.startsWith(`${base}\\`))) {
+    dir = dir.slice(base.length + 1);
+  }
   return { path, name: path.slice(i + 1), dir };
 }
 
@@ -44,7 +48,7 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
   const ref = useRef<HTMLDivElement>(null);
   const uid = useId();
   const [text, setText] = useState("");
-  const [found, setFound] = useState<{ rows: Row[]; truncated: boolean } | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
   const [selected, setSelected] = useState(0);
   const seq = useRef(0);
   useModal(ref, onClose);
@@ -53,11 +57,10 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
 
   useEffect(() => {
     const id = ++seq.current;
-    setFound(null);
     setSelected(0);
     if (!folder || !query) return;
-    const done = (rows: Row[], truncated: boolean) => {
-      if (id === seq.current) setFound({ rows, truncated });
+    const done = (rows: Row[], truncated: boolean, failed: string | null = null) => {
+      if (id === seq.current) setFound({ folder, rows, truncated, failed });
     };
     const timer = setTimeout(() => {
       workspaceFiles(folder, query, LIMIT).then(
@@ -66,16 +69,17 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
             r.files.filter((f) => f.kind === "file").map((f) => rowOf(f.path, "")),
             r.truncated,
           ),
-        () => done([], false),
+        (e: unknown) => done([], false, e instanceof Error ? e.message : String(e)),
       );
     }, QUICK_OPEN_DELAY_MS);
     return () => clearTimeout(timer);
   }, [folder, query]);
 
   const fromRecent = !query;
+  const answer = !fromRecent && found?.folder === folder ? found : null;
   const rows = fromRecent
-    ? recent.slice(0, RECENT).map((p) => rowOf(p, folder ?? ""))
-    : (found?.rows ?? []);
+    ? [...new Set(recent)].slice(0, RECENT).map((p) => rowOf(p, folder ?? ""))
+    : (answer?.rows ?? []);
   const current = rows.length ? Math.min(selected, rows.length - 1) : -1;
 
   const open = (row: Row, side: boolean) => {
@@ -100,11 +104,13 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
   const n = rows.length;
   const note = !folder
     ? "Open a session or a repository first"
-    : found && !n
-      ? "No files match"
-      : found
-        ? `${n} ${n === 1 ? "file" : "files"}`
-        : "";
+    : answer?.failed != null
+      ? "Could not list files"
+      : answer && !n
+        ? "No files match"
+        : answer
+          ? `${n} ${n === 1 ? "file" : "files"}`
+          : "";
   const optionId = (i: number) => `${uid}o${i}`;
 
   return createPortal(
@@ -125,10 +131,11 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
         />
-        <p role="status" className="quickopen-note">
-          {note}
-        </p>
-        {found?.truncated && <p className="quickopen-note">Showing 50; type more to narrow</p>}
+        <div role="status" className="quickopen-status">
+          {note ? <p className="quickopen-note">{note}</p> : null}
+          {answer?.failed ? <p className="quickopen-note">{visibleText(answer.failed)}</p> : null}
+          {answer?.truncated && <p className="quickopen-note">Showing 50; type more to narrow</p>}
+        </div>
         <div id={`${uid}l`} role="listbox" aria-label="Files" className="quickopen-list">
           {rows.map((row, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled on the field

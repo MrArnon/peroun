@@ -6,16 +6,22 @@ export function parse(text: string): { query: string; line: number | null; colum
   return { query: m[1], line: Number(m[2]), column: m[3] ? Number(m[3]) : null };
 }
 
-/** Indexes of `query`'s letters in `name`, in order, ignoring case; empty when they are not all there. */
+/** Code-unit indexes in `name` of `query`'s letters, in order, ignoring case; empty when they are not all there. */
 export function marked(name: string, query: string): number[] {
   const out: number[] = [];
-  const low = name.toLowerCase();
-  let at = 0;
-  for (const ch of query.toLowerCase()) {
-    const i = low.indexOf(ch, at);
-    if (i < 0) return [];
-    out.push(i);
-    at = i + ch.length;
+  let i = 0;
+  for (const ch of query) {
+    const want = ch.toLowerCase();
+    for (;;) {
+      if (i >= name.length) return [];
+      const c = String.fromCodePoint(name.codePointAt(i) ?? 0);
+      const at = i;
+      i += c.length;
+      if (c.toLowerCase() !== want) continue;
+      out.push(at);
+      if (c.length === 2) out.push(at + 1);
+      break;
+    }
   }
   return out;
 }

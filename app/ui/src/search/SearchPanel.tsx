@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { SearchResults } from "../api";
+import { visibleText } from "../changes/visible";
 import { filesSearch } from "../editor/editorApi";
 import { Results } from "./Results";
 import "./search.css";
@@ -23,7 +24,8 @@ export function SearchPanel({ folder, openFile }: SearchProps) {
   const [answer, setAnswer] = useState<{
     id: number;
     folder: string;
-    results: SearchResults;
+    results: SearchResults | null;
+    failed: string | null;
   } | null>(null);
   const [running, setRunning] = useState(false);
   const seq = useRef(0);
@@ -39,21 +41,15 @@ export function SearchPanel({ folder, openFile }: SearchProps) {
     const query = { text, matchCase, wholeWord, regex, include: include || null };
     const timer = setTimeout(() => {
       setRunning(true);
-      filesSearch(folder, query)
-        .catch(
-          (e: unknown): SearchResults => ({
-            files: [],
-            matches: 0,
-            capped: false,
-            timedOut: false,
-            error: String(e),
-          }),
-        )
-        .then((results) => {
-          if (id !== seq.current) return;
-          setRunning(false);
-          setAnswer({ id, folder, results });
-        });
+      const done = (results: SearchResults | null, failed: string | null) => {
+        if (id !== seq.current) return;
+        setRunning(false);
+        setAnswer({ id, folder, results, failed });
+      };
+      filesSearch(folder, query).then(
+        (results) => done(results, null),
+        (e: unknown) => done(null, e instanceof Error ? e.message : String(e)),
+      );
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [folder, text, matchCase, wholeWord, regex, include]);
@@ -102,7 +98,15 @@ export function SearchPanel({ folder, openFile }: SearchProps) {
           Searching…
         </p>
       )}
-      {answer?.folder === folder && (
+      {answer?.folder === folder && answer.failed !== null && (
+        <div className="search-summary">
+          <div role="status">
+            <p>Search failed</p>
+            {answer.failed ? <p>{visibleText(answer.failed)}</p> : null}
+          </div>
+        </div>
+      )}
+      {answer?.folder === folder && answer.results && (
         <Results
           key={answer.id}
           results={answer.results}

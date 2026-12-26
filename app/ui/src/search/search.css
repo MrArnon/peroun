@@ -143,5 +143,7 @@
 .search-text mark {
   border-radius: 2px;
   background: var(--warn-bg);
-  color: inherit;
+  color: var(--warn-fg);
+  font-weight: 700;
+  text-decoration: underline;
 }
