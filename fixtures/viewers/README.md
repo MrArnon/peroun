@@ -22,7 +22,7 @@ fixture managed to make.
 | `beta.tsv` | the same 41 rows tab-separated, LF | `text.mjs` |
 | `gamma.xlsx` | sheets "Data" (dates as serials with date and date-time formats, `#DIV/0!` from a formula, `#N/A`, a `SUM` with its cached value) and "Calc" (a string formula, a truth formula) | `sheets.mjs` |
 | `delta.ods` | the same two sheets in OpenDocument form, with repeated columns and trailing repeated empty rows; Peroun leaves `.ods` to the default app, so it is detected as `other` | `sheets.mjs` |
-| `epsilon-<codec>.parquet` | 30 rows in two row groups (20 + 10): `id` int64, `name` text with nulls, `score` double, `day` date, `tags` a list of text (nested); one file per codec: snappy, zstd, gzip, lz4 (LZ4_RAW), brotli | `parquet-gen` |
+| `epsilon-<codec>.parquet` | 30 rows in two row groups (20 + 10): `id` int64, `name` text with nulls, `score` double, `day` date, `tags` a list of text (nested); one file per codec: snappy, zstd, gzip, lz4 (LZ4_RAW), brotli; Peroun 0.7.0 leaves `.parquet` to the default app, so it is detected as `other` and read only by the `parquet` feature's tests | `parquet-gen` |
 | `zeta.ipynb` | nbformat 4.5, Python: a Markdown cell with an attachment, stdout and stderr streams, an execute result, PNG, JPEG, GIF and SVG outputs, an HTML table output with a remote image and a script, a Markdown output, a widget output, a script output, an error with ANSI codes, a raw cell | `text.mjs` |
 | `eta.docx` | headings, a two-level list, a table, a PNG image, a header, a footnote, an outside link, and a paragraph style named `body` coloured red | `docx.mjs` |
 | `eta-altchunk.docx` | an embedded HTML part (altChunk) holding a `target=_top` link, a remote image and a script | `docx.mjs` |

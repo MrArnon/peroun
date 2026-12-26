@@ -29,3 +29,7 @@ What Plan 4 leaves, from its spec's [Plan 4b](../specs/2026-12-26-viewers.md#pla
 - Opening a file by dropping it on a pane.
 - Reading legacy `.xls` behind a pre-scan of its records that Peroun writes itself (Plan 4 opens
   it with the default app, spec Decision 41).
+- Reading hostile-input formats (Parquet, `.xls`, `.xlsb`, `.ods`) in a separate reader process
+  with an OS memory limit. Plan 4 opens them with the default app: its Parquet reader, behind the
+  off-by-default `peroun-tables` feature `parquet`, builds rows without a bound Peroun can set
+  (spec, final review 7).

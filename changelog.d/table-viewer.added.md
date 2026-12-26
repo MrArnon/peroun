@@ -1,1 +1,1 @@
-Tables (CSV, TSV, spreadsheets and Parquet) show in a grid with sorting and find.
+Tables (CSV, TSV and spreadsheets) show in a grid with sorting and find.
