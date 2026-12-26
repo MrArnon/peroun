@@ -2,25 +2,28 @@
 
 use std::path::Path;
 
-use parquet as _;
-use serde_json as _;
-
 #[cfg(test)]
 use rust_xlsxwriter as _;
 #[cfg(test)]
 use tempfile as _;
 
 mod csv_table;
+mod find;
 mod model;
 mod ods_scan;
+mod open;
+mod parquet_table;
 mod sheet;
+mod sort;
 mod zip_guard;
 
 pub use csv_table::sniff_delimiter;
 pub use model::{Column, ColumnType, Format, Info, Row, TableError, column_name};
 
 use csv_table::CsvTable;
+use parquet_table::ParquetTable;
 use sheet::SheetTable;
+use sort::Keys;
 
 pub const PAGE_MAX: usize = 500;
 pub const INDEX_EVERY: u64 = 256;
@@ -47,14 +50,72 @@ fn csv_note(stopped: bool, widened: bool) -> Option<String> {
     (!text.is_empty()).then(|| text.join(". "))
 }
 
-enum Reader {
+pub(crate) enum Reader {
     Csv(CsvTable),
     Sheet(SheetTable),
+    Parquet(ParquetTable),
 }
 
-/// An open table: a CSV indexed in the background, or one sheet of a workbook.
+impl Reader {
+    fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, TableError> {
+        match self {
+            Self::Csv(csv) => csv.rows(offset, limit),
+            Self::Sheet(sheet) => Ok(sheet.rows(offset, limit)),
+            Self::Parquet(parquet) => parquet.rows(offset, limit),
+        }
+    }
+
+    fn rows_at(&mut self, indices: &[u64]) -> Result<Vec<Row>, TableError> {
+        match self {
+            Self::Csv(csv) => csv.rows_at(indices),
+            Self::Sheet(sheet) => Ok(indices
+                .iter()
+                .map_while(|&index| sheet.rows(index, 1).pop())
+                .collect()),
+            Self::Parquet(parquet) => parquet.rows_at(indices),
+        }
+    }
+
+    fn column_values(
+        &mut self,
+        column: usize,
+        limit: u64,
+        each: &mut dyn FnMut(Option<&str>),
+    ) -> Result<(), TableError> {
+        match self {
+            Self::Csv(csv) => csv.column_values(column, limit, each),
+            Self::Parquet(parquet) => parquet.column_values(column, limit, each),
+            Self::Sheet(sheet) => {
+                let mut offset = 0;
+                while offset < limit {
+                    let want =
+                        usize::try_from(limit - offset).map_or(PAGE_MAX, |n| n.min(PAGE_MAX));
+                    let page = sheet.rows(offset, want);
+                    if page.is_empty() {
+                        break;
+                    }
+                    for row in &page {
+                        each(row.get(column).and_then(Option::as_deref));
+                    }
+                    offset += page.len() as u64;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The shown order of a sorted table: file row numbers, and the column and direction.
+struct Order {
+    column: usize,
+    descending: bool,
+    rows: Vec<u32>,
+}
+
+/// An open table: a CSV indexed in the background, one sheet of a workbook, or a Parquet file.
 pub struct Table {
     reader: Reader,
+    order: Option<Order>,
 }
 
 // Tables are read on worker threads.
@@ -70,25 +131,14 @@ impl Table {
 
     /// `open` with `SHEET_MAX_CELLS` replaced, for tests.
     pub fn open_with_limits(path: &Path, sheet_max_cells: u64) -> Result<Table, TableError> {
-        let extension = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase)
-            .unwrap_or_default();
-        let sheet = |format| SheetTable::open(path, format, sheet_max_cells).map(Reader::Sheet);
-        let reader = match extension.as_str() {
-            "csv" => Reader::Csv(CsvTable::open(path, false)?),
-            "tsv" | "tab" => Reader::Csv(CsvTable::open(path, true)?),
-            "xlsx" => sheet(Format::Xlsx)?,
-            "xlsm" => sheet(Format::Xlsm)?,
-            "xlsb" => sheet(Format::Xlsb)?,
-            "ods" => sheet(Format::Ods)?,
-            _ => return Err(TableError::Unsupported),
-        };
-        Ok(Table { reader })
+        Ok(Table {
+            reader: open::reader(path, sheet_max_cells)?,
+            order: None,
+        })
     }
 
     pub fn info(&self) -> Info {
+        let sort = self.order.as_ref().map(|o| (o.column, o.descending));
         match &self.reader {
             Reader::Csv(csv) => {
                 let (rows, counting) = csv.count();
@@ -107,7 +157,7 @@ impl Table {
                     header: csv.header(),
                     delimiter: Some(delimiter),
                     encoding: Some(csv.encoding()),
-                    sort: None,
+                    sort,
                     note: csv_note(csv.stopped(), csv.widened()),
                 }
             }
@@ -121,33 +171,121 @@ impl Table {
                 header: sheet.header(),
                 delimiter: None,
                 encoding: None,
-                sort: None,
+                sort,
+                note: None,
+            },
+            Reader::Parquet(parquet) => Info {
+                format: Format::Parquet,
+                sheets: Vec::new(),
+                sheet: 0,
+                columns: parquet.columns(),
+                rows: parquet.row_count(),
+                counting: false,
+                header: true,
+                delimiter: None,
+                encoding: None,
+                sort,
                 note: None,
             },
         }
     }
 
     pub fn select_sheet(&mut self, sheet: usize) -> Result<(), TableError> {
+        self.order = None;
         match &mut self.reader {
-            Reader::Csv(_) if sheet == 0 => Ok(()),
-            Reader::Csv(_) => Err(TableError::Unsupported),
+            Reader::Csv(_) | Reader::Parquet(_) if sheet == 0 => Ok(()),
+            Reader::Csv(_) | Reader::Parquet(_) => Err(TableError::Unsupported),
             Reader::Sheet(table) => table.select(sheet),
         }
     }
 
     pub fn set_header(&mut self, header: bool) -> Result<(), TableError> {
+        self.order = None;
         match &mut self.reader {
             Reader::Csv(csv) => csv.set_header(header),
             Reader::Sheet(sheet) => sheet.set_header(header),
+            Reader::Parquet(_) => {}
         }
         Ok(())
     }
 
     pub fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, TableError> {
         let limit = limit.min(PAGE_MAX);
-        match &mut self.reader {
-            Reader::Csv(csv) => csv.rows(offset, limit),
-            Reader::Sheet(sheet) => Ok(sheet.rows(offset, limit)),
+        let Self { reader, order } = self;
+        match order {
+            None => reader.rows(offset, limit),
+            Some(order) => {
+                let len = order.rows.len();
+                let start = usize::try_from(offset).unwrap_or(len).min(len);
+                let end = start.saturating_add(limit).min(len);
+                let indices: Vec<u64> = order.rows[start..end]
+                    .iter()
+                    .map(|&r| u64::from(r))
+                    .collect();
+                reader.rows_at(&indices)
+            }
+        }
+    }
+
+    pub fn sort(&mut self, column: Option<usize>, descending: bool) -> Result<(), TableError> {
+        self.sort_with_limit(column, descending, SORT_MAX_ROWS)
+    }
+
+    /// `sort` with `SORT_MAX_ROWS` replaced by `limit`.
+    pub fn sort_with_limit(
+        &mut self,
+        column: Option<usize>,
+        descending: bool,
+        limit: u64,
+    ) -> Result<(), TableError> {
+        self.order = None;
+        let Some(column) = column else {
+            return Ok(());
+        };
+        self.wait_counted();
+        let info = self.info();
+        let Some(kind) = info.columns.get(column).map(|c| c.kind) else {
+            return Ok(());
+        };
+        if info.rows > limit || info.rows > u64::from(u32::MAX) {
+            return Err(TableError::TooManyToSort);
+        }
+        let mut keys = Keys::new(kind, info.rows);
+        let mut failed = Ok(());
+        self.reader.column_values(column, info.rows, &mut |value| {
+            if failed.is_ok() {
+                failed = keys.push(value);
+            }
+        })?;
+        failed?;
+        while (keys.len() as u64) < info.rows {
+            keys.push(None)?;
+        }
+        self.order = Some(Order {
+            column,
+            descending,
+            rows: keys.order(descending),
+        });
+        Ok(())
+    }
+
+    /// The next cell holding `query` in the shown order, from the cell after `from` (before it
+    /// when `backwards`), or from the first (last) cell; `None` at the end, without wrapping.
+    pub fn find(
+        &mut self,
+        query: &str,
+        from: Option<(u64, usize)>,
+        backwards: bool,
+    ) -> Result<Option<(u64, usize)>, TableError> {
+        if query.is_empty() {
+            return Ok(None);
+        }
+        if backwards {
+            self.wait_counted();
+            let total = self.info().rows;
+            find::backwards(&mut |o, l| self.rows(o, l), query, from, total)
+        } else {
+            find::forwards(&mut |o, l| self.rows(o, l), query, from)
         }
     }
 

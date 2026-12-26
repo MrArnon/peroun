@@ -320,6 +320,13 @@ impl Records {
         self.record.len()
     }
 
+    pub(crate) fn field(&self, column: usize) -> Option<String> {
+        self.record
+            .get(column)
+            .filter(|field| !field.is_empty())
+            .map(|field| self.encoding.decode(field))
+    }
+
     pub(crate) fn row(&self) -> Row {
         self.record
             .iter()

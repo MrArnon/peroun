@@ -4,14 +4,7 @@ use std::borrow::Cow;
 
 use calamine::{Data, DataRef, ExcelDateTime};
 
-fn float(value: f64) -> String {
-    let magnitude = value.abs();
-    if magnitude != 0.0 && !(1e-5..1e16).contains(&magnitude) {
-        format!("{value:e}")
-    } else {
-        format!("{value}")
-    }
-}
+use crate::model::float_text as float;
 
 fn duration(seconds: i64) -> String {
     let sign = if seconds < 0 { "-" } else { "" };

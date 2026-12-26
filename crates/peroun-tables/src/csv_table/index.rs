@@ -157,17 +157,15 @@ impl CsvTable {
         }
     }
 
-    pub(crate) fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, TableError> {
-        let limit = limit.min(PAGE_MAX);
-        let Some(record) = offset.checked_add(u64::from(self.header)) else {
-            return Ok(Vec::new());
-        };
+    /// Records positioned so the next one read is `record` (the header counts), or `None` past
+    /// the end.
+    fn records_at(&self, record: u64) -> Result<Option<Records>, TableError> {
         let (position, first) = {
             let state = self.shared.lock();
             if !state.counting && record >= state.records {
                 return match &state.failed {
                     Some(error) => Err(error.clone()),
-                    None => Ok(Vec::new()),
+                    None => Ok(None),
                 };
             }
             let point = usize::try_from(record / INDEX_EVERY).unwrap_or(usize::MAX);
@@ -185,9 +183,31 @@ impl CsvTable {
         let mut records = Records::open(&self.source, position, self.delimiter, self.encoding)?;
         for _ in first..record {
             if records.next()?.is_none() {
-                return Ok(Vec::new());
+                return Ok(None);
             }
         }
+        Ok(Some(records))
+    }
+
+    fn finish(&self, mut page: Vec<Row>) -> Vec<Row> {
+        let widest = page.iter().map(Vec::len).max().unwrap_or(0);
+        let width = {
+            let mut state = self.shared.lock();
+            state.widest = state.widest.max(widest);
+            state.widest.max(self.sample_width)
+        };
+        pad(&mut page, width);
+        page
+    }
+
+    pub(crate) fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, TableError> {
+        let limit = limit.min(PAGE_MAX);
+        let Some(record) = offset.checked_add(u64::from(self.header)) else {
+            return Ok(Vec::new());
+        };
+        let Some(mut records) = self.records_at(record)? else {
+            return Ok(Vec::new());
+        };
         let mut page = Vec::with_capacity(limit);
         let mut budget = Budget::page(self.width());
         while page.len() < limit {
@@ -196,14 +216,63 @@ impl CsvTable {
             }
             page.push(records.row());
         }
-        let widest = page.iter().map(Vec::len).max().unwrap_or(0);
-        let width = {
-            let mut state = self.shared.lock();
-            state.widest = state.widest.max(widest);
-            state.widest.max(self.sample_width)
-        };
-        pad(&mut page, width);
-        Ok(page)
+        Ok(self.finish(page))
+    }
+
+    /// Data rows by index in the order given; a reader moves on when the next index is near.
+    pub(crate) fn rows_at(&mut self, indices: &[u64]) -> Result<Vec<Row>, TableError> {
+        let header = u64::from(self.header);
+        let mut page = Vec::with_capacity(indices.len().min(PAGE_MAX));
+        let mut budget = Budget::page(self.width());
+        let mut cursor: Option<(u64, Records)> = None;
+        for &index in indices.iter().take(PAGE_MAX) {
+            let Some(record) = index.checked_add(header) else {
+                break;
+            };
+            let near = cursor
+                .as_ref()
+                .is_some_and(|(next, _)| *next <= record && record - *next < INDEX_EVERY);
+            let mut records = match cursor.take() {
+                Some((next, mut records)) if near => {
+                    for _ in next..record {
+                        if records.next()?.is_none() {
+                            return Ok(self.finish(page));
+                        }
+                    }
+                    records
+                }
+                _ => match self.records_at(record)? {
+                    Some(records) => records,
+                    None => break,
+                },
+            };
+            if records.next()?.is_none() || !budget.admits(&records) {
+                break;
+            }
+            page.push(records.row());
+            cursor = Some((record + 1, records));
+        }
+        Ok(self.finish(page))
+    }
+
+    /// The text of one column for the first `limit` data rows, in file order.
+    pub(crate) fn column_values(
+        &self,
+        column: usize,
+        limit: u64,
+        each: &mut dyn FnMut(Option<&str>),
+    ) -> Result<(), TableError> {
+        let mut records = Records::open(&self.source, self.start, self.delimiter, self.encoding)?;
+        if self.header && records.next()?.is_none() {
+            return Ok(());
+        }
+        for _ in 0..limit {
+            if records.next()?.is_none() {
+                break;
+            }
+            each(records.field(column).as_deref());
+        }
+        Ok(())
     }
 }
 

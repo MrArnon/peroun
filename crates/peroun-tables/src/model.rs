@@ -75,6 +75,16 @@ impl fmt::Display for TableError {
 
 impl std::error::Error for TableError {}
 
+/// Shortest text that reads back as `value`, with an exponent far from 1.
+pub(crate) fn float_text(value: f64) -> String {
+    let magnitude = value.abs();
+    if magnitude != 0.0 && !(1e-5..1e16).contains(&magnitude) {
+        format!("{value:e}")
+    } else {
+        format!("{value}")
+    }
+}
+
 /// Spreadsheet-style column letters: 0 is `A`, 25 is `Z`, 26 is `AA`.
 pub fn column_name(index: usize) -> String {
     let mut n = index + 1;
