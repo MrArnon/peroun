@@ -140,36 +140,14 @@ pub(crate) fn read_disk(path: &Path, limit: u64) -> Disk {
     Disk::Read { bytes, meta }
 }
 
-// Opening a FIFO for reading waits for a writer unless the open is non-blocking. The values are
-// the systems' own `O_NONBLOCK`.
-#[cfg(any(target_os = "linux", target_os = "android"))]
-const NONBLOCK: i32 = 0o4000;
-#[cfg(any(
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "freebsd",
-    target_os = "netbsd",
-    target_os = "openbsd",
-    target_os = "dragonfly"
-))]
-const NONBLOCK: i32 = 0x4;
-
+// Opening a FIFO for reading waits for a writer unless the open is non-blocking.
 fn open_regular(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "netbsd",
-        target_os = "openbsd",
-        target_os = "dragonfly"
-    ))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(NONBLOCK);
+        options.custom_flags(nix::libc::O_NONBLOCK);
     }
     options.open(path)
 }
