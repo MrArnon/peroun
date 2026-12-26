@@ -152,6 +152,7 @@ struct Inner {
     settings_file: PathBuf,
     sink: Sink,
     state: Mutex<State>,
+    stopping: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
 #[derive(Default)]
@@ -517,16 +518,6 @@ fn stop_all(servers: &[Arc<Server>]) {
     }
 }
 
-fn stop_later(servers: Vec<Arc<Server>>) {
-    if servers.is_empty() {
-        return;
-    }
-    let spawned = std::thread::Builder::new()
-        .name("lsp-stop".into())
-        .spawn(move || stop_all(&servers));
-    drop(spawned);
-}
-
 impl Entry {
     fn turn(&mut self) -> Turn {
         self.issued += 1;
@@ -593,6 +584,19 @@ impl Entry {
 }
 
 impl Inner {
+    /// Stops servers taken out of the hub on a thread that `shutdown_all` still waits for.
+    fn stop_later(&self, servers: Vec<Arc<Server>>) {
+        if servers.is_empty() {
+            return;
+        }
+        let mut stopping = self.stopping.lock().unwrap_or_else(PoisonError::into_inner);
+        stopping.retain(|h| !h.is_finished());
+        let spawned = std::thread::Builder::new()
+            .name("lsp-stop".into())
+            .spawn(move || stop_all(&servers));
+        stopping.extend(spawned.ok());
+    }
+
     fn emit(&self, events: Vec<HubEvent>) {
         for event in events {
             (self.sink)(event);
@@ -1137,6 +1141,7 @@ impl LspHub {
                 settings,
                 ..State::default()
             }),
+            stopping: Mutex::default(),
         });
         LspHub { inner }
     }
@@ -1256,7 +1261,7 @@ impl LspHub {
         for sending in closing.into_iter().chain(opening) {
             sending.send();
         }
-        stop_later(stopping);
+        self.inner.stop_later(stopping);
         inner.emit(emits);
         Ok(LspDoc { doc_id, status })
     }
@@ -1430,7 +1435,7 @@ impl LspHub {
                 .get(&key)
                 .map_or_else(no_status, |e| e.status.clone())
         };
-        stop_later(stopping);
+        self.inner.stop_later(stopping);
         inner.emit(emits);
         Ok(LspDoc {
             doc_id: doc_id.to_string(),
@@ -1478,7 +1483,7 @@ impl LspHub {
             }
             st.settings.write(&inner.settings_file)
         };
-        stop_later(stopping);
+        self.inner.stop_later(stopping);
         inner.emit(emits);
         written
     }
@@ -1543,10 +1548,11 @@ impl LspHub {
                 !idle
             });
         }
-        stop_later(stopping);
+        self.inner.stop_later(stopping);
     }
 
-    /// Every server gets `shutdown` at once, so all stop within 3 s, stuck ones included.
+    /// Every server gets `shutdown` at once, so all stop within 3 s, stuck ones included; so
+    /// do the ones already stopping, which started sooner.
     pub fn shutdown_all(&self) {
         let servers: Vec<Arc<Server>> = {
             let mut st = lock(&self.inner.state);
@@ -1557,6 +1563,18 @@ impl LspHub {
                 .collect()
         };
         stop_all(&servers);
+        loop {
+            let handle = self
+                .inner
+                .stopping
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop();
+            let Some(handle) = handle else {
+                break;
+            };
+            let _ = handle.join();
+        }
     }
 }
 
@@ -2202,6 +2220,43 @@ mod tests {
         }
         #[cfg(unix)]
         assert!(is_local(Path::new("/fake/x.cs")));
+    }
+
+    #[cfg(unix)]
+    fn alive(pid: u64) -> bool {
+        let out = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let stat = String::from_utf8_lossy(&out.stdout);
+        out.status.success() && !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn quitting_waits_for_servers_already_stopping() {
+        let (lab, _seen) = recording(json!({ "ignoreShutdown": true, "child": true }));
+        lab.open("fake\n");
+        let log = lab.base.join("server.log");
+        let mut child = None;
+        wait_until("the child line", || {
+            child = std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .find_map(|e| e["child"].as_u64());
+            child.is_some()
+        });
+        let child = child.unwrap();
+        lab.hub
+            .set_folder(&shown(&lab.base.join("alpha")), false)
+            .unwrap();
+        lab.hub.shutdown_all();
+        let deadline = Instant::now() + Duration::from_millis(300);
+        while alive(child) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!alive(child), "a server that was stopping outlived quit");
     }
 
     #[test]
