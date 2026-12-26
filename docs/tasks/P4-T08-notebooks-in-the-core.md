@@ -2,10 +2,10 @@
 id: P4-T08
 title: "Notebooks in the core"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: d547eb4d76f364d4689021ff7928a43d6657a72b
+feat_commit: 382bb5ae8d4f90b0d21bfbee5b546ba2d9693120
 ---
 
 # P4-T08: Notebooks in the core

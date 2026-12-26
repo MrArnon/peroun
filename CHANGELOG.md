@@ -7,6 +7,28 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- The code viewer shows a file's changes against the last commit in place, and as a diff inline or
+  side by side.
+- Code files show with syntax colours, line numbers, find and go to line.
+- Images and PDF files show in the viewer, with zoom, and for PDF page jump and find.
+- Markdown and HTML files show rendered, with their source a click away; HTML never runs scripts
+  or loads anything.
+Notebooks show their cells and outputs, without running anything.
+DOCX files show as pages and PPTX files as a slide outline.
+- On macOS, the viewer can show a file in the system's quick preview (⌘Y).
+Tables (CSV, TSV and spreadsheets) show in a grid with sorting and find.
+- A viewer tab shows code, tables, images, PDF, Markdown, HTML, notebooks, DOCX and PPTX files
+  read-only, opened from chat links, the Changes view or File → Open File….
+
+### Changed
+
+- Chat file links open in Peroun's viewer at their line; ⌘-click or Ctrl-click, or the setting,
+  opens the default app as before.
+
 ## [0.6.1] - 2026-12-25
 
 ### Added

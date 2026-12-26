@@ -2,10 +2,10 @@
 id: P4-T12
 title: "Code viewer"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: aa35a7482396e72ea00d06bb60e9148dfe32f929
+feat_commit: 00d316b9ea2081977d1c11063865ac7f94d6ca17
 ---
 
 # P4-T12: Code viewer

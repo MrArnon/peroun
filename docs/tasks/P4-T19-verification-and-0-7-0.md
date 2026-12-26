@@ -2,10 +2,10 @@
 id: P4-T19
 title: "Verification and 0.7.0"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18]
 test_commit: null
-feat_commit: null
+feat_commit: 3ef0192433f14063f3cf6ff33b87c8c1245af7b7
 ---
 
 # P4-T19: Verification and 0.7.0

@@ -3045,7 +3045,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "peroun"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-cli"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-docs"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "quick-xml",
@@ -3101,14 +3101,14 @@ dependencies = [
 
 [[package]]
 name = "peroun-git"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "peroun-index"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "nix 0.30.1",
@@ -3122,7 +3122,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-paths"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "nix 0.30.1",
  "tempfile",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-pty"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
@@ -3140,7 +3140,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-secrets"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "keyring",
  "serde",
@@ -3150,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-tables"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "calamine",
  "csv",

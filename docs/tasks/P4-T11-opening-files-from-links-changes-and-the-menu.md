@@ -2,10 +2,10 @@
 id: P4-T11
 title: "Opening files from links, Changes and the menu"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: d4c9c0251c72ac3c95cf4125de07c22ce98f9c22
+feat_commit: 55c6056524aea8df3a13f5017573ab619d75114b
 ---
 
 # P4-T11: Opening files from links, Changes and the menu

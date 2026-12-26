@@ -2,10 +2,10 @@
 id: P4-T10
 title: "Viewer shell"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: 6a0055e69fef968f17f3673f1bcb9b7c5dc4375c
+feat_commit: ec496fd4629ba79bb3407075394499485b03d96d
 ---
 
 # P4-T10: Viewer shell

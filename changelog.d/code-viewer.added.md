@@ -1,1 +1,0 @@
-- Code files show with syntax colours, line numbers, find and go to line.

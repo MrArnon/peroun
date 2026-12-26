@@ -2,10 +2,10 @@
 id: P4-T05
 title: "Tables: CSV and spreadsheets"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: aad801e576a8d0f2c529d4b7a9b40dbddcde1f5d
+feat_commit: 00e8363c8d09d5a6a420df6e5f6046d97a8806c1
 ---
 
 # P4-T05: Tables: CSV and spreadsheets

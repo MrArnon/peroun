@@ -2,10 +2,10 @@
 id: P4-T13
 title: "Changes in the code viewer"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T12]
-test_commit: null
-feat_commit: null
+test_commit: e0e583752552d69a251e8230e5c1c987f9f375c1
+feat_commit: ace84ad123eda46ef416e78be06043f531dce97d
 ---
 
 # P4-T13: Changes in the code viewer

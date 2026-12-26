@@ -2,10 +2,10 @@
 id: P4-T17
 title: "Notebooks"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T16]
-test_commit: null
-feat_commit: null
+test_commit: 1708a5f023ed47505576d4a0369e14e049d8a1e8
+feat_commit: bc4bdd96401ca51c1e6536d06cd0233e0708e1e5
 ---
 
 # P4-T17: Notebooks

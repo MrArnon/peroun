@@ -1,1 +1,0 @@
-- Images and PDF files show in the viewer, with zoom, and for PDF page jump and find.
