@@ -83,6 +83,13 @@ pub const INSTALLS: &[Install] = &[
         package: "rust-src",
         version: "1.100.1",
     },
+    // comes with the system's compiler tools or package manager, so nothing pins it
+    Install {
+        group: "cpp",
+        installer: Installer::System,
+        package: "clangd",
+        version: "system",
+    },
 ];
 
 pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
@@ -242,7 +249,8 @@ fn print_system_version(row: &Row) -> Result<(), String> {
         .output()
         .map_err(|e| format!("{}: {e}", program.display()))?;
     let version = String::from_utf8_lossy(&out.stdout);
-    println!("{}: {} {}", row.group, program.display(), version.trim());
+    let version = version.lines().next().unwrap_or_default().trim();
+    println!("{}: {} {version}", row.group, program.display());
     Ok(())
 }
 

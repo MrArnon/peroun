@@ -1,5 +1,6 @@
 use crate::table::Row;
 
+pub mod cpp;
 pub mod csharp;
 pub mod css;
 pub mod html;
@@ -18,5 +19,6 @@ pub fn rows() -> Vec<Row> {
         json::row(),
         csharp::row(),
         rust::row(),
+        cpp::row(),
     ]
 }
