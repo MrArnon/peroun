@@ -84,8 +84,9 @@ and the code view.
   link; gates, bundle, binary, browser checks and findings; P4-S1's rulings in short; the manual
   checks added; known limits (at least: changes compare with the last commit; viewer tabs do not
   survive a restart; HTML shows without its relative files and starts at its top on reload; PDF
-  without unshipped character maps and with approximate CMYK colours; legacy `.xls` files,
-  `.ods` sheets past 5,000,000 cells and `.xlsx` sheets past 10,000,000 need the default app;
+  without unshipped character maps and with approximate CMYK colours; legacy `.xls`, `.xlsb`
+  and `.ods` files and `.xlsx` sheets past 10,000,000 cells, or whose non-empty cells span a box
+  past it, need the default app; `.parquet` row groups past their bounds are refused;
   TIFF and HEIC only where the webview decodes them; slides as text outside macOS; no filters or
   SQL on tables).
 - `CONTEXT.md` gains Viewer, Viewer id, Kind, Change overlay, Table id and Sandboxed frame;
