@@ -29,6 +29,11 @@ impl SearchRuns {
         stop
     }
 
+    fn stop_older(&self) {
+        let stop = self.start();
+        self.finish(&stop);
+    }
+
     fn finish(&self, stop: &Arc<AtomicBool>) {
         let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
         if running.as_ref().is_some_and(|r| Arc::ptr_eq(r, stop)) {
@@ -44,7 +49,13 @@ pub fn files_search_with(
     known: &[PathBuf],
     git: &Path,
 ) -> Result<SearchResults, String> {
-    let folder = check_known(cwd, known)?;
+    let folder = match check_known(cwd, known) {
+        Ok(folder) => folder,
+        Err(e) => {
+            runs.stop_older();
+            return Err(e);
+        }
+    };
     let grep_query = GrepQuery {
         text: query.text.clone(),
         match_case: query.match_case,
@@ -101,10 +112,37 @@ pub async fn files_search(
 ) -> Result<SearchResults, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let known = known_folders(&app);
-        check_known(&cwd, &known)?;
         let runs = app.state::<SearchRuns>();
+        if let Err(e) = check_known(&cwd, &known) {
+            runs.stop_older();
+            return Err(e);
+        }
         with_git(|git| files_search_with(&runs, &cwd, &query, &known, git))
     })
     .await
     .map_err(|_| "The search could not run".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_search_still_stops_the_older() {
+        let runs = SearchRuns::default();
+        let older = runs.start();
+        let tmp = tempfile::TempDir::new().unwrap();
+        let query = SearchQuery {
+            text: "alpha".to_string(),
+            match_case: false,
+            whole_word: false,
+            regex: false,
+            include: None,
+        };
+        let cwd = tmp.path().to_string_lossy().into_owned();
+        let got = files_search_with(&runs, &cwd, &query, &[], Path::new("no-git-here"));
+        assert!(got.is_err());
+        assert!(older.load(Ordering::SeqCst));
+        assert!(runs.running.lock().unwrap().is_none());
+    }
 }

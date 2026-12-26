@@ -173,6 +173,8 @@ impl Search<'_> {
             "core.fsmonitor=false",
             "-c",
             "core.quotePath=false",
+            "-c",
+            "grep.fullName=false",
             "-C",
         ])
         .arg(plain(self.dir.to_path_buf()));
@@ -852,5 +854,58 @@ impl Search<'_> {
             }
         }
         Ok(End::Done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DEFAULT_LIMITS, git_program};
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    fn git_or_none() -> Option<PathBuf> {
+        let path: Vec<PathBuf> =
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+        git_program(&path)
+    }
+
+    fn sh(git: &Path, dir: &Path, args: &[&str]) {
+        let ok = Command::new(git)
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .expect("git runs")
+            .success();
+        assert!(ok, "git {args:?} failed");
+    }
+
+    #[test]
+    fn full_name_config_never_moves_paths() {
+        let Some(git) = git_or_none() else {
+            eprintln!("skipped: no git program found");
+            return;
+        };
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = plain(std::fs::canonicalize(tmp.path()).unwrap());
+        sh(&git, &repo, &["init", "-q"]);
+        sh(&git, &repo, &["config", "grep.fullName", "true"]);
+        let sub = repo.join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::write(sub.join("a.txt"), "x alpha\n").unwrap();
+        for regex in [false, true] {
+            let query = GrepQuery {
+                text: "alpha".to_string(),
+                match_case: true,
+                whole_word: false,
+                regex,
+                include: None,
+            };
+            let got = grep(&sub, &git, &query, DEFAULT_LIMITS, &AtomicBool::new(false)).unwrap();
+            let paths: Vec<&str> = got.files.iter().map(|f| f.path.as_str()).collect();
+            assert_eq!(paths, ["a.txt"], "regex: {regex}");
+            let hit = &got.files[0].hits[0];
+            assert_eq!((hit.column, hit.length), (2, 5), "regex: {regex}");
+        }
     }
 }
