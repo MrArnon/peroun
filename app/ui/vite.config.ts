@@ -74,6 +74,8 @@ export default defineConfig(() => ({
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
+    // Coverage on hosted macOS runners runs several times slower than a local run.
+    testTimeout: 20_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
