@@ -105,7 +105,6 @@ import { tabTitle } from "./TabStrip";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { type DropTarget, useTabDrag } from "./tabDrag";
 import { useFocusedStatus } from "./useFocusedStatus";
-import { useModal } from "./useModal";
 import "./chat-actions.css";
 
 const PANE_ACTIONS: Partial<Record<Action, number>> = {
@@ -175,20 +174,35 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+const quietly = (f: () => Promise<unknown>) => void attempt(f).catch(() => {});
+
 type Announcement = { text: string; n: number };
 
-type UnsavedProps = Parameters<typeof import("./UnsavedDialog").UnsavedDialog>[0];
+type GuardProps = Parameters<typeof import("./UnsavedDialog").UnsavedGuard>[0] & {
+  onError: (message: string) => void;
+};
 
-const UnsavedDialog = lazyPart(
-  () => import("./UnsavedDialog").then((m) => m.UnsavedDialog),
-  ({ onCancel }: UnsavedProps) => {
+const UnsavedGuard = lazyPart<GuardProps>(
+  () => import("./UnsavedDialog").then((m) => m.UnsavedGuard),
+  ({ onClose, onError }) => {
+    useEffect(() => {
+      onError("Could not ask about unsaved changes");
+      onClose();
+    });
+    return null;
+  },
+);
+
+const CloseConfirm = lazyPart(
+  () => import("./UnsavedDialog").then((m) => m.CloseConfirm),
+  ({ onCancel }: Parameters<typeof import("./UnsavedDialog").CloseConfirm>[0]) => {
     useEffect(() => onCancel());
     return null;
   },
 );
 
 // The files a guard asks about, and what runs once they are saved or discarded.
-type Unsaved = { paths: string[]; done: () => void; blocked?: string[] };
+type Unsaved = { paths: string[]; done: () => void };
 
 type ViewerOpen = Extract<WorkspaceAction, { type: "openViewer" }>;
 
@@ -243,38 +257,6 @@ function moveAnnouncement(next: WorkspaceState, tabId: string, split: boolean): 
   return `Moved ${title} to pane ${at + 1}, position ${next.panes[at].tabs.indexOf(tabId) + 1}`;
 }
 
-function CloseConfirm(props: { title: string; onCancel: () => void; onConfirm: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useModal(ref, props.onCancel);
-  return (
-    <div className="modal-backdrop">
-      <div
-        ref={ref}
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="Close session?"
-        className="modal"
-      >
-        <h2>Close session?</h2>
-        <p>{`This ends the running session in ${props.title}.`}</p>
-        <div className="modal-actions">
-          <button type="button" className="dialog-button" data-autofocus onClick={props.onCancel}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="dialog-button"
-            data-variant="danger"
-            onClick={props.onConfirm}
-          >
-            Close session
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function Workspace() {
   const [layout] = useState(loadLayout);
   const [state, dispatch] = useReducer(reduce, layout, initialWorkspace);
@@ -304,8 +286,7 @@ export function Workspace() {
         if (before.running !== after.running)
           setBusy((b) => {
             const next = new Set(b);
-            if (after.running) next.add(key);
-            else next.delete(key);
+            next[after.running ? "add" : "delete"](key);
             return next;
           });
         if (seq !== undefined && after === before) return;
@@ -782,35 +763,19 @@ export function Workspace() {
       () => dispatch({ type: "closePane", paneId: pane.id }),
     );
 
-  const exit = () => void attempt(() => editorExit()).catch(() => {});
   const onQuit = useRef(() => {});
-  onQuit.current = () => guard(dirtyPaths(), exit);
+  onQuit.current = () => guard(dirtyPaths(), () => quietly(editorExit));
 
+  // The dirty set only notifies on a change, so each report is a new count.
   useEffect(() => {
-    let alive = true;
-    let unlisten: (() => void) | undefined;
-    attempt(() => listen(QUIT_EVENT, () => onQuit.current()))
-      .then((f) => {
-        if (alive) unlisten = f;
-        else f();
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    let last = -1;
-    const report = () => {
-      const n = dirtyPaths().length;
-      if (n === last) return;
-      last = n;
-      attempt(() => editorDirty(n)).catch(() => {});
-    };
+    const report = () => quietly(() => editorDirty(dirtyPaths().length));
     report();
-    return subscribeDirty(report);
+    const stop = subscribeDirty(report);
+    const off = attempt(() => listen(QUIT_EVENT, () => onQuit.current())).catch(() => () => {});
+    return () => {
+      stop();
+      void off.then((f) => f());
+    };
   }, []);
 
   const requestClose = (tab: Tab, paneId: number) => {
@@ -1265,44 +1230,28 @@ export function Workspace() {
         folder={shownFolder}
         recent={recent}
         openFile={(path, o) => {
-          setRecent((r) => [path, ...r.filter((p) => p !== path)]);
+          setRecent((r) => [path, ...r.filter((p) => p !== path)].slice(0, 20));
           openerFor("quickOpen")(path, o);
         }}
         onClose={() => setQuickOpen(false)}
       />
       {unsaved && (
         <Suspense>
-          <UnsavedDialog
-            paths={unsaved.paths}
-            blocked={unsaved.blocked}
-            onCancel={() => setUnsaved(null)}
-            onDiscard={() => {
-              for (const p of unsaved.paths) {
-                editorFor(p)?.discard();
-                drop(p);
-              }
-              setUnsaved(null);
-              unsaved.done();
-            }}
-            onSaveAll={() => {
-              const a = unsaved;
-              saveAll(a.paths)
-                .catch(() => false)
-                .then((ok) => {
-                  if (ok) a.done();
-                  const blocked = a.paths.flatMap((p) => editorFor(p)?.blocked() ?? []);
-                  setUnsaved((u) => (u !== a ? u : ok ? null : { ...a, blocked }));
-                });
-            }}
+          <UnsavedGuard
+            {...unsaved}
+            onClose={() => setUnsaved(null)}
+            onError={(m) => fail(state.focus, m)}
           />
         </Suspense>
       )}
       {confirm && (
-        <CloseConfirm
-          title={confirm.title}
-          onCancel={() => setConfirm(null)}
-          onConfirm={confirmClose}
-        />
+        <Suspense>
+          <CloseConfirm
+            title={confirm.title}
+            onCancel={() => setConfirm(null)}
+            onConfirm={confirmClose}
+          />
+        </Suspense>
       )}
     </Shell>
   );
