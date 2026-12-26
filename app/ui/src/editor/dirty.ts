@@ -11,16 +11,22 @@ export type EditorHandle = {
 };
 
 export const QUIT_EVENT = "editor://quit-requested";
+export const LOST =
+  "Part of Peroun could not load. Save your work with Copy text and restart Peroun.";
 
 const marks = new Set<string>();
 const handles = new Map<string, EditorHandle>();
 const parked = new Map<string, unknown>();
 const listeners = new Set<() => void>();
-const refusals = new Set<() => void>();
+const refusals = new Set<(why: string) => void>();
 let answering = 0;
 let hooked = false;
 
 const attempt = <T>(f: () => Promise<T>) => Promise.resolve().then(f);
+
+// Names the files whose text a refusal keeps.
+const keeping = (verb: string, paths: string[]) =>
+  `${verb} stopped to keep unsaved text${paths.length ? ` in ${paths.map((p) => p.split(/[\\/]/).pop()).join(", ")}` : ""}`;
 
 // The core holds a quit while the count is above zero, whether or not the guards have loaded.
 function changed() {
@@ -29,14 +35,15 @@ function changed() {
   for (const listener of [...listeners]) listener();
 }
 
-// A quit request nothing answers is refused, and the editors say so.
+// A quit request nothing answers is refused, and the workspace and the editors say so.
 function hookQuit() {
   if (hooked) return;
   hooked = true;
   attempt(() =>
     listen(QUIT_EVENT, () => {
       if (answering || !marks.size) return;
-      for (const refused of [...refusals]) refused();
+      const why = keeping("Quit", [...new Set([...marks, ...parked.keys()])]);
+      for (const refused of [...refusals]) refused(why);
     }),
   ).catch(() => {
     hooked = false;
@@ -53,21 +60,25 @@ export function answerQuits(): () => void {
   };
 }
 
-export function onQuitRefused(f: () => void): () => void {
+export function onQuitRefused(f: (why: string) => void): () => void {
   refusals.add(f);
   return () => {
     refusals.delete(f);
   };
 }
 
-// Without the guards: runs done, unless one of tabs is unsaved; then refuses.
+// Without the guards: runs done, unless one of tabs is unsaved or parked; then refuses.
 export function closeUnguarded(
   tabs: ({ kind: string; path?: string } | undefined)[],
   done: () => void,
   refuse: (why: string) => void,
 ): void {
-  if (tabs.some((t) => t?.kind === "viewer" && t.path !== undefined && marks.has(t.path)))
-    refuse("Could not check for unsaved changes; save the file, then close it");
+  const kept = tabs.flatMap((t) =>
+    t?.kind === "viewer" && t.path !== undefined && (marks.has(t.path) || parked.has(t.path))
+      ? [t.path]
+      : [],
+  );
+  if (kept.length) refuse(keeping("Close", kept));
   else done();
 }
 

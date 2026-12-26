@@ -165,16 +165,16 @@ type Announcement = { text: string; n: number };
 
 // Only editors, which are lazy, mark files dirty, so the registry loads after the first paint.
 let edits: typeof import("./edits") | null = null;
-// A failed load is tried again at once, and again whenever it is next needed.
 let watch = (_: typeof import("./edits")) => {};
+// A failed chunk may fail again on every later import, so nothing counts on a retry.
 const loadEdits = () =>
-  import("./edits")
-    .catch(() => import("./edits"))
-    .then((m) => {
-      edits = m;
-      watch(m);
-      return m;
-    });
+  import("./edits").then((m) => {
+    edits = m;
+    watch(m);
+    return m;
+  });
+// Set once the dirty set loads; every editor needs it, so without it nothing is unsaved.
+let lost = "";
 // Notices and the badge wait for their module; neither is part of the first paint.
 const notify = () => import("../notify");
 
@@ -773,12 +773,22 @@ export function Workspace() {
     watch = (m) => {
       stop ??= m.watchEdits(setUnsaved);
     };
-    loadEdits().catch(() => {});
+    const say = (why: string) => fail(current.current.focus, why);
+    // Without the guards a quit is refused, and the line says which text it keeps.
+    const quits = import("../editor/dirty").then(
+      (d) => {
+        lost = d.LOST;
+        loadEdits().catch(() => say(lost));
+        return d.onQuitRefused(say);
+      },
+      () => () => {},
+    );
     return () => {
       stop?.();
       stop = () => {};
+      void quits.then((off) => off());
     };
-  }, []);
+  }, [fail]);
 
   const requestClose = (tab: Tab, paneId: number) => {
     if (tab.kind === "viewer") return guard([tab], () => closeNow(tab));
@@ -965,7 +975,7 @@ export function Workspace() {
         const path = action === "saveAll" ? null : t?.kind === "viewer" ? t.path : "";
         return void loadEdits().then(
           (m) => m.save(path),
-          () => {},
+          () => fail(state.focus, lost),
         );
       }
       case "quickOpen":

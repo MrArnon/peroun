@@ -93,7 +93,7 @@ test("a_quit_nothing_answers_is_named_in_the_dirty_editor", async () => {
   await waitFor(() => expect(dirty.isDirty(PATH)).toBe(true));
   const refused = vi.mocked(dirty.onQuitRefused).mock.calls.at(-1)?.[0];
   if (!refused) throw new Error("the editor did not listen for refused quits");
-  act(() => refused());
+  act(() => refused("Quit stopped to keep unsaved text in fake.ts"));
   expect(await alertWith("Quit stopped")).toBeInTheDocument();
 });
 

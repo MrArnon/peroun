@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { onQuitRefused } from "../../src/editor/dirty";
+import { drop, type EditorHandle, onQuitRefused, park } from "../../src/editor/dirty";
 import { dirtyEditor, fakeEditor, forgetEditors } from "../edit-routing/editors";
 import {
   BETA,
@@ -86,7 +86,9 @@ test("without_the_guards_a_dirty_tab_is_not_closed", async () => {
   await openFile(pane, "src/beta.ts:42", BETA);
   const beta = dirtyEditor(BETA);
   press("w", "KeyW", { metaKey: true });
-  expect(await screen.findByText(/Could not check for unsaved changes/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/Close stopped to keep unsaved text in beta\.ts/),
+  ).toBeInTheDocument();
   await settle();
   expect(allTabsNamed(/beta\.ts/)).toHaveLength(1);
   expect(beta.discard).not.toHaveBeenCalled();
@@ -98,7 +100,7 @@ test("without_the_guards_a_clean_tab_still_closes", async () => {
   fakeEditor(BETA);
   press("w", "KeyW", { metaKey: true });
   await waitFor(() => expect(allTabsNamed(/beta\.ts/)).toHaveLength(0));
-  expect(screen.queryByText(/Could not check for unsaved changes/)).toBeNull();
+  expect(screen.queryByText(/Close stopped/)).toBeNull();
 });
 
 test("without_the_guards_the_core_still_holds_the_quit_and_editors_hear_of_it", async () => {
@@ -112,4 +114,53 @@ test("without_the_guards_the_core_still_holds_the_quit_and_editors_hear_of_it", 
   expect(refused).toHaveBeenCalledTimes(1);
   expect(mocks.editorExit).not.toHaveBeenCalled();
   stop();
+});
+
+const LOST = "Part of Peroun could not load. Save your work with Copy text and restart Peroun.";
+const lostLine = () => screen.findByText(LOST, { exact: false });
+const dismiss = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(screen.queryByText(LOST, { exact: false })).toBeNull());
+};
+
+test("a_failed_load_of_the_guards_says_so", async () => {
+  await oneChat();
+  expect(await lostLine()).toBeInTheDocument();
+});
+
+test("without_the_guards_save_and_save_all_say_so", async () => {
+  await oneChat();
+  await dismiss();
+  dirtyEditor(BETA);
+  press("s", "KeyS", { metaKey: true });
+  expect(await lostLine()).toBeInTheDocument();
+  await dismiss();
+  press("s", "KeyS", { metaKey: true, altKey: true });
+  expect(await lostLine()).toBeInTheDocument();
+});
+
+test("without_the_guards_a_refused_quit_names_the_files_in_the_workspace", async () => {
+  await oneChat();
+  await dismiss();
+  dirtyEditor(BETA);
+  await waitFor(() => expect(listening(QUIT)).toBe(true));
+  await emit(QUIT);
+  expect(
+    await screen.findByText(/Quit stopped to keep unsaved text in beta\.ts/),
+  ).toBeInTheDocument();
+  expect(mocks.editorExit).not.toHaveBeenCalled();
+});
+
+test("without_the_guards_parked_text_keeps_its_tab", async () => {
+  const [pane] = await oneChat();
+  await openFile(pane, "src/beta.ts:42", BETA);
+  const held: EditorHandle = { save: async () => false, discard: () => {}, blocked: () => null };
+  park(BETA, { text: "fake parked text" }, held);
+  press("w", "KeyW", { metaKey: true });
+  expect(
+    await screen.findByText(/Close stopped to keep unsaved text in beta\.ts/),
+  ).toBeInTheDocument();
+  await settle();
+  expect(allTabsNamed(/beta\.ts/)).toHaveLength(1);
+  drop(BETA);
 });
