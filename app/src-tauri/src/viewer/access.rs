@@ -49,12 +49,30 @@ impl ViewerState {
         if path.is_empty() || path.contains('\0') || stream_name(path) {
             return Err(REFUSED.into());
         }
+        let linked = links.check_with_root(path).ok();
+        if linked.is_none() && !self.lexically_admitted(Path::new(path), known) {
+            return Err(REFUSED.into());
+        }
         let real = regular_file(Path::new(path)).ok_or(REFUSED)?;
-        let root = link_root(links, path, &real)
+        let root = linked
+            .and_then(|(resolved, root)| (resolved == real).then_some(root))
             .or_else(|| known_root(&real, known))
             .or_else(|| self.lock().grants.get(&real).cloned())
             .ok_or(REFUSED)?;
         Ok(self.open(Granted { path: real, root }))
+    }
+
+    // Run before the path is resolved, so a path outside every root (on Windows, a network
+    // share) is never touched just to be refused.
+    fn lexically_admitted(&self, given: &Path, known: &[PathBuf]) -> bool {
+        if !given.is_absolute() || given.components().any(|c| c == Component::ParentDir) {
+            return false;
+        }
+        let under_known = known.iter().any(|k| {
+            lexically_under(given, k)
+                || std::fs::canonicalize(k).is_ok_and(|real| lexically_under(given, &real))
+        });
+        under_known || self.lock().grants.keys().any(|g| lexically_under(given, g))
     }
 
     /// The file the core's own dialog returned, granted with its folder as root.
@@ -165,10 +183,18 @@ fn regular_file(path: &Path) -> Option<PathBuf> {
     (meta.is_file() && !stream_name(&real.to_string_lossy())).then_some(real)
 }
 
-fn link_root(links: &ResolvedPaths, shown: &str, real: &Path) -> Option<PathBuf> {
-    match links.check_with_root(shown) {
-        Ok((resolved, root)) if resolved == real => Some(root),
-        _ => None,
+fn lexically_under(path: &Path, root: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let lower = |p: &Path| {
+            let plain = super::read::plain_path(p.to_path_buf());
+            PathBuf::from(plain.to_string_lossy().to_lowercase())
+        };
+        lower(path).starts_with(lower(root))
+    }
+    #[cfg(not(windows))]
+    {
+        path.starts_with(root)
     }
 }
 
@@ -213,4 +239,43 @@ fn new_id() -> String {
         h.finish()
     };
     format!("{:016x}{:016x}", half(0), half(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_outside_every_root_are_refused_before_they_are_resolved() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let state = ViewerState::default();
+        let known = [root.clone()];
+        let outside = root.parent().unwrap().join("fake-elsewhere").join("a.txt");
+        assert!(state.lexically_admitted(&root.join("a.txt"), &known));
+        assert!(!state.lexically_admitted(&outside, &known));
+        assert!(!state.lexically_admitted(Path::new("a.txt"), &known));
+        assert!(!state.lexically_admitted(&outside, &[]));
+    }
+
+    #[test]
+    fn dot_dot_is_refused_even_when_it_stays_inside() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        std::fs::write(root.join("a.txt"), "fake").unwrap();
+        let state = ViewerState::default();
+        let known = [root.clone()];
+        let up = root.join("sub").join("..").join("a.txt");
+        let links = ResolvedPaths::new(1);
+        assert_eq!(
+            state.admit(&up.to_string_lossy(), &links, &known).err(),
+            Some(REFUSED.to_string())
+        );
+        assert!(
+            state
+                .admit(&root.join("a.txt").to_string_lossy(), &links, &known)
+                .is_ok()
+        );
+    }
 }
