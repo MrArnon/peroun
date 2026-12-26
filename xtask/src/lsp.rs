@@ -27,12 +27,44 @@ pub struct Install {
     pub version: &'static str,
 }
 
-pub const INSTALLS: &[Install] = &[Install {
-    group: "python",
-    installer: Installer::Npm,
-    package: "basedpyright",
-    version: "1.40.2",
-}];
+pub const INSTALLS: &[Install] = &[
+    Install {
+        group: "python",
+        installer: Installer::Npm,
+        package: "basedpyright",
+        version: "1.40.2",
+    },
+    Install {
+        group: "typescript",
+        installer: Installer::Npm,
+        package: "typescript-language-server",
+        version: "6.1.0",
+    },
+    Install {
+        group: "typescript",
+        installer: Installer::Npm,
+        package: "typescript",
+        version: "6.0.3",
+    },
+    Install {
+        group: "html",
+        installer: Installer::Npm,
+        package: "vscode-langservers-extracted",
+        version: "4.10.0",
+    },
+    Install {
+        group: "css",
+        installer: Installer::Npm,
+        package: "vscode-langservers-extracted",
+        version: "4.10.0",
+    },
+    Install {
+        group: "json",
+        installer: Installer::Npm,
+        package: "vscode-langservers-extracted",
+        version: "4.10.0",
+    },
+];
 
 pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
     let (install, names) = match args {
