@@ -46,8 +46,11 @@ function readWrap(): boolean {
   }
 }
 
+const printableAscii = (key: string) => key.length === 1 && key >= " " && key <= "~";
+
+// A Latin layout keeps its letter; any other layout falls back to the physical key.
 const isLetter = (e: KeyboardEvent, letter: string) =>
-  e.code === `Key${letter.toUpperCase()}` || e.key.toLowerCase() === letter;
+  printableAscii(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`;
 
 export function CodeView({ file, line, reloadKey }: KindViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
@@ -91,6 +94,10 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
     (doc.lines.length > HIGHLIGHT_MAX_LINES ||
       Math.max(doc.chars, file.bytes) > HIGHLIGHT_MAX_BYTES);
   const language = doc ? languageFor(file.language, doc.lines[0]) : null;
+  const longLines = useMemo(
+    () => doc?.lines.some((l) => l.length > LINE_MAX_CHARS) ?? false,
+    [doc],
+  );
 
   useEffect(() => {
     if (!doc || large || !language) return;
@@ -214,6 +221,7 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
     doc?.crlf && "CRLF line ends",
     doc?.lossy && "Some characters could not be read",
     large && "Highlighting is off for large files",
+    !large && language && longLines && "Long lines are not highlighted",
   ].filter((note): note is string => typeof note === "string");
   const lineTokens = tokens && tokens.doc === doc ? tokens.lines : null;
 

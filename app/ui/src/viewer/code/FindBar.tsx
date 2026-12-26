@@ -32,7 +32,16 @@ export function FindBar(props: Props) {
   }, []);
 
   return (
-    <div className="code-find">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes from any control in the bar
+    <div
+      className="code-find"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
+    >
       <input
         ref={field}
         type="search"
@@ -44,10 +53,6 @@ export function FindBar(props: Props) {
           if (e.key === "Enter") {
             e.preventDefault();
             onStep(e.shiftKey ? -1 : 1);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            onClose();
           }
         }}
       />
