@@ -5,7 +5,7 @@ use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -73,6 +73,26 @@ pub enum ServerEvent {
     Exited {
         reason: String,
     },
+}
+
+/// Where a server's events go. A bounded channel holds the reader back while it is full, so
+/// decoded messages never pile up beyond its bound.
+#[derive(Clone)]
+pub enum Events {
+    Unbounded(Sender<ServerEvent>),
+    Bounded(SyncSender<ServerEvent>),
+}
+
+impl From<Sender<ServerEvent>> for Events {
+    fn from(tx: Sender<ServerEvent>) -> Events {
+        Events::Unbounded(tx)
+    }
+}
+
+impl From<SyncSender<ServerEvent>> for Events {
+    fn from(tx: SyncSender<ServerEvent>) -> Events {
+        Events::Bounded(tx)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,7 +165,7 @@ struct Shared {
     progress: Mutex<HashSet<String>>,
     stderr: Mutex<VecDeque<u8>>,
     log: Mutex<VecDeque<String>>,
-    events: Mutex<Sender<ServerEvent>>,
+    events: Mutex<Events>,
     /// When `shutdown` was queued, and its answer.
     shutdown: Mutex<Option<(Instant, Option<Receiver<Answer>>)>>,
     next_id: AtomicU64,
@@ -188,7 +208,27 @@ impl Shared {
     }
 
     fn event(&self, event: ServerEvent) {
-        let _ = lock(&self.events).send(event);
+        let events = lock(&self.events).clone();
+        let _ = match events {
+            Events::Unbounded(tx) => tx.send(event),
+            Events::Bounded(tx) => tx.send(event),
+        };
+    }
+
+    /// Never waits: the thread that stops a server may be the one that reads its events.
+    fn last_event(&self, event: ServerEvent) {
+        let events = lock(&self.events).clone();
+        match events {
+            Events::Unbounded(tx) => drop(tx.send(event)),
+            Events::Bounded(tx) => {
+                if let Err(TrySendError::Full(event)) = tx.try_send(event) {
+                    let spawned = std::thread::Builder::new()
+                        .name("lsp-exited".into())
+                        .spawn(move || drop(tx.send(event)));
+                    drop(spawned);
+                }
+            }
+        }
     }
 
     fn note(&self, line: String) {
@@ -329,7 +369,7 @@ impl Shared {
         lock(&self.pending).clear();
         if !self.quiet.load(Ordering::SeqCst) {
             self.note(reason.to_string());
-            self.event(ServerEvent::Exited {
+            self.last_event(ServerEvent::Exited {
                 reason: reason.to_string(),
             });
         }
@@ -613,7 +653,7 @@ impl Shared {
             done,
         });
         if ended {
-            self.pull_all();
+            self.pull_soon();
         }
     }
 }
@@ -645,6 +685,15 @@ impl Shared {
             "textDocument/diagnostic",
             Some(text_document(uri)),
         );
+    }
+
+    /// Pulls every open document 300 ms from now, unless one is already due; progress that
+    /// ends many times in a row costs one pull each.
+    fn pull_soon(&self) {
+        let at = Instant::now() + PULL_DELAY;
+        for doc in lock(&self.docs).values_mut().filter(|d| d.announced) {
+            doc.pull_at.get_or_insert(at);
+        }
     }
 
     fn pull_all(&self) {
@@ -870,7 +919,7 @@ fn thread(
 
 impl Server {
     /// Starts the server and returns at once, `Starting`; `Ready` or `Exited` follows as an event.
-    pub fn start(config: ServerConfig, events: Sender<ServerEvent>) -> Result<Server, String> {
+    pub fn start(config: ServerConfig, events: impl Into<Events>) -> Result<Server, String> {
         let root = url::Url::from_file_path(&config.root)
             .map_err(|()| "The language server's folder is not a local path".to_string())?;
         let root_name = config
@@ -909,7 +958,7 @@ impl Server {
             progress: Mutex::new(HashSet::new()),
             stderr: Mutex::new(VecDeque::new()),
             log: Mutex::new(VecDeque::new()),
-            events: Mutex::new(events),
+            events: Mutex::new(events.into()),
             shutdown: Mutex::new(None),
             next_id: AtomicU64::new(1),
             stopped: AtomicBool::new(false),

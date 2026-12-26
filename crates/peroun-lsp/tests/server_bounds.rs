@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
 use peroun_lsp::server::{Server, ServerConfig, ServerEvent};
@@ -33,7 +33,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn start(mut scenario: Value) -> (Fake, Server, Receiver<ServerEvent>) {
+    fn start(mut scenario: Value, bound: usize) -> (Fake, Server, Receiver<ServerEvent>) {
         let dir = tempfile::tempdir().unwrap();
         let root = canonical(dir.path());
         let log = root.join("fake-log.jsonl");
@@ -54,7 +54,7 @@ impl Fake {
             init_options: json!({}),
             init_timeout: Duration::from_secs(20),
         };
-        let (tx, rx) = channel();
+        let (tx, rx) = sync_channel(bound);
         let server = Server::start(config, tx).expect("the fake server starts");
         let ready = Instant::now() + WAIT;
         loop {
@@ -90,6 +90,68 @@ impl Fake {
     }
 }
 
+fn published(n: usize) -> Value {
+    json!({ "method": "textDocument/publishDiagnostics", "params": { "uri": "$uri",
+        "diagnostics": [{ "range": { "start": { "line": 0, "character": 0 },
+            "end": { "line": 0, "character": 1 } }, "severity": 1, "message": format!("fake {n}") }] } })
+}
+
+#[test]
+fn a_full_bounded_channel_holds_the_reader_back_and_loses_nothing() {
+    let (fake, server, rx) = Fake::start(
+        json!({ "onOpen": (0..40).map(published).collect::<Vec<_>>() }),
+        2,
+    );
+    server.open(&fake.doc("alpha.ts"), "typescript", 1, "fake text\n");
+    std::thread::sleep(Duration::from_millis(500));
+    let mut messages = Vec::new();
+    let deadline = Instant::now() + WAIT;
+    while messages.len() < 40 {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if let ServerEvent::Diagnostics { items, .. } = rx.recv_timeout(left).expect("every event")
+        {
+            messages.push(items[0].message.clone());
+        }
+    }
+    let want: Vec<String> = (0..40).map(|n| format!("fake {n}")).collect();
+    assert_eq!(messages, want);
+}
+
+#[test]
+fn progress_that_ends_many_times_costs_one_pull() {
+    let mut on_open = Vec::new();
+    for _ in 0..30 {
+        for kind in ["begin", "end"] {
+            on_open.push(json!({ "method": "$/progress",
+                "params": { "token": "fake-load", "value": { "kind": kind, "title": "fake" } } }));
+        }
+    }
+    let scenario = json!({
+        "capabilities": {
+            "textDocumentSync": { "openClose": true, "change": 2 },
+            "diagnosticProvider": { "interFileDependencies": false, "workspaceDiagnostics": false },
+        },
+        "replies": { "textDocument/diagnostic": { "kind": "full", "items": [] } },
+        "onOpen": on_open,
+    });
+    let (fake, server, rx) = Fake::start(scenario, 64);
+    let drain = std::thread::spawn(move || while rx.recv().is_ok() {});
+    server.open(&fake.doc("alpha.ts"), "typescript", 1, "fake text\n");
+    let deadline = Instant::now() + WAIT;
+    while fake.received("textDocument/diagnostic").len() < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "no pull after the progress ended"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(800));
+    let pulls = fake.received("textDocument/diagnostic").len();
+    assert!(pulls <= 3, "{pulls} pulls");
+    drop(server);
+    drain.join().unwrap();
+}
+
 #[test]
 fn a_completion_range_off_the_request_line_inserts_at_the_cursor() {
     let range = |line: u32, a: u32, b: u32| json!({ "start": { "line": line, "character": a }, "end": { "line": line, "character": b } });
@@ -98,7 +160,7 @@ fn a_completion_range_off_the_request_line_inserts_at_the_cursor() {
         { "label": "fakeNear", "textEdit": { "range": range(2, 1, 3), "newText": "fakeNear" } },
         { "label": "fakeAhead", "textEdit": { "range": range(2, 5, 6), "newText": "fakeAhead" } },
     ] } } });
-    let (fake, server, rx) = Fake::start(scenario);
+    let (fake, server, rx) = Fake::start(scenario, 64);
     let drain = std::thread::spawn(move || while rx.recv().is_ok() {});
     let doc = fake.doc("alpha.ts");
     server.open(&doc, "typescript", 1, "one\ntwo\nthree\n");
