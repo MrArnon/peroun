@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use parquet::basic::{
     Compression, ConvertedType, LogicalType, Repetition, TimeUnit, Type as Physical,
@@ -35,6 +36,28 @@ pub(crate) struct ParquetTable {
     /// Each row group's column chunks as byte ranges, and whether their pages were checked.
     chunks: Vec<Vec<(u64, u64)>>,
     checked: Vec<bool>,
+    /// The file as it was opened; a reread of a changed file is refused.
+    stamp: Stamp,
+}
+
+#[derive(PartialEq, Eq)]
+struct Stamp {
+    len: u64,
+    modified: Option<SystemTime>,
+    footer: u64,
+}
+
+impl Stamp {
+    fn of(file: &mut File) -> Result<Self, TableError> {
+        let metadata = file.metadata().map_err(unreadable)?;
+        let len = metadata.len();
+        let footer = guard::check_footer(file, len)?;
+        Ok(Self {
+            len,
+            modified: metadata.modified().ok(),
+            footer,
+        })
+    }
 }
 
 fn unreadable<E>(_: E) -> TableError {
@@ -120,8 +143,8 @@ fn chunk_range(chunk: &ColumnChunkMetaData, len: u64) -> Result<(u64, u64), Tabl
 impl ParquetTable {
     pub(crate) fn open(path: &Path) -> Result<Self, TableError> {
         let mut file = File::open(path).map_err(unreadable)?;
-        let len = file.metadata().map_err(unreadable)?.len();
-        guard::check_footer(&mut file, len)?;
+        let stamp = Stamp::of(&mut file)?;
+        let len = stamp.len;
         let reader = SerializedFileReader::new(file).map_err(unreadable)?;
         let metadata = reader.metadata();
         let groups = metadata.row_groups();
@@ -168,6 +191,7 @@ impl ParquetTable {
             cursor: None,
             checked: vec![false; chunks.len()],
             chunks,
+            stamp,
         })
     }
 
@@ -192,6 +216,9 @@ impl ParquetTable {
         column: Option<usize>,
     ) -> Result<RowIter<'static>, TableError> {
         let mut file = File::open(&self.path).map_err(unreadable)?;
+        if Stamp::of(&mut file)? != self.stamp {
+            return Err(TableError::Unreadable);
+        }
         if !self.checked.get(group).copied().unwrap_or(true) {
             for &(start, size) in &self.chunks[group] {
                 guard::check_pages(&mut file, start, size)?;
