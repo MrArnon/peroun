@@ -63,7 +63,7 @@ fn exited(slot: &mut Slot) -> bool {
 impl QuickLookState {
     /// Starts `program args…` after stopping the running child; for tests, any program.
     pub fn start_with(&self, program: &Path, args: &[OsString], dir: &Path) -> Result<(), String> {
-        end(lock(&self.slot).child.take());
+        self.stop();
         let mut slot = lock(&self.slot);
         let raced = slot.child.take();
         let child = Command::new(program)
