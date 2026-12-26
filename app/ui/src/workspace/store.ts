@@ -14,6 +14,7 @@ export type Tab =
       sessionId: string;
       exited: number | null;
       title?: string;
+      cwd?: string | null;
     }
   | ViewerTab;
 
@@ -23,7 +24,8 @@ export type ViewerTab = {
   path: string;
   title: string;
   line: number | null;
-  mode: "file" | "diff";
+  column: number | null;
+  mode: ViewerMode;
   cwd: string | null;
   /** Bumped by each open of an open tab, so the same line or mode applies again. */
   opened?: number;
@@ -48,7 +50,15 @@ export type WorkspaceState = {
   viewerEpochs: Record<string, number>;
 };
 
-export type PtyEntry = { id: string; sessionId: string; exited: number | null; title?: string };
+export type ViewerMode = "file" | "diff" | "edit";
+
+export type PtyEntry = {
+  id: string;
+  sessionId: string;
+  exited: number | null;
+  title?: string;
+  cwd?: string | null;
+};
 
 export type Layout = {
   panes: { tabs: string[]; active: string | null }[];
@@ -68,7 +78,7 @@ export type Action =
   | { type: "dismissLiveKeys"; keys: string[] }
   | { type: "addChat"; session: LiveSession; paneId?: number; afterTabId?: string }
   | { type: "openChanges"; key: string; cwd: string }
-  | { type: "addTerminal"; ptyId: string; sessionId: string; title?: string }
+  | { type: "addTerminal"; ptyId: string; sessionId: string; title?: string; cwd?: string | null }
   | { type: "openTranscript"; session: TranscriptSource }
   | { type: "activate"; tabId: string }
   | { type: "removeTab"; tabId: string }
@@ -90,11 +100,15 @@ export type Action =
       type: "openViewer";
       path: string;
       line?: number;
+      column?: number;
       mode?: "file" | "diff";
+      edit?: boolean;
+      side?: boolean;
       cwd?: string;
       paneId?: number;
       afterTabId?: string;
     }
+  | { type: "setViewerMode"; tabId: string; mode: ViewerMode; line?: number }
   | { type: "turnEnded"; cwd: string };
 
 export const MAX_PANES = 4;
@@ -155,7 +169,7 @@ export const domId = (tabId: string): string =>
 const comparable = (p: string) =>
   /^([A-Za-z]:|\\\\)/.test(p) ? p.replace(/\\/g, "/").toLowerCase() : p;
 
-const inside = (folder: string, path: string) => {
+export const inside = (folder: string, path: string) => {
   const f = comparable(folder).replace(/[\\/]+$/, "");
   const p = comparable(path);
   return p === f || (p.startsWith(f) && /[\\/]/.test(p[f.length] ?? ""));
@@ -322,6 +336,7 @@ const terminalTab = (p: PtyEntry): Tab => ({
   sessionId: p.sessionId,
   exited: p.exited,
   ...(p.title ? { title: p.title } : {}),
+  ...(p.cwd ? { cwd: p.cwd } : {}),
 });
 
 const transcriptTab = (s: TranscriptSource): Tab => ({
@@ -633,7 +648,15 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     case "addTerminal":
       return addTabs(
         state,
-        [terminalTab({ id: a.ptyId, sessionId: a.sessionId, exited: null, title: a.title })],
+        [
+          terminalTab({
+            id: a.ptyId,
+            sessionId: a.sessionId,
+            exited: null,
+            title: a.title,
+            cwd: a.cwd,
+          }),
+        ],
         true,
       );
     case "openTranscript":
@@ -707,6 +730,12 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
       };
     case "openViewer":
       return openViewer(state, a);
+    case "setViewerMode": {
+      const t = state.tabs.find((x) => x.id === a.tabId);
+      if (t?.kind !== "viewer") return state;
+      const next = { ...t, mode: a.mode, line: a.line ?? t.line, opened: (t.opened ?? 0) + 1 };
+      return { ...state, tabs: state.tabs.map((x) => (x === t ? next : x)) };
+    }
     case "turnEnded": {
       const shown = state.tabs.some(
         (t) => t.kind === "viewer" && (t.cwd === a.cwd || inside(a.cwd, t.path)),
@@ -717,31 +746,42 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
   }
 }
 
-// One tab per file: opening it again shows that tab at the new line and mode.
+// One tab per file: opening it again shows that tab at the new line and mode; edit mode stays.
 function openViewer(
   state: WorkspaceState,
   a: Extract<Action, { type: "openViewer" }>,
 ): WorkspaceState {
   const id = viewerTabId(a.path);
   const line = a.line ?? null;
-  const mode = a.mode ?? "file";
+  const column = a.column ?? null;
   const old = state.tabs.find((t) => t.id === id);
-  if (old?.kind !== "viewer") {
-    const cwd = a.cwd ?? null;
-    const tab: Tab = {
-      id,
-      kind: "viewer",
-      path: a.path,
-      title: lastSegment(a.path),
-      line,
-      mode,
-      cwd,
-    };
-    return addTabs(state, [tab], true, a.paneId, a.afterTabId);
+  if (old?.kind === "viewer") {
+    const mode: ViewerMode = a.edit || old.mode === "edit" ? "edit" : (a.mode ?? "file");
+    const opened = (old.opened ?? 0) + 1;
+    const tabs = state.tabs.map((t) => (t === old ? { ...old, line, column, mode, opened } : t));
+    return step({ ...state, tabs }, { type: "activate", tabId: id });
   }
-  const opened = (old.opened ?? 0) + 1;
-  const tabs = state.tabs.map((t) => (t.id === id ? { ...old, line, mode, opened } : t));
-  return step({ ...state, tabs }, { type: "activate", tabId: id });
+  const tab: Tab = {
+    id,
+    kind: "viewer",
+    path: a.path,
+    title: lastSegment(a.path),
+    line,
+    column,
+    mode: a.edit ? "edit" : (a.mode ?? "file"),
+    cwd: a.cwd ?? null,
+  };
+  if (!a.side) return addTabs(state, [tab], true, a.paneId, a.afterTabId);
+  const panes = state.panes;
+  const from = a.paneId ?? panes.find((p) => p.tabs.includes(a.afterTabId ?? ""))?.id;
+  const at = Math.max(
+    0,
+    panes.findIndex((p) => p.id === (from ?? state.focus)),
+  );
+  const next = panes[at + 1] ?? panes[at - 1];
+  if (next) return addTabs(state, [tab], true, next.id, next.active ?? undefined);
+  const here = addTabs(state, [tab], true, panes[at].id);
+  return splitWithTab(here, id, panes[at].id, "right");
 }
 
 /** Takes in what Live knows of each chat tab's session and forgets sessions whose tab closed. */

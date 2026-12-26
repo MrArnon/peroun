@@ -7,6 +7,8 @@ pub struct MenuSpec {
     pub id: String,
     pub label: String,
     pub accelerator: Option<String>,
+    /// The menu that holds the item.
+    pub menu: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,59 +18,131 @@ enum Section {
     Panes,
 }
 
-const ACTIONS: [(&str, &str, &str, Section); 15] = [
-    ("newSession", "New Session", "CmdOrCtrl+N", Section::File),
-    ("newTerminal", "New Terminal", "Ctrl+`", Section::File),
-    ("openFile", "Open File…", "CmdOrCtrl+O", Section::File),
+impl Section {
+    fn menu(self) -> &'static str {
+        if self == Section::File {
+            "File"
+        } else {
+            "View"
+        }
+    }
+}
+
+const ACTIONS: [(&str, &str, Option<&str>, Section); 20] = [
+    (
+        "newSession",
+        "New Session",
+        Some("CmdOrCtrl+N"),
+        Section::File,
+    ),
+    ("newTerminal", "New Terminal", Some("Ctrl+`"), Section::File),
+    ("openFile", "Open File…", Some("CmdOrCtrl+O"), Section::File),
+    (
+        "quickOpen",
+        "Quick Open…",
+        Some("CmdOrCtrl+P"),
+        Section::File,
+    ),
+    ("save", "Save", Some("CmdOrCtrl+S"), Section::File),
+    ("saveAll", "Save All", platform::SAVE_ALL_KEY, Section::File),
     (
         "reopenTab",
         "Reopen Closed Tab",
-        "CmdOrCtrl+Shift+T",
+        Some("CmdOrCtrl+Shift+T"),
         Section::File,
     ),
-    ("closeTab", "Close Tab", "CmdOrCtrl+W", Section::File),
+    ("closeTab", "Close Tab", Some("CmdOrCtrl+W"), Section::File),
+    (
+        "showFiles",
+        "Files",
+        Some("CmdOrCtrl+Shift+E"),
+        Section::View,
+    ),
+    (
+        "showSearch",
+        "Search in Files",
+        Some("CmdOrCtrl+Shift+F"),
+        Section::View,
+    ),
     (
         "focusSearch",
         "Search Sessions",
-        "CmdOrCtrl+K",
+        Some("CmdOrCtrl+K"),
         Section::View,
     ),
     (
         "toggleSidebar",
         "Toggle Sidebar",
-        "CmdOrCtrl+B",
+        Some("CmdOrCtrl+B"),
         Section::View,
     ),
     (
         "focusMessage",
         "Focus Message Box",
-        "CmdOrCtrl+L",
+        Some("CmdOrCtrl+L"),
         Section::View,
     ),
-    ("nextSession", "Next Session", "Ctrl+Tab", Section::View),
+    (
+        "nextSession",
+        "Next Session",
+        Some("Ctrl+Tab"),
+        Section::View,
+    ),
     (
         "previousSession",
         "Previous Session",
-        "Ctrl+Shift+Tab",
+        Some("Ctrl+Shift+Tab"),
         Section::View,
     ),
-    ("split", "Split Pane", "CmdOrCtrl+\\", Section::Panes),
-    ("focusPane1", "Focus Pane 1", "CmdOrCtrl+1", Section::Panes),
-    ("focusPane2", "Focus Pane 2", "CmdOrCtrl+2", Section::Panes),
-    ("focusPane3", "Focus Pane 3", "CmdOrCtrl+3", Section::Panes),
-    ("focusPane4", "Focus Pane 4", "CmdOrCtrl+4", Section::Panes),
+    ("split", "Split Pane", Some("CmdOrCtrl+\\"), Section::Panes),
+    (
+        "focusPane1",
+        "Focus Pane 1",
+        Some("CmdOrCtrl+1"),
+        Section::Panes,
+    ),
+    (
+        "focusPane2",
+        "Focus Pane 2",
+        Some("CmdOrCtrl+2"),
+        Section::Panes,
+    ),
+    (
+        "focusPane3",
+        "Focus Pane 3",
+        Some("CmdOrCtrl+3"),
+        Section::Panes,
+    ),
+    (
+        "focusPane4",
+        "Focus Pane 4",
+        Some("CmdOrCtrl+4"),
+        Section::Panes,
+    ),
 ];
 
 const MENU_ACTION_EVENT: &str = "menu-action";
+const QUIT_ID: &str = "quit";
+
+fn quit_spec() -> MenuSpec {
+    MenuSpec {
+        id: QUIT_ID.to_owned(),
+        label: platform::QUIT_LABEL.to_owned(),
+        accelerator: platform::QUIT_KEY.map(str::to_owned),
+        menu: platform::QUIT_MENU,
+    }
+}
 
 pub fn menu_items() -> Vec<MenuSpec> {
     ACTIONS
         .iter()
-        .map(|(id, label, accelerator, _)| MenuSpec {
+        .map(|(id, label, accelerator, section)| MenuSpec {
             id: (*id).to_owned(),
             label: (*label).to_owned(),
-            accelerator: Some((*accelerator).to_owned()),
+            accelerator: accelerator.map(str::to_owned),
+            menu: section.menu(),
         })
+        .chain([quit_spec()])
         .collect()
 }
 
@@ -77,23 +151,18 @@ fn native_items(section: Section) -> Vec<MenuSpec> {
     ACTIONS
         .iter()
         .filter(|a| a.3 == section)
-        .map(|(id, label, accelerator, _)| {
-            if platform::NATIVE_ACCELERATORS {
-                MenuSpec {
-                    id: (*id).to_owned(),
-                    label: (*label).to_owned(),
-                    accelerator: Some((*accelerator).to_owned()),
+        .map(|(id, label, accelerator, _)| MenuSpec {
+            id: (*id).to_owned(),
+            label: match accelerator {
+                Some(key) if !platform::NATIVE_ACCELERATORS => {
+                    platform::label_with_hint(label, &key.replace("CmdOrCtrl", "Ctrl"))
                 }
-            } else {
-                MenuSpec {
-                    id: (*id).to_owned(),
-                    label: platform::label_with_hint(
-                        label,
-                        &accelerator.replace("CmdOrCtrl", "Ctrl"),
-                    ),
-                    accelerator: None,
-                }
-            }
+                _ => (*label).to_owned(),
+            },
+            accelerator: accelerator
+                .filter(|_| platform::NATIVE_ACCELERATORS)
+                .map(str::to_owned),
+            menu: section.menu(),
         })
         .collect()
 }
@@ -123,7 +192,6 @@ enum Native {
     Hide,
     HideOthers,
     ShowAll,
-    Quit,
     Undo,
     Redo,
     Cut,
@@ -150,7 +218,6 @@ fn native<R: Runtime>(app: &AppHandle<R>, item: Native) -> tauri::Result<Predefi
         Native::Hide => PredefinedMenuItem::hide(app, None),
         Native::HideOthers => PredefinedMenuItem::hide_others(app, None),
         Native::ShowAll => PredefinedMenuItem::show_all(app, None),
-        Native::Quit => PredefinedMenuItem::quit(app, None),
         Native::Undo => PredefinedMenuItem::undo(app, None),
         Native::Redo => PredefinedMenuItem::redo(app, None),
         Native::Cut => PredefinedMenuItem::cut(app, None),
@@ -198,6 +265,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::new(app)?;
     let name = app.package_info().name.clone();
     if let Some(app_menu) = native_submenu(app, "app", &name, platform::APP_MENU)? {
+        app_menu.append(&quit_item(app)?)?;
         menu.append(&app_menu)?;
     }
     menu.append(&file)?;
@@ -211,8 +279,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Ok(menu)
 }
 
+fn quit_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
+    let s = quit_spec();
+    MenuItem::with_id(app, s.id, s.label, true, s.accelerator)
+}
+
+// The system's own Quit ends the app without an exit request, so the guard would never see it.
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    if platform::QUIT_ID == Some(id) {
+    if id == QUIT_ID {
         app.exit(0);
     } else if ACTIONS.iter().any(|a| a.0 == id) {
         let _ = app.emit(MENU_ACTION_EVENT, id);
@@ -229,12 +303,15 @@ mod platform {
     // or ⌃`.
     pub(super) const NATIVE_ACCELERATORS: bool = true;
 
-    // The predefined quit item quits without a menu event.
-    pub(super) const QUIT_ID: Option<&str> = None;
+    pub(super) const SAVE_ALL_KEY: Option<&str> = Some("Alt+Cmd+S");
 
-    // No Close Window: its ⌘W belongs to Close Tab.
+    pub(super) const QUIT_LABEL: &str = "Quit Peroun";
+    pub(super) const QUIT_KEY: Option<&str> = Some("CmdOrCtrl+Q");
+    pub(super) const QUIT_MENU: &str = "Peroun";
+
+    // No Close Window: its ⌘W belongs to Close Tab. Quit follows as a plain item.
     pub(super) const APP_MENU: &[Native] = &[
-        About, Separator, Services, Separator, Hide, HideOthers, ShowAll, Separator, Quit,
+        About, Separator, Services, Separator, Hide, HideOthers, ShowAll, Separator,
     ];
 
     pub(super) const EDIT_MENU: &[Native] = &[Undo, Redo, Separator, Cut, Copy, Paste, SelectAll];
@@ -256,14 +333,19 @@ mod platform {
 #[cfg(not(target_os = "macos"))]
 mod platform {
     use super::Native;
-    use tauri::menu::{MenuItem, PredefinedMenuItem, Submenu};
+    use tauri::menu::{PredefinedMenuItem, Submenu};
     use tauri::{AppHandle, Runtime};
 
     // The window's accelerators run before the webview, so they would take Ctrl keys from
     // the terminal; the webview's keydown handles shortcuts here and the menu only shows them.
     pub(super) const NATIVE_ACCELERATORS: bool = false;
 
-    pub(super) const QUIT_ID: Option<&str> = Some("quit");
+    // Ctrl+Alt is AltGr on many layouts, so Save All has no key here.
+    pub(super) const SAVE_ALL_KEY: Option<&str> = None;
+
+    pub(super) const QUIT_LABEL: &str = "&Quit";
+    pub(super) const QUIT_KEY: Option<&str> = None;
+    pub(super) const QUIT_MENU: &str = "File";
 
     pub(super) const APP_MENU: &[Native] = &[];
 
@@ -298,7 +380,7 @@ mod platform {
     ) -> tauri::Result<()> {
         file.append_items(&[
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "&Quit", true, None::<&str>)?,
+            &super::quit_item(app)?,
         ])
     }
 }
@@ -317,7 +399,11 @@ mod tests {
     #[test]
     fn native_items_cover_every_action() {
         let ids: Vec<String> = all_native().into_iter().map(|s| s.id).collect();
-        let spec: Vec<String> = menu_items().into_iter().map(|s| s.id).collect();
+        let spec: Vec<String> = menu_items()
+            .into_iter()
+            .map(|s| s.id)
+            .filter(|id| id != QUIT_ID)
+            .collect();
         assert_eq!(ids.len(), spec.len());
         assert!(spec.iter().all(|id| ids.contains(id)));
     }
@@ -341,6 +427,10 @@ mod tests {
     fn off_mac_items_register_no_accelerators_and_show_the_shortcut() {
         for item in all_native() {
             assert_eq!(item.accelerator, None, "{}", item.id);
+            if item.id == "saveAll" {
+                assert_eq!(item.label, "Save All");
+                continue;
+            }
             assert!(item.label.contains("Ctrl+"), "{}", item.label);
             assert!(!item.label.contains("CmdOrCtrl"), "{}", item.label);
         }
@@ -378,7 +468,8 @@ mod tests {
         use Native::*;
         assert_eq!(platform::APP_MENU.first(), Some(&About));
         assert!(platform::APP_MENU.contains(&Services));
-        assert_eq!(platform::APP_MENU.last(), Some(&Quit));
+        assert_eq!(platform::APP_MENU.last(), Some(&Separator));
+        assert_eq!(quit_spec().accelerator.as_deref(), Some("CmdOrCtrl+Q"));
         assert_eq!(
             platform::EDIT_MENU,
             [Undo, Redo, Separator, Cut, Copy, Paste, SelectAll]
