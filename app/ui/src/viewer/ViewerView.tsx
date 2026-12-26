@@ -89,12 +89,18 @@ export function ViewerView(props: ViewerTabProps) {
   const file = opened && "file" in opened ? opened.file : null;
   const { reloadKey, gone, bump } = useStamp(file?.id ?? null, visible);
 
+  // A hidden tab only remembers the turn end and reloads when it is shown.
   const lastEpoch = useRef(epoch);
+  const stale = useRef(false);
   useEffect(() => {
-    if (lastEpoch.current === epoch) return;
-    lastEpoch.current = epoch;
+    if (lastEpoch.current !== epoch) {
+      lastEpoch.current = epoch;
+      stale.current = true;
+    }
+    if (!stale.current || !visible) return;
+    stale.current = false;
     bump();
-  }, [epoch, bump]);
+  }, [epoch, visible, bump]);
 
   if (!opened) return <Shell body={<Line text="Opening…" />} />;
   if (!file) return <Shell body={<Line text={"error" in opened ? opened.error : ""} />} />;
