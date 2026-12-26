@@ -1,4 +1,3 @@
-import { listen } from "@tauri-apps/api/event";
 import {
   Suspense,
   useCallback,
@@ -17,8 +16,6 @@ import {
   agentSetEffort,
   agentSetModel,
   agentStart,
-  editorDirty,
-  editorExit,
   knownRepos,
   type LiveSession,
   onAgentEvent,
@@ -42,18 +39,8 @@ import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
-import {
-  dirtyPaths,
-  drop,
-  editorFor,
-  isDirty,
-  QUIT_EVENT,
-  saveAll,
-  subscribeDirty,
-} from "../editor/dirty";
 import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
-import { notifyAttention, setBadge } from "../notify";
 import { QuickOpenSlot } from "../quickopen/QuickOpenSlot";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
@@ -174,24 +161,13 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-const quietly = (f: () => Promise<unknown>) => void attempt(f).catch(() => {});
-
 type Announcement = { text: string; n: number };
 
-type GuardProps = Parameters<typeof import("./UnsavedDialog").UnsavedGuard>[0] & {
-  onError: (message: string) => void;
-};
-
-const UnsavedGuard = lazyPart<GuardProps>(
-  () => import("./UnsavedDialog").then((m) => m.UnsavedGuard),
-  ({ onClose, onError }) => {
-    useEffect(() => {
-      onError("Could not ask about unsaved changes");
-      onClose();
-    });
-    return null;
-  },
-);
+// Only editors, which are lazy, mark files dirty, so the registry loads after the first paint.
+let edits: typeof import("./edits") | null = null;
+const loadEdits = () => import("./edits");
+// Notices and the badge wait for their module; neither is part of the first paint.
+const notify = () => import("../notify");
 
 const CloseConfirm = lazyPart(
   () => import("./UnsavedDialog").then((m) => m.CloseConfirm),
@@ -201,8 +177,7 @@ const CloseConfirm = lazyPart(
   },
 );
 
-// The files a guard asks about, and what runs once they are saved or discarded.
-type Unsaved = { paths: string[]; done: () => void };
+type Unsaved = import("./edits").Unsaved;
 
 type ViewerOpen = Extract<WorkspaceAction, { type: "openViewer" }>;
 
@@ -422,7 +397,16 @@ export function Workspace() {
         return void attempt(() => viewerOpenDefault(file.id))
           .catch((e) => fail(paneId, e))
           .finally(close);
-      dispatch({ type: "openViewer", path: file.path, ...o });
+      const a: ViewerOpen = { type: "openViewer", path: file.path, ...o };
+      // Where a file opens beside the others depends on the panes when it arrives.
+      if (o.side)
+        loadEdits().then(
+          (m) => {
+            for (const x of m.beside(current.current, a)) dispatch(x);
+          },
+          () => dispatch(a),
+        );
+      else dispatch(a);
       void close();
     },
     [fail],
@@ -518,7 +502,11 @@ export function Workspace() {
   useEffect(() => {
     if (badge.current === needYou.length) return;
     badge.current = needYou.length;
-    void setBadge(needYou.length);
+    const n = needYou.length;
+    notify().then(
+      (m) => m.setBadge(n),
+      () => {},
+    );
   }, [needYou.length]);
 
   const showNeedYou = () => {
@@ -745,41 +733,35 @@ export function Workspace() {
   const closeNow = (tab: Tab) => {
     remember(tab);
     dispatch({ type: "removeTab", tabId: tab.id });
-    if (tab.kind === "viewer") drop(tab.path);
+    if (tab.kind === "viewer") edits?.drop(tab.path);
   };
 
-  const guard = (paths: string[], done: () => void) => {
-    const dirty = paths.filter(isDirty);
-    if (dirty.length) setUnsaved({ paths: dirty, done });
-    else done();
-  };
+  const guard = (tabs: (Tab | undefined)[], done: () => void) =>
+    edits ? edits.guard(tabs, done, setUnsaved) : done();
 
   const closePane = (pane: { id: number; tabs: string[] }) =>
     guard(
-      pane.tabs.flatMap((id) => {
-        const t = tabsById.get(id);
-        return t?.kind === "viewer" ? [t.path] : [];
-      }),
+      pane.tabs.map((id) => tabsById.get(id)),
       () => dispatch({ type: "closePane", paneId: pane.id }),
     );
 
-  const onQuit = useRef(() => {});
-  onQuit.current = () => guard(dirtyPaths(), () => quietly(editorExit));
-
-  // The dirty set only notifies on a change, so each report is a new count.
   useEffect(() => {
-    const report = () => quietly(() => editorDirty(dirtyPaths().length));
-    report();
-    const stop = subscribeDirty(report);
-    const off = attempt(() => listen(QUIT_EVENT, () => onQuit.current())).catch(() => () => {});
+    let stop: (() => void) | null = null;
+    loadEdits().then(
+      (m) => {
+        edits = m;
+        stop ??= m.watchEdits(setUnsaved);
+      },
+      () => {},
+    );
     return () => {
-      stop();
-      void off.then((f) => f()).catch(() => {});
+      stop?.();
+      stop = () => {};
     };
   }, []);
 
   const requestClose = (tab: Tab, paneId: number) => {
-    if (tab.kind === "viewer" && isDirty(tab.path)) return guard([tab.path], () => closeNow(tab));
+    if (tab.kind === "viewer") return guard([tab], () => closeNow(tab));
     if (tab.kind === "terminal") ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
     else if (tab.kind === "chat") {
       const live = state.live.find((l) => l.key === tab.key);
@@ -855,7 +837,11 @@ export function Workspace() {
       if (tab?.kind !== "chat") continue;
       const visible = isSessionVisible(state, key);
       const id = state.chatSessions[key]?.agentSessionId;
-      void notifyAttention(displayName(id, tab.title), mark, visible);
+      const title = displayName(id, tab.title);
+      notify().then(
+        (m) => m.notifyAttention(title, mark, visible),
+        () => {},
+      );
       // A transcript of the session in front counts as in view too.
       const seen = (visible && state.windowFocused) || id === seenId;
       if (id && mark !== "needsYou" && !seen) setUnread(id, true);
@@ -947,17 +933,12 @@ export function Workspace() {
         else if (state.panes.length > 1) closePane(pane);
         return;
       }
-      case "save": {
+      case "save":
+      case "saveAll": {
         const t = tabsById.get(front);
-        if (t?.kind === "viewer")
-          editorFor(t.path)
-            ?.save()
-            .catch(() => {});
+        edits?.save(action === "saveAll" ? null : t?.kind === "viewer" ? t.path : "");
         return;
       }
-      case "saveAll":
-        saveAll().catch(() => {});
-        return;
       case "quickOpen":
         setQuickOpen(true);
         return;
@@ -1235,9 +1216,9 @@ export function Workspace() {
         }}
         onClose={() => setQuickOpen(false)}
       />
-      {unsaved && (
+      {unsaved && edits && (
         <Suspense>
-          <UnsavedGuard
+          <edits.UnsavedGuard
             {...unsaved}
             onClose={() => setUnsaved(null)}
             onError={(m) => fail(state.focus, m)}
