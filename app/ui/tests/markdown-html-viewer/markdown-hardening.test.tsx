@@ -1,17 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { MarkdownBody } from "../../src/viewer/markdown/MarkdownBody";
-import { fakeFile } from "../markdown-html-viewer/helpers";
+import { fakeFile } from "./helpers";
 
 vi.mock("../../src/viewer/viewerApi", async (orig) =>
-  (await import("../markdown-html-viewer/mocks")).viewerApiMock(orig),
+  (await import("./mocks")).viewerApiMock(orig),
 );
-vi.mock("../../src/api", async (orig) =>
-  (await import("../markdown-html-viewer/mocks")).apiMock(orig),
-);
-vi.mock("../../src/viewer/tokens/CodeBlock", async () =>
-  (await import("../markdown-html-viewer/mocks")).codeBlockMock(),
-);
+vi.mock("../../src/api", async (orig) => (await import("./mocks")).apiMock(orig));
+vi.mock("../../src/viewer/tokens/CodeBlock", async () => (await import("./mocks")).codeBlockMock());
 
 afterEach(cleanup);
 
