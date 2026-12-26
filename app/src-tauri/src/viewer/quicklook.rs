@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn the_command_runs_off_the_main_thread() {
-        fn on_the_pool<F: std::future::Future>(_: fn(AppHandle, String) -> F) {}
+        fn on_the_pool<F: Future>(_: fn(AppHandle, String) -> F) {}
         on_the_pool(viewer_quick_look);
     }
 }
