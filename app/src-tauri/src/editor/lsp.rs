@@ -538,10 +538,10 @@ impl Inner {
     }
 
     fn place(&self, viewer: &ViewerState, known: &[PathBuf], id: &str) -> Option<Place> {
-        if viewer.origin(id)? == Origin::Server {
+        let (path, origin) = viewer.path_of(id)?;
+        if origin == Origin::Server {
             return None;
         }
-        let path = viewer.granted_in(id).ok()?.path;
         let folder = known
             .iter()
             .filter(|k| path.starts_with(k))
@@ -1863,5 +1863,21 @@ mod tests {
         assert!(!runs_by_extension(Path::new("C:/fake/server"), list));
         assert!(runs_by_extension(Path::new("C:/fake/server.bat"), None));
         assert!(!runs_by_extension(Path::new("C:/fake/server.ps1"), None));
+    }
+
+    #[test]
+    fn language_lookups_never_pin_viewer_ids() {
+        let lab = Lab::new();
+        let folder = lab.base.join("alpha");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("beta.fakelang");
+        std::fs::write(&file, "fake\n").unwrap();
+        let (known, links) = (vec![folder.clone()], ResolvedPaths::new(8));
+        for _ in 0..300 {
+            let (id, _) = lab.viewer.admit(&shown(&file), &links, &known).unwrap();
+            let place = lab.hub.inner.place(&lab.viewer, &known, &id).unwrap();
+            assert_eq!(place.path, file);
+        }
+        assert!(lab.viewer.admit(&shown(&file), &links, &known).is_ok());
     }
 }

@@ -183,13 +183,22 @@ impl ViewerState {
             slot.pinned |= slot.tab;
             (slot.granted.clone(), slot.kind.clone())
         };
-        let unchanged = regular_file(&granted.path)
-            .is_some_and(|real| real == granted.path && is_inside(&real, &granted.root));
-        if unchanged {
+        if unchanged(&granted) {
             Ok((granted, kind))
         } else {
             Err(GONE.into())
         }
+    }
+
+    /// The id's file and origin, checked as [`Self::granted_in`] checks it, without pinning or
+    /// touching the id: for readers that are not the tab holding it.
+    pub fn path_of(&self, id: &str) -> Option<(PathBuf, Origin)> {
+        let (granted, origin) = {
+            let inner = self.lock();
+            let slot = inner.ids.get(id)?;
+            (slot.granted.clone(), slot.origin)
+        };
+        unchanged(&granted).then_some((granted.path, origin))
     }
 
     /// Forgets the id; a grant made with it stays.
@@ -275,6 +284,11 @@ impl ViewerState {
             }
         }
     }
+}
+
+fn unchanged(granted: &Granted) -> bool {
+    regular_file(&granted.path)
+        .is_some_and(|real| real == granted.path && is_inside(&real, &granted.root))
 }
 
 /// From the first viewer command on, every page load clears the ids, so the tabs of a webview
