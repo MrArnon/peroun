@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{SearchFile, SearchHit, SearchQuery, SearchResults};
 use crate::changes::{git_error_message, with_git};
-use crate::known_folder::{check_known, known_folders};
+use crate::known_folder::{NOT_KNOWN, check_known, known_folders};
 
 const NOT_VALID: &str = "This search is not valid";
 
@@ -50,6 +50,10 @@ pub fn files_search_with(
     git: &Path,
 ) -> Result<SearchResults, String> {
     let folder = match check_known(cwd, known) {
+        Ok(folder) if super::save::in_git(&folder) => {
+            runs.stop_older();
+            return Err(NOT_KNOWN.to_string());
+        }
         Ok(folder) => folder,
         Err(e) => {
             runs.stop_older();
@@ -144,5 +148,30 @@ mod tests {
         assert!(got.is_err());
         assert!(older.load(Ordering::SeqCst));
         assert!(runs.running.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_folder_inside_git_is_never_searched() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        let git_dir = root.join(".git");
+        std::fs::create_dir_all(git_dir.join("hooks")).unwrap();
+        std::fs::write(git_dir.join("config"), "fake-needle\n").unwrap();
+        let query = SearchQuery {
+            text: "fake-needle".to_string(),
+            match_case: false,
+            whole_word: false,
+            regex: false,
+            include: None,
+        };
+        let known = [root.clone()];
+        for cwd in [git_dir.clone(), git_dir.join("hooks")] {
+            let runs = SearchRuns::default();
+            let older = runs.start();
+            let cwd = cwd.to_string_lossy().into_owned();
+            let got = files_search_with(&runs, &cwd, &query, &known, Path::new("no-git-here"));
+            assert_eq!(got, Err(NOT_KNOWN.to_string()), "{cwd}");
+            assert!(older.load(Ordering::SeqCst));
+        }
     }
 }

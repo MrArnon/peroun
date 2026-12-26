@@ -155,6 +155,9 @@ fn resolve_links(
 
 pub fn files_list_with(cwd: &str, rel: &str, known: &[PathBuf]) -> Result<FolderList, String> {
     let folder = check_known(cwd, known)?;
+    if super::save::in_git(&folder) {
+        return Err(CANNOT_LIST.to_string());
+    }
     list_folder_with(&folder, rel)
 }
 
@@ -185,6 +188,19 @@ mod tests {
             );
         }
         assert!(list_folder_with(&root, "sub").is_ok());
+        let known = [root.clone()];
+        for cwd in [root.join(".git"), root.join("sub/.git/hooks")] {
+            let cwd = cwd.to_string_lossy().into_owned();
+            for rel in ["", "hooks"] {
+                assert_eq!(
+                    files_list_with(&cwd, rel, &known),
+                    Err(CANNOT_LIST.to_string()),
+                    "{cwd} {rel}"
+                );
+            }
+        }
+        let sub = root.join("sub").to_string_lossy().into_owned();
+        assert!(files_list_with(&sub, "", &known).is_ok());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.join(".git"), root.join("g")).unwrap();

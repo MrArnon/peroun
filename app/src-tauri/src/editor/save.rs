@@ -169,7 +169,7 @@ fn writable(
     Ok(())
 }
 
-fn in_git(path: &Path) -> bool {
+pub(super) fn in_git(path: &Path) -> bool {
     path.components()
         .any(|c| matches!(c, Component::Normal(name) if name.eq_ignore_ascii_case(".git")))
 }
