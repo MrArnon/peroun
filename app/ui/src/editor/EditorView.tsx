@@ -638,7 +638,12 @@ export function EditorView(props: EditorProps) {
     const old = lspDoc.current;
     if (old && old !== doc.docId) lspClose(old).catch(() => {});
     lspDoc.current = doc.docId;
-    const mod = await import("./lsp/editorLanguage");
+    let mod: typeof import("./lsp/editorLanguage");
+    try {
+      mod = await import("./lsp/editorLanguage");
+    } catch {
+      return;
+    }
     if (s.view !== view || lspDoc.current !== doc.docId) return;
     setGlue((g) => ({ Language: mod.default, doc, sent, n: (g?.n ?? 0) + 1 }));
   };
