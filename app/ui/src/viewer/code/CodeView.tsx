@@ -76,7 +76,7 @@ const printableAscii = (key: string) => key.length === 1 && key >= " " && key <=
 const isLetter = (e: KeyboardEvent, letter: string) =>
   printableAscii(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`;
 
-export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
+export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState<{ doc: Doc; lines: Token[][] } | null>(null);
@@ -104,7 +104,8 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
 
   const focusView = useRef(false);
 
-  useEffect(() => setView(mode), [mode]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new open applies the mode again
+  useEffect(() => setView(mode), [mode, opened]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the trigger
   useEffect(() => {
@@ -174,12 +175,13 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
   }, [diffMode]);
 
   const ready = doc != null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new open scrolls to the line again
   useEffect(() => {
     if (!ready || line == null) return;
     const index = Math.max(line - 1, 0);
     setTarget(index);
     list.current?.scrollToIndex({ index, align: "center" });
-  }, [line, ready]);
+  }, [line, ready, opened]);
 
   const found = useMemo(
     () => (findOpen && doc ? findAll(doc.lines, query, matchCase, FIND_CAP) : NO_MATCHES),

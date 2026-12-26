@@ -139,6 +139,7 @@ export function ViewerView(props: ViewerTabProps) {
             file={file}
             line={props.line}
             mode={props.mode}
+            opened={props.opened}
             cwd={props.cwd}
             visible={visible}
             reloadKey={reloadKey}
