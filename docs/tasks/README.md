@@ -156,7 +156,7 @@ files, not the table.
 | [P5-T18](P5-T18-c-and-cpp.md) | C and C++ | plan-5-editor | done | P5-T17 |
 | [P5-T19](P5-T19-verification-and-0-8-0.md) | Verification and 0.8.0 | plan-5-editor | done | P5-T03, P5-T04, P5-T05, P5-T06, P5-T07, P5-T08, P5-T09, P5-T10, P5-T11, P5-T12, P5-T13, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18 |
 | [P5-T20](P5-T20-editor-follow-up.md) | Editor follow-up (Plan 5b) | plan-5b-editor-follow-up | planned | P5-T19 |
-| [P6-S1](P6-S1-other-providers-probe.md) | Other providers probe | plan-6-other-providers | todo | P5-T19 |
+| [P6-S1](P6-S1-other-providers-probe.md) | Other providers probe | plan-6-other-providers | done | P5-T19 |
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | todo | P2-T14, P6-T13 |
 | [P6-T02](P6-T02-interfaces-and-room.md) | Interfaces and room | plan-6-other-providers | todo | P6-S1 |
 | [P6-T03](P6-T03-agent-connection.md) | Agent connection | plan-6-other-providers | todo | P6-T02 |
@@ -182,7 +182,7 @@ files, not the table.
 - Plan 3: 42/42 done
 - Plan 4: 20/21 done
 - Plan 5: 20/21 done
-- Plan 6: 0/15 done
+- Plan 6: 1/15 done
 - Plan 7: 2/4 done
 - Plan 8: 0/1 done
 <!-- progress:end -->
