@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, RunEvent, Runtime};
 
@@ -12,6 +12,7 @@ use super::access::{Granted, granted};
 const ONLY_MACOS: &str = "Quick preview is only on macOS";
 const UNAVAILABLE: &str = "Quick preview is not available";
 const REAP_EVERY: Duration = Duration::from_millis(500);
+const END_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Slot {
@@ -30,11 +31,21 @@ fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
     slot.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn kill(slot: &mut Slot) {
-    if let Some(mut child) = slot.child.take() {
-        let _ = child.kill();
-        let _ = child.wait();
+// Signals the child; one that has not exited within a moment is waited for on its own thread,
+// so a preview stuck on a hung volume never holds the caller.
+fn end(child: Option<Child>) {
+    let Some(mut child) = child else { return };
+    let _ = child.kill();
+    let deadline = Instant::now() + END_WAIT;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            _ => return,
+        }
     }
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
 }
 
 /// Clears the slot when its child has exited by itself.
@@ -52,20 +63,29 @@ fn exited(slot: &mut Slot) -> bool {
 impl QuickLookState {
     /// Starts `program args…` after stopping the running child; for tests, any program.
     pub fn start_with(&self, program: &Path, args: &[OsString], dir: &Path) -> Result<(), String> {
+        self.stop();
         let mut slot = lock(&self.slot);
-        kill(&mut slot);
+        let raced = slot.child.take();
         let child = Command::new(program)
             .args(args)
             .current_dir(dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| UNAVAILABLE.to_string())?;
+            .spawn();
+        let child = match child {
+            Ok(child) => child,
+            Err(_) => {
+                drop(slot);
+                end(raced);
+                return Err(UNAVAILABLE.to_string());
+            }
+        };
         slot.child = Some(child);
         slot.generation += 1;
         let generation = slot.generation;
         drop(slot);
+        end(raced);
 
         let shared = Arc::clone(&self.slot);
         std::thread::spawn(move || {
@@ -81,7 +101,8 @@ impl QuickLookState {
     }
 
     pub fn stop(&self) {
-        kill(&mut lock(&self.slot));
+        let child = lock(&self.slot).child.take();
+        end(child);
     }
 
     pub fn running(&self) -> bool {
@@ -153,9 +174,26 @@ fn stop_on_exit<R: Runtime>(app: &AppHandle<R>, state: &QuickLookState) {
 }
 
 #[tauri::command]
-pub fn viewer_quick_look(app: AppHandle, id: String) -> Result<(), String> {
-    let granted = granted(&app, &id)?;
-    let state = app.try_state::<QuickLookState>().ok_or(UNAVAILABLE)?;
-    stop_on_exit(&app, &state);
-    quick_look_with(&state, &granted)
+pub async fn viewer_quick_look(app: AppHandle, id: String) -> Result<(), String> {
+    if let Some(state) = app.try_state::<QuickLookState>() {
+        stop_on_exit(&app, &state);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let granted = granted(&app, &id)?;
+        let state = app.try_state::<QuickLookState>().ok_or(UNAVAILABLE)?;
+        quick_look_with(&state, &granted)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_command_runs_off_the_main_thread() {
+        fn on_the_pool<F: Future>(_: fn(AppHandle, String) -> F) {}
+        on_the_pool(viewer_quick_look);
+    }
 }

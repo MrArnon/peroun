@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::Path;
 
 use base64::Engine as _;
@@ -76,7 +77,12 @@ impl From<quick_xml::Error> for DeckError {
 }
 
 pub fn read_slides(path: &Path) -> Result<Deck, DeckError> {
-    let mut package = Package::open(path)?;
+    read_slides_from(File::open(path).map_err(|_| DeckError::Unreadable)?)
+}
+
+/// [`read_slides`] on a file the caller has already opened and checked.
+pub fn read_slides_from(file: File) -> Result<Deck, DeckError> {
+    let mut package = Package::from_file(file)?;
     let ids = slide_ids(&package.read(PRESENTATION)?)?;
     let rels = if ids.is_empty() {
         BTreeMap::new()

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::io::Read as _;
 use std::path::Path;
 
@@ -7,6 +6,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::access::granted;
+use super::kind::open_regular;
 
 const NOTEBOOK_LIMIT: u64 = 64 * 1024 * 1024;
 const SLIDES_LIMIT: u64 = 200 * 1024 * 1024;
@@ -125,15 +125,14 @@ pub struct SlideDeck {
 
 #[tauri::command]
 pub async fn notebook_read(app: AppHandle, id: String) -> Result<Notebook, String> {
-    let path = granted(&app, &id)?.path;
-    tauri::async_runtime::spawn_blocking(move || notebook_read_with(&path))
+    tauri::async_runtime::spawn_blocking(move || notebook_read_with(&granted(&app, &id)?.path))
         .await
         .map_err(|_| UNREADABLE.to_string())?
 }
 
 /// Reads at most `limit` bytes of the file, or says it is too large.
 fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
-    let file = File::open(path).map_err(|_| UNREADABLE.to_string())?;
+    let file = open_regular(path).map_err(|_| UNREADABLE.to_string())?;
     if file.metadata().is_ok_and(|m| m.len() > limit) {
         return Err(TOO_LARGE.to_string());
     }
@@ -155,21 +154,19 @@ pub fn notebook_read_with(path: &Path) -> Result<Notebook, String> {
 
 #[tauri::command]
 pub async fn slides_read(app: AppHandle, id: String) -> Result<SlideDeck, String> {
-    let path = granted(&app, &id)?.path;
-    tauri::async_runtime::spawn_blocking(move || slides_read_with(&path))
+    tauri::async_runtime::spawn_blocking(move || slides_read_with(&granted(&app, &id)?.path))
         .await
         .map_err(|_| UNREADABLE.to_string())?
 }
 
 /// The deck is read in place: its parts are looked up by name and bounded as they unpack.
 pub fn slides_read_with(path: &Path) -> Result<SlideDeck, String> {
-    let size = std::fs::metadata(path)
-        .map_err(|_| UNREADABLE.to_string())?
-        .len();
+    let file = open_regular(path).map_err(|_| UNREADABLE.to_string())?;
+    let size = file.metadata().map_err(|_| UNREADABLE.to_string())?.len();
     if size > SLIDES_LIMIT {
         return Err(TOO_LARGE.to_string());
     }
-    let deck = peroun_docs::read_slides(path).map_err(|e| e.message().to_string())?;
+    let deck = peroun_docs::read_slides_from(file).map_err(|e| e.message().to_string())?;
     Ok(SlideDeck::from(deck))
 }
 
@@ -285,5 +282,32 @@ impl From<peroun_docs::Deck> for SlideDeck {
             thumbnail: deck.thumbnail.map(Into::into),
             truncated: deck.truncated,
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fifo_in_place_of_a_document_does_not_block_a_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let notebook = notebook_read_with(&fifo).map(|_| ());
+            let slides = slides_read_with(&fifo).map(|_| ());
+            let _ = tx.send((notebook, slides));
+        });
+        let (notebook, slides) = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read of a FIFO returned");
+        assert_eq!(notebook, Err(UNREADABLE.to_string()));
+        assert_eq!(slides, Err(UNREADABLE.to_string()));
     }
 }

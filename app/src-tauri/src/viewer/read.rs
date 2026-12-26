@@ -7,11 +7,12 @@ use super::access::{Granted, ViewerState};
 use super::kind::{
     HEAD_BYTES, TEXT_LIMIT, detect, language_hint, limit_for, media_type, open_regular, utf16_units,
 };
-use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewerFile};
+use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewKind, ViewerFile};
 use crate::{OpenAction, ResolvedPaths, check_known, entry_facts, known_folders, open_action};
 
 pub const UNREADABLE: &str = "The file could not be read";
 pub const TOO_LARGE: &str = "Too large to show here";
+pub const CHANGED: &str = "The file changed; open it again";
 
 /// What the UI is told about a file it may now read by `id`.
 pub fn file_facts(
@@ -49,19 +50,14 @@ pub fn file_facts(
 
 /// A canonical path as the system writes it, without the Windows verbatim prefix.
 pub fn display_path(canonical: &Path) -> String {
-    let text = canonical.to_string_lossy();
-    #[cfg(windows)]
-    {
-        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-            return format!(r"\\{rest}");
-        }
-        if let Some(rest) = text.strip_prefix(r"\\?\")
-            && rest.as_bytes().get(1) == Some(&b':')
-        {
-            return rest.to_string();
-        }
-    }
-    text.into_owned()
+    plain_path(canonical.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// [`display_path`] as a path: links, tabs and the core's own lookups share this one form.
+pub fn plain_path(canonical: std::path::PathBuf) -> std::path::PathBuf {
+    crate::links::plain_form(canonical)
 }
 
 pub fn decode_text(bytes: &[u8]) -> TextContent {
@@ -107,26 +103,67 @@ pub fn decode_text(bytes: &[u8]) -> TextContent {
 }
 
 pub fn read_text(granted: &Granted) -> Result<TextContent, String> {
-    read_bytes(granted).map(|bytes| decode_text(&bytes))
+    read_text_as(granted, None)
 }
 
-/// The file's bytes, at most its kind's limit.
+/// [`read_text`] for a file opened as `opened`; a file whose kind changed since is refused.
+pub fn read_text_as(granted: &Granted, opened: Option<&ViewKind>) -> Result<TextContent, String> {
+    read_raw(granted, opened).map(|(_, bytes)| decode_text(&bytes))
+}
+
+/// The file's bytes, at most its kind's limit. An archive is bounded here, because the webview
+/// unpacks a document's bytes itself.
 pub fn read_bytes(granted: &Granted) -> Result<Vec<u8>, String> {
-    let head = read_head(&granted.path)?;
-    let limit = limit_for(detect(&granted.path, &head)).unwrap_or(TEXT_LIMIT);
-    let file = open_regular(&granted.path).map_err(|_| UNREADABLE)?;
+    read_bytes_as(granted, None)
+}
+
+/// [`read_bytes`] for a file opened as `opened`. A file opened as a document is always checked
+/// as one, and a file whose kind changed since is refused, so no other kind's rule reaches the
+/// view that unpacks it.
+pub fn read_bytes_as(granted: &Granted, opened: Option<&ViewKind>) -> Result<Vec<u8>, String> {
+    use peroun_docs::DeckError;
+    let (kind, bytes) = read_raw(granted, opened)?;
+    let docx = opened == Some(&ViewKind::Docx) || kind == ViewKind::Docx;
+    let checked = match kind {
+        _ if docx => peroun_docs::check_docx_package(&bytes),
+        ViewKind::Image | ViewKind::Pdf => Ok(()),
+        _ => match peroun_docs::check_package(&bytes) {
+            Err(DeckError::Unreadable) => Ok(()),
+            other => other,
+        },
+    };
+    match checked {
+        Ok(()) => Ok(bytes),
+        Err(DeckError::TooLarge) => Err(TOO_LARGE.into()),
+        Err(DeckError::Unreadable) => Err(UNREADABLE.into()),
+    }
+}
+
+// One handle serves the head and the body, so the file is never opened by path twice.
+fn read_raw(granted: &Granted, opened: Option<&ViewKind>) -> Result<(ViewKind, Vec<u8>), String> {
+    let mut file = open_regular(&granted.path).map_err(|_| UNREADABLE)?;
     let len = file.metadata().map_err(|_| UNREADABLE)?.len();
+    let mut bytes = Vec::with_capacity(HEAD_BYTES);
+    (&mut file)
+        .take(HEAD_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNREADABLE)?;
+    let kind = detect(&granted.path, &bytes);
+    if opened.is_some_and(|was| *was != kind) {
+        return Err(CHANGED.into());
+    }
+    let limit = limit_for(kind.clone()).unwrap_or(TEXT_LIMIT);
     if len > limit {
         return Err(TOO_LARGE.into());
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
-    file.take(limit + 1)
+    bytes.reserve(usize::try_from(len.min(limit)).unwrap_or(0));
+    file.take(limit + 1 - bytes.len() as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
     if bytes.len() as u64 > limit {
         return Err(TOO_LARGE.into());
     }
-    Ok(bytes)
+    Ok((kind, bytes))
 }
 
 pub fn stamp(granted: &Granted) -> Option<FileStamp> {
@@ -182,6 +219,7 @@ async fn blocking<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&AppHandle, &ViewerState) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    super::access::watch_page_loads(&app);
     tauri::async_runtime::spawn_blocking(move || match app.try_state::<ViewerState>() {
         Some(state) => f(&app, &state),
         None => Err(UNREADABLE.to_string()),
@@ -195,7 +233,9 @@ fn facts_for(
     (id, granted): (String, Granted),
     known: &[std::path::PathBuf],
 ) -> Result<ViewerFile, String> {
-    file_facts(id.clone(), &granted, known).inspect_err(|_| state.close(&id))
+    let facts = file_facts(id.clone(), &granted, known).inspect_err(|_| state.close(&id))?;
+    state.record_kind(&id, facts.kind.clone());
+    Ok(facts)
 }
 
 #[tauri::command]
@@ -247,13 +287,18 @@ pub async fn viewer_open_relative(
 
 #[tauri::command]
 pub async fn viewer_text(app: AppHandle, id: String) -> Result<TextContent, String> {
-    blocking(app, move |_, state| read_text(&state.granted_in(&id)?)).await
+    blocking(app, move |_, state| {
+        let (granted, opened) = state.granted_as(&id)?;
+        read_text_as(&granted, opened.as_ref())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn viewer_bytes(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
     blocking(app, move |_, state| {
-        read_bytes(&state.granted_in(&id)?).map(tauri::ipc::Response::new)
+        let (granted, opened) = state.granted_as(&id)?;
+        read_bytes_as(&granted, opened.as_ref()).map(tauri::ipc::Response::new)
     })
     .await
 }
@@ -325,6 +370,48 @@ mod tests {
         assert_eq!(out.text, "a\u{FFFD}");
         let out = decode_text(&[0xFE, 0xFF, 0, b'a', b'b']);
         assert_eq!(out.text, "a\u{FFFD}");
+    }
+
+    // A body that inflates from under a megabyte to past the dense-part floor.
+    fn dense_document() -> Vec<u8> {
+        use std::io::Write as _;
+        use zip::write::{SimpleFileOptions, ZipWriter};
+        let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer
+            .start_file("word/document.xml", SimpleFileOptions::default())
+            .unwrap();
+        let chunk = vec![b' '; 1 << 20];
+        for _ in 0..=peroun_docs::PACKAGE_RATIO_FLOOR >> 20 {
+            writer.write_all(&chunk).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_document_tab_refuses_its_file_once_it_reads_as_another_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake-report.docx");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/viewers/eta.docx");
+        std::fs::copy(fixture, &path).unwrap();
+        let state = ViewerState::default();
+        let admitted = state.admit_picked(&path).unwrap();
+        let id = admitted.0.clone();
+        let facts = facts_for(&state, admitted, &[]).unwrap();
+        assert_eq!(facts.kind, ViewKind::Docx);
+        let read = |state: &ViewerState| {
+            let (granted, opened) = state.granted_as(&id).unwrap();
+            assert_eq!(opened, Some(ViewKind::Docx));
+            read_bytes_as(&granted, opened.as_ref())
+        };
+        assert!(read(&state).is_ok());
+
+        let bomb = dense_document();
+        for head in [&b"%PDF-1.7\n"[..], b"\x89PNG\r\n\x1a\n"] {
+            let polyglot = [head, &bomb[..]].concat();
+            std::fs::write(&path, &polyglot).unwrap();
+            assert_ne!(detect(&path, head), ViewKind::Docx);
+            assert_eq!(read(&state), Err(CHANGED.to_string()));
+        }
     }
 
     #[cfg(unix)]
