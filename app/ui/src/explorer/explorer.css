@@ -1,0 +1,149 @@
+.explorer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  font-size: var(--text-ui);
+}
+
+.explorer-head {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.explorer-head button,
+.explorer-menu button,
+.explorer-error button {
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.explorer-menu button {
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+}
+
+.explorer-folder {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-head button:hover,
+.explorer-menu button:hover,
+.explorer-menu button:focus {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.explorer-empty,
+.explorer-notice {
+  margin: var(--space-2);
+  color: var(--muted-fg);
+}
+
+.explorer-tree {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.explorer-item,
+.explorer-extra {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding-block: 1px;
+  padding-inline-end: var(--space-2);
+  white-space: nowrap;
+  cursor: default;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1.5em;
+}
+
+.explorer-item[aria-selected="true"] {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.explorer-item:focus-visible,
+.explorer-head button:focus-visible,
+.explorer-menu button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.explorer-twisty {
+  flex: 0 0 1em;
+  text-align: center;
+}
+
+.explorer-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explorer-dim .explorer-name {
+  color: var(--muted-fg);
+}
+
+.explorer-struck {
+  text-decoration: line-through;
+}
+
+.explorer-letter {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.explorer-unsaved {
+  color: var(--editor-not-saved);
+}
+
+.explorer-extra {
+  color: var(--muted-fg);
+}
+
+.explorer-error {
+  color: var(--diag-error);
+}
+
+.explorer-menu {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 18ch;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+}
+
+.explorer-menu small {
+  color: var(--muted-fg);
+}
+
+@media (forced-colors: active) {
+  .explorer-item[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

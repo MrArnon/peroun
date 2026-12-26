@@ -1,0 +1,219 @@
+import { type KeyboardEvent, type MouseEvent, memo, useEffect, useRef } from "react";
+import { hiddenCharacters, visibleText } from "../changes/visible";
+import { WORDS } from "./marks";
+import type { Item, Row } from "./rows";
+
+const TYPE_AHEAD_MS = 500;
+
+export function plainName(name: string): string {
+  let out = name;
+  for (const code of hiddenCharacters(name)) {
+    out = out.replaceAll(String.fromCodePoint(Number.parseInt(code.slice(2), 16)), `<${code}>`);
+  }
+  return out;
+}
+
+function labelOf(it: Item): string {
+  const parts = [plainName(it.name)];
+  const { letter, ignored, changesInside } = it.mark;
+  if (it.kind === "link") parts.push(it.inside ? "link" : "link outside the folder");
+  if (letter) parts.push(`${letter} ${WORDS[letter]}`);
+  if (ignored) parts.push("ignored");
+  if (changesInside) parts.push("changes inside");
+  if (it.notSaved) parts.push("not saved");
+  return parts.join(", ");
+}
+
+type LineProps = { it: Item; index: number; selected: boolean; tabStop: boolean };
+
+const KEYS = ["rel", "name", "kind", "inside", "ghost", "depth", "size", "pos", "open", "notSaved"];
+const same = (a: LineProps, b: LineProps) =>
+  a.index === b.index &&
+  a.selected === b.selected &&
+  a.tabStop === b.tabStop &&
+  KEYS.every((k) => a.it[k as keyof Item] === b.it[k as keyof Item]) &&
+  a.it.mark.letter === b.it.mark.letter &&
+  a.it.mark.ignored === b.it.mark.ignored &&
+  a.it.mark.changesInside === b.it.mark.changesInside;
+
+const Line = memo(function Line({ it, index, selected, tabStop }: LineProps) {
+  const dim = it.mark.ignored || it.ghost || (it.kind === "link" && !it.inside);
+  return (
+    <div
+      role="treeitem"
+      data-index={index}
+      aria-label={labelOf(it)}
+      aria-level={it.depth}
+      aria-setsize={it.size}
+      aria-posinset={it.pos}
+      aria-expanded={it.open ?? undefined}
+      aria-selected={selected}
+      tabIndex={tabStop ? 0 : -1}
+      className={`explorer-item${dim ? " explorer-dim" : ""}`}
+      style={{ paddingInlineStart: `${it.depth - 1}em` }}
+    >
+      <span className="explorer-twisty" data-twisty aria-hidden="true">
+        {it.open === null ? "" : it.open ? "▾" : "▸"}
+      </span>
+      <span className={`explorer-name${it.ghost ? " explorer-struck" : ""}`}>
+        {visibleText(it.name)}
+      </span>
+      {it.kind === "link" && <span aria-hidden="true">↗</span>}
+      {it.notSaved && (
+        <span className="explorer-unsaved" aria-hidden="true">
+          ●
+        </span>
+      )}
+      {it.mark.changesInside && (
+        <span className="explorer-inside" aria-hidden="true">
+          •
+        </span>
+      )}
+      {it.mark.letter && (
+        <span className="explorer-letter" aria-hidden="true">
+          {it.mark.letter}
+        </span>
+      )}
+    </div>
+  );
+}, same);
+
+type Props = {
+  rows: Row[];
+  selected: string | null;
+  onSelect: (rel: string) => void;
+  onToggle: (rel: string, open: boolean) => void;
+  onOpen: (it: Item) => void;
+  onMenu: (it: Item, at: { x: number; y: number }) => void;
+  onRetry: (rel: string) => void;
+};
+
+export function Tree({ rows, selected, onSelect, onToggle, onOpen, onMenu, onRetry }: Props) {
+  const list = useRef<HTMLDivElement>(null);
+  const focusSelected = useRef(false);
+  const typed = useRef({ text: "", at: 0 });
+  const items = rows.filter((r): r is Item => r.type === "item");
+  const current = items.findIndex((it) => it.rel === selected);
+
+  useEffect(() => {
+    if (!focusSelected.current) return;
+    focusSelected.current = false;
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
+
+  const go = (i: number) => {
+    const it = items[Math.max(0, Math.min(items.length - 1, i))];
+    if (!it) return;
+    focusSelected.current = true;
+    onSelect(it.rel);
+  };
+
+  const activate = (it: Item) => {
+    if (it.open !== null) onToggle(it.rel, !it.open);
+    else if (it.kind === "file") onOpen(it);
+  };
+
+  const menuAt = (it: Item) => {
+    const el = list.current?.querySelector(`[aria-selected="true"]`);
+    const box = el?.getBoundingClientRect();
+    onMenu(it, { x: box?.left ?? 0, y: box?.bottom ?? 0 });
+  };
+
+  const typeAhead = (key: string) => {
+    const now = Date.now();
+    const t = typed.current;
+    t.text = now - t.at > TYPE_AHEAD_MS ? key : t.text + key;
+    t.at = now;
+    const text = t.text.toLowerCase();
+    const from = t.text.length === 1 ? current + 1 : Math.max(current, 0);
+    for (let n = 0; n < items.length; n++) {
+      const i = (from + n) % items.length;
+      if (items[i].name.toLowerCase().startsWith(text)) return go(i);
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const it = items[current] as Item | undefined;
+    const k = e.key;
+    if (k === "ArrowDown") go(current + 1);
+    else if (k === "ArrowUp") go(current < 0 ? 0 : current - 1);
+    else if (k === "Home") go(0);
+    else if (k === "End") go(items.length - 1);
+    else if (k === "ArrowRight") {
+      if (!it) go(0);
+      else if (it.open === false) onToggle(it.rel, true);
+      else if (it.open && items[current + 1]?.parent === it.rel) go(current + 1);
+    } else if (k === "ArrowLeft") {
+      if (it?.open) onToggle(it.rel, false);
+      else if (it?.parent != null) go(items.findIndex((p) => p.rel === it.parent));
+    } else if (k === "Enter") {
+      if (it) activate(it);
+    } else if (k === "ContextMenu" || (k === "F10" && e.shiftKey)) {
+      if (it) menuAt(it);
+    } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && k !== " ") {
+      typeAhead(k);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  let index = -1;
+  const itemOf = (e: MouseEvent) => {
+    const el = (e.target as Element).closest<HTMLElement>("[data-index]");
+    return el ? items[Number(el.dataset.index)] : undefined;
+  };
+
+  return (
+    <div
+      ref={list}
+      role="tree"
+      aria-label="Files"
+      className="explorer-tree"
+      onKeyDown={onKeyDown}
+      onClick={(e) => {
+        const it = itemOf(e);
+        if (!it) return;
+        onSelect(it.rel);
+        if (it.open !== null && (e.target as Element).closest("[data-twisty]")) {
+          onToggle(it.rel, !it.open);
+        }
+      }}
+      onDoubleClick={(e) => {
+        const it = itemOf(e);
+        if (it) activate(it);
+      }}
+      onContextMenu={(e) => {
+        const it = itemOf(e);
+        if (!it) return;
+        e.preventDefault();
+        onSelect(it.rel);
+        onMenu(it, { x: e.clientX, y: e.clientY });
+      }}
+    >
+      {rows.map((r) => {
+        if (r.type === "item") {
+          index += 1;
+          const stop = current < 0 ? index === 0 : index === current;
+          return (
+            <Line key={r.key} it={r} index={index} selected={index === current} tabStop={stop} />
+          );
+        }
+        return (
+          <div
+            key={r.key}
+            role="none"
+            className={`explorer-extra explorer-${r.type}`}
+            style={{ paddingInlineStart: `${r.depth - 1 + 1.25}em` }}
+          >
+            {r.text}
+            {r.type === "error" && (
+              <button type="button" onClick={() => onRetry(r.rel)}>
+                Retry
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
