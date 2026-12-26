@@ -88,10 +88,52 @@ pub const MAX_PACKAGE_RATIO: u64 = 100;
 /// Parts at most this size may pack more densely than [`MAX_PACKAGE_RATIO`].
 pub const PACKAGE_RATIO_FLOOR: u64 = 16 * 1024 * 1024;
 
+/// Unpacked bounds on a document's XML, which the webview holds whole as text and as a tree.
+pub const MAX_DOCX_XML_PART: u64 = 32 * 1024 * 1024;
+pub const MAX_DOCX_XML_TOTAL: u64 = 64 * 1024 * 1024;
+
 /// Checks an archive held in memory before another reader unpacks it: the entry count, each
 /// part's declared size and ratio, and every part streamed against its declared size and the
 /// running total.
 pub fn check_package(bytes: &[u8]) -> Result<(), DeckError> {
+    check_with(bytes, None)
+}
+
+/// [`check_package`], with the XML parts also held to [`MAX_DOCX_XML_PART`] each and
+/// [`MAX_DOCX_XML_TOTAL`] in all. A part is XML by its name or, whatever it is called, when its
+/// text starts with `<`.
+pub fn check_docx_package(bytes: &[u8]) -> Result<(), DeckError> {
+    check_with(bytes, Some((MAX_DOCX_XML_PART, MAX_DOCX_XML_TOTAL)))
+}
+
+fn xml_name(name: &[u8]) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(b".xml") || lower.ends_with(b".rels")
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Text {
+    Unknown,
+    Xml,
+    Other,
+}
+
+// A BOM or leading white space leaves the part undecided, and an undecided part counts as XML.
+fn sniff(seen: Text, chunk: &[u8]) -> Text {
+    if seen != Text::Unknown {
+        return seen;
+    }
+    match chunk
+        .iter()
+        .find(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n' | 0xEF | 0xBB | 0xBF))
+    {
+        Some(b'<') => Text::Xml,
+        Some(_) => Text::Other,
+        None => Text::Unknown,
+    }
+}
+
+fn check_with(bytes: &[u8], xml: Option<(u64, u64)>) -> Result<(), DeckError> {
     let window = bytes.len().min(TAIL as usize);
     if entries_in_tail(&bytes[bytes.len() - window..])? > MAX_ZIP_ENTRIES as u64 {
         return Err(DeckError::TooLarge);
@@ -100,24 +142,31 @@ pub fn check_package(bytes: &[u8]) -> Result<(), DeckError> {
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(DeckError::TooLarge);
     }
+    let (part_cap, xml_cap) = xml.unwrap_or((u64::MAX, u64::MAX));
     let mut sizes = Vec::with_capacity(archive.len());
-    let mut total: u64 = 0;
+    let (mut total, mut xml_declared) = (0u64, 0u64);
     for index in 0..archive.len() {
         let entry = archive
             .by_index_data(index)
             .map_err(|_| DeckError::Unreadable)?;
         let (size, packed) = (entry.size(), entry.compressed_size());
+        let named_xml = xml.is_some() && xml_name(entry.name_raw());
         total = total.saturating_add(size);
+        if named_xml {
+            xml_declared = xml_declared.saturating_add(size);
+        }
         let dense =
             size > PACKAGE_RATIO_FLOOR && size > packed.max(1).saturating_mul(MAX_PACKAGE_RATIO);
-        if total > MAX_PACKAGE_UNPACKED || dense {
+        let xml_over = named_xml && (size > part_cap || xml_declared > xml_cap);
+        if total > MAX_PACKAGE_UNPACKED || dense || xml_over {
             return Err(DeckError::TooLarge);
         }
-        sizes.push((entry.is_dir(), size));
+        let text = if named_xml { Text::Xml } else { Text::Unknown };
+        sizes.push((entry.is_dir(), size, text));
     }
     let mut buffer = vec![0u8; 64 * 1024];
-    let mut read_total: u64 = 0;
-    for (index, (is_dir, size)) in sizes.into_iter().enumerate() {
+    let (mut read_total, mut xml_total) = (0u64, 0u64);
+    for (index, (is_dir, size, mut text)) in sizes.into_iter().enumerate() {
         if is_dir {
             continue;
         }
@@ -141,9 +190,18 @@ pub fn check_package(bytes: &[u8]) -> Result<(), DeckError> {
             }
             read += n as u64;
             read_total += n as u64;
-            if read > size || read_total > MAX_PACKAGE_UNPACKED {
+            if xml.is_some() {
+                text = sniff(text, &buffer[..n]);
+            }
+            let xml_over = xml.is_some()
+                && text != Text::Other
+                && (read > part_cap || xml_total.saturating_add(read) > xml_cap);
+            if read > size || read_total > MAX_PACKAGE_UNPACKED || xml_over {
                 return Err(DeckError::TooLarge);
             }
+        }
+        if text != Text::Other {
+            xml_total = xml_total.saturating_add(read);
         }
     }
     Ok(())
@@ -307,6 +365,67 @@ mod tests {
         let names: Vec<String> = (0..=MAX_ZIP_ENTRIES).map(|i| format!("p{i}")).collect();
         let parts: Vec<_> = names.iter().map(|n| (n.as_str(), 0, STORED)).collect();
         assert_eq!(check_package(&package(&parts)), Err(DeckError::TooLarge));
+    }
+
+    // One varying byte in 64 keeps a part near 18:1, under the dense-part ratio, in little memory.
+    fn noisy(parts: &[(&str, &[u8], u64)]) -> Vec<u8> {
+        use zip::write::{SimpleFileOptions, ZipWriter};
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let mut seed: u32 = 1;
+        let mut chunk = vec![b'a'; 1 << 16];
+        for (name, head, len) in parts {
+            let options = SimpleFileOptions::default().compression_method(DEFLATED);
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(head).unwrap();
+            let mut left = *len - head.len() as u64;
+            while left > 0 {
+                for at in (0..chunk.len()).step_by(64) {
+                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    chunk[at] = b'a' + (seed >> 24) as u8 % 26;
+                }
+                let n = left.min(chunk.len() as u64) as usize;
+                writer.write_all(&chunk[..n]).unwrap();
+                left -= n as u64;
+            }
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    const MIB: u64 = 1 << 20;
+
+    #[test]
+    fn a_document_xml_part_past_its_bound_is_refused() {
+        let bytes = noisy(&[(
+            "word/document.xml",
+            b"<w:document>",
+            MAX_DOCX_XML_PART + MIB,
+        )]);
+        assert!((bytes.len() as u64) < 4 * MIB);
+        assert_eq!(check_package(&bytes), Ok(()));
+        assert_eq!(check_docx_package(&bytes), Err(DeckError::TooLarge));
+    }
+
+    #[test]
+    fn a_document_xml_total_past_its_bound_is_refused() {
+        let part = MAX_DOCX_XML_TOTAL / 3 + MIB;
+        let parts = [
+            ("word/document.xml", &b"<a>"[..], part),
+            ("word/styles.xml", &b"<b>"[..], part),
+            ("word/_rels/document.xml.rels", &b"<c>"[..], part),
+        ];
+        let bytes = noisy(&parts);
+        assert_eq!(check_package(&bytes), Ok(()));
+        assert_eq!(check_docx_package(&bytes), Err(DeckError::TooLarge));
+    }
+
+    #[test]
+    fn xml_under_another_name_is_counted_and_media_is_not() {
+        let disguised = noisy(&[("word/body.bin", b" \n<w:document>", MAX_DOCX_XML_PART + MIB)]);
+        assert_eq!(check_package(&disguised), Ok(()));
+        assert_eq!(check_docx_package(&disguised), Err(DeckError::TooLarge));
+
+        let media = noisy(&[("word/media/fake.png", b"\x89PNG", MAX_DOCX_XML_PART + MIB)]);
+        assert_eq!(check_docx_package(&media), Ok(()));
     }
 
     #[test]
