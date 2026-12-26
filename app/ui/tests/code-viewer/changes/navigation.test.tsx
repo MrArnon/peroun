@@ -57,6 +57,13 @@ test("next_and_previous_change", async () => {
   expect(screen.getByRole("button", { name: "Previous change" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next change" })).toBeInTheDocument();
   const target = screen.getByText("line 10");
+  // A slow runner can deliver the view's own first scroll after the rows show; count from
+  // the point where scrolling has settled.
+  let seen = -1;
+  while (seen !== indices().length) {
+    seen = indices().length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   const start = indices().length;
   const moves = () => indices().slice(start);
 

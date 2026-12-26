@@ -1,5 +1,12 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { type ByRoleOptions, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  type ByRoleOptions,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../../src/App";
 import { installFake } from "../../src/demo/fake";
@@ -164,7 +171,8 @@ test.each([...VIEWER_STATES])(
     const { role, options, text } = KEY[state];
     expect(await screen.findByRole(role, options, { timeout: 3000 })).toBeInTheDocument();
     if (text) expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
-    STATES[state]?.();
+    // Panes load on their own; a slow runner may show the key element before the last one.
+    await waitFor(() => STATES[state]?.());
     expect(within(document.body).queryAllByText(BRAND)).toHaveLength(0);
   },
   15_000,

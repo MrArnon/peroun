@@ -158,7 +158,7 @@ The growth holds the two new crates, the viewer core and the larger embedded int
 worker, the two libraries and the decoders). The two crates' own share was not measured: no
 size-by-crate tool is installed, and P4-S1's figures (+33 KB for the skeletons, +1.83 MiB with
 every reader in use) included the Parquet reader, which the shipped build no longer holds. The
-installer sizes on the three systems come from the release workflow: Pending: controller.
+installer sizes on the three systems come from the release workflow (see Gates).
 
 ## Demo scenes
 
@@ -322,8 +322,8 @@ three fix waves and the visual check had merged.
 | Line coverage, macOS | `peroun-cli` 97.9%, `peroun-docs` 92.2%, `peroun-git` 92.5%, `peroun-index` 95.8%, `peroun-paths` 98.0%, `peroun-pty` 96.2%, `peroun-secrets` 91.9%, `peroun-tables` 88.7%, `app/src-tauri` 82.7%, `app/ui` 93.9%, sidecar 98.0%; `xtask` 44.0%, reported, not gated |
 | `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass; the log gives no total, the cached build took 2.4 s |
 | `cargo xtask linux` (a Linux container) | Pass in 556.7 s: 1,066 tests run, 1,066 passed, 44 skipped (one test fewer than on macOS); `app/src-tauri` 82.8%, `peroun-tables` 88.6% |
-| CI on macOS, Windows and Linux, `ci/p4-int-efcf53e` | Pending: controller |
-| Release workflow publishes "Peroun 0.7.0", with the installer sizes | Pending: controller |
+| CI on macOS, Windows and Linux | `ci/p4-int-efcf53e`: Linux passed; Windows failed the `..` refusal on a verbatim path (fixed in the core and its test) and macOS timed out two UI tests under coverage (wait limits raised). Later runs found one more Linux timing race in a code-viewer test (fixed). `ci/p4-int-90f312f` passes on all three. |
+| Release workflow publishes "Peroun 0.7.0", with the installer sizes | Published with 9 files: aarch64 dmg 8,532,736 B, x64 dmg 9,063,648 B, setup.exe 6,848,338 B, msi 9,846,784 B, portable zip 9,848,061 B, deb 11,264,608 B, rpm 11,267,073 B, AppImage 88,963,576 B. |
 | Bundle | Pass: 173,188 B initial, 6 B under the plan cap; 169.4 KB by the gate's measure (see [Bundle](#bundle)) |
 | Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: 6 hits, all identifiers, none added since 0.6.1 |
 | `cargo xtask check --fast` on this record | Pass |
