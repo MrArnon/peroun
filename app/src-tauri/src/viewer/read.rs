@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 
 use super::access::{Granted, ViewerState};
 use super::kind::{
-    HEAD_BYTES, TEXT_LIMIT, detect, language_hint, limit_for, media_type, utf16_units,
+    HEAD_BYTES, TEXT_LIMIT, detect, language_hint, limit_for, media_type, open_regular, utf16_units,
 };
 use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewerFile};
 use crate::{OpenAction, ResolvedPaths, check_known, entry_facts, known_folders, open_action};
@@ -65,13 +65,21 @@ pub fn display_path(canonical: &Path) -> String {
 }
 
 pub fn decode_text(bytes: &[u8]) -> TextContent {
-    let utf16 =
-        |rest: &[u8], read: fn([u8; 2]) -> u16| String::from_utf16_lossy(&utf16_units(rest, read));
+    let utf16 = |rest: &[u8], read: fn([u8; 2]) -> u16| {
+        let mut text = String::from_utf16_lossy(&utf16_units(rest, read));
+        if rest.len() % 2 == 1 {
+            text.push(char::REPLACEMENT_CHARACTER);
+        }
+        text
+    };
     let (text, encoding) = if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        (
-            String::from_utf8_lossy(rest).into_owned(),
-            TextEncoding::Utf8Bom,
-        )
+        match std::str::from_utf8(rest) {
+            Ok(text) => (text.to_string(), TextEncoding::Utf8Bom),
+            Err(_) => (
+                String::from_utf8_lossy(rest).into_owned(),
+                TextEncoding::Lossy,
+            ),
+        }
     } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         (utf16(rest, u16::from_le_bytes), TextEncoding::Utf16Le)
     } else if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
@@ -106,7 +114,7 @@ pub fn read_text(granted: &Granted) -> Result<TextContent, String> {
 pub fn read_bytes(granted: &Granted) -> Result<Vec<u8>, String> {
     let head = read_head(&granted.path)?;
     let limit = limit_for(detect(&granted.path, &head)).unwrap_or(TEXT_LIMIT);
-    let file = std::fs::File::open(&granted.path).map_err(|_| UNREADABLE)?;
+    let file = open_regular(&granted.path).map_err(|_| UNREADABLE)?;
     let len = file.metadata().map_err(|_| UNREADABLE)?.len();
     if len > limit {
         return Err(TOO_LARGE.into());
@@ -138,7 +146,7 @@ pub fn default_action(path: &Path) -> OpenAction {
 }
 
 fn read_head(path: &Path) -> Result<Vec<u8>, String> {
-    let file = std::fs::File::open(path).map_err(|_| UNREADABLE)?;
+    let file = open_regular(path).map_err(|_| UNREADABLE)?;
     let mut head = Vec::with_capacity(HEAD_BYTES);
     file.take(HEAD_BYTES as u64)
         .read_to_end(&mut head)
@@ -273,7 +281,7 @@ pub async fn viewer_open_default(app: AppHandle, id: String) -> Result<(), Strin
         let shown = display_path(&granted.path);
         match default_action(&granted.path) {
             OpenAction::Open => tauri_plugin_opener::open_path(&shown, None::<&str>)
-                .map_err(|_| "could not open the file".to_string()),
+                .map_err(|_| UNREADABLE.to_string()),
             OpenAction::Reveal => reveal(&shown),
         }
     })
@@ -289,6 +297,58 @@ pub async fn viewer_reveal(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 fn reveal(path: &str) -> Result<(), String> {
-    tauri_plugin_opener::reveal_item_in_dir(path)
-        .map_err(|_| "could not show the item in its folder".to_string())
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|_| UNREADABLE.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invalid_body_after_a_utf8_bom_is_lossy() {
+        let out = decode_text(&[0xEF, 0xBB, 0xBF, b'a', 0x93, b'b']);
+        assert_eq!(out.encoding, TextEncoding::Lossy);
+        assert_eq!(out.text, "a\u{FFFD}b");
+    }
+
+    #[test]
+    fn a_valid_body_after_a_utf8_bom_keeps_its_label() {
+        let out = decode_text(&[0xEF, 0xBB, 0xBF, b'a']);
+        assert_eq!(out.encoding, TextEncoding::Utf8Bom);
+        assert_eq!(out.text, "a");
+    }
+
+    #[test]
+    fn an_odd_trailing_utf16_byte_shows_as_a_replacement() {
+        let out = decode_text(&[0xFF, 0xFE, b'a', 0, b'b']);
+        assert_eq!(out.encoding, TextEncoding::Utf16Le);
+        assert_eq!(out.text, "a\u{FFFD}");
+        let out = decode_text(&[0xFE, 0xFF, 0, b'a', b'b']);
+        assert_eq!(out.text, "a\u{FFFD}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_in_place_of_the_file_does_not_block_a_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let granted = Granted {
+            path: fifo,
+            root: dir.path().to_path_buf(),
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send((read_bytes(&granted), read_text(&granted)));
+        });
+        let (bytes, text) = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read of a FIFO returned");
+        assert_eq!(bytes, Err(UNREADABLE.to_string()));
+        assert_eq!(text.map(|t| t.text), Err(UNREADABLE.to_string()));
+    }
 }

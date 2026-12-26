@@ -144,7 +144,7 @@ fn zip_kind(path: &Path, head: &[u8]) -> ViewKind {
 }
 
 fn zip_names(path: &Path) -> Option<Vec<String>> {
-    let mut file = std::fs::File::open(path).ok()?;
+    let mut file = open_regular(path).ok()?;
     if declared_entries(&mut file)? > MAX_ZIP_ENTRIES {
         return None;
     }
@@ -159,6 +159,24 @@ fn zip_names(path: &Path) -> Option<Vec<String>> {
             .map(String::from)
             .collect(),
     )
+}
+
+/// Opens a file for reading only when the opened handle is a regular file. On Unix the open does
+/// not wait, so a file swapped for a FIFO after its check never holds a thread.
+pub(super) fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(std::io::ErrorKind::InvalidInput.into())
+    }
 }
 
 // The entry count the end-of-directory record declares, read before the directory itself so a
@@ -257,7 +275,11 @@ fn svg_root(text: &str) -> bool {
             rest.find("?>").map(|i| i + 2)
         } else if rest.starts_with("<!--") {
             rest.find("-->").map(|i| i + 3)
-        } else if rest.len() >= 9 && rest[..9].eq_ignore_ascii_case("<!doctype") {
+        } else if rest
+            .as_bytes()
+            .get(..9)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"<!doctype"))
+        {
             doctype_end(rest)
         } else {
             break;
@@ -288,4 +310,27 @@ fn doctype_end(text: &str) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn svg_with_multibyte_text_after_a_bang_is_code() {
+        let text = "<!\u{414}\u{414}\u{414}\u{414}\u{414}";
+        assert_eq!(
+            detect(Path::new("odd.svg"), text.as_bytes()),
+            ViewKind::Code
+        );
+    }
+
+    #[test]
+    fn svg_after_a_doctype_is_an_image() {
+        let text = "<!DOCTYPE svg [ <!ENTITY a \"\u{414}\"> ]><svg/>";
+        assert_eq!(
+            detect(Path::new("ok.svg"), text.as_bytes()),
+            ViewKind::Image
+        );
+    }
 }

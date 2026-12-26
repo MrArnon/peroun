@@ -62,6 +62,7 @@ Known limits:
 
 - **Time of check to time of use.** The path is checked before each read, and the read follows a
   moment later. A process that swaps the file in that window can change what is read, though not
-  where its id points next time.
+  where its id points next time. A read opens only a regular file and, on Unix, does not wait
+  on the open, so a file swapped for a FIFO is refused at once instead of holding a thread.
 - **Hard links.** A hard link inside a root to a file outside it reads as a file inside the root.
   Making one needs write access to both places.
