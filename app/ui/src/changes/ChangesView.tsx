@@ -106,13 +106,11 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
 
   const open = (path: string) =>
     resolvePath(cwd, path)
-      .then((abs) =>
-        !abs
-          ? setError("The file is not in this folder any more.")
-          : openFile
-            ? openFile(abs, { mode: "diff", cwd })
-            : openPath(abs).then(() => setError(null)),
-      )
+      .then((abs) => {
+        if (!abs) return setError("The file is not in this folder any more.");
+        setError(null);
+        return openFile ? openFile(abs, { mode: "diff", cwd }) : openPath(abs);
+      })
       .catch((e) => setError(message(e)));
 
   const shownFile = list?.repo ? list.files.find((f) => f.path === shown) : undefined;

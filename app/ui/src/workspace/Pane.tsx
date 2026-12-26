@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Icon } from "../ui/icons";
 import type { Attention } from "./attention";
-import type { Pane as PaneState, Tab } from "./store";
+import { domId, type Pane as PaneState, type Tab } from "./store";
 import { TabStrip } from "./TabStrip";
 import type { DropTarget } from "./tabDrag";
 import "./tab-drag.css";
@@ -99,9 +99,9 @@ export function Pane(props: Props) {
       {tabs.map((t) => (
         <div
           key={t.id}
-          id={`panel-${t.id}`}
+          id={`panel-${domId(t.id)}`}
           role="tabpanel"
-          aria-labelledby={`tab-${t.id}`}
+          aria-labelledby={`tab-${domId(t.id)}`}
           className="panel"
           hidden={pane.active !== t.id}
         >

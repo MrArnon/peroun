@@ -3,7 +3,7 @@ import { Glyph } from "../chat/glyphs";
 import { Icon, type IconName } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import type { Attention } from "./attention";
-import type { Tab } from "./store";
+import { domId, type Tab } from "./store";
 
 const ICON: Record<Exclude<Tab["kind"], "changes">, IconName> = {
   start: "sessions",
@@ -52,7 +52,7 @@ export function TabStrip(props: Props) {
     const ids = tabs.map((t) => t.id);
     if (e.altKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
-      const id = ids.find((t) => `tab-${t}` === el.id);
+      const id = ids.find((t) => `tab-${domId(t)}` === el.id);
       if (id) props.onMoveTab?.(id, e.key === "ArrowLeft" ? -1 : 1);
       return;
     }
@@ -65,7 +65,7 @@ export function TabStrip(props: Props) {
     if (to < 0) return;
     e.preventDefault();
     onActivate(ids[to]);
-    document.getElementById(`tab-${ids[to]}`)?.focus();
+    document.getElementById(`tab-${domId(ids[to])}`)?.focus();
   };
 
   return (
@@ -87,11 +87,11 @@ export function TabStrip(props: Props) {
               <button
                 type="button"
                 role="tab"
-                id={`tab-${t.id}`}
+                id={`tab-${domId(t.id)}`}
                 className="tab-button"
-                aria-controls={`panel-${t.id}`}
+                aria-controls={`panel-${domId(t.id)}`}
                 aria-selected={selected}
-                aria-describedby={dot || mark ? `dot-${t.id}` : undefined}
+                aria-describedby={dot || mark ? `dot-${domId(t.id)}` : undefined}
                 tabIndex={selected ? 0 : -1}
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
                 title={t.kind === "chat" ? t.cwd : t.kind === "viewer" ? t.path : undefined}
@@ -108,7 +108,7 @@ export function TabStrip(props: Props) {
                 )}
                 {mark ? (
                   <AttentionMarker
-                    id={`dot-${t.id}`}
+                    id={`dot-${domId(t.id)}`}
                     state={mark}
                     title={dot ? "New activity" : undefined}
                     hidden
@@ -117,7 +117,7 @@ export function TabStrip(props: Props) {
                 ) : (
                   dot && (
                     <span
-                      id={`dot-${t.id}`}
+                      id={`dot-${domId(t.id)}`}
                       className="tab-dot"
                       aria-hidden="true"
                       title="New activity"

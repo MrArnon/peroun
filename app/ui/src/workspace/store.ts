@@ -146,8 +146,18 @@ export const changesTabId = (key: string): string => `changes:${key}`;
 
 export const viewerTabId = (path: string): string => `viewer:${path}`;
 
-const inside = (folder: string, path: string) =>
-  path === folder || (path.startsWith(folder) && /[\\/]/.test(path[folder.length]));
+/** A DOM id for a tab id: IDREF lists split on whitespace, which file paths often hold. */
+export const domId = (tabId: string): string =>
+  tabId.replace(/[%\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+const comparable = (p: string) =>
+  /^([A-Za-z]:|\\\\)/.test(p) ? p.replace(/\\/g, "/").toLowerCase() : p;
+
+const inside = (folder: string, path: string) => {
+  const f = comparable(folder).replace(/[\\/]+$/, "");
+  const p = comparable(path);
+  return p === f || (p.startsWith(f) && /[\\/]/.test(p[f.length] ?? ""));
+};
 
 /** Grows when a session in the tab's folder, or in a folder holding its file, ends a turn. */
 export const viewerEpoch = (state: WorkspaceState, t: ViewerTab): number =>

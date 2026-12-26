@@ -63,6 +63,7 @@ import {
   canMoveHere,
   canSplit,
   chatTabOrder,
+  domId,
   initGit,
   initialWorkspace,
   isActivity,
@@ -130,7 +131,7 @@ const setUnread = (id: string, unread: boolean) => {
 
 const focusComposer = (key: string) =>
   document
-    .getElementById(`panel-chat:${key}`)
+    .getElementById(`panel-${domId(`chat:${key}`)}`)
     ?.querySelector<HTMLElement>('textarea[aria-label="Message"]')
     ?.focus();
 
@@ -372,7 +373,7 @@ export function Workspace() {
     const id = refocusTab.current;
     if (id === null) return;
     refocusTab.current = null;
-    document.getElementById(`tab-${id}`)?.focus();
+    document.getElementById(`tab-${domId(id)}`)?.focus();
   });
 
   const fail = useCallback((paneId: number, e: unknown) => {
@@ -488,7 +489,7 @@ export function Workspace() {
     const key = needYou[0];
     if (!key) return;
     dispatch({ type: "activate", tabId: `chat:${key}` });
-    requestAnimationFrame(() => document.getElementById(`tab-chat:${key}`)?.focus());
+    requestAnimationFrame(() => document.getElementById(`tab-${domId(`chat:${key}`)}`)?.focus());
   };
 
   const loadProfileNames = useCallback(() => {
