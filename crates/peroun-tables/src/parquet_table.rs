@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use parquet::basic::{
     Compression, ConvertedType, LogicalType, Repetition, TimeUnit, Type as Physical,
 };
+use parquet::file::metadata::ColumnChunkMetaData;
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use parquet::file::serialized_reader::ReadOptionsBuilder;
 use parquet::record::reader::RowIter;
@@ -11,6 +12,7 @@ use parquet::schema::types::Type;
 
 use crate::model::{Column, ColumnType, Row, TableError};
 
+mod guard;
 mod value;
 
 use value::Hint;
@@ -30,6 +32,9 @@ pub(crate) struct ParquetTable {
     starts: Vec<u64>,
     rows: u64,
     cursor: Option<Cursor>,
+    /// Each row group's column chunks as byte ranges, and whether their pages were checked.
+    chunks: Vec<Vec<(u64, u64)>>,
+    checked: Vec<bool>,
 }
 
 fn unreadable<E>(_: E) -> TableError {
@@ -99,9 +104,24 @@ fn kind_of(field: &Type) -> (ColumnType, Hint) {
     })
 }
 
+/// A column chunk's bytes, refused when they fall outside the file.
+fn chunk_range(chunk: &ColumnChunkMetaData, len: u64) -> Result<(u64, u64), TableError> {
+    let start = chunk
+        .dictionary_page_offset()
+        .unwrap_or(chunk.data_page_offset());
+    let start = u64::try_from(start).map_err(unreadable)?;
+    let size = u64::try_from(chunk.compressed_size()).map_err(unreadable)?;
+    match start.checked_add(size) {
+        Some(end) if end <= len => Ok((start, size)),
+        _ => Err(TableError::Unreadable),
+    }
+}
+
 impl ParquetTable {
     pub(crate) fn open(path: &Path) -> Result<Self, TableError> {
-        let file = File::open(path).map_err(unreadable)?;
+        let mut file = File::open(path).map_err(unreadable)?;
+        let len = file.metadata().map_err(unreadable)?.len();
+        guard::check_footer(&mut file, len)?;
         let reader = SerializedFileReader::new(file).map_err(unreadable)?;
         let metadata = reader.metadata();
         let groups = metadata.row_groups();
@@ -112,6 +132,16 @@ impl ParquetTable {
         {
             return Err(TableError::UnsupportedCodec);
         }
+        let chunks = groups
+            .iter()
+            .map(|group| {
+                group
+                    .columns()
+                    .iter()
+                    .map(|c| chunk_range(c, len))
+                    .collect()
+            })
+            .collect::<Result<Vec<Vec<_>>, _>>()?;
         let mut starts = Vec::with_capacity(groups.len());
         let mut rows = 0_u64;
         for group in groups {
@@ -136,6 +166,8 @@ impl ParquetTable {
             starts,
             rows,
             cursor: None,
+            checked: vec![false; chunks.len()],
+            chunks,
         })
     }
 
@@ -147,9 +179,25 @@ impl ParquetTable {
         self.rows
     }
 
+    /// Each row group's file rows.
+    pub(crate) fn groups(&self) -> Vec<std::ops::Range<u64>> {
+        let ends = self.starts.iter().skip(1).copied().chain([self.rows]);
+        self.starts.iter().zip(ends).map(|(&s, e)| s..e).collect()
+    }
+
     /// A row iterator over one row group, optionally projected to one top-level column.
-    fn iter(&self, group: usize, column: Option<usize>) -> Result<RowIter<'static>, TableError> {
-        let file = File::open(&self.path).map_err(unreadable)?;
+    fn iter(
+        &mut self,
+        group: usize,
+        column: Option<usize>,
+    ) -> Result<RowIter<'static>, TableError> {
+        let mut file = File::open(&self.path).map_err(unreadable)?;
+        if !self.checked.get(group).copied().unwrap_or(true) {
+            for &(start, size) in &self.chunks[group] {
+                guard::check_pages(&mut file, start, size)?;
+            }
+            self.checked[group] = true;
+        }
         let options = ReadOptionsBuilder::new()
             .with_predicate(Box::new(move |_, index| index == group))
             .build();
