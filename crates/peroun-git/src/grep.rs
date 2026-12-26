@@ -143,6 +143,8 @@ impl Search<'_> {
             "grep",
             "--no-color",
             "--no-textconv",
+            // One thread writes as it goes; more keep each file's whole output until it is done.
+            "--threads=1",
             "-I",
             "-z",
             "-n",
@@ -230,10 +232,9 @@ impl Search<'_> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(GitError::NotFound),
             Err(_) => return Err(GitError::Failed("git could not run".to_string())),
         };
-        let chunks = read_chunks(child.stdout.take());
+        let chunks = read_chunks(child.stdout.take(), self.max_output);
         let stderr = read_stderr(child.stderr.take());
         let mut pending: Vec<u8> = Vec::new();
-        let mut read = 0usize;
         loop {
             if self.stop.load(Ordering::SeqCst) {
                 return Ok(end(child, End::Stopped));
@@ -244,8 +245,8 @@ impl Search<'_> {
                 None => TICK,
             };
             match chunks.recv_timeout(wait) {
-                Ok(chunk) => {
-                    read += chunk.len();
+                Ok(Chunk::Over) => return Ok(end(child, End::Enough)),
+                Ok(Chunk::Data(chunk)) => {
                     pending.extend_from_slice(&chunk);
                     let mut more = true;
                     // A record ends with a line feed, so a chunk without one completes none.
@@ -259,7 +260,7 @@ impl Search<'_> {
                     if self.stop.load(Ordering::SeqCst) {
                         return Ok(end(child, End::Stopped));
                     }
-                    if !more || read > self.max_output {
+                    if !more {
                         return Ok(end(child, End::Enough));
                     }
                 }
@@ -310,16 +311,32 @@ fn end(mut child: Child, how: End) -> End {
     how
 }
 
-fn read_chunks(source: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
-    let (tx, rx) = mpsc::channel();
+enum Chunk {
+    Data(Vec<u8>),
+    /// Git printed more than `max` bytes; nothing more is read.
+    Over,
+}
+
+const CHUNK_BYTES: usize = 64 * 1024;
+/// Chunks read ahead of the consumer; past them the reader, and then git, wait.
+const CHUNKS_AHEAD: usize = 4;
+
+fn read_chunks(source: Option<impl Read + Send + 'static>, max: usize) -> mpsc::Receiver<Chunk> {
+    let (tx, rx) = mpsc::sync_channel(CHUNKS_AHEAD);
     if let Some(mut source) = source {
         std::thread::spawn(move || {
-            let mut buf = vec![0u8; 64 * 1024];
+            let mut buf = vec![0u8; CHUNK_BYTES];
+            let mut read = 0usize;
             loop {
                 match source.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        if tx.send(buf[..n].to_vec()).is_err() {
+                        read += n;
+                        if tx.send(Chunk::Data(buf[..n].to_vec())).is_err() {
+                            break;
+                        }
+                        if read > max {
+                            let _ = tx.send(Chunk::Over);
                             break;
                         }
                     }
@@ -937,5 +954,67 @@ mod tests {
             let hit = &got.files[0].hits[0];
             assert_eq!((hit.column, hit.length), (2, 5), "regex: {regex}");
         }
+    }
+
+    /// Up to `left` bytes of `x`, counting what was read.
+    struct Endless {
+        left: usize,
+        read: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Read for Endless {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(self.left);
+            buf[..n].fill(b'x');
+            self.left -= n;
+            self.read.fetch_add(n, Ordering::SeqCst);
+            Ok(n)
+        }
+    }
+
+    fn endless(left: usize) -> (Endless, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        (
+            Endless {
+                left,
+                read: read.clone(),
+            },
+            read,
+        )
+    }
+
+    #[test]
+    fn the_reader_waits_for_a_slow_consumer() {
+        let (source, read) = endless(64 << 20);
+        let chunks = read_chunks(Some(source), usize::MAX);
+        let ahead = 1 << 20;
+        let mut last = usize::MAX;
+        // Wait until the reader stops moving.
+        while read.load(Ordering::SeqCst) != last && read.load(Ordering::SeqCst) <= ahead {
+            last = read.load(Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            read.load(Ordering::SeqCst) <= ahead,
+            "read ahead {last} bytes"
+        );
+        drop(chunks);
+    }
+
+    #[test]
+    fn the_reader_stops_past_its_bound() {
+        let max = 1 << 20;
+        let (source, read) = endless(64 << 20);
+        let mut data = 0usize;
+        let mut over = false;
+        for chunk in read_chunks(Some(source), max) {
+            match chunk {
+                Chunk::Data(d) => data += d.len(),
+                Chunk::Over => over = true,
+            }
+        }
+        assert!(over);
+        assert!(data <= max + CHUNK_BYTES, "{data} bytes handed on");
+        assert!(read.load(Ordering::SeqCst) <= max + CHUNK_BYTES);
     }
 }
