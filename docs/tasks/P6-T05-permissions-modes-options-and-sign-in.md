@@ -52,10 +52,11 @@ permission bridge, the agent's modes, its models and other options, and signing 
   whenever `configOptions` change it; `setAgentMode(modeId)` then sends `session/set_config_option`
   with `{ configId, value: modeId }` for a listed value, and `modeChanged` follows its answer.
 - **Options.** `configOptions` from the answer and `config_option_update` (at most `MAX_OPTIONS`;
-  a `select`'s grouped values flattened in order, at most `MAX_OPTION_VALUES`; ids cut to
-  `MAX_OPTION_ID_CHARS`, values to `MAX_OPTION_VALUE_CHARS`, names to `MAX_OPTION_NAME_CHARS` and
-  descriptions to `MAX_OPTION_DESCRIPTION_CHARS`; an option with an empty id or of unknown type
-  left out) emit `configOptions`. `setConfig(configId, value)` sends
+  a `select`'s grouped values flattened in order, at most `MAX_OPTION_VALUES`; an option whose id
+  is empty or over `MAX_OPTION_ID_CHARS`, or of unknown type, is left out, and so is a value whose
+  value is empty or over `MAX_OPTION_VALUE_CHARS`, since a cut one would be sent back as an id the
+  agent does not have (spec Decision 63); names cut to `MAX_OPTION_NAME_CHARS` and descriptions
+  to `MAX_OPTION_DESCRIPTION_CHARS`) emit `configOptions`. `setConfig(configId, value)` sends
   `session/set_config_option` with `{ configId, value }` for a select's listed value or `{
   configId, type: "boolean", value }` for a boolean, else rejects with `TEXT.noSuchOption`; the
   answer's full list emits `configOptions`.
@@ -100,6 +101,12 @@ with `configId`, `models` with `effort`); the limits and `TEXT` of `acp/types.ts
   `reject_always` one; with only allow options, "Deny" answers `cancelled`.
 - `requests_without_options_are_cancelled`: no options → `cancelled`, no event.
 - `too_many_open_requests_are_cancelled`: the 33rd open request is answered `cancelled`.
+- `permission_requests_pass_the_budgets`: after a `flood` past `MAX_PERIOD_EVENT_BYTES` and
+  `MAX_PERIOD_EVENTS` in the turn, a request still emits `permissionRequest`, and
+  `respond(…, allowOnce)` answers it (the log); a request whose tool call carries 3 MiB of `"`
+  characters is emitted with only `title` and `kind` in `input`.
+- `auth_required_passes_the_budgets`: a `flood` with `when: "start"` past both budgets, then the
+  sign-in error, still emits `authRequired`; after `authenticate`, `ready` follows.
 - `requests_for_other_sessions_are_cancelled`: another `sessionId` → `cancelled`, no event.
 - `interrupt_answers_open_requests_cancelled`: two open requests are answered `cancelled` and two
   `requestCancelled` events follow.
@@ -130,11 +137,11 @@ with `configId`, `models` with `effort`); the limits and `TEXT` of `acp/types.ts
   for it; with `modes` present, `configId` is `null` and the option stays an option only.
 - `models_carry_no_effort`: both kinds of `models` event have `effort: null`.
 - `request_and_option_caps_hold_at_n_and_n_plus_one`: one case per limit, N kept whole and N + 1 cut
-  (or the extra entry dropped, or, for an id, the entry left out): `MAX_PERMISSION_OPTIONS`,
-  `MAX_PERMISSION_OPTION_NAME_CHARS`, `MAX_MODES`, `MAX_MODE_ID_CHARS`, `MAX_MODE_NAME_CHARS`,
-  `MAX_MODE_DESCRIPTION_CHARS`, `MAX_OPTIONS`, `MAX_OPTION_VALUES`, `MAX_OPTION_ID_CHARS`,
-  `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`, `MAX_OPTION_DESCRIPTION_CHARS`, and
-  `MAX_AUTH_METHODS` through `authRequired`.
+  (or the extra entry dropped, or, for an id or an option's value, the entry left out):
+  `MAX_PERMISSION_OPTIONS`, `MAX_PERMISSION_OPTION_NAME_CHARS`, `MAX_MODES`, `MAX_MODE_ID_CHARS`,
+  `MAX_MODE_NAME_CHARS`, `MAX_MODE_DESCRIPTION_CHARS`, `MAX_OPTIONS`, `MAX_OPTION_VALUES`,
+  `MAX_OPTION_ID_CHARS`, `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`,
+  `MAX_OPTION_DESCRIPTION_CHARS`, and `MAX_AUTH_METHODS` through `authRequired`.
 
 ## Steps
 

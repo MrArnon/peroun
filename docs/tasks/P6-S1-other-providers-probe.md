@@ -73,6 +73,7 @@ does what its scenario says, so the sidecar's tests need no real agent. Every ke
 | `delayMs` | an object from a method name to a delay before answering |
 | `errors` | an object from a method name to the JSON-RPC error it answers |
 | `log` | a path where it appends every message it receives, one JSON line each, and the answers to its own requests |
+| `logEnv` | `true`: its first `log` line is `{ "env": … }`, the environment it was started with |
 
 ## Checklist
 
@@ -85,8 +86,9 @@ Each line is a row in the results table: check, result per engine or system, evi
   (`AgentSettingsSlot` in `SettingsView`, `AgentPlanSlot` and `SignInSlot` in `MessageList`,
   `AgentOptionsSlot` in the composer, `ListedSessionSlot` in the workspace) each loading its
   placeholder view through `lazy`, `agents/agentsApi.ts` imported by the placeholders only, the
-  new event kinds' types and the three initial wrappers in `api.ts` (`agentSetAgentMode`,
-  `agentsList`, `agentsRefreshHistory`). List every emitted JavaScript
+  new event kinds' types and the five initial wrappers in `api.ts` (`agentSetAgentMode`,
+  `agentsList`, `agentsRefreshHistory`, `agentSetConfig`, `agentAuthenticate`). List every
+  emitted JavaScript
   file with its gzip -9 size and whether it is initial; the initial growth (guidance 0.5 KiB);
   every non-initial file matched to a budget the spec names. If 0.8.0 leaves less than 1,536 B
   under the gate, name the part to move into a lazy chunk and measure what it frees.
@@ -129,7 +131,10 @@ Each line is a row in the results table: check, result per engine or system, evi
   `title`): which draw a diff, a file link and a summary; the one-line title fallback P6-T11 adds.
 - [ ] E4 **A long replay.** The fake agent replays 10,000 updates on `session/load` (agent chunks,
   user chunks and 500 tool calls with results), then a replay of 200 tool calls each with a
-  3 MiB diff: time to `ready`, the sidecar's peak resident memory, the number and the bytes of the
+  3 MiB diff, then a turn of 2,000 tool calls that never complete, each with 1 MiB diffs: time to
+  `ready` (which must come), the sidecar's peak resident memory beside `MAX_SESSION_KEPT_BYTES`
+  (a ruling lowers `MAX_PERIOD_TOOL_STATE_BYTES` when the peak passes twice it), the number and
+  the bytes of the
   events the host keeps for the session and of what a reloaded webview gets, and the largest
   single event line; a ruling on how replayed chunks are coalesced and whether
   `MAX_PERIOD_EVENT_BYTES` and `MAX_ACP_HISTORY_BYTES` (64 MiB each) stand.

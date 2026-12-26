@@ -48,7 +48,7 @@ modes and models, and hides what the session cannot do.
   arrives as an ordinary notice.
 - **Agent output.** An error item with `output` shows a "Show output" button (`aria-expanded`)
   that opens the output under the message, as preformatted text (a text node), at most the 2,000
-  characters it carries.
+  characters it carries (masked by the sidecar, spec Decision 58).
 - **Modes.** With `agentModes` in the state, the composer's mode control lists the agent's modes
   by name in their order, the current one checked, each description as its tooltip, in the
   neutral style (no mode colours), and the mode cycle key steps through them; picking one calls
@@ -78,8 +78,9 @@ modes and models, and hides what the session cannot do.
 
 ## Interfaces
 
-From P6-T02: the event kinds and types of `agent-types.ts`, `agentSetAgentMode` (`api.ts`),
-`agentSetConfig` and `agentAuthenticate` (`agents/agentsApi.ts`), the slot props. New:
+From P6-T02: the event kinds and types of `agent-types.ts`, `agentSetAgentMode`,
+`agentSetConfig` and `agentAuthenticate` (all three in the initial `api.ts`, spec Decision 60;
+`ChatView` and the composer import nothing from `agents/agentsApi.ts`), the slot props. New:
 
 ```ts
 // app/ui/src/agents/AgentPlan.tsx, SignInCard.tsx, AgentOptions.tsx (default exports)
@@ -99,6 +100,10 @@ export default function AgentOptions(props: { options: ConfigOption[];
 
 `app/ui/tests/agents-chat/`, the reducer directly and the views against mocks of `api.ts` and
 `agents/agentsApi.ts`:
+
+- `chat_imports_no_lazy_wrappers`: rendering `ChatView` with a sign-in item and options, and
+  clicking "Sign in", "Try again" and an option, never loads `agents/agentsApi.ts` (its mock
+  module records that it was not imported), and the calls reach `api.ts`'s mock.
 
 - `tool_updates_replace_the_items_name_and_input`: a `toolUpdate` changes the card's name and
   summary; an unknown id changes nothing.

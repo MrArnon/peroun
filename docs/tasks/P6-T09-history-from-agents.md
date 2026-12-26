@@ -35,7 +35,8 @@ session of that agent closes.
   the folder, `title` the title or "(untitled)", `updated_ms` and `started_ms` the last activity,
   zero tokens, messages and malformed lines, no files; and the title as a search document (field
   title). A row whose session id fails the protocol's pattern or whose folder fails
-  `is_plain_local_folder` (P6-T02: not starting with `\\` or `//`) is skipped. Answers the number
+  `is_plain_local_folder` (P6-T02: a drive path, or a `/` path not starting with `//`) is
+  skipped. Answers the number
   inserted. Rows of the default agent and of other agents, and the `files` table, are never
   touched; an `agent` that is empty, "claude-code" or holds a character outside `[A-Za-z0-9._-]`
   is refused with an error and nothing changes.
@@ -53,30 +54,40 @@ session of that agent closes.
   transaction with the indexer's: either may wait up to the busy time-out, and neither sees the
   other half done. With no index (`AppState::index_path()` is `None`) a refresh answers "The
   session index is not available".
-- **Refreshing** (`agents/history.rs`). `agents_refresh_history(id)` is `refresh_command` with
-  the real steps: resolve through `peroun_agents::resolve` and `agents::settings::ensure_consent`
-  with `NativeConsent` (lane B's; P6-T02's stubs until lane B merges), list through
-  `AgentHost::list_agent_sessions(launch, data folder)` (lane B's), then `refresh`: the `Listing`
-  decoded, `Listed { agent: id, rows, store }.sync()` on the refresh's own connection, and the
-  sidebar's refresh event (the one the file watcher sends); it answers `HistoryReport {
+- **Refreshing** (`agents/history.rs`). `agents_refresh_history(id)` is `async` and runs, with
+  `tauri::async_runtime::spawn_blocking` (as `ipc.rs` does; it may show a dialog and wait 75 s),
+  `refresh_agent(agents, host, index_path, data folder, &NativeConsent::new(app), id, PATH,
+  pathext)`, then sends the sidebar's refresh event when it succeeded. `refresh_agent` is
+  `refresh_command` with the real steps: resolve through `peroun_agents::resolve` and
+  `agents::settings::ensure_consent` with the given consent (lane B's; P6-T02's stubs until lane
+  B merges), list through `AgentHost::list_agent_sessions(launch, data)` (lane B's), then
+  `refresh`: the `Listing`
+  decoded, and `Listed { agent: id, rows, store }.sync()` on the refresh's own connection (the
+  command then sends the sidebar's refresh event, the one the file watcher sends); it answers
+  `HistoryReport {
   supported, count, truncated, dropped }`. A listing with `supported: false` changes nothing and
   answers `supported: false`; an error changes nothing and answers the error. One refresh per
   agent runs at a time; a second call while one runs answers "Reading this agent's sessions
   already". Lane C's tests inject the steps, so they need no other lane's code; P6-T13 tests the
-  composition once lanes B and C have merged.
-- **Forgetting.** `forget_listed(app, agent_id)` runs `replace_listed(agent_id, &[])` on its own
-  connection and sends the sidebar's refresh event; P6-T07's `agents_remove_custom` calls it.
-- **After a session closes.** `after_event(app, key, event)`: `should_refresh` answers the agent id
-  for a `closed` event of a session whose `LiveSession.agent_id` is set and whose program is
-  already consented (it never asks); a refresh of that agent then starts on a background thread
-  unless one runs for it, and its result is dropped except for the sidebar's refresh event.
+  composition through `refresh_agent` with a fake consent once lanes B and C have merged.
+- **Forgetting.** `forget_in(index, agent_id)` runs `replace_listed(agent_id, &[])` on its own
+  connection; P6-T07's `remove_custom_in` calls it, and its command sends the sidebar's refresh
+  event.
+- **After a session closes.** `after_event(app, key, event)` does nothing unless `event` is
+  `closed`; then, on a background thread, it takes the states from the `AppHandle`, finds the
+  session's `LiveSession` and calls `after_event_with(agents, host, index, data, live, event)`,
+  and sends the sidebar's refresh event when that answers `Some(Ok(_))`. `after_event_with` asks
+  `should_refresh` with `AgentSettings::is_consented` of the resolved program (it never asks the
+  owner and never calls `ensure_consent`'s dialog), and for an agent id runs the refresh unless
+  one runs for that agent (`None` then, and for no agent id); it answers the refresh's result.
 - **Never otherwise.** Nothing lists at start, on a timer, or on the file watcher's events.
 
 ## Interfaces
 
 As P6-T02 states them for `SessionSource`, `ListedSession`, `Listed`, `replace_listed`,
 `is_plain_local_folder`, `MAX_LISTED_PER_AGENT`, `SessionRow`, `HistoryReport`,
-`AppState::index_path`, `forget_listed`, and lane B's stubs, plus, in `agents/history.rs`:
+`AppState::index_path`, `forget_in`, `after_event`, and lane B's stubs, plus, in
+`agents/history.rs`:
 
 ```rust
 pub fn refresh(index: &Path, launch: &Launch,
@@ -89,13 +100,20 @@ pub fn refresh_command(index: Option<&Path>,
 pub fn forget_in(index: &Path, agent_id: &str) -> Result<(), String>;  // forget_listed's body
 pub fn should_refresh(live: &LiveSession, event: &serde_json::Value,
     consented: impl Fn(&str) -> bool) -> Option<String>;       // the agent id to refresh
+pub fn refresh_agent(agents: &AgentsState, host: &AgentHost, index: Option<&Path>, data: &Path,
+    consent: &dyn AgentConsent, id: &str, path: &OsStr, pathext: Option<&OsStr>)
+    -> Result<HistoryReport, String>;                          // the command's body
+pub fn after_event_with(agents: &AgentsState, host: &AgentHost, index: Option<&Path>,
+    data: &Path, live: &LiveSession, event: &serde_json::Value)
+    -> Option<Result<HistoryReport, String>>;                  // after_event's body; never asks
 pub fn after_event(app: &AppHandle, key: &str, event: &serde_json::Value);
 ```
 
 `refresh` decodes the sidecar's `Listing` (`supported`, `sessions` of `sessionId`, `cwd`, `title`,
 `updatedMs`, `truncated`, `dropped`), dropping an entry the store's rules refuse and counting it
 in `dropped`. Tests call `refresh`, `refresh_command`, `forget_in` and `should_refresh` with fakes
-and an index on a temporary file.
+and an index on a temporary file; `refresh_agent` and `after_event_with` compile here against
+P6-T02's stubs and are tested end to end in P6-T13.
 
 ## Tests
 

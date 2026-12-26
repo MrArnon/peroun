@@ -30,7 +30,8 @@ paired, and what the agent may ask. Later tasks build sessions on it; nothing he
 - **Starting.** `openAgent(launch, cwd, env, deps)` first takes a slot with `acquireSlot()`; with
   none it throws `RpcError(-32000, TEXT.tooManyAgents)` and starts nothing. It then starts
   `launch.program` with `launch.args` through `deps.spawn` (default `node:child_process`'s),
-  `shell: false`, `cwd`, `env` as given, `stdio: ["pipe", "pipe", "pipe"]`, `windowsHide: true`,
+  `shell: false`, `cwd`, `agentEnv(env)` (the loader variables back, spec Section 2), `stdio:
+  ["pipe", "pipe", "pipe"]`, `windowsHide: true`,
   and on Unix `detached: true`. Once the child has a pid it calls `reportProcess({ pid, startMs:
   now(), running: true })`, and when the child has exited `reportProcess({ pid, startMs, running:
   false })` and releases the slot (a spawn that fails releases it at once and reports nothing).
@@ -60,18 +61,21 @@ paired, and what the agent may ask. Later tasks build sessions on it; nothing he
   `-32601` "method not found". A message with `method` and no `id` goes to `onNotification`.
 - **Requests.** `request(method, params, timeoutMs)` sends a new id (an increasing integer) and
   resolves with the result, rejects with an `RpcError` carrying the agent's code and a message
-  cleaned and cut to `MAX_RPC_ERROR_CHARS`, or rejects with `TEXT.notInTime(method)` after
+  cleaned, masked with `maskSecrets(message, env)` and cut to `MAX_RPC_ERROR_CHARS`, or rejects
+  with `TEXT.notInTime(method)` after
   `timeoutMs` (`null`: no limit). When the connection ends, every pending request rejects with the
   end's reason.
 - **Writing.** One writer serialises each message as one line with `JSON.stringify` and `\n`.
   When the child's input holds more than `MAX_PENDING_WRITE_BYTES` not yet flushed
   (`writableLength`), the connection ends with "The agent stopped reading". A write never waits on
   `drain` in a caller; an `EPIPE` ends the connection with "The agent closed its input".
-- **Standard error** is kept as the last `STDERR_RING_BYTES` bytes; `stderrTail(n)` answers the
-  last `n` characters of it as text with invalid bytes replaced and control characters other than
-  tab and newline removed. Neither standard error nor a malformed line is ever written to the
-  sidecar's own standard error or output, or to a file; the connection keeps counts only
-  (`malformed`, `unknownIds`, `droppedNotifications`), readable for tests.
+- **Standard error** is kept as the last `STDERR_RING_BYTES` bytes; `stderrTail(n)` answers the last
+  `n` characters of it as text with invalid bytes replaced, control characters other than tab and
+  newline removed and `maskSecrets(…, env)` applied to the whole ring before the last `n` characters
+  are taken, so no secret leaves the connection whole or cut in half. Neither standard error nor a
+  malformed line is ever written to the sidecar's own standard error or output, or to a file; the
+  connection keeps counts only (`malformed`, `unknownIds`, `droppedNotifications`), readable for
+  tests.
 - **Time limits** come from `TIMEOUTS_MS`, each replaced by `deps.timeouts`' value when given (the
   tests shorten them; no product code passes it).
 - **Ending.** `onExit` callbacks run once, with the first reason: one of the above, or "The agent
@@ -98,7 +102,7 @@ export function checkVersion(result: unknown): string | null;   // null: version
 
 `AgentConnection.counts` (P6-T02) carries the counts above. The fake agent's scenarios used:
 `raw`, `flood`, `stderr`, `child`, `exitOn`, `noRead`, `ignoreEof`, `ignoreTerm`, `delayMs`,
-`errors`, `requests`, `log`. The tests stop every connection they open, so the shared slot
+`errors`, `requests`, `log`, `logEnv`. The tests stop every connection they open, so the shared slot
 counter is back at zero between cases.
 
 ## Tests
@@ -125,6 +129,15 @@ runner does in CI.
 - `a_full_pipe_stops_the_agent`: with `noRead`, writes past `MAX_PENDING_WRITE_BYTES` end the
   connection with "The agent stopped reading", and no `request` call blocks.
 - `stderr_is_kept_to_its_ring`: `stderr` of 1,000,000 bytes keeps the last `STDERR_RING_BYTES`.
+- `the_stderr_tail_is_masked`: with `ALPHA_TOKEN=secret-token-x` in `env` and standard error
+  holding it twice, once across the tail's first character, `stderrTail(2_000)` holds no
+  `secret-token-x` and no part of it of 8 or more characters, and holds `…`.
+- `agent_errors_are_cut_and_masked`: an `errors` answer whose message is 500 characters is kept
+  whole and one of 501 is cut to 500; a message holding `env`'s `secret-token-x` rejects with `…`
+  in its place.
+- `agents_get_loader_variables_back`: with `PEROUN_AGENT_ENV_NODE_OPTIONS=--no-warnings` in
+  `env`, the fake agent's logged environment holds `NODE_OPTIONS=--no-warnings` and no
+  `PEROUN_AGENT_ENV_` name.
 - `stop_closes_input_then_terms_then_kills`: a fake agent that exits at end of input stops after
   the first step; one with `ignoreEof` after `SIGTERM`; one with `ignoreEof` and `ignoreTerm` after
   `SIGKILL`; all within 3 s (Unix).

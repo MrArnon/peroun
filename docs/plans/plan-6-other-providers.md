@@ -83,12 +83,17 @@ its [Decisions](../specs/2026-12-28-other-providers.md#decisions),
    most is buffered; the 100th malformed line stops the agent (P6-T03).
 5. An agent that stops reading is stopped at 16,777,216 B waiting, and never blocks a caller
    (P6-T03, `a_full_pipe_stops_the_agent`).
-6. Every row of the Limits table is a named constant (`limits_match_the_spec`) with a test at N
-   and N + 1 (P6-T04's `field_caps_hold_at_n_and_n_plus_one`, P6-T05's
-   `request_and_option_caps_hold_at_n_and_n_plus_one`, P6-T06's
-   `listed_titles_are_capped`, P6-T02's `common_decoders_cap_their_fields`); no event passes
+6. Every row of the Limits table is a named constant (`limits_match_the_spec`,
+   `rust_limits_match_the_spec`) with a test at N and N + 1 (P6-T04's
+   `field_caps_hold_at_n_and_n_plus_one`, P6-T05's
+   `request_and_option_caps_hold_at_n_and_n_plus_one`, P6-T06's `listed_titles_are_capped`,
+   P6-T02's `common_decoders_cap_their_fields` and `acp_start_needs_an_absolute_program`, P6-T03's
+   `agent_errors_are_cut_and_masked`, P6-T07's `custom_names_and_args_are_validated`, P6-T08's
+   `login_env_is_all_or_nothing` and `setting_lengths_are_checked`); no event passes
    `MAX_EVENT_BYTES` and the period budgets hold (`no_event_passes_the_byte_limit`,
    `period_budgets_count_what_they_hold_back`); a wrong-typed entry drops that entry only.
+   Limits counted in other units (bytes a period, held prompts, tool state) have their own named
+   tests in P6-T04.
 7. `fs/*`, `terminal/*`, `elicitation/create` and unknown requests answer "method not found";
    Peroun declares no client capability and never runs a command an agent names (P6-T03).
 8. A permission is answered only with the option the owner picked; a cancelled turn answers every
@@ -122,8 +127,23 @@ its [Decisions](../specs/2026-12-28-other-providers.md#decisions),
     in listings, the store and the host (P6-T06, P6-T09, P6-T08).
 20. Prompts typed while an ACP session opens or signs in are held and sent in order, never lost
     (P6-T04 `prompts_before_ready_are_held_in_order`, P6-T05 `prompts_wait_while_signing_in`).
-21. An agent started from a GUI launch sees the login shell's variables, and no value of them
-    travels in an IPC payload (P6-T08 `login_env_keeps_every_variable_but_peroun_s`, P6-S1 E9).
+21. An agent started from a GUI launch sees the login shell's variables, and for an ACP session no
+    value of them travels in an IPC payload (P6-T08 `login_env_keeps_every_variable_but_peroun_s`,
+    P6-S1 E9); no `Debug` output holds a value (P6-T02 `login_shell_debug_shows_names_only`,
+    P6-T08 `sidecar_spec_debug_shows_names_only`).
+22. Budgets never withhold a control event: `ready`, a permission request, sign-in, an error and
+    `closed` always reach the chat, state is coalesced and only bulk updates are dropped, with
+    "Some updates from the agent were dropped" (P6-T04 `control_events_pass_every_budget`, P6-T05
+    `permission_requests_pass_the_budgets`, `auth_required_passes_the_budgets`).
+23. The sidecar keeps at most `MAX_SESSION_KEPT_BYTES` for a session; open tool calls' state is
+    capped and freed (P6-T04 `tool_state_is_bounded_and_freed`, `held_prompts_are_capped_in_bytes`,
+    P6-S1 E4's peak memory).
+24. No secret of the environment leaves the sidecar in an agent's error text or standard error
+    tail (P6-T02 `secrets_are_masked`, P6-T03 `the_stderr_tail_is_masked`, P6-T04
+    `the_ending_error_carries_the_agent_output`).
+25. Peroun's own `node` never runs with a loader variable, and every agent gets them back (P6-T02
+    `loader_variables_are_moved`, `default_agent_gets_loader_variables_back`, P6-T03
+    `agents_get_loader_variables_back`, P6-T08 `the_sidecar_gets_no_loader_variables`).
 
 ## Owner decisions
 
@@ -182,7 +202,8 @@ Cross-lane facts that hold without shared files:
 - `sidecar/src/acp/types.ts` holds every capped type the decoders produce, every limit of the
   spec's Limits table as a named constant (`MAX_MESSAGE_BYTES` = 8,388,608 and the rest) and every
   line the sidecar shows (`TEXT`); lanes A and A2 import them, never restate a number or a line.
-- `acp/limits.ts` (`cut`, `cutBytes`, `clean`), `acp/processes.ts` (the shared slot counter of
+- `acp/limits.ts` (`cut`, `cutBytes`, `clean`, `maskSecrets`, `agentEnv`), `acp/processes.ts`
+  (the shared slot counter of
   `MAX_AGENT_PROCESSES` and the `agent/process` reporter) and `acp/decode-common.ts`
   (`decodeAgentInfo`, `decodeAuthMethods`, `decodeCapabilities`) are real and tested from P6-T02,
   so lanes A and A2 share them without waiting on each other.
@@ -202,15 +223,21 @@ Cross-lane facts that hold without shared files:
   so lane B's tests of ending them and lane A's `openAgent` meet at one notification shape.
 - Lane C calls lane B's `peroun_agents::resolve`, `agents::settings::ensure_consent`,
   `agents::consent::NativeConsent` and `AgentHost::list_agent_sessions`, and lane B calls lane C's
-  `agents::history::forget_listed`; all exist as compiled stubs from P6-T02, each lane's tests
-  inject fakes for the other's, and P6-T13's cross-lane tests check the real composition.
+  `agents::history::forget_in`; all exist as compiled stubs from P6-T02, each lane's tests
+  inject fakes for the other's, and P6-T13's cross-lane tests check the real composition through
+  `refresh_agent`, `after_event_with` and `remove_custom_in`, which the commands call (spec
+  Decision 62).
+- `peroun_paths::{SIDECAR_LOADER_VARS, AGENT_ENV_PREFIX, sidecar_env}` and the Rust limits
+  (`peroun-agents`' custom-agent limits, `agent/acp.rs`'s setting lengths and
+  `PID_START_TOLERANCE`) are named in P6-T02; no lane writes a limit as a number.
 - `peroun_index::is_plain_local_folder` and the `Indexer`'s `SessionSource` impl are real from
   P6-T02; `AppState::index_path()` gives lane C the file for its own write connection.
 - The fake agent `fixtures/acp/fake-agent.mjs` and its scenarios are read-only for every lane; a
   scenario key a lane needs and the agent lacks is reported, and the orchestrator adds it on
   `main`.
-- Initial code calls only the three agent wrappers of `api.ts` (`agentSetAgentMode`, `agentsList`,
-  `agentsRefreshHistory`); lazy views import every other wrapper from `agents/agentsApi.ts`, so
+- Initial code calls only the five agent wrappers of `api.ts` (`agentSetAgentMode`, `agentsList`,
+  `agentsRefreshHistory`, `agentSetConfig`, `agentAuthenticate`); lazy views import every other
+  wrapper from `agents/agentsApi.ts`, so
   the first chunk grows only by what P6-T02, P6-T10 and P6-T11 add.
 - UI text for agents comes from `AgentInfo.name` and `AgentInfo.command`, shown through
   `agents/AgentBadge.tsx` (lane D) in code style; lane E shows commands only through the props its
@@ -244,11 +271,13 @@ host's pid list; chunk names and budgets; ADR 0016 placeholder; the room move if
 `process_reports_become_notifications`, `limits_match_the_spec`, `slots_are_shared_and_capped`,
 `common_decoders_cap_their_fields`, `strings_are_cut_at_character_boundaries`,
 `control_characters_are_removed`, `agent_wrappers_invoke_their_commands`, `new_slots_are_lazy`,
-`initial_api_holds_three_agent_wrappers`, `agent_types_serialise_in_camel_case`,
+`initial_api_holds_five_agent_wrappers`, `agent_types_serialise_in_camel_case`,
 `new_commands_answer_not_available`, `agent_process_pids_are_recorded`,
 `find_program_looks_in_order`, `agents_crate_smoke`, `file_rows_carry_their_agent`,
 `list_filters_by_agent`, `listed_transcripts_answer_listed_session`, `indexer_is_a_session_source`,
-`plain_local_folders`.
+`plain_local_folders`, `default_agent_gets_loader_variables_back`, `secrets_are_masked`,
+`agent_env_restores_loader_variables`, `rust_limits_match_the_spec`,
+`loader_variables_are_moved`, `login_shell_debug_shows_names_only`.
 
 ### P6-T03: Agent connection (lane A)
 
@@ -265,7 +294,8 @@ version check, refusals of the agent's requests, the ordered stop; ADR 0016. **T
 `initialize_declares_no_capabilities`, `spawn_failure_is_reported`,
 `shell_syntax_is_refused_on_windows`, `cmd_shims_run_through_cmd_exe`,
 `windows_extensions_decide_how_a_program_starts`, `system_root_falls_back`,
-`taskkill_ends_the_tree`, `plain_form_shims_run`.
+`taskkill_ends_the_tree`, `plain_form_shims_run`, `the_stderr_tail_is_masked`,
+`agent_errors_are_cut_and_masked`, `agents_get_loader_variables_back`.
 
 ### P6-T04: Sessions and prompt turns (lane A)
 
@@ -279,9 +309,11 @@ close and quitting, the shared 16-program cap. **Tests:**
 `tool_calls_become_tool_uses`, `diffs_become_edit_write_or_multiedit`,
 `diffs_of_other_paths_are_named_in_the_title`, `too_large_diffs_show_their_path`,
 `tool_updates_and_results`, `plans_replace_the_last`, `usage_and_cost`, `stop_reasons_end_the_turn`,
-`unknown_updates_are_counted`, `reply_text_is_capped_per_turn`, `no_event_passes_the_byte_limit`,
-`period_budgets_count_what_they_hold_back`, `tool_updates_are_capped_per_call`,
-`tool_calls_are_capped_per_turn`, `images_need_the_capability`, `mentions_stay_in_the_text`,
+`unknown_updates_are_counted`, `reply_text_is_capped_per_period`,
+`no_event_passes_the_byte_limit`, `period_budgets_count_what_they_hold_back`,
+`control_events_pass_every_budget`, `tool_state_is_bounded_and_freed`,
+`held_prompts_are_capped_in_bytes`, `tool_updates_are_capped_per_call`,
+`tool_calls_are_capped_per_period`, `images_need_the_capability`, `mentions_stay_in_the_text`,
 `interrupt_sends_cancel_and_ends_the_turn`, `a_stuck_cancel_ends_the_turn_and_the_agent`,
 `a_crash_mid_turn_closes_the_session`, `close_uses_session_close_when_offered`,
 `quit_skips_session_close_and_stops_within_3_s`, `sixteen_sessions_at_most`,
@@ -295,6 +327,7 @@ models through configuration options or the unstable field; other options; sign-
 `authenticate` and the retry. **Tests:** `permission_requests_become_cards`,
 `answers_pick_the_matching_option`, `missing_kinds_offer_only_what_is_there`,
 `requests_without_options_are_cancelled`, `too_many_open_requests_are_cancelled`,
+`permission_requests_pass_the_budgets`, `auth_required_passes_the_budgets`,
 `requests_for_other_sessions_are_cancelled`, `interrupt_answers_open_requests_cancelled`,
 `modes_become_agent_modes`, `only_listed_modes_are_sent`, `mode_updates_follow`,
 `model_options_become_models`, `set_model_uses_config_option`,
@@ -325,6 +358,7 @@ commands for Settings → Agents with the file dialog and the native confirmatio
 `consent_is_per_canonical_path`, `a_new_path_asks_again`, `forget_drops_consent`, `resolve_answers`,
 `agents_list_shapes`, `add_custom_confirms_the_command_line`, `secret_arguments_are_warned`,
 `the_start_dialog_shows_the_recorded_path`, `removing_a_custom_agent_forgets_its_sessions`,
+`consent_names_the_command_that_runs`, `network_and_hidden_program_paths_are_refused_early`,
 `chosen_programs_are_kept_in_plain_form`, `custom_programs_come_from_the_dialog`,
 `cancelled_dialogs_change_nothing`, `agents_dto_shapes`.
 
@@ -341,7 +375,9 @@ host's listing call, agent trees ended with the sidecar and at quit. **Tests:**
 `acp_history_is_capped_in_bytes`, `agent_process_notifications_are_kept_not_forwarded`,
 `agent_trees_end_with_the_sidecar`, `agent_trees_end_at_quit`, `pid_guards_hold`,
 `describe_needs_consent`, `listing_goes_through_the_host`, `default_agent_start_is_unchanged`,
-`login_env_keeps_every_variable_but_peroun_s`, `login_env_is_all_or_nothing`.
+`login_env_keeps_every_variable_but_peroun_s`, `login_env_is_all_or_nothing`,
+`the_sidecar_gets_no_loader_variables`, `sidecar_spec_debug_shows_names_only`,
+`setting_lengths_are_checked`.
 
 ### P6-T09: History from agents (lane C)
 
@@ -381,7 +417,8 @@ picker with its models; actions hidden by `features`; the tool card's title fall
 `picking_an_agent_mode_calls_the_core`, `model_picker_uses_agent_models`,
 `options_menu_lists_select_and_boolean_options`, `option_changes_call_the_core`,
 `features_hide_unsupported_actions`, `ready_without_features_keeps_everything`,
-`agent_text_is_inert`, `agent_plan_sign_in_and_options_are_lazy`.
+`agent_text_is_inert`, `agent_plan_sign_in_and_options_are_lazy`,
+`chat_imports_no_lazy_wrappers`.
 
 ### P6-T12: Settings → Agents (lane D, after P6-T10)
 

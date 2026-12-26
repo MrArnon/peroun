@@ -46,10 +46,19 @@ reach the sidecar.
 - **The login environment.** `peroun_paths::shell`'s probe (Unix) also prints every variable,
   NUL-separated as it already prints the agent variables, and `LoginShell.env` keeps them: names
   matching `[A-Za-z_][A-Za-z0-9_]*`, without `NESTED_SESSION_VARS`, in the shell's order, at most
-  `MAX_LOGIN_VARS` and `MAX_LOGIN_ENV_BYTES` in all (past either, `env` is empty, so nothing half
-  read is used); `agent_vars` and `PATH` are read as before. `sidecar_spec` then sets
+  `MAX_LOGIN_VARS` and `MAX_LOGIN_ENV_BYTES` in all, counted as P6-T02 defines it (the sum of
+  `name.len() + 1 + value.len()` over the variables kept; past either, `env` is empty, so nothing
+  half read is used); `agent_vars` and `PATH` are read as before. `sidecar_spec` then sets
   `SidecarSpec.env` to `LoginShell.env` with `PATH` replaced by the merged `PATH`; with no login
   shell (Windows, a probe that failed or timed out) it stays the merged `PATH` alone, as today.
+- **Loader variables.** `spawn_sidecar` builds the sidecar's environment from the app's own
+  variables overlaid with `SidecarSpec.env`, passes it through P6-T02's `peroun_paths::sidecar_env`,
+  removes every loader variable and every incoming prefixed name from the child, and sets the
+  result; so the sidecar's `node` never sees a loader variable and the agents get them back
+  (P6-T02's `agentEnv`), on every system.
+- **No value in a log.** `SidecarSpec` loses `#[derive(Debug)]` for a hand-written `Debug` that
+  prints `node`, `searched`, `script` and the names of `env` only; `LoginShell`'s names-only
+  `Debug` (P6-T02) covers its `env`.
 - **Time-outs.** The host's request time-out stays 30 s except: `session/start` with an `agent`
   `ACP_START_TIMEOUT` (45 s), `agent/describe` `AGENT_DESCRIBE_TIMEOUT` (45 s) and
   `agent/listSessions` `AGENT_LIST_TIMEOUT` (75 s), each scaled by the host's request time-out
@@ -63,10 +72,15 @@ reach the sidecar.
 - **Commands** (`agent/acp.rs`): `agent_set_agent_mode(key, modeId)` sends
   `session/setAgentMode`, `agent_set_config(key, configId, value)` `session/setConfig`, and
   `agent_authenticate(key, methodId)` `session/authenticate`, each only for an ACP session ("This
-  session's agent has no such setting" otherwise) with the sidecar's limits checked first (the
-  same lengths as P6-T02's routes). `agents_describe(id)`: resolve, `ensure_consent`, then
+  session's agent has no such setting" otherwise) with the lengths checked first against
+  `MAX_MODE_OR_VALUE_CHARS` (a mode id or a select's value), `MAX_CONFIG_ID_CHARS` and
+  `MAX_AUTH_METHOD_ID_CHARS`, the constants of `agent/acp.rs` (N accepted, N + 1 refused with
+  "invalid params"). `agents_describe(id)`: resolve, `ensure_consent`, then
   `describe_agent(launch, data folder)`, whose answer is the sidecar's `AgentDescription` JSON
-  passed through unchanged; the sidecar is started for it when none runs.
+  passed through unchanged; the sidecar is started for it when none runs. `agents_describe` and
+  `agent_start` with an `agentId` are `async` and run their body with
+  `tauri::async_runtime::spawn_blocking`, as `ipc.rs` does, since a dialog or a 45 s request must
+  not block the main thread.
 - **Listing for history.** `list_agent_sessions(launch, cwd)` sends `agent/listSessions` with the
   launch and `cwd` the same way and answers the sidecar's `Listing` JSON (P6-T09 calls it with the
   app's data folder after consent).
@@ -78,7 +92,8 @@ reach the sidecar.
   process with that pid: none (on Unix the group can then only be the agent's, since a group id is
   not reused while the group lives) → `killpg(pid, SIGKILL)`; one whose start time, read from the
   system (`proc_pidinfo` on macOS, `/proc/<pid>/stat` with the boot time on Linux,
-  `GetProcessTimes` on Windows), is within 2 s of `start_ms` → `guard::kill_tree(pid)`; any other
+  `GetProcessTimes` on Windows), is within `PID_START_TOLERANCE` of `start_ms` →
+  `guard::kill_tree(pid)`; any other
   → skipped. On Windows a missing root is skipped (its tree cannot be found).
 - **Live sessions.** `LiveSession.agent_id` is the session's agent id or `None`; `agent_list`
   answers it.
@@ -105,6 +120,7 @@ pub fn end_agent_tree(entry: AgentPid) -> bool;              // true when it sen
 pub fn may_end(pid: u32, own_pid: u32, own_group: u32) -> bool;   // the pid guard alone
 // peroun-paths (shell.rs)
 pub fn parse_shell_env(output: &[u8]) -> Vec<(String, String)>;   // LoginShell.env from a probe
+// agent/host.rs: SidecarSpec keeps its fields; impl fmt::Debug for SidecarSpec (names only)
 ```
 
 `agent_start`'s consent step takes `&dyn AgentConsent` through a testable function
@@ -155,12 +171,21 @@ answer as each test needs, and a fake `AgentConsent`:
   with the launch and `cwd` and answers the sidecar's result.
 - `default_agent_start_is_unchanged`: a start without `agentId` sends the same `session/start` as
   before Plan 6 (the existing `agent_host*` tests still pass, and this one compares the params).
+- `the_sidecar_gets_no_loader_variables`: with `NODE_OPTIONS=--no-warnings` in the spec's `env`
+  and in the test's own environment, a fake sidecar that logs its environment sees no
+  `NODE_OPTIONS` and sees `PEROUN_AGENT_ENV_NODE_OPTIONS=--no-warnings`.
+- `sidecar_spec_debug_shows_names_only`: `format!("{:?}", spec)` of a spec whose `env` holds
+  `ALPHA_TOKEN=secret-token-x` holds `ALPHA_TOKEN` and not `secret-token-x`.
+- `setting_lengths_are_checked`: a mode id, a config id and a method id at their constant are
+  sent, and one character more is refused and sends nothing.
 
 `crates/peroun-paths/tests/login_env.rs`:
 
 - `login_env_keeps_every_variable_but_peroun_s`: a probe output with three variables, one value
   holding a newline, one nested-session variable and a bad name gives the two good ones in order.
-- `login_env_is_all_or_nothing`: 2,001 variables, or 1 MiB + 1 B of them, give an empty `env`.
+- `login_env_is_all_or_nothing`: 2,000 variables are kept and 2,001 give an empty `env`;
+  variables whose `name.len() + 1 + value.len()` sum to exactly `MAX_LOGIN_ENV_BYTES` are kept,
+  and one byte more gives an empty `env`.
 
 ## Steps
 

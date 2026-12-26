@@ -19,7 +19,7 @@ checks what an agent offers, drops a consent and reads an agent's sessions.
 - Modify: `app/ui/src/agents/AgentSettings.tsx` (the placeholder), `app/ui/src/agents/agents.css`
 - Tests: new `app/ui/tests/agent-settings/**`
 - Changelog: `changelog.d/agent-settings.added.md` ("Settings → Agents lists the agent programs
-  Peroun found, with their install commands, and adds your own.")
+  Peroun found, with the tool that installs each, and adds your own.")
 
 ## Behaviour
 

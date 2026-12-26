@@ -33,13 +33,14 @@ it offers, for Settings → Agents. Each starts the program, asks, and always st
   `{ supported: false, sessions: [], truncated: false, dropped: 0 }`. Else it sends `session/list`
   with `{}`, then with `{ cursor }` while the answer has a `nextCursor`, at most `MAX_LIST_PAGES`
   pages, all within the `list` limit (one clock for the whole listing, from the first
-  `session/list`). Each entry keeps `sessionId` (matching `SESSION_ID`), `cwd` (an absolute path
-  of at most `MAX_PATH_CHARS` characters, on the running system's rules, that does not start with
-  `\\` or `//`, so no share, device or `\\?\` path), `title` (cleaned, cut to
-  `MAX_LISTED_TITLE_CHARS`, `null` when absent or empty) and `updatedMs` (an ISO 8601 `updatedAt`
-  parsed to milliseconds, `null` when absent or not a date); an entry failing the id or folder
-  rule is dropped and counted in `dropped`; a repeated id keeps its first entry, and each repeat
-  is counted in `dropped`. At most `MAX_LISTED_SESSIONS` are kept;
+  `session/list`). Each entry keeps `sessionId` (matching `SESSION_ID`), `cwd` (at most
+  `MAX_PATH_CHARS` characters; on Windows (`deps.platform`, default `process.platform`) a drive path
+  matching `^[A-Za-z]:\\`, elsewhere a path starting with `/` and not `//`, so no share, device,
+  `\\?\` or `\??\` path; spec Decision 64, the rule `is_plain_local_folder` also keeps), `title`
+  (cleaned, cut to `MAX_LISTED_TITLE_CHARS`, `null` when absent or empty) and `updatedMs` (an ISO
+  8601 `updatedAt` parsed to milliseconds, `null` when absent or not a date); an entry failing the
+  id or folder rule is dropped and counted in `dropped`; a repeated id keeps its first entry, and
+  each repeat is counted in `dropped`. At most `MAX_LISTED_SESSIONS` are kept;
   `truncated` is true when more pages or entries were left. An error answer or the time limit
   rejects with "Could not read the agent's sessions: <reason>" when no page was read, and answers
   what was read, `truncated: true`, after the first page.
@@ -67,7 +68,8 @@ P6-T03. The fake agent's scenarios used:
 - `pages_and_sessions_are_capped`: 21 pages read 20 with `truncated`; 5,001 sessions keep 5,000.
 - `bad_ids_and_folders_are_dropped`: an id with a space, an id of 129 characters, a relative
   folder, `\\host\share\x`, `\\?\UNC\host\x`, `\\.\pipe\x`, `//host/x` and a repeated id
-  are dropped, and `dropped` is 8.
+  are dropped, and `dropped` is 8; with `deps.platform` `"win32"`, `\alpha`, `\??\C:\x` and `/tmp/x`
+  are dropped and `C:\alpha` kept; on other systems `C:\alpha` is dropped and `/tmp/x` kept.
 - `listed_titles_are_capped`: a title of `MAX_LISTED_TITLE_CHARS` is kept whole, one more
   character is cut; a folder of `MAX_PATH_CHARS + 1` characters is dropped.
 - `dates_are_parsed_or_null`: an ISO date with a zone, one without a time, garbage and none.

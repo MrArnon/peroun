@@ -60,16 +60,21 @@ Findings are fixed in one wave and shot again.
 ### Cross-lane tests
 
 Before the release, `app/src-tauri/tests/agents_end_to_end.rs` checks what no single lane could
-(spec Decision 54), with a fake sidecar that logs each request, a fake `AgentConsent` and an index
-on a temporary file:
+(spec Decisions 54 and 62), with a fake sidecar that logs each request, a fake `AgentConsent`, an
+`AgentHost` on that sidecar, an `AgentsState` on a temporary folder and an index on a temporary
+file. Each test calls the function the command itself calls, so it tests the product's
+composition:
 
-- `refresh_needs_consent_end_to_end`: the real `agents_refresh_history` path for an agent not yet
-  consented asks the fake once; on "Cancel" it answers "The agent was not started" and the
-  sidecar's log holds no `agent/listSessions`; on "Start" the log holds one and the rows land.
-- `closed_without_consent_lists_nothing`: a `closed` event of an ACP session whose program is not
-  consented sends nothing to the sidecar and asks nothing.
-- `removing_a_custom_agent_removes_its_rows`: `agents_remove_custom` of an agent with listed rows
-  leaves none of them.
+- `refresh_needs_consent_end_to_end`: `agents::history::refresh_agent(agents, host, Some(index),
+  data, &fake, id, path, None)` for an agent not yet consented asks the fake once; on "Cancel" it
+  answers "The agent was not started" and the sidecar's log holds no `agent/listSessions`; on
+  "Start" the log holds one and the rows land.
+- `closed_without_consent_lists_nothing`: `agents::history::after_event_with(…, live, closed)` for
+  an ACP session whose program is not consented answers `None`, sends nothing to the sidecar and
+  never calls the fake; for a consented one it answers `Some(Ok(_))` and the rows land.
+- `removing_a_custom_agent_removes_its_rows`: `agents::settings::remove_custom_in(agents,
+  Some(index), id)` of an agent with listed rows leaves none of them and leaves the other agents'
+  rows.
 
 ### Manual checks added to P2-T16
 
@@ -107,7 +112,10 @@ agent on Windows; quitting with two agents running (no process left); P6-S1's E8
   once at start, so a variable exported later needs a restart, and the default agent sees it too;
   on Windows the agent sees the app's environment; an update installed in place at the same
   canonical path keeps its consent; an index rebuilt because it was damaged loses the listed
-  rows until the next refresh; an agent's error output is shown as it wrote it; Plan 6b's list).
+  rows until the next refresh; an agent's error output is masked, but a secret held in no
+  variable and of no listed shape still shows, and a path equal to a variable, such as the home
+  folder, shows as `…`; a flooding agent's state reaches the chat up to one budget period late;
+  a `node` that needs a loader variable to start cannot run the sidecar; Plan 6b's list).
 - `CONTEXT.md` gains Agent program, Agent table, Custom agent, Consent (agents), Launch, Listed
   session and Session source; `docs/architecture.md` the protocol backend, the agent table and
   the consent; `README.md`'s features other agents.

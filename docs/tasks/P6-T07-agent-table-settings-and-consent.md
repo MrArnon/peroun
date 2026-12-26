@@ -61,8 +61,9 @@ start, all decided in the core.
 - **Hidden characters.** `has_hidden(text)` is true for any `char::is_control` character and any
   `peroun_cli::text::is_invisible_format` one (bidirectional controls, zero-width characters, the
   byte order mark).
-- **Custom agents.** `validate_custom(name, args)`: the name 1 to 100 characters, at most 32
-  arguments of at most 1,024 characters, and neither holding a hidden character (`has_hidden`);
+- **Custom agents.** `validate_custom(name, args)`: the name 1 to `MAX_CUSTOM_NAME_CHARS`
+  characters, at most `MAX_CUSTOM_ARGS` arguments of at most `MAX_CUSTOM_ARG_CHARS` characters,
+  and neither holding a hidden character (`has_hidden`);
   each failure has its own line ("The name holds a hidden or control character", and so on).
   `add_custom` also needs an absolute program that is an executable regular file (as
   `find_program` checks one), refuses a 33rd, and answers the id `custom-<next_custom + 1>`,
@@ -72,7 +73,9 @@ start, all decided in the core.
 - **Resolving.** `resolve(s, id, path, pathext)`: a row id uses the chosen program when it is
   still an executable file, else `find`; none found answers `NotFound { hint }`; a custom id uses
   its program, `NotFound { hint: "" }` when it is gone; a program whose path is not valid Unicode
-  or `has_hidden` answers `Refused { reason: "This program's path holds hidden characters" }`;
+  or `has_hidden` answers `Refused { reason: "This program's path holds hidden characters" }`,
+  and one starting with `\\` or `//` answers `Refused { reason: "This program is not on this
+  computer" }` before anything touches the path (`program_refusal`, below);
   then `Ready(launch)` when the program is consented, else `NeedsConsent(launch)`; any other id
   answers `Unknown`. A launch's `name` is the row's command or the custom agent's name; its `args`
   the row's or the custom agent's.
@@ -94,22 +97,31 @@ start, all decided in the core.
   - `agents_list` answers `AgentList { agents, notice }`: `infos` with the login-shell `PATH` and
     `AGENT_PATHEXT` on Windows (P2-T02), and the settings notice of `AgentsState.notice`, taken,
     so only the first call after a reset carries it.
-  - `agents_pick_program(id)` (rows only) opens the file dialog, refuses a path with hidden
-    characters, keeps `canonical(path)` as the row's choice, saves, answers it, or `null` when
-    cancelled.
+  - `agents_pick_program(id)` (rows only) opens the file dialog, refuses a path that
+    `program_refusal` refuses with its line before `canonical` touches it, keeps
+    `canonical(path)` as the row's choice, saves, answers it, or `null` when cancelled.
   - `agents_clear_program(id)` drops the choice and saves.
-  - `agents_add_custom(name, args)` validates first, then the file dialog, then `ask_add` with
+  - `agents_add_custom(name, args)` validates first, then the file dialog, refuses a program
+    that `program_refusal` refuses (before `ask_add`, so the dialog never shows a reordered or
+    network path), then `ask_add` with
     `command_line(program, args)` and `secret` true when `peroun_cli::mcp::redact_args(&args)`
     differs from `args`, then saves and answers the new `AgentInfo`; a cancel at either dialog
     answers `null` and changes nothing.
   - `agents_update_custom(id, name, args)` validates, asks `ask_add` with `editing` and the same
     `secret` rule, saves, answers the `AgentInfo`; `null` when cancelled.
-  - `agents_remove_custom(id)` saves, then calls its `forget` step with the id
-    (`agents::history::forget_listed`, lane C's, in the command), so the agent's listed sessions
-    go with it; `agents_forget(id)` (the resolved program's consent) saves.
+  - `agents_remove_custom(id)` is `remove_custom_in(state, index, id)` with
+    `AppState::index_path()`, then the sidebar's refresh event: it saves, then calls
+    `agents::history::forget_in(index, id)` (lane C's; P6-T02's stub until lane C merges; nothing
+    without an index), so the agent's listed sessions go with it; P6-T13 tests this function.
+    `agents_forget(id)` (the resolved program's consent) saves.
   - `ensure_consent(state, launch, consent) -> Result<(), String>` (for P6-T08 and P6-T09): when
-    the program is not consented, `ask_start(command, canonical(program), program)`; "Start"
-    consents and saves; a cancel answers "The agent was not started".
+    the program is not consented, `ask_start(command, canonical(program), program)`, where
+    `command` is `command(row)` for a row's launch and `command_line(program, args)` for a custom
+    agent's (never the owner's name for it); "Start" consents and saves; a cancel answers "The
+    agent was not started".
+  - Threads: every command that shows a dialog (`agents_pick_program`, `agents_add_custom`,
+    `agents_update_custom`) is `async` and runs its body with `tauri::async_runtime::spawn_blocking`,
+    as `ipc.rs` does, so no dialog blocks the main thread.
 
 ## Interfaces
 
@@ -126,7 +138,11 @@ pub fn add_custom(state: &AgentsState, consent: &dyn AgentConsent, name: String,
 pub fn update_custom(state: &AgentsState, consent: &dyn AgentConsent, id: &str, name: String,
     args: Vec<String>, path: &OsStr, pathext: Option<&OsStr>) -> Result<Option<AgentInfo>, String>;
 pub fn remove_custom(state: &AgentsState, id: &str,
-    forget_listed: impl FnOnce(&str) -> Result<(), String>) -> Result<(), String>;
+    forget: impl FnOnce(&str) -> Result<(), String>) -> Result<(), String>;
+pub fn remove_custom_in(state: &AgentsState, index: Option<&Path>, id: &str)
+    -> Result<(), String>;   // remove_custom with forget_in; the command's body
+// crates/peroun-agents (custom.rs)
+pub fn program_refusal(program: &Path) -> Option<&'static str>;   // hidden characters, \\ or //
 pub fn forget(state: &AgentsState, id: &str, path: &OsStr, pathext: Option<&OsStr>)
     -> Result<(), String>;
 pub fn ensure_consent(state: &AgentsState, launch: &Launch, consent: &dyn AgentConsent)
@@ -192,8 +208,15 @@ told.
 - `the_start_dialog_shows_the_recorded_path`: `ensure_consent` for a program reached through a
   symbolic link passes its canonical target as `program` and the link as `launch`; `start_text`
   then shows both lines.
-- `removing_a_custom_agent_forgets_its_sessions`: `remove_custom` calls its `forget_listed` step
-  with the id once, after the save.
+- `removing_a_custom_agent_forgets_its_sessions`: `remove_custom` calls its `forget` step with
+  the id once, after the save.
+- `consent_names_the_command_that_runs`: `ensure_consent` for a row's launch passes
+  `gemini --acp` as `command`; for a custom agent named "My agent" it passes
+  `command_line(program, args)`, and "My agent" appears nowhere in the fake's call.
+- `network_and_hidden_program_paths_are_refused_early`: a pick answered with `\\host\share\a.exe`,
+  `//host/a` or a path holding U+202E is refused with its line, nothing is saved and the fake
+  shows no other dialog; `agents_add_custom` with the same answers never calls `ask_add`; a
+  custom agent kept with such a program resolves to `Refused`.
 - `chosen_programs_are_kept_in_plain_form` (Windows runner): a pick answered with a `\\?\C:\…`
   path is kept and listed as `C:\…`.
 - `custom_programs_come_from_the_dialog`: the program is the fake's `pick_program` answer; no

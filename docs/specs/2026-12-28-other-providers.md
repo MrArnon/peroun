@@ -265,7 +265,18 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   `PATH`, as before. On Windows the app's environment is already the owner's. So an agent started
   from a file manager or a desktop launcher sees the keys, proxy and certificate variables of the
   owner's shell profile. The default agent's sessions see the same environment, with its profile
-  stripping unchanged (Decision 13).
+  stripping unchanged (Decision 13). `MAX_LOGIN_ENV_BYTES` counts, over the variables kept, the
+  UTF-8 bytes of `name`, one for `=` and the bytes of `value` (Decision 61).
+- **Loader variables.** The core never gives Peroun's own `node` the variables that change how a
+  program loads: `SIDECAR_LOADER_VARS` (`NODE_OPTIONS`, `NODE_PATH`, `NODE_REPL_EXTERNAL_MODULE`,
+  `NODE_PRESERVE_SYMLINKS`, `NODE_PRESERVE_SYMLINKS_MAIN`, `NODE_ICU_DATA`, `NODE_V8_COVERAGE`,
+  `NODE_COMPILE_CACHE`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`,
+  `DYLD_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH`, `DYLD_FALLBACK_LIBRARY_PATH`), on every system.
+  Each one present is moved to `PEROUN_AGENT_ENV_<NAME>` in the sidecar's environment;
+  `agentEnv(env)` (`acp/limits.ts`) moves it back and removes every `PEROUN_AGENT_ENV_` name, so
+  every agent, the default one included, gets the variable as the shell set it (Decision 59).
+- **Debug output.** `SidecarSpec` and `LoginShell` have a hand-written `Debug` that prints
+  variable names only, so no value reaches a log, a panic or a failed assertion.
 - **How it starts.** The sidecar starts the program as an argument list with `shell: false`, the
   session's folder as its working folder, the sidecar's environment without Peroun's own session
   variables, no connection profile and no secrets, standard input and output as pipes and
@@ -311,6 +322,13 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   standard error, its log files or a file of any kind. Peroun's logs carry counts and reasons
   only ("3 malformed lines", "an unknown response id"). The last 2,000 characters of standard
   error travel only in the `error` event that ends a session, shown on the owner's click.
+- **Masking.** Every text from the agent's process that leaves the connection as a reason or an
+  output (the standard error tail, an error message from the agent, the reasons of `error`,
+  `TEXT.signInFailed` and `TEXT.cannotList`) first passes `maskSecrets(text, env)`
+  (`acp/limits.ts`): each value of the sidecar's environment of at least `MIN_MASKED_VALUE_CHARS`
+  (8) characters, longest first, and each match of `TOKEN_SHAPES` becomes `…`. The tail is masked
+  over the whole ring before its last 2,000 characters are kept, so a secret cut by the tail's
+  start is masked too. A secret in no variable and of no listed shape still shows (Decision 58).
 - **Messages.** A response with an id Peroun did not send is dropped; a request from the agent is
   answered by Section 5; a notification other than `session/update` is dropped and counted. Every
   message is decoded into Peroun's own capped types (the limits below): lists keep their first N
@@ -339,10 +357,35 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 
 ### Limits
 
-Each limit is a named constant of `sidecar/src/acp/types.ts` (Rust: `agent/acp.rs` for the host's
-row), and P6-T02's `limits_match_the_spec` compares every one with this table. Characters are
+Each limit is a named constant of `sidecar/src/acp/types.ts`, or, for a row marked (Rust), of the
+crate or file P6-T02 names (`peroun-agents`, `peroun-paths`, `agent/acp.rs`). P6-T02's
+`limits_match_the_spec` (sidecar) and `rust_limits_match_the_spec` (Rust) compare every one with
+this table. Characters are
 code points; bytes are UTF-8. A *budget period* is a prompt turn, the opening of a session (a
 `session/load` replay included), or the time between two turns.
+
+The budgets sort a session's events into three classes (`EVENT_CLASS` in `acp/types.ts`,
+Decision 56):
+
+- **Control**, never held, counted or dropped by a budget: `ready`, `turnEnd`, `error`, `closed`,
+  `authRequired`, `permissionRequest`, `requestCancelled`, `promptBlocked`, and Peroun's own
+  budget notices (`TEXT.overBudget`, `TEXT.eventTooLarge`, each at most once a period). Each is
+  bounded without a budget: by the session's life (`ready`, `error`, `closed`, one a period for
+  `turnEnd`), by an owner's action (a prompt, a sign-in, an answer) or by `MAX_OPEN_PERMISSIONS`.
+  A `permissionRequest` whose JSON would pass `MAX_EVENT_BYTES` is sent with its `input` reduced
+  to `title` and `kind`, so the agent's question always reaches the owner.
+- **State**, coalesced: `plan`, `configOptions`, `agentModes`, `models`, `modeChanged`,
+  `commands`, `contextUsage`. Past either period budget the latest of each kind is held and sent
+  when the period ends, so the chat always ends a period with the agent's current state.
+- **Bulk**, dropped past a budget: everything else (`textDelta`, `assistantMessage`,
+  `userMessage`, `toolUpdate`, `toolResult`, an agent's `notice`, `other`). The first dropped one
+  sends the visible line `TEXT.overBudget` ("Some updates from the agent were dropped"); the turn's
+  end says how many ("(N updates not shown)").
+
+What the sidecar keeps for a session is bounded too: one partial message, the pending writes,
+the standard error ring, a period's text and open tool calls, the held state events and the held
+prompts, at most `MAX_SESSION_KEPT_BYTES` in all (the sum of those rows, Decision 57); a
+period's open tool calls are freed when their result is sent or the period ends.
 
 | What | Limit | Constant |
 | --- | --- | --- |
@@ -352,11 +395,12 @@ code points; bytes are UTF-8. A *budget period* is a prompt turn, the opening of
 | Standard error sent with the ending `error` | the last 2,000 characters | `STDERR_TAIL_CHARS` |
 | Malformed lines before the agent is stopped | 100 a session | `MAX_MALFORMED_LINES` |
 | One event to the core, as JSON | 8,388,608 B: a longer text run is split into several messages; any other event that would pass it becomes the notice "An update from the agent was too large to show" | `MAX_EVENT_BYTES` |
-| Events sent per budget period | 67,108,864 B of JSON, then updates are counted, not sent, with one notice | `MAX_PERIOD_EVENT_BYTES` |
-| Events other than text per budget period | 10,000, then the latest `plan`, `configOptions`, `agentModes`, `commands` and `contextUsage` are held and sent at the period's end, and others are counted | `MAX_PERIOD_EVENTS` |
+| Events sent per budget period | 67,108,864 B of JSON, then bulk events are counted, not sent, with one notice, and state events are held | `MAX_PERIOD_EVENT_BYTES` |
+| Events other than text per budget period | 10,000 bulk and state events, then the latest state event of each kind is held and sent at the period's end, and bulk events are counted | `MAX_PERIOD_EVENTS` |
 | Text of one message chunk | 1,048,576 characters (the rest dropped) | `MAX_CHUNK_CHARS` |
-| Reply text and thoughts kept per turn | 4,194,304 B, then one notice "The reply is too long to show in full" | `MAX_TURN_TEXT_BYTES` |
-| Tool calls per turn | 2,000, then one notice and later calls dropped | `MAX_TOOL_CALLS_PER_TURN` |
+| Agent, thought and user text kept per budget period | 4,194,304 B, then one notice "The reply is too long to show in full" | `MAX_PERIOD_TEXT_BYTES` |
+| Tool calls per budget period | 2,000, then one notice and later calls dropped | `MAX_PERIOD_TOOL_CALLS` |
+| Open tool calls' kept state (diffs, raw input, result text) per budget period | 33,554,432 B; past it new diffs are left out ("too large to show"), and raw input and result text are not kept | `MAX_PERIOD_TOOL_STATE_BYTES` |
 | `toolUpdate`s per tool call | 100; later changes are kept and the last state is sent with its result | `MAX_TOOL_UPDATES_PER_CALL` |
 | A tool call's id | 128 characters | `MAX_TOOL_ID_CHARS` |
 | A tool call's title | 500 characters | `MAX_TITLE_CHARS` |
@@ -381,17 +425,24 @@ code points; bytes are UTF-8. A *budget period* is a prompt turn, the opening of
 | Permission options | 10 | `MAX_PERMISSION_OPTIONS` |
 | A permission option's name | 100 characters | `MAX_PERMISSION_OPTION_NAME_CHARS` |
 | Open permission requests per session | 32; more are answered `cancelled` | `MAX_OPEN_PERMISSIONS` |
-| Prompts held until the session can take them | 16; more are refused with "The agent is busy" | `MAX_HELD_PROMPTS` |
+| Prompts held until the session can take them | 16, and 33,554,432 B of their JSON; more are refused with "The agent is busy" | `MAX_HELD_PROMPTS`, `MAX_HELD_PROMPT_BYTES` |
+| Everything the sidecar keeps for one session | 155,451,392 B: the sum of `MAX_MESSAGE_BYTES`, `MAX_PENDING_WRITE_BYTES`, `STDERR_RING_BYTES`, `MAX_PERIOD_TEXT_BYTES`, `MAX_PERIOD_TOOL_STATE_BYTES`, seven held state events of `MAX_EVENT_BYTES` and `MAX_HELD_PROMPT_BYTES` | `MAX_SESSION_KEPT_BYTES` |
 | A notice | 2,000 characters | `MAX_NOTICE_CHARS` |
 | Agent name and version | 100 characters each | `MAX_INFO_CHARS` |
 | An error message from the agent | 500 characters | `MAX_RPC_ERROR_CHARS` |
+| An environment value masked in agent output | 8 characters or more | `MIN_MASKED_VALUE_CHARS` |
 | Listed sessions | 5,000 per agent over at most 20 pages | `MAX_LISTED_SESSIONS`, `MAX_LIST_PAGES` |
 | A listed session's title | 500 characters | `MAX_LISTED_TITLE_CHARS` |
 | Session ids | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`; others are dropped and counted | `SESSION_ID` |
 | Unknown update kinds | one `other` event per kind per turn, the rest counted in the turn's end | — |
 | Agent programs running | 16, sessions, listings and checks together | `MAX_AGENT_PROCESSES` |
-| A launch | 32 arguments of 1,024 characters; a name of 1 to 100 | `MAX_LAUNCH_ARGS`, `MAX_LAUNCH_ARG_CHARS`, `MAX_LAUNCH_NAME_CHARS` |
+| A launch | 32 arguments of 1,024 characters; a name of 1 to 100 | `MAX_LAUNCH_ARGS`, `MAX_LAUNCH_ARG_CHARS`, `MAX_LAUNCH_NAME_CHARS` (Rust: `MAX_CUSTOM_ARGS`, `MAX_CUSTOM_ARG_CHARS`, `MAX_CUSTOM_NAME_CHARS`) |
+| A mode id or option value, sign-in method id, option id from the webview | 200, 64, 200 characters | `MAX_MODE_OR_VALUE_CHARS`, `MAX_AUTH_METHOD_ID_CHARS`, `MAX_CONFIG_ID_CHARS` (Rust) |
+| A recorded agent process's start time, against the system's | within 2 s | `PID_START_TOLERANCE` (Rust) |
+| The login environment | 2,000 variables; 1,048,576 B of `name`, `=` and `value` | `MAX_LOGIN_VARS`, `MAX_LOGIN_ENV_BYTES` (Rust) |
 | An ACP session's history in the core | 2,000 events (as every session) and 67,108,864 B of JSON, oldest dropped first | `MAX_ACP_HISTORY_BYTES` (Rust) |
+| Custom agents; consented program paths; `agents.json` | 32; 256; 1,048,576 B | `MAX_CUSTOM`, `MAX_CONSENTED`, `MAX_SETTINGS_BYTES` (Rust) |
+| Listed sessions kept per agent in the index | 5,000 | `MAX_LISTED_PER_AGENT` (Rust) |
 
 ### 4. Sessions and turns
 
@@ -412,13 +463,15 @@ code points; bytes are UTF-8. A *budget period* is a prompt turn, the opening of
 - **Held prompts.** The chat's queue (Plan 3c) lives in the UI and sends a prompt whenever the
   session is not running a turn, so the ACP backend itself holds, in order, every prompt that
   arrives before `ready`, while the agent asks to sign in, or while a turn runs, at most
-  `MAX_HELD_PROMPTS`, and sends the next one when the session can take it, as the default agent's
-  input stream does. Interrupt keeps them; the session's end drops them. A 17th is refused with
-  "The agent is busy".
+  `MAX_HELD_PROMPTS` and `MAX_HELD_PROMPT_BYTES`, and sends the next one when the session can take
+  it, as the default agent's input stream does. Interrupt keeps them; the session's end drops
+  them. A 17th, or one past the bytes, is refused with "The agent is busy".
 - **Budgets.** The sidecar measures every event of an ACP session before it sends it (the Limits
   table's `MAX_EVENT_BYTES`, `MAX_PERIOD_EVENT_BYTES` and `MAX_PERIOD_EVENTS`), so the core never
-  meets a line past its 16 MiB reader limit and no event is dropped without a trace: what is not
-  sent is counted, and the turn's end says "(N updates not shown)".
+  meets a line past its 16 MiB reader limit and no event is dropped without a trace. Control
+  events always pass, state events are coalesced to the latest of each kind, and only bulk events
+  are dropped, after the visible line "Some updates from the agent were dropped"; the turn's end
+  says "(N updates not shown)" (the Limits section's classes).
 - **Interrupt.** `session/cancel`, every open permission request answered `cancelled` (and
   `requestCancelled` sent), then the 10 s rule of Section 3.
 - **Closing.** Section 2's steps; the session's last event is `closed` with the reason.
@@ -526,7 +579,8 @@ sessions, whether it takes images, and its sign-in methods. Settings → Agents 
   opens for itself (SQLite orders it with the indexer's own transactions): id
   `acp:<agent>:<sessionId>`, the folder as `cwd` and `project_cwd`, the title or "(untitled)", the
   last activity parsed from ISO 8601, and the title in the search index. A folder that is not a
-  plain local path (one starting with `\\` or `//`: a share, a device or a `\\?\` path) is dropped
+  plain local path (a drive path, or a `/` path not starting with `//`, Decision 64; so a share,
+  a device, a `\\?\` or a `\??\` path is not) is dropped
   and counted, both in the sidecar's decoder and in the store, so resuming never opens a network
   path. An agent that does not list answers "This agent does not list its sessions", and its rows
   stay as they were.
@@ -694,6 +748,9 @@ pub fn resolve(s: &AgentSettings, id: &str, path: &OsStr, pathext: Option<&OsStr
 
 // peroun-paths
 pub fn find_program(names: &[&str], path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf>;
+pub const SIDECAR_LOADER_VARS: [&str; 15];   // Section 2's list, moved for the sidecar
+pub const AGENT_ENV_PREFIX: &str = "PEROUN_AGENT_ENV_";
+pub fn sidecar_env(vars: Vec<(String, String)>) -> Vec<(String, String)>;   // the move
 
 // peroun-index
 pub trait SessionSource { fn agent(&self) -> &str;
@@ -748,14 +805,16 @@ Each task file lists its tests by name. In outline:
   CRLF lines; a line of 8,388,609 B refused before it is kept;
   malformed lines counted and the 100th stopping the agent; unknown response ids; requests
   answered "method not found"; time-outs; a writer that backs up past 16 MiB; standard error kept
-  to its ring; stop steps and process groups on Unix; the Windows command rule and `taskkill` (run
-  on the Windows CI runner); the version check.
+  to its ring and masked; agents' error text masked; loader variables given back to agents; stop
+  steps and process groups on Unix; the Windows command rule and `taskkill` (run on the Windows CI
+  runner); the version check.
 - **Sessions and turns:** new, load (replay), resume and the fallback; every update kind's mapping;
   caps on every string and list; coalesced deltas; tool calls with one, several and too large
   diffs; tool results; plans; usage and cost; stop reasons; unknown kinds counted; interrupt with
   open permissions and the 10 s rule; images refused without the capability; a crash mid-turn;
-  held prompts; every event under `MAX_EVENT_BYTES`, the period budgets and per-call update caps;
-  quitting without `session/close`.
+  held prompts, by count and bytes; every event under `MAX_EVENT_BYTES`, the period budgets with
+  control events always passing and state coalesced, per-call update caps; open tool calls' state
+  capped and freed; quitting without `session/close`.
 - **Requests and options:** each permission answer's option, missing kinds, too many open
   requests; modes, modes carried by a configuration option, model options, the unstable model
   field, other options; sign-in methods, `authenticate` answering at once, and the retry.
@@ -764,7 +823,9 @@ Each task file lists its tests by name. In outline:
 - **Core:** the table's rows and lookup through `find_program`; settings read, caps and atomic
   write; custom agents' validation, hidden characters, never-reused ids and the secret warning;
   consent before any start, per path, asked again for a new path; resolve answers; the login-shell
-  environment; the host's launch, its per-method time-outs and its history byte cap, the
+  environment, its byte count, loader variables kept from the sidecar, names-only `Debug`; every
+  Rust limit against this spec; the host's launch, its per-method time-outs and its history byte
+  cap, the
   per-session agent id, the guarded pid list ended with the sidecar (on Windows too), the ACP
   resume id pattern and network folders refused; listed rows replaced per agent, kept across
   `clear()`, searched by title, filtered by agent, never mixed with the default agent's files; and,
@@ -839,7 +900,9 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
     given to the sidecar as its process environment, without Peroun's session variables, profiles
     or secrets.** — The same environment as the owner's terminal, where the agent's own keys,
     proxies and certificates live, even when Peroun starts from a file manager or a desktop launcher;
-    no value crosses an IPC payload. — The default agent's sessions then see the shell's
+    for an ACP session no value crosses an IPC payload (the default agent's `session/start` still
+    carries its agent variables in `env`, as since Plan 2). Loader variables go to agents only
+    (Decision 59). — The default agent's sessions then see the shell's
     variables too, as `claude` in a terminal would (its profile stripping is unchanged), and a
     variable that misbehaves outside a terminal now applies; an agent configured only through a
     profile-like setting must be configured in its own files.
@@ -858,7 +921,8 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
     core.** — Untrusted output; a diff of a large file fits; the sidecar never holds more than one
     partial line, the core's 16 MiB line limit is never reached, so no event vanishes, and one agent
     cannot hold gigabytes in the core or the webview. — A tool call carrying a larger file shows
-    "too large to show"; a flooding agent's later updates are counted, not shown.
+    "too large to show"; a flooding agent's later bulk updates are counted, not shown (Decision
+    56).
 18. **A hundred malformed lines stop the agent.** — One bad line is noise, a stream of them is a
     broken or hostile program. — An agent that logs to standard output is stopped; its makers'
     protocol forbids that.
@@ -930,15 +994,16 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
     sign-in and a 30 s `initialize` both outlast the host's 30 s, which would report an error
     while the work goes on. — The sign-in card waits for `ready` or a new `authRequired` instead
     of the call's answer.
-40. **`agentsList` and `agentsRefreshHistory` join `agentSetAgentMode` in the initial `api.ts`.**
+40. **`agentsList` and `agentsRefreshHistory` join `agentSetAgentMode` in the initial `api.ts`
+    (and, by Decision 60, `agentAuthenticate` and `agentSetConfig`).**
     — The status strip, tab tooltips, the session menu and the sidebar's refresh menu are initial
     and need them; three wrappers cost about 0.2 KiB, less than a dynamic import's glue. — The
     other wrappers stay in the lazy `agents/agentsApi.ts`; P6-T02's share grows by those bytes.
 41. **An ending session's `error` carries `output`, the last 2,000 characters of standard error,
-    shown on the owner's click; nothing of an agent's standard error or malformed lines reaches a
-    log or a file.** — The owner needs the agent's own words to fix a broken setup, and they may
-    hold the agent's tokens. — Output older than the tail is not shown; the 256 KiB ring only
-    feeds the tail.
+    masked (Decision 58), shown on the owner's click; nothing of an agent's standard error or
+    malformed lines reaches a log or a file.** — The owner needs the agent's own words to fix a
+    broken setup, and they may hold the agent's tokens. — Output older than the tail is not shown;
+    the 256 KiB ring only feeds the tail.
 42. **`openAgent` reports every agent process through the `agent/process` notification (pid,
     start time, running), and one counter in `acp/processes.ts` caps them all.** — Listings and
     checks have no session to carry a pid event, and a sidecar crash during one would leave an
@@ -996,11 +1061,65 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
     the package in `docs/verification/plan-6.md` or the program's own documentation.
 54. **The refresh's consent is tested end to end in P6-T13, once lanes B and C have merged.** —
     Lane C's tests inject the resolve step so that no lane waits for another; the composition
-    can only be tested when both are in. — A composition fault is found at verification, not in
-    the lane.
+    can only be tested when both are in, through the entry points of Decision 62. — A composition
+    fault is found at verification, not in the lane.
 55. **The shared decoders (`acp/decode-common.ts`) and the process counter (`acp/processes.ts`)
     are real and tested in P6-T02, like `find_program`.** — Lanes A and A2 both use them and must
     not wait on each other. — P6-T02 grows by two small modules.
+56. **Budgets drop or coalesce only bulk and state events; control events always pass.** —
+    `ready`, permission requests, sign-in, errors and `closed` either change what the session can
+    do or wait on the owner, and withholding one leaves a session stuck (a replay past 64 MiB would
+    never send `ready`); each is bounded by the session's life, an owner's action or
+    `MAX_OPEN_PERMISSIONS`. `modeChanged` and `models` are state, not control, because an agent can
+    send them without end and only the latest matters. Better than exempting `modeChanged`, as the
+    re-review proposed: coalescing it keeps the chat right and bounded. — A flooding agent's
+    permission requests still each reach the owner; the chat shows a state up to one period late.
+57. **The sidecar's memory is bounded per budget period and per session: text, tool calls and
+    open tool calls' state per period (`MAX_PERIOD_TEXT_BYTES`, `MAX_PERIOD_TOOL_CALLS`,
+    `MAX_PERIOD_TOOL_STATE_BYTES` = 32 MiB), held prompts (`MAX_HELD_PROMPT_BYTES` = 32 MiB), and
+    `MAX_SESSION_KEPT_BYTES` (148.25 MiB) as their sum with the connection's buffers.** — The
+    budgets bounded what is sent, not what is kept; one hostile agent could fill the heap and end
+    every session. Per period, not per turn, so a replay and the time between turns are bounded
+    too; 32 MiB rather than the re-review's 64 MiB keeps sixteen sessions near 2.3 GiB. — A turn
+    with more than 32 MiB of live diffs shows later ones as "too large to show"; the bound counts
+    UTF-8 bytes, not the heap, and P6-S1's E4 measures the heap against it.
+58. **The sidecar masks secrets in every agent text it passes on as a reason or an output: every
+    environment value of 8 or more characters and the `TOKEN_SHAPES` (authorization values,
+    JSON web tokens, a URL's password, a secret-named key's value, long opaque words).** — Since
+    Decision 13 an agent holds the owner's whole environment, and its standard error or an error
+    message can quote it into an event, the host's history and the webview. Every value, not only
+    secret-looking names as the re-review proposed: a name says nothing about a proxy URL or a
+    custom key, and a masked folder costs only readability. — A secret held in no variable and of
+    no listed shape still shows (a known limit); long words such as commit ids and paths that
+    equal a variable, such as the home folder, show as `…`.
+59. **Loader variables (`SIDECAR_LOADER_VARS`) never configure Peroun's own `node`; they travel as
+    `PEROUN_AGENT_ENV_<NAME>` and every agent gets them back.** — A shell profile's
+    `NODE_OPTIONS=--inspect` or `--require`, or an `LD_PRELOAD`, would otherwise open a port in,
+    or load code into, the sidecar on a GUI launch, while agents expect them as in a terminal. —
+    A `node` that only runs with one of them set (an unusual library path) cannot start the
+    sidecar; the owner sees the existing "sidecar could not start" notice.
+60. **`agentAuthenticate` and `agentSetConfig` move to the initial `api.ts`, beside the three of
+    Decision 40.** — `ChatView` (initial) sends sign-in, "Try again" and option changes; two
+    wrappers cost about 0.1 KiB, less than a dynamic import's glue and without its delay on a
+    click, and the frozen slot props stay callbacks with no session key in lazy views. — P6-T02's
+    share grows by those bytes; `agents/agentsApi.ts` keeps only the settings view's wrappers.
+61. **Every Rust limit is a named constant with an exact value, compared with the spec by
+    `rust_limits_match_the_spec`; `MAX_LOGIN_ENV_BYTES` counts `name.len() + 1 + value.len()` in
+    UTF-8 bytes over the variables kept.** — Lane B would otherwise restate numbers that drift from
+    the sidecar's and the table's, and a boundary test needs one counting rule. — None known.
+62. **The cross-lane paths have test entry points that take a fake consent:
+    `agents::history::refresh_agent`, `agents::history::after_event_with` and
+    `agents::settings::remove_custom_in`.** — The commands take an `AppHandle` and the native
+    dialog, which no test can drive; P6-T08's `start_request` set the pattern. The commands call
+    these with `NativeConsent`, so P6-T13 tests the product's composition. — Three more `pub`
+    functions in the app crate.
+63. **An option whose id, or a value whose value, passes its limit is left out, not cut.** — A
+    cut id names an option the agent does not have when sent back. — An agent with ids over 200
+    characters shows fewer options.
+64. **A session folder is plain and local only as a drive path (`X:\` or `X:/`) or a `/` path not
+    starting with `//`; the sidecar requires the drive form on Windows and the `/` form elsewhere,
+    and `is_plain_local_folder` accepts either.** — `\foo` and `\??\` paths are absolute to
+    `node` but not to Rust, so their rows could never resume. — None known.
 
 ## Amendments from P6-S1
 

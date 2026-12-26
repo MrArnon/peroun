@@ -21,14 +21,16 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
 
 ## Files
 
-- Modify: `sidecar/src/{protocol,backend,server,main,mock-backend}.ts`, `app/ui/src/agent-types.ts`,
+- Modify: `sidecar/src/{protocol,backend,server,main,mock-backend}.ts`,
+  `sidecar/src/claude/backend.ts` (`agentEnv` as `childEnv`'s source), `app/ui/src/agent-types.ts`,
   `app/ui/src/api.ts`, `app/ui/src/workspace/{SettingsView,Workspace}.tsx` (the settings slot, the
   listed-session slot), `app/ui/src/chat/{MessageList,Composer}.tsx` (the plan, sign-in and
   options slots), `app/ui/vite.config.ts` (the `agentsShared` name, if M1 needs it), `Cargo.toml`
-  (members), `Cargo.lock`, `crates/peroun-paths/src/lib.rs` (`find_program`),
-  `crates/peroun-paths/src/shell.rs` (the `LoginShell.env` field and its limits, empty until
-  P6-T08), `crates/peroun-cli/src/text.rs` (`is_invisible_format` becomes `pub`),
-  `crates/peroun-lsp/{Cargo.toml,src/table.rs}` (calls it), `crates/peroun-index/src/{lib,store}.rs`
+  (members), `Cargo.lock`, `crates/peroun-paths/src/lib.rs` (`find_program`, `SIDECAR_LOADER_VARS`,
+  `AGENT_ENV_PREFIX`, `sidecar_env`), `crates/peroun-paths/src/shell.rs` (the `LoginShell.env`
+  field, its limits and its `Debug`, empty until P6-T08), `crates/peroun-cli/src/text.rs`
+  (`is_invisible_format` becomes `pub`), `crates/peroun-lsp/{Cargo.toml,src/table.rs}` (calls it),
+  `crates/peroun-index/src/{lib,store}.rs`
   (`SessionRow` and `ListQuery`, `replace_listed` as a stub), `app/src-tauri/Cargo.toml` (the
   crate, and the feature flags P6-T08's pid guard needs on `nix`, `libc` or `windows-sys`, all in
   the lock), `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs` (`index_path`),
@@ -49,7 +51,7 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   `crates/peroun-index/src/source.rs`, `app/src-tauri/src/agents/{mod,types,settings,consent,
   history}.rs`, `app/src-tauri/src/agent/acp.rs`, `docs/adr/0016-agent-programs.md` (a placeholder
   whose status is "Proposed" and whose body says P6-T03 writes it)
-- Tests: `sidecar/tests/interfaces-6.test.ts`, `sidecar/tests/acp-shared.test.ts` (the two real
+- Tests: `sidecar/tests/interfaces-6.test.ts`, `sidecar/tests/acp-shared.test.ts` (the three real
   modules), `app/ui/tests/interfaces-6/{api-wrappers.test.ts, slots.test.tsx}`,
   `app/src-tauri/tests/{agents_types,agents_stubs}.rs` with
   `app/src-tauri/tests/fake-sidecar-acp.mjs`, `crates/peroun-paths/tests/find_program.rs`,
@@ -110,14 +112,24 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   `limits.ts`: `cut(text, n)` keeps the first `n` characters (code points) without splitting a
   surrogate pair; `cutBytes(text, n)` keeps the longest prefix of at most `n` UTF-8 bytes that
   ends at a character boundary; `clean(text)` removes U+0000 to U+001F except tab and newline,
-  and U+007F to U+009F. All three files are frozen afterwards.
+  and U+007F to U+009F; `maskSecrets(text, env)` replaces with `MASK` every occurrence of each
+  value of `env` of at least `MIN_MASKED_VALUE_CHARS` characters (longest first, so a value inside
+  another is not left half shown), then every match of `TOKEN_SHAPES`; `agentEnv(env)` answers a
+  copy of `env` in which each `AGENT_ENV_PREFIX<NAME>` of `SIDECAR_LOADER_VARS` becomes `NAME`
+  again and every other `AGENT_ENV_PREFIX` name is removed. All three files are frozen
+  afterwards.
+- **The default agent's environment.** `claude/backend.ts` passes `agentEnv(process.env)` as
+  `childEnv`'s source, so the default agent gets the loader variables the core moved (spec
+  Section 2); nothing else in `claude/` changes.
 - **UI types and wrappers.** `agent-types.ts` mirrors the sidecar's new types and event kinds.
   `api.ts` gains `AgentStartRequest.agentId?`, `LiveSession.agentId`, `SessionRow`'s `agent`,
   `agentSessionId` and `listed`, `ListQuery.agent?`, `AgentInfo`, `AgentList`, `HistoryReport`, and
-  three wrappers that initial code calls: `agentSetAgentMode(key, modeId)` (the composer),
+  the five wrappers that initial code calls: `agentSetAgentMode(key, modeId)` (the composer),
   `agentsList()` (agent names in the status strip, tab tooltips, the session menu and the new
-  session dialog) and `agentsRefreshHistory(id)` (the sidebar's menu). Every other new command's
-  wrapper lives in `agents/agentsApi.ts`, which only lazy views import.
+  session dialog), `agentsRefreshHistory(id)` (the sidebar's menu), and
+  `agentAuthenticate(key, methodId)` and `agentSetConfig(key, configId, value)` (`ChatView`'s
+  sign-in, "Try again" and option callbacks; spec Decision 60). Every other new command's wrapper
+  lives in `agents/agentsApi.ts`, which only lazy views import.
 - **Slots.** `SettingsView` renders `<AgentSettingsSlot />` after the language servers' slot;
   `MessageList` renders `<AgentPlanSlot entries>` for a `plan` item and `<SignInSlot methods
   onSignIn onRetry>` for an `authRequired` item (the reducer makes no such items until P6-T11);
@@ -142,14 +154,26 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   `&[]`, and every function returns its type's empty value or `Err(NOT_AVAILABLE)`. The app gains
   it by path. `peroun_cli::text::is_invisible_format` becomes `pub`, unchanged otherwise.
 - **The login environment.** `peroun_paths::shell::LoginShell` gains `env: Vec<(String, String)>`
-  (empty until P6-T08 fills it) and the constants `MAX_LOGIN_VARS` = 2,000 and
-  `MAX_LOGIN_ENV_BYTES` = 1,048,576; every existing caller still compiles.
+  (empty until P6-T08 fills it), its hand-written `Debug` prints `env`'s names only, as it does
+  `agent_vars`'; and the constants `MAX_LOGIN_VARS` = 2,000 and `MAX_LOGIN_ENV_BYTES` =
+  1,048,576, which counts, over the variables kept, `name.len() + 1 + value.len()` (UTF-8 bytes;
+  the `1` is the `=`). `peroun_paths` gains `SIDECAR_LOADER_VARS` and `AGENT_ENV_PREFIX`, equal to
+  the sidecar's, and `sidecar_env(vars)`, real and tested here: `vars` with each name of
+  `SIDECAR_LOADER_VARS` (compared without case on Windows) renamed to `AGENT_ENV_PREFIX` + the
+  name, and every name that already starts with `AGENT_ENV_PREFIX` dropped; P6-T08's
+  `spawn_sidecar` applies it. Every existing caller still compiles.
+- **Named limits.** `peroun-agents` gains `MAX_CUSTOM_NAME_CHARS`, `MAX_CUSTOM_ARGS` and
+  `MAX_CUSTOM_ARG_CHARS`, which `validate_custom` (P6-T07) uses; `agent/acp.rs` gains
+  `MAX_MODE_OR_VALUE_CHARS`, `MAX_AUTH_METHOD_ID_CHARS`, `MAX_CONFIG_ID_CHARS` (P6-T08's command
+  checks) and `PID_START_TOLERANCE` (P6-T08's pid guard). No lane writes a limit as a number.
 - **Index rows.** `SessionRow` gains `agent` (the `agent` column, already in the schema),
   `agent_session_id` (the id, for file rows) and `listed` (`false` for file rows); `ListQuery`
   gains `agent: Option<String>` (`serde(default)`), which `Store::list` applies as a filter.
   `source.rs` declares `SessionSource`, `ListedSession` and `Listed` (whose `sync` returns an error
-  until P6-T09; `Indexer`'s impl calls `sync_all` from here; `is_plain_local_folder`, false for a
-  folder starting with `\\` or `//`, is real, since P6-T08 and P6-T09 both use it), and
+  until P6-T09; `Indexer`'s impl calls `sync_all` from here; `is_plain_local_folder` is real,
+  since P6-T08 and P6-T09 both use it: true only for a drive path, `X:\\` or `X:/`, or a `/` path
+  not starting with `//`, spec Decision 64), and `lib.rs` re-exports all four at the crate root
+  (`peroun_index::SessionSource` and so on), and
   `Store::replace_listed` exists,
   returning an error until P6-T09. `get_transcript` of a row whose `listed` is true answers the
   error `LISTED_SESSION` (`"listed session"`), which the UI's resume panel reads.
@@ -174,9 +198,10 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   other states, and the `AgentConsent` trait (below). The stubs every lane compiles against are
   here, so no lane waits for another: `agents::settings::ensure_consent` (lane B's, answering
   `NOT_AVAILABLE`), `agents::consent::NativeConsent` (lane B's; its stub answers "Cancel" and
-  `None`), `agents::history::forget_listed` (lane C's; its stub answers `Ok(())`), and the two
+  `None`), `agents::history::forget_in` (lane C's; its stub answers `Ok(())`), and the two
   host methods above (lane B's). The handler `lib.rs` already runs for every agent event also
-  calls `agents::history::after_event(app, key, event)`, a no-op until P6-T09.
+  calls `agents::history::after_event(app, key, event)` (`&AppHandle`, the session key as
+  `&str`, the event as `&serde_json::Value`), a no-op until P6-T09.
 
 ## Interfaces
 
@@ -191,8 +216,9 @@ export const MAX_EVENT_BYTES = 8_388_608;
 export const MAX_PERIOD_EVENT_BYTES = 67_108_864;
 export const MAX_PERIOD_EVENTS = 10_000;
 export const MAX_CHUNK_CHARS = 1_048_576;
-export const MAX_TURN_TEXT_BYTES = 4_194_304;
-export const MAX_TOOL_CALLS_PER_TURN = 2_000;
+export const MAX_PERIOD_TEXT_BYTES = 4_194_304;      // agent, thought and user text
+export const MAX_PERIOD_TOOL_CALLS = 2_000;
+export const MAX_PERIOD_TOOL_STATE_BYTES = 33_554_432;  // open calls' diffs, raw input, results
 export const MAX_TOOL_UPDATES_PER_CALL = 100;
 export const MAX_TOOL_ID_CHARS = 128;
 export const MAX_TITLE_CHARS = 500;
@@ -227,9 +253,11 @@ export const MAX_PERMISSION_OPTIONS = 10;
 export const MAX_PERMISSION_OPTION_NAME_CHARS = 100;
 export const MAX_OPEN_PERMISSIONS = 32;
 export const MAX_HELD_PROMPTS = 16;
+export const MAX_HELD_PROMPT_BYTES = 33_554_432;     // held prompts' JSON, together
 export const MAX_NOTICE_CHARS = 2_000;
 export const MAX_INFO_CHARS = 100;
 export const MAX_RPC_ERROR_CHARS = 500;
+export const MIN_MASKED_VALUE_CHARS = 8;
 export const MAX_LISTED_SESSIONS = 5_000;
 export const MAX_LIST_PAGES = 20;
 export const MAX_LISTED_TITLE_CHARS = 500;
@@ -238,6 +266,28 @@ export const MAX_LAUNCH_ARGS = 32;
 export const MAX_LAUNCH_ARG_CHARS = 1_024;
 export const MAX_LAUNCH_NAME_CHARS = 100;
 export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+export const EVENT_CLASS = {
+  control: ["ready", "turnEnd", "error", "closed", "authRequired", "permissionRequest",
+    "requestCancelled", "promptBlocked"],
+  state: ["plan", "configOptions", "agentModes", "models", "modeChanged", "commands",
+    "contextUsage"],
+} as const;                                          // every other kind is bulk
+export const MAX_SESSION_KEPT_BYTES = MAX_MESSAGE_BYTES + MAX_PENDING_WRITE_BYTES
+  + STDERR_RING_BYTES + MAX_PERIOD_TEXT_BYTES + MAX_PERIOD_TOOL_STATE_BYTES
+  + EVENT_CLASS.state.length * MAX_EVENT_BYTES + MAX_HELD_PROMPT_BYTES;   // 155_451_392
+export const MASK = "…";
+export const TOKEN_SHAPES: readonly RegExp[] = [
+  /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,           // an authorization value
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,  // a JSON web token
+  /(?<=:\/\/[^\s:@/]{1,256}:)[^\s@/]{1,256}(?=@)/g,                 // a URL's password
+  /(?<=(?:token|secret|password|passwd|api_?key|auth_?key|credential)[A-Za-z0-9_]*["']?\s{0,4}[:=]\s{0,4}["']?)[^\s"',;]{8,}/gi,
+  /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])\b[A-Za-z0-9_-]{32,}/g,  // a long opaque word
+];
+export const SIDECAR_LOADER_VARS = ["NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE",
+  "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "NODE_ICU_DATA", "NODE_V8_COVERAGE",
+  "NODE_COMPILE_CACHE", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LIBRARIES",
+  "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_LIBRARY_PATH"] as const;
+export const AGENT_ENV_PREFIX = "PEROUN_AGENT_ENV_";
 export const TIMEOUTS_MS = { initialize: 30_000, newSession: 60_000, load: 120_000,
   resume: 60_000, setting: 10_000, authenticate: 300_000, list: 30_000, close: 5_000,
   cancelGrace: 10_000, stopStep: 1_000 } as const;
@@ -256,9 +306,9 @@ export const TEXT = {
   cannotReopen: "This agent cannot reopen sessions; this is a new one",
   invalidSessionId: "The agent gave an invalid session id",
   replyTooLong: "The reply is too long to show in full",
-  tooManyToolCalls: "The agent made more tool calls than Peroun shows in one turn",
+  tooManyToolCalls: "The agent made more tool calls than Peroun shows at once",
   eventTooLarge: "An update from the agent was too large to show",
-  overBudget: "The agent sent more updates than Peroun shows; later ones are counted",
+  overBudget: "Some updates from the agent were dropped",
   notShown: (n: number) => ` (${n} updates not shown)`,
   diffTooLarge: " (diff too large to show)",
   otherFiles: (n: number) => (n === 1 ? " (and 1 other file)" : ` (and ${n} other files)`),
@@ -319,6 +369,8 @@ export function systemRootOf(env: NodeJS.ProcessEnv): string;  // SystemRoot if 
 export function cut(text: string, maxChars: number): string;     // code points, whole pairs
 export function cutBytes(text: string, maxBytes: number): string; // UTF-8, at a boundary
 export function clean(text: string): string;                      // control characters but \t \n
+export function maskSecrets(text: string, env: NodeJS.ProcessEnv): string;
+export function agentEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;   // loader variables back
 
 // sidecar/src/acp/processes.ts (real from P6-T02, frozen)
 export type ProcessReport = { pid: number; startMs: number; running: boolean };  // protocol.ts
@@ -345,6 +397,14 @@ export function describe(agent: AgentLaunch, cwd: string, deps?: ConnectionDeps)
 ```rust
 // crates/peroun-paths
 pub fn find_program(names: &[&str], path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf>;
+pub const SIDECAR_LOADER_VARS: [&str; 15];   // the sidecar's list, same names, same order
+pub const AGENT_ENV_PREFIX: &str = "PEROUN_AGENT_ENV_";
+pub fn sidecar_env(vars: Vec<(String, String)>) -> Vec<(String, String)>;   // real here
+// shell.rs
+pub const MAX_LOGIN_VARS: usize = 2_000;
+pub const MAX_LOGIN_ENV_BYTES: usize = 1_048_576;   // Σ name.len() + 1 + value.len(), kept vars
+pub struct LoginShell { pub path: Vec<PathBuf>, pub agent_vars: Vec<(String, String)>,
+    pub env: Vec<(String, String)> }                 // Debug: names only, for both lists
 
 // crates/peroun-agents
 pub const NOT_AVAILABLE: &str = "Not available yet";
@@ -367,6 +427,9 @@ pub const SETTINGS_FILE: &str = "agents.json";
 pub const MAX_SETTINGS_BYTES: u64 = 1_048_576;
 pub const MAX_CUSTOM: usize = 32;
 pub const MAX_CONSENTED: usize = 256;
+pub const MAX_CUSTOM_NAME_CHARS: usize = 100;     // chars, 1 at least
+pub const MAX_CUSTOM_ARGS: usize = 32;
+pub const MAX_CUSTOM_ARG_CHARS: usize = 1_024;
 impl AgentSettings {
     pub fn load(folder: &Path) -> Result<(AgentSettings, Option<String>), String>; // the notice
     pub fn save(&self, folder: &Path) -> Result<(), String>;
@@ -404,7 +467,8 @@ pub struct ListedSession { pub session_id: String, pub cwd: String, pub title: O
 pub struct Listed { pub agent: String, pub rows: Vec<ListedSession>, pub store: Store }
 impl SessionSource for Listed { … }        // self.store.replace_listed; P6-T09
 impl SessionSource for Indexer { … }       // "claude-code", self.sync_all() (real here)
-pub fn is_plain_local_folder(cwd: &str) -> bool;   // false for "\\…" and "//…" (source.rs)
+pub fn is_plain_local_folder(cwd: &str) -> bool;   // a drive path, or "/…" not "//…" (source.rs)
+// lib.rs: pub use source::{SessionSource, Listed, ListedSession, is_plain_local_folder};
 impl Store { pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession])
     -> Result<usize>; }
 pub const MAX_LISTED_PER_AGENT: usize = 5_000;
@@ -422,6 +486,10 @@ pub const LISTED_SESSION: &str = "listed session";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AgentPid { pub pid: u32, pub start_ms: u64 }                       // agent/host.rs
 pub const MAX_ACP_HISTORY_BYTES: usize = 67_108_864;   // agent/acp.rs; P6-T08 applies it
+pub const MAX_MODE_OR_VALUE_CHARS: usize = 200;        // agent/acp.rs: the commands' checks
+pub const MAX_AUTH_METHOD_ID_CHARS: usize = 64;
+pub const MAX_CONFIG_ID_CHARS: usize = 200;
+pub const PID_START_TOLERANCE: Duration = Duration::from_secs(2);   // the pid guard
 impl AgentHost {
     pub fn agent_pids(&self) -> Vec<AgentPid>;                                 // real here
     pub fn describe_agent(&self, launch: &Launch, cwd: &Path) -> Result<Value, String>; // stub
@@ -435,7 +503,8 @@ pub struct NativeConsent { /* the AppHandle */ }
 impl NativeConsent { pub fn new(app: AppHandle) -> Self; }
 impl AgentConsent for NativeConsent { … }
 // agents/history.rs (lane C's; the stub answers Ok(()))
-pub fn forget_listed(app: &AppHandle, agent_id: &str) -> Result<(), String>;
+pub fn forget_in(index: &Path, agent_id: &str) -> Result<(), String>;
+pub fn after_event(app: &AppHandle, key: &str, event: &serde_json::Value);   // no-op stub
 pub struct AgentsState { pub folder: PathBuf, pub settings: Mutex<AgentSettings>,
     pub notice: Mutex<Option<String>> }                                        // agents/mod.rs
 pub trait AgentConsent: Send + Sync {
@@ -459,16 +528,16 @@ export const agentsUpdateCustom = (id: string, name: string, args: string[]) =>
 export const agentsRemoveCustom = (id: string) => invoke<void>("agents_remove_custom", { id });
 export const agentsForget = (id: string) => invoke<void>("agents_forget", { id });
 export const agentsDescribe = (id: string) => invoke<AgentDescription>("agents_describe", { id });
-export const agentSetConfig = (key: string, configId: string, value: string | boolean) =>
-  invoke<void>("agent_set_config", { key, configId, value });
-export const agentAuthenticate = (key: string, methodId: string) =>
-  invoke<void>("agent_authenticate", { key, methodId });
-// app/ui/src/api.ts (initial: three wrappers, within P6-T02's share of the plan cap)
+// app/ui/src/api.ts (initial: five wrappers, within P6-T02's share of the plan cap)
 export const agentSetAgentMode = (key: string, modeId: string) =>
   invoke<void>("agent_set_agent_mode", { key, modeId });
 export const agentsList = () => invoke<AgentList>("agents_list");
 export const agentsRefreshHistory = (id: string) =>
   invoke<HistoryReport>("agents_refresh_history", { id });
+export const agentSetConfig = (key: string, configId: string, value: string | boolean) =>
+  invoke<void>("agent_set_config", { key, configId, value });
+export const agentAuthenticate = (key: string, methodId: string) =>
+  invoke<void>("agent_authenticate", { key, methodId });
 ```
 
 Slot props: `AgentSettingsSlot` none; `AgentPlanSlot { entries: PlanEntry[] }`; `SignInSlot {
@@ -485,8 +554,8 @@ Sidecar (`sidecar/tests/interfaces-6.test.ts`, with the mock backend):
   the session's optional method with its checked params, and "method not found" when absent;
   `agent/listSessions` and `agent/describe` reach `extra.tools`.
 - `acp_start_needs_an_absolute_program`: a relative program, 33 arguments, an argument of 1,025
-  characters or holding a newline, and an empty name are refused with "invalid params"; a valid
-  `agent` starts on `extra.acp`.
+  characters or holding a newline, an empty name and a name of 101 characters are refused with
+  "invalid params"; 32 arguments of 1,024 characters and a name of 100 start on `extra.acp`.
 - `default_start_still_needs_its_path`: a start without `agent` and without `claudePath` is
   refused; with `claudePath` it reaches the first backend as before.
 - `new_methods_answer_not_available_yet`: with `main.ts`'s stubs, each new method answers the
@@ -497,7 +566,12 @@ Sidecar (`sidecar/tests/interfaces-6.test.ts`, with the mock backend):
   processReport)` writes one `agent/process` notification with `pid`, `startMs` and `running`
   and no `sessionKey`.
 - `limits_match_the_spec`: every constant of `acp/types.ts` equals its row of the spec's Limits
-  table, by the table's Constant column (the test holds the table's numbers).
+  table, by the table's Constant column (the test holds the table's numbers), and
+  `MAX_SESSION_KEPT_BYTES` is 155,451,392; `EVENT_CLASS`, `SIDECAR_LOADER_VARS` and
+  `AGENT_ENV_PREFIX` equal the spec's lists (the test holds them too).
+- `default_agent_gets_loader_variables_back`: with `PEROUN_AGENT_ENV_NODE_OPTIONS=--no-warnings`
+  in the sidecar's environment, the options the mock query of `claude/backend.ts` receives carry
+  `NODE_OPTIONS=--no-warnings` and no `PEROUN_AGENT_ENV_` name.
 
 Sidecar (`sidecar/tests/acp-shared.test.ts`, the real modules):
 
@@ -511,15 +585,25 @@ Sidecar (`sidecar/tests/acp-shared.test.ts`, the real modules):
   4-byte characters at every length up to 12.
 - `control_characters_are_removed`: `clean` keeps tab, newline and U+202E (shown by the UI),
   removes ANSI escapes' ESC, NUL, CR and U+0085.
+- `secrets_are_masked`: with `ALPHA_TOKEN=secret-token-x`, `BETA=abc1234` (7 characters) and
+  `GAMMA=secret-token-x-long`, `maskSecrets` turns each occurrence of both long values into `…`
+  (no `-long` left over) and keeps `abc1234`; it masks `Bearer abcdefgh12`, a three-part
+  `eyJ…` token, the password of `https://u:pa55word@host/`, the value of `api_key=abcdefgh1` and
+  of `"token": "abcdefgh1"`, and a 32-character word of letters and digits; it keeps "token
+  required", a 31-character word, a word of 40 letters, and a path no variable holds.
+- `agent_env_restores_loader_variables`: `agentEnv` of `PEROUN_AGENT_ENV_NODE_OPTIONS=--x`,
+  `PEROUN_AGENT_ENV_OTHER=y` and `HOME=/h` answers `NODE_OPTIONS=--x` and `HOME=/h` only, and
+  leaves its argument unchanged.
 
 UI (`app/ui/tests/interfaces-6/`):
 
-- `agent_wrappers_invoke_their_commands`: each wrapper of `agentsApi.ts` and the three of `api.ts`
+- `agent_wrappers_invoke_their_commands`: each wrapper of `agentsApi.ts` and the five of `api.ts`
   calls its command with the argument names above (a mocked `invoke`).
 - `new_slots_are_lazy`: each slot shows "Loading…" first and its placeholder module is fetched only
   when the slot renders.
-- `initial_api_holds_three_agent_wrappers`: `api.ts` exports `agentSetAgentMode`, `agentsList`
-  and `agentsRefreshHistory`, and none of `agentsApi.ts`'s wrappers.
+- `initial_api_holds_five_agent_wrappers`: `api.ts` exports `agentSetAgentMode`, `agentsList`,
+  `agentsRefreshHistory`, `agentSetConfig` and `agentAuthenticate`, and none of `agentsApi.ts`'s
+  wrappers; `agentsApi.ts` exports neither of the last two.
 
 Rust:
 
@@ -545,9 +629,24 @@ Rust:
   answers `LISTED_SESSION` (the test inserts the row with SQL, since `replace_listed` is a stub);
   through the trait, `Indexer`'s `agent()` is "claude-code" and `sync()` indexes a synthetic
   projects folder as `sync_all` does.
-- `plain_local_folders` (`agent_rows.rs`): `is_plain_local_folder` is true for `/tmp/alpha` and
-  `C:\alpha`, false for `\\host\share`, `\\?\C:\alpha`, `\\?\UNC\host\x`, `\\.\pipe\x` and
-  `//host/x`.
+- `plain_local_folders` (`agent_rows.rs`, through `peroun_index::is_plain_local_folder`, the
+  crate root): true for `/tmp/alpha`, `C:\alpha` and `C:/alpha`, false for `\\host\share`,
+  `\\?\C:\alpha`, `\\?\UNC\host\x`, `\\.\pipe\x`, `\??\C:\alpha`, `\alpha`, `C:alpha`,
+  `alpha` and `//host/x`.
+- `rust_limits_match_the_spec` (`app/src-tauri/tests/agents_stubs.rs`): every Rust constant of the
+  spec's Limits table (`MAX_ACP_HISTORY_BYTES`, `MAX_MODE_OR_VALUE_CHARS`,
+  `MAX_AUTH_METHOD_ID_CHARS`, `MAX_CONFIG_ID_CHARS`, `PID_START_TOLERANCE`, `MAX_CUSTOM`,
+  `MAX_CONSENTED`, `MAX_SETTINGS_BYTES`, `MAX_CUSTOM_NAME_CHARS`, `MAX_CUSTOM_ARGS`,
+  `MAX_CUSTOM_ARG_CHARS`, `MAX_LISTED_PER_AGENT`, `MAX_LOGIN_VARS`, `MAX_LOGIN_ENV_BYTES`)
+  equals its row, and `SIDECAR_LOADER_VARS` and `AGENT_ENV_PREFIX` the spec's (the test holds the
+  numbers and the list).
+- `loader_variables_are_moved` (`crates/peroun-paths/tests/find_program.rs`): `sidecar_env` of
+  `NODE_OPTIONS=--x`, `LD_PRELOAD=/l`, `PEROUN_AGENT_ENV_HOME=/h` and `HOME=/home/a` answers
+  `PEROUN_AGENT_ENV_NODE_OPTIONS=--x`, `PEROUN_AGENT_ENV_LD_PRELOAD=/l` and `HOME=/home/a`, in
+  that order; on the Windows runner `node_options` is moved too.
+- `login_shell_debug_shows_names_only` (`crates/peroun-paths/tests/find_program.rs`): the `Debug`
+  of a `LoginShell` whose `env` and `agent_vars` hold `ALPHA_TOKEN=secret-token-x` holds the name
+  and not the value.
 
 ## Steps
 

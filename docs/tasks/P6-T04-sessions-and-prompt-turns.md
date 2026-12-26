@@ -52,25 +52,41 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
 - **Held prompts.** A prompt that arrives before `ready`, while P6-T05's sign-in waits, or while a
   turn runs is held, in order; at most `MAX_HELD_PROMPTS` are held, and the next is refused with
   `TEXT.busy`. When `ready` comes, and when a turn ends, the first held prompt is sent. Interrupt
-  keeps the held prompts; the session's end drops them.
+  keeps the held prompts; the session's end drops them. A prompt that would take the held
+  prompts' JSON past `MAX_HELD_PROMPT_BYTES` is refused with `TEXT.busy` too.
 - **Budgets.** Every event of the session passes one gate before `emit`, which measures its JSON
-  (`Buffer.byteLength(JSON.stringify(event))`). A budget period is a prompt turn, the opening (a
-  load's replay included), or the time between two turns. An event over `MAX_EVENT_BYTES` is not
-  sent: a notice `TEXT.eventTooLarge` is sent instead and the event counted. Once a period's sent
-  bytes pass `MAX_PERIOD_EVENT_BYTES`, every later event of the period but `turnEnd`, `error` and
-  `closed` is counted, not sent, after one notice `TEXT.overBudget`. Once a period has sent
-  `MAX_PERIOD_EVENTS` events other than `textDelta` and `assistantMessage`, later `plan`,
-  `configOptions`, `agentModes`, `commands` and `contextUsage` events are held, the latest of each
-  kind, and sent when the period ends; other kinds are counted. A turn's counted events add to its
-  "(N updates not shown)".
+  (`Buffer.byteLength(JSON.stringify(event))`) and sorts it by `EVENT_CLASS` (spec Limits). A
+  budget period is a prompt turn, the opening (a load's replay included), or the time between two
+  turns.
+  - *Control* events (`EVENT_CLASS.control`) are always sent at once, never held or counted, and
+    add to the period's sent bytes. A `permissionRequest` over `MAX_EVENT_BYTES` is sent with
+    `input` reduced to `{ title, kind }`; the other control events cannot pass it (their fields
+    are capped).
+  - Any other event over `MAX_EVENT_BYTES` is not sent: the notice `TEXT.eventTooLarge` is sent
+    instead, once a period, and the event counted.
+  - Once a period's sent bytes pass `MAX_PERIOD_EVENT_BYTES`, or it has sent `MAX_PERIOD_EVENTS`
+    events other than control ones, `textDelta` and `assistantMessage`: a *state* event
+    (`EVENT_CLASS.state`) is held, the latest of each kind replacing the one before, and sent
+    when the period ends (the opening's just after `ready`); a *bulk* event is counted and not
+    sent, and the first one sends the notice `TEXT.overBudget` once (a control event).
+  - A turn's counted events add to its "(N updates not shown)"; those of the opening and of the
+    time between turns add to the next `turnEnd`'s.
+- **What is kept.** A period holds at most `MAX_PERIOD_TEXT_BYTES` of text (agent, thought and
+  user chunks together), `MAX_PERIOD_TOOL_CALLS` tool calls, and `MAX_PERIOD_TOOL_STATE_BYTES` of
+  open tool calls' state (the UTF-8 bytes of their kept diffs' texts, raw input and result text).
+  A call's state is freed when its `toolResult` is sent, and every open call's when the period
+  ends, after its last state is sent. Held prompts hold at most `MAX_HELD_PROMPT_BYTES` of JSON.
+  So one session keeps at most `MAX_SESSION_KEPT_BYTES` (spec Limits).
 - **The turn mapper.** Per turn: agent chunks and thought chunks go through the shared delta
   buffer as `textDelta`s of one message id (`acp-<turn>-<run>`); a run ends at a tool call, a
   user chunk or the turn's end, and emits an `assistantMessage` with the run's `text` and
   `thinking` blocks; when that message's JSON would pass `MAX_EVENT_BYTES`, the run's text is cut
   with `cutBytes` into several `assistantMessage`s (ids `acp-<turn>-<run>`, `acp-<turn>-<run>-2`,
-  …), each under it. Each chunk is cut to `MAX_CHUNK_CHARS` first; text kept per turn stops at
-  `MAX_TURN_TEXT_BYTES` (UTF-8) with one notice `TEXT.replyTooLong`. User chunks (a replay)
-  collect into one `userMessage` per run.
+  …), each under it. Each chunk is cut to `MAX_CHUNK_CHARS` first; text kept per period stops at
+  `MAX_PERIOD_TEXT_BYTES` (UTF-8) with one notice `TEXT.replyTooLong`. User chunks (a replay)
+  collect into one `userMessage` per run, under the same period cap, and a run whose message's
+  JSON would pass `MAX_EVENT_BYTES` is split the same way (ids `acp-<turn>-u<run>`,
+  `acp-<turn>-u<run>-2`, …). A run's text is freed once its message is sent.
 - **Tool calls.** `tool_call` emits an `assistantMessage` with id `acp-tool-<toolCallId>` and one
   `toolUse` block whose `id` is the tool call id cut to `MAX_TOOL_ID_CHARS`. Its `input` is
   `{ title, kind, file_path?, command?, old_string?, new_string?, content?, edits?, raw_input? }`:
@@ -90,21 +106,23 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   Diffs are the content items of type `diff` (`path`, `oldText` absent or `null` for a new file,
   `newText`). `file_path` is the first diff's path, else the first location's. Only diffs of
   `file_path`'s path are kept, in order; while a diff's `oldText` or `newText` is over
-  `MAX_DIFF_BYTES`, or the kept diffs' texts would pass `MAX_CALL_DIFF_BYTES` together, that diff
-  is left out and the title gains `TEXT.diffTooLarge` once. With kept diffs the name comes from
-  them, whatever the kind: one with old text is `Edit` with `old_string` and `new_string`; one
-  without is `Write` with `content` (its `newText`); two or more are `MultiEdit` with `edits:
-  [{ old_string, new_string }, …]` (`old_string` `""` for a diff without old text). Diffs of other
-  paths are left out and the title gains `TEXT.otherFiles(n)`, after any `TEXT.diffTooLarge`.
+  `MAX_DIFF_BYTES`, or the kept diffs' texts would pass `MAX_CALL_DIFF_BYTES` together, that diff is
+  left out and the title gains `TEXT.diffTooLarge` once; so is a diff that would take the period's
+  open calls past `MAX_PERIOD_TOOL_STATE_BYTES`, and past it raw input and result text are not kept
+  either (`raw_input` absent, the result's text `""`). With kept diffs the name comes from them,
+  whatever the kind: one with old text is `Edit` with `old_string` and `new_string`; one without is
+  `Write` with `content` (its `newText`); two or more are `MultiEdit` with `edits: [{ old_string,
+  new_string }, …]` (`old_string` `""` for a diff without old text). Diffs of other paths are left
+  out and the title gains `TEXT.otherFiles(n)`, after any `TEXT.diffTooLarge`.
 - **Tool updates.** `tool_call_update` for a known call merges the new fields and emits
   `toolUpdate` when the mapped `name` or `input` changed, at most `MAX_TOOL_UPDATES_PER_CALL`
   times a call; later changes are merged silently, and the last state is sent as one more
   `toolUpdate` just before the call's `toolResult` (or at the turn's end). When its status becomes
   `completed` or `failed`, once, `toolResult` with the text of its `content` items of type
   `content` and text blocks, joined by blank lines and cut to `MAX_RESULT_CHARS`, and `isError`
-  for `failed`. Updates for unknown calls are dropped and counted. After
-  `MAX_TOOL_CALLS_PER_TURN` calls a turn drops later ones with one notice
-  `TEXT.tooManyToolCalls`.
+  for `failed`; then the call's state is freed, and later updates for it are dropped and
+  counted. Updates for unknown calls are dropped and counted. After `MAX_PERIOD_TOOL_CALLS` calls
+  a period drops later ones with one notice `TEXT.tooManyToolCalls`.
 - **Other updates.** `plan` → `plan` with at most `MAX_PLAN_ENTRIES` entries cut to
   `MAX_PLAN_ENTRY_CHARS` (`in_progress` → `inProgress`; an entry with an unknown status or
   priority is left out); `plan_removed` → `plan` with none; `available_commands_update` →
@@ -125,8 +143,9 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   `TIMEOUTS_MS.cancelGrace`, the turn ends with `turnEnd` (not an error) and the notice
   `TEXT.didNotStop`, and the session closes as if the process had ended.
 - **The process ending.** Mid-turn or idle: `error` with the reason and `output` the connection's
-  `stderrTail(STDERR_TAIL_CHARS)` (left out when empty), then `closed`; a pending prompt's turn
-  ends first with `isError`.
+  `stderrTail(STDERR_TAIL_CHARS)` (masked by the connection; left out when empty), then `closed`;
+  a pending prompt's turn ends first with `isError`. Every reason the backend builds from agent
+  text (an `RpcError`'s message) is masked already; the backend adds no agent text unmasked.
 - **Closing.** `close(opts)` sends `session/close` when `sessionCapabilities.close` and not
   `opts?.quitting` (`close` limit, errors ignored), then `stop()`; idempotent. With `quitting`,
   `stop()` starts at once, so 16 sessions closed together all end within 3 s.
@@ -140,7 +159,8 @@ the events and types of `protocol.ts`; the limits and `TEXT` of `acp/types.ts`; 
 `cutBytes` and `clean` of `acp/limits.ts`; `decodeAgentInfo` and `decodeCapabilities` of
 `acp/decode-common.ts`; `INITIALIZE_PARAMS` and `checkVersion` of P6-T03. The fake agent's
 scenarios used: `initialize`, `session`, `history`, `turn`, `stopReason`, `ignoreCancel`,
-`flood` (with `when`), `delayMs`, `stderr`, `exitOn`, `log`.
+`flood` (with `when`), `delayMs`, `stderr`, `exitOn`, `ignoreEof`, `log`. P6-T05 tests that a
+permission request passes the budgets.
 
 ## Tests
 
@@ -184,20 +204,34 @@ opening and closing, `acp-turns.test.ts` for turns.
   text; `refusal`, `max_tokens` and `max_turn_requests` with `isError` and their `TEXT` lines.
 - `unknown_updates_are_counted`: three updates of one unknown kind give one `other` and "(2
   updates not shown)".
-- `reply_text_is_capped_per_turn`: `flood` (`when: "prompt"`) of 4-byte characters past
-  `MAX_TURN_TEXT_BYTES` keeps at most that many bytes and sends one `TEXT.replyTooLong`.
-- `no_event_passes_the_byte_limit`: a run of `MAX_TURN_TEXT_BYTES` of `"` characters (escaped to
+- `reply_text_is_capped_per_period`: `flood` (`when: "prompt"`) of 4-byte characters past
+  `MAX_PERIOD_TEXT_BYTES` keeps at most that many bytes and sends one `TEXT.replyTooLong`; a
+  `flood` with `when: "start"` of user chunks past it does the same in the opening, and its
+  `userMessage`s are each under `MAX_EVENT_BYTES` and join to the kept text.
+- `no_event_passes_the_byte_limit`: a run of `MAX_PERIOD_TEXT_BYTES` of `"` characters (escaped to
   two bytes each) becomes several `assistantMessage`s, each under `MAX_EVENT_BYTES` as JSON, whose
   texts join to the run; a `plan` of 200 entries of 1,000 escaped characters fits; an event the
   test forces over the limit (a stubbed mapper) becomes `TEXT.eventTooLarge`.
-- `period_budgets_count_what_they_hold_back`: with `MAX_PERIOD_EVENT_BYTES` reached, later
+- `period_budgets_count_what_they_hold_back`: with `MAX_PERIOD_EVENT_BYTES` reached, later bulk
   updates are not emitted, one `TEXT.overBudget` notice is, and `turnEnd` says "(N updates not
   shown)" with the right N; `flood` of 10,001 `plan` updates emits 10,000 events and then the last
-  plan once at the turn's end; a `flood` with `when: "start"` is budgeted as the opening period.
+  plan once at the turn's end; so do 10,001 `current_mode_update`s for `modeChanged`; a `flood`
+  with `when: "start"` is budgeted as the opening period.
+- `control_events_pass_every_budget`: a replay of 200 tool calls with 3 MiB diffs (past
+  `MAX_PERIOD_EVENT_BYTES`) still emits `ready`, and the held `plan` just after it; a turn past
+  both budgets still ends with `turnEnd`; a crash past them still emits `error` and `closed`; a
+  prompt refused past them still emits `promptBlocked`. The gate's own test (a recording `emit`
+  and every kind of `EVENT_CLASS.control` pushed through it past both budgets) sees each one.
+- `tool_state_is_bounded_and_freed`: 20 open calls each with a 2 MiB diff keep 16 diffs
+  (`MAX_PERIOD_TOOL_STATE_BYTES`), the rest titled " (diff too large to show)" with `raw_input`
+  absent; after one call's `toolResult` a new call's diff is kept again; in the next turn a call
+  with a 2 MiB diff is kept whole.
+- `held_prompts_are_capped_in_bytes`: before `ready`, prompts of 8 MiB each: four are held, the
+  fifth is refused with `TEXT.busy`.
 - `tool_updates_are_capped_per_call`: 150 title changes of one call emit 100 `toolUpdate`s, then
   one more with the 150th title just before its `toolResult`.
-- `tool_calls_are_capped_per_turn`: `MAX_TOOL_CALLS_PER_TURN + 1` calls give that many tool uses
-  and one notice.
+- `tool_calls_are_capped_per_period`: `MAX_PERIOD_TOOL_CALLS + 1` calls give that many tool uses
+  and one notice, in a turn and in a replay.
 - `images_need_the_capability`: without `image`, a prompt with an image emits `promptBlocked` and
   the log shows no `session/prompt`; with it, an `image` block is sent.
 - `mentions_stay_in_the_text`: the prompt's text, mentions included, is one `text` block.
@@ -219,13 +253,17 @@ opening and closing, `acp-turns.test.ts` for turns.
   first turn's answer; the 17th held prompt is refused with `TEXT.busy`.
 - `the_ending_error_carries_the_agent_output`: `stderr` of 5,000 bytes and `exitOn:
   "session/prompt"` give `error` whose `output` is the last 2,000 characters; without standard
-  error `output` is absent.
+  error `output` is absent; with `ALPHA_TOKEN=secret-token-x` in `deps.env` and standard error
+  echoing it, neither `output` nor any emitted event holds `secret-token-x`.
 - `field_caps_hold_at_n_and_n_plus_one`: one case per limit, N kept whole and N + 1 cut (or the
   extra entry dropped): `MAX_CHUNK_CHARS`, `MAX_TOOL_ID_CHARS`, `MAX_TITLE_CHARS`,
   `MAX_TOOL_CONTENT_ITEMS`, `MAX_LOCATIONS`, `MAX_PATH_CHARS`, `MAX_RAW_INPUT_CHARS` (N + 1 leaves
   `raw_input` out), `MAX_RESULT_CHARS`, `MAX_PLAN_ENTRIES`, `MAX_PLAN_ENTRY_CHARS`,
   `MAX_COMMANDS`, `MAX_COMMAND_NAME_CHARS`, `MAX_COMMAND_DESCRIPTION_CHARS`,
-  `MAX_COMMAND_HINT_CHARS`, `MAX_NOTICE_CHARS`, and `MAX_INFO_CHARS` for `ready.agent`.
+  `MAX_COMMAND_HINT_CHARS`, `MAX_NOTICE_CHARS`, and `MAX_INFO_CHARS` for `ready.agent`;
+  `MAX_DIFF_BYTES` (a diff of exactly N bytes is kept); and `SESSION_ID` for a new session's id
+  (128 characters accepted; 129, a leading `.` and a space each fail the session with
+  `TEXT.invalidSessionId`).
 
 ## Steps
 
