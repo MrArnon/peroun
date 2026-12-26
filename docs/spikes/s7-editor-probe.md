@@ -192,3 +192,123 @@ already in the lock) and, for Windows only, `windows` 0.101.0 with `windows-coll
 `-strings`, `-threading` and `-time` 0.101.0 (2026-11-30, MIT OR Apache-2.0). `sha2` 0.10.9,
 `tempfile` 3.27.0, `url` 2.5.9, `serde_json` 1.0.157 and `indexmap` 2.15.0 were in the lock
 already. `cargo deny check`: advisories, bans, licences and sources ok.
+
+## Results
+
+### E1: the library in the test DOM
+
+A probe test in the scratch tree's `app/ui/tests/probe/` (jsdom 26.1.0, the UI tests' setup),
+the chosen set at the M2 versions:
+
+| Path | Result |
+| --- | --- |
+| Mount an `EditorView` with line numbers, history, search, completion, the lint gutter, a hover source, a gutter, line decorations and a block widget | works |
+| `view.dispatch` edits; reading `state.doc` | works |
+| `runScopeHandlers(view, keydown, "editor")` | works: `Mod-z` undoes. jsdom's `navigator.platform` is empty, so the library reads every `Mod` as Ctrl (its platform is read once, when the module loads) |
+| A `keydown` dispatched on `contentDOM` | works the same (handled keys are default-prevented) |
+| Line decorations (`.cm-line.<class>`), gutter markers, block widgets, line numbers in the DOM | rendered and readable |
+| The content element | `role="textbox"`, `aria-multiline="true"`, the `contentAttributes` label |
+| `openSearchPanel` and `Mod-f` | the panel opens with its five fields |
+| `startCompletion` with a source that answers at once | `completionStatus` is `active`, two options, two `li` in the tooltip after 100 ms |
+| `setDiagnostics` | one diagnostic, its range mark and its gutter marker in the DOM |
+| `coordsAtPos` | throws `textRange(...).getClientRects is not a function`; the library's measure cycle throws the same from a `requestAnimationFrame` as an uncaught error (the test still passes). With `Range.prototype.getClientRects` and `getBoundingClientRect` stubbed to empty, nothing throws and `coordsAtPos` answers `null` |
+| `posAtCoords` | answers a position, but not one a layout would give: never use it in tests |
+| `scrollIntoView` effect | no throw, no effect |
+| Hover by `mousemove` | the hover source is never called (no layout) |
+| A 5,000-line document | 35 lines rendered (viewport 0 to 269): only the first screen is in the DOM |
+
+So tests use the paths that work and drive hover, definition by click and anything measured
+through the functions behind them (ruling 6).
+
+### E2: the library in both engines under the CSP
+
+A probe page built by the app's bundler from the scratch tree (`probe.html`, `src/probe/main.ts`:
+the chosen set, the tokens worker of Plan 4, `EditorView.lineWrapping` on request) and served on
+`127.0.0.1` with the app's CSP and a `report-uri`; the driver typed with the driver's keyboard.
+Chromium 161.0.8219.4 and WebKit 27.2 (Playwright's builds), headless.
+
+| Check | Chromium | WebKit |
+| --- | --- | --- |
+| Styles injected, no CSP report and no `securitypolicyviolation` event | yes | yes |
+| Typing, Shift+End selection | works | works |
+| `beforeinput` with `historyUndo` (the event the menu's Undo sends) | default-prevented, one step undone | the same |
+| `Mod-f` | panel, focus in its search field | the same |
+| The accessibility tree | `textbox "beta.ts editor"` | the same |
+| 10 MiB of 80-character lines: built, first paint, then 60 scroll steps of 2,000 px | 11 ms, 18 ms; longest frame 16.8 ms | 11 ms, 28 ms; longest 19 ms |
+| 10 MiB, one line | first paint 3 ms; longest frame 16.8 ms; typing at its end 14 ms | 14 ms; 19 ms; 18 ms |
+| 10 MiB of ten 1 MB lines | 4 ms; 16.8 ms; 18 ms | 7 ms; 19 ms; 15 ms |
+| Long lines, wrapped (`lineWrapping`) | no frame over 17 ms; the DOM holds about 13,000 characters of the line | the same, 19 ms |
+| Find the next match in a 10 MiB line | 387 ms | 199 ms |
+
+The library draws only a window of a long line (about 2,100 characters unwrapped, 13,000
+wrapped), so no line length stalled either engine (ruling 7). The real webviews, menu Undo and
+Redo, composition and the screen reader are P2-T16 rows (E11).
+
+### E3: tokens as decorations
+
+A 1.49 MB TypeScript text of 50,000 lines (synthetic), tokens from Plan 4's `tokenize()` worker as
+`Decoration.mark` ranges in a state field mapped through changes:
+
+| Check | Chromium | WebKit |
+| --- | --- | --- |
+| Tokenize the whole text in the worker | 201 ms | 304 ms |
+| Build the decorations of the whole document | 14.6 ms | 15 ms |
+| Build the viewport's decorations (36 lines) | 0.1 ms | under 1 ms |
+| Apply and paint | 3.7 ms | 3 ms |
+| An edit (a line inserted at the top) to new tokens painted | 181 ms | 282 ms |
+| Tokens mapped through the edit before the new tokens arrive | line 7 holds line 6's tokens: kept their places | the same |
+| 120 scroll steps of 1,500 px with tokens | longest frame 16.8 ms | 19 ms |
+
+The whole-document build stays under one frame at 50,000 lines, so P5-T08 builds once per worker
+answer and maps between answers; no viewport-only rebuild is needed (ruling 8).
+
+### E4: key collisions
+
+The bindings of `defaultKeymap`, `historyKeymap`, `searchKeymap`, `completionKeymap`, `lintKeymap`
+and `indentWithTab` at the M2 versions (83 entries), against the app's keys (`keyboard.ts`; the
+native menu's accelerators in `menu.rs`; the keys P5-T08, P5-T09 and P5-T10 add) and the systems'
+own keys. The app's handler skips a default-prevented `keydown`, so any key the editor handles
+never reaches the app: the list below is what the editor must leave alone.
+
+| Binding (library) | Where | Collides with | Ruling |
+| --- | --- | --- | --- |
+| `Mod-i` `selectParentSyntax` | all | P5-T09's hover at the cursor (⌘I, Ctrl+I) | dropped; P5-T09 binds `Mod-i` |
+| `Mod-g` find next | Windows, Linux | P5-T08's `Ctrl-g` go to line | dropped off macOS; F3 and Enter in the panel find next |
+| `Mod-Alt-g` `gotoLine` | all | Ctrl+Alt is AltGr off macOS | dropped; `Ctrl-g` everywhere |
+| `Alt-i`, `` Alt-` `` `startCompletion` | macOS only | dead keys for the circumflex and the grave accent on common layouts (Option with I or with the grave key), so î and è could not be typed | dropped; completion opens as one types and with Ctrl+Space |
+| `Shift-Alt-m` `toggleTabFocusMode` | macOS only | types Â on a US layout | dropped on macOS: Escape, then Tab leaves the text there; `Ctrl-m` stays elsewhere |
+| `Ctrl-Space` `startCompletion` | macOS | the system's input-source switch when two sources are on | kept; a P2-T16 row |
+| `Mod-l` | — | no library binding on any system (`selectLine` is `Alt-l`, ⌃L on macOS) | nothing to drop; `APP_KEYS` keeps it so the test stands |
+| `Shift-Mod-k` delete line, `Mod-Shift-l` select matches, `Shift-Mod-\` matching bracket, `Mod-Alt-\` indent | all | none: the app's ⌘K, ⌘L and ⌘\ take no Shift or Alt | kept |
+| `Mod-z`, `Mod-y`, `Mod-Shift-z` | all | macOS's Edit menu Undo (⌘Z) and Redo (⇧⌘Z) | kept; the page handles the key first and the menu item sends `historyUndo`, both reaching the same history; one press, one step is a P2-T16 row |
+| `Mod-Alt-ArrowUp`/`Down` add cursor | Windows, Linux | some graphics drivers rotate the screen on Ctrl+Alt+arrows | kept; a P2-T16 row |
+| `F3`, `F8`, (P5-T09's) `F12` | macOS | media keys without Fn | kept; ⌘-click and the strip reach definition and diagnostics |
+| Mod-click (the library's default `clickAddsSelectionRange`) | all | P5-T09's go to definition | already Alt-click in P5-T08 |
+| Alt-click, Alt+Shift-drag | Linux | window managers that move windows with Alt and a button | kept; `Mod-Alt-ArrowUp`/`Down` and `Mod-d` add cursors from the keyboard; a P2-T16 row |
+| ⌘S, ⌥⌘S, ⌘P, ⌘⇧E, ⌘⇧F, ⌘E, ⌘W, ⌘N, ⌘O, ⌘B, ⌘K, ⌘L, ⌘\, ⌘1–4, ⌘⇧T, Ctrl+Tab, Ctrl+` | all | no library binding (macOS's Ctrl-p, Ctrl-e and the other Emacs keys use Ctrl, not ⌘) | nothing to drop |
+
+### E5: atomic replace
+
+A scratch program (`spike/p5/e5`) doing the planned save: resolve the link, refuse a file with
+several links (Unix), refuse a read-only file, a `tempfile` temporary file in the target's
+folder with the old mode, write, `sync_all`, `persist` (rename), then `sync_all` on the folder.
+Run on macOS (APFS) and in the Linux container (`peroun-linux`, Debian 12, kernel 6.8, aarch64,
+as a non-root user; a 1 MiB `tmpfs` for the full disk); cross-checked for Windows in the
+`peroun-windows-check` image (compiles; cannot run).
+
+| Case | macOS | Linux |
+| --- | --- | --- |
+| Rename over a file another process holds open | saved; the holder still reads the old bytes | the same |
+| Mode bits (0750) | kept | kept |
+| A symbolic link | still a link; its target holds the new bytes | the same |
+| A second hard link | refused; both names keep the old bytes | the same |
+| A read-only file (0444) in a writable folder | the planned check refuses it; a bare rename would replace it silently | the same |
+| A read-only folder | the temporary file cannot be made; the old file stays; no temporary file | the same |
+| A full disk | not run (a disk image would mount a volume on the desktop) | `write` fails with `ENOSPC`; the old file stays; the temporary file is removed when dropped |
+| The folder flush (`File::open(dir)?.sync_all()`) | works | works |
+| Leftover temporary files | none | none |
+
+Windows: `std` has no stable link count there (`MetadataExt::number_of_links` needs the unstable
+`windows_by_handle`), and opening a folder with `File::open` fails, so the link refusal and the
+folder flush are Unix-only (ruling 9). A rename over a file held open without delete sharing, the
+read-only attribute and a hard-linked file are P2-T16 rows.
