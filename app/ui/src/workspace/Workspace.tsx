@@ -774,7 +774,7 @@ export function Workspace() {
     const off = attempt(() => listen(QUIT_EVENT, () => onQuit.current())).catch(() => () => {});
     return () => {
       stop();
-      void off.then((f) => f());
+      void off.then((f) => f()).catch(() => {});
     };
   }, []);
 
