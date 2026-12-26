@@ -84,7 +84,7 @@ function tooLong(text: string): boolean {
   }
 }
 
-// Columns count characters, so a surrogate pair is one.
+// The status strip counts characters, so a surrogate pair is one.
 function columnOf(text: string): number {
   let column = 1;
   for (let i = 0; i < text.length; i++, column++) {
@@ -97,13 +97,11 @@ function columnOf(text: string): number {
   return column;
 }
 
+// Columns that come in (links, search, language servers) count UTF-16 units; never split a pair.
 function offsetOf(text: string, column: number): number {
-  let at = 0;
-  for (let n = 1; n < column && at < text.length; n++) {
-    const c = text.codePointAt(at) ?? 0;
-    at += c > 0xffff ? 2 : 1;
-  }
-  return at;
+  const at = Math.min(Math.max(Math.trunc(column) - 1, 0), text.length);
+  const c = text.charCodeAt(at);
+  return c >= 0xdc00 && c <= 0xdfff && at > 0 ? at - 1 : at;
 }
 
 function readWrap(): boolean {

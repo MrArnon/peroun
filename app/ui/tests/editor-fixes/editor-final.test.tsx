@@ -4,6 +4,7 @@ import * as dirty from "../../src/editor/dirty";
 import * as editorApi from "../../src/editor/editorApi";
 import {
   alertWith,
+  cm,
   DISK,
   edit,
   editorText,
@@ -104,4 +105,18 @@ test("a_quiet_save_of_a_shown_mixed_file_does_not_ask", async () => {
   expect(screen.queryByText("This file mixes line ends. Save with LF or CRLF?")).toBeNull();
   expect(editorApi.editorSave).not.toHaveBeenCalled();
   expect(handle().blocked()).toBe("sample.ts mixes line ends; choose LF or CRLF under its text");
+});
+
+test("a_utf16_column_inside_a_pair_lands_before_it", async () => {
+  const text = "\u{1F600}\u{1F600}abc\n";
+  open(text);
+  await mount({ line: 1, column: 4 }, { until: text });
+  await waitFor(() => expect(cm().state.selection.main.head).toBe(2));
+});
+
+test("a_search_hit_column_lands_on_the_match", async () => {
+  const text = "\u{1F600}x = 1\n";
+  open(text);
+  await mount({ line: 1, column: text.indexOf("x") + 1 }, { until: text });
+  await waitFor(() => expect(cm().state.selection.main.head).toBe(text.indexOf("x")));
 });
