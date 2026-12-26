@@ -1,5 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
 import { beforeEach } from "vitest";
+
+// Hosted CI runners under coverage can take well over a second per async step.
+configure({ asyncUtilTimeout: 5000 });
 
 const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
 
