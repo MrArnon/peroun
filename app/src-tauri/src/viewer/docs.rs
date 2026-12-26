@@ -7,9 +7,9 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::access::granted;
-use crate::NOT_AVAILABLE;
 
 const NOTEBOOK_LIMIT: u64 = 64 * 1024 * 1024;
+const SLIDES_LIMIT: u64 = 200 * 1024 * 1024;
 const TOO_LARGE: &str = "Too large to show here";
 const UNREADABLE: &str = "The file could not be read";
 
@@ -155,8 +155,22 @@ pub fn notebook_read_with(path: &Path) -> Result<Notebook, String> {
 
 #[tauri::command]
 pub async fn slides_read(app: AppHandle, id: String) -> Result<SlideDeck, String> {
-    let _ = (app, id);
-    Err(NOT_AVAILABLE.to_string())
+    let path = granted(&app, &id)?.path;
+    tauri::async_runtime::spawn_blocking(move || slides_read_with(&path))
+        .await
+        .map_err(|_| UNREADABLE.to_string())?
+}
+
+/// The deck is read in place: its parts are looked up by name and bounded as they unpack.
+pub fn slides_read_with(path: &Path) -> Result<SlideDeck, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|_| UNREADABLE.to_string())?
+        .len();
+    if size > SLIDES_LIMIT {
+        return Err(TOO_LARGE.to_string());
+    }
+    let deck = peroun_docs::read_slides(path).map_err(|e| e.message().to_string())?;
+    Ok(SlideDeck::from(deck))
 }
 
 impl From<peroun_docs::Image> for NotebookImage {
@@ -230,6 +244,46 @@ impl From<peroun_docs::Notebook> for Notebook {
             language: notebook.language,
             cells: notebook.cells.into_iter().map(Into::into).collect(),
             truncated: notebook.truncated,
+        }
+    }
+}
+
+impl From<peroun_docs::Block> for SlideBlock {
+    fn from(block: peroun_docs::Block) -> Self {
+        use peroun_docs::Block;
+        match block {
+            Block::Text(paragraphs) => Self::Text {
+                paragraphs: paragraphs
+                    .into_iter()
+                    .map(|p| SlideParagraph {
+                        level: u32::from(p.level),
+                        bullet: p.bullet,
+                        text: p.text,
+                    })
+                    .collect(),
+            },
+            Block::Table(rows) => Self::Table { rows },
+            Block::Picture(name) => Self::Picture { name },
+        }
+    }
+}
+
+impl From<peroun_docs::Deck> for SlideDeck {
+    fn from(deck: peroun_docs::Deck) -> Self {
+        Self {
+            slides: deck
+                .slides
+                .into_iter()
+                .map(|slide| Slide {
+                    number: slide.number,
+                    hidden: slide.hidden,
+                    title: slide.title,
+                    blocks: slide.blocks.into_iter().map(Into::into).collect(),
+                    notes: slide.notes,
+                })
+                .collect(),
+            thumbnail: deck.thumbnail.map(Into::into),
+            truncated: deck.truncated,
         }
     }
 }
