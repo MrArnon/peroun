@@ -18,6 +18,7 @@ export function SandboxFrame({
       referrerPolicy="no-referrer"
       title={title}
       srcDoc={withCsp(html)}
+      height={height}
       style={{ ...FRAME, height: "100%" }}
     />
   );
