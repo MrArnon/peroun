@@ -70,6 +70,19 @@ pub const INSTALLS: &[Install] = &[
         package: "csharp-ls",
         version: "0.16.0",
     },
+    // versions are rust-toolchain.toml's channel; rust-src lets the server resolve `std`
+    Install {
+        group: "rust",
+        installer: Installer::Rustup,
+        package: "rust-analyzer",
+        version: "1.100.1",
+    },
+    Install {
+        group: "rust",
+        installer: Installer::Rustup,
+        package: "rust-src",
+        version: "1.100.1",
+    },
 ];
 
 pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
@@ -187,7 +200,15 @@ fn install_group(root: &Path, row: &Row) -> Result<(), String> {
                 }
             }
             Installer::Rustup => {
-                command(cmd(root, "rustup", &["component", "add", entry.package]))?
+                let pinned = pinned_toolchain(root)?;
+                if pinned != entry.version {
+                    return Err(format!(
+                        "{group}: {} is pinned to toolchain {}, but rust-toolchain.toml has {pinned}",
+                        entry.package, entry.version
+                    ));
+                }
+                let args = ["component", "add", "--toolchain", &pinned, entry.package];
+                command(cmd(root, "rustup", &args))?
             }
             Installer::System => {
                 print_system_version(row)?;
@@ -225,6 +246,20 @@ fn print_system_version(row: &Row) -> Result<(), String> {
     Ok(())
 }
 
+fn pinned_toolchain(root: &Path) -> Result<String, String> {
+    let file = root.join("rust-toolchain.toml");
+    let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    table
+        .get("toolchain")
+        .and_then(|t| t.get("channel"))
+        .and_then(|c| c.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{}: no toolchain channel", file.display()))
+}
+
 fn rustup_which(root: &Path, program: &str) -> Option<PathBuf> {
     let out = cmd(root, "rustup", &["which", program]).output().ok()?;
     if !out.status.success() {
@@ -243,7 +278,11 @@ fn program_dirs(root: &Path, row: &Row) -> Vec<PathBuf> {
             Installer::Npm => dirs.push(dir.join("node_modules").join(".bin")),
             Installer::Dotnet => dirs.push(dir.clone()),
             Installer::Rustup => {
-                dirs.extend(row.programs.iter().filter_map(|p| rustup_which(root, p)))
+                for found in row.programs.iter().filter_map(|p| rustup_which(root, p)) {
+                    if !dirs.contains(&found) {
+                        dirs.push(found);
+                    }
+                }
             }
             Installer::System => {}
         }
