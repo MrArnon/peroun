@@ -94,8 +94,9 @@ if the sidecar dies.
 
 The official TypeScript library is 5.3 MiB unpacked in 181 files at 2.15.0 (the newest release at
 least 14 days old on 2026-12-26; 2.16.1 is current), needs `zod` as a peer, and released 14
-versions between 2026-11-18 and 2026-12-24. It validates shapes but is written for trusted peers;
-P6-S1's M2 measures whether its stream reader bounds a line before buffering it. An own client is
+versions between 2026-11-18 and 2026-12-24. It validates shapes, and its stream reader bounds a
+line before buffering it (`maxMessageBytes`, 32 MiB by default; P6-S1's M2), but its client side
+adds 143 KiB to a bundle, most of it `zod`. An own client is
 a newline reader with a byte limit, a JSON-RPC table of pending requests and capped decoders for
 the dozen shapes Peroun uses, about the size of the language client's framing in Plan 5, and it
 adds no dependency or licence row. Chosen; the library stays the reference for shapes, and no
@@ -152,7 +153,7 @@ P6-S1 confirms every row against the installed programs before anything is built
 
 | Package | Licence | Size and shape |
 | --- | --- | --- |
-| `@agentclientprotocol/sdk` 2.15.0 (2026-12-11; 2.16.1 current) | Apache-2.0 | 5.3 MiB unpacked, 181 files; peers `zod` 3.25 or 4 and, optionally, an MCP server library; not used (see Approaches) |
+| `@agentclientprotocol/sdk` 2.15.0 (2026-12-11; 2.16.1 current) | Apache-2.0 | 5.3 MiB unpacked, 181 files; peers `zod` 3.25 or 4 and, optionally, an MCP server library; its stdio reader bounds a line (`maxMessageBytes`, default 32 MiB); its client side bundles to 146,868 B with `zod` (P6-S1's M2); not used (see Approaches) |
 
 ### Agent programs
 
@@ -770,13 +771,13 @@ impl Store { pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession
   `agentSetConfig`), 0.4 KiB in P6-T10 (the
   agent choice's routing, the badge, the status line) and 0.6 KiB in P6-T11 (the reducer's new
   cases, the features check, the card's title fallback). As Plans 4 and 5 ruled, the shares are
-  guidance; the gate and the plan cap, 0.8.0's initial JS plus 1,536 B as P6-S1's M1 measures it,
-  are binding. When 0.8.0 leaves less than 1,536 B under the gate, P6-T02 first moves the part M1
-  names into a lazy chunk.
+  guidance; the gate and the plan cap are binding. P6-S1's M1 measured 0.8.0's initial JS at
+  172,720 B, 1,360 B under the gate, so P6-T02 first moves `PlanCard` and `HooksItem` into lazy
+  chunks (172,344 B), and the plan cap is that plus 1,536 B: 173,880 B.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `AgentSettings` 4,
-  `AgentPlan` 2, `SignInCard` 2, `AgentOptions` 3, `ListedSession` 2, and `agentsShared` 2 for the
-  lazy-only wrappers in `agents/agentsApi.ts` when the bundler splits them out; `NewSessionDialog`
-  keeps 3 and `SettingsView` 3 unless M1 rules otherwise.
+  `AgentPlan` 2, `SignInCard` 2, `AgentOptions` 3, `ListedSession` 2, `agentsShared` 2 for the
+  lazy-only wrappers in `agents/agentsApi.ts`, which the bundler splits out (M1), and the moved
+  `PlanCard` 2 and `HooksItem` 2; `NewSessionDialog` keeps 3 and `SettingsView` 3.
 - No new runtime dependency in the sidecar or the UI. Rust: one new crate, `peroun-agents` (`serde`,
   `serde_json`, `tempfile` 3 for the atomic write, `dunce` 1 for plain-form paths, and
   `peroun-paths` and `peroun-cli` by path, all already in `Cargo.lock`); the app gains it by path,
@@ -850,8 +851,9 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
    `acp/` into Rust; the core's and the UI's interfaces stay.
 2. **An own bounded client, not `@agentclientprotocol/sdk` (Apache-2.0, 2.15.0).** — No dependency
    or peer (`zod`), no release train of 14 versions in five weeks, and the byte limits Plan 5
-   proved for language servers. — Peroun follows new protocol shapes by hand; P6-S1's M2 may show
-   the library bounds its input, and a later plan can adopt it behind `acp/connection.ts`.
+   proved for language servers. — Peroun follows new protocol shapes by hand. P6-S1's M2 found
+   that the library bounds its input (`maxMessageBytes`), so a later plan can adopt it behind
+   `acp/connection.ts` with that limit set to `MAX_MESSAGE_BYTES`.
 3. **Protocol version 1 only.** — The only version there is; one integer, negotiated at
    `initialize`. — A version 2 agent is refused with a clear line until Peroun learns it.
 4. **One agent process per session; at most 16 agent programs at once, sessions, listings and
@@ -1124,7 +1126,12 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
 
 ## Amendments from P6-S1
 
-None yet. P6-S1 lists each ruling here with the passage it changes.
+P6-S1's rulings (`docs/spikes/s8-acp-probe.md`), each with the passages it changed:
+
+- **M1 (rulings 1 and 2):** Constraints (the plan cap of 173,880 B after P6-T02 moves `PlanCard`
+  and `HooksItem` into lazy chunks; their budgets and the `agentsShared` chunk).
+- **M2 (ruling 3):** Approaches considered (the protocol library), Research (the library's row),
+  Decision 2 (the library bounds its input; Decision 2 stands).
 
 ## Plan 6b
 

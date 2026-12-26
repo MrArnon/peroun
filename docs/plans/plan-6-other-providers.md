@@ -37,8 +37,9 @@ its [Decisions](../specs/2026-12-28-other-providers.md#decisions),
   `docs/spikes/s8-acp-probe.md` and `docs/verification/plan-6.md`; in-app hints name the tool.
 - Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the bundle budget gate). The plan adds at most
   1.5 KiB of initial JS (0.5 KiB in P6-T02, 0.4 KiB in P6-T10, 0.6 KiB in P6-T11); as Plans 4 and 5
-  ruled, the shares are guidance; the gate and the plan cap, 0.8.0's initial JS plus 1,536 B (P6-S1's
-  M1), are binding. Every new view is a lazy chunk with a file in `app/ui/lazy-chunks.d/`, all added
+  ruled, the shares are guidance; the gate and the plan cap are binding: 0.8.0's initial JS after
+  P6-T02 moves `PlanCard` and `HooksItem` into lazy chunks (172,344 B, P6-S1's M1) plus 1,536 B,
+  that is 173,880 B. Every new view is a lazy chunk with a file in `app/ui/lazy-chunks.d/`, all added
   by P6-T02.
 - No network calls or telemetry by the app. Agent programs are the owner's, started only after
   consent; nothing is downloaded. No test sends a prompt to a real agent or reaches a model: tests
@@ -264,7 +265,8 @@ rulings applied to the spec, this plan and the tasks.
 Every type, constant, line, stub, method route, command registration, slot and placeholder view,
 including the cross-lane stubs; `acp/limits.ts`, `acp/processes.ts` and `acp/decode-common.ts` real;
 the `peroun-agents` skeleton; `find_program` in `peroun-paths`; `SessionRow`'s new fields; the
-host's pid list; chunk names and budgets; ADR 0016 placeholder; the room move if M1 needs one.
+host's pid list; chunk names and budgets; ADR 0016 placeholder; the room move M1 names (`PlanCard`
+and `HooksItem` lazy).
 **Tests:** `initialize_names_both_backends`, `new_methods_are_routed`,
 `acp_start_needs_an_absolute_program`, `default_start_still_needs_its_path`,
 `new_methods_answer_not_available_yet`, `close_all_says_quitting`,
