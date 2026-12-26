@@ -126,7 +126,7 @@ in the Linux container ([spike S7](../spikes/s7-editor-probe.md)). Its rulings, 
   opened beside the others moved into the lazy chunks `dirty` and `edits`, which the workspace
   loads at mount; notices and the dock badge moved into `notify`, loaded on first use, and
   `useModal` left the first chunk with the lazy close dialog. Each has a 1 KiB budget. The spec's
-  Interfaces still say the registry is in the initial chunk; it is not. Nothing can be unsaved
+  Interfaces now say so too. Nothing can be unsaved
   before `dirty` loads, since only lazy editors mark files, and a failed load keeps closes and
   quits from dropping text (amendment 19).
 - **Amendment 6 of the final review, reworded.** Peroun's side holds what it says: git runs with
@@ -135,15 +135,162 @@ in the Linux container ([spike S7](../spikes/s7-editor-probe.md)). Its rulings, 
   the largest file searched (about 312 MB for a 300 MB file), not the output bound. The stop flag
   still ends it.
 
-<!-- controller: gates -->
+## Gates
 
-<!-- controller: bundle -->
+Run on `lane/p5-int` at `826321d`, after every lane and both fix-wave rounds had merged; the
+visual and docs lanes and two harness fixes followed (`8e7d3b3`).
 
-<!-- controller: binary -->
+| Check | Result |
+| --- | --- |
+| `cargo xtask check` on macOS | Pass in 381.3 s: 1,284 Rust tests run, 1,284 passed, 52 skipped; UI 1,386 tests in 358 files; sidecar 272 in 40 |
+| Line coverage, macOS | `peroun-cli` 98.0%, `peroun-docs` 92.2%, `peroun-edit` 88.6%, `peroun-git` 92.2%, `peroun-index` 95.8%, `peroun-lsp` 93.7%, `peroun-paths` 98.0%, `peroun-pty` 96.2%, `peroun-secrets` 91.9%, `peroun-tables` 88.7%, `app/src-tauri` 82.1%, `app/ui` 93.6%, sidecar 98.0%; `xtask` 42.7%, reported, not gated |
+| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
+| `cargo xtask linux` (a Linux container) | Pass in 790.2 s: 1,284 tests run, 1,284 passed, 52 skipped; the first run filled the container disk in coverage and passed after a prune |
+| `cargo xtask lsp all` after `--install all` | Pass in 23 s, all eight groups (see [Languages](#languages)); the CI `language servers` job passed on every run |
+| CI on macOS, Windows and Linux | `ci/p5-int-826321d` and its recheck: Linux failed UI coverage once and passed on the recheck; Windows failed `visible_finish_stays_read` twice (a call to the now-lazy notices module counted from outside the visible finish) and macOS failed `restarts_are_limited` twice in three runs (the count after a manual restart was read for equality while automatic restarts followed it). Both harness fixes are in `8e7d3b3`; CI's failure note now carries the assertion text (`736068c`). <!-- controller: ci --> |
+| Release workflow publishes "Peroun 0.8.0", with the installer sizes | <!-- controller: release --> |
+| Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: no line added since 0.7.0 names a product; the existing hits are identifiers (the default backend's module, its environment variables and command names) |
 
-<!-- controller: languages -->
+## Bundle
 
-<!-- controller: browser -->
+Measured on `826321d`; the visual lane left the initial chunk unchanged (172,720 B).
+
+`cd app/ui && npx vite build` in each tree, then `gzip.compress(data, 9)` in `python3 -I` on each
+built file. The gate's bundle step was replayed separately with the repository's own `xtask::budget`
+functions (`required_lazy_budgets`, `measure`, `check`, `check_lazy`) after the same `vite build
+app/ui --outDir target/ui-dist --emptyOutDir` that `cargo xtask check` runs. There is no `cargo
+xtask` subcommand for the bundle step alone; a scratch binary outside the repository called the
+budget functions.
+
+| Part | Budget | 0.7.0 | P5-T02 head `4d40f05` | 0.8.0 head `826321d` | Change from 0.7.0 |
+| --- | --- | --- | --- | --- | --- |
+| Initial JavaScript | 170 KiB gate; plan cap 172,748 B | 173,188 B | 171,964 B | 172,720 B (gate's measure 172,970 B, 168.9 KB) | −468 B; +756 B over `4d40f05` |
+| Initial CSS | 20 KiB | 9,404 B | 9,523 B | 9,523 B | +119 B |
+| `QueueList` | 2 KiB | in the first chunk | 1,020 B | 1,015 B | moved |
+| `QuestionCard` | 2 KiB | in the first chunk | 970 B | 970 B | moved |
+| `DiffView` | 3 KiB | in the first chunk | 1,182 B | 1,185 B | moved |
+| `wordDiff` | 2 KiB | in the first chunk | 390 B | 390 B | moved |
+| `EditorView` | 16 KiB | new | 215 B (placeholder) | 11,950 B, plus 1,090 B CSS | new |
+| `editorLibrary` | 118 KiB | new | 119,454 B | 120,717 B (gate: 117.9 of 118 KB) | new |
+| `editorLanguage` | 7 KiB | new | 66 B (placeholder) | 6,045 B, plus 324 B CSS | new |
+| `editorShared`, two files | 6 KiB | new | not built | 1,567 B (519 and 1,048 B) | new |
+| `ExplorerPanel` | 6 KiB | new | 83 B (placeholder) | 5,183 B, plus 749 B CSS | new |
+| `UnsavedDialog` | 2 KiB | new | not built | 894 B | new |
+| `QuickOpen` | 3 KiB | new | 78 B (placeholder) | 1,865 B, plus 557 B CSS | new |
+| `SearchPanel` | 5 KiB | new | 81 B (placeholder) | 2,170 B, plus 752 B CSS | new |
+| `LanguageSettings` | 3 KiB | new | 85 B (placeholder) | 813 B | new |
+| `ChangesView` | 16 KiB | 1,953 B, plus 847 B CSS | 1,955 B, plus 847 B CSS | 3,118 B, plus 892 B CSS | +1,165 B JS, +45 B CSS |
+
+Other chunks that changed (not in the task's list): the budget pass's `edits` 835 B, `dirty` 851 B,
+`notify` 542 B and `useModal` 470 B (1 KiB each); `viewerShared` now seven files, 6,363 B of 8 KiB
+(0.7.0: five files, 5,611 B); `ViewerView` 4,302 B (0.7.0: 4,178 B); `CodeView` 5,363 B (0.7.0:
+5,926 B). All built files together: 934,611 B (0.7.0), 1,097,131 B (0.8.0).
+
+Checks:
+
+| Check | Figures | Result |
+| --- | --- | --- |
+| Moves free at least 1.75 KiB (1,792 B) below 0.7.0 | P5-T02's commit `5fa0deb` records 173,189 B → 171,256 B after the three moves alone (1,933 B freed); that state was never committed, so it was not rebuilt here. This build's 0.7.0 is 173,188 B (1 B from the record). | Pass (1,933 B) |
+| The same against `4d40f05` as built (moves, placeholders and the two focus fixes) | 173,188 − 171,964 = 1,224 B | Below 1,792 B — the placeholders (+582 B) and fixes count here, so this reading does not hold; see concerns |
+| The 0.8.0 head against 0.7.0 | 173,188 − 172,720 = 468 B below | Not 1.75 KiB below (expected: the cap allows up to 1.5 KiB over the moves' result) |
+| Within 1.5 KiB (1,536 B) over the moves' result, `4d40f05` as the caller defined it | 172,720 − 171,964 = 756 B | Pass |
+| Under the binding plan cap 172,748 B (P5-S1's moves 171,212 B + 1,536 B, ledger ruling) | 172,720 B (172,714 B in the gate's out dir) | Pass, 28 B headroom |
+| Under P5-T02's own cap 172,792 B (171,256 + 1,536) | 172,720 B | Pass, 72 B headroom |
+| Gate: initial chunks under 170 KB JS / 20 KB CSS | 168.9 KB and 9.3 KB by the gate's deflate | Pass |
+| Gate: no lazy chunk without a budget, none over its budget, none loading up front | `check_lazy` returned Ok over all 53 budgets; every budgeted chunk built | Pass |
+
+The "1.75 KiB below 0.7.0 after P5-T02's moves" check is read as the moves alone (1,933 B, from
+`5fa0deb`), since that state was never committed; `4d40f05` as built is 1,224 B below.
+
+## Binary
+
+`cargo build --release -p peroun --features tauri/custom-protocol` with each tree's own UI build, as
+in Plan 4. Only file sizes were read; no binary was run.
+
+| Build | `target/release/peroun` | Change | Build time |
+| --- | --- | --- | --- |
+| 0.7.0 (`v0.7.0`) | 12,887,424 B | — (same as the Plan 4 record) | 198 s |
+| 0.8.0 head (`826321d`) | 14,160,960 B | +1,273,536 B (+1.21 MiB, +9.9 %) | 253 s (from a cold target dir) |
+
+Where the growth goes (estimates):
+
+| Part | 0.7.0 | 0.8.0 | Change | How measured |
+| --- | --- | --- | --- | --- |
+| Embedded interface (all `dist` files, brotli quality 9 as the framework embeds them in release) | 982,204 B | 1,133,613 B | +151,409 B | `brotli -q 9` per file, summed; raw `dist` 3,618,517 → 4,102,056 B |
+| `peroun-lsp` machine code | — | 111,792–244,004 B | new | estimate, see below |
+| `peroun-edit` machine code | — | 15,272–17,956 B | new | estimate, see below |
+| The rest (the editor, file, search and git code in the app crate and the existing crates, their dependencies, unwind tables and constants) | | | about +0.9–1.0 MiB | remainder |
+
+The two new crates' share is an estimate: `cargo bloat` is not installed (nothing was installed for
+it). A second release build with `CARGO_PROFILE_RELEASE_STRIP=false` (17,822,568 B unstripped, 194
+s, in a scratch target dir since deleted) was read with `nm -n -m`, and each `__text` symbol's size
+taken as the distance to the next symbol. The low figure counts symbols whose v0-mangled path starts
+in the crate (as `cargo bloat` attributes them); the high figure counts every symbol that names the
+crate anywhere, including generic code instantiated over its types by the app crate. With LTO and
+one codegen unit, code inlined into the app crate's callers is not counted, and unwind tables and
+constants are left out. So the two crates are roughly 127–262 KB of the 10.15 MB `__text` section,
+about 1–2 % of the shipped binary. `.rlib` sizes were not used: with LTO they hold bitcode and say
+nothing about the linked size. The installer sizes come from the release workflow, not this check.
+
+## Languages
+
+`cargo xtask lsp --install <group>` was run per group first (to time each), then `cargo xtask lsp
+--install all` once (5 s, rc 0, everything already present), then `cargo xtask lsp all` (23 s, rc 0,
+every group passed). Installs went into `target/lsp-servers/` only. Time to the first diagnostic
+came from a scratch probe (outside the repository) that drives `peroun_lsp::server::Server` the way
+`sample::check` does: start, wait for Ready, open the sample's file, wait for the first non-empty
+diagnostics. The probe ran three times per language and copied each sample to a temp folder; the
+median is shown. The "sample test" column is nextest's time for the ignored `*_sample` test (it also
+asks for the definition and shuts the server down).
+
+| Language group | Server, pinned | Install command (row hint; `cargo xtask lsp --install <group>` does it locally) | Install time | Start → first diagnostic (of which open → diagnostic) | Sample test | `cargo xtask lsp <group>` | Cheap rule |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| python | basedpyright 1.40.2 | `npm install -g basedpyright` | 19 s (npm 16 s) | 399 ms (302 ms); runs 392–408 ms | 0.61 s | passed in 6 s | passes (P5-T14) |
+| typescript | typescript-language-server 6.1.0 with typescript 6.0.3 | `npm install -g typescript-language-server typescript@6` | 5 s (1 s + 0 s) | 428 ms (364 ms); 425–465 ms | 0.67 s | 1 s | passes (P5-T15) |
+| html | vscode-langservers-extracted 4.10.0 | `npm install -g vscode-langservers-extracted` | 6 s | 222 ms (4 ms); 208–251 ms | 0.49 s | 1 s | passes (P5-T15) |
+| css | vscode-langservers-extracted 4.10.0 | the same | 2 s | 138 ms (4 ms); 134–163 ms | 0.37 s | 1 s | passes (P5-T15) |
+| json | vscode-langservers-extracted 4.10.0 | the same | 3 s | 124 ms (3 ms); 123–128 ms | 0.50 s | 1 s | passes (P5-T15) |
+| csharp | csharp-ls 0.16.0 (.NET SDK at `~/.dotnet`, already present) | `dotnet tool install --global csharp-ls --version 0.16.0` (locally `--tool-path target/lsp-servers/csharp`) | 5 s (tool 3 s) | 2,461 ms (2,158 ms); 2,413–2,521 ms | 3.04 s | 3 s | passes (P5-T16) |
+| rust | rust-analyzer 1.100.1 (20ddd0171 2026-11-25) with rust-src, the pinned toolchain's | `rustup component add rust-analyzer rust-src` | 5 s (1 s + 2 s); see note | 2,718 ms (2,705 ms); 2,702–2,864 ms | 4.21 s | 5 s | passes (P5-T17) |
+| cpp | clangd from the system tools, not pinned: Apple clangd 21.0.0 (clang-2100.3.34.2) at `/usr/bin/clangd` | `clangd` (the system's compiler tools or package manager) | 0 s (only reports the version) | 37 ms (15 ms); 35–42 ms | 0.62 s | 1 s | passes (P5-T18) |
+
+Notes:
+
+- No language was stopped by the cheap rule: P5-T14 to P5-T18 all passed (ledger: lane L clean).
+  Java, Kotlin and Scala are Plan 5b by Decision 31.
+- Rust: the shared toolchain in `~/.rustup` has neither `rust-analyzer` nor `rust-src`, and `rustup
+  component add` would write there, outside `target/lsp-servers`. So the rust rows ran with
+  `RUSTUP_HOME=target/lsp-servers/rust/rustup-home`: toolchain 1.100.1 installed there first (9 s,
+  minimal profile plus `rust-toolchain.toml`'s components), then `cargo xtask lsp --install rust` (5
+  s) and `cargo xtask lsp all` (whole run under that home; the other groups do not use rustup).
+  P5-T17's lane used a temporary home the same way. Nothing was added to the user's toolchain.
+- Install times are on warm npm and NuGet caches (other lanes installed the same versions), so a
+  cold machine takes longer; npm and dotnet still write to their user caches (`~/.npm`,
+  `~/.nuget/packages`).
+- `cargo xtask lsp --install all` stops at the first group that fails, so a machine without the .NET
+  SDK or `rustup` stops there; here none failed.
+- Linux was not measured in this check (the controller's `cargo xtask linux` run and the CI `lsp`
+  job cover it). The lane records give Linux container figures: python 0.27 s, csharp 3.2 s, rust
+  1.3 s, cpp 0.05 s (clangd 14.0.6).
+
+## Browser checks
+
+On the demo build served on `127.0.0.1`, headlessly in the test browser driver, from
+`lane/p5-v` (`9f5d153` scenes, `bd17050` fixes): the 11 new scenes plus `chat`, `live`,
+`settings` and `viewer-code`, in light and dark, at 1280×800, 900×700 and 1280×1200.
+
+- 90 of 90 states pass: no page scroll, `.app` fills the window, and in `editor`, `files` and
+  `search` no element sticks out of its box. No console errors.
+- A fresh load of the empty app fetches none of `editorLibrary`, `EditorView`, `editorLanguage`,
+  `ExplorerPanel`, `SearchPanel`, `QuickOpen`, `LanguageSettings`, `UnsavedDialog`, `QueueList`,
+  `QuestionCard` or `DiffView`; `chat` and `live` fetch the chat parts they show.
+- With each new scene open, no request leaves the app's origin; typing in `editor`, a search and
+  a quick open make none.
+- Defects fixed in one wave and shot again: the staged diff of an added file showed a fake old
+  line (`@@ -1,1`; now `@@ -0,0`), and the language settings styles reached other Settings
+  headings (now their own class); editor buttons, the drawn selection and tooltips were styled.
+- Accepted: search result line numbers are not a fixed width, so text after 1- and 2-digit
+  numbers is ragged; in `editor-language` the hover and the completion list sit close together.
 
 ## Final review
 
