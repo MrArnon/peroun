@@ -1164,7 +1164,22 @@ P6-S1's rulings (`docs/spikes/s8-acp-probe.md`), each with the passages it chang
 - **Unchanged by the probe:** `MAX_PERIOD_TOOL_STATE_BYTES`, `MAX_PERIOD_EVENT_BYTES` and
   `MAX_ACP_HISTORY_BYTES` (rulings 11 and 12; ruling 12 departs from the pre-set rule for the
   owner to review), the process steps and the pid guard (ruling 13), the listed rows' store (E7),
-  and Section 2's Windows rule until the Windows runner reports (ruling 15).
+  and Section 2's Windows rule, which the Windows runner confirmed (ruling 15; a found path
+  carries `PATHEXT`'s case, so Windows paths are compared without case).
+
+## Amendments from P6-T02
+
+- **Token shapes, linear.** `TOKEN_SHAPES` holds two linear patterns, `JWT_RUN` and
+  `OPAQUE_WORD`; `maskSecrets` refines their matches (an opaque word is masked when it holds a
+  digit and a letter; a JWT run is scanned once). The output equals the shapes this spec gives,
+  checked on 10,000 seeded strings, and a hostile input of 262,144 characters masks in under
+  500 ms. The literal shapes took about 15 s on such an input.
+- **`stdio.ts`** gains the optional `StdioOptions` fields `extra` and `onServer`, an additive
+  change to a file otherwise frozen, so `main.ts` can pass the ACP backend and reach the process
+  report.
+- **Optional fields in the interface.** `SessionRow.agent`, `agentSessionId`, `listed` and
+  `LiveSession.agentId` are optional in TypeScript; `undefined` means the default agent and a row
+  that is not listed.
 
 ## Plan 6b
 
