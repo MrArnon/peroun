@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { type ViewerFile, viewerClose } from "../../api";
 import { viewerBytes, viewerOpenRelative } from "../viewerApi";
 
@@ -7,18 +7,31 @@ export const ImageReload = createContext(0);
 
 export const IMAGE_SLOTS = 4;
 export const IMAGE_MOST = 64;
+export const IMAGE_BUDGET = 64 * 1024 * 1024;
+
+export type Shared = { url: Promise<string | null>; drop(): void };
 
 export type ImageQueue = {
   claim(): boolean;
   release(): void;
   acquire(): Promise<() => void>;
+  share(key: string, size: number, read: () => Promise<Blob>): Shared | null;
 };
 
-// A document loads a few images at a time and stops at a fixed count, so one file cannot exhaust memory.
-export function makeImageQueue(slots = IMAGE_SLOTS, most = IMAGE_MOST): ImageQueue {
+type Entry = { refs: number; size: number; url: Promise<string | null>; done?: string | null };
+
+// A document loads a few images at a time, each file once, and stops at a fixed count and byte
+// budget, so one file cannot exhaust memory.
+export function makeImageQueue(
+  slots = IMAGE_SLOTS,
+  most = IMAGE_MOST,
+  budget = IMAGE_BUDGET,
+): ImageQueue {
   let used = 0;
   let running = 0;
+  let spent = 0;
   const waiting: (() => void)[] = [];
+  const files = new Map<string, Entry>();
   const free = () => {
     running--;
     const next = waiting.shift();
@@ -27,7 +40,46 @@ export function makeImageQueue(slots = IMAGE_SLOTS, most = IMAGE_MOST): ImageQue
       next();
     }
   };
+  const forget = (key: string, entry: Entry) => {
+    if (files.get(key) === entry) files.delete(key);
+    spent -= entry.size;
+    if (entry.done) URL.revokeObjectURL(entry.done);
+  };
+  const open = (key: string, size: number, read: () => Promise<Blob>): Entry | null => {
+    if (spent + size > budget) return null;
+    spent += size;
+    const entry: Entry = { refs: 0, size, url: Promise.resolve(null) };
+    entry.url = read()
+      .then((blob) => {
+        const extra = Math.max(blob.size - entry.size, 0);
+        if (spent + extra > budget) return null;
+        spent += extra;
+        entry.size += extra;
+        return URL.createObjectURL(blob);
+      })
+      .catch(() => null)
+      .then((url) => {
+        entry.done = url;
+        if (entry.refs === 0) forget(key, entry);
+        return url;
+      });
+    files.set(key, entry);
+    return entry;
+  };
   return {
+    share: (key, size, read) => {
+      const entry = files.get(key) ?? open(key, size, read);
+      if (!entry) return null;
+      entry.refs++;
+      let dropped = false;
+      const drop = () => {
+        if (dropped) return;
+        dropped = true;
+        entry.refs--;
+        if (entry.refs === 0 && entry.done !== undefined) forget(key, entry);
+      };
+      return { url: entry.url, drop };
+    },
     claim: () => used < most && ++used > 0,
     release: () => {
       used--;
@@ -68,19 +120,10 @@ export function RelativeImage({
   const reload = useContext(ImageReload);
   const queue = useContext(ImageQueueContext);
   const [shown, setShown] = useState<Shown>({ kind: "loading" });
-  const held = useRef<string | null>(null);
 
-  useEffect(
-    () => () => {
-      if (held.current) URL.revokeObjectURL(held.current);
-      held.current = null;
-    },
-    [],
-  );
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a reload fetches the bytes again
   useEffect(() => {
     let live = true;
+    let drop = () => {};
     if (!queue.claim()) {
       setShown({ kind: "over" });
       return;
@@ -98,20 +141,22 @@ export function RelativeImage({
         if (live) setShown({ kind: "alt" });
         return;
       }
-      let bytes: ArrayBuffer;
-      try {
-        bytes = await viewerBytes(probe.id);
-      } catch {
-        if (live) setShown({ kind: "failed" });
+      let read = false;
+      const shared = queue.share(`${reload}\n${probe.path}`, probe.bytes, () => {
+        read = true;
+        const type = probe.mediaType ?? "";
+        return viewerBytes(probe.id)
+          .then((bytes) => new Blob([bytes], { type }))
+          .finally(() => close(probe.id));
+      });
+      if (!read) close(probe.id);
+      if (!shared) {
+        setShown({ kind: "over" });
         return;
-      } finally {
-        close(probe.id);
       }
-      if (!live) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: probe.mediaType ?? "" }));
-      if (held.current) URL.revokeObjectURL(held.current);
-      held.current = url;
-      setShown({ kind: "ready", url });
+      drop = shared.drop;
+      const url = await shared.url;
+      if (live) setShown(url ? { kind: "ready", url } : { kind: "failed" });
     };
     (async () => {
       const done = await queue.acquire();
@@ -123,6 +168,7 @@ export function RelativeImage({
     })();
     return () => {
       live = false;
+      drop();
       queue.release();
     };
   }, [base.id, path, reload, queue]);

@@ -41,7 +41,8 @@ test("a document with many image refs loads four at a time and stops at 64", asy
     most = Math.max(most, open);
     await new Promise<void>((resolve) => pending.push(resolve));
     const id = `p-fake-${next++}`;
-    return { ...fakeFile({ id, name: "big.png" }), kind: "image", mediaType: "image/png" };
+    const path = `/r/img/big-${id}.png`;
+    return { ...fakeFile({ id, name: "big.png", path }), kind: "image", mediaType: "image/png" };
   });
   vi.mocked(viewerBytes).mockImplementation(async () => {
     open--;
