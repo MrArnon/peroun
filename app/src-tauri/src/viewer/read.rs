@@ -57,18 +57,7 @@ pub fn display_path(canonical: &Path) -> String {
 
 /// [`display_path`] as a path: links, tabs and the core's own lookups share this one form.
 pub fn plain_path(canonical: std::path::PathBuf) -> std::path::PathBuf {
-    #[cfg(windows)]
-    if let Some(text) = canonical.to_str() {
-        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-            return format!(r"\\{rest}").into();
-        }
-        if let Some(rest) = text.strip_prefix(r"\\?\")
-            && rest.as_bytes().get(1) == Some(&b':')
-        {
-            return rest.into();
-        }
-    }
-    canonical
+    crate::links::plain_form(canonical)
 }
 
 pub fn decode_text(bytes: &[u8]) -> TextContent {

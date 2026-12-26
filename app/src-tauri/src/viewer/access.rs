@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
 use super::ViewKind;
+use crate::links::lexically_under;
 use crate::{ResolvedPaths, check_known, is_inside};
 
 /// Ids held at once. A tab's id, once read, is never evicted; with every slot so held, an open
@@ -217,21 +218,6 @@ fn regular_file(path: &Path) -> Option<PathBuf> {
     let real = std::fs::canonicalize(path).ok()?;
     let meta = std::fs::metadata(&real).ok()?;
     (meta.is_file() && !stream_name(&real.to_string_lossy())).then_some(real)
-}
-
-fn lexically_under(path: &Path, root: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        let lower = |p: &Path| {
-            let plain = super::read::plain_path(p.to_path_buf());
-            PathBuf::from(plain.to_string_lossy().to_lowercase())
-        };
-        lower(path).starts_with(lower(root))
-    }
-    #[cfg(not(windows))]
-    {
-        path.starts_with(root)
-    }
 }
 
 fn known_root(real: &Path, known: &[PathBuf]) -> Option<PathBuf> {
