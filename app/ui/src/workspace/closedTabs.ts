@@ -4,6 +4,7 @@ import {
   chatTabOrder,
   type Tab,
   type TranscriptSource,
+  type ViewerMode,
   type WorkspaceState,
 } from "./store";
 
@@ -17,7 +18,8 @@ export type ClosedTab =
       kind: "viewer";
       path: string;
       line: number | null;
-      mode: "file" | "diff";
+      column?: number | null;
+      mode: ViewerMode;
       cwd: string | null;
     };
 
@@ -57,8 +59,8 @@ export function remember(t: Tab, agentSessionId: string | null | undefined): voi
     pushClosed({ kind: "transcript", session: { id: t.sessionId, title: t.title, cwd: t.cwd } });
   if (t.kind === "changes") pushClosed({ kind: "changes", key: t.key, cwd: t.cwd });
   if (t.kind === "viewer") {
-    const { path, line, mode, cwd } = t;
-    pushClosed({ kind: "viewer", path, line, mode, cwd });
+    const { path, line, column, mode, cwd } = t;
+    pushClosed({ kind: "viewer", path, line, column, mode, cwd });
   }
 }
 
@@ -71,12 +73,13 @@ export function reopenTab(c: KeyContext) {
   for (let t = popClosed(); t; t = popClosed()) {
     if (t.kind === "transcript") return dispatch({ type: "openTranscript", session: t.session });
     if (t.kind === "viewer") {
-      const { path, line, mode, cwd } = t;
+      const { path, line, column, mode, cwd } = t;
       return dispatch({
         type: "openViewer",
         path,
         line: line ?? undefined,
-        mode,
+        column: column ?? undefined,
+        ...(mode === "edit" ? { edit: true } : { mode }),
         cwd: cwd ?? undefined,
       });
     }

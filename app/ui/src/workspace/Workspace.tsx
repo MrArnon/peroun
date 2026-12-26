@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import {
   Suspense,
   useCallback,
@@ -16,6 +17,8 @@ import {
   agentSetEffort,
   agentSetModel,
   agentStart,
+  editorDirty,
+  editorExit,
   knownRepos,
   type LiveSession,
   onAgentEvent,
@@ -39,6 +42,15 @@ import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import {
+  dirtyPaths,
+  drop,
+  editorFor,
+  isDirty,
+  QUIT_EVENT,
+  saveAll,
+  subscribeDirty,
+} from "../editor/dirty";
 import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { notifyAttention, setBadge } from "../notify";
@@ -71,6 +83,7 @@ import {
   domId,
   initGit,
   initialWorkspace,
+  inside,
   isActivity,
   isSessionVisible,
   lastSegment,
@@ -83,6 +96,7 @@ import {
   stateFromEvent,
   type Tab,
   type TranscriptSource,
+  type ViewerMode,
   viewerEpoch,
   type Action as WorkspaceAction,
   type WorkspaceState,
@@ -162,6 +176,19 @@ function attempt<T>(f: () => Promise<T>): Promise<T> {
 }
 
 type Announcement = { text: string; n: number };
+
+type UnsavedProps = Parameters<typeof import("./UnsavedDialog").UnsavedDialog>[0];
+
+const UnsavedDialog = lazyPart(
+  () => import("./UnsavedDialog").then((m) => m.UnsavedDialog),
+  ({ onCancel }: UnsavedProps) => {
+    useEffect(() => onCancel());
+    return null;
+  },
+);
+
+// The files a guard asks about, and what runs once they are saved or discarded.
+type Unsaved = { paths: string[]; done: () => void; blocked?: string[] };
 
 type ViewerOpen = Extract<WorkspaceAction, { type: "openViewer" }>;
 
@@ -263,6 +290,8 @@ export function Workspace() {
   const transcriptBranches = useRef(new Map<string, string>());
   const [restored, setRestored] = useState(false);
   const closing = useRef(new Set<string>());
+  // Sessions in a turn, by key.
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   // Agent events and card answers both pass here, so attention sees what the chat applied.
   const [chats] = useState((): ChatStore => {
     const inner = createChatStore();
@@ -272,6 +301,13 @@ export function Workspace() {
         const before = inner.get(key);
         inner.dispatch(key, action, seq);
         const after = inner.get(key);
+        if (before.running !== after.running)
+          setBusy((b) => {
+            const next = new Set(b);
+            if (after.running) next.add(key);
+            else next.delete(key);
+            return next;
+          });
         if (seq !== undefined && after === before) return;
         const input = attentionInput(action);
         if (!input || (input.kind === "closed" && closing.current.has(key))) return;
@@ -290,7 +326,11 @@ export function Workspace() {
   focus.current = state.focus;
   const shell = useRef<ShellHandle>(null);
   const [shownView, setShownView] = useState<View | null>(null);
-  const [explorerFolder, setExplorerFolder] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ folder: string; at: string | null } | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [unsaved, setUnsaved] = useState<Unsaved | null>(null);
+  const lastFolder = useRef<string | null>(null);
   const [repos, setRepos] = useState<string[] | null>(null);
   useEffect(() => {
     if (shownView !== "files" || repos) return;
@@ -417,8 +457,10 @@ export function Workspace() {
         const tab = s.tabs.find((t) => t.id === from);
         const paneId = s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus;
         const cwd = o.cwd ?? (tab && "cwd" in tab ? tab.cwd : null) ?? undefined;
+        // The tree, search and quick open place a file beside the tab in front.
+        const afterTabId = tab ? from : (s.panes.find((p) => p.id === s.focus)?.active ?? from);
         attempt(() => viewerOpen(path)).then(
-          (file) => showFile(file, { ...o, cwd, afterTabId: from }, paneId),
+          (file) => showFile(file, { ...o, cwd, afterTabId }, paneId),
           (e) =>
             tab?.kind === "chat" || tab?.kind === "transcript"
               ? attempt(() => openPath(path)).catch((e2) => fail(paneId, e2))
@@ -699,6 +741,7 @@ export function Workspace() {
           ptyId,
           sessionId: "",
           title: cwd ? `Terminal — ${lastSegment(cwd)}` : "Terminal",
+          cwd,
         }),
       (e) => fail(paneId, e),
     );
@@ -718,7 +761,60 @@ export function Workspace() {
     if (t.kind !== "terminal") withKeys((m) => m.remember(t, id));
   };
 
+  const closeNow = (tab: Tab) => {
+    remember(tab);
+    dispatch({ type: "removeTab", tabId: tab.id });
+    if (tab.kind === "viewer") drop(tab.path);
+  };
+
+  const guard = (paths: string[], done: () => void) => {
+    const dirty = paths.filter(isDirty);
+    if (dirty.length) setUnsaved({ paths: dirty, done });
+    else done();
+  };
+
+  const closePane = (pane: { id: number; tabs: string[] }) =>
+    guard(
+      pane.tabs.flatMap((id) => {
+        const t = tabsById.get(id);
+        return t?.kind === "viewer" ? [t.path] : [];
+      }),
+      () => dispatch({ type: "closePane", paneId: pane.id }),
+    );
+
+  const exit = () => void attempt(() => editorExit()).catch(() => {});
+  const onQuit = useRef(() => {});
+  onQuit.current = () => guard(dirtyPaths(), exit);
+
+  useEffect(() => {
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    attempt(() => listen(QUIT_EVENT, () => onQuit.current()))
+      .then((f) => {
+        if (alive) unlisten = f;
+        else f();
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let last = -1;
+    const report = () => {
+      const n = dirtyPaths().length;
+      if (n === last) return;
+      last = n;
+      attempt(() => editorDirty(n)).catch(() => {});
+    };
+    report();
+    return subscribeDirty(report);
+  }, []);
+
   const requestClose = (tab: Tab, paneId: number) => {
+    if (tab.kind === "viewer" && isDirty(tab.path)) return guard([tab.path], () => closeNow(tab));
     if (tab.kind === "terminal") ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
     else if (tab.kind === "chat") {
       const live = state.live.find((l) => l.key === tab.key);
@@ -729,8 +825,7 @@ export function Workspace() {
       // Closing the tab discards the unsent text; a crash keeps it for a restart.
       chats.setDraft(tab.key, "");
     }
-    remember(tab);
-    dispatch({ type: "removeTab", tabId: tab.id });
+    closeNow(tab);
   };
 
   const confirmClose = () => {
@@ -884,16 +979,47 @@ export function Workspace() {
         if (!pane) return;
         const tab = pane.active ? tabsById.get(pane.active) : undefined;
         if (tab) requestClose(tab, pane.id);
-        else if (state.panes.length > 1) dispatch({ type: "closePane", paneId: pane.id });
+        else if (state.panes.length > 1) closePane(pane);
         return;
       }
+      case "save": {
+        const t = tabsById.get(front);
+        if (t?.kind === "viewer")
+          editorFor(t.path)
+            ?.save()
+            .catch(() => {});
+        return;
+      }
+      case "saveAll":
+        saveAll().catch(() => {});
+        return;
+      case "quickOpen":
+        setQuickOpen(true);
+        return;
+      case "showFiles":
+      case "showSearch":
+        shell.current?.showView(action === "showFiles" ? "files" : "search");
+        return;
     }
   };
   useShortcuts(runShortcut);
 
+  const modeSetters = useRef(new Map<string, (mode: ViewerMode, line?: number) => void>());
+  const modeFor = (tabId: string) => {
+    let f = modeSetters.current.get(tabId);
+    if (!f) {
+      f = (mode, line) => dispatch({ type: "setViewerMode", tabId, mode, line });
+      modeSetters.current.set(tabId, f);
+    }
+    return f;
+  };
+
   useEffect(() => {
-    for (const id of openers.current.keys()) if (!tabsById.has(id)) openers.current.delete(id);
+    for (const map of [openers.current, modeSetters.current])
+      for (const id of map.keys()) if (!tabsById.has(id)) map.delete(id);
   }, [tabsById]);
+
+  const busyFolders = [...busy].flatMap((key) => sessionFor(key)?.cwd ?? []);
 
   const renderPanel = (t: Tab, paneId: number) => (
     <OpenFileContext.Provider value={openerFor(t.id)}>{panel(t, paneId)}</OpenFileContext.Provider>
@@ -957,22 +1083,34 @@ export function Workspace() {
           <ViewerSlot
             path={t.path}
             line={t.line}
+            column={t.column}
             mode={t.mode}
             opened={t.opened}
             cwd={t.cwd}
             visible={state.panes.some((p) => p.active === t.id)}
             epoch={viewerEpoch(state, t)}
             openFile={openerFor(t.id)}
+            agentBusy={busyFolders.some((f) => inside(f, t.path))}
+            onMode={modeFor(t.id)}
           />
         );
     }
   };
 
-  const pane = state.panes.find((p) => p.id === state.focus);
-  const active = state.tabs.find((t) => t.id === pane?.active);
-  const tabFolder = active && "cwd" in active ? active.cwd : null;
-  const folder = explorerFolder ?? tabFolder;
-  const folders = [...new Set([...(repos ?? []), ...state.live.map((l) => l.cwd)])];
+  const active = tabsById.get(front);
+  const sessionFolders = state.live.filter((l) => l.state !== "closed").map((l) => l.cwd);
+  // A viewer tab opened without a folder takes the deepest session folder holding its file.
+  const tabFolder =
+    active?.kind === "viewer"
+      ? (active.cwd ??
+        sessionFolders.filter((f) => inside(f, active.path)).sort((a, b) => b.length - a.length)[0])
+      : active && "cwd" in active
+        ? active.cwd
+        : null;
+  const shownFolder = tabFolder || lastFolder.current;
+  lastFolder.current = shownFolder;
+  const folder = picked && picked.at === shownFolder ? picked.folder : shownFolder;
+  const folders = [...new Set([...(repos ?? []), ...sessionFolders])];
 
   return (
     <Shell
@@ -982,7 +1120,7 @@ export function Workspace() {
         <ExplorerSlot
           folder={folder}
           folders={folders}
-          onFolder={setExplorerFolder}
+          onFolder={(f) => setPicked({ folder: f, at: shownFolder })}
           openFile={openerFor("files")}
           epoch={folder ? (state.viewerEpochs[folder] ?? 0) : 0}
           visible={shownView === "files"}
@@ -990,7 +1128,7 @@ export function Workspace() {
       }
       search={
         <SearchSlot
-          folder={tabFolder}
+          folder={shownFolder}
           openFile={openerFor("search")}
           visible={shownView === "search"}
         />
@@ -1093,7 +1231,7 @@ export function Workspace() {
               }
               renderPanel={(t) => renderPanel(t, pane.id)}
               onFocus={() => dispatch({ type: "focusPane", paneId: pane.id })}
-              onClosePane={() => dispatch({ type: "closePane", paneId: pane.id })}
+              onClosePane={() => closePane(pane)}
               onDismissError={() => dispatch({ type: "error", paneId: pane.id, message: null })}
               onActivate={(tabId) => dispatch({ type: "activate", tabId })}
               onCloseTab={(t) => requestClose(t, pane.id)}
@@ -1123,12 +1261,42 @@ export function Workspace() {
         </Suspense>
       )}
       <QuickOpenSlot
-        open={false}
-        folder={tabFolder}
-        recent={[]}
-        openFile={openerFor("quickOpen")}
-        onClose={() => {}}
+        open={quickOpen}
+        folder={shownFolder}
+        recent={recent}
+        openFile={(path, o) => {
+          setRecent((r) => [path, ...r.filter((p) => p !== path)]);
+          openerFor("quickOpen")(path, o);
+        }}
+        onClose={() => setQuickOpen(false)}
       />
+      {unsaved && (
+        <Suspense>
+          <UnsavedDialog
+            paths={unsaved.paths}
+            blocked={unsaved.blocked}
+            onCancel={() => setUnsaved(null)}
+            onDiscard={() => {
+              for (const p of unsaved.paths) {
+                editorFor(p)?.discard();
+                drop(p);
+              }
+              setUnsaved(null);
+              unsaved.done();
+            }}
+            onSaveAll={() => {
+              const a = unsaved;
+              saveAll(a.paths)
+                .catch(() => false)
+                .then((ok) => {
+                  if (ok) a.done();
+                  const blocked = a.paths.flatMap((p) => editorFor(p)?.blocked() ?? []);
+                  setUnsaved((u) => (u !== a ? u : ok ? null : { ...a, blocked }));
+                });
+            }}
+          />
+        </Suspense>
+      )}
       {confirm && (
         <CloseConfirm
           title={confirm.title}
