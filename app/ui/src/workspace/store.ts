@@ -103,6 +103,7 @@ export type Action =
       column?: number;
       mode?: "file" | "diff";
       edit?: boolean;
+      // The workspace places a side open before dispatching; the reducer ignores it.
       side?: boolean;
       cwd?: string;
       paneId?: number;
@@ -771,17 +772,7 @@ function openViewer(
     mode: a.edit ? "edit" : (a.mode ?? "file"),
     cwd: a.cwd ?? null,
   };
-  if (!a.side) return addTabs(state, [tab], true, a.paneId, a.afterTabId);
-  const panes = state.panes;
-  const from = a.paneId ?? panes.find((p) => p.tabs.includes(a.afterTabId ?? ""))?.id;
-  const at = Math.max(
-    0,
-    panes.findIndex((p) => p.id === (from ?? state.focus)),
-  );
-  const next = panes[at + 1] ?? panes[at - 1];
-  if (next) return addTabs(state, [tab], true, next.id, next.active ?? undefined);
-  const here = addTabs(state, [tab], true, panes[at].id);
-  return splitWithTab(here, id, panes[at].id, "right");
+  return addTabs(state, [tab], true, a.paneId, a.afterTabId);
 }
 
 /** Takes in what Live knows of each chat tab's session and forgets sessions whose tab closed. */
