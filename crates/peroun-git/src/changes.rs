@@ -301,7 +301,12 @@ pub fn diff_no_index(
     let (Some(a_arg), Some(b_arg)) = (a.to_str(), b.to_str()) else {
         return Err(GitError::InvalidPath);
     };
+    // The user's line-end conversion would hide a change between CRLF and LF files.
     let args = [
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "core.attributesFile=",
         "diff",
         "--no-index",
         "--no-color",
