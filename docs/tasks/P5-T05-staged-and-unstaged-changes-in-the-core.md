@@ -2,10 +2,10 @@
 id: P5-T05
 title: "Staged and unstaged changes in the core"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: b9c0ea848634d27c7bd22582724bc2d536c80e08
+feat_commit: 95656f61f65eec4221a1a0681d1061a66e8c6d91
 ---
 
 # P5-T05: Staged and unstaged changes in the core

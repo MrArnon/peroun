@@ -2,10 +2,10 @@
 id: P5-T08
 title: "Editor view"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 78cdb02e2e3c3a8a62118b76b58f6f91d40c02ba
+feat_commit: eb7b71df0c2db024b1df3bb4efc1bd99d9328b46
 ---
 
 # P5-T08: Editor view

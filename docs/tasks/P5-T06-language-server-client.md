@@ -2,10 +2,10 @@
 id: P5-T06
 title: "Language server client"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 0da29731b171787da4c9887b308316f95ecf4f0a
+feat_commit: 38400b2182cc45b8fb6433d13d373ac070aa0bec
 ---
 
 # P5-T06: Language server client

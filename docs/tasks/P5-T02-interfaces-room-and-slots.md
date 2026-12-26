@@ -2,10 +2,10 @@
 id: P5-T02
 title: "Interfaces, room and slots"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-S1]
-test_commit: null
-feat_commit: null
+test_commit: 35cb7e8705020b7c56095301f11642a79df94594
+feat_commit: 5fa0debfb7a86f5343e9b816254ddc2b548dc8e0
 ---
 
 # P5-T02: Interfaces, room and slots

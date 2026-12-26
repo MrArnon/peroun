@@ -2,10 +2,10 @@
 id: P5-T01
 title: "Editor"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P2-T14, P5-T19]
 test_commit: null
-feat_commit: null
+feat_commit: 6a379172d3b83222884f75660b2bbd845c3f210c
 ---
 
 # P5-T01: Editor

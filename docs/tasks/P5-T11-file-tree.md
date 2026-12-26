@@ -2,10 +2,10 @@
 id: P5-T11
 title: "File tree"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 922139c13cfe98ad35e08eca604b9d4d882ba8e7
+feat_commit: d1877638d34cae2658d6ffdddfef3f7034afe1c3
 ---
 
 # P5-T11: File tree
