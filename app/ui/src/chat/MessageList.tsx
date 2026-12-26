@@ -1,15 +1,15 @@
 import { lazy, memo, Suspense, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
+import { AgentPlanSlot } from "../agents/AgentPlanSlot";
+import { SignInSlot } from "../agents/SignInSlot";
 import { MarkdownText } from "../MarkdownText";
 import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
 import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
-import { HooksItem } from "./HooksItem";
 import { MessageActions } from "./MessageActions";
 import { PermissionCard } from "./PermissionCard";
-import { PlanCard } from "./PlanCard";
 import { thinkingPreview } from "./preview";
 import type { ChatItem } from "./reducer";
 import { ToolCard } from "./ToolCard";
@@ -19,11 +19,15 @@ import "./stream.css";
 const QuestionCard = lazy(() =>
   import("./QuestionCard").then((m) => ({ default: m.QuestionCard })),
 );
+const PlanCard = lazy(() => import("./PlanCard").then((m) => ({ default: m.PlanCard })));
+const HooksItem = lazy(() => import("./HooksItem").then((m) => ({ default: m.HooksItem })));
 
 type Props = {
   items: ChatItem[];
   onRespond: (requestId: string, response: AgentResponse) => void;
   onEdit: (text: string) => void;
+  onSignIn?: (methodId: string) => void;
+  onRetry?: () => void;
   messageActions?: {
     availability: "ready" | "running" | "closed";
     onRewind(uuid: string): void;
@@ -34,7 +38,9 @@ type Props = {
 
 const INITIAL_ITEMS = 40;
 
-type Handlers = Pick<Props, "onRespond" | "onEdit" | "messageActions">;
+type Handlers = Pick<Props, "onRespond" | "onEdit" | "onSignIn" | "onRetry" | "messageActions">;
+
+const none = () => {};
 
 function Attachments({ item }: { item: Extract<ChatItem, { kind: "user" }> }) {
   const all = [...(item.images ?? []), ...(item.files ?? [])];
@@ -66,6 +72,8 @@ const ItemView = memo(function ItemView({
   item,
   onRespond,
   onEdit,
+  onSignIn = none,
+  onRetry = none,
   messageActions: actions,
 }: Handlers & { item: ChatItem }) {
   switch (item.kind) {
@@ -125,14 +133,38 @@ const ItemView = memo(function ItemView({
             <QuestionCard event={ev} {...common} />
           </Suspense>
         );
-      return <PlanCard event={ev} {...common} />;
+      return (
+        <Suspense
+          fallback={
+            <div className="card card-collapsed" role="status">
+              Loading plan…
+            </div>
+          }
+        >
+          <PlanCard event={ev} {...common} />
+        </Suspense>
+      );
     }
     case "blocked":
       return <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={onEdit} />;
     case "notice":
       return <div className="msg msg-notice">{item.text}</div>;
     case "hooks":
-      return <HooksItem entries={item.entries} more={item.more} />;
+      return (
+        <Suspense
+          fallback={
+            <div className="msg msg-notice" role="status">
+              Loading hooks…
+            </div>
+          }
+        >
+          <HooksItem entries={item.entries} more={item.more} />
+        </Suspense>
+      );
+    case "plan":
+      return <AgentPlanSlot entries={item.entries} />;
+    case "signIn":
+      return <SignInSlot methods={item.methods} onSignIn={onSignIn} onRetry={onRetry} />;
   }
 });
 
@@ -184,7 +216,14 @@ function itemKey(item: ChatItem, n: number): string {
   }
 }
 
-export function MessageList({ items, onRespond, onEdit, messageActions: actions }: Props) {
+export function MessageList({
+  items,
+  onRespond,
+  onEdit,
+  onSignIn,
+  onRetry,
+  messageActions: actions,
+}: Props) {
   const rows = useMemo(() => groupItems(items), [items]);
   return (
     <div className="message-list" role="log" aria-label="Messages">
@@ -202,6 +241,8 @@ export function MessageList({ items, onRespond, onEdit, messageActions: actions 
                 item={row.item}
                 onRespond={onRespond}
                 onEdit={onEdit}
+                onSignIn={onSignIn}
+                onRetry={onRetry}
                 messageActions={row.item.kind === "user" ? actions : undefined}
               />
             )}

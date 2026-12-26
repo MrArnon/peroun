@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { ListedSessionSlot } from "../agents/ListedSessionSlot";
 import {
   type AgentState,
   agentClose,
@@ -25,6 +26,7 @@ import {
   ptyList,
   ptyOpenResume,
   ptyOpenShell,
+  type SessionRow,
   type ViewerFile,
   viewerClose,
   viewerOpen,
@@ -832,6 +834,13 @@ export function Workspace() {
     dispatch({ type: "openTranscript", session });
   };
 
+  // Another agent's listed session has no transcript here; its tab shows the resume panel.
+  const listedRows = useRef(new Map<string, SessionRow>());
+  const openRow = (row: SessionRow) => {
+    if (row.listed) listedRows.current.set(row.id, row);
+    openTranscript(row);
+  };
+
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);
   useSessionMarks();
   const idOf = (t: Tab | undefined) =>
@@ -1021,7 +1030,18 @@ export function Workspace() {
             <RecentSessions onOpen={openTranscript} />
           </div>
         );
-      case "transcript":
+      case "transcript": {
+        const listed = listedRows.current.get(t.sessionId);
+        if (listed) {
+          return (
+            <ListedSessionSlot
+              row={listed}
+              onResume={() =>
+                void continueInChat(listed.agentSessionId ?? listed.id, t.cwd, paneId)
+              }
+            />
+          );
+        }
         return (
           <TranscriptPanel
             sessionId={t.sessionId}
@@ -1030,6 +1050,7 @@ export function Workspace() {
             onError={(e) => fail(paneId, e)}
           />
         );
+      }
       case "chat":
         return (
           <ChatView
@@ -1147,7 +1168,7 @@ export function Workspace() {
             }
           />
           <SessionSidebar
-            onSelectRow={openTranscript}
+            onSelectRow={openRow}
             empty={<EmptyState variant="history" />}
             liveStates={liveStates}
           />

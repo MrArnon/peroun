@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { Attachment, ModelOption, SlashCommand } from "../agent-types";
+import type { Attachment, ConfigOption, ModelOption, SlashCommand } from "../agent-types";
+import { AgentOptionsSlot } from "../agents/AgentOptionsSlot";
 import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
 import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
@@ -51,6 +52,9 @@ type Props = {
   effort?: string | null;
   onSetModel?: (model: string) => void;
   onSetEffort?: (level: string) => void;
+  /** Another agent's own options, shown in its options menu. */
+  agentOptions?: ConfigOption[];
+  onSetOption?: (configId: string, value: string | boolean) => void;
   context?: { usedTokens: number; windowTokens: number | null } | null;
 };
 
@@ -111,6 +115,8 @@ export function Composer({
   effort = null,
   onSetModel,
   onSetEffort,
+  agentOptions = [],
+  onSetOption,
   context,
 }: Props) {
   const [ownValue, setOwnValue] = useState("");
@@ -396,6 +402,9 @@ export function Composer({
               disabled={disabled}
               onSelect={onSetEffort}
             />
+          )}
+          {agentOptions.length > 0 && onSetOption && (
+            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} />
           )}
           {running && (
             <button

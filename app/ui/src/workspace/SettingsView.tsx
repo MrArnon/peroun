@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { AgentSettingsSlot } from "../agents/AgentSettingsSlot";
 import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
 import { LanguageSettingsSlot } from "../editor/lsp/LanguageSettingsSlot";
@@ -273,6 +274,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <ProfilesPanel onChanged={onProfilesChanged} />
       </section>
       <LanguageSettingsSlot />
+      <AgentSettingsSlot />
     </div>
   );
 }

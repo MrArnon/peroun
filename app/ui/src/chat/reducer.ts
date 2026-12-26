@@ -1,7 +1,9 @@
 import type {
   AgentEvent,
   AgentResponse,
+  AuthMethod,
   ModelOption,
+  PlanEntry,
   SentImage,
   SlashCommand,
   TaskInfo,
@@ -54,7 +56,9 @@ export type ChatItem =
     }
   | { kind: "blocked"; reason: string; prompt: string | null }
   | { kind: "notice"; text: string }
-  | { kind: "hooks"; entries: HookEntry[]; more: number };
+  | { kind: "hooks"; entries: HookEntry[]; more: number }
+  | { kind: "plan"; entries: PlanEntry[] }
+  | { kind: "signIn"; methods: AuthMethod[] };
 
 export type ChatState = {
   items: ChatItem[];
