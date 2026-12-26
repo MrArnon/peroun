@@ -30,7 +30,7 @@ pub(super) fn text(field: &Field, hint: Hint) -> Option<String> {
         Field::Float16(v) => float32(v.to_f32()),
         Field::Float(v) => float32(*v),
         Field::Double(v) => float_text(*v),
-        Field::Decimal(_) => field.to_string(),
+        Field::Decimal(_) => decimal_text(field),
         Field::Str(v) => v.clone(),
         Field::Bytes(v) => hex(v.data()),
         Field::Date(v) => date(i64::from(*v)),
@@ -57,6 +57,7 @@ fn json(field: &Field) -> Value {
         Field::Float16(v) => float(widen(v.to_f32())),
         Field::Float(v) => float(widen(*v)),
         Field::Double(v) => float(*v),
+        Field::Decimal(_) => decimal(decimal_text(field)),
         Field::Group(row) => Value::Object(
             row.get_column_iter()
                 .map(|(name, value)| (name.clone(), json(value)))
@@ -91,6 +92,26 @@ fn widen(value: f32) -> f64 {
 
 fn float(v: f64) -> Value {
     Number::from_f64(v).map_or_else(|| Value::String(v.to_string()), Value::Number)
+}
+
+/// The reader writes a scale-0 decimal with a trailing point.
+fn decimal_text(field: &Field) -> String {
+    let text = field.to_string();
+    match text.strip_suffix('.') {
+        Some(whole) => whole.to_string(),
+        None => text,
+    }
+}
+
+/// A number when an `f64` shows the same digits, else the exact text.
+fn decimal(text: String) -> Value {
+    let scale = text
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len());
+    match text.parse::<f64>() {
+        Ok(v) if format!("{v:.scale$}") == text => float(v),
+        _ => Value::String(text),
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -157,4 +178,39 @@ fn timestamp(value: i64, per_second: i64) -> String {
         clock(seconds.rem_euclid(86_400)),
         fraction(part, per_second)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use parquet::data_type::{ByteArray, Decimal};
+
+    use super::*;
+
+    #[test]
+    fn decimals_in_json_are_numbers_when_exact() {
+        let field = |d| Field::Decimal(d);
+        assert_eq!(
+            json(&field(Decimal::from_i32(150, 5, 2))),
+            serde_json::json!(1.5)
+        );
+        assert_eq!(
+            json(&field(Decimal::from_i64(-7, 3, 0))),
+            serde_json::json!(-7.0)
+        );
+        let wide = ByteArray::from(vec![
+            0x4b, 0x3b, 0x4c, 0xa8, 0x5a, 0x86, 0xc4, 0x7a, 0x09, 0x8a, 0x22, 0x3f, 0xff, 0xff,
+            0xff, 0xff,
+        ]);
+        let text = decimal_text(&field(Decimal::from_bytes(wide.clone(), 38, 4)));
+        assert_eq!(
+            json(&field(Decimal::from_bytes(wide, 38, 4))),
+            Value::String(text)
+        );
+    }
+
+    #[test]
+    fn a_whole_decimal_has_no_trailing_point() {
+        let field = Field::Decimal(Decimal::from_i32(123, 5, 0));
+        assert_eq!(text(&field, Hint::Plain).as_deref(), Some("123"));
+    }
 }

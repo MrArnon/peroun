@@ -151,6 +151,7 @@ pub fn guarded<T>(f: impl FnOnce() -> Result<T, String> + UnwindSafe) -> Result<
     catch_unwind(f).unwrap_or_else(|_| Err(UNREADABLE.to_string()))
 }
 
+// Two hashes under OS-seeded keys stand in for random bytes, without a new dependency.
 fn new_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -310,8 +311,8 @@ async fn blocking<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn table_open(app: AppHandle, id: String) -> Result<TableInfo, String> {
-    let file = granted(&app, &id)?;
-    blocking(app, move |s| s.open_with(&file.path)).await
+    let handle = app.clone();
+    blocking(app, move |s| s.open_with(&granted(&handle, &id)?.path)).await
 }
 
 #[tauri::command]
@@ -372,7 +373,10 @@ pub async fn table_find(
 }
 
 #[tauri::command]
-pub fn table_close(app: AppHandle, table_id: String) -> Result<(), String> {
-    app.state::<TableState>().close_with(&table_id);
-    Ok(())
+pub async fn table_close(app: AppHandle, table_id: String) -> Result<(), String> {
+    blocking(app, move |s| {
+        s.close_with(&table_id);
+        Ok(())
+    })
+    .await
 }
