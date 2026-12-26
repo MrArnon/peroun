@@ -76,13 +76,36 @@ impl Grant {
     }
 }
 
+/// The handle is the file at `path` itself, not one a link there points to, and where the system
+/// names a handle's file, that name is `path`.
 #[cfg(unix)]
 fn same_file(file: &File, path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    match (file.metadata(), std::fs::metadata(path)) {
-        (Ok(held), Ok(named)) => held.dev() == named.dev() && held.ino() == named.ino(),
-        _ => false,
-    }
+    let (Ok(held), Ok(named)) = (file.metadata(), std::fs::symlink_metadata(path)) else {
+        return false;
+    };
+    let same = held.dev() == named.dev() && held.ino() == named.ino();
+    // A file with several hard links may be named by any of them; each reads it by design.
+    same && (held.nlink() > 1 || handle_path(file).is_none_or(|own| own == path))
+}
+
+#[cfg(target_os = "macos")]
+fn handle_path(file: &File) -> Option<PathBuf> {
+    use nix::fcntl::{FcntlArg, fcntl};
+    let mut path = PathBuf::new();
+    fcntl(file, FcntlArg::F_GETPATH(&mut path)).ok()?;
+    Some(path)
+}
+
+#[cfg(target_os = "linux")]
+fn handle_path(file: &File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok()
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+fn handle_path(_: &File) -> Option<PathBuf> {
+    None
 }
 
 // Elsewhere std gives a handle's file identity only through unstable APIs, so only the path is
@@ -139,5 +162,32 @@ mod tests {
             file
         });
         assert_eq!(opened.err(), Some(TableError::Unreadable));
+    }
+
+    #[test]
+    fn a_link_to_the_opened_file_is_not_the_granted_file() {
+        let (_dir, grant, secret) = granted();
+        fs::remove_file(grant.path()).unwrap();
+        symlink(&secret, grant.path()).unwrap();
+        let file = open_regular(&secret).unwrap();
+        assert!(!same_file(&file, grant.path()));
+    }
+
+    #[test]
+    fn a_hard_link_in_the_root_still_opens() {
+        let (_dir, grant, secret) = granted();
+        fs::remove_file(grant.path()).unwrap();
+        fs::hard_link(&secret, grant.path()).unwrap();
+        assert!(grant.open().is_ok());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_handle_names_the_file_it_opened() {
+        let (_dir, grant, secret) = granted();
+        let file = open_regular(grant.path()).unwrap();
+        assert_eq!(handle_path(&file).as_deref(), Some(grant.path()));
+        let file = open_regular(&secret).unwrap();
+        assert_eq!(handle_path(&file), Some(secret));
     }
 }
