@@ -6,7 +6,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use peroun_lsp::documents::{Document, MAX_DOCUMENT_BYTES};
@@ -182,6 +182,8 @@ struct Entry {
     ready: bool,
     replaying: bool,
     pending: Vec<Op>,
+    line: Arc<Line>,
+    issued: u64,
 }
 
 struct Doc {
@@ -241,10 +243,67 @@ impl Op {
     }
 }
 
+/// The order an entry's document messages reach its server in: places are taken under the state
+/// lock, and each send waits for the places before it after the lock is released.
+#[derive(Default)]
+struct Line {
+    served: Mutex<u64>,
+    next: Condvar,
+}
+
+struct Turn {
+    line: Arc<Line>,
+    ticket: u64,
+}
+
+impl Turn {
+    fn wait(&self) -> MutexGuard<'_, u64> {
+        let mut served = self
+            .line
+            .served
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while *served != self.ticket {
+            served = self
+                .line
+                .next
+                .wait(served)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        served
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *self.wait() += 1;
+        self.line.next.notify_all();
+    }
+}
+
+/// Document messages for a server, sent in the order they were routed.
+struct Sending {
+    server: Arc<Server>,
+    ops: Vec<Op>,
+    turn: Turn,
+}
+
+impl Sending {
+    /// Whether the server's copy took every change.
+    fn send(self) -> bool {
+        let Sending { server, ops, turn } = self;
+        drop(turn.wait());
+        let mut took = true;
+        for op in ops {
+            took &= op.send(&server);
+        }
+        drop(turn);
+        took
+    }
+}
+
 fn lock(mutex: &Mutex<State>) -> MutexGuard<'_, State> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 // 128 bits from two randomly keyed hashes of a counter and the time.
@@ -363,14 +422,42 @@ fn completion_item(c: wire::Completion, index: u32, resolved: bool) -> Completio
 }
 
 #[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
+fn is_executable(path: &Path, _pathext: Option<&OsStr>) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    path.is_file()
+fn is_executable(path: &Path, pathext: Option<&OsStr>) -> bool {
+    path.is_file() && runs_by_extension(path, pathext)
+}
+
+/// Whether the file's extension is one `PATHEXT` lists, the system's default list without one.
+#[cfg(any(not(unix), test))]
+fn runs_by_extension(path: &Path, pathext: Option<&OsStr>) -> bool {
+    let Some(ext) = path.extension().and_then(OsStr::to_str) else {
+        return false;
+    };
+    pathext
+        .and_then(OsStr::to_str)
+        .unwrap_or(".COM;.EXE;.BAT;.CMD")
+        .split(';')
+        .filter_map(|e| e.strip_prefix('.'))
+        .any(|e| e.eq_ignore_ascii_case(ext))
+}
+
+/// Opens a file for reading only when the opened handle is a regular file; on Unix the open
+/// does not wait, so a file swapped for a FIFO never holds the thread.
+fn open_regular(path: &Path) -> Option<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NONBLOCK);
+    }
+    let file = options.open(path).ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
 }
 
 /// A `file:` URI's canonical path, when it is a regular file of at most 10 MiB the viewer
@@ -381,16 +468,12 @@ fn text_file(uri: &str) -> Option<PathBuf> {
         return None;
     }
     let path = std::fs::canonicalize(url.to_file_path().ok()?).ok()?;
-    let meta = std::fs::metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_DOCUMENT_BYTES as u64 {
+    let file = open_regular(&path)?;
+    if file.metadata().ok()?.len() > MAX_DOCUMENT_BYTES as u64 {
         return None;
     }
     let mut head = Vec::with_capacity(HEAD_BYTES);
-    std::fs::File::open(&path)
-        .ok()?
-        .take(HEAD_BYTES as u64)
-        .read_to_end(&mut head)
-        .ok()?;
+    file.take(HEAD_BYTES as u64).read_to_end(&mut head).ok()?;
     let kind = detect(&path, &head);
     matches!(kind, ViewKind::Code | ViewKind::Markdown | ViewKind::Html).then_some(path)
 }
@@ -421,6 +504,14 @@ fn stop_later(servers: Vec<Arc<Server>>) {
 }
 
 impl Entry {
+    fn turn(&mut self) -> Turn {
+        self.issued += 1;
+        Turn {
+            line: Arc::clone(&self.line),
+            ticket: self.issued - 1,
+        }
+    }
+
     /// Records a state; an event goes out only when the state or the whole percentage changes.
     fn set(
         &mut self,
@@ -470,13 +561,20 @@ impl Inner {
     }
 
     /// The owner's choice while it is still a program, else the first of the row's on the `PATH`.
-    fn program_for(&self, settings: &Settings, row: &Row) -> Option<PathBuf> {
-        settings
-            .programs
-            .get(row.group)
+    /// It reads the disk, so callers run it without the state lock.
+    fn program_for(&self, chosen: Option<&str>, row: &Row) -> Option<PathBuf> {
+        chosen
             .map(PathBuf::from)
-            .filter(|p| is_executable(p))
+            .filter(|p| self.runs(p))
             .or_else(|| self.found(row))
+    }
+
+    fn chosen(&self, group: &str) -> Option<String> {
+        lock(&self.state).settings.programs.get(group).cloned()
+    }
+
+    fn runs(&self, path: &Path) -> bool {
+        is_executable(path, self.pathext.as_deref())
     }
 
     fn found(&self, row: &Row) -> Option<PathBuf> {
@@ -567,7 +665,7 @@ impl Inner {
     }
 
     /// Forgets a document; its server closes the URI unless another document still holds it.
-    fn forget(st: &mut State, doc_id: &str) -> Option<(Arc<Server>, Op)> {
+    fn forget(st: &mut State, doc_id: &str) -> Option<Sending> {
         let doc = st.docs.remove(doc_id)?;
         let mut others = st.docs.values().filter(|d| d.key == doc.key).peekable();
         let any = others.peek().is_some();
@@ -604,12 +702,17 @@ impl Inner {
         }
     }
 
-    /// The server to send `op` to now, or `None` when it waits for the server or has none.
-    fn route(st: &mut State, key: &Key, op: Op) -> Option<(Arc<Server>, Op)> {
+    /// `op` to send now, in its place, or `None` when it waits for the server or has none.
+    fn route(st: &mut State, key: &Key, op: Op) -> Option<Sending> {
         let entry = st.servers.get_mut(key)?;
         let server = entry.server.clone()?;
         if entry.ready && !entry.replaying {
-            return Some((server, op));
+            let turn = entry.turn();
+            return Some(Sending {
+                server,
+                ops: vec![op],
+                turn,
+            });
         }
         entry.pending.push(op);
         None
@@ -650,35 +753,34 @@ impl Inner {
 impl Inner {
     /// Sends the documents that waited, in order, then lets later messages through.
     fn on_ready(&self, key: &Key, generation: u64) {
-        let mut emits = Vec::new();
-        let mut batch = {
-            let mut st = lock(&self.state);
-            let Some(entry) = Self::current(&mut st, key, generation) else {
-                return;
+        let mut first = true;
+        loop {
+            let mut emits = Vec::new();
+            let sending = {
+                let mut st = lock(&self.state);
+                let Some(entry) = Self::current(&mut st, key, generation) else {
+                    return;
+                };
+                if first {
+                    if entry.status.state == ServerState::Starting {
+                        entry.set(ServerState::Ready, None, None, &mut emits);
+                    }
+                    entry.replaying = true;
+                    first = false;
+                } else if entry.pending.is_empty() {
+                    (entry.ready, entry.replaying) = (true, false);
+                    return;
+                }
+                let ops = std::mem::take(&mut entry.pending);
+                let turn = entry.turn();
+                entry
+                    .server
+                    .clone()
+                    .map(|server| Sending { server, ops, turn })
             };
-            if entry.status.state == ServerState::Starting {
-                entry.set(ServerState::Ready, None, None, &mut emits);
-            }
-            entry.replaying = true;
-            entry
-                .server
-                .clone()
-                .map(|s| (s, std::mem::take(&mut entry.pending)))
-        };
-        self.emit(emits);
-        while let Some((server, ops)) = batch {
-            for op in ops {
-                op.send(&server);
-            }
-            let mut st = lock(&self.state);
-            let Some(entry) = Self::current(&mut st, key, generation) else {
-                return;
-            };
-            if entry.pending.is_empty() {
-                (entry.ready, entry.replaying) = (true, false);
-                batch = None;
-            } else {
-                batch = Some((server, std::mem::take(&mut entry.pending)));
+            self.emit(emits);
+            if let Some(sending) = sending {
+                sending.send();
             }
         }
     }
@@ -899,7 +1001,9 @@ impl LspHub {
         self.set_known(known);
         let known = lock(&inner.state).known.clone();
         let doc_id = new_id();
-        let place = inner.place(viewer, &known, id);
+        let place = (text.len() <= MAX_DOCUMENT_BYTES)
+            .then(|| inner.place(viewer, &known, id))
+            .flatten();
         let Some((place, uri)) = place.and_then(|p| file_uri(&p.path).map(|uri| (p, uri))) else {
             return Ok(LspDoc {
                 doc_id,
@@ -907,11 +1011,11 @@ impl LspHub {
             });
         };
         let row = &inner.rows[place.row];
+        let program = inner.program_for(inner.chosen(row.group).as_deref(), row);
         let (mut emits, mut stopping, mut closing) = (Vec::new(), Vec::new(), None);
         let (opening, status) = {
             let mut st = lock(&inner.state);
             let mut status = status_of(row.group, &place.folder, &place.root, ServerState::Consent);
-            let program = inner.program_for(&st.settings, row);
             status.program = program.as_deref().map(shown);
             if !st.settings.folders.contains(&shown(&place.folder)) {
                 return Ok(LspDoc { doc_id, status });
@@ -946,6 +1050,8 @@ impl LspHub {
                 ready: false,
                 replaying: false,
                 pending: Vec::new(),
+                line: Arc::default(),
+                issued: 0,
             });
             entry.idle_since = None;
             if entry.server.is_none() {
@@ -985,8 +1091,8 @@ impl LspHub {
                 .map_or_else(no_status, |e| e.status.clone());
             (opening, status)
         };
-        for (server, op) in closing.into_iter().chain(opening) {
-            op.send(&server);
+        for sending in closing.into_iter().chain(opening) {
+            sending.send();
         }
         stop_later(stopping);
         inner.emit(emits);
@@ -1017,7 +1123,7 @@ impl LspHub {
             };
             Inner::route(&mut st, &key, op)
         };
-        let resync = sending.is_some_and(|(server, op)| !op.send(&server));
+        let resync = sending.is_some_and(|s| !s.send());
         ChangeAnswer { resync }
     }
 
@@ -1030,16 +1136,16 @@ impl LspHub {
             let (key, op) = (doc.key.clone(), Op::Save(doc.uri.clone()));
             Inner::route(&mut st, &key, op)
         };
-        if let Some((server, op)) = sending {
-            op.send(&server);
+        if let Some(sending) = sending {
+            sending.send();
         }
     }
 
     /// Forgets the id; a server left with no documents stops after five idle minutes.
     pub fn close(&self, doc_id: &str) {
         let closing = Inner::forget(&mut lock(&self.inner.state), doc_id);
-        if let Some((server, op)) = closing {
-            op.send(&server);
+        if let Some(sending) = closing {
+            sending.send();
         }
     }
 
@@ -1113,6 +1219,13 @@ impl LspHub {
     /// Starts the document's server again, whatever stopped it.
     pub fn restart(&self, doc_id: &str) -> Result<LspDoc, String> {
         let inner = &self.inner;
+        let row = {
+            let st = lock(&inner.state);
+            let key = &st.docs.get(doc_id).ok_or(NOT_OPEN)?.key;
+            st.servers.get(key).ok_or(NOT_OPEN)?.row
+        };
+        let row = &inner.rows[row];
+        let program = inner.program_for(inner.chosen(row.group).as_deref(), row);
         let (mut emits, mut stopping) = (Vec::new(), Vec::new());
         let status = {
             let mut st = lock(&inner.state);
@@ -1123,7 +1236,7 @@ impl LspHub {
             let entry = servers.get_mut(&key).ok_or(NOT_OPEN)?;
             if !settings.folders.contains(&shown(&entry.folder)) {
                 entry.set(ServerState::Consent, None, None, &mut emits);
-            } else if let Some(program) = inner.program_for(settings, &inner.rows[entry.row]) {
+            } else if let Some(program) = program {
                 stopping.extend(entry.server.take());
                 (entry.program, entry.exhausted) = (program, false);
                 entry.restarts.clear();
@@ -1194,7 +1307,7 @@ impl LspHub {
             return Err(NO_LANGUAGE.into());
         }
         let chosen = match program {
-            Some(path) if path.is_absolute() && is_executable(&path) => Some(shown(&path)),
+            Some(path) if path.is_absolute() && self.inner.runs(&path) => Some(shown(&path)),
             Some(_) => return Err(NOT_A_PROGRAM.into()),
             None => None,
         };
@@ -1383,7 +1496,7 @@ pub async fn lsp_set_folder(app: AppHandle, folder: String, on: bool) -> Result<
 pub async fn lsp_pick_program(app: AppHandle, group: String) -> Result<Option<String>, String> {
     on_hub(app, move |app, hub| {
         use tauri_plugin_dialog::DialogExt;
-        let mut dialog = app.dialog().file().set_title("Choose Program");
+        let mut dialog = app.dialog().file().set_title("Choose program…");
         if let Some(window) = app.get_webview_window("main") {
             dialog = dialog.set_parent(&window);
         }
@@ -1503,4 +1616,213 @@ pub async fn lsp_restart(app: AppHandle, doc_id: String) -> Result<LspDoc, Strin
 #[tauri::command]
 pub async fn lsp_output(app: AppHandle, doc_id: String) -> Result<String, String> {
     on_hub(app, move |_, hub| Ok(hub.output(&doc_id))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ResolvedPaths;
+
+    fn leak(text: &str) -> &'static str {
+        Box::leak(text.to_string().into_boxed_str())
+    }
+
+    fn no_settings() -> Value {
+        json!({})
+    }
+
+    struct Lab {
+        _tmp: tempfile::TempDir,
+        base: PathBuf,
+        hub: LspHub,
+        viewer: ViewerState,
+    }
+
+    impl Lab {
+        fn new() -> Lab {
+            let tmp = tempfile::tempdir().unwrap();
+            let base = std::fs::canonicalize(tmp.path()).unwrap();
+            let fake =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/editor/fake-lsp.mjs");
+            let scenario = base.join("scenario.json");
+            let log = base.join("server.log");
+            std::fs::write(&scenario, json!({ "log": shown(&log) }).to_string()).unwrap();
+            let args: Vec<&'static str> = vec![
+                leak(&shown(&std::fs::canonicalize(fake).unwrap())),
+                leak(&shown(&scenario)),
+            ];
+            let row = Row {
+                group: "fake",
+                name: "Fake",
+                files: &[("fakelang", "fakelang")],
+                programs: &["node"],
+                args: Box::leak(args.into_boxed_slice()),
+                root_markers: &[],
+                topmost_root: false,
+                hint: "fake-install-command",
+                settings: no_settings,
+                init_options: no_settings,
+            };
+            let config = HubConfig {
+                rows: vec![row],
+                path_var: std::env::var_os("PATH").unwrap_or_default(),
+                env: std::env::vars().collect(),
+                settings_file: base.join("editor.json"),
+            };
+            let hub = LspHub::new(config, Box::new(|_| {}));
+            Lab {
+                _tmp: tmp,
+                base,
+                hub,
+                viewer: ViewerState::default(),
+            }
+        }
+
+        fn open(&self, text: &str) -> LspDoc {
+            let folder = self.base.join("alpha");
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = folder.join("beta.fakelang");
+            std::fs::write(&file, "fake\n").unwrap();
+            let known = vec![folder.clone()];
+            let (id, _) = self
+                .viewer
+                .admit(&shown(&file), &ResolvedPaths::new(8), &known)
+                .unwrap();
+            self.hub.set_known(&known);
+            self.hub.set_folder(&shown(&folder), true).unwrap();
+            self.hub.open(&self.viewer, &known, &id, 1, text).unwrap()
+        }
+
+        fn received(&self, method: &str) -> Vec<Value> {
+            std::fs::read_to_string(self.base.join("server.log"))
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .map(|e| e["received"].clone())
+                .filter(|m| m["method"] == method)
+                .collect()
+        }
+
+        fn versions(&self) -> Vec<i64> {
+            self.received("textDocument/didChange")
+                .iter()
+                .filter_map(|m| m["params"]["textDocument"]["version"].as_i64())
+                .collect()
+        }
+    }
+
+    fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    #[test]
+    fn turns_send_in_the_order_they_were_taken() {
+        let line = Arc::new(Line::default());
+        let first = Turn {
+            line: Arc::clone(&line),
+            ticket: 0,
+        };
+        let second = Turn {
+            line: Arc::clone(&line),
+            ticket: 1,
+        };
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let later = Arc::clone(&order);
+        let waiter = std::thread::spawn(move || {
+            drop(second.wait());
+            later.lock().unwrap().push(1);
+            drop(second);
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(order.lock().unwrap().is_empty(), "the second went first");
+        order.lock().unwrap().push(0);
+        drop(first);
+        waiter.join().unwrap();
+        assert_eq!(*order.lock().unwrap(), vec![0, 1]);
+    }
+
+    #[test]
+    fn concurrent_changes_reach_the_server_in_order() {
+        let lab = Lab::new();
+        let doc = lab.open("").doc_id;
+        wait_until("the open", || {
+            !lab.received("textDocument/didOpen").is_empty()
+        });
+        let edit = TextChange {
+            range: Some(Range {
+                start: Position {
+                    line: 0,
+                    character: 0,
+                },
+                end: Position {
+                    line: 0,
+                    character: 0,
+                },
+            }),
+            text: "x".into(),
+        };
+        let next = std::sync::atomic::AtomicI32::new(2);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..100 {
+                        let version = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let answer = lab.hub.change(&doc, version, std::slice::from_ref(&edit));
+                        assert!(!answer.resync, "version {version} asked for a resync");
+                    }
+                });
+            }
+        });
+        lab.hub.change(&doc, 10_000, std::slice::from_ref(&edit));
+        wait_until("the last change", || lab.versions().last() == Some(&10_000));
+        let versions = lab.versions();
+        assert!(
+            versions.windows(2).all(|w| w[0] < w[1]),
+            "changes reached the server out of order: {versions:?}"
+        );
+        lab.hub.shutdown_all();
+    }
+
+    #[test]
+    fn text_over_the_document_limit_starts_nothing() {
+        let lab = Lab::new();
+        let doc = lab.open(&"x".repeat(MAX_DOCUMENT_BYTES + 1));
+        assert_eq!(doc.status.state, ServerState::None);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!lab.base.join("server.log").exists(), "a server started");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_target_is_refused_without_waiting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fifo = std::fs::canonicalize(tmp.path()).unwrap().join("fake.cs");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let uri = url::Url::from_file_path(&fifo).unwrap().to_string();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || tx.send(text_file(&uri)));
+        let answer = rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the check waited");
+        assert_eq!(answer, None);
+    }
+
+    #[test]
+    fn pathext_names_runnable_files() {
+        let list = Some(OsStr::new(".COM;.EXE;.BAT;.CMD"));
+        assert!(runs_by_extension(Path::new("C:/fake/server.exe"), list));
+        assert!(runs_by_extension(Path::new("C:/fake/server.Cmd"), list));
+        assert!(!runs_by_extension(Path::new("C:/fake/notes.txt"), list));
+        assert!(!runs_by_extension(Path::new("C:/fake/server"), list));
+        assert!(runs_by_extension(Path::new("C:/fake/server.bat"), None));
+        assert!(!runs_by_extension(Path::new("C:/fake/server.ps1"), None));
+    }
 }
