@@ -97,7 +97,7 @@ pub fn refresh_command(index: Option<&Path>,
     resolve: impl FnOnce() -> Result<Launch, String>,          // resolve and consent, lane B's
     list: impl FnOnce(&Launch) -> Result<serde_json::Value, String>)
     -> Result<HistoryReport, String>;
-pub fn forget_in(index: &Path, agent_id: &str) -> Result<(), String>;  // forget_listed's body
+pub fn forget_in(index: &Path, agent_id: &str) -> Result<(), String>;
 pub fn should_refresh(live: &LiveSession, event: &serde_json::Value,
     consented: impl Fn(&str) -> bool) -> Option<String>;       // the agent id to refresh
 pub fn refresh_agent(agents: &AgentsState, host: &AgentHost, index: Option<&Path>, data: &Path,

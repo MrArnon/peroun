@@ -217,17 +217,19 @@ opening and closing, `acp-turns.test.ts` for turns.
   shown)" with the right N; `flood` of 10,001 `plan` updates emits 10,000 events and then the last
   plan once at the turn's end; so do 10,001 `current_mode_update`s for `modeChanged`; a `flood`
   with `when: "start"` is budgeted as the opening period.
-- `control_events_pass_every_budget`: a replay of 200 tool calls with 3 MiB diffs (past
-  `MAX_PERIOD_EVENT_BYTES`) still emits `ready`, and the held `plan` just after it; a turn past
-  both budgets still ends with `turnEnd`; a crash past them still emits `error` and `closed`; a
-  prompt refused past them still emits `promptBlocked`. The gate's own test (a recording `emit`
-  and every kind of `EVENT_CLASS.control` pushed through it past both budgets) sees each one.
+- `control_events_pass_every_budget`: a replay of 200 tool calls, each with old and new text of
+  `MAX_DIFF_BYTES` and each completed with a result (far past `MAX_PERIOD_EVENT_BYTES`), still emits
+  `ready`, and the held `plan` just after it; a turn past both budgets still ends with `turnEnd`; a
+  crash past them still emits `error` and `closed`; a prompt refused past them still emits
+  `promptBlocked`. The gate's own test (a recording `emit` and every kind of `EVENT_CLASS.control`
+  pushed through it past both budgets) sees each one.
 - `tool_state_is_bounded_and_freed`: 20 open calls each with a 2 MiB diff keep 16 diffs
   (`MAX_PERIOD_TOOL_STATE_BYTES`), the rest titled " (diff too large to show)" with `raw_input`
   absent; after one call's `toolResult` a new call's diff is kept again; in the next turn a call
   with a 2 MiB diff is kept whole.
-- `held_prompts_are_capped_in_bytes`: before `ready`, prompts of 8 MiB each: four are held, the
-  fifth is refused with `TEXT.busy`.
+- `held_prompts_are_capped_in_bytes`: before `ready`, prompts whose JSON is 7,340,032 B each:
+  four are held (29,360,128 B), the fifth (36,700,160 B, past `MAX_HELD_PROMPT_BYTES`) is refused
+  with `TEXT.busy`.
 - `tool_updates_are_capped_per_call`: 150 title changes of one call emit 100 `toolUpdate`s, then
   one more with the 150th title just before its `toolResult`.
 - `tool_calls_are_capped_per_period`: `MAX_PERIOD_TOOL_CALLS + 1` calls give that many tool uses

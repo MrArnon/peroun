@@ -765,8 +765,9 @@ impl Store { pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession
 ## Constraints
 
 - Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the existing gate). The plan adds at most 1.5 KiB
-  of initial JS: about 0.5 KiB in P6-T02 (the slots, the new event kinds' types, the three initial
-  wrappers `agentsList`, `agentsRefreshHistory` and `agentSetAgentMode`), 0.4 KiB in P6-T10 (the
+  of initial JS: about 0.5 KiB in P6-T02 (the slots, the new event kinds' types, the five initial
+  wrappers `agentsList`, `agentsRefreshHistory`, `agentSetAgentMode`, `agentAuthenticate` and
+  `agentSetConfig`), 0.4 KiB in P6-T10 (the
   agent choice's routing, the badge, the status line) and 0.6 KiB in P6-T11 (the reducer's new
   cases, the features check, the card's title fallback). As Plans 4 and 5 ruled, the shares are
   guidance; the gate and the plan cap, 0.8.0's initial JS plus 1,536 B as P6-S1's M1 measures it,
