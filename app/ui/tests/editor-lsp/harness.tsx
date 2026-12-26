@@ -10,6 +10,7 @@ import type {
   ServerStatus,
   ViewerFile,
 } from "../../src/api";
+import { dirtyPaths, drop } from "../../src/editor/dirty";
 import * as api from "../../src/editor/editorApi";
 import type { EditorProps } from "../../src/editor/types";
 import { awaitLibrary } from "../helpers/editor";
@@ -90,6 +91,8 @@ export const mocked = (name: (typeof EDITOR_API_NAMES)[number]) =>
   (api as unknown as Record<string, Mock>)[name];
 
 export function resetApi(): void {
+  // An earlier test's typed text would come back as a parked editor for the same path.
+  for (const path of dirtyPaths()) drop(path);
   for (const name of EDITOR_API_NAMES) mocked(name).mockReset().mockImplementation(never);
   mocked("lspOpen").mockResolvedValue(lspDoc("starting"));
   mocked("lspChange").mockResolvedValue({ resync: false });
