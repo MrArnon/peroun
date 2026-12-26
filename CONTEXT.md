@@ -14,7 +14,12 @@ Use these terms consistently in code, docs, commit messages and the UI.
 | Transcript | The readable rendering of a session's history |
 | Connection profile | How a session reaches its provider: inherit the agent's own settings, an API key, a cloud platform or a gateway |
 | Worktree | A separate git checkout of the same repository, used so parallel sessions don't touch each other's files |
-| Viewer | A read-only renderer for a document type (tables, PDF, HTML, Office files, images, notebooks) |
+| Viewer | A read-only tab that shows one file: code, a table, an image, a PDF, Markdown, HTML, a notebook, a DOCX or a PPTX. Opened from a chat file link, the Changes view or File → Open File… |
+| Viewer id | The opaque id the core gives a file it let a viewer open. Every later read names the id, never a path; at most 256 are open, and an id a tab reads is never evicted |
+| Kind | What the core decides a file is, from its first bytes and its name: code, table, image, PDF, Markdown, HTML, notebook, DOCX, PPTX or other. It picks the view; other offers the default app |
+| Change overlay | The code viewer's marks for a file's changes against the last commit: added, changed and removed lines, word marks and gutter shapes, with a diff inline or side by side |
+| Table id | The id of a table the core holds open for the grid, read page by page, sorted and searched there; at most 16 are open, and the least recently used is closed first |
+| Sandboxed frame | The frame in which HTML files and notebook HTML outputs are shown: no scripts, no navigation and nothing loaded from outside the document itself |
 | Task file | A Markdown file in `docs/tasks/` describing one unit of work and tracking its status |
 | Spike | A throwaway experiment that answers a question; its result goes in `docs/spikes/` |
 | Quality gate | `cargo xtask check`: every formatter, linter, test and policy check |

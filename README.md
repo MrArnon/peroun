@@ -33,6 +33,13 @@ fast and stays light. Everything stays on your machine.
 - **Change review.** A Changes tab lists the files a session touched, or every change in its
   folder, with a diff against the last commit. Hidden and right-to-left characters show as visible
   marks. Background commands and helper agents show in a tasks panel, where you can stop them.
+- **File viewers.** Open a file from a chat link at its line, from the Changes view or with
+  File → Open File…, in a read-only tab: code with syntax colours, find and its changes against
+  the last commit, inline or side by side; CSV, TSV and `.xlsx` tables in a grid you can sort and
+  search, even with millions of rows; images and PDF files with zoom, page jump and find;
+  rendered Markdown and HTML; notebooks with their outputs; DOCX pages and a PPTX slide outline.
+  Nothing in a file runs or loads from outside. On macOS, the system's quick preview is one key
+  away. Parquet, `.xls`, `.xlsb` and `.ods` files open in your default app for now.
 - **Sessions and keys.** Rename, pin, archive and mark sessions unread, and filter the list by
   what needs you, what runs, unread, pinned or archived. Open a terminal in a session's folder,
   cycle the mode with Shift+Tab, move between sessions with Ctrl+Tab and reopen a closed tab.

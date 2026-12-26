@@ -143,3 +143,33 @@ in stand-in engines only (`docs/spikes/s6-viewer-probe.md`); the rows below are 
 - [ ] macOS: Quick preview of `eta.docx`, `theta.pptx`, `gamma.xlsx` and `iota.pdf`: the panel
   shows each; write down whether it comes to the front; closing the panel ends the child; a second
   preview while one is open replaces it; quitting Peroun closes an open panel.
+
+Viewers (0.7.0), on macOS, Windows and Linux, in a release build; the fixtures are in
+`fixtures/viewers/`:
+
+- [ ] A chat file link opens the viewer at its line; ⌘-click or Ctrl-click opens the default app;
+  with Settings → Sessions → "Open file links in Peroun" off, a plain click opens the default app.
+- [ ] Open each fixture kind: code, CSV, `.xlsx`, an image, PDF, Markdown, HTML, a notebook, DOCX
+  and PPTX. A `.parquet`, `.xls`, `.xlsb` or `.ods` file offers the default app.
+- [ ] Let the agent edit a file open in a viewer: the view reloads with its changes and keeps its
+  line; a viewer in a hidden tab reloads when its tab is shown.
+- [ ] Switch the code viewer's modes: changes in place, Show diff inline and side by side, Hide
+  removed lines, Previous and Next change.
+- [ ] Sort and find in a CSV of a million rows or more, while it counts and after; select a cell
+  and Copy row.
+- [ ] Zoom an image and a PDF; in the PDF, jump to a page and find, by the Find button and by ⌘F
+  or Ctrl+F.
+- [ ] `hostile.html` in the HTML viewer, with `node fixtures/viewers/recording-server.mjs 47801
+  <log>` running and the system's own webview: the log stays empty and Peroun does not navigate.
+- [ ] macOS: Quick preview from the header and with ⌘Y; a second preview replaces the first.
+- [ ] File → Open File…, and ⌘O or Ctrl+O: the picked file opens in the focused pane.
+- [ ] The system's screen reader on the table grid (a cell is read with its row and column, and
+  the cell bar) and on the code view (lines, and the find count).
+- [ ] `nu.tiff` and `nu.heic`: write down where each shows and where it says "This image type
+  cannot be shown here".
+- [ ] A PDF of more than 15,000 pages: scroll from the top to the end and back with momentum; the
+  view does not jump, stall or flash an empty page.
+- [ ] Open 256 files in viewer tabs: the next open says "Too many files are open; close some
+  tabs"; close one and it opens. Reload the UI (Cmd+R or Ctrl+R): the viewer tabs close, and 256
+  files open again without that line.
+- [ ] About Peroun shows 0.7.0.
