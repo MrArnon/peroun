@@ -12,7 +12,7 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 │ peroun-paths     │ │ AgentBackend interface        │ │ peroun-pty (ConPTY on Win)  │
 │ peroun-index     │ │  ├ claude-sdk (Plan 2)        │ │ peroun-cli: `claude plugin` │
 │ (SQLite FTS5)     │ │  └ acp: other agents (Plan 6) │ │   and `claude mcp` (Plan 3)  │
-│                   │ │                               │ │ LSP proxy, DuckDB, calamine  │
+│                   │ │                               │ │ peroun-tables, peroun-docs   │
 └───────────────────┘ └───────────────────────────────┘ └──────────────────────────────┘
 ```
 
@@ -28,7 +28,9 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 | Agent sidecar | `AgentBackend` implementations: the first agent's SDK, ACP agents later | 2, 6 |
 | `peroun-cli` | Drives the agent's own CLI for plugins, marketplaces and MCP servers | 3 |
 | `peroun-secrets` | OS keychain entries for connection profiles and MCP server values; the key helpers | 2, 3 |
-| Viewers | Tables (DuckDB, calamine), PDF, HTML, Office, images, notebooks | 4 |
+| `peroun-tables` | Streams CSV and TSV and reads `.xlsx` sheets for the table viewer, within memory bounds; sort and find | 4 |
+| `peroun-docs` | Reads notebooks and slide decks into bounded models; checks a DOCX archive before the web view unpacks it | 4 |
+| Viewers | The core's access rule, kinds and reads (`app/src-tauri/src/viewer/`), and a lazy view per kind in `app/ui` | 4 |
 | Editor | Monaco, file tree, search, git, language servers over LSP | 5 |
 
 ## Release bundles
@@ -181,6 +183,53 @@ marks. The design and its decisions are in the
 - **The shell terminal.** `pty_open_shell` opens the user's shell in an open session's folder
   or a known repository (else the home folder) through the same `PtyHub`, with the user's own
   environment less the nested-session markers.
+
+## Viewers
+
+Read-only tabs for the files sessions touch. The design and its decisions are in the
+[viewers spec](specs/2026-12-26-viewers.md); the access rule is
+[ADR 0013](adr/0013-viewer-file-access.md).
+
+- **The access rule.** `viewer_open` admits a path only when, before it is resolved, it is
+  absolute, holds no `..` and lies under a known folder (known repositories and open session
+  folders), is a file the core resolved for a chat link, or a file the core granted in this run
+  (its own Open File… dialog, `viewer_pick`, or a relative open from a granted file); then its
+  canonical form must be a regular file inside that root. Links and the viewer share one lexical
+  check. The answer is an opaque viewer id that keeps its root; every later read names the id,
+  never a path, and checks the root again. At most 256 ids are open; an id a tab reads is never
+  evicted, and every id is forgotten when the page loads again.
+- **Kinds and reads.** `viewer/kind.rs` decides the kind from the first bytes and the name.
+  `viewer_text` decodes UTF-8 or UTF-16 text; `viewer_bytes` answers raw bytes, which the web
+  view turns into a `blob:` URL (the only change to the CSP is `blob:` in `img-src`). Each kind
+  has a size limit; reads open the file once, as a regular file, without blocking on special
+  files, and refuse a file whose kind changed since it was opened. `viewer_stat` gives the
+  size and modification time the open tab polls every 2 s while visible.
+  `viewer_open_relative` resolves a Markdown image or link inside the id's root.
+- **Changes.** `git_file_diff_full` in `peroun-git` gives a file's hunks against the last commit
+  with whole-file context, under the same hardening as the Changes view's readers.
+- **`peroun-tables`.** Streams CSV and TSV and reads `.xlsx` sheets behind a ZIP guard (entries,
+  declared and counted unpacked sizes, the packing ratio), a bound on shared strings and on the
+  sheet's box, and page and sample budgets. The table commands (`table_open`, `_rows`, `_status`,
+  `_sort`, `_find`, `_select_sheet`, `_set_header`, `_close`) run off the IPC thread; at most 16
+  tables are open. Legacy `.xls`, `.xlsb`, `.ods` and Parquet are `other`; a Parquet reader stays
+  behind the off-by-default `parquet` feature until a separate reader process can bound it.
+- **`peroun-docs`.** `notebook_read` streams a notebook into a bounded model (cells, outputs,
+  images, ANSI removed) and `slides_read` reads a deck into an outline with notes. Before
+  `viewer_bytes` hands a DOCX to the web view, `check_docx_package` bounds its archive and its
+  XML and refuses an archive that another reader would list differently.
+- **The quick preview.** On macOS `viewer_quick_look` runs `/usr/bin/qlmanage -p` as an argument
+  list off the main thread, replaces an open preview and stops it when Peroun quits.
+- **Lazy views.** The first chunk holds only the viewer slot and the open-file context.
+  `ViewerView` (header, router, errors, the stamp poll) and one view per kind (`CodeView`,
+  `TableView`, `ImageView`, `PdfView`, `MarkdownView`, `HtmlView`, `NotebookView`, `DocxView`,
+  `PptxView`) are lazy chunks; their shared parts are `viewerShared`. Code is tokenized in a
+  lazy worker; the PDF library, its worker and two image decoders, and the DOCX library, load
+  only with their views. Each has a budget in `app/ui/lazy-chunks.d/`, and the gate fails a lazy
+  chunk without one.
+- **Untrusted content.** HTML files and notebook HTML outputs render only in a sandboxed frame
+  with no permissions and its own CSP meta; Markdown renders no raw HTML and loads no remote
+  image; DOCX renders in a shadow root with links held and no frames; PDF annotations are
+  off. Markdown images load four at a time, at most 64 and 64 MiB a document.
 
 ## Principles
 

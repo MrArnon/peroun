@@ -49,16 +49,16 @@ const advance = (ms: number) =>
 const removeButtons = (section: HTMLElement) =>
   within(section).queryAllByRole("button", { name: "Remove from Live" });
 
-const openRemovalSetting = () => {
+const openRemovalSetting = async () => {
   fireEvent.click(
     within(screen.getByRole("navigation", { name: "Activity" })).getByRole("button", {
       name: "Settings",
     }),
   );
   const sidebar = screen.getByRole("complementary", { name: "Settings" });
-  return within(sidebar).getByRole("combobox", {
+  return (await within(sidebar).findByRole("combobox", {
     name: "Remove closed sessions from Live after",
-  }) as HTMLSelectElement;
+  })) as HTMLSelectElement;
 };
 
 beforeEach(() => {
@@ -150,7 +150,7 @@ test("clear_closed_removes_only_closed", async () => {
 
 test("removal_setting_persists", async () => {
   await seed([["k1", "alpha", "ready"]]);
-  const select = openRemovalSetting();
+  const select = await openRemovalSetting();
   expect(select.selectedOptions[0]).toHaveTextContent("1 hour");
   expect(
     within(select)
@@ -168,7 +168,7 @@ test("removal_setting_persists", async () => {
 
   cleanup();
   await renderApp();
-  const again = openRemovalSetting();
+  const again = await openRemovalSetting();
   expect(again.selectedOptions[0]).toHaveTextContent("4 hours");
 });
 

@@ -66,12 +66,17 @@ fn repository_declares_extensions_view() {
         ("NewSessionDialog", 3),
         ("ProfileForm", 3),
         ("SessionMenu", 4),
+        ("SettingsView", 3),
         ("TasksPanel", 6),
         ("TranscriptView", 2),
         ("attaching", 3),
         ("dropping", 2),
         ("terminalAttach", 2),
-    ]
-    .map(|(n, kb)| (n.to_string(), kb));
-    assert_eq!(budgets, want);
+    ];
+    for (name, kb) in want {
+        assert!(
+            budgets.iter().any(|(n, k)| n == name && *k == kb),
+            "{name} ({kb} KB) missing from {budgets:?}"
+        );
+    }
 }

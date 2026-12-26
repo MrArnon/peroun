@@ -2,10 +2,10 @@
 id: P4-T09
 title: "Slide outlines in the core"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T08]
-test_commit: null
-feat_commit: null
+test_commit: dac1d5ecdda9c8ecc0bc415861e6456b6440dce3
+feat_commit: 34d4a08b3999e1353e67af9978ac817b1e0cdac4
 ---
 
 # P4-T09: Slide outlines in the core

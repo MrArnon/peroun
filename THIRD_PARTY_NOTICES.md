@@ -17,18 +17,270 @@ may be copied from.
 create-tauri-app: Copyright (c) 2019 - 2020 Tauri Programme within The Commons Conservancy
 (from its `LICENSE_MIT`).
 
+## Bundled parts of dependencies
+
+`pdfjs-dist` ships two image decoders in its `wasm/` folder, which the UI build copies
+into `assets/pdf-decoders/` unchanged: JBIG2 (`jbig2_nowasm_fallback.js`, from PDFium,
+BSD-3-Clause; PDFium's license file also carries the Apache-2.0 text) and OpenJPEG
+(`openjpeg_nowasm_fallback.js`, BSD-2-Clause). Their license texts, from
+`pdfjs-dist/wasm/LICENSE_JBIG2` and `pdfjs-dist/wasm/LICENSE_OPENJPEG`:
+
+### JBIG2 (BSD-3-Clause)
+
+```text
+Copyright 2014 The PDFium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                                 Apache License
+                           Version 2.0, January 2004
+                        https://www.apache.org/licenses/
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+   1. Definitions.
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+   END OF TERMS AND CONDITIONS
+   APPENDIX: How to apply the Apache License to your work.
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+   Copyright [yyyy] [name of copyright owner]
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+       https://www.apache.org/licenses/LICENSE-2.0
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+### OpenJPEG (BSD-2-Clause)
+
+```text
+The copyright in this software is being made available under the 2-clauses
+BSD License, included below. This software may be subject to other third
+party and contributor rights, including patent rights, and no such rights
+are granted under this license.
+
+Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+Copyright (c) 2002-2014, Professor Benoit Macq
+Copyright (c) 2003-2014, Antonin Descampe
+Copyright (c) 2003-2009, Francois-Olivier Devaux
+Copyright (c) 2005, Herve Drolon, FreeImage Team
+Copyright (c) 2002-2003, Yannick Verschueren
+Copyright (c) 2001-2003, David Janssens
+Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+Copyright (c) 2012, CS Systemes d'Information, France
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS'
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Dependencies
 
 The Rust crates linked into the app and its key helper, on every platform, and the npm packages
 that ship in the app: the interface's production dependencies and the Claude Agent SDK used by
 the agent sidecar. The SDK is distributed under its own terms (ADR 0008), shown in its license
-text below; its per-platform packages are not shipped.
+text below; its per-platform packages are not shipped. `jszip`, offered under
+`(MIT OR GPL-3.0-or-later)`, is used under MIT.
 
 <!-- dependencies:start -->
 
 Generated by `cargo xtask notices` from cargo metadata and the installed npm packages;
 do not edit by hand.
-It lists 507 Rust crates and 107 npm packages.
+It lists 525 Rust crates and 123 npm packages.
 
 ### Rust crates
 
@@ -215,11 +467,23 @@ Authors: The gtk-rs Project Developers
 Authors: The gtk-rs Project Developers
 ```
 
+#### atoi_simd 0.18.1
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/RoDmitry/atoi_simd>
+- License text: [12](#license-text-12), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright 2022-NOW Dmitry Rodionov
+Copyright (c) 2022 Dmitry Rodionov
+```
+
 #### atomic-waker 1.1.2
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/smol-rs/atomic-waker>
-- License text: [4](#license-text-4), [3](#license-text-3), [12](#license-text-12)
+- License text: [4](#license-text-4), [3](#license-text-3), [13](#license-text-13)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -428,6 +692,16 @@ Authors: The gtk-rs Project Developers
 Authors: The gtk-rs Project Developers
 ```
 
+#### calamine 0.41.0
+
+- License: MIT
+- Source: <https://github.com/tafia/calamine>
+- License text: [6](#license-text-6)
+
+```text
+Copyright (c) 2016 Johann Tuffe
+```
+
 #### camino 1.2.6
 
 - License: MIT OR Apache-2.0
@@ -474,7 +748,7 @@ Copyright (c) 2018 Artyom Pavlov
 
 - License: Apache-2.0/MIT
 - Source: <https://github.com/emk/cesu8-rs>
-- License text: [13](#license-text-13)
+- License text: [14](#license-text-14)
 
 ```text
 Copyright (C) 2000-2010 Julian Seward.  All rights
@@ -494,7 +768,17 @@ Copyright (C) 2009-2014 Facebook, Inc.
 
 - License: MIT
 - Source: <https://github.com/mdsteele/rust-cfb>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
+
+```text
+Copyright (c) 2017 Matthew D. Steele
+```
+
+#### cfb 0.17.0
+
+- License: MIT
+- Source: <https://github.com/mdsteele/rust-cfb>
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Matthew D. Steele
@@ -522,6 +806,17 @@ Copyright (c) 2014 Alex Crichton
 Copyright (c) 2019-2026 The RustCrypto Project Developers
 ```
 
+#### chrono 0.4.46
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/chronotope/chrono>
+- License text: [16](#license-text-16)
+
+```text
+Copyright (c) 2014, Kang Seonghoon.
+(c) You must retain, in the Source form of any Derivative Works
+```
+
 #### cipher 0.4.4
 
 - License: MIT OR Apache-2.0
@@ -531,6 +826,16 @@ Copyright (c) 2019-2026 The RustCrypto Project Developers
 ```text
 (c) You must retain, in the Source form of any Derivative Works
 Copyright (c) 2016-2020 RustCrypto Developers
+```
+
+#### codepage 0.1.3
+
+- License: Apache-2.0 OR MIT
+- Source: <https://github.com/hsivonen/codepage>
+- License text: [17](#license-text-17), [4](#license-text-4), [18](#license-text-18)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
 ```
 
 #### combine 4.6.10
@@ -564,11 +869,21 @@ Copyright (c) 2015 Markus Westerlind
 Copyright (c) 2020-2026 The RustCrypto Project Developers
 ```
 
+#### constant_time_eq 0.6.2
+
+- License: CC0-1.0 OR MIT-0 OR Apache-2.0
+- Source: <https://codeberg.org/cesarb/constant_time_eq>
+- License text: [9](#license-text-9), [19](#license-text-19), [20](#license-text-20)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+```
+
 #### cookie 0.18.4
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/SergioBenitez/cookie-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -615,7 +930,7 @@ Copyright (c) 2012-2013 Mozilla Foundation
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/servo/core-foundation-rs>
-- License text: [16](#license-text-16), [4](#license-text-4), [3](#license-text-3)
+- License text: [21](#license-text-21), [4](#license-text-4), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -631,6 +946,17 @@ Copyright (c) 2012-2013 Mozilla Foundation
 ```text
 (c) You must retain, in the Source form of any Derivative Works
 Copyright (c) 2012-2013 Mozilla Foundation
+```
+
+#### core_detect 1.0.0
+
+- License: MIT/Apache-2.0
+- Source: <https://github.com/thomcc/core_detect>
+- License text: [4](#license-text-4), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright (c) 2017-2020 The Rust Project Developers
 ```
 
 #### cpufeatures 0.2.17
@@ -659,7 +985,7 @@ Copyright (c) 2020-2026 The RustCrypto Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/srijs/rust-crc32fast>
-- License text: [17](#license-text-17), [14](#license-text-14)
+- License text: [22](#license-text-22), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -670,7 +996,7 @@ Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/crossbeam-rs/crossbeam>
-- License text: [4](#license-text-4), [6](#license-text-6), [18](#license-text-18)
+- License text: [4](#license-text-4), [6](#license-text-6), [23](#license-text-23)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -716,7 +1042,7 @@ Copyright (c) 2021-2026 RustCrypto Developers
 - License: MPL-2.0
 - Source: <https://github.com/servo/rust-cssparser>
 - Used unmodified under the MPL-2.0; its source code is available at the address above.
-- License text: [19](#license-text-19)
+- License text: [24](#license-text-24)
 
 ```text
 (c) under Patent Claims infringed by Covered Software in the absence of
@@ -727,17 +1053,37 @@ Copyright (c) 2021-2026 RustCrypto Developers
 - License: MPL-2.0
 - Source: <https://github.com/servo/rust-cssparser>
 - Used unmodified under the MPL-2.0; its source code is available at the address above.
-- License text: [19](#license-text-19)
+- License text: [24](#license-text-24)
 
 ```text
 (c) under Patent Claims infringed by Covered Software in the absence of
+```
+
+#### csv 1.4.0
+
+- License: Unlicense/MIT
+- Source: <https://github.com/BurntSushi/rust-csv>
+- License text: [5](#license-text-5), [6](#license-text-6), [7](#license-text-7)
+
+```text
+Copyright (c) 2015 Andrew Gallant
+```
+
+#### csv-core 0.1.13
+
+- License: Unlicense/MIT
+- Source: <https://github.com/BurntSushi/rust-csv>
+- License text: [5](#license-text-5), [6](#license-text-6), [7](#license-text-7)
+
+```text
+Copyright (c) 2015 Andrew Gallant
 ```
 
 #### ctor 1.0.15
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/mmastrac/linktime>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -747,7 +1093,7 @@ Copyright (c) 2021-2026 RustCrypto Developers
 
 - License: MIT
 - Source: <https://github.com/TedDriggs/darling>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Ted Driggs
@@ -757,7 +1103,7 @@ Copyright (c) 2017 Ted Driggs
 
 - License: MIT
 - Source: <https://github.com/TedDriggs/darling>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Ted Driggs
@@ -767,7 +1113,7 @@ Copyright (c) 2017 Ted Driggs
 
 - License: MIT
 - Source: <https://github.com/TedDriggs/darling>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Ted Driggs
@@ -777,7 +1123,7 @@ Copyright (c) 2017 Ted Driggs
 
 - License: Apache-2.0/MIT
 - Source: <https://github.com/diwic/dbus-rs>
-- License text: [20](#license-text-20), [3](#license-text-3)
+- License text: [25](#license-text-25), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -796,11 +1142,23 @@ Copyright (c) 2014-2018 David Henningsson <diwic@ubuntu.com> and other contribut
 Copyright (c) 2016 secret-service Developers
 ```
 
+#### debug_unsafe 0.1.4
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/RoDmitry/debug_unsafe>
+- License text: [12](#license-text-12), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright 2025-NOW Dmitry Rodionov
+Copyright (c) 2025 Dmitry Rodionov
+```
+
 #### deranged 0.5.9
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/jhpratt/deranged>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -855,7 +1213,7 @@ Copyright (c) 2017 Artyom Pavlov
 
 - License: MIT OR Apache-2.0
 - Source: <https://codeberg.org/dirs/dirs-rs>
-- License text: [21](#license-text-21), [3](#license-text-3)
+- License text: [26](#license-text-26), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -866,7 +1224,7 @@ Copyright (c) 2018-2019 dirs-rs contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/dirs-dev/dirs-sys-rs>
-- License text: [21](#license-text-21), [3](#license-text-3)
+- License text: [26](#license-text-26), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -914,7 +1272,7 @@ Authors: Szymon Wieloch <szymon.wieloch@gmail.com>, OpenByte <development.openby
 
 - License: MIT
 - Source: <https://github.com/niklak/dom_query>
-- License text: [22](#license-text-22)
+- License text: [27](#license-text-27)
 
 ```text
 Copyright (c) 2023 Mykola Humanov
@@ -935,7 +1293,7 @@ Copyright (c) 2020 Ashish Myles and contributors
 
 - License: Apache-2.0 AND MIT
 - Source: <https://github.com/rust-windowing/winit>
-- License text: [17](#license-text-17), [23](#license-text-23)
+- License text: [22](#license-text-22), [28](#license-text-28)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -964,7 +1322,7 @@ Copyright © 2017-2018 Arm Limited
 - License: MPL-2.0
 - Source: <https://github.com/upsuper/dtoa-short>
 - Used unmodified under the MPL-2.0; its source code is available at the address above.
-- License text: [19](#license-text-19)
+- License text: [24](#license-text-24)
 
 ```text
 (c) under Patent Claims infringed by Covered Software in the absence of
@@ -974,7 +1332,7 @@ Copyright © 2017-2018 Arm Limited
 
 - License: CC0-1.0 OR MIT-0 OR Apache-2.0
 - Source: <https://gitlab.com/kornelski/dunce>
-- License text: [24](#license-text-24)
+- License text: [19](#license-text-19)
 
 ```text
 Authors: Kornel <kornel@geekhood.net>
@@ -994,11 +1352,22 @@ Authors: Kornel <kornel@geekhood.net>
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/nvzqz/embed-plist-rs>
-- License text: [4](#license-text-4), [14](#license-text-14)
+- License text: [4](#license-text-4), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
 Copyright (c) 2020 Nikolai Vazquez
+```
+
+#### encoding_rs 0.8.44
+
+- License: (Apache-2.0 OR MIT) AND BSD-3-Clause
+- Source: <https://github.com/hsivonen/encoding_rs>
+- License text: [29](#license-text-29), [4](#license-text-4), [18](#license-text-18), [30](#license-text-30)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
 ```
 
 #### endi 1.1.1
@@ -1015,7 +1384,7 @@ Authors: Zeeshan Ali Khan <zeenix@gmail.com>
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/meithecatte/enumflags2>
-- License text: [25](#license-text-25), [3](#license-text-3)
+- License text: [31](#license-text-31), [3](#license-text-3)
 
 ```text
 Copyright 2017-2023 Maik Klein, Maja Kądziołka
@@ -1026,7 +1395,7 @@ Copyright (c) 2017-2023 Maik Klein, Maja Kądziołka
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/meithecatte/enumflags2>
-- License text: [25](#license-text-25), [3](#license-text-3)
+- License text: [31](#license-text-31), [3](#license-text-3)
 
 ```text
 Copyright [2017] [Maik Klein]
@@ -1089,7 +1458,7 @@ Copyright (c) 2014 Chris Wong
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/sfackler/rust-fallible-iterator>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1100,11 +1469,22 @@ Copyright (c) 2015 The rust-openssl-verify Developers
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/sfackler/fallible-streaming-iterator>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
 Copyright (c) 2016 The fallible-streaming-iterator Developers
+```
+
+#### fast-float2 0.2.4
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/Alexhuszagh/fast-float-rust>
+- License text: [12](#license-text-12), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright 2021 Ivan Smirnov
 ```
 
 #### fastrand 2.5.0
@@ -1121,7 +1501,7 @@ Copyright (c) 2016 The fallible-streaming-iterator Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/image-rs/fdeflate>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1131,7 +1511,7 @@ Copyright (c) 2016 The fallible-streaming-iterator Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/Diggsey/rust-field-offset>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1142,7 +1522,7 @@ Copyright (c) 2016-2021 Diggory Blake, and other contributors.
 
 - License: MIT
 - Source: <https://github.com/wezterm/wezterm>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2018 Wez Furlong
@@ -1174,7 +1554,7 @@ Copyright (c) 2017 Contributors
 
 - License: Zlib
 - Source: <https://github.com/orlp/foldhash>
-- License text: [26](#license-text-26)
+- License text: [32](#license-text-32)
 
 ```text
 Copyright (c) 2024 Orson Peters
@@ -1184,7 +1564,7 @@ Copyright (c) 2024 Orson Peters
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/sfackler/foreign-types>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1195,7 +1575,7 @@ Copyright (c) 2017 The foreign-types Developers
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/sfackler/foreign-types>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1206,7 +1586,7 @@ Copyright (c) 2017 The foreign-types Developers
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/sfackler/foreign-types>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1228,7 +1608,7 @@ Copyright (c) 2013-2016 The rust-url developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1240,7 +1620,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1252,7 +1632,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1264,7 +1644,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1276,7 +1656,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/smol-rs/futures-lite>
-- License text: [4](#license-text-4), [3](#license-text-3), [12](#license-text-12)
+- License text: [4](#license-text-4), [3](#license-text-3), [13](#license-text-13)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1288,7 +1668,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1300,7 +1680,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1312,7 +1692,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1324,7 +1704,7 @@ Copyright (c) 2017 The Tokio Authors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-lang/futures-rs>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1416,7 +1796,7 @@ Copyright (c) 2015 Bartłomiej Kamiński
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/getrandom>
-- License text: [27](#license-text-27), [3](#license-text-3)
+- License text: [33](#license-text-33), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1428,7 +1808,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/getrandom>
-- License text: [27](#license-text-27), [3](#license-text-3)
+- License text: [33](#license-text-33), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1440,7 +1820,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/getrandom>
-- License text: [27](#license-text-27), [3](#license-text-3)
+- License text: [33](#license-text-33), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1575,7 +1955,7 @@ Copyright (c) 2016 Amanieu d'Antras
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/djc/hashlink>
-- License text: [4](#license-text-4), [28](#license-text-28)
+- License text: [4](#license-text-4), [34](#license-text-34)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1606,7 +1986,7 @@ Copyright (c) 2015 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/KokaKiwi/rust-hex>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1652,7 +2032,7 @@ Copyright (c) 2014 The html5ever Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/hyperium/http>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1726,7 +2106,7 @@ Copyright (c) 2023-2025 Sean McArthur
 
 - License: MIT
 - Source: <https://github.com/mdsteele/rust-ico>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2018 Matthew D. Steele
@@ -1736,7 +2116,7 @@ Copyright (c) 2018 Matthew D. Steele
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1746,7 +2126,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1756,7 +2136,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1766,7 +2146,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1776,7 +2156,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1786,7 +2166,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1796,7 +2176,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -1806,7 +2186,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/TedDriggs/ident_case>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Authors: Ted Driggs <ted.driggs@outlook.com>
@@ -1860,7 +2240,7 @@ Copyright (c) 2016--2017
 
 - License: MIT
 - Source: <https://github.com/bojand/infer>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2019 Bojan
@@ -1870,7 +2250,7 @@ Copyright (c) 2019 Bojan
 
 - License: ISC
 - Source: <https://github.com/hannobraun/inotify-rs>
-- License text: [30](#license-text-30)
+- License text: [36](#license-text-36)
 
 ```text
 Copyright (c) Hanno Braun and contributors
@@ -1880,7 +2260,7 @@ Copyright (c) Hanno Braun and contributors
 
 - License: ISC
 - Source: <https://github.com/hannobraun/inotify-sys>
-- License text: [30](#license-text-30)
+- License text: [36](#license-text-36)
 
 ```text
 Copyright (c) Hanno Braun and contributors
@@ -1902,7 +2282,7 @@ Copyright (c) 2022 Artyom Pavlov
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/krisprice/ipnet>
-- License text: [20](#license-text-20), [3](#license-text-3)
+- License text: [25](#license-text-25), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1913,7 +2293,7 @@ Copyright 2017 Juniper Networks, Inc.
 
 - License: MIT
 - Source: <https://github.com/TheLarkInn/is-docker>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2023 Sean Larkin
@@ -1923,7 +2303,7 @@ Copyright (c) 2023 Sean Larkin
 
 - License: MIT
 - Source: <https://github.com/TheLarkInn/is-wsl>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2023 Sean Larkin
@@ -1975,7 +2355,7 @@ Copyright (c) 2016 Prevoty, Inc. and jni-rs contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/jni-rs/jni-sys>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -1986,7 +2366,7 @@ Copyright (c) 2015 The rust-jni-sys Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/jni-rs/jni-sys>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2017,7 +2397,7 @@ Copyright (c) 2014 Alex Crichton
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/idubrov/json-patch>
-- License text: [17](#license-text-17), [14](#license-text-14)
+- License text: [22](#license-text-22), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2028,7 +2408,7 @@ Copyright (c) 2017 Ivan Dubrov
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/chanced/jsonptr>
-- License text: [15](#license-text-15), [14](#license-text-14)
+- License text: [12](#license-text-12), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2051,7 +2431,7 @@ Copyright (c) 2017 Pyfisch
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/hwchen/keyring-rs.git>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2093,7 +2473,7 @@ Copyright (c) 2016 William Orr <will@worrbase.com>
 
 - License: Apache-2.0 OR MIT
 - Source: <https://crates.io/crates/libappindicator/0.10.0>
-- License text: [4](#license-text-4), [14](#license-text-14)
+- License text: [4](#license-text-4), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2121,7 +2501,7 @@ Copyright (c) The Rust Project Developers
 
 - License: Apache-2.0/MIT
 - Source: <https://github.com/diwic/dbus-rs>
-- License text: [20](#license-text-20), [3](#license-text-3)
+- License text: [25](#license-text-25), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2133,7 +2513,7 @@ Copyright (c) 2014-2018 David Henningsson <diwic@ubuntu.com> and other contribut
 
 - License: ISC
 - Source: <https://github.com/nagisa/rust_libloading/>
-- License text: [30](#license-text-30)
+- License text: [36](#license-text-36)
 
 ```text
 Copyright © 2015, Simonas Kazlauskas
@@ -2143,7 +2523,7 @@ Copyright © 2015, Simonas Kazlauskas
 
 - License: MIT
 - Source: <https://gitlab.redox-os.org/redox-os/libredox.git>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2023 4lDO2
@@ -2163,7 +2543,7 @@ Copyright (c) 2014 The rusqlite developers
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/mmastrac/linktime>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2173,7 +2553,7 @@ Copyright (c) 2014 The rusqlite developers
 
 - License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - Source: <https://github.com/sunfishcode/linux-raw-sys>
-- License text: [31](#license-text-31), [4](#license-text-4), [32](#license-text-32), [3](#license-text-3)
+- License text: [37](#license-text-37), [4](#license-text-4), [38](#license-text-38), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2183,7 +2563,7 @@ Copyright (c) 2014 The rusqlite developers
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -2266,7 +2646,7 @@ Copyright (c) 2014 Sean McArthur
 
 - License: MIT OR Zlib OR Apache-2.0
 - Source: <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide>
-- License text: [14](#license-text-14), [9](#license-text-9), [26](#license-text-26)
+- License text: [15](#license-text-15), [9](#license-text-9), [32](#license-text-32)
 
 ```text
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -2281,7 +2661,7 @@ Copyright (c) 2020 Frommi
 
 - License: MIT OR Zlib OR Apache-2.0
 - Source: <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide>
-- License text: [14](#license-text-14), [9](#license-text-9), [26](#license-text-26)
+- License text: [15](#license-text-15), [9](#license-text-9), [32](#license-text-32)
 
 ```text
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -2306,11 +2686,21 @@ Copyright (c) 2014 Carl Lerche and other MIO contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/muda>
-- License text: [4](#license-text-4), [14](#license-text-14), [33](#license-text-33)
+- License text: [4](#license-text-4), [15](#license-text-15), [39](#license-text-39)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
 Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
+```
+
+#### multiversion_no_op 1.0.0
+
+- License: Apache-2.0 OR MIT
+- Source: <https://github.com/hsivonen/multiversion_no_op>
+- License text: [40](#license-text-40), [4](#license-text-4), [18](#license-text-18)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
 ```
 
 #### ndk 0.9.0
@@ -2384,7 +2774,7 @@ Copyright (c) 2015 Carl Lerche + nix-rust Authors
 
 - License: CC0-1.0
 - Source: <https://github.com/notify-rs/notify.git>
-- License text: [34](#license-text-34)
+- License text: [41](#license-text-41)
 
 ```text
 Authors: Félix Saparelli <me@passcod.name>, Daniel Faust <hessijames@gmail.com>, Aron Heinecke <Ox0p54r36@t-online.de>
@@ -2394,7 +2784,7 @@ Authors: Félix Saparelli <me@passcod.name>, Daniel Faust <hessijames@gmail.com>
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/hoodie/notify-rust>
-- License text: [17](#license-text-17), [14](#license-text-14)
+- License text: [22](#license-text-22), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2405,7 +2795,7 @@ Copyright (c) 2017 Hendrik Sollich
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/notify-rs/notify.git>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2505,7 +2895,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: BSD-3-Clause OR MIT OR Apache-2.0
 - Source: <https://github.com/illicitonion/num_enum>
-- License text: [9](#license-text-9), [35](#license-text-35), [3](#license-text-3)
+- License text: [9](#license-text-9), [42](#license-text-42), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2516,7 +2906,7 @@ Copyright (c) 2018, Daniel Wagner-Hall
 
 - License: BSD-3-Clause OR MIT OR Apache-2.0
 - Source: <https://github.com/illicitonion/num_enum>
-- License text: [9](#license-text-9), [35](#license-text-35), [3](#license-text-3)
+- License text: [9](#license-text-9), [42](#license-text-42), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2644,7 +3034,7 @@ Authors: Mads Marquart <mads@marquart.dk>
 
 - License: MIT
 - Source: <https://github.com/Byron/open-rs>
-- License text: [36](#license-text-36)
+- License text: [43](#license-text-43)
 
 ```text
 Copyright © `2015` `Sebastian Thiel`
@@ -2655,7 +3045,7 @@ Copyright © `2015` `Sebastian Thiel`
 - License: MPL-2.0
 - Source: <https://github.com/soc/option-ext.git>
 - Used unmodified under the MPL-2.0; its source code is available at the address above.
-- License text: [37](#license-text-37)
+- License text: [44](#license-text-44)
 
 ```text
 (c) under Patent Claims infringed by Covered Software in the absence of
@@ -2695,7 +3085,7 @@ Authors: The gtk-rs Project Developers
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/smol-rs/parking>
-- License text: [4](#license-text-4), [3](#license-text-3), [38](#license-text-38)
+- License text: [4](#license-text-4), [3](#license-text-3), [45](#license-text-45)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2830,7 +3220,7 @@ Copyright (c) 2015 nwin
 
 - License: MIT
 - Source: <https://github.com/wezterm/wezterm>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2018 Wez Furlong
@@ -2840,7 +3230,7 @@ Copyright (c) 2018 Wez Furlong
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -2850,7 +3240,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/jhpratt/powerfmt>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2862,7 +3252,7 @@ Copyright (c) 2023 Jacob Pratt et al.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/cryptocorrosion/cryptocorrosion>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2874,7 +3264,7 @@ Copyright (c) 2019 The CryptoCorrosion Contributors
 
 - License: MIT
 - Source: <https://github.com/emilio/precomputed-hash>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Emilio Cobos Álvarez
@@ -2934,7 +3324,7 @@ Copyright (c) 2016 Johann Tuffe
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/rand>
-- License text: [39](#license-text-39), [40](#license-text-40), [3](#license-text-3)
+- License text: [46](#license-text-46), [47](#license-text-47), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2946,7 +3336,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/rand>
-- License text: [41](#license-text-41), [40](#license-text-40), [3](#license-text-3)
+- License text: [48](#license-text-48), [47](#license-text-47), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2958,7 +3348,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/rand>
-- License text: [41](#license-text-41), [27](#license-text-27), [3](#license-text-3)
+- License text: [48](#license-text-48), [33](#license-text-33), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2970,7 +3360,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/rand_core>
-- License text: [42](#license-text-42), [43](#license-text-43), [3](#license-text-3)
+- License text: [49](#license-text-49), [50](#license-text-50), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2981,7 +3371,7 @@ Copyright (c) 2018-2026 The Rand Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/rust-random/rand>
-- License text: [41](#license-text-41), [43](#license-text-43), [3](#license-text-3)
+- License text: [48](#license-text-48), [50](#license-text-50), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -2993,7 +3383,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0 OR Zlib
 - Source: <https://github.com/rust-windowing/raw-window-handle>
-- License text: [9](#license-text-9), [14](#license-text-14), [26](#license-text-26)
+- License text: [9](#license-text-9), [15](#license-text-15), [32](#license-text-32)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3005,7 +3395,7 @@ Copyright (c) 2020 Osspial
 
 - License: MIT
 - Source: <https://gitlab.redox-os.org/redox-os/syscall>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2017 Redox OS Developers
@@ -3058,7 +3448,7 @@ Copyright (c) 2014 The Rust Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/seanmonstar/reqwest>
-- License text: [15](#license-text-15), [3](#license-text-3)
+- License text: [12](#license-text-12), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3070,7 +3460,7 @@ Copyright (c) 2016-2026 Sean McArthur
 
 - License: MIT
 - Source: <https://github.com/PolyMeilex/rfd>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2022 Bartłomiej Maryńczak
@@ -3105,7 +3495,7 @@ Copyright (c) 2014 The rusqlite developers
 
 - License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - Source: <https://github.com/bytecodealliance/rustix>
-- License text: [44](#license-text-44), [4](#license-text-4), [32](#license-text-32), [3](#license-text-3)
+- License text: [51](#license-text-51), [4](#license-text-4), [38](#license-text-38), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3116,6 +3506,16 @@ Copyright (c) 2014 The rusqlite developers
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/dtolnay/rustversion>
 - License text: [9](#license-text-9), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+```
+
+#### ryu 1.0.23
+
+- License: Apache-2.0 OR BSL-1.0
+- Source: <https://github.com/dtolnay/ryu>
+- License text: [9](#license-text-9), [52](#license-text-52)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3135,7 +3535,7 @@ Copyright (c) 2017 Andrew Gallant
 
 - License: MIT
 - Source: <https://github.com/GREsau/schemars>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2019 Graham Esau
@@ -3145,7 +3545,7 @@ Copyright (c) 2019 Graham Esau
 
 - License: MIT
 - Source: <https://github.com/GREsau/schemars>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2019 Graham Esau
@@ -3300,7 +3700,7 @@ Authors: The Servo Project Developers
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3333,7 +3733,7 @@ Copyright (c) 2015
 
 - License: BSD-2-Clause OR Apache-2.0
 - Source: <https://github.com/de-vri-es/serial2-rs>
-- License text: [46](#license-text-46), [47](#license-text-47)
+- License text: [54](#license-text-54), [55](#license-text-55)
 
 ```text
 Copyright 2021, Maarten de Vries <maarten@de-vri.es>
@@ -3344,7 +3744,7 @@ Copyright (c) 2021, Maarten de Vries <maarten@de-vri.es>
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/chippers/serialize-to-javascript>
-- License text: [4](#license-text-4), [14](#license-text-14)
+- License text: [4](#license-text-4), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3355,7 +3755,7 @@ Copyright (c) 2021 Chip Reed
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/chippers/serialize-to-javascript>
-- License text: [4](#license-text-4), [14](#license-text-14)
+- License text: [4](#license-text-4), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3449,17 +3849,27 @@ Copyright (c) 2017 tokio-jsonrpc developers
 
 - License: MIT
 - Source: <https://github.com/mcountryman/simd-adler32>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) [2021] [Marvin Countryman]
+```
+
+#### simdutf8 0.1.5
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/rusticstuff/simdutf8>
+- License text: [9](#license-text-9), [15](#license-text-15)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
 ```
 
 #### siphasher 1.0.5
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/jedisct1/rust-siphash>
-- License text: [48](#license-text-48), [4](#license-text-4), [3](#license-text-3)
+- License text: [56](#license-text-56), [4](#license-text-4), [3](#license-text-3)
 
 ```text
 Copyright 2012-2016 The Rust Project Developers.
@@ -3523,7 +3933,7 @@ Copyright (c) 2013-2017, The Gtk-rs Project Developers.
 
 - License: MIT
 - Source: <https://github.com/Spxg/sqlite-wasm-rs>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2024 Spxg
@@ -3544,7 +3954,7 @@ Copyright (c) 2017 Robert Grosse
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/nvzqz/static-assertions-rs>
-- License text: [4](#license-text-4), [14](#license-text-14)
+- License text: [4](#license-text-4), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3578,7 +3988,7 @@ Copyright (c) 2018 Akash Kurdekar
 
 - License: BSD-3-Clause
 - Source: <https://github.com/dalek-cryptography/subtle>
-- License text: [49](#license-text-49)
+- License text: [30](#license-text-30)
 
 ```text
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -3589,7 +3999,7 @@ Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/Brendonovich/swift-rs>
-- License text: [20](#license-text-20), [3](#license-text-3)
+- License text: [25](#license-text-25), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3641,7 +4051,7 @@ Copyright 2016 Nika Layzell
 
 - License: Apache-2.0
 - Source: <https://github.com/tauri-apps/tao>
-- License text: [17](#license-text-17), [50](#license-text-50)
+- License text: [22](#license-text-22), [57](#license-text-57)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3651,7 +4061,7 @@ Copyright 2016 Nika Layzell
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/tauri-apps/tao>
-- License text: [4](#license-text-4), [14](#license-text-14), [51](#license-text-51)
+- License text: [4](#license-text-4), [15](#license-text-15), [58](#license-text-58)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3662,7 +4072,7 @@ Copyright (c) 2022 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3673,7 +4083,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3684,7 +4094,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3695,7 +4105,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52), [9](#license-text-9), [14](#license-text-14)
+- License text: [59](#license-text-59), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3706,7 +4116,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52), [9](#license-text-9), [14](#license-text-14)
+- License text: [59](#license-text-59), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3717,7 +4127,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52), [9](#license-text-9), [14](#license-text-14)
+- License text: [59](#license-text-59), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3728,7 +4138,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52), [9](#license-text-9), [14](#license-text-14)
+- License text: [59](#license-text-59), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3739,7 +4149,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52), [9](#license-text-9), [14](#license-text-14)
+- License text: [59](#license-text-59), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3750,7 +4160,7 @@ Copyright (c) 2017 - Present The Tauri Programme in the Commons Conservancy
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3761,7 +4171,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3772,7 +4182,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3783,7 +4193,7 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/tauri-apps/winrt-notification>
-- License text: [53](#license-text-53), [9](#license-text-9), [14](#license-text-14)
+- License text: [60](#license-text-60), [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3816,7 +4226,7 @@ Copyright (c) 2015 Keegan McAllister
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/eminence/terminal-size>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3900,7 +4310,7 @@ Copyright (c) Jacob Pratt et al.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -3910,7 +4320,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: MIT
 - Source: <https://github.com/tokio-rs/tokio>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Tokio Contributors
@@ -3920,7 +4330,7 @@ Copyright (c) Tokio Contributors
 
 - License: MIT
 - Source: <https://github.com/tokio-rs/tokio>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Tokio Contributors
@@ -3930,7 +4340,7 @@ Copyright (c) Tokio Contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3941,7 +4351,7 @@ Copyright (c) Individual contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3952,7 +4362,7 @@ Copyright (c) Individual contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3963,7 +4373,7 @@ Copyright (c) Individual contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -3974,7 +4384,7 @@ Copyright (c) Individual contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/toml-rs/toml>
-- License text: [45](#license-text-45), [3](#license-text-3)
+- License text: [53](#license-text-53), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4055,7 +4465,7 @@ Copyright (c) 2019 Tokio Contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/tauri-apps/tray-icon>
-- License text: [4](#license-text-4), [14](#license-text-14), [54](#license-text-54)
+- License text: [4](#license-text-4), [15](#license-text-15), [61](#license-text-61)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4073,6 +4483,16 @@ Copyright (c) 2018-2023 Sean McArthur
 Copyright (c) 2016 Alex Crichton
 ```
 
+#### typed-path 0.13.0
+
+- License: MIT OR Apache-2.0
+- Source: <https://github.com/chipsenkbeil/typed-path>
+- License text: [9](#license-text-9), [3](#license-text-3)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+```
+
 #### typeid 1.0.3
 
 - License: MIT OR Apache-2.0
@@ -4087,7 +4507,7 @@ Copyright (c) 2016 Alex Crichton
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/paholg/typenum>
-- License text: [55](#license-text-55), [15](#license-text-15), [6](#license-text-6)
+- License text: [62](#license-text-62), [12](#license-text-12), [6](#license-text-6)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4099,7 +4519,7 @@ Copyright (c) 2014 Paho Lurie-Gregg
 
 - License: MIT
 - Source: <https://github.com/haraldh/rust_uds_windows>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation. All rights reserved.
@@ -4109,7 +4529,7 @@ Copyright (c) Microsoft Corporation. All rights reserved.
 
 - License: (MIT OR Apache-2.0) AND Unicode-3.0
 - Source: <https://github.com/dtolnay/unicode-ident>
-- License text: [9](#license-text-9), [3](#license-text-3), [57](#license-text-57)
+- License text: [9](#license-text-9), [3](#license-text-3), [64](#license-text-64)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4120,7 +4540,7 @@ Copyright © 1991-2023 Unicode, Inc.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/unicode-rs/unicode-segmentation>
-- License text: [16](#license-text-16), [4](#license-text-4), [3](#license-text-3)
+- License text: [21](#license-text-21), [4](#license-text-4), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4142,7 +4562,7 @@ Copyright (c) 2013-2025 The rust-url developers
 
 - License: MIT
 - Source: <https://github.com/denoland/rust-urlpattern>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2021 the Deno authors
@@ -4152,7 +4572,7 @@ Copyright (c) 2021 the Deno authors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/hsivonen/utf8_iter>
-- License text: [58](#license-text-58), [4](#license-text-4), [59](#license-text-59)
+- License text: [65](#license-text-65), [4](#license-text-4), [18](#license-text-18)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4162,7 +4582,7 @@ Copyright (c) 2021 the Deno authors
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/hsivonen/utf_types>
-- License text: [60](#license-text-60), [4](#license-text-4), [59](#license-text-59)
+- License text: [66](#license-text-66), [4](#license-text-4), [18](#license-text-18)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4204,7 +4624,7 @@ Copyright (c) 2018-2019 Sean McArthur
 
 - License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - Source: <https://github.com/bytecodealliance/wasi>
-- License text: [4](#license-text-4), [32](#license-text-32), [3](#license-text-3)
+- License text: [4](#license-text-4), [38](#license-text-38), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4214,7 +4634,7 @@ Copyright (c) 2018-2019 Sean McArthur
 
 - License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - Source: <https://github.com/bytecodealliance/wasi-rs>
-- License text: [4](#license-text-4), [32](#license-text-32), [3](#license-text-3)
+- License text: [4](#license-text-4), [38](#license-text-38), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4300,7 +4720,7 @@ Copyright (c) 2014 Alex Crichton
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/daxpedda/web-time>
-- License text: [15](#license-text-15), [14](#license-text-14)
+- License text: [12](#license-text-12), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4360,7 +4780,7 @@ Copyright (c) 2016 Boucher, Antoni <bouanto@zoho.com>
 
 - License: MIT/Apache-2.0
 - Source: <https://github.com/retep998/winapi-rs>
-- License text: [17](#license-text-17), [3](#license-text-3)
+- License text: [22](#license-text-22), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4399,7 +4819,7 @@ Authors: Peter Atashian <retep998@gmail.com>
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri-plugin-vibrancy>
-- License text: [4](#license-text-4), [14](#license-text-14), [61](#license-text-61)
+- License text: [4](#license-text-4), [15](#license-text-15), [67](#license-text-67)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4410,7 +4830,7 @@ Copyright (c) 2020-2022 Tauri Programme within The Commons Conservancy
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4421,7 +4841,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4432,7 +4852,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4443,7 +4863,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4454,7 +4874,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4465,7 +4885,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4476,7 +4896,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4487,7 +4907,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4498,7 +4918,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4509,7 +4929,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4520,7 +4940,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4531,7 +4951,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4542,7 +4962,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4553,7 +4973,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4564,7 +4984,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4575,7 +4995,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4586,7 +5006,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4597,7 +5017,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4608,7 +5028,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4619,7 +5039,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4630,7 +5050,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4641,7 +5061,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4652,7 +5072,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4663,7 +5083,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4674,7 +5094,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4685,7 +5105,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4696,7 +5116,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4707,7 +5127,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4718,7 +5138,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4729,7 +5149,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4740,7 +5160,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4751,7 +5171,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4762,7 +5182,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4773,7 +5193,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4784,7 +5204,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4795,7 +5215,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4806,7 +5226,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4817,7 +5237,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4828,7 +5248,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4839,7 +5259,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4850,7 +5270,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4861,7 +5281,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4872,7 +5292,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4883,7 +5303,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4894,7 +5314,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/microsoft/windows-rs>
-- License text: [15](#license-text-15), [56](#license-text-56)
+- License text: [12](#license-text-12), [63](#license-text-63)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4921,7 +5341,7 @@ Copyright (c) 2015 Igor Shaula
 
 - License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - Source: <https://github.com/bytecodealliance/wit-bindgen>
-- License text: [4](#license-text-4), [32](#license-text-32), [3](#license-text-3)
+- License text: [4](#license-text-4), [38](#license-text-38), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4931,7 +5351,7 @@ Copyright (c) 2015 Igor Shaula
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -4941,7 +5361,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/wry>
-- License text: [4](#license-text-4), [14](#license-text-14), [62](#license-text-62)
+- License text: [4](#license-text-4), [15](#license-text-15), [68](#license-text-68)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -4993,7 +5413,7 @@ Authors: Zeeshan Ali Khan <zeeshanak@gnome.org>
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5003,7 +5423,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5113,7 +5533,7 @@ Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
 
 - License: BSD-2-Clause OR Apache-2.0 OR MIT
 - Source: <https://github.com/google/zerocopy>
-- License text: [15](#license-text-15), [63](#license-text-63), [3](#license-text-3)
+- License text: [12](#license-text-12), [69](#license-text-69), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -5125,7 +5545,7 @@ Copyright 2019 The Fuchsia Authors.
 
 - License: BSD-2-Clause OR Apache-2.0 OR MIT
 - Source: <https://github.com/google/zerocopy>
-- License text: [15](#license-text-15), [63](#license-text-63), [3](#license-text-3)
+- License text: [12](#license-text-12), [69](#license-text-69), [3](#license-text-3)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -5137,7 +5557,7 @@ Copyright 2019 The Fuchsia Authors.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5147,7 +5567,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5179,7 +5599,7 @@ Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5189,7 +5609,7 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
@@ -5199,17 +5619,27 @@ Copyright © 2020-2024 Unicode, Inc.
 
 - License: Unicode-3.0
 - Source: <https://github.com/unicode-org/icu4x>
-- License text: [29](#license-text-29)
+- License text: [35](#license-text-35)
 
 ```text
 Copyright © 2020-2024 Unicode, Inc.
+```
+
+#### zip 9.10.1
+
+- License: MIT
+- Source: <https://github.com/zip-rs/zip2>
+- License text: [6](#license-text-6)
+
+```text
+Copyright (c) 2014 Mathijs van de Nes
 ```
 
 #### zlib-rs 0.6.10
 
 - License: Zlib
 - Source: <https://github.com/trifectatechfoundation/zlib-rs>
-- License text: [64](#license-text-64)
+- License text: [70](#license-text-70)
 
 #### zmij 1.0.23
 
@@ -5231,11 +5661,22 @@ Authors: David Tolnay <dtolnay@gmail.com>
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 ```
 
+#### zopfli 0.8.4
+
+- License: Apache-2.0
+- Source: <https://github.com/zopfli-rs/zopfli>
+- License text: [12](#license-text-12)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright 2011 Google Inc.
+```
+
 #### zruntime 0.2.5
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zruntime>
-- License text: [65](#license-text-65)
+- License text: [71](#license-text-71)
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
@@ -5317,7 +5758,7 @@ Authors: Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocain
 
 - License: Apache-2.0 OR MIT
 - Source: <https://github.com/tauri-apps/tauri>
-- License text: [9](#license-text-9), [14](#license-text-14)
+- License text: [9](#license-text-9), [15](#license-text-15)
 
 ```text
 (c) You must retain, in the Source form of any Derivative Works
@@ -5328,13 +5769,13 @@ Copyright (c) 2017 - Present Tauri Apps Contributors
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/tauri-apps/plugins-workspace>
-- License text: [52](#license-text-52)
+- License text: [59](#license-text-59)
 
 #### @types/debug 4.1.13
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5344,7 +5785,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5354,7 +5795,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5364,7 +5805,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5374,7 +5815,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5384,7 +5825,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5394,7 +5835,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5404,7 +5845,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: MIT
 - Source: <https://github.com/DefinitelyTyped/DefinitelyTyped>
-- License text: [56](#license-text-56)
+- License text: [63](#license-text-63)
 
 ```text
 Copyright (c) Microsoft Corporation.
@@ -5414,7 +5855,7 @@ Copyright (c) Microsoft Corporation.
 
 - License: ISC
 - Source: <https://github.com/ungap/structured-clone>
-- License text: [66](#license-text-66)
+- License text: [72](#license-text-72)
 
 ```text
 Copyright (c) 2021, Andrea Giammarchi, @WebReflection
@@ -5446,7 +5887,7 @@ Copyright (c) 2012-2013, Christopher Jeffrey (https://github.com/chjj/)
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/bail/v/2.0.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5456,7 +5897,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/ccount/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5466,7 +5907,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/character-entities/v/2.0.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5476,7 +5917,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/character-entities-html4/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5486,7 +5927,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/character-entities-legacy/v/3.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5496,7 +5937,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/character-reference-invalid/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5506,17 +5947,27 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/comma-separated-tokens/v/2.0.3>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+```
+
+#### core-util-is 1.0.3
+
+- License: MIT
+- Source: <https://github.com/isaacs/core-util-is>
+- License text: [74](#license-text-74)
+
+```text
+Author: Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)
 ```
 
 #### debug 4.4.3
 
 - License: MIT
 - Source: <https://github.com/debug-js/debug>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca>
@@ -5527,7 +5978,7 @@ Copyright (c) 2018-2021 Josh Junon
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/decode-named-character-reference/v/1.3.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5547,17 +5998,28 @@ Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/devlop/v/1.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2023 Titus Wormer <tituswormer@gmail.com>
+```
+
+#### docx-preview 0.4.1
+
+- License: Apache-2.0
+- Source: <https://github.com/VolodymyrBaydalka/docxjs>
+- License text: [25](#license-text-25)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+Copyright (c) 2016-2023 Volodymyr Baydalka
 ```
 
 #### escape-string-regexp 5.0.0
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/escape-string-regexp/v/5.0.0>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
@@ -5567,7 +6029,7 @@ Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/estree-util-is-identifier-name/v/3.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5587,7 +6049,7 @@ Copyright (c) 2014 Stefan Thomas
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/hast-util-to-jsx-runtime/v/2.3.7>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5597,7 +6059,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/hast-util-whitespace/v/3.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -5607,17 +6069,37 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes>
-- License text: [68](#license-text-68)
+- License text: [75](#license-text-75)
 
 ```text
 Copyright (c) Titus Wormer
+```
+
+#### immediate 3.0.6
+
+- License: MIT
+- Source: <https://github.com/calvinmetcalf/immediate>
+- License text: [3](#license-text-3)
+
+```text
+Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, Domenic Denicola, Brian Cavalier
+```
+
+#### inherits 2.0.4
+
+- License: ISC
+- Source: <https://github.com/isaacs/inherits>
+- License text: [76](#license-text-76)
+
+```text
+Copyright (c) Isaac Z. Schlueter
 ```
 
 #### inline-style-parser 0.2.9
 
 - License: MIT
 - Source: <https://github.com/remarkablemark/inline-style-parser>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2012 TJ Holowaychuk <tj@vision-media.ca>
@@ -5627,7 +6109,7 @@ Copyright (c) 2012 TJ Holowaychuk <tj@vision-media.ca>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/is-alphabetical/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -5637,7 +6119,7 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/is-alphanumerical/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -5647,7 +6129,7 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/is-decimal/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -5657,7 +6139,7 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/is-hexadecimal/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -5667,17 +6149,43 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/is-plain-obj/v/4.1.0>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 ```
 
+#### isarray 1.0.0
+
+- License: MIT
+- Source: <https://github.com/juliangruber/isarray>
+
+```text
+Author: Julian Gruber
+```
+
+#### jszip 3.10.2
+
+- License: (MIT OR GPL-3.0-or-later)
+- Source: <https://github.com/Stuk/jszip>
+- License text: [77](#license-text-77)
+
+```text
+Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso
+Copyright (C) 2007 Free Software Foundation, Inc. <http://fsf.org/>
+```
+
+#### lie 3.3.0
+
+- License: MIT
+- Source: <https://github.com/calvinmetcalf/lie>
+- License text: [78](#license-text-78)
+
 #### longest-streak 3.1.0
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/longest-streak/v/3.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
@@ -5687,7 +6195,7 @@ Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/markdown-table/v/3.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5697,7 +6205,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-find-and-replace/v/3.0.5>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5707,7 +6215,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-from-markdown/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5717,7 +6225,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm/v/3.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5727,7 +6235,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm-autolink-literal/v/2.1.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5737,7 +6245,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm-footnote/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5747,7 +6255,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm-strikethrough/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5757,7 +6265,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm-table/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5767,7 +6275,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-gfm-task-list-item/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5777,7 +6285,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-mdx-expression/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5787,7 +6295,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-mdx-jsx/v/3.2.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5797,7 +6305,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-mdxjs-esm/v/2.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5807,7 +6315,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-phrasing/v/4.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2017 Titus Wormer <tituswormer@gmail.com>
@@ -5818,7 +6326,7 @@ Copyright (c) 2017 Victor Felder <victor@draft.li>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-to-hast/v/13.2.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5828,7 +6336,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-to-markdown/v/2.2.6>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5838,7 +6346,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/mdast-util-to-string/v/4.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -5848,7 +6356,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5858,7 +6366,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-core-commonmark>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5868,7 +6376,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm/v/3.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5878,7 +6386,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-autolink-literal/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5888,7 +6396,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-footnote/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2021 Titus Wormer <tituswormer@gmail.com>
@@ -5898,7 +6406,7 @@ Copyright (c) 2021 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-strikethrough/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5908,7 +6416,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-table/v/2.1.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5918,7 +6426,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-tagfilter/v/2.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5928,7 +6436,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/micromark-extension-gfm-task-list-item/v/2.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
@@ -5938,7 +6446,7 @@ Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-factory-destination>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5948,7 +6456,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-factory-label>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5958,7 +6466,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-factory-space>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5968,7 +6476,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-factory-title>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5978,7 +6486,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-factory-whitespace>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5988,7 +6496,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-character>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -5998,7 +6506,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-chunked>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6008,7 +6516,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-classify-character>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6018,7 +6526,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-combine-extensions>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6028,7 +6536,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-decode-numeric-character-reference>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6038,7 +6546,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-decode-string>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6048,7 +6556,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-edit-map>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6058,7 +6566,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-encode>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6068,7 +6576,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-html-tag-name>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6078,7 +6586,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-normalize-identifier>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6088,7 +6596,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-resolve-all>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6098,7 +6606,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-sanitize-uri>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6108,7 +6616,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-subtokenize>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6118,7 +6626,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-symbol>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6128,7 +6636,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/micromark/micromark/tree/main/packages/micromark-util-types>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6144,21 +6652,57 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 Copyright (c) 2020 Vercel, Inc.
 ```
 
+#### pako 1.0.11
+
+- License: (MIT AND Zlib)
+- Source: <https://www.npmjs.com/package/pako/v/1.0.11>
+- License text: [75](#license-text-75)
+
+```text
+Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn
+```
+
 #### parse-entities 4.0.2
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/parse-entities/v/4.0.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
 ```
 
+#### pdfjs-dist 6.5.438
+
+- License: Apache-2.0
+- Source: <https://github.com/mozilla/pdf.js>
+- License text: [9](#license-text-9)
+
+```text
+(c) You must retain, in the Source form of any Derivative Works
+```
+
+#### prismjs 1.30.0
+
+- License: MIT
+- Source: <https://github.com/PrismJS/prism>
+- License text: [79](#license-text-79)
+
+```text
+Copyright (c) 2012 Lea Verou
+```
+
+#### process-nextick-args 2.0.1
+
+- License: MIT
+- Source: <https://github.com/calvinmetcalf/process-nextick-args>
+- License text: [80](#license-text-80)
+
 #### property-information 7.2.0
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/property-information/v/7.2.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
@@ -6168,7 +6712,7 @@ Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://github.com/react/react>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -6178,7 +6722,7 @@ Copyright (c) Meta Platforms, Inc. and affiliates.
 
 - License: MIT
 - Source: <https://github.com/react/react>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -6198,17 +6742,23 @@ Copyright (c) Espen Hovlandsdal
 
 - License: MIT
 - Source: <https://github.com/petyosi/react-virtuoso>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) 2020 Petyo Ivanov
 ```
 
+#### readable-stream 2.3.8
+
+- License: MIT
+- Source: <https://github.com/nodejs/readable-stream>
+- License text: [81](#license-text-81)
+
 #### remark-parse 11.0.0
 
 - License: MIT
 - Source: <https://github.com/remarkjs/remark/tree/main/packages/remark-parse>
-- License text: [68](#license-text-68)
+- License text: [75](#license-text-75)
 
 ```text
 Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
@@ -6218,37 +6768,63 @@ Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/remark-rehype/v/11.1.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
+```
+
+#### safe-buffer 5.1.2
+
+- License: MIT
+- Source: <https://github.com/feross/safe-buffer>
+- License text: [6](#license-text-6)
+
+```text
+Copyright (c) Feross Aboukhadijeh
 ```
 
 #### scheduler 0.28.0
 
 - License: MIT
 - Source: <https://github.com/react/react>
-- License text: [14](#license-text-14)
+- License text: [15](#license-text-15)
 
 ```text
 Copyright (c) Meta Platforms, Inc. and affiliates.
+```
+
+#### setimmediate 1.0.5
+
+- License: MIT
+- Source: <https://www.npmjs.com/package/setimmediate/v/1.0.5>
+- License text: [3](#license-text-3)
+
+```text
+Copyright (c) 2012 Barnesandnoble.com, llc, Donavon West, and Domenic Denicola
 ```
 
 #### space-separated-tokens 2.0.2
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/space-separated-tokens/v/2.0.2>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 ```
 
+#### string_decoder 1.1.1
+
+- License: MIT
+- Source: <https://github.com/nodejs/string_decoder>
+- License text: [81](#license-text-81)
+
 #### stringify-entities 4.0.5
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/stringify-entities/v/4.0.5>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
@@ -6268,7 +6844,7 @@ Copyright (c) 2017 Menglin "Mark" Xu <mark@remarkablemark.org>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/trim-lines/v/3.0.1>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
@@ -6278,7 +6854,7 @@ Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/trough/v/2.2.0>
-- License text: [68](#license-text-68)
+- License text: [75](#license-text-75)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -6288,7 +6864,7 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unified/v/11.0.5>
-- License text: [68](#license-text-68)
+- License text: [75](#license-text-75)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -6298,7 +6874,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unist-util-is/v/6.0.1>
-- License text: [69](#license-text-69)
+- License text: [82](#license-text-82)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -6308,7 +6884,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unist-util-position/v/5.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -6318,7 +6894,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unist-util-stringify-position/v/4.0.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -6328,7 +6904,7 @@ Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unist-util-visit/v/5.2.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6338,17 +6914,27 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/unist-util-visit-parents/v/6.1.0>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
+```
+
+#### util-deprecate 1.0.2
+
+- License: MIT
+- Source: <https://github.com/TooTallNate/util-deprecate>
+- License text: [75](#license-text-75)
+
+```text
+Copyright (c) 2014 Nathan Rajlich <nathan@tootallnate.net>
 ```
 
 #### vfile 6.0.3
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/vfile/v/6.0.3>
-- License text: [68](#license-text-68)
+- License text: [75](#license-text-75)
 
 ```text
 Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -6358,7 +6944,7 @@ Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/vfile-message/v/4.0.4>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
@@ -6368,7 +6954,7 @@ Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 - License: MIT
 - Source: <https://www.npmjs.com/package/zwitch/v/2.0.4>
-- License text: [67](#license-text-67)
+- License text: [73](#license-text-73)
 
 ```text
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -7302,6 +7888,210 @@ library.
 #### License text 12
 
 ````text
+Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
+
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
+
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
+
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
+
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
+
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
+
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
+
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
+
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+````
+
+#### License text 13
+
+````text
 ===============================================================================
 
 
@@ -7345,7 +8135,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-#### License text 13
+#### License text 14
 
 ````text
 Short version for non-lawyers:
@@ -7759,7 +8549,7 @@ their own copyright notices and license terms:
   copyright itself, held by the contributor.
 ````
 
-#### License text 14
+#### License text 15
 
 ````text
 MIT License
@@ -7784,10 +8574,46 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-#### License text 15
+#### License text 16
 
 ````text
-Apache License
+Rust-chrono is dual-licensed under The MIT License [1] and
+Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
+contributors.
+
+Nota Bene: This is same as the Rust Project's own license.
+
+
+[1]: <http://opensource.org/licenses/MIT>, which is reproduced below:
+
+~~~~
+The MIT License (MIT)
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~
+
+
+[2]: <http://www.apache.org/licenses/LICENSE-2.0>, which is reproduced below:
+
+~~~~
+                              Apache License
                         Version 2.0, January 2004
                      http://www.apache.org/licenses/
 
@@ -7974,6 +8800,7 @@ APPENDIX: How to apply the Apache License to your work.
    same "printed page" as the copyright notice for easier
    identification within third-party archives.
 
+Copyright [yyyy] [name of copyright owner]
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -7986,9 +8813,199 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+~~~~
 ````
 
-#### License text 16
+#### License text 17
+
+````text
+codepage is copyright 2018 Mozilla Foundation.
+
+Licensed under the Apache License, Version 2.0
+<LICENSE-APACHE or
+https://www.apache.org/licenses/LICENSE-2.0> or the MIT
+license <LICENSE-MIT or https://opensource.org/licenses/MIT>,
+at your option. All files in the project carrying such
+notice may not be copied, modified, or distributed except
+according to those terms.
+````
+
+#### License text 18
+
+````text
+Copyright Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+#### License text 19
+
+````text
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
+    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
+    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
+    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
+    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
+    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
+    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
+    HEREUNDER.
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer
+exclusive Copyright and Related Rights (defined below) upon the creator
+and subsequent owner(s) (each and all, an "owner") of an original work of
+authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for
+the purpose of contributing to a commons of creative, cultural and
+scientific works ("Commons") that the public can reliably and without fear
+of later claims of infringement build upon, modify, incorporate in other
+works, reuse and redistribute as freely as possible in any form whatsoever
+and for any purposes, including without limitation commercial purposes.
+These owners may contribute to the Commons to promote the ideal of a free
+culture and the further production of creative, cultural and scientific
+works, or to gain reputation or greater distribution for their Work in
+part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any
+expectation of additional consideration or compensation, the person
+associating CC0 with a Work (the "Affirmer"), to the extent that he or she
+is an owner of Copyright and Related Rights in the Work, voluntarily
+elects to apply CC0 to the Work and publicly distribute the Work under its
+terms, with knowledge of his or her Copyright and Related Rights in the
+Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be
+protected by copyright and related or neighboring rights ("Copyright and
+Related Rights"). Copyright and Related Rights include, but are not
+limited to, the following:
+
+  i. the right to reproduce, adapt, distribute, perform, display,
+     communicate, and translate a Work;
+ ii. moral rights retained by the original author(s) and/or performer(s);
+iii. publicity and privacy rights pertaining to a person's image or
+     likeness depicted in a Work;
+ iv. rights protecting against unfair competition in regards to a Work,
+     subject to the limitations in paragraph 4(a), below;
+  v. rights protecting the extraction, dissemination, use and reuse of data
+     in a Work;
+ vi. database rights (such as those arising under Directive 96/9/EC of the
+     European Parliament and of the Council of 11 March 1996 on the legal
+     protection of databases, and under any national implementation
+     thereof, including any amended or successor version of such
+     directive); and
+vii. other similar, equivalent or corresponding rights throughout the
+     world based on applicable law or treaty, and any national
+     implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention
+of, applicable law, Affirmer hereby overtly, fully, permanently,
+irrevocably and unconditionally waives, abandons, and surrenders all of
+Affirmer's Copyright and Related Rights and associated claims and causes
+of action, whether now known or unknown (including existing as well as
+future claims and causes of action), in the Work (i) in all territories
+worldwide, (ii) for the maximum duration provided by applicable law or
+treaty (including future time extensions), (iii) in any current or future
+medium and for any number of copies, and (iv) for any purpose whatsoever,
+including without limitation commercial, advertising or promotional
+purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
+member of the public at large and to the detriment of Affirmer's heirs and
+successors, fully intending that such Waiver shall not be subject to
+revocation, rescission, cancellation, termination, or any other legal or
+equitable action to disrupt the quiet enjoyment of the Work by the public
+as contemplated by Affirmer's express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason
+be judged legally invalid or ineffective under applicable law, then the
+Waiver shall be preserved to the maximum extent permitted taking into
+account Affirmer's express Statement of Purpose. In addition, to the
+extent the Waiver is so judged Affirmer hereby grants to each affected
+person a royalty-free, non transferable, non sublicensable, non exclusive,
+irrevocable and unconditional license to exercise Affirmer's Copyright and
+Related Rights in the Work (i) in all territories worldwide, (ii) for the
+maximum duration provided by applicable law or treaty (including future
+time extensions), (iii) in any current or future medium and for any number
+of copies, and (iv) for any purpose whatsoever, including without
+limitation commercial, advertising or promotional purposes (the
+"License"). The License shall be deemed effective as of the date CC0 was
+applied by Affirmer to the Work. Should any part of the License for any
+reason be judged legally invalid or ineffective under applicable law, such
+partial invalidity or ineffectiveness shall not invalidate the remainder
+of the License, and in such case Affirmer hereby affirms that he or she
+will not (i) exercise any of his or her remaining Copyright and Related
+Rights in the Work or (ii) assert any associated claims and causes of
+action with respect to the Work, in either case contrary to Affirmer's
+express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+
+ a. No trademark or patent rights held by Affirmer are waived, abandoned,
+    surrendered, licensed or otherwise affected by this document.
+ b. Affirmer offers the Work as-is and makes no representations or
+    warranties of any kind concerning the Work, express, implied,
+    statutory or otherwise, including without limitation warranties of
+    title, merchantability, fitness for a particular purpose, non
+    infringement, or the absence of latent or other defects, accuracy, or
+    the present or absence of errors, whether or not discoverable, all to
+    the greatest extent permissible under applicable law.
+ c. Affirmer disclaims responsibility for clearing rights of other persons
+    that may apply to the Work or any use thereof, including without
+    limitation any person's Copyright and Related Rights in the Work.
+    Further, Affirmer disclaims responsibility for obtaining any necessary
+    consents, permissions or other rights required for any use of the
+    Work.
+ d. Affirmer understands and acknowledges that Creative Commons is not a
+    party to this document and has no duty or obligation with respect to
+    this CC0 or use of the Work.
+````
+
+#### License text 20
+
+````text
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+````
+
+#### License text 21
 
 ````text
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -7998,7 +9015,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ````
 
-#### License text 17
+#### License text 22
 
 ````text
 Apache License
@@ -8203,7 +9220,7 @@ Apache License
    limitations under the License.
 ````
 
-#### License text 18
+#### License text 23
 
 ````text
 ===============================================================================
@@ -8799,7 +9816,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-#### License text 19
+#### License text 24
 
 ````text
 Mozilla Public License Version 2.0
@@ -9176,7 +10193,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ````
 
-#### License text 20
+#### License text 25
 
 ````text
 Apache License
@@ -9380,7 +10397,7 @@ Apache License
    limitations under the License.
 ````
 
-#### License text 21
+#### License text 26
 
 ````text
 Apache License
@@ -9558,7 +10575,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
    of your accepting any such warranty or additional liability.
 ````
 
-#### License text 22
+#### License text 27
 
 ````text
 MIT License
@@ -9589,7 +10606,7 @@ derived from the "nipper" project (https://github.com/importcjj/nipper),
 developed by Chen Jiaju, licensed under the MIT License and the Apache License 2.0 (dual licensed).
 ````
 
-#### License text 23
+#### License text 28
 
 ````text
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -9637,133 +10654,58 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 ````
 
-#### License text 24
+#### License text 29
 
 ````text
-Creative Commons Legal Code
+encoding_rs is copyright Mozilla Foundation.
 
-CC0 1.0 Universal
+Licensed under the Apache License, Version 2.0
+<LICENSE-APACHE or
+https://www.apache.org/licenses/LICENSE-2.0> or the MIT
+license <LICENSE-MIT or https://opensource.org/licenses/MIT>,
+at your option. All files in the project carrying such
+notice may not be copied, modified, or distributed except
+according to those terms.
 
-    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
-    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
-    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
-    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
-    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
-    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
-    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
-    HEREUNDER.
+This crate includes data derived from the data files supplied
+with the WHATWG Encoding Standard, which, when incorporated into
+source code, are licensed under the BSD 3-Clause License
+<LICENSE-WHATWG>.
 
-Statement of Purpose
-
-The laws of most jurisdictions throughout the world automatically confer
-exclusive Copyright and Related Rights (defined below) upon the creator
-and subsequent owner(s) (each and all, an "owner") of an original work of
-authorship and/or a database (each, a "Work").
-
-Certain owners wish to permanently relinquish those rights to a Work for
-the purpose of contributing to a commons of creative, cultural and
-scientific works ("Commons") that the public can reliably and without fear
-of later claims of infringement build upon, modify, incorporate in other
-works, reuse and redistribute as freely as possible in any form whatsoever
-and for any purposes, including without limitation commercial purposes.
-These owners may contribute to the Commons to promote the ideal of a free
-culture and the further production of creative, cultural and scientific
-works, or to gain reputation or greater distribution for their Work in
-part through the use and efforts of others.
-
-For these and/or other purposes and motivations, and without any
-expectation of additional consideration or compensation, the person
-associating CC0 with a Work (the "Affirmer"), to the extent that he or she
-is an owner of Copyright and Related Rights in the Work, voluntarily
-elects to apply CC0 to the Work and publicly distribute the Work under its
-terms, with knowledge of his or her Copyright and Related Rights in the
-Work and the meaning and intended legal effect of CC0 on those rights.
-
-1. Copyright and Related Rights. A Work made available under CC0 may be
-protected by copyright and related or neighboring rights ("Copyright and
-Related Rights"). Copyright and Related Rights include, but are not
-limited to, the following:
-
-  i. the right to reproduce, adapt, distribute, perform, display,
-     communicate, and translate a Work;
- ii. moral rights retained by the original author(s) and/or performer(s);
-iii. publicity and privacy rights pertaining to a person's image or
-     likeness depicted in a Work;
- iv. rights protecting against unfair competition in regards to a Work,
-     subject to the limitations in paragraph 4(a), below;
-  v. rights protecting the extraction, dissemination, use and reuse of data
-     in a Work;
- vi. database rights (such as those arising under Directive 96/9/EC of the
-     European Parliament and of the Council of 11 March 1996 on the legal
-     protection of databases, and under any national implementation
-     thereof, including any amended or successor version of such
-     directive); and
-vii. other similar, equivalent or corresponding rights throughout the
-     world based on applicable law or treaty, and any national
-     implementations thereof.
-
-2. Waiver. To the greatest extent permitted by, but not in contravention
-of, applicable law, Affirmer hereby overtly, fully, permanently,
-irrevocably and unconditionally waives, abandons, and surrenders all of
-Affirmer's Copyright and Related Rights and associated claims and causes
-of action, whether now known or unknown (including existing as well as
-future claims and causes of action), in the Work (i) in all territories
-worldwide, (ii) for the maximum duration provided by applicable law or
-treaty (including future time extensions), (iii) in any current or future
-medium and for any number of copies, and (iv) for any purpose whatsoever,
-including without limitation commercial, advertising or promotional
-purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
-member of the public at large and to the detriment of Affirmer's heirs and
-successors, fully intending that such Waiver shall not be subject to
-revocation, rescission, cancellation, termination, or any other legal or
-equitable action to disrupt the quiet enjoyment of the Work by the public
-as contemplated by Affirmer's express Statement of Purpose.
-
-3. Public License Fallback. Should any part of the Waiver for any reason
-be judged legally invalid or ineffective under applicable law, then the
-Waiver shall be preserved to the maximum extent permitted taking into
-account Affirmer's express Statement of Purpose. In addition, to the
-extent the Waiver is so judged Affirmer hereby grants to each affected
-person a royalty-free, non transferable, non sublicensable, non exclusive,
-irrevocable and unconditional license to exercise Affirmer's Copyright and
-Related Rights in the Work (i) in all territories worldwide, (ii) for the
-maximum duration provided by applicable law or treaty (including future
-time extensions), (iii) in any current or future medium and for any number
-of copies, and (iv) for any purpose whatsoever, including without
-limitation commercial, advertising or promotional purposes (the
-"License"). The License shall be deemed effective as of the date CC0 was
-applied by Affirmer to the Work. Should any part of the License for any
-reason be judged legally invalid or ineffective under applicable law, such
-partial invalidity or ineffectiveness shall not invalidate the remainder
-of the License, and in such case Affirmer hereby affirms that he or she
-will not (i) exercise any of his or her remaining Copyright and Related
-Rights in the Work or (ii) assert any associated claims and causes of
-action with respect to the Work, in either case contrary to Affirmer's
-express Statement of Purpose.
-
-4. Limitations and Disclaimers.
-
- a. No trademark or patent rights held by Affirmer are waived, abandoned,
-    surrendered, licensed or otherwise affected by this document.
- b. Affirmer offers the Work as-is and makes no representations or
-    warranties of any kind concerning the Work, express, implied,
-    statutory or otherwise, including without limitation warranties of
-    title, merchantability, fitness for a particular purpose, non
-    infringement, or the absence of latent or other defects, accuracy, or
-    the present or absence of errors, whether or not discoverable, all to
-    the greatest extent permissible under applicable law.
- c. Affirmer disclaims responsibility for clearing rights of other persons
-    that may apply to the Work or any use thereof, including without
-    limitation any person's Copyright and Related Rights in the Work.
-    Further, Affirmer disclaims responsibility for obtaining any necessary
-    consents, permissions or other rights required for any use of the
-    Work.
- d. Affirmer understands and acknowledges that Creative Commons is not a
-    party to this document and has no duty or obligation with respect to
-    this CC0 or use of the Work.
+Test code within encoding_rs is dedicated to the Public Domain when so
+designated (see the individual files for PD/CC0-dedicated sections).
 ````
 
-#### License text 25
+#### License text 30
+
+````text
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+````
+
+#### License text 31
 
 ````text
 Apache License
@@ -9835,7 +10777,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-#### License text 26
+#### License text 32
 
 ````text
 This software is provided 'as-is', without any express or implied warranty. In
@@ -9857,7 +10799,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ````
 
-#### License text 27
+#### License text 33
 
 ````text
 Apache License
@@ -10062,7 +11004,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-#### License text 28
+#### License text 34
 
 ````text
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -10093,7 +11035,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-#### License text 29
+#### License text 35
 
 ````text
 UNICODE LICENSE V3
@@ -10143,7 +11085,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ````
 
-#### License text 30
+#### License text 36
 
 ````text
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -10159,7 +11101,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ````
 
-#### License text 31
+#### License text 37
 
 ````text
 Short version for non-lawyers:
@@ -10193,7 +11135,7 @@ is licensed under:
 at your option.
 ````
 
-#### License text 32
+#### License text 38
 
 ````text
 Apache License
@@ -10415,7 +11357,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ````
 
-#### License text 33
+#### License text 39
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -10439,7 +11381,27 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/muda.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 34
+#### License text 40
+
+````text
+Copyright Mozilla Foundation
+
+Licensed under the Apache License (Version 2.0), or the MIT license,
+(the "Licenses") at your option. You may not use this file except in
+compliance with one of the Licenses. You may obtain copies of the
+Licenses at:
+
+   https://www.apache.org/licenses/LICENSE-2.0
+   https://opensource.org/licenses/MIT
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the Licenses is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the Licenses for the specific language governing permissions and
+limitations under the Licenses.
+````
+
+#### License text 41
 
 ````text
 Creative Commons CC0 1.0 Universal
@@ -10485,7 +11447,7 @@ For these and/or other purposes and motivations, and without any expectation of 
      d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.
 ````
 
-#### License text 35
+#### License text 42
 
 ````text
 All rights reserved.
@@ -10516,7 +11478,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-#### License text 36
+#### License text 43
 
 ````text
 The MIT License (MIT)
@@ -10545,7 +11507,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-#### License text 37
+#### License text 44
 
 ````text
 Mozilla Public License Version 2.0
@@ -10922,7 +11884,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 ````
 
-#### License text 38
+#### License text 45
 
 ````text
 ===============================================================================
@@ -10935,7 +11897,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 ````
 
-#### License text 39
+#### License text 46
 
 ````text
 Copyrights in the Rand project are retained by their contributors. No
@@ -10952,7 +11914,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 ````
 
-#### License text 40
+#### License text 47
 
 ````text
 Apache License
@@ -11132,7 +12094,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ````
 
-#### License text 41
+#### License text 48
 
 ````text
 Copyrights in the Rand project are retained by their contributors. No
@@ -11149,7 +12111,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 ````
 
-#### License text 42
+#### License text 49
 
 ````text
 Copyrights in the Rand project are retained by their contributors. No
@@ -11163,7 +12125,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 ````
 
-#### License text 43
+#### License text 50
 
 ````text
 Apache License
@@ -11354,7 +12316,7 @@ APPENDIX: How to apply the Apache License to your work.
    identification within third-party archives.
 ````
 
-#### License text 44
+#### License text 51
 
 ````text
 Short version for non-lawyers:
@@ -11388,7 +12350,35 @@ is licensed under:
 at your option.
 ````
 
-#### License text 45
+#### License text 52
+
+````text
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+#### License text 53
 
 ````text
 Apache License
@@ -11593,7 +12583,7 @@ Apache License
    limitations under the License.
 ````
 
-#### License text 46
+#### License text 54
 
 ````text
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -11609,7 +12599,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-#### License text 47
+#### License text 55
 
 ````text
 BSD 2-Clause License
@@ -11637,7 +12627,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-#### License text 48
+#### License text 56
 
 ````text
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -11646,38 +12636,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 ````
 
-#### License text 49
-
-````text
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-1. Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
-TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-````
-
-#### License text 50
+#### License text 57
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11700,7 +12659,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 51
+#### License text 58
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11724,7 +12683,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 52
+#### License text 59
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11749,7 +12708,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 53
+#### License text 60
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11773,7 +12732,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/winrt-notification.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 54
+#### License text 61
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11797,13 +12756,13 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tray-icon.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 55
+#### License text 62
 
 ````text
 MIT OR Apache-2.0
 ````
 
-#### License text 56
+#### License text 63
 
 ````text
 MIT License
@@ -11828,7 +12787,7 @@ MIT License
     SOFTWARE
 ````
 
-#### License text 57
+#### License text 64
 
 ````text
 UNICODE LICENSE V3
@@ -11871,7 +12830,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ````
 
-#### License text 58
+#### License text 65
 
 ````text
 Copyright Mozilla Foundation
@@ -11918,37 +12877,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 ````
 
-#### License text 59
-
-````text
-Copyright Mozilla Foundation
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-````
-
-#### License text 60
+#### License text 66
 
 ````text
 Copyright Mozilla Foundation
@@ -11973,7 +12902,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 ````
 
-#### License text 61
+#### License text 67
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -11997,7 +12926,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/window-vibrancy.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 62
+#### License text 68
 
 ````text
 SPDXVersion: SPDX-2.1
@@ -12022,7 +12951,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/wry.git
 Creator: Person: Daniel Thompson-Yvetot
 ````
 
-#### License text 63
+#### License text 69
 
 ````text
 Redistribution and use in source and binary forms, with or without
@@ -12049,7 +12978,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-#### License text 64
+#### License text 70
 
 ````text
 (C) 2024 Trifecta Tech Foundation
@@ -12073,7 +13002,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ````
 
-#### License text 65
+#### License text 71
 
 ````text
 Permission is hereby granted, free of charge, to any
@@ -12105,7 +13034,7 @@ benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 (https://github.com/smol-rs/async-broadcast), under the license above and this notice:
 ````
 
-#### License text 66
+#### License text 72
 
 ````text
 ISC License
@@ -12124,7 +13053,7 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ````
 
-#### License text 67
+#### License text 73
 
 ````text
 (The MIT License)
@@ -12150,7 +13079,31 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-#### License text 68
+#### License text 74
+
+````text
+Copyright Node.js contributors. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+````
+
+#### License text 75
 
 ````text
 (The MIT License)
@@ -12175,7 +13128,793 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-#### License text 69
+#### License text 76
+
+````text
+The ISC License
+
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+````
+
+#### License text 77
+
+````text
+JSZip is dual licensed. At your choice you may use it under the MIT license *or* the GPLv3
+license.
+
+The MIT License
+===============
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+GPL version 3
+=============
+
+                    GNU GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+                            Preamble
+
+  The GNU General Public License is a free, copyleft license for
+software and other kinds of works.
+
+  The licenses for most software and other practical works are designed
+to take away your freedom to share and change the works.  By contrast,
+the GNU General Public License is intended to guarantee your freedom to
+share and change all versions of a program--to make sure it remains free
+software for all its users.  We, the Free Software Foundation, use the
+GNU General Public License for most of our software; it applies also to
+any other work released this way by its authors.  You can apply it to
+your programs, too.
+
+  When we speak of free software, we are referring to freedom, not
+price.  Our General Public Licenses are designed to make sure that you
+have the freedom to distribute copies of free software (and charge for
+them if you wish), that you receive source code or can get it if you
+want it, that you can change the software or use pieces of it in new
+free programs, and that you know you can do these things.
+
+  To protect your rights, we need to prevent others from denying you
+these rights or asking you to surrender the rights.  Therefore, you have
+certain responsibilities if you distribute copies of the software, or if
+you modify it: responsibilities to respect the freedom of others.
+
+  For example, if you distribute copies of such a program, whether
+gratis or for a fee, you must pass on to the recipients the same
+freedoms that you received.  You must make sure that they, too, receive
+or can get the source code.  And you must show them these terms so they
+know their rights.
+
+  Developers that use the GNU GPL protect your rights with two steps:
+(1) assert copyright on the software, and (2) offer you this License
+giving you legal permission to copy, distribute and/or modify it.
+
+  For the developers' and authors' protection, the GPL clearly explains
+that there is no warranty for this free software.  For both users' and
+authors' sake, the GPL requires that modified versions be marked as
+changed, so that their problems will not be attributed erroneously to
+authors of previous versions.
+
+  Some devices are designed to deny users access to install or run
+modified versions of the software inside them, although the manufacturer
+can do so.  This is fundamentally incompatible with the aim of
+protecting users' freedom to change the software.  The systematic
+pattern of such abuse occurs in the area of products for individuals to
+use, which is precisely where it is most unacceptable.  Therefore, we
+have designed this version of the GPL to prohibit the practice for those
+products.  If such problems arise substantially in other domains, we
+stand ready to extend this provision to those domains in future versions
+of the GPL, as needed to protect the freedom of users.
+
+  Finally, every program is threatened constantly by software patents.
+States should not allow patents to restrict development and use of
+software on general-purpose computers, but in those that do, we wish to
+avoid the special danger that patents applied to a free program could
+make it effectively proprietary.  To prevent this, the GPL assures that
+patents cannot be used to render the program non-free.
+
+  The precise terms and conditions for copying, distribution and
+modification follow.
+
+                       TERMS AND CONDITIONS
+
+  0. Definitions.
+
+  "This License" refers to version 3 of the GNU General Public License.
+
+  "Copyright" also means copyright-like laws that apply to other kinds of
+works, such as semiconductor masks.
+
+  "The Program" refers to any copyrightable work licensed under this
+License.  Each licensee is addressed as "you".  "Licensees" and
+"recipients" may be individuals or organizations.
+
+  To "modify" a work means to copy from or adapt all or part of the work
+in a fashion requiring copyright permission, other than the making of an
+exact copy.  The resulting work is called a "modified version" of the
+earlier work or a work "based on" the earlier work.
+
+  A "covered work" means either the unmodified Program or a work based
+on the Program.
+
+  To "propagate" a work means to do anything with it that, without
+permission, would make you directly or secondarily liable for
+infringement under applicable copyright law, except executing it on a
+computer or modifying a private copy.  Propagation includes copying,
+distribution (with or without modification), making available to the
+public, and in some countries other activities as well.
+
+  To "convey" a work means any kind of propagation that enables other
+parties to make or receive copies.  Mere interaction with a user through
+a computer network, with no transfer of a copy, is not conveying.
+
+  An interactive user interface displays "Appropriate Legal Notices"
+to the extent that it includes a convenient and prominently visible
+feature that (1) displays an appropriate copyright notice, and (2)
+tells the user that there is no warranty for the work (except to the
+extent that warranties are provided), that licensees may convey the
+work under this License, and how to view a copy of this License.  If
+the interface presents a list of user commands or options, such as a
+menu, a prominent item in the list meets this criterion.
+
+  1. Source Code.
+
+  The "source code" for a work means the preferred form of the work
+for making modifications to it.  "Object code" means any non-source
+form of a work.
+
+  A "Standard Interface" means an interface that either is an official
+standard defined by a recognized standards body, or, in the case of
+interfaces specified for a particular programming language, one that
+is widely used among developers working in that language.
+
+  The "System Libraries" of an executable work include anything, other
+than the work as a whole, that (a) is included in the normal form of
+packaging a Major Component, but which is not part of that Major
+Component, and (b) serves only to enable use of the work with that
+Major Component, or to implement a Standard Interface for which an
+implementation is available to the public in source code form.  A
+"Major Component", in this context, means a major essential component
+(kernel, window system, and so on) of the specific operating system
+(if any) on which the executable work runs, or a compiler used to
+produce the work, or an object code interpreter used to run it.
+
+  The "Corresponding Source" for a work in object code form means all
+the source code needed to generate, install, and (for an executable
+work) run the object code and to modify the work, including scripts to
+control those activities.  However, it does not include the work's
+System Libraries, or general-purpose tools or generally available free
+programs which are used unmodified in performing those activities but
+which are not part of the work.  For example, Corresponding Source
+includes interface definition files associated with source files for
+the work, and the source code for shared libraries and dynamically
+linked subprograms that the work is specifically designed to require,
+such as by intimate data communication or control flow between those
+subprograms and other parts of the work.
+
+  The Corresponding Source need not include anything that users
+can regenerate automatically from other parts of the Corresponding
+Source.
+
+  The Corresponding Source for a work in source code form is that
+same work.
+
+  2. Basic Permissions.
+
+  All rights granted under this License are granted for the term of
+copyright on the Program, and are irrevocable provided the stated
+conditions are met.  This License explicitly affirms your unlimited
+permission to run the unmodified Program.  The output from running a
+covered work is covered by this License only if the output, given its
+content, constitutes a covered work.  This License acknowledges your
+rights of fair use or other equivalent, as provided by copyright law.
+
+  You may make, run and propagate covered works that you do not
+convey, without conditions so long as your license otherwise remains
+in force.  You may convey covered works to others for the sole purpose
+of having them make modifications exclusively for you, or provide you
+with facilities for running those works, provided that you comply with
+the terms of this License in conveying all material for which you do
+not control copyright.  Those thus making or running the covered works
+for you must do so exclusively on your behalf, under your direction
+and control, on terms that prohibit them from making any copies of
+your copyrighted material outside their relationship with you.
+
+  Conveying under any other circumstances is permitted solely under
+the conditions stated below.  Sublicensing is not allowed; section 10
+makes it unnecessary.
+
+  3. Protecting Users' Legal Rights From Anti-Circumvention Law.
+
+  No covered work shall be deemed part of an effective technological
+measure under any applicable law fulfilling obligations under article
+11 of the WIPO copyright treaty adopted on 20 December 1996, or
+similar laws prohibiting or restricting circumvention of such
+measures.
+
+  When you convey a covered work, you waive any legal power to forbid
+circumvention of technological measures to the extent such circumvention
+is effected by exercising rights under this License with respect to
+the covered work, and you disclaim any intention to limit operation or
+modification of the work as a means of enforcing, against the work's
+users, your or third parties' legal rights to forbid circumvention of
+technological measures.
+
+  4. Conveying Verbatim Copies.
+
+  You may convey verbatim copies of the Program's source code as you
+receive it, in any medium, provided that you conspicuously and
+appropriately publish on each copy an appropriate copyright notice;
+keep intact all notices stating that this License and any
+non-permissive terms added in accord with section 7 apply to the code;
+keep intact all notices of the absence of any warranty; and give all
+recipients a copy of this License along with the Program.
+
+  You may charge any price or no price for each copy that you convey,
+and you may offer support or warranty protection for a fee.
+
+  5. Conveying Modified Source Versions.
+
+  You may convey a work based on the Program, or the modifications to
+produce it from the Program, in the form of source code under the
+terms of section 4, provided that you also meet all of these conditions:
+
+    a) The work must carry prominent notices stating that you modified
+    it, and giving a relevant date.
+
+    b) The work must carry prominent notices stating that it is
+    released under this License and any conditions added under section
+    7.  This requirement modifies the requirement in section 4 to
+    "keep intact all notices".
+
+    c) You must license the entire work, as a whole, under this
+    License to anyone who comes into possession of a copy.  This
+    License will therefore apply, along with any applicable section 7
+    additional terms, to the whole of the work, and all its parts,
+    regardless of how they are packaged.  This License gives no
+    permission to license the work in any other way, but it does not
+    invalidate such permission if you have separately received it.
+
+    d) If the work has interactive user interfaces, each must display
+    Appropriate Legal Notices; however, if the Program has interactive
+    interfaces that do not display Appropriate Legal Notices, your
+    work need not make them do so.
+
+  A compilation of a covered work with other separate and independent
+works, which are not by their nature extensions of the covered work,
+and which are not combined with it such as to form a larger program,
+in or on a volume of a storage or distribution medium, is called an
+"aggregate" if the compilation and its resulting copyright are not
+used to limit the access or legal rights of the compilation's users
+beyond what the individual works permit.  Inclusion of a covered work
+in an aggregate does not cause this License to apply to the other
+parts of the aggregate.
+
+  6. Conveying Non-Source Forms.
+
+  You may convey a covered work in object code form under the terms
+of sections 4 and 5, provided that you also convey the
+machine-readable Corresponding Source under the terms of this License,
+in one of these ways:
+
+    a) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by the
+    Corresponding Source fixed on a durable physical medium
+    customarily used for software interchange.
+
+    b) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by a
+    written offer, valid for at least three years and valid for as
+    long as you offer spare parts or customer support for that product
+    model, to give anyone who possesses the object code either (1) a
+    copy of the Corresponding Source for all the software in the
+    product that is covered by this License, on a durable physical
+    medium customarily used for software interchange, for a price no
+    more than your reasonable cost of physically performing this
+    conveying of source, or (2) access to copy the
+    Corresponding Source from a network server at no charge.
+
+    c) Convey individual copies of the object code with a copy of the
+    written offer to provide the Corresponding Source.  This
+    alternative is allowed only occasionally and noncommercially, and
+    only if you received the object code with such an offer, in accord
+    with subsection 6b.
+
+    d) Convey the object code by offering access from a designated
+    place (gratis or for a charge), and offer equivalent access to the
+    Corresponding Source in the same way through the same place at no
+    further charge.  You need not require recipients to copy the
+    Corresponding Source along with the object code.  If the place to
+    copy the object code is a network server, the Corresponding Source
+    may be on a different server (operated by you or a third party)
+    that supports equivalent copying facilities, provided you maintain
+    clear directions next to the object code saying where to find the
+    Corresponding Source.  Regardless of what server hosts the
+    Corresponding Source, you remain obligated to ensure that it is
+    available for as long as needed to satisfy these requirements.
+
+    e) Convey the object code using peer-to-peer transmission, provided
+    you inform other peers where the object code and Corresponding
+    Source of the work are being offered to the general public at no
+    charge under subsection 6d.
+
+  A separable portion of the object code, whose source code is excluded
+from the Corresponding Source as a System Library, need not be
+included in conveying the object code work.
+
+  A "User Product" is either (1) a "consumer product", which means any
+tangible personal property which is normally used for personal, family,
+or household purposes, or (2) anything designed or sold for incorporation
+into a dwelling.  In determining whether a product is a consumer product,
+doubtful cases shall be resolved in favor of coverage.  For a particular
+product received by a particular user, "normally used" refers to a
+typical or common use of that class of product, regardless of the status
+of the particular user or of the way in which the particular user
+actually uses, or expects or is expected to use, the product.  A product
+is a consumer product regardless of whether the product has substantial
+commercial, industrial or non-consumer uses, unless such uses represent
+the only significant mode of use of the product.
+
+  "Installation Information" for a User Product means any methods,
+procedures, authorization keys, or other information required to install
+and execute modified versions of a covered work in that User Product from
+a modified version of its Corresponding Source.  The information must
+suffice to ensure that the continued functioning of the modified object
+code is in no case prevented or interfered with solely because
+modification has been made.
+
+  If you convey an object code work under this section in, or with, or
+specifically for use in, a User Product, and the conveying occurs as
+part of a transaction in which the right of possession and use of the
+User Product is transferred to the recipient in perpetuity or for a
+fixed term (regardless of how the transaction is characterized), the
+Corresponding Source conveyed under this section must be accompanied
+by the Installation Information.  But this requirement does not apply
+if neither you nor any third party retains the ability to install
+modified object code on the User Product (for example, the work has
+been installed in ROM).
+
+  The requirement to provide Installation Information does not include a
+requirement to continue to provide support service, warranty, or updates
+for a work that has been modified or installed by the recipient, or for
+the User Product in which it has been modified or installed.  Access to a
+network may be denied when the modification itself materially and
+adversely affects the operation of the network or violates the rules and
+protocols for communication across the network.
+
+  Corresponding Source conveyed, and Installation Information provided,
+in accord with this section must be in a format that is publicly
+documented (and with an implementation available to the public in
+source code form), and must require no special password or key for
+unpacking, reading or copying.
+
+  7. Additional Terms.
+
+  "Additional permissions" are terms that supplement the terms of this
+License by making exceptions from one or more of its conditions.
+Additional permissions that are applicable to the entire Program shall
+be treated as though they were included in this License, to the extent
+that they are valid under applicable law.  If additional permissions
+apply only to part of the Program, that part may be used separately
+under those permissions, but the entire Program remains governed by
+this License without regard to the additional permissions.
+
+  When you convey a copy of a covered work, you may at your option
+remove any additional permissions from that copy, or from any part of
+it.  (Additional permissions may be written to require their own
+removal in certain cases when you modify the work.)  You may place
+additional permissions on material, added by you to a covered work,
+for which you have or can give appropriate copyright permission.
+
+  Notwithstanding any other provision of this License, for material you
+add to a covered work, you may (if authorized by the copyright holders of
+that material) supplement the terms of this License with terms:
+
+    a) Disclaiming warranty or limiting liability differently from the
+    terms of sections 15 and 16 of this License; or
+
+    b) Requiring preservation of specified reasonable legal notices or
+    author attributions in that material or in the Appropriate Legal
+    Notices displayed by works containing it; or
+
+    c) Prohibiting misrepresentation of the origin of that material, or
+    requiring that modified versions of such material be marked in
+    reasonable ways as different from the original version; or
+
+    d) Limiting the use for publicity purposes of names of licensors or
+    authors of the material; or
+
+    e) Declining to grant rights under trademark law for use of some
+    trade names, trademarks, or service marks; or
+
+    f) Requiring indemnification of licensors and authors of that
+    material by anyone who conveys the material (or modified versions of
+    it) with contractual assumptions of liability to the recipient, for
+    any liability that these contractual assumptions directly impose on
+    those licensors and authors.
+
+  All other non-permissive additional terms are considered "further
+restrictions" within the meaning of section 10.  If the Program as you
+received it, or any part of it, contains a notice stating that it is
+governed by this License along with a term that is a further
+restriction, you may remove that term.  If a license document contains
+a further restriction but permits relicensing or conveying under this
+License, you may add to a covered work material governed by the terms
+of that license document, provided that the further restriction does
+not survive such relicensing or conveying.
+
+  If you add terms to a covered work in accord with this section, you
+must place, in the relevant source files, a statement of the
+additional terms that apply to those files, or a notice indicating
+where to find the applicable terms.
+
+  Additional terms, permissive or non-permissive, may be stated in the
+form of a separately written license, or stated as exceptions;
+the above requirements apply either way.
+
+  8. Termination.
+
+  You may not propagate or modify a covered work except as expressly
+provided under this License.  Any attempt otherwise to propagate or
+modify it is void, and will automatically terminate your rights under
+this License (including any patent licenses granted under the third
+paragraph of section 11).
+
+  However, if you cease all violation of this License, then your
+license from a particular copyright holder is reinstated (a)
+provisionally, unless and until the copyright holder explicitly and
+finally terminates your license, and (b) permanently, if the copyright
+holder fails to notify you of the violation by some reasonable means
+prior to 60 days after the cessation.
+
+  Moreover, your license from a particular copyright holder is
+reinstated permanently if the copyright holder notifies you of the
+violation by some reasonable means, this is the first time you have
+received notice of violation of this License (for any work) from that
+copyright holder, and you cure the violation prior to 30 days after
+your receipt of the notice.
+
+  Termination of your rights under this section does not terminate the
+licenses of parties who have received copies or rights from you under
+this License.  If your rights have been terminated and not permanently
+reinstated, you do not qualify to receive new licenses for the same
+material under section 10.
+
+  9. Acceptance Not Required for Having Copies.
+
+  You are not required to accept this License in order to receive or
+run a copy of the Program.  Ancillary propagation of a covered work
+occurring solely as a consequence of using peer-to-peer transmission
+to receive a copy likewise does not require acceptance.  However,
+nothing other than this License grants you permission to propagate or
+modify any covered work.  These actions infringe copyright if you do
+not accept this License.  Therefore, by modifying or propagating a
+covered work, you indicate your acceptance of this License to do so.
+
+  10. Automatic Licensing of Downstream Recipients.
+
+  Each time you convey a covered work, the recipient automatically
+receives a license from the original licensors, to run, modify and
+propagate that work, subject to this License.  You are not responsible
+for enforcing compliance by third parties with this License.
+
+  An "entity transaction" is a transaction transferring control of an
+organization, or substantially all assets of one, or subdividing an
+organization, or merging organizations.  If propagation of a covered
+work results from an entity transaction, each party to that
+transaction who receives a copy of the work also receives whatever
+licenses to the work the party's predecessor in interest had or could
+give under the previous paragraph, plus a right to possession of the
+Corresponding Source of the work from the predecessor in interest, if
+the predecessor has it or can get it with reasonable efforts.
+
+  You may not impose any further restrictions on the exercise of the
+rights granted or affirmed under this License.  For example, you may
+not impose a license fee, royalty, or other charge for exercise of
+rights granted under this License, and you may not initiate litigation
+(including a cross-claim or counterclaim in a lawsuit) alleging that
+any patent claim is infringed by making, using, selling, offering for
+sale, or importing the Program or any portion of it.
+
+  11. Patents.
+
+  A "contributor" is a copyright holder who authorizes use under this
+License of the Program or a work on which the Program is based.  The
+work thus licensed is called the contributor's "contributor version".
+
+  A contributor's "essential patent claims" are all patent claims
+owned or controlled by the contributor, whether already acquired or
+hereafter acquired, that would be infringed by some manner, permitted
+by this License, of making, using, or selling its contributor version,
+but do not include claims that would be infringed only as a
+consequence of further modification of the contributor version.  For
+purposes of this definition, "control" includes the right to grant
+patent sublicenses in a manner consistent with the requirements of
+this License.
+
+  Each contributor grants you a non-exclusive, worldwide, royalty-free
+patent license under the contributor's essential patent claims, to
+make, use, sell, offer for sale, import and otherwise run, modify and
+propagate the contents of its contributor version.
+
+  In the following three paragraphs, a "patent license" is any express
+agreement or commitment, however denominated, not to enforce a patent
+(such as an express permission to practice a patent or covenant not to
+sue for patent infringement).  To "grant" such a patent license to a
+party means to make such an agreement or commitment not to enforce a
+patent against the party.
+
+  If you convey a covered work, knowingly relying on a patent license,
+and the Corresponding Source of the work is not available for anyone
+to copy, free of charge and under the terms of this License, through a
+publicly available network server or other readily accessible means,
+then you must either (1) cause the Corresponding Source to be so
+available, or (2) arrange to deprive yourself of the benefit of the
+patent license for this particular work, or (3) arrange, in a manner
+consistent with the requirements of this License, to extend the patent
+license to downstream recipients.  "Knowingly relying" means you have
+actual knowledge that, but for the patent license, your conveying the
+covered work in a country, or your recipient's use of the covered work
+in a country, would infringe one or more identifiable patents in that
+country that you have reason to believe are valid.
+
+  If, pursuant to or in connection with a single transaction or
+arrangement, you convey, or propagate by procuring conveyance of, a
+covered work, and grant a patent license to some of the parties
+receiving the covered work authorizing them to use, propagate, modify
+or convey a specific copy of the covered work, then the patent license
+you grant is automatically extended to all recipients of the covered
+work and works based on it.
+
+  A patent license is "discriminatory" if it does not include within
+the scope of its coverage, prohibits the exercise of, or is
+conditioned on the non-exercise of one or more of the rights that are
+specifically granted under this License.  You may not convey a covered
+work if you are a party to an arrangement with a third party that is
+in the business of distributing software, under which you make payment
+to the third party based on the extent of your activity of conveying
+the work, and under which the third party grants, to any of the
+parties who would receive the covered work from you, a discriminatory
+patent license (a) in connection with copies of the covered work
+conveyed by you (or copies made from those copies), or (b) primarily
+for and in connection with specific products or compilations that
+contain the covered work, unless you entered into that arrangement,
+or that patent license was granted, prior to 28 March 2007.
+
+  Nothing in this License shall be construed as excluding or limiting
+any implied license or other defenses to infringement that may
+otherwise be available to you under applicable patent law.
+
+  12. No Surrender of Others' Freedom.
+
+  If conditions are imposed on you (whether by court order, agreement or
+otherwise) that contradict the conditions of this License, they do not
+excuse you from the conditions of this License.  If you cannot convey a
+covered work so as to satisfy simultaneously your obligations under this
+License and any other pertinent obligations, then as a consequence you may
+not convey it at all.  For example, if you agree to terms that obligate you
+to collect a royalty for further conveying from those to whom you convey
+the Program, the only way you could satisfy both those terms and this
+License would be to refrain entirely from conveying the Program.
+
+  13. Use with the GNU Affero General Public License.
+
+  Notwithstanding any other provision of this License, you have
+permission to link or combine any covered work with a work licensed
+under version 3 of the GNU Affero General Public License into a single
+combined work, and to convey the resulting work.  The terms of this
+License will continue to apply to the part which is the covered work,
+but the special requirements of the GNU Affero General Public License,
+section 13, concerning interaction through a network will apply to the
+combination as such.
+
+  14. Revised Versions of this License.
+
+  The Free Software Foundation may publish revised and/or new versions of
+the GNU General Public License from time to time.  Such new versions will
+be similar in spirit to the present version, but may differ in detail to
+address new problems or concerns.
+
+  Each version is given a distinguishing version number.  If the
+Program specifies that a certain numbered version of the GNU General
+Public License "or any later version" applies to it, you have the
+option of following the terms and conditions either of that numbered
+version or of any later version published by the Free Software
+Foundation.  If the Program does not specify a version number of the
+GNU General Public License, you may choose any version ever published
+by the Free Software Foundation.
+
+  If the Program specifies that a proxy can decide which future
+versions of the GNU General Public License can be used, that proxy's
+public statement of acceptance of a version permanently authorizes you
+to choose that version for the Program.
+
+  Later license versions may give you additional or different
+permissions.  However, no additional obligations are imposed on any
+author or copyright holder as a result of your choosing to follow a
+later version.
+
+  15. Disclaimer of Warranty.
+
+  THERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY
+APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT
+HOLDERS AND/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY
+OF ANY KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE.  THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE PROGRAM
+IS WITH YOU.  SHOULD THE PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF
+ALL NECESSARY SERVICING, REPAIR OR CORRECTION.
+
+  16. Limitation of Liability.
+
+  IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
+WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS
+THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES, INCLUDING ANY
+GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE
+USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED TO LOSS OF
+DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY YOU OR THIRD
+PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER PROGRAMS),
+EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGES.
+
+  17. Interpretation of Sections 15 and 16.
+
+  If the disclaimer of warranty and limitation of liability provided
+above cannot be given local legal effect according to their terms,
+reviewing courts shall apply local law that most closely approximates
+an absolute waiver of all civil liability in connection with the
+Program, unless a warranty or assumption of liability accompanies a
+copy of the Program in return for a fee.
+
+                     END OF TERMS AND CONDITIONS
+````
+
+#### License text 78
+
+````text
+#Copyright (c) 2014-2018 Calvin Metcalf, Jordan Harband
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+**THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
+````
+
+#### License text 79
+
+````text
+MIT LICENSE
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+````
+
+#### License text 80
+
+````text
+# Copyright (c) 2015 Calvin Metcalf
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+**THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.**
+````
+
+#### License text 81
+
+````text
+Node.js is licensed for use as follows:
+
+"""
+Copyright Node.js contributors. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+"""
+
+This license applies to parts of Node.js originating from the
+https://github.com/joyent/node repository:
+
+"""
+Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+"""
+````
+
+#### License text 82
 
 ````text
 (The MIT license)

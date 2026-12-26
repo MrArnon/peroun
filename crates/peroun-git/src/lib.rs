@@ -3,6 +3,7 @@
 mod changes;
 mod ensure;
 mod files;
+mod full;
 mod rules;
 mod run;
 mod worktree;
@@ -19,6 +20,7 @@ pub use files::{
     Entry, EntryKind, FileList, MAX_LISTED_FILES, WALK_MAX_DEPTH, WALK_MAX_ENTRIES, list_files,
     rank, walk_files,
 };
+pub use full::file_diff_full;
 pub use rules::{
     Worktree, WorktreeRequest, WorktreeRule, branch_name, default_rule, rule_for, slugify,
 };

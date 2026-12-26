@@ -1,19 +1,81 @@
 /// <reference types="vitest/config" />
 
 // @ts-expect-error type error without @types/node package
+import { readFileSync } from "node:fs";
+// @ts-expect-error type error without @types/node package
+import { createRequire } from "node:module";
+// @ts-expect-error type error without @types/node package
 import process from "node:process";
 // @ts-expect-error type error without @types/node package
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const host = process.env.TAURI_DEV_HOST;
+
+// The PDF library loads its image decoders by these exact names, so they are copied unhashed.
+const DECODERS = ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"];
+const DECODER_DIR = "assets/pdf-decoders";
+
+function decoderSource(name: string): string {
+  const require = createRequire(import.meta.url);
+  return readFileSync(require.resolve(`pdfjs-dist/wasm/${name}`), "utf8");
+}
+
+function pdfDecoders(): Plugin {
+  return {
+    name: "pdf-decoders",
+    // A copy made only when the bundle is written would leave the dev server without them.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? "").split(/[?#]/)[0];
+        const name = DECODERS.find((d) => path === `/${DECODER_DIR}/${d}`);
+        if (!name) return next();
+        res.setHeader("Content-Type", "text/javascript");
+        res.end(decoderSource(name));
+      });
+    },
+    generateBundle() {
+      for (const name of DECODERS) {
+        this.emitFile({
+          type: "asset",
+          fileName: `${DECODER_DIR}/${name}`,
+          source: decoderSource(name),
+        });
+      }
+    },
+  };
+}
+
+const SHARED_VIEWER =
+  /\/src\/(?:viewer\/(?:tokens|markdown|frame)\/|changes\/(?:visible|wordPairs|HunkView)\.)/;
+
+// Names chunks without moving modules between them: chunk groups pull the first chunk's
+// dependencies into shared chunks, which then load up front.
+function chunkFileName(chunk: { moduleIds: string[]; isDynamicEntry: boolean }): string {
+  const ids = chunk.moduleIds.map((id) => id.replace(/\\/g, "/"));
+  if (ids.some((id) => id.includes("/node_modules/pdfjs-dist/build/pdf.mjs"))) {
+    return "assets/pdfLibrary-[hash].js";
+  }
+  if (ids.some((id) => id.includes("/node_modules/docx-preview/"))) {
+    return "assets/docxLibrary-[hash].js";
+  }
+  const shared =
+    !chunk.isDynamicEntry &&
+    ids.some((id) => SHARED_VIEWER.test(id)) &&
+    ids.every(
+      (id) => SHARED_VIEWER.test(id) || id.includes("/node_modules/") || id.startsWith("\0"),
+    );
+  return shared ? "assets/viewerShared-[hash].js" : "assets/[name]-[hash].js";
+}
 
 export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
+    // Coverage on hosted macOS runners runs several times slower than a local run.
+    testTimeout: 20_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
@@ -23,11 +85,14 @@ export default defineConfig(() => ({
       thresholds: { lines: 80 },
     },
   },
-  plugins: [react()],
+  plugins: [react(), pdfDecoders()],
 
   // demo.html is for development only: the build and its bundle budget cover index.html alone.
   build: {
-    rolldownOptions: { input: fileURLToPath(new URL("index.html", import.meta.url)) },
+    rolldownOptions: {
+      input: fileURLToPath(new URL("index.html", import.meta.url)),
+      output: { chunkFileNames: chunkFileName },
+    },
   },
   optimizeDeps: { entries: ["index.html", "demo.html"] },
 

@@ -2,10 +2,10 @@
 id: P4-T02
 title: "Interfaces, room and slots"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-S1, P3-T40]
-test_commit: null
-feat_commit: null
+test_commit: b8307c077c38bb3c52585228972dc8e089f467f2
+feat_commit: 350b79dded637c6f74316dd702b163bd7aa1d79f
 ---
 
 # P4-T02: Interfaces, room and slots

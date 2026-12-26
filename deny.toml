@@ -1,5 +1,6 @@
 [graph]
-all-features = true
+# The shipped build: the optional parquet reader is not part of 0.7.0.
+all-features = false
 
 [advisories]
 yanked = "deny"

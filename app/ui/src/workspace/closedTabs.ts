@@ -12,7 +12,14 @@ export const MAX_CLOSED = 10;
 export type ClosedTab =
   | { kind: "chat"; agentSessionId: string; cwd: string; title: string }
   | { kind: "transcript"; session: TranscriptSource }
-  | { kind: "changes"; key: string; cwd: string };
+  | { kind: "changes"; key: string; cwd: string }
+  | {
+      kind: "viewer";
+      path: string;
+      line: number | null;
+      mode: "file" | "diff";
+      cwd: string | null;
+    };
 
 const closed: ClosedTab[] = [];
 
@@ -49,6 +56,10 @@ export function remember(t: Tab, agentSessionId: string | null | undefined): voi
   if (t.kind === "transcript")
     pushClosed({ kind: "transcript", session: { id: t.sessionId, title: t.title, cwd: t.cwd } });
   if (t.kind === "changes") pushClosed({ kind: "changes", key: t.key, cwd: t.cwd });
+  if (t.kind === "viewer") {
+    const { path, line, mode, cwd } = t;
+    pushClosed({ kind: "viewer", path, line, mode, cwd });
+  }
 }
 
 // The host's close event decides; a close the user confirmed only marks the row.
@@ -59,6 +70,16 @@ export function reopenTab(c: KeyContext) {
   const { state, dispatch } = c;
   for (let t = popClosed(); t; t = popClosed()) {
     if (t.kind === "transcript") return dispatch({ type: "openTranscript", session: t.session });
+    if (t.kind === "viewer") {
+      const { path, line, mode, cwd } = t;
+      return dispatch({
+        type: "openViewer",
+        path,
+        line: line ?? undefined,
+        mode,
+        cwd: cwd ?? undefined,
+      });
+    }
     if (t.kind === "changes") {
       const key = t.key;
       if (state.chatSessions[key] ?? state.live.find((l) => l.key === key))

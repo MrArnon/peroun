@@ -2,10 +2,10 @@
 id: P4-T18
 title: "DOCX and PPTX"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T17]
-test_commit: null
-feat_commit: null
+test_commit: 6e180d9158aea1afc7ad6b7745a5abe692d89bf0
+feat_commit: e12bb4fadef7c65901b89f048383f7f9dfd14e95
 ---
 
 # P4-T18: DOCX and PPTX

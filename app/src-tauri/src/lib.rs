@@ -15,6 +15,7 @@ mod pty;
 mod settings;
 pub mod shell;
 mod state;
+pub mod viewer;
 
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
@@ -107,6 +108,9 @@ pub fn run() {
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             app.manage(AttachmentState::default());
             app.manage(FileListCache::default());
+            app.manage(viewer::access::ViewerState::default());
+            app.manage(viewer::quicklook::QuickLookState::default());
+            app.manage(viewer::tables::TableState::default());
             let profiles_path = app
                 .path()
                 .app_data_dir()
@@ -207,7 +211,28 @@ pub fn run() {
             extensions::commands::ext_health_set_args,
             extensions::commands::ext_health_remove,
             extensions::commands::ext_health_run,
-            extensions::commands::ext_sessions_in_folder
+            extensions::commands::ext_sessions_in_folder,
+            viewer::read::viewer_open,
+            viewer::read::viewer_pick,
+            viewer::read::viewer_open_relative,
+            viewer::read::viewer_text,
+            viewer::read::viewer_bytes,
+            viewer::read::viewer_stat,
+            viewer::read::viewer_close,
+            viewer::read::viewer_open_default,
+            viewer::read::viewer_reveal,
+            viewer::quicklook::viewer_quick_look,
+            viewer::diff::git_file_diff_full,
+            viewer::tables::table_open,
+            viewer::tables::table_status,
+            viewer::tables::table_select_sheet,
+            viewer::tables::table_rows,
+            viewer::tables::table_sort,
+            viewer::tables::table_set_header,
+            viewer::tables::table_find,
+            viewer::tables::table_close,
+            viewer::docs::notebook_read,
+            viewer::docs::slides_read
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

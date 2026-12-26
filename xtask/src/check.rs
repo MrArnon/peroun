@@ -383,10 +383,7 @@ fn bundle_budget(root: &Path) -> Outcome {
         return build;
     }
     match budget::measure(&out).and_then(|chunks| {
-        for c in chunks
-            .iter()
-            .filter(|c| c.initial || lazy.iter().any(|(n, _)| c.path.contains(&format!("/{n}-"))))
-        {
+        for c in chunks.iter().filter(|c| c.initial) {
             println!(
                 "    {}: {:.1} KB gzip",
                 c.path,
@@ -394,9 +391,15 @@ fn bundle_budget(root: &Path) -> Outcome {
             );
         }
         budget::check(&chunks, JS_BUDGET_KB, CSS_BUDGET_KB)?;
+        let lazy: Vec<(&str, u32)> = lazy.iter().map(|(n, kb)| (n.as_str(), *kb)).collect();
         budget::check_lazy(&chunks, &lazy)
     }) {
-        Ok(()) => Outcome::Pass,
+        Ok(report) => {
+            for line in report {
+                println!("    {line}");
+            }
+            Outcome::Pass
+        }
         Err(msg) => Outcome::Fail(msg),
     }
 }

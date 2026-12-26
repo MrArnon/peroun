@@ -90,7 +90,7 @@ test("hide_and_show_repository", async () => {
 
   fireEvent.click(activity().getByRole("button", { name: "Settings" }));
   const settings = screen.getByRole("complementary", { name: "Settings" });
-  expect(within(settings).getByRole("heading", { name: "Sessions" })).toBeInTheDocument();
+  expect(await within(settings).findByRole("heading", { name: "Sessions" })).toBeInTheDocument();
   expect(within(settings).queryByRole("button", { name: "Show beta" })).not.toBeInTheDocument();
   fireEvent.click(within(settings).getByRole("button", { name: "Show alpha" }));
   expect(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]")).toEqual([]);

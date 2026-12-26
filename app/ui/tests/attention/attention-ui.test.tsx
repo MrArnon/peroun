@@ -227,7 +227,9 @@ test("settings_toggle_persists", async () => {
     );
   openSettings();
   const sidebar = screen.getByRole("complementary", { name: "Settings" });
-  expect(within(sidebar).getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
+  expect(
+    await within(sidebar).findByRole("heading", { name: "Notifications" }),
+  ).toBeInTheDocument();
   const box = within(sidebar).getByRole("checkbox", {
     name: "Notify me when a session needs me or finishes",
   });

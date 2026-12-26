@@ -2,10 +2,10 @@
 id: P4-T07
 title: "Whole-file diff"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: 94195b56d722544ea6658deec15dd07c72852918
+feat_commit: 5f5347ac9137b176d0f9a7fadeabee00ad74e291
 ---
 
 # P4-T07: Whole-file diff

@@ -2,10 +2,10 @@
 id: P4-T06
 title: "Tables: Parquet, sort, find and commands"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T05]
-test_commit: null
-feat_commit: null
+test_commit: 09fdd356e22dbb19559f78eb84af96eb8a2e5da2
+feat_commit: 7edf549170388a406d8004d9dd025a3cbab96c38
 ---
 
 # P4-T06: Tables: Parquet, sort, find and commands

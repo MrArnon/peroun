@@ -2,10 +2,10 @@
 id: P4-T04
 title: "Quick preview on macOS"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T03]
-test_commit: null
-feat_commit: null
+test_commit: 7fe55f88d18fe41d6154249a18e55fa18568ba80
+feat_commit: b72a255fbf521b86ba4f2e1b99daeb8a117dcda7
 ---
 
 # P4-T04: Quick preview on macOS

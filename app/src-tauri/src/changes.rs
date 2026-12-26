@@ -197,7 +197,7 @@ pub fn git_file_diff_with(
         .map_err(|e| git_error_message(&e))
 }
 
-fn with_git<T>(run: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn with_git<T>(run: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     let git = git_program().ok_or_else(|| git_error_message(&GitError::NotFound))?;
     run(&git)
 }

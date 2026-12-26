@@ -154,12 +154,32 @@ pub fn is_inside(path: &Path, root: &Path) -> bool {
     comparable(path).starts_with(comparable(root))
 }
 
-// A cheap filter run before touching the filesystem, so an absolute path elsewhere (on Windows,
-// a network share) is never opened just to be refused.
-fn lexically_under(candidate: &Path, root: &Path) -> bool {
+/// A path as the system writes it: on Windows without the verbatim `\\?\` or `\\?\UNC\` prefix.
+pub(crate) fn plain_form(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(text) = path.to_str() {
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}").into();
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\")
+            && rest.as_bytes().get(1) == Some(&b':')
+        {
+            return rest.into();
+        }
+    }
+    path
+}
+
+/// A cheap filter run before touching the filesystem, so an absolute path elsewhere (on Windows,
+/// a network share) is never opened just to be refused. On Windows the case and the verbatim
+/// prefix are ignored.
+pub(crate) fn lexically_under(candidate: &Path, root: &Path) -> bool {
     #[cfg(windows)]
     {
-        let lower = |p: &Path| PathBuf::from(comparable(p).to_string_lossy().to_lowercase());
+        let lower = |p: &Path| {
+            let plain = plain_form(p.to_path_buf());
+            PathBuf::from(plain.to_string_lossy().to_lowercase())
+        };
         lower(candidate).starts_with(lower(root))
     }
     #[cfg(not(windows))]
@@ -233,6 +253,11 @@ impl ResolvedPaths {
 
     /// The path's current canonical form, if it was resolved before and is still inside its root.
     pub fn check(&self, shown: &str) -> Result<PathBuf, PathRefusal> {
+        self.check_with_root(shown).map(|(real, _)| real)
+    }
+
+    /// What [`Self::check`] answers, with the root the path was resolved in.
+    pub fn check_with_root(&self, shown: &str) -> Result<(PathBuf, PathBuf), PathRefusal> {
         let root = self
             .inner
             .lock()
@@ -246,7 +271,7 @@ impl ResolvedPaths {
             return Err(PathRefusal::NotFound);
         }
         if is_inside(&real, &root) {
-            Ok(real)
+            Ok((real, root))
         } else {
             Err(PathRefusal::Outside)
         }
@@ -262,4 +287,35 @@ pub fn is_executable(meta: &std::fs::Metadata) -> bool {
 #[cfg(not(unix))]
 pub fn is_executable(_meta: &std::fs::Metadata) -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lexical_containment_is_by_component() {
+        assert!(lexically_under(Path::new("/r/a/b.txt"), Path::new("/r/a")));
+        assert!(!lexically_under(
+            Path::new("/r/ab/b.txt"),
+            Path::new("/r/a")
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_and_plain_forms_compare_alike() {
+        for (path, root) in [
+            (r"\\?\UNC\Srv\Share\a.txt", r"\\srv\share"),
+            (r"\\srv\share\a.txt", r"\\?\UNC\srv\Share"),
+            (r"\\?\C:\R\a.txt", r"c:\r"),
+        ] {
+            assert!(
+                lexically_under(Path::new(path), Path::new(root)),
+                "{path} {root}"
+            );
+        }
+        let other = Path::new(r"\\?\UNC\srv\other\a.txt");
+        assert!(!lexically_under(other, Path::new(r"\\srv\share")));
+    }
 }

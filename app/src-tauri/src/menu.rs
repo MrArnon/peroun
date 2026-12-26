@@ -16,9 +16,10 @@ enum Section {
     Panes,
 }
 
-const ACTIONS: [(&str, &str, &str, Section); 14] = [
+const ACTIONS: [(&str, &str, &str, Section); 15] = [
     ("newSession", "New Session", "CmdOrCtrl+N", Section::File),
     ("newTerminal", "New Terminal", "Ctrl+`", Section::File),
+    ("openFile", "Open File…", "CmdOrCtrl+O", Section::File),
     (
         "reopenTab",
         "Reopen Closed Tab",

@@ -2,10 +2,10 @@
 id: P4-T03
 title: "File access, kinds and reads"
 plan: plan-4-viewers
-status: todo
+status: done
 depends_on: [P4-T02]
-test_commit: null
-feat_commit: null
+test_commit: b375d44f969bdc04157f1fdd279413ae64721cb1
+feat_commit: b89d056f4c7cfc340a414910f49e2cbcfbaf5d3e
 ---
 
 # P4-T03: File access, kinds and reads

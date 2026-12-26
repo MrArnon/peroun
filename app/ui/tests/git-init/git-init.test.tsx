@@ -50,7 +50,7 @@ const startSession = async () => {
 
 test("setting_on_by_default_and_persists", async () => {
   await renderApp();
-  const box = within(openSettings()).getByRole("checkbox", { name: LABEL });
+  const box = await within(openSettings()).findByRole("checkbox", { name: LABEL });
   expect(box).toBeChecked();
 
   fireEvent.click(box);

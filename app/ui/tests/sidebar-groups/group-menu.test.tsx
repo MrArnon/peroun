@@ -112,7 +112,7 @@ test("settings_hidden_list_follows_sidebar", async () => {
     }),
   );
   const settings = screen.getByRole("complementary", { name: "Settings" });
-  expect(within(settings).getByRole("button", { name: "Show alpha" })).toBeInTheDocument();
+  expect(await within(settings).findByRole("button", { name: "Show alpha" })).toBeInTheDocument();
 });
 
 test("settings_empty_state_when_nothing_hidden", async () => {
@@ -124,7 +124,7 @@ test("settings_empty_state_when_nothing_hidden", async () => {
   );
   const settings = screen.getByRole("complementary", { name: "Settings" });
   expect(
-    within(settings).getByText(
+    await within(settings).findByText(
       "To hide a repository, open the options menu on its group in the sidebar.",
     ),
   ).toBeInTheDocument();

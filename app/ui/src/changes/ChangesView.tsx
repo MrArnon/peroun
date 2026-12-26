@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -15,6 +16,7 @@ import {
   openPath,
   resolvePath,
 } from "../api";
+import { OpenFileContext } from "../viewer/openFile";
 import { FileRows, PathList } from "./FileRows";
 import { HunkView } from "./HunkView";
 import { touchedFiles } from "./touched";
@@ -38,6 +40,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
     [store, sessionKey],
   );
   const state = useSyncExternalStore(subscribe, () => store.get(sessionKey));
+  const openFile = useContext(OpenFileContext);
   const touched = useMemo(() => touchedFiles(state.items, cwd), [state.items, cwd]);
   const touchedRef = useRef(touched);
   touchedRef.current = touched;
@@ -103,11 +106,11 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
 
   const open = (path: string) =>
     resolvePath(cwd, path)
-      .then((abs) =>
-        abs
-          ? openPath(abs).then(() => setError(null))
-          : setError("The file is not in this folder any more."),
-      )
+      .then((abs) => {
+        if (!abs) return setError("The file is not in this folder any more.");
+        setError(null);
+        return openFile ? openFile(abs, { mode: "diff", cwd }) : openPath(abs);
+      })
       .catch((e) => setError(message(e)));
 
   const shownFile = list?.repo ? list.files.find((f) => f.path === shown) : undefined;
