@@ -30,6 +30,7 @@ fn q(repo: Option<&str>, limit: u32, offset: u32) -> ListQuery {
         repo: repo.map(str::to_string),
         limit,
         offset,
+        agent: None,
     }
 }
 

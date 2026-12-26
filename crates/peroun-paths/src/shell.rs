@@ -9,20 +9,30 @@ const VARS_START: &[u8] = b"__PEROUN_ENV__\0";
 const VARS_END: &[u8] = b"__PEROUN_ENV_END__";
 const AGENT_PREFIXES: [&str; 2] = ["ANTHROPIC_", "CLAUDE_CODE_"];
 
-/// What a login shell adds: its PATH, and its `ANTHROPIC_*` and `CLAUDE_CODE_*` variables.
+/// The most variables a login environment keeps.
+pub const MAX_LOGIN_VARS: usize = 2_000;
+/// The most a login environment keeps: `name.len() + 1 + value.len()` over the kept variables.
+pub const MAX_LOGIN_ENV_BYTES: usize = 1_048_576;
+
+/// What a login shell adds: its PATH, its `ANTHROPIC_*` and `CLAUDE_CODE_*` variables, and its
+/// whole environment for other agents' programs (empty until it is read).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct LoginShell {
     pub path: Vec<PathBuf>,
     pub agent_vars: Vec<(String, String)>,
+    pub env: Vec<(String, String)>,
 }
 
 // Names only, so a value never reaches a log.
 impl std::fmt::Debug for LoginShell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names: Vec<&str> = self.agent_vars.iter().map(|(k, _)| k.as_str()).collect();
+        let names = |vars: &[(String, String)]| -> Vec<String> {
+            vars.iter().map(|(k, _)| k.clone()).collect()
+        };
         f.debug_struct("LoginShell")
             .field("path", &self.path)
-            .field("agent_vars", &names)
+            .field("agent_vars", &names(&self.agent_vars))
+            .field("env", &names(&self.env))
             .finish()
     }
 }
@@ -169,6 +179,7 @@ printf '__PEROUN__%s__' "$PATH""#;
         (!path.is_empty()).then(|| LoginShell {
             path,
             agent_vars: parse_shell_agent_vars(&buf),
+            env: Vec::new(),
         })
     }
 

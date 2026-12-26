@@ -23,6 +23,7 @@ fn rows_carry_the_project_folder() {
             repo: None,
             limit: 10,
             offset: 0,
+            agent: None,
         })
         .unwrap();
     assert_eq!(rows[0].cwd.as_deref(), Some("/work/app/sub"));

@@ -35,48 +35,7 @@ pub fn row_for<'a>(rows: &'a [Row], path: &Path) -> Option<(&'a Row, &'static st
 /// The first of the row's programs found as an executable file in the absolute folders of
 /// `path_var`; on Windows each name is tried with each of `pathext`'s extensions, then as is.
 pub fn find_program(row: &Row, path_var: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
-    let folders: Vec<PathBuf> = std::env::split_paths(path_var)
-        .filter(|dir| dir.is_absolute())
-        .collect();
-    let extensions = extensions(pathext);
-    row.programs.iter().find_map(|name| {
-        folders.iter().find_map(|dir| {
-            extensions
-                .iter()
-                .map(|ext| dir.join(format!("{name}{ext}")))
-                .find(|candidate| is_executable(candidate))
-        })
-    })
-}
-
-#[cfg(windows)]
-fn extensions(pathext: Option<&OsStr>) -> Vec<String> {
-    let list = pathext
-        .and_then(OsStr::to_str)
-        .unwrap_or(".COM;.EXE;.BAT;.CMD");
-    let mut out: Vec<String> = list
-        .split(';')
-        .filter(|ext| !ext.is_empty())
-        .map(str::to_string)
-        .collect();
-    out.push(String::new());
-    out
-}
-
-#[cfg(not(windows))]
-fn extensions(_pathext: Option<&OsStr>) -> Vec<String> {
-    vec![String::new()]
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    path.is_file()
+    peroun_paths::find_program(row.programs, path_var, pathext)
 }
 
 /// The nearest folder from the file's up to `folder` holding one of the row's root markers (the
