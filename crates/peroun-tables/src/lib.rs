@@ -110,6 +110,22 @@ struct Order {
     column: usize,
     descending: bool,
     rows: Vec<u32>,
+    /// The shown row of each file row, made on the first find.
+    shown: Option<Vec<u32>>,
+}
+
+impl Order {
+    fn shown(&mut self) -> &[u32] {
+        self.shown.get_or_insert_with(|| {
+            let mut shown = vec![0_u32; self.rows.len()];
+            for (at, &row) in self.rows.iter().enumerate() {
+                if let (Some(slot), Ok(at)) = (shown.get_mut(row as usize), u32::try_from(at)) {
+                    *slot = at;
+                }
+            }
+            shown
+        })
+    }
 }
 
 /// An open table: a CSV indexed in the background, one sheet of a workbook, or a Parquet file.
@@ -191,12 +207,13 @@ impl Table {
     }
 
     pub fn select_sheet(&mut self, sheet: usize) -> Result<(), TableError> {
-        self.order = None;
         match &mut self.reader {
-            Reader::Csv(_) | Reader::Parquet(_) if sheet == 0 => Ok(()),
-            Reader::Csv(_) | Reader::Parquet(_) => Err(TableError::Unsupported),
-            Reader::Sheet(table) => table.select(sheet),
+            Reader::Csv(_) | Reader::Parquet(_) if sheet == 0 => {}
+            Reader::Csv(_) | Reader::Parquet(_) => return Err(TableError::Unsupported),
+            Reader::Sheet(table) => table.select(sheet)?,
         }
+        self.order = None;
+        Ok(())
     }
 
     pub fn set_header(&mut self, header: bool) -> Result<(), TableError> {
@@ -238,15 +255,16 @@ impl Table {
         descending: bool,
         limit: u64,
     ) -> Result<(), TableError> {
-        self.order = None;
         let Some(column) = column else {
+            self.order = None;
             return Ok(());
         };
         self.wait_counted();
         let info = self.info();
         let Some(kind) = info.columns.get(column).map(|c| c.kind) else {
-            return Ok(());
+            return Err(TableError::Unsupported);
         };
+        self.order = None;
         if info.rows > limit || info.rows > u64::from(u32::MAX) {
             return Err(TableError::TooManyToSort);
         }
@@ -265,6 +283,7 @@ impl Table {
             column,
             descending,
             rows: keys.order(descending),
+            shown: None,
         });
         Ok(())
     }
@@ -282,10 +301,32 @@ impl Table {
         }
         if backwards {
             self.wait_counted();
-            let total = self.info().rows;
-            find::backwards(&mut |o, l| self.rows(o, l), query, from, total)
-        } else {
-            find::forwards(&mut |o, l| self.rows(o, l), query, from)
+        }
+        let total = self.info().rows;
+        let Self { reader, order } = self;
+        if let Some(order) = order {
+            let shown = order.shown();
+            let total = shown.len() as u64;
+            let shown = |row: u64| shown.get(usize::try_from(row).ok()?).map(|&r| u64::from(r));
+            let mut read = |o, l| reader.rows(o, l);
+            return find::scan(&mut read, query, from, backwards, &shown, 0..total);
+        }
+        match reader {
+            _ if !backwards => find::forwards(&mut |o, l| reader.rows(o, l), query, from),
+            Reader::Parquet(parquet) => {
+                let end = from.map_or(total, |(row, _)| row.saturating_add(1).min(total));
+                let groups = parquet.groups();
+                let mut read = |o, l| parquet.rows(o, l);
+                for group in groups.into_iter().rev().filter(|g| g.start < end) {
+                    let range = group.start..group.end.min(end);
+                    let hit = find::scan(&mut read, query, from, true, &Some, range)?;
+                    if hit.is_some() {
+                        return Ok(hit);
+                    }
+                }
+                Ok(None)
+            }
+            _ => find::backwards(&mut |o, l| reader.rows(o, l), query, from, total),
         }
     }
 

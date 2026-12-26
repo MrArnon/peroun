@@ -121,3 +121,64 @@ pub(crate) fn backwards(
         }
     }
 }
+
+/// The cell of `cells`, shown as row `row`, that comes first after `from` (last before it when
+/// `backwards`), or the first (last) one with `None`.
+fn in_row(
+    matcher: &mut Matcher,
+    cells: &Row,
+    row: u64,
+    from: Option<Cell>,
+    backwards: bool,
+) -> Option<usize> {
+    let columns = match from {
+        None => 0..cells.len(),
+        Some((at, _)) if (row < at) == backwards && row != at => 0..cells.len(),
+        Some((at, column)) if row == at && backwards => 0..column.min(cells.len()),
+        Some((at, column)) if row == at => column.saturating_add(1).min(cells.len())..cells.len(),
+        Some(_) => return None,
+    };
+    let hits = |at: &usize| matcher.hits(cells[*at].as_ref());
+    let mut columns = columns;
+    if backwards {
+        columns.rev().find(hits)
+    } else {
+        columns.find(hits)
+    }
+}
+
+/// Finds among the file rows in `range`, read once in file order, each shown as row
+/// `shown(file_row)`; a file row without a shown row ends the scan.
+pub(crate) fn scan(
+    read: &mut Read<'_>,
+    query: &str,
+    from: Option<Cell>,
+    backwards: bool,
+    shown: &dyn Fn(u64) -> Option<u64>,
+    range: std::ops::Range<u64>,
+) -> Result<Option<Cell>, TableError> {
+    let mut matcher = Matcher::new(query);
+    let mut best: Option<Cell> = None;
+    let mut file_row = range.start;
+    while file_row < range.end {
+        let want = usize::try_from(range.end - file_row).map_or(PAGE_MAX, |n| n.min(PAGE_MAX));
+        let page = read(file_row, want)?;
+        if page.is_empty() {
+            break;
+        }
+        for cells in &page {
+            let Some(row) = shown(file_row) else {
+                return Ok(best);
+            };
+            file_row += 1;
+            let beaten = best.is_some_and(|(at, _)| if backwards { row < at } else { row > at });
+            if beaten {
+                continue;
+            }
+            if let Some(column) = in_row(&mut matcher, cells, row, from, backwards) {
+                best = Some((row, column));
+            }
+        }
+    }
+    Ok(best)
+}
