@@ -22,6 +22,7 @@ export {
   undo,
   undoDepth,
 } from "@codemirror/commands";
+export { bracketMatching, indentUnit } from "@codemirror/language";
 export {
   diagnosticCount,
   forEachDiagnostic,
@@ -53,6 +54,7 @@ export {
   EditorState,
   Facet,
   Prec,
+  RangeSet,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -70,9 +72,11 @@ export {
   hoverTooltip,
   keymap,
   lineNumbers,
+  rectangularSelection,
   runScopeHandlers,
   showPanel,
   showTooltip,
   ViewPlugin,
   WidgetType,
 } from "@codemirror/view";
+export { altGraphWatch, editorKeymap } from "./keys";

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import type { TextContent } from "../../api";
+import { isDirty, subscribeDirty } from "../../editor/dirty";
 import { currentPlatform } from "../../keyboard";
 import { languageFor } from "../tokens/languages";
 import { type Token, tokenize } from "../tokens/tokenize";
@@ -103,6 +104,11 @@ export function CodeView({ file, line, mode, opened, reloadKey, onTopLine }: Kin
   const cursor = useRef(-1);
 
   const focusView = useRef(false);
+  const [unsaved, setUnsaved] = useState(() => isDirty(file.path));
+  useEffect(() => {
+    setUnsaved(isDirty(file.path));
+    return subscribeDirty(() => setUnsaved(isDirty(file.path)));
+  }, [file.path]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new open applies the mode again
   useEffect(() => setView(mode), [mode, opened]);
@@ -329,6 +335,7 @@ export function CodeView({ file, line, mode, opened, reloadKey, onTopLine }: Kin
     doc?.lossy && "Some characters could not be read",
     large && "Highlighting is off for large files",
     !large && language && longLines && "Long lines are not highlighted",
+    diffMode && unsaved && "The diff shows the saved file",
   ].filter((note): note is string => typeof note === "string");
   const lineTokens = tokens && tokens.doc === doc ? tokens.lines : null;
 
