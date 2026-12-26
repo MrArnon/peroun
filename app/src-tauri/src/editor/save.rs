@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use peroun_edit::compare::compare;
-use peroun_edit::save::{Saved, save};
+use peroun_edit::save::{Saved, read_only, save};
 use peroun_edit::text::{EditError, Encoding, Loaded, Stamp, TEXT_LIMIT, encode, load};
 use peroun_git::{DEFAULT_LIMITS, GitError};
 use tauri::{AppHandle, Manager};
@@ -44,6 +44,7 @@ pub fn editor_open_with(
         writable(state, id, &granted, known)
             .err()
             .or_else(|| linked(&granted.path).then_some(LINKED))
+            .or_else(|| read_only(&granted.path).then_some(READ_ONLY))
     };
     Ok(EditorText {
         encoding: text_encoding(&loaded),
@@ -379,6 +380,28 @@ mod tests {
         assert!(!root.join("fake-notes.md").exists());
         let unknown = editor_save_with(&state, "fake-id", "mine\n", &base, WriteEnds::Lf, &known);
         assert_eq!(unknown, Err(GONE.to_string()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_the_owner_cannot_write_opens_and_saves_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, root, state, id) = known_file();
+        state.record_kind(&id, ViewKind::Markdown);
+        let file = root.join("fake-notes.md");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o464)).unwrap();
+        if std::fs::OpenOptions::new().append(true).open(&file).is_ok() {
+            eprintln!("skipped: permission bits do not bind this process");
+            return;
+        }
+        let known = [root.clone()];
+        let opened = editor_open_with(&state, &id, &known).unwrap();
+        assert!(!opened.writable);
+        assert_eq!(opened.read_only.as_deref(), Some(READ_ONLY));
+        let base = peroun_edit::text::hash_hex(b"fake text\n");
+        let saved = editor_save_with(&state, &id, "mine\n", &base, WriteEnds::Lf, &known);
+        assert_eq!(saved, Err(READ_ONLY.to_string()));
+        assert_eq!(std::fs::read(&file).unwrap(), b"fake text\n");
     }
 
     #[test]

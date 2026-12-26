@@ -33,7 +33,7 @@ pub fn save(path: &Path, bytes: &[u8], base_hash: &str, limit: u64) -> Result<Sa
         }
     }
     // A rename in a writable folder would replace a read-only file without an error.
-    if meta.permissions().readonly() {
+    if read_only(path) {
         return Err(EditError::ReadOnly);
     }
     let (tmp, file) = create_temp(folder_of(path))?;
@@ -42,6 +42,19 @@ pub fn save(path: &Path, bytes: &[u8], base_hash: &str, limit: u64) -> Result<Sa
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// Whether this process may not write the file: effective access on Unix, so a file another
+/// user owns or without the owner's write bit counts; the read-only attribute elsewhere.
+#[cfg(unix)]
+pub fn read_only(path: &Path) -> bool {
+    use nix::unistd::{AccessFlags, access};
+    access(path, AccessFlags::W_OK).is_err()
+}
+
+#[cfg(not(unix))]
+pub fn read_only(path: &Path) -> bool {
+    fs::metadata(path).map_or(true, |meta| meta.permissions().readonly())
 }
 
 // The file's metadata when it still has `base_hash`, else the conflict to answer.
