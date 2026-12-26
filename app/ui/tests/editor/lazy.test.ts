@@ -19,7 +19,7 @@ const bareImport = (name: string) => new RegExp(`^\\s*import\\s+["']${name}["']`
 const dynamicImport = (name: string) => new RegExp(`import\\(\\s*["']${name}["']\\s*\\)`);
 
 test("editor_is_lazy", () => {
-  const kinds = read("viewer/kinds.ts");
+  const kinds = read("viewer/editing.ts");
   expect(kinds).toMatch(
     /EDITOR\b[\s\S]*?=\s*lazy\b[\s\S]*?import\(\s*["']\.\.\/editor\/EditorView(?:\.tsx)?["']\s*\)/,
   );

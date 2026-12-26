@@ -84,7 +84,7 @@ test("altgr_text_is_typed_not_bound", async () => {
     expect(event.defaultPrevented, init.key).toBe(false);
   }
   expect(docText()).toBe("x = 1\n");
-  expect(document.querySelector(".cm-gotoLine")).toBeNull();
+  expect(document.querySelector(".cm-goto-line")).toBeNull();
   expect(dirty.isDirty("/fake/project/sample.py")).toBe(false);
 
   expect(keydown({ key: "/", code: "Slash", ctrlKey: true }).defaultPrevented).toBe(true);
@@ -128,9 +128,9 @@ test("go_to_line_with_ctrl_g", async () => {
   }
   open("one\ntwo\nthree\n");
   await mount({}, { until: "one\ntwo\nthree\n" });
-  expect(document.querySelector(".cm-gotoLine")).toBeNull();
+  expect(document.querySelector(".cm-goto-line")).toBeNull();
   expect(press("g", { ctrl: true })).toBe(true);
-  await waitFor(() => expect(document.querySelector(".cm-gotoLine")).not.toBeNull());
+  await waitFor(() => expect(document.querySelector(".cm-goto-line")).not.toBeNull());
 });
 
 test("find_and_replace_panel", async () => {

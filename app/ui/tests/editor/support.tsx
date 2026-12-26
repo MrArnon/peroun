@@ -178,7 +178,7 @@ export async function flush() {
   });
 }
 
-type Mounted = ReturnType<typeof render> & {
+type Mounted = Omit<ReturnType<typeof render>, "rerender"> & {
   props: EditorProps;
   rerender: (next: Partial<EditorProps>) => void;
 };

@@ -27,6 +27,7 @@ vi.mock("../../src/viewer/kinds", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...(await import("./helpers")).kindsMock(),
 }));
+vi.mock("../../src/viewer/editing", async () => (await import("./helpers")).kindsMock());
 
 await import("../../src/api");
 

@@ -49,7 +49,7 @@ afterEach(() => {
 
 async function inDiffMode() {
   await mount({ mode: "diff" });
-  await screen.findByText("the slow fox");
+  await screen.findByText("keep");
   const radio = screen.queryByRole("radio", { name: "Diff" });
   if (radio && !(radio as HTMLInputElement).checked) fireEvent.click(radio);
   await waitFor(() => expect(document.querySelector(".diff-del, .diff-add")).not.toBeNull());

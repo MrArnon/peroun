@@ -93,7 +93,9 @@ test("markup_is_text", async () => {
   open(text);
   await mount({}, { until: text });
   expect(document.querySelector("script")).toBeNull();
-  expect(document.querySelector(".cm-content script, .cm-content img")).toBeNull();
+  expect(
+    document.querySelector(".cm-content script, .cm-content img:not(.cm-widgetBuffer)"),
+  ).toBeNull();
   const lines = all(".cm-content .cm-line").map((el) => el.textContent ?? "");
   expect(lines[0]).toBe("<script>alert(1)</script>");
   expect(lines[1]).toContain("[31mred");
