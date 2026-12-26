@@ -15,7 +15,8 @@ export type Action =
   | "previousSession"
   | "reopenTab"
   | "focusMessage"
-  | "newTerminal";
+  | "newTerminal"
+  | "openFile";
 
 export type Platform = "mac" | "other";
 
@@ -38,6 +39,7 @@ const KEYS: Record<string, Action> = {
   "3": "focusPane3",
   "4": "focusPane4",
   b: "toggleSidebar",
+  o: "openFile",
 };
 
 const DIGITS: Record<string, Action> = {
@@ -53,6 +55,7 @@ const LETTERS: Record<string, Action> = {
   Backslash: "split",
   KeyW: "closeTab",
   KeyB: "toggleSidebar",
+  KeyO: "openFile",
 };
 
 // [action, Ctrl rather than the primary modifier, Shift, key]

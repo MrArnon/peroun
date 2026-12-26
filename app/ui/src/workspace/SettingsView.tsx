@@ -18,6 +18,7 @@ import {
 } from "../notify";
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
+import { linksOpenInViewer, setLinksOpenInViewer } from "../viewer/openFile";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
@@ -95,6 +96,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const removalId = useId();
   const [removal, setRemoval] = useState(liveRemoval);
   const [git, setGit] = useState(initGit);
+  const [links, setLinks] = useState(linksOpenInViewer);
   const [cycles, setCycles] = useState(shiftTabCycles);
   const cyclesHint = useId();
   const hidden = useGroupList(HIDDEN_KEY);
@@ -179,6 +181,17 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             }}
           />
           Create a git repository when a folder has none
+        </label>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={links}
+            onChange={(e) => {
+              setLinks(e.target.checked);
+              setLinksOpenInViewer(e.target.checked);
+            }}
+          />
+          Open file links in Peroun
         </label>
         <label className="settings-check">
           <input
