@@ -5,7 +5,12 @@ use std::borrow::Cow;
 use calamine::{Data, DataRef, ExcelDateTime};
 
 fn float(value: f64) -> String {
-    format!("{value}")
+    let magnitude = value.abs();
+    if magnitude != 0.0 && !(1e-5..1e16).contains(&magnitude) {
+        format!("{value:e}")
+    } else {
+        format!("{value}")
+    }
 }
 
 fn duration(seconds: i64) -> String {
@@ -111,4 +116,22 @@ pub(crate) fn text_of(value: &Data) -> Option<Cow<'_, str>> {
         Data::Error(e) => Cow::Owned(e.to_string()),
     };
     non_empty(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::float;
+
+    #[test]
+    fn floats_use_an_exponent_only_at_extreme_magnitudes() {
+        assert_eq!(float(0.1), "0.1");
+        assert_eq!(float(1234.5), "1234.5");
+        assert_eq!(float(0.0), "0");
+        assert_eq!(float(123_456_789_012_345.0), "123456789012345");
+        assert_eq!(float(1e300), "1e300");
+        assert_eq!(float(-1.5e-10), "-1.5e-10");
+        for value in [1e300, -1.5e-10, 2.5e16, 7e-6] {
+            assert_eq!(float(value).parse::<f64>().unwrap(), value);
+        }
+    }
 }

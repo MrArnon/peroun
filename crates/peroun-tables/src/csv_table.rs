@@ -17,7 +17,9 @@ const UTF16_MAX_BYTES: u64 = 256 * 1024 * 1024;
 const RECORD_MAX_BYTES: u64 = 16 * 1024 * 1024;
 const PAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 const BUFFER_BYTES: usize = 64 * 1024;
-const SAMPLE_MAX_BYTES: usize = 4 * 1024 * 1024;
+const SAMPLE_MAX_BYTES: usize = 16 * 1024 * 1024;
+const COLUMN_MAX: usize = 16_384;
+const CELL_BYTES: usize = size_of::<Option<String>>();
 
 /// The delimiter whose count per line is most consistent, outside quotes, in `sample`.
 pub fn sniff_delimiter(sample: &[u8], tsv_name: bool) -> char {
@@ -181,11 +183,15 @@ pub(crate) fn open_source(path: &Path) -> Result<Opened, TableError> {
         if len > UTF16_MAX_BYTES {
             return Err(TableError::TooLarge(FILE_TOO_LARGE));
         }
-        let mut raw = Vec::new();
+        let mut raw = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
         file.seek(SeekFrom::Start(0))
             .map_err(|_| TableError::Unreadable)?;
-        file.read_to_end(&mut raw)
+        file.take(UTF16_MAX_BYTES + 1)
+            .read_to_end(&mut raw)
             .map_err(|_| TableError::Unreadable)?;
+        if raw.len() as u64 > UTF16_MAX_BYTES {
+            return Err(TableError::TooLarge(FILE_TOO_LARGE));
+        }
         let text = codec
             .decode_with_bom_removal(&raw)
             .0
@@ -300,6 +306,7 @@ impl Records {
         let start = self.reader.position().byte();
         self.reader.get_mut().limit = start + RECORD_MAX_BYTES + 2 * BUFFER_BYTES as u64;
         match self.reader.read_byte_record(&mut self.record) {
+            Ok(true) if self.record.len() > COLUMN_MAX => Err(TableError::TooLarge(FILE_TOO_LARGE)),
             Ok(true) => {
                 let at = self.record.position().map_or(start, csv::Position::byte);
                 Ok(Some(self.base + at))
@@ -311,10 +318,6 @@ impl Records {
 
     pub(crate) fn width(&self) -> usize {
         self.record.len()
-    }
-
-    pub(crate) fn bytes(&self) -> usize {
-        self.record.as_slice().len()
     }
 
     pub(crate) fn row(&self) -> Row {
@@ -331,10 +334,42 @@ pub(crate) fn pad(rows: &mut [Row], width: usize) {
     }
 }
 
-pub(crate) fn page_full(bytes: usize) -> bool {
-    bytes >= PAGE_MAX_BYTES
+/// Bounds the rows held at once, weighing each as its text plus a cell slot per padded column.
+pub(crate) struct Budget {
+    limit: usize,
+    text: usize,
+    width: usize,
+    rows: usize,
 }
 
-pub(crate) fn sample_full(bytes: usize) -> bool {
-    bytes >= SAMPLE_MAX_BYTES
+impl Budget {
+    pub(crate) fn page(width: usize) -> Self {
+        Self::new(PAGE_MAX_BYTES, width)
+    }
+
+    pub(crate) fn sample() -> Self {
+        Self::new(SAMPLE_MAX_BYTES, 0)
+    }
+
+    fn new(limit: usize, width: usize) -> Self {
+        Self {
+            limit,
+            text: 0,
+            width,
+            rows: 0,
+        }
+    }
+
+    /// Takes the record just read, unless it would carry the held rows past the limit.
+    pub(crate) fn admits(&mut self, records: &Records) -> bool {
+        let width = self.width.max(records.width());
+        let text = self.text.saturating_add(records.record.as_slice().len());
+        let rows = self.rows + 1;
+        let cost = text.saturating_add(rows.saturating_mul(width).saturating_mul(CELL_BYTES));
+        if self.rows > 0 && cost > self.limit {
+            return false;
+        }
+        (self.text, self.width, self.rows) = (text, width, rows);
+        true
+    }
 }

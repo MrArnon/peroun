@@ -35,6 +35,18 @@ pub const ZIP_MAX_RATIO: u64 = 100;
 pub const ZIP_RATIO_FLOOR: u64 = 16 * 1024 * 1024;
 pub const SORT_MAX_ROWS: u64 = 5_000_000;
 
+fn csv_note(stopped: bool, widened: bool) -> Option<String> {
+    let notes = [
+        (stopped, "Counting stopped at a row that could not be read"),
+        (widened, "Some rows have more fields than the first rows"),
+    ];
+    let text: Vec<&str> = notes
+        .iter()
+        .filter_map(|&(on, text)| on.then_some(text))
+        .collect();
+    (!text.is_empty()).then(|| text.join(". "))
+}
+
 enum Reader {
     Csv(CsvTable),
     Sheet(SheetTable),
@@ -96,9 +108,7 @@ impl Table {
                     delimiter: Some(delimiter),
                     encoding: Some(csv.encoding()),
                     sort: None,
-                    note: csv
-                        .widened()
-                        .then(|| "Some rows have more fields than the first rows".to_string()),
+                    note: csv_note(csv.stopped(), csv.widened()),
                 }
             }
             Reader::Sheet(sheet) => Info {

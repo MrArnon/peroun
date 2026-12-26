@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-use super::{Encoding, Records, Source, open_source, pad, page_full, sample_full, sniff_delimiter};
+use super::{Budget, Encoding, Records, Source, open_source, pad, sniff_delimiter};
 use crate::model::{Column, Row, TableError, columns, looks_like_header};
 use crate::{INDEX_EVERY, PAGE_MAX, TYPE_SAMPLE};
 
@@ -49,12 +49,11 @@ impl CsvTable {
         let delimiter = sniff_delimiter(&opened.head, tsv_name) as u8;
         let mut records = Records::open(&opened.source, opened.start, delimiter, opened.encoding)?;
         let mut sample = Vec::new();
-        let mut bytes = 0;
-        while sample.len() <= TYPE_SAMPLE && !sample_full(bytes) {
-            if records.next()?.is_none() {
+        let mut budget = Budget::sample();
+        while sample.len() <= TYPE_SAMPLE {
+            if records.next()?.is_none() || !budget.admits(&records) {
                 break;
             }
-            bytes += records.bytes();
             sample.push(records.row());
         }
         drop(records);
@@ -122,6 +121,11 @@ impl CsvTable {
         self.width() > self.sample_width
     }
 
+    /// Whether the count stopped on a record it could not read, so the row total is partial.
+    pub(crate) fn stopped(&self) -> bool {
+        self.shared.lock().failed.is_some()
+    }
+
     pub(crate) fn columns(&self) -> Vec<Column> {
         let width = self.width();
         if self.header {
@@ -185,12 +189,11 @@ impl CsvTable {
             }
         }
         let mut page = Vec::with_capacity(limit);
-        let mut bytes = 0;
-        while page.len() < limit && !page_full(bytes) {
-            if records.next()?.is_none() {
+        let mut budget = Budget::page(self.width());
+        while page.len() < limit {
+            if records.next()?.is_none() || !budget.admits(&records) {
                 break;
             }
-            bytes += records.bytes();
             page.push(records.row());
         }
         let widest = page.iter().map(Vec::len).max().unwrap_or(0);

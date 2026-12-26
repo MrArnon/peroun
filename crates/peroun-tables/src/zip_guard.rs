@@ -102,9 +102,14 @@ pub(crate) fn check(path: &Path) -> Result<(), TableError> {
             .map_err(|_| TableError::Unreadable)?;
         let mut read: u64 = 0;
         loop {
-            let n = match part.read(&mut buffer) {
+            // Never ask past the declared size, so only a part that inflates beyond it can fail
+            // once that size is reached.
+            let room = usize::try_from(size - read.min(size))
+                .unwrap_or(usize::MAX)
+                .clamp(1, buffer.len());
+            let n = match part.read(&mut buffer[..room]) {
                 Ok(n) => n,
-                Err(error) if error.to_string().contains("larger than") => return Err(TOO_LARGE),
+                Err(_) if read >= size => return Err(TOO_LARGE),
                 Err(_) => return Err(TableError::Unreadable),
             };
             if n == 0 {
