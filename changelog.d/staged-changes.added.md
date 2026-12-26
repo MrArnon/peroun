@@ -1,0 +1,1 @@
+- The Changes view shows staged and not staged changes apart.

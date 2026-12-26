@@ -185,3 +185,17 @@
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+
+.changes-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.changes-side-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-conflicted {
+  font-weight: 600;
+}

@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import type { ChangedFile, ChangeStatus } from "../api";
+import type { SideRow } from "./sides";
 import { visibleText } from "./visible";
 
 const STATUS: Record<ChangeStatus, [string, string]> = {
@@ -22,6 +23,48 @@ function Counts({ file }: { file: ChangedFile }) {
   );
 }
 
+function Row({
+  path,
+  oldPath,
+  kind,
+  shown,
+  onShow,
+  children,
+}: {
+  path: string;
+  oldPath: string | null;
+  kind: ChangeStatus | "conflicted";
+  shown: string | null;
+  onShow: (path: string) => void;
+  children?: ReactNode;
+}) {
+  const [letter, word] = kind === "conflicted" ? [null, "In conflict"] : STATUS[kind];
+  return (
+    <li>
+      <button
+        type="button"
+        className="changes-row"
+        aria-current={path === shown ? "true" : undefined}
+        onClick={() => onShow(path)}
+      >
+        <span className={`changes-status changes-${kind}`}>
+          {letter && <span className="changes-letter">{letter}</span>} {word}
+        </span>
+        <span className="changes-path">
+          {oldPath ? (
+            <>
+              {visibleText(oldPath)} → {visibleText(path)}
+            </>
+          ) : (
+            visibleText(path)
+          )}
+        </span>
+        {children}
+      </button>
+    </li>
+  );
+}
+
 export const FileRows = memo(function FileRows({
   files,
   shown,
@@ -33,33 +76,29 @@ export const FileRows = memo(function FileRows({
 }) {
   return (
     <ul className="changes-files">
-      {files.map((f) => {
-        const [letter, word] = STATUS[f.status];
-        return (
-          <li key={f.path}>
-            <button
-              type="button"
-              className="changes-row"
-              aria-current={f.path === shown ? "true" : undefined}
-              onClick={() => onShow(f.path)}
-            >
-              <span className={`changes-status changes-${f.status}`}>
-                <span className="changes-letter">{letter}</span> {word}
-              </span>
-              <span className="changes-path">
-                {f.oldPath ? (
-                  <>
-                    {visibleText(f.oldPath)} → {visibleText(f.path)}
-                  </>
-                ) : (
-                  visibleText(f.path)
-                )}
-              </span>
-              <Counts file={f} />
-            </button>
-          </li>
-        );
-      })}
+      {files.map((f) => (
+        <Row key={f.path} path={f.path} oldPath={f.oldPath} kind={f.status} {...{ shown, onShow }}>
+          <Counts file={f} />
+        </Row>
+      ))}
+    </ul>
+  );
+});
+
+export const SideRows = memo(function SideRows({
+  rows,
+  shown,
+  onShow,
+}: {
+  rows: SideRow[];
+  shown: string | null;
+  onShow: (path: string) => void;
+}) {
+  return (
+    <ul className="changes-files">
+      {rows.map((r) => (
+        <Row key={r.path} path={r.path} oldPath={r.oldPath} kind={r.mark} {...{ shown, onShow }} />
+      ))}
     </ul>
   );
 });
