@@ -1,12 +1,5 @@
-use std::fs::File;
 use std::path::Path;
-use std::sync::Arc;
 
-use parquet::basic::Compression;
-use parquet::data_type::{ByteArray, ByteArrayType, Int64Type};
-use parquet::file::properties::WriterProperties;
-use parquet::file::writer::SerializedFileWriter;
-use parquet::schema::parser::parse_message_type;
 use peroun_tables::{Table, TableError};
 
 fn csv(dir: &Path, name: &str, body: &str) -> Table {
@@ -20,7 +13,17 @@ fn csv(dir: &Path, name: &str, body: &str) -> Table {
     t
 }
 
+#[cfg(feature = "parquet")]
 fn parquet(dir: &Path, name: &str, nums: &[i64], words: &[Option<&str>]) -> Table {
+    use std::fs::File;
+    use std::sync::Arc;
+
+    use parquet::basic::Compression;
+    use parquet::data_type::{ByteArray, ByteArrayType, Int64Type};
+    use parquet::file::properties::WriterProperties;
+    use parquet::file::writer::SerializedFileWriter;
+    use parquet::schema::parser::parse_message_type;
+
     let path = dir.join(name);
     let schema = "message t { REQUIRED INT64 n; OPTIONAL BYTE_ARRAY w (UTF8); }";
     let schema = Arc::new(parse_message_type(schema).unwrap());
@@ -101,18 +104,21 @@ fn sort_numbers_dates_and_text() {
         "ties keep the file's order"
     );
 
-    let mut p = parquet(
-        dir.path(),
-        "mixed.parquet",
-        &[10, 9, 100],
-        &[Some("b"), Some("A"), Some("a")],
-    );
-    p.sort(Some(0), false).unwrap();
-    assert_eq!(column(&mut p, 0), ["9", "10", "100"]);
-    p.sort(Some(0), true).unwrap();
-    assert_eq!(column(&mut p, 0), ["100", "10", "9"]);
-    p.sort(Some(1), false).unwrap();
-    assert_eq!(column(&mut p, 1), ["A", "a", "b"]);
+    #[cfg(feature = "parquet")]
+    {
+        let mut p = parquet(
+            dir.path(),
+            "mixed.parquet",
+            &[10, 9, 100],
+            &[Some("b"), Some("A"), Some("a")],
+        );
+        p.sort(Some(0), false).unwrap();
+        assert_eq!(column(&mut p, 0), ["9", "10", "100"]);
+        p.sort(Some(0), true).unwrap();
+        assert_eq!(column(&mut p, 0), ["100", "10", "9"]);
+        p.sort(Some(1), false).unwrap();
+        assert_eq!(column(&mut p, 1), ["A", "a", "b"]);
+    }
 }
 
 #[test]
@@ -132,16 +138,19 @@ fn empty_cells_sort_last() {
     t.sort(Some(1), true).unwrap();
     assert_eq!(column(&mut t, 2), ["r0", "r4", "r2", "r1", "r3"]);
 
-    let mut p = parquet(
-        dir.path(),
-        "gaps.parquet",
-        &[0, 1, 2],
-        &[None, Some("b"), Some("a")],
-    );
-    p.sort(Some(1), false).unwrap();
-    assert_eq!(column(&mut p, 0), ["2", "1", "0"]);
-    p.sort(Some(1), true).unwrap();
-    assert_eq!(column(&mut p, 0), ["1", "2", "0"]);
+    #[cfg(feature = "parquet")]
+    {
+        let mut p = parquet(
+            dir.path(),
+            "gaps.parquet",
+            &[0, 1, 2],
+            &[None, Some("b"), Some("a")],
+        );
+        p.sort(Some(1), false).unwrap();
+        assert_eq!(column(&mut p, 0), ["2", "1", "0"]);
+        p.sort(Some(1), true).unwrap();
+        assert_eq!(column(&mut p, 0), ["1", "2", "0"]);
+    }
 }
 
 fn numbers(n: usize) -> String {
@@ -223,16 +232,19 @@ fn find_forwards_and_backwards() {
         "starts before `from`"
     );
 
-    let mut p = parquet(
-        dir.path(),
-        "words.parquet",
-        &[7, 8, 9],
-        &[Some("Ärger"), None, Some("kein ärger")],
-    );
-    let hit = p.find("ÄRGER", None, false).unwrap();
-    assert_eq!(hit, Some((0, 1)));
-    assert_eq!(p.find("ÄRGER", hit, false).unwrap(), Some((2, 1)));
-    assert_eq!(p.find("8", None, false).unwrap(), Some((1, 0)));
+    #[cfg(feature = "parquet")]
+    {
+        let mut p = parquet(
+            dir.path(),
+            "words.parquet",
+            &[7, 8, 9],
+            &[Some("Ärger"), None, Some("kein ärger")],
+        );
+        let hit = p.find("ÄRGER", None, false).unwrap();
+        assert_eq!(hit, Some((0, 1)));
+        assert_eq!(p.find("ÄRGER", hit, false).unwrap(), Some((2, 1)));
+        assert_eq!(p.find("8", None, false).unwrap(), Some((1, 0)));
+    }
 }
 
 #[test]

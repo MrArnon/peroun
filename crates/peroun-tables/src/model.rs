@@ -9,8 +9,6 @@ pub enum Format {
     Tsv,
     Xlsx,
     Xlsm,
-    Xlsb,
-    Ods,
     Parquet,
 }
 

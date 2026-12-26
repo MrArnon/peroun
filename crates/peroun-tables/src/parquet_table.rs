@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -13,7 +12,8 @@ use parquet::file::serialized_reader::SerializedRowGroupReader;
 use parquet::record::reader::RowIter;
 use parquet::schema::types::Type;
 
-use crate::model::{Column, ColumnType, Row, TableError};
+use crate::grant::Grant;
+use crate::model::{Column, ColumnType, FILE_TOO_LARGE, Row, TableError};
 
 mod delta;
 mod guard;
@@ -21,6 +21,12 @@ mod inflate;
 mod value;
 
 use value::Hint;
+
+/// The values the repeated columns of one row group may hold in all: the record reader builds
+/// a whole row at once over every column, and one row may hold every value of the group.
+const REPEATED_VALUES_MAX: u64 = 1 << 22;
+/// The decoded pages one row group may hold at once, one data page and one dictionary a column.
+const GROUP_MAX_BYTES: u64 = 256 * 1024 * 1024;
 
 /// A row iterator over one row group, and the absolute row it yields next.
 struct Cursor {
@@ -30,7 +36,8 @@ struct Cursor {
 }
 
 pub(crate) struct ParquetTable {
-    path: PathBuf,
+    /// The file opened once; every row group is read through it.
+    file: Arc<File>,
     columns: Vec<Column>,
     hints: Vec<Hint>,
     starts: Vec<u64>,
@@ -41,7 +48,7 @@ pub(crate) struct ParquetTable {
     /// Each row group's column chunks as byte ranges, and whether their pages were checked.
     chunks: Vec<Vec<(u64, u64)>>,
     checked: Vec<bool>,
-    /// The file as it was opened; a reread of a changed file is refused.
+    /// The file as it was opened; a read after it changed in place is refused.
     stamp: Stamp,
 }
 
@@ -49,21 +56,15 @@ pub(crate) struct ParquetTable {
 struct Stamp {
     len: u64,
     modified: Option<SystemTime>,
-    footer: u64,
 }
 
 impl Stamp {
-    /// The file's stamp, and the footer it checked.
-    fn of(file: &mut File) -> Result<(Self, guard::Footer), TableError> {
+    fn of(file: &File) -> Result<Self, TableError> {
         let metadata = file.metadata().map_err(unreadable)?;
-        let len = metadata.len();
-        let footer = guard::check_footer(file, len)?;
-        let stamp = Self {
-            len,
+        Ok(Self {
+            len: metadata.len(),
             modified: metadata.modified().ok(),
-            footer: footer.hash,
-        };
-        Ok((stamp, footer))
+        })
     }
 }
 
@@ -180,10 +181,11 @@ fn chunk_range(chunk: &ColumnChunkMetaData, len: u64) -> Result<(u64, u64), Tabl
 }
 
 impl ParquetTable {
-    pub(crate) fn open(path: &Path) -> Result<Self, TableError> {
-        let mut file = File::open(path).map_err(unreadable)?;
-        let (stamp, footer) = Stamp::of(&mut file)?;
+    pub(crate) fn open(grant: &Grant) -> Result<Self, TableError> {
+        let mut file = grant.open()?;
+        let stamp = Stamp::of(&file)?;
         let len = stamp.len;
+        let footer = guard::check_footer(&mut file, len)?;
         let metadata = ParquetMetaDataReader::decode_metadata(&footer.bytes).map_err(unreadable)?;
         let groups = metadata.row_groups();
         if groups
@@ -221,7 +223,7 @@ impl ParquetTable {
             })
             .unzip();
         Ok(Self {
-            path: path.to_path_buf(),
+            file: Arc::new(file),
             columns,
             hints,
             starts,
@@ -254,8 +256,7 @@ impl ParquetTable {
         group: usize,
         column: Option<usize>,
     ) -> Result<RowIter<'static>, TableError> {
-        let mut file = File::open(&self.path).map_err(unreadable)?;
-        if Stamp::of(&mut file)?.0 != self.stamp {
+        if Stamp::of(&self.file)? != self.stamp {
             return Err(TableError::Unreadable);
         }
         let row_group = self
@@ -266,7 +267,7 @@ impl ParquetTable {
             .clone();
         let file_metadata = self.metadata.file_metadata().clone();
         let reader = GroupReader {
-            file: Arc::new(file),
+            file: Arc::clone(&self.file),
             metadata: ParquetMetaData::new(file_metadata, vec![row_group]),
             // Without the fallback to an LZ4 frame, which is read to its end whatever the page
             // declares.
@@ -300,14 +301,20 @@ impl ParquetTable {
     fn check_group(&self, group: usize, reader: &GroupReader) -> Result<(), TableError> {
         let mut file = reader.file.as_ref();
         let mut delta = Vec::new();
+        let (mut held, mut repeated) = (0_u64, 0_u64);
         let columns = reader.metadata.row_group(0).columns();
         for (&(start, size), chunk) in self.chunks[group].iter().zip(columns) {
-            delta.push(guard::check_pages(
-                &mut file,
-                start,
-                size,
-                chunk.compression(),
-            )?);
+            let pages = guard::check_pages(&mut file, start, size, chunk.compression())?;
+            if chunk.column_descr().max_rep_level() > 0 {
+                repeated = repeated.saturating_add(pages.values);
+            }
+            held = held
+                .saturating_add(pages.largest)
+                .saturating_add(pages.dictionary);
+            if repeated > REPEATED_VALUES_MAX || held > GROUP_MAX_BYTES {
+                return Err(TableError::TooLarge(FILE_TOO_LARGE));
+            }
+            delta.push(pages.delta);
         }
         if !delta.contains(&true) {
             return Ok(());

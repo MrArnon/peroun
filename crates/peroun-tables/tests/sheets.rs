@@ -194,17 +194,8 @@ fn ods_sheet() {
         ]),
     ]
     .concat();
-    let mut table = Table::open(&write(dir.path(), "plain.ods", &ods(&rows))).unwrap();
-    let info = table.info();
-    assert_eq!(info.format, Format::Ods);
-    assert_eq!(info.sheets, ["Fake"]);
-    assert!(info.header);
-    assert_eq!(info.rows, 1);
-    assert_eq!(names(&table), ["name", "count", "ratio", "ok"]);
-    assert_eq!(
-        table.rows(0, 10).unwrap(),
-        vec![row(&["alpha", "3", "0.25", "TRUE"])]
-    );
+    let path = write(dir.path(), "plain.ods", &ods(&rows));
+    assert_eq!(refused(Table::open(&path)), TableError::Unsupported);
 }
 
 #[test]
@@ -235,10 +226,7 @@ fn ods_repeat_bomb_is_refused() {
         let bytes = ods(&rows);
         assert!(bytes.len() < 3 * 1024);
         let path = write(dir.path(), "bomb.ods", &bytes);
-        assert!(matches!(
-            refused(Table::open(&path)),
-            TableError::TooLarge(_)
-        ));
+        assert_eq!(refused(Table::open(&path)), TableError::Unsupported);
     });
 }
 
@@ -254,15 +242,8 @@ fn ods_trailing_empty_repeats_open() {
         r#"<table:table-row table:number-rows-repeated="1048570">"#,
         r#"<table:table-cell table:number-columns-repeated="1024"/></table:table-row>"#,
     ));
-    let mut table = Table::open(&write(dir.path(), "trailing.ods", &ods(&rows))).unwrap();
-    let info = table.info();
-    assert!(!info.header);
-    assert_eq!(info.rows, 3);
-    assert_eq!(names(&table), ["A", "B"]);
-    assert_eq!(
-        table.rows(0, 10).unwrap(),
-        vec![row(&["1", "2"]), row(&["3", "4"]), row(&["5", "6"])]
-    );
+    let path = write(dir.path(), "trailing.ods", &ods(&rows));
+    assert_eq!(refused(Table::open(&path)), TableError::Unsupported);
 }
 
 // The checksum of the 300 MiB part is left at zero: a reader that stops where it must never
@@ -396,17 +377,18 @@ fn malformed_files_fail_cleanly() {
         })
         .collect();
 
-    let cases: [(&str, &[u8]); 4] = [
+    let cases: [(&str, &[u8]); 3] = [
         ("truncated.xlsx", truncated),
         ("notes.xlsx", &not_a_workbook),
         ("random.xlsx", &random),
-        ("random.ods", &random),
     ];
     for (name, bytes) in cases {
         let error = refused(Table::open(&write(dir.path(), name, bytes)));
         assert_eq!(error, TableError::Unreadable, "{name}");
         assert_eq!(error.message(), "The file could not be read", "{name}");
     }
+    let error = refused(Table::open(&write(dir.path(), "random.ods", &random)));
+    assert_eq!(error, TableError::Unsupported);
 }
 
 fn crc32(data: &[u8]) -> u32 {

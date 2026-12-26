@@ -84,8 +84,13 @@ and the code view.
   link; gates, bundle, binary, browser checks and findings; P4-S1's rulings in short; the manual
   checks added; known limits (at least: changes compare with the last commit; viewer tabs do not
   survive a restart; HTML shows without its relative files and starts at its top on reload; PDF
-  without unshipped character maps and with approximate CMYK colours; legacy `.xls` files,
-  `.ods` sheets past 5,000,000 cells and `.xlsx` sheets past 10,000,000 need the default app;
+  without unshipped character maps and with approximate CMYK colours; legacy `.xls`, `.xlsb`
+  and `.ods` files and `.xlsx` sheets past 10,000,000 cells, or whose non-empty cells span a box
+  past it, need the default app; `.parquet` files are not read in 0.7.0 and open with the default
+  app, since the reader library builds rows without a bound Peroun can set (Plan 4b reads
+  Parquet, `.xls`, `.xlsb` and `.ods` in a separate reader process with an OS memory limit); in
+  a build with the `parquet` feature, row groups past their bounds are refused, and an open
+  `.parquet` rewritten in place with its length and modified time kept is not detected;
   TIFF and HEIC only where the webview decodes them; slides as text outside macOS; no filters or
   SQL on tables).
 - `CONTEXT.md` gains Viewer, Viewer id, Kind, Change overlay, Table id and Sandboxed frame;

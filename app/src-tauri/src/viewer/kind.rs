@@ -13,7 +13,6 @@ pub const MAX_ZIP_ENTRIES: usize = 10_000;
 pub const HEAD_BYTES: usize = 8 * 1024;
 
 const PDF_WINDOW: usize = 1024;
-const ODS_MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
 const OLE_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const AVIF_BRANDS: &[&[u8]] = &[b"avif", b"avis"];
 const HEIC_BRANDS: &[&[u8]] = &[
@@ -30,12 +29,10 @@ pub fn detect(path: &Path, head: &[u8]) -> ViewKind {
         return ViewKind::Image;
     }
     if head.starts_with(b"PK\x03\x04") {
-        return zip_kind(path, head);
+        return zip_kind(path);
     }
-    if head.starts_with(b"PAR1") {
-        return ViewKind::Table;
-    }
-    if head.starts_with(OLE_MAGIC) {
+    // Parquet goes to the default app until its reader runs with a memory limit of its own.
+    if head.starts_with(b"PAR1") || head.starts_with(OLE_MAGIC) {
         return ViewKind::Other;
     }
     match head_text(head) {
@@ -127,7 +124,7 @@ fn ftyp_type(head: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn zip_kind(path: &Path, head: &[u8]) -> ViewKind {
+fn zip_kind(path: &Path) -> ViewKind {
     let Some(names) = zip_names(path) else {
         return ViewKind::Other;
     };
@@ -136,7 +133,7 @@ fn zip_kind(path: &Path, head: &[u8]) -> ViewKind {
         ViewKind::Docx
     } else if has("ppt/presentation.xml") {
         ViewKind::Pptx
-    } else if has("xl/workbook.xml") || has("xl/workbook.bin") || first_is_ods(head) {
+    } else if has("xl/workbook.xml") {
         ViewKind::Table
     } else {
         ViewKind::Other
@@ -197,28 +194,6 @@ fn declared_entries(file: &mut std::fs::File) -> Option<usize> {
     } else {
         usize::from(count)
     })
-}
-
-// An OpenDocument spreadsheet stores its type, uncompressed, as the first entry.
-fn first_is_ods(head: &[u8]) -> bool {
-    let u16_at = |at: usize| {
-        head.get(at..at + 2)
-            .map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])))
-    };
-    let (Some(method), Some(name_len), Some(extra_len)) = (u16_at(8), u16_at(26), u16_at(28))
-    else {
-        return false;
-    };
-    let Some(size) = head
-        .get(18..22)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
-    else {
-        return false;
-    };
-    let data = 30 + name_len + extra_len;
-    method == 0
-        && head.get(30..30 + name_len) == Some(b"mimetype")
-        && head.get(data..data + size) == Some(ODS_MIME)
 }
 
 // The head as text when it is UTF-8, or UTF-16 with a BOM, and holds no NUL. A character cut

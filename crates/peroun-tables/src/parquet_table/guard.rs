@@ -3,7 +3,6 @@
 //! The reader decodes a known field by its schema type, whatever type the bytes declare, so the
 //! walk follows the same schema and refuses a known field whose declared type differs.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 
 use parquet::basic::Compression;
@@ -410,11 +409,9 @@ fn read_at<F: Read + Seek>(file: &mut F, at: u64, len: u64) -> Result<Vec<u8>, T
     Ok(bytes)
 }
 
-/// A footer that passed `check_footer`: its bytes, which the reader then decodes, and a
-/// fingerprint of them.
+/// A footer that passed `check_footer`: its bytes, which the reader then decodes.
 pub(crate) struct Footer {
     pub(crate) bytes: Vec<u8>,
-    pub(crate) hash: u64,
 }
 
 /// Refuses a footer larger than `FOOTER_MAX_BYTES` or than the file, or one declaring more
@@ -436,10 +433,7 @@ pub(crate) fn check_footer<F: Read + Seek>(file: &mut F, len: u64) -> Result<Foo
     Walk::new(&bytes, footer)
         .top(FILE_METADATA, &mut |_, _, _| {})
         .map_err(unreadable)?;
-    let mut hasher = DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    let hash = hasher.finish();
-    Ok(Footer { bytes, hash })
+    Ok(Footer { bytes })
 }
 
 const DELTA_LENGTH_BYTE_ARRAY: i64 = 6;
@@ -550,24 +544,48 @@ fn page_header<F: Read + Seek>(file: &mut F, at: u64, room: u64) -> Result<PageH
     }
 }
 
+/// What the reader holds of one column chunk while it reads it.
+#[derive(Default, Debug, PartialEq, Eq)]
+pub(crate) struct Pages {
+    /// Whether a page is delta byte-array encoded: those decoders size a vector from a count in
+    /// the page body, which `delta` checks once the page is decompressed.
+    pub(crate) delta: bool,
+    /// The values its data pages declare, levels included.
+    pub(crate) values: u64,
+    /// The largest uncompressed data page and dictionary page; the reader keeps one of each.
+    pub(crate) largest: u64,
+    pub(crate) dictionary: u64,
+}
+
 /// Walks the page headers of the column chunk at `start`, `size` bytes long, refusing a page
 /// larger than `PAGE_MAX_BYTES` or than the chunk, or declaring more values than it can hold.
 /// A page of `codec` whose output would pass its declared size is refused as too large.
-/// Answers whether a page is delta byte-array encoded: those decoders size a vector from a
-/// count in the page body, which `delta` checks once the page is decompressed.
 pub(crate) fn check_pages<F: Read + Seek>(
     file: &mut F,
     start: u64,
     size: u64,
     codec: Compression,
-) -> Result<bool, TableError> {
+) -> Result<Pages, TableError> {
+    const DICTIONARY_PAGE: i64 = 2;
+    const INDEX_PAGE: i64 = 1;
     let end = start.checked_add(size).ok_or(TableError::Unreadable)?;
     let mut at = start;
-    let mut delta = false;
+    let mut pages = Pages::default();
     while at < end {
         let header = page_header(file, at, end - at)?;
         let compressed = header.compressed_size().ok_or(TableError::Unreadable)?;
-        delta |= header.delta_byte_array();
+        pages.delta |= header.delta_byte_array();
+        let uncompressed = header.uncompressed.unwrap_or(0) as u64;
+        match header.kind {
+            Some(DICTIONARY_PAGE) => pages.dictionary = pages.dictionary.max(uncompressed),
+            Some(INDEX_PAGE) => {}
+            _ => {
+                pages.largest = pages.largest.max(uncompressed);
+                pages.values = pages
+                    .values
+                    .saturating_add(header.values.unwrap_or(0) as u64);
+            }
+        }
         let body = at.checked_add(header.len).ok_or(TableError::Unreadable)?;
         at = body
             .checked_add(compressed as u64)
@@ -577,7 +595,7 @@ pub(crate) fn check_pages<F: Read + Seek>(
             check_body(file, &header, body, codec)?;
         }
     }
-    Ok(delta)
+    Ok(pages)
 }
 
 /// Decompresses one page body as the reader does: an index page is skipped unread, and a v2
@@ -745,7 +763,8 @@ mod tests {
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
+                .map(|pages| pages.delta),
             Ok(false)
         );
     }
@@ -786,7 +805,8 @@ mod tests {
         let bytes = header_with(PAGE_TYPE, 10, 0, &binary_field(5_000, 5_000));
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
+                .map(|pages| pages.delta),
             Ok(false)
         );
     }

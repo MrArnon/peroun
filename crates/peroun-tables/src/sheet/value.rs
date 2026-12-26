@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use calamine::{Data, DataRef, ExcelDateTime};
+use calamine::{DataRef, ExcelDateTime};
 
 use crate::model::float_text as float;
 
@@ -18,7 +18,9 @@ fn date_time(value: &ExcelDateTime) -> String {
     }
     match value.as_datetime() {
         Some(stamp) => {
-            let text = stamp.format("%Y-%m-%d %H:%M:%S").to_string();
+            let text = stamp.to_string();
+            // Whole seconds, as the sheet shows them.
+            let text = text.split('.').next().unwrap_or_default().to_string();
             match text.strip_suffix(" 00:00:00") {
                 Some(day) => day.to_string(),
                 None => text,
@@ -96,24 +98,26 @@ pub(crate) fn text_of_ref<'a>(value: &'a DataRef<'_>) -> Option<Cow<'a, str>> {
     non_empty(text)
 }
 
-pub(crate) fn text_of(value: &Data) -> Option<Cow<'_, str>> {
-    let text = match value {
-        Data::Empty => return None,
-        Data::Int(n) => Cow::Owned(n.to_string()),
-        Data::Float(f) => Cow::Owned(float(*f)),
-        Data::String(s) => Cow::Borrowed(s.as_str()),
-        Data::Bool(b) => Cow::Borrowed(if *b { "TRUE" } else { "FALSE" }),
-        Data::DateTime(d) => Cow::Owned(date_time(d)),
-        Data::DateTimeIso(s) => Cow::Owned(iso_date(s)),
-        Data::DurationIso(s) => Cow::Owned(iso_duration(s)),
-        Data::Error(e) => Cow::Owned(e.to_string()),
-    };
-    non_empty(text)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::float;
+    use calamine::{ExcelDateTime, ExcelDateTimeType};
+
+    use super::{date_time, float};
+
+    #[test]
+    fn dates_show_whole_seconds_and_leave_out_midnight() {
+        let at = |value| {
+            date_time(&ExcelDateTime::new(
+                value,
+                ExcelDateTimeType::DateTime,
+                false,
+            ))
+        };
+        assert_eq!(at(46_382.0), "2026-12-26");
+        assert_eq!(at(46_382.75), "2026-12-26 18:00:00");
+        assert_eq!(at(46_382.75 + 0.5 / 86_400.0), "2026-12-26 18:00:00");
+        assert_eq!(at(1.0), "1900-01-01");
+    }
 
     #[test]
     fn floats_use_an_exponent_only_at_extreme_magnitudes() {

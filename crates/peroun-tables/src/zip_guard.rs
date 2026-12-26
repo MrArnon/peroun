@@ -1,9 +1,9 @@
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
 
 use zip::{ZipArchive, ZipReadOptions};
 
+use crate::grant::Grant;
 use crate::model::{FILE_TOO_LARGE, TableError};
 use crate::{ZIP_MAX_ENTRIES, ZIP_MAX_RATIO, ZIP_MAX_UNPACKED, ZIP_RATIO_FLOOR};
 
@@ -62,9 +62,9 @@ fn declared_entries(file: &mut File) -> Option<u64> {
 }
 
 /// Refuses an archive by its directory, then streams every part through a counting reader
-/// that stops at the part's declared size + 1 and at the running total.
-pub(crate) fn check(path: &Path) -> Result<(), TableError> {
-    let mut file = File::open(path).map_err(|_| TableError::Unreadable)?;
+/// that stops at the part's declared size + 1 and at the running total. Answers the archive.
+pub(crate) fn check(grant: &Grant) -> Result<ZipArchive<BufReader<File>>, TableError> {
+    let mut file = grant.open()?;
     let entries = declared_entries(&mut file).ok_or(TableError::Unreadable)?;
     if entries > ZIP_MAX_ENTRIES as u64 {
         return Err(TOO_LARGE);
@@ -122,5 +122,5 @@ pub(crate) fn check(path: &Path) -> Result<(), TableError> {
             }
         }
     }
-    Ok(())
+    Ok(archive)
 }

@@ -1,3 +1,5 @@
+#![cfg(feature = "parquet")]
+
 use std::path::PathBuf;
 
 use peroun_tables::{Table, TableError};

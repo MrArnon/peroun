@@ -1,11 +1,10 @@
-use std::fs::File;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use csv::ByteRecord;
 
 use crate::SNIFF_BYTES;
+use crate::grant::Grant;
 use crate::model::{FILE_TOO_LARGE, Row, TableError};
 
 mod index;
@@ -15,11 +14,11 @@ pub(crate) use index::CsvTable;
 const CANDIDATES: [u8; 4] = *b",\t;|";
 const UTF16_MAX_BYTES: u64 = 256 * 1024 * 1024;
 const RECORD_MAX_BYTES: u64 = 16 * 1024 * 1024;
-const PAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const PAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 const BUFFER_BYTES: usize = 64 * 1024;
-const SAMPLE_MAX_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const SAMPLE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const COLUMN_MAX: usize = 16_384;
-const CELL_BYTES: usize = size_of::<Option<String>>();
+pub(crate) const CELL_BYTES: usize = size_of::<Option<String>>();
 
 /// The delimiter whose count per line is most consistent, outside quotes, in `sample`.
 pub fn sniff_delimiter(sample: &[u8], tsv_name: bool) -> char {
@@ -126,15 +125,17 @@ impl AsRef<[u8]> for Shared {
 /// Where records are read from: the file itself, or its text transcoded into memory.
 #[derive(Clone)]
 pub(crate) enum Source {
-    File(PathBuf),
+    File(Grant),
     Memory(Shared),
 }
 
 impl Source {
     fn reader_at(&self, position: u64) -> io::Result<Box<dyn Read + Send>> {
         match self {
-            Self::File(path) => {
-                let mut file = File::open(path)?;
+            Self::File(grant) => {
+                let mut file = grant
+                    .open()
+                    .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
                 file.seek(SeekFrom::Start(position))?;
                 Ok(Box::new(file))
             }
@@ -155,8 +156,8 @@ pub(crate) struct Opened {
 }
 
 /// Detects the encoding; UTF-16 is transcoded into memory as UTF-8.
-pub(crate) fn open_source(path: &Path) -> Result<Opened, TableError> {
-    let mut file = File::open(path).map_err(|_| TableError::Unreadable)?;
+pub(crate) fn open_source(grant: &Grant) -> Result<Opened, TableError> {
+    let mut file = grant.open()?;
     let mut head = Vec::with_capacity(SNIFF_BYTES);
     (&mut file)
         .take(SNIFF_BYTES as u64)
@@ -165,7 +166,7 @@ pub(crate) fn open_source(path: &Path) -> Result<Opened, TableError> {
     if head.starts_with(&[0xEF, 0xBB, 0xBF]) {
         head.drain(..3);
         return Ok(Opened {
-            source: Source::File(path.into()),
+            source: Source::File(grant.clone()),
             start: 3,
             encoding: Encoding::Utf8,
             head,
@@ -213,7 +214,7 @@ pub(crate) fn open_source(path: &Path) -> Result<Opened, TableError> {
         Err(_) => Encoding::Windows1252,
     };
     Ok(Opened {
-        source: Source::File(path.into()),
+        source: Source::File(grant.clone()),
         start: 0,
         encoding,
         head,
