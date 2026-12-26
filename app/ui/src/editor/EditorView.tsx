@@ -1,4 +1,4 @@
-import type { EditorState, Text } from "@codemirror/state";
+import type { EditorState, Extension, Text } from "@codemirror/state";
 import type { EditorView as View, ViewUpdate } from "@codemirror/view";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -6,6 +6,7 @@ import {
   type EditorText,
   type FileDiff,
   type LineEnds,
+  type LspDoc,
   viewerClose,
   viewerOpen,
 } from "../api";
@@ -26,7 +27,7 @@ import {
   setDirty,
   unpark,
 } from "./dirty";
-import { editorCompare, editorOpen, editorSave } from "./editorApi";
+import { editorCompare, editorOpen, editorSave, lspClose, lspOpen } from "./editorApi";
 import { type Ends, endsLabel, endsToWrite } from "./lineEnds";
 import { viewerLineCount } from "./overlay";
 import { StatusStrip } from "./StatusStrip";
@@ -62,6 +63,8 @@ type Parked = {
 
 type Session = Omit<Parked, "state"> & {
   view: View | null;
+  // The language glue's extension, kept across a new state.
+  lang: Extension;
   setup: Setup | null;
   marked: boolean;
   saving: boolean;
@@ -163,6 +166,12 @@ type Summary = {
 type Cursor = { line: number; column: number; selected: number };
 type Problem = { text: string; reload: boolean };
 type Compare = { diff: FileDiff | null; error: string | null };
+type Glue = {
+  Language: typeof import("./lsp/editorLanguage").default;
+  doc: LspDoc;
+  sent: Text;
+  n: number;
+};
 
 const NO_SUMMARY: Summary = { reason: null, counts: null, blocks: 0 };
 
@@ -171,7 +180,7 @@ function diffReason(diff: FileDiff | null | undefined): string | null {
 }
 
 export function EditorView(props: EditorProps) {
-  const { path, file, visible, gone, agentBusy, onMode } = props;
+  const { path, file, visible, gone, agentBusy } = props;
   const name = file?.name ?? path.split(/[\\/]/).pop() ?? path;
   const host = useRef<HTMLDivElement>(null);
   const [lib, setLib] = useState<Lib | null>(null);
@@ -194,12 +203,30 @@ export function EditorView(props: EditorProps) {
   const [compare, setCompare] = useState<Compare | null>(null);
   const [language, setLanguage] = useState<string | null>(null);
   const [showKeys, setShowKeys] = useState(false);
+  const [glue, setGlue] = useState<Glue | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [views, setViews] = useState(0);
+  const lspDoc = useRef<string | null>(null);
+  const lspTried = useRef(false);
+  const lspHandle = useRef<{ save: () => void } | null>(null);
+  const closeLanguage = () => {
+    const id = lspDoc.current;
+    lspDoc.current = null;
+    session.current.lang = [];
+    setGlue(null);
+    if (id) lspClose(id).catch(() => {});
+  };
+  const onMode = (...args: Parameters<EditorProps["onMode"]>) => {
+    closeLanguage();
+    props.onMode(...args);
+  };
   const toolbar = useRef<HTMLDivElement>(null);
   const roving = useRef(0);
   const platform = currentPlatform();
 
   const session = useRef<Session>({
     view: null,
+    lang: [],
     setup: null,
     saved: null as unknown as Text,
     base: null,
@@ -306,6 +333,7 @@ export function EditorView(props: EditorProps) {
       platform,
       readOnly,
       wrap,
+      language: session.current.lang,
       onUpdate: (u) => act.current.onUpdate(u),
       onLarge: (on) => setLarge(on),
       onWrapKey: () => act.current.toggleWrap(),
@@ -378,6 +406,7 @@ export function EditorView(props: EditorProps) {
     s.base = out.base;
     s.saved = doc;
     s.read = write;
+    lspHandle.current?.save();
     setEnds({ read: write, chosen: s.chosen });
     s.disk = null;
     setConflict(null);
@@ -405,6 +434,7 @@ export function EditorView(props: EditorProps) {
     const view = s.view;
     if (!view || !s.setup || !lib) return;
     if (tooLong(t.text)) {
+      closeLanguage();
       view.destroy();
       s.view = null;
       setPhase("long");
@@ -549,10 +579,49 @@ export function EditorView(props: EditorProps) {
     s.view = new loaded.EditorView({ state, parent: host.current });
     s.view.dispatch({ effects: setup.overlay.setHidden.of(hideRemoved) });
     setLanguage(languageName(languageFor(f?.language ?? null, state.doc.line(1).text)));
+    setViews((n) => n + 1);
     syncDirty();
     showCursor(state);
     setPhase("ready");
     refreshOverlay();
+  };
+
+  const installLanguage = (ext: Extension) => {
+    const s = session.current;
+    s.lang = ext;
+    const view = s.view;
+    if (!view || !s.setup || !lib) return;
+    // Diagnostics live outside the compartment.
+    const clear = Array.isArray(ext) && ext.length === 0 && lib.diagnosticCount(view.state) > 0;
+    view.dispatch({
+      effects: [
+        s.setup.compartments.language.reconfigure(ext),
+        ...(clear ? [lib.setDiagnostics(view.state, []).effects ?? []].flat() : []),
+      ],
+    });
+  };
+
+  // The core decides whether a server applies; only an answer other than "none" loads the glue.
+  const openLanguage = async () => {
+    const s = session.current;
+    const f = live.current.file;
+    const view = s.view;
+    if (!f || !view) return;
+    const sent = view.state.doc;
+    let doc: LspDoc;
+    try {
+      doc = await lspOpen(f.id, 1, sent.toString());
+    } catch {
+      return;
+    }
+    if (!doc?.status || doc.status.state === "none") return closeLanguage();
+    if (s.view !== view) return void lspClose(doc.docId).catch(() => {});
+    const old = lspDoc.current;
+    if (old && old !== doc.docId) lspClose(old).catch(() => {});
+    lspDoc.current = doc.docId;
+    const mod = await import("./lsp/editorLanguage");
+    if (s.view !== view || lspDoc.current !== doc.docId) return;
+    setGlue((g) => ({ Language: mod.default, doc, sent, n: (g?.n ?? 0) + 1 }));
   };
 
   // A first load that failed, tried again.
@@ -574,6 +643,7 @@ export function EditorView(props: EditorProps) {
   useEffect(() => {
     let alive = true;
     const s = session.current;
+    lspTried.current = false;
     const taken = unpark(path) as Parked | null;
     const f = live.current.file;
     s.marked = isDirty(path);
@@ -600,13 +670,14 @@ export function EditorView(props: EditorProps) {
       alive = false;
       const view = s.view;
       if (view && s.marked) {
-        const { setup: _setup, view: _view, marked: _marked, saving: _saving, ...rest } = s;
+        const { setup: _s, view: _v, marked: _m, saving: _g, lang: _l, ...rest } = s;
         const parked: Parked = { ...rest, state: view.state };
         const held = parkedHandle(path, parked);
         parkedBy.current = { state: parked, handle: held };
         park(path, parked, held);
       } else if (!view && taken) park(path, taken, parkedHandle(path, taken));
       else unregister();
+      closeLanguage();
       view?.destroy();
       s.view = null;
       if (flashTimer.current) clearTimeout(flashTimer.current);
@@ -638,6 +709,14 @@ export function EditorView(props: EditorProps) {
     const { view, setup } = session.current;
     view?.dispatch({ effects: setup?.overlay.setHidden.of(hideRemoved) });
   }, [hideRemoved]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when first shown writable
+  useEffect(() => {
+    const s = session.current;
+    if (lspTried.current || phase !== "ready" || !visible || !s.view || !s.writable) return;
+    lspTried.current = true;
+    void openLanguage();
+  }, [phase, visible, readOnlyLine, views]);
 
   const done = async () => {
     if (!session.current.marked) return onMode("file");
@@ -844,6 +923,20 @@ export function EditorView(props: EditorProps) {
       ) : phase === "loading" && !problem ? (
         <p className="editor-line">Opening…</p>
       ) : null}
+      {glue && file && session.current.view ? (
+        <glue.Language
+          key={glue.n}
+          view={session.current.view}
+          doc={glue.doc}
+          sent={glue.sent}
+          file={file}
+          openFile={props.openFile}
+          slot={slot}
+          install={installLanguage}
+          reopen={() => void openLanguage()}
+          handle={lspHandle}
+        />
+      ) : null}
       <div ref={host} className="editor-host" />
       {phase === "ready" ? (
         <StatusStrip
@@ -856,7 +949,9 @@ export function EditorView(props: EditorProps) {
           language={language}
           notes={notes}
           agentBusy={agentBusy}
-        />
+        >
+          <span ref={setSlot} className="lsp-slot" />
+        </StatusStrip>
       ) : null}
       {ask ? <Question text={ask.text} choices={ask.choices} onChoose={ask.answer} /> : null}
       {compare ? (

@@ -77,6 +77,10 @@
   font: inherit;
 }
 
+.editor-strip > .lsp-slot {
+  display: contents;
+}
+
 .editor-ends-menu {
   position: absolute;
   bottom: 100%;

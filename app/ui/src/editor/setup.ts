@@ -18,6 +18,7 @@ export type SetupOptions = {
   platform: "mac" | "other";
   readOnly: boolean;
   wrap: boolean;
+  language: Extension;
   onUpdate: (update: ViewUpdate) => void;
   onLarge: (large: boolean) => void;
   onWrapKey: () => void;
@@ -34,6 +35,7 @@ export type Setup = {
   compartments: {
     wrap: InstanceType<Lib["Compartment"]>;
     readOnly: InstanceType<Lib["Compartment"]>;
+    language: InstanceType<Lib["Compartment"]>;
   };
 };
 
@@ -42,6 +44,7 @@ export function buildSetup(lib: Lib): Setup {
   const overlay = overlayKit(lib);
   const wrapPart = new lib.Compartment();
   const readOnlyPart = new lib.Compartment();
+  const languagePart = new lib.Compartment();
   const target = lib.StateEffect.define<number | null>();
   const targetLine = Decoration.line({ class: "line-target" });
   const targetField = lib.StateField.define<DecorationSet>({
@@ -108,6 +111,7 @@ export function buildSetup(lib: Lib): Setup {
       targetField,
       editorTheme(lib),
       EditorView.updateListener.of(opts.onUpdate),
+      languagePart.of(opts.language),
     ];
   }
 
@@ -117,6 +121,6 @@ export function buildSetup(lib: Lib): Setup {
     readOnly,
     target,
     overlay,
-    compartments: { wrap: wrapPart, readOnly: readOnlyPart },
+    compartments: { wrap: wrapPart, readOnly: readOnlyPart, language: languagePart },
   };
 }
