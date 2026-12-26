@@ -56,7 +56,7 @@ fn changes_apply_in_order() {
     let mut document = doc("hello world");
     let changes = [edit((0, 5), (0, 5), ",big"), edit((0, 3), (0, 7), "")];
     assert_eq!(document.apply(&changes), Ok(()));
-    assert_eq!(document.text, "helg world");
+    assert_eq!(document.text, "helig world");
 
     let mut document = doc("aé😀b\nc");
     assert_eq!(document.apply(&[edit((0, 2), (1, 0), "X")]), Ok(()));

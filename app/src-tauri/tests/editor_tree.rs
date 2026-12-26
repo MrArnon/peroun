@@ -41,7 +41,7 @@ fn kind_of(list: &FolderList, name: &str) -> (String, bool) {
         .iter()
         .find(|e| e.name == name)
         .unwrap_or_else(|| panic!("{name} missing from {:?}", names(list)));
-    let kind = serde_json::to_value(&entry.kind).unwrap();
+    let kind = serde_json::to_value(entry.kind).unwrap();
     (kind.as_str().unwrap().to_string(), entry.inside)
 }
 

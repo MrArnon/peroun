@@ -51,6 +51,7 @@ notify-rust = "4.19.1"
 nix = { version = "0.30", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 
