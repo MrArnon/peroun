@@ -1,13 +1,273 @@
-use tauri::AppHandle;
+use std::path::{Component, Path, PathBuf};
 
-use super::{EditorText, SaveOutcome, WriteEnds};
-use crate::NOT_AVAILABLE;
-use crate::changes::FileDiff;
+use peroun_edit::compare::compare;
+use peroun_edit::save::{Saved, save};
+use peroun_edit::text::{EditError, Encoding, Loaded, Stamp, TEXT_LIMIT, encode, load};
+use peroun_git::{DEFAULT_LIMITS, GitError};
+use tauri::{AppHandle, Manager};
+
+use super::{EditBase, EditorText, LineEnds, SaveOutcome, WriteEnds};
+use crate::changes::{FileDiff, git_error_message, with_git};
+use crate::viewer::access::{Granted, Origin, ViewerState, watch_page_loads};
+use crate::viewer::read::{CHANGED, TOO_LARGE, UNREADABLE, file_facts};
+use crate::viewer::{TextEncoding, ViewKind};
+use crate::{check_known, known_folders};
+
+pub const CANNOT_SAVE: &str = "This file cannot be saved here";
+pub const LOSSY: &str =
+    "Some characters could not be read; editing is off so the file is not damaged";
+pub const OUTSIDE: &str = "This file is outside the folders Peroun knows; it opens read-only";
+pub const IN_GIT: &str = "Files inside .git are not edited here";
+pub const LINKED: &str = "This file has other names on disk; it is not saved here";
+pub const SAVE_TOO_LARGE: &str = "Too large to save here";
+pub const READ_ONLY: &str = "The file is read-only";
+pub const IN_USE: &str = "The file is in use by another program";
+pub const NOT_SAVED: &str = "The file could not be saved";
+const NO_DIFF: &str = "The diff could not be read";
+
+/// The id's file as the editor opens it, with the fixed line that says why it is read-only.
+pub fn editor_open_with(
+    state: &ViewerState,
+    id: &str,
+    known: &[PathBuf],
+) -> Result<EditorText, String> {
+    let (granted, still_text) = opened_as_text(state, id)?;
+    let loaded = load(&granted.path, TEXT_LIMIT).map_err(|e| match e {
+        EditError::TooLarge => TOO_LARGE,
+        _ => UNREADABLE,
+    })?;
+    let read_only = if loaded.lossy {
+        Some(LOSSY)
+    } else if !still_text {
+        Some(CANNOT_SAVE)
+    } else {
+        writable(state, id, &granted, known)
+            .err()
+            .or_else(|| linked(&granted.path).then_some(LINKED))
+    };
+    Ok(EditorText {
+        encoding: text_encoding(&loaded),
+        line_ends: line_ends(&loaded),
+        text: loaded.text,
+        base: edit_base(loaded.stamp),
+        writable: read_only.is_none(),
+        read_only: read_only.map(str::to_string),
+    })
+}
+
+/// Writes `text` over the id's file when the write rule allows it and the file still has
+/// `base_hash`.
+pub fn editor_save_with(
+    state: &ViewerState,
+    id: &str,
+    text: &str,
+    base_hash: &str,
+    ends: WriteEnds,
+    known: &[PathBuf],
+) -> Result<SaveOutcome, String> {
+    let (granted, still_text) = opened_as_text(state, id)?;
+    if !still_text {
+        return Err(CANNOT_SAVE.into());
+    }
+    writable(state, id, &granted, known).map_err(|_| CANNOT_SAVE)?;
+    let loaded = match load(&granted.path, TEXT_LIMIT) {
+        Ok(loaded) => loaded,
+        Err(EditError::TooLarge) => return Ok(SaveOutcome::Conflict { disk: None }),
+        Err(_) => return Err(NOT_SAVED.into()),
+    };
+    if loaded.stamp.hash != base_hash {
+        return Ok(SaveOutcome::Conflict {
+            disk: Some(edit_base(loaded.stamp)),
+        });
+    }
+    if loaded.lossy {
+        return Err(CANNOT_SAVE.into());
+    }
+    let bytes = encode(text, loaded.encoding, write_ends(ends));
+    match save(&granted.path, &bytes, base_hash, TEXT_LIMIT) {
+        Ok(Saved::Written(stamp)) => Ok(SaveOutcome::Saved {
+            base: edit_base(stamp),
+        }),
+        Ok(Saved::Conflict { disk }) => Ok(SaveOutcome::Conflict {
+            disk: disk.map(edit_base),
+        }),
+        Err(e) => Err(save_error(&e).into()),
+    }
+}
+
+/// The file on disk against the unsaved `text`, as the Changes view shows a file's diff.
+pub fn editor_compare_with(
+    state: &ViewerState,
+    id: &str,
+    text: &str,
+    ends: WriteEnds,
+    git: &Path,
+    temp_dir: &Path,
+) -> Result<FileDiff, String> {
+    let too_large = || git_error_message(&GitError::TooLarge);
+    let granted = state.granted_in(id)?;
+    let loaded = load(&granted.path, TEXT_LIMIT).map_err(|e| match e {
+        EditError::TooLarge => too_large(),
+        _ => UNREADABLE.to_string(),
+    })?;
+    let bytes = encode(text, loaded.encoding, write_ends(ends));
+    let diff =
+        compare(&granted.path, &bytes, git, temp_dir, DEFAULT_LIMITS).map_err(|e| match e {
+            EditError::TooLarge => too_large(),
+            _ => NO_DIFF.to_string(),
+        })?;
+    let mut diff = FileDiff::from(diff);
+    diff.path = relative_name(&granted);
+    Ok(diff)
+}
+
+// The id's file, opened as a text kind, and whether it still is one. A file that now reads as
+// no kind at all (undecodable bytes in its head) is shown, never written.
+fn opened_as_text(state: &ViewerState, id: &str) -> Result<(Granted, bool), String> {
+    let (granted, kind) = state.granted_as(id)?;
+    let Some(kind) =
+        kind.filter(|k| matches!(k, ViewKind::Code | ViewKind::Markdown | ViewKind::Html))
+    else {
+        return Err(CANNOT_SAVE.into());
+    };
+    let now = file_facts(id.to_string(), &granted, &[])?.kind;
+    if now != kind && now != ViewKind::Other {
+        return Err(CHANGED.into());
+    }
+    Ok((granted, now == kind))
+}
+
+// The write rule, but for the kind and the text, which `opened_as_text` and the load check;
+// a refusal is the line the editor shows.
+fn writable(
+    state: &ViewerState,
+    id: &str,
+    granted: &Granted,
+    known: &[PathBuf],
+) -> Result<(), &'static str> {
+    if in_git(&granted.path) {
+        return Err(IN_GIT);
+    }
+    let origin = state.origin(id).ok_or(CANNOT_SAVE)?;
+    if origin == Origin::Server {
+        return Err(CANNOT_SAVE);
+    }
+    let folder = granted.path.parent().ok_or(CANNOT_SAVE)?;
+    if origin != Origin::Picked && check_known(&folder.to_string_lossy(), known).is_err() {
+        return Err(OUTSIDE);
+    }
+    Ok(())
+}
+
+fn in_git(path: &Path) -> bool {
+    path.components()
+        .any(|c| matches!(c, Component::Normal(name) if name.eq_ignore_ascii_case(".git")))
+}
+
+#[cfg(unix)]
+fn linked(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).is_ok_and(|meta| meta.nlink() > 1)
+}
+
+#[cfg(not(unix))]
+fn linked(_path: &Path) -> bool {
+    false
+}
+
+fn text_encoding(loaded: &Loaded) -> TextEncoding {
+    if loaded.lossy {
+        return TextEncoding::Lossy;
+    }
+    match loaded.encoding {
+        Encoding::Utf8 => TextEncoding::Utf8,
+        Encoding::Utf8Bom => TextEncoding::Utf8Bom,
+        Encoding::Utf16Le => TextEncoding::Utf16Le,
+        Encoding::Utf16Be => TextEncoding::Utf16Be,
+    }
+}
+
+fn line_ends(loaded: &Loaded) -> LineEnds {
+    use peroun_edit::text::LineEnds as Found;
+    match loaded.line_ends {
+        Found::Lf => LineEnds::Lf,
+        Found::Crlf => LineEnds::Crlf,
+        Found::Mixed => LineEnds::Mixed,
+        Found::None => LineEnds::None,
+    }
+}
+
+fn write_ends(ends: WriteEnds) -> peroun_edit::text::WriteEnds {
+    match ends {
+        WriteEnds::Lf => peroun_edit::text::WriteEnds::Lf,
+        WriteEnds::Crlf => peroun_edit::text::WriteEnds::Crlf,
+    }
+}
+
+fn edit_base(stamp: Stamp) -> EditBase {
+    EditBase {
+        hash: stamp.hash,
+        bytes: stamp.bytes,
+        modified_ms: stamp.modified_ms,
+    }
+}
+
+fn save_error(error: &EditError) -> &'static str {
+    match error {
+        EditError::TooLarge => SAVE_TOO_LARGE,
+        EditError::ReadOnly => READ_ONLY,
+        EditError::InUse => IN_USE,
+        EditError::Linked => LINKED,
+        EditError::Unreadable | EditError::Failed => NOT_SAVED,
+    }
+}
+
+// The file's path below its root with `/` between parts; a file that is its own root gives its
+// name.
+fn relative_name(granted: &Granted) -> String {
+    let parts: Vec<String> = granted
+        .path
+        .strip_prefix(&granted.root)
+        .map(|rest| {
+            rest.components()
+                .filter_map(|c| match c {
+                    Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if parts.is_empty() {
+        granted
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    } else {
+        parts.join("/")
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    app: AppHandle,
+    failed: &'static str,
+    f: impl FnOnce(&AppHandle, &ViewerState) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    watch_page_loads(&app);
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<ViewerState>() {
+        Some(state) => f(&app, &state),
+        None => Err(failed.to_string()),
+    })
+    .await
+    .map_err(|_| failed.to_string())?
+}
 
 #[tauri::command]
 pub async fn editor_open(app: AppHandle, id: String) -> Result<EditorText, String> {
-    let _ = (app, id);
-    Err(NOT_AVAILABLE.to_string())
+    blocking(app, UNREADABLE, move |app, state| {
+        editor_open_with(state, &id, &known_folders(app))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -18,8 +278,17 @@ pub async fn editor_save(
     base_hash: String,
     line_ends: WriteEnds,
 ) -> Result<SaveOutcome, String> {
-    let _ = (app, id, text, base_hash, line_ends);
-    Err(NOT_AVAILABLE.to_string())
+    blocking(app, NOT_SAVED, move |app, state| {
+        editor_save_with(
+            state,
+            &id,
+            &text,
+            &base_hash,
+            line_ends,
+            &known_folders(app),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -29,6 +298,16 @@ pub async fn editor_compare(
     text: String,
     line_ends: WriteEnds,
 ) -> Result<FileDiff, String> {
-    let _ = (app, id, text, line_ends);
-    Err(NOT_AVAILABLE.to_string())
+    blocking(app, NO_DIFF, move |app, state| {
+        let temp = compare_folder(app).ok_or(NO_DIFF)?;
+        with_git(|git| editor_compare_with(state, &id, &text, line_ends, git, &temp))
+    })
+    .await
+}
+
+// The app's own cache folder, never a repository, so no repository's configuration applies.
+fn compare_folder(app: &AppHandle) -> Option<PathBuf> {
+    let folder = app.path().app_cache_dir().ok()?.join("compare");
+    std::fs::create_dir_all(&folder).ok()?;
+    std::fs::canonicalize(&folder).ok()
 }
