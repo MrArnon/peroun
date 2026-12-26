@@ -1,0 +1,134 @@
+.office-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.office-toolbar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.office-toolbar button,
+.office-failed button,
+.slide-notes button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.office-toolbar button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.office-failed,
+.office-cut {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2);
+  font-size: var(--text-ui);
+}
+
+.office-failed p {
+  margin: 0 0 var(--space-2);
+}
+
+.office-pages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--muted-bg);
+}
+
+.office-pages[hidden] {
+  display: none;
+}
+
+.office-slides {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-2);
+}
+
+.deck-thumbnail {
+  display: block;
+  max-width: min(100%, 320px);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--border);
+}
+
+.slide-card {
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.slide-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  color: var(--muted-fg);
+  font-size: var(--text-ui);
+}
+
+.slide-hidden {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.slide-title {
+  margin: var(--space-1) 0;
+  font-size: 1.05em;
+}
+
+.slide-untitled {
+  color: var(--muted-fg);
+  font-style: italic;
+}
+
+.slide-list {
+  margin: var(--space-1) 0;
+  padding-left: 1.4em;
+}
+
+.slide-line,
+.slide-picture,
+.slide-notes-text {
+  margin: var(--space-1) 0;
+  white-space: pre-wrap;
+}
+
+.slide-picture {
+  color: var(--muted-fg);
+  font-style: italic;
+}
+
+.slide-table {
+  margin: var(--space-1) 0;
+  border-collapse: collapse;
+  font-size: var(--text-ui);
+}
+
+.slide-table td {
+  padding: 2px var(--space-1);
+  border: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.slide-notes {
+  margin-top: var(--space-1);
+}
