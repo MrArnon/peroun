@@ -17,6 +17,7 @@ use crate::model::{Column, ColumnType, Row, TableError};
 
 mod delta;
 mod guard;
+mod inflate;
 mod value;
 
 use value::Hint;
@@ -267,7 +268,13 @@ impl ParquetTable {
         let reader = GroupReader {
             file: Arc::new(file),
             metadata: ParquetMetaData::new(file_metadata, vec![row_group]),
-            props: Arc::new(ReaderProperties::builder().build()),
+            // Without the fallback to an LZ4 frame, which is read to its end whatever the page
+            // declares.
+            props: Arc::new(
+                ReaderProperties::builder()
+                    .set_backward_compatible_lz4(false)
+                    .build(),
+            ),
         };
         if !self.checked.get(group).copied().unwrap_or(true) {
             self.check_group(group, &reader)?;
@@ -293,8 +300,14 @@ impl ParquetTable {
     fn check_group(&self, group: usize, reader: &GroupReader) -> Result<(), TableError> {
         let mut file = reader.file.as_ref();
         let mut delta = Vec::new();
-        for &(start, size) in &self.chunks[group] {
-            delta.push(guard::check_pages(&mut file, start, size)?);
+        let columns = reader.metadata.row_group(0).columns();
+        for (&(start, size), chunk) in self.chunks[group].iter().zip(columns) {
+            delta.push(guard::check_pages(
+                &mut file,
+                start,
+                size,
+                chunk.compression(),
+            )?);
         }
         if !delta.contains(&true) {
             return Ok(());

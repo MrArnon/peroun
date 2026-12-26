@@ -6,6 +6,9 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 
+use parquet::basic::Compression;
+
+use super::inflate;
 use crate::model::TableError;
 
 pub(crate) const FOOTER_MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -185,6 +188,8 @@ enum Bad {
     Hostile,
 }
 
+/// A field's integer, or a bool as 0 or 1, with its id and the id of the top-level struct field
+/// holding it; a top-level struct field itself reports 0 as it begins.
 type Ints<'b> = dyn FnMut(Option<i16>, i16, i64) + 'b;
 
 /// A walk over one compact-protocol struct in `bytes`, the first part of `room` bytes.
@@ -307,8 +312,14 @@ impl<'a> Walk<'a> {
             return Err(Bad::Hostile);
         }
         match ty {
-            Bool if field.is_some() => Ok(()),
-            Bool | I8 => self.skip(1),
+            Bool => match field {
+                Some((parent, id)) => {
+                    ints(parent, id, i64::from(kind == 1));
+                    Ok(())
+                }
+                None => self.skip(1),
+            },
+            I8 => self.skip(1),
             Double => self.skip(8),
             Binary => self.binary(),
             I16 | I32 | Count | I64 => {
@@ -338,7 +349,10 @@ impl<'a> Walk<'a> {
                 Ok(())
             }
             Ty::Struct(known) => match field {
-                Some((None, id)) => self.fields(known, depth + 1, Some(id), ints),
+                Some((None, id)) => {
+                    ints(None, id, 0);
+                    self.fields(known, depth + 1, Some(id), ints)
+                }
                 _ => self.fields(known, depth + 1, None, &mut |_, _, _| {}),
             },
         }
@@ -443,11 +457,28 @@ struct PageHeader {
     rows: Option<i64>,
     levels: [Option<i64>; 2],
     encoding: Option<i64>,
+    kind: Option<i64>,
+    /// Set by a v2 data page header, whose levels are stored uncompressed before the body.
+    v2: bool,
+    is_compressed: Option<i64>,
 }
 
 impl PageHeader {
+    /// Mirrors the reader, where a repeated field replaces the earlier one.
     fn take(&mut self, parent: Option<i16>, id: i16, value: i64) {
         let slot = match (parent, id) {
+            (None, 7) => {
+                self.dictionary_values = None;
+                return;
+            }
+            (None, 8) => {
+                self.v2 = true;
+                self.levels = [None, None];
+                self.is_compressed = None;
+                return;
+            }
+            (None, 1) => &mut self.kind,
+            (Some(8), 7) => &mut self.is_compressed,
             (None, 2) => &mut self.uncompressed,
             (None, 3) => &mut self.compressed,
             (Some(5) | Some(8), 1) => &mut self.values,
@@ -521,12 +552,14 @@ fn page_header<F: Read + Seek>(file: &mut F, at: u64, room: u64) -> Result<PageH
 
 /// Walks the page headers of the column chunk at `start`, `size` bytes long, refusing a page
 /// larger than `PAGE_MAX_BYTES` or than the chunk, or declaring more values than it can hold.
+/// A page of `codec` whose output would pass its declared size is refused as too large.
 /// Answers whether a page is delta byte-array encoded: those decoders size a vector from a
 /// count in the page body, which `delta` checks once the page is decompressed.
 pub(crate) fn check_pages<F: Read + Seek>(
     file: &mut F,
     start: u64,
     size: u64,
+    codec: Compression,
 ) -> Result<bool, TableError> {
     let end = start.checked_add(size).ok_or(TableError::Unreadable)?;
     let mut at = start;
@@ -535,13 +568,50 @@ pub(crate) fn check_pages<F: Read + Seek>(
         let header = page_header(file, at, end - at)?;
         let compressed = header.compressed_size().ok_or(TableError::Unreadable)?;
         delta |= header.delta_byte_array();
-        at = at
-            .checked_add(header.len)
-            .and_then(|at| at.checked_add(compressed as u64))
+        let body = at.checked_add(header.len).ok_or(TableError::Unreadable)?;
+        at = body
+            .checked_add(compressed as u64)
             .filter(|&at| at <= end)
             .ok_or(TableError::Unreadable)?;
+        if inflate::unbounded(codec) {
+            check_body(file, &header, body, codec)?;
+        }
     }
     Ok(delta)
+}
+
+/// Decompresses one page body as the reader does: an index page is skipped unread, and a v2
+/// page keeps its levels as they are and may be stored uncompressed.
+fn check_body<F: Read + Seek>(
+    file: &mut F,
+    header: &PageHeader,
+    body: u64,
+    codec: Compression,
+) -> Result<(), TableError> {
+    const INDEX_PAGE: i64 = 1;
+    if header.kind == Some(INDEX_PAGE) || (header.v2 && header.is_compressed == Some(0)) {
+        return Ok(());
+    }
+    let offset = if header.v2 {
+        let [definition, repetition] = header.levels.map(|n| n.unwrap_or(0));
+        definition + repetition
+    } else {
+        0
+    };
+    let (uncompressed, compressed) = (
+        header.uncompressed.unwrap_or(0),
+        header.compressed.unwrap_or(0),
+    );
+    if offset > compressed || offset > uncompressed {
+        return Err(TableError::Unreadable);
+    }
+    let declared = (uncompressed - offset) as u64;
+    if declared == 0 {
+        return Ok(());
+    }
+    file.seek(SeekFrom::Start(body + offset as u64))
+        .map_err(|_| TableError::Unreadable)?;
+    inflate::check(codec, file.take((compressed - offset) as u64), declared)
 }
 
 #[cfg(test)]
@@ -600,7 +670,7 @@ mod tests {
         let mut bytes = header_with(PAGE_TYPE, uncompressed, 4, more);
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
-        check_pages(&mut Cursor::new(bytes), 0, size).map(drop)
+        check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED).map(drop)
     }
 
     #[test]
@@ -674,7 +744,10 @@ mod tests {
         let mut bytes = header(PAGE_TYPE, 10, 4);
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
-        assert_eq!(check_pages(&mut Cursor::new(bytes), 0, size), Ok(false));
+        assert_eq!(
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            Ok(false)
+        );
     }
 
     #[test]
@@ -683,7 +756,7 @@ mod tests {
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size),
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
             Err(TableError::Unreadable)
         );
     }
@@ -693,7 +766,7 @@ mod tests {
         let bytes = header(PAGE_TYPE, 10, 1_000);
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size),
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
             Err(TableError::Unreadable)
         );
     }
@@ -703,7 +776,7 @@ mod tests {
         let bytes = header_with(PAGE_TYPE, 10, 0, &binary_field(1 << 40, 0));
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size),
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
             Err(TableError::Unreadable)
         );
     }
@@ -712,7 +785,10 @@ mod tests {
     fn a_long_header_grows_the_window() {
         let bytes = header_with(PAGE_TYPE, 10, 0, &binary_field(5_000, 5_000));
         let size = bytes.len() as u64;
-        assert_eq!(check_pages(&mut Cursor::new(bytes), 0, size), Ok(false));
+        assert_eq!(
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            Ok(false)
+        );
     }
 
     fn footer(bytes: &[u8]) -> Result<(), Bad> {
