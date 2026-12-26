@@ -396,8 +396,21 @@ fn the_reader_is_built_without_encryption() {
 #[test]
 fn no_workspace_crate_turns_encryption_on() {
     let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
+    // Features unify across platforms; the host alone keeps `--offline` from needing
+    // crates for platforms the cache never fetched.
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let version = std::process::Command::new(rustc)
+        .arg("-vV")
+        .output()
+        .unwrap();
+    let version = String::from_utf8_lossy(&version.stdout).into_owned();
+    let host = version
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .expect("rustc -vV names the host");
     let out = std::process::Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1", "--offline", "--locked"])
+        .args(["--filter-platform", host])
         .args(["--manifest-path", manifest])
         .output()
         .unwrap();
