@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{EditBase, EditorText, LineEnds, SaveOutcome, WriteEnds};
 use crate::changes::{FileDiff, git_error_message, with_git};
-use crate::viewer::access::{Granted, Origin, ViewerState, watch_page_loads};
+use crate::viewer::access::{GONE, Granted, Origin, ViewerState, watch_page_loads};
 use crate::viewer::read::{CHANGED, TOO_LARGE, UNREADABLE, file_facts};
 use crate::viewer::{TextEncoding, ViewKind};
 use crate::{check_known, known_folders};
@@ -65,7 +65,13 @@ pub fn editor_save_with(
     ends: WriteEnds,
     known: &[PathBuf],
 ) -> Result<SaveOutcome, String> {
-    let (granted, still_text) = opened_as_text(state, id)?;
+    let (granted, still_text) = match opened_as_text(state, id) {
+        // A recorded id whose file is gone: nothing is written, and the editor offers its copy.
+        Err(e) if e == GONE && state.origin(id).is_some() => {
+            return Ok(SaveOutcome::Conflict { disk: None });
+        }
+        found => found?,
+    };
     if !still_text {
         return Err(CANNOT_SAVE.into());
     }
@@ -73,6 +79,9 @@ pub fn editor_save_with(
     let loaded = match load(&granted.path, TEXT_LIMIT) {
         Ok(loaded) => loaded,
         Err(EditError::TooLarge) => return Ok(SaveOutcome::Conflict { disk: None }),
+        Err(_) if std::fs::symlink_metadata(&granted.path).is_err() => {
+            return Ok(SaveOutcome::Conflict { disk: None });
+        }
         Err(_) => return Err(NOT_SAVED.into()),
     };
     if loaded.stamp.hash != base_hash {
@@ -307,7 +316,82 @@ pub async fn editor_compare(
 
 // The app's own cache folder, never a repository, so no repository's configuration applies.
 fn compare_folder(app: &AppHandle) -> Option<PathBuf> {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
     let folder = app.path().app_cache_dir().ok()?.join("compare");
     std::fs::create_dir_all(&folder).ok()?;
-    std::fs::canonicalize(&folder).ok()
+    let folder = std::fs::canonicalize(&folder).ok()?;
+    SWEPT.call_once(|| remove_stale_copies(&folder, STALE_COPY));
+    Some(folder)
+}
+
+const STALE_COPY: std::time::Duration = std::time::Duration::from_secs(60);
+
+// Copies a crash or a kill left behind; a compare still running is younger than `age`.
+fn remove_stale_copies(folder: &Path, age: std::time::Duration) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let ours = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(".peroun-compare-"));
+        let old = entry
+            .metadata()
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|since| since >= age);
+        if ours && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn known_file() -> (tempfile::TempDir, PathBuf, ViewerState, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let file = root.join("fake-notes.md");
+        std::fs::write(&file, "fake text\n").unwrap();
+        let state = ViewerState::default();
+        let links = crate::links::ResolvedPaths::new(8);
+        let (id, _) = state
+            .admit(file.to_str().unwrap(), &links, std::slice::from_ref(&root))
+            .unwrap();
+        state.record_kind(&id, ViewKind::Code);
+        (dir, root, state, id)
+    }
+
+    #[test]
+    fn a_gone_file_saves_as_a_conflict_without_a_base() {
+        let (_dir, root, state, id) = known_file();
+        let base = peroun_edit::text::hash_hex(b"fake text\n");
+        std::fs::remove_file(root.join("fake-notes.md")).unwrap();
+        let known = [root.clone()];
+        let outcome = editor_save_with(&state, &id, "mine\n", &base, WriteEnds::Lf, &known);
+        assert_eq!(outcome, Ok(SaveOutcome::Conflict { disk: None }));
+        assert!(!root.join("fake-notes.md").exists());
+        let unknown = editor_save_with(&state, "fake-id", "mine\n", &base, WriteEnds::Lf, &known);
+        assert_eq!(unknown, Err(GONE.to_string()));
+    }
+
+    #[test]
+    fn only_old_compare_copies_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join(".peroun-compare-old.tmp");
+        let other = dir.path().join("fake-other.tmp");
+        std::fs::write(&old, "x").unwrap();
+        std::fs::write(&other, "x").unwrap();
+        remove_stale_copies(dir.path(), std::time::Duration::from_secs(3600));
+        assert!(old.exists(), "a young copy is kept");
+        remove_stale_copies(dir.path(), std::time::Duration::ZERO);
+        assert!(!old.exists());
+        assert!(other.exists());
+    }
 }

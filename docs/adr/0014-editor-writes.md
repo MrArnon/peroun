@@ -64,8 +64,9 @@ other people's changes, has to hold in the Rust core.
 - A script in the webview can write only files a known folder or the user's own pick made
   reachable, never a repository's `.git`, and never a file someone changed since it was loaded.
 - A renamed file loses its extended attributes and access-control lists, and on Windows its
-  hidden and system attributes; on Windows a rename splits hard links, since the standard library
-  gives no link count there (known limits).
+  hidden and system attributes; on Unix it takes the saving user's owner and group, so a
+  group-writable file owned by someone else changes owner; on Windows a rename splits hard links,
+  since the standard library gives no link count there (known limits).
 - A file with several hard links, inside `.git`, outside every known folder or with damaged text
   opens read-only, with a line saying why.
 - A save needs write permission on the file's folder as well as on the file.

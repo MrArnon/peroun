@@ -118,9 +118,12 @@ fn write_and_replace(
     Ok(Saved::Written(read_back(path, bytes, limit)))
 }
 
+// The written bytes' stamp: bytes another writer put there after the rename are never adopted
+// as the base, so the next save conflicts with them.
 fn read_back(path: &Path, bytes: &[u8], limit: u64) -> Stamp {
     match read_disk(path, limit) {
-        Disk::Read { bytes, meta } => stamp_of(&bytes, &meta),
+        Disk::Read { bytes: disk, meta } if disk == bytes => stamp_of(&disk, &meta),
+        Disk::Read { meta, .. } => stamp_of(bytes, &meta),
         _ => match fs::metadata(path) {
             Ok(meta) => stamp_of(bytes, &meta),
             Err(_) => Stamp {
@@ -185,4 +188,24 @@ fn random_hex() -> String {
             .map_or(0, |d| d.as_nanos()),
     );
     format!("{:016x}", h.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_writer_is_not_adopted_as_the_base() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake.txt");
+        fs::write(&path, b"fake theirs\n").unwrap();
+        let stamp = read_back(&path, b"fake mine\n", 1024);
+        assert_eq!(stamp.hash, hash_hex(b"fake mine\n"));
+        assert_eq!(stamp.bytes, 10);
+        fs::write(&path, b"fake mine\n").unwrap();
+        assert_eq!(
+            read_back(&path, b"fake mine\n", 1024).hash,
+            hash_hex(b"fake mine\n")
+        );
+    }
 }
