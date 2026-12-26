@@ -1143,7 +1143,7 @@ impl Server {
 
     /// `exit` once `shutdown` is answered or 1 s after it was queued, then the kill 2 s after it
     /// unless the process ended; sleeps only until those deadlines.
-    pub fn finish_shutdown(self) {
+    pub fn finish_shutdown(&self) {
         self.begin_shutdown();
         let shared = &self.shared;
         let Some((began, answer)) = lock(&shared.shutdown).take() else {
