@@ -156,7 +156,21 @@ files, not the table.
 | [P5-T18](P5-T18-c-and-cpp.md) | C and C++ | plan-5-editor | todo | P5-T17 |
 | [P5-T19](P5-T19-verification-and-0-8-0.md) | Verification and 0.8.0 | plan-5-editor | todo | P5-T03, P5-T04, P5-T05, P5-T06, P5-T07, P5-T08, P5-T09, P5-T10, P5-T11, P5-T12, P5-T13, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18 |
 | [P5-T20](P5-T20-editor-follow-up.md) | Editor follow-up (Plan 5b) | plan-5b-editor-follow-up | planned | P5-T19 |
-| [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
+| [P6-S1](P6-S1-other-providers-probe.md) | Other providers probe | plan-6-other-providers | todo | P5-T19 |
+| [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | todo | P2-T14, P6-T13 |
+| [P6-T02](P6-T02-interfaces-and-room.md) | Interfaces and room | plan-6-other-providers | todo | P6-S1 |
+| [P6-T03](P6-T03-agent-connection.md) | Agent connection | plan-6-other-providers | todo | P6-T02 |
+| [P6-T04](P6-T04-sessions-and-prompt-turns.md) | Sessions and prompt turns | plan-6-other-providers | todo | P6-T03 |
+| [P6-T05](P6-T05-permissions-modes-options-and-sign-in.md) | Permissions, modes, options and sign-in | plan-6-other-providers | todo | P6-T04 |
+| [P6-T06](P6-T06-listing-and-describing.md) | Listing and describing | plan-6-other-providers | todo | P6-T03 |
+| [P6-T07](P6-T07-agent-table-settings-and-consent.md) | Agent table, settings and consent | plan-6-other-providers | todo | P6-T02 |
+| [P6-T08](P6-T08-agents-in-the-host.md) | Agents in the host | plan-6-other-providers | todo | P6-T07 |
+| [P6-T09](P6-T09-history-from-agents.md) | History from agents | plan-6-other-providers | todo | P6-T02 |
+| [P6-T10](P6-T10-choosing-an-agent.md) | Choosing an agent | plan-6-other-providers | todo | P6-T02 |
+| [P6-T11](P6-T11-agent-sessions-in-the-chat.md) | Agent sessions in the chat | plan-6-other-providers | todo | P6-T02 |
+| [P6-T12](P6-T12-settings-agents.md) | Settings → Agents | plan-6-other-providers | todo | P6-T10 |
+| [P6-T13](P6-T13-verification-and-0-9-0.md) | Verification and 0.9.0 | plan-6-other-providers | todo | P6-T03, P6-T04, P6-T05, P6-T06, P6-T07, P6-T08, P6-T09, P6-T10, P6-T11, P6-T12 |
+| [P6-T14](P6-T14-other-providers-follow-up.md) | Other providers follow-up (Plan 6b) | plan-6b-other-providers-follow-up | planned | P6-T13 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
 | [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) | Windows runtime on hosted runners | plan-7-packaging-and-release | done | P7-T02 |
@@ -168,7 +182,7 @@ files, not the table.
 - Plan 3: 42/42 done
 - Plan 4: 20/21 done
 - Plan 5: 1/21 done
-- Plan 6: 0/1 done
+- Plan 6: 0/15 done
 - Plan 7: 2/4 done
 - Plan 8: 0/1 done
 <!-- progress:end -->

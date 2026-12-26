@@ -1,0 +1,123 @@
+---
+id: P6-T11
+title: "Agent sessions in the chat"
+plan: plan-6-other-providers
+status: todo
+depends_on: [P6-T02]
+test_commit: null
+feat_commit: null
+---
+
+# P6-T11: Agent sessions in the chat
+
+Lane E. Plan: `docs/plans/plan-6-other-providers.md`; spec Sections 4, 6, 7 and 11. The chat folds
+the new events, shows plans, the sign-in card and the agent's options, offers the agent's own
+modes and models, and hides what the session cannot do.
+
+## Files
+
+- Modify: `app/ui/src/chat/{reducer,modes,modeCycle}.ts`,
+  `app/ui/src/chat/{ChatView,MessageList,Composer,MessageActions,ContextBar,TasksSlot,
+  ToolCard}.tsx`, `app/ui/src/agents/{AgentPlan,SignInCard,AgentOptions}.tsx` (the placeholders)
+- Create: `app/ui/src/agents/chat.css`
+- Tests: new `app/ui/tests/agents-chat/**`
+- Changelog: `changelog.d/agent-sessions-chat.added.md` ("Other agents' plans, sign-in, modes,
+  models and options show in the chat.")
+
+## Behaviour
+
+- **Reducer.** `toolUpdate` replaces the named tool item's `name` and `input` (an unknown id is
+  ignored); `plan` keeps one plan item per turn, replaced by each later `plan` of the turn and
+  removed by an empty one; `authRequired` adds a sign-in item (one at a time; `ready` removes it);
+  `agentModes` keeps `agentModes: { current, modes } | null` in the state; `configOptions` keeps
+  `options: ConfigOption[]`; `ready` keeps `features: Feature[] | null` (`null` when absent) and
+  `agent`.
+- **Plans.** `MessageList` renders a plan item through `AgentPlanSlot`. `AgentPlan({ entries })`
+  is a list (`role="list"`): per entry a mark and its status as text ("Done", "In progress", "To
+  do"), the content as text, and the priority for `high` as "High"; no colour alone; the list's
+  heading "Plan".
+- **Sign-in.** `MessageList` renders the sign-in item through `SignInSlot`. `SignInCard({ methods,
+  onSignIn, onRetry })`: the heading "Sign in to the agent", per method its name, its description
+  and "Sign in"; the line "Or sign in with the agent's own command in a terminal, then try
+  again." and "Try again". `ChatView` passes `onSignIn(id)` → `agentAuthenticate(key, id)` and
+  `onRetry()` → `agentAuthenticate(key, "")`; while one runs, the buttons are disabled and the
+  card says "Signing in…"; an error shows under it.
+- **Modes.** With `agentModes` in the state, the composer's mode control lists the agent's modes
+  by name in their order, the current one checked, each description as its tooltip, in the
+  neutral style (no mode colours), and the mode cycle key steps through them; picking one calls
+  `agentSetAgentMode(key, id)`. Without `agentModes`, the default agent's modes stay as they are.
+  An ACP session without modes shows no mode control.
+- **Models.** The model picker shows the `models` event's values for any session, as today; for
+  an ACP session its effort control is hidden (no `effort` feature).
+- **Options.** With options in the state, the composer renders `AgentOptionsSlot` with the options
+  other than those of category `mode` and `model`; `AgentOptions({ options, onChange })` is a menu
+  button "Options" opening a menu (`role="menu"`): per `select` option a group with its values as
+  radio items, per `boolean` a checkbox item, names and descriptions as text; a change calls
+  `onChange`, which `ChatView` sends as `agentSetConfig(key, id, value)`; the answer arrives as a
+  `configOptions` event.
+- **Features.** With `features` not `null`, `MessageActions` hides rewind and fork unless
+  `rewind` and `fork` are listed, `ContextBar` hides the MCP status unless `mcp`, the tasks strip
+  hides unless `tasks`, the effort control hides unless `effort`, and the composer refuses images
+  (with the line "This agent does not take images") unless `images`. `null` hides nothing.
+- **Tool cards.** `ToolCard`'s summary uses `input.title` when none of its keys gave one; the
+  ACP names of the spec map onto the card's icons where they match (`Read`, `Edit`, `Write`,
+  `MultiEdit`, `Search` as `Grep`'s, `Run` as `Bash`'s), else the default icon.
+- All agent text (plan entries, method and option names, descriptions, mode names, tool titles)
+  renders as text nodes, with bidirectional and zero-width characters shown by the existing
+  visible-marks helper.
+
+## Interfaces
+
+From P6-T02: the event kinds and types of `agent-types.ts`, `agentSetAgentMode` (`api.ts`),
+`agentSetConfig` and `agentAuthenticate` (`agents/agentsApi.ts`), the slot props. New:
+
+```ts
+// app/ui/src/agents/AgentPlan.tsx, SignInCard.tsx, AgentOptions.tsx (default exports)
+export default function AgentPlan(props: { entries: PlanEntry[] }): JSX.Element;
+export default function SignInCard(props: { methods: AuthMethod[];
+  onSignIn(methodId: string): void; onRetry(): void }): JSX.Element;
+export default function AgentOptions(props: { options: ConfigOption[];
+  onChange(configId: string, value: string | boolean): void }): JSX.Element;
+// chat state (reducer.ts) gains
+//   agentModes: { current: string | null; modes: AgentMode[] } | null;
+//   options: ConfigOption[]; features: Feature[] | null;
+//   agent: { name: string; version: string } | null;
+// and items of kind "plan" ({ entries }) and "signIn" ({ methods }).
+```
+
+## Tests
+
+`app/ui/tests/agents-chat/`, the reducer directly and the views against mocks of `api.ts` and
+`agents/agentsApi.ts`:
+
+- `tool_updates_replace_the_items_name_and_input`: a `toolUpdate` changes the card's name and
+  summary; an unknown id changes nothing.
+- `tool_card_summary_falls_back_to_the_title`: a `Tool` with only `title` shows the title.
+- `acp_diffs_render_in_the_diff_view`: `Edit`, `Write` and `MultiEdit` inputs from the spec's
+  mapping open the lazy diff view with their texts.
+- `plans_show_entries_with_status_text`: each status's text and mark; "High" for high priority.
+- `plans_replace_the_last`: a second `plan` replaces the first in place; an empty one removes it.
+- `sign_in_card_lists_methods`: names, descriptions, one "Sign in" each and "Try again".
+- `sign_in_and_try_again_call_the_core`: `agentAuthenticate` with the method's id, and with "";
+  the buttons are disabled while it runs; an error shows.
+- `agent_modes_fill_the_mode_menu`: the agent's modes by name, the current checked, neutral style;
+  the cycle key steps through them.
+- `picking_an_agent_mode_calls_the_core`: `agentSetAgentMode(key, id)`, never `agentSetMode`.
+- `model_picker_uses_agent_models`: a `models` event of an ACP session fills the picker; no effort
+  control shows.
+- `options_menu_lists_select_and_boolean_options`: groups with radio items, checkbox items, mode
+  and model options left out; menu roles and keys.
+- `option_changes_call_the_core`: `agentSetConfig(key, id, value)` for a value and a boolean.
+- `features_hide_unsupported_actions`: with `features: ["images"]`, rewind, fork, MCP status, the
+  tasks strip and effort are hidden; images are taken.
+- `ready_without_features_keeps_everything`: a default-agent `ready` hides nothing.
+- `agent_text_is_inert`: plan entries, method and option names and tool titles with `<script>`,
+  `<img onerror>`, an ANSI escape and U+202E render as text with the visible mark.
+- `agent_plan_sign_in_and_options_are_lazy`: each module loads only when its item or menu first
+  shows.
+
+## Steps
+
+- [ ] Tests from the test author (blind), red.
+- [ ] Implement until green; `cargo xtask check` (the bundle gate within the plan cap).
+- [ ] Changelog fragment; commit `feat(P6-T11): …`; review; set this task `done`.
