@@ -1,0 +1,86 @@
+.quickopen-backdrop {
+  place-items: start center;
+  padding-top: 12vh;
+}
+
+.quickopen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-height: 70vh;
+  padding: var(--space-3);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: 0 8px 32px var(--overlay);
+  font-size: var(--text-ui);
+}
+
+.quickopen input {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.quickopen input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.quickopen-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.quickopen-status:empty {
+  display: none;
+}
+
+.quickopen-note {
+  margin: 0;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.quickopen-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.quickopen-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.quickopen-row[aria-selected="true"] {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.quickopen-name mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.quickopen-dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-fg);
+  text-overflow: ellipsis;
+}
