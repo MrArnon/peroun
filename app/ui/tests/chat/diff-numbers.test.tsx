@@ -17,15 +17,16 @@ const gutters = () =>
     (g) => g.textContent,
   );
 
-test("write_numbers_the_lines_of_the_whole_file", () => {
+test("write_numbers_the_lines_of_the_whole_file", async () => {
   render(
     <ToolCard item={tool("Write", { file_path: "/work/a.txt", content: "one\ntwo\nthree" })} />,
   );
+  await screen.findByRole("figure", { name: "Diff" });
   expect(gutters()).toEqual(["1", "2", "3"]);
   expect(screen.getByText("+ two")).toBeInTheDocument();
 });
 
-test("edit_and_multiedit_show_only_markers", () => {
+test("edit_and_multiedit_show_only_markers", async () => {
   render(
     <ToolCard
       item={tool("Edit", {
@@ -35,6 +36,7 @@ test("edit_and_multiedit_show_only_markers", () => {
       })}
     />,
   );
+  await screen.findByRole("figure", { name: "Diff" });
   expect(gutters()).toEqual([]);
   expect(screen.getByText("- old")).toBeInTheDocument();
   expect(screen.getByText("+ new")).toBeInTheDocument();
@@ -49,6 +51,7 @@ test("edit_and_multiedit_show_only_markers", () => {
       })}
     />,
   );
+  await screen.findByRole("figure", { name: "Diff" });
   expect(gutters()).toEqual([]);
   expect(screen.getByText("+ b")).toBeInTheDocument();
 });

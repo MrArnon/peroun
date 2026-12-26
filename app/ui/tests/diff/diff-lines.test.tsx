@@ -15,8 +15,9 @@ const edit = (oldString: string, newString: string) => ({
 const diff = () => screen.getByRole("figure", { name: "Diff" });
 const lines = (kind: string) => [...diff().querySelectorAll(`[data-kind="${kind}"]`)];
 
-test("added_and_removed_lines_marked", () => {
+test("added_and_removed_lines_marked", async () => {
   render(<ToolCard item={edit("alpha\nbravo", "alpha\ncharlie\ndelta")} />);
+  await screen.findByRole("figure", { name: "Diff" });
   const del = lines("del");
   const add = lines("add");
   expect(del).toHaveLength(1);
@@ -26,8 +27,9 @@ test("added_and_removed_lines_marked", () => {
   expect(add[1].textContent).toContain("delta");
 });
 
-test("changed_words_marked_within_line", () => {
+test("changed_words_marked_within_line", async () => {
   render(<ToolCard item={edit("keep\nthe quick fox", "keep\nthe slow fox")} />);
+  await screen.findByRole("figure", { name: "Diff" });
   const removed = [...diff().querySelectorAll('mark[data-change="del"]')];
   const added = [...diff().querySelectorAll('mark[data-change="add"]')];
   expect(removed.map((m) => m.textContent)).toEqual(["quick"]);
@@ -36,8 +38,9 @@ test("changed_words_marked_within_line", () => {
   expect(added[0].closest('[data-kind="add"]')).not.toBeNull();
 });
 
-test("unchanged_lines_unmarked", () => {
+test("unchanged_lines_unmarked", async () => {
   render(<ToolCard item={edit("keep this\nthe quick fox", "keep this\nthe slow fox")} />);
+  await screen.findByRole("figure", { name: "Diff" });
   const same = lines("same");
   expect(same).toHaveLength(1);
   expect(same[0].textContent).toContain("keep this");

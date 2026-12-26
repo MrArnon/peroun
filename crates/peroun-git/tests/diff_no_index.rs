@@ -43,6 +43,7 @@ fn real(path: &Path) -> PathBuf {
     }
 }
 
+#[cfg(unix)]
 fn sh(git: &Path, dir: &Path, args: &[&str]) {
     let out = Command::new(git)
         .args(["-c", "core.hooksPath=/dev/null/none"])
