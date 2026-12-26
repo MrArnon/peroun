@@ -48,6 +48,12 @@ function DiffBody({ diff }: { diff: FileDiff }) {
   return diff.hunks.length > 0 ? <HunkView hunks={diff.hunks} /> : null;
 }
 
+function inWorkTree(status: StatusList | null, path: string) {
+  const mine = status?.entries.filter((e) => e.path === path) ?? [];
+  if (mine.some((e) => e.untracked)) return true;
+  return !mine.some((e) => e.unstaged === "deleted" || (e.staged === "deleted" && !e.unstaged));
+}
+
 export default function ChangesView({ sessionKey, cwd, store, visible = true }: ChangesViewProps) {
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(sessionKey, listener),
@@ -75,18 +81,15 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
   const [read, setRead] = useState<{ status: StatusList } | null>(null);
   const status = read?.status ?? null;
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusDone, setStatusDone] = useState(false);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const shownKey = useRef<string | null>(null);
   const listRun = useRef(0);
   const diffRun = useRef(0);
   const statusRun = useRef(0);
-  const effective: Side = status && !status.repo ? "all" : side;
-
-  const choose = (next: Side) => {
-    lastSide = next;
-    pickSide(next);
-  };
+  // Without a status, "All" still works: it does not need one.
+  const effective: Side = status?.repo || !statusDone ? side : "all";
 
   // from: the side to diff, or null for the work tree against the last commit
   const show = useCallback(
@@ -145,8 +148,13 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           if (run !== statusRun.current) return;
           setRead(answer ? { status: answer } : null);
           setStatusError(null);
+          setStatusDone(true);
         },
-        (e) => run === statusRun.current && setStatusError(message(e)),
+        (e) => {
+          if (run !== statusRun.current) return;
+          setStatusError(message(e));
+          setStatusDone(true);
+        },
       );
   }, [cwd, settled, tick, visible]);
 
@@ -181,6 +189,18 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
     });
   }, [cwd]);
 
+  const choose = (next: Side) => {
+    lastSide = next;
+    pickSide(next);
+    diffRun.current++;
+    shownKey.current = null;
+    setDiff(null);
+  };
+  const counts = useMemo(
+    () => (status && !statusError ? countsOf(status) : null),
+    [status, statusError],
+  );
+
   const open = (path: string) =>
     resolvePath(cwd, path)
       .then((abs) => {
@@ -196,8 +216,11 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
       ? list.files.find((f) => f.path === shown)
       : undefined
     : rows?.find((r) => r.path === shown);
-  const gone =
-    shownFile && ("status" in shownFile ? shownFile.status : shownFile.mark) === "deleted";
+  const gone = !shownFile
+    ? false
+    : "status" in shownFile
+      ? shownFile.status === "deleted"
+      : !inWorkTree(status, shownFile.path);
   const listed = new Set(list?.files.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
   const ignored = new Set(list?.ignored);
   const unchanged =
@@ -205,6 +228,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
       ? touched.inside.filter((p) => !listed.has(p) && !ignored.has(p)).length
       : 0;
   const empty = all && scope === "session" && touched.inside.length === 0;
+  // "All" works without a status, so a failed status read only drops the counts there.
   const shownError = error ?? (all ? null : statusError);
 
   return (
@@ -222,7 +246,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           {shownError}
         </p>
       )}
-      {status?.repo && <SideSwitch side={side} counts={countsOf(status)} onChange={choose} />}
+      {status?.repo && <SideSwitch side={side} counts={counts} onChange={choose} />}
       {all && (
         <fieldset className="changes-scope">
           <legend>Files</legend>
