@@ -68,6 +68,7 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const parts = useRef<Parts | null>(null);
   const saved = useRef<Saved | null>(null);
+  const restored = useRef(0);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [page, setPage] = useState(0);
@@ -118,7 +119,8 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
     if (!el || !body || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       setView(el.clientWidth);
-      setHeight(body.offsetHeight);
+      // A newer render swaps this body out, and a detached body reports no height.
+      if (body.isConnected) setHeight(body.offsetHeight);
     });
     observer.observe(el);
     observer.observe(body);
@@ -136,7 +138,9 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
     p.sizer.style.height = height > 0 ? `${height * scale}px` : "";
     const el = scroller.current;
     const was = saved.current;
-    if (!el || !was || rendered === 0) return;
+    // Only the pass that shows a new render restores; a zoom or resize meanwhile keeps the offset.
+    if (!el || !was || rendered <= restored.current) return;
+    restored.current = rendered;
     saved.current = null;
     const now = el.scrollHeight;
     el.scrollTop = was.height > 0 && now !== was.height ? (was.top / was.height) * now : was.top;
