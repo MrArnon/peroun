@@ -4,13 +4,17 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
+use super::ViewKind;
 use crate::{ResolvedPaths, check_known, is_inside};
 
+/// Ids held at once. A tab's id, once read, is never evicted; with every slot so held, an open
+/// is refused.
 pub const MAX_OPEN_IDS: usize = 256;
 pub const MAX_GRANTS: usize = 4096;
 
 pub const REFUSED: &str = "Peroun cannot open this file here";
 pub const GONE: &str = "The file was moved or deleted";
+pub const TOO_MANY: &str = "Too many files are open; close some tabs";
 
 /// The files the viewer may read, by id.
 #[derive(Default)]
@@ -20,10 +24,20 @@ pub struct ViewerState {
 
 #[derive(Default)]
 struct Inner {
-    ids: HashMap<String, (Granted, u64)>,
+    ids: HashMap<String, Slot>,
     tick: u64,
     grants: HashMap<PathBuf, PathBuf>,
     grant_order: VecDeque<PathBuf>,
+}
+
+struct Slot {
+    granted: Granted,
+    used: u64,
+    /// Opened by path or by the dialog, as a tab opens its file.
+    tab: bool,
+    /// A tab id once it is read; never evicted.
+    pinned: bool,
+    kind: Option<ViewKind>,
 }
 
 /// A file the access rule admits, and the root it was admitted under. Both are canonical.
@@ -59,7 +73,7 @@ impl ViewerState {
             .or_else(|| known_root(&real, known))
             .or_else(|| self.lock().grants.get(&real).cloned())
             .ok_or(REFUSED)?;
-        Ok(self.open(Granted { path: real, root }))
+        self.open(Granted { path: real, root }, true)
     }
 
     // Run before the path is resolved, so a path outside every root (on Windows, a network
@@ -81,7 +95,7 @@ impl ViewerState {
         let root = real.parent().ok_or(REFUSED)?.to_path_buf();
         let granted = Granted { path: real, root };
         self.grant(&granted);
-        Ok(self.open(granted))
+        self.open(granted, true)
     }
 
     /// A resource named relative to the id's file, admitted only inside the id's root.
@@ -101,23 +115,29 @@ impl ViewerState {
             root: base.root,
         };
         self.grant(&granted);
-        Ok(self.open(granted))
+        self.open(granted, false)
     }
 
     /// The id's file, after checking again that it is a regular file inside its root.
     pub fn granted_in(&self, id: &str) -> Result<Granted, String> {
-        let granted = {
+        self.granted_as(id).map(|(granted, _)| granted)
+    }
+
+    /// [`Self::granted_in`], with the kind the file had when it was opened, once recorded.
+    pub fn granted_as(&self, id: &str) -> Result<(Granted, Option<ViewKind>), String> {
+        let (granted, kind) = {
             let mut inner = self.lock();
             inner.tick += 1;
             let tick = inner.tick;
-            let (granted, used) = inner.ids.get_mut(id).ok_or(GONE)?;
-            *used = tick;
-            granted.clone()
+            let slot = inner.ids.get_mut(id).ok_or(GONE)?;
+            slot.used = tick;
+            slot.pinned |= slot.tab;
+            (slot.granted.clone(), slot.kind.clone())
         };
         let unchanged = regular_file(&granted.path)
             .is_some_and(|real| real == granted.path && is_inside(&real, &granted.root));
         if unchanged {
-            Ok(granted)
+            Ok((granted, kind))
         } else {
             Err(GONE.into())
         }
@@ -128,24 +148,40 @@ impl ViewerState {
         self.lock().ids.remove(id);
     }
 
-    fn open(&self, granted: Granted) -> (String, Granted) {
+    /// Remembers the kind found when the id's file was opened.
+    pub fn record_kind(&self, id: &str, kind: ViewKind) {
+        if let Some(slot) = self.lock().ids.get_mut(id) {
+            slot.kind = Some(kind);
+        }
+    }
+
+    // The least recently used id that no tab is reading makes room; with none, the open fails.
+    fn open(&self, granted: Granted, tab: bool) -> Result<(String, Granted), String> {
         let id = new_id();
         let mut inner = self.lock();
         inner.tick += 1;
-        let tick = inner.tick;
-        inner.ids.insert(id.clone(), (granted.clone(), tick));
+        let slot = Slot {
+            granted: granted.clone(),
+            used: inner.tick,
+            tab,
+            pinned: false,
+            kind: None,
+        };
+        inner.ids.insert(id.clone(), slot);
         while inner.ids.len() > MAX_OPEN_IDS {
             let oldest = inner
                 .ids
                 .iter()
-                .min_by_key(|(_, (_, used))| *used)
+                .filter(|(k, slot)| !slot.pinned && **k != id)
+                .min_by_key(|(_, slot)| slot.used)
                 .map(|(k, _)| k.clone());
-            match oldest {
-                Some(k) => inner.ids.remove(&k),
-                None => break,
+            let Some(k) = oldest else {
+                inner.ids.remove(&id);
+                return Err(TOO_MANY.into());
             };
+            inner.ids.remove(&k);
         }
-        (id, granted)
+        Ok((id, granted))
     }
 
     fn grant(&self, granted: &Granted) {
@@ -256,6 +292,53 @@ mod tests {
         assert!(!state.lexically_admitted(&outside, &known));
         assert!(!state.lexically_admitted(Path::new("a.txt"), &known));
         assert!(!state.lexically_admitted(&outside, &[]));
+    }
+
+    fn one_file() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let file = root.join("a.md");
+        std::fs::write(&file, "fake").unwrap();
+        (dir, root, file)
+    }
+
+    #[test]
+    fn read_tabs_are_never_evicted_and_one_past_the_limit_is_refused() {
+        let (_dir, root, file) = one_file();
+        let (state, links, known) = (ViewerState::default(), ResolvedPaths::new(1), [root]);
+        let path = file.to_string_lossy();
+        let tabs: Vec<String> = (0..MAX_OPEN_IDS)
+            .map(|_| state.admit(&path, &links, &known).unwrap().0)
+            .collect();
+        for id in &tabs {
+            state.granted_in(id).unwrap();
+        }
+        assert_eq!(
+            state.admit(&path, &links, &known).err(),
+            Some(TOO_MANY.into())
+        );
+        assert_eq!(state.admit_picked(&file).err(), Some(TOO_MANY.into()));
+        assert_eq!(
+            state.admit_relative(&tabs[0], "a.md").err(),
+            Some(TOO_MANY.into())
+        );
+        assert!(tabs.iter().all(|id| state.granted_in(id).is_ok()));
+        state.close(&tabs[0]);
+        assert!(state.admit(&path, &links, &known).is_ok());
+    }
+
+    #[test]
+    fn relative_ids_never_evict_a_read_tab() {
+        let (_dir, root, file) = one_file();
+        let (state, links, known) = (ViewerState::default(), ResolvedPaths::new(1), [root]);
+        let path = file.to_string_lossy();
+        let (idle, _) = state.admit(&path, &links, &known).unwrap();
+        let (base, _) = state.admit(&path, &links, &known).unwrap();
+        state.granted_in(&idle).unwrap();
+        for _ in 0..=MAX_OPEN_IDS {
+            state.admit_relative(&base, "a.md").unwrap();
+        }
+        assert!(state.granted_in(&idle).is_ok());
     }
 
     #[test]

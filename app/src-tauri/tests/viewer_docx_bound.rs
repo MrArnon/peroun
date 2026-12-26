@@ -60,3 +60,34 @@ fn a_plain_document_is_read() {
     fs::write(&path, &bytes).unwrap();
     assert_eq!(read_bytes(&picked(&state, &path)).unwrap(), bytes);
 }
+
+// One varying byte in 64 keeps the body near 18:1, under the dense-part ratio.
+fn wordy_document(len: u64) -> Vec<u8> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    writer.start_file("word/document.xml", deflated).unwrap();
+    let mut chunk = vec![b'a'; 1 << 16];
+    let mut seed: u32 = 7;
+    let mut left = len;
+    while left > 0 {
+        for at in (0..chunk.len()).step_by(64) {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            chunk[at] = b'a' + (seed >> 24) as u8 % 26;
+        }
+        let n = left.min(chunk.len() as u64) as usize;
+        writer.write_all(&chunk[..n]).unwrap();
+        left -= n as u64;
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_document_whose_text_passes_the_xml_bound_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = ViewerState::default();
+    let bytes = wordy_document(peroun_docs::MAX_DOCX_XML_PART + (1 << 20));
+    assert_eq!(peroun_docs::check_package(&bytes), Ok(()));
+    let path = dir.path().join("fake-long.docx");
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(read_bytes(&picked(&state, &path)), Err(TOO_LARGE.into()));
+}
