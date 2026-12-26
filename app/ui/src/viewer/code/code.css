@@ -1,0 +1,137 @@
+.code-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.code-toolbar,
+.code-find,
+.code-goto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+
+.code-toolbar button[aria-pressed="true"],
+.code-find-case[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.code-find input,
+.code-goto input {
+  min-width: 12em;
+  font: inherit;
+}
+
+.code-find-count {
+  min-width: 8em;
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.code-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--info-bg);
+  color: var(--info-fg);
+  font-size: var(--text-small);
+}
+
+.code-error {
+  margin: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--alert-bg);
+  color: var(--alert-fg);
+}
+
+.code-lines {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+.code-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  border-left: 3px solid transparent;
+}
+
+.code-gutter {
+  position: sticky;
+  left: 0;
+  flex: none;
+  box-sizing: content-box;
+  width: var(--gutter-digits);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  background: var(--bg);
+  color: var(--muted-fg);
+  text-align: right;
+  user-select: none;
+}
+
+.code-text {
+  padding-right: var(--space-4);
+  white-space: pre;
+}
+
+.code-view[data-wrap] .code-line {
+  width: auto;
+}
+
+.code-view[data-wrap] .code-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-line.line-target {
+  border-left-color: var(--accent);
+  background: var(--info-bg);
+}
+
+.code-line.line-target .code-gutter {
+  background: var(--info-bg);
+}
+
+.code-text mark[data-find] {
+  border-radius: 2px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.code-text mark[data-find] :is(.tok, .text-control) {
+  color: inherit;
+}
+
+.code-text mark[data-current] {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code-line.line-target {
+    animation: line-target-in 0.6s ease-out;
+  }
+}
+
+@keyframes line-target-in {
+  from {
+    background: var(--accent-bg);
+  }
+}
