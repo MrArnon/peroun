@@ -1,0 +1,104 @@
+import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
+import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+export type PdfPage = {
+  width: number;
+  height: number;
+  render(canvas: HTMLCanvasElement, scale: number): { promise: Promise<void>; cancel(): void };
+  text(): Promise<string>;
+  textLayer(container: HTMLElement, scale: number): Promise<void>;
+};
+
+export type PdfDoc = { pages: number; page(n: number): Promise<PdfPage>; destroy(): void };
+
+export class PdfPasswordError extends Error {}
+
+// The decoders are app files; the worker loads them by name from this folder, only when needed.
+export const PDF_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
+  enableXfa: false,
+  disableAutoFetch: true,
+  disableStream: true,
+  useSystemFonts: true,
+  useWasm: false,
+  wasmUrl: new URL(`${import.meta.env.BASE_URL}assets/pdf-decoders/`, window.location.href).href,
+  iccUrl: null,
+  useWorkerFetch: true,
+});
+
+type Lib = typeof import("pdfjs-dist");
+
+let loading: Promise<Lib> | null = null;
+
+function library(): Promise<Lib> {
+  loading ??= import("pdfjs-dist").then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = workerSrc;
+    return lib;
+  });
+  return loading;
+}
+
+function wrapPage(lib: Lib, page: PDFPageProxy): PdfPage {
+  const base = page.getViewport({ scale: 1 });
+  return {
+    width: base.width,
+    height: base.height,
+    render(canvas, scale) {
+      const viewport = page.getViewport({ scale });
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const task = page.render({
+        canvas,
+        viewport,
+        annotationMode: lib.AnnotationMode.DISABLE,
+      });
+      return { promise: task.promise.then(() => undefined), cancel: () => task.cancel() };
+    },
+    async text() {
+      const content = await page.getTextContent();
+      return content.items
+        .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : ""))
+        .join("");
+    },
+    async textLayer(container, scale) {
+      container.replaceChildren();
+      container.style.setProperty("--total-scale-factor", String(scale));
+      container.style.setProperty("--scale-round-x", "1px");
+      container.style.setProperty("--scale-round-y", "1px");
+      const layer = new lib.TextLayer({
+        textContentSource: page.streamTextContent(),
+        container,
+        viewport: page.getViewport({ scale }),
+      });
+      await layer.render();
+    },
+  };
+}
+
+export async function openPdf(bytes: ArrayBuffer): Promise<PdfDoc> {
+  const lib = await library();
+  const data = new Uint8Array(bytes);
+  const task: PDFDocumentLoadingTask = lib.getDocument({ data, ...PDF_OPTIONS });
+  let doc: Awaited<PDFDocumentLoadingTask["promise"]>;
+  try {
+    doc = await task.promise;
+  } catch (e) {
+    void task.destroy();
+    if (e instanceof lib.PasswordException) throw new PdfPasswordError(e.message);
+    throw e;
+  }
+  const pages = new Map<number, Promise<PdfPage>>();
+  return {
+    pages: doc.numPages,
+    page(n) {
+      let found = pages.get(n);
+      if (!found) {
+        found = doc.getPage(n).then((p) => wrapPage(lib, p));
+        pages.set(n, found);
+      }
+      return found;
+    },
+    destroy() {
+      void task.destroy();
+    },
+  };
+}

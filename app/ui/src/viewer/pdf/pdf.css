@@ -1,0 +1,146 @@
+.pdf-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.pdf-toolbar,
+.pdf-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+
+.pdf-count input,
+.pdf-find input {
+  padding: 2px var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pdf-find input {
+  width: 24ch;
+  text-align: start;
+}
+
+.pdf-gap {
+  flex: 1;
+}
+
+.pdf-zoom {
+  min-width: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-scroller {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pdf-scroller:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.pdf-scroller[hidden] {
+  display: none;
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: var(--space-3);
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+}
+
+/* Pages stay white in both themes, as on paper. */
+.pdf-page {
+  position: relative;
+  flex: none;
+  scroll-margin-top: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+
+.pdf-page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-page .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.pdf-page .textLayer > :not(.markedContent),
+.pdf-page .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-page .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-page .textLayer ::selection {
+  background: color-mix(in srgb, var(--accent-bg) 35%, transparent);
+}
+
+.pdf-page .textLayer mark.pdf-match {
+  position: static;
+  color: transparent;
+  background: color-mix(in srgb, var(--warn-bg) 45%, transparent);
+}
+
+.pdf-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin: auto;
+  padding: var(--space-5);
+  color: var(--muted-fg);
+}
