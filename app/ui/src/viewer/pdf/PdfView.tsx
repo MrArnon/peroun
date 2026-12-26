@@ -10,6 +10,7 @@ import {
 } from "react";
 import { viewerOpenDefault } from "../../api";
 import { currentPlatform } from "../../keyboard";
+import { useNotice } from "../header/useNotice";
 import type { KindViewProps } from "../types";
 import { viewerBytes } from "../viewerApi";
 import { findPage, type TextCache } from "./find";
@@ -75,6 +76,7 @@ type Open = { doc: PdfDoc; base: { w: number; h: number }; gen: number };
 type Keep = { n: number; frac: number };
 
 export function PdfView({ file, reloadKey }: KindViewProps) {
+  const { notice, run } = useNotice();
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState<"password" | "failed" | null>(null);
   const [page, setPage] = useState(1);
@@ -249,12 +251,17 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     if (n !== null) goTo(n);
   };
 
+  const openFind = () => {
+    setFinding(true);
+    scroller.current?.parentElement?.querySelector<HTMLInputElement>(".pdf-find input")?.focus();
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     const mod = currentPlatform() === "mac" ? e.metaKey : e.ctrlKey;
-    if (mod && !e.altKey && e.key.toLowerCase() === "f") {
+    const key = (/^[a-z]$/i.test(e.key) ? e.key : e.code.replace(/^Key/, "")).toLowerCase();
+    if (mod && !e.altKey && key === "f") {
       e.preventDefault();
-      setFinding(true);
-      scroller.current?.parentElement?.querySelector<HTMLInputElement>(".pdf-find input")?.focus();
+      openFind();
     }
   };
 
@@ -263,6 +270,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     setQuery("");
     setFound(null);
     setNone(false);
+    scroller.current?.focus({ preventScroll: true });
   };
 
   const count = doc?.pages ?? 0;
@@ -282,10 +290,13 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
       <button
         type="button"
         className="toolbar-button"
-        onClick={() => void viewerOpenDefault(file.id)}
+        onClick={() => run(() => viewerOpenDefault(file.id))}
       >
         Open in default app
       </button>
+      <p className="viewer-notice" role="status">
+        {notice}
+      </p>
     </div>
   ) : null;
 
@@ -366,6 +377,9 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
             onClick={() => zoomTo(stepFrom(scale, 1))}
           >
             +
+          </button>
+          <button type="button" className="toolbar-button" disabled={!doc} onClick={openFind}>
+            Find
           </button>
         </div>
       )}

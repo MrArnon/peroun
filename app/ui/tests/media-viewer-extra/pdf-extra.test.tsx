@@ -121,7 +121,7 @@ test("toolbar_has_one_tab_stop_and_arrow_keys", async () => {
   fireEvent.keyDown(next, { key: "ArrowRight" });
   expect(screen.getByRole("button", { name: "Fit width" })).toHaveFocus();
   fireEvent.keyDown(document.activeElement as Element, { key: "End" });
-  expect(screen.getByRole("button", { name: "Zoom in" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Find" })).toHaveFocus();
   fireEvent.keyDown(document.activeElement as Element, { key: "Home" });
   const field = screen.getByRole("textbox", { name: "Page" });
   expect(field).toHaveFocus();
