@@ -10,7 +10,10 @@
   flex: none;
   justify-content: flex-end;
   gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
   padding: var(--space-1) var(--space-2);
+  border: 0;
   border-bottom: 1px solid var(--border);
 }
 

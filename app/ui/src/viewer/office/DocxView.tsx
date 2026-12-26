@@ -41,6 +41,20 @@ function attach(host: HTMLElement): Parts {
   return { root, styles, sizer, body };
 }
 
+// Each render gets its own containers, so an older render that finishes late writes into
+// detached nodes instead of over the newer document.
+function freshContainers(p: Parts): { styles: HTMLElement; body: HTMLElement } {
+  const styles = document.createElement("div");
+  const body = document.createElement("div");
+  body.className = "pages";
+  body.style.transform = p.body.style.transform;
+  p.styles.replaceWith(styles);
+  p.body.replaceWith(body);
+  p.styles = styles;
+  p.body = body;
+  return { styles, body };
+}
+
 function pageWidth(root: ShadowRoot): number {
   let widest = 0;
   for (const page of root.querySelectorAll<HTMLElement>("section.docx")) {
@@ -80,15 +94,15 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
       const p = parts.current;
       const el = scroller.current;
       if (!live || !p || !el) return;
-      saved.current = { top: el.scrollTop, height: el.scrollHeight };
-      p.styles.replaceChildren();
-      p.body.replaceChildren();
-      await renderDocx(bytes, p.body, p.styles);
+      // A run cut short by a newer one leaves the offset of the last shown pages.
+      saved.current ??= { top: el.scrollTop, height: el.scrollHeight };
+      const { styles, body } = freshContainers(p);
+      await renderDocx(bytes, body, styles);
       if (!live) return;
       makeLinksInert(p.root);
       setPage(pageWidth(p.root));
       setView(el.clientWidth);
-      setHeight(p.body.offsetHeight);
+      setHeight(body.offsetHeight);
       setFailed(false);
       setRendered((n) => n + 1);
     })().catch(() => live && setFailed(true));
@@ -97,6 +111,7 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
     };
   }, [file.id, reloadKey]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each render brings a new body to watch
   useEffect(() => {
     const el = scroller.current;
     const body = parts.current?.body;
@@ -108,7 +123,7 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
     observer.observe(el);
     observer.observe(body);
     return () => observer.disconnect();
-  }, []);
+  }, [rendered]);
 
   const natural = page > 0 ? page + 2 * GUTTER : 0;
   const scale = zoom === "fit" && natural > 0 && view > 0 ? Math.min(1, view / natural) : 1;
@@ -129,16 +144,16 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
 
   return (
     <div className="office-view">
-      <div className="office-toolbar">
+      <fieldset className="office-toolbar" aria-label="Zoom">
         <button type="button" aria-pressed={zoom === "fit"} onClick={() => setZoom("fit")}>
           Fit width
         </button>
         <button type="button" aria-pressed={zoom === "full"} onClick={() => setZoom("full")}>
           100%
         </button>
-      </div>
+      </fieldset>
       {failed && (
-        <div className="office-failed">
+        <div className="office-failed" role="alert">
           <p>This document could not be shown</p>
           <button type="button" onClick={() => void viewerOpenDefault(file.id).catch(() => {})}>
             Open in default app

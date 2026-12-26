@@ -29,7 +29,11 @@ export function PptxView({ file, reloadKey }: KindViewProps) {
         setDeck(next);
         setError(null);
       },
-      (e) => live && setError(readError(e)),
+      (e) => {
+        if (!live) return;
+        setDeck(null);
+        setError(readError(e));
+      },
     );
     return () => {
       live = false;
