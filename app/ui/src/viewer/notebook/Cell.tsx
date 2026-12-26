@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { NotebookCell, ViewerFile } from "../../api";
 import { MarkdownBody } from "../markdown/MarkdownBody";
 import type { OpenFile } from "../openFile";
@@ -28,7 +29,27 @@ function Body({ cell, language, collapsed, file, openFile }: Omit<Props, "number
     );
   }
   const count = cell.outputs.length;
+  const shown: ReactNode[] = [];
   let frames = 0;
+  let omitted = 0;
+  let at = -1;
+  cell.outputs.forEach((output, i) => {
+    if (output.kind === "html" && ++frames > MOST_FRAMES) {
+      omitted++;
+      if (at < 0) at = shown.length;
+      return;
+    }
+    // biome-ignore lint/suspicious/noArrayIndexKey: outputs have no identity of their own
+    shown.push(<Output key={i} output={output} openFile={openFile} />);
+  });
+  if (omitted > 0)
+    shown.splice(
+      at,
+      0,
+      <p key="omitted" className="nb-omitted">
+        {`${omitted} ${omitted === 1 ? "output" : "outputs"} omitted`}
+      </p>,
+    );
   return (
     <>
       <div className="nb-input">
@@ -39,19 +60,7 @@ function Body({ cell, language, collapsed, file, openFile }: Omit<Props, "number
         (collapsed ? (
           <p className="nb-folded">{`${count} ${count === 1 ? "output" : "outputs"} hidden`}</p>
         ) : (
-          <div className="nb-outputs">
-            {cell.outputs.map((output, i) =>
-              output.kind === "html" && ++frames > MOST_FRAMES ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: outputs have no identity of their own
-                <p key={i} className="nb-omitted">
-                  Output omitted
-                </p>
-              ) : (
-                // biome-ignore lint/suspicious/noArrayIndexKey: outputs have no identity of their own
-                <Output key={i} output={output} openFile={openFile} />
-              ),
-            )}
-          </div>
+          <div className="nb-outputs">{shown}</div>
         ))}
     </>
   );
