@@ -111,16 +111,22 @@ export const MAX_SESSION_KEPT_BYTES =
 
 export const MASK = "…";
 
+// The two shapes below match a whole run in one pass; `maskSecrets` masks inside it what the
+// spec's backtracking forms would, which take quadratic time on one long run.
+
+/** A run that may hold JSON web tokens: "eyJ" and three dot-joined parts of 8 or more. */
+export const JWT_RUN = /\beyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*)*/g;
+/** A long word, masked when it holds both a digit and a letter. */
+export const OPAQUE_WORD = /\b[A-Za-z0-9_-]{32,}/g;
+
 export const TOKEN_SHAPES: readonly RegExp[] = [
   // An authorization value.
   /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
-  // A JSON web token.
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  JWT_RUN,
   // A URL's password.
   /(?<=:\/\/[^\s:@/]{1,256}:)[^\s@/]{1,256}(?=@)/g,
   /(?<=(?:token|secret|password|passwd|api_?key|auth_?key|credential)[A-Za-z0-9_]*["']?\s{0,4}[:=]\s{0,4}["']?)[^\s"',;]{8,}/gi,
-  // A long opaque word.
-  /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])\b[A-Za-z0-9_-]{32,}/g,
+  OPAQUE_WORD,
 ];
 
 export const SIDECAR_LOADER_VARS = [

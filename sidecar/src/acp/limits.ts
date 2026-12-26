@@ -1,7 +1,9 @@
 import {
   AGENT_ENV_PREFIX,
+  JWT_RUN,
   MASK,
   MIN_MASKED_VALUE_CHARS,
+  OPAQUE_WORD,
   SIDECAR_LOADER_VARS,
   TOKEN_SHAPES,
 } from "./types.js";
@@ -56,9 +58,61 @@ export function maskSecrets(text: string, env: NodeJS.ProcessEnv): string {
   ].sort((a, b) => b.length - a.length);
   let out = text;
   for (const value of values) out = out.replaceAll(value, MASK);
-  for (const shape of TOKEN_SHAPES) out = out.replace(shape, MASK);
+  for (const shape of TOKEN_SHAPES) {
+    const refine = REFINE.get(shape);
+    out = refine ? out.replace(shape, refine) : out.replace(shape, MASK);
+  }
   return out;
 }
+
+const JWT_PART_CHARS = 8;
+
+const isTokenChar = (u: number) =>
+  (u >= 0x30 && u <= 0x39) ||
+  (u >= 0x41 && u <= 0x5a) ||
+  (u >= 0x61 && u <= 0x7a) ||
+  u === 0x5f ||
+  u === 0x2d;
+
+/** Each token in a run of `JWT_RUN`, masked in one pass. */
+function maskJwtRun(run: string): string {
+  const runEnd = (from: number) => {
+    let j = from;
+    while (j < run.length && isTokenChar(run.charCodeAt(j))) j++;
+    return j;
+  };
+  const part = (from: number) => {
+    const end = runEnd(from);
+    return end - from >= JWT_PART_CHARS ? end : -1;
+  };
+  let out = "";
+  let kept = 0;
+  let i = 0;
+  for (;;) {
+    const p = run.indexOf("eyJ", i);
+    if (p < 0) break;
+    if (p > 0 && run[p - 1] !== "-" && run[p - 1] !== ".") {
+      i = p + 1;
+      continue;
+    }
+    const a = runEnd(p + 3);
+    const b = a - (p + 3) >= JWT_PART_CHARS && run[a] === "." ? part(a + 1) : -1;
+    const c = b >= 0 && run[b] === "." ? part(b + 1) : -1;
+    if (c < 0) {
+      // A later start before `a` shares this one's last two parts and has a shorter first one.
+      i = a;
+      continue;
+    }
+    out += run.slice(kept, p) + MASK;
+    kept = i = c;
+  }
+  return out + run.slice(kept);
+}
+
+const REFINE = new Map<RegExp, (match: string) => string>([
+  [JWT_RUN, maskJwtRun],
+  [OPAQUE_WORD, (w) => (/\d/.test(w) && /[A-Za-z]/.test(w) ? MASK : w)],
+]);
 
 const windows = process.platform === "win32";
 const same = (a: string, b: string) => (windows ? a.toUpperCase() === b.toUpperCase() : a === b);
