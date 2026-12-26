@@ -164,6 +164,41 @@ fn a_repeated_chunk_past_the_value_bound_is_refused_before_a_row_is_built() {
     assert_eq!(first_row(&path), Ok(1));
 }
 
+/// One row of `columns` repeated columns, each holding `values` zeros.
+fn repeated_columns(path: &Path, columns: usize, values: usize) {
+    let fields: String = (0..columns)
+        .map(|c| format!("REPEATED INT32 v{c}; "))
+        .collect();
+    let schema = Arc::new(parse_message_type(&format!("message t {{ {fields}}}")).unwrap());
+    let props = Arc::new(WriterProperties::builder().build());
+    let mut writer = SerializedFileWriter::new(File::create(path).unwrap(), schema, props).unwrap();
+    let mut group = writer.next_row_group().unwrap();
+    let (zeros, defined) = (vec![0; values], vec![1_i16; values]);
+    let mut rep = vec![1_i16; values];
+    rep[0] = 0;
+    while let Some(mut column) = group.next_column().unwrap() {
+        column
+            .typed::<Int32Type>()
+            .write_batch(&zeros, Some(&defined), Some(&rep))
+            .unwrap();
+        column.close().unwrap();
+    }
+    group.close().unwrap();
+    writer.close().unwrap();
+}
+
+#[test]
+fn repeated_columns_past_the_value_bound_together_are_refused_before_a_row_is_built() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("long-rows.parquet");
+    let each = (1 << 22) / 3 + 1;
+    repeated_columns(&path, 3, each);
+    assert!(std::fs::metadata(&path).unwrap().len() < 64 * 1024);
+    assert_eq!(first_row(&path), Err(TOO_LARGE));
+    repeated_columns(&path, 3, 1_000);
+    assert_eq!(first_row(&path), Ok(1));
+}
+
 fn numbers(path: &Path, groups: i32) {
     let schema = Arc::new(parse_message_type("message t { REQUIRED INT32 n; }").unwrap());
     let props = Arc::new(WriterProperties::builder().build());

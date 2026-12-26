@@ -22,8 +22,8 @@ mod value;
 
 use value::Hint;
 
-/// The values a repeated column chunk may hold: the record reader builds a whole row at once,
-/// and one row may hold every value of the chunk.
+/// The values the repeated columns of one row group may hold in all: the record reader builds
+/// a whole row at once over every column, and one row may hold every value of the group.
 const REPEATED_VALUES_MAX: u64 = 1 << 22;
 /// The decoded pages one row group may hold at once, one data page and one dictionary a column.
 const GROUP_MAX_BYTES: u64 = 256 * 1024 * 1024;
@@ -301,15 +301,17 @@ impl ParquetTable {
     fn check_group(&self, group: usize, reader: &GroupReader) -> Result<(), TableError> {
         let mut file = reader.file.as_ref();
         let mut delta = Vec::new();
-        let mut held = 0_u64;
+        let (mut held, mut repeated) = (0_u64, 0_u64);
         let columns = reader.metadata.row_group(0).columns();
         for (&(start, size), chunk) in self.chunks[group].iter().zip(columns) {
             let pages = guard::check_pages(&mut file, start, size, chunk.compression())?;
-            let repeated = chunk.column_descr().max_rep_level() > 0;
+            if chunk.column_descr().max_rep_level() > 0 {
+                repeated = repeated.saturating_add(pages.values);
+            }
             held = held
                 .saturating_add(pages.largest)
                 .saturating_add(pages.dictionary);
-            if (repeated && pages.values > REPEATED_VALUES_MAX) || held > GROUP_MAX_BYTES {
+            if repeated > REPEATED_VALUES_MAX || held > GROUP_MAX_BYTES {
                 return Err(TableError::TooLarge(FILE_TOO_LARGE));
             }
             delta.push(pages.delta);
