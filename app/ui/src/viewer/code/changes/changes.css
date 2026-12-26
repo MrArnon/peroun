@@ -51,16 +51,32 @@
   font-style: italic;
 }
 
+/* Sticks beside the sticky gutter, so the marks stay in view when the text scrolls sideways. */
 .code-change {
-  position: relative;
+  position: sticky;
+  left: calc(var(--gutter-digits) + var(--space-2) + var(--space-3));
   flex: none;
-  width: 6px;
-  margin-right: var(--space-1);
+  width: calc(6px + var(--space-1));
+  background: var(--bg);
+}
+
+.code-line.diff-add .code-change {
+  background: var(--add-bg);
+}
+
+.code-line.diff-del .code-change {
+  background: var(--del-bg);
+}
+
+.code-line.line-target .code-change {
+  background: var(--info-bg);
 }
 
 .code-change-bar {
   position: absolute;
-  inset: 0 1px;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: 6px;
 }
 
 .code-change-bar-added {
@@ -104,6 +120,10 @@
 
 :is(.code-line, .code-side-cell) mark[data-change] :is(.tok, .text-control) {
   color: inherit;
+}
+
+.code-side {
+  margin: 0;
 }
 
 .code-side-row {

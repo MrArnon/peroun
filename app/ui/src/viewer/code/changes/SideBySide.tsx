@@ -39,8 +39,8 @@ export function SideBySide({ rows, listRef }: { rows: SideRow[]; listRef: Ref<Vi
     );
   };
   return (
-    <div className="code-lines code-side">
+    <figure className="code-lines code-side" aria-label="Diff, side by side">
       <Virtuoso ref={listRef} totalCount={rows.length} itemContent={item} />
-    </div>
+    </figure>
   );
 }

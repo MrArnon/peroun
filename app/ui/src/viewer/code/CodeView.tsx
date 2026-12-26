@@ -102,6 +102,8 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
   const side = useRef<VirtuosoHandle>(null);
   const cursor = useRef(-1);
 
+  const focusView = useRef(false);
+
   useEffect(() => setView(mode), [mode]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the trigger
@@ -162,6 +164,15 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
     cursor.current = -1;
   }, [model, diffMode, hunks, layout]);
 
+  // "Show diff" leaves with its button, so focus moves to the checked view radio.
+  useEffect(() => {
+    if (!focusView.current || !diffMode) return;
+    focusView.current = false;
+    root.current
+      ?.querySelector<HTMLInputElement>('[role="radiogroup"][aria-label="View"] input:checked')
+      ?.focus();
+  }, [diffMode]);
+
   const ready = doc != null;
   useEffect(() => {
     if (!ready || line == null) return;
@@ -192,6 +203,11 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
     const match = found.matches[active];
     if (match) list.current?.scrollToIndex({ index: match.line, align: "center" });
   }, [found, active]);
+
+  const showDiff = () => {
+    focusView.current = true;
+    setView("diff");
+  };
 
   const remember = () => {
     const focused = document.activeElement;
@@ -421,7 +437,7 @@ export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
       <SummaryLine
         reason={full?.reason ?? null}
         counts={model}
-        onShowDiff={changed && !diffMode ? () => setView("diff") : null}
+        onShowDiff={changed && !diffMode ? showDiff : null}
       />
       {notes.length > 0 ? (
         <div className="code-notes">
