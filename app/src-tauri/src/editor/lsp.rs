@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use peroun_lsp::documents::{Document, MAX_DOCUMENT_BYTES};
+use peroun_lsp::documents::{MAX_DOCUMENT_BYTES, Resync, applied};
 use peroun_lsp::server::{Server, ServerConfig, ServerEvent};
 use peroun_lsp::table::{Row, find_program, root_for, row_for};
 use peroun_lsp::types as wire;
@@ -192,7 +192,22 @@ struct Doc {
     uri: String,
     path: PathBuf,
     language_id: &'static str,
-    document: Document,
+    /// Shared, so a change applies to a copy outside the state lock.
+    text: Arc<String>,
+    version: i32,
+    /// Orders the document's changes: each applies to the text the one before it left.
+    line: Arc<Line>,
+    issued: u64,
+}
+
+impl Doc {
+    fn turn(&mut self) -> Turn {
+        self.issued += 1;
+        Turn {
+            line: Arc::clone(&self.line),
+            ticket: self.issued - 1,
+        }
+    }
 }
 
 /// Where a granted file stands: its folder, row and root, all canonical.
@@ -693,8 +708,8 @@ impl Inner {
             .map(|d| Op::Open {
                 uri: d.uri.clone(),
                 language_id: d.language_id,
-                version: d.document.version,
-                text: d.document.text.clone(),
+                version: d.version,
+                text: String::clone(&d.text),
             })
             .collect();
         if let Some(entry) = st.servers.get_mut(key) {
@@ -1057,11 +1072,6 @@ impl LspHub {
             if entry.server.is_none() {
                 (entry.program, entry.folder) = (program, place.folder.clone());
             }
-            let document = Document {
-                text: text.to_string(),
-                version,
-                language_id: place.language_id.to_string(),
-            };
             st.docs.insert(
                 doc_id.clone(),
                 Doc {
@@ -1070,7 +1080,10 @@ impl LspHub {
                     uri: uri.clone(),
                     path: place.path.clone(),
                     language_id: place.language_id,
-                    document,
+                    text: Arc::new(text.to_string()),
+                    version,
+                    line: Arc::default(),
+                    issued: 0,
                 },
             );
             let opening = match inner.ensure(&mut st, &key, &mut emits, &mut stopping) {
@@ -1100,21 +1113,39 @@ impl LspHub {
     }
 
     /// Applies the changes to the core's copy and forwards them; a version not above the last
-    /// one is ignored.
+    /// one is ignored. The text is rebuilt outside the state lock, in the order the changes came.
     pub fn change(&self, doc_id: &str, version: i32, changes: &[TextChange]) -> ChangeAnswer {
+        let inner = &self.inner;
+        let turn = match lock(&inner.state).docs.get_mut(doc_id) {
+            Some(doc) => doc.turn(),
+            None => return ChangeAnswer { resync: false },
+        };
+        drop(turn.wait());
         let changes: Vec<wire::TextChange> = changes.iter().map(change_to_wire).collect();
+        let text = {
+            let st = lock(&inner.state);
+            match st.docs.get(doc_id) {
+                Some(doc) if version > doc.version => Arc::clone(&doc.text),
+                _ => return ChangeAnswer { resync: false },
+            }
+        };
+        let next = match applied(&text, &changes) {
+            Ok(next) => next,
+            Err(Resync) => return ChangeAnswer { resync: true },
+        };
         let sending = {
-            let mut st = lock(&self.inner.state);
-            let Some(doc) = st.docs.get_mut(doc_id) else {
+            let mut st = lock(&inner.state);
+            let Some(doc) = st
+                .docs
+                .get_mut(doc_id)
+                .filter(|d| Arc::ptr_eq(&d.text, &text))
+            else {
                 return ChangeAnswer { resync: false };
             };
-            if version <= doc.document.version {
-                return ChangeAnswer { resync: false };
+            if let Some(next) = next {
+                doc.text = Arc::new(next);
             }
-            if doc.document.apply(&changes).is_err() {
-                return ChangeAnswer { resync: true };
-            }
-            doc.document.version = version;
+            doc.version = version;
             let (key, uri) = (doc.key.clone(), doc.uri.clone());
             let op = Op::Change {
                 uri,
@@ -1123,6 +1154,8 @@ impl LspHub {
             };
             Inner::route(&mut st, &key, op)
         };
+        drop(turn);
+        drop(text);
         let resync = sending.is_some_and(|s| !s.send());
         ChangeAnswer { resync }
     }
@@ -1782,6 +1815,39 @@ mod tests {
         drop(first);
         waiter.join().unwrap();
         assert_eq!(*order.lock().unwrap(), vec![0, 1]);
+    }
+
+    fn at(line: u32, character: u32) -> Position {
+        Position { line, character }
+    }
+
+    #[test]
+    fn a_thousand_changes_on_a_large_document_apply_in_one_pass() {
+        let lab = Lab::new();
+        let line = "x".repeat(9_000);
+        let text = format!("{line}\n").repeat(1_000);
+        let doc = lab.open(&text).doc_id;
+        let changes: Vec<TextChange> = (0..1_000)
+            .rev()
+            .map(|n| TextChange {
+                range: Some(Range {
+                    start: at(n, 10),
+                    end: at(n, 20),
+                }),
+                text: "yy".into(),
+            })
+            .collect();
+        let began = Instant::now();
+        let answer = lab.hub.change(&doc, 2, &changes);
+        let took = began.elapsed();
+        assert!(!answer.resync);
+        assert!(took < Duration::from_secs(2), "{took:?}");
+        let st = lock(&lab.hub.inner.state);
+        let kept = &st.docs[&doc];
+        assert_eq!((kept.version, kept.text.len()), (2, text.len() - 8_000));
+        drop(st);
+        let more: Vec<TextChange> = (0..1_001).map(|_| changes[0].clone()).collect();
+        assert!(lab.hub.change(&doc, 3, &more).resync);
     }
 
     #[test]
