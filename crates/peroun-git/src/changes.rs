@@ -185,6 +185,16 @@ fn line_count(buf: &[u8]) -> u32 {
 /// One file's change against the last commit as hunks; an untracked file is one hunk of added
 /// lines. A path git ignores is refused before anything reads it.
 pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<FileDiff, GitError> {
+    file_diff_context(dir, git, path, limits, 3)
+}
+
+pub(crate) fn file_diff_context(
+    dir: &Path,
+    git: &Path,
+    path: &str,
+    limits: Limits,
+    context: usize,
+) -> Result<FileDiff, GitError> {
     let rel = inside(dir, path)?;
     let Some(repo) = open_repo(dir, git, limits)? else {
         return Err(GitError::Failed(
@@ -235,6 +245,7 @@ pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<F
     }
     let mut specs = vec![literal(&rel)];
     specs.extend(old_path.as_deref().map(literal));
+    let unified = format!("-U{context}");
     let mut args = repo.args(&[
         "diff",
         "--no-color",
@@ -242,7 +253,7 @@ pub fn file_diff(dir: &Path, git: &Path, path: &str, limits: Limits) -> Result<F
         "--no-textconv",
         "--ignore-submodules=dirty",
         "--submodule=short",
-        "-U3",
+        unified.as_str(),
         "-M",
         repo.base.as_str(),
         "--",
