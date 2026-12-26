@@ -285,11 +285,10 @@ impl From<peroun_docs::Deck> for SlideDeck {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn a_fifo_in_place_of_a_document_does_not_block_a_read() {
         let dir = tempfile::tempdir().unwrap();
