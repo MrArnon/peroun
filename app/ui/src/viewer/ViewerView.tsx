@@ -141,7 +141,9 @@ export function ViewerView(props: ViewerTabProps) {
   };
 
   if (!opened) return <Shell body={<Line text="Opening…" />} />;
-  if (!file && editing && isParked(path)) return <Shell body={editor(null, true)} />;
+  // Parked text shows whatever the mode, so it can still be copied.
+  const parked = isParked(path);
+  if (!file && parked) return <Shell body={editor(null, true)} />;
   if (!file) {
     const last = known.current?.path === path ? known.current.file : null;
     return (
@@ -156,7 +158,7 @@ export function ViewerView(props: ViewerTabProps) {
 
   const editable = EDITABLE.has(file.kind);
   let body: ReactNode;
-  if (editing && editable) {
+  if (editable && (editing || (gone && parked))) {
     body = editor(file, gone);
   } else if (gone) {
     // The id may only have been dropped, so Reload opens the path again.
