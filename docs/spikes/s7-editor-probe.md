@@ -312,3 +312,131 @@ Windows: `std` has no stable link count there (`MetadataExt::number_of_links` ne
 `windows_by_handle`), and opening a folder with `File::open` fails, so the link refusal and the
 folder flush are Unix-only (ruling 9). A rename over a file held open without delete sharing, the
 read-only attribute and a hard-linked file are P2-T16 rows.
+
+### E6: server processes (Unix)
+
+A scratch client (`spike/p5/lsp-real.mjs`) started each server with its table arguments in a new
+process group (as `process-wrap`'s process group would), opened the sample's calling file, then
+ended the session one of four ways and listed, 3 s later, every process still in the group.
+
+| Server (processes in its group) | `shutdown` and `exit` | the server killed | its input closed (the client gone) | the group killed |
+| --- | --- | --- | --- | --- |
+| fake server, `child: true` (2) | the child remains (parent 1) | the child remains | the child remains | none |
+| `basedpyright-langserver` from npm (1) | none | none | none | none |
+| `basedpyright-langserver` from pip (2: a Python wrapper and Node) | none | none | none | none |
+| `typescript-language-server` (3: it and two `tsserver`) | none | none | none | none |
+| `vscode-css-`, `-json-`, `-html-language-server` (1 each) | none | none | none | none |
+| `csharp-ls` (1) | none | none | none | none |
+| `rust-analyzer` (3: it and two `rust-analyzer-proc-macro-srv`) | none | none | none | none |
+| `clangd` (1) | none | none | none | none |
+
+macOS for every row; the Linux container (Debian 12, `peroun-linux`) for the fake server,
+`basedpyright-langserver` (npm), `typescript-language-server`, `rust-analyzer` (through the
+`rustup` proxy, which `exec`s) and `clangd` 14.0.6, with the same results. Every real server's
+children watch their input and leave with it; a child that does not (the fake's, its standard
+streams ignored) outlives anything but a group kill. Ruling 10.
+
+### E7: servers start
+
+Installed into `/tmp` only (`npm --prefix`, a `uv` virtual environment, `dotnet tool install
+--tool-path`, a `rustup` home under `/tmp`); the owner's global tools were not touched. Each
+sample is two synthetic files (one defining a function, one calling it with one error) under
+`/tmp`; times from `didOpen` to the first diagnostic for the calling file, memory as the
+resident size of the server's process group after it.
+
+| Program and version (newest at least 14 days old) | Install | First diagnostic | Definition at the call | Resident memory |
+| --- | --- | --- | --- | --- |
+| `basedpyright-langserver` 1.40.2 (npm; 1.40.3 is 3 days old) | 2 s | 177 ms (Linux 156 ms) | `alpha.py` line 0 | 143 MiB |
+| the same from pip (`uv pip install basedpyright==1.40.2`) | 4 s | 195 ms | `alpha.py` line 0 | 204 MiB |
+| `typescript-language-server` 6.1.0 with `typescript` 6.0.3 | 1 s | 361 ms (Linux 383 ms) | `alpha.ts` line 0 | 518 MiB |
+| `vscode-css-language-server` 4.10.0 (`vscode-langservers-extracted`) | 2 s | 511 ms (an unknown property) | none offered | 87 MiB |
+| `vscode-json-language-server` 4.10.0, `handledSchemaProtocols: ["file"]` | (same package) | 508 ms (a trailing comma) | none offered | 66 MiB |
+| `vscode-html-language-server` 4.10.0 | (same package) | 513 ms (from the embedded style) | none offered | 152 MiB |
+| `csharp-ls` 0.16.0 on SDK 8.0.424 | 9 s | none pushed; pulled: 0.6 s after the project loaded (1.4 s after start) | `Alpha.cs` line 4 | 228 MiB |
+| `rust-analyzer` 1.100.1 (the `rustup` component, with `rust-src`) | 9 s (a whole minimal toolchain) | 3.2 s (Linux 1.4 s) | `alpha.rs` line 0 | 583 MiB |
+| `clangd` (Apple 21.0.0 from the system's tools; Debian 14.0.6 by `apt`) | present (Linux 19 s) | 51 ms (Linux 16 ms) | `alpha.h` line 0 | 35 MiB (Linux 90 MiB) |
+
+- `csharp-ls`: 0.17.0, 0.20.0 and 0.21.0 refuse to install on SDK 8 ("Settings file
+  'DotnetToolSettings.xml' was not found"), so 0.16.0 is the newest here. It publishes no
+  diagnostics: it announces `diagnosticProvider` (document pull) and answers
+  `textDocument/diagnostic`, empty until its project has loaded (its work-done progress ends), and
+  it sends no `workspace/diagnostic/refresh`. It needs no `dotnet restore` for a project without
+  packages. Ruling 11.
+- `csharp-ls` lost the document when its URI named `/tmp/...` while it had loaded the project from
+  `/private/tmp/...` (macOS's `/tmp` is a link): no diagnostic and no definition. Ruling 12.
+- The CI runner (`ubuntu-latest`, image 20261129) has .NET SDKs 8.0, 9.0, 10.0 and 11.0, and
+  Clang 16 to 18 but no `clangd`; `apt-get install clangd` brings Ubuntu 24.04's 18.
+- `typescript-language-server` with a project whose own `node_modules/typescript` is 7.1.2 (no
+  `tsserver.js`): it shows a warning ("The TypeScript of the workspace … provides no tsserver.js.
+  Using (bundled) …"), runs its own 6.0.3, reports the diagnostic as usual and sends its own
+  notification `$/typescriptVersion`, which the client ignores.
+- `rust-analyzer` sends `workspace/diagnostic/refresh` although it pushes; "method not found" does
+  it no harm.
+- Requests the servers sent: `workspace/configuration` (Python, TypeScript, CSS, HTML, C#),
+  `client/registerCapability` and `window/workDoneProgress/create` (C#).
+
+### E8: `git grep`
+
+On the 100,000-file repository (`make-large-repo.sh`, 792 MB on APFS), with the spec's flags and
+environment (`-c core.fsmonitor=false -c core.quotePath=false grep --no-color --no-textconv -I -z
+-n --column --untracked --exclude-standard`, `GIT_OPTIONAL_LOCKS=0`, `LC_ALL=C`), git 2.54.0:
+
+| Check | Result |
+| --- | --- |
+| Time to 2,000 matches (the reader stops and kills `git`) | 0.83 to 1.07 s with `-F`; 0.89 s with `-E`; 0.87 s with `-F -i` |
+| The whole repository, 2,001 matches / no match | 1.76 s / 1.82 s |
+| Record shape | `path NUL line NUL column NUL text LF`; `column` is 1-based and counts bytes (`aé fake-needle`: 5) |
+| `-o` | one record per match, the match text in place of the line; the **first** match's column is right, later ones are not (`xx ab yyyy ab z ab`: git says 4, 9, 17 for 4, 12, 17), the same in git 2.39.5 on Linux. Ruling 13 |
+| `--no-index --exclude-standard` outside a work tree | searches and honours the folder's `.gitignore` (an ignored folder's match is left out; without `--exclude-standard` it is found) |
+| Ignored files with `--untracked` in a work tree | never searched, with or without `--exclude-standard` |
+| `:(glob)d5?/*.txt`, `:(glob)**/f50.txt` | 1,000 and 1 matches, as expected, in a work tree and with `--no-index` |
+| `-e -dash`, `-e --version` | searched as text |
+| The hostile repository | no marker ran (a plain `git grep` ran `fsmonitor` twice, and `--textconv` the textconv driver) |
+
+### E9: `git status`
+
+`-c core.fsmonitor=false -c core.quotePath=false status --porcelain=v2 -z --branch
+--untracked-files=all --ignored=matching --find-renames` with `GIT_OPTIONAL_LOCKS=0`:
+
+| Case | Record |
+| --- | --- |
+| staged | `1 M. N... <modes> <hashes> staged.txt` |
+| unstaged | `1 .M …`; a deleted file `1 .D …` |
+| both | `1 MM …` |
+| added | `1 A. …` (`1 AM …` when changed again) |
+| renamed | `2 R. N... <modes> <hashes> R100 new-name.txt NUL old-name.txt` |
+| copied | `2 C. … C100 copied.txt NUL source.txt`, only with the owner's `status.renames=copies` and a changed source; otherwise `1 A.` |
+| conflicted | `u UU N... <four modes> <three hashes> conflict.txt` |
+| untracked | `? newdir/n.txt` (every file, `--untracked-files=all`); `? odd name.txt` unquoted |
+| ignored | `! ignored-dir/` (one entry for the folder, ending in `/`), `! run.log` |
+| before the first commit | `# branch.oid (initial)`, `# branch.head main`, then `1 AM …` and `? b.txt` |
+
+Order: the `# branch` headers, then the ordinary and renamed records in path order, then every
+unmerged record (`u`, after all of them, not in path order with them), then untracked, then
+ignored. So P5-T05's cut, which only ever drops untracked and ignored entries, stands.
+`GIT_OPTIONAL_LOCKS=0` left `.git/index`'s time unchanged after a touched file; without it the
+same `git status` rewrote the index. The large repository: 121 to 139 ms (three runs).
+
+### E10: quit and close
+
+From `tauri` 2.13.1, `tauri-runtime-wry` 2.14.0, `tao` 0.38.0 and `muda` 0.22.3 sources and
+`tauri::test`'s mock runtime:
+
+| Path | Reaches |
+| --- | --- |
+| The window's close button (all systems), Alt+F4 (Windows; Linux through the window manager's close) | `WindowEvent::CloseRequested`; `prevent_close()` keeps the window |
+| The last window closing (after `CloseRequested` was not prevented) | `RunEvent::ExitRequested { code: None }` once the window is destroyed: too late to keep the window |
+| The plain "Quit" item (Windows, Linux: `menu::on_event` calls `app.exit(0)`) | `RunEvent::ExitRequested { code: Some(0) }`; `prevent_exit()` holds it |
+| ⌘Q and the app menu's Quit on macOS (`PredefinedMenuItem::quit`, the selector `terminate:`) | neither: `tao`'s delegate has no `applicationShouldTerminate:`, so `applicationWillTerminate:` ends the loop with `RunEvent::Exit` only, which cannot be prevented. Ruling 14 |
+| The Dock's Quit, logging out (macOS) | the same `terminate:` path |
+| `Builder::on_page_load` | runs for every webview navigation, reloads included, twice each (`PageLoadEvent::Started`, then `Finished`), from `wry`'s page-load handler |
+| Mock runtime | `WebviewWindow::close()` gives `CloseRequested` (and `ExitRequested { code: None }` after the last window); `request_exit` is `unimplemented!()`, so `app.exit` panics there; no page loads fire |
+
+### E11: real-app rows
+
+Added to `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md` (with the app rows of E2, E4, E5
+and E10): menu Undo and Redo reaching the editor's history, one step per ⌘Z, composition (a
+Japanese input method) and dead keys, the screen reader on the editor and the file tree, on the
+three systems; ⌘Q, the Dock's Quit and the close button with unsaved text; Ctrl+Space with two
+input sources on macOS; Alt-click on Linux window managers; a rename over a file held open, the
+read-only attribute and a hard-linked file on Windows.
