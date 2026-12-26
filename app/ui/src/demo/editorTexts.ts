@@ -132,7 +132,8 @@ const logLine = (i: number) =>
 const CODE: SearchFile = { path: "src/beta.ts", hits: hitsIn(BETA.now) };
 const LOG: SearchFile = {
   path: "data/retries.log",
-  hits: Array.from({ length: 2000 - CODE.hits.length }, (_, i) => hit(i + 1, logLine(i))),
+  // The core stops at 2,000; the demo draws fewer rows so its scene stays quick to render.
+  hits: Array.from({ length: 60 }, (_, i) => hit(i + 1, logLine(i))),
 };
 
 /** A search for "retry" that stopped at the cap. */
