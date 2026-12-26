@@ -945,6 +945,7 @@ export function Workspace() {
             path={t.path}
             line={t.line}
             mode={t.mode}
+            opened={t.opened}
             cwd={t.cwd}
             visible={state.panes.some((p) => p.active === t.id)}
             epoch={viewerEpoch(state, t)}

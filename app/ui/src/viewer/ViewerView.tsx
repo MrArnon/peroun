@@ -65,7 +65,9 @@ function DefaultApp(props: { id: string; text: string }) {
 export function ViewerView(props: ViewerTabProps) {
   const { path, epoch, visible } = props;
   const [opened, setOpened] = useState<Opened>(null);
+  const [reopen, setReopen] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a reopen opens the path again
   useEffect(() => {
     let live = true;
     let id: string | null = null;
@@ -84,24 +86,46 @@ export function ViewerView(props: ViewerTabProps) {
       live = false;
       if (id) viewerClose(id).catch(() => {});
     };
-  }, [path]);
+  }, [path, reopen]);
 
   const file = opened && "file" in opened ? opened.file : null;
+  // A failed reopen still names the file, so the tab keeps its header.
+  const known = useRef<{ path: string; file: ViewerFile } | null>(null);
+  if (file) known.current = { path, file };
   const { reloadKey, gone, bump } = useStamp(file?.id ?? null, visible);
 
+  // A hidden tab only remembers the turn end and reloads when it is shown.
   const lastEpoch = useRef(epoch);
+  const stale = useRef(false);
   useEffect(() => {
-    if (lastEpoch.current === epoch) return;
-    lastEpoch.current = epoch;
+    if (lastEpoch.current !== epoch) {
+      lastEpoch.current = epoch;
+      stale.current = true;
+    }
+    if (!stale.current || !visible) return;
+    stale.current = false;
     bump();
-  }, [epoch, bump]);
+  }, [epoch, visible, bump]);
+
+  const again = () => setReopen((n) => n + 1);
 
   if (!opened) return <Shell body={<Line text="Opening…" />} />;
-  if (!file) return <Shell body={<Line text={"error" in opened ? opened.error : ""} />} />;
+  if (!file) {
+    const last = known.current?.path === path ? known.current.file : null;
+    return (
+      <Shell
+        header={last && <Header file={last} cwd={props.cwd} onReload={again} />}
+        body={
+          <Line text={"error" in opened ? opened.error : ""} action="Reload" onAction={again} />
+        }
+      />
+    );
+  }
 
   let body: ReactNode;
   if (gone) {
-    body = <Line text="The file was moved or deleted" action="Reload" onAction={bump} />;
+    // The id may only have been dropped, so Reload opens the path again.
+    body = <Line text="The file was moved or deleted" action="Reload" onAction={again} />;
   } else if (file.tooLarge) {
     body = <DefaultApp id={file.id} text="Too large to show here" />;
   } else if (file.kind === "other") {
@@ -115,6 +139,7 @@ export function ViewerView(props: ViewerTabProps) {
             file={file}
             line={props.line}
             mode={props.mode}
+            opened={props.opened}
             cwd={props.cwd}
             visible={visible}
             reloadKey={reloadKey}
@@ -125,7 +150,12 @@ export function ViewerView(props: ViewerTabProps) {
     );
   }
 
-  return <Shell header={<Header file={file} cwd={props.cwd} onReload={bump} />} body={body} />;
+  return (
+    <Shell
+      header={<Header file={file} cwd={props.cwd} onReload={gone ? again : bump} />}
+      body={body}
+    />
+  );
 }
 
 // Focusable so a click on empty space keeps ⌘Y inside the view.

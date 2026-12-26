@@ -10,6 +10,7 @@ import {
 } from "react";
 import { viewerOpenDefault } from "../../api";
 import { currentPlatform } from "../../keyboard";
+import { useNotice } from "../header/useNotice";
 import type { KindViewProps } from "../types";
 import { viewerBytes } from "../viewerApi";
 import { fitScale, nextZoom, percent } from "./zoom";
@@ -63,6 +64,7 @@ function useRoving(bar: RefObject<HTMLDivElement | null>) {
 }
 
 export function ImageView({ file, reloadKey }: KindViewProps) {
+  const { notice, run } = useNotice();
   const [src, setSrc] = useState<string | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const [unread, setUnread] = useState(false);
@@ -183,10 +185,13 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
       <button
         type="button"
         className="toolbar-button"
-        onClick={() => void viewerOpenDefault(file.id)}
+        onClick={() => run(() => viewerOpenDefault(file.id))}
       >
         Open in default app
       </button>
+      <p className="viewer-notice" role="status">
+        {notice}
+      </p>
     </div>
   ) : null;
 

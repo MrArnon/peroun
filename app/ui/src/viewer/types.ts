@@ -10,6 +10,7 @@ export type ViewerTabProps = {
   cwd: string | null;
   visible: boolean;
   epoch: number;
+  opened?: number;
   openFile: OpenFile;
 };
 
@@ -20,5 +21,6 @@ export type KindViewProps = {
   cwd: string | null;
   visible: boolean;
   reloadKey: number;
+  opened?: number;
   openFile: OpenFile;
 };

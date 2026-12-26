@@ -65,7 +65,7 @@ function pageWidth(root: ShadowRoot): number {
 
 export function DocxView({ file, reloadKey }: KindViewProps) {
   const host = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const parts = useRef<Parts | null>(null);
   const saved = useRef<Saved | null>(null);
   const restored = useRef(0);
@@ -164,9 +164,16 @@ export function DocxView({ file, reloadKey }: KindViewProps) {
           </button>
         </div>
       )}
-      <div ref={scroller} className="office-pages" hidden={failed}>
+      <section
+        ref={scroller}
+        className="office-pages"
+        hidden={failed}
+        aria-label={file.name}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the webview gives a scroll container no focus, so keys could not scroll it
+        tabIndex={0}
+      >
         <div ref={host} />
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { Notebook } from "../../api";
+import { ImageQueueContext, makeImageQueue } from "../markdown/RelativeImage";
 import { languageFor } from "../tokens/languages";
 import type { KindViewProps } from "../types";
 import { notebookRead } from "../viewerApi";
@@ -19,6 +20,7 @@ export function NotebookView({ file, reloadKey, openFile }: KindViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const first = useRef(0);
+  const [queue] = useState(makeImageQueue);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey reads the file again
   useEffect(() => {
@@ -51,26 +53,28 @@ export function NotebookView({ file, reloadKey, openFile }: KindViewProps) {
         <p className="nb-cut">Parts of this notebook are too large to show here</p>
       )}
       {shown && notebook && (
-        <Virtuoso
-          key={shown.load}
-          className="nb-list"
-          totalCount={notebook.cells.length}
-          initialTopMostItemIndex={shown.top}
-          rangeChanged={(range) => {
-            first.current = range.startIndex;
-          }}
-          context={collapsed}
-          itemContent={(index) => (
-            <Cell
-              cell={notebook.cells[index]}
-              number={index + 1}
-              language={language}
-              collapsed={collapsed}
-              file={file}
-              openFile={openFile}
-            />
-          )}
-        />
+        <ImageQueueContext.Provider value={queue}>
+          <Virtuoso
+            key={shown.load}
+            className="nb-list"
+            totalCount={notebook.cells.length}
+            initialTopMostItemIndex={shown.top}
+            rangeChanged={(range) => {
+              first.current = range.startIndex;
+            }}
+            context={collapsed}
+            itemContent={(index) => (
+              <Cell
+                cell={notebook.cells[index]}
+                number={index + 1}
+                language={language}
+                collapsed={collapsed}
+                file={file}
+                openFile={openFile}
+              />
+            )}
+          />
+        </ImageQueueContext.Provider>
       )}
     </div>
   );

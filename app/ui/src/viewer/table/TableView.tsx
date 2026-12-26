@@ -45,6 +45,8 @@ const command = (e: KeyboardEvent, letter: string) => {
 };
 const problemText = (e: unknown) =>
   typeof e === "string" ? e : e instanceof Error ? e.message : "The file could not be read";
+// The core closes the least recently used table past its limit; the tab then opens it again.
+const CLOSED = "This table is closed";
 
 function statusLine(info: TableInfo): string {
   return [
@@ -72,6 +74,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   const [find, setFind] = useState<Find | null>(null);
   const [announce, setAnnounce] = useState("");
   const [poll, setPoll] = useState(0);
+  const [reopen, setReopen] = useState(0);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const cache = useRef<PageCache | null>(null);
   const range = useRef({ first: 0, last: 0 });
@@ -80,6 +83,8 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement | null>(null);
   const focusMode = useRef<FocusMode>("none");
+  // Until the user picks a cell, find starts at the first cell and includes it.
+  const chosen = useRef(false);
   // The table id actions may use; null while a reload reopens the file.
   const liveId = useRef<string | null>(null);
   const pollProblem = useRef<string | null>(null);
@@ -87,15 +92,25 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sized = useRef({ key: "", loaded: false, widths: [] as number[] });
 
-  const fill = useCallback((first: number, last: number) => {
-    const pages = cache.current;
-    pages?.need(first, last).then(bump, (e) => {
-      if (cache.current === pages) setProblem(problemText(e));
-    });
+  const fail = useCallback((e: unknown) => {
+    const text = problemText(e);
+    if (text !== CLOSED) return setProblem(text);
+    liveId.current = null;
+    setReopen((n) => n + 1);
   }, []);
 
+  const fill = useCallback(
+    (first: number, last: number) => {
+      const pages = cache.current;
+      pages?.need(first, last).then(bump, (e) => {
+        if (cache.current === pages) fail(e);
+      });
+    },
+    [fail],
+  );
+
   // A reload keeps the sort, the selected cell and the first shown row.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey opens the file again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey or reopen opens the file again
   useEffect(() => {
     let live = true;
     let opened: string | null = null;
@@ -136,7 +151,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
       cache.current = null;
       if (opened) void tableClose(opened);
     };
-  }, [file.id, reloadKey, fill]);
+  }, [file.id, reloadKey, reopen, fill]);
 
   const tableId = info?.tableId;
   const counting = info?.counting;
@@ -154,6 +169,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
         },
         (e) => {
           if (!live) return;
+          if (problemText(e) === CLOSED) return fail(e);
           pollProblem.current = problemText(e);
           setProblem(pollProblem.current);
           setPoll((n) => n + 1);
@@ -197,6 +213,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     setInfo(next);
     setProblem(null);
     setSel((s) => ({ row: 0, column: clamp(s.column, next.columns.length - 1) }));
+    chosen.current = false;
     list.current?.scrollToIndex(0);
     const span = range.current.last - range.current.first;
     range.current = { first: 0, last: clamp(span, next.rows - 1) };
@@ -208,7 +225,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     if (!asked) return;
     run(asked).then(
       (next) => liveId.current === asked && apply(next),
-      (e) => liveId.current === asked && setProblem(problemText(e)),
+      (e) => liveId.current === asked && fail(e),
     );
   };
 
@@ -264,8 +281,13 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
   };
 
-  const move = (cell: CellRef) => {
+  const select = (cell: CellRef) => {
+    chosen.current = true;
     setSel(cell);
+  };
+
+  const move = (cell: CellRef) => {
+    select(cell);
     reveal(cell.row);
     revealColumn(cell.column);
   };
@@ -278,6 +300,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   const onHeadKey = (e: KeyboardEvent<HTMLDivElement>, column: number) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       const c = clamp(column + (e.key === "ArrowLeft" ? -1 : 1), lastColumn);
+      chosen.current = true;
       setSel((s) => ({ ...s, column: c }));
       revealColumn(c);
       focusHead(c);
@@ -291,10 +314,12 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     e.preventDefault();
   };
 
+  const openFind = () => setFind((f) => ({ focusKey: (f?.focusKey ?? 0) + 1, message: null }));
+
   const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!command(e, "f")) return;
     e.preventDefault();
-    setFind((f) => ({ focusKey: (f?.focusKey ?? 0) + 1, message: null }));
+    openFind();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -332,17 +357,20 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     const note = (message: string | null) => setFind((f) => f && { ...f, message });
     const asked = liveId.current;
     if (!asked) return;
-    tableFind(asked, query, sel, backwards).then(
+    tableFind(asked, query, chosen.current ? sel : null, backwards).then(
       (hit) => {
         if (liveId.current !== asked) return;
         note(hit ? null : "No more matches");
         if (!hit) return;
-        setSel(hit);
+        select(hit);
         reveal(hit.row, true);
         revealColumn(hit.column);
         fill(hit.row, hit.row);
       },
-      (e) => note(problemText(e)),
+      (e) => {
+        if (problemText(e) === CLOSED) fail(e);
+        else note(problemText(e));
+      },
     );
   };
 
@@ -365,30 +393,41 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: find opens from anywhere in the view
     <div className="tv" onKeyDown={onRootKey}>
-      {(info.sheets.length > 1 || headerSwitch) && (
-        <div className="tv-bar">
-          {info.sheets.length > 1 && (
-            <SheetTabs
-              sheets={info.sheets}
-              current={info.sheet}
-              controls={gridId}
-              onSelect={(sheet) => sheet !== info.sheet && ask((id) => tableSelectSheet(id, sheet))}
+      <div className="tv-bar">
+        {info.sheets.length > 1 && (
+          <SheetTabs
+            sheets={info.sheets}
+            current={info.sheet}
+            controls={gridId}
+            onSelect={(sheet) => sheet !== info.sheet && ask((id) => tableSelectSheet(id, sheet))}
+          />
+        )}
+        {headerSwitch && (
+          <label className="tv-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={info.header}
+              checked={info.header}
+              onChange={() => ask((id) => tableSetHeader(id, !info.header))}
             />
-          )}
-          {headerSwitch && (
-            <label className="tv-switch">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-checked={info.header}
-                checked={info.header}
-                onChange={() => ask((id) => tableSetHeader(id, !info.header))}
-              />
-              First row is header
-            </label>
-          )}
+            First row is header
+          </label>
+        )}
+        <div className="tv-actions">
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={empty}
+            onClick={() => copy(true)}
+          >
+            Copy row
+          </button>
+          <button type="button" className="toolbar-button" onClick={openFind}>
+            Find
+          </button>
         </div>
-      )}
+      </div>
       {find && (
         <FindBar
           focusKey={find.focusKey}
@@ -422,7 +461,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
         boxRef={box}
         scroller={scroller}
         selectedRef={selectedRef}
-        onSelect={setSel}
+        onSelect={select}
         onKeyDown={onKeyDown}
         onFocusIn={(e) => {
           focusMode.current = (e.target as HTMLElement).closest("[data-head]") ? "head" : "cell";

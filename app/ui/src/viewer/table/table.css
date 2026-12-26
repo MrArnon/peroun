@@ -32,6 +32,16 @@
   margin-inline-start: auto;
 }
 
+.tv-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.tv-switch + .tv-actions {
+  margin-inline-start: 0;
+}
+
 .tv-grid {
   display: flex;
   flex-direction: column;

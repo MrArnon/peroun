@@ -136,12 +136,7 @@ test("find_selects_the_cell", async () => {
   fireEvent.change(field, { target: { value: "fake-c-70" } });
   fireEvent.keyDown(field, { key: "Enter", code: "Enter" });
   await waitFor(() =>
-    expect(viewerApi.tableFind).toHaveBeenCalledWith(
-      "t-fake-1",
-      "fake-c-70",
-      { row: 0, column: 0 },
-      false,
-    ),
+    expect(viewerApi.tableFind).toHaveBeenCalledWith("t-fake-1", "fake-c-70", null, false),
   );
   await waitFor(() => expect(list.scrolls().map(indexOf)).toContain(700));
   list.setRange(690, 740);

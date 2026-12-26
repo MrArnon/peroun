@@ -25,6 +25,8 @@ export type ViewerTab = {
   line: number | null;
   mode: "file" | "diff";
   cwd: string | null;
+  /** Bumped by each open of an open tab, so the same line or mode applies again. */
+  opened?: number;
 };
 
 export type Pane = { id: number; tabs: string[]; active: string | null; error: string | null };
@@ -737,9 +739,9 @@ function openViewer(
     };
     return addTabs(state, [tab], true, a.paneId, a.afterTabId);
   }
-  const same = old.line === line && old.mode === mode;
-  const tabs = state.tabs.map((t) => (t.id === id ? { ...old, line, mode } : t));
-  return step(same ? state : { ...state, tabs }, { type: "activate", tabId: id });
+  const opened = (old.opened ?? 0) + 1;
+  const tabs = state.tabs.map((t) => (t.id === id ? { ...old, line, mode, opened } : t));
+  return step({ ...state, tabs }, { type: "activate", tabId: id });
 }
 
 /** Takes in what Live knows of each chat tab's session and forgets sessions whose tab closed. */

@@ -6,7 +6,7 @@ import type { KindViewProps } from "../types";
 import { viewerText } from "../viewerApi";
 import { splitFrontMatter } from "./frontMatter";
 import { MarkdownBody } from "./MarkdownBody";
-import { ImageReload } from "./RelativeImage";
+import { ImageQueueContext, ImageReload, makeImageQueue } from "./RelativeImage";
 
 type Kept = { top: number; height: number; resized: boolean };
 
@@ -20,9 +20,10 @@ export function MarkdownView(props: KindViewProps) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const shown = useRef<string | null>(null);
   const kept = useRef<Kept | null>(null);
+  const [queue] = useState(makeImageQueue);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey reads the file again
   useEffect(() => {
@@ -72,7 +73,13 @@ export function MarkdownView(props: KindViewProps) {
           <Code {...props} />
         </Suspense>
       ) : (
-        <div className="md-scroll" ref={scroller}>
+        <section
+          className="md-scroll"
+          ref={scroller}
+          aria-label={file.name}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the webview gives a scroll container no focus, so keys could not scroll it
+          tabIndex={0}
+        >
           {error !== null && <p role="alert">{error}</p>}
           {parts && parts.front !== null && (
             <div className="md-front">
@@ -80,11 +87,13 @@ export function MarkdownView(props: KindViewProps) {
             </div>
           )}
           {parts && (
-            <ImageReload.Provider value={reloadKey}>
-              <MarkdownBody text={parts.body} base={file} openFile={openFile} />
-            </ImageReload.Provider>
+            <ImageQueueContext.Provider value={queue}>
+              <ImageReload.Provider value={reloadKey}>
+                <MarkdownBody text={parts.body} base={file} openFile={openFile} />
+              </ImageReload.Provider>
+            </ImageQueueContext.Provider>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

@@ -64,11 +64,17 @@
   display: flex;
   flex-direction: column;
   align-items: safe center;
-  gap: var(--space-3);
+  /* GAP in PdfView.tsx */
+  gap: 12px;
   width: max-content;
   min-width: 100%;
   box-sizing: border-box;
   padding: 16px;
+}
+
+.pdf-spacer {
+  flex: none;
+  width: 1px;
 }
 
 /* Pages stay white in both themes, as on paper. */
