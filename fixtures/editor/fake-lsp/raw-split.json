@@ -1,0 +1,8 @@
+{
+  "raw": [
+    "Content-Le",
+    "ngth: 58\r",
+    "\n\r\n{\"jsonrpc\":\"2.0\",\"method\":\"window/logMessage\",",
+    "\"params\":{}}"
+  ]
+}

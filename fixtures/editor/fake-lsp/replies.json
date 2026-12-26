@@ -1,0 +1,18 @@
+{
+  "replies": {
+    "textDocument/hover": {
+      "contents": { "kind": "markdown", "value": "**fake** hover <script>x</script>" }
+    },
+    "textDocument/definition": [
+      {
+        "uri": "file:///fake/alpha/beta.ts",
+        "range": { "start": { "line": 1, "character": 2 }, "end": { "line": 1, "character": 6 } }
+      }
+    ],
+    "textDocument/completion": {
+      "isIncomplete": false,
+      "items": [{ "label": "fakeOne", "kind": 3 }, { "label": "fakeTwo", "kind": 6 }]
+    },
+    "completionItem/resolve": { "label": "fakeOne", "documentation": "fake docs" }
+  }
+}

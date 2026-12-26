@@ -135,7 +135,27 @@ files, not the table.
 | [P4-T18](P4-T18-docx-and-pptx.md) | DOCX and PPTX | plan-4-viewers | done | P4-T17 |
 | [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | done | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
 | [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | planned | P4-T19 |
-| [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | planned | P2-T14 |
+| [P5-S1](P5-S1-editor-probe.md) | Editor probe | plan-5-editor | done | P4-T19 |
+| [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | todo | P2-T14, P5-T19 |
+| [P5-T02](P5-T02-interfaces-room-and-slots.md) | Interfaces, room and slots | plan-5-editor | todo | P5-S1 |
+| [P5-T03](P5-T03-saving-files.md) | Saving files | plan-5-editor | todo | P5-T02 |
+| [P5-T04](P5-T04-folder-listing-and-search-in-the-core.md) | Folder listing and search in the core | plan-5-editor | todo | P5-T02 |
+| [P5-T05](P5-T05-staged-and-unstaged-changes-in-the-core.md) | Staged and unstaged changes in the core | plan-5-editor | todo | P5-T02 |
+| [P5-T06](P5-T06-language-server-client.md) | Language server client | plan-5-editor | todo | P5-T02 |
+| [P5-T07](P5-T07-language-features-in-the-core.md) | Language features in the core | plan-5-editor | todo | P5-T06 |
+| [P5-T08](P5-T08-editor-view.md) | Editor view | plan-5-editor | todo | P5-T02 |
+| [P5-T09](P5-T09-language-features-in-the-editor.md) | Language features in the editor | plan-5-editor | todo | P5-T08 |
+| [P5-T10](P5-T10-edit-mode-saving-keys-and-close-guards.md) | Edit mode, saving keys and close guards | plan-5-editor | todo | P5-T02 |
+| [P5-T11](P5-T11-file-tree.md) | File tree | plan-5-editor | todo | P5-T02 |
+| [P5-T12](P5-T12-quick-open-and-search-in-files.md) | Quick open and search in files | plan-5-editor | todo | P5-T11 |
+| [P5-T13](P5-T13-staged-and-unstaged-in-the-changes-view.md) | Staged and unstaged in the Changes view | plan-5-editor | todo | P5-T02 |
+| [P5-T14](P5-T14-python.md) | Python | plan-5-editor | todo | P5-T07 |
+| [P5-T15](P5-T15-html-css-javascript-typescript-and-json.md) | HTML, CSS, JavaScript, TypeScript and JSON | plan-5-editor | todo | P5-T14 |
+| [P5-T16](P5-T16-csharp.md) | C# | plan-5-editor | todo | P5-T15 |
+| [P5-T17](P5-T17-rust.md) | Rust | plan-5-editor | todo | P5-T16 |
+| [P5-T18](P5-T18-c-and-cpp.md) | C and C++ | plan-5-editor | todo | P5-T17 |
+| [P5-T19](P5-T19-verification-and-0-8-0.md) | Verification and 0.8.0 | plan-5-editor | todo | P5-T03, P5-T04, P5-T05, P5-T06, P5-T07, P5-T08, P5-T09, P5-T10, P5-T11, P5-T12, P5-T13, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18 |
+| [P5-T20](P5-T20-editor-follow-up.md) | Editor follow-up (Plan 5b) | plan-5b-editor-follow-up | planned | P5-T19 |
 | [P6-T01](P6-T01-other-providers.md) | Other providers | plan-6-other-providers | planned | P2-T14 |
 | [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | planned | P2-T14 |
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
@@ -147,7 +167,7 @@ files, not the table.
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
 - Plan 4: 20/21 done
-- Plan 5: 0/1 done
+- Plan 5: 1/21 done
 - Plan 6: 0/1 done
 - Plan 7: 2/4 done
 - Plan 8: 0/1 done

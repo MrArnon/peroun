@@ -173,3 +173,35 @@ Viewers (0.7.0), on macOS, Windows and Linux, in a release build; the fixtures a
   tabs"; close one and it opens. Reload the UI (Cmd+R or Ctrl+R): the viewer tabs close, and 256
   files open again without that line.
 - [ ] About Peroun shows 0.7.0.
+
+Editor probe (P5-S1, before the Plan 5 lanes), in a release build on each system unless a row
+names one; the fixtures are in `fixtures/editor/`. P5-S1 ran the stand-ins headlessly
+(`docs/spikes/s7-editor-probe.md`); these rows are the real webviews and windows:
+
+- [ ] Edit menu Undo and Redo in an editor reach its history: one step each, and one step per ⌘Z
+  or Ctrl+Z press, never two (macOS's menu item and the editor's key both see the press).
+- [ ] Composition: a Japanese input method types and commits in the editor, the candidate window
+  sits at the cursor, and Escape cancels it; dead keys (macOS Option+E then E, a Linux compose
+  key, a Windows US-International ´ then e) type é. On macOS Option+I then I types î.
+- [ ] The system's screen reader on the editor (a text box named "<name> editor"; lines and the
+  selection are read) and on the file tree (a tree; folders read as expanded or collapsed).
+- [ ] A file of 10 MiB, one of 10 MiB in one line and one of ten 1 MB lines: each opens for
+  editing without a stall; scrolling and typing at the end stay smooth, wrapped and not.
+- [ ] macOS: ⌘Q and the app menu's Quit with unsaved text ask first; the Dock's Quit and logging
+  out end the app without asking (the known limit). The window's close button asks first.
+- [ ] Windows and Linux: File → Quit, Alt+F4 and the window's close button with unsaved text ask
+  first.
+- [ ] Reload the UI (Cmd+R or Ctrl+R) with unsaved text, then quit: the app exits at once.
+- [ ] macOS with two input sources: Ctrl+Space switches the input source; completion still opens
+  as one types.
+- [ ] Linux (GNOME, KDE and a window manager that moves windows with Alt and the mouse):
+  Alt-click adds a cursor or is taken by the window manager; write down which; Ctrl+Alt with the
+  up and down arrows adds cursors from the keyboard.
+- [ ] Windows: Ctrl+Alt with an arrow adds a cursor and does not rotate the screen.
+- [ ] Windows: saving a file another program holds open without delete sharing says "The file is
+  in use by another program" after the retries; a file with the read-only attribute says "The file
+  is read-only"; saving one name of a hard-linked file replaces that name and leaves the other with
+  the old bytes (write down what happens).
+- [ ] Each language server of Settings → Language servers (installed by `cargo xtask lsp
+  --install`) starts after "Turn on", underlines the sample's error and goes to its definition;
+  after quitting, no server process is left.
