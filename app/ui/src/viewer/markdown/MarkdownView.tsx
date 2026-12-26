@@ -20,7 +20,7 @@ export function MarkdownView(props: KindViewProps) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const shown = useRef<string | null>(null);
   const kept = useRef<Kept | null>(null);
 
@@ -72,7 +72,13 @@ export function MarkdownView(props: KindViewProps) {
           <Code {...props} />
         </Suspense>
       ) : (
-        <div className="md-scroll" ref={scroller}>
+        <section
+          className="md-scroll"
+          ref={scroller}
+          aria-label={file.name}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the webview gives a scroll container no focus, so keys could not scroll it
+          tabIndex={0}
+        >
           {error !== null && <p role="alert">{error}</p>}
           {parts && parts.front !== null && (
             <div className="md-front">
@@ -84,7 +90,7 @@ export function MarkdownView(props: KindViewProps) {
               <MarkdownBody text={parts.body} base={file} openFile={openFile} />
             </ImageReload.Provider>
           )}
-        </div>
+        </section>
       )}
     </div>
   );
