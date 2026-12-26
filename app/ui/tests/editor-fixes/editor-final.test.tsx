@@ -1,11 +1,14 @@
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as dirty from "../../src/editor/dirty";
 import * as editorApi from "../../src/editor/editorApi";
 import {
   alertWith,
+  button,
   cm,
+  confirmIn,
   DISK,
+  dialogWith,
   edit,
   editorText,
   forgetEditors,
@@ -13,6 +16,7 @@ import {
   mount,
   PATH,
   resetMocks,
+  SAVED,
   save,
 } from "../editor/support";
 
@@ -119,4 +123,69 @@ test("a_search_hit_column_lands_on_the_match", async () => {
   open(text);
   await mount({ line: 1, column: text.indexOf("x") + 1 }, { until: text });
   await waitFor(() => expect(cm().state.selection.main.head).toBe(text.indexOf("x")));
+});
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+test("a_save_that_ends_after_a_remount_reaches_the_new_editor", async () => {
+  open("kept\n");
+  const first = await mount({}, { until: "kept\n" });
+  edit("more\n");
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(true));
+  const answer = deferred<Awaited<ReturnType<typeof editorApi.editorSave>>>();
+  vi.mocked(editorApi.editorSave).mockReturnValueOnce(answer.promise);
+  const saving = handle().save();
+  await waitFor(() => expect(editorApi.editorSave).toHaveBeenCalled());
+  first.unmount();
+  await mount({}, { until: "kept\nmore\n" });
+  expect(dirty.isDirty(PATH)).toBe(true);
+  await act(async () => {
+    answer.resolve({ kind: "saved", base: SAVED });
+    expect(await saving).toBe(true);
+  });
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(false));
+  edit("again\n");
+  await save();
+  expect(vi.mocked(editorApi.editorSave).mock.calls.at(-1)?.[2]).toBe(SAVED.hash);
+});
+
+test("a_save_that_ends_after_two_remounts_reaches_the_last_editor", async () => {
+  open("kept\n");
+  const first = await mount({}, { until: "kept\n" });
+  edit("more\n");
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(true));
+  const answer = deferred<Awaited<ReturnType<typeof editorApi.editorSave>>>();
+  vi.mocked(editorApi.editorSave).mockReturnValueOnce(answer.promise);
+  const saving = handle().save();
+  await waitFor(() => expect(editorApi.editorSave).toHaveBeenCalled());
+  first.unmount();
+  const second = await mount({}, { until: "kept\nmore\n" });
+  second.unmount();
+  await mount({}, { until: "kept\nmore\n" });
+  await act(async () => {
+    answer.resolve({ kind: "saved", base: SAVED });
+    expect(await saving).toBe(true);
+  });
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(false));
+});
+
+test("reloading_into_a_too_long_file_clears_the_mark", async () => {
+  open("mine\n");
+  await mount({}, { until: "mine\n" });
+  edit("more\n");
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(true));
+  vi.mocked(editorApi.editorSave).mockResolvedValueOnce({ kind: "conflict", disk: DISK });
+  expect(await save()).toBe(false);
+  const bar = await alertWith("The file changed on disk");
+  open(`${"x".repeat(1_000_001)}\n`, { base: DISK });
+  fireEvent.click(button("Reload", bar));
+  confirmIn(await dialogWith("Drop your unsaved changes?"));
+  expect(await screen.findByText(/Lines too long to edit here/)).toBeInTheDocument();
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(false));
 });

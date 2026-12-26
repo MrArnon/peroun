@@ -60,9 +60,13 @@ type Parked = {
   writable: boolean;
   readOnly: string | null;
   name: string;
+  // Where a save still in flight at the unmount reports, once an editor took this state back.
+  follow?: (saved: Saved) => void;
 };
 
-type Session = Omit<Parked, "state"> & {
+type Saved = { base: EditBase; saved: Text; read: Ends };
+
+type Session = Omit<Parked, "state" | "follow"> & {
   view: View | null;
   // The language glue's extension, kept across a new state.
   lang: Extension;
@@ -393,7 +397,9 @@ export function EditorView(props: EditorProps) {
     if (s.view !== view) {
       const p = parkedBy.current;
       if (out.kind !== "saved" || !p) return out.kind === "saved";
-      Object.assign(p.state, { base: out.base, saved: doc, read: write });
+      const done: Saved = { base: out.base, saved: doc, read: write };
+      Object.assign(p.state, done);
+      p.state.follow?.(done);
       const clean = isClean(p.state.state.doc, doc) && !endsChanged(write, p.state.chosen);
       if (clean && editorFor(path) === p.handle) {
         unpark(path);
@@ -440,6 +446,9 @@ export function EditorView(props: EditorProps) {
       closeLanguage();
       view.destroy();
       s.view = null;
+      // The owner chose to drop the text, so nothing is left to guard.
+      s.marked = false;
+      setDirty(path, false);
       setPhase("long");
       return;
     }
@@ -658,6 +667,18 @@ export function EditorView(props: EditorProps) {
     const f = live.current.file;
     s.marked = isDirty(path);
     const unregister = registerEditor(path, handle);
+    let again: Parked | null = null;
+    if (taken)
+      taken.follow = (d) => {
+        if (again) {
+          Object.assign(again, d);
+          again.follow?.(d);
+          return;
+        }
+        Object.assign(s, d);
+        setEnds({ read: d.read, chosen: s.chosen });
+        syncDirty();
+      };
     const library = import("./library");
     library.catch(() => {});
     (async () => {
@@ -681,12 +702,16 @@ export function EditorView(props: EditorProps) {
       const view = s.view;
       if (view && s.marked) {
         const { setup: _s, view: _v, marked: _m, saving: _g, lang: _l, ...rest } = s;
-        const parked: Parked = { ...rest, state: view.state };
+        // The session copied the taken state's follow; the new parked state starts without one.
+        const parked: Parked = { ...rest, state: view.state, follow: undefined };
+        again = parked;
         const held = parkedHandle(path, parked);
         parkedBy.current = { state: parked, handle: held };
         park(path, parked, held);
-      } else if (!view && taken) park(path, taken, parkedHandle(path, taken));
-      else unregister();
+      } else if (!view && taken) {
+        taken.follow = undefined;
+        park(path, taken, parkedHandle(path, taken));
+      } else unregister();
       closeLanguage();
       view?.destroy();
       s.view = null;
