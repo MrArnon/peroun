@@ -4,6 +4,7 @@ import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
 import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
 import { extCommand } from "./fakeExt";
+import { isViewerCommand, makeViewerCommand, type ViewerFake } from "./fakeViewer";
 import { EMPTY_EXT, type ExtScene } from "./manager";
 
 export type Scene = {
@@ -21,6 +22,8 @@ export type Scene = {
   /** What the system answers to a session's notification; a test is always sent. */
   notify?: NotifyOutcome;
   composer?: ComposerFake;
+  /** The files the viewer commands open; without it they are not answered. */
+  viewer?: ViewerFake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -30,6 +33,7 @@ export function installFake(scene: Scene): void {
   let started = 0;
   let seq = 1000;
   const ext = scene.ext ?? structuredClone(EMPTY_EXT);
+  const viewer = scene.viewer && makeViewerCommand(scene.viewer);
   // The host answers a command before the agent's events about it arrive.
   const later = (key: string, event: AgentEvent) => {
     const n = ++seq;
@@ -92,6 +96,7 @@ export function installFake(scene: Scene): void {
             ? { outcome: "sent" }
             : (scene.notify ?? { outcome: "sent" });
         default: {
+          if (viewer && isViewerCommand(cmd)) return viewer(cmd, args);
           const answer = composerCommand(cmd, args, scene.composer ?? {}, scene.live, later);
           return notHandled(answer) ? extCommand(cmd, args, ext) : answer;
         }

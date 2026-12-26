@@ -74,8 +74,8 @@
 
 .nb-stderr,
 .nb-error {
-  background: var(--danger-bg);
-  color: var(--danger-fg);
+  background: var(--alert-bg);
+  color: var(--alert-fg);
 }
 
 .nb-error {

@@ -3,6 +3,7 @@ import { COMPOSER_STEPS } from "./composerSteps";
 import { button, byLabel, click, frames, typeInto, until } from "./drive";
 import { sendAgentEvent } from "./fake";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
+import { VIEWER_STEPS } from "./viewerSteps";
 
 const fieldNamed = (label: string) => {
   const found = [...document.querySelectorAll<HTMLLabelElement>(".mcp-field label")].find(
@@ -169,6 +170,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...MANAGER_STEPS,
   ...CHECK_STEPS,
   ...COMPOSER_STEPS,
+  ...VIEWER_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {
