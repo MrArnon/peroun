@@ -1,0 +1,1 @@
+{ "delayMs": { "textDocument/hover": 300, "textDocument/completion": 50 } }

@@ -1,0 +1,26 @@
+{
+  "onOpen": [
+    {
+      "method": "textDocument/publishDiagnostics",
+      "params": {
+        "uri": "$uri",
+        "diagnostics": [
+          {
+            "range": {
+              "start": { "line": 0, "character": 0 },
+              "end": { "line": 0, "character": 4 }
+            },
+            "severity": 1,
+            "message": "fake error"
+          }
+        ]
+      }
+    },
+    {
+      "method": "$/progress",
+      "params": { "token": "fake", "value": { "kind": "begin", "title": "fake indexing" } }
+    },
+    { "method": "window/logMessage", "params": { "type": 3, "message": "fake log" } },
+    { "request": true, "method": "workspace/applyEdit", "params": { "edit": { "changes": {} } } }
+  ]
+}

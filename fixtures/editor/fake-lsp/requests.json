@@ -1,0 +1,8 @@
+{
+  "requests": [
+    { "method": "workspace/configuration", "params": { "items": [{ "section": "fake" }] } },
+    { "method": "client/registerCapability", "params": { "registrations": [] } },
+    { "method": "window/workDoneProgress/create", "params": { "token": "fake" } },
+    { "method": "fake/unknown", "params": {} }
+  ]
+}
