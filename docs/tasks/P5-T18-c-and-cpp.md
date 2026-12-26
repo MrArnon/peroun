@@ -2,10 +2,10 @@
 id: P5-T18
 title: "C and C++"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T17]
-test_commit: null
-feat_commit: null
+test_commit: c8d714535a096a77677aaaac3a7c85bb8be6a249
+feat_commit: 62937fcd127a29bb87d638a1d9472553bd87ffe7
 ---
 
 # P5-T18: C and C++

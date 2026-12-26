@@ -51,6 +51,9 @@ test("changes_are_sent_as_utf16_ranges", async () => {
   expect(SYNC_EVERY_MS).toBe(100);
   const { view } = await mountEditor({ text: "é😀\nsecond line\n" });
   await findStatus(/starting python/i);
+  // The status shows before React runs the effect that attaches the sync; text typed earlier
+  // is rightly sent whole.
+  await act(async () => {});
   const typedAt = Date.now();
   typeText(view, "x", 3);
   await waitFor(() => expect(mocked("lspChange")).toHaveBeenCalled(), { timeout: 1000 });

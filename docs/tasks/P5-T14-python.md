@@ -2,10 +2,10 @@
 id: P5-T14
 title: "Python"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T07]
-test_commit: null
-feat_commit: null
+test_commit: ca62611213ea282fc86a5f79fbf68a2061debf4e
+feat_commit: f70ee9c692f2af19f390af6be766fca260ced367
 ---
 
 # P5-T14: Python

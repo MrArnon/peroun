@@ -41,6 +41,9 @@
 .lsp-hover {
   max-height: 20rem;
   overflow: auto;
+}
+
+.lsp-output pre {
   white-space: pre-wrap;
 }
 

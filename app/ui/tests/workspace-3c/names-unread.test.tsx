@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import App from "../../src/App";
 import { sessionMarks, setSessionMarks } from "../../src/workspace/sessionMeta";
 import { installMatchMedia, tauri } from "../theme/harness";
@@ -57,6 +57,11 @@ const clearMarks = () => {
   for (const id of ["id-1", "id-2"]) setSessionMarks(id, { name: "", unread: false });
 };
 
+// The app loads notify lazily; loading it once here keeps each call inside the test that made it.
+beforeAll(async () => {
+  await import("../../src/notify");
+});
+
 beforeEach(() => {
   localStorage.clear();
   clearMarks();
@@ -110,6 +115,7 @@ test("finished_out_of_view_marks_unread", async () => {
 test("visible_finish_stays_read", async () => {
   await seed(["chat:k1", "chat:k2"], "chat:k1");
   expect(screen.getByRole("tab", { name: /alpha/ })).toHaveAttribute("aria-selected", "true");
+  notify.notifyAttention.mockClear();
 
   push("k1", turnEnd);
   await act(async () => {

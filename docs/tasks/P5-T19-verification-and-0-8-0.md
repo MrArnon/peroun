@@ -2,10 +2,10 @@
 id: P5-T19
 title: "Verification and 0.8.0"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T03, P5-T04, P5-T05, P5-T06, P5-T07, P5-T08, P5-T09, P5-T10, P5-T11, P5-T12, P5-T13, P5-T14, P5-T15, P5-T16, P5-T17, P5-T18]
-test_commit: null
-feat_commit: null
+test_commit: 8fc887729f72ea161a64c88541aa53bc43fbd6fe
+feat_commit: 9f5d1538d48826cee6e0fdb27976b87a006fc00e
 ---
 
 # P5-T19: Verification and 0.8.0

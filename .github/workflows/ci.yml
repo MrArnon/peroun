@@ -76,7 +76,7 @@ jobs:
         run: |
           set -o pipefail
           if ! cargo xtask check 2>&1 | tee "${RUNNER_TEMP}/gate.log"; then
-            perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\r$//' "${RUNNER_TEMP}/gate.log" | grep -vE '^ *(!|i |::warning)' | grep -E '^==>|FAIL|failed|panicked|error(\[|:)|assertion failed|assertion .left|left:|right:|timed out|TIMEOUT|SIGSEGV|exit code' | tail -60 | awk '{ gsub(/%/, "%25"); gsub(/\r/, "%0D"); printf "%s%%0A", $0 }' | sed 's/^/::error title=Quality gate::/'; echo
+            perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\r$//' "${RUNNER_TEMP}/gate.log" | grep -vE '^ *(!|i |::warning)|PASS \[|✓' | grep -E '^==>|FAIL|failed|panicked|error(\[|:)|Error:|assertion failed|assertion .left|left:|right:|Expected|Received|expected .* to |Unable to find|❯ .*:[0-9]+:[0-9]+|timed out|TIMEOUT|SIGSEGV|exit code' | tail -80 | awk '{ gsub(/%/, "%25"); gsub(/\r/, "%0D"); printf "%s%%0A", $0 }' | sed 's/^/::error title=Quality gate::/'; echo
             exit 1
           fi
 

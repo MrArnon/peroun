@@ -2,10 +2,10 @@
 id: P5-T09
 title: "Language features in the editor"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T08]
-test_commit: null
-feat_commit: null
+test_commit: ced9057a37ffda84f662d7a2ea17b90c3c829165
+feat_commit: 787a110a426e7862182ed01966cd69593b8bb61b
 ---
 
 # P5-T09: Language features in the editor

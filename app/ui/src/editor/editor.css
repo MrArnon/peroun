@@ -73,8 +73,46 @@
   color: var(--muted-fg);
 }
 
-.editor-strip button {
+.editor-toolbar button,
+.editor-line button,
+.editor-bar button,
+.editor-strip button,
+.editor-ends-menu button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
   font: inherit;
+  cursor: pointer;
+}
+
+.editor-strip button {
+  padding: 0 var(--space-1);
+}
+
+.editor-ends-menu button {
+  border-color: transparent;
+  text-align: start;
+}
+
+.editor-toolbar button:hover,
+.editor-line button:hover,
+.editor-bar button:hover,
+.editor-strip button:hover,
+.editor-ends-menu button:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.editor-toolbar button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.editor-line code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
 }
 
 .editor-strip > .lsp-slot {

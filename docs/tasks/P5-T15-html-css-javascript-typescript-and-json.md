@@ -2,10 +2,10 @@
 id: P5-T15
 title: "HTML, CSS, JavaScript, TypeScript and JSON"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T14]
-test_commit: null
-feat_commit: null
+test_commit: 6d9cb7dd73ff252f11a2669bdf21fdee6ba2eccc
+feat_commit: 071659e0fc12c69765fea82de025fbecf3f5a77d
 ---
 
 # P5-T15: HTML, CSS, JavaScript, TypeScript and JSON

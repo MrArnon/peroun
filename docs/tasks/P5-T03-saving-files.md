@@ -2,10 +2,10 @@
 id: P5-T03
 title: "Saving files"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 4842ef7e85220dc8738db5a0708cc4c125e85aa3
+feat_commit: f47003b4cb807cac04961d326a0831c859c0e6b6
 ---
 
 # P5-T03: Saving files

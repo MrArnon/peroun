@@ -9,9 +9,19 @@ export const reducedMotion = (): boolean => {
   }
 };
 
+// Line backgrounds (the current line, git's marks) cover the drawn selection.
+function selectedText(lib: Lib): Extension {
+  const mark = lib.Decoration.mark({ class: "cm-selectedText" });
+  return lib.EditorView.decorations.compute(["selection"], (state) =>
+    lib.Decoration.set(
+      state.selection.ranges.filter((r) => !r.empty).map((r) => mark.range(r.from, r.to)),
+    ),
+  );
+}
+
 // The library's theme from the app's tokens, so light and dark follow the app.
 export function editorTheme(lib: Lib): Extension {
-  return lib.EditorView.theme({
+  const theme = lib.EditorView.theme({
     "&": { color: "var(--fg)", backgroundColor: "var(--bg)", height: "100%" },
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.5" },
@@ -22,6 +32,7 @@ export function editorTheme(lib: Lib): Extension {
     },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: "var(--editor-selection)" },
+    ".cm-selectedText": { backgroundColor: "var(--editor-selection)" },
     ".cm-activeLine": { backgroundColor: "var(--editor-active-line)" },
     ".cm-gutters": {
       backgroundColor: "var(--bg)",
@@ -55,5 +66,16 @@ export function editorTheme(lib: Lib): Extension {
       backgroundColor: "var(--bg)",
       color: "var(--fg)",
     },
+    ".cm-tooltip": {
+      border: "1px solid var(--border-strong)",
+      borderRadius: "var(--radius-control)",
+      backgroundColor: "var(--surface-bg)",
+      color: "var(--surface-fg)",
+    },
+    ".cm-tooltip-autocomplete ul li[aria-selected]": {
+      backgroundColor: "var(--accent-bg)",
+      color: "var(--accent-fg)",
+    },
   });
+  return [theme, selectedText(lib)];
 }
