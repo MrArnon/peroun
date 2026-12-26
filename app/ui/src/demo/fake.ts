@@ -3,6 +3,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
 import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
+import { type EditorFake, isEditorCommand, makeEditorCommand } from "./fakeEditor";
 import { extCommand } from "./fakeExt";
 import { isViewerCommand, makeViewerCommand, type ViewerFake } from "./fakeViewer";
 import { EMPTY_EXT, type ExtScene } from "./manager";
@@ -24,6 +25,8 @@ export type Scene = {
   composer?: ComposerFake;
   /** The files the viewer commands open; without it they are not answered. */
   viewer?: ViewerFake;
+  /** The editor, file, search, git and language commands, the viewer's among them. */
+  editor?: EditorFake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -34,6 +37,7 @@ export function installFake(scene: Scene): void {
   let seq = 1000;
   const ext = scene.ext ?? structuredClone(EMPTY_EXT);
   const viewer = scene.viewer && makeViewerCommand(scene.viewer);
+  const editor = scene.editor && makeEditorCommand(scene.editor);
   // The host answers a command before the agent's events about it arrive.
   const later = (key: string, event: AgentEvent) => {
     const n = ++seq;
@@ -96,6 +100,7 @@ export function installFake(scene: Scene): void {
             ? { outcome: "sent" }
             : (scene.notify ?? { outcome: "sent" });
         default: {
+          if (editor && isEditorCommand(cmd)) return editor(cmd, args);
           if (viewer && isViewerCommand(cmd)) return viewer(cmd, args);
           const answer = composerCommand(cmd, args, scene.composer ?? {}, scene.live, later);
           return notHandled(answer) ? extCommand(cmd, args, ext) : answer;

@@ -1,6 +1,6 @@
 import type { DiffLine, FileDiff, Hunk } from "../api";
 
-const linesOf = (text: string) => text.replace(/\n$/, "").split("\n");
+const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
 
 // A longest-common-subsequence walk, as git's own diff would pair these short texts.
 function walk(a: string[], b: string[]): DiffLine[] {

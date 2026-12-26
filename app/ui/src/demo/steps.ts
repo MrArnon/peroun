@@ -1,6 +1,7 @@
 import { notifyAttention } from "../notify";
 import { COMPOSER_STEPS } from "./composerSteps";
 import { button, byLabel, click, frames, typeInto, until } from "./drive";
+import { EDITOR_STEPS } from "./editorSteps";
 import { sendAgentEvent } from "./fake";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
 import { VIEWER_STEPS } from "./viewerSteps";
@@ -171,6 +172,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...CHECK_STEPS,
   ...COMPOSER_STEPS,
   ...VIEWER_STEPS,
+  ...EDITOR_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {
