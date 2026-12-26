@@ -22,7 +22,11 @@ function latePanel(label: string) {
   return { node, open: () => open() };
 }
 
-function renderShell(search: ReturnType<typeof latePanel>, files = <p>Fake files node</p>) {
+function renderShell(
+  search: ReturnType<typeof latePanel>,
+  files = <p>Fake files node</p>,
+  main = <p>Fake main area</p>,
+) {
   const ref = createRef<ShellHandle>();
   render(
     <Shell
@@ -34,7 +38,7 @@ function renderShell(search: ReturnType<typeof latePanel>, files = <p>Fake files
       search={search.node}
       status={null}
     >
-      <p>Fake main area</p>
+      {main}
     </Shell>,
   );
   return ref;
@@ -60,4 +64,16 @@ test("show_view_drops_a_pending_focus_after_another_request", async () => {
   const field = await screen.findByRole("textbox", { name: "Fake search field", hidden: true });
   expect(field).not.toHaveFocus();
   expect(screen.getByRole("textbox", { name: "Fake files field" })).toHaveFocus();
+});
+
+test("show_view_keeps_focus_the_user_moved_while_the_panel_loads", async () => {
+  const panel = latePanel("Fake search field");
+  const ref = renderShell(panel, undefined, <textarea aria-label="Fake composer" />);
+  act(() => ref.current?.showView("search"));
+  const composer = screen.getByRole("textbox", { name: "Fake composer" });
+  act(() => composer.focus());
+  await act(async () => panel.open());
+  const field = await screen.findByRole("textbox", { name: "Fake search field" });
+  expect(field).not.toHaveFocus();
+  expect(composer).toHaveFocus();
 });

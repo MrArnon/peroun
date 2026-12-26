@@ -75,8 +75,13 @@ export function Shell(props: Props) {
       return;
     }
     // A lazy view shows its fallback first; focus its field once it renders.
+    const before = document.activeElement;
+    const moved = () => {
+      const now = document.activeElement;
+      return !!now && now !== before && now !== document.body && !root.contains(now);
+    };
     const observer = new MutationObserver(() => {
-      if (root.closest("[hidden]")) {
+      if (root.closest("[hidden]") || moved()) {
         observer.disconnect();
         return;
       }
