@@ -165,6 +165,7 @@ impl Probe {
             resume_id: resume.map(str::to_string),
             permission_mode: Some(mode.to_string()),
             profile_id: profile.map(str::to_string),
+            agent_id: None,
         };
         let key = self
             .host
@@ -2154,6 +2155,7 @@ impl Probe {
             resume_id: None,
             permission_mode: None,
             profile_id: Some(profile.to_string()),
+            agent_id: None,
         };
         let key = self
             .host

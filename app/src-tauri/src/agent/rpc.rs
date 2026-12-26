@@ -67,6 +67,12 @@ pub enum Incoming {
         key: String,
         event: Value,
     },
+    /// An agent program the sidecar started or saw end; never a session's event.
+    Process {
+        pid: u32,
+        start_ms: u64,
+        running: bool,
+    },
     Ignored,
 }
 
@@ -93,6 +99,19 @@ pub fn parse(line: &[u8]) -> Incoming {
             return Incoming::Event {
                 key: key.to_string(),
                 event: event.clone(),
+            };
+        }
+    }
+    if msg.get("method").and_then(Value::as_str) == Some("agent/process") {
+        let params = &msg["params"];
+        let pid = params["pid"].as_u64().and_then(|p| u32::try_from(p).ok());
+        if let (Some(pid), Some(start_ms), Some(running)) =
+            (pid, params["startMs"].as_u64(), params["running"].as_bool())
+        {
+            return Incoming::Process {
+                pid,
+                start_ms,
+                running,
             };
         }
     }

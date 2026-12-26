@@ -48,6 +48,7 @@ fn open(error: Option<&str>) -> Open {
         resume_id: None,
         permission_mode: None,
         profile_id: None,
+        agent_id: None,
     };
     let key = host
         .start(req, Path::new("/opt/tools/agent"), None)

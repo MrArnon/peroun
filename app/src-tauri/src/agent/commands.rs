@@ -228,6 +228,9 @@ impl AgentState {
         settings: Option<Value>,
         init_git: bool,
     ) -> Result<String, String> {
+        if req.agent_id.is_some() {
+            return Err(crate::NOT_AVAILABLE.to_string());
+        }
         let (host, claude) = self.get();
         let claude = claude.as_deref().ok_or(AGENT_NOT_FOUND)?;
         let cwd = req.cwd.clone();
@@ -289,6 +292,7 @@ mod tests {
             resume_id: None,
             permission_mode: None,
             profile_id: None,
+            agent_id: None,
         }
     }
 

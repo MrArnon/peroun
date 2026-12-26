@@ -28,6 +28,7 @@ fn start(host: &AgentHost, cwd: &Path, mode: Option<&str>) -> String {
         resume_id: None,
         permission_mode: mode.map(str::to_string),
         profile_id: None,
+        agent_id: None,
     };
     host.start(req, Path::new("/opt/tools/claude"), None)
         .unwrap()

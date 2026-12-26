@@ -527,6 +527,7 @@ impl Rig {
             resume_id: resume.map(str::to_string),
             permission_mode: Some("default".to_string()),
             profile_id: Some(PROFILE.to_string()),
+            agent_id: None,
         };
         let key = self
             .host

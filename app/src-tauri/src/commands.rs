@@ -33,10 +33,16 @@ pub fn index_status(s: &AppState) -> IndexStatus {
     status
 }
 
+/// The answer for a session known only from its agent's own list, which has no transcript here.
+pub const LISTED_SESSION: &str = "listed session";
+
 pub fn get_transcript(s: &AppState, id: String) -> Result<Vec<TranscriptItem>, String> {
     let meta = s
         .with_store(|st| st.get(&id))?
         .ok_or_else(|| format!("unknown session {id}"))?;
+    if meta.file.to_str().is_some_and(|f| f.starts_with("listed:")) {
+        return Err(LISTED_SESSION.to_string());
+    }
     read_transcript(&meta.file).map_err(|e| format!("could not read {}: {e}", meta.file.display()))
 }
 

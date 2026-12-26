@@ -1,4 +1,5 @@
-mod agent;
+pub mod agent;
+pub mod agents;
 mod attachments;
 mod changes;
 mod commands;
@@ -21,6 +22,8 @@ pub mod viewer;
 use peroun_edit as _;
 use peroun_lsp as _;
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
+#[cfg(windows)]
+use windows_sys as _;
 
 pub use agent::valid_mcp_name;
 pub use agent::{
@@ -40,8 +43,9 @@ pub use changes::{
     git_error_message, git_file_diff_with,
 };
 pub use commands::{
-    RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos, list_sessions,
-    resolve_path, search_sessions, session_children, usable_repos, worktree_create, worktree_rule,
+    LISTED_SESSION, RuleInfo, WorktreeInfo, check_dir, get_transcript, index_status, known_repos,
+    list_sessions, resolve_path, search_sessions, session_children, usable_repos, worktree_create,
+    worktree_rule,
 };
 pub use extensions::{
     Changed, ChangedWhat, CliRunner, Clock, Consent, ConsentRequest, CoreConfig, DialogConsent,
@@ -116,6 +120,8 @@ pub fn run() {
                 extensions::commands::build_core(ext_app.clone())
             }));
             extensions::commands::start_ticks(app.handle().clone());
+            let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+            app.manage(agents::AgentsState::load(config_dir));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             app.manage(AttachmentState::default());
             app.manage(FileListCache::default());
@@ -143,6 +149,9 @@ pub fn run() {
                 let (host, claude) = agent::build_host(&env, script, move |name, payload| {
                     if let Some(state) = events.try_state::<AttachmentState>() {
                         state.store.on_agent_event(name, &payload);
+                    }
+                    if let Some(key) = payload["sessionKey"].as_str() {
+                        agents::history::after_event(&events, key, &payload["event"]);
                     }
                     let _ = events.emit(name, payload);
                 });
@@ -270,7 +279,19 @@ pub fn run() {
             editor::lsp::lsp_restart,
             editor::lsp::lsp_output,
             editor::guard::editor_dirty,
-            editor::guard::editor_exit
+            editor::guard::editor_exit,
+            agents::settings::agents_list,
+            agents::settings::agents_pick_program,
+            agents::settings::agents_clear_program,
+            agents::settings::agents_add_custom,
+            agents::settings::agents_update_custom,
+            agents::settings::agents_remove_custom,
+            agents::settings::agents_forget,
+            agents::history::agents_refresh_history,
+            agent::acp::agents_describe,
+            agent::acp::agent_set_agent_mode,
+            agent::acp::agent_set_config,
+            agent::acp::agent_authenticate
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

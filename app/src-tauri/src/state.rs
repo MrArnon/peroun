@@ -34,6 +34,7 @@ pub struct AppState {
     watcher: Shared<Option<WatcherHandle>>,
     ptys: PtyHub,
     dir_poll: Duration,
+    index_path: Option<PathBuf>,
 }
 
 #[cfg(unix)]
@@ -65,6 +66,7 @@ impl AppState {
             watcher: Arc::default(),
             ptys: PtyHub::default(),
             dir_poll: DIR_POLL,
+            index_path: Some(db_path.to_path_buf()),
         })
     }
 
@@ -97,7 +99,13 @@ impl AppState {
             watcher: Arc::default(),
             ptys: PtyHub::default(),
             dir_poll: DIR_POLL,
+            index_path: None,
         }
+    }
+
+    /// The index database's path, for a writer of its own; `None` when the index is unavailable.
+    pub fn index_path(&self) -> Option<PathBuf> {
+        self.index_path.clone()
     }
 
     pub(crate) fn with_store<T>(&self, f: impl FnOnce(&Store) -> Result<T>) -> Result<T, String> {
@@ -313,6 +321,7 @@ mod tests {
             repo: None,
             limit: 10,
             offset: 0,
+            agent: None,
         };
         let rows = state.with_store(|s| s.list(&q)).unwrap();
         rows.into_iter().map(|r| r.id).collect()

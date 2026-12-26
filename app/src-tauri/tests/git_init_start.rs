@@ -43,6 +43,7 @@ fn request(cwd: &Path) -> StartRequest {
         resume_id: None,
         permission_mode: None,
         profile_id: None,
+        agent_id: None,
     }
 }
 

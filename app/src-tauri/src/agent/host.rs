@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use peroun_agents::resolve::Launch;
 use peroun_cli::mcp::redact_detail;
 use peroun_cli::text::clean_line;
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,9 @@ pub struct StartRequest {
     pub resume_id: Option<String>,
     pub permission_mode: Option<String>,
     pub profile_id: Option<String>,
+    /// Another agent's id; the default agent without one.
+    #[serde(default)]
+    pub agent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -118,6 +122,15 @@ pub struct LiveSession {
     /// The mode the session was started with; None when the user's own settings decide.
     pub permission_mode: Option<String>,
     pub state: String,
+    /// `None` for the default agent.
+    pub agent_id: Option<String>,
+}
+
+/// An agent program the sidecar started, as its `agent/process` notification gave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AgentPid {
+    pub pid: u32,
+    pub start_ms: u64,
 }
 
 type Pending = Mutex<Option<HashMap<u64, Sender<Result<Value, String>>>>>;
@@ -207,6 +220,8 @@ struct Inner {
     next_key: u64,
     generation: u64,
     next_seq: u64,
+    /// Running agent programs, each with the sidecar generation that reported it.
+    agent_pids: Vec<(u64, AgentPid)>,
 }
 
 impl Inner {
@@ -290,6 +305,9 @@ impl AgentHost {
         settings: Option<Value>,
         before: impl FnOnce() -> Option<String>,
     ) -> Result<String, String> {
+        if req.agent_id.is_some() {
+            return Err(crate::NOT_AVAILABLE.to_string());
+        }
         if let Some(id) = &req.resume_id
             && !valid_session_id(id)
         {
@@ -322,6 +340,7 @@ impl AgentHost {
                     profile_id: req.profile_id.clone(),
                     permission_mode: req.permission_mode.clone(),
                     state: "starting".to_string(),
+                    agent_id: req.agent_id.clone(),
                 },
                 generation: sidecar.generation,
                 history: VecDeque::new(),
@@ -521,6 +540,25 @@ impl AgentHost {
             .map(|_| ())
     }
 
+    /// The agent programs the sidecar reported running, oldest first.
+    pub fn agent_pids(&self) -> Vec<AgentPid> {
+        lock(&self.shared.inner)
+            .agent_pids
+            .iter()
+            .map(|(_, p)| *p)
+            .collect()
+    }
+
+    /// What an agent says about itself, from a short-lived process the sidecar starts.
+    pub fn describe_agent(&self, _launch: &Launch, _cwd: &Path) -> Result<Value, String> {
+        Err(crate::NOT_AVAILABLE.to_string())
+    }
+
+    /// The agent's own list of its sessions, from a short-lived process the sidecar starts.
+    pub fn list_agent_sessions(&self, _launch: &Launch, _cwd: &Path) -> Result<Value, String> {
+        Err(crate::NOT_AVAILABLE.to_string())
+    }
+
     pub fn list(&self) -> Vec<LiveSession> {
         lock(&self.shared.inner)
             .sessions
@@ -593,6 +631,7 @@ impl AgentHost {
             resume_id,
             permission_mode: fork_mode(&history, source.permission_mode.as_deref()),
             profile_id: source.profile_id,
+            agent_id: source.agent_id,
         };
         let forked = self.start(req, claude, settings)?;
         Ok(ForkAnswer::Forked {
@@ -906,6 +945,22 @@ impl Shared {
                 drop_disallowed_mode_updates(&mut event);
                 if let Some(seq) = self.apply_event(sidecar.generation, &key, &event) {
                     self.emit_event(&key, event, seq);
+                }
+            }
+            Incoming::Process {
+                pid,
+                start_ms,
+                running,
+            } => {
+                let mut inner = lock(&self.inner);
+                let generation = sidecar.generation;
+                inner
+                    .agent_pids
+                    .retain(|(g, p)| !(*g == generation && p.pid == pid));
+                if running {
+                    inner
+                        .agent_pids
+                        .push((generation, AgentPid { pid, start_ms }));
                 }
             }
             Incoming::Ignored => {}
@@ -1256,6 +1311,7 @@ mod mode_tests {
             resume_id: None,
             permission_mode: Some(BYPASS_MODE.to_string()),
             profile_id: None,
+            agent_id: None,
         };
         let err = host().start(req, Path::new("/x/claude"), None).unwrap_err();
         assert!(err.contains("not allowed"), "{err}");
@@ -1288,6 +1344,7 @@ mod history_tests {
                 profile_id: None,
                 permission_mode: None,
                 state: "ready".into(),
+                agent_id: None,
             },
             generation: 1,
             history: VecDeque::new(),
@@ -1340,6 +1397,7 @@ mod start_params_tests {
             resume_id: None,
             permission_mode: None,
             profile_id: None,
+            agent_id: None,
         }
     }
 

@@ -52,6 +52,7 @@ fn a_dry_run_that_lists_none_of_its_files_still_asks() {
         resume_id: None,
         permission_mode: None,
         profile_id: None,
+        agent_id: None,
     };
     let key = host
         .start(req, Path::new("/opt/tools/claude"), None)
