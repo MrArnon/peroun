@@ -393,7 +393,9 @@ mod tests {
         std::fs::write(root.join("a.txt"), "fake").unwrap();
         let state = ViewerState::default();
         let known = [root.clone()];
-        let up = root.join("sub").join("..").join("a.txt");
+        // Built as text: joining onto a verbatim Windows root folds `..` away.
+        let sep = std::path::MAIN_SEPARATOR;
+        let up = PathBuf::from(format!("{}{sep}sub{sep}..{sep}a.txt", root.display()));
         let links = ResolvedPaths::new(1);
         assert_eq!(
             state.admit(&up.to_string_lossy(), &links, &known).err(),
