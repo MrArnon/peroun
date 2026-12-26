@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { drop, editorFor, saveAll } from "../editor/dirty";
+import { drop, editorFor, saveEach } from "../editor/dirty";
 import { useModal } from "./useModal";
 
 export function UnsavedDialog(props: {
@@ -130,14 +130,16 @@ export function UnsavedGuard(props: { paths: string[]; done: () => void; onClose
       }}
       onSaveAll={() => {
         setShown({ for: done, saving: true });
-        saveAll(paths)
-          .catch(() => false)
-          .then((ok) => {
+        saveEach(paths)
+          .catch(() => paths)
+          .then((failed) => {
             if (open.current !== done) return;
-            if (!ok)
+            if (failed.length)
               return setShown({
                 for: done,
-                blocked: paths.flatMap((p) => editorFor(p)?.blocked() ?? []),
+                blocked: failed.map(
+                  (p) => editorFor(p)?.blocked() ?? `${p.split(/[\\/]/).pop()} could not be saved`,
+                ),
               });
             onClose();
             done();

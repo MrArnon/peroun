@@ -2,14 +2,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
 import { editorDirty, editorExit } from "../api";
-import {
-  dirtyPaths,
-  editorFor,
-  isDirty,
-  QUIT_EVENT,
-  saveAll,
-  subscribeDirty,
-} from "../editor/dirty";
+import { answerQuits, dirtyPaths, editorFor, isDirty, QUIT_EVENT, saveEach } from "../editor/dirty";
 import { lazyPart } from "../ui/lazyPart";
 import { type Action, type Tab, viewerTabId, type WorkspaceState } from "./store";
 
@@ -42,23 +35,33 @@ function guardPaths(paths: string[], done: () => void, ask: (u: Unsaved) => void
   else done();
 }
 
-export const guard = (tabs: (Tab | undefined)[], done: () => void, ask: (u: Unsaved) => void) =>
+type ViewerTab = Extract<Tab, { kind: "viewer" }>;
+
+// done gets the tabs that were asked about.
+export function guard(
+  tabs: (Tab | undefined)[],
+  done: (asked: ViewerTab[]) => void,
+  ask: (u: Unsaved) => void,
+): void {
+  const asked = tabs.filter((t): t is ViewerTab => t?.kind === "viewer" && isDirty(t.path));
   guardPaths(
-    tabs.flatMap((t) => (t?.kind === "viewer" ? [t.path] : [])),
-    done,
+    asked.map((t) => t.path),
+    () => done(asked),
     ask,
   );
+}
 
 // Saves the file, or every unsaved file when path is null.
 export const save = (path: string | null) =>
-  void (path === null ? saveAll() : (editorFor(path)?.save() ?? Promise.resolve())).catch(() => {});
+  void (path === null ? saveEach() : (editorFor(path)?.save() ?? Promise.resolve())).catch(
+    () => {},
+  );
 
 // Reports each new count of unsaved files to the core and asks about them when it wants to quit.
 export function watchEdits(ask: (u: Unsaved) => void): () => void {
-  // The dirty set only notifies on a change, so each report is a new count.
-  const report = () => void attempt(() => editorDirty(dirtyPaths().length)).catch(() => {});
-  report();
-  const stop = subscribeDirty(report);
+  // The dirty set reports each change itself.
+  void attempt(() => editorDirty(dirtyPaths().length)).catch(() => {});
+  const stop = answerQuits();
   const off = attempt(() =>
     listen(QUIT_EVENT, () =>
       guardPaths(dirtyPaths(), () => void attempt(editorExit).catch(() => {}), ask),

@@ -165,7 +165,16 @@ type Announcement = { text: string; n: number };
 
 // Only editors, which are lazy, mark files dirty, so the registry loads after the first paint.
 let edits: typeof import("./edits") | null = null;
-const loadEdits = () => import("./edits");
+// A failed load is tried again at once, and again whenever it is next needed.
+let watch = (_: typeof import("./edits")) => {};
+const loadEdits = () =>
+  import("./edits")
+    .catch(() => import("./edits"))
+    .then((m) => {
+      edits = m;
+      watch(m);
+      return m;
+    });
 // Notices and the badge wait for their module; neither is part of the first paint.
 const notify = () => import("../notify");
 
@@ -736,24 +745,35 @@ export function Workspace() {
     if (tab.kind === "viewer") edits?.drop(tab.path);
   };
 
-  const guard = (tabs: (Tab | undefined)[], done: () => void) =>
-    edits ? edits.guard(tabs, done, setUnsaved) : done();
+  // Without the guards, a dirty editor's tab stays open.
+  const guard = (tabs: (Tab | undefined)[], done: (asked?: Tab[]) => void) =>
+    edits
+      ? edits.guard(tabs, done, setUnsaved)
+      : void loadEdits().then(
+          (m) => m.guard(tabs, done, setUnsaved),
+          () =>
+            import("../editor/dirty").then(
+              (d) => d.closeUnguarded(tabs, done, (why) => fail(state.focus, why)),
+              () => done(),
+            ),
+        );
 
+  // The pane's tabs move to its neighbour, except those the guard asked about.
   const closePane = (pane: { id: number; tabs: string[] }) =>
     guard(
       pane.tabs.map((id) => tabsById.get(id)),
-      () => dispatch({ type: "closePane", paneId: pane.id }),
+      (asked = []) => {
+        for (const t of asked) closeNow(t);
+        dispatch({ type: "closePane", paneId: pane.id });
+      },
     );
 
   useEffect(() => {
     let stop: (() => void) | null = null;
-    loadEdits().then(
-      (m) => {
-        edits = m;
-        stop ??= m.watchEdits(setUnsaved);
-      },
-      () => {},
-    );
+    watch = (m) => {
+      stop ??= m.watchEdits(setUnsaved);
+    };
+    loadEdits().catch(() => {});
     return () => {
       stop?.();
       stop = () => {};
@@ -875,7 +895,13 @@ export function Workspace() {
   const nothingOpen = state.live.length === 0 && state.tabs.every((t) => t.kind === "start");
 
   const runShortcut = (action: Action) => {
-    if (dialogPane !== null || confirm || document.querySelector('[aria-modal="true"]')) return;
+    // A dialog left open in a hidden tab does not hold the keys.
+    if (
+      dialogPane !== null ||
+      confirm ||
+      document.querySelector('[aria-modal="true"]:not([hidden] *)')
+    )
+      return;
     const pane = state.panes.find((p) => p.id === state.focus);
     const index = PANE_ACTIONS[action];
     if (index !== undefined) {
@@ -936,8 +962,11 @@ export function Workspace() {
       case "save":
       case "saveAll": {
         const t = tabsById.get(front);
-        edits?.save(action === "saveAll" ? null : t?.kind === "viewer" ? t.path : "");
-        return;
+        const path = action === "saveAll" ? null : t?.kind === "viewer" ? t.path : "";
+        return void loadEdits().then(
+          (m) => m.save(path),
+          () => {},
+        );
       }
       case "quickOpen":
         setQuickOpen(true);

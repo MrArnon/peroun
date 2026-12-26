@@ -1,0 +1,93 @@
+import { act, cleanup, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as dirty from "../../src/editor/dirty";
+import * as editorApi from "../../src/editor/editorApi";
+import {
+  alertWith,
+  DISK,
+  edit,
+  editorText,
+  forgetEditors,
+  handle,
+  mount,
+  PATH,
+  resetMocks,
+  save,
+} from "../editor/support";
+
+vi.mock("../../src/api");
+vi.mock("../../src/viewer/viewerApi");
+vi.mock("../../src/editor/editorApi");
+vi.mock("../../src/editor/dirty", { spy: true });
+vi.mock("../../src/viewer/tokens/tokenize", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/viewer/tokens/tokenize")>()),
+  tokenize: vi.fn(),
+}));
+
+beforeEach(resetMocks);
+
+afterEach(() => {
+  cleanup();
+  forgetEditors();
+});
+
+const open = (text: string, over: Parameters<typeof editorText>[1] = {}) =>
+  vi.mocked(editorApi.editorOpen).mockResolvedValue(editorText(text, over));
+
+test("a_conflicted_file_says_why_it_cannot_save", async () => {
+  open("a\n");
+  await mount({}, { until: "a\n" });
+  edit("b\n");
+  vi.mocked(editorApi.editorSave).mockResolvedValue({ kind: "conflict", disk: DISK });
+  expect(await save()).toBe(false);
+  expect(handle().blocked()).toBe("sample.ts changed on disk; open it to choose");
+});
+
+test("a_gone_file_says_why_it_cannot_save", async () => {
+  open("a\n");
+  const mounted = await mount({}, { until: "a\n" });
+  edit("b\n");
+  act(() => mounted.rerender({ gone: true }));
+  expect(handle().blocked()).toBe("sample.ts is gone from disk; open it to copy the text");
+});
+
+test("a_read_only_file_says_why_it_cannot_save", async () => {
+  open("a\n", { writable: false, readOnly: "Fake read-only reason" });
+  await mount({}, { until: "a\n" });
+  expect(handle().blocked()).toBe("sample.ts is read-only");
+});
+
+test("save_each_tries_every_path", async () => {
+  const fail = { save: vi.fn(async () => false), discard: vi.fn(), blocked: () => null };
+  const ok = { save: vi.fn(async () => true), discard: vi.fn(), blocked: () => null };
+  const stopFail = dirty.registerEditor("/fake/first", fail);
+  const stopOk = dirty.registerEditor("/fake/second", ok);
+  await expect(dirty.saveEach(["/fake/first", "/fake/second", "/fake/none"])).resolves.toEqual([
+    "/fake/first",
+    "/fake/none",
+  ]);
+  expect(ok.save).toHaveBeenCalledTimes(1);
+  stopFail();
+  stopOk();
+});
+
+test("editor_marks_reach_the_core_without_the_guards", async () => {
+  const { editorDirty } = await import("../../src/api");
+  vi.mocked(editorDirty).mockClear();
+  open("a\n");
+  await mount({}, { until: "a\n" });
+  edit("b\n");
+  await waitFor(() => expect(editorDirty).toHaveBeenLastCalledWith(1));
+  expect(dirty.isDirty(PATH)).toBe(true);
+});
+
+test("a_quit_nothing_answers_is_named_in_the_dirty_editor", async () => {
+  open("a\n");
+  await mount({}, { until: "a\n" });
+  edit("b\n");
+  await waitFor(() => expect(dirty.isDirty(PATH)).toBe(true));
+  const refused = vi.mocked(dirty.onQuitRefused).mock.calls.at(-1)?.[0];
+  if (!refused) throw new Error("the editor did not listen for refused quits");
+  act(() => refused());
+  expect(await alertWith("Quit stopped")).toBeInTheDocument();
+});

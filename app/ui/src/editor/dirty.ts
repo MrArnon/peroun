@@ -1,4 +1,6 @@
 // The unsaved editors, which the close and quit guards and Save All read.
+import { listen } from "@tauri-apps/api/event";
+import { editorDirty } from "../api";
 
 export type EditorHandle = {
   save: () => Promise<boolean>;
@@ -13,9 +15,59 @@ const marks = new Set<string>();
 const handles = new Map<string, EditorHandle>();
 const parked = new Map<string, unknown>();
 const listeners = new Set<() => void>();
+const refusals = new Set<() => void>();
+let answering = 0;
+let hooked = false;
 
+const attempt = <T>(f: () => Promise<T>) => Promise.resolve().then(f);
+
+// The core holds a quit while the count is above zero, whether or not the guards have loaded.
 function changed() {
+  void attempt(() => editorDirty(marks.size)).catch(() => {});
+  if (marks.size) hookQuit();
   for (const listener of [...listeners]) listener();
+}
+
+// A quit request nothing answers is refused, and the editors say so.
+function hookQuit() {
+  if (hooked) return;
+  hooked = true;
+  attempt(() =>
+    listen(QUIT_EVENT, () => {
+      if (answering || !marks.size) return;
+      for (const refused of [...refusals]) refused();
+    }),
+  ).catch(() => {
+    hooked = false;
+  });
+}
+
+// The guards answer quit requests until the returned function runs.
+export function answerQuits(): () => void {
+  answering++;
+  let on = true;
+  return () => {
+    if (on) answering--;
+    on = false;
+  };
+}
+
+export function onQuitRefused(f: () => void): () => void {
+  refusals.add(f);
+  return () => {
+    refusals.delete(f);
+  };
+}
+
+// Without the guards: runs done, unless one of tabs is unsaved; then refuses.
+export function closeUnguarded(
+  tabs: ({ kind: string; path?: string } | undefined)[],
+  done: () => void,
+  refuse: (why: string) => void,
+): void {
+  if (tabs.some((t) => t?.kind === "viewer" && t.path !== undefined && marks.has(t.path)))
+    refuse("Could not check for unsaved changes; save the file, then close it");
+  else done();
 }
 
 // path: the tab's canonical path
@@ -53,6 +105,17 @@ export function registerEditor(path: string, handle: EditorHandle): () => void {
 
 export function editorFor(path: string): EditorHandle | null {
   return handles.get(path) ?? null;
+}
+
+// Every save in turn; the paths that did not save.
+export async function saveEach(paths: string[] = dirtyPaths()): Promise<string[]> {
+  const failed: string[] = [];
+  for (const path of paths) {
+    const handle = handles.get(path);
+    const ok = handle ? await handle.save().catch(() => false) : false;
+    if (!ok) failed.push(path);
+  }
+  return failed;
 }
 
 // Every save in turn; false on the first failure.

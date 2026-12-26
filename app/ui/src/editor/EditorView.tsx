@@ -22,6 +22,7 @@ import {
   type EditorHandle,
   editorFor,
   isDirty,
+  onQuitRefused,
   park,
   registerEditor,
   setDirty,
@@ -125,7 +126,11 @@ const endsChanged = (read: LineEnds, chosen: Ends | null) =>
 function parkedHandle(path: string, p: Parked): EditorHandle {
   return {
     blocked: () =>
-      endsToWrite(p.read, p.chosen) ? null : `${p.name} mixes line ends; open it to choose`,
+      !p.base || !p.writable
+        ? `${p.name} cannot be saved; open it to copy the text`
+        : endsToWrite(p.read, p.chosen)
+          ? null
+          : `${p.name} mixes line ends; open it to choose`,
     discard: () => drop(path),
     save: async () => {
       const ends = endsToWrite(p.read, p.chosen);
@@ -539,8 +544,13 @@ export function EditorView(props: EditorProps) {
 
   const blocked = () => {
     const s = session.current;
-    if (live.current.visible || endsToWrite(s.read, s.chosen)) return null;
-    return `${live.current.name} mixes line ends; open it to choose`;
+    const { name: n, file: f, visible: shown } = live.current;
+    if (gone || !f || !s.base || conflict?.disk === null)
+      return `${n} is gone from disk; open it to copy the text`;
+    if (conflict) return `${n} changed on disk; open it to choose`;
+    if (!s.writable) return `${n} is read-only`;
+    if (shown || endsToWrite(s.read, s.chosen)) return null;
+    return `${n} mixes line ends; open it to choose`;
   };
 
   const act = useRef({ onUpdate, save, discard, blocked, step, toggleWrap });
@@ -709,6 +719,18 @@ export function EditorView(props: EditorProps) {
     const { view, setup } = session.current;
     view?.dispatch({ effects: setup?.overlay.setHidden.of(hideRemoved) });
   }, [hideRemoved]);
+
+  useEffect(
+    () =>
+      onQuitRefused(() => {
+        if (session.current.marked)
+          setProblem({
+            text: "Quit stopped: this file has unsaved changes; save it first",
+            reload: false,
+          });
+      }),
+    [],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when first shown writable
   useEffect(() => {
