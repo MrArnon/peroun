@@ -589,12 +589,18 @@ impl Entry {
 }
 
 impl Inner {
-    /// Stops servers taken out of the hub on a thread that `shutdown_all` still waits for.
+    /// Stops servers taken out of the hub on a thread that `shutdown_all` still waits for;
+    /// once quit has begun, stops them before returning.
     fn stop_later(&self, servers: Vec<Arc<Server>>) {
         if servers.is_empty() {
             return;
         }
         let mut stopping = self.stopping.lock().unwrap_or_else(PoisonError::into_inner);
+        if lock(&self.state).closing {
+            drop(stopping);
+            stop_all(&servers);
+            return;
+        }
         stopping.retain(|h| !h.is_finished());
         let spawned = std::thread::Builder::new()
             .name("lsp-stop".into())
@@ -2325,6 +2331,37 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!alive(child), "a server that was stopping outlived quit");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_handed_over_after_quit_stops_before_the_hand_over_returns() {
+        let (lab, _seen) = recording(json!({ "ignoreShutdown": true, "child": true }));
+        lab.open("fake\n");
+        let log = lab.base.join("server.log");
+        let mut child = None;
+        wait_until("the child line", || {
+            child = std::fs::read_to_string(&log)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .find_map(|e| e["child"].as_u64());
+            child.is_some()
+        });
+        let child = child.unwrap();
+        let taken: Vec<Arc<Server>> = lock(&lab.hub.inner.state)
+            .servers
+            .values_mut()
+            .filter_map(|e| e.server.take())
+            .collect();
+        assert_eq!(taken.len(), 1);
+        lab.hub.shutdown_all();
+        lab.hub.inner.stop_later(taken);
+        let deadline = Instant::now() + Duration::from_millis(300);
+        while alive(child) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!alive(child), "a server handed over after quit outlived it");
     }
 
     #[test]
