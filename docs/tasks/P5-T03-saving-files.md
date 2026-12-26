@@ -58,9 +58,11 @@ beside ADR 0013 (viewer file access).
     flushed (`sync_all`); the hash is checked once more; the temporary file is renamed over the
     target; on Unix the folder is flushed. On Windows a rename refused because the target is in
     use is tried again 3 times, 100 ms apart, then answers `InUse`.
-  - any error after the temporary file exists removes it; the target is unchanged. A target the
-    system refuses to replace for permission answers `ReadOnly`; a Windows file with the
-    read-only attribute answers `ReadOnly` before anything is written.
+  - any error after the temporary file exists removes it; the target is unchanged. A target whose
+    permissions are read-only (`Permissions::readonly()`: no write bit on Unix, the read-only
+    attribute on Windows) answers `ReadOnly` before anything is written, since a rename in a
+    writable folder replaces such a file without an error (P5-S1's E5); a target the system then
+    refuses to replace for permission also answers `ReadOnly`.
   - success answers `Written` with the new hash and stamp, read back from the written file.
 - A target that is not a regular file (a folder, a FIFO, a device) answers `Unreadable`.
 
@@ -100,7 +102,8 @@ beside ADR 0013 (viewer file access).
 - Each command runs on a blocking thread, as the viewer's do.
 
 **Cross-platform:** the permission copy, the folder flush and the hard-link path in
-`#[cfg(unix)]`; the read-only attribute and the rename retry in `#[cfg(windows)]`; temporary names
+`#[cfg(unix)]` (`std` has no stable link count on Windows, and a folder cannot be opened there with
+`File::open`); the rename retry in `#[cfg(windows)]`; the read-only check on both; temporary names
 ASCII.
 
 ### ADR 0014
@@ -182,8 +185,8 @@ Rust, `crates/peroun-edit/tests/save.rs`, in temporary folders:
   load → `Conflict { disk: None }`, nothing written.
 - `a_failed_write_leaves_the_old_file` (Unix): with the folder made read-only, `save` answers an
   error, the old bytes stay and no temporary file remains.
-- `read_only_files_are_refused`: (Unix) a 0o444 file in a read-only folder, (Windows) a file with
-  the read-only attribute → `ReadOnly`, bytes unchanged.
+- `read_only_files_are_refused`: (Unix) a 0o444 file in a writable folder and one in a read-only
+  folder, (Windows) a file with the read-only attribute → `ReadOnly`, bytes unchanged.
 - `too_large_bytes_are_refused`: `limit` + 1 bytes → `TooLarge`, nothing written.
 
 Rust, `crates/peroun-edit/tests/compare.rs`:

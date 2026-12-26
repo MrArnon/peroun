@@ -30,7 +30,11 @@ Lane L, fourth, in P5-T14's shape. The Rust server comes as a component of the R
   defaults do, which the consent bar covers.
 - **Install:** `rustup` with the components `rust-analyzer` and `rust-src` (without the standard
   library's source the server cannot resolve `std`) for the repository's pinned toolchain; the
-  program from `rustup which rust-analyzer`.
+  program from `rustup which rust-analyzer`. P5-S1's E7 (1.100.1): with `checkOnSave` off the
+  server publishes nothing; its own diagnostics ("expected 2 arguments, found 1") come only on
+  request (`diagnosticProvider`), which P5-T06's pulled diagnostics cover, and it asks for a
+  refresh when ready; with the default check it published `cargo check`'s errors in 1.4 to 3.2 s.
+  Definition answered; 583 MiB resident with its two macro servers.
 - **Sample:** a Cargo package `fake-sample` with no dependencies (nothing fetched): `src/lib.rs`
   holding `pub fn greet(name: &str) -> String` and `src/main.rs` calling `fake_sample::greet(42);`:
   a type error on that line, and the definition in `src/lib.rs`. The sample keeps its own

@@ -16,8 +16,116 @@
   into `/tmp`).
 - Content: synthetic only, from the scripts in `fixtures/editor/README.md`.
 - Scratch (ignored by git): `spike/p5/` holds a scratch worktree `spike/p5/scratch` on the local
-  branch `scratch/p5-s1` (the M1 import graph and the M3 crates), the size script
-  `measure.mjs`, the driver install (`node/`) and the probe pages.
+  branch `scratch/p5-s1` (the M1 import graph, the M3 crates, the E1 probe test and the E2 probe
+  page), the size script `measure.mjs`, the driver install and its scripts (`node/`), the save
+  program (`e5/`), the language-server clients (`lsp-client.mjs` for the fake server,
+  `lsp-real.mjs` and `lsp-runs.mjs` for installed ones), the `git grep` timer (`e8.mjs`) and the
+  Linux container's copy of them (`linux/`). Servers, samples and repositories lived in `/tmp`.
+- Language servers: `basedpyright` 1.40.2, `typescript-language-server` 6.1.0 with `typescript`
+  6.0.3, `vscode-langservers-extracted` 4.10.0, `csharp-ls` 0.16.0 on .NET SDK 8.0.424,
+  `rust-analyzer` 1.100.1 (the `rustup` component), `clangd` (Apple 21.0.0 on macOS; Debian
+  14.0.6 in the container). Docker images: `peroun-linux` (Debian 12, git 2.39.5, Node.js
+  24.24.0) and `peroun-windows-check`.
+
+## Rulings
+
+Each ruling names the documents it changes; the spec lists them under "Amendments from P5-S1".
+
+1. **M1: the moves stand; the cap is the moves' result plus 1,536 B.** The three chat parts free
+   1,976 B (at least 1,792 B needed), to 171,212 B; the placeholders then add 606 B, over the
+   0.4 KiB guidance, mostly the three slots in `Workspace` (401 B) and `Shell` (136 B). The
+   shares stay guidance and become 0.6 KiB for P5-T02 and 0.9 KiB for P5-T10; the binding cap is
+   P5-T02's measured moves result plus 1,536 B (172,748 B in this build, 172,711 B in the
+   spec's). Changes the spec (Constraints), the plan (Global Constraints), P5-T02 and P5-T10.
+2. **M1: `viewer/viewerApi.ts` is named `viewerShared`.** Once `ExplorerPanel` imports it, the
+   bundler splits it from `ViewerView` into a lazy chunk of its own (548 B) that no budget names.
+   `SHARED_VIEWER` in `vite.config.ts` gains `viewer/viewerApi.ts`, so it counts under the
+   `viewerShared` budget (6,181 B of 8 KiB with it). The other planned names hold: `editorLibrary`
+   by `@codemirror/view`, `editorShared` (two files, 1,752 B of 6 KiB), and `editorLanguage`,
+   `EditorView`, the slots' views and `UnsavedDialog` by the bundler's own rule. Changes the spec
+   (Constraints) and P5-T02.
+3. **M2: the pins.** `@codemirror/state` 6.7.6, `view` 6.44.3, `commands` 6.11.2, `search` 6.7.3,
+   `autocomplete` 6.20.4, `lint` 6.9.8; pulled: `@codemirror/language` 6.13.1,
+   `@codemirror/streamparser` 6.0.0, `@lezer/common` 1.5.7, `@lezer/highlight` 1.2.5,
+   `@lezer/lr` 1.4.13, `style-mod` 4.1.5, `w3c-keyname` 2.2.8, `crelt` 1.0.7,
+   `@marijn/find-cluster-break` 1.0.4. `@codemirror/streamparser` and `@lezer/lr` (both MIT) join
+   the pulled list. `@lezer/lr` resolves to 1.4.14 (12 days old), so P5-T02 pins 1.4.13 in the lock
+   (`npm install -E @lezer/lr@1.4.13 -w app/ui`, then `npm uninstall @lezer/lr -w app/ui`) if it
+   starts before 2026-12-28; `@codemirror/view` stays at 6.44.3 until 2027-01-05. Changes the spec
+   (Constraints) and P5-T02.
+4. **M2: the `editorLibrary` budget of 118 KiB stands.** The set at these versions, with every name
+   the editor tasks use, is 115.9 KiB. No change.
+5. **M3: the crates.** `process-wrap` 11.1.0 without default features: `std` and `job-object` on
+   Windows, `std` and `process-group` on Unix (ruling 10). New in the lock: `process-wrap`,
+   `nix` 0.32.0 and the `windows` 0.101.0 family (twelve crates, Windows only); `cargo deny`
+   passes. The release binary grows by 49,680 B (48.5 KiB; 33,088 B without the Unix group).
+   Changes the spec (Constraints) and P5-T02.
+6. **E1: one test helper, and no layout in tests.** P5-T02 adds `app/ui/tests/helpers/editor.ts`:
+   `stubLayout()` (gives `Range` empty `getClientRects` and a zero `getBoundingClientRect`, without
+   which the library throws from its measure cycle), `key(view, name, mods)` (a `keydown` through
+   `runScopeHandlers`; the test DOM's empty `navigator.platform` makes the library read `Mod` as
+   Ctrl), and `awaitLibrary()` (resolves when `./library` has loaded). Tests read decorations,
+   gutter markers, widgets, panels and the completion list from the DOM, change text with
+   `dispatch`, and call hover, go to definition and anything positional through the functions
+   behind them, never by pointer or coordinates; only the first screen of a document is in the
+   DOM. Changes P5-T02, P5-T08 and P5-T09.
+7. **E2: lines up to 1,000,000 characters are edited.** The library draws only a window of a long
+   line, so no length stalled either engine (10 MiB in one line: first paint under 25 ms, no frame
+   over 20 ms, wrapped or not). `MAX_EDIT_LINE_CHARS` becomes 1,000,000: it now guards Peroun's
+   own per-line work (word changes, find marks), which no row measured past that. Changes the spec
+   (Editing; decision 49) and P5-T08.
+8. **E3: tokens as P5-T08 has them.** Whole-document decorations at 50,000 lines take 15 ms and
+   the viewport's 0.1 ms; mapping keeps tokens in place between answers. The test DOM holds only
+   the first screen whatever the plugin builds, so `tokens_build_only_for_the_viewport` reads the
+   plugin's decoration set, not the DOM. Changes P5-T08.
+9. **E4: the editor drops these bindings.** `Mod-i` (P5-T09's hover), `Mod-g` off macOS (P5-T08's
+   go to line), `Mod-Alt-g` (AltGr), and on macOS `Alt-i` and `` Alt-` `` (dead keys) and
+   `Shift-Alt-m` (types Â). `Mod-l` is not a library binding anywhere, so dropping it changes
+   nothing and the test stands. On macOS the Tab focus key is Escape, then Tab, and the toolbar
+   says so. Changes P5-T08.
+10. **E6: a process group on Unix, through `process-wrap`.** No real server left a child behind,
+    but a child that ignores its input (the fake's) outlives a killed or abandoned server on macOS
+    and Linux, and only a group kill ends it. Each server starts as its own group's leader and a
+    stop ends with a kill of the group; no `unsafe` in Peroun's code. Changes the spec (Language
+    servers, Stopping; Constraints) and P5-T06.
+11. **E7: the client also pulls diagnostics.** `csharp-ls` 0.16.0 (the newest on SDK 8) only
+    answers `textDocument/diagnostic`, empty until its project has loaded, and sends no refresh;
+    `rust-analyzer` with P5-T17's `checkOnSave: false` publishes nothing and gives its own
+    diagnostics only on request.
+    For a server whose capabilities hold `diagnosticProvider`, the client pulls a document's
+    diagnostics after `didOpen`, after each `didChange` (on the push events' coalescing clock),
+    on `workspace/diagnostic/refresh` and once when the server's last work-done progress ends,
+    and sends the answer as the same `Diagnostics` event; it declares
+    `textDocument.diagnostic` and `workspace.diagnostics.refreshSupport`. A standard request, so
+    the cheap rule's "no custom request" holds. Changes the spec (Language servers) and P5-T06; the
+    C# and Rust tasks get the records.
+12. **E7: document URIs come from canonical paths.** A server that loaded `/private/tmp/x` lost
+    `/tmp/x`. The core builds every `file:` URI from the canonical path of the granted file and
+    of the root. Changes P5-T07.
+13. **E8: `-o` gives match texts, not columns.** After the first match on a line git's `--column`
+    with `-o` is wrong (git 2.54.0 and 2.39.5). For a regular expression the core takes the first
+    match's column from `--column` and places each later `-o` text by a forward byte search from
+    the end of the previous match, checking word bounds under "Whole word". Changes P5-T04.
+14. **E10: Quit on macOS becomes a plain item.** The predefined Quit (⌘Q, the app menu) sends
+    `terminate:`, which `tao` ends with `RunEvent::Exit` only, so the guard could never hold it.
+    P5-T10's menu replaces it with a plain item `quit` ("Quit Peroun", ⌘Q) that calls
+    `app.exit(0)`, so every quit Peroun offers reaches `ExitRequested`; the Dock's Quit and logging
+    out still send `terminate:` and are a known limit (a P2-T16 row). The page-load hook resets the
+    count on `PageLoadEvent::Started` only. The mock runtime cannot run `app.exit`
+    (`request_exit` is `unimplemented!()`), so P5-T10 tests the guard's decisions on `GuardState`
+    and the window close through the mock's `close()`. Changes the spec (Editing, close and quit
+    guards; decision 16) and P5-T10.
+15. **E5: a read-only file is refused on Unix too; E9: the status reader stands.** A rename in a
+    writable folder replaces a 0o444 file without an error, so the save checks
+    `Permissions::readonly()` on every system before writing. The link refusal and the folder
+    flush stay Unix-only (`std` has no stable link count on Windows, and `File::open` on a folder
+    fails there). The status records and their order are as P5-T05 reads them. Changes the spec
+    (The write rule, Atomic replace) and P5-T03; the Windows rows go to P2-T16.
+16. **E7 records for the language tasks.** Pins for `cargo xtask lsp`: `basedpyright` 1.40.2,
+    `typescript-language-server` 6.1.0 with `typescript` 6.0.3, `vscode-langservers-extracted`
+    4.10.0, `csharp-ls` 0.16.0 (runs on every SDK from 8; the CI runner has 8 to 11), the
+    pinned toolchain's `rust-analyzer` and `rust-src` components, and `clangd` from the system
+    (`apt-get install clangd` on the CI runner). Changes P5-T14 to P5-T18.
 
 ## Measurements
 
@@ -353,7 +461,7 @@ resident size of the server's process group after it.
 | `vscode-json-language-server` 4.10.0, `handledSchemaProtocols: ["file"]` | (same package) | 508 ms (a trailing comma) | none offered | 66 MiB |
 | `vscode-html-language-server` 4.10.0 | (same package) | 513 ms (from the embedded style) | none offered | 152 MiB |
 | `csharp-ls` 0.16.0 on SDK 8.0.424 | 9 s | none pushed; pulled: 0.6 s after the project loaded (1.4 s after start) | `Alpha.cs` line 4 | 228 MiB |
-| `rust-analyzer` 1.100.1 (the `rustup` component, with `rust-src`) | 9 s (a whole minimal toolchain) | 3.2 s (Linux 1.4 s) | `alpha.rs` line 0 | 583 MiB |
+| `rust-analyzer` 1.100.1 (the `rustup` component, with `rust-src`) | 9 s (a whole minimal toolchain) | 3.2 s (Linux 1.4 s), `cargo check`'s errors; with `checkOnSave: false` none pushed, its own pulled | `alpha.rs` line 0 | 583 MiB |
 | `clangd` (Apple 21.0.0 from the system's tools; Debian 14.0.6 by `apt`) | present (Linux 19 s) | 51 ms (Linux 16 ms) | `alpha.h` line 0 | 35 MiB (Linux 90 MiB) |
 
 - `csharp-ls`: 0.17.0, 0.20.0 and 0.21.0 refuse to install on SDK 8 ("Settings file
@@ -370,8 +478,10 @@ resident size of the server's process group after it.
   `tsserver.js`): it shows a warning ("The TypeScript of the workspace … provides no tsserver.js.
   Using (bundled) …"), runs its own 6.0.3, reports the diagnostic as usual and sends its own
   notification `$/typescriptVersion`, which the client ignores.
-- `rust-analyzer` sends `workspace/diagnostic/refresh` although it pushes; "method not found" does
-  it no harm.
+- `rust-analyzer` announces `diagnosticProvider`: its own diagnostics ("expected 2 arguments,
+  found 1") come only through `textDocument/diagnostic`, and it sends
+  `workspace/diagnostic/refresh` when ready; it pushes only `cargo check`'s errors, which
+  `checkOnSave: false` turns off.
 - Requests the servers sent: `workspace/configuration` (Python, TypeScript, CSS, HTML, C#),
   `client/registerCapability` and `window/workDoneProgress/create` (C#).
 

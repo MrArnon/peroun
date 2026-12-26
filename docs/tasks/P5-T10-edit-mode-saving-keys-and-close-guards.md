@@ -77,15 +77,23 @@ the window and a quit. This is the plan's only addition to the first chunk after
   `QUIT_EVENT` to the main window (once per request). `on_window_event`: the main window's
   `CloseRequested` with a count above 0 and no confirmation → `prevent_close()` and the same event.
   `editor_exit` sets the confirmation and exits the app (`app.exit(0)`). `on_page_load` resets the
-  count to 0 (a reloaded webview holds no editors; it reports again when it mounts). A count of 0
-  lets every path through as before. P5-S1's E10 names which system paths reach which hook.
+  count to 0 on `PageLoadEvent::Started` only (the hook runs twice per load, on every reload; a
+  reloaded webview holds no editors and reports again when it mounts). A count of 0 lets every
+  path through as before. Which paths reach which hook (P5-S1's E10): the window's close button
+  and Alt+F4 reach `CloseRequested`; the plain Quit item (`app.exit(0)`) reaches `ExitRequested`
+  with a code; the last window's close reaches `ExitRequested` only after the window is gone, so
+  the guard acts on `CloseRequested`. macOS's predefined Quit item sends `terminate:`, which ends
+  the app with `RunEvent::Exit` alone, so `menu.rs` replaces it on macOS with a plain item `quit`
+  ("Quit Peroun", ⌘Q, in the app menu) that `on_event` answers with `app.exit(0)`, as elsewhere;
+  the Dock's Quit and logging out keep `terminate:` (a known limit and a P2-T16 row).
 - One press, one save: the editor binds no save key (P5-T08), so ⌘S reaches the window's handler
   like any app key, and the native menu's report of the same press is folded against it by the
   existing double-report rule of `keyboard.ts`.
 
-**Budget:** at most 1.1 KiB of initial JS over P5-T02's build (measure before and after with the
-gate's step and Python's `gzip`, and record both in the commit message); as Plan 4 ruled, the share
-is guidance and the gate and the plan cap of 172,711 B are binding. `UnsavedDialog` at most 2 KiB.
+**Budget:** about 0.9 KiB of initial JS over P5-T02's build (P5-S1's M1; measure before and after
+with the gate's step and Python's `gzip`, and record both in the commit message); as Plan 4 ruled,
+the share is guidance and the gate and the plan cap (P5-T02's measured result of the moves plus
+1,536 B) are binding. `UnsavedDialog` at most 2 KiB.
 
 ## Interfaces
 
@@ -165,11 +173,18 @@ Rust, `app/src-tauri/tests/editor_guard.rs`:
 - `a_page_load_resets_the_count`: after `set_dirty(2)`, `reset()` makes `should_hold` false.
 - `a_new_count_after_confirming_still_lets_go`: after `confirm`, `set_dirty(1)` keeps it false
   (the webview answered for this quit).
+- `closing_the_window_is_held_while_unsaved`: through `tauri::test`'s mock runtime, with the
+  guard's window hook registered and `set_dirty(1)`, the main window's `close()` leaves the window
+  open and emits `QUIT_EVENT` once; at 0 it closes. (The mock's `request_exit` is
+  `unimplemented!()`, so `app.exit` and `ExitRequested` with a code are P2-T16 rows.)
 
 Rust, `app/src-tauri/tests/menu.rs` (extended):
 
 - `menu_has_action_items_with_accelerators`: the five new items with their ids, labels and
   accelerators, in File and View; Save All has `Alt+Cmd+S` on macOS and no accelerator elsewhere.
+- `quit_is_a_plain_item_everywhere`: the app menu on macOS holds a plain item `quit` ("Quit
+  Peroun", `CmdOrCtrl+Q`) and no predefined Quit; the quit id is `quit` on every system, so
+  `on_event` answers it with `app.exit(0)` everywhere.
 
 ## Steps
 
@@ -178,5 +193,6 @@ Rust, `app/src-tauri/tests/menu.rs` (extended):
   fail. Commit `test(P5-T10): …`.
 - [ ] The tab kind, the action, the Edit button and key, the routing, the keys and menu items,
   the dialog and the guards, `agentBusy`, the folders.
-- [ ] The tests pass; `cargo xtask check` passes; initial JS within 1.1 KiB over P5-T02's build.
+- [ ] The tests pass; `cargo xtask check` passes; initial JS about 0.9 KiB over P5-T02's build and
+  under the plan cap.
 - [ ] `feat(P5-T10): …`.

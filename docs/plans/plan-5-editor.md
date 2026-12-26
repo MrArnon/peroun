@@ -34,9 +34,10 @@ out to make room.
   `fake-sample`) and synthetic content made by the tests or committed under `fixtures/editor/` by
   P5-S1 and the language tasks' test authors.
 - Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the bundle budget gate). P5-T02 moves three chat
-  parts into lazy chunks first; the plan then adds at most 1.5 KiB of initial JS, 0.4 KiB in
-  P5-T02 and 1.1 KiB in P5-T10. As Plan 4 ruled, those shares are guidance; the gate and the plan
-  cap of 172,711 B are binding. Every new view and library is a lazy chunk with a file in
+  parts into lazy chunks first; the plan then adds at most 1.5 KiB of initial JS, 0.6 KiB in
+  P5-T02 and 0.9 KiB in P5-T10 (P5-S1's M1). As Plan 4 ruled, those shares are guidance; the gate
+  and the plan cap, P5-T02's measured result of the moves plus 1,536 B (172,748 B in P5-S1's
+  build), are binding. Every new view and library is a lazy chunk with a file in
   `app/ui/lazy-chunks.d/`, all added by P5-T02.
 - No network calls or telemetry by the app. Language servers are the owner's programs, started
   only after consent; the JSON server gets no schema associations. Tooling (`cargo xtask lsp`,
@@ -196,7 +197,8 @@ Cross-lane facts that hold without shared files:
   never new ones from `api.ts`, so the first chunk does not grow with the lanes; only lane F's
   routing and guards add initial code.
 - UI tests drive the editor library in the test DOM only along the paths P5-S1's E1 found to work,
-  through the helper it names if any (added by P5-T02 under `app/ui/tests/helpers/`).
+  through `app/ui/tests/helpers/editor.ts` (added by P5-T02): no pointer, coordinates or scrolling;
+  hover and go to definition through the functions behind them.
 - The fake language server `fixtures/editor/fake-lsp.mjs` and the probe's fixtures are read-only
   for every lane; `fixtures/editor/lsp/<group>/` belongs to lane L's test authors.
 - The language table is lane L's (`languages/`); lane D's tests build their own rows, so lane D

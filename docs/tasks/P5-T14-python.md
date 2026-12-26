@@ -38,8 +38,10 @@ tasks add their rows and installs in the same shape.
     <package>@<version>`, its programs in `<dir>/node_modules/.bin`), `dotnet` (`dotnet tool
     install --tool-path <dir> <package> --version <version>`), `rustup` (`rustup component add
     <component>`, the program from `rustup which`), `system` (nothing installed; the program must
-    already be on the `PATH`, with its version printed). Python: `npm`, `basedpyright` at the
-    version P5-S1's E7 recorded.
+    already be on the `PATH`, with its version printed). Python: `npm`, `basedpyright` 1.40.2
+    (P5-S1's E7: the newest at least 14 days old on 2026-12-26; it answered `initialize`, published
+    the sample's diagnostic in 0.2 s and a definition, 143 MiB resident, on macOS and Linux; the
+    pip package runs the same server under a Python wrapper).
   - `cargo xtask lsp <group>…|all` puts each group's program folders first on the `PATH` and runs
     `cargo nextest run -p peroun-lsp --run-ignored only -E 'binary(lang_<group>)'` per group,
     printing one line per group ("python: passed in 14 s", "csharp: failed: …"), and fails when any

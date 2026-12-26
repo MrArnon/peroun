@@ -29,7 +29,11 @@ package), so `cargo xtask lsp` installs nothing for it and the CI job installs t
   written to disk) and nothing that names a compiler to query (`--query-driver` would run one),
   markers `compile_commands.json`, `compile_flags.txt`, `.clangd`, `CMakeLists.txt`, hint `clangd`
   (the program to install with the system's package manager), settings `{}`, init options `{}`.
-- **Install:** `system`; the CI job installs the distribution's `clangd` package first.
+- **Install:** `system`; the CI job installs the distribution's `clangd` package first (P5-S1's
+  E7: the `ubuntu-latest` runner has Clang 16 to 18 but no `clangd`; Ubuntu 24.04's package is
+  18). On the probe's machines: Apple `clangd` 21.0.0 from the system's tools and Debian 12's
+  14.0.6, both publishing the sample's error in under 0.1 s and answering go to definition (the
+  declaration in the header).
 - **Sample:** `compile_flags.txt` (`-std=c++17`), `lib.h` declaring `int twice(int x);` with its
   definition in `lib.cpp`, and `main.cpp` including it and calling `twice("x");`: an error on that
   line, and the definition of `twice` in `lib.h` (its declaration, which is what the server

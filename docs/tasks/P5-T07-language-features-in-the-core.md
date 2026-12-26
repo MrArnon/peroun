@@ -38,7 +38,10 @@ only, and sends diagnostics and status as events. An ADR records why servers nee
   row's programs. Else the server for `(group, root)` (`root_for`) is started if it is not
   running (`Server::start` returns at once: state `starting`, then `indexing` while progress runs,
   then `ready`), and the document opened in it with the row's language id (queued until the server
-  is initialised). The hub holds no lock across a server call: it looks the server up under its
+  is initialised). The document's URI and the server's `rootUri` and workspace folder are built
+  from canonical paths (`fs::canonicalize`), never from the path as the grant spelt it: a server
+  that loaded its project from `/private/tmp/alpha` does not know `/tmp/alpha/beta.cs` (P5-S1's
+  E7). The hub holds no lock across a server call: it looks the server up under its
   lock and calls it after releasing it. The answer carries a new opaque `docId` (128 bits, as
   viewer ids) and the status. Opening the same id again answers a new document after closing the
   old one.
@@ -147,6 +150,9 @@ scenario, and a sink that collects events:
 - `nested_known_folders_use_the_innermost`: a repository inside another known folder → `folder` is
   the inner one; `set_folder` on an unknown folder is refused.
 - `missing_programs_say_not_found`: a row whose programs are on no `PATH` → `notFound` with them.
+- `uris_use_canonical_paths`: a file opened through a symbolic link to its folder → the
+  scenario's log holds `didOpen` and `rootUri` with the canonical path (on macOS a folder under
+  `/tmp` appears as `/private/tmp`).
 - `one_server_per_group_and_root`: two files under one root share a server (one `initialize` in
   the log); a file under another marker folder starts a second.
 - `servers_are_capped_at_eight`: a ninth root stops the least recently used idle server; with

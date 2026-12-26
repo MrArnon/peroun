@@ -52,7 +52,7 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   dirty.test.ts}`, `app/ui/tests/design/editor-tokens.test.ts`, `app/src-tauri/tests/{editor_types,
   grant_origins}.rs`, `xtask/tests/lsp_command.rs`,
   `crates/{peroun-edit,peroun-lsp}/tests/smoke.rs`, `crates/peroun-git/tests/diff_no_index.rs`, and
-  any helper P5-S1's ruling E1 names (with an await-the-library helper for lane E)
+  `app/ui/tests/helpers/editor.ts` (P5-S1's ruling 6, below)
 - Changelog: none
 
 ## Behaviour
@@ -65,8 +65,10 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   the new chunks are `QueueList` 1,021 B, `QuestionCard` 970 B, `DiffView` 1,182 B and a shared
   `wordDiff` 390 B, whose budgets are 2, 2, 3 and 2 KiB (rounded up to whole KiB, plus 1 KiB). It
   must free at least 1,792 B (1.75 KiB). Record the sizes before and after in the commit message.
-  As Plan 4 ruled, the per-task shares (0.4 KiB here, 1.1 KiB in P5-T10) are guidance; the gate
-  and the plan cap of 172,711 B (the moves' result plus 1.5 KiB) are binding.
+  P5-S1's build measured 171,212 B after the moves (1,976 B freed) and 171,818 B with the
+  placeholders (+606 B). As Plan 4 ruled, the per-task shares (0.6 KiB here, 0.9 KiB in P5-T10)
+  are guidance; the gate and the plan cap, this task's measured result of the moves plus 1,536 B
+  (172,748 B in P5-S1's build), are binding.
 - **Chunk names.** `vite.config.ts`'s chunk-naming function gains two names, by the same rule as
   Plan 4's: a chunk holding `node_modules/@codemirror/view/` is `assets/editorLibrary-[hash].js`,
   and a shared (not dynamic-entry) chunk made only of `src/editor/editorApi.ts`,
@@ -74,27 +76,41 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   `assets/editorShared-[hash].js`. The language glue's lazy entry is the file
   `editor/lsp/editorLanguage.ts`, so the bundler names its chunk `editorLanguage-[hash].js` by
   its own rule and the `editorLanguage` budget matches it (as `UnsavedDialog` and the slots'
-  views match theirs). P5-S1's M1 confirms or amends all three.
+  views match theirs). P5-S1's M1 confirmed all three. `SHARED_VIEWER` also gains
+  `viewer/viewerApi.ts`: once `ExplorerPanel` imports it, the bundler splits it out of `ViewerView`
+  into a chunk of its own, which is then named `viewerShared` and counts under that budget (P5-S1
+  measured 6,181 B of 8 KiB).
 - **Budgets.** The thirteen files above, with the spec's sizes (`EditorView` 16, `editorLibrary`
   118, `editorLanguage` 7, `editorShared` 6, `ExplorerPanel` 6, `QuickOpen` 3, `SearchPanel` 5,
   `LanguageSettings` 3, `UnsavedDialog` 2, and the four of the moves), so the gate passes before the
   lanes start; a lane whose task lists one of them as created finds it present and keeps it.
 - **Dependencies.** UI: `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`,
-  `@codemirror/search`, `@codemirror/autocomplete` and `@codemirror/lint`, at the versions P5-S1's
-  M2 recorded (each at least 14 days old), pinned by `package-lock.json`; the JavaScript licence
-  step passes them and what they pull. Rust: `crates/peroun-edit/Cargo.toml` with `sha2 = "0.10"`,
-  `tempfile = "3"`, `peroun-git` by path, and dev `tempfile` (no `libc`: a file with several hard
-  links is refused, not written in place, so nothing opens with `O_NOFOLLOW`);
+  `@codemirror/search`, `@codemirror/autocomplete` and `@codemirror/lint` at 6.7.6, 6.44.3,
+  6.11.2, 6.7.3, 6.20.4 and 6.9.8 (P5-S1's M2; each at least 14 days old), pinned by
+  `package-lock.json` with what they pull: `@codemirror/language` 6.13.1,
+  `@codemirror/streamparser` 6.0.0, `@lezer/common` 1.5.7, `@lezer/highlight` 1.2.5, `@lezer/lr`
+  1.4.13, `style-mod` 4.1.5, `w3c-keyname` 2.2.8, `crelt` 1.0.7 and `@marijn/find-cluster-break`
+  1.0.4. Before 2026-12-28 `@lezer/lr` resolves to a release under 14 days old, so pin it in the
+  lock with `npm install -E @lezer/lr@1.4.13 -w app/ui` and then
+  `npm uninstall @lezer/lr -w app/ui` (the lock keeps 1.4.13; no direct dependency); keep
+  `@codemirror/view` at 6.44.3 before 2027-01-05. The JavaScript licence step passes them all.
+  Rust: `crates/peroun-edit/Cargo.toml` with `sha2 = "0.10"`, `tempfile = "3"`, `peroun-git` by
+  path, and dev `tempfile` (no `libc`: a file with several hard links is refused, not written in
+  place, so nothing opens with `O_NOFOLLOW`);
   `crates/peroun-lsp/Cargo.toml` with `serde` (derive), `serde_json` 1 with its `raw_value` feature,
-  `url = "2"`, `process-wrap` (Apache-2.0 OR MIT) with its `std` and `job-object` features under
-  `[target.'cfg(windows)'.dependencies]` (and its `process-group` feature for Unix if P5-S1's E6
-  rules it in), and dev `tempfile` and `nix` with its `resource` feature under
+  `url = "2"`, `process-wrap = { version = "11.1.0", default-features = false }` (Apache-2.0 OR
+  MIT) with its `std` and `job-object` features under `[target.'cfg(windows)'.dependencies]` and
+  its `std` and `process-group` features under `[target.'cfg(unix)'.dependencies]` (P5-S1's ruling
+  10), and dev `tempfile` and `nix` with its `resource` feature under
   `[target.'cfg(unix)'.dev-dependencies]` (for the peak-memory tests, read through `getrusage` as
   Plan 4's `parquet_bombs.rs` reads it; the controller's ruling); no `peroun-paths` (the hub passes
   the `PATH` in). `xtask` gains `peroun-lsp` by path, for the group list. `app/src-tauri/Cargo.toml`
   gains both crates by path. Each skeleton names every dependency once (`use sha2 as _;` and so on)
   so `cargo-machete` passes. `cargo deny`, the licence lists and the notices pass; no new crate
-  enters the lock beyond those P5-S1 names.
+  enters the lock beyond those P5-S1 named: the two crates, `process-wrap` 11.1.0, `nix` 0.32.0
+  and `windows`, `windows-collections`, `-core`, `-future`, `-implement`, `-interface`,
+  `-numerics`, `-reference`, `-result`, `-strings`, `-threading` and `-time` 0.101.0 (P5-S1
+  measured +48.5 KiB on the macOS release binary).
 - **Edit mode in the viewer.** `kinds.ts` gains `EDITABLE` (`code`, `markdown`, `html`) and
   `EDITOR`, a `lazy(() => import("../editor/EditorView"))`. `ViewerView` renders `EDITOR` with
   `EditorProps` instead of the kind's view when `mode === "edit"` and the kind is in `EDITABLE`; for
@@ -447,6 +463,26 @@ real from this task. The rest of its interface is in P5-T03.
 `xtask/src/main.rs` (frozen): `["lsp", rest @ ..] => lsp::run(&root, rest)`, and `lsp` in the
 usage text. `xtask/src/lsp.rs` is lane L's; its stub answers `Err("not available yet")`.
 
+### Test helper, `app/ui/tests/helpers/editor.ts` (frozen after this task)
+
+From P5-S1's ruling 6: the test DOM has no layout, so the library throws from its measure cycle
+without the stubs, reads `Mod` as Ctrl (its platform is read when the module loads, and the test
+DOM's `navigator.platform` is empty) and puts only the first screen of a document in the DOM.
+
+```ts
+// Gives Range an empty getClientRects() and a zero getBoundingClientRect(); idempotent.
+export function stubLayout(): void;
+// A keydown through the library's runScopeHandlers(view, event, "editor"); "Mod" means Ctrl here.
+// Answers whether a binding handled it.
+export function key(view: EditorView, name: string, mods?: { shift?: boolean; alt?: boolean; mod?: boolean; ctrl?: boolean }): boolean;
+// Resolves once editor/library.ts has loaded (the dynamic import EditorView starts).
+export function awaitLibrary(): Promise<void>;
+```
+
+Tests read decorations, gutter markers, widgets, panels and the completion list from the DOM,
+change text with `dispatch`, and call hover, go to definition and anything positional through the
+functions behind them, never by pointer events, coordinates or scrolling.
+
 ## Tests
 
 UI, `app/ui/tests/interfaces-5/api-wrappers.test.ts`, with `@tauri-apps/api/core` mocked:
@@ -556,6 +592,6 @@ Rust, the crates' first tests (so their coverage step has data from this task on
 - [ ] Rust types and stubs, `editor/mod.rs`, registration, managed state, the run-loop and window
   hooks, grant origins, the `peroun-git` and `peroun-lsp` skeletons, the xtask stub.
 - [ ] The tests pass; `cargo xtask check` passes; the initial JS ends at least 1.75 KiB below
-  where it started and at most 0.4 KiB above the moves' result (record the three sizes in the
-  commit message).
+  where it started and about 0.6 KiB above the moves' result, under the plan cap (record the three
+  sizes in the commit message).
 - [ ] `feat(P5-T02): …`.

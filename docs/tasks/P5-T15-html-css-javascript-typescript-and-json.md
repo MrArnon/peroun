@@ -35,8 +35,10 @@ others land.
     "preferences": { "includeCompletionsForModuleExports": true },
     "disableAutomaticTypingAcquisition": true }` (automatic type acquisition would install
     `@types` packages over the network; the controller's ruling) and no `plugins` (a project's
-    tsserver plugins load only as the server itself decides from the project). P5-S1's E7 records
-    what the server does when a project's own `node_modules/typescript` is version 7.
+    tsserver plugins load only as the server itself decides from the project). P5-S1's E7: with a
+    project's own `node_modules/typescript` at 7.1.2 (no `tsserver.js`) the server shows a warning,
+    runs the `typescript` 6.0.3 beside it and works as usual; it also sends its own
+    `$/typescriptVersion` notification, which the client ignores.
   - `html`: name "HTML"; files `html`, `htm` (`html`); program `vscode-html-language-server`, args
     `--stdio`; marker `package.json`; hint `npm install -g vscode-langservers-extracted`; init
     options `{ "provideFormatter": false }`.
@@ -49,9 +51,10 @@ others land.
     handles only `file:` schemas, so a remote `$schema` reaches the client as a `vscode/content`
     request, which the client answers "method not found" (spec, Decision 30; the controller's
     ruling).
-- **Installs:** `npm` with `typescript-language-server` and `typescript` 6 (`6.0.3`, or the newest
-  6.x P5-S1 recorded; one folder) and `vscode-langservers-extracted`, at P5-S1's recorded
-  versions.
+- **Installs:** `npm` with `typescript-language-server` 6.1.0 and `typescript` 6.0.3 (one folder)
+  and `vscode-langservers-extracted` 4.10.0 (P5-S1's E7: each the newest at least 14 days old;
+  first diagnostics on the probe's samples in 0.36 s for TypeScript and about 0.5 s for CSS, JSON
+  and HTML).
 - **Samples:** `typescript/` (`tsconfig.json` with `strict`, `lib.ts` exporting `greet(name:
   string)`, `main.ts` importing it and calling `greet(42)`: an error on the call's line, and the
   definition in `lib.ts`); `css/` (`style.scss` with `$tone: red;`, a rule using `$tone`, and an

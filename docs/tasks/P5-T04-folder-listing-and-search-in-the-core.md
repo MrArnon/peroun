@@ -61,7 +61,11 @@ folder's files through `git grep` with the Changes view's safety.
   first match. For a fixed string the core marks every occurrence in the line itself (whole words
   only with "Whole word"; case-insensitive by Unicode simple lower case without "Match case"); for
   a regular expression a second run with `-o` over the files the first one found (at most 500)
-  gives each match's text and column, and lines are matched by number; that run passes the names
+  gives each match's text, one record per match, and lines are matched by number. Only the first
+  match's `--column` on a line is right with `-o` (P5-S1's E8: git says 4, 9, 17 for matches at 4,
+  12 and 17), so the first match takes its column from the record and each later match on the line
+  is placed by a forward byte search for its text from the end of the previous one (with "Whole
+  word", the first such place with a word bound on both sides); that run passes the names
   with `--literal-pathspecs` after `--`, split by `changes.rs`'s `batches` (P5-T02 made it
   `pub(crate)`) so no command line passes the system's limit.
 - Regular expressions are git's extended syntax over bytes (`run.rs` sets `LC_ALL=C`), and `-i`
@@ -125,6 +129,8 @@ Rust, `crates/peroun-git/tests/grep.rs`, in repositories the tests make:
 - `case_and_whole_word`: `Alpha alphabet` with "alpha": two hits without match case, one (in
   `alphabet`) with it; with whole word and no match case, one (`Alpha`).
 - `regular_expressions`: `a[0-9]+` over `a1 a22` → two hits with lengths 2 and 3.
+- `regex_columns_after_the_first`: `a+b` as a regular expression over `xx ab yyyy ab z ab` → hits
+  at columns 3, 11 and 16 (git's own `-o` columns would give 3, 8 and 16).
 - `a_query_starting_with_a_dash_is_text`: "-n" finds the line `x -n y` and is never an option.
 - `include_glob`: `src/**/*.ts` finds only files under `src/`; an include of `/etc`, `../x`,
   `:(top)x` or one with a NUL is refused.

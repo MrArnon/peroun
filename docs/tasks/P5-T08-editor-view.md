@@ -24,7 +24,9 @@ features come in P5-T09.
 - Tests: `app/ui/tests/editor/**`, with `../../src/editor/editorApi`, `../../src/api` and
   `../../src/viewer/viewerApi` mocked, `../../src/editor/dirty` real with its functions spied,
   `../../src/viewer/tokens/tokenize` mocked except where a test says, the library real in the test
-  DOM as P5-S1's ruling E1 allows (with the helper it names, if any)
+  DOM through `tests/helpers/editor.ts` (P5-S1's ruling 6: `stubLayout()` first; keys through
+  `key()`, where `Mod` is Ctrl; no pointer events, coordinates or scrolling; only the first screen
+  of a document is in the DOM)
 - Changelog: `changelog.d/editor.added.md` ("Text files open for editing with the viewer's colours,
   their changes against the last commit, find and replace, and safe saves.")
 
@@ -36,7 +38,7 @@ features come in P5-T09.
 - **Load.** On mount: `unpark(path)` first; parked state (text, undo history, selection, base,
   line ends, the line-end choice) comes back as it was, dirty. Else `editorOpen(file.id)`: the text
   becomes the document; `base` and `lineEnds` are kept. A text holding a line over
-  `MAX_EDIT_LINE_CHARS` (100,000, or the threshold P5-S1's E2 chose) does not mount the library: the
+  `MAX_EDIT_LINE_CHARS` (1,000,000, P5-S1's E2) does not mount the library: the
   view says "Lines too long to edit here" with "View" (`onMode("file")`). `writable: false` makes
   the editor read-only (`EditorState.readOnly` and `EditorView.editable` off) with `readOnly` as one
   alert line above the text. An error answer shows as one alert line with "Reload".
@@ -48,14 +50,17 @@ features come in P5-T09.
   viewer (`peroun.viewer.wrap`, Alt+Z by `event.code` `KeyZ`), and a `contentAttributes` label
   "<name> editor". Line, column and selection reach the status strip.
 - **Keys** (`keys.ts`): the library's default, history and search key maps without every binding
-  P5-S1's E4 table gives to the app (at least `Mod-l`, `Mod-i`, `Mod-Alt-g`, and `Mod-g` off
-  macOS), plus `indentWithTab` (Tab and Shift+Tab), `Mod-/` comment toggle, `Ctrl-g` go to line
+  in `APP_KEYS`, which holds P5-S1's E4 drops (`Mod-i`, left to P5-T09's hover at the cursor;
+  `Mod-Alt-g`, AltGr; `Mod-g` off macOS, for go to line below, F3 still finding next; and on macOS
+  `Shift-Alt-m`, which would take the character Option+Shift+M types) and the app's `Mod-l` (which
+  no library map binds), plus `indentWithTab` (Tab and Shift+Tab), `Mod-/` comment toggle,
+  `Ctrl-g` go to line
   (the library's own go-to-line panel), `F3`/`Shift-F3` find next and previous, and `Escape`
   closing the panel. No save key: ⌘S is the app's Save action (P5-T10), which calls the registry
   handle. A key the app owns is never handled by the editor, so it reaches the app's handler; no
-  binding of this list runs while `getModifierState("AltGraph")` is true. Escape then Tab (or
-  Ctrl+M, then Tab) moves focus out of the text, as the library provides; the toolbar's "Keys"
-  tooltip says so.
+  binding of this list runs while `getModifierState("AltGraph")` is true. Escape then Tab (and,
+  off macOS, Ctrl+M, then Tab) moves focus out of the text, as the library provides; the toolbar's
+  "Keys" tooltip says so for the platform.
 - **Tokens** (`tokens.ts`): a view plugin that, 200 ms after the last change (and once at load),
   sends the whole text to `tokenize(text, language)` (Plan 4) with `languageFor(file.language,
   firstLine)`, with at most one request in flight per editor (a newer text waits and is sent when
@@ -172,7 +177,7 @@ export function lineMarks(model: ChangeModel, touched: ReadonlySet<number>, line
 // editor/tokens.ts
 export const TOKENS_DELAY_MS = 200;
 // editor/EditorView.tsx
-export const MAX_EDIT_LINE_CHARS = 100_000;      // or the threshold P5-S1's E2 chose
+export const MAX_EDIT_LINE_CHARS = 1_000_000;
 ```
 
 `ChangeModel` is Plan 4's, from `viewer/code/changes/model.ts`.
@@ -227,8 +232,9 @@ UI, `app/ui/tests/editor/`:
   one with `altKey`; no coordinates are needed.
 - `altgr_text_is_typed_not_bound`: a key with `getModifierState("AltGraph")` true runs no editor
   binding.
-- `tokens_build_only_for_the_viewport`: with 50,000 lines and a mocked token answer, the rendered
-  token spans belong only to lines in the viewport; one `tokenize` in flight at a time.
+- `tokens_build_only_for_the_viewport`: with 50,000 lines and a mocked token answer, the tokens
+  plugin's decoration set (read from the plugin, since the test DOM holds only the first screen
+  whatever it builds) covers only lines in `view.viewport`; one `tokenize` in flight at a time.
 - `gone_file_offers_copy_and_close`: `conflict` with `disk: null` → "The file was moved or
   deleted", "Copy text" writes the text to the clipboard.
 - `mixed_line_ends_ask_once`: `lineEnds: "mixed"` → the first save asks; choosing CRLF saves with

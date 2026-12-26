@@ -38,9 +38,9 @@ commands for the file tree and the Changes view.
   with `/`; a record whose path leaves `dir` (a repository above `dir`) is kept only for paths
   inside `dir`, made relative to it.
 - At most 10,000 entries (`truncated` past that); ignored entries count. Git writes tracked
-  changes and conflicts first, then untracked, then ignored records (P5-S1's E9 confirms the
-  order), so a cut only ever drops untracked or ignored entries; if E9 finds another order, the
-  reader keeps every change and conflict record and cuts only the other two kinds.
+  changes and conflicts first, then untracked, then ignored records (P5-S1's E9 confirmed it: the
+  ordinary and renamed records in path order, then every unmerged record, then untracked, then
+  ignored), so a cut only ever drops untracked or ignored entries.
 - `file_diff_side(dir, git, path, side, limits)`: `path` must stay inside `dir` and not be ignored,
   through `changes.rs`'s `pub(crate)` `inside` and `ignored_flags`, with `filters_off` for the
   diff's configuration and its untracked-file diff, as `file_diff` uses them (P5-T02 made them

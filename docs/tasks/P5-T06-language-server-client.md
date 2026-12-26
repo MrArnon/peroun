@@ -74,7 +74,8 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
 - `Server::start(config, events)` starts `config.program` with `config.args`, in `config.root`,
   with `config.env` (the full environment), standard input and output piped and standard error
   read by a thread into a ring of the last 262,144 B; on Windows with `CREATE_NO_WINDOW` and inside
-  a job object (`process-wrap`), on Unix as P5-S1's E6 ruled. It returns at once: the server's
+  a job object (`process-wrap`), on Unix as the leader of its own process group (`process-wrap`'s
+  `ProcessGroup`, P5-S1's E6). It returns at once: the server's
   state is `starting`, and a server thread sends `initialize` (the root as `rootUri` and one
   workspace folder, `processId`, `clientInfo` `{ name: "Peroun" }`, the capabilities below,
   `initializationOptions` from the row) and waits up to `config.init_timeout` (30 s by default),
@@ -99,16 +100,19 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
       "completion": { "completionItem": { "snippetSupport": true,
         "documentationFormat": ["markdown", "plaintext"],
         "resolveSupport": { "properties": ["documentation", "detail"] } } },
-      "publishDiagnostics": {} },
+      "publishDiagnostics": {},
+      "diagnostic": { "dynamicRegistration": false, "relatedDocumentSupport": false } },
     "window": { "workDoneProgress": true },
-    "workspace": { "configuration": true, "workspaceFolders": true } }
+    "workspace": { "configuration": true, "workspaceFolders": true,
+      "diagnostics": { "refreshSupport": true } } }
   ```
 
 - Server requests get fixed answers: `workspace/configuration` → one entry per item: the row's
   settings for an item whose `section` is empty or absent, the value at its dotted path otherwise
   (`python.analysis` is `settings["python"]["analysis"]`), else `null`; `client/registerCapability`,
   `client/unregisterCapability` and `window/workDoneProgress/create` → `null` result;
-  `window/showMessageRequest` → `null` (its text to the log); `workspace/applyEdit` → `{ applied:
+  `window/showMessageRequest` → `null` (its text to the log); `workspace/diagnostic/refresh` →
+  `null`, then a pull for every open document (below); `workspace/applyEdit` → `{ applied:
   false }`; `workspace/workspaceFolders` → the one folder; anything else → error `-32601` "method
   not found". A server's notification `textDocument/publishDiagnostics`, `$/progress`,
   `window/logMessage` and `window/showMessage` become events; others are ignored.
@@ -124,6 +128,14 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   `textDocumentSync` change kind is incremental (2), the whole text when it is full (1), nothing
   when it is none (0); `save(uri)` sends `didSave` (with the text when the server asks for
   `includeText`); `close(uri)` sends `didClose` and forgets the document.
+- Pulled diagnostics (P5-S1's E7: `csharp-ls` 0.16.0 sends none and only answers requests): when
+  the server's capabilities hold `diagnosticProvider`, the server sends `textDocument/diagnostic`
+  (`{ textDocument: { uri } }`, 10 s time-out) for a document after `didOpen`, 300 ms after its last
+  `didChange`, on `workspace/diagnostic/refresh`, and for every open document when a work-done
+  progress the server began ends. A `full` report's `items` become `ServerEvent::Diagnostics`
+  (the document's version, the same caps as a published set); an `unchanged` report, an error or
+  a time-out sends nothing. A newer pull for a document cancels the older one with
+  `$/cancelRequest`.
 - A message the framing reader refuses stops the server: the event `Exited` carries the reason
   (`TooLarge` → "The language server sent a message too large", `Malformed` → "…a malformed
   message"); the process is killed. The process ending by itself sends `Exited` with its exit
@@ -136,8 +148,9 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   waiting request answers `None`. So the hub stops all servers in parallel within 3 s.
   `shutdown(self)` does both for one server. Dropping a `Server` kills it without waiting.
 - Process groups: on Windows the job object, always (a `.cmd` shim's `node` child would outlive
-  `cmd.exe`); on Unix as P5-S1's E6 ruled (a process group through the same crate, or the parent
-  only, with the known limit).
+  `cmd.exe`); on Unix the server's own process group, and every kill is a kill of the group
+  (P5-S1's E6: a child that does not watch its input outlives a killed or abandoned server, on
+  macOS and Linux alike).
 
 ### Table (`table.rs`)
 
@@ -348,8 +361,12 @@ Rust, `crates/peroun-lsp/tests/server.rs`, with the fake server:
 - `sample_check_drives_the_fake_server`: `sample::check` with a test row and a scenario that sends
   diagnostics on open and a definition reply → both in the outcome, and the server shut down.
 - `stderr_is_kept_to_the_ring`: `stderr: 1000000` → `output()` holds the last 262,144 B at most.
-- `children_follow_the_ruling`: with `child: true`, after `shutdown` the child is gone (or, by
-  P5-S1's ruling, the test records the known limit and checks the parent only).
+- `children_follow_the_ruling`: with `child: true`, after `shutdown` (and, in a second run,
+  after a kill) the child whose id the scenario's log holds is gone on Unix and on Windows.
+- `pulled_diagnostics_become_events`: a scenario with `diagnosticProvider` in `capabilities`, a
+  `textDocument/diagnostic` reply of one `full` item and an `onOpen` progress `begin` and `end` →
+  a `Diagnostics` event after the open; the log holds a pull after `didOpen` and one after the
+  progress ended; a scenario without `diagnosticProvider` → no pull is sent.
 
 Rust, `crates/peroun-lsp/tests/table.rs`, with rows built in the test:
 

@@ -70,7 +70,9 @@ go to definition and completion, and shows the server's state; Settings gains th
   `lspResolve` when the item has none, when selected); `sortText` and `filterText` used when
   given; `range` replaces that range, else the word before the cursor; a newer request makes an
   older answer drop; `incomplete` asks again as the owner types. Enter and Tab accept, Escape
-  closes.
+  closes. The completion is set up with `defaultKeymap: false` and the library's completion key
+  map without its macOS `Alt-i` and `` Alt-` `` (dead keys for the circumflex and the grave accent;
+  P5-S1's E4), so on macOS it opens as one types and with Ctrl+Space.
 - **Snippets** (`snippets.ts`): `toTemplate(snippet)` turns the protocol's snippet syntax (`$1`,
   `${1:text}`, `${1|a,b|}` (the first choice), `$0`, `\$`, `\}`, `\\`, and variables `$NAME` and
   `${NAME:default}` as their default or empty) into the library's template with fields, the first
@@ -106,12 +108,19 @@ export function toTemplate(snippet: string): { template: string; plain: string }
   // template: the library's snippet syntax; plain: the text without markers
 // editor/lsp/completion.ts
 export function kindName(kind: string | null): string;    // the library's completion type name
+// editor/lsp/hover.ts and definition.ts: what the pointer and the keys call, so tests need no layout
+export function hoverAt(view: EditorView, pos: number): Promise<Tooltip | null>;
+export function goToDefinition(view: EditorView, pos: number): Promise<void>;
 // editor/lsp/useLanguage.ts
 export function useLanguage(view: EditorView | null, props: EditorProps, text: () => string)
   : { status: ServerStatus | null; docId: string | null };
 ```
 
-`ChangeSet`, `Text` and `EditorView` are the library's types, from `editor/library.ts`.
+`ChangeSet`, `Text`, `EditorView` and `Tooltip` are the library's types, from `editor/library.ts`.
+
+The tests use `tests/helpers/editor.ts` (P5-S1's ruling 6): hover and go to definition through
+`hoverAt` and `goToDefinition` with a document position (the test DOM has no layout, so a pointer
+never reaches the library's hover source), keys through `key()`.
 
 ## Tests
 
