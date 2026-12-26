@@ -1,4 +1,3 @@
-import { isAbsolute } from "node:path";
 import { RpcError } from "./acp/connection.js";
 import {
   MAX_AUTH_METHOD_ID_CHARS,
@@ -60,8 +59,16 @@ function boundedString(v: unknown, min: number, max: number, what: string): stri
 
 const LINE_BREAK_OR_NUL = /[\0\r\n]/;
 
+// A local path only: a drive path on Windows, else "/" but not "//"; never a network path.
+const LOCAL_PATH = process.platform === "win32" ? /^[A-Za-z]:[\\/]/ : /^\/(?!\/)/;
+
 function absolutePath(v: unknown, what: string): string {
-  if (!isString(v) || !isAbsolute(v) || chars(v) > MAX_PATH_CHARS || LINE_BREAK_OR_NUL.test(v)) {
+  if (
+    !isString(v) ||
+    !LOCAL_PATH.test(v) ||
+    chars(v) > MAX_PATH_CHARS ||
+    LINE_BREAK_OR_NUL.test(v)
+  ) {
     throw new RpcError(INVALID_PARAMS, `${what} must be an absolute path`);
   }
   return v;
