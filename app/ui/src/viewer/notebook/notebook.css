@@ -1,0 +1,100 @@
+.nb-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.nb-toolbar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.nb-toolbar button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.nb-toolbar button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.nb-cut {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+
+.nb-list {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.nb-cell {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.nb-count {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui);
+  opacity: 0.7;
+}
+
+.nb-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.nb-text,
+.nb-raw,
+.nb-error pre {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nb-stderr,
+.nb-error {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.nb-error {
+  padding: var(--space-1);
+}
+
+.nb-error-head {
+  margin: 0;
+  font-weight: 600;
+}
+
+.nb-image {
+  max-width: 100%;
+  align-self: flex-start;
+}
+
+.nb-omitted,
+.nb-folded {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-ui);
+  opacity: 0.7;
+}
