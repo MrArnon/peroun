@@ -1,8 +1,8 @@
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use super::{Budget, Encoding, Records, Source, open_source, pad, sniff_delimiter};
+use crate::grant::Grant;
 use crate::model::{Column, Row, TableError, columns, looks_like_header};
 use crate::{INDEX_EVERY, PAGE_MAX, TYPE_SAMPLE};
 
@@ -44,8 +44,8 @@ pub(crate) struct CsvTable {
 }
 
 impl CsvTable {
-    pub(crate) fn open(path: &Path, tsv_name: bool) -> Result<Self, TableError> {
-        let opened = open_source(path)?;
+    pub(crate) fn open(grant: &Grant, tsv_name: bool) -> Result<Self, TableError> {
+        let opened = open_source(grant)?;
         let delimiter = sniff_delimiter(&opened.head, tsv_name) as u8;
         let mut records = Records::open(&opened.source, opened.start, delimiter, opened.encoding)?;
         let mut sample = Vec::new();

@@ -9,6 +9,7 @@ use tempfile as _;
 
 mod csv_table;
 mod find;
+mod grant;
 mod model;
 mod open;
 mod parquet_table;
@@ -21,6 +22,7 @@ pub use csv_table::sniff_delimiter;
 pub use model::{Column, ColumnType, Format, Info, Row, TableError, column_name};
 
 use csv_table::CsvTable;
+use grant::Grant;
 use parquet_table::ParquetTable;
 use sheet::SheetTable;
 use sort::Keys;
@@ -161,10 +163,20 @@ impl Table {
         Self::open_with_limits(path, SHEET_MAX_CELLS)
     }
 
+    /// `open` for a canonical `path` granted under the canonical folder `root`: every later
+    /// read by path is refused once the path resolves elsewhere or outside `root`.
+    pub fn open_in(path: &Path, root: &Path) -> Result<Table, TableError> {
+        Self::open_grant(&Grant::new(path, Some(root)), SHEET_MAX_CELLS)
+    }
+
     /// `open` with `SHEET_MAX_CELLS` replaced, for tests.
     pub fn open_with_limits(path: &Path, sheet_max_cells: u64) -> Result<Table, TableError> {
+        Self::open_grant(&Grant::new(path, None), sheet_max_cells)
+    }
+
+    fn open_grant(grant: &Grant, sheet_max_cells: u64) -> Result<Table, TableError> {
         Ok(Table {
-            reader: open::reader(path, sheet_max_cells)?,
+            reader: open::reader(grant, sheet_max_cells)?,
             order: None,
         })
     }

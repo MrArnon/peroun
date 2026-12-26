@@ -214,8 +214,20 @@ impl TableState {
     }
 
     pub fn open_with(&self, path: &Path) -> Result<TableInfo, String> {
+        self.open_table(|| Table::open(path))
+    }
+
+    /// Opens a file granted under `root`; later reads refuse it once it leaves `root`.
+    pub fn open_in(&self, path: &Path, root: &Path) -> Result<TableInfo, String> {
+        self.open_table(|| Table::open_in(path, root))
+    }
+
+    fn open_table(
+        &self,
+        open: impl FnOnce() -> Result<Table, TableError> + UnwindSafe,
+    ) -> Result<TableInfo, String> {
         let (table, info) = guarded(|| {
-            let table = Table::open(path).map_err(message)?;
+            let table = open().map_err(message)?;
             let info = table.info();
             Ok((table, info))
         })?;
@@ -310,7 +322,11 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn table_open(app: AppHandle, id: String) -> Result<TableInfo, String> {
     let handle = app.clone();
-    blocking(app, move |s| s.open_with(&granted(&handle, &id)?.path)).await
+    blocking(app, move |s| {
+        let granted = granted(&handle, &id)?;
+        s.open_in(&granted.path, &granted.root)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -377,4 +393,36 @@ pub async fn table_close(app: AppHandle, table_id: String) -> Result<(), String>
         Ok(())
     })
     .await
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_opened_in_its_root_is_not_read_once_it_leaves() {
+        let (dir, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = dir.path().canonicalize().unwrap();
+        let path = root.join("rows.csv");
+        let rows: String = (0..2_000).map(|n| format!("fake,{n}\n")).collect();
+        std::fs::write(&path, &rows).unwrap();
+        let elsewhere = outside.path().canonicalize().unwrap().join("rows.csv");
+        std::fs::write(&elsewhere, &rows).unwrap();
+
+        let state = TableState::default();
+        let id = state.open_in(&path, &root).unwrap().table_id;
+        state
+            .with(&id, |t| {
+                t.wait_counted();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(state.rows_with(&id, 1_000, 1).unwrap().rows.len(), 1);
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+        assert_eq!(
+            state.rows_with(&id, 1_500, 1).err().as_deref(),
+            Some(UNREADABLE)
+        );
+    }
 }

@@ -1,5 +1,4 @@
 use std::fs::File;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -13,6 +12,7 @@ use parquet::file::serialized_reader::SerializedRowGroupReader;
 use parquet::record::reader::RowIter;
 use parquet::schema::types::Type;
 
+use crate::grant::Grant;
 use crate::model::{Column, ColumnType, FILE_TOO_LARGE, Row, TableError};
 
 mod delta;
@@ -181,8 +181,8 @@ fn chunk_range(chunk: &ColumnChunkMetaData, len: u64) -> Result<(u64, u64), Tabl
 }
 
 impl ParquetTable {
-    pub(crate) fn open(path: &Path) -> Result<Self, TableError> {
-        let mut file = File::open(path).map_err(unreadable)?;
+    pub(crate) fn open(grant: &Grant) -> Result<Self, TableError> {
+        let mut file = grant.open()?;
         let stamp = Stamp::of(&file)?;
         let len = stamp.len;
         let footer = guard::check_footer(&mut file, len)?;
