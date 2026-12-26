@@ -6,7 +6,7 @@ import type { KindViewProps } from "../types";
 import { viewerText } from "../viewerApi";
 import { splitFrontMatter } from "./frontMatter";
 import { MarkdownBody } from "./MarkdownBody";
-import { ImageReload } from "./RelativeImage";
+import { ImageQueueContext, ImageReload, makeImageQueue } from "./RelativeImage";
 
 type Kept = { top: number; height: number; resized: boolean };
 
@@ -23,6 +23,7 @@ export function MarkdownView(props: KindViewProps) {
   const scroller = useRef<HTMLElement>(null);
   const shown = useRef<string | null>(null);
   const kept = useRef<Kept | null>(null);
+  const [queue] = useState(makeImageQueue);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey reads the file again
   useEffect(() => {
@@ -86,9 +87,11 @@ export function MarkdownView(props: KindViewProps) {
             </div>
           )}
           {parts && (
-            <ImageReload.Provider value={reloadKey}>
-              <MarkdownBody text={parts.body} base={file} openFile={openFile} />
-            </ImageReload.Provider>
+            <ImageQueueContext.Provider value={queue}>
+              <ImageReload.Provider value={reloadKey}>
+                <MarkdownBody text={parts.body} base={file} openFile={openFile} />
+              </ImageReload.Provider>
+            </ImageQueueContext.Provider>
           )}
         </section>
       )}
