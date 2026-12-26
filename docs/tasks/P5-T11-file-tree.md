@@ -35,22 +35,25 @@ editing.
   false shows its mark, is dimmed and never opens. `total` above the returned count adds a last
   item "<shown> of <total> shown"; `unreadable` above 0 adds "<n> names could not be shown".
 - **Marks** (`marks.ts`): `gitStatus(folder)` with each refresh; an entry's mark is its status's
-  (`unstaged` before `staged`): "M" modified, "A" added, "D" deleted, "R" renamed, "T" type
-  changed; "U" untracked; "!" conflicted; ignored entries (an ignored folder entry ending in `/`
-  covers everything under it) are dimmed with no letter. The letter is text with the Changes
-  view's colours; a folder holding any changed or untracked path gets a dot ("changes inside").
-  A deleted file still in the index shows in its folder from the status, dimmed and struck, when
-  `filesList` no longer lists it. A path in `dirtyPaths()` (by the folder plus its relative path)
-  gets a filled circle "not saved", following `subscribeDirty`.
-- **Opening.** Enter or a double-click on a file: `openFile(<folder>/<rel>, { edit: true })`; a
+  (`unstaged` before `staged`): "M" modified, "A" added, "D" deleted, "R" renamed, "T" type changed;
+  "U" untracked; "!" conflicted; ignored entries (an ignored folder entry ending in `/` covers
+  everything under it) are dimmed with no letter. The letter is text with the Changes view's
+  colours; a folder holding any changed or untracked path gets a dot ("changes inside"). A deleted
+  file still in the index shows in its folder from the status, dimmed and struck, when `filesList`
+  no longer lists it. A path in `dirtyPaths()` (the registry's keys are the core's canonical plain
+  paths; the tree builds the same form from `FolderList.root` joined with the entry's relative path
+  by the system's separator, `<root>/<rel>` below) gets a filled circle "not saved", following
+  `subscribeDirty`.
+- **Opening.** Enter or a double-click on a file: `openFile(<root>/<rel>, { edit: true })`; a
   single click or the arrows select. Context menu (Shift+F10 or the menu key too): "Open", "Open to
   the side" (`side: true`), "Copy path", "Copy relative path", "Show in folder" and "Open in
   default app" (the last two through `viewerOpen`, then `viewerReveal` or `viewerOpenDefault`,
   then `viewerClose`, so Plan 4's access and link rules apply).
-- **Refresh.** When `visible` becomes true, when the window gains focus, when `epoch` grows, after
-  a save of a file inside the folder (a registry change from dirty to clean), and with "Refresh":
-  every opened folder is listed again (opened folders stay open; a folder that is gone closes),
-  and the status is read again. At most one refresh runs; one asked for during it runs after.
+- **Refresh.** When `visible` becomes true, when the window gains focus (at most once in 5 s), when
+  `epoch` grows, after a save of a file inside the folder (a registry change from dirty to clean),
+  and with "Refresh": every opened folder is listed again (opened folders stay open; a folder that
+  is gone closes), and the status is read again. At most one refresh runs; one asked for during it
+  runs after.
 - **Keys** (WAI-ARIA tree): one tab stop; Up and Down; Right opens a folder or moves to its first
   child; Left closes or moves to the parent; Home and End; Enter opens; typing letters moves to the
   next item starting with them (type-ahead, 500 ms).
@@ -88,18 +91,19 @@ UI, `app/ui/tests/explorer/`:
   `unstaged` before `staged`.
 - `changed_folders_get_a_dot`: `src` holding a modified file has "changes inside".
 - `deleted_files_still_show`: a staged deletion of `old.ts` → a struck, dimmed `old.ts` item.
-- `not_saved_marks`: `setDirty("<folder>/src/a.ts", true)` adds "not saved" to that item's name
+- `not_saved_marks`: `setDirty("<root>/src/a.ts", true)` adds "not saved" to that item's name
   and removes it when cleared.
 - `links_outside_do_not_open`: a link with `inside: false` is dimmed, has no `aria-expanded` and
   Enter does nothing.
-- `enter_opens_for_editing`: Enter on `README.md` → `openFile("<folder>/README.md", { edit: true
+- `enter_opens_for_editing`: Enter on `README.md` → `openFile("<root>/README.md", { edit: true
   })`; "Open to the side" adds `side: true`.
 - `context_menu_actions`: "Copy path" and "Copy relative path" write the paths to the clipboard;
   "Show in folder" calls `viewerOpen`, `viewerReveal` and `viewerClose` in that order.
 - `refresh_keeps_open_folders`: after "Refresh", `src` is still open and listed again; a folder
   answering an error after it vanished closes.
 - `refreshes_on_epoch_visibility_and_saves`: a new `epoch`, `visible` turning true and a dirty file
-  turning clean each refresh once; two requests during a refresh make one more.
+  turning clean each refresh once; two requests during a refresh make one more; two window focus
+  events 1 s apart refresh once.
 - `bounds_notes`: `total` 12,000 with 10,000 entries → "10,000 of 12,000 shown"; `unreadable` 2 →
   "2 names could not be shown".
 - `tree_keys_follow_the_aria_pattern`: Up, Down, Right, Left, Home, End; one tab stop;

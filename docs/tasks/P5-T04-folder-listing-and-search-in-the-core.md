@@ -27,20 +27,23 @@ folder's files through `git grep` with the Changes view's safety.
 ### Folder listing (`editor/tree.rs`)
 
 - `list_folder_with(folder, rel)`: `folder` is a known folder (canonical); `rel` is `""` or a
-  relative path with `/` separators. `rel` with an empty, `.` or `..` segment, a NUL, a leading
-  `/` or a drive or root prefix is refused ("Peroun cannot open this folder here"). The joined
-  path is canonicalised and must be a folder inside `folder` (a link inside that leads out is
-  refused the same way).
-- It reads that folder's direct entries once (`read_dir`, no recursion, never following a link
-  to decide anything but `inside`): `kind` `folder` or `file` from the entry's own type, `link` for
-  a symbolic link, whose `inside` is true only when its target canonicalises to a path inside
-  `folder` (a regular file or a folder); `inside` is true for every non-link. The `.git` entry of
-  any level is left out. Names that are not valid Unicode are left out and counted in
+  relative path with `/` separators. `rel` with an empty, `.` or `..` segment, a NUL, a leading `/`,
+  a backslash or an `X:` prefix is refused on every system ("Peroun cannot open this folder here").
+  The joined path is canonicalised and must be a folder inside `folder` (a link inside that leads
+  out is refused the same way).
+- It reads that folder's direct entries once (`read_dir`, no recursion, never following a link to
+  decide anything but `inside`), keeping the first 10,000 names the system gives and only counting
+  the rest: `kind` `folder` or `file` from the entry's own type, `link` for a symbolic link, whose
+  `inside` is true only when its target canonicalises to a path inside `folder` (a regular file or a
+  folder), the links of one listing resolved within 2 s in all (on a helper thread; a link not
+  resolved by then answers `inside: false`); `inside` is true for every non-link. The `.git` entry
+  of any level is left out. Names that are not valid Unicode are left out and counted in
   `unreadable`.
-- Sorted folders first (folders and links to folders), then the rest, each by name compared
-  without regard to case (Unicode lower case), ties by the exact name. At most 10,000 entries are
-  returned; `total` counts every listed name.
-- `files_list(cwd, rel)` checks `cwd` with `check_known`, then answers `list_folder_with`.
+- The kept entries are sorted folders first (folders and links to folders), then the rest, each
+  by name compared without regard to case (Unicode lower case), ties by the exact name; `total`
+  counts every listed name; `root` is `folder` in its plain form.
+- `files_list_with(cwd, rel, known)` checks `cwd` with `check_known`, then answers
+  `list_folder_with`; `files_list(cwd, rel)` calls it with `known_folders`.
 
 ### Search (`peroun-git::grep`, `editor/search.rs`)
 
@@ -57,8 +60,14 @@ folder's files through `git grep` with the Changes view's safety.
 - Each record is `path NUL line NUL column NUL text`; `column` is git's 1-based byte offset of the
   first match. For a fixed string the core marks every occurrence in the line itself (whole words
   only with "Whole word"; case-insensitive by Unicode simple lower case without "Match case"); for
-  a regular expression a second run with `-o` over the files the first one found (at most 500,
-  as pathspecs after `--`) gives each match's text and column, and lines are matched by number.
+  a regular expression a second run with `-o` over the files the first one found (at most 500)
+  gives each match's text and column, and lines are matched by number; that run passes the names
+  with `--literal-pathspecs` after `--`, split by `changes.rs`'s `batches` (P5-T02 made it
+  `pub(crate)`) so no command line passes the system's limit.
+- Regular expressions are git's extended syntax over bytes (`run.rs` sets `LC_ALL=C`), and `-i`
+  folds ASCII letters only; a hit whose byte bounds would split a UTF-8 character is widened to
+  whole characters before it becomes UTF-16 units. A trailing `\r` of a record's text (a CRLF
+  file) is removed.
   Each match becomes a `GrepHit`: its line, its column and length in UTF-16 units, and the line's
   text cut to 300 characters around the first match on its line (`cut` = the UTF-16 units left out
   before), never splitting a character.
@@ -66,7 +75,9 @@ folder's files through `git grep` with the Changes view's safety.
   run with what was read and `timed_out`. A pattern git refuses (exit status 128 with "fatal:" on
   standard error) answers `error` with its first line, cut to 200 characters.
 - `files_search(cwd, query)`: `check_known`, then `grep` with the git `with_git` finds; the
-  paths are relative to `cwd` with `/`.
+  paths are relative to `cwd` with `/`. A newer `files_search` stops the running one (one at a
+  time for the window): its `git grep` is killed and it answers an empty `SearchResults` (no
+  files, 0 matches, no flags, no error). `grep` takes a stop flag for that.
 
 ## Interfaces
 
@@ -86,18 +97,24 @@ pub struct GrepFile { pub path: String, pub hits: Vec<GrepHit> }
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GrepResult { pub files: Vec<GrepFile>, pub matches: usize, pub capped: bool,
     pub timed_out: bool, pub error: Option<String> }
-pub fn grep(dir: &Path, git: &Path, query: &GrepQuery, limits: Limits) -> Result<GrepResult, GitError>;
+pub fn grep(dir: &Path, git: &Path, query: &GrepQuery, limits: Limits,
+    stop: &std::sync::atomic::AtomicBool) -> Result<GrepResult, GitError>;
+// setting `stop` kills the run's git and it answers what it has, reading nothing more
 // app editor/tree.rs
 pub const MAX_FOLDER_ENTRIES: usize = 10_000;
 pub const CANNOT_LIST: &str = "Peroun cannot open this folder here";
 pub fn list_folder_with(folder: &Path, rel: &str) -> Result<FolderList, String>;
+pub fn files_list_with(cwd: &str, rel: &str, known: &[PathBuf]) -> Result<FolderList, String>;
 // app editor/search.rs
-pub fn files_search_with(cwd: &str, query: &SearchQuery, known: &[PathBuf], git: &Path)
-    -> Result<SearchResults, String>;
+#[derive(Default)] pub struct SearchRuns { /* the running search's stop flag; managed */ }
+pub fn files_search_with(runs: &SearchRuns, cwd: &str, query: &SearchQuery, known: &[PathBuf],
+    git: &Path) -> Result<SearchResults, String>;
 ```
 
-`line` is 1-based; `column` 0-based in UTF-16 units of `text` before cutting, so the editor can
-place the cursor; `cut` says how many units of the line's start `text` leaves out.
+`grep` calls `changes.rs`'s `pub(crate)` helpers `inside` (paths stay in `dir`) and `batches`
+(argument lists under the system's limit), whose signatures P5-T02 keeps. `line` is 1-based;
+`column` 0-based in UTF-16 units of `text` before cutting, so the editor can place the cursor; `cut`
+says how many units of the line's start `text` leaves out.
 
 ## Tests
 
@@ -120,6 +137,13 @@ Rust, `crates/peroun-git/tests/grep.rs`, in repositories the tests make:
   characters holding the match, `cut` its offset.
 - `caps_stop_the_search`: 3,000 matching lines in 10 files → 2,000 hits, `capped`; 600 matching
   files → 500 files, `capped`.
+- `odd_file_names_are_literal`: files `[ab].ts`, `a.ts` and `:x.ts` all matching a regular
+  expression → each hit belongs to its own file only (the second run read `[ab].ts` literally).
+- `regex_hits_never_split_a_character`: `-E 'é.'` over `é😀` → one hit covering `é😀` whole (3
+  UTF-16 units), never half the emoji.
+- `crlf_lines_lose_their_cr`: a CRLF file's hit text ends without `\r`.
+- `stop_ends_a_run`: setting the stop flag during a slow search (a large generated repository)
+  answers within 1 s with what it had.
 - `invalid_patterns_say_so`: `-E` with `a(` → `error` holding git's first line.
 - `repository_programs_never_run`: the hostile repository (`core.fsmonitor`, `core.pager`, a
   textconv driver) → the marker never runs.
@@ -130,17 +154,19 @@ Rust, `app/src-tauri/tests/editor_tree.rs`:
   `b.txt`; `total` 4.
 - `git_folder_is_hidden`: `.git` absent at the top and in a submodule-like subfolder; `.gitignore`
   present.
-- `rel_must_stay_inside`: `..`, `a/../..`, `/etc`, `C:\x`, an empty segment and a NUL are refused
-  with `CANNOT_LIST`.
+- `rel_must_stay_inside`: `..`, `a/../..`, `/etc`, `C:x`, `a\b`, an empty segment and a NUL are
+  refused with `CANNOT_LIST` on every system.
 - `links_are_marked_not_followed` (Unix): a link to a file inside → `link`, `inside: true`; a link
   to `/tmp` outside → `inside: false`; listing through the outside link is refused.
-- `folders_are_bounded`: 10,050 files → 10,000 entries, `total` 10,050.
+- `folders_are_bounded`: 10,050 files → 10,000 entries, `total` 10,050; `root` is the folder.
 - `odd_names_are_counted` (Linux): a name with invalid UTF-8 bytes → left out, `unreadable` 1.
-- `files_list_needs_a_known_folder`: an unknown `cwd` is refused.
+- `files_list_needs_a_known_folder`: `files_list_with` with an unknown `cwd` is refused.
 
 Rust, `app/src-tauri/tests/editor_search.rs`:
 
 - `search_needs_a_known_folder`: an unknown `cwd` is refused before git runs.
+- `a_newer_search_stops_the_older`: a second `files_search_with` on the same `SearchRuns` while
+  the first runs → the first answers the empty results, the second its own.
 - `results_have_relative_paths`: hits in `src/a.ts` show as `src/a.ts`, with the query's flags
   passed through.
 - `search_dto_shapes`: the JSON of a `SearchResults` with one file and one hit matches the spec.

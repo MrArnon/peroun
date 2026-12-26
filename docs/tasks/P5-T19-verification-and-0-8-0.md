@@ -51,13 +51,13 @@ served by the demo's mocked core, each reachable as `demo.html?state=<id>`:
 ### Browser checks
 
 On the demo build with the test browser driver, headless: every new scene plus `chat`, `live`,
-`settings` and `viewer-code`, in light and dark, at 1280×800, 900×700 and 1280×1200; the
-page-scroll assertions of P3-T18 at each size; in `editor`, `files` and `search` no element sticks
-out of its box; the network log of a fresh load shows none of `editorLibrary`, `EditorView`,
-`ExplorerPanel`, `SearchPanel`, `QuickOpen`, `LanguageSettings`, `QueueList`, `QuestionCard` or
-`DiffView`; with each new scene open the log shows no request outside the app's origin; typing in
-the `editor` scene, a search and a quick open make none either. Findings are fixed in one wave
-and shot again.
+`settings` and `viewer-code`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page-scroll
+assertions of P3-T18 at each size; in `editor`, `files` and `search` no element sticks out of its
+box; the network log of a fresh load shows none of `editorLibrary`, `EditorView`, `editorLanguage`,
+`ExplorerPanel`, `SearchPanel`, `QuickOpen`, `LanguageSettings`, `UnsavedDialog`, `QueueList`,
+`QuestionCard` or `DiffView`; with each new scene open the log shows no request outside the app's
+origin; typing in the `editor` scene, a search and a quick open make none either. Findings are fixed
+in one wave and shot again.
 
 ### Manual checks added to P2-T16
 
@@ -76,10 +76,10 @@ Language servers' "Choose program…"; P5-S1's rows.
   `cargo xtask lsp all` (after `--install all`), each with its result and duration; the CI `lsp`
   job's result.
 - Bundle table: initial JS and CSS, the three moved chat parts and `wordDiff`, `EditorView`,
-  `editorLibrary`, `editorShared` (all its files), `ExplorerPanel`, `QuickOpen`, `SearchPanel`,
-  `LanguageSettings` and `ChangesView` (gzip -9), with the change from 0.7.0; initial JS at least
-  1.75 KiB below 0.7.0 after P5-T02's moves and within 1.5 KiB over the moves' result; the gate
-  reports no lazy chunk without a budget.
+  `editorLibrary`, `editorLanguage`, `editorShared` (all its files), `ExplorerPanel`,
+  `UnsavedDialog`, `QuickOpen`, `SearchPanel`, `LanguageSettings` and `ChangesView` (gzip -9), with
+  the change from 0.7.0; initial JS at least 1.75 KiB below 0.7.0 after P5-T02's moves and within
+  1.5 KiB over the moves' result; the gate reports no lazy chunk without a budget.
 - Binary table: the release app binary on macOS arm64 against 0.7.0, with the share of the two
   new crates; the installer sizes on the three systems from the release workflow.
 - Languages table: per language row, the pinned server version, the install command, the time to
@@ -88,8 +88,11 @@ Language servers' "Choose program…"; P5-S1's rows.
 - `docs/verification/plan-5.md`, in the shape of `plan-4.md`: date, machine, commit range, plan
   link; features, tasks, probe facts, gates, bundle, binary, languages, browser checks and
   findings; the manual checks added; known limits (at least: the race of a few system calls
-  between a save's last hash check and its rename; hard-linked files saved in place, not
-  atomically; extended attributes and access lists dropped by a save; no backups of unsaved text
+  between a save's last hash check and its rename; files with several hard links not saved on Unix,
+  and split by a save on Windows; extended attributes and access lists dropped by a save, and on
+  Windows the hidden and system attributes; files with a line over 100,000 characters viewed, not
+  edited; a completion's extra edits (auto-imports) not applied; search patterns over bytes with
+  ASCII-only case folding; no backups of unsaved text
   and no editor tabs across a restart; undo cleared when a clean editor reloads; a session rewind
   restores files over the owner's saved edits; files in legacy encodings read-only; changes appear
   in the file tree on focus, turn end, save or Refresh; search patterns in git's extended syntax;

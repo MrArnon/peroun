@@ -25,13 +25,16 @@ recorded which SDK its pinned version needs.
 ## Behaviour
 
 - **Row:** group `csharp`, name "C#", files `cs` (`csharp`), program `csharp-ls`, no arguments,
-  markers `*.sln`, `*.slnx`, `*.csproj`, not topmost, hint `dotnet tool install --global csharp-ls`,
-  settings `{}`, init options `{}`.
-- **Install:** `dotnet` with `csharp-ls` at the newest version whose runtime the CI runner's and the
-  owner's installed SDKs run (P5-S1's E7 records both); installing a newer SDK as part of `cargo
-  xtask lsp --install` is not one command of a tool the system has, so if no such version exists
-  the rule fails and this task stops as P5-T14 says (C#, Rust and C++ then move to Plan 5b in
-  priority order).
+  markers `*.sln`, `*.slnx`, `*.csproj`, not topmost, hint `dotnet tool install --global csharp-ls
+  --version 0.16.0` (the newest that runs on SDK 8, the controller's ruling; the spec's table gives
+  each version's SDK), settings `{}`, init options `{}`.
+- **Install:** `dotnet` with `csharp-ls` 0.16.0 (the pin of the hint); P5-S1's E7 records the
+  pairing on this machine (SDK 8) and the CI runner's SDKs. If 0.16.0 does not run on one of them,
+  installing another SDK as part of `cargo xtask lsp --install` is not one command of a tool the
+  system has, so the rule fails and this task stops as P5-T14 says (C#, Rust and C++ then move to
+  Plan 5b in priority order).
+- A server that ends at start (a missing runtime) shows "<name> stopped" with its error output in
+  "Show output" (P5-T09's item over the core's ring), so the owner sees which SDK it asked for.
 - **Sample:** `Sample.csproj` (an SDK-style console project for the runner's SDK, nothing to
   restore from the network), `Lib.cs` with `public static class Lib { public static string
   Greet(string name) => "hello " + name; }`, and `Program.cs` calling `Lib.Greet(42);`: an error

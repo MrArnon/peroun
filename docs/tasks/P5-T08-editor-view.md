@@ -22,36 +22,49 @@ features come in P5-T09.
 - Create: `app/ui/src/editor/{setup.ts,theme.ts,keys.ts,tokens.ts,overlay.ts,marks.ts,indent.ts,
   comments.ts,lineEnds.ts,StatusStrip.tsx,ConflictBar.tsx,CompareDialog.tsx,editor.css}`
 - Tests: `app/ui/tests/editor/**`, with `../../src/editor/editorApi` and
-  `../../src/viewer/viewerApi` mocked, `../../src/viewer/tokens/tokenize` mocked except where a
-  test says, the library real in the test DOM as P5-S1's ruling E1 allows (with the helper it
-  names, if any)
+  `../../src/viewer/viewerApi` mocked, `../../src/editor/dirty` real with its functions spied,
+  `../../src/viewer/tokens/tokenize` mocked except where a test says, the library real in the test
+  DOM as P5-S1's ruling E1 allows (with the helper it names, if any)
 - Changelog: `changelog.d/editor.added.md` ("Text files open for editing with the viewer's colours,
   their changes against the last commit, find and replace, and safe saves.")
 
 ## Behaviour
 
-- **Load.** On mount and on each `reloadKey` without unsaved changes: `editorOpen(file.id)`. The
-  text becomes the document; `base` and `lineEnds` are kept. `writable: false` makes the editor
-  read-only (`EditorState.readOnly` and `EditorView.editable` off) with `readOnly` as one alert
-  line above the text. An error answer shows as one alert line with "Reload".
+- **Library.** `EditorView` loads the library with `import("./library")` (dynamic, so it stays
+  its own chunk) and shows "Opening…" until it resolves; tests use P5-T02's await-the-library
+  helper.
+- **Load.** On mount: `unpark(file.path)` first; parked state (text, undo history, selection, base,
+  line ends, the line-end choice) comes back as it was, dirty. Else `editorOpen(file.id)`: the text
+  becomes the document; `base` and `lineEnds` are kept. A text holding a line over
+  `MAX_EDIT_LINE_CHARS` (100,000, or the threshold P5-S1's E2 chose) does not mount the library: the
+  view says "Lines too long to edit here" with "View" (`onMode("file")`). `writable: false` makes
+  the editor read-only (`EditorState.readOnly` and `EditorView.editable` off) with `readOnly` as one
+  alert line above the text. An error answer shows as one alert line with "Reload".
 - **Setup** (`setup.ts`): line numbers, the active line, `drawSelection` with multiple selections
-  and rectangular selection (Alt-drag), history, bracket closing and matching, the search panel
-  with replace, the visible marks below, the indentation unit from `guessIndent`, tab size 4, the
-  wrap setting shared with the viewer (`peroun.viewer.wrap`, Alt+Z by `event.code` `KeyZ`), and a
-  `contentAttributes` label "<name> editor". Line, column and selection reach the status strip.
+  (`EditorView.clickAddsSelectionRange.of(e => e.altKey)`, so ⌘-click and Ctrl-click stay free for
+  go to definition) and rectangular selection (`rectangularSelection({ eventFilter: e => e.altKey &&
+  e.shiftKey })`), history, bracket closing and matching, the search panel with replace, the visible
+  marks below, the indentation unit from `guessIndent`, tab size 4, the wrap setting shared with the
+  viewer (`peroun.viewer.wrap`, Alt+Z by `event.code` `KeyZ`), and a `contentAttributes` label
+  "<name> editor". Line, column and selection reach the status strip.
 - **Keys** (`keys.ts`): the library's default, history and search key maps without every binding
   P5-S1's E4 table gives to the app (at least `Mod-l`, `Mod-i`, `Mod-Alt-g`, and `Mod-g` off
-  macOS), plus `Mod-s` save, `Mod-/` comment toggle, `Ctrl-g` go to line (the library's own
-  go-to-line panel), `F3`/`Shift-F3` find next and previous, and `Escape` closing the panel. A key
-  the app owns is never handled by the editor, so it reaches the app's handler.
+  macOS), plus `indentWithTab` (Tab and Shift+Tab), `Mod-/` comment toggle, `Ctrl-g` go to line
+  (the library's own go-to-line panel), `F3`/`Shift-F3` find next and previous, and `Escape`
+  closing the panel. No save key: ⌘S is the app's Save action (P5-T10), which calls the registry
+  handle. A key the app owns is never handled by the editor, so it reaches the app's handler; no
+  binding of this list runs while `getModifierState("AltGraph")` is true. Escape then Tab (or
+  Ctrl+M, then Tab) moves focus out of the text, as the library provides; the toolbar's "Keys"
+  tooltip says so.
 - **Tokens** (`tokens.ts`): a view plugin that, 200 ms after the last change (and once at load),
   sends the whole text to `tokenize(text, language)` (Plan 4) with `languageFor(file.language,
-  firstLine)`; an answer for an older text is mapped through the changes since (each token run a
-  range, mapped with the change set), so colours stay where their text went; an answer for the
-  current text replaces them. Runs become mark decorations with `class="tok tok-<type>"` (the
-  viewer's `tokens.css` colours). Files over 2,000,000 B or 50,000 lines, and lines over 10,000
-  characters, are not sent (the viewer's constants) and the status strip notes "Highlighting is
-  off for large files".
+  firstLine)`, with at most one request in flight per editor (a newer text waits and is sent when
+  the answer arrives, only its newest version); the tokens are kept as data (ranges and types)
+  mapped through the changes since the text they answer, so colours stay where their text went; mark
+  decorations with `class="tok tok-<type>"` (the viewer's `tokens.css` colours) are built only for
+  the visible ranges, again when the viewport changes. Files over 2,000,000 B or 50,000 lines, and
+  lines over 10,000 characters, are not sent (the viewer's constants) and the status strip notes
+  "Highlighting is off for large files".
 - **Visible marks** (`marks.ts`): the library's special-character highlighting with
   `VISIBLE_CHARS` (U+0000–U+0008, U+000B–U+001F, U+007F–U+009F, U+200B–U+200F, U+202A–U+202E,
   U+2060, U+2066–U+2069, U+FEFF) rendered as a widget whose text is `<U+XXXX>` (upper-case hex,
@@ -59,38 +72,52 @@ features come in P5-T09.
   characters.
 - **Overlay** (`overlay.ts`): with `file.repo` set, `gitFileDiffFull(repo.cwd, repo.path)` after
   each load and save, `buildModel` (Plan 4) on the saved text, then line decorations
-  (`cm-line-added`, `cm-line-changed`), gutter markers (Plan 4's bar shapes: added, changed, the
-  removed triangle), the changed lines' word marks, and the removed rows as block widgets placed
-  before the line that follows them (not part of the text; `contenteditable=false`), with the
-  hidden texts "added", "changed", "removed". "Hide removed lines" folds the widgets into the
-  triangle. A line touched by an unsaved change loses its git mark and gets the hatched
-  `not-saved` gutter marker; the marks of untouched lines map through edits. Plan 4's reasons
-  ("Not in a repository", too large, binary, ignored) show in the summary line, as the viewer
-  shows them. "Show diff" calls `onMode("diff")`; the code viewer's diff mode then adds the note
-  "The diff shows the saved file" while `isDirty(file.path)` (a small change to
-  `viewer/code/CodeView.tsx`, which this lane owns in Plan 5).
-- **Unsaved state.** Any change to the text marks the editor dirty: `setDirty(file.path, true)`,
-  and `registerEditor(file.path, { save, discard })` from mount to unmount; a save that answers
-  `saved`, a reload and `discard` clear it. The document compares against the last saved text, so
-  undoing back to it clears the mark too.
-- **Save.** ⌘S (Ctrl+S) or the registry's `save()`: with `lineEnds` `mixed` and no choice yet, a
-  one-time question "This file mixes line ends. Save with LF or CRLF?" (LF, CRLF, Cancel) first;
+  (`cm-line-added`, `cm-line-changed`), gutter markers (Plan 4's bar shapes, as elements
+  `.cm-gutter-added`, `.cm-gutter-changed`, `.cm-gutter-removed` and `.cm-gutter-not-saved` with
+  `aria-label` "added", "changed", "removed" and "not saved"), the changed lines' word marks, and
+  the removed rows as block widgets placed before the line that follows them (not part of the text;
+  `contenteditable=false`), with the hidden texts "added", "changed", "removed" (elements
+  `.cm-removed-row`). "Hide removed lines" (a toggle with `aria-pressed`) takes every
+  `.cm-removed-row` out and leaves the triangle marker on the following line. A line touched by an
+  unsaved change loses its git mark and gets the hatched `not-saved` gutter marker; the marks of
+  untouched lines map through edits. Plan 4's reasons ("Not in a repository", too large, binary,
+  ignored) show in the summary line, as the viewer shows them. "Show diff" calls `onMode("diff")`;
+  the code viewer's diff mode then adds the note "The diff shows the saved file" while
+  `isDirty(file.path)` (a small change to `viewer/code/CodeView.tsx`, which this lane owns in Plan
+  5).
+- **Unsaved state.** Any change to the text marks the editor dirty: `setDirty(file.path, true)`
+  (`file.path` is the core's canonical plain path, the registry's key everywhere), and
+  `registerEditor(file.path, { save, discard, blocked })` from mount to unmount; a save that
+  answers `saved`, a reload and `discard` clear it. The document compares against the last saved
+  text, so undoing back to it clears the mark too. An unmount while dirty calls `park(file.path,
+  state, handle)` with a handle that saves the parked state through `editorSave` and discards it
+  through `drop`; a clean unmount unregisters.
+- **Gone.** `gone: true` keeps the editor and its text and shows the bar for a gone file below;
+  the file coming back (a new stamp) clears it.
+- **Save.** The registry's `save()` (the app's ⌘S and menu call it): with `lineEnds` `mixed` and no
+  choice yet, a visible editor asks once "This file mixes line ends. Save with LF or CRLF?" (an
+  `alertdialog` with LF, CRLF and Cancel) first, and a hidden one answers `false` at once, its
+  `blocked()` answering "<name> mixes line ends; open it to choose";
   then `editorSave(file.id, text, base.hash, ends)` where `ends` is the choice, else `crlf` for
   `crlf` files and `lf` otherwise. `saved` → the new base, not dirty, the overlay again, and
   "Saved" for 2 s in the status strip; `conflict` → the conflict bar; an error → one alert line
   with the core's text. `save()` answers whether the file was saved. The text in the editor is
   never changed by a save.
-- **A change on disk** (`reloadKey` grows): not dirty → `editorOpen` again; the cursor's line and
-  column, the selection and the first shown line are kept where they still exist; undo history is
-  cleared; "Reloaded: the file changed on disk" shows for 5 s. Dirty → nothing is reloaded and the
-  conflict bar shows.
-- **Conflict bar** (`ConflictBar.tsx`, an alert): "The file changed on disk" with "Show changes"
-  (`editorCompare(file.id, text, ends)` in `CompareDialog`, the hunks in Plan 4's `HunkView`
-  style), "Reload" (asks "Drop your unsaved changes?" then loads), and "Keep mine" (asks "Replace
-  the file on disk with your text?" then saves with the hash of the `conflict` answer's `disk`, or,
-  when it was `null` or came from the stamp, of a fresh `editorOpen`). A conflict whose `disk` is
-  `null` (the file is gone) shows "The file was moved or deleted" with "Copy text" (the whole text
-  to the clipboard) and "Close" (asks when dirty, then `onMode("file")` closes the editor view).
+- **A change on disk** (`reloadKey` grows, from a new stamp or a turn end): `viewerStat(file.id)`
+  first; a stamp equal to `base`'s size and modified time → nothing. A different stamp →
+  `editorOpen(file.id)`; the same hash as `base` → only the stamp is taken (the editor's own save,
+  a touch). A different hash: not dirty → the new text, the cursor's line and column, the
+  selection and the first shown line kept where they still exist, undo history cleared,
+  "Reloaded: the file changed on disk" for 5 s; dirty → the conflict bar, keeping the answer's
+  base as the disk's for "Keep mine", and the text untouched.
+- **Conflict bar** (`ConflictBar.tsx`, `role="alert"`): "The file changed on disk" with "Show
+  changes" (`editorCompare(file.id, text, ends)` in `CompareDialog`, a `role="dialog"` labelled
+  "Changes on disk", the hunks in Plan 4's `HunkView` style), "Reload" (asks "Drop your unsaved
+  changes?" then loads), and "Keep mine" (asks "Replace the file on disk with your text?" then saves
+  with the hash of the `conflict` answer's `disk`, or, when it came from the stamp check, of the
+  base that check read). A conflict whose `disk` is `null`, or `gone`, shows "The file was moved or
+  deleted" with "Copy text" (the whole text to the clipboard) and "Close" (asks when dirty, then
+  `onMode("file")` closes the editor view).
 - **Line ends** (`lineEnds.ts`): the status strip's line-end item opens a two-item menu ("LF",
   "CRLF"); a choice changes the ends the next save writes and marks the editor dirty.
 - **Status strip** (`StatusStrip.tsx`, a status region): "Ln 12, Col 4" ("(3 selected)" with a
@@ -111,7 +138,7 @@ features come in P5-T09.
   white space: mostly tabs → `"\t"`; else the most common step between successive indented lines
   among 2, 4 and 8 → that many spaces; nothing to go on → 4 spaces.
 - **Line and column.** `line` and `column` (on mount and when they change) put the cursor there,
-  scrolled to the middle, and mark the line as the viewer's `line-target` does.
+  scrolled to the middle, and mark the line with the class `line-target`, as the viewer does.
 - **Theme** (`theme.ts`): the library's theme from the `--editor-*` and `--syntax-*` tokens; no
   animation under reduced motion.
 
@@ -122,7 +149,7 @@ features come in P5-T09.
 export default function EditorView(props: EditorProps): JSX.Element;   // P5-T02's EditorProps
 // editor/keys.ts
 export const APP_KEYS: readonly string[];      // the library's key names the editor gives up
-export function editorKeymap(platform: "mac" | "other", save: () => void): KeyBinding[];
+export function editorKeymap(platform: "mac" | "other"): KeyBinding[];   // no save binding
 // editor/marks.ts
 export const VISIBLE_CHARS: RegExp;
 export function markText(codePoint: number): string;     // "<U+202E>"
@@ -139,7 +166,11 @@ export function lineMarks(model: ChangeModel, touched: ReadonlySet<number>, line
   : LineMarkKind[];                              // touched: 0-based lines edited since the save
 // editor/tokens.ts
 export const TOKENS_DELAY_MS = 200;
+// editor/EditorView.tsx
+export const MAX_EDIT_LINE_CHARS = 100_000;      // or the threshold P5-S1's E2 chose
 ```
+
+`ChangeModel` is Plan 4's, from `viewer/code/changes/model.ts`.
 
 Tests may import these modules directly; they render `EditorView` with a `ViewerFile` built in the
 test.
@@ -151,7 +182,8 @@ UI, `app/ui/tests/editor/`:
 - `opens_the_text_with_its_base`: `editorOpen` answering `"a\nb\n"` → the editor holds that text;
   the status strip shows "Ln 1, Col 1", "LF", "UTF-8" and the language name.
 - `edits_mark_the_file_unsaved`: typing calls `setDirty(path, true)` once; undoing back clears it.
-- `save_sends_text_base_and_line_ends`: Mod-s → `editorSave(id, text, base.hash, "lf")`; a CRLF
+- `save_sends_text_base_and_line_ends`: the registered handle's `save()` → `editorSave(id, text,
+  base.hash, "lf")`; Mod-s dispatched in the editor is not handled by it (no save binding); a CRLF
   file → `"crlf"`; the text in the editor is unchanged.
 - `saved_answer_updates_the_base`: after `saved`, the next save sends the new hash, the file is not
   dirty, "Saved" shows, and `gitFileDiffFull` is asked again.
@@ -165,8 +197,27 @@ UI, `app/ui/tests/editor/`:
   its hunks show with `-` and `+` rows.
 - `clean_editor_reloads_and_keeps_the_cursor`: not dirty, a new `reloadKey` with a changed text →
   the new text, the cursor on the same line and column, "Reloaded: the file changed on disk".
-- `dirty_editor_does_not_reload`: dirty, a new `reloadKey` → `editorOpen` not called, the bar
-  shows.
+- `own_save_does_not_reload`: after a save answering `saved`, a new `reloadKey` with
+  `viewerStat` answering the saved stamp → `editorOpen` not called, undo history kept.
+- `turn_end_without_a_change_keeps_undo`: a new `reloadKey` whose stamp equals the base → nothing
+  reloaded; a different stamp whose `editorOpen` answers the same hash → only the stamp is taken.
+- `dirty_editor_shows_the_bar_only_for_another_hash`: dirty, a new stamp and a different hash →
+  the bar, the text untouched; the same hash → no bar.
+- `dirty_editor_survives_a_remount`: unmount while dirty (`park` called) and mount again with the
+  same `file.path` → the same text, undo still steps back through the edits, still dirty;
+  `saveAll()` between the two saves the parked text.
+- `gone_keeps_the_text`: `gone: true` with unsaved text → the text stays and "The file was moved
+  or deleted" shows with "Copy text".
+- `hidden_mixed_file_does_not_ask`: with `visible: false`, `lineEnds: "mixed"` and no choice, the
+  handle's `save()` answers `false` without a question and `blocked()` names the file.
+- `very_long_lines_are_not_edited`: a text with a 100,001-character line → "Lines too long to edit
+  here" and no editor; "View" calls `onMode("file")`.
+- `mod_click_does_not_add_a_cursor`: a ⌘-click (Ctrl-click off macOS) keeps one selection range;
+  an Alt-click adds one.
+- `altgr_text_is_typed_not_bound`: a key with `getModifierState("AltGraph")` true runs no editor
+  binding.
+- `tokens_build_only_for_the_viewport`: with 50,000 lines and a mocked token answer, the rendered
+  token spans belong only to lines in the viewport; one `tokenize` in flight at a time.
 - `gone_file_offers_copy_and_close`: `conflict` with `disk: null` → "The file was moved or
   deleted", "Copy text" writes the text to the clipboard.
 - `mixed_line_ends_ask_once`: `lineEnds: "mixed"` → the first save asks; choosing CRLF saves with
@@ -190,7 +241,9 @@ UI, `app/ui/tests/editor/`:
   with the hidden "removed" text, not part of the document text.
 - `edited_lines_get_the_not_saved_mark`: `lineMarks` gives `notSaved` for touched lines and the git
   kind for the rest; typing on an added line shows the hatched marker there.
-- `hide_removed_lines_folds_the_widgets`.
+- `hide_removed_lines_folds_the_widgets`: pressing "Hide removed lines" removes every
+  `.cm-removed-row` and leaves `.cm-gutter-removed` on the following line; pressing again brings
+  them back.
 - `app_keys_win`: `APP_KEYS` holds `Mod-l` and `Mod-i`; Mod-l dispatched in the editor is not
   handled (its event is not prevented) and the selection is unchanged.
 - `go_to_line_with_ctrl_g`: Ctrl+G opens the go-to-line panel on every platform.
@@ -205,8 +258,10 @@ UI, `app/ui/tests/editor/`:
 - `done_returns_to_the_viewer`: not dirty → `onMode("file")`; dirty → the question first.
 - `diff_note_for_unsaved_files`: the code viewer in diff mode with `isDirty(path)` shows "The diff
   shows the saved file".
-- `editor_is_lazy`: `kinds.ts`'s `EDITOR` imports `../editor/EditorView` dynamically and no
-  initial module imports `editor/library.ts` or `@codemirror/*`.
+- `editor_is_lazy`: by reading the sources, `kinds.ts`'s `EDITOR` imports `../editor/EditorView`
+  dynamically, `EditorView.tsx` imports `./library` only through `import()`, and no file outside
+  `src/editor/` imports `@codemirror/*` or `editor/library`; that no initial chunk holds them is
+  P5-T19's network check and the bundle gate's.
 
 ## Steps
 

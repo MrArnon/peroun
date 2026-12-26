@@ -32,7 +32,10 @@ beside ADR 0013 (viewer file access).
 
 - `load(path, limit)` opens the file as a regular file without waiting (no FIFO blocks), reads at
   most `limit` + 1 bytes (more is `TooLarge`), and decodes as the viewer does: a UTF-8 BOM, a UTF-16
-  LE or BE BOM, else UTF-8; invalid sequences are replaced and mark the text `lossy`. Line ends are
+  LE or BE BOM, else UTF-8; invalid UTF-8 sequences, an unpaired UTF-16 surrogate and an odd
+  trailing byte after a UTF-16 BOM are replaced and mark the text `lossy` (the viewer's decoder
+  keeps the UTF-16 label for the last two; this one is stricter, since a save would write the
+  replacement). Line ends are
   found before they are normalised: only `\r\n` → `Crlf`, only `\n` → `Lf`, none → `None`, any
   other mix (a bare `\n` beside `\r\n`, or a bare `\r`) → `Mixed`. The text handed out has `\n`
   only (`\r\n` and a bare `\r` each become `\n`). The hash is the SHA-256 of the bytes read, as
@@ -45,16 +48,16 @@ beside ADR 0013 (viewer file access).
 
 - `save(path, bytes, base_hash, limit)`: more than `limit` bytes is `TooLarge`. The file is read
   again (as `load` reads it); a different hash answers `Conflict { disk: Some(base) }`, a missing
-  file `Conflict { disk: None }`, and nothing is written. Otherwise:
-  - one link to the file (or not Unix): a temporary file `.<name>.peroun-<16 hex>.tmp` is created
+  file or one now past `limit` `Conflict { disk: None }`, and nothing is written. On Unix a target
+  with more than one hard link (`MetadataExt::nlink`) answers `Linked` and nothing is written.
+  Otherwise:
+  - a temporary file `.peroun-<16 hex>.tmp` (short, so a long target name never passes the
+    system's name limit) is created
     in the same folder with `create_new` (so an existing name, or a link planted there, fails and
     a new name is tried, at most 8 times), given the target's permission bits on Unix, written,
     flushed (`sync_all`); the hash is checked once more; the temporary file is renamed over the
     target; on Unix the folder is flushed. On Windows a rename refused because the target is in
     use is tried again 3 times, 100 ms apart, then answers `InUse`.
-  - several hard links (Unix): the target is opened for writing without following a link
-    (`O_NOFOLLOW` through `OpenOptionsExt::custom_flags`, which needs no `unsafe`), checked to be
-    the same file (device and inode) as the path's entry, truncated and written, then flushed.
   - any error after the temporary file exists removes it; the target is unchanged. A target the
     system refuses to replace for permission answers `ReadOnly`; a Windows file with the
     read-only attribute answers `ReadOnly` before anything is written.
@@ -63,33 +66,34 @@ beside ADR 0013 (viewer file access).
 
 ### Compare (`peroun-edit::compare`)
 
-- `compare(path, bytes, git, temp_dir, limits)` writes `bytes` to a new file in `temp_dir` (the
-  app's own temporary folder, never a repository), runs `git diff --no-index --no-color
-  --no-ext-diff --no-textconv -U3 -- <path> <temp file>` with `temp_dir` as the working directory,
-  the Changes view's environment and `-c core.fsmonitor=false`, exit status 1 meaning "differs",
-  and parses the patch with `peroun_git::parse_patch` into hunks, old side the file and new side
-  the text. The temporary file is removed whatever happens. A diff past the Changes view's limits
-  answers `too_large`.
+- `compare(path, bytes, git, temp_dir, limits)` refuses more than `TEXT_LIMIT` bytes (`TooLarge`),
+  writes `bytes` to a new file in `temp_dir` (the app's own temporary folder, never a repository)
+  and calls `peroun_git::diff_no_index(git, temp_dir, path, temp file, limits)` (P5-T02: `git diff
+  --no-index` with the Changes view's flags and environment, exit status 1 meaning "differs", run
+  from `temp_dir` with `GIT_CEILING_DIRECTORIES` set to it) with both paths in their plain form (no
+  Windows verbatim prefix); old side the file, new side the text. The temporary file is removed
+  whatever happens. A diff past the Changes view's limits answers `too_large`.
 
 ### Commands (`app/src-tauri/src/editor/save.rs`)
 
 - **The write rule** (spec, section 2), in `writable(state, id, known)`: `state.granted_as(id)`
   (Plan 4: the path still a regular file inside its root, under its granted name) with the kind
   recorded at open; the kind is `code`, `markdown` or `html`; the origin is not `Server`; the
-  file's folder passes `check_known` now, or the origin is `Picked`; no component of the path
-  below the known folder (or below the picked file's folder) is `.git`. A refusal answers
+  file's folder passes `check_known` now, or the origin is `Picked`; no component of the whole
+  canonical path is `.git`, picked or not. A refusal answers
   `"This file cannot be saved here"`.
 - `editor_open(id)`: `load` with the viewer's text limit (10,485,760 B); `writable` is the rule
   above and not `lossy`; `read_only` is the fixed line when it is not: "Some characters could not
   be read; editing is off so the file is not damaged" (lossy), "This file is outside the folders
   Peroun knows; it opens read-only" (no known folder, not picked), "Files inside .git are not
-  edited here", "This file cannot be saved here" (anything else). A file whose kind changed since
+  edited here", "This file has other names on disk; it is not saved here" (Unix, more than one
+  hard link), "This file cannot be saved here" (anything else). A file whose kind changed since
   its id was opened answers Plan 4's `"The file changed; open it again"`.
 - `editor_save(id, text, base_hash, line_ends)`: the rule again, then `encode` with the encoding
   `load` finds now (a file whose encoding changed answers `conflict`), then `save`; `Written`
   becomes `SaveOutcome::Saved`, `Conflict` stays one. Errors become the spec's fixed lines: "Too
-  large to save here", "The file is read-only", "The file is in use by another program", "The
-  file could not be saved".
+  large to save here", "The file is read-only", "The file is in use by another program", "This file
+  has other names on disk; it is not saved here" (`Linked`), "The file could not be saved".
 - `editor_compare(id, text, line_ends)`: the id must be granted (any origin); `compare` with the
   app's temporary folder and the git `with_git` finds; the answer is the Changes view's
   `FileDiff` for the file's relative path.
@@ -116,7 +120,7 @@ pub const TEXT_LIMIT: u64 = 10_485_760;
 #[derive(Debug, Clone, PartialEq, Eq)] pub struct Stamp { pub hash: String, pub bytes: u64, pub modified_ms: u64 }
 #[derive(Debug, Clone, PartialEq, Eq)] pub struct Loaded { pub text: String, pub encoding: Encoding,
     pub lossy: bool, pub line_ends: LineEnds, pub stamp: Stamp }
-#[derive(Debug, Clone, PartialEq, Eq)] pub enum EditError { Unreadable, TooLarge, ReadOnly, InUse, Failed }
+#[derive(Debug, Clone, PartialEq, Eq)] pub enum EditError { Unreadable, TooLarge, ReadOnly, InUse, Linked, Failed }
 pub fn load(path: &Path, limit: u64) -> Result<Loaded, EditError>;
 pub fn encode(text: &str, encoding: Encoding, ends: WriteEnds) -> Vec<u8>;
 pub fn hash_hex(bytes: &[u8]) -> String;
@@ -138,10 +142,15 @@ pub const CANNOT_SAVE: &str = "This file cannot be saved here";
 Tests set up ids through Plan 4's `ViewerState::admit`, `admit_picked`, `admit_relative`,
 `record_kind` and P5-T02's `grant_read`, with `ResolvedPaths` for links.
 
+Tests that rely on a refused permission (a read-only folder, a 0o444 file) skip when they run
+as root, as the Linux container may.
+
 ## Tests
 
 Rust, `crates/peroun-edit/tests/text.rs`:
 
+- `utf16_damage_is_lossy`: a UTF-16 LE text with an unpaired surrogate, and one with an odd
+  trailing byte, load as `lossy`.
 - `decodes_as_the_viewer_does`: the fixtures' UTF-8, UTF-8 with BOM, UTF-16 LE and BE texts give
   their encodings and texts; the invalid-UTF-8 fixture gives `lossy` with U+FFFD.
 - `line_ends_are_found`: LF only → `Lf`, CRLF only → `Crlf`, CRLF with one bare LF → `Mixed`, a
@@ -166,8 +175,11 @@ Rust, `crates/peroun-edit/tests/save.rs`, in temporary folders:
 - `permissions_are_kept` (Unix): a file with mode 0o750 keeps 0o750.
 - `symlinks_keep_pointing_at_the_file` (Unix): saving through the canonical path of a link's
   target leaves the link a link that reads the new bytes.
-- `hard_links_stay_joined` (Unix): with a second hard link, both names read the new bytes and the
-  inode is unchanged.
+- `hard_linked_files_are_refused` (Unix): with a second hard link, `save` answers `Linked` and both
+  names keep the old bytes.
+- `long_names_save`: a target whose name is 250 bytes long saves (the temporary name is short).
+- `a_file_grown_past_the_limit_is_a_conflict`: a file rewritten to `limit` + 1 bytes after the
+  load → `Conflict { disk: None }`, nothing written.
 - `a_failed_write_leaves_the_old_file` (Unix): with the folder made read-only, `save` answers an
   error, the old bytes stay and no temporary file remains.
 - `read_only_files_are_refused`: (Unix) a 0o444 file in a read-only folder, (Windows) a file with
@@ -190,6 +202,8 @@ Rust, `app/src-tauri/tests/editor_save.rs`, with `editor_*_with` and Plan 4's `V
 - `link_files_outside_known_folders_are_read_only`: a chat-link file outside every known folder
   opens read-only with the outside line, and a save answers `CANNOT_SAVE`.
 - `server_grants_are_read_only`: a `grant_read` file opens read-only; a save is refused.
+- `picked_files_under_git_are_refused`: `admit_picked` on `.git/hooks/pre-commit` of a repository
+  outside every known folder opens read-only with the `.git` line, and a save is refused.
 - `git_folders_are_never_written`: `.git/config` and `.git/hooks/pre-commit` inside a known
   repository open read-only with the `.git` line; a save is refused and the bytes stay.
 - `lossy_and_non_text_files_are_read_only`: the invalid-UTF-8 fixture opens read-only with the

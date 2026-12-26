@@ -16,8 +16,8 @@ go to definition and completion, and shows the server's state; Settings gains th
 
 ## Files
 
-- Modify: `app/ui/src/editor/EditorView.tsx` (the language glue's hook and the strip's slot),
-  `app/ui/src/editor/lsp/LanguageSettings.tsx` (the placeholder)
+- Modify: `app/ui/src/editor/EditorView.tsx` (the `lspOpen` call, the lazy load of the glue and
+  the strip's slot), `app/ui/src/editor/lsp/{language.ts,LanguageSettings.tsx}` (the placeholders)
 - Create: `app/ui/src/editor/lsp/{useLanguage.ts,sync.ts,diagnostics.ts,hover.ts,definition.ts,
   completion.ts,snippets.ts,ConsentBar.tsx,ServerItem.tsx,lsp.css}`
 - Tests: `app/ui/tests/editor-lsp/**`, with `../../src/editor/editorApi` mocked and
@@ -28,26 +28,31 @@ go to definition and completion, and shows the server's state; Settings gains th
 ## Behaviour
 
 - **Opening.** When the editor is writable and visible for the first time: `lspOpen(file.id, 1,
-  text)` (the core decides whether a server applies). The answer's `docId` and `status` are
+  text)` (the core decides whether a server applies), from `EditorView` itself. Only an answer
+  other than state `none` loads the glue, `import("./lsp/language")` (the `editorLanguage` chunk,
+  at most 7 KiB), so a file with no server loads none of it. The answer's `docId` and `status` are
   kept; state `none` hides every language feature and the strip's item; `consent` shows the bar;
   `notFound` shows the strip's item "No <name> language server" with the program list in its
   tooltip and a link to Settings → Language servers.
-- **Consent bar** (`ConsentBar.tsx`, a status region): "Language features run `<program>` on this
-  folder's code, and it may run the project's own tools. Turn them on for <folder name>?" with
-  "Turn on" (`lspSetFolder(status.folder, true)`, then `lspOpen` again) and "Not now" (hidden for
-  every editor of that folder until the window closes, kept in module state).
-- **Sync** (`sync.ts`): each transaction's changes become `TextChange`s with UTF-16 ranges
-  computed on the document before the change (the library's positions are UTF-16 offsets; lines
-  and characters from its `Text`), collected and sent at most every 100 ms with a version one
-  higher than the last; `resync: true` sends the whole text once (`range: null`) with the next
-  version. A save sends `lspSave`; closing the editor or leaving edit mode `lspClose`.
+- **Consent bar** (`ConsentBar.tsx`, a status region): "Language features run `<program>` (its
+  absolute path, `status.program`, as the code's tooltip) on this folder's code, and it may run the
+  project's own tools. Turn them on for <folder name>?" with "Turn on" (`lspSetFolder(status.folder,
+  true)`, then `lspOpen` again) and "Not now" (hidden for every editor of that folder until the
+  window closes, kept in module state).
+- **Sync** (`sync.ts`): each transaction's changes become `TextChange`s with UTF-16 ranges computed
+  on the document before the change (the library's positions are UTF-16 offsets; lines and
+  characters from its `Text`), listed from the last position to the first, so each applies to the
+  result of the ones before it, as the protocol and the core read a change list (a change of several
+  cursors is relative to the state before all of them), collected and sent at most every 100 ms with
+  a version one higher than the last; `resync: true` sends the whole text once (`range: null`) with
+  the next version. A save sends `lspSave`; closing the editor or leaving edit mode `lspClose`.
 - **Diagnostics** (`diagnostics.ts`): `lsp://diagnostics` events for this `docId` whose version is
-  `null` or the current one become the library's diagnostics (`setDiagnostics`; messages as text,
-  never markup) with a gutter marker per line by the worst severity (error ✕, warning ▲,
-  information ●, hint ○, with the `--diag-*` colours), and the strip's "2 errors, 1 warning" item;
-  F8 and Shift+F8 (and a click on the item) move to the next and previous diagnostic and open its
-  tooltip. An older version's event is dropped. Diagnostics map through edits until the next
-  event.
+  `null` or the last version sent to the core become the library's diagnostics (`setDiagnostics`;
+  messages as text, never markup) with a gutter marker per line by the worst severity (error ✕,
+  warning ▲, information ●, hint ○, with the `--diag-*` colours), and the strip's "2 errors, 1
+  warning" item; F8 and Shift+F8 (and a click on the item) move to the next and previous diagnostic
+  and open its tooltip. An older version's event is dropped. Diagnostics map through edits until the
+  next event.
 - **Hover** (`hover.ts`): the library's hover tooltip after 600 ms of rest on a word, and at the
   cursor with ⌘I (Ctrl+I); `lspHover(docId, position)`; the Markdown renders with Plan 4's
   `MarkdownBody` inside the tooltip (text nodes; links inert with their address as a tooltip;
@@ -86,7 +91,9 @@ go to definition and completion, and shows the server's state; Settings gains th
 their severity as text in the tooltip and in the strip, and as a shape in the gutter; the
 definition list is a listbox; completion follows the library's listbox pattern.
 
-**Budget:** within `EditorView`'s 16 KiB; `LanguageSettings` at most 3 KiB.
+**Budget:** `editorLanguage` (everything under `editor/lsp/` but the settings) at most 7 KiB;
+`EditorView` keeps its 16 KiB for P5-T08's code and the `lspOpen` call; `LanguageSettings` at most
+3 KiB.
 
 ## Interfaces
 
@@ -112,12 +119,19 @@ UI, `app/ui/tests/editor-lsp/`:
 
 - `opens_a_document_once`: a writable editor calls `lspOpen(id, 1, text)` once; a read-only one
   never; state `none` shows no server item.
-- `consent_bar_turns_the_folder_on`: state `consent` → the bar naming the program; "Turn on" calls
+- `consent_bar_turns_the_folder_on`: state `consent` → the bar naming the program, its absolute
+  path as the tooltip; "Turn on" calls
   `lspSetFolder(folder, true)` and `lspOpen` again.
 - `not_now_lasts_the_window`: "Not now" hides the bar for a second editor in the same folder.
 - `changes_are_sent_as_utf16_ranges`: typing `x` after `é😀` on line 0 sends `{ range: { start:
   { line: 0, character: 3 }, end: … }, text: "x" }` with version 2, within 100 ms;
   `toChanges` on a deletion across lines gives the old range.
+- `multi_cursor_changes_apply_in_sequence`: two cursors typing `x` at characters 2 and 6 of
+  `abcdefgh` give changes listed last first; applying them in order (the P5-T06
+  `Document::apply` rule, re-implemented in the test) to `abcdefgh` gives the editor's text
+  `abxcdefxgh`.
+- `no_server_loads_no_glue`: an `lspOpen` answer with state `none` never imports
+  `./lsp/language`.
 - `resync_sends_the_whole_text`: an answer `resync: true` makes the next send `range: null` with
   the whole text.
 - `diagnostics_show_marks_and_messages_as_text`: an event with an error and a warning → two
@@ -151,5 +165,6 @@ UI, `app/ui/tests/editor-lsp/`:
 - [ ] Write the tests above in a sparse worktree; run `npm run --workspace app/ui test:run --
   tests/editor-lsp`; they fail. Commit `test(P5-T09): …`.
 - [ ] Sync, diagnostics, hover, definition, completion, snippets, the bar, the item, the settings.
-- [ ] The tests pass; `cargo xtask check` passes; `EditorView` still within 16 KiB.
+- [ ] The tests pass; `cargo xtask check` passes; `EditorView` within 16 KiB and `editorLanguage`
+  within 7 KiB.
 - [ ] `feat(P5-T09): …`.

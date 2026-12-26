@@ -35,7 +35,8 @@ out to make room.
   P5-S1 and the language tasks' test authors.
 - Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the bundle budget gate). P5-T02 moves three chat
   parts into lazy chunks first; the plan then adds at most 1.5 KiB of initial JS, 0.4 KiB in
-  P5-T02 and 1.1 KiB in P5-T10. Every new view and library is a lazy chunk with a file in
+  P5-T02 and 1.1 KiB in P5-T10. As Plan 4 ruled, those shares are guidance; the gate and the plan
+  cap of 172,711 B are binding. Every new view and library is a lazy chunk with a file in
   `app/ui/lazy-chunks.d/`, all added by P5-T02.
 - No network calls or telemetry by the app. Language servers are the owner's programs, started
   only after consent; the JSON server gets no schema associations. Tooling (`cargo xtask lsp`,
@@ -74,7 +75,8 @@ out to make room.
 2. A file changed on disk since it was loaded, or gone → `conflict`, nothing written; "Keep mine"
    saves only with the disk's hash (P5-T03, P5-T08).
 3. A save that fails part-way (a read-only folder, a full disk in P5-S1's container check) leaves
-   the old bytes and no temporary file; permissions, symbolic links and hard links survive; UTF-8
+   the old bytes and no temporary file; permissions and symbolic links survive, and a file with a
+   second hard link is refused (Unix); UTF-8
    with a BOM, UTF-16 and CRLF round-trip byte for byte (P5-T03).
 4. `editor_compare` and every git command on the hostile repository (`core.fsmonitor`,
    `diff.external`, a textconv driver, `core.pager`, a clean filter) never run its marker
@@ -103,7 +105,15 @@ out to make room.
 13. The app's keys win inside the editor; ⌘S saves once (P5-T08, P5-T10).
 14. None of the new chunks loads at start; initial JS ends within 1.5 KiB over P5-T02's moves
     (P5-T02, P5-T10, P5-T19).
-15. Each language's integration test runs the real server under `cargo xtask lsp` and fails, never
+15. A dirty editor survives a remount (a tab moved to another pane, a gone file, a reopen): its
+    text, undo and mark stay, and the guards still ask (P5-T02, P5-T08, P5-T10).
+16. The editor's own save and a turn end never reload it or raise a conflict: stamp first, then
+    hash (P5-T08, `own_save_does_not_reload`).
+17. A 16 MiB server message of minimal items decodes under a 64 MiB peak (P5-T06,
+    `bulk_completion_decodes_within_a_bounded_peak`).
+18. A server that stops reading never blocks a caller, the hub or the quit; eight stuck servers
+    stop within 3 s (P5-T06, P5-T07).
+19. Each language's integration test runs the real server under `cargo xtask lsp` and fails, never
     skips, when the server is missing (P5-T14 to P5-T18).
 
 ## Owner decisions
@@ -146,9 +156,11 @@ Frozen after P5-T02: `app/ui/src/api.ts`, `app/ui/src/editor/{editorApi,dirty,ty
 `app/ui/src/viewer/{types,openFile,kinds}.ts`, `app/ui/src/viewer/{ViewerView,ViewerSlot}.tsx`,
 `app/ui/src/workspace/{ActivityBar,Shell,SettingsView}.tsx`,
 `app/ui/src/chat/{ChatView,MessageList,ToolCard}.tsx`, `app/ui/src/App.css`,
-`app/ui/vite.config.ts`, `app/ui/tests/helpers/**`, `app/src-tauri/src/lib.rs`,
+`app/ui/vite.config.ts`, `app/ui/src/ui/icons.tsx`, `app/ui/tests/helpers/**`,
+`app/src-tauri/src/lib.rs`,
 `app/src-tauri/src/editor/{mod,lsp_types}.rs`, `app/src-tauri/src/viewer/access.rs`,
-`app/src-tauri/tauri.conf.json`, `crates/peroun-git/src/lib.rs`, `crates/peroun-lsp/src/lib.rs`,
+`app/src-tauri/tauri.conf.json`, `crates/peroun-git/src/{lib,changes}.rs`,
+`crates/peroun-lsp/src/lib.rs`,
 the `Row` type in `crates/peroun-lsp/src/table.rs`, `xtask/src/{main,budget,check}.rs`, every
 `Cargo.toml`, `Cargo.lock`, `app/ui/package.json`, `package-lock.json`, `deny.toml`,
 `typos.toml`, `THIRD_PARTY_NOTICES.md`, `docs/adr/README.md` and every lazy-chunk budget file. A
@@ -162,8 +174,17 @@ Cross-lane facts that hold without shared files:
   the core.
 - `ViewerState::origin` and `grant_read` exist from P5-T02 with their behaviour; lane A reads
   origins for the write rule, lane D grants server-named files with `grant_read`.
-- `editor/dirty.ts` is complete from P5-T02: lane E registers editors and marks them, lane F's
-  guards and Save All read it, lanes G and H follow it for "not saved" marks and refreshes.
+- `editor/dirty.ts` is complete from P5-T02: lane E registers editors, marks them and parks a
+  dirty editor's state across a remount, lane F's guards and Save All read it (and drop parked
+  state when a tab closes), lanes G and H follow it for "not saved" marks and refreshes. Its keys
+  are the core's canonical plain paths; the tree builds the same form from `FolderList.root`.
+- `ViewerView` (frozen) passes `gone` to the editor, keeps the kind view's first shown line
+  (`onTopLine`, which lane E's `CodeView` reports) and gives the header `onEdit`, which lane F's
+  Edit button calls; `ShellHandle.showView` and `Shell`'s `onView` exist from P5-T02 for lane F.
+- `peroun-git`'s `changes.rs` helpers (`filters_off`, `inside`, `ignored_flags`, `batches`, the
+  untracked-file diff) are `pub(crate)` from P5-T02 for lanes B and C, and `diff_no_index` is real
+  for lane A; `peroun_edit::text::hash_hex` and `peroun_lsp::table::row_for` are real and tested
+  from P5-T02, so every lane's coverage step has data for both new crates.
 - The editor reuses Plan 4's modules as they are: `viewer/tokens/{tokenize,languages}.ts` and
   `tokens.css`, `viewer/code/changes/model.ts`, `viewer/code/lines.tsx`,
   `viewer/markdown/MarkdownBody.tsx`, `viewer/tokens/CodeBlock.tsx`, `changes/HunkView.tsx` and
@@ -209,20 +230,26 @@ chunk names and budgets; the two crate skeletons, the `peroun-git` and `peroun-l
 `Row` type; ADR placeholders; `cargo xtask lsp` routed. **Tests:**
 `editor_wrappers_invoke_their_commands`, `initial_api_holds_two_editor_wrappers`,
 `chat_parts_load_lazily`, `new_slots_are_lazy`, `activity_bar_has_files_and_search`,
-`edit_mode_routes_text_kinds_to_the_editor`, `dirty_registry`,
+`edit_mode_routes_text_kinds_to_the_editor`, `gone_keeps_the_editor_in_edit_mode`,
+`edit_starts_at_the_first_shown_line`, `shell_shows_a_view_on_request`, `dirty_registry`,
+`parked_editors_stay_dirty_and_savable`,
 `editor_tokens_exist_in_both_themes`, `editor_tokens_meet_contrast`,
 `editor_types_serialise_in_camel_case`, `enum_names`, `grant_origins_are_recorded`,
-`server_grants_are_read_only_reads`, `lsp_is_a_subcommand`.
+`server_grants_are_read_only_reads`, `lsp_is_a_subcommand`, `hash_hex_is_sha256`,
+`row_for_finds_by_extension`, `diff_no_index_compares_two_files`.
 
 ### P5-T03: Saving files (lane A)
 
-`peroun-edit`: loading with the hash and line ends, encoding back, the hash-checked atomic save
-(in place for hard links), compare through git outside any repository; the write rule and the
+`peroun-edit`: loading with the hash and line ends (UTF-16 damage lossy), encoding back, the
+hash-checked atomic save (refusing files with several hard links on Unix), compare through git
+outside any repository; the write rule and the
 three commands; ADR 0014. **Tests:** `decodes_as_the_viewer_does`, `line_ends_are_found`,
 `encode_round_trips_byte_for_byte`, `hash_is_sha256_hex`, `too_large_and_special_files`,
 `saves_replace_the_file_atomically`, `a_changed_file_is_a_conflict`,
 `a_gone_file_is_a_conflict_without_a_base`, `keep_mine_saves_with_the_disk_hash`,
-`permissions_are_kept`, `symlinks_keep_pointing_at_the_file`, `hard_links_stay_joined`,
+`permissions_are_kept`, `symlinks_keep_pointing_at_the_file`, `hard_linked_files_are_refused`,
+`long_names_save`, `a_file_grown_past_the_limit_is_a_conflict`, `utf16_damage_is_lossy`,
+`picked_files_under_git_are_refused`,
 `a_failed_write_leaves_the_old_file`, `read_only_files_are_refused`, `too_large_bytes_are_refused`,
 `compare_shows_disk_against_the_text`, `compare_runs_no_repository_configuration`,
 `known_folder_files_are_writable`, `picked_files_are_writable`,
@@ -238,10 +265,13 @@ followed; `git grep` with the Changes view's safety, marks per occurrence, UTF-1
 the time limit. **Tests:** `fixed_strings_are_marked_on_every_occurrence`, `case_and_whole_word`,
 `regular_expressions`, `a_query_starting_with_a_dash_is_text`, `include_glob`,
 `ignored_and_binary_files_are_not_searched`, `outside_a_work_tree`, `unicode_columns_are_utf16`,
-`long_lines_are_cut_around_the_match`, `caps_stop_the_search`, `invalid_patterns_say_so`,
+`long_lines_are_cut_around_the_match`, `caps_stop_the_search`, `odd_file_names_are_literal`,
+`regex_hits_never_split_a_character`, `crlf_lines_lose_their_cr`, `stop_ends_a_run`,
+`invalid_patterns_say_so`,
 `repository_programs_never_run`, `lists_one_level_sorted`, `git_folder_is_hidden`,
 `rel_must_stay_inside`, `links_are_marked_not_followed`, `folders_are_bounded`,
 `odd_names_are_counted`, `files_list_needs_a_known_folder`, `search_needs_a_known_folder`,
+`a_newer_search_stops_the_older`,
 `results_have_relative_paths`, `search_dto_shapes`.
 
 ### P5-T05: Staged and unstaged changes in the core (lane C)
@@ -268,26 +298,34 @@ the table's lookups, the sample driver for the language tests. **Tests:** `reads
 `bad_changes_ask_for_resync_and_change_nothing`, `completion_is_capped`,
 `completion_edits_stay_on_one_line`, `hover_markup_becomes_one_string`, `diagnostics_are_capped`,
 `locations_from_each_shape`, `unknown_fields_are_ignored`, `undecodable_input_answers_nothing`,
+`bulk_completion_decodes_within_a_bounded_peak`, `bulk_hover_list`, `bulk_diagnostics`,
 `initialize_declares_only_the_used_capabilities`, `documents_reach_the_server`,
 `full_sync_servers_get_whole_text`, `server_requests_get_fixed_answers`, `events_arrive`,
 `answers_are_decoded`, `requests_time_out`, `a_newer_request_cancels_the_older`,
 `oversized_or_malformed_messages_stop_the_server`, `shutdown_then_exit_then_kill`,
-`exit_by_itself_is_reported`, `stderr_is_kept_to_the_ring`, `children_follow_the_ruling`,
+`exit_by_itself_is_reported`, `a_server_that_stops_reading_is_stopped_not_waited_on`,
+`start_answers_starting_before_initialize`, `configuration_sections_are_dotted`,
+`resolve_works_per_document`, `sample_check_drives_the_fake_server`,
+`stderr_is_kept_to_the_ring`, `children_follow_the_ruling`,
 `rows_find_their_files`, `programs_are_found_on_the_path_in_order`,
 `root_is_the_nearest_marker_inside_the_folder`.
 
 ### P5-T07: Language features in the core (lane D)
 
-The hub: consent per folder in `editor.json`, one server per group and root, at most 8, idle
-stops and bounded restarts, opaque document ids, edits with resync, capped answers, read-only
-grants for named files, diagnostics and status events, programs only from the table or the
-dialog; ADR 0015. **Tests:** `no_server_starts_without_consent`, `consent_is_kept_per_folder`,
+The hub: consent per folder in `editor.json`, one server per group and root, at most 8, idle stops
+and bounded restarts, opaque document ids, edits with resync, capped answers, read-only grants for
+named files, diagnostics and status events, programs only from the table or the dialog; ADR 0015.
+**Tests:** `no_server_starts_without_consent`, `consent_is_kept_per_folder`,
 `only_known_folder_files_start_servers`, `missing_programs_say_not_found`,
 `one_server_per_group_and_root`, `servers_are_capped_at_eight`, `idle_servers_stop`,
 `restarts_are_limited`, `doc_ids_are_opaque_and_closed`, `changes_reach_the_server_and_resync`,
 `diagnostics_events_name_the_doc`, `definition_targets_are_checked_and_granted`,
 `completion_items_are_numbered_and_resolved`, `status_events_follow_the_server`,
-`turning_a_folder_off_stops_its_servers`, `chosen_programs_replace_the_table`, `lsp_dto_shapes`.
+`turning_a_folder_off_stops_its_servers`, `chosen_programs_replace_the_table`, `lsp_dto_shapes`,
+`nested_known_folders_use_the_innermost`, `diagnostics_are_coalesced`,
+`completion_lists_carry_no_documentation`,
+`shutdown_all_takes_at_most_3_s_with_eight_stuck_servers`,
+`an_unanswering_server_does_not_freeze_the_hub`.
 
 ### P5-T08: Editor view (lane E)
 
@@ -298,7 +336,11 @@ read-only states, the status strip, key precedence, comments, indentation, the d
 `save_sends_text_base_and_line_ends`, `saved_answer_updates_the_base`, `conflict_shows_the_bar`,
 `keep_mine_saves_with_the_disk_hash`, `reload_drops_changes_after_asking`,
 `show_changes_opens_the_compare_dialog`, `clean_editor_reloads_and_keeps_the_cursor`,
-`dirty_editor_does_not_reload`, `gone_file_offers_copy_and_close`, `mixed_line_ends_ask_once`,
+`own_save_does_not_reload`, `turn_end_without_a_change_keeps_undo`,
+`dirty_editor_shows_the_bar_only_for_another_hash`, `dirty_editor_survives_a_remount`,
+`gone_keeps_the_text`, `hidden_mixed_file_does_not_ask`, `very_long_lines_are_not_edited`,
+`mod_click_does_not_add_a_cursor`, `altgr_text_is_typed_not_bound`,
+`tokens_build_only_for_the_viewport`, `gone_file_offers_copy_and_close`, `mixed_line_ends_ask_once`,
 `line_end_switch`, `read_only_states_say_why`, `tokens_become_decorations`,
 `tokens_map_through_edits_until_the_answer`, `large_files_stay_plain`, `bidi_marks_are_visible`,
 `markup_is_text`, `overlay_marks_lines_from_the_full_diff`, `edited_lines_get_the_not_saved_mark`,
@@ -313,6 +355,7 @@ The consent bar, UTF-16 change sync, diagnostics with gutter shapes and F8, hove
 chat's Markdown renderer, go to definition, completion with resolve and snippets, the server item,
 and Settings → Language servers. **Tests:** `opens_a_document_once`,
 `consent_bar_turns_the_folder_on`, `not_now_lasts_the_window`, `changes_are_sent_as_utf16_ranges`,
+`multi_cursor_changes_apply_in_sequence`, `no_server_loads_no_glue`,
 `resync_sends_the_whole_text`, `diagnostics_show_marks_and_messages_as_text`,
 `stale_diagnostics_are_dropped`, `problems_step_with_f8`, `hover_renders_markdown_as_text`,
 `definition_moves_in_the_file`, `definition_opens_other_files_at_the_line`,
@@ -330,12 +373,16 @@ views' folder, the tab, pane, window and quit guards with the core holding the q
 `edit_button_switches_the_tab_to_edit_mode`, `edit_key_in_a_viewer_tab`,
 `tree_quick_open_and_search_open_for_editing`, `side_opens_in_the_next_pane`,
 `chat_links_still_open_the_viewer`, `one_tab_per_file_keeps_edit_mode`,
+`save_from_key_and_menu_saves_once`, `altgr_text_is_typed_not_saved`,
+`moving_a_dirty_tab_to_another_pane_keeps_it`, `quit_with_nothing_dirty_exits_at_once`,
+`count_is_reported_at_mount`, `blocked_files_are_named`,
 `save_key_and_menu_save_the_focused_editor`, `save_all_saves_every_dirty_editor`,
 `closing_a_dirty_tab_asks`, `closing_a_pane_asks_once`, `dirty_count_reaches_the_core`,
 `quit_request_asks_and_answers_the_core`, `quick_open_key_opens_the_dialog`,
 `files_and_search_keys_open_their_views`, `focused_folder_feeds_the_views`,
 `agent_busy_follows_live_turns`, `edit_tabs_are_not_saved_across_restart`,
 `closed_edit_tab_reopens_in_edit_mode`, Rust `holds_only_with_unsaved_editors`,
+`a_page_load_resets_the_count`,
 `a_new_count_after_confirming_still_lets_go`, `menu_has_action_items_with_accelerators`
 (extended).
 

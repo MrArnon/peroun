@@ -66,6 +66,7 @@ client's tests need no real server. The scenario is a JSON object; every key is 
 | `child` | `true`: it starts a child process that sleeps, and logs the child's id |
 | `exitOn` | a method after which it exits with code 3 |
 | `ignoreShutdown` | `true`: it never answers `shutdown` and ignores `exit` |
+| `noRead` | `true`: after `initialized` it stops reading its input (so the client's writes back up) |
 | `log` | a path where it appends every message it receives, one JSON line each, and every answer it gets to its own requests |
 
 ## Checklist
@@ -76,18 +77,22 @@ Each line is a row in the results table: check, result per engine or system, evi
 
 - [ ] M1 **Chunks and room.** A scratch build of P5-T02's planned import graph on a scratch branch:
   the three chat parts lazy (`chat/QueueList`, `chat/QuestionCard`, `chat/DiffView`), the
-  placeholders of P5-T02 with `EditorView` importing the chosen library set through
-  `editor/library.ts`, `ExplorerPanel`, `SearchPanel`, `QuickOpen` and `LanguageSettings`
-  importing `editor/editorApi.ts`, and `EditorView` importing Plan 4's
-  `viewer/code/changes/model.ts` and `viewer/code/lines.tsx`. List every emitted JavaScript file
+  placeholders of P5-T02 with `EditorView` loading the chosen library set through a dynamic
+  `import("./library")` and the language glue through `import("./lsp/language")`, `ExplorerPanel`,
+  `SearchPanel`, `QuickOpen`, `LanguageSettings` and `ChangesView` importing
+  `editor/editorApi.ts`, `EditorView` importing Plan 4's `viewer/code/changes/model.ts`,
+  `viewer/code/lines.tsx` and (for its compare dialog) `changes/HunkView.tsx`, `ExplorerPanel`
+  importing `viewer/viewerApi.ts` and `changes/visible.tsx`, `SearchPanel` importing
+  `changes/visible.tsx`, and `UnsavedDialog` lazy. List every emitted JavaScript file
   (`.js`, `.mjs`) with its gzip -9 size and whether it is initial; the initial JS before and after;
   confirm the moves free at least 1,792 B (measured 2,013 B in the spec) and that the placeholders
   add at most 0.4 KiB. Every non-initial file must match a budget the spec names (`editorLibrary`
   by the chunk-naming function, `editorShared` for the shared wrappers and change parts);
   any other becomes a ruling (a name or a budget) before P5-T02.
 - [ ] M2 **Library versions.** For each package in the spec's dependency list, the newest release
-  at least 14 days old on the day P5-T02 starts, its licence and date; the chosen set measured
-  again at those versions (spec: 112.3 KiB); the budget of 118 KiB confirmed or ruled.
+  at least 14 days old on the day P5-T02 starts, its licence and date (on 2026-12-26 that was
+  `@codemirror/view` 6.44.3, not the 6.44.5 the spec measured); the chosen set measured again at
+  those versions (spec: 112.3 KiB); the budget of 118 KiB confirmed or ruled.
 - [ ] M3 **Binary growth.** A release build of the app with `peroun-edit` and `peroun-lsp`
   dependencies added as P5-T02 will add them (`sha2`, `tempfile` as a normal dependency, `url`,
   `serde_json`), against 0.7.0 on macOS arm64; `cargo deny check` passes.
@@ -103,43 +108,51 @@ Each line is a row in the results table: check, result per engine or system, evi
   interface goes into P5-T02 (`tests/helpers/editor.ts`).
 - [ ] E2 **The library in both engines under the CSP.** On the demo build: styles injected without
   a CSP report, typing, selection, undo through the `beforeinput` event `historyUndo`, the search
-  panel, a 10 MiB file opened and scrolled (time to first paint, frame times), the accessibility
-  tree showing a labelled text box.
+  panel, a 10 MiB file opened and scrolled (time to first paint, frame times), a 10 MiB file that
+  is one line and a 10 MiB file of 1 MB lines (does the window stall; ruling: the line length past
+  which a file is viewed, not edited, default 100,000 characters), the accessibility tree showing
+  a labelled text box.
 - [ ] E3 **Tokens as decorations.** A 1 MB TypeScript file: time from an edit to new tokens from
   the `codeTokens` worker; tokens mapped through edits meanwhile keep their places; 50,000 lines
-  scroll without long frames.
+  scroll without long frames; the time to rebuild the decorations of the viewport against the
+  whole document on 50,000 lines.
 - [ ] E4 **Key collisions.** Every binding of the library's default, history, search, completion
-  and lint key maps against the app's keys (`keyboard.ts` and the native menu's accelerators) on
+  and lint key maps, and its mouse gestures (Mod-click, Alt-drag, which Linux desktops take for
+  moving windows), against the app's keys (`keyboard.ts` and the native menu's accelerators) on
   macOS and on Windows and Linux; a ruling per collision (the app's key wins, the editor binding's
   replacement if any), written into P5-T08's key table.
 - [ ] E5 **Atomic replace.** On macOS and in the Linux container: a rename over a file another
-  process holds open; mode bits kept; a symbolic link kept; a hard link (the in-place path); a
-  read-only file; a full disk (a small `tmpfs` in the container) leaves the old file and no
-  temporary file; the folder flush. In `cargo xtask windows-check` what it can run; the rows that
-  need Windows itself (a rename over a file held open without delete sharing, the read-only
-  attribute) go to P2-T16.
-- [ ] E6 **Server processes.** With the fake server (`child: true`) and with installed servers
-  (`typescript-language-server`, `basedpyright-langserver`, `rust-analyzer`, `clangd`) on macOS
-  and in the Linux container: after `shutdown`, `exit` and a kill of the parent, which child
-  processes remain. Ruling: a process-group or job-object crate on the allowlist (name, licence,
-  whether it needs `unsafe` in Peroun's code) or a known limit.
+  process holds open; mode bits kept; a symbolic link kept; a file with a second hard link (refused
+  on Unix; what Windows does); a read-only file; a full disk (a small `tmpfs` in the container)
+  leaves the old file and no temporary file; the folder flush. In `cargo xtask windows-check` what
+  it can run; the rows that need Windows itself (a rename over a file held open without delete
+  sharing, the read-only attribute) go to P2-T16.
+- [ ] E6 **Server processes (Unix).** Windows is ruled already: a job object through
+  `process-wrap` (Apache-2.0 OR MIT), since a `.cmd` shim's `node` outlives `cmd.exe`. With the
+  fake server (`child: true`) and with installed servers (`typescript-language-server`,
+  `basedpyright-langserver`, `rust-analyzer`, `clangd`) on macOS and in the Linux container: after
+  `shutdown`, `exit` and a kill of the parent, which child processes remain. Ruling for Unix:
+  `process-wrap`'s process group (no `unsafe` in Peroun's code) or a known limit.
 - [ ] E7 **Servers start.** Each table program installs with the spec's command into `/tmp` and
-  answers `initialize` from the table row's arguments; record versions to pin in
-  `cargo xtask lsp`, install time, time to the first diagnostic on a two-file sample, and resident
-  memory after it. No ruling on cheapness (the language tasks decide); the records go to them.
+  answers `initialize` from the table row's arguments; record versions to pin in `cargo xtask lsp`,
+  install time, time to the first diagnostic on a two-file sample, and resident memory after it;
+  which `csharp-ls` versions run on this machine's SDK 8 (0.16.0 expected) and which SDKs the CI
+  runner has; what the TypeScript server does when a project's own `node_modules/typescript` is
+  version 7. No ruling on cheapness (the language tasks decide); the records go to them.
 - [ ] E8 **`git grep`.** On the 100,000-file repository: time to 2,000 matches through the bounded
   prefix reader, the record shape of `-z -n --column` (and of `-o` for regular expressions),
   `--column` as a byte offset, `--no-index --exclude-standard` outside a work tree, `:(glob)`
   pathspecs, a query starting with `-` after `-e`; the hostile repository runs no marker.
 - [ ] E9 **`git status`.** `--porcelain=v2 -z --untracked-files=all --ignored=matching
   --find-renames`: the record shapes for staged, unstaged, both, renamed, copied, conflicted,
-  untracked and ignored paths, an ignored folder as one entry, a repository before its first
-  commit; `GIT_OPTIONAL_LOCKS=0` leaves the index file's time unchanged; time on the large
-  repository.
+  untracked and ignored paths, an ignored folder as one entry, a repository before its first commit;
+  the order of the records (changes and conflicts, then untracked, then ignored?);
+  `GIT_OPTIONAL_LOCKS=0` leaves the index file's time unchanged; time on the large repository.
 - [ ] E10 **Quit and close.** From the framework's source and its mock runtime: which of ⌘Q, the
   app menu's Quit, Alt+F4, the window's close button and the last window closing reach
-  `RunEvent::ExitRequested` (with `prevent_exit`) and which reach the window's close request; the
-  interface P5-T10 uses. The live rows go to P2-T16.
+  `RunEvent::ExitRequested` (with `prevent_exit`) and which reach the window's close request; that
+  a page-load hook registered in the builder runs on every webview reload; the interface P5-T10
+  uses. The live rows go to P2-T16.
 - [ ] E11 **Real-app rows.** Menu Undo and Redo reaching the editor's history, composition input
   (a Japanese input method and dead keys), the screen reader on the editor and the tree, on the
   three systems: added to P2-T16.

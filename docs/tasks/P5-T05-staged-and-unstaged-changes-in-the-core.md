@@ -37,9 +37,14 @@ commands for the file tree and the Changes view.
   `ignored` (an ignored folder is one entry, its path ending in `/`). Paths are relative to `dir`,
   with `/`; a record whose path leaves `dir` (a repository above `dir`) is kept only for paths
   inside `dir`, made relative to it.
-- At most 10,000 entries (`truncated` past that); ignored entries count.
-- `file_diff_side(dir, git, path, side, limits)`: `path` must stay inside `dir` and not be ignored
-  (`check-ignore`), as `file_diff` requires. `Staged`: `git diff --cached` (index against `HEAD`, or
+- At most 10,000 entries (`truncated` past that); ignored entries count. Git writes tracked
+  changes and conflicts first, then untracked, then ignored records (P5-S1's E9 confirms the
+  order), so a cut only ever drops untracked or ignored entries; if E9 finds another order, the
+  reader keeps every change and conflict record and cuts only the other two kinds.
+- `file_diff_side(dir, git, path, side, limits)`: `path` must stay inside `dir` and not be ignored,
+  through `changes.rs`'s `pub(crate)` `inside` and `ignored_flags`, with `filters_off` for the
+  diff's configuration and its untracked-file diff, as `file_diff` uses them (P5-T02 made them
+  `pub(crate)` and keeps their signatures). `Staged`: `git diff --cached` (index against `HEAD`, or
   the empty tree before the first commit); `Unstaged`: `git diff` (work tree against the index), and
   an untracked file shows as all added, the way `file_diff` shows one. Both with `--no-color
   --no-ext-diff --no-textconv -U3 -M` and the Changes view's limits (20,000 lines, 2 MiB; past them

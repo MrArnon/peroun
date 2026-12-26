@@ -22,12 +22,15 @@ Lane L, fourth, in P5-T14's shape. The Rust server comes as a component of the R
 ## Behaviour
 
 - **Row:** group `rust`, name "Rust", files `rs` (`rust`), program `rust-analyzer`, no arguments,
-  marker `Cargo.toml`, topmost (a workspace's root), hint `rustup component add rust-analyzer`,
-  settings `{ "rust-analyzer": { "checkOnSave": false } }` (no build on each save; the server's
-  own analysis still runs build scripts and procedural macros as its defaults do, which the
-  consent bar covers), init options the same object.
-- **Install:** `rustup` with the component `rust-analyzer` for the repository's pinned toolchain;
-  the program from `rustup which rust-analyzer`.
+  marker `Cargo.toml`, topmost (a workspace's root), hint `rustup component add rust-analyzer
+  rust-src`, settings `{ "rust-analyzer": { "checkOnSave": false } }` (answered to
+  `workspace/configuration` for its `rust-analyzer` section), init options `{ "checkOnSave": false
+  }` (the server reads its initialisation options without the section name); no build on each
+  save, while the server's own analysis still runs build scripts and procedural macros as its
+  defaults do, which the consent bar covers.
+- **Install:** `rustup` with the components `rust-analyzer` and `rust-src` (without the standard
+  library's source the server cannot resolve `std`) for the repository's pinned toolchain; the
+  program from `rustup which rust-analyzer`.
 - **Sample:** a Cargo package `fake-sample` with no dependencies (nothing fetched): `src/lib.rs`
   holding `pub fn greet(name: &str) -> String` and `src/main.rs` calling `fake_sample::greet(42);`:
   a type error on that line, and the definition in `src/lib.rs`. The sample keeps its own

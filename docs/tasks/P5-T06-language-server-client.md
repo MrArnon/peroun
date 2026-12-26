@@ -19,9 +19,9 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
 
 - Modify: `crates/peroun-lsp/src/{documents,framing,sample,server,table,types}.rs` (the stubs);
   not `lib.rs` (frozen) and not `languages/` (lane L)
-- Tests: `crates/peroun-lsp/tests/{framing,documents,types,server,table}.rs`, with the fake server
-  `fixtures/editor/fake-lsp.mjs` (read-only) run by the `node` on the test's `PATH`, and scenarios
-  the tests write to temporary files; test rows built in the tests (`Row` is public)
+- Tests: `crates/peroun-lsp/tests/{framing,documents,types,decode_peak,server,table}.rs`, with the
+  fake server `fixtures/editor/fake-lsp.mjs` (read-only) run by the `node` on the test's `PATH`, and
+  scenarios the tests write to temporary files; test rows built in the tests (`Row` is public)
 - Changelog: none (P5-T09 describes the features)
 
 ## Behaviour
@@ -41,15 +41,20 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
 - Fixed types for the messages Peroun reads (`Incoming`: a response with `id` and `result` or
   `error`, a request with `id` and `method`, a notification), decoded with `serde_json` from the
   body bytes straight into them, never into a free-form value of the whole message; the `result`
-  of a response is kept as raw JSON (`Box<RawValue>`, from `serde_json`'s `raw_value` feature,
-  which P5-T02 turns on) and decoded only by the request that
-  waits for it, into its own type. Unknown fields are skipped.
-- Caps, applied while converting to the outgoing types: completion 1,000 items (the rest dropped,
-  `incomplete` set), label 200 characters, detail 500, documentation 8,000; hover 32,000; 1,000
-  diagnostics a document, a message 4,000; 100 definition targets; log and progress text 500.
-  Cutting keeps whole characters; control characters other than tab and newline are removed.
-  Markup content (`MarkupContent`, `MarkedString`, a list of them) becomes one Markdown string
-  (plain text in a fenced block when its kind is `plaintext`).
+  of a response, and a notification's `params`, are kept as raw JSON (`Box<RawValue>`, from
+  `serde_json`'s `raw_value` feature, which P5-T02 turns on), one message at a time, and decoded
+  only by the code that waits for them, into their own types. Unknown fields are skipped.
+- Caps are applied while decoding, never after: every list the server controls (completion items,
+  `MarkedString` lists, diagnostics, locations, `contents` arrays) is read by a `DeserializeSeed`
+  whose visitor keeps the first N elements and skips the rest with `serde::de::IgnoredAny` (so they
+  are never built), setting `incomplete`; every string the server controls is read by a capped
+  string type that keeps whole characters up to its cap and skips the rest. So decoding one 16 MiB
+  message allocates a small multiple of the caps. Caps: completion 1,000 items, label 200
+  characters, detail 500, documentation 8,000 (kept per item for `resolve` only, never in a list's
+  answer); hover 32,000; 1,000 diagnostics a document, a message 4,000; 100 definition targets; log
+  and progress text 500. Cutting keeps whole characters; control characters other than tab and
+  newline are removed. Markup content (`MarkupContent`, `MarkedString`, a list of them) becomes one
+  Markdown string (plain text in a fenced block when its kind is `plaintext`).
 - A completion item's edit is kept only when its range lies on one line, the line it starts on;
   else its `insertText` or `label` is used. `insertTextFormat` 2 marks it a snippet.
 
@@ -66,26 +71,47 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
 
 - `Server::start(config, events)` starts `config.program` with `config.args`, in `config.root`,
   with `config.env` (the full environment), standard input and output piped and standard error
-  read by a thread into a ring of the last 262,144 B. It sends `initialize` (the root as `rootUri`
-  and one workspace folder, `processId`, `clientInfo` `{ name: "Peroun" }`, the client capabilities
-  below, `initializationOptions` from the row) and waits up to 30 s; then `initialized` and
-  `workspace/didChangeConfiguration` with the row's settings. A reader thread reads messages,
-  answers requests at once, routes responses to their waiters and sends events.
-- Client capabilities, exactly: `general.positionEncodings: ["utf-16"]`; `textDocument`
-  `synchronization` (`didSave`), `hover` (`contentFormat: ["markdown", "plaintext"]`),
-  `definition` (`linkSupport: true`), `completion` (`completionItem.snippetSupport: true`,
-  `documentationFormat: ["markdown", "plaintext"]`, `resolveSupport.properties: ["documentation",
-  "detail"]`), `publishDiagnostics`; `window.workDoneProgress: true`; `workspace.configuration:
-  true`, `workspace.workspaceFolders: true`. Nothing else.
-- Server requests get fixed answers: `workspace/configuration` → one entry per item, the row's
-  settings for an item whose `section` is empty or a key of them (that key's value), else
-  `null`; `client/registerCapability`, `client/unregisterCapability` and
-  `window/workDoneProgress/create` → `null` result; `window/showMessageRequest` → `null` (its text
-  to the log); `workspace/applyEdit` → `{ applied: false }`; `workspace/workspaceFolders` → the one
-  folder; anything else → error `-32601` "method not found". A server's notification
-  `textDocument/publishDiagnostics`, `$/progress`, `window/logMessage` and `window/showMessage`
-  become events; others are ignored.
-- Requests: `hover`, `definition`, `completion`, `resolve` send their method with a new id and
+  read by a thread into a ring of the last 262,144 B; on Windows with `CREATE_NO_WINDOW` and inside
+  a job object (`process-wrap`), on Unix as P5-S1's E6 ruled. It returns at once: the server's
+  state is `starting`, and a server thread sends `initialize` (the root as `rootUri` and one
+  workspace folder, `processId`, `clientInfo` `{ name: "Peroun" }`, the capabilities below,
+  `initializationOptions` from the row) and waits up to 30 s, then sends `initialized` and
+  `workspace/didChangeConfiguration` with the row's settings and the event `Ready`; no answer in
+  30 s sends `Exited` with "The language server did not start" and kills it. Documents opened
+  meanwhile wait in the queue and go out after `initialized`.
+- **Writing.** One writer thread owns the server's standard input and writes messages from a queue
+  of at most 33,554,432 B; nothing else writes to the pipe, so no caller blocks on it. A message
+  that would pass the queue's bound stops the server with "The language server stopped reading"
+  (`Exited`). A reader thread reads messages, queues answers to the server's requests, routes
+  responses to their waiters and sends events. Every request times out by its own clock; a kill
+  never waits on the queue.
+- Client capabilities, exactly this object (`capabilities` of `initialize`):
+
+  ```json
+  { "general": { "positionEncodings": ["utf-16"] },
+    "textDocument": {
+      "synchronization": { "didSave": true, "willSave": false, "willSaveWaitUntil": false },
+      "hover": { "contentFormat": ["markdown", "plaintext"] },
+      "definition": { "linkSupport": true },
+      "completion": { "completionItem": { "snippetSupport": true,
+        "documentationFormat": ["markdown", "plaintext"],
+        "resolveSupport": { "properties": ["documentation", "detail"] } } },
+      "publishDiagnostics": {} },
+    "window": { "workDoneProgress": true },
+    "workspace": { "configuration": true, "workspaceFolders": true } }
+  ```
+
+- Server requests get fixed answers: `workspace/configuration` → one entry per item: the row's
+  settings for an item whose `section` is empty or absent, the value at its dotted path otherwise
+  (`python.analysis` is `settings["python"]["analysis"]`), else `null`; `client/registerCapability`,
+  `client/unregisterCapability` and `window/workDoneProgress/create` → `null` result;
+  `window/showMessageRequest` → `null` (its text to the log); `workspace/applyEdit` → `{ applied:
+  false }`; `workspace/workspaceFolders` → the one folder; anything else → error `-32601` "method
+  not found". A server's notification `textDocument/publishDiagnostics`, `$/progress`,
+  `window/logMessage` and `window/showMessage` become events; others are ignored.
+- Requests: `hover`, `definition`, `completion`, `resolve` (an item of that document's last
+  completion list, whose raw JSON the server keeps per document, capped to the list's 1,000
+  items) send their method with a new id and
   wait for the answer or the time-out (5 s hover, completion and resolve; 10 s definition); a
   newer request of the same kind for the same document cancels the older one with
   `$/cancelRequest`, and the older answers `None` at once. A response that does not decode into its
@@ -99,17 +125,21 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   (`TooLarge` → "The language server sent a message too large", `Malformed` → "…a malformed
   message"); the process is killed. The process ending by itself sends `Exited` with its exit
   status.
-- `shutdown(self)`: `shutdown` with 2 s to answer, `exit`, 2 s for the process to end, then kill;
-  every waiting request answers `None`. Dropping a `Server` does the same without waiting.
-- Process groups: as P5-S1's E6 ruled (a process group or job object through the named crate, or
-  the parent only, with the known limit).
+- `begin_shutdown(&self)` queues `shutdown` and returns; `finish_shutdown(self)` queues `exit` 1 s
+  later and kills the process (its job object on Windows) 1 s after that unless it ended; every
+  waiting request answers `None`. So the hub stops all servers in parallel within 3 s.
+  `shutdown(self)` does both for one server. Dropping a `Server` kills it without waiting.
+- Process groups: on Windows the job object, always (a `.cmd` shim's `node` child would outlive
+  `cmd.exe`); on Unix as P5-S1's E6 ruled (a process group through the same crate, or the parent
+  only, with the known limit).
 
 ### Table (`table.rs`)
 
 - `row_for(rows, path)`: the row whose `files` holds the path's extension (case-insensitive), and
   its language id; the first such row wins.
 - `find_program(row, path_var, pathext)`: the first of `row.programs` found as an executable file
-  in the directories of `path_var` (the login-shell `PATH` that `peroun-paths` gives), in order;
+  in the absolute directories of `path_var` (the login-shell `PATH` the hub passes in; relative
+  entries are skipped), in order;
   on Windows each name is tried with each extension of `pathext` (`.COM;.EXE;.BAT;.CMD` by
   default) and as is.
 - `root_for(row, file, folder)`: from the file's folder up to `folder` (inclusive), the nearest
@@ -160,7 +190,9 @@ pub fn clean_text(text: &str, max_chars: usize) -> String;
 pub fn diagnostics_from(raw: &[u8]) -> Option<(String, Option<i32>, Vec<Diagnostic>)>; // uri, version, items
 pub fn hover_from(raw: &[u8]) -> Option<Hover>;
 pub fn locations_from(raw: &[u8]) -> Vec<Location>;  // Location, Location[], LocationLink[]
-pub fn completions_from(raw: &[u8]) -> Completions;  // CompletionItem[] or CompletionList
+pub fn completions_from(raw: &[u8]) -> Completions;  // CompletionItem[] or CompletionList;
+    // items carry no documentation (it is kept for resolve); the answer stays within 524,288 B
+pub const MAX_COMPLETION_BYTES: usize = 524_288;
 // documents.rs
 pub const MAX_DOCUMENT_BYTES: usize = 10_485_760;
 #[derive(Debug, PartialEq, Eq)] pub struct Resync;
@@ -185,11 +217,16 @@ impl Server {
     pub fn hover(&self, uri: &str, at: Position) -> Option<Hover>;
     pub fn definition(&self, uri: &str, at: Position) -> Vec<Location>;
     pub fn completion(&self, uri: &str, at: Position, trigger: Option<&str>) -> Option<Completions>;
-    pub fn resolve(&self, uri: &str, index: usize) -> Option<Completion>;  // of the last list
+    pub fn resolve(&self, uri: &str, index: usize) -> Option<Completion>;  // of uri's last list
     pub fn output(&self) -> String;                // the error ring and the log, as text
+    pub fn state(&self) -> ServerPhase;            // Starting, Ready, Stopped
+    pub fn begin_shutdown(&self);
+    pub fn finish_shutdown(self);
     pub fn shutdown(self);
 }
 pub const STDERR_RING_BYTES: usize = 262_144;
+pub const WRITE_QUEUE_BYTES: usize = 33_554_432;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)] pub enum ServerPhase { Starting, Ready, Stopped }
 // table.rs (Row as P5-T02 froze it)
 pub fn row_for<'a>(rows: &'a [Row], path: &Path) -> Option<(&'a Row, &'static str)>;
 pub fn find_program(row: &Row, path_var: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf>;
@@ -205,6 +242,12 @@ URIs are `file:` URIs made by `url::Url::from_file_path` from canonical paths; P
 back with `to_file_path`.
 
 ## Tests
+
+The Rust tests need `node` on the `PATH` (for the fake server) on the macOS gate, in the Linux
+container and on the Windows runner; `node` starts slowly on Windows, so time-based assertions
+(`requests_time_out`, `shutdown_then_exit_then_kill`) allow a margin of at least 3 s there. Test
+rows are built with `Box::leak` for their strings and one plain function per settings value
+(the `Row` fields are `'static`).
 
 Rust, `crates/peroun-lsp/tests/framing.rs`, on byte buffers:
 
@@ -230,7 +273,9 @@ Rust, `crates/peroun-lsp/tests/documents.rs`:
 
 Rust, `crates/peroun-lsp/tests/types.rs`, on JSON byte strings:
 
-- `completion_is_capped`: 1,500 items → 1,000 and `incomplete`; a 300-character label → 200.
+- `completion_is_capped`: 1,500 items → 1,000 and `incomplete`; a 300-character label → 200; no
+  item carries documentation, and an answer of 1,000 items with 500-character details stays within
+  `MAX_COMPLETION_BYTES` (items past it are dropped, `incomplete`).
 - `completion_edits_stay_on_one_line`: an edit spanning two lines → its `insertText` instead.
 - `hover_markup_becomes_one_string`: a `MarkupContent`, a `MarkedString` with a language and a list
   of both → one Markdown string; 40,000 characters → 32,000; ESC and NUL removed.
@@ -238,6 +283,14 @@ Rust, `crates/peroun-lsp/tests/types.rs`, on JSON byte strings:
   a numeric `code` becomes text.
 - `locations_from_each_shape`: a `Location`, a list, and `LocationLink`s (their target range).
 - `unknown_fields_are_ignored`; `undecodable_input_answers_nothing`.
+
+Rust, `crates/peroun-lsp/tests/decode_peak.rs`, a test binary with a counting
+`#[global_allocator]` (it counts bytes live and keeps the peak):
+
+- `bulk_completion_decodes_within_a_bounded_peak`: a 16 MiB completion answer of minimal items
+  (`{"label":""},` repeated) decodes with a peak below 64 MiB above the input.
+- `bulk_hover_list`: 16 MiB of empty `MarkedString`s, the same peak.
+- `bulk_diagnostics`: a 16 MiB `publishDiagnostics` of minimal items, the same peak.
 
 Rust, `crates/peroun-lsp/tests/server.rs`, with the fake server:
 
@@ -262,6 +315,20 @@ Rust, `crates/peroun-lsp/tests/server.rs`, with the fake server:
 - `shutdown_then_exit_then_kill`: the log holds `shutdown` then `exit`; with `ignoreShutdown` the
   process is killed within 5 s.
 - `exit_by_itself_is_reported`: `exitOn: "textDocument/didOpen"` → `Exited`.
+- `a_server_that_stops_reading_is_stopped_not_waited_on`: with the new scenario key `noRead: true`
+  (the fake server stops reading its input after `initialized`), 40 MiB of `change`s return at
+  once each, the server gets `Exited` with "The language server stopped reading", and no call
+  blocks longer than 1 s.
+- `start_answers_starting_before_initialize`: with `delayMs` of 3 s on `initialize`, `start`
+  returns at once with `state()` `Starting`; a document opened then reaches the log after
+  `initialized`; without an answer in 30 s the event is `Exited` with "The language server did not
+  start".
+- `configuration_sections_are_dotted`: a `workspace/configuration` request for `python.analysis`
+  answers `settings["python"]["analysis"]`, and one for `missing.key` `null`.
+- `resolve_works_per_document`: lists for two documents; `resolve(second, 0)` sends the second
+  list's first item as it came.
+- `sample_check_drives_the_fake_server`: `sample::check` with a test row and a scenario that sends
+  diagnostics on open and a definition reply → both in the outcome, and the server shut down.
 - `stderr_is_kept_to_the_ring`: `stderr: 1000000` → `output()` holds the last 262,144 B at most.
 - `children_follow_the_ruling`: with `child: true`, after `shutdown` the child is gone (or, by
   P5-S1's ruling, the test records the known limit and checks the parent only).
