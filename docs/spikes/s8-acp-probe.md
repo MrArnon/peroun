@@ -136,10 +136,11 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
     `MAX_LOGIN_ENV_BYTES` + 65,536 B. On Linux a single variable over 131,072 B makes the
     probe's `exec` fail (`E2BIG`), so the whole login shell is unread and Peroun keeps the app's
     environment, as for any failed probe (a known limit). Changes the spec (Section 2) and P6-T08.
-15. **E2: pending the Windows runner.** `sidecar/tests/windows-shims-probe.test.ts` and
-    `crates/peroun-lsp/tests/windows_lookup_probe.rs` run in the normal gate on Windows only and
-    hold the expected answers; until a run reports them, Section 2's rule stands as written and
-    P6-T03's Windows tests settle it.
+15. **E2: Section 2's Windows rule holds.** On the Windows runner (`ci/p6-s1-d3ed68d`) every
+    expected answer held: a `.cmd` cannot be spawned without a shell, a shim answers through
+    `cmd.exe` with a spaced argument and `taskkill /T /F` ends its tree, and the lookup prefers
+    the `.cmd`. The found path carries `PATHEXT`'s case (`fake-agent.CMD`), which Windows paths
+    ignore; P6-T03 compares such paths without case. No change to the spec.
 
 ## Measurements
 
@@ -306,7 +307,7 @@ The host's pid guard needs no new crate; its feature flags are P6-T02's to pick 
 | Check | macOS 26.7.3 arm64 | Linux container (Debian 12, aarch64) | Evidence |
 | --- | --- | --- | --- |
 | E1 agent rows | 7 of 8 rows answer `initialize` with protocol version 1 and `session/new` answers or asks to sign in; `goose` fails; the archived `uv` `kimi` never answers | the same | the agent rows table; `probe-client.mjs` |
-| E2 Windows shims | — | — | pending the Windows runner (ruling 15) |
+| E2 Windows shims | — | — | passed on the Windows runner; path case follows `PATHEXT` (ruling 15) |
 | E3 tool cards | — | test DOM (jsdom 26.1.0): no summary for title-only cards, an empty diff for a left-out one, notes never shown | ruling 10; `probe-e3.test.tsx` |
 | E4 a long replay | `ready` in 0.09 to 0.96 s; peak 304 to 313 MiB | `ready` in 1.2 s; peak 227 MiB | rulings 11, 12; `e4/` |
 | E5 process trees | a new group's child survives; `codex-acp`'s `git` survives the end of input until the group stop | the same, and its `node` | ruling 13; `e5.mjs` |
@@ -374,7 +375,9 @@ ends the shim's `node` child; the plain path answers, and the run prints whether
 does) and `crates/peroun-lsp/tests/windows_lookup_probe.rs` (with `pathext`
 `.COM;.EXE;.BAT;.CMD`, the `.cmd` wins over the `.ps1` and npm's bare shell shim; a `.ps1` alone
 is never found; a bare shim beside a `.ps1` is found, and Section 2's rule then refuses it). Each
-prints `probe:` lines. Results: pending.
+prints `probe:` lines. Results (`ci/p6-s1-d3ed68d`, Windows job passed): every assertion held;
+the found `.cmd` path carries `PATHEXT`'s case. The `\\?\` form's answer is printed in the job
+log only, which needs a signed-in browser; P6-T03 keeps the plain path.
 
 ### E3: tool cards from mapped inputs
 

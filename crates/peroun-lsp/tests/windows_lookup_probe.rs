@@ -47,7 +47,10 @@ fn the_cmd_wins_over_the_ps1_and_the_bare_shim() {
         Some(&OsString::from(PATHEXT)),
     );
     println!("probe: npm's three shims -> {found:?}");
-    assert_eq!(found, Some(dir.join("fake-agent.cmd")));
+    // The extension comes back in PATHEXT's case; Windows paths ignore case.
+    let found = found.map(|p| p.to_string_lossy().to_lowercase());
+    let want = dir.join("fake-agent.cmd").to_string_lossy().to_lowercase();
+    assert_eq!(found, Some(want));
 }
 
 #[test]
