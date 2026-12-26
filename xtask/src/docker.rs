@@ -170,6 +170,7 @@ pub fn linux(root: &Path) -> Result<(), String> {
 /// Compiles and lints every target for `x86_64-pc-windows-gnu`; it does not run anything.
 pub fn windows_check(root: &Path) -> Result<(), String> {
     build_image(root, "peroun-windows-check", "windows.Dockerfile")?;
+    let target = format!("CARGO_TARGET_DIR={}", windows_target(root));
     docker(
         root,
         &[
@@ -179,6 +180,8 @@ pub fn windows_check(root: &Path) -> Result<(), String> {
             &mount(root),
             "-v",
             "peroun-windows-target:/work/target",
+            "-e",
+            &target,
             "-v",
             "peroun-windows-cargo-registry:/usr/local/cargo/registry",
             "-w",
@@ -198,9 +201,30 @@ pub fn windows_check(root: &Path) -> Result<(), String> {
     )
 }
 
+// Every checkout mounts at /work, and cargo trusts file times, so one checkout's build would
+// pass for another's sources; each checkout builds in its own folder of the shared volume.
+fn windows_target(root: &Path) -> String {
+    let path = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let hash = path
+        .to_string_lossy()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("/work/target/{hash:016x}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checkouts_build_in_their_own_windows_target() {
+        let (a, b) = (Path::new("/fake/peroun-a"), Path::new("/fake/peroun-b"));
+        assert_eq!(windows_target(a), windows_target(a));
+        assert_ne!(windows_target(a), windows_target(b));
+        assert!(windows_target(a).starts_with("/work/target/"));
+    }
 
     #[test]
     fn reads_the_pinned_channel() {
