@@ -88,7 +88,19 @@ const Inert = ({ children, href }: { children?: ReactNode; href?: string }) => (
   </span>
 );
 
-function FileButton({ path, id, children }: { path: string; id?: string; children?: ReactNode }) {
+type LinkAria = { "aria-label"?: string; "aria-describedby"?: string };
+
+function FileButton({
+  path,
+  id,
+  aria,
+  children,
+}: {
+  path: string;
+  id?: string;
+  aria: LinkAria;
+  children?: ReactNode;
+}) {
   const body = useContext(BodyContext);
   const [refused, setRefused] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -108,7 +120,7 @@ function FileButton({ path, id, children }: { path: string; id?: string; childre
   };
   return (
     <span className="md-file-link">
-      <button type="button" className="md-link" id={id} onClick={() => void open()}>
+      <button type="button" className="md-link" id={id} {...aria} onClick={() => void open()}>
         {children}
       </button>
       {refused && (
@@ -123,10 +135,12 @@ function FileButton({ path, id, children }: { path: string; id?: string; childre
 function AnchorButton({
   target,
   id,
+  aria,
   children,
 }: {
   target: string;
   id?: string;
+  aria: LinkAria;
   children?: ReactNode;
 }) {
   const body = useContext(BodyContext);
@@ -137,17 +151,24 @@ function AnchorButton({
       ?.scrollIntoView({ block: "start" });
   };
   return (
-    <button type="button" className="md-link" id={id} onClick={go}>
+    <button type="button" className="md-link" id={id} {...aria} onClick={go}>
       {children}
     </button>
   );
 }
 
-function MdLink({ href, id, children }: { href?: string; id?: string; children?: ReactNode }) {
+function MdLink({
+  href,
+  id,
+  children,
+  "aria-label": label,
+  "aria-describedby": describedBy,
+}: LinkAria & { href?: string; id?: string; children?: ReactNode }) {
   const body = useContext(BodyContext);
+  const aria: LinkAria = { "aria-label": label, "aria-describedby": describedBy };
   if (href?.startsWith("#") && href.length > 1) {
     return (
-      <AnchorButton target={decodePath(href.slice(1))} id={id}>
+      <AnchorButton target={decodePath(href.slice(1))} id={id} aria={aria}>
         {children}
       </AnchorButton>
     );
@@ -155,7 +176,7 @@ function MdLink({ href, id, children }: { href?: string; id?: string; children?:
   const path = relativePath(href);
   if (path !== null && body?.base) {
     return (
-      <FileButton path={path} id={id}>
+      <FileButton path={path} id={id} aria={aria}>
         {children}
       </FileButton>
     );
@@ -164,6 +185,7 @@ function MdLink({ href, id, children }: { href?: string; id?: string; children?:
 }
 
 const ATTACHMENT = "attachment:";
+const DATA_IMAGE = /^data:image\//i;
 
 function MdImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const body = useContext(BodyContext);
@@ -171,7 +193,7 @@ function MdImage({ src, alt }: { src?: string | Blob; alt?: string }) {
   const url = typeof src === "string" ? src : "";
   if (url.startsWith(ATTACHMENT)) {
     const data = body?.attachments?.[decodePath(url.slice(ATTACHMENT.length))];
-    return data ? (
+    return data && DATA_IMAGE.test(data) ? (
       <img src={data} alt={label} />
     ) : (
       <span className="md-image-missing">{label}</span>

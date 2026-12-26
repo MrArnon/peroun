@@ -30,6 +30,13 @@
 }
 
 .html-frame {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.html-frame > iframe {
+  flex: 1 1 0;
   min-height: 0;
 }
