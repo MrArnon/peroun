@@ -258,10 +258,7 @@ fn too_large_bytes_are_refused() {
     let base = base_of(&path);
     let limit = OLD.len() as u64;
     let bytes = vec![b'x'; OLD.len() + 1];
-    assert_eq!(
-        save(&path, &bytes, &base, limit),
-        Err(EditError::TooLarge)
-    );
+    assert_eq!(save(&path, &bytes, &base, limit), Err(EditError::TooLarge));
     assert_eq!(fs::read(&path).unwrap(), OLD);
     assert_eq!(leftovers(tmp.path()), Vec::<String>::new());
 }

@@ -398,7 +398,10 @@ fn save_outcome_shapes() {
         json!({ "kind": "saved", "base": want })
     );
     assert_eq!(
-        serde_json::to_value(SaveOutcome::Conflict { disk: Some(stamp()) }).unwrap(),
+        serde_json::to_value(SaveOutcome::Conflict {
+            disk: Some(stamp())
+        })
+        .unwrap(),
         json!({ "kind": "conflict", "disk": want })
     );
     assert_eq!(
