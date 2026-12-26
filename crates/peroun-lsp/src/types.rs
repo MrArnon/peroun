@@ -24,6 +24,7 @@ pub(crate) const MAX_URI_CHARS: usize = 8_192;
 pub(crate) const MAX_NAME_CHARS: usize = 200;
 const MAX_INSERT_CHARS: usize = 8_000;
 const MAX_HOVER_PARTS: usize = 32;
+const MAX_ID_BYTES: usize = 256;
 
 /// Positions are UTF-16 code units, 0-based.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -617,10 +618,46 @@ pub(crate) fn resolved_from(raw: &[u8]) -> Option<Completion> {
     Some(item.completion(documentation))
 }
 
+/// A message id as its JSON text: an integer, or a string of at most 256 bytes. Any other id
+/// fails the message before anything is built from it.
+struct MessageId(Box<RawValue>);
+
+impl<'de> Deserialize<'de> for MessageId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = MessageId;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("an integer or a short string")
+            }
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<MessageId, E> {
+                RawValue::from_string(v.to_string())
+                    .map(MessageId)
+                    .map_err(E::custom)
+            }
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<MessageId, E> {
+                RawValue::from_string(v.to_string())
+                    .map(MessageId)
+                    .map_err(E::custom)
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<MessageId, E> {
+                if v.len() > MAX_ID_BYTES {
+                    return Err(E::invalid_length(v.len(), &self));
+                }
+                let text = serde_json::to_string(v).map_err(E::custom)?;
+                RawValue::from_string(text)
+                    .map(MessageId)
+                    .map_err(E::custom)
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
 #[derive(Deserialize)]
 struct RawIncoming {
     #[serde(default)]
-    id: Option<Box<RawValue>>,
+    id: Option<MessageId>,
     #[serde(default)]
     method: Option<Capped<MAX_NAME_CHARS>>,
     #[serde(default, deserialize_with = "raw_or_null")]
@@ -657,7 +694,7 @@ pub(crate) fn incoming_from(body: &[u8]) -> Option<Incoming> {
     let raw: RawIncoming = serde_json::from_slice(body).ok()?;
     Some(match (raw.method, raw.id) {
         (Some(method), Some(id)) => Incoming::Request {
-            id,
+            id: id.0,
             method: method.0,
             params: raw.params,
         },
@@ -666,7 +703,7 @@ pub(crate) fn incoming_from(body: &[u8]) -> Option<Incoming> {
             params: raw.params,
         },
         (None, id) => Incoming::Response {
-            id: id.and_then(|id| serde_json::from_str(id.get()).ok()),
+            id: id.and_then(|id| id.0.get().parse().ok()),
             result: match raw.error {
                 Some(_) => None,
                 None => Some(raw.result.unwrap_or_else(null)),
@@ -677,4 +714,66 @@ pub(crate) fn incoming_from(body: &[u8]) -> Option<Incoming> {
 
 pub(crate) fn null() -> Box<RawValue> {
     RawValue::from_string("null".to_string()).expect("null is JSON")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request_id(body: &str) -> Option<String> {
+        match incoming_from(body.as_bytes())? {
+            Incoming::Request { id, .. } => Some(id.get().to_string()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn only_integer_and_short_string_ids_pass() {
+        let id = |id: &str| request_id(&format!(r#"{{"jsonrpc":"2.0","method":"x/y","id":{id}}}"#));
+        assert_eq!(id("7").as_deref(), Some("7"));
+        assert_eq!(id("-3").as_deref(), Some("-3"));
+        assert_eq!(id(r#""fake-1""#).as_deref(), Some(r#""fake-1""#));
+        assert_eq!(id(r#""a\"b""#).as_deref(), Some(r#""a\"b""#));
+        let long = format!(r#""{}""#, "x".repeat(MAX_ID_BYTES + 1));
+        for bad in ["[0,0]", r#"{"a":1}"#, "1.5", "true", long.as_str()] {
+            assert!(
+                incoming_from(format!(r#"{{"method":"x/y","id":{bad}}}"#).as_bytes()).is_none(),
+                "{bad}"
+            );
+        }
+        let answer = incoming_from(br#"{"id":12,"result":null}"#);
+        assert!(matches!(
+            answer,
+            Some(Incoming::Response { id: Some(12), .. })
+        ));
+    }
+
+    #[cfg(unix)]
+    fn peak() -> u64 {
+        use nix::sys::resource::{UsageWho, getrusage};
+        let rss = getrusage(UsageWho::RUSAGE_SELF).unwrap().max_rss() as u64;
+        if cfg!(target_os = "macos") {
+            rss
+        } else {
+            rss * 1024
+        }
+    }
+
+    /// The peak counts for one test only when each test runs in its own process.
+    #[cfg(unix)]
+    #[test]
+    fn a_huge_array_id_is_refused_within_a_bounded_peak() {
+        let mut body = String::with_capacity(16 << 20);
+        body.push_str(r#"{"jsonrpc":"2.0","method":"x/y","id":[0"#);
+        while body.len() < 16 << 20 {
+            body.push_str(",0");
+        }
+        body.push_str("]}");
+        let before = peak();
+        assert!(incoming_from(body.as_bytes()).is_none());
+        let rise = peak().saturating_sub(before);
+        if std::env::var_os("NEXTEST").is_some() {
+            assert!(rise < 8 << 20, "peak rose {rise} bytes");
+        }
+    }
 }

@@ -166,6 +166,16 @@ struct Outgoing<'a, P: Serialize> {
     params: Option<P>,
 }
 
+#[derive(Serialize)]
+struct Reply<'a> {
+    jsonrpc: &'static str,
+    id: &'a RawValue,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Value>,
+}
+
 impl Shared {
     fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::SeqCst)
@@ -224,13 +234,18 @@ impl Shared {
         self.send(None, method, Some(params));
     }
 
+    /// Echoes the server's id as it came; the decoder only lets small ids through.
     fn reply(&self, id: &RawValue, result: Result<Value, (i64, &str)>) {
-        let mut message = json!({ "jsonrpc": "2.0", "id": Value::Null });
-        message["id"] = serde_json::from_str(id.get()).unwrap_or(Value::Null);
-        match result {
-            Ok(value) => message["result"] = value,
-            Err((code, text)) => message["error"] = json!({ "code": code, "message": text }),
-        }
+        let (result, error) = match result {
+            Ok(value) => (Some(value), None),
+            Err((code, text)) => (None, Some(json!({ "code": code, "message": text }))),
+        };
+        let message = Reply {
+            jsonrpc: "2.0",
+            id,
+            result,
+            error,
+        };
         if let Ok(body) = serde_json::to_vec(&message) {
             self.push(body);
         }
