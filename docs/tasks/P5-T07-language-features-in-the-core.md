@@ -58,8 +58,8 @@ only, and sends diagnostics and status as events. An ADR records why servers nee
 - **Status.** A server's state change emits `ServerStatus` for its group and root (`program` the
   path it runs, `message` the stop reason); progress gives `indexing` with a percentage when the
   server sends one, and an event goes out only when the state or the whole percentage changes.
-- **Completion answers** carry no documentation (it comes through `resolve`) and stay within
-  524,288 B as JSON.
+- **Completion answers** carry no documentation (it comes through `resolve`) and keep the crate's
+  budget (`MAX_COMPLETION_BYTES` by its measure, P5-T06).
 - **Limits.** At most 8 servers; starting a ninth stops the least recently used one without open
   documents, else answers `stopped` with "Too many language servers are running". A server that
   ends by itself is started again for its open documents (reopened with their text) at most 3

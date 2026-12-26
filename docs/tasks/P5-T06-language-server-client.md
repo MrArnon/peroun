@@ -17,8 +17,9 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
 
 ## Files
 
-- Modify: `crates/peroun-lsp/src/{documents,framing,sample,server,table,types}.rs` (the stubs);
-  not `lib.rs` (frozen) and not `languages/` (lane L)
+- Create the bodies of `crates/peroun-lsp/src/{documents,framing,sample,server,types}.rs` (empty
+  files from P5-T02) and add the other functions to `table.rs`, keeping P5-T02's `Row` and
+  `row_for` as they are; not `lib.rs` (frozen) and not `languages/` (lane L)
 - Tests: `crates/peroun-lsp/tests/{framing,documents,types,decode_peak,server,table}.rs`, with the
   fake server `fixtures/editor/fake-lsp.mjs` (read-only) run by the `node` on the test's `PATH`, and
   scenarios the tests write to temporary files; test rows built in the tests (`Row` is public)
@@ -51,7 +52,8 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   string type that keeps whole characters up to its cap and skips the rest. So decoding one 16 MiB
   message allocates a small multiple of the caps. Caps: completion 1,000 items, label 200
   characters, detail 500, documentation 8,000 (kept per item for `resolve` only, never in a list's
-  answer); hover 32,000; 1,000 diagnostics a document, a message 4,000; 100 definition targets; log
+  answer), and a list's kept items within `MAX_COMPLETION_BYTES` by the measure in Interfaces;
+  hover 32,000; 1,000 diagnostics a document, a message 4,000; 100 definition targets; log
   and progress text 500. Cutting keeps whole characters; control characters other than tab and
   newline are removed. Markup content (`MarkupContent`, `MarkedString`, a list of them) becomes one
   Markdown string (plain text in a fenced block when its kind is `plaintext`).
@@ -75,9 +77,10 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   a job object (`process-wrap`), on Unix as P5-S1's E6 ruled. It returns at once: the server's
   state is `starting`, and a server thread sends `initialize` (the root as `rootUri` and one
   workspace folder, `processId`, `clientInfo` `{ name: "Peroun" }`, the capabilities below,
-  `initializationOptions` from the row) and waits up to 30 s, then sends `initialized` and
+  `initializationOptions` from the row) and waits up to `config.init_timeout` (30 s by default),
+  then sends `initialized` and
   `workspace/didChangeConfiguration` with the row's settings and the event `Ready`; no answer in
-  30 s sends `Exited` with "The language server did not start" and kills it. Documents opened
+  that time sends `Exited` with "The language server did not start" and kills it. Documents opened
   meanwhile wait in the queue and go out after `initialized`.
 - **Writing.** One writer thread owns the server's standard input and writes messages from a queue
   of at most 33,554,432 B; nothing else writes to the pipe, so no caller blocks on it. A message
@@ -125,8 +128,11 @@ order. It knows nothing of the app framework; P5-T07 wires it to the app, and la
   (`TooLarge` → "The language server sent a message too large", `Malformed` → "…a malformed
   message"); the process is killed. The process ending by itself sends `Exited` with its exit
   status.
-- `begin_shutdown(&self)` queues `shutdown` and returns; `finish_shutdown(self)` queues `exit` 1 s
-  later and kills the process (its job object on Windows) 1 s after that unless it ended; every
+- `begin_shutdown(&self)` queues `shutdown`, records the time and returns; `finish_shutdown(self)`
+  queues `exit` at 1 s after that recorded time and kills the process (its job object on Windows)
+  at 2 s after it unless it ended, sleeping only until those deadlines, so after the hub calls
+  `begin_shutdown` on every server, its `finish_shutdown` calls in turn still end within 2 s of the
+  first; every
   waiting request answers `None`. So the hub stops all servers in parallel within 3 s.
   `shutdown(self)` does both for one server. Dropping a `Server` kills it without waiting.
 - Process groups: on Windows the job object, always (a `.cmd` shim's `node` child would outlive
@@ -191,8 +197,12 @@ pub fn diagnostics_from(raw: &[u8]) -> Option<(String, Option<i32>, Vec<Diagnost
 pub fn hover_from(raw: &[u8]) -> Option<Hover>;
 pub fn locations_from(raw: &[u8]) -> Vec<Location>;  // Location, Location[], LocationLink[]
 pub fn completions_from(raw: &[u8]) -> Completions;  // CompletionItem[] or CompletionList;
-    // items carry no documentation (it is kept for resolve); the answer stays within 524,288 B
+    // items carry no documentation (it is kept for resolve); the kept items' measure stays
+    // within MAX_COMPLETION_BYTES: the sum over kept items of the UTF-8 lengths of label,
+    // detail, insert, sort_text and filter_text, plus 64 B an item; the first item past it
+    // and every later one are dropped, and `incomplete` set
 pub const MAX_COMPLETION_BYTES: usize = 524_288;
+pub const COMPLETION_ITEM_OVERHEAD: usize = 64;
 // documents.rs
 pub const MAX_DOCUMENT_BYTES: usize = 10_485_760;
 #[derive(Debug, PartialEq, Eq)] pub struct Resync;
@@ -202,7 +212,8 @@ pub fn offset_of(text: &str, at: Position) -> Option<usize>;   // a byte offset;
 // server.rs
 pub struct ServerConfig { pub program: PathBuf, pub args: Vec<String>, pub root: PathBuf,
     pub env: Vec<(String, String)>, pub settings: serde_json::Value,
-    pub init_options: serde_json::Value }
+    pub init_options: serde_json::Value,
+    pub init_timeout: std::time::Duration }    // 30 s in the hub; tests pass a short one
 pub enum ServerEvent { Diagnostics { uri: String, version: Option<i32>, items: Vec<Diagnostic> },
     Progress { title: Option<String>, percent: Option<u32>, done: bool }, Log(String),
     Ready, Exited { reason: String } }
@@ -273,9 +284,12 @@ Rust, `crates/peroun-lsp/tests/documents.rs`:
 
 Rust, `crates/peroun-lsp/tests/types.rs`, on JSON byte strings:
 
-- `completion_is_capped`: 1,500 items → 1,000 and `incomplete`; a 300-character label → 200; no
-  item carries documentation, and an answer of 1,000 items with 500-character details stays within
-  `MAX_COMPLETION_BYTES` (items past it are dropped, `incomplete`).
+- `completion_is_capped`: 1,500 short items → 1,000 and `incomplete`; a 300-character label → 200;
+  no item carries documentation.
+- `completion_bytes_are_budgeted`: 1,000 items, each a 200-character ASCII label, a 500-character
+  ASCII detail and no `insertText` (so `insert` is the label), no sort or filter text → each
+  weighs 200 + 500 + 200 + 64 = 964 B, so the first 543 are kept (523,452 B; a 544th would pass
+  524,288 B) and `incomplete` is set.
 - `completion_edits_stay_on_one_line`: an edit spanning two lines → its `insertText` instead.
 - `hover_markup_becomes_one_string`: a `MarkupContent`, a `MarkedString` with a language and a list
   of both → one Markdown string; 40,000 characters → 32,000; ESC and NUL removed.
@@ -284,11 +298,15 @@ Rust, `crates/peroun-lsp/tests/types.rs`, on JSON byte strings:
 - `locations_from_each_shape`: a `Location`, a list, and `LocationLink`s (their target range).
 - `unknown_fields_are_ignored`; `undecodable_input_answers_nothing`.
 
-Rust, `crates/peroun-lsp/tests/decode_peak.rs`, a test binary with a counting
-`#[global_allocator]` (it counts bytes live and keeps the peak):
+Rust, `crates/peroun-lsp/tests/decode_peak.rs` (Unix): the peak resident memory of the test
+process from `getrusage(RUSAGE_SELF)`'s `ru_maxrss` through the `nix` dev-dependency (its
+`resource` feature), as Plan 4's `parquet_bombs.rs` measures it; the input is built first, the
+baseline read after it, and nextest's process per test keeps other tests out of the figure.
+`ru_maxrss` is in KiB on Linux and in bytes on macOS, which the test converts. On Windows the
+crate reads 0 and the bound is skipped (a comment says why); the decoding still runs:
 
 - `bulk_completion_decodes_within_a_bounded_peak`: a 16 MiB completion answer of minimal items
-  (`{"label":""},` repeated) decodes with a peak below 64 MiB above the input.
+  (`{"label":""},` repeated) decodes with a peak resident memory below 64 MiB above the baseline.
 - `bulk_hover_list`: 16 MiB of empty `MarkedString`s, the same peak.
 - `bulk_diagnostics`: a 16 MiB `publishDiagnostics` of minimal items, the same peak.
 
@@ -316,13 +334,13 @@ Rust, `crates/peroun-lsp/tests/server.rs`, with the fake server:
   process is killed within 5 s.
 - `exit_by_itself_is_reported`: `exitOn: "textDocument/didOpen"` → `Exited`.
 - `a_server_that_stops_reading_is_stopped_not_waited_on`: with the new scenario key `noRead: true`
-  (the fake server stops reading its input after `initialized`), 40 MiB of `change`s return at
-  once each, the server gets `Exited` with "The language server stopped reading", and no call
-  blocks longer than 1 s.
-- `start_answers_starting_before_initialize`: with `delayMs` of 3 s on `initialize`, `start`
-  returns at once with `state()` `Starting`; a document opened then reaches the log after
-  `initialized`; without an answer in 30 s the event is `Exited` with "The language server did not
-  start".
+  (the fake server stops reading its input after `initialized`), forty whole-text changes of 1 MiB
+  each return at once each, the server gets `Exited` with "The language server stopped reading", and
+  no call blocks longer than 1 s.
+- `start_answers_starting_before_initialize`: with `delayMs` of 3 s on `initialize` and an
+  `init_timeout` of 10 s, `start` returns at once with `state()` `Starting`; a document opened then
+  reaches the log after `initialized`; with an `init_timeout` of 1 s instead the event is `Exited`
+  with "The language server did not start".
 - `configuration_sections_are_dotted`: a `workspace/configuration` request for `python.analysis`
   answers `settings["python"]["analysis"]`, and one for `missing.key` `null`.
 - `resolve_works_per_document`: lists for two documents; `resolve(second, 0)` sends the second

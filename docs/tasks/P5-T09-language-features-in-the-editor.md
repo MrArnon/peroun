@@ -16,8 +16,8 @@ go to definition and completion, and shows the server's state; Settings gains th
 
 ## Files
 
-- Modify: `app/ui/src/editor/EditorView.tsx` (the `lspOpen` call, the lazy load of the glue and
-  the strip's slot), `app/ui/src/editor/lsp/{language.ts,LanguageSettings.tsx}` (the placeholders)
+- Modify: `app/ui/src/editor/EditorView.tsx` (the `lspOpen` call, the lazy load of the glue and the
+  strip's slot), `app/ui/src/editor/lsp/{editorLanguage.ts,LanguageSettings.tsx}` (the placeholders)
 - Create: `app/ui/src/editor/lsp/{useLanguage.ts,sync.ts,diagnostics.ts,hover.ts,definition.ts,
   completion.ts,snippets.ts,ConsentBar.tsx,ServerItem.tsx,lsp.css}`
 - Tests: `app/ui/tests/editor-lsp/**`, with `../../src/editor/editorApi` mocked and
@@ -28,12 +28,12 @@ go to definition and completion, and shows the server's state; Settings gains th
 ## Behaviour
 
 - **Opening.** When the editor is writable and visible for the first time: `lspOpen(file.id, 1,
-  text)` (the core decides whether a server applies), from `EditorView` itself. Only an answer
-  other than state `none` loads the glue, `import("./lsp/language")` (the `editorLanguage` chunk,
-  at most 7 KiB), so a file with no server loads none of it. The answer's `docId` and `status` are
+  text)` (the core decides whether a server applies), from `EditorView` itself. Only an answer other
+  than state `none` loads the glue, `import("./lsp/editorLanguage")` (the `editorLanguage` chunk, at
+  most 7 KiB), so a file with no server loads none of it. The answer's `docId` and `status` are
   kept; state `none` hides every language feature and the strip's item; `consent` shows the bar;
-  `notFound` shows the strip's item "No <name> language server" with the program list in its
-  tooltip and a link to Settings → Language servers.
+  `notFound` shows the strip's item "No <name> language server" with the program list in its tooltip
+  and a link to Settings → Language servers.
 - **Consent bar** (`ConsentBar.tsx`, a status region): "Language features run `<program>` (its
   absolute path, `status.program`, as the code's tooltip) on this folder's code, and it may run the
   project's own tools. Turn them on for <folder name>?" with "Turn on" (`lspSetFolder(status.folder,
@@ -131,7 +131,7 @@ UI, `app/ui/tests/editor-lsp/`:
   `Document::apply` rule, re-implemented in the test) to `abcdefgh` gives the editor's text
   `abxcdefxgh`.
 - `no_server_loads_no_glue`: an `lspOpen` answer with state `none` never imports
-  `./lsp/language`.
+  `./lsp/editorLanguage`.
 - `resync_sends_the_whole_text`: an answer `resync: true` makes the next send `range: null` with
   the whole text.
 - `diagnostics_show_marks_and_messages_as_text`: an event with an error and a warning → two

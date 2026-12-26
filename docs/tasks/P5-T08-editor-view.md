@@ -21,7 +21,7 @@ features come in P5-T09.
   `app/ui/src/viewer/code/CodeView.tsx` (the diff note)
 - Create: `app/ui/src/editor/{setup.ts,theme.ts,keys.ts,tokens.ts,overlay.ts,marks.ts,indent.ts,
   comments.ts,lineEnds.ts,StatusStrip.tsx,ConflictBar.tsx,CompareDialog.tsx,editor.css}`
-- Tests: `app/ui/tests/editor/**`, with `../../src/editor/editorApi` and
+- Tests: `app/ui/tests/editor/**`, with `../../src/editor/editorApi`, `../../src/api` and
   `../../src/viewer/viewerApi` mocked, `../../src/editor/dirty` real with its functions spied,
   `../../src/viewer/tokens/tokenize` mocked except where a test says, the library real in the test
   DOM as P5-S1's ruling E1 allows (with the helper it names, if any)
@@ -33,7 +33,7 @@ features come in P5-T09.
 - **Library.** `EditorView` loads the library with `import("./library")` (dynamic, so it stays
   its own chunk) and shows "Opening…" until it resolves; tests use P5-T02's await-the-library
   helper.
-- **Load.** On mount: `unpark(file.path)` first; parked state (text, undo history, selection, base,
+- **Load.** On mount: `unpark(path)` first; parked state (text, undo history, selection, base,
   line ends, the line-end choice) comes back as it was, dirty. Else `editorOpen(file.id)`: the text
   becomes the document; `base` and `lineEnds` are kept. A text holding a line over
   `MAX_EDIT_LINE_CHARS` (100,000, or the threshold P5-S1's E2 chose) does not mount the library: the
@@ -85,13 +85,18 @@ features come in P5-T09.
   the code viewer's diff mode then adds the note "The diff shows the saved file" while
   `isDirty(file.path)` (a small change to `viewer/code/CodeView.tsx`, which this lane owns in Plan
   5).
-- **Unsaved state.** Any change to the text marks the editor dirty: `setDirty(file.path, true)`
-  (`file.path` is the core's canonical plain path, the registry's key everywhere), and
-  `registerEditor(file.path, { save, discard, blocked })` from mount to unmount; a save that
+- **Unsaved state.** Any change to the text marks the editor dirty: `setDirty(path, true)`
+  (`path`, `EditorProps.path`, is the core's canonical plain path, the registry's key everywhere),
+  and `registerEditor(path, { save, discard, blocked })` from mount to unmount; a save that
   answers `saved`, a reload and `discard` clear it. The document compares against the last saved
-  text, so undoing back to it clears the mark too. An unmount while dirty calls `park(file.path,
-  state, handle)` with a handle that saves the parked state through `editorSave` and discards it
-  through `drop`; a clean unmount unregisters.
+  text, so undoing back to it clears the mark too. An unmount while dirty calls `park(path, state,
+  handle)` (`path` is `EditorProps.path`, the same canonical plain path) with a handle that saves
+  the parked state with a fresh id, since the unmounted view has closed its own: `viewerOpen(path)`,
+  then `editorSave(<new id>, …)` with the parked base hash and line ends, then `viewerClose(<new
+  id>)`; a failed open answers `false`. It discards through `drop`; a clean unmount unregisters.
+- **No file.** With `file: null` (P5-T02: the open failed while state was parked) the editor
+  unparks by `path`, shows the text read-only with `gone` behaviour (the bar with "Copy text" and
+  "Close"), and reads nothing from the core.
 - **Gone.** `gone: true` keeps the editor and its text and shows the bar for a gone file below;
   the file coming back (a new stamp) clears it.
 - **Save.** The registry's `save()` (the app's ⌘S and menu call it): with `lineEnds` `mixed` and no
@@ -204,16 +209,22 @@ UI, `app/ui/tests/editor/`:
 - `dirty_editor_shows_the_bar_only_for_another_hash`: dirty, a new stamp and a different hash →
   the bar, the text untouched; the same hash → no bar.
 - `dirty_editor_survives_a_remount`: unmount while dirty (`park` called) and mount again with the
-  same `file.path` → the same text, undo still steps back through the edits, still dirty;
+  same `path` → the same text, undo still steps back through the edits, still dirty;
   `saveAll()` between the two saves the parked text.
+- `parked_save_uses_a_fresh_id`: after a dirty unmount, the parked handle's `save()` calls
+  `viewerOpen(path)`, `editorSave` with the new id and the parked base hash, then `viewerClose`;
+  a rejected `viewerOpen` makes it answer `false`.
+- `no_file_shows_the_parked_text`: mounting with `file: null` and parked state shows that text,
+  "The file was moved or deleted" and "Copy text", and calls no `editorOpen`.
 - `gone_keeps_the_text`: `gone: true` with unsaved text → the text stays and "The file was moved
   or deleted" shows with "Copy text".
 - `hidden_mixed_file_does_not_ask`: with `visible: false`, `lineEnds: "mixed"` and no choice, the
   handle's `save()` answers `false` without a question and `blocked()` names the file.
 - `very_long_lines_are_not_edited`: a text with a 100,001-character line → "Lines too long to edit
   here" and no editor; "View" calls `onMode("file")`.
-- `mod_click_does_not_add_a_cursor`: a ⌘-click (Ctrl-click off macOS) keeps one selection range;
-  an Alt-click adds one.
+- `mod_click_does_not_add_a_cursor`: the editor state's `EditorView.clickAddsSelectionRange` facet
+  answers `false` for a synthetic `MouseEvent` with `metaKey` (and with `ctrlKey`) and `true` for
+  one with `altKey`; no coordinates are needed.
 - `altgr_text_is_typed_not_bound`: a key with `getModifierState("AltGraph")` true runs no editor
   binding.
 - `tokens_build_only_for_the_viewport`: with 50,000 lines and a mocked token answer, the rendered

@@ -78,17 +78,17 @@ Each line is a row in the results table: check, result per engine or system, evi
 - [ ] M1 **Chunks and room.** A scratch build of P5-T02's planned import graph on a scratch branch:
   the three chat parts lazy (`chat/QueueList`, `chat/QuestionCard`, `chat/DiffView`), the
   placeholders of P5-T02 with `EditorView` loading the chosen library set through a dynamic
-  `import("./library")` and the language glue through `import("./lsp/language")`, `ExplorerPanel`,
-  `SearchPanel`, `QuickOpen`, `LanguageSettings` and `ChangesView` importing
+  `import("./library")` and the language glue through `import("./lsp/editorLanguage")`,
+  `ExplorerPanel`, `SearchPanel`, `QuickOpen`, `LanguageSettings` and `ChangesView` importing
   `editor/editorApi.ts`, `EditorView` importing Plan 4's `viewer/code/changes/model.ts`,
   `viewer/code/lines.tsx` and (for its compare dialog) `changes/HunkView.tsx`, `ExplorerPanel`
   importing `viewer/viewerApi.ts` and `changes/visible.tsx`, `SearchPanel` importing
-  `changes/visible.tsx`, and `UnsavedDialog` lazy. List every emitted JavaScript file
-  (`.js`, `.mjs`) with its gzip -9 size and whether it is initial; the initial JS before and after;
-  confirm the moves free at least 1,792 B (measured 2,013 B in the spec) and that the placeholders
-  add at most 0.4 KiB. Every non-initial file must match a budget the spec names (`editorLibrary`
-  by the chunk-naming function, `editorShared` for the shared wrappers and change parts);
-  any other becomes a ruling (a name or a budget) before P5-T02.
+  `changes/visible.tsx`, and `UnsavedDialog` lazy. List every emitted JavaScript file (`.js`,
+  `.mjs`) with its gzip -9 size and whether it is initial; the initial JS before and after; confirm
+  the moves free at least 1,792 B (measured 2,013 B in the spec) and that the placeholders add at
+  most 0.4 KiB. Every non-initial file must match a budget the spec names (`editorLibrary` by the
+  chunk-naming function, `editorShared` for the shared wrappers and change parts); any other becomes
+  a ruling (a name or a budget) before P5-T02.
 - [ ] M2 **Library versions.** For each package in the spec's dependency list, the newest release
   at least 14 days old on the day P5-T02 starts, its licence and date (on 2026-12-26 that was
   `@codemirror/view` 6.44.3, not the 6.44.5 the spec measured); the chosen set measured again at

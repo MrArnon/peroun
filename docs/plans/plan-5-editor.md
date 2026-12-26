@@ -42,7 +42,8 @@ out to make room.
   only after consent; the JSON server gets no schema associations. Tooling (`cargo xtask lsp`,
   the CI `lsp` job) may download pinned servers.
 - The core writes only what the write rule allows (spec, section 2), after a hash check, through
-  a temporary file and a rename (in place only for hard-linked files), in the file's own encoding
+  a temporary file and a rename (a file with several hard links is refused on Unix), in the file's
+  own encoding
   and line ends.
 - Every program Peroun starts is an argument list. Git runs as for the Changes view
   (`GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false`, `--no-ext-diff`,
@@ -109,8 +110,8 @@ out to make room.
     text, undo and mark stay, and the guards still ask (P5-T02, P5-T08, P5-T10).
 16. The editor's own save and a turn end never reload it or raise a conflict: stamp first, then
     hash (P5-T08, `own_save_does_not_reload`).
-17. A 16 MiB server message of minimal items decodes under a 64 MiB peak (P5-T06,
-    `bulk_completion_decodes_within_a_bounded_peak`).
+17. A 16 MiB server message of minimal items decodes under a 64 MiB peak of resident memory on
+    Unix (P5-T06, `bulk_completion_decodes_within_a_bounded_peak`).
 18. A server that stops reading never blocks a caller, the hub or the quit; eight stuck servers
     stop within 3 s (P5-T06, P5-T07).
 19. Each language's integration test runs the real server under `cargo xtask lsp` and fails, never
@@ -236,7 +237,8 @@ chunk names and budgets; the two crate skeletons, the `peroun-git` and `peroun-l
 `editor_tokens_exist_in_both_themes`, `editor_tokens_meet_contrast`,
 `editor_types_serialise_in_camel_case`, `enum_names`, `grant_origins_are_recorded`,
 `server_grants_are_read_only_reads`, `lsp_is_a_subcommand`, `hash_hex_is_sha256`,
-`row_for_finds_by_extension`, `diff_no_index_compares_two_files`.
+`row_for_finds_by_extension`, `empty_rows`, `diff_no_index_compares_two_files`,
+`failed_open_with_parked_text_mounts_the_editor_gone`.
 
 ### P5-T03: Saving files (lane A)
 
@@ -289,15 +291,16 @@ without writing the index; the staged and the unstaged diff of one file. **Tests
 ### P5-T06: Language server client (lane D)
 
 `peroun-lsp`: the capped framing reader, capped answer types, documents with UTF-16 changes, the
-server process with fixed answers to its requests, time-outs, cancellation and an ordered stop,
-the table's lookups, the sample driver for the language tests. **Tests:** `reads_one_message`,
+server process with fixed answers to its requests, time-outs, cancellation and an ordered stop, the
+table's lookups, the sample driver for the language tests. **Tests:** `reads_one_message`,
 `reads_split_and_joined_messages`, `oversized_lengths_are_refused_before_reading`,
 `missing_or_repeated_lengths_are_malformed`, `non_digit_lengths_are_malformed`,
 `headers_over_the_limit_are_refused`, `non_ascii_headers_are_malformed`, `end_of_input`,
 `writes_content_length_frames`, `utf16_positions_map_to_bytes`, `changes_apply_in_order`,
 `bad_changes_ask_for_resync_and_change_nothing`, `completion_is_capped`,
-`completion_edits_stay_on_one_line`, `hover_markup_becomes_one_string`, `diagnostics_are_capped`,
-`locations_from_each_shape`, `unknown_fields_are_ignored`, `undecodable_input_answers_nothing`,
+`completion_bytes_are_budgeted`, `completion_edits_stay_on_one_line`,
+`hover_markup_becomes_one_string`, `diagnostics_are_capped`, `locations_from_each_shape`,
+`unknown_fields_are_ignored`, `undecodable_input_answers_nothing`,
 `bulk_completion_decodes_within_a_bounded_peak`, `bulk_hover_list`, `bulk_diagnostics`,
 `initialize_declares_only_the_used_capabilities`, `documents_reach_the_server`,
 `full_sync_servers_get_whole_text`, `server_requests_get_fixed_answers`, `events_arrive`,
@@ -305,9 +308,8 @@ the table's lookups, the sample driver for the language tests. **Tests:** `reads
 `oversized_or_malformed_messages_stop_the_server`, `shutdown_then_exit_then_kill`,
 `exit_by_itself_is_reported`, `a_server_that_stops_reading_is_stopped_not_waited_on`,
 `start_answers_starting_before_initialize`, `configuration_sections_are_dotted`,
-`resolve_works_per_document`, `sample_check_drives_the_fake_server`,
-`stderr_is_kept_to_the_ring`, `children_follow_the_ruling`,
-`rows_find_their_files`, `programs_are_found_on_the_path_in_order`,
+`resolve_works_per_document`, `sample_check_drives_the_fake_server`, `stderr_is_kept_to_the_ring`,
+`children_follow_the_ruling`, `rows_find_their_files`, `programs_are_found_on_the_path_in_order`,
 `root_is_the_nearest_marker_inside_the_folder`.
 
 ### P5-T07: Language features in the core (lane D)

@@ -22,7 +22,8 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
 
 - Modify: `app/ui/src/chat/{ChatView,MessageList,ToolCard}.tsx` (the three lazy parts),
   `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kinds}.ts`,
-  `app/ui/src/viewer/ViewerView.tsx` (edit mode), `app/ui/src/workspace/{ActivityBar,Shell,
+  `app/ui/src/viewer/ViewerView.tsx` (edit mode), `app/ui/src/viewer/header/Header.tsx` (an optional
+  `onEdit` prop, unused until lane F draws the button), `app/ui/src/workspace/{ActivityBar,Shell,
   Workspace,SettingsView}.tsx` (two views and the slots), `app/ui/src/ui/icons.tsx` (the `files` and
   `search` icons), `app/ui/src/viewer/code/CodeView.tsx` (reports its first shown line),
   `app/ui/src/App.css` (editor tokens), `app/ui/vite.config.ts` (chunk names),
@@ -41,8 +42,8 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   `app/ui/src/quickopen/{QuickOpenSlot,QuickOpen}.tsx` (placeholders return `null`),
   `app/ui/lazy-chunks.d/{QueueList,QuestionCard,DiffView,wordDiff,EditorView,editorLibrary,
   editorLanguage,editorShared,ExplorerPanel,QuickOpen,SearchPanel,LanguageSettings,
-  UnsavedDialog}.json`, `app/ui/src/editor/lsp/language.ts` (placeholder, the lazy entry of the
-  language glue), `app/ui/src/workspace/UnsavedDialog.tsx` (placeholder),
+  UnsavedDialog}.json`, `app/ui/src/editor/lsp/editorLanguage.ts` (placeholder, the lazy entry of
+  the language glue), `app/ui/src/workspace/UnsavedDialog.tsx` (placeholder),
   `crates/peroun-edit/{Cargo.toml,src/lib.rs}`, `crates/peroun-lsp/{Cargo.toml,src/lib.rs,
   src/{documents,framing,sample,server,table,types}.rs,src/languages/mod.rs}`,
   `crates/peroun-git/src/{grep,status}.rs`,
@@ -70,7 +71,10 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   Plan 4's: a chunk holding `node_modules/@codemirror/view/` is `assets/editorLibrary-[hash].js`,
   and a shared (not dynamic-entry) chunk made only of `src/editor/editorApi.ts`,
   `src/viewer/code/changes/` and `src/viewer/code/lines.tsx` modules (and `node_modules`) is
-  `assets/editorShared-[hash].js`. P5-S1's M1 confirms or amends both.
+  `assets/editorShared-[hash].js`. The language glue's lazy entry is the file
+  `editor/lsp/editorLanguage.ts`, so the bundler names its chunk `editorLanguage-[hash].js` by
+  its own rule and the `editorLanguage` budget matches it (as `UnsavedDialog` and the slots'
+  views match theirs). P5-S1's M1 confirms or amends all three.
 - **Budgets.** The thirteen files above, with the spec's sizes (`EditorView` 16, `editorLibrary`
   118, `editorLanguage` 7, `editorShared` 6, `ExplorerPanel` 6, `QuickOpen` 3, `SearchPanel` 5,
   `LanguageSettings` 3, `UnsavedDialog` 2, and the four of the moves), so the gate passes before the
@@ -84,23 +88,25 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   `crates/peroun-lsp/Cargo.toml` with `serde` (derive), `serde_json` 1 with its `raw_value` feature,
   `url = "2"`, `process-wrap` (Apache-2.0 OR MIT) with its `std` and `job-object` features under
   `[target.'cfg(windows)'.dependencies]` (and its `process-group` feature for Unix if P5-S1's E6
-  rules it in), and dev `tempfile`; no `peroun-paths` (the hub passes the `PATH` in). `xtask` gains
-  `peroun-lsp` by path, for the group list. `app/src-tauri/Cargo.toml` gains both crates by path.
-  Each skeleton names every dependency once (`use sha2 as _;` and so on) so `cargo-machete` passes.
-  `cargo deny`, the licence lists and the notices pass; no new crate enters the lock beyond those
-  P5-S1 names.
+  rules it in), and dev `tempfile` and `nix` with its `resource` feature under
+  `[target.'cfg(unix)'.dev-dependencies]` (for the peak-memory tests, read through `getrusage` as
+  Plan 4's `parquet_bombs.rs` reads it; the controller's ruling); no `peroun-paths` (the hub passes
+  the `PATH` in). `xtask` gains `peroun-lsp` by path, for the group list. `app/src-tauri/Cargo.toml`
+  gains both crates by path. Each skeleton names every dependency once (`use sha2 as _;` and so on)
+  so `cargo-machete` passes. `cargo deny`, the licence lists and the notices pass; no new crate
+  enters the lock beyond those P5-S1 names.
 - **Edit mode in the viewer.** `kinds.ts` gains `EDITABLE` (`code`, `markdown`, `html`) and
   `EDITOR`, a `lazy(() => import("../editor/EditorView"))`. `ViewerView` renders `EDITOR` with
-  `EditorProps` instead of the kind's view when `mode === "edit"` and the kind is in `EDITABLE`;
-  for any other kind it renders the kind's view in mode `"file"`. In mode `"edit"` a file that is
-  gone does not replace the body: the editor gets `gone: true` and keeps its text, and the header's
+  `EditorProps` instead of the kind's view when `mode === "edit"` and the kind is in `EDITABLE`; for
+  any other kind it renders the kind's view in mode `"file"`. In mode `"edit"` a file that is gone
+  does not replace the body: the editor gets `gone: true` and keeps its text, and the header's
   Reload only bumps the stamp (it never reopens, which would remount the editor). The kind view's
   `onTopLine(line)` is kept in a ref, and the header gets `onEdit`, which calls `onMode("edit",
   topLine)` for `EDITABLE` kinds outside edit mode (lane F draws the button). `CodeView` calls
   `onTopLine` from its list's `rangeChanged`. `EditorView.tsx` is a placeholder that loads the
   library with a dynamic `import("./library")` (a static import would fold the library into the
-  `EditorView` chunk, so `editorLibrary` would never exist) and `./lsp/language` the same way, and
-  returns `null`.
+  `EditorView` chunk, so `editorLibrary` would never exist) and `./lsp/editorLanguage` the same way,
+  and returns `null`.
 - **Two activity views.** `ActivityBar`'s `View` gains `"files"` ("Files") and `"search"`
   ("Search"), placed after Sessions; `Shell` takes `files` and `search` nodes and keeps each mounted
   after its first showing, as it keeps the extensions view. `ShellHandle` gains `showView(view)`
@@ -124,9 +130,12 @@ After this task the files the plan's "Frozen after P5-T02" names are frozen.
   (`git diff --no-index` with the Changes view's flags and environment, exit status 1 meaning
   "differs", run from `dir` with `GIT_CEILING_DIRECTORIES` set to `dir`), implemented and tested
   here, for lane A's compare.
-- **One real item per new crate.** So the coverage step has data before lanes A and D merge,
-  this task implements and tests `peroun_edit::text::hash_hex` and `peroun_lsp::table::row_for`
-  (their lanes keep them as they are).
+- **One real item per new crate, and no stubs in them.** The coverage step gates each crate at 80%
+  of its lines, so the two skeletons hold only real, tested code: `peroun_edit::text::hash_hex`;
+  and in `peroun-lsp` the `Row` type, `table::row_for` and `languages::rows()` (empty). Lane D's
+  other modules (`documents`, `framing`, `sample`, `server`, `types`) are empty files, which
+  nothing calls before lane D: the app's `lsp_*` stubs answer `NOT_AVAILABLE` on their own and
+  name only the app's `editor/lsp_types.rs`. The lanes keep the real items as they are.
 - **Editor tokens.** `App.css` gains `--editor-cursor`, `--editor-selection`,
   `--editor-active-line`, `--editor-not-saved`, `--diag-error`, `--diag-warning` and
   `--diag-info` in the light and dark themes and the system-theme blocks: the selection and the
@@ -211,14 +220,18 @@ export type OpenFileOptions = { line?: number; column?: number; mode?: "file" | 
 export const EDITABLE: ReadonlySet<ViewKind>;          // code, markdown, html
 export const EDITOR: React.LazyExoticComponent<React.ComponentType<EditorProps>>;
 // editor/types.ts
-export type EditorProps = { file: ViewerFile; line: number | null; column: number | null;
-  cwd: string | null; visible: boolean; reloadKey: number; opened?: number; agentBusy: boolean;
-  openFile: OpenFile; onMode: (mode: ViewerMode, line?: number) => void;
+export type EditorProps = { path: string; file: ViewerFile | null; line: number | null;
+  column: number | null; cwd: string | null; visible: boolean; reloadKey: number;
+  opened?: number; agentBusy: boolean; openFile: OpenFile;
+  onMode: (mode: ViewerMode, line?: number) => void;
   gone: boolean };                                   // the file was moved or deleted
 ```
 
 `ViewerView` fills `EditorProps` from its own props (`column ?? null`, `agentBusy ?? false`,
-`onMode ?? (() => {})`, and `gone` from its stamp poll).
+`onMode ?? (() => {})`, and `gone` from its stamp poll). `file` is `null` only in one case: in mode
+`"edit"`, `viewerOpen(path)` failed while the registry holds parked state for `path` (the file went
+away while its tab moved panes); `ViewerView` then still renders `EDITOR`, with `file: null` and
+`gone: true`, so the parked text shows with "Copy text" instead of an error line.
 
 ### Unsaved editors, `editor/dirty.ts` (initial; frozen after this task)
 
@@ -257,7 +270,7 @@ export type SearchProps = { folder: string | null; openFile: OpenFile; visible: 
 export type QuickOpenProps = { open: boolean; folder: string | null; recent: string[];
   openFile: OpenFile; onClose: () => void };
 // editor/lsp/LanguageSettingsSlot.tsx → lazy ./LanguageSettings, no props
-// editor/lsp/language.ts: the lazy entry of the language glue (chunk editorLanguage); its
+// editor/lsp/editorLanguage.ts: the lazy entry of the language glue (chunk editorLanguage); its
 //   default export is lane E's, a placeholder until P5-T09
 // workspace/Shell.tsx
 export type ShellHandle = { toggleSidebar: () => void; focusSearch: () => void;
@@ -398,8 +411,9 @@ ones they call.
 ### Rust, `crates/peroun-lsp/src/lib.rs` (frozen) and the table row
 
 `pub mod documents; pub mod framing; pub mod languages; pub mod sample; pub mod server; pub mod
-table; pub mod types;` Lane D (P5-T06) owns every module but `languages/`, which lane L owns.
-`table.rs` holds the row type, frozen here, and lane D's functions:
+table; pub mod types;` Lane D (P5-T06) owns every module but `languages/`, which lane L owns;
+`documents`, `framing`, `sample`, `server` and `types` are empty files until lane D. `table.rs`
+holds the row type, frozen here, and `row_for`; lane D adds its other functions:
 
 ```rust
 pub struct Row {
@@ -417,8 +431,10 @@ pub struct Row {
 ```
 
 `languages/mod.rs` exports `pub fn rows() -> Vec<crate::table::Row>`, empty until lane L.
-`table::row_for` is real from this task (spec in P5-T06). Tests build rows with `Box::leak` for
-the strings and one plain function per settings value, since the fields are `'static`.
+`table::row_for` is real from this task, as P5-T06 specifies it (the row whose `files` holds the
+path's extension, case-insensitive, and its language id; the first such row wins). Tests build rows
+with `Box::leak` for the strings and one plain function per settings value, since the fields are
+`'static`.
 
 ### Rust, `crates/peroun-edit/src/lib.rs`
 
@@ -457,6 +473,9 @@ UI, `app/ui/tests/interfaces-5/slots.test.tsx`:
 
 UI, `app/ui/tests/interfaces-5/edit-mode.test.tsx`, with `../../src/api` mocked:
 
+- `failed_open_with_parked_text_mounts_the_editor_gone`: in mode `"edit"`, `viewerOpen` failing
+  while `park` holds state for the path renders the mocked editor with `file: null` and `gone:
+  true`; without parked state the 0.7.0 error line shows.
 - `gone_keeps_the_editor_in_edit_mode`: in mode `"edit"`, a stamp poll answering `null` passes
   `gone: true` to the mocked editor and does not replace it with "The file was moved or deleted";
   the header's Reload does not call `viewerOpen` again.
@@ -517,7 +536,8 @@ Rust, the crates' first tests (so their coverage step has data from this task on
 - `crates/peroun-edit/tests/smoke.rs` `hash_hex_is_sha256`: `hash_hex(b"abc")` is
   `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
 - `crates/peroun-lsp/tests/smoke.rs` `row_for_finds_by_extension`: with a test row for `py`,
-  `row_for` finds `a.PY` with its language id and not `a.rs`.
+  `row_for` finds `a.PY` with its language id and not `a.rs`; `empty_rows`: `languages::rows()` is
+  empty and `row_for(&[], …)` answers `None`.
 - `crates/peroun-git/tests/diff_no_index.rs` `diff_no_index_compares_two_files`: `a\nb\n` against
   `a\nc\n` gives one hunk `-b +c`; equal files give none; a hostile repository around `dir`
   (`diff.external` to a marker script) runs nothing.

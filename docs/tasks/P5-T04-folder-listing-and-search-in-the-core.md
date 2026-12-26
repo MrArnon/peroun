@@ -142,8 +142,9 @@ Rust, `crates/peroun-git/tests/grep.rs`, in repositories the tests make:
 - `regex_hits_never_split_a_character`: `-E 'é.'` over `é😀` → one hit covering `é😀` whole (3
   UTF-16 units), never half the emoji.
 - `crlf_lines_lose_their_cr`: a CRLF file's hit text ends without `\r`.
-- `stop_ends_a_run`: setting the stop flag during a slow search (a large generated repository)
-  answers within 1 s with what it had.
+- `stop_ends_a_run`: with a fake `git` (a test script that prints one record and then sleeps 30 s,
+  passed as `git`), setting the stop flag answers within 1 s with what it had, and the script's
+  process is gone.
 - `invalid_patterns_say_so`: `-E` with `a(` → `error` holding git's first line.
 - `repository_programs_never_run`: the hostile repository (`core.fsmonitor`, `core.pager`, a
   textconv driver) → the marker never runs.
@@ -165,8 +166,9 @@ Rust, `app/src-tauri/tests/editor_tree.rs`:
 Rust, `app/src-tauri/tests/editor_search.rs`:
 
 - `search_needs_a_known_folder`: an unknown `cwd` is refused before git runs.
-- `a_newer_search_stops_the_older`: a second `files_search_with` on the same `SearchRuns` while
-  the first runs → the first answers the empty results, the second its own.
+- `a_newer_search_stops_the_older`: with the same sleeping fake `git` for the first call and the
+  real one for the second, a second `files_search_with` on the same `SearchRuns` while the first
+  runs → the first answers the empty results, the second its own.
 - `results_have_relative_paths`: hits in `src/a.ts` show as `src/a.ts`, with the query's flags
   passed through.
 - `search_dto_shapes`: the JSON of a `SearchResults` with one file and one hit matches the spec.
