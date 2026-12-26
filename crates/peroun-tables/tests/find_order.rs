@@ -1,12 +1,5 @@
-use std::fs::File;
 use std::path::Path;
-use std::sync::Arc;
 
-use parquet::basic::Compression;
-use parquet::data_type::{ByteArray, ByteArrayType, Int64Type};
-use parquet::file::properties::WriterProperties;
-use parquet::file::writer::SerializedFileWriter;
-use parquet::schema::parser::parse_message_type;
 use peroun_tables::{Table, TableError};
 
 const WORDS: [&str; 7] = [
@@ -21,7 +14,17 @@ fn number(i: u64) -> i64 {
     (i * 37 % 61) as i64
 }
 
+#[cfg(feature = "parquet")]
 fn parquet(dir: &Path, rows: u64, per_group: u64) -> Table {
+    use std::fs::File;
+    use std::sync::Arc;
+
+    use parquet::basic::Compression;
+    use parquet::data_type::{ByteArray, ByteArrayType, Int64Type};
+    use parquet::file::properties::WriterProperties;
+    use parquet::file::writer::SerializedFileWriter;
+    use parquet::schema::parser::parse_message_type;
+
     let path = dir.join("grouped.parquet");
     let schema = "message t { REQUIRED INT64 n; REQUIRED BYTE_ARRAY w (UTF8); }";
     let schema = Arc::new(parse_message_type(schema).unwrap());
@@ -129,6 +132,7 @@ fn check_all(table: &mut Table, queries: &[&str]) {
     }
 }
 
+#[cfg(feature = "parquet")]
 #[test]
 fn find_over_parquet_row_groups() {
     let dir = tempfile::tempdir().unwrap();
@@ -139,7 +143,9 @@ fn find_over_parquet_row_groups() {
 #[test]
 fn find_over_sorted_parquet_and_csv() {
     let dir = tempfile::tempdir().unwrap();
-    let mut tables = [parquet(dir.path(), 70, 16), csv(dir.path(), 70)];
+    let mut tables = vec![csv(dir.path(), 70)];
+    #[cfg(feature = "parquet")]
+    tables.push(parquet(dir.path(), 70, 16));
     for table in &mut tables {
         for (column, descending) in [(0, false), (1, true)] {
             table.sort(Some(column), descending).unwrap();

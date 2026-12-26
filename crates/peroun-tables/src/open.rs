@@ -4,6 +4,7 @@ use crate::Reader;
 use crate::csv_table::CsvTable;
 use crate::grant::Grant;
 use crate::model::{Format, TableError};
+#[cfg(feature = "parquet")]
 use crate::parquet_table::ParquetTable;
 use crate::sheet::SheetTable;
 use crate::zip_guard;
@@ -21,7 +22,8 @@ fn magic(grant: &Grant) -> Option<[u8; 4]> {
 }
 
 /// The reader for a file: Parquet by its magic whatever the name, a ZIP by its parts, the rest
-/// by extension. `.xls`, `.xlsb` and `.ods` are left to the default app.
+/// by extension. `.xls`, `.xlsb`, `.ods` and, without the `parquet` feature, Parquet are left to
+/// the default app.
 pub(crate) fn reader(grant: &Grant, sheet_max_cells: u64) -> Result<Reader, TableError> {
     let extension = grant
         .path()
@@ -31,7 +33,7 @@ pub(crate) fn reader(grant: &Grant, sheet_max_cells: u64) -> Result<Reader, Tabl
         .unwrap_or_default();
     let named_xlsx = matches!(extension.as_str(), "xlsx" | "xlsm");
     match magic(grant) {
-        Some(PARQUET_MAGIC) => return ParquetTable::open(grant).map(Reader::Parquet),
+        Some(PARQUET_MAGIC) => return parquet(grant),
         Some(ZIP_MAGIC) => {
             let archive = zip_guard::check(grant)?;
             if archive.index_for_name(WORKBOOK).is_none() {
@@ -55,7 +57,17 @@ pub(crate) fn reader(grant: &Grant, sheet_max_cells: u64) -> Result<Reader, Tabl
         "csv" => Reader::Csv(CsvTable::open(grant, false)?),
         "tsv" | "tab" => Reader::Csv(CsvTable::open(grant, true)?),
         "xlsx" | "xlsm" => return Err(TableError::Unreadable),
-        "parquet" => Reader::Parquet(ParquetTable::open(grant)?),
+        "parquet" => return parquet(grant),
         _ => return Err(TableError::Unsupported),
     })
+}
+
+#[cfg(feature = "parquet")]
+fn parquet(grant: &Grant) -> Result<Reader, TableError> {
+    ParquetTable::open(grant).map(Reader::Parquet)
+}
+
+#[cfg(not(feature = "parquet"))]
+fn parquet(_: &Grant) -> Result<Reader, TableError> {
+    Err(TableError::Unsupported)
 }

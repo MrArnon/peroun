@@ -31,10 +31,8 @@ pub fn detect(path: &Path, head: &[u8]) -> ViewKind {
     if head.starts_with(b"PK\x03\x04") {
         return zip_kind(path);
     }
-    if head.starts_with(b"PAR1") {
-        return ViewKind::Table;
-    }
-    if head.starts_with(OLE_MAGIC) {
+    // Parquet goes to the default app until its reader runs with a memory limit of its own.
+    if head.starts_with(b"PAR1") || head.starts_with(OLE_MAGIC) {
         return ViewKind::Other;
     }
     match head_text(head) {

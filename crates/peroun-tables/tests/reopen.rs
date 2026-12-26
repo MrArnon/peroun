@@ -75,6 +75,7 @@ fn a_fifo_never_blocks_an_open() {
     }
 }
 
+#[cfg(feature = "parquet")]
 #[test]
 fn a_parquet_table_reads_the_file_it_opened() {
     use std::fs::File;

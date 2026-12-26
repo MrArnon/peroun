@@ -1,3 +1,5 @@
+#![cfg(feature = "parquet")]
+
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};

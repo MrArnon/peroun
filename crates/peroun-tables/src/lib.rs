@@ -1,4 +1,4 @@
-//! Readers for tabular files: CSV and TSV, spreadsheets and Parquet.
+//! Readers for tabular files: CSV and TSV, spreadsheets and, with the `parquet` feature, Parquet.
 
 use std::path::Path;
 
@@ -12,6 +12,7 @@ mod find;
 mod grant;
 mod model;
 mod open;
+#[cfg(feature = "parquet")]
 mod parquet_table;
 mod shared_strings;
 mod sheet;
@@ -23,6 +24,7 @@ pub use model::{Column, ColumnType, Format, Info, Row, TableError, column_name};
 
 use csv_table::CsvTable;
 use grant::Grant;
+#[cfg(feature = "parquet")]
 use parquet_table::ParquetTable;
 use sheet::SheetTable;
 use sort::Keys;
@@ -57,6 +59,7 @@ fn csv_note(stopped: bool, widened: bool) -> Option<String> {
 pub(crate) enum Reader {
     Csv(CsvTable),
     Sheet(SheetTable),
+    #[cfg(feature = "parquet")]
     Parquet(ParquetTable),
 }
 
@@ -65,6 +68,7 @@ impl Reader {
         match self {
             Self::Csv(csv) => csv.rows(offset, limit),
             Self::Sheet(sheet) => Ok(sheet.rows(offset, limit)),
+            #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.rows(offset, limit),
         }
     }
@@ -73,6 +77,7 @@ impl Reader {
         match self {
             Self::Csv(csv) => csv.rows_at(indices),
             Self::Sheet(sheet) => Ok(sheet.rows_at(indices)),
+            #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.rows_at(indices),
         }
     }
@@ -85,6 +90,7 @@ impl Reader {
     ) -> Result<(), TableError> {
         match self {
             Self::Csv(csv) => csv.column_values(column, limit, each),
+            #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.column_values(column, limit, each),
             Self::Sheet(sheet) => {
                 let mut offset = 0;
@@ -215,6 +221,7 @@ impl Table {
                 sort,
                 note: None,
             },
+            #[cfg(feature = "parquet")]
             Reader::Parquet(parquet) => Info {
                 format: Format::Parquet,
                 sheets: Vec::new(),
@@ -233,8 +240,12 @@ impl Table {
 
     pub fn select_sheet(&mut self, sheet: usize) -> Result<(), TableError> {
         match &mut self.reader {
-            Reader::Csv(_) | Reader::Parquet(_) if sheet == 0 => {}
-            Reader::Csv(_) | Reader::Parquet(_) => return Err(TableError::Unsupported),
+            Reader::Csv(_) if sheet == 0 => {}
+            #[cfg(feature = "parquet")]
+            Reader::Parquet(_) if sheet == 0 => {}
+            Reader::Csv(_) => return Err(TableError::Unsupported),
+            #[cfg(feature = "parquet")]
+            Reader::Parquet(_) => return Err(TableError::Unsupported),
             Reader::Sheet(table) => table.select(sheet)?,
         }
         self.order = None;
@@ -246,6 +257,7 @@ impl Table {
         match &mut self.reader {
             Reader::Csv(csv) => csv.set_header(header),
             Reader::Sheet(sheet) => sheet.set_header(header),
+            #[cfg(feature = "parquet")]
             Reader::Parquet(_) => {}
         }
         Ok(())
@@ -326,6 +338,7 @@ impl Table {
             // CSV the one pass below costs less.
             let total = order.rows.len() as u64;
             let near_first = match reader {
+                #[cfg(feature = "parquet")]
                 Reader::Parquet(_) => false,
                 Reader::Csv(_) => total >= NEAR_ROWS * INDEX_EVERY / 2,
                 Reader::Sheet(_) => true,
@@ -352,6 +365,7 @@ impl Table {
         }
         match reader {
             _ if !backwards => find::forwards(&mut |o, l| reader.rows(o, l), query, from),
+            #[cfg(feature = "parquet")]
             Reader::Parquet(parquet) => {
                 let end = from.map_or(total, |(row, _)| row.saturating_add(1).min(total));
                 let groups = parquet.groups();

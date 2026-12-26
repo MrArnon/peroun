@@ -1,3 +1,5 @@
+#![cfg(feature = "parquet")]
+
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -412,6 +414,7 @@ fn no_workspace_crate_turns_encryption_on() {
         .args(["metadata", "--format-version", "1", "--offline", "--locked"])
         .args(["--filter-platform", host])
         .args(["--manifest-path", manifest])
+        .args(["--features", "peroun-tables/parquet"])
         .output()
         .unwrap();
     assert!(

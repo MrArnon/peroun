@@ -18,7 +18,9 @@ fn date_time(value: &ExcelDateTime) -> String {
     }
     match value.as_datetime() {
         Some(stamp) => {
-            let text = stamp.format("%Y-%m-%d %H:%M:%S").to_string();
+            let text = stamp.to_string();
+            // Whole seconds, as the sheet shows them.
+            let text = text.split('.').next().unwrap_or_default().to_string();
             match text.strip_suffix(" 00:00:00") {
                 Some(day) => day.to_string(),
                 None => text,
@@ -98,7 +100,24 @@ pub(crate) fn text_of_ref<'a>(value: &'a DataRef<'_>) -> Option<Cow<'a, str>> {
 
 #[cfg(test)]
 mod tests {
-    use super::float;
+    use calamine::{ExcelDateTime, ExcelDateTimeType};
+
+    use super::{date_time, float};
+
+    #[test]
+    fn dates_show_whole_seconds_and_leave_out_midnight() {
+        let at = |value| {
+            date_time(&ExcelDateTime::new(
+                value,
+                ExcelDateTimeType::DateTime,
+                false,
+            ))
+        };
+        assert_eq!(at(46_382.0), "2026-12-26");
+        assert_eq!(at(46_382.75), "2026-12-26 18:00:00");
+        assert_eq!(at(46_382.75 + 0.5 / 86_400.0), "2026-12-26 18:00:00");
+        assert_eq!(at(1.0), "1900-01-01");
+    }
 
     #[test]
     fn floats_use_an_exponent_only_at_extreme_magnitudes() {
