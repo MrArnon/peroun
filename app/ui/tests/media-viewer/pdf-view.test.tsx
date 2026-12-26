@@ -54,7 +54,7 @@ function fakeDoc(pages: number, texts: string[] = [], hang = false): FakeDoc {
     if (!made.has(n)) made.set(n, make(n));
     return made.get(n) as PdfPage;
   });
-  return { pages, page, destroy: vi.fn(), rendered, cancel };
+  return { pages, page, destroy: vi.fn<() => void>(), rendered, cancel };
 }
 
 const file = fakeFile({
