@@ -3,7 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { editorDirty } from "../api";
 
 export type EditorHandle = {
-  save: () => Promise<boolean>;
+  // quiet: never ask a question, answer false instead.
+  save: (quiet?: boolean) => Promise<boolean>;
   discard: () => void;
   // Why save() would answer false without trying, or null.
   blocked: () => string | null;
@@ -108,11 +109,11 @@ export function editorFor(path: string): EditorHandle | null {
 }
 
 // Every save in turn; the paths that did not save.
-export async function saveEach(paths: string[] = dirtyPaths()): Promise<string[]> {
+export async function saveEach(paths: string[] = dirtyPaths(), quiet = false): Promise<string[]> {
   const failed: string[] = [];
   for (const path of paths) {
     const handle = handles.get(path);
-    const ok = handle ? await handle.save().catch(() => false) : false;
+    const ok = handle ? await handle.save(quiet).catch(() => false) : false;
     if (!ok) failed.push(path);
   }
   return failed;

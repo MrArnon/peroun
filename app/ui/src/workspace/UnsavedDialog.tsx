@@ -130,7 +130,8 @@ export function UnsavedGuard(props: { paths: string[]; done: () => void; onClose
       }}
       onSaveAll={() => {
         setShown({ for: done, saving: true });
-        saveEach(paths)
+        // A question from a covered editor could not be answered here.
+        saveEach(paths, true)
           .catch(() => paths)
           .then((failed) => {
             if (open.current !== done) return;

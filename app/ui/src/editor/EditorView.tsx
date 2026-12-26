@@ -364,13 +364,13 @@ export function EditorView(props: EditorProps) {
     name: live.current.name,
   });
 
-  const save = async (hash?: string): Promise<boolean> => {
+  const save = async (hash?: string, quiet = false): Promise<boolean> => {
     const s = session.current;
     const f = live.current.file;
     if (!s.view || !s.setup || !f || !s.base || !s.writable || s.saving) return false;
     let write = endsToWrite(s.read, s.chosen);
     if (!write) {
-      if (!live.current.visible) return false;
+      if (!live.current.visible || quiet) return false;
       const choice = await question(MIXED, ["LF", "CRLF", "Cancel"]);
       if (choice === "Cancel") return false;
       write = choice === "CRLF" ? "crlf" : "lf";
@@ -549,15 +549,17 @@ export function EditorView(props: EditorProps) {
       return `${n} is gone from disk; open it to copy the text`;
     if (conflict) return `${n} changed on disk; open it to choose`;
     if (!s.writable) return `${n} is read-only`;
-    if (shown || endsToWrite(s.read, s.chosen)) return null;
-    return `${n} mixes line ends; open it to choose`;
+    if (endsToWrite(s.read, s.chosen)) return null;
+    return shown
+      ? `${n} mixes line ends; choose LF or CRLF under its text`
+      : `${n} mixes line ends; open it to choose`;
   };
 
   const act = useRef({ onUpdate, save, discard, blocked, step, toggleWrap });
   act.current = { onUpdate, save, discard, blocked, step, toggleWrap };
   const handle = useMemo<EditorHandle>(
     () => ({
-      save: () => act.current.save(),
+      save: (quiet) => act.current.save(undefined, quiet),
       discard: () => act.current.discard(),
       blocked: () => act.current.blocked(),
     }),

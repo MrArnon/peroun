@@ -167,3 +167,12 @@ test("a_dialog_in_a_hidden_tab_leaves_the_keys_working", async () => {
   await waitFor(() => expect(beta.save).toHaveBeenCalledTimes(1));
   left.remove();
 });
+
+test("the_guard_saves_without_questions", async () => {
+  await oneChat();
+  const beta = dirtyEditor(BETA);
+  await quitRequested();
+  await screen.findByText("Save changes to beta.ts?");
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(beta.save).toHaveBeenCalledWith(true));
+});

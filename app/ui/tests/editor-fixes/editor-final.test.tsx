@@ -1,4 +1,4 @@
-import { act, cleanup, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as dirty from "../../src/editor/dirty";
 import * as editorApi from "../../src/editor/editorApi";
@@ -90,4 +90,18 @@ test("a_quit_nothing_answers_is_named_in_the_dirty_editor", async () => {
   if (!refused) throw new Error("the editor did not listen for refused quits");
   act(() => refused());
   expect(await alertWith("Quit stopped")).toBeInTheDocument();
+});
+
+test("a_quiet_save_of_a_shown_mixed_file_does_not_ask", async () => {
+  open("a\nb\n", { lineEnds: "mixed" });
+  await mount({}, { until: "a\nb\n" });
+  edit("c");
+  let saved = true;
+  await act(async () => {
+    saved = await handle().save(true);
+  });
+  expect(saved).toBe(false);
+  expect(screen.queryByText("This file mixes line ends. Save with LF or CRLF?")).toBeNull();
+  expect(editorApi.editorSave).not.toHaveBeenCalled();
+  expect(handle().blocked()).toBe("sample.ts mixes line ends; choose LF or CRLF under its text");
 });
