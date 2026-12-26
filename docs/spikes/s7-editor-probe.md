@@ -167,3 +167,28 @@ library file re-exports. The 118 KiB budget holds, with 2.1 KiB to spare; ruling
 A transitive pin holds through the lock alone: `npm install -E @lezer/lr@1.4.13 -w app/ui`, then
 `npm uninstall @lezer/lr -w app/ui`, leaves `node_modules/@lezer/lr` at 1.4.13 in
 `package-lock.json` and no direct dependency (checked on the scratch branch).
+
+### M3: binary growth
+
+`cargo build --release -p peroun --features tauri/custom-protocol` on the scratch branch (Rust
+sources as `fe7d7de`, which equal 0.7.0's, and the M1 interface build embedded in both), first as
+is, then with `crates/peroun-edit` (`sha2` 0.10, `tempfile` 3 as a normal dependency, `peroun-git`
+by path; a hash and a temporary-file replace) and `crates/peroun-lsp` (`serde`, `serde_json` with
+`raw_value`, `url` 2; `process-wrap` 11.1.0 without default features, with `std` and
+`job-object` on Windows and `std` and `process-group` on Unix; a borrowed-raw-value decode, a file
+URI and a grouped spawn), both by path in the app and `peroun-lsp` in `xtask`, every function kept
+alive by `std::hint::black_box` in `run()`. Only file sizes were read.
+
+| Build | `target/release/peroun` | Change |
+| --- | --- | --- |
+| as 0.7.0 | 13,003,008 B | — |
+| with both crates | 13,052,688 B | +49,680 B (+48.5 KiB) |
+
+The 0.7.0 release measured 12,887,424 B; the difference is the larger embedded interface of M1.
+New lock entries: `peroun-edit`, `peroun-lsp`, `process-wrap` 11.1.0 (2026-12-09, Apache-2.0 OR
+MIT), `nix` 0.32.0 (2026-11-14, MIT, by `process-wrap`'s `std` feature; 0.28, 0.29 and 0.30 are
+already in the lock) and, for Windows only, `windows` 0.101.0 with `windows-collections`,
+`-core`, `-future`, `-implement`, `-interface`, `-numerics`, `-reference`, `-result`,
+`-strings`, `-threading` and `-time` 0.101.0 (2026-11-30, MIT OR Apache-2.0). `sha2` 0.10.9,
+`tempfile` 3.27.0, `url` 2.5.9, `serde_json` 1.0.157 and `indexmap` 2.15.0 were in the lock
+already. `cargo deny check`: advisories, bans, licences and sources ok.
