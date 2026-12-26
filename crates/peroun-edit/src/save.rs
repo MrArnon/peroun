@@ -1,10 +1,12 @@
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use crate::text::{Disk, EditError, Stamp, hash_hex, read_disk, stamp_of};
 
 const TEMP_TRIES: usize = 8;
+const STALE_TEMP: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Saved {
@@ -36,6 +38,7 @@ pub fn save(path: &Path, bytes: &[u8], base_hash: &str, limit: u64) -> Result<Sa
     if read_only(path) {
         return Err(EditError::ReadOnly);
     }
+    remove_stale_temps(folder_of(path), STALE_TEMP);
     let (tmp, file) = create_temp(folder_of(path))?;
     let result = write_and_replace(path, &tmp, file, bytes, base_hash, limit, &meta);
     if !matches!(result, Ok(Saved::Written(_))) {
@@ -74,6 +77,34 @@ fn unchanged(
         }
         Disk::Missing | Disk::TooLarge => Ok(Err(Saved::Conflict { disk: None })),
         Disk::NotRegular | Disk::Failed => Err(EditError::Unreadable),
+    }
+}
+
+// Temporary files a crash or a kill left between their creation and the rename; a save still
+// running is younger than `age`. Only names `create_temp` makes, and only plain files.
+fn remove_stale_temps(dir: &Path, age: Duration) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let ours = entry.file_name().to_str().is_some_and(|name| {
+            name.strip_prefix(".peroun-")
+                .and_then(|rest| rest.strip_suffix(".tmp"))
+                .is_some_and(|hex| hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        });
+        if !ours {
+            continue;
+        }
+        let old = fs::symlink_metadata(entry.path())
+            .ok()
+            .filter(Metadata::is_file)
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|since| since >= age);
+        if old {
+            let _ = fs::remove_file(entry.path());
+        }
     }
 }
 
