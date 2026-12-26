@@ -12,6 +12,7 @@ import {
   snippet,
 } from "../library";
 import { contexts, offsetAt, position } from "./context";
+import { shown } from "./shown";
 import { toTemplate } from "./snippets";
 
 const KINDS: Record<string, string> = {
@@ -50,16 +51,17 @@ const TRIGGERS = ".:>/@<\"'";
 const text = (s: string) => {
   const el = document.createElement("div");
   el.className = "lsp-doc";
-  el.textContent = s;
+  el.textContent = shown(s);
   return el;
 };
 
 function option(item: CompletionItem, docId: string, at: number, base: number): Completion {
   const doc = item.documentation;
+  const label = shown(item.label);
   return {
     label: item.filterText ?? item.label,
-    displayLabel: item.filterText ? item.label : undefined,
-    detail: item.detail ?? undefined,
+    displayLabel: item.filterText || label !== item.label ? label : undefined,
+    detail: item.detail == null ? undefined : shown(item.detail),
     type: kindName(item.kind),
     sortText: item.sortText ?? undefined,
     info: doc
@@ -125,6 +127,7 @@ export const completion = [
     override: [source],
     defaultKeymap: false,
     icons: true,
+    // Below the library's 100 ms so a request starts between keys; newer requests drop older answers.
     activateOnTypingDelay: 20,
   }),
   Prec.highest(keymap.of(keys)),

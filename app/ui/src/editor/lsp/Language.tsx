@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LanguageInfo, Target } from "../../api";
-import { lspLanguages, lspOutput, lspRestart, lspSetFolder } from "../editorApi";
+import { lspClose, lspLanguages, lspOutput, lspRestart, lspSetFolder } from "../editorApi";
 import { ConsentBar, dismissed } from "./ConsentBar";
 import { baseName, contexts } from "./context";
 import { openTarget } from "./definition";
 import { step } from "./diagnostics";
 import { ServerItem } from "./ServerItem";
+import { shown } from "./shown";
 import { type LanguageProps, useLanguage } from "./useLanguage";
 import "./lsp.css";
 
@@ -28,10 +29,13 @@ function Targets(p: {
   const id = useId();
   useEffect(() => list.current?.focus(), []);
   const n = p.targets.length;
-  const rel = (path: string) =>
-    path.startsWith(p.root) && /[\\/]/.test(path[p.root.length] ?? "")
-      ? path.slice(p.root.length + 1)
-      : path;
+  const rel = (path: string) => {
+    const head = path.slice(0, p.root.length);
+    // A drive letter's case may differ on Windows.
+    const inRoot =
+      head === p.root || (/^[a-z]:/i.test(head) && head.toLowerCase() === p.root.toLowerCase());
+    return inRoot && /[\\/]/.test(path[p.root.length] ?? "") ? path.slice(p.root.length + 1) : path;
+  };
   return (
     <div className="editor-line">
       <div
@@ -58,10 +62,10 @@ function Targets(p: {
             role="option"
             tabIndex={-1}
             aria-selected={i === at}
-            title={rel(t.path)}
+            title={shown(rel(t.path))}
             onClick={() => p.onOpen(t)}
           >
-            {baseName(t.path)}, line {t.range.start.line + 1}
+            {shown(baseName(t.path))}, line {t.range.start.line + 1}
           </div>
         ))}
       </div>
@@ -90,7 +94,7 @@ function Output({ text, onClose }: { text: string | null; onClose: () => void })
           Close
         </button>
       </div>
-      <pre>{text ?? "Loading…"}</pre>
+      <pre>{text == null ? "Loading…" : shown(text)}</pre>
     </div>
   );
 }
@@ -122,7 +126,12 @@ export function Language(p: LanguageProps) {
   };
   const restart = () => {
     lspRestart(lang.docId).then(
-      (d) => lang.setStatus(d.status),
+      (d) => {
+        if (d.docId === lang.docId) return lang.setStatus(d.status);
+        // A new id needs the whole text under it, which only an open sends.
+        lspClose(d.docId).catch(() => {});
+        p.reopen();
+      },
       () => {},
     );
   };

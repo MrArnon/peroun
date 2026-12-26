@@ -5,6 +5,7 @@ import { MarkdownBody } from "../../viewer/markdown/MarkdownBody";
 import { lspHover } from "../editorApi";
 import type { EditorView } from "../library";
 import { type Ctx, contexts, position } from "./context";
+import { shown } from "./shown";
 
 function markdownTip(markdown: string, c: Ctx) {
   const dom = document.createElement("div");
@@ -15,7 +16,7 @@ function markdownTip(markdown: string, c: Ctx) {
     mount() {
       root = createRoot(dom);
       root.render(
-        createElement(MarkdownBody, { text: markdown, base: null, openFile: c.openFile }),
+        createElement(MarkdownBody, { text: shown(markdown), base: null, openFile: c.openFile }),
       );
     },
     destroy() {

@@ -14,6 +14,7 @@ import {
   showTooltip,
 } from "../library";
 import { offsetAt } from "./context";
+import { shown } from "./shown";
 import type { Sync } from "./sync";
 
 type Severity = LintDiagnostic["severity"];
@@ -97,9 +98,9 @@ export function applyDiagnostics(view: EditorView, sync: Sync, items: Diagnostic
       from,
       to,
       severity,
-      message: d.message,
-      source: d.source ?? undefined,
-      renderMessage: () => document.createTextNode(`${WORD[severity]}: ${d.message}`),
+      message: shown(d.message),
+      source: d.source == null ? undefined : shown(d.source),
+      renderMessage: () => document.createTextNode(`${WORD[severity]}: ${shown(d.message)}`),
     };
   });
   const worst = new Map<number, Severity>();

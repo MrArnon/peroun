@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ServerStatus } from "../../api";
+import { shown } from "./shown";
 
 type Props = {
   status: ServerStatus;
@@ -23,31 +24,37 @@ function label({ state, progress }: ServerStatus, name: string): string {
 export function ServerItem(p: Props) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const s = p.status;
   useEffect(() => {
     if (open) menu.current?.querySelector("button")?.focus();
   }, [open]);
   const title =
     s.state === "stopped"
-      ? (s.message ?? undefined)
+      ? s.message
       : s.state === "notFound"
         ? `Looked for ${p.programs.join(", ")}. Choose one in Settings → Language servers.`
-        : (s.program ?? undefined);
-  const pick = (run: () => void) => () => {
+        : s.program;
+  const close = () => {
     setOpen(false);
+    button.current?.focus();
+  };
+  const pick = (run: () => void) => () => {
+    close();
     run();
   };
   return (
     <span className="lsp-item">
       <span role="status">
         <button
+          ref={button}
           type="button"
           aria-haspopup="menu"
           aria-expanded={open}
-          title={title}
+          title={title == null ? undefined : shown(title)}
           onClick={() => setOpen(!open)}
         >
-          {label(s, p.name)}
+          {label(s, shown(p.name))}
         </button>
         {s.state === "stopped" ? (
           <button type="button" onClick={p.onRestart}>
@@ -67,9 +74,16 @@ export function ServerItem(p: Props) {
           role="menu"
           aria-label="Language server"
           onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            setOpen(false);
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              close();
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const items = [...(menu.current?.querySelectorAll<HTMLElement>("button") ?? [])];
+              const at = items.indexOf(document.activeElement as HTMLElement);
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              items[(at + step + items.length) % items.length]?.focus();
+            }
           }}
         >
           <button type="button" role="menuitem" onClick={pick(p.onOutput)}>

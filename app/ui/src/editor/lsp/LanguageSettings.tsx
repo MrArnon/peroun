@@ -8,6 +8,14 @@ import {
   lspSetFolder,
 } from "../editorApi";
 
+// The same marks as `./shown`, copied: an import shared with the glue would split a chunk off.
+const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
+const shown = (text: string) =>
+  text.replace(
+    HIDDEN,
+    (c) => `<U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`,
+  );
+
 export function LanguageSettings() {
   const [languages, setLanguages] = useState<LanguageInfo[] | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
@@ -34,17 +42,17 @@ export function LanguageSettings() {
             const program = l.chosen ?? l.found;
             return (
               <li key={l.group}>
-                <strong>{l.name}</strong>{" "}
+                <strong>{shown(l.name)}</strong>{" "}
                 {program ? (
-                  <span>{program}</span>
+                  <code>{shown(program)}</code>
                 ) : (
                   <span>
-                    Not found. Install with <code>{l.hint}</code>
+                    Not found. Install with <code>{shown(l.hint)}</code>
                   </span>
                 )}{" "}
                 <button
                   type="button"
-                  aria-label={`Choose program… for ${l.name}`}
+                  aria-label={`Choose program… for ${shown(l.name)}`}
                   onClick={() => then(lspPickProgram(l.group))}
                 >
                   Choose program…
@@ -66,10 +74,10 @@ export function LanguageSettings() {
         <ul className="settings-list">
           {folders.map((folder) => (
             <li key={folder}>
-              <span>{folder}</span>{" "}
+              <span>{shown(folder)}</span>{" "}
               <button
                 type="button"
-                aria-label={`Turn off ${folder}`}
+                aria-label={`Turn off ${shown(folder)}`}
                 onClick={() => then(lspSetFolder(folder, false))}
               >
                 Turn off
