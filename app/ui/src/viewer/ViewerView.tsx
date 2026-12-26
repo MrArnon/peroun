@@ -89,6 +89,9 @@ export function ViewerView(props: ViewerTabProps) {
   }, [path, reopen]);
 
   const file = opened && "file" in opened ? opened.file : null;
+  // A failed reopen still names the file, so the tab keeps its header.
+  const known = useRef<{ path: string; file: ViewerFile } | null>(null);
+  if (file) known.current = { path, file };
   const { reloadKey, gone, bump } = useStamp(file?.id ?? null, visible);
 
   // A hidden tab only remembers the turn end and reloads when it is shown.
@@ -107,7 +110,17 @@ export function ViewerView(props: ViewerTabProps) {
   const again = () => setReopen((n) => n + 1);
 
   if (!opened) return <Shell body={<Line text="Opening…" />} />;
-  if (!file) return <Shell body={<Line text={"error" in opened ? opened.error : ""} />} />;
+  if (!file) {
+    const last = known.current?.path === path ? known.current.file : null;
+    return (
+      <Shell
+        header={last && <Header file={last} cwd={props.cwd} onReload={again} />}
+        body={
+          <Line text={"error" in opened ? opened.error : ""} action="Reload" onAction={again} />
+        }
+      />
+    );
+  }
 
   let body: ReactNode;
   if (gone) {

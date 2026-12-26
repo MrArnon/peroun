@@ -41,3 +41,25 @@ test("Reload on a dropped id opens the path again", async () => {
   expect(screen.getByTestId("kind-view")).toBeInTheDocument();
   expect(screen.queryByText("The file was moved or deleted")).toBeNull();
 });
+
+test("a failed reopen keeps the header and a Reload that tries again", async () => {
+  vi.mocked(viewerApi.viewerStat).mockReset().mockResolvedValueOnce(null);
+  render(<ViewerView {...tabProps()} />);
+  await settle();
+  vi.mocked(api.viewerOpen).mockRejectedValueOnce("The file was moved or deleted");
+  const line = () =>
+    screen.getAllByRole("button", { name: "Reload" }).find((b) => b.closest(".viewer-line"));
+  fireEvent.click(line() as HTMLElement);
+  await settle();
+  expect(api.viewerOpen).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("toolbar", { name: "beta.ts" })).toBeInTheDocument();
+
+  const back = fakeFile({ id: "v-fake-3" });
+  vi.mocked(api.viewerOpen).mockResolvedValue(back);
+  vi.mocked(viewerApi.viewerStat).mockResolvedValue(stampOf(back));
+  fireEvent.click(line() as HTMLElement);
+  await settle();
+  await settle();
+  expect(api.viewerOpen).toHaveBeenCalledTimes(3);
+  expect(screen.getByTestId("kind-view")).toBeInTheDocument();
+});
