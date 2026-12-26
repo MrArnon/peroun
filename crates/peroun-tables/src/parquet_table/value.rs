@@ -103,8 +103,12 @@ fn decimal_text(field: &Field) -> String {
     }
 }
 
-/// A number when an `f64` shows the same digits, else the exact text.
+/// An integer when whole and in range, a number when an `f64` shows the same digits, else the
+/// exact text.
 fn decimal(text: String) -> Value {
+    if let Ok(whole) = text.parse::<i64>() {
+        return Value::from(whole);
+    }
     let scale = text
         .split_once('.')
         .map_or(0, |(_, fraction)| fraction.len());
@@ -193,9 +197,10 @@ mod tests {
             json(&field(Decimal::from_i32(150, 5, 2))),
             serde_json::json!(1.5)
         );
+        assert_eq!(json(&field(Decimal::from_i64(-7, 3, 0))).to_string(), "-7");
         assert_eq!(
-            json(&field(Decimal::from_i64(-7, 3, 0))),
-            serde_json::json!(-7.0)
+            json(&field(Decimal::from_i64(-70, 3, 1))).to_string(),
+            "-7.0"
         );
         let wide = ByteArray::from(vec![
             0x4b, 0x3b, 0x4c, 0xa8, 0x5a, 0x86, 0xc4, 0x7a, 0x09, 0x8a, 0x22, 0x3f, 0xff, 0xff,
