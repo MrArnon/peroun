@@ -79,3 +79,31 @@ fn a_regex_line_is_done_at_its_first_match_past_the_window() {
     assert_eq!(hits.len(), 1);
     assert_eq!((hits[0].line, hits[0].column, hits[0].length), (1, 0, 1));
 }
+
+#[test]
+fn a_line_whose_only_match_lies_past_the_window_shows_no_hit() {
+    let Some(git) = git_or_none() else {
+        eprintln!("skipped: no git program found");
+        return;
+    };
+    let tmp = TempDir::new().unwrap();
+    let dir = repo(
+        &tmp,
+        &git,
+        &[
+            (b'b', 300 * KIB),
+            (b'x', 1),
+            (b'\n', 1),
+            (b'x', 1),
+            (b'\n', 1),
+        ],
+    );
+    for regex in [false, true] {
+        let got = search(&dir, &git, "x", regex);
+        assert_eq!(got.files.len(), 1, "regex: {regex}");
+        let hits = &got.files[0].hits;
+        let at: Vec<(u32, u32, u32)> = hits.iter().map(|h| (h.line, h.column, h.length)).collect();
+        assert_eq!(at, [(2, 0, 1)], "regex: {regex}");
+        assert_eq!(got.matches, 1, "regex: {regex}");
+    }
+}

@@ -485,6 +485,12 @@ fn line_text(text: &[u8]) -> &[u8] {
     &text[..cut]
 }
 
+/// Whether a cut line's first match, at git's 1-based byte `column`, starts past the window.
+fn past_window(text: &[u8], column: u32) -> bool {
+    let kept = line_text(text).len();
+    kept < strip_cr(text).len() && (column as usize).saturating_sub(1) >= kept
+}
+
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -718,15 +724,18 @@ impl Search<'_> {
             let Some(path) = paths.get(r.path) else {
                 return true;
             };
+            if past_window(r.text, r.column) {
+                return true;
+            }
+            let text = line_text(r.text);
+            let start = (r.column as usize).saturating_sub(1);
             let Ok(file) = out.file(path) else {
                 return false;
             };
-            let text = line_text(r.text);
             let d = decode(text);
             // One past the room, so a line that fills it marks the result capped.
             let mut spans = needle.spans(&d, out.room() + 1);
             if spans.is_empty() {
-                let start = (r.column as usize).saturating_sub(1);
                 spans.push(d.widen(start, start + self.query.text.len()));
             }
             out.add(file, line_hits(r.line, &d, &spans))
@@ -754,7 +763,7 @@ impl Found {
             return false;
         }
         let start = match self.spans.last() {
-            None if column as usize > self.text.len() => None,
+            None if (column as usize).saturating_sub(1) >= self.text.len() => None,
             None => Some((column as usize).saturating_sub(1)),
             Some(&(_, end)) => find(&self.text, matched, end, whole_word),
         };
@@ -815,6 +824,10 @@ impl Search<'_> {
             let Some(path) = paths.get(r.path) else {
                 return true;
             };
+            if past_window(r.text, r.column) {
+                return true;
+            }
+            let text = line_text(r.text);
             if found.len() >= MAX_GREP_MATCHES {
                 capped = true;
                 return false;
@@ -830,7 +843,7 @@ impl Search<'_> {
                 file: names.len() - 1,
                 line: r.line,
                 column: r.column,
-                text: line_text(r.text).to_vec(),
+                text: text.to_vec(),
                 spans: Vec::new(),
                 done: false,
             });
