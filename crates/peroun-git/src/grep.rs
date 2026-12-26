@@ -20,6 +20,8 @@ const NOT_VALID: &str = "This search is not valid";
 const ERROR_CHARS: usize = 200;
 const STDERR_KEPT: u64 = 64 * 1024;
 const TICK: Duration = Duration::from_millis(20);
+/// Bytes of one line that are searched and decoded; a longer line's rest is never looked at.
+const LINE_WINDOW: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrepQuery {
@@ -249,8 +251,13 @@ impl Search<'_> {
                     // A record ends with a line feed, so a chunk without one completes none.
                     if chunk.contains(&b'\n') {
                         let used;
-                        (used, more) = records(&pending, &mut each);
+                        (used, more) = records(&pending, &mut |r| {
+                            !self.stop.load(Ordering::SeqCst) && each(r)
+                        });
                         pending.drain(..used);
+                    }
+                    if self.stop.load(Ordering::SeqCst) {
+                        return Ok(end(child, End::Stopped));
                     }
                     if !more || read > self.max_output {
                         return Ok(end(child, End::Enough));
@@ -448,6 +455,19 @@ fn strip_cr(text: &[u8]) -> &[u8] {
     text.strip_suffix(b"\r").unwrap_or(text)
 }
 
+/// The line without its `\r`, cut to [`LINE_WINDOW`] bytes at a character start.
+fn line_text(text: &[u8]) -> &[u8] {
+    let text = strip_cr(text);
+    if text.len() <= LINE_WINDOW {
+        return text;
+    }
+    let mut cut = LINE_WINDOW;
+    while cut > LINE_WINDOW - 3 && text[cut] & 0xC0 == 0x80 {
+        cut -= 1;
+    }
+    &text[..cut]
+}
+
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -546,8 +566,9 @@ impl Needle {
         }
     }
 
-    /// Every occurrence in the line that does not overlap an earlier one, as character ranges.
-    fn spans(&self, d: &Decoded) -> Vec<(usize, usize)> {
+    /// The first `room` occurrences in the line that do not overlap an earlier one, as character
+    /// ranges.
+    fn spans(&self, d: &Decoded, room: usize) -> Vec<(usize, usize)> {
         let folded: Vec<char>;
         let hay = if self.fold {
             folded = d.chars.iter().map(|&c| lower(c)).collect();
@@ -563,6 +584,9 @@ impl Needle {
             let bounded = !self.whole_word
                 || ((start == 0 || !word(hay[start - 1])) && (end == hay.len() || !word(hay[end])));
             if start >= free && bounded {
+                if spans.len() == room {
+                    break;
+                }
                 spans.push((start, end));
                 free = end;
             }
@@ -622,6 +646,10 @@ impl Collect {
         Ok(files.len() - 1)
     }
 
+    fn room(&self) -> usize {
+        MAX_GREP_MATCHES - self.result.matches
+    }
+
     /// Adds `hits` up to the match cap; answers false once the cap stops the search.
     fn add(&mut self, file: usize, mut hits: Vec<GrepHit>) -> bool {
         let room = MAX_GREP_MATCHES - self.result.matches;
@@ -676,9 +704,10 @@ impl Search<'_> {
             let Ok(file) = out.file(path) else {
                 return false;
             };
-            let text = strip_cr(r.text);
+            let text = line_text(r.text);
             let d = decode(text);
-            let mut spans = needle.spans(&d);
+            // One past the room, so a line that fills it marks the result capped.
+            let mut spans = needle.spans(&d, out.room() + 1);
             if spans.is_empty() {
                 let start = (r.column as usize).saturating_sub(1);
                 spans.push(d.widen(start, start + self.query.text.len()));
@@ -706,7 +735,8 @@ impl Found {
             return false;
         }
         let start = match self.spans.last() {
-            None => (column as usize).saturating_sub(1).min(self.text.len()),
+            None if column as usize > self.text.len() => return false,
+            None => (column as usize).saturating_sub(1),
             Some(&(_, end)) => match find(&self.text, matched, end, whole_word) {
                 Some(start) => start,
                 None => return false,
@@ -780,7 +810,7 @@ impl Search<'_> {
                 file: names.len() - 1,
                 line: r.line,
                 column: r.column,
-                text: strip_cr(r.text).to_vec(),
+                text: line_text(r.text).to_vec(),
                 spans: Vec::new(),
             });
             true

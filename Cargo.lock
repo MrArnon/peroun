@@ -3127,6 +3127,7 @@ dependencies = [
 name = "peroun-git"
 version = "0.7.0"
 dependencies = [
+ "nix 0.32.0",
  "tempfile",
 ]
 
