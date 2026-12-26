@@ -1,0 +1,47 @@
+---
+id: P5-T17
+title: "Rust"
+plan: plan-5-editor
+status: todo
+depends_on: [P5-T16]
+test_commit: null
+feat_commit: null
+---
+
+# P5-T17: Rust
+
+Lane L, fourth, in P5-T14's shape. The Rust server comes as a component of the Rust toolchain.
+
+## Files
+
+- Modify: `crates/peroun-lsp/src/languages/mod.rs`, `xtask/src/lsp.rs`
+- Create: `crates/peroun-lsp/src/languages/rust.rs`
+- Tests: `crates/peroun-lsp/tests/lang_rust.rs`, `fixtures/editor/lsp/rust/`
+- Changelog: none
+
+## Behaviour
+
+- **Row:** group `rust`, name "Rust", files `rs` (`rust`), program `rust-analyzer`, no arguments,
+  marker `Cargo.toml`, topmost (a workspace's root), hint `rustup component add rust-analyzer`,
+  settings `{ "rust-analyzer": { "checkOnSave": false } }` (no build on each save; the server's
+  own analysis still runs build scripts and procedural macros as its defaults do, which the
+  consent bar covers), init options the same object.
+- **Install:** `rustup` with the component `rust-analyzer` for the repository's pinned toolchain;
+  the program from `rustup which rust-analyzer`.
+- **Sample:** a Cargo package `fake-sample` with no dependencies (nothing fetched): `src/lib.rs`
+  holding `pub fn greet(name: &str) -> String` and `src/main.rs` calling `fake_sample::greet(42);`:
+  a type error on that line, and the definition in `src/lib.rs`. The sample keeps its own
+  `target/` out of the repository (the test points `CARGO_TARGET_DIR` at a temporary folder).
+
+## Tests
+
+- `rust_row`; `rust_sample` (`#[ignore]`, `cargo xtask lsp rust`); `lsp_installs_are_pinned`
+  covers `rust`.
+
+## Steps
+
+- [ ] Tests and sample in a sparse worktree; they fail. Commit `test(P5-T17): …`.
+- [ ] The row and the install.
+- [ ] `cargo xtask lsp --install rust`, `cargo xtask lsp rust` on macOS and in the Linux container;
+  the cheap rule's record, or the stop.
+- [ ] `cargo xtask check` passes. `feat(P5-T17): …`.
