@@ -110,8 +110,9 @@ jobs:
       - name: Install the system's C and C++ server
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clangd
 
+      # the build cache restores target/ without the servers' program links
       - name: Install the pinned language servers
-        run: cargo xtask lsp --install all
+        run: rm -rf target/lsp-servers && cargo xtask lsp --install all
 
       - name: Language samples
         shell: bash
