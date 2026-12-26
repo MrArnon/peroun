@@ -1,10 +1,11 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, RunEvent, Runtime};
 
 use super::access::{Granted, granted};
 
@@ -22,6 +23,7 @@ struct Slot {
 #[derive(Default)]
 pub struct QuickLookState {
     slot: Arc<Mutex<Slot>>,
+    exit_hook: AtomicBool,
 }
 
 fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
@@ -127,9 +129,33 @@ pub fn quick_look_with(state: &QuickLookState, granted: &Granted) -> Result<(), 
     state.start_with(&program, &args, dir)
 }
 
+pub fn on_run_event(state: &QuickLookState, event: &RunEvent) {
+    if let RunEvent::Exit = event {
+        state.stop();
+    }
+}
+
+/// Tauri ends the process without dropping managed state, so quitting needs its own hook.
+fn stop_on_exit<R: Runtime>(app: &AppHandle<R>, state: &QuickLookState) {
+    if state.exit_hook.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let hook = tauri::plugin::Builder::<R>::new("quick-look")
+        .on_event(|app, event| {
+            if let Some(state) = app.try_state::<QuickLookState>() {
+                on_run_event(&state, event);
+            }
+        })
+        .build();
+    if app.plugin(hook).is_err() {
+        state.exit_hook.store(false, Ordering::SeqCst);
+    }
+}
+
 #[tauri::command]
 pub fn viewer_quick_look(app: AppHandle, id: String) -> Result<(), String> {
     let granted = granted(&app, &id)?;
     let state = app.try_state::<QuickLookState>().ok_or(UNAVAILABLE)?;
+    stop_on_exit(&app, &state);
     quick_look_with(&state, &granted)
 }
