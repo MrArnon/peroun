@@ -1,6 +1,8 @@
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -21,19 +23,60 @@ type Drag = Point & { left: number; top: number };
 const modifier = (e: { metaKey: boolean; ctrlKey: boolean }) =>
   currentPlatform() === "mac" ? e.metaKey : e.ctrlKey;
 
+const MOVES: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: (at, count) => (at + 1) % count,
+  ArrowLeft: (at, count) => (at - 1 + count) % count,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+// One tab stop in the toolbar; arrow keys, Home and End move between its buttons.
+function useRoving(bar: RefObject<HTMLDivElement | null>) {
+  const stop = useRef<HTMLElement | null>(null);
+  const controls = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLElement>("button:not(:disabled)"),
+  ];
+  const apply = () => {
+    const el = bar.current;
+    if (!el) return;
+    const list = controls(el);
+    const current = stop.current && list.includes(stop.current) ? stop.current : list[0];
+    for (const c of el.querySelectorAll<HTMLElement>("button")) c.tabIndex = c === current ? 0 : -1;
+  };
+  useLayoutEffect(apply);
+  const onFocus = (e: FocusEvent) => {
+    if (e.target === e.currentTarget) return;
+    stop.current = e.target as HTMLElement;
+    apply();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const move = MOVES[e.key];
+    const el = bar.current;
+    if (!move || !el || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const list = controls(el);
+    const at = list.indexOf(e.target as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault();
+    list[move(at, list.length)]?.focus();
+  };
+  return { onFocus, onKeyDown };
+}
+
 export function ImageView({ file, reloadKey }: KindViewProps) {
   const [src, setSrc] = useState<string | null>(null);
-  // The URL that failed to decode, or "" when the bytes could not be read.
   const [broken, setBroken] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
   const [natural, setNatural] = useState<Size | null>(null);
   const [view, setView] = useState<Size>({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const img = useRef<HTMLImageElement>(null);
   const anchor = useRef<Anchor | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const roving = useRoving(bar);
 
-  const failed = broken !== null && broken === (src ?? "");
+  const failed = unread || (broken !== null && broken === src);
   const scale = zoom ?? (natural ? fitScale(natural, view) : 1);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey reads the bytes again
@@ -41,12 +84,14 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
     let live = true;
     viewerBytes(file.id).then(
       (bytes) => {
-        if (live) setSrc(URL.createObjectURL(new Blob([bytes], { type: file.mediaType ?? "" })));
+        if (!live) return;
+        setUnread(false);
+        setSrc(URL.createObjectURL(new Blob([bytes], { type: file.mediaType ?? "" })));
       },
       () => {
         if (!live) return;
         setSrc(null);
-        setBroken("");
+        setUnread(true);
       },
     );
     return () => {
@@ -134,7 +179,7 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
 
   const failure = failed ? (
     <div className="image-failed">
-      <p>This image type cannot be shown here</p>
+      <p>{unread ? "The file could not be read" : "This image type cannot be shown here"}</p>
       <button
         type="button"
         className="toolbar-button"
@@ -149,7 +194,14 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: zoom keys reach the view from its focused scroller
     <div className="image-view" onKeyDown={onKeyDown}>
       {failure ?? (
-        <div className="image-toolbar" role="toolbar" aria-label="Image">
+        <div
+          ref={bar}
+          className="image-toolbar"
+          role="toolbar"
+          aria-label="Image"
+          onFocus={roving.onFocus}
+          onKeyDown={roving.onKeyDown}
+        >
           <button
             type="button"
             className="toolbar-button"
@@ -181,9 +233,10 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
           {natural ? <span className="image-size">{`${natural.w} × ${natural.h} px`}</span> : null}
         </div>
       )}
-      <div
+      <section
         ref={scroller}
         className={`image-scroller${pannable ? " is-pannable" : ""}${drag ? " is-dragging" : ""}`}
+        aria-label={file.name}
         hidden={failed}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroller takes focus to scroll and zoom by keys
         tabIndex={0}
@@ -209,7 +262,7 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
             />
           ) : null}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

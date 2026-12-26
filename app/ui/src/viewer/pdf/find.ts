@@ -22,6 +22,7 @@ export async function findPage(
   return null;
 }
 
+// A match split across two text spans finds its page but is not marked there.
 export function markMatches(container: HTMLElement, query: string): void {
   for (const mark of container.querySelectorAll("mark.pdf-match"))
     mark.replaceWith(...mark.childNodes);

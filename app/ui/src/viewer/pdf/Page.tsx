@@ -6,6 +6,7 @@ type Near = (near: boolean) => void;
 
 export type Watcher = {
   watch(el: Element, near: Near): () => void;
+  resize(): void;
   disconnect(): void;
 };
 
@@ -13,9 +14,11 @@ export type Watcher = {
 export function makeWatcher(root: () => HTMLElement | null): Watcher {
   const handlers = new Map<Element, Near>();
   let observers: IntersectionObserver[] | null = null;
+  let height = 0;
   const make = () => {
     const el = root();
     const h = el?.clientHeight || window.innerHeight;
+    height = h;
     const near = new IntersectionObserver(
       (entries) => {
         for (const e of entries) if (e.isIntersecting) handlers.get(e.target)?.(true);
@@ -40,12 +43,28 @@ export function makeWatcher(root: () => HTMLElement | null): Watcher {
         for (const o of observers ?? []) o.unobserve(el);
       };
     },
+    resize() {
+      const h = root()?.clientHeight ?? 0;
+      if (!observers || h <= 0 || Math.abs(h - height) < height / 4) return;
+      for (const o of observers) o.disconnect();
+      observers = make();
+      for (const el of handlers.keys()) for (const o of observers) o.observe(el);
+    },
     disconnect() {
       for (const o of observers ?? []) o.disconnect();
       observers = null;
       handlers.clear();
     },
   };
+}
+
+// The library's own viewer keeps a canvas within this many pixels.
+const MAX_PIXELS = 2 ** 25;
+
+export function renderScale(size: { width: number; height: number }, scale: number, dpr: number) {
+  const want = scale * dpr;
+  const area = size.width * size.height;
+  return area > 0 ? Math.min(want, Math.sqrt(MAX_PIXELS / area)) : want;
 }
 
 type Props = {
@@ -88,7 +107,7 @@ export function Page({ doc, n, base, scale, watcher, query }: Props) {
     const t = text.current;
     if (!near || !page || !c || !t) return;
     let live = true;
-    const task = page.render(c, scale * (window.devicePixelRatio || 1));
+    const task = page.render(c, renderScale(page, scale, window.devicePixelRatio || 1));
     task.promise
       .then(() => (live ? page.textLayer(t, scale) : undefined))
       .then(() => live && setLayer((v) => v + 1))
@@ -112,7 +131,10 @@ export function Page({ doc, n, base, scale, watcher, query }: Props) {
   const h = (page?.height ?? base.h) * scale;
   return (
     <div ref={box} className="pdf-page" data-page={n} style={{ width: w, height: h }}>
-      {near ? <canvas ref={canvas} /> : null}
+      {near ? (
+        // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas takes no focus; the text layer carries the text
+        <canvas ref={canvas} aria-hidden="true" />
+      ) : null}
       {near ? <div ref={text} className="textLayer" /> : null}
     </div>
   );

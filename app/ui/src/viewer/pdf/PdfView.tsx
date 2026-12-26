@@ -1,4 +1,12 @@
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { viewerOpenDefault } from "../../api";
 import { currentPlatform } from "../../keyboard";
 import type { KindViewProps } from "../types";
@@ -16,6 +24,47 @@ const stepFrom = (scale: number, direction: 1 | -1) =>
     ? (STEPS.find((s) => s > scale + 1e-6) ?? STEPS[STEPS.length - 1])
     : ([...STEPS].reverse().find((s) => s < scale - 1e-6) ?? STEPS[0]);
 
+const MOVES: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: (at, count) => (at + 1) % count,
+  ArrowLeft: (at, count) => (at - 1 + count) % count,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+// One tab stop in the toolbar; arrow keys, Home and End move between its controls.
+function useRoving(bar: RefObject<HTMLDivElement | null>) {
+  const stop = useRef<HTMLElement | null>(null);
+  const controls = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLElement>("button:not(:disabled), input"),
+  ];
+  const apply = () => {
+    const el = bar.current;
+    if (!el) return;
+    const list = controls(el);
+    const current = stop.current && list.includes(stop.current) ? stop.current : list[0];
+    for (const c of el.querySelectorAll<HTMLElement>("button, input"))
+      c.tabIndex = c === current ? 0 : -1;
+  };
+  useLayoutEffect(apply);
+  const onFocus = (e: FocusEvent) => {
+    if (e.target === e.currentTarget) return;
+    stop.current = e.target as HTMLElement;
+    apply();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const move = MOVES[e.key];
+    const el = bar.current;
+    if (!move || !el || e.target instanceof HTMLInputElement) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const list = controls(el);
+    const at = list.indexOf(e.target as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault();
+    list[move(at, list.length)]?.focus();
+  };
+  return { onFocus, onKeyDown };
+}
+
 type Open = { doc: PdfDoc; base: { w: number; h: number }; gen: number };
 type Keep = { n: number; frac: number };
 
@@ -30,8 +79,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<number | null>(null);
   const [none, setNone] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const watcher = useRef(makeWatcher(() => scroller.current)).current;
+  const scroller = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const roving = useRoving(bar);
+  const [watcher] = useState(() => makeWatcher(() => scroller.current));
   const texts = useRef<TextCache>(new Map());
   const keep = useRef<Keep | null>(null);
   const shown = useRef(false);
@@ -64,8 +115,9 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     let live = true;
     const gen = ++generation.current;
     (async () => {
-      const lib = await import("./library");
+      let lib: typeof import("./library") | null = null;
       try {
+        lib = await import("./library");
         const next = await lib.openPdf(await viewerBytes(file.id));
         if (!live) return next.destroy();
         const first = await next.page(1);
@@ -79,7 +131,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
       } catch (e) {
         if (!live) return;
         setOpen(null);
-        setError(e instanceof lib.PdfPasswordError ? "password" : "failed");
+        setError(lib && e instanceof lib.PdfPasswordError ? "password" : "failed");
       }
     })();
     return () => {
@@ -97,10 +149,13 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setViewW(el.clientWidth));
+    const observer = new ResizeObserver(() => {
+      setViewW(el.clientWidth);
+      watcher.resize();
+    });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [watcher]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after a new document or scale is laid out
   useLayoutEffect(() => {
@@ -147,7 +202,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const search = async () => {
     if (!doc || !query) return;
     const from = none ? 1 : found !== null ? found + 1 : pageRef.current;
-    const n = await findPage(doc, texts.current, query, from);
+    const gen = generation.current;
+    // A page that cannot be read, or a document a reload closed, ends the search.
+    const n = await findPage(doc, texts.current, query, from).catch(() => null);
+    if (gen !== generation.current) return;
     setNone(n === null);
     setFound(n);
     if (n !== null) goTo(n);
@@ -190,7 +248,14 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: find opens from anywhere in the view
     <div className="pdf-view" onKeyDown={onKeyDown}>
       {failure ?? (
-        <div className="pdf-toolbar" role="toolbar" aria-label="PDF">
+        <div
+          ref={bar}
+          className="pdf-toolbar"
+          role="toolbar"
+          aria-label="PDF"
+          onFocus={roving.onFocus}
+          onKeyDown={roving.onKeyDown}
+        >
           <button
             type="button"
             className="toolbar-button"
@@ -277,13 +342,25 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
               else if (e.key === "Escape") closeFind();
             }}
           />
-          {none ? <span role="status">No more matches</span> : null}
+          <span role="status">{none ? "No more matches" : ""}</span>
           <button type="button" className="toolbar-button" onClick={closeFind}>
             Done
           </button>
         </div>
       ) : null}
-      <div ref={scroller} className="pdf-scroller" hidden={!!error} onScroll={onScroll}>
+      <section
+        ref={scroller}
+        className="pdf-scroller"
+        aria-label={file.name}
+        hidden={!!error}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the pages take focus to scroll by keys and keep find in reach
+        tabIndex={0}
+        onScroll={onScroll}
+        onPointerDown={() => {
+          const el = scroller.current;
+          if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+        }}
+      >
         {open ? (
           <div className="pdf-pages" key={open.gen}>
             {Array.from({ length: open.doc.pages }, (_, i) => (
@@ -300,7 +377,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
             ))}
           </div>
         ) : null}
-      </div>
+      </section>
     </div>
   );
 }
