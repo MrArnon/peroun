@@ -135,7 +135,7 @@ files, not the table.
 | [P4-T18](P4-T18-docx-and-pptx.md) | DOCX and PPTX | plan-4-viewers | done | P4-T17 |
 | [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | done | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
 | [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | planned | P4-T19 |
-| [P5-S1](P5-S1-editor-probe.md) | Editor probe | plan-5-editor | todo | P4-T19 |
+| [P5-S1](P5-S1-editor-probe.md) | Editor probe | plan-5-editor | done | P4-T19 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | todo | P2-T14, P5-T19 |
 | [P5-T02](P5-T02-interfaces-room-and-slots.md) | Interfaces, room and slots | plan-5-editor | todo | P5-S1 |
 | [P5-T03](P5-T03-saving-files.md) | Saving files | plan-5-editor | todo | P5-T02 |
@@ -167,7 +167,7 @@ files, not the table.
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
 - Plan 4: 20/21 done
-- Plan 5: 0/21 done
+- Plan 5: 1/21 done
 - Plan 6: 0/1 done
 - Plan 7: 2/4 done
 - Plan 8: 0/1 done

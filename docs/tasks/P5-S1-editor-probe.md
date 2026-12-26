@@ -2,10 +2,10 @@
 id: P5-S1
 title: "Editor probe"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P4-T19]
 test_commit: null
-feat_commit: null
+feat_commit: 5670c2ee12346d80411760cfccfdc809f8f91840
 ---
 
 # P5-S1: Editor probe
@@ -75,7 +75,7 @@ Each line is a row in the results table: check, result per engine or system, evi
 
 ### Measurements (first)
 
-- [ ] M1 **Chunks and room.** A scratch build of P5-T02's planned import graph on a scratch branch:
+- [x] M1 **Chunks and room.** A scratch build of P5-T02's planned import graph on a scratch branch:
   the three chat parts lazy (`chat/QueueList`, `chat/QuestionCard`, `chat/DiffView`), the
   placeholders of P5-T02 with `EditorView` loading the chosen library set through a dynamic
   `import("./library")` and the language glue through `import("./lsp/editorLanguage")`,
@@ -89,71 +89,71 @@ Each line is a row in the results table: check, result per engine or system, evi
   most 0.4 KiB. Every non-initial file must match a budget the spec names (`editorLibrary` by the
   chunk-naming function, `editorShared` for the shared wrappers and change parts); any other becomes
   a ruling (a name or a budget) before P5-T02.
-- [ ] M2 **Library versions.** For each package in the spec's dependency list, the newest release
+- [x] M2 **Library versions.** For each package in the spec's dependency list, the newest release
   at least 14 days old on the day P5-T02 starts, its licence and date (on 2026-12-26 that was
   `@codemirror/view` 6.44.3, not the 6.44.5 the spec measured); the chosen set measured again at
   those versions (spec: 112.3 KiB); the budget of 118 KiB confirmed or ruled.
-- [ ] M3 **Binary growth.** A release build of the app with `peroun-edit` and `peroun-lsp`
+- [x] M3 **Binary growth.** A release build of the app with `peroun-edit` and `peroun-lsp`
   dependencies added as P5-T02 will add them (`sha2`, `tempfile` as a normal dependency, `url`,
   `serde_json`), against 0.7.0 on macOS arm64; `cargo deny check` passes.
 
 ### Checks
 
-- [ ] E1 **The library in the test DOM.** In the UI tests' DOM (the version `app/ui` uses): mount
+- [x] E1 **The library in the test DOM.** In the UI tests' DOM (the version `app/ui` uses): mount
   an editor view with the chosen set; dispatch edits; run a key through its key map (the
   library's `runScopeHandlers`); read line decorations, gutter markers and block widgets from the
   rendered DOM; open the search panel; open the completion list with a source that answers at
   once. Record what works and what needs layout the test DOM lacks (coordinates, scrolling into
   view, hover), so the task files' tests use only paths that work; if a helper is needed, its
   interface goes into P5-T02 (`tests/helpers/editor.ts`).
-- [ ] E2 **The library in both engines under the CSP.** On the demo build: styles injected without
+- [x] E2 **The library in both engines under the CSP.** On the demo build: styles injected without
   a CSP report, typing, selection, undo through the `beforeinput` event `historyUndo`, the search
   panel, a 10 MiB file opened and scrolled (time to first paint, frame times), a 10 MiB file that
   is one line and a 10 MiB file of 1 MB lines (does the window stall; ruling: the line length past
   which a file is viewed, not edited, default 100,000 characters), the accessibility tree showing
   a labelled text box.
-- [ ] E3 **Tokens as decorations.** A 1 MB TypeScript file: time from an edit to new tokens from
+- [x] E3 **Tokens as decorations.** A 1 MB TypeScript file: time from an edit to new tokens from
   the `codeTokens` worker; tokens mapped through edits meanwhile keep their places; 50,000 lines
   scroll without long frames; the time to rebuild the decorations of the viewport against the
   whole document on 50,000 lines.
-- [ ] E4 **Key collisions.** Every binding of the library's default, history, search, completion
+- [x] E4 **Key collisions.** Every binding of the library's default, history, search, completion
   and lint key maps, and its mouse gestures (Mod-click, Alt-drag, which Linux desktops take for
   moving windows), against the app's keys (`keyboard.ts` and the native menu's accelerators) on
   macOS and on Windows and Linux; a ruling per collision (the app's key wins, the editor binding's
   replacement if any), written into P5-T08's key table.
-- [ ] E5 **Atomic replace.** On macOS and in the Linux container: a rename over a file another
+- [x] E5 **Atomic replace.** On macOS and in the Linux container: a rename over a file another
   process holds open; mode bits kept; a symbolic link kept; a file with a second hard link (refused
   on Unix; what Windows does); a read-only file; a full disk (a small `tmpfs` in the container)
   leaves the old file and no temporary file; the folder flush. In `cargo xtask windows-check` what
   it can run; the rows that need Windows itself (a rename over a file held open without delete
   sharing, the read-only attribute) go to P2-T16.
-- [ ] E6 **Server processes (Unix).** Windows is ruled already: a job object through
+- [x] E6 **Server processes (Unix).** Windows is ruled already: a job object through
   `process-wrap` (Apache-2.0 OR MIT), since a `.cmd` shim's `node` outlives `cmd.exe`. With the
   fake server (`child: true`) and with installed servers (`typescript-language-server`,
   `basedpyright-langserver`, `rust-analyzer`, `clangd`) on macOS and in the Linux container: after
   `shutdown`, `exit` and a kill of the parent, which child processes remain. Ruling for Unix:
   `process-wrap`'s process group (no `unsafe` in Peroun's code) or a known limit.
-- [ ] E7 **Servers start.** Each table program installs with the spec's command into `/tmp` and
+- [x] E7 **Servers start.** Each table program installs with the spec's command into `/tmp` and
   answers `initialize` from the table row's arguments; record versions to pin in `cargo xtask lsp`,
   install time, time to the first diagnostic on a two-file sample, and resident memory after it;
   which `csharp-ls` versions run on this machine's SDK 8 (0.16.0 expected) and which SDKs the CI
   runner has; what the TypeScript server does when a project's own `node_modules/typescript` is
   version 7. No ruling on cheapness (the language tasks decide); the records go to them.
-- [ ] E8 **`git grep`.** On the 100,000-file repository: time to 2,000 matches through the bounded
+- [x] E8 **`git grep`.** On the 100,000-file repository: time to 2,000 matches through the bounded
   prefix reader, the record shape of `-z -n --column` (and of `-o` for regular expressions),
   `--column` as a byte offset, `--no-index --exclude-standard` outside a work tree, `:(glob)`
   pathspecs, a query starting with `-` after `-e`; the hostile repository runs no marker.
-- [ ] E9 **`git status`.** `--porcelain=v2 -z --untracked-files=all --ignored=matching
+- [x] E9 **`git status`.** `--porcelain=v2 -z --untracked-files=all --ignored=matching
   --find-renames`: the record shapes for staged, unstaged, both, renamed, copied, conflicted,
   untracked and ignored paths, an ignored folder as one entry, a repository before its first commit;
   the order of the records (changes and conflicts, then untracked, then ignored?);
   `GIT_OPTIONAL_LOCKS=0` leaves the index file's time unchanged; time on the large repository.
-- [ ] E10 **Quit and close.** From the framework's source and its mock runtime: which of ⌘Q, the
+- [x] E10 **Quit and close.** From the framework's source and its mock runtime: which of ⌘Q, the
   app menu's Quit, Alt+F4, the window's close button and the last window closing reach
   `RunEvent::ExitRequested` (with `prevent_exit`) and which reach the window's close request; that
   a page-load hook registered in the builder runs on every webview reload; the interface P5-T10
   uses. The live rows go to P2-T16.
-- [ ] E11 **Real-app rows.** Menu Undo and Redo reaching the editor's history, composition input
+- [x] E11 **Real-app rows.** Menu Undo and Redo reaching the editor's history, composition input
   (a Japanese input method and dead keys), the screen reader on the editor and the tree, on the
   three systems: added to P2-T16.
 
@@ -167,10 +167,10 @@ names in the same commit, and list them under the spec's "Amendments from P5-S1"
 
 ## Steps
 
-- [ ] M1–M3; record them.
-- [ ] Fixture scripts and fixtures; the fake language server and a scenario per behaviour it
+- [x] M1–M3; record them.
+- [x] Fixture scripts and fixtures; the fake language server and a scenario per behaviour it
   offers, each run once against a small client script to show it works.
-- [ ] E1–E10 headlessly and in the containers; E11 and the app rows of E2, E5 and E10 to P2-T16.
-- [ ] Write the spike document and the rulings; amend the spec, the plan and the tasks.
-- [ ] `cargo xtask tasks`; `cargo xtask check --fast`.
-- [ ] Commit `docs(P5-S1): …` with the fixtures; set this task `done` with the commit.
+- [x] E1–E10 headlessly and in the containers; E11 and the app rows of E2, E5 and E10 to P2-T16.
+- [x] Write the spike document and the rulings; amend the spec, the plan and the tasks.
+- [x] `cargo xtask tasks`; `cargo xtask check --fast`.
+- [x] Commit `docs(P5-S1): …` with the fixtures; set this task `done` with the commit.
