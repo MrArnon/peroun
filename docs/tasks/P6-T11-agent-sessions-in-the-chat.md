@@ -39,13 +39,14 @@ modes and models, and hides what the session cannot do.
   heading "Plan".
 - **Sign-in.** `MessageList` renders the sign-in item through `SignInSlot`. `SignInCard({ methods,
   onSignIn, onRetry })`: the heading "Sign in to the agent", per method its name, its description
-  and "Sign in"; the line "Or sign in with the agent's own command in a terminal, then try
-  again." and "Try again". `ChatView` passes `onSignIn(id)` → `agentAuthenticate(key, id)` and
-  `onRetry()` → `agentAuthenticate(key, "")`. The call answers at once (the core does not wait
-  for the sign-in), so from the click until the item is replaced (a new `authRequired`) or
-  removed (`ready`), the buttons are disabled and the card says "Signing in…"; a call that fails
-  re-enables them and shows its error under the card. The sidecar's "Signing in did not finish: …"
-  arrives as an ordinary notice.
+  and "Sign in", except a method with `terminal: true`, which has no button (P6-S1's E1: four of the
+  table's agents sign in only in a terminal); the line "Or sign in with the agent's own command in a
+  terminal, then try again." and "Try again". `ChatView` passes `onSignIn(id)` →
+  `agentAuthenticate(key, id)` and `onRetry()` → `agentAuthenticate(key, "")`. The call answers at
+  once (the core does not wait for the sign-in), so from the click until the item is replaced (a new
+  `authRequired`) or removed (`ready`), the buttons are disabled and the card says "Signing in…"; a
+  call that fails re-enables them and shows its error under the card. The sidecar's "Signing in did
+  not finish: …" arrives as an ordinary notice.
 - **Agent output.** An error item with `output` shows a "Show output" button (`aria-expanded`)
   that opens the output under the message, as preformatted text (a text node), at most the 2,000
   characters it carries (masked by the sidecar, spec Decision 58).
@@ -67,7 +68,10 @@ modes and models, and hides what the session cannot do.
   `rewind` and `fork` are listed, `ContextBar` hides the MCP status unless `mcp`, the tasks strip
   hides unless `tasks`, the effort control hides unless `effort`, and the composer refuses images
   (with the line "This agent does not take images") unless `images`. `null` hides nothing.
-- **Tool cards.** `ToolCard`'s summary uses `input.title` when none of its keys gave one. The
+- **Tool cards.** `ToolCard`'s summary uses `input.title` when none of its keys gave one; a string
+  `input.note` shows in parentheses after the summary (`tool-note`); `Edit` draws a diff only when
+  `old_string` or `new_string` is a string, and `Write` only when `content` is, so an `Edit` whose
+  diff was left out draws none (P6-S1's E3, 50 B of initial JS measured). The
   card shows `Delete`, `Move`, `Search`, `Run`, `Think`, `Fetch`, `Mode` and `Tool` generically
   (it knows only the default agent's tools today); this task maps their icons where one matches
   (`Read`, `Edit`, `Write` and `MultiEdit` as today, `Search` as `Grep`'s, `Run` as `Bash`'s),
@@ -108,11 +112,15 @@ export default function AgentOptions(props: { options: ConfigOption[];
 - `tool_updates_replace_the_items_name_and_input`: a `toolUpdate` changes the card's name and
   summary; an unknown id changes nothing.
 - `tool_card_summary_falls_back_to_the_title`: a `Tool` with only `title` shows the title.
+- `tool_card_shows_the_note_and_no_empty_diff`: an `Edit` with `file_path`, `note` "diff too
+  large to show" and no strings shows the path, "(diff too large to show)" and no diff; a
+  `MultiEdit` with `note` "and 1 other file" shows both its diffs and the note.
 - `acp_diffs_render_in_the_diff_view`: `Edit`, `Write` and `MultiEdit` inputs from the spec's
   mapping open the lazy diff view with their texts.
 - `plans_show_entries_with_status_text`: each status's text and mark; "High" for high priority.
 - `plans_replace_the_last`: a second `plan` replaces the first in place; an empty one removes it.
-- `sign_in_card_lists_methods`: names, descriptions, one "Sign in" each and "Try again".
+- `sign_in_card_lists_methods`: names, descriptions, one "Sign in" each and "Try again"; a
+  method with `terminal: true` shows its name and description and no "Sign in".
 - `sign_in_and_try_again_call_the_core`: `agentAuthenticate` with the method's id, and with "";
   after the call has answered, the buttons stay disabled with "Signing in…" until a new
   `authRequired` (enabled again) or `ready` (the card gone); a rejected call shows its error and

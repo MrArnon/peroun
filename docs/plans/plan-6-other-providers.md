@@ -349,10 +349,10 @@ and an always-stopped process. **Tests:** `lists_every_page`, `pages_and_session
 
 ### P6-T07: Agent table, settings and consent (lane B)
 
-`peroun-agents`: the eight rows (by P6-S1's E1), lookup through `find_program`, `agents.json` with
-its caps and atomic write, custom agents, consent per canonical path, `resolve`; the core's
-commands for Settings → Agents with the file dialog and the native confirmation. **Tests:**
-`rows_are_in_order_with_their_licences`, `row_ids_are_their_first_word`,
+`peroun-agents`: the seven rows (by P6-S1's E1; `goose acp` moved to Plan 6b), lookup through
+`find_program`, `agents.json` with its caps and atomic write, custom agents, consent per canonical
+path, `resolve`; the core's commands for Settings → Agents with the file dialog and the native
+confirmation. **Tests:** `rows_are_in_order_with_their_licences`, `row_ids_are_their_first_word`,
 `programs_are_found_on_the_path_in_order`, `chosen_programs_replace_the_found_one`,
 `settings_round_trip`, `settings_are_read_only_up_to_the_limit`, `bad_settings_are_kept_aside`,
 `settings_are_written_atomically`, `custom_names_and_args_are_validated`,

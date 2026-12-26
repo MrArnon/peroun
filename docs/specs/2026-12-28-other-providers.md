@@ -164,14 +164,14 @@ Peroun's licence lists, and each licence is recorded for the owner.
 
 | Command | Kind | Licence of the program | Installed with | 14-day release | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `codex-acp` | adapter | Apache-2.0 | `npm` | 2.14.0 (2026-12-11) | signs in through its own agent's login |
-| `gemini --acp` | native | Apache-2.0 | `npm` | 0.73.0 (2026-12-08) | loads sessions; models through the unstable `session/set_model`; offers to read files through the client, which Peroun declines |
+| `codex-acp` | adapter | Apache-2.0 | `npm` | 2.14.1 (2026-12-12; P6-S1) | signs in through its own agent's login; at start its own `git` children reach a code host (P6-S1's E1) |
+| `gemini --acp` | native | Apache-2.0 | `npm` | 0.73.0 (2026-12-08) | loads sessions but does not list them; models through the unstable `session/set_model`; offers to read files through the client, which Peroun declines |
 | `copilot --acp --stdio` | native | proprietary (`SEE LICENSE IN LICENSE.md`) | `npm` | 1.0.125 (2026-12-11) | the protocol mode is a documented public preview; needs the service's login or the owner's own provider keys |
-| `opencode acp` | native | MIT | `npm` | 1.19.6 (2026-11-17) | |
-| `goose acp` | native | Apache-2.0 (P6-S1 confirms) | its own installer or a system package manager | P6-S1 records | |
-| `qwen --acp` | native | Apache-2.0 (the repository; the `npm` entry has no licence field) | `npm` | 0.29.9 (2026-12-10) | the flag was `--experimental-acp` in older releases |
-| `vibe-acp` | native | Apache-2.0 | `uv` | 3.2.9 (current; P6-S1 records the 14-day release) | |
-| `kimi acp` | native | P6-S1 reads it (the package entry has none) | `uv` | 1.52.0 (current; P6-S1 records the 14-day release) | |
+| `opencode acp` | native | MIT | `npm` | 1.19.6 (2026-11-17) | opens a session without signing in; its mode and model are configuration options; it listens on `127.0.0.1:4096` (P6-S1's E1) |
+| `goose acp` | native | Apache-2.0 | its own installer | 1.63.0 (2026-12-10) | not in the table: Plan 6b (P6-S1's E1 ruling 5) |
+| `qwen --acp` | native | Apache-2.0 (the repository and the package's `LICENSE`; the `npm` entry has no licence field) | `npm` | 0.29.10 (2026-12-12; P6-S1) | the flag was `--experimental-acp` in older releases |
+| `vibe-acp` | native | Apache-2.0 | `uv` | 3.2.3 (2026-12-11; P6-S1) | |
+| `kimi acp` | native | MIT | `npm` | 2.10.0 (2026-12-10; P6-S1) | the `uv` package of the same command is archived and never answers (P6-S1's E1 ruling 6) |
 
 Package names appear only inside install commands, in code style, in P6-S1's spike document and
 in `docs/verification/plan-6.md`'s agents table (Decision 53); in-app text names the program's
@@ -205,10 +205,11 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 
 ### 1. The agent table and custom agents
 
-- **Rows.** `peroun-agents` holds one row per program of the Research table, in that order: an
+- **Rows.** `peroun-agents` holds one row per program of the Research table that P6-S1's E1 kept
+  (all but `goose acp`), in that order: an
   id (the command's first word, such as `gemini`), the programs looked for in order, the fixed
   arguments (`--acp`, `acp`, `--acp --stdio`, none for `codex-acp` and `vibe-acp`), the hint (the
-  tool that installs it: `npm`, `uv` or "its own installer"; no package name, Decision 53), and
+  tool that installs it: `npm` or `uv`; no package name, Decision 53), and
   the licence as recorded. A row lands only while the rule in Section 10 holds; P6-S1's E1 checks
   each.
 - **Finding.** Each row's programs are looked for on the login-shell `PATH` (P2-T02), skipping
@@ -259,11 +260,14 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   the webview, a file or an agent becomes a program or an argument. `agentId` absent means the
   default agent, exactly as today.
 - **The environment.** On Unix the core reads the login shell's whole environment once at start
-  (the same probe that reads its `PATH`, P2-T02), drops Peroun's own session variables
+  (the same probe that reads its `PATH`, P2-T02, printing `env -0` between markers and read up to
+  `MAX_LOGIN_ENV_BYTES` + 65,536 B, P6-S1's E9), drops Peroun's own session variables
   (`peroun_paths::NESTED_SESSION_VARS`), and starts the sidecar with it as its own process
   environment, so no value travels in an IPC payload; at most 2,000 variables, names matching
   `[A-Za-z_][A-Za-z0-9_]*`, 1,048,576 B in all, else the app's own environment with the merged
-  `PATH`, as before. On Windows the app's environment is already the owner's. So an agent started
+  `PATH`, as before. On Linux one variable longer than 131,072 B makes the probe itself fail (the
+  system refuses to start a program with it), so the app's own environment is used then too (a
+  known limit). On Windows the app's environment is already the owner's. So an agent started
   from a file manager or a desktop launcher sees the keys, proxy and certificate variables of the
   owner's shell profile. The default agent's sessions see the same environment, with its profile
   stripping unchanged (Decision 13). `MAX_LOGIN_ENV_BYTES` counts, over the variables kept, the
@@ -381,7 +385,9 @@ Decision 56):
 - **Bulk**, dropped past a budget: everything else (`textDelta`, `assistantMessage`,
   `userMessage`, `toolUpdate`, `toolResult`, an agent's `notice`, `other`). The first dropped one
   sends the visible line `TEXT.overBudget` ("Some updates from the agent were dropped"); the turn's
-  end says how many ("(N updates not shown)").
+  end says how many ("(N updates not shown)"). Once a period has passed `MAX_PERIOD_EVENT_BYTES`
+  or `MAX_PERIOD_EVENTS`, every later bulk event of that period is counted, not sent, however
+  small, so a tool result never arrives for a call that was dropped (P6-S1's E4).
 
 What the sidecar keeps for a session is bounded too: one partial message, the pending writes,
 the standard error ring, a period's text and open tool calls, the held state events and the held
@@ -483,7 +489,7 @@ How each update becomes Peroun's events (`protocol.ts`; the new kinds are in Int
 | --- | --- |
 | `initialize` and the session's answer | `ready` with `agentSessionId` (the protocol's `sessionId`), `model` (the current model option's name, or ""), `permissionMode` (the current mode id, or ""), `cwd`, `mcpServers: []`, `slashCommands: []`, `agent` (name and version) and `features`; then `agentModes`, `configOptions` and `models` when the agent offers them |
 | `user_message_chunk` (a replay) | one `userMessage` per run of consecutive chunks |
-| `agent_message_chunk`, `agent_thought_chunk` | `textDelta` (with `thinking: true` for thoughts), coalesced by the sidecar's delta buffer; when the run ends (a tool call, a user chunk, the turn's end) an `assistantMessage` with the run's `text` and `thinking` blocks, split into several messages when one would pass `MAX_EVENT_BYTES` |
+| `agent_message_chunk`, `agent_thought_chunk` | in a turn, `textDelta` (with `thinking: true` for thoughts), coalesced by the sidecar's delta buffer; in a `session/load` replay no `textDelta` (P6-S1's E4); when the run ends (a tool call, a user chunk, the turn's end) an `assistantMessage` with the run's `text` and `thinking` blocks, split into several messages when one would pass `MAX_EVENT_BYTES` |
 | `tool_call` | an `assistantMessage` of one `toolUse` block: `id` the tool call id, `name` and `input` as below |
 | `tool_call_update` | `toolUpdate` with the new `name` and `input` when its title, kind, content or locations change (at most `MAX_TOOL_UPDATES_PER_CALL`); `toolResult` once, when its status becomes `completed` or `failed`, with the text of its content and `isError` for `failed` |
 | `plan`, `plan_removed` | `plan` with all entries (a plan replaces the last one), or none |
@@ -506,9 +512,13 @@ old text is `Edit` with `old_string` and `new_string`, one without is `Write` wi
 several are `MultiEdit` with `edits` of `{ old_string, new_string }` (`""` for no old text); the
 name from diffs wins over the kind's. Diffs of other paths are left out and the title gains
 " (and 1 other file)" or " (and N other files)"; a diff past `MAX_DIFF_BYTES` or
-`MAX_CALL_DIFF_BYTES` is left out and the title gains " (diff too large to show)" once. P6-T04
-states each shape exactly. The card's summary falls back to `title` (P6-T11's one-line change).
-P6-S1's E3 checks every shape in the test DOM.
+`MAX_CALL_DIFF_BYTES` is left out and the title gains " (diff too large to show)" once; each such
+note is also the input's `note`, without its parentheses ("and 1 other file; diff too large to
+show" when both). P6-T04 states each shape exactly. P6-S1's E3 checked every shape in the test DOM:
+the card's summary prefers `file_path`, so the notes never showed, and a title-only tool showed
+no summary. P6-T11's card therefore falls back to `title` for the summary, shows `note` in
+parentheses after it, and draws a diff only for an `Edit` whose `old_string` or `new_string` is a
+string and a `Write` whose `content` is (an `Edit` whose diff was left out drew an empty one).
 
 **Features.** `ready.features` lists what the session can do: `images` (from the prompt
 capabilities), `agentModes`, `options`, and for the default agent also `rewind`, `fork`, `mcp`,
@@ -550,9 +560,13 @@ means all of them. The chat hides an action its session's features leave out.
 ### 7. Signing in
 
 When `session/new` (or load, or resume) fails with the protocol's "authentication required"
-error, the sidecar sends `authRequired` with the agent's `authMethods`. The chat shows a sign-in
-card: each method's name and description and a "Sign in" button, and the line "Or sign in with
-the agent's own command in a terminal, then try again", with "Try again". "Sign in" sends
+error, code `-32000` whatever its message says (P6-S1's E1 met five messages, two of them not
+naming authentication), the sidecar sends `authRequired` with the agent's `authMethods`. The chat
+shows a sign-in card: each method's name and description and a "Sign in" button, and the line "Or
+sign in with the agent's own command in a terminal, then try again", with "Try again". A method
+that runs in a terminal (`terminal: true`: its `type` is `"terminal"`, its `_meta` holds
+`terminal-auth` or its `_meta.type` is `"terminal"`) shows its name and description without a
+button, since terminal sign-in waits for Plan 6b. "Sign in" sends
 `authenticate` with that method's id (300 s; the agent may open its own page in the browser),
 then opens the session again; "Try again" only opens it again (the same command with an empty
 method id). The core's `session/authenticate` answers at once; the outcome is an event: `ready`
@@ -665,7 +679,7 @@ type ConfigOption =
       category: string | null; current: string; values: ConfigValue[] }
   | { type: "boolean"; id: string; name: string; description: string | null;
       category: string | null; current: boolean };
-type AuthMethod = { id: string; name: string; description: string | null };
+type AuthMethod = { id: string; name: string; description: string | null; terminal: boolean };
 type PlanEntry = { content: string; priority: "high" | "medium" | "low";
   status: "pending" | "inProgress" | "completed" };
 type ListedSession = { sessionId: string; cwd: string; title: string | null;
@@ -865,10 +879,12 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
    agent's own tools already read and write the folder and run commands; serving them through
    Peroun would need its write rule (ADR 0014) and terminal tabs bound to an agent. — An agent that
    needs them cannot run until Plan 6b; P6-S1's E1 checks the table's.
-6. **The agent table holds eight rows, in this order: `codex-acp` (Apache-2.0), `gemini --acp`
+6. **The agent table holds seven rows, in this order: `codex-acp` (Apache-2.0), `gemini --acp`
    (Apache-2.0), `copilot --acp --stdio` (proprietary, its makers' licence and terms; protocol mode
-   in public preview), `opencode acp` (MIT), `goose acp` (Apache-2.0), `qwen --acp` (Apache-2.0),
-   `vibe-acp` (Apache-2.0) and `kimi acp` (licence to be read by P6-S1).** — The providers the
+   in public preview), `opencode acp` (MIT), `qwen --acp` (Apache-2.0), `vibe-acp` (Apache-2.0)
+   and `kimi acp` (MIT, installed with `npm`). `goose acp` (Apache-2.0) moved to Plan 6b by
+   P6-S1's E1: its `session/new` fails with an internal error, not the sign-in error, until it is
+   configured in a terminal.** — The providers the
    original design named come first, then open programs that can drive any model, the owner's
    local ones included; each documents its protocol mode, so running it from Peroun is its makers'
    intended use. None is bundled, so no licence enters Peroun's lists. — A row whose terms turn
@@ -1129,9 +1145,26 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
 P6-S1's rulings (`docs/spikes/s8-acp-probe.md`), each with the passages it changed:
 
 - **M1 (rulings 1 and 2):** Constraints (the plan cap of 173,880 B after P6-T02 moves `PlanCard`
-  and `HooksItem` into lazy chunks; their budgets and the `agentsShared` chunk).
+  and `HooksItem` into lazy chunks; their budgets and the `agentsShared` chunk). Also the plan's
+  Global Constraints and P6-T02, and P6-T02's tests change four of `hooks.test.tsx`.
 - **M2 (ruling 3):** Approaches considered (the protocol library), Research (the library's row),
   Decision 2 (the library bounds its input; Decision 2 stands).
+- **E1 (rulings 5 to 7):** Research (the agent programs' pins, licences and notes), Section 1
+  (seven rows; hints `npm` or `uv`), Decision 6 (seven rows; `goose acp` to Plan 6b; `kimi acp`
+  MIT with `npm`), Plan 6b (`goose acp`'s reason). Also the plan (P6-T07) and P6-T07's rows.
+- **E1 (rulings 8 and 9):** Section 7 (the sign-in error is any `-32000`; methods that run in a
+  terminal have no button), Interfaces (`AuthMethod.terminal`). Also P6-T02, P6-T05 and P6-T11.
+- **E3 (ruling 10):** Section 4 (tool cards: the input's `note`, the title fallback, no empty
+  diff). Also P6-T04 and P6-T11.
+- **E4 (ruling 11):** Section 4 (no `textDelta` in a `session/load` replay), Limits (a passed
+  period budget drops every later bulk event of the period). Also P6-T04.
+- **E9 (ruling 14):** Section 2 (the probe prints `env -0` and reads up to
+  `MAX_LOGIN_ENV_BYTES` + 65,536 B; a Linux variable over 131,072 B is a known limit). Also
+  P6-T08.
+- **Unchanged by the probe:** `MAX_PERIOD_TOOL_STATE_BYTES`, `MAX_PERIOD_EVENT_BYTES` and
+  `MAX_ACP_HISTORY_BYTES` (rulings 11 and 12; ruling 12 departs from the pre-set rule for the
+  owner to review), the process steps and the pid guard (ruling 13), the listed rows' store (E7),
+  and Section 2's Windows rule until the Windows runner reports (ruling 15).
 
 ## Plan 6b
 
@@ -1146,4 +1179,6 @@ Planned as P6-T14, detailed after 0.9.0 from what the owner asks for after using
 - Passing Peroun's MCP server list to an agent; more folders for a session
   (`additionalDirectories`); a session's title from the agent; deleting an agent's sessions.
 - Subagent sessions, compaction notices and session messages shown as their own items.
-- Any table row that Section 10's rule stopped, with its reason.
+- Any table row that Section 10's rule stopped, with its reason: `goose acp`, whose `session/new`
+  answers `-32603` until `goose configure` has run in a terminal (P6-S1's E1), so it needs a
+  sign-in path for configuration errors.

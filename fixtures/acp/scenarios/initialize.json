@@ -1,0 +1,16 @@
+{
+  "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "loadSession": false,
+      "promptCapabilities": {
+        "image": false
+      }
+    },
+    "authMethods": [],
+    "agentInfo": {
+      "name": "beta-agent",
+      "version": "9.9.9"
+    }
+  }
+}

@@ -111,7 +111,9 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   `MAX_INFO_CHARS` and cleaned, `null` when absent, empty or not a string), `decodeAuthMethods` (at
   most `MAX_AUTH_METHODS`; id 1 to `MAX_AUTH_METHOD_ID_CHARS` characters, else the method is left
   out; name cut to `MAX_AUTH_METHOD_NAME_CHARS`, the id when absent; description cut to
-  `MAX_AUTH_METHOD_DESCRIPTION_CHARS` or `null`; a repeated id keeps the first) and
+  `MAX_AUTH_METHOD_DESCRIPTION_CHARS` or `null`; a repeated id keeps the first; `terminal` true
+  exactly when the method's `type` is `"terminal"`, its `_meta` holds `terminal-auth`, or its
+  `_meta.type` is `"terminal"`, the three shapes P6-S1's E1 met) and
   `decodeCapabilities` (each flag `true` only when it is `true` or, for `sessionCapabilities.*`,
   an object). They use `cut` and `clean`, which this task therefore also writes for real, in
   `limits.ts`: `cut(text, n)` keeps the first `n` characters (code points) without splitting a
@@ -585,7 +587,8 @@ Sidecar (`sidecar/tests/acp-shared.test.ts`, the real modules):
   release frees one slot; a release called twice frees one.
 - `common_decoders_cap_their_fields`: `decodeAgentInfo` at 100 and 101 characters, non-strings
   and absent values; `decodeAuthMethods` with 11 methods keeps 10, an empty or 65-character id is
-  left out, a repeated id keeps the first, names and descriptions at N and N + 1;
+  left out, a repeated id keeps the first, names and descriptions at N and N + 1, `terminal` for
+  each of the three shapes and `false` otherwise;
   `decodeCapabilities` of a full answer, an empty one and wrong types.
 - `strings_are_cut_at_character_boundaries`: `cut` and `cutBytes` of emoji, combining text and
   4-byte characters at every length up to 12.

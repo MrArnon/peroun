@@ -1,0 +1,60 @@
+{
+  "session": {
+    "sessionId": "alpha-1",
+    "modes": {
+      "currentModeId": "ask",
+      "availableModes": [
+        {
+          "id": "ask",
+          "name": "Ask",
+          "description": "Asks before each change"
+        },
+        {
+          "id": "code",
+          "name": "Code",
+          "description": null
+        }
+      ]
+    },
+    "configOptions": [
+      {
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "category": "model",
+        "currentValue": "fake-small",
+        "options": [
+          {
+            "value": "fake-small",
+            "name": "Fake small"
+          },
+          {
+            "value": "fake-large",
+            "name": "Fake large",
+            "description": "Slower"
+          }
+        ]
+      },
+      {
+        "id": "verbose",
+        "name": "Verbose",
+        "type": "boolean",
+        "category": "other",
+        "currentValue": false
+      }
+    ],
+    "models": {
+      "currentModelId": "fake-small",
+      "availableModels": [
+        {
+          "modelId": "fake-small",
+          "name": "Fake small"
+        },
+        {
+          "modelId": "fake-large",
+          "name": "Fake large"
+        }
+      ]
+    }
+  }
+}

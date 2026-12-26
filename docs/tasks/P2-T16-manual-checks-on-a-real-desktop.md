@@ -246,3 +246,29 @@ Editor (0.8.0), on macOS, Windows and Linux, in a release build; the fixtures ar
   list).
 - [ ] Every row of "Editor probe (P5-S1)" above, again on 0.8.0.
 - [ ] About Peroun shows 0.8.0.
+
+Other providers probe (P6-S1, before the Plan 6 lanes), in a release build on each system unless a
+row names one. P6-S1 ran the stand-ins headlessly (`docs/spikes/s8-acp-probe.md`); these rows need
+the real app, its native dialogs and the owner's accounts:
+
+- [ ] The consent dialog on macOS, Windows and Linux: the wording word for word as the spec's
+  Section 2 says, with the "Program:" line and, for a chosen program, the "Started as:" line;
+  write down which button has the focus; Tab reaches both buttons, Enter and Escape answer as
+  their buttons say, and nothing in the webview can answer it.
+- [ ] The custom agent dialog shows the command line word for word (an empty argument and one
+  with a space in double quotes) and, for an argument that looks like a secret, the warning.
+- [ ] "Choose program…" and "Add agent…" open the system's own file dialog; cancelling changes
+  nothing.
+- [ ] A real turn by the owner with each table program installed on the owner's machine, on the
+  owner's accounts: sign in through the sign-in card or the agent's own command, then a prompt
+  with an image, a tool call with a diff, a permission, an interrupt, a mode and a model switch,
+  the Options menu; then "Read sessions" and resume one. After quitting, no agent process is
+  left. Write down which programs ran.
+- [ ] Windows: an agent installed with `npm` (a `.cmd`) starts, answers and ends with its session;
+  Task Manager shows no `node` of it left; one under a folder whose name holds `&` is refused with
+  the line about choosing its `.exe`.
+- [ ] Peroun started from Finder or the Dock, the Start menu and a Linux desktop launcher (not
+  from a terminal) runs an agent that needs a variable exported only in the shell profile, and the
+  agent sees it.
+- [ ] Two sessions of `opencode acp` at once (P6-S1 saw it listen on `127.0.0.1:4096`): write down
+  whether the second opens and runs.

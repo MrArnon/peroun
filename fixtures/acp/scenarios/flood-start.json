@@ -1,0 +1,13 @@
+{
+  "flood": {
+    "count": 20000,
+    "update": {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+        "type": "text",
+        "text": "x"
+      }
+    },
+    "when": "start"
+  }
+}

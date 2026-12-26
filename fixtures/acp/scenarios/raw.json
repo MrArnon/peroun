@@ -1,0 +1,9 @@
+{
+  "raw": [
+    "ÿþ not UTF-8\n",
+    "[1,2,3]\n",
+    "{\"jsonrpc\":\"2.0\",\"id\":\"never-sent\",\"result\":{}}\n",
+    "{\"jsonrpc\":\"2.0\",\"method\":\"session/upd",
+    "ate\",\"params\":{\"sessionId\":\"s-1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"split\"}}}}\r\n"
+  ]
+}

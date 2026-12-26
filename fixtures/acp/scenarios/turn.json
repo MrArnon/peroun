@@ -1,0 +1,122 @@
+{
+  "turn": [
+    {
+      "update": {
+        "sessionUpdate": "agent_thought_chunk",
+        "content": {
+          "type": "text",
+          "text": "Thinking."
+        }
+      }
+    },
+    {
+      "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "Hello "
+        }
+      }
+    },
+    {
+      "delayMs": 20
+    },
+    {
+      "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "from the fake agent."
+        }
+      }
+    },
+    {
+      "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "t-2",
+        "title": "Edit /tmp/alpha/one.txt",
+        "kind": "edit",
+        "status": "pending",
+        "content": [
+          {
+            "type": "diff",
+            "path": "/tmp/alpha/one.txt",
+            "oldText": "one",
+            "newText": "two"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "session/request_permission",
+        "params": {
+          "toolCall": {
+            "toolCallId": "t-2",
+            "title": "Edit /tmp/alpha/one.txt",
+            "kind": "edit"
+          },
+          "options": [
+            {
+              "optionId": "yes",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "always",
+              "name": "Allow always",
+              "kind": "allow_always"
+            },
+            {
+              "optionId": "no",
+              "name": "Deny",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "t-2",
+        "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "edited"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "update": {
+        "sessionUpdate": "plan",
+        "entries": [
+          {
+            "content": "Edit one.txt",
+            "priority": "high",
+            "status": "completed"
+          }
+        ]
+      }
+    },
+    {
+      "update": {
+        "sessionUpdate": "usage_update",
+        "used": 1200,
+        "size": 200000,
+        "cost": {
+          "amount": 0.01,
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "raw": "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s-1\",\"update\":{\"sessionUpdate\":\"fake_unknown_kind\"}}}\n"
+    }
+  ]
+}

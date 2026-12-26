@@ -24,8 +24,8 @@ start, all decided in the core.
 
 ## Behaviour
 
-- **Rows.** `rows()` answers the eight rows in this order, as P6-S1's E1 confirmed them (its
-  ruling replaces any cell below, and a row it moved to Plan 6b is left out):
+- **Rows.** `rows()` answers the seven rows in this order, as P6-S1's E1 confirmed them (`goose
+  acp` moved to Plan 6b; `kimi` is installed with `npm` and is MIT):
 
   | `id` | `programs` | `args` | `hint` | `licence` |
   | --- | --- | --- | --- | --- |
@@ -33,10 +33,9 @@ start, all decided in the core.
   | `gemini` | `gemini` | `--acp` | `npm` | `Apache-2.0` |
   | `copilot` | `copilot` | `--acp`, `--stdio` | `npm` | `Proprietary (its makers' licence and terms)` |
   | `opencode` | `opencode` | `acp` | `npm` | `MIT` |
-  | `goose` | `goose` | `acp` | `its own installer` (or E1's tool) | `Apache-2.0` |
   | `qwen` | `qwen` | `--acp` | `npm` | `Apache-2.0` |
   | `vibe-acp` | `vibe-acp` | none | `uv` | `Apache-2.0` |
-  | `kimi` | `kimi` | `acp` | `uv` | E1's reading |
+  | `kimi` | `kimi` | `acp` | `npm` | `MIT` |
 
   The hint is the tool that installs the program, never a package name (spec Decision 53).
   `row(id)` finds one; `command(row)` is the first program and the arguments joined by spaces

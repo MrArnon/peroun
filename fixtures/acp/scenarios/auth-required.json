@@ -1,0 +1,20 @@
+{
+  "authRequired": true,
+  "initialize": {
+    "protocolVersion": 1,
+    "agentCapabilities": {
+      "loadSession": true
+    },
+    "authMethods": [
+      {
+        "id": "fake-login",
+        "name": "Fake login",
+        "description": "Opens a fake page"
+      }
+    ],
+    "agentInfo": {
+      "name": "fake-agent",
+      "version": "0.0.1"
+    }
+  }
+}

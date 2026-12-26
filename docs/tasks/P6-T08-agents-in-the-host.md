@@ -44,7 +44,10 @@ reach the sidecar.
   `stripAuthEnv`: the sidecar's process environment is already the login shell's (below). The
   16-program line from the sidecar is answered as it comes.
 - **The login environment.** `peroun_paths::shell`'s probe (Unix) also prints every variable,
-  NUL-separated as it already prints the agent variables, and `LoginShell.env` keeps them: names
+  NUL-separated, with `env -0` between markers before what it prints today (P6-S1's E9: a value
+  holding a newline and a `NAME=…` line stays one value), and reads its output up to
+  `MAX_LOGIN_ENV_BYTES` + 65,536 B instead of 65,536 B, since a full environment past the old
+  limit would cut off the `PATH` marker too; `LoginShell.env` keeps them: names
   matching `[A-Za-z_][A-Za-z0-9_]*`, without `NESTED_SESSION_VARS`, in the shell's order, at most
   `MAX_LOGIN_VARS` and `MAX_LOGIN_ENV_BYTES` in all, counted as P6-T02 defines it (the sum of
   `name.len() + 1 + value.len()` over the variables kept; past either, `env` is empty, so nothing
@@ -183,6 +186,9 @@ answer as each test needs, and a fake `AgentConsent`:
 
 - `login_env_keeps_every_variable_but_peroun_s`: a probe output with three variables, one value
   holding a newline, one nested-session variable and a bad name gives the two good ones in order.
+- `login_env_reads_past_the_old_output_limit` (Unix): a fake login shell (a script set as
+  `SHELL`) that exports 1,500 variables of 400 B (600,000 B in all) before running the probe gives
+  all 1,500 in `env` and its `PATH`.
 - `login_env_is_all_or_nothing`: 2,000 variables are kept and 2,001 give an empty `env`;
   variables whose `name.len() + 1 + value.len()` sum to exactly `MAX_LOGIN_ENV_BYTES` are kept,
   and one byte more gives an empty `env`.

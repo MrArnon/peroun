@@ -1,0 +1,17 @@
+{
+  "ignoreCancel": true,
+  "turn": [
+    {
+      "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+          "type": "text",
+          "text": "Working"
+        }
+      }
+    },
+    {
+      "delayMs": 60000
+    }
+  ]
+}

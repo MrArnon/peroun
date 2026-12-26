@@ -69,16 +69,17 @@ permission bridge, the agent's modes, its models and other options, and signing 
   event (`effort: null`), and `setModel` sends `session/set_model` with `{ modelId }`. Neither:
   `setModel` rejects "method not found".
 - **Sign-in.** When opening the session fails with the protocol's authentication error (code
-  `-32000` whose message or data says authentication is required; P6-S1's E1 records the exact
-  shapes of the table's agents), the backend emits `authRequired` with `decodeAuthMethods` of
-  `initialize`'s `authMethods` (P6-T02's shared decoder) and waits. `authenticate(methodId)`
-  checks the id (listed, or `""`) and resolves at once, so the core's request never waits on the
-  sign-in; a wrong id rejects with "invalid params". In the background it then sends
-  `authenticate` with `{ methodId }` (`authenticate` limit; skipped for `""`, the card's "Try
-  again") and opens the session again as P6-T04 does. Success ends in `ready`; a failure of
-  `authenticate` or of the reopening emits the notice `TEXT.signInFailed(<reason>)` and
-  `authRequired` again. A second `authenticate` while one runs rejects with `TEXT.busy`. Prompts
-  meanwhile are held by P6-T04's rule and sent after `ready`.
+  `-32000`, whatever its message or data: P6-S1's E1 met "Authentication required", "Authentication
+  required: Use /auth to sign in or configure a model first." with the methods in `data`,
+  "<provider> API key is missing or not configured." and "Sign in to <provider> to continue."), the
+  backend emits `authRequired` with `decodeAuthMethods` of `initialize`'s `authMethods` (P6-T02's
+  shared decoder) and waits. `authenticate(methodId)` checks the id (listed, or `""`) and resolves
+  at once, so the core's request never waits on the sign-in; a wrong id rejects with "invalid
+  params". In the background it then sends `authenticate` with `{ methodId }` (`authenticate` limit;
+  skipped for `""`, the card's "Try again") and opens the session again as P6-T04 does. Success ends
+  in `ready`; a failure of `authenticate` or of the reopening emits the notice
+  `TEXT.signInFailed(<reason>)` and `authRequired` again. A second `authenticate` while one runs
+  rejects with `TEXT.busy`. Prompts meanwhile are held by P6-T04's rule and sent after `ready`.
 
 ## Interfaces
 
@@ -124,6 +125,8 @@ with `configId`, `models` with `effort`); the limits and `TEXT` of `acp/types.ts
 - `option_lists_are_capped`: grouped values flatten in order before the cap.
 - `auth_required_sends_methods`: with `authRequired`, `authRequired` lists the methods and no
   `ready` comes.
+- `any_minus_32000_asks_to_sign_in`: `errors` making `session/new` answer `-32000` "Sign in to
+  fake-service to continue." gives `authRequired`; `-32603` gives `error` and `closed`.
 - `authenticate_then_open_again`: `authenticate("m1")` is logged, then `session/new` succeeds and
   `ready` follows.
 - `authenticate_answers_at_once`: with `delayMs` of 2,000 on `authenticate`, the call resolves

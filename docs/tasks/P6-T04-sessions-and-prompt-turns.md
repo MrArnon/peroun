@@ -68,7 +68,9 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
     events other than control ones, `textDelta` and `assistantMessage`: a *state* event
     (`EVENT_CLASS.state`) is held, the latest of each kind replacing the one before, and sent
     when the period ends (the opening's just after `ready`); a *bulk* event is counted and not
-    sent, and the first one sends the notice `TEXT.overBudget` once (a control event).
+    sent, and the first one sends the notice `TEXT.overBudget` once (a control event). From then
+    until the period ends every bulk event is counted and not sent, however small, so a
+    `toolResult` never follows a dropped call (P6-S1's E4).
   - A turn's counted events add to its "(N updates not shown)"; those of the opening and of the
     time between turns add to the next `turnEnd`'s.
 - **What is kept.** A period holds at most `MAX_PERIOD_TEXT_BYTES` of text (agent, thought and
@@ -77,19 +79,22 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   A call's state is freed when its `toolResult` is sent, and every open call's when the period
   ends, after its last state is sent. Held prompts hold at most `MAX_HELD_PROMPT_BYTES` of JSON.
   So one session keeps at most `MAX_SESSION_KEPT_BYTES` (spec Limits).
-- **The turn mapper.** Per turn: agent chunks and thought chunks go through the shared delta
-  buffer as `textDelta`s of one message id (`acp-<turn>-<run>`); a run ends at a tool call, a
-  user chunk or the turn's end, and emits an `assistantMessage` with the run's `text` and
+- **The turn mapper.** Per turn: agent chunks and thought chunks go through the shared delta buffer
+  as `textDelta`s of one message id (`acp-<turn>-<run>`); in a `session/load` replay they send no
+  `textDelta`, only each run's `assistantMessage` (P6-S1's E4: a 10,000-update replay is then 2,501
+  events, not 11,001, and the host's 2,000-event history keeps most of it); a run ends at a tool
+  call, a user chunk or the turn's end, and emits an `assistantMessage` with the run's `text` and
   `thinking` blocks; when that message's JSON would pass `MAX_EVENT_BYTES`, the run's text is cut
   with `cutBytes` into several `assistantMessage`s (ids `acp-<turn>-<run>`, `acp-<turn>-<run>-2`,
   …), each under it. Each chunk is cut to `MAX_CHUNK_CHARS` first; text kept per period stops at
   `MAX_PERIOD_TEXT_BYTES` (UTF-8) with one notice `TEXT.replyTooLong`. User chunks (a replay)
-  collect into one `userMessage` per run, under the same period cap, and a run whose message's
-  JSON would pass `MAX_EVENT_BYTES` is split the same way (ids `acp-<turn>-u<run>`,
+  collect into one `userMessage` per run, under the same period cap, and a run whose message's JSON
+  would pass `MAX_EVENT_BYTES` is split the same way (ids `acp-<turn>-u<run>`,
   `acp-<turn>-u<run>-2`, …). A run's text is freed once its message is sent.
 - **Tool calls.** `tool_call` emits an `assistantMessage` with id `acp-tool-<toolCallId>` and one
   `toolUse` block whose `id` is the tool call id cut to `MAX_TOOL_ID_CHARS`. Its `input` is
-  `{ title, kind, file_path?, command?, old_string?, new_string?, content?, edits?, raw_input? }`:
+  `{ title, kind, file_path?, command?, old_string?, new_string?, content?, edits?, raw_input?,
+  note? }`:
   `title` cleaned and cut to `MAX_TITLE_CHARS`; `kind` the protocol's kind, or `"other"`; at most
   `MAX_TOOL_CONTENT_ITEMS` content items and `MAX_LOCATIONS` locations read, each path cut to
   `MAX_PATH_CHARS`; `raw_input` the raw input as JSON text only when it is at most
@@ -113,7 +118,9 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   whatever the kind: one with old text is `Edit` with `old_string` and `new_string`; one without is
   `Write` with `content` (its `newText`); two or more are `MultiEdit` with `edits: [{ old_string,
   new_string }, …]` (`old_string` `""` for a diff without old text). Diffs of other paths are left
-  out and the title gains `TEXT.otherFiles(n)`, after any `TEXT.diffTooLarge`.
+  out and the title gains `TEXT.otherFiles(n)`, after any `TEXT.diffTooLarge`. Each note the
+  title gains is also in `note`, without its parentheses and joined by "; " when both are
+  ("diff too large to show; and 2 other files"), which the card shows (P6-S1's E3).
 - **Tool updates.** `tool_call_update` for a known call merges the new fields and emits
   `toolUpdate` when the mapped `name` or `input` changed, at most `MAX_TOOL_UPDATES_PER_CALL`
   times a call; later changes are merged silently, and the last state is sent as one more
@@ -175,8 +182,8 @@ opening and closing, `acp-turns.test.ts` for turns.
   `images`, `agentModes` and `options` each present exactly when the answers offered them.
 - `resume_uses_load_then_resume_then_new`: with `loadSession` → `session/load`; with only
   `resume` → `session/resume`; with neither → `session/new` and the notice.
-- `load_replays_history_as_events`: `history` of user and agent chunks becomes `userMessage`,
-  `textDelta` and `assistantMessage` events in order, before `ready`.
+- `load_replays_history_as_events`: `history` of user and agent chunks becomes `userMessage` and
+  `assistantMessage` events in order, and no `textDelta`, before `ready`.
 - `text_and_thoughts_stream_and_end_in_a_message`: chunks become `textDelta`s of one id and one
   `assistantMessage` with `text` and `thinking` blocks at the turn's end.
 - `tool_calls_become_tool_uses`: each kind of the table maps to its name, an unknown kind to
@@ -187,8 +194,8 @@ opening and closing, `acp-turns.test.ts` for turns.
   path give `MultiEdit` with three `edits`, `old_string` `""` for the new file's; with kind
   `read`, a diff still names it `Edit`.
 - `diffs_of_other_paths_are_named_in_the_title`: two diffs of `a.txt` and one each of `b.txt` and
-  `c.txt` give `MultiEdit` of `a.txt` and the title ending " (and 2 other files)"; one other
-  gives " (and 1 other file)".
+  `c.txt` give `MultiEdit` of `a.txt` and the title ending " (and 2 other files)", with `note`
+  "and 2 other files"; one other gives " (and 1 other file)"; no note, no `note` field.
 - `too_large_diffs_show_their_path`: a diff whose `newText` is `MAX_DIFF_BYTES + 1` bytes of
   2-byte characters is left out, `file_path` stays and the title ends " (diff too large to
   show)"; three diffs of 1.5 MiB each keep two (`MAX_CALL_DIFF_BYTES`) and say so once.
@@ -213,7 +220,8 @@ opening and closing, `acp-turns.test.ts` for turns.
   texts join to the run; a `plan` of 200 entries of 1,000 escaped characters fits; an event the
   test forces over the limit (a stubbed mapper) becomes `TEXT.eventTooLarge`.
 - `period_budgets_count_what_they_hold_back`: with `MAX_PERIOD_EVENT_BYTES` reached, later bulk
-  updates are not emitted, one `TEXT.overBudget` notice is, and `turnEnd` says "(N updates not
+  updates are not emitted, small `toolResult`s included, one `TEXT.overBudget` notice is, and
+  `turnEnd` says "(N updates not
   shown)" with the right N; `flood` of 10,001 `plan` updates emits 10,000 events and then the last
   plan once at the turn's end; so do 10,001 `current_mode_update`s for `modeChanged`; a `flood`
   with `when: "start"` is budgeted as the opening period.
