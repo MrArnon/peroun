@@ -23,7 +23,12 @@ export type Method =
   | "session/rewindFiles"
   | "session/fork"
   | "session/stopTask"
-  | "session/backgroundTasks";
+  | "session/backgroundTasks"
+  | "session/setAgentMode"
+  | "session/setConfig"
+  | "session/authenticate"
+  | "agent/listSessions"
+  | "agent/describe";
 
 export const MCP_LIVE_STATUSES = [
   "connected",
@@ -56,10 +61,83 @@ export type PluginsReloaded = {
 
 export type Request = { jsonrpc: "2.0"; id: number; method: Method; params: unknown };
 
+/** `program` is an absolute path. */
+export type AgentLaunch = { program: string; args: string[]; name: string };
+
+export type Feature =
+  "images" | "agentModes" | "options" | "rewind" | "fork" | "mcp" | "plugins" | "tasks" | "effort";
+
+export type AgentMode = { id: string; name: string; description: string | null };
+
+export type ConfigValue = { value: string; name: string; description: string | null };
+
+export type ConfigOption =
+  | {
+      type: "select";
+      id: string;
+      name: string;
+      description: string | null;
+      category: string | null;
+      current: string;
+      values: ConfigValue[];
+    }
+  | {
+      type: "boolean";
+      id: string;
+      name: string;
+      description: string | null;
+      category: string | null;
+      current: boolean;
+    };
+
+export type AuthMethod = {
+  id: string;
+  name: string;
+  description: string | null;
+  terminal: boolean;
+};
+
+export type PlanEntry = {
+  content: string;
+  priority: "high" | "medium" | "low";
+  status: "pending" | "inProgress" | "completed";
+};
+
+export type ListedSession = {
+  sessionId: string;
+  cwd: string;
+  title: string | null;
+  updatedMs: number | null;
+};
+
+export type Listing = {
+  supported: boolean;
+  sessions: ListedSession[];
+  truncated: boolean;
+  dropped: number;
+};
+
+export type AgentDescription = {
+  protocolVersion: number;
+  name: string | null;
+  version: string | null;
+  loadSession: boolean;
+  listSessions: boolean;
+  resumeSession: boolean;
+  closeSession: boolean;
+  images: boolean;
+  authMethods: AuthMethod[];
+};
+
+/** The `agent/process` notification: an agent program started or ended. */
+export type ProcessReport = { pid: number; startMs: number; running: boolean };
+
 export type StartParams = {
   sessionKey: string;
   cwd: string;
-  claudePath: string;
+  /** Required without `agent`. */
+  claudePath?: string;
+  agent?: AgentLaunch;
   resumeId?: string;
   permissionMode?: PermissionMode;
   settings?: object;
@@ -162,6 +240,8 @@ export type AgentEvent =
       cwd: string;
       mcpServers: { name: string; status: string }[];
       slashCommands: string[];
+      agent?: { name: string; version: string };
+      features?: Feature[];
     }
   | { kind: "userMessage"; text: string }
   | { kind: "textDelta"; messageId: string; text: string; index?: number; thinking?: true }
@@ -198,15 +278,26 @@ export type AgentEvent =
   | { kind: "commands"; commands: SlashCommand[] }
   | { kind: "modeUnavailable"; requested: string; actual: string; reason: string }
   | { kind: "turnEnd"; isError: boolean; durationMs: number; costUsd?: number; text?: string }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; output?: string }
   | { kind: "closed"; reason: string }
   | { kind: "task"; task: TaskInfo }
+  | { kind: "toolUpdate"; toolUseId: string; name: string; input: unknown }
+  | { kind: "plan"; entries: PlanEntry[] }
+  | { kind: "agentModes"; current: string | null; modes: AgentMode[]; configId: string | null }
+  | { kind: "configOptions"; options: ConfigOption[] }
+  | { kind: "authRequired"; methods: AuthMethod[] }
   | { kind: "other"; type: string };
 
 export type EventNotification = {
   jsonrpc: "2.0";
   method: "session/event";
   params: { sessionKey: string; event: AgentEvent };
+};
+
+export type ProcessNotification = {
+  jsonrpc: "2.0";
+  method: "agent/process";
+  params: ProcessReport;
 };
 
 export function encode(msg: object): string {
