@@ -21,7 +21,7 @@ use crate::framing::{self, FrameError};
 use crate::types::{
     Capped, CappedVec, Completion, Completions, Diagnostic, Hover, Incoming, Location,
     MAX_LOG_CHARS, MAX_NAME_CHARS, Position, TextChange, completion_list, diagnostics_from,
-    hover_from, incoming_from, locations_from, pulled_from, resolved_from,
+    hover_from, incoming_from, locations_from, pulled_from, resolved_from, tie_to,
 };
 
 pub const STDERR_RING_BYTES: usize = 262_144;
@@ -107,8 +107,10 @@ struct Doc {
     document: Document,
     /// Whether the server has had `didOpen`; documents opened while starting wait.
     announced: bool,
-    /// The raw items of the last completion list, for `completionItem/resolve`.
-    completion: Vec<Box<RawValue>>,
+    /// The raw items of the last completion list, for `completionItem/resolve`, and where it
+    /// was asked for.
+    completion: Vec<Option<Box<RawValue>>>,
+    completion_at: Position,
     pull_at: Option<Instant>,
 }
 
@@ -959,6 +961,10 @@ impl Server {
                 },
                 announced: ready,
                 completion: Vec::new(),
+                completion_at: Position {
+                    line: 0,
+                    character: 0,
+                },
                 pull_at: None,
             };
             if ready {
@@ -1084,12 +1090,15 @@ impl Server {
             params,
             COMPLETION_TIMEOUT,
         )?;
-        let Some((list, items)) = completion_list(raw.get().as_bytes()) else {
+        let Some((mut list, items)) = completion_list(raw.get().as_bytes()) else {
             shared.note("Dropped a completion answer that did not decode".to_string());
             return None;
         };
+        for item in &mut list.items {
+            tie_to(item, at);
+        }
         if let Some(doc) = lock(&shared.docs).get_mut(uri) {
-            doc.completion = items;
+            (doc.completion, doc.completion_at) = (items, at);
         }
         Some(list)
     }
@@ -1097,14 +1106,21 @@ impl Server {
     /// Resolves an item of `uri`'s last completion list, sending it as it came.
     pub fn resolve(&self, uri: &str, index: usize) -> Option<Completion> {
         let shared = &self.shared;
-        let item = lock(&shared.docs).get(uri)?.completion.get(index)?.clone();
+        let (item, at) = {
+            let docs = lock(&shared.docs);
+            let doc = docs.get(uri)?;
+            (doc.completion.get(index)?.clone()?, doc.completion_at)
+        };
         let raw = shared.request(
             Some((Kind::Resolve, uri)),
             "completionItem/resolve",
             item,
             RESOLVE_TIMEOUT,
         )?;
-        let resolved = resolved_from(raw.get().as_bytes());
+        let mut resolved = resolved_from(raw.get().as_bytes());
+        if let Some(item) = &mut resolved {
+            tie_to(item, at);
+        }
         if resolved.is_none() {
             shared.note("Dropped a resolved item that did not decode".to_string());
         }

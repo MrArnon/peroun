@@ -25,6 +25,8 @@ pub(crate) const MAX_NAME_CHARS: usize = 200;
 const MAX_INSERT_CHARS: usize = 8_000;
 const MAX_HOVER_PARTS: usize = 32;
 const MAX_ID_BYTES: usize = 256;
+/// Kept raw items, for resolve: each at most this long, all together at most the list budget.
+const MAX_KEPT_ITEM_BYTES: usize = 16_384;
 
 /// Positions are UTF-16 code units, 0-based.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -529,6 +531,16 @@ impl<D> RawItem<D> {
     }
 }
 
+/// Keeps an item's edit range only on the request's line, starting at or before its
+/// character; otherwise the item inserts at the cursor.
+pub(crate) fn tie_to(item: &mut Completion, at: Position) {
+    if item.range.is_some_and(|r| {
+        r.start.line != at.line || r.end.line != at.line || r.start.character > at.character
+    }) {
+        item.range = None;
+    }
+}
+
 fn weight(item: &Completion) -> usize {
     let text = |s: &Option<String>| s.as_ref().map_or(0, String::len);
     item.label.len()
@@ -577,15 +589,16 @@ impl<'de> Deserialize<'de> for RawList {
     }
 }
 
-/// The capped list and each kept item's raw JSON, for `completionItem/resolve`.
-pub(crate) fn completion_list(raw: &[u8]) -> Option<(Completions, Vec<Box<RawValue>>)> {
+/// The capped list and each item's raw JSON for `completionItem/resolve`, kept only while it
+/// fits the per-item and total caps.
+pub(crate) fn completion_list(raw: &[u8]) -> Option<(Completions, Vec<Option<Box<RawValue>>>)> {
     let RawList(list, incomplete) = serde_json::from_slice(raw).ok()?;
     let mut completions = Completions {
         items: Vec::with_capacity(list.items.len()),
         incomplete: incomplete || list.more,
     };
     let mut kept = Vec::with_capacity(list.items.len());
-    let mut total = 0;
+    let (mut total, mut kept_bytes) = (0, 0);
     for raw_item in list.items {
         let item: RawItem<IgnoredAny> = serde_json::from_str(raw_item.get()).ok()?;
         let item = item.completion(None);
@@ -595,7 +608,13 @@ pub(crate) fn completion_list(raw: &[u8]) -> Option<(Completions, Vec<Box<RawVal
             break;
         }
         completions.items.push(item);
-        kept.push(raw_item);
+        let size = raw_item.get().len();
+        if size <= MAX_KEPT_ITEM_BYTES && kept_bytes + size <= MAX_COMPLETION_BYTES {
+            kept_bytes += size;
+            kept.push(Some(raw_item));
+        } else {
+            kept.push(None);
+        }
     }
     Some((completions, kept))
 }
@@ -746,6 +765,64 @@ mod tests {
             answer,
             Some(Incoming::Response { id: Some(12), .. })
         ));
+    }
+
+    fn span(start: (u32, u32), end: (u32, u32)) -> Range {
+        let at = |(line, character)| Position { line, character };
+        Range {
+            start: at(start),
+            end: at(end),
+        }
+    }
+
+    #[test]
+    fn an_edit_range_is_kept_only_on_the_request_line_up_to_the_cursor() {
+        let at = Position {
+            line: 3,
+            character: 8,
+        };
+        let cases = [
+            (span((3, 4), (3, 8)), true),
+            (span((3, 8), (3, 12)), true),
+            (span((3, 0), (3, 2)), true),
+            (span((0, 0), (0, 4)), false),
+            (span((3, 9), (3, 12)), false),
+            (span((2, 4), (3, 8)), false),
+            (span((4, 0), (4, 1)), false),
+        ];
+        for (range, kept) in cases {
+            let raw = format!(
+                r#"[{{"label":"fake","textEdit":{{"range":{},"newText":"fakeEdit"}}}}]"#,
+                serde_json::to_string(&range).unwrap()
+            );
+            let (mut list, _) = completion_list(raw.as_bytes()).unwrap();
+            let item = &mut list.items[0];
+            tie_to(item, at);
+            assert_eq!(item.range.is_some(), kept, "{range:?}");
+            let one_line = range.start.line == range.end.line;
+            assert_eq!(item.insert, if one_line { "fakeEdit" } else { "fake" });
+        }
+    }
+
+    #[test]
+    fn kept_raw_items_fit_their_caps() {
+        let data = "d".repeat(100_000);
+        let mut raw = String::from("[");
+        raw.push_str(&format!(r#"{{"label":"big","data":"{data}"}}"#));
+        let item = format!(r#"{{"label":"fake","data":"{}"}}"#, "d".repeat(10_000));
+        for _ in 0..100 {
+            raw.push(',');
+            raw.push_str(&item);
+        }
+        raw.push(']');
+        let (list, kept) = completion_list(raw.as_bytes()).unwrap();
+        assert_eq!(list.items.len(), 101);
+        assert_eq!(kept.len(), 101);
+        assert!(kept[0].is_none());
+        let sizes: Vec<usize> = kept.iter().flatten().map(|r| r.get().len()).collect();
+        assert!(sizes.len() >= 40, "{}", sizes.len());
+        assert!(sizes.iter().sum::<usize>() <= MAX_COMPLETION_BYTES);
+        assert!(kept.last().unwrap().is_none());
     }
 
     #[cfg(unix)]
