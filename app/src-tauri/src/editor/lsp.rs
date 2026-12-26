@@ -778,10 +778,10 @@ impl Inner {
                     .clone()
                     .map(|server| Sending { server, ops, turn })
             };
-            self.emit(emits);
             if let Some(sending) = sending {
                 sending.send();
             }
+            self.emit(emits);
         }
     }
 
@@ -1640,6 +1640,10 @@ mod tests {
 
     impl Lab {
         fn new() -> Lab {
+            Lab::with_sink(|_| Box::new(|_| {}))
+        }
+
+        fn with_sink(sink: impl FnOnce(PathBuf) -> Box<dyn Fn(HubEvent) + Send + Sync>) -> Lab {
             let tmp = tempfile::tempdir().unwrap();
             let base = std::fs::canonicalize(tmp.path()).unwrap();
             let fake =
@@ -1669,7 +1673,7 @@ mod tests {
                 env: std::env::vars().collect(),
                 settings_file: base.join("editor.json"),
             };
-            let hub = LspHub::new(config, Box::new(|_| {}));
+            let hub = LspHub::new(config, sink(log));
             Lab {
                 _tmp: tmp,
                 base,
@@ -1717,6 +1721,41 @@ mod tests {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(25));
         }
+    }
+
+    #[test]
+    fn waiting_documents_are_sent_before_the_ready_event() {
+        let seen = Arc::new(Mutex::new(None));
+        let record = Arc::clone(&seen);
+        let lab = Lab::with_sink(move |log| {
+            Box::new(move |event| {
+                let HubEvent::Status(status) = event else {
+                    return;
+                };
+                if status.state != ServerState::Ready || record.lock().unwrap().is_some() {
+                    return;
+                }
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let opened = loop {
+                    let text = std::fs::read_to_string(&log).unwrap_or_default();
+                    if text.contains("textDocument/didOpen") {
+                        break true;
+                    }
+                    if Instant::now() > deadline {
+                        break false;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                };
+                *record.lock().unwrap() = Some(opened);
+            })
+        });
+        lab.open("");
+        wait_until("the ready event", || seen.lock().unwrap().is_some());
+        assert_eq!(
+            *seen.lock().unwrap(),
+            Some(true),
+            "the open waited for the sink"
+        );
     }
 
     #[test]
