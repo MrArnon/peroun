@@ -3155,12 +3155,15 @@ dependencies = [
  "calamine",
  "csv",
  "encoding_rs",
+ "flate2",
+ "nix 0.30.1",
  "parquet",
  "quick-xml",
  "rust_xlsxwriter",
  "serde_json",
  "tempfile",
  "zip",
+ "zstd",
 ]
 
 [[package]]
