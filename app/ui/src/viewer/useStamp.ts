@@ -18,6 +18,16 @@ export function useStamp(
     gone: false,
   });
   const check = useRef<() => void>(() => {});
+  // Shared across effect runs, so hiding and showing never starts a second request.
+  const busy = useRef<string | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const bump = useCallback(() => {
     setReloadKey((k) => k + 1);
@@ -31,15 +41,13 @@ export function useStamp(
     }
     check.current = () => {};
     if (!id || !visible) return;
-    let live = true;
-    let busy = false;
     check.current = () => {
-      if (busy) return;
-      busy = true;
+      if (busy.current === id) return;
+      busy.current = id;
       viewerStat(id)
         .then((stamp) => {
-          if (!live) return;
           const seen = last.current;
+          if (!mounted.current || seen.id !== id) return;
           if (!stamp) {
             seen.gone = true;
             setGone(true);
@@ -52,15 +60,12 @@ export function useStamp(
         })
         .catch(() => {})
         .finally(() => {
-          busy = false;
+          if (busy.current === id) busy.current = null;
         });
     };
     check.current();
     const timer = setInterval(() => check.current(), STAMP_EVERY_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
+    return () => clearInterval(timer);
   }, [id, visible]);
 
   return { reloadKey, gone, bump };

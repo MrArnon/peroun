@@ -55,7 +55,9 @@ function DefaultApp(props: { id: string; text: string }) {
         action="Open in default app"
         onAction={() => run(() => viewerOpenDefault(props.id))}
       />
-      {notice && <p className="viewer-notice">{notice}</p>}
+      <p className="viewer-notice" role="status">
+        {notice}
+      </p>
     </>
   );
 }
@@ -94,8 +96,8 @@ export function ViewerView(props: ViewerTabProps) {
     bump();
   }, [epoch, bump]);
 
-  if (!opened) return <Line text="Opening…" />;
-  if (!file) return <Line text={"error" in opened ? opened.error : ""} />;
+  if (!opened) return <Shell body={<Line text="Opening…" />} />;
+  if (!file) return <Shell body={<Line text={"error" in opened ? opened.error : ""} />} />;
 
   let body: ReactNode;
   if (gone) {
@@ -123,10 +125,15 @@ export function ViewerView(props: ViewerTabProps) {
     );
   }
 
+  return <Shell header={<Header file={file} cwd={props.cwd} onReload={bump} />} body={body} />;
+}
+
+// Focusable so a click on empty space keeps ⌘Y inside the view.
+function Shell(props: { header?: ReactNode; body: ReactNode }) {
   return (
-    <section className="viewer">
-      <Header file={file} cwd={props.cwd} onReload={bump} />
-      <div className="viewer-body">{body}</div>
+    <section className="viewer" tabIndex={-1}>
+      {props.header}
+      <div className="viewer-body">{props.body}</div>
     </section>
   );
 }

@@ -78,3 +78,7 @@
 .viewer-line p {
   margin: 0;
 }
+
+.viewer:focus {
+  outline: none;
+}

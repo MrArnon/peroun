@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { type ViewerFile, viewerOpenDefault } from "../../api";
 import { languageFor, languageName } from "../tokens/languages";
 import { viewerQuickLook, viewerReveal } from "../viewerApi";
@@ -51,10 +51,27 @@ export function kindLabel(file: ViewerFile): string {
   return detail ? `${base} · ${detail}` : base;
 }
 
+const printable = (key: string) => key.length === 1 && key >= " " && key <= "~";
+
+const isQuickKey = (e: KeyboardEvent) =>
+  e.metaKey &&
+  !e.shiftKey &&
+  !e.altKey &&
+  !e.ctrlKey &&
+  (printable(e.key) ? e.key.toLowerCase() === "y" : e.code === "KeyY");
+
+const MOVES: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: (at, count) => (at + 1) % count,
+  ArrowLeft: (at, count) => (at - 1 + count) % count,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
 export function Header(props: { file: ViewerFile; cwd: string | null; onReload: () => void }) {
   const { file, onReload } = props;
   const { notice, run } = useNotice();
   const bar = useRef<HTMLDivElement>(null);
+  const [stop, setStop] = useState(0);
   const { id, quickLook } = file;
 
   // ⌘Y works anywhere in the view, which is the header's parent.
@@ -62,7 +79,7 @@ export function Header(props: { file: ViewerFile; cwd: string | null; onReload: 
     const view = bar.current?.parentElement;
     if (!view || !quickLook) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.code !== "KeyY") return;
+      if (!isQuickKey(e)) return;
       e.preventDefault();
       run(() => viewerQuickLook(id));
     };
@@ -70,29 +87,48 @@ export function Header(props: { file: ViewerFile; cwd: string | null; onReload: 
     return () => view.removeEventListener("keydown", onKey);
   }, [id, quickLook, run]);
 
+  const actions: [string, () => void][] = [
+    ["Open in default app", () => run(() => viewerOpenDefault(id))],
+    ["Show in folder", () => run(() => viewerReveal(id))],
+  ];
+  if (quickLook) actions.push(["Quick preview", () => run(() => viewerQuickLook(id))]);
+  actions.push(["Reload", onReload]);
+  const current = Math.min(stop, actions.length - 1);
+
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const move = MOVES[e.key];
+    const buttons = bar.current?.querySelectorAll("button");
+    if (!move || !buttons) return;
+    e.preventDefault();
+    buttons[move(current, buttons.length)]?.focus();
+  };
+
   return (
     <>
-      <div ref={bar} className="viewer-header" role="toolbar" aria-label={file.name}>
+      <div
+        ref={bar}
+        className="viewer-header"
+        role="toolbar"
+        aria-label={file.name}
+        onKeyDown={onKeyDown}
+      >
         <strong className="viewer-name">{file.name}</strong>
         <span className="viewer-location" title={file.path}>
           {location(file)}
         </span>
         <span className="viewer-kind">{kindLabel(file)}</span>
         <span className="viewer-size">{formatSize(file.bytes)}</span>
-        <button type="button" onClick={() => run(() => viewerOpenDefault(id))}>
-          Open in default app
-        </button>
-        <button type="button" onClick={() => run(() => viewerReveal(id))}>
-          Show in folder
-        </button>
-        {quickLook && (
-          <button type="button" onClick={() => run(() => viewerQuickLook(id))}>
-            Quick preview
+        {actions.map(([label, act], at) => (
+          <button
+            key={label}
+            type="button"
+            tabIndex={at === current ? 0 : -1}
+            onFocus={() => setStop(at)}
+            onClick={act}
+          >
+            {label}
           </button>
-        )}
-        <button type="button" onClick={onReload}>
-          Reload
-        </button>
+        ))}
       </div>
       <p className="viewer-notice" role="status">
         {notice}
