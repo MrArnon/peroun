@@ -64,6 +64,12 @@ pub const INSTALLS: &[Install] = &[
         package: "vscode-langservers-extracted",
         version: "4.10.0",
     },
+    Install {
+        group: "csharp",
+        installer: Installer::Dotnet,
+        package: "csharp-ls",
+        version: "0.16.0",
+    },
 ];
 
 pub fn run(root: &Path, args: &[&str]) -> Result<(), String> {
