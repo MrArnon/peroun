@@ -7,7 +7,7 @@ use super::access::{Granted, ViewerState};
 use super::kind::{
     HEAD_BYTES, TEXT_LIMIT, detect, language_hint, limit_for, media_type, open_regular, utf16_units,
 };
-use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewerFile};
+use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewKind, ViewerFile};
 use crate::{OpenAction, ResolvedPaths, check_known, entry_facts, known_folders, open_action};
 
 pub const UNREADABLE: &str = "The file could not be read";
@@ -107,26 +107,36 @@ pub fn decode_text(bytes: &[u8]) -> TextContent {
 }
 
 pub fn read_text(granted: &Granted) -> Result<TextContent, String> {
-    read_bytes(granted).map(|bytes| decode_text(&bytes))
+    read_raw(granted).map(|(_, bytes)| decode_text(&bytes))
 }
 
 /// The file's bytes, at most its kind's limit.
 pub fn read_bytes(granted: &Granted) -> Result<Vec<u8>, String> {
-    let head = read_head(&granted.path)?;
-    let limit = limit_for(detect(&granted.path, &head)).unwrap_or(TEXT_LIMIT);
-    let file = open_regular(&granted.path).map_err(|_| UNREADABLE)?;
+    read_raw(granted).map(|(_, bytes)| bytes)
+}
+
+// One handle serves the head and the body, so the file is never opened by path twice.
+fn read_raw(granted: &Granted) -> Result<(ViewKind, Vec<u8>), String> {
+    let mut file = open_regular(&granted.path).map_err(|_| UNREADABLE)?;
     let len = file.metadata().map_err(|_| UNREADABLE)?.len();
+    let mut bytes = Vec::with_capacity(HEAD_BYTES);
+    (&mut file)
+        .take(HEAD_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNREADABLE)?;
+    let kind = detect(&granted.path, &bytes);
+    let limit = limit_for(kind.clone()).unwrap_or(TEXT_LIMIT);
     if len > limit {
         return Err(TOO_LARGE.into());
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
-    file.take(limit + 1)
+    bytes.reserve(usize::try_from(len.min(limit)).unwrap_or(0));
+    file.take(limit + 1 - bytes.len() as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
     if bytes.len() as u64 > limit {
         return Err(TOO_LARGE.into());
     }
-    Ok(bytes)
+    Ok((kind, bytes))
 }
 
 pub fn stamp(granted: &Granted) -> Option<FileStamp> {

@@ -1,6 +1,5 @@
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
 
 use zip::ZipArchive;
 
@@ -18,8 +17,7 @@ pub(crate) struct Package {
 }
 
 impl Package {
-    pub(crate) fn open(path: &Path) -> Result<Self, DeckError> {
-        let mut file = File::open(path).map_err(|_| DeckError::Unreadable)?;
+    pub(crate) fn from_file(mut file: File) -> Result<Self, DeckError> {
         if declared_entries(&mut file)? > MAX_ZIP_ENTRIES as u64 {
             return Err(DeckError::TooLarge);
         }
@@ -174,7 +172,7 @@ mod tests {
         tail.extend(eocd(5, u32::MAX, 0, 0));
         file.write_all(&tail).unwrap();
         assert!(matches!(
-            Package::open(file.path()),
+            Package::from_file(File::open(file.path()).unwrap()),
             Err(DeckError::TooLarge)
         ));
     }
