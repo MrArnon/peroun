@@ -1,10 +1,9 @@
-import { Suspense, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Icon, type IconName } from "../ui/icons";
-import { eager } from "./eager";
 import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
 
-const DiffView = eager(() => import("./DiffView").then((m) => m.DiffView));
+const DiffView = lazy(() => import("./DiffView").then((m) => ({ default: m.DiffView })));
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";

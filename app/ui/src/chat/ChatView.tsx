@@ -1,4 +1,5 @@
 import {
+  lazy,
   type ReactNode,
   Suspense,
   useCallback,
@@ -23,7 +24,6 @@ import {
 } from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
-import { eager } from "./eager";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
 import type { OutgoingMessage } from "./outgoing";
@@ -33,7 +33,7 @@ import { type ChatStore, createChatStore } from "./sessionStore";
 import { TasksSlot } from "./TasksSlot";
 import "./chat-extras.css";
 
-const QueueList = eager(() => import("./QueueList").then((m) => m.QueueList));
+const QueueList = lazy(() => import("./QueueList").then((m) => ({ default: m.QueueList })));
 
 type Props = {
   sessionKey: string;

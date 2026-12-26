@@ -1,10 +1,9 @@
-import { memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
 import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
-import { eager } from "./eager";
 import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
 import { HooksItem } from "./HooksItem";
@@ -17,7 +16,9 @@ import { ToolCard } from "./ToolCard";
 import { ToolGroup } from "./ToolGroup";
 import "./stream.css";
 
-const QuestionCard = eager(() => import("./QuestionCard").then((m) => m.QuestionCard));
+const QuestionCard = lazy(() =>
+  import("./QuestionCard").then((m) => ({ default: m.QuestionCard })),
+);
 
 type Props = {
   items: ChatItem[];
