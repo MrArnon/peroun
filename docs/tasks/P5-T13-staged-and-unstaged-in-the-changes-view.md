@@ -2,10 +2,10 @@
 id: P5-T13
 title: "Staged and unstaged in the Changes view"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: ab18bce0465d869415cbc246973fd6ffc6580716
+feat_commit: c897f82dbafe7c3a4a5cc299f15bf90b8de0b160
 ---
 
 # P5-T13: Staged and unstaged in the Changes view

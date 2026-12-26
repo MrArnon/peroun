@@ -40,6 +40,17 @@ fast and stays light. Everything stays on your machine.
   rendered Markdown and HTML; notebooks with their outputs; DOCX pages and a PPTX slide outline.
   Nothing in a file runs or loads from outside. On macOS, the system's quick preview is one key
   away. Parquet, `.xls`, `.xlsb` and `.ods` files open in your default app for now.
+- **Edit in place.** Press Edit in a code, Markdown or HTML tab, or open a file from the file
+  tree, quick open or a search result, and change it with multiple cursors, find and replace, the
+  viewer's syntax colours and its changes against the last commit. ⌘S or Ctrl+S saves the whole
+  file at once, in its own encoding and line ends, and never over a change made on disk since you
+  opened it: the editor shows what changed and lets you choose. Peroun asks before it closes or
+  quits with unsaved text.
+- **Find and understand code.** A file tree with git marks, quick open by name (⌘P or Ctrl+P),
+  and search in files with match case, whole word and regular expressions. The Changes view shows
+  staged and not staged changes apart. Diagnostics, hover, go to definition and completion come
+  from the language servers you installed, for Python, HTML, CSS, JavaScript, TypeScript, JSON,
+  C#, Rust, C and C++, and start only in folders you turn them on for.
 - **Sessions and keys.** Rename, pin, archive and mark sessions unread, and filter the list by
   what needs you, what runs, unread, pinned or archived. Open a terminal in a session's folder,
   cycle the mode with Shift+Tab, move between sessions with Ctrl+Tab and reopen a closed tab.
@@ -55,7 +66,8 @@ fast and stays light. Everything stays on your machine.
   program or a web address, check their status and sign in where a server asks. The values a
   server needs stay in the system keychain, and Peroun asks before it installs a plugin,
   adds a program to run or sets a health command.
-- **Local only.** Peroun makes no network calls of its own and collects no telemetry.
+- **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
+  downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
 
 ![The model picker in the message box, light theme](docs/images/model-menu-light.png)

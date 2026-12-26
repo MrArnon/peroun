@@ -81,6 +81,13 @@
   --syntax-constant: #0a4f8a;
   --syntax-tag: #800000;
   --syntax-punctuation: #3b3b3b;
+  --editor-cursor: #26231f;
+  --editor-selection: #d3daf2;
+  --editor-active-line: #ece9e3;
+  --editor-not-saved: #3b4ea6;
+  --diag-error: #b23b2b;
+  --diag-warning: #8a6100;
+  --diag-info: #2f6f80;
 }
 
 :root[data-theme="dark"] {
@@ -144,6 +151,86 @@
   --syntax-constant: #4fc1ff;
   --syntax-tag: #7cb8f0;
   --syntax-punctuation: #d4d4d4;
+  --editor-cursor: #e8e4dc;
+  --editor-selection: #283050;
+  --editor-active-line: #252320;
+  --editor-not-saved: #8e9be0;
+  --diag-error: #ee7f68;
+  --diag-warning: #e2b257;
+  --diag-info: #5fb3c4;
+}
+
+/* The theme script names the theme; a dark system reads the dark tokens. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1-fg: #e8e4dc;
+    --surface-1-bg: #1b1a18;
+    --surface-2-fg: #e8e4dc;
+    --surface-2-bg: #252320;
+    --overlay-fg: #e8e4dc;
+    --overlay-bg: #2e2b27;
+    --accent-fg: #161a33;
+    --accent-bg: #8e9be0;
+    --ok-fg: #11200f;
+    --ok-bg: #7fb37a;
+    --warn-fg: #231806;
+    --warn-bg: #e2b257;
+    --danger-fg: #2a0d07;
+    --danger-bg: #ee7f68;
+    --info-fg: #e3e6f5;
+    --info-bg: #273055;
+    --info-edge: #5fb3c4;
+    --add-fg: #d7ecd5;
+    --add-bg: #1f3621;
+    --del-fg: #f6dad3;
+    --del-bg: #47221b;
+    --add-word-fg: #eef8ec;
+    --add-word-bg: #34603a;
+    --del-word-fg: #fff0ec;
+    --del-word-bg: #823528;
+    --add-bar: #7fb37a;
+    --del-bar: #ee7f68;
+    --focus: #8e9be0;
+    --fg: #e8e4dc;
+    --bg: #1b1a18;
+    --surface-fg: #e8e4dc;
+    --surface-bg: #252320;
+    --alert-fg: #f6e0da;
+    --alert-bg: #3d1f19;
+    --status-closed-fg: #161512;
+    --status-closed-bg: #958e83;
+    --error-fg: #2a0d07;
+    --error-bg: #ee7f68;
+    --muted-fg: #a39d93;
+    --muted-bg: #1b1a18;
+    --placeholder-fg: #a39d93;
+    --placeholder-bg: #1b1a18;
+    --disabled-fg: #a19b91;
+    --disabled-bg: #252320;
+    --border: #a39d9344;
+    --border-strong: #a39d9366;
+    --overlay: #0d0c0ba0;
+    --mode-plan: #2b8fed;
+    --mode-auto: #c6613f;
+    --mode-bypass: #f84e5d;
+    --syntax-keyword: #6aaee8;
+    --syntax-string: #ce9178;
+    --syntax-comment: #86b26f;
+    --syntax-number: #b5cea8;
+    --syntax-function: #dcdcaa;
+    --syntax-type: #4ec9b0;
+    --syntax-constant: #4fc1ff;
+    --syntax-tag: #7cb8f0;
+    --syntax-punctuation: #d4d4d4;
+    --editor-cursor: #e8e4dc;
+    --editor-selection: #283050;
+    --editor-active-line: #252320;
+    --editor-not-saved: #8e9be0;
+    --diag-error: #ee7f68;
+    --diag-warning: #e2b257;
+    --diag-info: #5fb3c4;
+  }
 }
 
 html,

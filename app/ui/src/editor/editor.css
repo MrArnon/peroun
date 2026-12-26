@@ -1,0 +1,265 @@
+.editor-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.editor-keys {
+  margin-left: auto;
+  font-size: var(--text-small);
+}
+
+.editor-keys-line {
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.editor-line,
+.editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.editor-bar {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.editor-host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor-host .cm-editor {
+  height: 100%;
+}
+
+.editor-host .text-control {
+  padding: 0 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: inherit;
+  font-size: 0.9em;
+}
+
+.editor-strip-row {
+  position: relative;
+}
+
+.editor-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-small);
+  color: var(--muted-fg);
+}
+
+.editor-toolbar button,
+.editor-line button,
+.editor-bar button,
+.editor-strip button,
+.editor-ends-menu button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor-strip button {
+  padding: 0 var(--space-1);
+}
+
+.editor-ends-menu button {
+  border-color: transparent;
+  text-align: start;
+}
+
+.editor-toolbar button:hover,
+.editor-line button:hover,
+.editor-bar button:hover,
+.editor-strip button:hover,
+.editor-ends-menu button:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.editor-toolbar button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.editor-line code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.editor-strip > .lsp-slot {
+  display: contents;
+}
+
+.editor-ends-menu {
+  position: absolute;
+  bottom: 100%;
+  left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-bg);
+  color: var(--surface-fg);
+}
+
+.editor-ends-menu [aria-checked="true"] {
+  font-weight: 600;
+}
+
+.editor-dialog {
+  position: absolute;
+  top: var(--space-6);
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  max-width: min(40rem, calc(100% - var(--space-6)));
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-bg);
+  color: var(--surface-fg);
+}
+
+.editor-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.editor-compare {
+  width: min(60rem, calc(100% - var(--space-6)));
+  max-height: 70%;
+  overflow: auto;
+}
+
+.editor-compare-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.editor-compare-head h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+/* The change overlay: shapes differ per kind, so colour is never the only signal. */
+.cm-line-added,
+.cm-line-changed {
+  background: var(--add-bg);
+}
+
+.cm-word-changed {
+  border-radius: 2px;
+  background: var(--add-word-bg);
+  color: var(--add-word-fg);
+}
+
+.cm-changes-gutter .cm-gutterElement {
+  position: relative;
+  width: 8px;
+}
+
+.cm-gutter-added,
+.cm-gutter-changed,
+.cm-gutter-not-saved {
+  position: absolute;
+  inset: 0 auto 0 1px;
+  box-sizing: border-box;
+  width: 6px;
+}
+
+.cm-gutter-added {
+  background: var(--add-bar);
+}
+
+.cm-gutter-changed {
+  border: 2px solid var(--info-edge);
+  border-block: none;
+}
+
+.cm-gutter-not-saved {
+  background: repeating-linear-gradient(45deg, var(--editor-not-saved) 0 2px, transparent 2px 4px);
+}
+
+.cm-gutter-removed {
+  position: absolute;
+  top: -4px;
+  left: 1px;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid var(--del-bar);
+}
+
+.cm-removed-rows {
+  user-select: none;
+}
+
+.cm-removed-row {
+  display: flex;
+  gap: var(--space-2);
+  background: var(--del-bg);
+  color: var(--del-fg);
+  white-space: pre;
+}
+
+.cm-removed-no {
+  min-width: 3ch;
+  text-align: right;
+  font-style: italic;
+  color: var(--muted-fg);
+}
+
+.cm-removed-row mark[data-change="del"] {
+  border-radius: 2px;
+  background: var(--del-word-bg);
+  color: var(--del-word-fg);
+}
+
+.cm-line.line-target {
+  background: var(--info-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cm-line.line-target {
+    animation: editor-target-in 0.6s ease-out;
+  }
+}
+
+@keyframes editor-target-in {
+  from {
+    background: var(--accent-bg);
+  }
+}

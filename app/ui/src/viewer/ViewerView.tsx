@@ -1,5 +1,8 @@
 import { Component, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { type ViewerFile, viewerClose, viewerOpen, viewerOpenDefault } from "../api";
+import { isDirty, isParked, subscribeDirty } from "../editor/dirty";
+import type { EditorProps } from "../editor/types";
+import { EDITABLE, EDITOR } from "./editing";
 import { Header } from "./header/Header";
 import { messageOf, useNotice } from "./header/useNotice";
 import { VIEWS } from "./kinds";
@@ -107,9 +110,55 @@ export function ViewerView(props: ViewerTabProps) {
     bump();
   }, [epoch, visible, bump]);
 
+  // Parked text, once seen, stays shown until it is dropped: the editor takes it back when it mounts.
+  const editing = props.mode === "edit";
+  const [held, setHeld] = useState({ path, on: isParked(path) });
+  if (held.path !== path) setHeld({ path, on: isParked(path) });
+  const parked = held.path === path && held.on;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read when what the tab shows changes
+  useEffect(() => {
+    if (isParked(path)) setHeld((h) => (h.on && h.path === path ? h : { path, on: true }));
+  }, [path, opened, gone, editing]);
+  useEffect(
+    () =>
+      subscribeDirty(() => {
+        if (!isDirty(path) && !isParked(path)) setHeld({ path, on: false });
+      }),
+    [path],
+  );
+
   const again = () => setReopen((n) => n + 1);
+  const topLine = useRef<number | null>(null);
+  const onTopLine = (line: number) => {
+    topLine.current = line;
+  };
+  const editor = (shown: ViewerFile | null, isGone: boolean) => {
+    const editorProps: EditorProps = {
+      path,
+      file: shown,
+      line: props.line,
+      column: props.column ?? null,
+      cwd: props.cwd,
+      visible,
+      reloadKey,
+      opened: props.opened,
+      agentBusy: props.agentBusy ?? false,
+      openFile: props.openFile,
+      onMode: props.onMode ?? (() => {}),
+      gone: isGone,
+    };
+    return (
+      <Guard key={shown?.id ?? path} reloadKey={reloadKey} onReload={bump}>
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <EDITOR {...editorProps} />
+        </Suspense>
+      </Guard>
+    );
+  };
 
   if (!opened) return <Shell body={<Line text="Opening…" />} />;
+  // Parked text shows whatever the mode, so it can still be copied.
+  if (!file && parked) return <Shell body={editor(null, true)} />;
   if (!file) {
     const last = known.current?.path === path ? known.current.file : null;
     return (
@@ -122,8 +171,11 @@ export function ViewerView(props: ViewerTabProps) {
     );
   }
 
+  const editable = EDITABLE.has(file.kind);
   let body: ReactNode;
-  if (gone) {
+  if (editable && (editing || (gone && parked))) {
+    body = editor(file, gone);
+  } else if (gone) {
     // The id may only have been dropped, so Reload opens the path again.
     body = <Line text="The file was moved or deleted" action="Reload" onAction={again} />;
   } else if (file.tooLarge) {
@@ -138,21 +190,36 @@ export function ViewerView(props: ViewerTabProps) {
           <View
             file={file}
             line={props.line}
-            mode={props.mode}
+            mode={editing ? "file" : props.mode}
             opened={props.opened}
             cwd={props.cwd}
             visible={visible}
             reloadKey={reloadKey}
             openFile={props.openFile}
+            column={props.column ?? null}
+            agentBusy={props.agentBusy ?? false}
+            onMode={props.onMode}
+            onTopLine={onTopLine}
           />
         </Suspense>
       </Guard>
     );
   }
 
+  const onEdit =
+    editable && !editing && props.onMode
+      ? () => props.onMode?.("edit", topLine.current ?? undefined)
+      : undefined;
   return (
     <Shell
-      header={<Header file={file} cwd={props.cwd} onReload={gone ? again : bump} />}
+      header={
+        <Header
+          file={file}
+          cwd={props.cwd}
+          onReload={gone && !editing ? again : bump}
+          onEdit={onEdit}
+        />
+      }
       body={body}
     />
   );

@@ -2,10 +2,10 @@
 id: P5-T10
 title: "Edit mode, saving keys and close guards"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 333f5e9cb5911f4baa2a0d4810566a761e053fbc
+feat_commit: f88b1b23d3fa6a76e0e9c43f591f12690c1fed41
 ---
 
 # P5-T10: Edit mode, saving keys and close guards

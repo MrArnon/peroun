@@ -85,6 +85,7 @@ test("viewer_tabs_are_not_saved", async () => {
     path: "/r/a.ts",
     title: "a.ts",
     line: 3,
+    column: null,
     mode: "file",
     cwd: "/r",
   });

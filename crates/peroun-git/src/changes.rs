@@ -3,8 +3,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path};
 
+use crate::ensure::plain;
 use crate::run::{
-    GitError, Limits, Printed, run_git, run_git_allowing, run_git_fed, run_git_prefix,
+    GitError, Limits, Printed, run_git, run_git_allowing, run_git_fed, run_git_outside,
+    run_git_prefix,
 };
 
 pub const MAX_CHANGED_FILES: usize = 2_000;
@@ -89,7 +91,7 @@ struct Entry {
     status: ChangeStatus,
 }
 
-enum Untracked {
+pub(crate) enum Untracked {
     Text(Vec<u8>),
     Binary,
     TooLarge,
@@ -263,9 +265,14 @@ pub(crate) fn file_diff_context(
         max_output: limits.max_output.min(MAX_DIFF_BYTES),
         ..limits
     };
-    let Printed::All(out) = run_git_prefix(git, dir, &args, capped)? else {
+    fill(&mut diff, run_git_prefix(git, dir, &args, capped)?);
+    Ok(diff)
+}
+
+pub(crate) fn fill(diff: &mut FileDiff, printed: Printed) {
+    let Printed::All(out) = printed else {
         diff.too_large = true;
-        return Ok(diff);
+        return;
     };
     let patch = String::from_utf8_lossy(&out);
     if patch
@@ -278,12 +285,56 @@ pub(crate) fn file_diff_context(
     } else {
         diff.hunks = parse_patch(&patch);
     }
+}
+
+/// The hunks of `b` against `a`, compared outside any repository: git runs from `dir` and looks
+/// for none above it, with the Changes view's flags. Equal files give no hunks.
+pub fn diff_no_index(
+    git: &Path,
+    dir: &Path,
+    a: &Path,
+    b: &Path,
+    limits: Limits,
+) -> Result<FileDiff, GitError> {
+    let a = plain(a.to_path_buf());
+    let b = plain(b.to_path_buf());
+    let (Some(a_arg), Some(b_arg)) = (a.to_str(), b.to_str()) else {
+        return Err(GitError::InvalidPath);
+    };
+    // The user's line-end conversion would hide a change between CRLF and LF files.
+    let args = [
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "core.attributesFile=",
+        "diff",
+        "--no-index",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-U3",
+        "--",
+        a_arg,
+        b_arg,
+    ];
+    let capped = Limits {
+        max_output: limits.max_output.min(MAX_DIFF_BYTES),
+        ..limits
+    };
+    let mut diff = FileDiff {
+        path: b_arg.to_string(),
+        status: ChangeStatus::Modified,
+        binary: false,
+        too_large: false,
+        hunks: Vec::new(),
+    };
+    fill(&mut diff, run_git_outside(git, dir, &args, capped, &[1])?);
     Ok(diff)
 }
 
 /// The file's lines as one hunk of additions, no hunk for an empty file, or `None` past
 /// [`MAX_DIFF_LINES`].
-fn added_hunk(text: &str) -> Option<Vec<Hunk>> {
+pub(crate) fn added_hunk(text: &str) -> Option<Vec<Hunk>> {
     let body = text.strip_suffix('\n').unwrap_or(text);
     if text.is_empty() {
         return Some(Vec::new());
@@ -408,13 +459,13 @@ fn range(text: &str) -> Option<(u32, u32)> {
     }
 }
 
-fn literal(rel: &str) -> String {
+pub(crate) fn literal(rel: &str) -> String {
     format!(":(literal){rel}")
 }
 
 /// `path` relative to `dir` with `/`, refused when it is absolute, climbs out once normalised,
 /// or reaches outside `dir` through a symlink that exists.
-fn inside(dir: &Path, path: &str) -> Result<String, GitError> {
+pub(crate) fn inside(dir: &Path, path: &str) -> Result<String, GitError> {
     let mut parts: Vec<&str> = Vec::new();
     for component in Path::new(path).components() {
         match component {
@@ -487,7 +538,7 @@ fn open_repo(dir: &Path, git: &Path, limits: Limits) -> Result<Option<Repo>, Git
 /// and diff never run its clean or process programs. Drivers from the user's global or system
 /// config (such as large-file storage) still apply. A driver whose name `-c` cannot carry is
 /// refused.
-fn filters_off(dir: &Path, git: &Path, limits: Limits) -> Result<Vec<String>, GitError> {
+pub(crate) fn filters_off(dir: &Path, git: &Path, limits: Limits) -> Result<Vec<String>, GitError> {
     let args = [
         "config",
         "-z",
@@ -536,7 +587,7 @@ fn filters_off(dir: &Path, git: &Path, limits: Limits) -> Result<Vec<String>, Gi
 }
 
 /// Groups `items` so each git call stays well inside the command-line limits of every system.
-fn batches(items: &[String]) -> Vec<&[String]> {
+pub(crate) fn batches(items: &[String]) -> Vec<&[String]> {
     let mut out = Vec::new();
     let mut start = 0;
     let mut size = 0;
@@ -557,7 +608,7 @@ fn batches(items: &[String]) -> Vec<&[String]> {
 /// For each of `rels`, whether git ignores it. Paths go in on standard input and records come
 /// back NUL-separated, so no name or ignore-file path can be misread; a leading `./` keeps a
 /// name that starts with `:` from being read as pathspec magic.
-fn ignored_flags(
+pub(crate) fn ignored_flags(
     dir: &Path,
     git: &Path,
     rels: &[String],
@@ -763,7 +814,7 @@ fn numstat(
 /// An untracked file's bytes when it is a regular text file of at most [`MAX_DIFF_BYTES`], or a
 /// symlink's target as git records it. The type is checked first, without following a link, so a
 /// pipe, a device or a link's target is never opened.
-fn read_untracked(path: &Path) -> Untracked {
+pub(crate) fn read_untracked(path: &Path) -> Untracked {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return Untracked::Unreadable;
     };

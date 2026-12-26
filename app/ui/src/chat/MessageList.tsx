@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { MarkdownText } from "../MarkdownText";
@@ -11,11 +11,14 @@ import { MessageActions } from "./MessageActions";
 import { PermissionCard } from "./PermissionCard";
 import { PlanCard } from "./PlanCard";
 import { thinkingPreview } from "./preview";
-import { QuestionCard } from "./QuestionCard";
 import type { ChatItem } from "./reducer";
 import { ToolCard } from "./ToolCard";
 import { ToolGroup } from "./ToolGroup";
 import "./stream.css";
+
+const QuestionCard = lazy(() =>
+  import("./QuestionCard").then((m) => ({ default: m.QuestionCard })),
+);
 
 type Props = {
   items: ChatItem[];
@@ -110,7 +113,18 @@ const ItemView = memo(function ItemView({
       };
       const ev = item.event;
       if (ev.kind === "permissionRequest") return <PermissionCard event={ev} {...common} />;
-      if (ev.kind === "questionRequest") return <QuestionCard event={ev} {...common} />;
+      if (ev.kind === "questionRequest")
+        return (
+          <Suspense
+            fallback={
+              <div className="card card-collapsed" role="status">
+                Loading question…
+              </div>
+            }
+          >
+            <QuestionCard event={ev} {...common} />
+          </Suspense>
+        );
       return <PlanCard event={ev} {...common} />;
     }
     case "blocked":

@@ -1,5 +1,6 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { type ViewerFile, viewerOpenDefault } from "../../api";
+import { currentPlatform } from "../../keyboard";
 import { languageFor, languageName } from "../tokens/languages";
 import { viewerQuickLook, viewerReveal } from "../viewerApi";
 import { useNotice } from "./useNotice";
@@ -60,6 +61,12 @@ const isQuickKey = (e: KeyboardEvent) =>
   !e.ctrlKey &&
   (printable(e.key) ? e.key.toLowerCase() === "y" : e.code === "KeyY");
 
+const isEditKey = (e: KeyboardEvent) =>
+  (currentPlatform() === "mac" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) &&
+  !e.shiftKey &&
+  !e.altKey &&
+  (printable(e.key) ? e.key.toLowerCase() === "e" : e.code === "KeyE");
+
 const MOVES: Record<string, (at: number, count: number) => number> = {
   ArrowRight: (at, count) => (at + 1) % count,
   ArrowLeft: (at, count) => (at - 1 + count) % count,
@@ -67,8 +74,13 @@ const MOVES: Record<string, (at: number, count: number) => number> = {
   End: (_, count) => count - 1,
 };
 
-export function Header(props: { file: ViewerFile; cwd: string | null; onReload: () => void }) {
-  const { file, onReload } = props;
+export function Header(props: {
+  file: ViewerFile;
+  cwd: string | null;
+  onReload: () => void;
+  onEdit?: () => void;
+}) {
+  const { file, onReload, onEdit } = props;
   const { notice, run } = useNotice();
   const bar = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState(0);
@@ -87,10 +99,25 @@ export function Header(props: { file: ViewerFile; cwd: string | null; onReload: 
     return () => view.removeEventListener("keydown", onKey);
   }, [id, quickLook, run]);
 
-  const actions: [string, () => void][] = [
+  // ⌘E (Ctrl+E) edits from anywhere in the view, as ⌘Y previews.
+  useEffect(() => {
+    const view = bar.current?.parentElement;
+    if (!view || !onEdit) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isEditKey(e)) return;
+      e.preventDefault();
+      onEdit();
+    };
+    view.addEventListener("keydown", onKey);
+    return () => view.removeEventListener("keydown", onKey);
+  }, [onEdit]);
+
+  const actions: [string, () => void][] = [];
+  if (onEdit) actions.push(["Edit", onEdit]);
+  actions.push(
     ["Open in default app", () => run(() => viewerOpenDefault(id))],
     ["Show in folder", () => run(() => viewerReveal(id))],
-  ];
+  );
   if (quickLook) actions.push(["Quick preview", () => run(() => viewerQuickLook(id))]);
   actions.push(["Reload", onReload]);
   const current = Math.min(stop, actions.length - 1);

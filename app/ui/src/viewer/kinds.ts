@@ -15,3 +15,5 @@ export const VIEWS: Record<Exclude<ViewKind, "other">, View> = {
   docx: lazy(() => import("./office/DocxView")),
   pptx: lazy(() => import("./office/PptxView")),
 };
+
+export { EDITABLE, EDITOR } from "./editing";

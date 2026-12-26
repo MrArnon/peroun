@@ -1,9 +1,11 @@
 import { Icon } from "../ui/icons";
 
-export type View = "sessions" | "extensions" | "settings";
+export type View = "sessions" | "files" | "search" | "extensions" | "settings";
 
 export const VIEW_TITLE: Record<View, string> = {
   sessions: "Sessions",
+  files: "Files",
+  search: "Search",
   extensions: "Plugins and MCP",
   settings: "Settings",
 };
@@ -45,6 +47,8 @@ export function ActivityBar({ active, onSelect, problems = 0 }: Props) {
   return (
     <nav className="activity-bar" aria-label="Activity">
       {item("sessions")}
+      {item("files")}
+      {item("search")}
       {item("extensions", problems)}
       <div className="activity-end">{item("settings")}</div>
     </nav>

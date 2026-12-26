@@ -2,10 +2,10 @@
 id: P5-T07
 title: "Language features in the core"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T06]
-test_commit: null
-feat_commit: null
+test_commit: c4ed7b5e1eb2e6c2b832c1559e4d598a357531aa
+feat_commit: a905ccad4ef6bbba7b21a17d5833f204c5f0e416
 ---
 
 # P5-T07: Language features in the core

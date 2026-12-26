@@ -13,6 +13,7 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 │ peroun-index     │ │  ├ claude-sdk (Plan 2)        │ │ peroun-cli: `claude plugin` │
 │ (SQLite FTS5)     │ │  └ acp: other agents (Plan 6) │ │   and `claude mcp` (Plan 3)  │
 │                   │ │                               │ │ peroun-tables, peroun-docs   │
+│                   │ │                               │ │ peroun-edit, peroun-lsp      │
 └───────────────────┘ └───────────────────────────────┘ └──────────────────────────────┘
 ```
 
@@ -31,7 +32,9 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 | `peroun-tables` | Streams CSV and TSV and reads `.xlsx` sheets for the table viewer, within memory bounds; sort and find | 4 |
 | `peroun-docs` | Reads notebooks and slide decks into bounded models; checks a DOCX archive before the web view unpacks it | 4 |
 | Viewers | The core's access rule, kinds and reads (`app/src-tauri/src/viewer/`), and a lazy view per kind in `app/ui` | 4 |
-| Editor | Monaco, file tree, search, git, language servers over LSP | 5 |
+| `peroun-edit` | Hashes, encodes and atomically replaces an edited file; compares unsaved text with the file on disk | 5 |
+| `peroun-lsp` | The bounded language-server client: the language table, message framing, capped decoders, documents and server processes | 5 |
+| Editor | The viewer tab's edit mode on a lazy editor library, the file tree, quick open, search in files, the staged view, and language features (`app/src-tauri/src/editor/`, `app/ui/src/editor/`) | 5 |
 
 ## Release bundles
 
@@ -230,6 +233,79 @@ Read-only tabs for the files sessions touch. The design and its decisions are in
   with no permissions and its own CSP meta; Markdown renders no raw HTML and loads no remote
   image; DOCX renders in a shadow root with links held and no frames; PDF annotations are
   off. Markdown images load four at a time, at most 64 and 64 MiB a document.
+
+## Editor
+
+Editing, finding files and language features. The design and its decisions are in the
+[editor spec](specs/2026-12-27-editor.md); the write rule is
+[ADR 0014](adr/0014-editor-writes.md) and the language client
+[ADR 0015](adr/0015-language-servers.md).
+
+- **A mode, not a tab kind.** A viewer tab of kind code, Markdown or HTML gains the mode `edit`,
+  so one tab per file, its key, placement, reopen stack and stamp poll stay as the viewers made
+  them; `ViewerView` renders the lazy `EditorView` in that mode. The editor keeps the code
+  viewer's tokenizer worker and change overlay. A save never changes the text in the editor, and
+  a stamp poll or turn end reads the file again only when its stamp moved, then reloads only
+  when its hash changed.
+- **The write rule.** `editor_save` (`app/src-tauri/src/editor/save.rs`, on `peroun-edit`)
+  writes only the file of a granted viewer id, and checks again at every save: the canonical
+  path is a regular file inside the id's root, it lies in a known folder or is the file the
+  core's own dialog picked, no path component is `.git`, it is not a read-only grant, its kind is
+  still text, it read without loss, the encoded text fits the 10 MiB text limit, and the process
+  may write it (effective access on Unix, the read-only attribute on Windows). The web view sends
+  the base hash it loaded; the core reads the file again, answers a conflict when the hashes
+  differ or the file is gone, and checks once more just before the rename. The bytes go to an
+  exclusively created `.peroun-<16 hex digits>.tmp` in the file's own folder with its permission
+  bits, are flushed, and are renamed over the file (the folder is flushed too on Unix); any
+  failure removes the temporary file. Encoding, BOM and line ends are written back as read; a
+  file with mixed line ends saves only after the owner picks LF or CRLF. Unix refuses a file with
+  several hard links; Windows retries a rename over a file held open three times over 300 ms.
+  `editor_compare` diffs the unsaved text with the file on disk through `git diff --no-index` in
+  the app's own cache folder, outside any repository.
+- **Unsaved text and the guards.** `editor/dirty.ts` keeps the unsaved editors by path and parks
+  an editor's text, undo history, base and line ends when its tab remounts. The guards, Save and
+  Save All and the quit answer live in the lazy `edits` chunk, which the workspace loads at
+  mount; only lazy editors mark files, so nothing is unsaved before it arrives. The web view
+  reports its unsaved count with `editor_dirty`; `editor/guard.rs` holds the window close and the
+  quit while it is above zero, sends `editor://quit-requested`, and exits on `editor_exit`. On
+  macOS ⌘Q is a plain menu item, since the system's own Quit ends the app without a hook. If the
+  guards cannot load, closes and quits that would drop text are refused with a line naming the
+  files.
+- **Files, search and git status.** `files_list` (`editor/tree.rs`) lists one folder level of a
+  known folder, never `.git`, never following a link, at most 10,000 entries. `files_search`
+  (`editor/search.rs`) runs `git grep` with the Changes view's hardening, `--threads=1`, `-e`
+  before the query and literal pathspecs, reads its output through a bounded channel and stops
+  it at 2,000 matches, 32 MiB of output or 10 s. `git_status` and `git_file_diff_side`
+  (`editor/git.rs`) read `git status --porcelain=v2` and the staged and unstaged diffs under the
+  same rules; nothing writes to the repository. Quick open reuses `workspace_files`.
+- **The language client.** `peroun-lsp` holds the language table (one row per server), the
+  framing reader (ASCII headers of at most 8 KiB, a body of at most 16 MiB), decoders that keep
+  only capped fields while they read, the document copies that apply UTF-16 changes, and the
+  server process. The hub in `editor/lsp.rs` runs at most 8 servers, one per language group and
+  project root, stops one idle for 5 minutes, and names documents to the web view by an id, never
+  a path. A single writer thread feeds each server from a queue of at most 32 MiB, so no caller
+  blocks on a pipe; a full queue stops the server. Every answer is capped (completion items,
+  hover, diagnostics, definition targets, progress) before it reaches the web view; no server
+  message is forwarded as it came.
+- **Process supervision.** A server is the table's program, or the owner's choice from the core's
+  dialog, found on the login shell's `PATH` and started as an argument list with the table's
+  arguments only. It leads its own process group on Unix and runs in a job object with
+  `CREATE_NO_WINDOW` on Windows (`process-wrap`), so its children end with it. Stopping is
+  `shutdown`, `exit` a second later and a kill of the group a second after that; on quit every
+  server stops at once, within 3 s. A server that ends is restarted at most 3 times in 5 minutes.
+- **Consent and read-only grants.** No server starts in a folder until the owner turns language
+  features on for it from the consent bar, which names the program; the core checks the folder
+  again and keeps the choice, and chosen programs, in `editor.json` in the app's config folder.
+  A file a definition names outside every known folder becomes a read-only grant: its own root,
+  a list of its own of at most 512, opened but never saved.
+- **Lazy chunks.** The first chunk holds only the slots. Each new chunk has a budget in
+  `app/ui/lazy-chunks.d/`: `editorLibrary` (the editor library's modules) 118 KiB, `EditorView`
+  16 KiB, `editorLanguage` (the language glue, loaded only for a file with a server) 7 KiB,
+  `editorShared` (the change model and line parts shared with `CodeView`, and the lazy wrappers)
+  6 KiB, `ExplorerPanel` 6 KiB, `SearchPanel` 5 KiB, `QuickOpen` and `LanguageSettings` 3 KiB,
+  `UnsavedDialog` 2 KiB, and `edits`, `dirty`, `notify` (notices and the dock badge) and
+  `useModal` 1 KiB each. To make room, the chat's `QueueList`, `QuestionCard` and `DiffView`
+  (2, 2 and 3 KiB, with `wordDiff` 2 KiB) left the first chunk.
 
 ## Principles
 

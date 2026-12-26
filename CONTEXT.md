@@ -20,6 +20,15 @@ Use these terms consistently in code, docs, commit messages and the UI.
 | Change overlay | The code viewer's marks for a file's changes against the last commit: added, changed and removed lines, word marks and gutter shapes, with a diff inline or side by side |
 | Table id | The id of a table the core holds open for the grid, read page by page, sorted and searched there; at most 16 are open, and the least recently used is closed first |
 | Sandboxed frame | The frame in which HTML files and notebook HTML outputs are shown: no scripts, no navigation and nothing loaded from outside the document itself |
+| Edit mode | A viewer tab's mode for changing a code, Markdown or HTML file in place: Edit (⌘E, Ctrl+E) enters it, and the file tree, quick open, search results and go to definition open files in it. Still one tab per file; Done returns to the viewer once the file is saved |
+| Base hash | The SHA-256 of the bytes an editor loaded, kept with their size and modified time. A save sends it, and the core writes only while the file on disk still has it |
+| Write rule | The core's checks before a save: a granted id whose file is still a regular file in its root, inside a known folder or picked in the core's own dialog, with no `.git` in its path, not a read-only grant, text read without loss and within the text limit, and writable; then the new bytes replace the file atomically from a temporary file beside it |
+| Conflict | A save's answer when the file on disk no longer has the base hash, or is gone. Nothing is written; the editor offers Show changes, Reload or Keep mine, and for a gone file Copy text |
+| Unsaved editor | An editor whose text differs from its file on disk. Its file is marked "not saved", its text is parked across a remount, and the close and quit guards ask before it is dropped |
+| Language row | One row of the language table: a group, its file extensions and language ids, the programs to look for with their arguments, the root markers, the install hint and the settings it answers |
+| Language server | A program the owner installed that gives diagnostics, hover, go to definition and completion over the language server protocol. Peroun finds it on the login shell's `PATH`, runs one per group and project root, reads only bounded answers and never downloads or updates it |
+| Consent (language features) | The owner's "Turn on" for one known folder, asked before any language server starts there, since a server may run the project's own tools. Kept in the core's settings until "Turn off"; "Not now" lasts until the window closes |
+| Read-only grant | A file a language server's definition named outside every known folder, granted for reading only, with the file itself as its root, in a list of its own of at most 512. It opens, but never saves and never reaches a sibling |
 | Task file | A Markdown file in `docs/tasks/` describing one unit of work and tracking its status |
 | Spike | A throwaway experiment that answers a question; its result goes in `docs/spikes/` |
 | Quality gate | `cargo xtask check`: every formatter, linter, test and policy check |

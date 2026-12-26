@@ -16,7 +16,12 @@ export type Action =
   | "reopenTab"
   | "focusMessage"
   | "newTerminal"
-  | "openFile";
+  | "openFile"
+  | "save"
+  | "saveAll"
+  | "quickOpen"
+  | "showFiles"
+  | "showSearch";
 
 export type Platform = "mac" | "other";
 
@@ -27,6 +32,7 @@ type KeyInput = {
   shiftKey: boolean;
   altKey: boolean;
   code?: string;
+  getModifierState?: (key: string) => boolean;
 };
 
 const KEYS: Record<string, Action> = {
@@ -40,6 +46,8 @@ const KEYS: Record<string, Action> = {
   "4": "focusPane4",
   b: "toggleSidebar",
   o: "openFile",
+  s: "save",
+  p: "quickOpen",
 };
 
 const DIGITS: Record<string, Action> = {
@@ -56,6 +64,8 @@ const LETTERS: Record<string, Action> = {
   KeyW: "closeTab",
   KeyB: "toggleSidebar",
   KeyO: "openFile",
+  KeyS: "save",
+  KeyP: "quickOpen",
 };
 
 // [action, Ctrl rather than the primary modifier, Shift, key]
@@ -65,9 +75,11 @@ const MORE: [Action, boolean, boolean, string][] = [
   ["reopenTab", false, true, "T"],
   ["focusMessage", false, false, "L"],
   ["newTerminal", true, false, "`"],
+  ["showFiles", false, true, "E"],
+  ["showSearch", false, true, "F"],
 ];
 
-const ACTIONS = new Set<string>([...Object.values(KEYS), ...MORE.map((m) => m[0])]);
+const ACTIONS = new Set<string>([...Object.values(KEYS), ...MORE.map((m) => m[0]), "saveAll"]);
 
 const printableAscii = (key: string) => key.length === 1 && key >= " " && key <= "~";
 
@@ -75,6 +87,18 @@ export function actionFor(e: KeyInput, platform: Platform): Action | null {
   const primary = platform === "mac" ? e.metaKey : e.ctrlKey;
   const other = platform === "mac" ? e.ctrlKey : e.metaKey;
   const code = e.code ?? "";
+  // AltGr reports Ctrl and Alt, and its keys type text.
+  if (e.getModifierState?.("AltGraph")) return null;
+  // Ctrl+Alt is AltGr on many layouts, so only macOS has a Save All key.
+  if (
+    platform === "mac" &&
+    e.metaKey &&
+    e.altKey &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    (printableAscii(e.key) ? e.key.toLowerCase() === "s" : code === "KeyS")
+  )
+    return "saveAll";
   for (const [action, ctrl, shift, k] of MORE) {
     const mods = ctrl ? e.ctrlKey && !e.metaKey : primary && !other;
     const key =

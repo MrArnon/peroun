@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "sessions"
+  | "files"
   | "extensions"
   | "settings"
   | "chat"
@@ -31,6 +32,12 @@ const PATHS: Record<IconName, ReactNode> = {
   sessions: (
     <>
       <path d="M2 3h12v8H6l-3 3v-3H2z" />
+    </>
+  ),
+  files: (
+    <>
+      <path d="M5 1.5h5l3 3v8H5z" />
+      <path d="M3 4v10.5h8" />
     </>
   ),
   extensions: (

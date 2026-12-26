@@ -2,10 +2,10 @@
 id: P5-T04
 title: "Folder listing and search in the core"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T02]
-test_commit: null
-feat_commit: null
+test_commit: 7a5bb69378d68d05fd2422b38c0c2f6bef6d01eb
+feat_commit: 3daf66152de7d59b52524da034fbae51a0bc6a6c
 ---
 
 # P5-T04: Folder listing and search in the core

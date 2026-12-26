@@ -2,10 +2,10 @@
 id: P5-T09
 title: "Language features in the editor"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T08]
-test_commit: null
-feat_commit: null
+test_commit: ced9057a37ffda84f662d7a2ea17b90c3c829165
+feat_commit: 787a110a426e7862182ed01966cd69593b8bb61b
 ---
 
 # P5-T09: Language features in the editor
@@ -117,6 +117,11 @@ export function useLanguage(view: EditorView | null, props: EditorProps, text: (
 ```
 
 `ChangeSet`, `Text`, `EditorView` and `Tooltip` are the library's types, from `editor/library.ts`.
+
+As built, `useLanguage` takes one `LanguageProps` object (`view`, the `LspDoc` that
+`EditorView`'s `lspOpen` answered, the text it was opened with, the file, `openFile`, the
+status slot, `install`, `reopen` and the save handle) and also returns the problem counts, the
+note and the definition targets.
 
 The tests use `tests/helpers/editor.ts` (P5-S1's ruling 6): hover and go to definition through
 `hoverAt` and `goToDefinition` with a document position (the test DOM has no layout, so a pointer

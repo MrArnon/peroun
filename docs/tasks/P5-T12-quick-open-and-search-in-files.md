@@ -2,10 +2,10 @@
 id: P5-T12
 title: "Quick open and search in files"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T11]
-test_commit: null
-feat_commit: null
+test_commit: 7664beda764db7d97570507e902ee4da47eb4668
+feat_commit: 916fa6281ad3e9ed49dc42282607211c5fcbbbe2
 ---
 
 # P5-T12: Quick open and search in files

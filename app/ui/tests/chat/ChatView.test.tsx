@@ -113,7 +113,7 @@ test("slash_suggestions", () => {
   expect(within(filtered).queryByRole("option", { name: /review/ })).not.toBeInTheDocument();
 });
 
-test("edit_tool_shows_diff", () => {
+test("edit_tool_shows_diff", async () => {
   mount();
   push(readyEvent());
   push({
@@ -132,6 +132,7 @@ test("edit_tool_shows_diff", () => {
       },
     ],
   });
+  await screen.findByRole("figure", { name: "Diff" });
   const diff = screen.getByRole("figure", { name: "Diff" });
   // Lines may wrap changed words in marks, so match each line's whole text.
   const line = (text: string) => (_: string, el: Element | null) =>

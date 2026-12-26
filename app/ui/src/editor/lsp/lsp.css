@@ -1,0 +1,53 @@
+.lsp-gutter .cm-gutterElement {
+  padding: 0 2px;
+  font-size: 0.8em;
+}
+
+.lsp-error {
+  color: var(--diag-error);
+}
+
+.lsp-warning {
+  color: var(--diag-warning);
+}
+
+.lsp-info,
+.lsp-hint {
+  color: var(--diag-info);
+}
+
+.lsp-item > [role="status"] {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.editor-ends-menu.lsp-menu {
+  right: var(--space-3);
+  left: auto;
+}
+
+.lsp-targets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lsp-targets [aria-selected="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.lsp-output pre,
+.lsp-hover {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.lsp-output pre {
+  white-space: pre-wrap;
+}
+
+.lsp-hover {
+  max-width: 40rem;
+  padding: var(--space-2);
+}

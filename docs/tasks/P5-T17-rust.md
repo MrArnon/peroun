@@ -2,10 +2,10 @@
 id: P5-T17
 title: "Rust"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T16]
-test_commit: null
-feat_commit: null
+test_commit: 892365eff2cda35fb0155ff5396a936847fee11c
+feat_commit: 12fcb5d66da7da6dd3e9945064584178bd20c2ca
 ---
 
 # P5-T17: Rust

@@ -7,6 +7,21 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- Text files open for editing with the viewer's colours, their changes against the last commit,
+  find and replace, and safe saves: a save never overwrites changes made on disk since the file
+  was opened.
+- A Files view shows a folder as a tree with git marks; files open for editing from it.
+- Quick Open finds a file by name, and Search in Files finds text in a folder's files.
+- Diagnostics, hover, go to definition and completion from language servers you have installed,
+  once you turn them on for a folder.
+- The Changes view shows staged and not staged changes apart.
+- Closing a tab, a pane or the app with unsaved changes asks first; ⌘S, Save All and Quick
+  Open are in the File menu.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

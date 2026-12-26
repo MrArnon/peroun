@@ -2,10 +2,10 @@
 id: P5-T16
 title: "C#"
 plan: plan-5-editor
-status: todo
+status: done
 depends_on: [P5-T15]
-test_commit: null
-feat_commit: null
+test_commit: 20425eb4929ca946fe9836b04b87bfe6009e3504
+feat_commit: 61128f668b6906224cf85bdce933e3f413bffb47
 ---
 
 # P5-T16: C# language server

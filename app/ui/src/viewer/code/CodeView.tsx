@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import type { TextContent } from "../../api";
+import { isDirty, subscribeDirty } from "../../editor/dirty";
 import { currentPlatform } from "../../keyboard";
 import { languageFor } from "../tokens/languages";
 import { type Token, tokenize } from "../tokens/tokenize";
@@ -76,7 +77,7 @@ const printableAscii = (key: string) => key.length === 1 && key >= " " && key <=
 const isLetter = (e: KeyboardEvent, letter: string) =>
   printableAscii(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`;
 
-export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps) {
+export function CodeView({ file, line, mode, opened, reloadKey, onTopLine }: KindViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState<{ doc: Doc; lines: Token[][] } | null>(null);
@@ -103,6 +104,11 @@ export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps)
   const cursor = useRef(-1);
 
   const focusView = useRef(false);
+  const [unsaved, setUnsaved] = useState(() => isDirty(file.path));
+  useEffect(() => {
+    setUnsaved(isDirty(file.path));
+    return subscribeDirty(() => setUnsaved(isDirty(file.path)));
+  }, [file.path]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new open applies the mode again
   useEffect(() => setView(mode), [mode, opened]);
@@ -329,6 +335,7 @@ export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps)
     doc?.lossy && "Some characters could not be read",
     large && "Highlighting is off for large files",
     !large && language && longLines && "Long lines are not highlighted",
+    diffMode && unsaved && "The diff shows the saved file",
   ].filter((note): note is string => typeof note === "string");
   const lineTokens = tokens && tokens.doc === doc ? tokens.lines : null;
 
@@ -484,6 +491,7 @@ export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps)
             totalCount={total}
             initialTopMostItemIndex={initialTop}
             itemContent={row}
+            rangeChanged={onTopLine && ((range) => onTopLine(range.startIndex + 1))}
           />
         </div>
       ) : null}

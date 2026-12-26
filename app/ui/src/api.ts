@@ -16,7 +16,7 @@ export type SessionRow = {
 
 export type MatchField = "title" | "prompt" | "file";
 
-export type SearchHit = {
+export type SessionSearchHit = {
   session: SessionRow;
   matchedIn: MatchField;
   viaChild: string | null;
@@ -45,7 +45,7 @@ export type TranscriptItem =
 
 export const listSessions = (q: ListQuery): Promise<SessionRow[]> => invoke("list_sessions", { q });
 
-export const searchSessions = (text: string, limit: number): Promise<SearchHit[]> =>
+export const searchSessions = (text: string, limit: number): Promise<SessionSearchHit[]> =>
   invoke("search_sessions", { text, limit });
 
 export const sessionChildren = (id: string): Promise<SessionRow[]> =>
@@ -375,3 +375,110 @@ export const viewerOpen = (path: string) => invoke<ViewerFile>("viewer_open", { 
 export const viewerPick = () => invoke<ViewerFile | null>("viewer_pick");
 export const viewerClose = (id: string) => invoke<void>("viewer_close", { id });
 export const viewerOpenDefault = (id: string) => invoke<void>("viewer_open_default", { id });
+
+export type LineEnds = "lf" | "crlf" | "mixed" | "none";
+// hash: SHA-256, hex
+export type EditBase = { hash: string; bytes: number; modifiedMs: number };
+// readOnly: the fixed line
+export type EditorText = {
+  text: string;
+  encoding: TextContent["encoding"];
+  lineEnds: LineEnds;
+  base: EditBase;
+  writable: boolean;
+  readOnly: string | null;
+};
+export type SaveOutcome =
+  { kind: "saved"; base: EditBase } | { kind: "conflict"; disk: EditBase | null };
+export type FolderEntry = { name: string; kind: "file" | "folder" | "link"; inside: boolean };
+export type FolderList = {
+  root: string;
+  entries: FolderEntry[];
+  total: number;
+  unreadable: number;
+};
+export type SearchQuery = {
+  text: string;
+  matchCase: boolean;
+  wholeWord: boolean;
+  regex: boolean;
+  include: string | null;
+};
+export type SearchHit = { line: number; column: number; length: number; text: string; cut: number };
+export type SearchFile = { path: string; hits: SearchHit[] };
+export type SearchResults = {
+  files: SearchFile[];
+  matches: number;
+  capped: boolean;
+  timedOut: boolean;
+  error: string | null;
+};
+export type StatusMark = "added" | "modified" | "deleted" | "renamed" | "typeChanged";
+export type StatusEntry = {
+  path: string;
+  oldPath: string | null;
+  staged: StatusMark | null;
+  unstaged: StatusMark | null;
+  untracked: boolean;
+  ignored: boolean;
+  conflicted: boolean;
+};
+export type StatusList = {
+  repo: boolean;
+  branch: string | null;
+  entries: StatusEntry[];
+  truncated: boolean;
+};
+export type DiffSide = "staged" | "unstaged";
+// UTF-16 code units
+export type Position = { line: number; character: number };
+export type Range = { start: Position; end: Position };
+// range null: the whole text
+export type TextChange = { range: Range | null; text: string };
+export type ServerState =
+  "none" | "consent" | "notFound" | "starting" | "indexing" | "ready" | "stopped";
+export type ServerStatus = {
+  group: string;
+  folder: string;
+  root: string;
+  state: ServerState;
+  message: string | null;
+  progress: number | null;
+  program: string | null;
+};
+export type LspDoc = { docId: string; status: ServerStatus };
+export type Diagnostic = {
+  range: Range;
+  severity: "error" | "warning" | "information" | "hint";
+  message: string;
+  source: string | null;
+  code: string | null;
+};
+export type DiagnosticsEvent = { docId: string; version: number | null; items: Diagnostic[] };
+export type Hover = { markdown: string; range: Range | null };
+// known: in a known folder
+export type Target = { path: string; range: Range; known: boolean };
+export type CompletionItem = {
+  label: string;
+  kind: string | null;
+  detail: string | null;
+  documentation: string | null;
+  insert: string;
+  snippet: boolean;
+  range: Range | null;
+  sortText: string | null;
+  filterText: string | null;
+  index: number;
+};
+export type CompletionList = { items: CompletionItem[]; incomplete: boolean };
+export type LanguageInfo = {
+  group: string;
+  name: string;
+  programs: string[];
+  found: string | null;
+  chosen: string | null;
+  hint: string;
+};
+
+export const editorDirty = (count: number) => invoke<void>("editor_dirty", { count });
+export const editorExit = () => invoke<void>("editor_exit");
