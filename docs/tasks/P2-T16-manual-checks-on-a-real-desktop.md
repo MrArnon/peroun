@@ -205,3 +205,44 @@ names one; the fixtures are in `fixtures/editor/`. P5-S1 ran the stand-ins headl
 - [ ] Each language server of Settings → Language servers (installed by `cargo xtask lsp
   --install`) starts after "Turn on", underlines the sample's error and goes to its definition;
   after quitting, no server process is left.
+
+Editor (0.8.0), on macOS, Windows and Linux, in a release build; the fixtures are in
+`fixtures/editor/`:
+
+- [ ] Edit and save a file while an agent edits another file in the same folder: both changes
+  stay, the status strip says "The agent is working in this folder" during the turn, and the
+  file tree and the Changes view show both after the turn.
+- [ ] Let the agent change the file being edited: without unsaved text the editor reloads, keeps
+  the line and says "Reloaded: the file changed on disk"; with unsaved text nothing reloads, the
+  bar offers "Show changes", "Reload" and "Keep mine", and each does what it says.
+- [ ] ⌘S or Ctrl+S saves once per press, from the key and from File → Save; File → Save All
+  (⌥⌘S on macOS) saves every editor; ⌘W or Ctrl+W on a tab with unsaved text asks "Save changes
+  to <name>?"; closing the window and ⌘Q (Alt+F4 on Windows and Linux) with unsaved text in
+  three files ask once for all of them; Cancel keeps everything open.
+- [ ] Composition: a Japanese input method types and commits in the editor and in quick open,
+  where Enter during composition does not open a file; dead keys type é and î.
+- [ ] Edit → Undo and Edit → Redo from the menu reach the editor's history, one step each.
+- [ ] The system's screen reader on the editor (its name, lines, the selection, the status
+  strip), the file tree (a tree; folders expanded or collapsed; the git mark and "not saved" in
+  each name) and quick open (a combobox; the match count is read).
+- [ ] Windows: save over a file another program holds open: after the retries the editor says
+  "The file is in use by another program" and the file keeps its old bytes; close the other
+  program and save again.
+- [ ] A file with CRLF line ends saves with CRLF (the status strip says "CRLF"); a file with mixed
+  line ends asks "This file mixes line ends. Save with LF or CRLF?" at its first save and writes
+  the choice.
+- [ ] Each installed language server (`cargo xtask lsp --install all` puts them in
+  `target/lsp-servers/`): on the first file of a folder the consent bar names the program; after
+  "Turn on" the sample shows its diagnostic with an underline and a gutter mark, a hover with
+  Markdown, completion as one types, and go to definition, also into a library file outside the
+  folder, which opens read-only; "Not now" starts nothing until the window closes; Settings →
+  Language servers → "Turn off" stops the folder's servers.
+- [ ] Settings → Language servers → "Choose program…" opens the system's file dialog; the chosen
+  program shows with its path and starts for that language; "Use the default" clears it.
+- [ ] The first notification and the dock or taskbar badge still arrive now that their code loads
+  on first use; ⌘Q right after start, with nothing unsaved, quits at once.
+- [ ] A fresh start in the release build requests none of the editor's chunks until a tab enters
+  edit mode or the Files, Search or quick open views are opened (the web inspector's network
+  list).
+- [ ] Every row of "Editor probe (P5-S1)" above, again on 0.8.0.
+- [ ] About Peroun shows 0.8.0.
