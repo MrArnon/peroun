@@ -36,11 +36,14 @@ listed sessions in the sidebar and resumes them.
   under `peroun.agent` (guarded as `peroun.recentFolders` is) and used next time when it is still
   listed and found. With an agent chosen, "Connection" is disabled, shows "Use my settings" and
   the line "Only the default agent uses connection profiles; this agent uses its own
-  configuration". `NewSessionValues` gains `agentId: string | null`.
-- **Starting.** The workspace's start path sends `agentId` in `AgentStartRequest` (and no
-  `profileId` for an agent); every restart path that starts a session again for an existing tab
-  (the model and effort carry-over, a resume after the sidecar restarted) sends the tab's
-  `agentId` from its `LiveSession`, so an ACP session never restarts as the default agent.
+  configuration", and the permission mode select is disabled, shows the default, with the line
+  "This agent offers its own modes in the chat"; a remembered permission mode is kept for the
+  default agent. `NewSessionValues` gains `agentId: string | null`; with an agent, its
+  `permissionMode` is `""` and its `profileId` `"inherit"`.
+- **Starting.** The workspace's start path sends `agentId` in `AgentStartRequest`, and for an agent
+  neither `profileId` nor `permissionMode`; every restart path that starts a session again for an
+  existing tab (the model and effort carry-over, a resume after the sidecar restarted) sends the
+  tab's `agentId` from its `LiveSession`, so an ACP session never restarts as the default agent.
 - **Which agent.** `AgentBadge({ agentId, name })` renders the agent's command (or a custom
   agent's name) in code style as text, with `title` "Agent". The status strip shows the badge for
   the focused chat's agent (beside the profile, from `useFocusedStatus`, which gains `agent`); the
@@ -52,15 +55,18 @@ listed sessions in the sidebar and resumes them.
   transcript. `ListedSession({ row, onResume })` shows the title, the folder, the last activity,
   the badge, the line "This agent's history opens by resuming the session" and "Resume", which
   starts a session with `{ cwd: row.cwd, resumeId: row.agentSessionId, agentId: row.agent }` (and
-  `initGit: false`) in a chat tab, as the transcript's resume does. A failed start shows its line
-  in the panel.
+  `initGit: false`) in a chat tab, as the transcript's resume does; when a live session of the
+  same agent already has that `agentSessionId` (from `agentList()`), "Resume" focuses its tab
+  instead and starts nothing. A failed start shows its line in the panel.
+- **No renaming.** The session menu offers "Rename…" neither for a listed row nor for a live ACP
+  session (renaming an agent's sessions is not in Plan 6).
 - **Refreshing.** The sidebar's menu gains "Refresh agent sessions…", a submenu of the agents
-  from `agentsList()` that are found and consented; picking one calls
+  from `agentsList()` (initial, in `api.ts`) that are found and consented; picking one calls
   `agentsRefreshHistory(id)` and shows "N sessions" or the error in the sidebar's status line.
 
 ## Interfaces
 
-From P6-T02: `agentsList`, `agentsRefreshHistory` (`agents/agentsApi.ts`), `agentStart` with
+From P6-T02: `agentsList`, `agentsRefreshHistory` (both in `api.ts`, initial), `agentStart` with
 `agentId`, `LiveSession.agentId`, `SessionRow.{agent,agentSessionId,listed}`, `AgentInfo`,
 `AgentList`, the `ListedSessionSlot` props. New:
 
@@ -76,7 +82,7 @@ export function useFocusedStatus(…): { profile: string | undefined; agent: str
 
 ## Tests
 
-`app/ui/tests/agents-choice/`, against mocks of `api.ts` and `agents/agentsApi.ts`:
+`app/ui/tests/agents-choice/`, against a mock of `api.ts`:
 
 - `dialog_lists_default_found_custom_and_missing_agents`: the order and labels of the options.
 - `missing_agents_are_disabled`: a row without `found` is a disabled option with "(not found)".
@@ -84,8 +90,11 @@ export function useFocusedStatus(…): { profile: string | undefined; agent: str
   not; storage that throws changes nothing.
 - `other_agents_disable_the_connection`: the connection select is disabled with its line, and
   enabled again for the default agent.
-- `start_sends_the_agent_id`: `agentStart` receives `agentId` and no `profileId`; the default
-  agent sends no `agentId`.
+- `other_agents_disable_the_permission_mode`: with an agent chosen and a remembered mode of
+  `plan`, the mode select is disabled with its line; back on the default agent it shows `plan`
+  again.
+- `start_sends_the_agent_id`: `agentStart` receives `agentId` and neither `profileId` nor
+  `permissionMode`, even with a remembered mode; the default agent sends no `agentId`.
 - `restart_keeps_the_agent`: the model carry-over restart of an ACP tab sends its `agentId`.
 - `status_names_the_agent`: the focused ACP chat shows the badge; a default chat does not.
 - `tab_tooltip_names_the_agent`: "<folder> · <name>".
@@ -93,6 +102,10 @@ export function useFocusedStatus(…): { profile: string | undefined; agent: str
 - `listed_rows_open_the_resume_panel`: a listed row opens the panel, never `getTranscript`.
 - `resume_starts_the_agent_with_its_session_id`: "Resume" calls `agentStart` with `cwd`, the
   agent session id as `resumeId` and the agent.
+- `resume_focuses_an_open_session`: with a live session of that agent and `agentSessionId`,
+  "Resume" focuses its tab and `agentStart` is not called.
+- `listed_and_acp_sessions_offer_no_rename`: the session menu of a listed row and of a live ACP
+  session has no "Rename…"; a default session's still does.
 - `refresh_agent_sessions_from_the_menu`: only found and consented agents are listed; picking one
   calls `agentsRefreshHistory` and shows the count.
 - `badges_are_code_text`: a name with `<img>` and U+202E renders as text with the visible mark.

@@ -26,7 +26,8 @@ checks what an agent offers, drops a consent and reads an agent's sessions.
 - **The list.** A section "Agents" after Language servers, loaded with `agentsList()`. First
   "Default agent" with the line "Runs through its own backend, with connection profiles." Then,
   per row: its command as `AgentBadge`, its licence as text ("Licence: MIT"), the found path as
-  text or "Not found" with the hint as a command in code style and a copy button; "Choose
+  text or "Not found; install it with" and the hint (the installing tool, such as `npm`) in code
+  style; "Choose
   program…" (`agentsPickProgram`), and when a program was chosen its path and "Use the default"
   (`agentsClearProgram`); "Check" (`agentsDescribe`), which shows the name and version, the
   protocol version, "Loads sessions", "Lists sessions", "Resumes sessions", "Takes images" as
@@ -34,8 +35,9 @@ checks what an agent offers, drops a consent and reads an agent's sessions.
   sessions" when found (`agentsRefreshHistory`), which shows "N sessions" or "This agent does not
   list its sessions". A notice from `AgentList.notice` shows once at the top.
 - **Custom agents.** "Add agent…" opens a form (a dialog with the WAI-ARIA dialog pattern): "Name"
-  and "Arguments", one per line, both checked as the core checks them (1 to 100 characters with no
-  control character; at most 32 lines of at most 1,024 characters), each failure next to its
+  and "Arguments", one per line, both checked as the core checks them (a name of 1 to 100
+  characters; at most 32 lines of at most 1,024 characters; no control or hidden formatting
+  character in either, as the UI's visible-marks helper finds them), each failure next to its
   field; "Choose program and add" calls `agentsAddCustom(name, args)` (the core then shows its
   file dialog and its confirmation); a `null` answer closes the form and changes nothing; an
   `AgentInfo` adds the row. Each custom row shows its name, its full command in code style,
@@ -47,24 +49,25 @@ checks what an agent offers, drops a consent and reads an agent's sessions.
 
 ## Interfaces
 
-From P6-T02 and P6-T10: the wrappers of `agents/agentsApi.ts`, `AgentInfo`, `AgentList`,
+From P6-T02 and P6-T10: the wrappers of `agents/agentsApi.ts` and `agentsList` and
+`agentsRefreshHistory` of `api.ts`, `AgentInfo`, `AgentList`,
 `AgentDescription`, `HistoryReport`, `AgentBadge`. `AgentSettings` is the default export of
 `agents/AgentSettings.tsx`, with no props.
 
 ## Tests
 
-`app/ui/tests/agent-settings/`, against a mock of `agents/agentsApi.ts`:
+`app/ui/tests/agent-settings/`, against mocks of `agents/agentsApi.ts` and `api.ts`:
 
 - `lists_the_default_agent_then_rows_and_custom`: the order and each row's parts.
-- `found_paths_and_not_found_hints`: a found path as text; "Not found" with the hint in code
-  style and its copy button.
+- `found_paths_and_not_found_hints`: a found path as text; "Not found; install it with" and the
+  hint in code style; no package name is ever shown (the mock's hints are tools only).
 - `choose_program_and_use_the_default`: the calls and the reload; a `null` pick changes nothing.
 - `check_shows_the_description`: every field of a mocked `AgentDescription`.
 - `forget_drops_consent`: shown only when consented; calls `agentsForget`.
 - `add_custom_sends_name_and_args`: two argument lines become two arguments; empty lines are
   left out; a `null` answer closes the form without a row.
 - `custom_args_are_validated_before_sending`: a name of 101 characters, 33 lines, a line of 1,025
-  characters: each shows its line and nothing is sent.
+  characters, and U+202E in the name or a line: each shows its line and nothing is sent.
 - `edit_and_remove_custom`: edit sends the id, name and arguments; remove asks in the view first.
 - `read_sessions_reports_the_count`: "N sessions" and the not-listing line.
 - `errors_show_inline`: a failed call shows its message under its row and enables its button.

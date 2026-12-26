@@ -28,8 +28,9 @@ modes and models, and hides what the session cannot do.
 
 - **Reducer.** `toolUpdate` replaces the named tool item's `name` and `input` (an unknown id is
   ignored); `plan` keeps one plan item per turn, replaced by each later `plan` of the turn and
-  removed by an empty one; `authRequired` adds a sign-in item (one at a time; `ready` removes it);
-  `agentModes` keeps `agentModes: { current, modes } | null` in the state; `configOptions` keeps
+  removed by an empty one; `authRequired` adds a sign-in item (one at a time, a later one
+  replacing it; `ready` removes it); `agentModes` keeps `agentModes: { current, modes, configId }
+  | null` in the state; `error` keeps its `output` on the error item; `configOptions` keeps
   `options: ConfigOption[]`; `ready` keeps `features: Feature[] | null` (`null` when absent) and
   `agent`.
 - **Plans.** `MessageList` renders a plan item through `AgentPlanSlot`. `AgentPlan({ entries })`
@@ -40,8 +41,14 @@ modes and models, and hides what the session cannot do.
   onSignIn, onRetry })`: the heading "Sign in to the agent", per method its name, its description
   and "Sign in"; the line "Or sign in with the agent's own command in a terminal, then try
   again." and "Try again". `ChatView` passes `onSignIn(id)` → `agentAuthenticate(key, id)` and
-  `onRetry()` → `agentAuthenticate(key, "")`; while one runs, the buttons are disabled and the
-  card says "Signing in…"; an error shows under it.
+  `onRetry()` → `agentAuthenticate(key, "")`. The call answers at once (the core does not wait
+  for the sign-in), so from the click until the item is replaced (a new `authRequired`) or
+  removed (`ready`), the buttons are disabled and the card says "Signing in…"; a call that fails
+  re-enables them and shows its error under the card. The sidecar's "Signing in did not finish: …"
+  arrives as an ordinary notice.
+- **Agent output.** An error item with `output` shows a "Show output" button (`aria-expanded`)
+  that opens the output under the message, as preformatted text (a text node), at most the 2,000
+  characters it carries.
 - **Modes.** With `agentModes` in the state, the composer's mode control lists the agent's modes
   by name in their order, the current one checked, each description as its tooltip, in the
   neutral style (no mode colours), and the mode cycle key steps through them; picking one calls
@@ -49,8 +56,9 @@ modes and models, and hides what the session cannot do.
   An ACP session without modes shows no mode control.
 - **Models.** The model picker shows the `models` event's values for any session, as today; for
   an ACP session its effort control is hidden (no `effort` feature).
-- **Options.** With options in the state, the composer renders `AgentOptionsSlot` with the options
-  other than those of category `mode` and `model`; `AgentOptions({ options, onChange })` is a menu
+- **Options.** With options in the state, the composer renders `AgentOptionsSlot` with every option
+  except the one whose id is `agentModes.configId` (it fills the mode menu) and the first `select`
+  of category `model` (it fills the model picker); `AgentOptions({ options, onChange })` is a menu
   button "Options" opening a menu (`role="menu"`): per `select` option a group with its values as
   radio items, per `boolean` a checkbox item, names and descriptions as text; a change calls
   `onChange`, which `ChatView` sends as `agentSetConfig(key, id, value)`; the answer arrives as a
@@ -59,9 +67,11 @@ modes and models, and hides what the session cannot do.
   `rewind` and `fork` are listed, `ContextBar` hides the MCP status unless `mcp`, the tasks strip
   hides unless `tasks`, the effort control hides unless `effort`, and the composer refuses images
   (with the line "This agent does not take images") unless `images`. `null` hides nothing.
-- **Tool cards.** `ToolCard`'s summary uses `input.title` when none of its keys gave one; the
-  ACP names of the spec map onto the card's icons where they match (`Read`, `Edit`, `Write`,
-  `MultiEdit`, `Search` as `Grep`'s, `Run` as `Bash`'s), else the default icon.
+- **Tool cards.** `ToolCard`'s summary uses `input.title` when none of its keys gave one. The
+  card shows `Delete`, `Move`, `Search`, `Run`, `Think`, `Fetch`, `Mode` and `Tool` generically
+  (it knows only the default agent's tools today); this task maps their icons where one matches
+  (`Read`, `Edit`, `Write` and `MultiEdit` as today, `Search` as `Grep`'s, `Run` as `Bash`'s),
+  else the default icon.
 - All agent text (plan entries, method and option names, descriptions, mode names, tool titles)
   renders as text nodes, with bidirectional and zero-width characters shown by the existing
   visible-marks helper.
@@ -79,7 +89,7 @@ export default function SignInCard(props: { methods: AuthMethod[];
 export default function AgentOptions(props: { options: ConfigOption[];
   onChange(configId: string, value: string | boolean): void }): JSX.Element;
 // chat state (reducer.ts) gains
-//   agentModes: { current: string | null; modes: AgentMode[] } | null;
+//   agentModes: { current: string | null; modes: AgentMode[]; configId: string | null } | null;
 //   options: ConfigOption[]; features: Feature[] | null;
 //   agent: { name: string; version: string } | null;
 // and items of kind "plan" ({ entries }) and "signIn" ({ methods }).
@@ -99,14 +109,19 @@ export default function AgentOptions(props: { options: ConfigOption[];
 - `plans_replace_the_last`: a second `plan` replaces the first in place; an empty one removes it.
 - `sign_in_card_lists_methods`: names, descriptions, one "Sign in" each and "Try again".
 - `sign_in_and_try_again_call_the_core`: `agentAuthenticate` with the method's id, and with "";
-  the buttons are disabled while it runs; an error shows.
+  after the call has answered, the buttons stay disabled with "Signing in…" until a new
+  `authRequired` (enabled again) or `ready` (the card gone); a rejected call shows its error and
+  re-enables them.
+- `agent_output_opens_on_demand`: an `error` with `output` holding `<img>` shows "Show output",
+  collapsed; opening it shows the text inert; an `error` without `output` has no button.
 - `agent_modes_fill_the_mode_menu`: the agent's modes by name, the current checked, neutral style;
   the cycle key steps through them.
 - `picking_an_agent_mode_calls_the_core`: `agentSetAgentMode(key, id)`, never `agentSetMode`.
 - `model_picker_uses_agent_models`: a `models` event of an ACP session fills the picker; no effort
   control shows.
-- `options_menu_lists_select_and_boolean_options`: groups with radio items, checkbox items, mode
-  and model options left out; menu roles and keys.
+- `options_menu_lists_select_and_boolean_options`: groups with radio items, checkbox items; the
+  option named by `agentModes.configId` and the first `model` select are left out, while a second
+  `model` select and a `mode` option with `configId: null` stay; menu roles and keys.
 - `option_changes_call_the_core`: `agentSetConfig(key, id, value)` for a value and a boolean.
 - `features_hide_unsupported_actions`: with `features: ["images"]`, rewind, fork, MCP status, the
   tasks strip and effort are hidden; images are taken.

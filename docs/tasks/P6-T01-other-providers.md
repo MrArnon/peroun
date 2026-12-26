@@ -39,4 +39,5 @@ was decided: the client is a bounded second backend in the sidecar (Decisions 1 
 programs come from a table on the `PATH`, the core's dialog or a confirmed custom agent and run
 only after consent per program (Decisions 6, 9 and 10), history comes through the protocol's own
 listing (Decision 27), and a chat with a model through no agent program is not planned
-(Decision 7).
+(Decision 7). The fixes from the design review of 2026-12-26 are Decisions 38 to 55 and
+the changed Decisions 4, 10, 12, 13, 17 and 19.

@@ -16,7 +16,7 @@ owner said for each release.
 
 ## Files
 
-- Create: `docs/verification/plan-6.md`
+- Create: `docs/verification/plan-6.md`, `app/src-tauri/tests/agents_end_to_end.rs` (below)
 - Modify: `app/ui/src/demo/**` (new scenes and a mocked core for the agent commands and the new
   events), `app/ui/tests/demo/**` (their keys),
   `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`,
@@ -42,6 +42,7 @@ demo's mocked core, each reachable as `demo.html?state=<id>`:
 | `new-session-agent` | The new session dialog with an agent chosen and the connection disabled |
 | `agent-sessions` | The sidebar with listed rows and their badges, and the resume panel |
 | `agent-settings` | Settings → Agents with one row found, one not found with its hint, a custom agent and a "Check" result |
+| `agent-error` | An ACP session that ended with an error, "Show output" opened on a few synthetic lines |
 
 ### Browser checks
 
@@ -50,8 +51,25 @@ On the demo build with the test browser driver, headless: every new scene plus `
 assertions of P3-T18 at each size; in `agent-options`, `agent-settings` and `new-session-agent`
 no element sticks out of its box; the network log of a fresh load shows none of `AgentSettings`,
 `AgentPlan`, `SignInCard`, `AgentOptions`, `ListedSession` (or `agentsShared`); with each new
-scene open the log shows no request outside the app's origin. Findings are fixed in one wave and
-shot again.
+scene open the log shows no request outside the app's origin, and neither does it while the
+check interacts, as P5-T19 did with typing and search: "Sign in" and "Try again" in
+`agent-sign-in`, opening Options and picking a value in `agent-options`, "Check" and "Read
+sessions" in `agent-settings`, "Resume" in `agent-sessions`, and "Show output" in `agent-error`.
+Findings are fixed in one wave and shot again.
+
+### Cross-lane tests
+
+Before the release, `app/src-tauri/tests/agents_end_to_end.rs` checks what no single lane could
+(spec Decision 54), with a fake sidecar that logs each request, a fake `AgentConsent` and an index
+on a temporary file:
+
+- `refresh_needs_consent_end_to_end`: the real `agents_refresh_history` path for an agent not yet
+  consented asks the fake once; on "Cancel" it answers "The agent was not started" and the
+  sidecar's log holds no `agent/listSessions`; on "Start" the log holds one and the rows land.
+- `closed_without_consent_lists_nothing`: a `closed` event of an ACP session whose program is not
+  consented sends nothing to the sidecar and asks nothing.
+- `removing_a_custom_agent_removes_its_rows`: `agents_remove_custom` of an agent with listed rows
+  leaves none of them.
 
 ### Manual checks added to P2-T16
 
@@ -74,7 +92,9 @@ agent on Windows; quitting with two agents running (no process left); P6-S1's E8
   `peroun-agents`; the installer sizes on the three systems from the release workflow.
 - Agents table: per row, the pinned version, the install command, the licence, what P6-S1's E1
   recorded (protocol version, loads, lists, resumes, sign-in), or the rule's stop and its reason.
-- Product-name sweep, as in P3-T18; agent programs only as commands in code style.
+- Product-name sweep, as in P3-T18; agent programs only as commands in code style; package names
+  only inside install commands in `docs/spikes/s8-acp-probe.md` and the agents table of
+  `docs/verification/plan-6.md` (spec Decision 53), and none in the app's text or the demo.
 - `docs/verification/plan-6.md`, in the shape of `plan-5.md`: date, machine, commit range, plan
   link; features, tasks, probe facts, gates, bundle, binary, agents, browser checks and findings;
   the manual checks added; known limits (at least: only titles of listed sessions are searched;
@@ -83,15 +103,19 @@ agent on Windows; quitting with two agents running (no process left); P6-S1's E8
   plugins or MCP status for them; their MCP servers are their own; one process per session and at
   most 16; a child an agent starts in a new process group of its own may outlive a stop on Unix;
   a `.cmd` agent whose path or arguments hold shell syntax is refused on Windows; models through
-  the unstable method follow its changes by hand; Plan 6b's list).
+  the unstable method follow its changes by hand; on Unix the login shell's environment is read
+  once at start, so a variable exported later needs a restart, and the default agent sees it too;
+  on Windows the agent sees the app's environment; an update installed in place at the same
+  canonical path keeps its consent; an index rebuilt because it was damaged loses the listed
+  rows until the next refresh; an agent's error output is shown as it wrote it; Plan 6b's list).
 - `CONTEXT.md` gains Agent program, Agent table, Custom agent, Consent (agents), Launch, Listed
   session and Session source; `docs/architecture.md` the protocol backend, the agent table and
   the consent; `README.md`'s features other agents.
 - `cargo xtask changelog 0.9.0`; delete the fragments it lists; version 0.9.0; `cargo xtask
   tasks`; P6-S1, P6-T02 to P6-T13 and the umbrella P6-T01 done (a table row the rule stopped noted
   in P6-T14).
-- Commits: `docs(P6-T13): Plan 6 verification and manual checks`, then `chore(P6-T13): release
-  0.9.0`.
+- Commits: `test(P6-T13): cross-lane agent tests`, `docs(P6-T13): Plan 6 verification and
+  manual checks`, then `chore(P6-T13): release 0.9.0`.
 - Push `main`, then `git tag v0.9.0 && git push origin v0.9.0`; watch the release workflow until
   it publishes "Peroun 0.9.0"; then the tap and bucket as `docs/publishing.md` says, and the
   README's download links in a `docs:` commit, pushed.
@@ -103,7 +127,8 @@ The demo scene keys above; the rest is the checklist.
 ## Steps
 
 - [ ] Gates on merged `main`; bundle, binary and agents tables.
-- [ ] Demo scenes and keys; browser checks; one wave of fixes; shots again.
+- [ ] Demo scenes and keys; browser checks with the interactions; one wave of fixes; shots again.
+- [ ] The cross-lane tests, green.
 - [ ] Verification document, P2-T16 list, `CONTEXT.md`, architecture, README.
-- [ ] Changelog and version; task statuses; the two commits.
+- [ ] Changelog and version; task statuses; the three commits.
 - [ ] Push, tag, release workflow, tap, bucket, README links.

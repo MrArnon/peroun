@@ -38,8 +38,9 @@ an agent the table does not name.
    the sidebar and in search by title, grouped by folder like the rest, and opening one resumes
    it through the protocol, which replays its history into the chat.
 6. **Bounded.** Everything an agent program sends is hostile input: every message, string and
-   list has an exact limit, checked before it grows; a program that floods, stalls or stops
-   reading is stopped, never waited on.
+   list has an exact limit, checked before it grows; so do the bytes and the count of the events
+   one agent makes Peroun send and keep, so no event is ever too large for the core to read; a
+   program that floods, stalls or stops reading is stopped, never waited on.
 7. **Light.** Initial JavaScript stays within 170 KiB gzip -9 (174,080 B), and the new views are
    lazy chunks with budgets. The sidecar gains no dependency.
 
@@ -162,14 +163,18 @@ Peroun's licence lists, and each licence is recorded for the owner.
 
 | Command | Kind | Licence of the program | Installed with | 14-day release | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `codex-acp` | adapter | Apache-2.0 | `npm` (`@agentclientprotocol/codex-acp`) | 2.14.0 (2026-12-11) | the older `@zed-industries/codex-acp` is deprecated; signs in through its own agent's login |
-| `gemini --acp` | native | Apache-2.0 | `npm` (`@google/gemini-cli`) | 0.73.0 (2026-12-08) | loads sessions; models through the unstable `session/set_model`; offers to read files through the client, which Peroun declines |
-| `copilot --acp --stdio` | native | proprietary (`SEE LICENSE IN LICENSE.md`) | `npm` (`@github/copilot`) | 1.0.125 (2026-12-11) | the protocol mode is a documented public preview; needs the service's login or the owner's own provider keys |
-| `opencode acp` | native | MIT | `npm` (`opencode-ai`) | 1.19.6 (2026-11-17) | |
+| `codex-acp` | adapter | Apache-2.0 | `npm` | 2.14.0 (2026-12-11) | signs in through its own agent's login |
+| `gemini --acp` | native | Apache-2.0 | `npm` | 0.73.0 (2026-12-08) | loads sessions; models through the unstable `session/set_model`; offers to read files through the client, which Peroun declines |
+| `copilot --acp --stdio` | native | proprietary (`SEE LICENSE IN LICENSE.md`) | `npm` | 1.0.125 (2026-12-11) | the protocol mode is a documented public preview; needs the service's login or the owner's own provider keys |
+| `opencode acp` | native | MIT | `npm` | 1.19.6 (2026-11-17) | |
 | `goose acp` | native | Apache-2.0 (P6-S1 confirms) | its own installer or a system package manager | P6-S1 records | |
-| `qwen --acp` | native | Apache-2.0 (the repository; the `npm` entry has no licence field) | `npm` (`@qwen-code/qwen-code`) | 0.29.9 (2026-12-10) | the flag was `--experimental-acp` in older releases |
-| `vibe-acp` | native | Apache-2.0 | `uv tool install` (`mistral-vibe`) | 3.2.9 (current; P6-S1 records the 14-day release) | |
-| `kimi acp` | native | P6-S1 reads it (the package entry has none) | `uv tool install` (`kimi-cli`) | 1.52.0 (current; P6-S1 records the 14-day release) | |
+| `qwen --acp` | native | Apache-2.0 (the repository; the `npm` entry has no licence field) | `npm` | 0.29.9 (2026-12-10) | the flag was `--experimental-acp` in older releases |
+| `vibe-acp` | native | Apache-2.0 | `uv` | 3.2.9 (current; P6-S1 records the 14-day release) | |
+| `kimi acp` | native | P6-S1 reads it (the package entry has none) | `uv` | 1.52.0 (current; P6-S1 records the 14-day release) | |
+
+Package names appear only inside install commands, in code style, in P6-S1's spike document and
+in `docs/verification/plan-6.md`'s agents table (Decision 53); in-app text names the program's
+command and the tool that installs it.
 
 The protocol's site lists about 60 programs. Any of them, and the protocol adapter for the
 default agent, runs as a custom agent (Section 1); the default agent itself keeps its native
@@ -201,74 +206,113 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 
 - **Rows.** `peroun-agents` holds one row per program of the Research table, in that order: an
   id (the command's first word, such as `gemini`), the programs looked for in order, the fixed
-  arguments (`--acp`, `acp`, `--acp --stdio`, none for `codex-acp` and `vibe-acp`), the install
-  command shown as the hint with the 14-day version pinned, and the licence as recorded. A row
-  lands only while the rule in Section 10 holds; P6-S1's E1 checks each.
+  arguments (`--acp`, `acp`, `--acp --stdio`, none for `codex-acp` and `vibe-acp`), the hint (the
+  tool that installs it: `npm`, `uv` or "its own installer"; no package name, Decision 53), and
+  the licence as recorded. A row lands only while the rule in Section 10 holds; P6-S1's E1 checks
+  each.
 - **Finding.** Each row's programs are looked for on the login-shell `PATH` (P2-T02), skipping
-  relative entries, with `PATHEXT` on Windows, by the same function as the language table's:
-  P6-T02 moves it from `peroun-lsp` to `peroun_paths::find_program(names, path, pathext)`, and the
-  language table calls it there.
+  relative entries, by the same function as the language table's: P6-T02 moves it from
+  `peroun-lsp` to `peroun_paths::find_program(names, path, pathext)`, and the language table calls
+  it there. On Windows the agent table passes the fixed list `.COM;.EXE;.BAT;.CMD` as `pathext`,
+  never the environment's `PATHEXT`, so a `.ps1`, `.js` or `.vbs` file is never found.
 - **Settings → Agents.** Per row: the command in code style, the program found and its path, or
-  "Not found" with the hint as a command in code style; "Choose program…" opens the core's own
-  file dialog and keeps the choice per row until "Use the default"; "Check" runs the program's
-  `initialize` (Section 8) and shows its name, version and what it offers; "Forget" drops the
-  consent. The default agent is listed first, without these controls.
-- **Custom agents.** "Add agent…" asks for a name (1 to 100 characters, no control characters)
-  and arguments (a list of at most 32, each at most 1,024 characters, no NUL, carriage return or
-  newline), then opens the core's file dialog for the program, then a native dialog showing the
-  full command line, "Add" or "Cancel". Editing a custom agent shows the dialog again; removing
-  one asks nothing. At most 32 custom agents. The webview never sends a program path: the core
-  keeps it from its own dialog.
+  "Not found" with "install it with" and the hint in code style; "Choose program…" opens the
+  core's own file dialog and keeps the choice per row until "Use the default"; "Check" runs the
+  program's `initialize` (Section 8) and shows its name, version and what it offers; "Forget"
+  drops the consent. The default agent is listed first, without these controls.
+- **Custom agents.** "Add agent…" asks for a name (1 to 100 characters) and arguments (a list of
+  at most 32, each at most 1,024 characters); neither may hold a control character or a hidden
+  formatting character (bidirectional controls, zero-width characters and the byte order mark, as
+  `peroun_cli::text::is_invisible_format` names them). The core's file dialog then picks the
+  program, and a native dialog shows the full command line, word for word as it runs (a word that
+  is empty or holds a space in double quotes), "Add" or "Cancel"; when an argument looks like a
+  secret (`peroun_cli::mcp::redact_args` masks it) the dialog adds "An argument looks like a
+  secret. It will be kept in clear in Peroun's agent settings and passed on the agent's command
+  line; the agent's own configuration is a safer place for it." Editing a custom agent shows the
+  dialog again; removing one asks nothing and also removes its listed sessions. At most 32 custom
+  agents; ids are `custom-<n>` from a counter kept in `agents.json` and never reused. The webview
+  never sends a program path: the core keeps it from its own dialog.
+- **Program paths.** A program's path is kept and launched in the system's plain form (on Windows
+  without a `\\?\` prefix, as `dunce` gives it); its canonical form is used only to compare
+  consents. A path whose text is not valid Unicode or holds a control or hidden formatting
+  character is refused with "This program's path holds hidden characters", so every dialog shows
+  exactly what runs.
 - **The settings file.** `agents.json` in the app's config folder holds the chosen programs, the
-  custom agents and the consented programs (at most 256 canonical paths); read only up to
-  1,048,576 B, written atomically through a temporary file in the same folder; a file that does
-  not parse is kept as `agents.json.bad` and Peroun starts with none, saying so once.
+  custom agents, the next custom id and the consented programs (at most 256 canonical paths);
+  read only up to 1,048,576 B, written atomically through a temporary file in the same folder;
+  a file that does not parse is kept as `agents.json.bad` and Peroun starts with none, saying so
+  once.
 
 ### 2. Consent and launching
 
 - **Consent.** The first start of a program, by a session, a "Check" or a history refresh, shows
   a native dialog: "Start `gemini --acp` as an agent? It runs as you, with your environment, can
   read and change files in the folders it works in, and talks to its own service." with "Start"
-  and "Cancel", and the program's absolute path below. "Start" adds the canonical path to the
-  consented list; a different path (another install, a chosen program) asks again. The webview
+  and "Cancel", and below it the canonical path it records ("Program: <path>") and, when the
+  launch path differs, "Started as: <path>". "Start" adds the canonical path to the consented
+  list; a different path (another install, a chosen program) asks again. An update installed in
+  place at the same canonical path keeps the consent (a known limit, Decision 10). The webview
   cannot answer it, as with Plan 3's consent for MCP secrets (ADR 0012).
 - **Which program runs.** The core resolves `agentId` to a launch: the row's chosen program, else
   the found one, with the row's arguments; or a custom agent's program and arguments. Nothing from
   the webview, a file or an agent becomes a program or an argument. `agentId` absent means the
   default agent, exactly as today.
+- **The environment.** On Unix the core reads the login shell's whole environment once at start
+  (the same probe that reads its `PATH`, P2-T02), drops Peroun's own session variables
+  (`peroun_paths::NESTED_SESSION_VARS`), and starts the sidecar with it as its own process
+  environment, so no value travels in an IPC payload; at most 2,000 variables, names matching
+  `[A-Za-z_][A-Za-z0-9_]*`, 1,048,576 B in all, else the app's own environment with the merged
+  `PATH`, as before. On Windows the app's environment is already the owner's. So an agent started
+  from a file manager or a desktop launcher sees the keys, proxy and certificate variables of the
+  owner's shell profile. The default agent's sessions see the same environment, with its profile
+  stripping unchanged (Decision 13).
 - **How it starts.** The sidecar starts the program as an argument list with `shell: false`, the
-  session's folder as its working folder, the login-shell environment the core gives the sidecar
-  without Peroun's own session variables, no connection profile and no secrets, standard input and
-  output as pipes and standard error read into a 262,144 B ring. On Unix it starts `detached`, so
-  it leads its own process group, and every stop ends the group.
-- **Windows.** `node` refuses to start a `.cmd` or `.bat` file without a shell, and most programs
-  installed with `npm` are such shims. For those only, the sidecar runs
-  `%SystemRoot%\System32\cmd.exe /d /s /c ""<program>" <arg> <arg>"` with
+  session's folder as its working folder, the sidecar's environment without Peroun's own session
+  variables, no connection profile and no secrets, standard input and output as pipes and
+  standard error read into a 262,144 B ring. On Unix it starts `detached`, so it leads its own
+  process group, and every stop ends the group.
+- **Windows.** A program whose path starts with `\\` (a share, a device or a `\\?\` path) is
+  refused. `.exe` and `.com` programs start directly. `node` refuses to start a `.cmd` or `.bat`
+  file without a shell, and most programs installed with `npm` are such shims. For those only, the
+  sidecar runs `<system root>\System32\cmd.exe /d /s /c ""<program>" <arg> <arg>"` with
   `windowsVerbatimArguments`, and only when the program path and every argument hold none of
   `" & | < > ^ % ! ( )`, no carriage return or newline and no trailing backslash; an argument with
-  a space is quoted. Anything else is refused with "This agent's command cannot be run safely on
-  Windows; choose its `.exe` instead". Every program starts with `windowsHide`. A session's stop
-  ends the process tree with `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F`.
-- **The core knows every agent process.** The sidecar sends each agent's process id to the core
-  (the `agentProcess` event, which the host keeps and never forwards to the webview). When the
-  sidecar ends, crashes or is killed, and at quit, the core ends each recorded process tree
-  (`killpg` on Unix, `taskkill /T` on Windows), so no agent outlives the app.
-- **At most 16** ACP sessions run at once; the 17th start answers "Sixteen agent sessions are
-  running; close one first". A listing or "Check" process counts until it ends.
+  a space is quoted. Anything else, any other extension included, is refused with "This agent's
+  command cannot be run safely on Windows; choose its `.exe` instead". The system root is the
+  sidecar's `SystemRoot` variable when it is an absolute drive path, else `C:\Windows`. Every
+  program starts with `windowsHide`. A session's stop ends the process tree with
+  `<system root>\System32\taskkill.exe /PID <pid> /T /F`.
+- **The core knows every agent process.** `openAgent` reports each agent process it starts, a
+  session's, a listing's or a "Check"'s, with its pid and start time, and again when it ends: the
+  sidecar notification `agent/process`, which carries no session key and which the host keeps and
+  never forwards to the webview. When the sidecar ends, crashes or is killed, and at quit, the core
+  ends each recorded process tree (`killpg` on Unix, `taskkill /T` on Windows), so no agent
+  outlives the app. It never ends a pid of 1 or less, its own pid or its own process group, and it
+  ends a recorded pid only when no process has that pid (on Unix the group can then only be the
+  agent's) or the process with it started within 2 s of the recorded start time.
+- **At most 16** agent programs run at once, sessions, listings and checks together (one shared
+  counter in the sidecar); the 17th answers "Sixteen agent programs are running; close a session
+  first".
 - **Stopping.** Closing the session sends `session/close` when the agent offers it (5 s), then
   closes the agent's input, then 1 s later `SIGTERM` to the group (`taskkill /T /F` on Windows),
-  then 1 s later `SIGKILL`. At quit every agent skips `session/close` and gets the other steps at
-  the same time, so all stop within 3 s after the core asks the sidecar to close.
+  then 1 s later `SIGKILL`. At quit the sidecar closes every session with `close({ quitting:
+  true })`: every agent skips `session/close` and gets the other steps at the same time, so all
+  stop within 3 s after the core closes the sidecar's input.
 
 ### 3. The connection
 
 - **Reading.** The sidecar reads the agent's standard output as bytes and splits on `\n` (a `\r`
   before it is dropped). A message longer than 8,388,608 B before its newline stops the agent with
   "The agent sent a message too large", counted before the bytes are kept; a line that is not
-  valid UTF-8 or not a JSON object is dropped and counted in the agent's log; 100 such lines in a
-  session stop the agent with "The agent sent malformed messages". Only one partial line is kept.
+  valid UTF-8 or not a JSON object is dropped and counted; 100 such lines in a session stop the
+  agent with "The agent sent malformed messages". Only one partial line is kept.
+- **What is logged.** An agent's standard error and its malformed lines may hold its own tokens:
+  they are kept only in the connection (standard error in its ring) and never written to Peroun's
+  standard error, its log files or a file of any kind. Peroun's logs carry counts and reasons
+  only ("3 malformed lines", "an unknown response id"). The last 2,000 characters of standard
+  error travel only in the `error` event that ends a session, shown on the owner's click.
 - **Messages.** A response with an id Peroun did not send is dropped; a request from the agent is
-  answered by Section 5; a notification other than `session/update` is dropped and logged. Every
+  answered by Section 5; a notification other than `session/update` is dropped and counted. Every
   message is decoded into Peroun's own capped types (the limits below): lists keep their first N
   entries, strings their first N characters (cut at a character boundary), control characters
   other than tab and newline are removed, unknown fields are ignored, and a value of the wrong
@@ -282,6 +326,11 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   its pages, `session/close` 5 s. A `session/prompt` has no limit of its own; after
   `session/cancel` the agent has 10 s to answer it, else Peroun ends the turn as cancelled, notes
   "The agent did not stop; it was ended" and stops the agent.
+- **The core's time limits.** The host's request time-out (30 s) stays for every method but
+  these: `session/start` with an `agent` 45 s (spawn and `initialize`), `agent/describe` 45 s and
+  `agent/listSessions` 75 s (spawn, `initialize`, every page and the stop). `session/authenticate`
+  answers as soon as its method id is checked; sign-in itself ends with an event (Section 7), so
+  no core request waits 300 s.
 - **Versions.** Peroun sends `protocolVersion: 1`; an answer other than 1 stops the agent with
   "This agent speaks protocol version N; Peroun speaks 1".
 - **What Peroun declares.** `clientCapabilities: { fs: { readTextFile: false, writeTextFile: false
@@ -290,38 +339,64 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 
 ### Limits
 
-| What | Limit |
-| --- | --- |
-| A message from the agent | 8,388,608 B before its newline |
-| Bytes waiting to be written to the agent | 16,777,216 B |
-| Standard error kept | the last 262,144 B, shown by "Show output" |
-| Malformed lines before the agent is stopped | 100 a session |
-| Text of one message chunk | 1,048,576 characters (the rest dropped) |
-| Reply text and thoughts kept per turn | 4,194,304 characters, then one notice "The reply is too long to show in full" |
-| Tool calls per turn | 2,000, then one notice and later calls dropped |
-| A tool call's title | 500 characters |
-| Content items of one tool call | 64 |
-| A diff's old or new text | 2,097,152 characters each; a larger diff shows its path and "too large to show" |
-| A tool call's locations | 50, each path 4,096 characters |
-| A tool call's raw input as JSON | 65,536 characters, else left out |
-| A tool result's text | 65,536 characters |
-| Plan entries | 200, each 1,000 characters |
-| Commands | 500; name 100, description 500, input hint 200 characters |
-| Modes | 50; id 64, name 100, description 500 characters |
-| Configuration options | 50; values per option 200 (groups flattened); id and value 200, name 200, description 500 characters |
-| Sign-in methods | 10; id 64, name 100, description 500 characters |
-| Permission options | 10; name 100 characters |
-| Open permission requests per session | 32; more are answered `cancelled` |
-| A notice | 2,000 characters |
-| Agent name and version | 100 characters each |
-| Listed sessions | 5,000 per agent over at most 20 pages; title 500, folder 4,096 characters |
-| Session ids | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`; others are dropped and counted |
-| Unknown update kinds | one `other` event per kind per turn, the rest counted in the turn's end |
+Each limit is a named constant of `sidecar/src/acp/types.ts` (Rust: `agent/acp.rs` for the host's
+row), and P6-T02's `limits_match_the_spec` compares every one with this table. Characters are
+code points; bytes are UTF-8. A *budget period* is a prompt turn, the opening of a session (a
+`session/load` replay included), or the time between two turns.
+
+| What | Limit | Constant |
+| --- | --- | --- |
+| A message from the agent | 8,388,608 B before its newline | `MAX_MESSAGE_BYTES` |
+| Bytes waiting to be written to the agent | 16,777,216 B | `MAX_PENDING_WRITE_BYTES` |
+| Standard error kept in the connection | the last 262,144 B | `STDERR_RING_BYTES` |
+| Standard error sent with the ending `error` | the last 2,000 characters | `STDERR_TAIL_CHARS` |
+| Malformed lines before the agent is stopped | 100 a session | `MAX_MALFORMED_LINES` |
+| One event to the core, as JSON | 8,388,608 B: a longer text run is split into several messages; any other event that would pass it becomes the notice "An update from the agent was too large to show" | `MAX_EVENT_BYTES` |
+| Events sent per budget period | 67,108,864 B of JSON, then updates are counted, not sent, with one notice | `MAX_PERIOD_EVENT_BYTES` |
+| Events other than text per budget period | 10,000, then the latest `plan`, `configOptions`, `agentModes`, `commands` and `contextUsage` are held and sent at the period's end, and others are counted | `MAX_PERIOD_EVENTS` |
+| Text of one message chunk | 1,048,576 characters (the rest dropped) | `MAX_CHUNK_CHARS` |
+| Reply text and thoughts kept per turn | 4,194,304 B, then one notice "The reply is too long to show in full" | `MAX_TURN_TEXT_BYTES` |
+| Tool calls per turn | 2,000, then one notice and later calls dropped | `MAX_TOOL_CALLS_PER_TURN` |
+| `toolUpdate`s per tool call | 100; later changes are kept and the last state is sent with its result | `MAX_TOOL_UPDATES_PER_CALL` |
+| A tool call's id | 128 characters | `MAX_TOOL_ID_CHARS` |
+| A tool call's title | 500 characters | `MAX_TITLE_CHARS` |
+| Content items of one tool call | 64 | `MAX_TOOL_CONTENT_ITEMS` |
+| A diff's old or new text | 2,097,152 B each; a larger diff is left out and the title says "too large to show" | `MAX_DIFF_BYTES` |
+| All diffs of one tool call | 3,145,728 B; later diffs are left out the same way | `MAX_CALL_DIFF_BYTES` |
+| A tool call's locations | 50 | `MAX_LOCATIONS` |
+| A path (location, diff, listed folder) | 4,096 characters | `MAX_PATH_CHARS` |
+| A tool call's raw input as JSON | 65,536 characters, else left out | `MAX_RAW_INPUT_CHARS` |
+| A tool result's text | 65,536 characters | `MAX_RESULT_CHARS` |
+| Plan entries | 200 | `MAX_PLAN_ENTRIES` |
+| A plan entry | 1,000 characters | `MAX_PLAN_ENTRY_CHARS` |
+| Commands | 500 | `MAX_COMMANDS` |
+| A command's name, description, input hint | 100, 500, 200 characters | `MAX_COMMAND_NAME_CHARS`, `MAX_COMMAND_DESCRIPTION_CHARS`, `MAX_COMMAND_HINT_CHARS` |
+| Modes | 50 | `MAX_MODES` |
+| A mode's id, name, description | 64, 100, 500 characters | `MAX_MODE_ID_CHARS`, `MAX_MODE_NAME_CHARS`, `MAX_MODE_DESCRIPTION_CHARS` |
+| Configuration options | 50 | `MAX_OPTIONS` |
+| Values of one option (groups flattened) | 200 | `MAX_OPTION_VALUES` |
+| An option's or value's id, value, name, description | 200, 200, 200, 500 characters | `MAX_OPTION_ID_CHARS`, `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`, `MAX_OPTION_DESCRIPTION_CHARS` |
+| Sign-in methods | 10 | `MAX_AUTH_METHODS` |
+| A sign-in method's id, name, description | 64, 100, 500 characters | `MAX_AUTH_METHOD_ID_CHARS`, `MAX_AUTH_METHOD_NAME_CHARS`, `MAX_AUTH_METHOD_DESCRIPTION_CHARS` |
+| Permission options | 10 | `MAX_PERMISSION_OPTIONS` |
+| A permission option's name | 100 characters | `MAX_PERMISSION_OPTION_NAME_CHARS` |
+| Open permission requests per session | 32; more are answered `cancelled` | `MAX_OPEN_PERMISSIONS` |
+| Prompts held until the session can take them | 16; more are refused with "The agent is busy" | `MAX_HELD_PROMPTS` |
+| A notice | 2,000 characters | `MAX_NOTICE_CHARS` |
+| Agent name and version | 100 characters each | `MAX_INFO_CHARS` |
+| An error message from the agent | 500 characters | `MAX_RPC_ERROR_CHARS` |
+| Listed sessions | 5,000 per agent over at most 20 pages | `MAX_LISTED_SESSIONS`, `MAX_LIST_PAGES` |
+| A listed session's title | 500 characters | `MAX_LISTED_TITLE_CHARS` |
+| Session ids | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`; others are dropped and counted | `SESSION_ID` |
+| Unknown update kinds | one `other` event per kind per turn, the rest counted in the turn's end | — |
+| Agent programs running | 16, sessions, listings and checks together | `MAX_AGENT_PROCESSES` |
+| A launch | 32 arguments of 1,024 characters; a name of 1 to 100 | `MAX_LAUNCH_ARGS`, `MAX_LAUNCH_ARG_CHARS`, `MAX_LAUNCH_NAME_CHARS` |
+| An ACP session's history in the core | 2,000 events (as every session) and 67,108,864 B of JSON, oldest dropped first | `MAX_ACP_HISTORY_BYTES` (Rust) |
 
 ### 4. Sessions and turns
 
 - **Starting.** `session/start` with an `agent` launch starts the process, sends `initialize`
-  and answers once the agent has answered it, so the host's own request time-out still holds;
+  and answers once the agent has answered it, within the host's 45 s for an agent start;
   the session itself then opens in the background: `session/new` with the session's folder and an
   empty `mcpServers` list (the agent keeps its own servers), or with `resumeId`, `session/load`
   when the agent offers `loadSession`, else `session/resume` when it offers that, else a new
@@ -332,8 +407,18 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 - **Prompts.** Text becomes a `text` block; images become `image` blocks when the agent declared
   `promptCapabilities.image`, else the prompt is refused with `promptBlocked` "This agent does not
   take images"; files and folders the owner attached arrive as the mentions the core already
-  writes into the text (Plan 3c) and stay text. Peroun's queue (Plan 3c) holds prompts while a
-  turn runs, as today. Slash commands are sent as the prompt's text, as the protocol says.
+  writes into the text (Plan 3c) and stay text. Slash commands are sent as the prompt's text, as
+  the protocol says.
+- **Held prompts.** The chat's queue (Plan 3c) lives in the UI and sends a prompt whenever the
+  session is not running a turn, so the ACP backend itself holds, in order, every prompt that
+  arrives before `ready`, while the agent asks to sign in, or while a turn runs, at most
+  `MAX_HELD_PROMPTS`, and sends the next one when the session can take it, as the default agent's
+  input stream does. Interrupt keeps them; the session's end drops them. A 17th is refused with
+  "The agent is busy".
+- **Budgets.** The sidecar measures every event of an ACP session before it sends it (the Limits
+  table's `MAX_EVENT_BYTES`, `MAX_PERIOD_EVENT_BYTES` and `MAX_PERIOD_EVENTS`), so the core never
+  meets a line past its 16 MiB reader limit and no event is dropped without a trace: what is not
+  sent is counted, and the turn's end says "(N updates not shown)".
 - **Interrupt.** `session/cancel`, every open permission request answered `cancelled` (and
   `requestCancelled` sent), then the 10 s rule of Section 3.
 - **Closing.** Section 2's steps; the session's last event is `closed` with the reason.
@@ -344,27 +429,31 @@ How each update becomes Peroun's events (`protocol.ts`; the new kinds are in Int
 | --- | --- |
 | `initialize` and the session's answer | `ready` with `agentSessionId` (the protocol's `sessionId`), `model` (the current model option's name, or ""), `permissionMode` (the current mode id, or ""), `cwd`, `mcpServers: []`, `slashCommands: []`, `agent` (name and version) and `features`; then `agentModes`, `configOptions` and `models` when the agent offers them |
 | `user_message_chunk` (a replay) | one `userMessage` per run of consecutive chunks |
-| `agent_message_chunk`, `agent_thought_chunk` | `textDelta` (with `thinking: true` for thoughts), coalesced by the sidecar's delta buffer; when the run ends (a tool call, a user chunk, the turn's end) an `assistantMessage` with the run's `text` and `thinking` blocks |
+| `agent_message_chunk`, `agent_thought_chunk` | `textDelta` (with `thinking: true` for thoughts), coalesced by the sidecar's delta buffer; when the run ends (a tool call, a user chunk, the turn's end) an `assistantMessage` with the run's `text` and `thinking` blocks, split into several messages when one would pass `MAX_EVENT_BYTES` |
 | `tool_call` | an `assistantMessage` of one `toolUse` block: `id` the tool call id, `name` and `input` as below |
-| `tool_call_update` | `toolUpdate` with the new `name` and `input` when its title, kind, content or locations change; `toolResult` once, when its status becomes `completed` or `failed`, with the text of its content and `isError` for `failed` |
+| `tool_call_update` | `toolUpdate` with the new `name` and `input` when its title, kind, content or locations change (at most `MAX_TOOL_UPDATES_PER_CALL`); `toolResult` once, when its status becomes `completed` or `failed`, with the text of its content and `isError` for `failed` |
 | `plan`, `plan_removed` | `plan` with all entries (a plan replaces the last one), or none |
 | `available_commands_update` | `commands` |
 | `current_mode_update` | `modeChanged` and `agentModes` |
-| `config_option_update`, and the answer to `set_config_option` | `configOptions`, and `models` when an option has the category `model` |
-| `usage_update` | `contextUsage` (`used`, `size`); a cost in `USD` is kept for the turn's end |
+| `config_option_update`, and the answer to `set_config_option` | `configOptions`, and `models` when an option has the category `model`, and `agentModes` when an option of category `mode` carries the modes (Section 6) |
+| `usage_update` | `contextUsage` with `usedTokens` its `used` and `windowTokens` its `size` (or `null`); a cost in `USD` is kept for the turn's end |
 | `notice` | `notice` |
 | `session/prompt`'s answer | `turnEnd`: `isError` for `refusal`, `max_tokens` and `max_turn_requests`, with "The agent refused", "The agent reached its token limit" or "The agent reached its turn limit"; `costUsd` when known; a count of unknown updates when there were any |
 | any other update kind, `plan_update` included | `other` with the kind (Limits) |
-| the process ending | `error` with the reason and the last 2,000 characters of standard error kept for "Show output", then `closed` |
+| the process ending | `error` with the reason and `output`, the last `STDERR_TAIL_CHARS` of standard error (absent when there was none), which the chat shows behind "Show output"; then `closed` |
 
 **Tool calls as tool cards.** The chat's tool card reads a tool's `name` and `input`, so the
-sidecar maps each call onto the names the card already draws: kind `read` → `Read`, `edit` →
-`Edit`, `delete` → `Delete`, `move` → `Move`, `search` → `Search`, `execute` → `Run`, `think` →
-`Think`, `fetch` → `Fetch`, `switch_mode` → `Mode`, anything else → `Tool`. The input holds
-`title`, `file_path` (the first location's or diff's path), `command` (the title, for `execute`),
-and the call's diffs: one diff with old text is `Edit` with `old_string` and `new_string`, one
-without old text is `Write` with `content`, several are `MultiEdit` with `edits`; diffs of other
-paths are named in the title. The card's summary falls back to `title` (P6-T11's one-line change).
+sidecar maps each call onto names the card shows generically, with the icons P6-T11 maps: kind
+`read` → `Read`, `edit` → `Edit`, `delete` → `Delete`, `move` → `Move`, `search` → `Search`,
+`execute` → `Run`, `think` → `Think`, `fetch` → `Fetch`, `switch_mode` → `Mode`, anything else →
+`Tool`. The input holds `title`, `kind`, `file_path` (the first diff's path, else the first
+location's), `command` (the title, for `execute`), and the diffs of `file_path`'s path: one with
+old text is `Edit` with `old_string` and `new_string`, one without is `Write` with `content`,
+several are `MultiEdit` with `edits` of `{ old_string, new_string }` (`""` for no old text); the
+name from diffs wins over the kind's. Diffs of other paths are left out and the title gains
+" (and 1 other file)" or " (and N other files)"; a diff past `MAX_DIFF_BYTES` or
+`MAX_CALL_DIFF_BYTES` is left out and the title gains " (diff too large to show)" once. P6-T04
+states each shape exactly. The card's summary falls back to `title` (P6-T11's one-line change).
 P6-S1's E3 checks every shape in the test DOM.
 
 **Features.** `ready.features` lists what the session can do: `images` (from the prompt
@@ -392,13 +481,16 @@ means all of them. The chat hides an action its session's features leave out.
   the composer's mode menu then lists the agent's modes by name, with their descriptions as
   tooltips, in the neutral colour, and picking one sends `session/set_mode`. Peroun never sends a
   mode the agent did not list, and never picks one by itself: a session starts in the agent's own
-  default.
+  default. An agent that has no `modes` but a `select` configuration option of category `mode`
+  gets the same menu from that option's values (`agentModes.configId` names it), and picking one
+  sends `session/set_config_option` for it.
 - **Models.** A configuration option of category `model` becomes `models` (each value a
   `ModelOption` with no effort levels) and the composer's model picker sends
   `session/set_config_option` for it. An agent with no such option but the unstable `models`
   field (`availableModels`, `currentModelId`) gets the same picker through `session/set_model`.
-- **Other options.** Every other option (`select` or `boolean`, any category) appears in an
-  "Options" menu beside the model picker (a lazy chunk); a change sends
+- **Other options.** Every other option (`select` or `boolean`, any category, except the one
+  that carries the mode menu and the first `select` of category `model`) appears in an "Options"
+  menu beside the model picker (a lazy chunk); a change sends
   `session/set_config_option`, and the agent's answer, the full list, replaces the menu.
 
 ### 7. Signing in
@@ -409,8 +501,10 @@ card: each method's name and description and a "Sign in" button, and the line "O
 the agent's own command in a terminal, then try again", with "Try again". "Sign in" sends
 `authenticate` with that method's id (300 s; the agent may open its own page in the browser),
 then opens the session again; "Try again" only opens it again (the same command with an empty
-method id). Prompts wait in the queue
-meanwhile. Peroun stores nothing of the sign-in.
+method id). The core's `session/authenticate` answers at once; the outcome is an event: `ready`
+when the session opens, or `authRequired` again after the notice "Signing in did not finish:
+<reason>". Prompts typed meanwhile are held by the backend (Section 4). Peroun stores nothing of
+the sign-in.
 
 ### 8. Describing an agent
 
@@ -421,17 +515,24 @@ sessions, whether it takes images, and its sign-in methods. Settings → Agents 
 
 ### 9. History
 
-- **`SessionSource`.** `peroun-index` gains the trait `SessionSource`: an agent id and a `sync`
-  into the store. The existing file indexer is the default agent's source; `Listed` is the
-  protocol's, holding the rows one listing returned. Plan 6b adds file readers behind the same
-  trait.
+- **`SessionSource`.** `peroun-index` gains the trait `SessionSource`: an agent id and a `sync` that
+  writes the source's own store. The existing file indexer is the default agent's source; `Listed`
+  is the protocol's, holding the rows one listing returned. Plan 6b adds file readers behind the
+  same trait.
 - **Listing.** `agents_refresh_history(agentId)` resolves the agent (consent first), asks the
   sidecar's `agent/listSessions`, which starts the program, sends `initialize` and, when the agent
-  offers `sessionCapabilities.list`, pages `session/list` with no `cwd` (Limits), then stops it.
-  The store replaces that agent's listed rows in one transaction: id `acp:<agent>:<sessionId>`,
-  the folder as `cwd` and `project_cwd`, the title or "(untitled)", the last activity parsed from
-  ISO 8601, and the title in the search index. An agent that does not list answers "This agent
-  does not list its sessions", and its rows stay as they were.
+  offers `sessionCapabilities.list`, pages `session/list` with no `cwd` (Limits), then stops it. The
+  store replaces that agent's listed rows in one transaction, through a write connection the refresh
+  opens for itself (SQLite orders it with the indexer's own transactions): id
+  `acp:<agent>:<sessionId>`, the folder as `cwd` and `project_cwd`, the title or "(untitled)", the
+  last activity parsed from ISO 8601, and the title in the search index. A folder that is not a
+  plain local path (one starting with `\\` or `//`: a share, a device or a `\\?\` path) is dropped
+  and counted, both in the sidecar's decoder and in the store, so resuming never opens a network
+  path. An agent that does not list answers "This agent does not list its sessions", and its rows
+  stay as they were.
+- **Keeping them.** The indexer's `clear()` (a new parser version) keeps listed rows; an index
+  rebuilt because it was damaged loses them until the next refresh (a known limit). Removing a
+  custom agent removes its listed rows.
 - **When.** Only on the owner's action ("Read sessions" in Settings → Agents, "Refresh agent
   sessions" in the sidebar's menu) and after an ACP session of that agent closes. Never at start,
   on a timer, or for an agent without consent.
@@ -439,7 +540,9 @@ sessions, whether it takes images, and its sign-in methods. Settings → Agents 
   the agent's command as a small badge in code style; search finds them by title. Opening one
   shows a panel (a lazy chunk), "This agent's history opens by resuming the session", with
   "Resume", which starts a session of that agent with the protocol's session id as `resumeId`;
-  the agent replays it into the chat. Sessions Peroun ran show the badge too, from the live list.
+  the agent replays it into the chat. When a tab already runs that agent's session (its
+  `agentSessionId` matches), "Resume" focuses that tab instead. Sessions Peroun ran show the
+  badge too, from the live list. "Rename…" is not offered for listed rows or ACP sessions.
 - **Rows.** `SessionRow` gains `agent` (the default agent's rows keep theirs), `agentSessionId`
   (the id the agent knows) and `listed`; `ListQuery` gains `agent` as a filter.
 
@@ -460,7 +563,9 @@ to Plan 6b with the reason, and the owner can still run it as a custom agent.
   whose program is found (its command, such as `gemini --acp`), each custom agent by its name, and
   rows not found, disabled, with "(not found)". The last choice is remembered in the window's
   storage. With an agent other than the default, "Connection" is disabled with the line "Only the
-  default agent uses connection profiles; this agent uses its own configuration".
+  default agent uses connection profiles; this agent uses its own configuration", and the
+  permission mode select is disabled with the line "This agent offers its own modes in the chat";
+  the start then sends neither a profile nor a permission mode.
 - **Which agent.** A session's tab tooltip, the status strip and the session menu name its agent's
   command; the default agent shows nothing new.
 - **Chat.** The reducer folds `toolUpdate` into the tool's item; `plan` shows as a plan list (a
@@ -484,9 +589,10 @@ slots before the lanes start. Names here are binding.
 | `session/start` | as today; `claudePath` only without `agent`; `agent?: AgentLaunch` | `{ sessionKey }` | P6-T04 |
 | `session/setAgentMode` | `sessionKey`, `modeId` | `{}` | P6-T05 |
 | `session/setConfig` | `sessionKey`, `configId`, `value: string \| boolean` | `{}` | P6-T05 |
-| `session/authenticate` | `sessionKey`, `methodId` | `{}` | P6-T05 |
+| `session/authenticate` | `sessionKey`, `methodId` | `{}` at once; the outcome is an event | P6-T05 |
 | `agent/listSessions` | `agent: AgentLaunch`, `cwd: string` | `Listing` | P6-T06 |
 | `agent/describe` | `agent: AgentLaunch`, `cwd: string` | `AgentDescription` | P6-T06 |
+| `agent/process` (notification, sidecar to core) | `{ pid, startMs, running }` | — | P6-T02 (`acp/processes.ts`), P6-T03 |
 
 `session/setModel` on an ACP session sends `set_config_option` or `set_model` (Section 6);
 `session/setMode`, `setEffort`, `mcp*`, `reloadPlugins`, `rewindFiles`, `fork`, `stopTask` and
@@ -522,15 +628,19 @@ and `features?: Feature[]`:
 ```ts
   | { kind: "toolUpdate"; toolUseId: string; name: string; input: unknown }
   | { kind: "plan"; entries: PlanEntry[] }
-  | { kind: "agentModes"; current: string | null; modes: AgentMode[] }
+  | { kind: "agentModes"; current: string | null; modes: AgentMode[]; configId: string | null }
   | { kind: "configOptions"; options: ConfigOption[] }
   | { kind: "authRequired"; methods: AuthMethod[] }
-  | { kind: "agentProcess"; pid: number }                 // the core keeps it; never forwarded
 ```
 
+`error` gains `output?: string` (at most `STDERR_TAIL_CHARS`). `agentModes.configId` is the
+configuration option that carries the modes, or `null` when they come from `session/set_mode`.
 `AgentSession` gains `setAgentMode?(modeId)`, `setConfig?(configId, value)` and
-`authenticate?(methodId)`; `StartParams` gains `agent?: AgentLaunch` and its `claudePath` becomes
-optional (required without `agent`).
+`authenticate?(methodId)`, and its `close` becomes `close(opts?: { quitting?: boolean })` (the
+default agent's backend ignores the option); the server's `closeAll` passes `{ quitting: true }`.
+`StartParams` gains `agent?: AgentLaunch` and its `claudePath` becomes optional (required without
+`agent`). The `agent/process` notification replaces any per-session pid event: it has no session
+key, so a listing's or a check's process is known to the core too.
 
 ### IPC commands (Rust core)
 
@@ -543,7 +653,7 @@ optional (required without `agent`).
 | `agents_update_custom` | `id`, `name`, `args` | `AgentInfo \| null` | P6-T07 |
 | `agents_remove_custom` | `id` | `()` | P6-T07 |
 | `agents_forget` | `id` | `()` | P6-T07 |
-| `agents_describe` | `id` | `AgentDescription` | P6-T08 |
+| `agents_describe` | `id` | `AgentDescription` (the sidecar's JSON passed through) | P6-T08 |
 | `agents_refresh_history` | `id` | `HistoryReport` | P6-T09 |
 | `agent_set_agent_mode` | `key`, `modeId` | `()` | P6-T08 |
 | `agent_set_config` | `key`, `configId`, `value: string \| boolean` | `()` | P6-T08 |
@@ -564,7 +674,7 @@ type HistoryReport = { supported: boolean; count: number; truncated: boolean; dr
 ```
 
 `name` is the row's command (`gemini --acp`) or a custom agent's name; `command` the full command
-line shown in code style; `hint` the install command (rows only).
+line shown in code style; `hint` the tool that installs it, such as `npm` (rows only).
 
 ### Rust (`peroun-agents`, `peroun-paths`, `peroun-index`)
 
@@ -575,10 +685,11 @@ pub fn rows() -> &'static [AgentRow];
 pub struct CustomAgent { pub id: String, pub name: String, pub program: PathBuf,
     pub args: Vec<String> }
 pub struct AgentSettings { pub chosen: BTreeMap<String, PathBuf>, pub custom: Vec<CustomAgent>,
-    pub consented: BTreeSet<PathBuf> }
+    pub next_custom: u32, pub consented: BTreeSet<PathBuf> }
 pub struct Launch { pub agent_id: String, pub name: String, pub program: PathBuf,
     pub args: Vec<String> }
-pub enum Resolved { Ready(Launch), NeedsConsent(Launch), NotFound { hint: String }, Unknown }
+pub enum Resolved { Ready(Launch), NeedsConsent(Launch), NotFound { hint: String },
+    Refused { reason: String }, Unknown }
 pub fn resolve(s: &AgentSettings, id: &str, path: &OsStr, pathext: Option<&OsStr>) -> Resolved;
 
 // peroun-paths
@@ -586,36 +697,42 @@ pub fn find_program(names: &[&str], path: &OsStr, pathext: Option<&OsStr>) -> Op
 
 // peroun-index
 pub trait SessionSource { fn agent(&self) -> &str;
-    fn sync(&mut self, store: &mut Store) -> anyhow::Result<SyncReport>; }
+    fn sync(&mut self) -> anyhow::Result<SyncReport>; }   // each source writes its own store
 pub struct ListedSession { pub session_id: String, pub cwd: String, pub title: Option<String>,
     pub updated_ms: Option<i64> }
-pub struct Listed { pub agent: String, pub rows: Vec<ListedSession> }   // a SessionSource
+pub struct Listed { pub agent: String, pub rows: Vec<ListedSession>, pub store: Store }
 impl Store { pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession])
     -> Result<usize>; }
 ```
 
 ## Constraints
 
-- Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the existing gate). The plan adds at most
-  1.5 KiB of initial JS: about 0.5 KiB in P6-T02 (the slots, the new event kinds' types, the
-  wrappers), 0.4 KiB in P6-T10 (the agent choice's routing, the badge, the status line) and
-  0.6 KiB in P6-T11 (the reducer's new cases, the features check, the card's title fallback). As
-  Plans 4 and 5 ruled, the shares are guidance; the gate and the plan cap, 0.8.0's initial JS plus
-  1,536 B as P6-S1's M1 measures it, are binding. When 0.8.0 leaves less than 1,536 B under the
-  gate, P6-T02 first moves the part M1 names into a lazy chunk.
+- Initial JS ≤ 170 KiB gzip -9 and CSS ≤ 20 KiB (the existing gate). The plan adds at most 1.5 KiB
+  of initial JS: about 0.5 KiB in P6-T02 (the slots, the new event kinds' types, the three initial
+  wrappers `agentsList`, `agentsRefreshHistory` and `agentSetAgentMode`), 0.4 KiB in P6-T10 (the
+  agent choice's routing, the badge, the status line) and 0.6 KiB in P6-T11 (the reducer's new
+  cases, the features check, the card's title fallback). As Plans 4 and 5 ruled, the shares are
+  guidance; the gate and the plan cap, 0.8.0's initial JS plus 1,536 B as P6-S1's M1 measures it,
+  are binding. When 0.8.0 leaves less than 1,536 B under the gate, P6-T02 first moves the part M1
+  names into a lazy chunk.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `AgentSettings` 4,
   `AgentPlan` 2, `SignInCard` 2, `AgentOptions` 3, `ListedSession` 2, and `agentsShared` 2 for the
   lazy-only wrappers in `agents/agentsApi.ts` when the bundler splits them out; `NewSessionDialog`
   keeps 3 and `SettingsView` 3 unless M1 rules otherwise.
-- No new runtime dependency in the sidecar or the UI. Rust: one new crate, `peroun-agents`
-  (`serde`, `serde_json`, `tempfile` 3 for the atomic write, and `peroun-paths` by path, all
-  already in `Cargo.lock`); the app gains it by path. All added by P6-T02, so no lane edits a
-  manifest or a lock file. `cargo deny`, the licence lists and the notices pass unchanged.
+- No new runtime dependency in the sidecar or the UI. Rust: one new crate, `peroun-agents` (`serde`,
+  `serde_json`, `tempfile` 3 for the atomic write, `dunce` 1 for plain-form paths, and
+  `peroun-paths` and `peroun-cli` by path, all already in `Cargo.lock`); the app gains it by path,
+  and any feature flag the host's pid guard needs on a crate already in the lock. All added by
+  P6-T02, so no lane edits a manifest or a lock file. `cargo deny`, the licence lists and the
+  notices pass unchanged.
 - The CSP does not change; nothing new loads from outside the app.
 - Light and dark themes from existing tokens; AA contrast; colour never the only signal.
 - macOS, Windows and Linux; OS-specific code only in `#[cfg]` modules or the sidecar's
   `acp/windows.ts`; paths through `Path` in Rust and `node:path` in the sidecar; CRLF tolerated.
 - In-app and public text names no product or brand; agents appear as commands in code style.
+  Package names appear only inside install commands in code style, in
+  `docs/spikes/s8-acp-probe.md` and `docs/verification/plan-6.md` (Decision 53); P6-T13's
+  product-name sweep checks that rule.
 - Synthetic test data only. Tests use the fake agent `fixtures/acp/fake-agent.mjs` (P6-S1),
   never a real agent program or a model.
 - Blind-test TDD with the exact interfaces of each task file; task ids never in code.
@@ -627,7 +744,8 @@ impl Store { pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession
 
 Each task file lists its tests by name. In outline:
 
-- **Connection:** split, joined and CRLF lines; a line of 8,388,609 B refused before it is kept;
+- **Connection:** the shared process counter and its `agent/process` reports; split, joined and
+  CRLF lines; a line of 8,388,609 B refused before it is kept;
   malformed lines counted and the 100th stopping the agent; unknown response ids; requests
   answered "method not found"; time-outs; a writer that backs up past 16 MiB; standard error kept
   to its ring; stop steps and process groups on Unix; the Windows command rule and `taskkill` (run
@@ -635,17 +753,22 @@ Each task file lists its tests by name. In outline:
 - **Sessions and turns:** new, load (replay), resume and the fallback; every update kind's mapping;
   caps on every string and list; coalesced deltas; tool calls with one, several and too large
   diffs; tool results; plans; usage and cost; stop reasons; unknown kinds counted; interrupt with
-  open permissions and the 10 s rule; images refused without the capability; a crash mid-turn.
+  open permissions and the 10 s rule; images refused without the capability; a crash mid-turn;
+  held prompts; every event under `MAX_EVENT_BYTES`, the period budgets and per-call update caps;
+  quitting without `session/close`.
 - **Requests and options:** each permission answer's option, missing kinds, too many open
-  requests; modes, model options, the unstable model field, other options; sign-in methods,
-  `authenticate` and the retry.
-- **Listing and describing:** pages, caps, bad ids and dates, an agent that does not list, the
-  time limit, the process always stopped.
+  requests; modes, modes carried by a configuration option, model options, the unstable model
+  field, other options; sign-in methods, `authenticate` answering at once, and the retry.
+- **Listing and describing:** pages, caps, bad ids, network folders and dates, an agent that does
+  not list, the time limit, the shared process counter, the process always stopped.
 - **Core:** the table's rows and lookup through `find_program`; settings read, caps and atomic
-  write; custom agents' validation; consent before any start, per path, asked again for a new
-  path; resolve answers; the host's launch, the per-session agent id, the pid list ended with the
-  sidecar, the 16-session cap, the ACP resume id pattern; listed rows replaced per agent, searched
-  by title, filtered by agent, never mixed with the default agent's files.
+  write; custom agents' validation, hidden characters, never-reused ids and the secret warning;
+  consent before any start, per path, asked again for a new path; resolve answers; the login-shell
+  environment; the host's launch, its per-method time-outs and its history byte cap, the
+  per-session agent id, the guarded pid list ended with the sidecar (on Windows too), the ACP
+  resume id pattern and network folders refused; listed rows replaced per agent, kept across
+  `clear()`, searched by title, filtered by agent, never mixed with the default agent's files; and,
+  once the lanes have merged, the refresh's consent end to end (P6-T13).
 - **UI:** the agent choice and the disabled connection; badges and status; listed rows' resume
   panel; `toolUpdate`, plans, the sign-in card, agent modes, model and options menus; hidden
   actions by features; Settings → Agents against mocked commands; every lazy chunk boundary.
@@ -656,7 +779,8 @@ Each task file lists its tests by name. In outline:
 ## Decisions
 
 Made by the coordinator on 2026-12-26 under the owner's delegation; each is decision — why — cost
-if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them.
+if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them. Decisions 38 to 55, and the
+changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the same day.
 
 1. **The protocol client is a second backend in the sidecar.** — The session table, the events,
    the host's history and the chat already fit the protocol's concepts (ADR 0003); only process
@@ -668,8 +792,11 @@ if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them.
    the library bounds its input, and a later plan can adopt it behind `acp/connection.ts`.
 3. **Protocol version 1 only.** — The only version there is; one integer, negotiated at
    `initialize`. — A version 2 agent is refused with a clear line until Peroun learns it.
-4. **One agent process per session, at most 16 at once.** — A crash, flood or stuck turn stays in
-   one tab, and a stop is a process stop. — More memory per session than one process per agent.
+4. **One agent process per session; at most 16 agent programs at once, sessions, listings and
+   checks together, through one counter in the sidecar.** — A crash, flood or stuck turn stays in
+   one tab, a stop is a process stop, and short-lived processes cannot slip past the cap. — More
+   memory per session than one process per agent; a "Read sessions" with 16 tabs open waits for
+   one to close.
 5. **Peroun declares no client capabilities: no `fs`, no `terminal`, no elicitation.** — The
    agent's own tools already read and write the folder and run commands; serving them through
    Peroun would need its write rule (ADR 0014) and terminal tabs bound to an agent. — An agent that
@@ -696,17 +823,26 @@ if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them.
 10. **Consent once per program path, in a native dialog; not per folder.** — Starting a session is
     already an explicit choice of folder; what is new is running a newly installed program with
     the owner's environment and keys, which is per program. A new path (an update elsewhere, a
-    chosen program) asks again. — A consented agent can be started in any folder from the dialog.
+    chosen program) asks again; the dialog shows the canonical path it records. — A consented
+    agent can be started in any folder from the dialog, and an update installed in place at the
+    same canonical path (on Unix a package manager's link to the same entry file) keeps the
+    consent; P6-T13 lists it as a known limit.
 11. **The default agent keeps its native backend; its protocol adapter is not a row.** — The
     native backend carries hooks, rewind, fork, plugins, MCP status and the owner's settings
     precedence, which the protocol does not. — The adapter runs only as a custom agent.
 12. **The agent is its own choice in the new session dialog; connection profiles stay the default
     agent's.** — Profiles are settings and keys for one agent's service; every other agent keeps
-    its own configuration. — A profile per agent, if the owner wants one, is a later change of the
-    profile kinds.
-13. **An agent runs with the login-shell environment, without Peroun's session variables, profiles
-    or secrets.** — The same environment as the owner's terminal, where the agent's own keys live.
-    — An agent configured only through a profile-like setting must be configured in its own files.
+    its own configuration; with an agent chosen, the dialog sends neither a profile nor a
+    permission mode, and the host refuses both for an agent. — A profile per agent, if the owner
+    wants one, is a later change of the profile kinds.
+13. **An agent runs with the login shell's whole environment, captured by the core on Unix and
+    given to the sidecar as its process environment, without Peroun's session variables, profiles
+    or secrets.** — The same environment as the owner's terminal, where the agent's own keys,
+    proxies and certificates live, even when Peroun starts from a file manager or a desktop launcher;
+    no value crosses an IPC payload. — The default agent's sessions then see the shell's
+    variables too, as `claude` in a terminal would (its profile stripping is unchanged), and a
+    variable that misbehaves outside a terminal now applies; an agent configured only through a
+    profile-like setting must be configured in its own files.
 14. **On Windows a `.cmd` or `.bat` program runs through `cmd.exe /d /s /c` only when its path and
     arguments hold no shell syntax; anything else is refused.** — `node` cannot start such shims
     without a shell, and a strict character rule is the only safe quoting. — A program installed
@@ -716,15 +852,20 @@ if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them.
     agent starts in a new group of its own escapes on Unix (P6-S1's E5 records the table's).
 16. **On Unix each agent leads its own process group; a stop ends the group.** — The agent's
     shells and tools end with it. — None known.
-17. **Exact limits for every message, string and list (the Limits table), 8,388,608 B a message.**
-    — Untrusted output; a diff of a large file fits; the sidecar never holds more than one partial
-    line. — A tool call carrying a larger file shows "too large to show".
+17. **Exact limits for every message, string and list, and for the bytes and count of the events
+    an agent causes (the Limits table, each a named constant): 8,388,608 B a message and an event,
+    64 MiB and 10,000 non-text events a budget period, 64 MiB of history per ACP session in the
+    core.** — Untrusted output; a diff of a large file fits; the sidecar never holds more than one
+    partial line, the core's 16 MiB line limit is never reached, so no event vanishes, and one agent
+    cannot hold gigabytes in the core or the webview. — A tool call carrying a larger file shows
+    "too large to show"; a flooding agent's later updates are counted, not shown.
 18. **A hundred malformed lines stop the agent.** — One bad line is noise, a stream of them is a
     broken or hostile program. — An agent that logs to standard output is stopped; its makers'
     protocol forbids that.
-19. **Tool calls map onto the tool card's existing names and inputs; no new card.** — The card's
-    diff view, file links and status already serve them, for a one-line change. — Kinds the card
-    does not know show as `Tool` with their title.
+19. **Tool calls map onto the tool card's names and inputs (`Edit`, `Write` and `MultiEdit` for
+    diffs, generic names with mapped icons otherwise); no new card.** — The card's diff view, file
+    links and status already serve them, for a one-line change. — Kinds the card does not know
+    show as `Tool` with their title.
 20. **Plans are their own lazy card.** — The protocol's plan is a list of entries with statuses,
     replaced as a whole, unlike the default agent's plan approval. — 2 KiB more for ACP sessions.
 21. **The composer lists the agent's own modes, sends only listed ones, and starts every session in
@@ -778,6 +919,88 @@ if wrong. Licences are as read on 2026-12-26; P6-S1 confirms them.
     agent; the probe's real programs answer only `initialize` and `session/new`. — Real agents'
     turn shapes are first seen in the manual checks (P2-T16 rows, P6-T13).
 37. **Release 0.9.0.** — Plan 6 is the next minor version after the editor's 0.8.0. — None known.
+
+38. **The ACP backend holds prompts that arrive before `ready`, during sign-in or during a turn,
+    in order, at most 16.** — The chat's queue lives in the UI and sends whenever no turn runs, so
+    a prompt typed while a session opens would otherwise be refused and lost; the default agent's
+    input stream already holds them. — A 17th prompt is refused; held prompts are invisible in the
+    UI's queue strip until sent.
+39. **`session/authenticate` answers at once and sign-in ends with an event; the host's time-out
+    is 45 s for an agent start and `agent/describe` and 75 s for `agent/listSessions`.** — A 300 s
+    sign-in and a 30 s `initialize` both outlast the host's 30 s, which would report an error
+    while the work goes on. — The sign-in card waits for `ready` or a new `authRequired` instead
+    of the call's answer.
+40. **`agentsList` and `agentsRefreshHistory` join `agentSetAgentMode` in the initial `api.ts`.**
+    — The status strip, tab tooltips, the session menu and the sidebar's refresh menu are initial
+    and need them; three wrappers cost about 0.2 KiB, less than a dynamic import's glue. — The
+    other wrappers stay in the lazy `agents/agentsApi.ts`; P6-T02's share grows by those bytes.
+41. **An ending session's `error` carries `output`, the last 2,000 characters of standard error,
+    shown on the owner's click; nothing of an agent's standard error or malformed lines reaches a
+    log or a file.** — The owner needs the agent's own words to fix a broken setup, and they may
+    hold the agent's tokens. — Output older than the tail is not shown; the 256 KiB ring only
+    feeds the tail.
+42. **`openAgent` reports every agent process through the `agent/process` notification (pid,
+    start time, running), and one counter in `acp/processes.ts` caps them all.** — Listings and
+    checks have no session to carry a pid event, and a sidecar crash during one would leave an
+    orphan. — One notification more per process start and end.
+43. **At quit the sidecar closes sessions with `close({ quitting: true })`, which skips
+    `session/close`.** — Waiting 5 s per agent for `session/close` would break "all stop within
+    3 s". — An agent does not save a session it would have saved on `session/close`; `session/load`
+    still finds what it wrote.
+44. **`SessionSource::sync(&mut self)`: each source writes its own store; a refresh opens its own
+    write connection; `clear()` keeps listed rows.** — `Indexer` owns its store and the app holds
+    only a reader, so a store argument fitted neither; SQLite's busy wait orders the two writers.
+    — A damaged index rebuilt from scratch loses listed rows until the next refresh (a known
+    limit).
+45. **Custom agent ids come from a counter in `agents.json` and are never reused; removing one also
+    removes its listed rows.** — A reused id would inherit another agent's history, the dialog's
+    remembered choice and live tabs. — Ids grow without bound in name only (`custom-1000`).
+46. **Names, arguments and program paths with control or hidden formatting characters are refused;
+    the native dialogs show each word exactly as it runs, and the canonical path consent records.**
+    — The native dialog is the trust boundary against the webview, and `clean_line`, which MCP
+    consent uses, collapses spaces, so it would show a line other than the one that runs; refusing
+    hidden characters keeps exact display safe. — An argument that needs such a character cannot be
+    a custom agent's.
+47. **A secret-looking custom argument gets a warning in the confirmation, as MCP health commands
+    do; it is not refused.** — The owner typed it and confirmed it; the shared detector has false
+    positives (`--token-limit`). — A real secret kept that way sits in `agents.json` and in argv,
+    as the warning says.
+48. **Windows: programs are kept and launched in plain form; `.exe` and `.com` run directly,
+    `.cmd` and `.bat` by the cmd rule, everything else and every `\\` path is refused; the agent
+    table looks only for `.COM;.EXE;.BAT;.CMD`; the system root is `SystemRoot` when it is a drive
+    path, else `C:\Windows`.** — `canonicalize` gives `\\?\` paths that the cmd rule never meant to
+    quote, and `spawn` cannot start scripts of other kinds. — An agent shipped only as `.ps1` must
+    be started through a custom agent whose program is an `.exe` that runs it.
+49. **Folders that are not plain local paths (`\\` or `//` at the start) are refused in listings,
+    in the store and in the host's ACP start.** — Resuming would make the app open a share an
+    agent named, a network call and a credential leak. — A session an agent really ran on a share
+    cannot be resumed from the sidebar.
+50. **The core ends a recorded pid only when it is above 1, not its own or its group, and either no
+    process has it or that process started within 2 s of the reported start time; the Windows
+    path is tested on the Windows runner.** — A pid can be reused after its process exits. — A
+    reused pid whose new process started within the same 2 s is still ended; only after a sidecar
+    crash.
+51. **The probe runs each real program with `HOME`, the `XDG_*` folders, `APPDATA`,
+    `LOCALAPPDATA` and `USERPROFILE` under `/tmp/peroun-p6/<row>`, with its documented telemetry
+    opt-out, and deletes the folder after.** — Otherwise `initialize` and `session/new` read the
+    owner's credentials and write into the owner's agent folders, and some programs send usage
+    data at start. — A program that ignores those variables still reaches the owner's folders; E1
+    records whether it reached the network.
+52. **When an agent has no `modes`, its first `select` option of category `mode` drives the mode
+    menu through `session/set_config_option`.** — Agents moving to configuration options would
+    otherwise lose their mode switch. — An agent with two such options shows the first as modes
+    and the second in Options.
+53. **In-app hints name the program's command and the tool that installs it; package names appear
+    only inside install commands in the probe's spike document and the verification document.**
+    — Package scopes carry organisation names, and the hints ship in the app. — The owner looks up
+    the package in `docs/verification/plan-6.md` or the program's own documentation.
+54. **The refresh's consent is tested end to end in P6-T13, once lanes B and C have merged.** —
+    Lane C's tests inject the resolve step so that no lane waits for another; the composition
+    can only be tested when both are in. — A composition fault is found at verification, not in
+    the lane.
+55. **The shared decoders (`acp/decode-common.ts`) and the process counter (`acp/processes.ts`)
+    are real and tested in P6-T02, like `find_program`.** — Lanes A and A2 both use them and must
+    not wait on each other. — P6-T02 grows by two small modules.
 
 ## Amendments from P6-S1
 

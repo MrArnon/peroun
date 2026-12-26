@@ -30,7 +30,7 @@ permission bridge, the agent's modes, its models and other options, and signing 
   `cancelled`), and emits `permissionRequest`: `toolName` and `input` from the request's
   `toolCall` mapped as P6-T04 maps a tool call (or the known call's current mapping when only its
   id is given), `canAllowAlways` when an `allow_always` option is offered. At most
-  `MAX_PERMISSION_OPTIONS` options are read, each name cut to 100 characters.
+  `MAX_PERMISSION_OPTIONS` options are read, each name cut to `MAX_PERMISSION_OPTION_NAME_CHARS`.
 - **Answers.** `respond(requestId, { kind: "permission", decision })` picks the option by the spec's
   rule (`allowOnce` → first `allow_once`; `allowAlways` → first `allow_always`; `deny` → first
   `reject_once`, else first `reject_always`) and answers `{ outcome: { outcome: "selected",
@@ -40,40 +40,54 @@ permission bridge, the agent's modes, its models and other options, and signing 
   and the session's end answer every open request `cancelled` and emit `requestCancelled` for
   each.
 - **Modes.** The session's answer's `modes` (`currentModeId`, `availableModes`, at most
-  `MAX_MODES`, capped strings; a mode with an empty id is left out) emit `agentModes` after
-  `ready`; `current_mode_update` emits `modeChanged` and `agentModes` with the new current id.
-  `setAgentMode(modeId)` sends `session/set_mode` (`setting` limit) only for a listed id, else
-  rejects with "This agent has no such mode"; the answer emits `agentModes`. No mode is ever sent
-  without the owner.
+  `MAX_MODES`; id 1 to `MAX_MODE_ID_CHARS` characters, else the mode is left out; name cut to
+  `MAX_MODE_NAME_CHARS`, description to `MAX_MODE_DESCRIPTION_CHARS` or `null`) emit
+  `agentModes` with `configId: null` after `ready`; `current_mode_update` emits `modeChanged` and
+  `agentModes` with the new current id. `setAgentMode(modeId)` sends `session/set_mode` (`setting`
+  limit) only for a listed id, else rejects with `TEXT.noSuchMode`; the answer emits
+  `agentModes`. No mode is ever sent without the owner.
+- **Modes from an option.** When the answer has no `modes` but a `select` option of category
+  `mode`, the first such option drives the same events: `agentModes` with `configId` its id,
+  `current` its value and one mode per value (`id` the value, `name`, `description`), sent again
+  whenever `configOptions` change it; `setAgentMode(modeId)` then sends `session/set_config_option`
+  with `{ configId, value: modeId }` for a listed value, and `modeChanged` follows its answer.
 - **Options.** `configOptions` from the answer and `config_option_update` (at most `MAX_OPTIONS`;
-  a `select`'s grouped values flattened in order, at most `MAX_OPTION_VALUES`; capped strings; an
-  option of unknown type left out) emit `configOptions`. `setConfig(configId, value)` sends
+  a `select`'s grouped values flattened in order, at most `MAX_OPTION_VALUES`; ids cut to
+  `MAX_OPTION_ID_CHARS`, values to `MAX_OPTION_VALUE_CHARS`, names to `MAX_OPTION_NAME_CHARS` and
+  descriptions to `MAX_OPTION_DESCRIPTION_CHARS`; an option with an empty id or of unknown type
+  left out) emit `configOptions`. `setConfig(configId, value)` sends
   `session/set_config_option` with `{ configId, value }` for a select's listed value or `{
-  configId, type: "boolean", value }` for a boolean, else rejects with "This agent has no such
-  option"; the answer's full list emits `configOptions`.
+  configId, type: "boolean", value }` for a boolean, else rejects with `TEXT.noSuchOption`; the
+  answer's full list emits `configOptions`.
 - **Models.** When an option has the category `model`, `models` is emitted with its values as
   `ModelOption`s (`value`, `displayName` the name, `description` or "", `effortLevels: []`) and
-  `current` its value, and `ready`'s `model` is the current value's name; `setModel(model)` sends
+  `current` its value and `effort: null`, and `ready`'s `model` is the current value's name;
+  `setModel(model)` sends
   `setConfig` for that option. With no such option but the unstable `models` field
   (`availableModels` of `modelId`, `name`, `description`; `currentModelId`), the same `models`
-  event, and `setModel` sends `session/set_model` with `{ modelId }`. Neither: `setModel` rejects
-  "method not found".
+  event (`effort: null`), and `setModel` sends `session/set_model` with `{ modelId }`. Neither:
+  `setModel` rejects "method not found".
 - **Sign-in.** When opening the session fails with the protocol's authentication error (code
   `-32000` whose message or data says authentication is required; P6-S1's E1 records the exact
-  shapes of the table's agents), the backend emits `authRequired` with `initialize`'s
-  `authMethods` (at most `MAX_AUTH_METHODS`, capped) and waits. `authenticate(methodId)` sends
-  `authenticate` with `{ methodId }` for a listed id (`authenticate` limit), then opens the session
-  again as P6-T04 does; `authenticate("")` only opens it again (the card's "Try again"). A second
-  failure emits `authRequired` again. Prompts meanwhile are refused with "Sign in first"; the
-  core's queue holds them.
+  shapes of the table's agents), the backend emits `authRequired` with `decodeAuthMethods` of
+  `initialize`'s `authMethods` (P6-T02's shared decoder) and waits. `authenticate(methodId)`
+  checks the id (listed, or `""`) and resolves at once, so the core's request never waits on the
+  sign-in; a wrong id rejects with "invalid params". In the background it then sends
+  `authenticate` with `{ methodId }` (`authenticate` limit; skipped for `""`, the card's "Try
+  again") and opens the session again as P6-T04 does. Success ends in `ready`; a failure of
+  `authenticate` or of the reopening emits the notice `TEXT.signInFailed(<reason>)` and
+  `authRequired` again. A second `authenticate` while one runs rejects with `TEXT.busy`. Prompts
+  meanwhile are held by P6-T04's rule and sent after `ready`.
 
 ## Interfaces
 
 The `AgentSession` methods `respond`, `setModel`, `setAgentMode`, `setConfig` and
-`authenticate` as `backend.ts` and P6-T02 state them; the events of `protocol.ts`. The fake
-agent's scenarios used: `session` with `modes`, `configOptions` and `models`; `authRequired`;
-`turn` with `request` (`session/request_permission`) and `update` (`current_mode_update`,
-`config_option_update`); `log`.
+`authenticate` as `backend.ts` and P6-T02 state them; the events of `protocol.ts` (`agentModes`
+with `configId`, `models` with `effort`); the limits and `TEXT` of `acp/types.ts`;
+`decodeAuthMethods` of `acp/decode-common.ts`. The fake agent's scenarios used: `session` with
+`modes`, `configOptions` and `models`; `authRequired`; `turn` with `request`
+(`session/request_permission`) and `update` (`current_mode_update`, `config_option_update`);
+`delayMs` (on `authenticate`); `errors`; `log`.
 
 ## Tests
 
@@ -89,8 +103,8 @@ agent's scenarios used: `session` with `modes`, `configOptions` and `models`; `a
 - `requests_for_other_sessions_are_cancelled`: another `sessionId` → `cancelled`, no event.
 - `interrupt_answers_open_requests_cancelled`: two open requests are answered `cancelled` and two
   `requestCancelled` events follow.
-- `modes_become_agent_modes`: the answer's modes emit `agentModes` with the current id; 51 modes
-  keep 50.
+- `modes_become_agent_modes`: the answer's modes emit `agentModes` with the current id and
+  `configId: null`.
 - `only_listed_modes_are_sent`: `setAgentMode` of a listed id sends `session/set_mode`; of another
   rejects and sends nothing.
 - `mode_updates_follow`: `current_mode_update` emits `modeChanged` and `agentModes`.
@@ -100,13 +114,27 @@ agent's scenarios used: `session` with `modes`, `configOptions` and `models`; `a
   `session/set_model`.
 - `other_options_and_their_answers`: a select and a boolean option, each set once; the answer's
   list replaces the event; an unknown value is refused.
-- `option_lists_are_capped`: 51 options, 201 values and grouped values flatten and cap.
+- `option_lists_are_capped`: grouped values flatten in order before the cap.
 - `auth_required_sends_methods`: with `authRequired`, `authRequired` lists the methods and no
   `ready` comes.
 - `authenticate_then_open_again`: `authenticate("m1")` is logged, then `session/new` succeeds and
   `ready` follows.
+- `authenticate_answers_at_once`: with `delayMs` of 2,000 on `authenticate`, the call resolves
+  before the agent answers; `ready` comes after; an `errors` answer to `authenticate` gives the
+  notice `TEXT.signInFailed(…)` and `authRequired` again; an unlisted id rejects at once.
 - `try_again_opens_again`: `authenticate("")` sends no `authenticate` and opens again.
-- `prompts_wait_while_signing_in`: a prompt before `ready` rejects with "Sign in first".
+- `prompts_wait_while_signing_in`: a prompt sent during sign-in is held, not refused, and reaches
+  the log after `ready`.
+- `modes_from_a_mode_option`: no `modes` and a `select` option of category `mode` give
+  `agentModes` with `configId` and its values; `setAgentMode` sends `session/set_config_option`
+  for it; with `modes` present, `configId` is `null` and the option stays an option only.
+- `models_carry_no_effort`: both kinds of `models` event have `effort: null`.
+- `request_and_option_caps_hold_at_n_and_n_plus_one`: one case per limit, N kept whole and N + 1 cut
+  (or the extra entry dropped, or, for an id, the entry left out): `MAX_PERMISSION_OPTIONS`,
+  `MAX_PERMISSION_OPTION_NAME_CHARS`, `MAX_MODES`, `MAX_MODE_ID_CHARS`, `MAX_MODE_NAME_CHARS`,
+  `MAX_MODE_DESCRIPTION_CHARS`, `MAX_OPTIONS`, `MAX_OPTION_VALUES`, `MAX_OPTION_ID_CHARS`,
+  `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`, `MAX_OPTION_DESCRIPTION_CHARS`, and
+  `MAX_AUTH_METHODS` through `authRequired`.
 
 ## Steps
 
