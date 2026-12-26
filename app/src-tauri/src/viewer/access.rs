@@ -1,15 +1,17 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager};
 
 use super::ViewKind;
 use crate::links::lexically_under;
 use crate::{ResolvedPaths, check_known, is_inside};
 
-/// Ids held at once. A tab's id, once read, is never evicted; with every slot so held, an open
-/// is refused.
+/// Ids held at once. A tab's id, once read, is never evicted until the page loads again; with
+/// every slot so held, an open is refused.
 pub const MAX_OPEN_IDS: usize = 256;
 pub const MAX_GRANTS: usize = 4096;
 
@@ -21,6 +23,7 @@ pub const TOO_MANY: &str = "Too many files are open; close some tabs";
 #[derive(Default)]
 pub struct ViewerState {
     inner: Mutex<Inner>,
+    watching: AtomicBool,
 }
 
 #[derive(Default)]
@@ -149,6 +152,11 @@ impl ViewerState {
         self.lock().ids.remove(id);
     }
 
+    /// Forgets every id, as a page that loads again holds none; grants stay.
+    pub fn page_loaded(&self) {
+        self.lock().ids.clear();
+    }
+
     /// Remembers the kind found when the id's file was opened.
     pub fn record_kind(&self, id: &str, kind: ViewKind) {
         if let Some(slot) = self.lock().ids.get_mut(id) {
@@ -204,6 +212,29 @@ impl ViewerState {
                 grants.remove(&old);
             }
         }
+    }
+}
+
+/// From the first viewer command on, every page load clears the ids, so the tabs of a webview
+/// that reloaded without closing them do not stay pinned.
+pub fn watch_page_loads(app: &AppHandle) {
+    let Some(state) = app.try_state::<ViewerState>() else {
+        return;
+    };
+    if state.watching.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let hook = tauri::plugin::Builder::<tauri::Wry>::new("viewer-page-loads")
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Started
+                && let Some(state) = webview.try_state::<ViewerState>()
+            {
+                state.page_loaded();
+            }
+        })
+        .build();
+    if app.plugin(hook).is_err() {
+        state.watching.store(false, Ordering::Release);
     }
 }
 
@@ -311,6 +342,27 @@ mod tests {
         assert!(tabs.iter().all(|id| state.granted_in(id).is_ok()));
         state.close(&tabs[0]);
         assert!(state.admit(&path, &links, &known).is_ok());
+    }
+
+    #[test]
+    fn a_page_load_frees_every_pinned_id_and_keeps_the_grants() {
+        let (_dir, root, file) = one_file();
+        let (state, links) = (ViewerState::default(), ResolvedPaths::new(1));
+        let picked = state.admit_picked(&file).unwrap().0;
+        let path = file.to_string_lossy();
+        let mut tabs = vec![picked];
+        while tabs.len() < MAX_OPEN_IDS {
+            tabs.push(state.admit(&path, &links, &[]).unwrap().0);
+        }
+        for id in &tabs {
+            state.granted_in(id).unwrap();
+        }
+        assert_eq!(state.admit_picked(&file).err(), Some(TOO_MANY.into()));
+        state.page_loaded();
+        assert!(tabs.iter().all(|id| state.granted_in(id).is_err()));
+        let (id, granted) = state.admit(&path, &links, &[]).unwrap();
+        assert_eq!(granted.root, root);
+        assert!(state.granted_in(&id).is_ok());
     }
 
     #[test]

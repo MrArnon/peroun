@@ -219,6 +219,7 @@ async fn blocking<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&AppHandle, &ViewerState) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    super::access::watch_page_loads(&app);
     tauri::async_runtime::spawn_blocking(move || match app.try_state::<ViewerState>() {
         Some(state) => f(&app, &state),
         None => Err(UNREADABLE.to_string()),
