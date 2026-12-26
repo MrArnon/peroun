@@ -1,0 +1,1 @@
+- On macOS, the viewer can show a file in the system's quick preview (⌘Y).
