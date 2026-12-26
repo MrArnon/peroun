@@ -142,6 +142,7 @@ fn check_with(bytes: &[u8], xml: Option<(u64, u64)>) -> Result<(), DeckError> {
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(DeckError::TooLarge);
     }
+    one_directory(bytes, &archive)?;
     let (part_cap, xml_cap) = xml.unwrap_or((u64::MAX, u64::MAX));
     let mut sizes = Vec::with_capacity(archive.len());
     let (mut total, mut xml_declared) = (0u64, 0u64);
@@ -205,6 +206,56 @@ fn check_with(bytes: &[u8], xml: Option<(u64, u64)>) -> Result<(), DeckError> {
         }
     }
     Ok(())
+}
+
+const CENTRAL: [u8; 4] = *b"PK\x01\x02";
+const CENTRAL_LEN: usize = 46;
+
+// The webview's reader takes the last end record anywhere in the file and reads central headers
+// for as long as their signature repeats, so the package must leave it no other reading.
+fn one_directory(bytes: &[u8], archive: &ZipArchive<Cursor<&[u8]>>) -> Result<(), DeckError> {
+    if archive.has_duplicate_names() || archive.offset() != 0 {
+        return Err(DeckError::Unreadable);
+    }
+    let end = bytes
+        .windows(EOCD.len())
+        .rposition(|w| w == EOCD)
+        .ok_or(DeckError::Unreadable)?;
+    let record = bytes
+        .get(end..end + EOCD_LEN)
+        .ok_or(DeckError::Unreadable)?;
+    let field16 = |i: usize| usize::from(u16::from_le_bytes([record[i], record[i + 1]]));
+    let field32 = |i: usize| {
+        u32::from_le_bytes([record[i], record[i + 1], record[i + 2], record[i + 3]]) as usize
+    };
+    let (start, size) = (field32(16), field32(12));
+    let consistent = field16(4) == 0
+        && field16(6) == 0
+        && field16(8) == archive.len()
+        && field16(10) == archive.len()
+        && end + EOCD_LEN + field16(20) == bytes.len()
+        && start.checked_add(size) == Some(end)
+        && start as u64 == archive.central_directory_start();
+    if !consistent {
+        return Err(DeckError::Unreadable);
+    }
+    let (mut at, mut headers) = (start, 0usize);
+    while bytes.get(at..at + CENTRAL.len()) == Some(&CENTRAL[..]) {
+        let header = bytes
+            .get(at..at + CENTRAL_LEN)
+            .ok_or(DeckError::Unreadable)?;
+        let len = |i: usize| usize::from(u16::from_le_bytes([header[i], header[i + 1]]));
+        at += CENTRAL_LEN + len(28) + len(30) + len(32);
+        headers += 1;
+        if headers > archive.len() {
+            return Err(DeckError::Unreadable);
+        }
+    }
+    if headers == archive.len() {
+        Ok(())
+    } else {
+        Err(DeckError::Unreadable)
+    }
 }
 
 /// The largest entry count any end-of-central-directory record in the tail declares, read before
@@ -426,6 +477,66 @@ mod tests {
 
         let media = noisy(&[("word/media/fake.png", b"\x89PNG", MAX_DOCX_XML_PART + MIB)]);
         assert_eq!(check_docx_package(&media), Ok(()));
+    }
+
+    fn end_record(bytes: &[u8]) -> usize {
+        bytes.windows(4).rposition(|w| w == EOCD).unwrap()
+    }
+
+    fn set16(bytes: &mut [u8], at: usize, value: u16) {
+        bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn an_end_record_that_under_counts_its_headers_is_refused() {
+        let parts = [
+            ("word/a.txt", 5, STORED),
+            ("word/document.xml", 1 << 16, DEFLATED),
+        ];
+        let mut bytes = package(&parts);
+        assert_eq!(check_docx_package(&bytes), Ok(()));
+        let end = end_record(&bytes);
+        set16(&mut bytes, end + 8, 1);
+        set16(&mut bytes, end + 10, 1);
+        assert_eq!(check_package(&bytes), Err(DeckError::Unreadable));
+        assert_eq!(check_docx_package(&bytes), Err(DeckError::Unreadable));
+    }
+
+    #[test]
+    fn duplicate_part_names_are_refused() {
+        let parts = [("word/a.xml", 8, STORED), ("word/b.xml", 8, STORED)];
+        let mut bytes = package(&parts);
+        let renamed: Vec<usize> = bytes
+            .windows(10)
+            .enumerate()
+            .filter(|(_, w)| *w == b"word/b.xml")
+            .map(|(at, _)| at + 5)
+            .collect();
+        assert_eq!(renamed.len(), 2);
+        for at in renamed {
+            bytes[at] = b'a';
+        }
+        assert_eq!(check_docx_package(&bytes), Err(DeckError::Unreadable));
+    }
+
+    #[test]
+    fn an_end_record_after_the_one_read_is_refused() {
+        let bytes = package(&[("word/document.xml", 64, STORED)]);
+        let end = end_record(&bytes);
+        let mut later = bytes.clone();
+        set16(&mut later, end + 20, EOCD_LEN as u16);
+        let mut copy = bytes[end..].to_vec();
+        set16(&mut copy, 10, 0);
+        later.extend(copy);
+        assert_eq!(check_docx_package(&later), Err(DeckError::Unreadable));
+
+        let mut trailing = bytes.clone();
+        trailing.extend(&bytes[end..]);
+        assert_eq!(check_docx_package(&trailing), Err(DeckError::Unreadable));
+
+        let mut prepended = b"junk".to_vec();
+        prepended.extend(&bytes);
+        assert_eq!(check_docx_package(&prepended), Err(DeckError::Unreadable));
     }
 
     #[test]

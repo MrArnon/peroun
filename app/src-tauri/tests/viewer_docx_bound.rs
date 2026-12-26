@@ -91,3 +91,31 @@ fn a_document_whose_text_passes_the_xml_bound_is_refused() {
     fs::write(&path, &bytes).unwrap();
     assert_eq!(read_bytes(&picked(&state, &path)), Err(TOO_LARGE.into()));
 }
+
+// The end record counts one header of two, so only the first is in the archive this side reads.
+fn under_counted_document() -> Vec<u8> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    writer.start_file("word/document.xml", deflated).unwrap();
+    writer.write_all(b"<w:document/>").unwrap();
+    writer.start_file("word/fake-hidden.xml", deflated).unwrap();
+    writer.write_all(&vec![b'<'; 1 << 16]).unwrap();
+    let mut bytes = writer.finish().unwrap().into_inner();
+    let end = bytes.windows(4).rposition(|w| w == b"PK\x05\x06").unwrap();
+    for at in [end + 8, end + 10] {
+        bytes[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn a_document_whose_end_record_under_counts_its_parts_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = ViewerState::default();
+    let path = dir.path().join("fake-hidden.docx");
+    fs::write(&path, under_counted_document()).unwrap();
+    assert_eq!(
+        read_bytes(&picked(&state, &path)),
+        Err("The file could not be read".into())
+    );
+}
