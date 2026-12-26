@@ -168,20 +168,24 @@ fn a_refused_sheet_keeps_the_sort() {
     assert_eq!(table.info().sort, None);
 }
 
-#[test]
-fn find_on_a_sorted_csv_reaches_far_matches() {
+/// A sorted CSV of `rows` rows with two needles, one near the start of the shown order.
+fn far_matches(rows: u64) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("far.csv");
     let mut body = String::from("n,w\n");
-    for i in 0..5_000 {
-        let w = if i == 10 || i == 4_500 { "Needle" } else { "x" };
+    for i in 0..rows {
+        let w = if i == 10 || i == rows - 500 {
+            "Needle"
+        } else {
+            "x"
+        };
         body.push_str(&format!("{i},{w}\n"));
     }
     std::fs::write(&path, body).unwrap();
     let mut table = Table::open(&path).unwrap();
     table.wait_counted();
     table.sort(Some(0), true).unwrap();
-    let (near, far) = (Some((499, 1)), Some((4_989, 1)));
+    let (near, far) = (Some((499, 1)), Some((rows - 11, 1)));
     assert_eq!(table.find("needle", None, false).unwrap(), near);
     assert_eq!(table.find("needle", Some((0, 0)), false).unwrap(), near);
     assert_eq!(table.find("needle", near, false).unwrap(), far);
@@ -189,4 +193,14 @@ fn find_on_a_sorted_csv_reaches_far_matches() {
     assert_eq!(table.find("needle", None, true).unwrap(), far);
     assert_eq!(table.find("needle", far, true).unwrap(), near);
     assert_eq!(table.find("needle", near, true).unwrap(), None);
+}
+
+#[test]
+fn find_on_a_sorted_csv_reaches_far_matches() {
+    far_matches(5_000);
+}
+
+#[test]
+fn find_on_a_large_sorted_csv_reads_near_rows_first() {
+    far_matches(260_000);
 }

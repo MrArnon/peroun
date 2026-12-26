@@ -312,10 +312,16 @@ impl Table {
         let total = self.info().rows;
         let Self { reader, order } = self;
         if let Some(order) = order {
-            if !matches!(reader, Reader::Parquet(_)) {
-                // Rows near `from` are read through the order first, so a near hit does not
-                // read the whole file; random reads cost more per row than the pass below.
-                let total = order.rows.len() as u64;
+            // Rows near `from` are read through the order first, so a near hit does not read
+            // the whole file. A random CSV read parses about half an index step, so on a smaller
+            // CSV the one pass below costs less.
+            let total = order.rows.len() as u64;
+            let near_first = match reader {
+                Reader::Parquet(_) => false,
+                Reader::Csv(_) => total >= NEAR_ROWS * INDEX_EVERY / 2,
+                Reader::Sheet(_) => true,
+            };
+            if near_first {
                 let near = find::near(from, backwards, total, NEAR_ROWS);
                 let covered = if backwards {
                     near.start == 0
