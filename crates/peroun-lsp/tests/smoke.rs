@@ -66,6 +66,7 @@ fn row_for_finds_by_extension() {
 
 #[test]
 fn empty_rows() {
-    assert!(languages::rows().is_empty());
+    // The language tasks filled the table; an empty table still matches nothing.
+    assert!(!languages::rows().is_empty());
     assert!(row_for(&[], Path::new("a.py")).is_none());
 }

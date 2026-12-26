@@ -29,8 +29,9 @@ fn lsp_is_a_subcommand() {
     let out = xtask(&["lsp"]);
     let shown = text(&out);
     assert!(!out.status.success(), "{shown}");
+    // With no group named, the command lists the language groups instead of the usage.
     assert!(
-        shown.to_lowercase().contains("not available yet"),
+        shown.to_lowercase().contains("python"),
         "a message, not the usage:\n{shown}"
     );
     assert_ne!(shown, usage, "lsp answered with the usage");
