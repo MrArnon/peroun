@@ -50,7 +50,10 @@
 
 .code-error {
   margin: var(--space-3);
-  color: var(--error-fg);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--alert-bg);
+  color: var(--alert-fg);
 }
 
 .code-lines {
@@ -109,11 +112,16 @@
 .code-text mark[data-find] {
   border-radius: 2px;
   background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.code-text mark[data-find] :is(.tok, .text-control) {
   color: inherit;
 }
 
 .code-text mark[data-current] {
-  outline: 2px solid var(--warn-fg);
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
