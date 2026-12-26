@@ -24,10 +24,23 @@ export function StatusStrip(props: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (open)
-      menu.current
-        ?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')
-        ?.focus();
+    if (!open) return;
+    const items = menu.current;
+    (
+      items?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+      items?.querySelector<HTMLElement>('[role="menuitemradio"]')
+    )?.focus();
+    const outside = (e: Event) => {
+      const at = e.target as Node | null;
+      if (at && (items?.contains(at) || button.current?.contains(at))) return;
+      setOpen(false);
+    };
+    document.addEventListener("focusin", outside);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("pointerdown", outside);
+    };
   }, [open]);
 
   const close = () => {
@@ -42,7 +55,7 @@ export function StatusStrip(props: Props) {
   return (
     <div className="editor-strip-row">
       <div className="editor-strip" role="status">
-        <span>
+        <span aria-live="off">
           Ln {props.line}, Col {props.column}
           {props.selected > 0 ? ` (${props.selected} selected)` : ""}
         </span>

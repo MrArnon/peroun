@@ -9,8 +9,12 @@ export function guessIndent(text: string): string {
   let seen = 0;
   for (const line of text.split("\n")) {
     if (seen >= 1_000) break;
-    const lead = /^[ \t]+/.exec(line)?.[0];
-    if (!lead || lead.length === line.replace(/\r$/, "").length) continue;
+    const lead = /^[ \t]*/.exec(line)?.[0] ?? "";
+    if (lead.length === line.replace(/\r$/, "").length) continue;
+    if (!lead) {
+      previous = 0;
+      continue;
+    }
     seen++;
     if (lead[0] === "\t") tabs++;
     else spaces++;

@@ -21,7 +21,7 @@ export function visibleMarks(lib: Lib): Extension {
     }
     toDOM() {
       const span = document.createElement("span");
-      span.className = "cm-specialChar text-control";
+      span.className = "text-control";
       span.textContent = markText(this.codePoint);
       span.title = code(this.codePoint);
       return span;

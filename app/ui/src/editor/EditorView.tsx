@@ -1,6 +1,6 @@
 import type { EditorState, Text } from "@codemirror/state";
 import type { EditorView as View, ViewUpdate } from "@codemirror/view";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   type EditBase,
   type EditorText,
@@ -16,7 +16,16 @@ import { languageFor, languageName } from "../viewer/tokens/languages";
 import { gitFileDiffFull, viewerStat } from "../viewer/viewerApi";
 import { CompareDialog, Question } from "./CompareDialog";
 import { ConflictBar } from "./ConflictBar";
-import { drop, type EditorHandle, isDirty, park, registerEditor, setDirty, unpark } from "./dirty";
+import {
+  drop,
+  type EditorHandle,
+  editorFor,
+  isDirty,
+  park,
+  registerEditor,
+  setDirty,
+  unpark,
+} from "./dirty";
 import { editorCompare, editorOpen, editorSave } from "./editorApi";
 import { type Ends, endsLabel, endsToWrite } from "./lineEnds";
 import { viewerLineCount } from "./overlay";
@@ -61,14 +70,36 @@ type Session = Omit<Parked, "state"> & {
 };
 
 function tooLong(text: string): boolean {
+  const ends = /\r\n?|\n/g;
   let start = 0;
-  while (start <= text.length) {
-    let end = text.indexOf("\n", start);
-    if (end < 0) end = text.length;
+  for (let m = ends.exec(text); ; m = ends.exec(text)) {
+    const end = m ? m.index : text.length;
     if (end - start > MAX_EDIT_LINE_CHARS) return true;
-    start = end + 1;
+    if (!m) return false;
+    start = end + m[0].length;
   }
-  return false;
+}
+
+// Columns count characters, so a surrogate pair is one.
+function columnOf(text: string): number {
+  let column = 1;
+  for (let i = 0; i < text.length; i++, column++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const d = text.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) i++;
+    }
+  }
+  return column;
+}
+
+function offsetOf(text: string, column: number): number {
+  let at = 0;
+  for (let n = 1; n < column && at < text.length; n++) {
+    const c = text.codePointAt(at) ?? 0;
+    at += c > 0xffff ? 2 : 1;
+  }
+  return at;
 }
 
 function readWrap(): boolean {
@@ -108,6 +139,8 @@ function parkedHandle(path: string, p: Parked): EditorHandle {
         p.base = out.base;
         p.saved = p.state.doc;
         p.read = ends;
+        // The next mount reads the saved file from disk; the handle stays until then.
+        unpark(path);
         setDirty(path, false);
         return true;
       } catch {
@@ -160,6 +193,9 @@ export function EditorView(props: EditorProps) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [compare, setCompare] = useState<Compare | null>(null);
   const [language, setLanguage] = useState<string | null>(null);
+  const [showKeys, setShowKeys] = useState(false);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const roving = useRef(0);
   const platform = currentPlatform();
 
   const session = useRef<Session>({
@@ -182,6 +218,8 @@ export function EditorView(props: EditorProps) {
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overlaySeq = useRef(0);
   const lastReload = useRef(props.reloadKey);
+  // What the unmount parked, for a save still in flight then.
+  const parkedBy = useRef<{ state: Parked; handle: EditorHandle } | null>(null);
 
   // A newer question, or the view closing, answers the open one with "Cancel".
   const pending = useRef<((choice: string) => void) | null>(null);
@@ -222,7 +260,11 @@ export function EditorView(props: EditorProps) {
     const head = state.selection.main.head;
     const line = state.doc.lineAt(head);
     const selected = state.selection.ranges.reduce((n, r) => n + (r.to - r.from), 0);
-    setCursor({ line: line.number, column: head - line.from + 1, selected });
+    setCursor({
+      line: line.number,
+      column: columnOf(state.doc.sliceString(line.from, head)),
+      selected,
+    });
   };
 
   const refreshOverlay = async () => {
@@ -317,6 +359,17 @@ export function EditorView(props: EditorProps) {
     } finally {
       s.saving = false;
     }
+    if (s.view !== view) {
+      const p = parkedBy.current;
+      if (out.kind !== "saved" || !p) return out.kind === "saved";
+      Object.assign(p.state, { base: out.base, saved: doc, read: write });
+      const clean = isClean(p.state.state.doc, doc) && !endsChanged(write, p.state.chosen);
+      if (clean && editorFor(path) === p.handle) {
+        unpark(path);
+        setDirty(path, false);
+      }
+      return true;
+    }
     if (out.kind === "conflict") {
       s.disk = out.disk;
       setConflict({ disk: out.disk });
@@ -377,9 +430,10 @@ export function EditorView(props: EditorProps) {
       }),
     );
     view.dispatch({
-      effects: lib.EditorView.scrollIntoView(doc.line(Math.min(top, doc.lines)).from, {
-        y: "start",
-      }),
+      effects: [
+        lib.EditorView.scrollIntoView(doc.line(Math.min(top, doc.lines)).from, { y: "start" }),
+        s.setup.overlay.setHidden.of(hideRemoved),
+      ],
     });
     adopt(fromText(t), view.state.doc);
     s.disk = null;
@@ -548,7 +602,9 @@ export function EditorView(props: EditorProps) {
       if (view && s.marked) {
         const { setup: _setup, view: _view, marked: _marked, saving: _saving, ...rest } = s;
         const parked: Parked = { ...rest, state: view.state };
-        park(path, parked, parkedHandle(path, parked));
+        const held = parkedHandle(path, parked);
+        parkedBy.current = { state: parked, handle: held };
+        park(path, parked, held);
       } else if (!view && taken) park(path, taken, parkedHandle(path, taken));
       else unregister();
       view?.destroy();
@@ -564,7 +620,7 @@ export function EditorView(props: EditorProps) {
     if (phase !== "ready" || props.line == null || !view || !setup || !lib) return;
     const doc = view.state.doc;
     const line = doc.line(Math.min(Math.max(props.line, 1), doc.lines));
-    const pos = Math.min(line.from + Math.max((props.column ?? 1) - 1, 0), line.to);
+    const pos = line.from + offsetOf(line.text, props.column ?? 1);
     view.dispatch({
       selection: { anchor: pos },
       effects: [lib.EditorView.scrollIntoView(pos, { y: "center" }), setup.target.of(pos)],
@@ -650,6 +706,38 @@ export function EditorView(props: EditorProps) {
     }
   };
 
+  // One tab stop for the toolbar; the arrow keys move between its buttons.
+  const toolbarItems = () => [
+    ...(toolbar.current?.querySelectorAll<HTMLElement>(":scope > button") ?? []),
+  ];
+  const rove = (at: number) => {
+    const items = toolbarItems();
+    if (at < 0 || items.length === 0) return;
+    roving.current = Math.min(at, items.length - 1);
+    items.forEach((b, i) => {
+      b.tabIndex = i === roving.current ? 0 : -1;
+    });
+  };
+  useEffect(() => rove(roving.current));
+  const onToolbarKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = toolbarItems();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const next =
+      e.key === "ArrowRight"
+        ? (at + 1) % items.length
+        : e.key === "ArrowLeft"
+          ? (at - 1 + items.length) % items.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? items.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next].focus();
+  };
+
   const goneNow = gone || !file || conflict?.disk === null || phase === "empty";
   const keys =
     platform === "mac"
@@ -661,7 +749,14 @@ export function EditorView(props: EditorProps) {
 
   return (
     <div className="editor-view">
-      <div className="editor-toolbar" role="toolbar" aria-label="Editor">
+      <div
+        ref={toolbar}
+        className="editor-toolbar"
+        role="toolbar"
+        aria-label="Editor"
+        onFocus={(e) => rove(toolbarItems().indexOf(e.target as HTMLElement))}
+        onKeyDown={onToolbarKey}
+      >
         <button type="button" onClick={done}>
           Done
         </button>
@@ -702,10 +797,17 @@ export function EditorView(props: EditorProps) {
             Show diff
           </button>
         ) : null}
-        <span className="editor-keys" title={keys}>
-          Keys<span className="visually-hidden">: {keys}</span>
-        </span>
+        <button
+          type="button"
+          className="editor-keys"
+          title={keys}
+          aria-expanded={showKeys}
+          onClick={() => setShowKeys(!showKeys)}
+        >
+          Keys
+        </button>
       </div>
+      {showKeys ? <p className="editor-line editor-keys-line">{keys}</p> : null}
       <SummaryLine reason={summary.reason} counts={summary.counts} onShowDiff={null} />
       {readOnlyLine && !goneNow ? (
         <p className="editor-line" role="alert">

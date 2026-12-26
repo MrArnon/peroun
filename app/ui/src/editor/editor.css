@@ -17,9 +17,12 @@
 
 .editor-keys {
   margin-left: auto;
+  font-size: var(--text-small);
+}
+
+.editor-keys-line {
   color: var(--muted-fg);
   font-size: var(--text-small);
-  cursor: help;
 }
 
 .editor-line,
@@ -45,6 +48,14 @@
 
 .editor-host .cm-editor {
   height: 100%;
+}
+
+.editor-host .text-control {
+  padding: 0 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: inherit;
+  font-size: 0.9em;
 }
 
 .editor-strip-row {
