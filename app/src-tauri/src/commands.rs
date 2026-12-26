@@ -140,16 +140,7 @@ pub fn usable_repos(candidates: &[String], temp_roots: &[PathBuf]) -> Vec<String
 }
 
 fn plain_path(path: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let text = path.to_string_lossy();
-        if let Some(rest) = text.strip_prefix(r"\\?\")
-            && rest.as_bytes().get(1) == Some(&b':')
-        {
-            return PathBuf::from(rest);
-        }
-    }
-    path
+    crate::viewer::read::plain_path(path)
 }
 
 pub fn check_dir(dir: &str) -> Result<PathBuf, String> {
@@ -453,6 +444,23 @@ mod tests {
             .unwrap();
         state.close_terminals();
         assert!(pty_list(&state).is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn link_keys_and_tab_paths_share_one_form() {
+        use crate::viewer::read::display_path;
+        for (canonical, plain) in [
+            (
+                r"\\?\UNC\fake-host\fake-share\a.txt",
+                r"\\fake-host\fake-share\a.txt",
+            ),
+            (r"\\?\C:\fake\a.txt", r"C:\fake\a.txt"),
+        ] {
+            let canonical = PathBuf::from(canonical);
+            assert_eq!(plain_path(canonical.clone()), PathBuf::from(plain));
+            assert_eq!(display_path(&canonical), plain);
+        }
     }
 
     #[test]

@@ -49,19 +49,25 @@ pub fn file_facts(
 
 /// A canonical path as the system writes it, without the Windows verbatim prefix.
 pub fn display_path(canonical: &Path) -> String {
-    let text = canonical.to_string_lossy();
+    plain_path(canonical.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// [`display_path`] as a path: links, tabs and the core's own lookups share this one form.
+pub fn plain_path(canonical: std::path::PathBuf) -> std::path::PathBuf {
     #[cfg(windows)]
-    {
+    if let Some(text) = canonical.to_str() {
         if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-            return format!(r"\\{rest}");
+            return format!(r"\\{rest}").into();
         }
         if let Some(rest) = text.strip_prefix(r"\\?\")
             && rest.as_bytes().get(1) == Some(&b':')
         {
-            return rest.to_string();
+            return rest.into();
         }
     }
-    text.into_owned()
+    canonical
 }
 
 pub fn decode_text(bytes: &[u8]) -> TextContent {
