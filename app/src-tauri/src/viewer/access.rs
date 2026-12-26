@@ -83,7 +83,13 @@ impl ViewerState {
     // Run before the path is resolved, so a path outside every root (on Windows, a network
     // share) is never touched just to be refused.
     fn lexically_admitted(&self, given: &Path, known: &[PathBuf]) -> bool {
-        if !given.is_absolute() || given.components().any(|c| c == Component::ParentDir) {
+        // A verbatim Windows path keeps `..` as a plain name, so the text is checked as well.
+        let dot_dot = given.components().any(|c| c == Component::ParentDir)
+            || given
+                .to_string_lossy()
+                .split(['/', '\\'])
+                .any(|part| part == "..");
+        if !given.is_absolute() || dot_dot {
             return false;
         }
         let under_known = known.iter().any(|k| {
