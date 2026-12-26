@@ -96,3 +96,65 @@ test("a page taller than the first keeps the pages after it in place", async () 
     expect((screen.getByRole("textbox", { name: "Page" }) as HTMLInputElement).value).toBe("10"),
   );
 });
+
+const laidOut = () =>
+  [...document.querySelectorAll<HTMLElement>(".pdf-pages > *")].reduce(
+    (sum, el) => sum + Number.parseFloat(el.style.height || "0") + 12,
+    0,
+  );
+
+test("a document taller than the layout limit keeps its scroll height under it", async () => {
+  const { doc } = fakeDoc(100_000);
+  vi.mocked(library.openPdf).mockResolvedValueOnce(doc);
+  render(<PdfView {...viewProps(file)} />);
+  await waitFor(() => expect(mountedPages()).toEqual([1, 2, 3]));
+  expect(laidOut()).toBeLessThanOrEqual(16_000_000);
+
+  const field = screen.getByRole("textbox", { name: "Page" }) as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "90000" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => expect(mountedPages()).toContain(90_000));
+  expect(laidOut()).toBeLessThanOrEqual(16_000_000);
+  const scroller = screen.getByRole("region", { name: file.name });
+  const box = document.querySelector<HTMLElement>('.pdf-page[data-page="90000"]');
+  const above = [...document.querySelectorAll<HTMLElement>(".pdf-pages > *")];
+  const top = above
+    .slice(0, above.indexOf(box as HTMLElement))
+    .reduce((sum, el) => sum + Number.parseFloat(el.style.height || "0") + 12, 0);
+  expect(scroller.scrollTop).toBe(top);
+
+  scroller.scrollTop += 5 * 1036;
+  await act(async () => {
+    fireEvent.scroll(scroller);
+  });
+  await waitFor(() => expect(field.value).toBe("90005"));
+});
+
+test("scrolling to the end of the window moves it on, keeping the shown page", async () => {
+  const { doc } = fakeDoc(100_000);
+  vi.mocked(library.openPdf).mockResolvedValueOnce(doc);
+  render(<PdfView {...viewProps(file)} />);
+  await waitFor(() => expect(mountedPages()).toEqual([1, 2, 3]));
+  const scroller = screen.getByRole("region", { name: file.name });
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 16_000_000 });
+  const field = screen.getByRole("textbox", { name: "Page" }) as HTMLInputElement;
+  scroller.scrollTop = 14_999 * 1036;
+  await act(async () => {
+    fireEvent.scroll(scroller);
+  });
+  await waitFor(() => expect(field.value).toBe("15000"));
+  expect(scroller.scrollTop).toBeLessThan(14_999 * 1036);
+  expect(mountedPages()).toContain(15_000);
+  expect(laidOut()).toBeLessThanOrEqual(16_000_000);
+  scroller.scrollTop += 400 * 1036;
+  await act(async () => {
+    fireEvent.scroll(scroller);
+  });
+  await waitFor(() => expect(field.value).toBe("15400"));
+  scroller.scrollTop += 200 * 1036;
+  await act(async () => {
+    fireEvent.scroll(scroller);
+  });
+  await waitFor(() => expect(field.value).toBe("15600"));
+  expect(mountedPages()).toContain(15_600);
+});

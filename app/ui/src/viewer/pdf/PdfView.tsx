@@ -24,6 +24,8 @@ const GAP = 12;
 // Pages mount within this many of the shown ones, and never more than MOST at once.
 const AROUND = 2;
 const MOST = 64;
+// Web views stop laying out a box near 2^25 px, so the pages scroll in a window shorter than that.
+const SPAN = 16_000_000;
 const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 const stepFrom = (scale: number, direction: 1 | -1) =>
@@ -102,6 +104,8 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   // Heights of the pages that differ from the first one, by page number.
   const odd = useRef(new Map<number, number>());
   const [, setOddCount] = useState(0);
+  // The first page of the scroll window.
+  const from = useRef(1);
 
   const doc = open?.doc ?? null;
   const fit = open && viewW > 0 ? (viewW - 2 * PAD) / open.base.w : 1;
@@ -132,12 +136,29 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     }
     return Math.max(1, Math.min(g.count, from + Math.floor(Math.max(0, y - at) / slot)));
   };
+  const originOf = () => offsetOf(from.current);
+  const lastOf = () => {
+    const end = originOf() + SPAN;
+    const count = geo.current.count;
+    if (offsetOf(count + 1) - GAP <= end) return count;
+    return Math.max(from.current, pageAt(end) - 1);
+  };
+  const center = (n: number) => {
+    from.current = Math.max(1, pageAt(offsetOf(n) - SPAN / 2));
+  };
+  // Moves the window when page n is outside it, and gives n's top in the scroll area.
+  const reach = (n: number) => {
+    const count = geo.current.count;
+    if (offsetOf(count + 1) <= SPAN) from.current = 1;
+    else if (n < from.current || (n > lastOf() - MOST && lastOf() < count)) center(n);
+    return offsetOf(n) - originOf();
+  };
 
   const onSize = useCallback((n: number, h: number) => {
     const g = geo.current;
     odd.current.set(n, h);
     const el = scroller.current;
-    if (el && n < g.first) el.scrollTop += (h - g.baseH) * g.scale;
+    if (el && n >= from.current && n < g.first) el.scrollTop += (h - g.baseH) * g.scale;
     setOddCount(odd.current.size);
   }, []);
 
@@ -146,7 +167,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     const n = pageRef.current;
     const el = scroller.current;
     const h = heightOf(n);
-    const frac = el && h > 0 ? (el.scrollTop - offsetOf(n)) / h : 0;
+    const frac = el && h > 0 ? (el.scrollTop + originOf() - offsetOf(n)) / h : 0;
     return { n, frac: Math.max(0, Math.min(1, frac)) };
   };
 
@@ -205,7 +226,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     const el = scroller.current;
     keep.current = null;
     if (!k || !el) return;
-    el.scrollTop = offsetOf(k.n) + k.frac * heightOf(k.n);
+    el.scrollTop = reach(k.n) + k.frac * heightOf(k.n);
     setView({ top: el.scrollTop, height: el.clientHeight });
   }, [open, scale]);
 
@@ -218,7 +239,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     jumped.current = target;
     const el = scroller.current;
     if (!el) return;
-    el.scrollTop = offsetOf(target);
+    el.scrollTop = reach(target);
     setView({ top: el.scrollTop, height: el.clientHeight });
   };
 
@@ -230,13 +251,27 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const onScroll = () => {
     const el = scroller.current;
     if (!el || !doc) return;
-    setView({ top: el.scrollTop, height: el.clientHeight });
-    const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    const h = el.clientHeight;
+    const last = lastOf();
+    // Near either end of the window, the window moves on and the view stays where it is.
+    if (
+      (from.current > 1 && el.scrollTop < SPAN / 4) ||
+      (last < doc.pages && el.scrollTop + h > offsetOf(last + 1) - originOf() - SPAN / 4)
+    ) {
+      const y = el.scrollTop + originOf();
+      center(pageAt(y));
+      el.scrollTop = y - originOf();
+    }
+    setView({ top: el.scrollTop, height: h });
+    const atEnd =
+      el.scrollTop > 0 &&
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 1 &&
+      lastOf() === doc.pages;
     // A page jumped to near the end cannot reach the top of the view; it stays the shown one.
     const j = jumped.current;
     jumped.current = null;
     if (atEnd) return setPage(j ?? doc.pages);
-    setPage(pageAt(el.scrollTop + el.clientHeight * 0.3 - PAD));
+    setPage(pageAt(el.scrollTop + originOf() + el.clientHeight * 0.3 - PAD));
   };
 
   const search = async () => {
@@ -273,10 +308,11 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     scroller.current?.focus({ preventScroll: true });
   };
 
-  const count = doc?.pages ?? 0;
-  const first = pageAt(view.top - PAD);
-  const lo = Math.max(1, first - AROUND);
-  const hi = Math.min(count, pageAt(view.top + view.height - PAD) + AROUND, lo + MOST - 1);
+  const origin = originOf();
+  const last = lastOf();
+  const first = pageAt(view.top + origin - PAD);
+  const lo = Math.max(from.current, first - AROUND);
+  const hi = Math.min(last, pageAt(view.top + view.height + origin - PAD) + AROUND, lo + MOST - 1);
   geo.current.first = first;
   const mounted = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
 
@@ -422,7 +458,9 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
       >
         {open ? (
           <div className="pdf-pages" key={open.gen}>
-            {lo > 1 ? <div className="pdf-spacer" style={{ height: offsetOf(lo) - GAP }} /> : null}
+            {lo > from.current ? (
+              <div className="pdf-spacer" style={{ height: offsetOf(lo) - origin - GAP }} />
+            ) : null}
             {mounted.map((n) => (
               <Page
                 key={n}
@@ -435,10 +473,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
                 onSize={onSize}
               />
             ))}
-            {hi < count ? (
+            {hi < last ? (
               <div
                 className="pdf-spacer"
-                style={{ height: offsetOf(count + 1) - offsetOf(hi + 1) - GAP }}
+                style={{ height: offsetOf(last + 1) - offsetOf(hi + 1) - GAP }}
               />
             ) : null}
           </div>
