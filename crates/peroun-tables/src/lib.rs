@@ -27,6 +27,8 @@ use sort::Keys;
 
 pub const PAGE_MAX: usize = 500;
 pub const INDEX_EVERY: u64 = 256;
+/// Shown rows a find on a sorted table reads around its start before one pass over the file.
+const NEAR_ROWS: u64 = 4 * PAGE_MAX as u64;
 pub const SNIFF_BYTES: usize = 64 * 1024;
 pub const TYPE_SAMPLE: usize = 200;
 pub const SHEET_MAX_CELLS: u64 = 10_000_000;
@@ -126,6 +128,20 @@ impl Order {
             shown
         })
     }
+}
+
+/// The shown rows from `offset` of a table in the order `rows`.
+fn sorted_rows(
+    reader: &mut Reader,
+    rows: &[u32],
+    offset: u64,
+    limit: usize,
+) -> Result<Vec<Row>, TableError> {
+    let len = rows.len();
+    let start = usize::try_from(offset).unwrap_or(len).min(len);
+    let end = start.saturating_add(limit).min(len);
+    let indices: Vec<u64> = rows[start..end].iter().map(|&r| u64::from(r)).collect();
+    reader.rows_at(&indices)
 }
 
 /// An open table: a CSV indexed in the background, one sheet of a workbook, or a Parquet file.
@@ -231,16 +247,7 @@ impl Table {
         let Self { reader, order } = self;
         match order {
             None => reader.rows(offset, limit),
-            Some(order) => {
-                let len = order.rows.len();
-                let start = usize::try_from(offset).unwrap_or(len).min(len);
-                let end = start.saturating_add(limit).min(len);
-                let indices: Vec<u64> = order.rows[start..end]
-                    .iter()
-                    .map(|&r| u64::from(r))
-                    .collect();
-                reader.rows_at(&indices)
-            }
+            Some(order) => sorted_rows(reader, &order.rows, offset, limit),
         }
     }
 
@@ -305,6 +312,23 @@ impl Table {
         let total = self.info().rows;
         let Self { reader, order } = self;
         if let Some(order) = order {
+            if !matches!(reader, Reader::Parquet(_)) {
+                // Rows near `from` are read through the order first, so a near hit does not
+                // read the whole file; random reads cost more per row than the pass below.
+                let total = order.rows.len() as u64;
+                let near = find::near(from, backwards, total, NEAR_ROWS);
+                let covered = if backwards {
+                    near.start == 0
+                } else {
+                    near.end == total
+                };
+                let rows = &order.rows;
+                let mut read = |o, l| sorted_rows(reader, rows, o, l);
+                let hit = find::scan(&mut read, query, from, backwards, &Some, near)?;
+                if hit.is_some() || covered {
+                    return Ok(hit);
+                }
+            }
             let shown = order.shown();
             let total = shown.len() as u64;
             let shown = |row: u64| shown.get(usize::try_from(row).ok()?).map(|&r| u64::from(r));

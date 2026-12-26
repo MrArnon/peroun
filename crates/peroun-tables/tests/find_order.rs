@@ -167,3 +167,26 @@ fn a_refused_sheet_keeps_the_sort() {
     table.select_sheet(0).unwrap();
     assert_eq!(table.info().sort, None);
 }
+
+#[test]
+fn find_on_a_sorted_csv_reaches_far_matches() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("far.csv");
+    let mut body = String::from("n,w\n");
+    for i in 0..5_000 {
+        let w = if i == 10 || i == 4_500 { "Needle" } else { "x" };
+        body.push_str(&format!("{i},{w}\n"));
+    }
+    std::fs::write(&path, body).unwrap();
+    let mut table = Table::open(&path).unwrap();
+    table.wait_counted();
+    table.sort(Some(0), true).unwrap();
+    let (near, far) = (Some((499, 1)), Some((4_989, 1)));
+    assert_eq!(table.find("needle", None, false).unwrap(), near);
+    assert_eq!(table.find("needle", Some((0, 0)), false).unwrap(), near);
+    assert_eq!(table.find("needle", near, false).unwrap(), far);
+    assert_eq!(table.find("needle", far, false).unwrap(), None);
+    assert_eq!(table.find("needle", None, true).unwrap(), far);
+    assert_eq!(table.find("needle", far, true).unwrap(), near);
+    assert_eq!(table.find("needle", near, true).unwrap(), None);
+}

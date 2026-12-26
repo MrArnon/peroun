@@ -147,6 +147,22 @@ fn in_row(
     }
 }
 
+/// The `count` shown rows a find from `from` meets first.
+pub(crate) fn near(
+    from: Option<Cell>,
+    backwards: bool,
+    total: u64,
+    count: u64,
+) -> std::ops::Range<u64> {
+    if backwards {
+        let end = from.map_or(total, |(row, _)| row.saturating_add(1).min(total));
+        end.saturating_sub(count)..end
+    } else {
+        let start = from.map_or(0, |(row, _)| row.min(total));
+        start..start.saturating_add(count).min(total)
+    }
+}
+
 /// Finds among the file rows in `range`, read once in file order, each shown as row
 /// `shown(file_row)`; a file row without a shown row ends the scan.
 pub(crate) fn scan(
