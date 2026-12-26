@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use crate::changes::{
-    ChangeStatus, MAX_DIFF_BYTES, MAX_DIFF_LINES, Untracked, added_hunk, filters_off,
-    ignored_flags, inside, parse_patch, read_untracked,
+    ChangeStatus, MAX_DIFF_BYTES, Untracked, added_hunk, fill, filters_off, ignored_flags, inside,
+    literal, read_untracked,
 };
 use crate::run::{Printed, run_git, run_git_prefix};
 use crate::{FileDiff, GitError, Limits};
@@ -342,26 +342,4 @@ fn change_status(mark: Option<StatusMark>) -> ChangeStatus {
         Some(StatusMark::TypeChanged) => ChangeStatus::TypeChanged,
         Some(StatusMark::Modified) | None => ChangeStatus::Modified,
     }
-}
-
-fn fill(diff: &mut FileDiff, printed: Printed) {
-    let Printed::All(out) = printed else {
-        diff.too_large = true;
-        return;
-    };
-    let patch = String::from_utf8_lossy(&out);
-    if patch
-        .lines()
-        .any(|l| l.starts_with("Binary files ") && l.trim_end().ends_with(" differ"))
-    {
-        diff.binary = true;
-    } else if patch.matches('\n').count() > MAX_DIFF_LINES {
-        diff.too_large = true;
-    } else {
-        diff.hunks = parse_patch(&patch);
-    }
-}
-
-fn literal(rel: &str) -> String {
-    format!(":(literal){rel}")
 }

@@ -269,7 +269,7 @@ pub(crate) fn file_diff_context(
     Ok(diff)
 }
 
-fn fill(diff: &mut FileDiff, printed: Printed) {
+pub(crate) fn fill(diff: &mut FileDiff, printed: Printed) {
     let Printed::All(out) = printed else {
         diff.too_large = true;
         return;
@@ -454,7 +454,7 @@ fn range(text: &str) -> Option<(u32, u32)> {
     }
 }
 
-fn literal(rel: &str) -> String {
+pub(crate) fn literal(rel: &str) -> String {
     format!(":(literal){rel}")
 }
 
