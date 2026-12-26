@@ -1,7 +1,141 @@
+import { Component, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ViewerFile, viewerClose, viewerOpen, viewerOpenDefault } from "../api";
+import { Header } from "./header/Header";
+import { messageOf, useNotice } from "./header/useNotice";
+import { VIEWS } from "./kinds";
 import type { ViewerTabProps } from "./types";
+import { useStamp } from "./useStamp";
+import "./viewer.css";
 
-export function ViewerView(_props: ViewerTabProps) {
-  return null;
+type Opened = { file: ViewerFile } | { error: string } | null;
+
+function Line(props: { text: string; action?: string; onAction?: () => void }) {
+  return (
+    <div className="viewer-line" role="status">
+      <p>{props.text}</p>
+      {props.action && (
+        <button type="button" onClick={props.onAction}>
+          {props.action}
+        </button>
+      )}
+    </div>
+  );
+}
+
+type GuardProps = { reloadKey: number; onReload: () => void; children: ReactNode };
+
+// A reload retries a failed view; a working one keeps its place, so it is never remounted.
+class Guard extends Component<GuardProps, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidUpdate(prev: GuardProps) {
+    if (prev.reloadKey !== this.props.reloadKey && this.state.failed) {
+      this.setState({ failed: false });
+    }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Line text="This view could not be shown" action="Reload" onAction={this.props.onReload} />
+    );
+  }
+}
+
+function DefaultApp(props: { id: string; text: string }) {
+  const { notice, run } = useNotice();
+  return (
+    <>
+      <Line
+        text={props.text}
+        action="Open in default app"
+        onAction={() => run(() => viewerOpenDefault(props.id))}
+      />
+      <p className="viewer-notice" role="status">
+        {notice}
+      </p>
+    </>
+  );
+}
+
+export function ViewerView(props: ViewerTabProps) {
+  const { path, epoch, visible } = props;
+  const [opened, setOpened] = useState<Opened>(null);
+
+  useEffect(() => {
+    let live = true;
+    let id: string | null = null;
+    setOpened(null);
+    viewerOpen(path)
+      .then((file) => {
+        if (!live) {
+          viewerClose(file.id).catch(() => {});
+          return;
+        }
+        id = file.id;
+        setOpened({ file });
+      })
+      .catch((e: unknown) => live && setOpened({ error: messageOf(e) }));
+    return () => {
+      live = false;
+      if (id) viewerClose(id).catch(() => {});
+    };
+  }, [path]);
+
+  const file = opened && "file" in opened ? opened.file : null;
+  const { reloadKey, gone, bump } = useStamp(file?.id ?? null, visible);
+
+  const lastEpoch = useRef(epoch);
+  useEffect(() => {
+    if (lastEpoch.current === epoch) return;
+    lastEpoch.current = epoch;
+    bump();
+  }, [epoch, bump]);
+
+  if (!opened) return <Shell body={<Line text="Opening…" />} />;
+  if (!file) return <Shell body={<Line text={"error" in opened ? opened.error : ""} />} />;
+
+  let body: ReactNode;
+  if (gone) {
+    body = <Line text="The file was moved or deleted" action="Reload" onAction={bump} />;
+  } else if (file.tooLarge) {
+    body = <DefaultApp id={file.id} text="Too large to show here" />;
+  } else if (file.kind === "other") {
+    body = <DefaultApp id={file.id} text="This file is not shown here" />;
+  } else {
+    const View = VIEWS[file.kind];
+    body = (
+      <Guard key={file.id} reloadKey={reloadKey} onReload={bump}>
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <View
+            file={file}
+            line={props.line}
+            mode={props.mode}
+            cwd={props.cwd}
+            visible={visible}
+            reloadKey={reloadKey}
+            openFile={props.openFile}
+          />
+        </Suspense>
+      </Guard>
+    );
+  }
+
+  return <Shell header={<Header file={file} cwd={props.cwd} onReload={bump} />} body={body} />;
+}
+
+// Focusable so a click on empty space keeps ⌘Y inside the view.
+function Shell(props: { header?: ReactNode; body: ReactNode }) {
+  return (
+    <section className="viewer" tabIndex={-1}>
+      {props.header}
+      <div className="viewer-body">{props.body}</div>
+    </section>
+  );
 }
 
 // Keeps each kind's chunk built, and the lazy-only wrappers in this chunk, before the views use them.
