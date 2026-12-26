@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Icon, type IconName } from "../ui/icons";
-import { DiffView } from "./DiffView";
+import { eager } from "./eager";
 import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
+
+const DiffView = eager(() => import("./DiffView").then((m) => m.DiffView));
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
@@ -109,17 +111,27 @@ export function ToolCard({ item }: { item: ToolItem }) {
         )}
         <StatusIcon status={toolStatus(item)} />
       </div>
-      {edits.map((e, n) => (
-        <DiffView
-          // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
-          key={n}
-          path={path}
-          epoch={epoch}
-          oldText={e.oldText}
-          newText={e.newText}
-          lineNumbers={item.name === "Write"}
-        />
-      ))}
+      {edits.length > 0 && (
+        <Suspense
+          fallback={
+            <div className="diff diff-line" role="status">
+              Loading changes…
+            </div>
+          }
+        >
+          {edits.map((e, n) => (
+            <DiffView
+              // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
+              key={n}
+              path={path}
+              epoch={epoch}
+              oldText={e.oldText}
+              newText={e.newText}
+              lineNumbers={item.name === "Write"}
+            />
+          ))}
+        </Suspense>
+      )}
       {open && (
         <div className="tool-detail">
           {edits.length === 0 && (

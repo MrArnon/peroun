@@ -26,6 +26,8 @@ peroun-secrets = { path = "../../crates/peroun-secrets" }
 peroun-pty = { path = "../../crates/peroun-pty", default-features = false }
 peroun-tables = { path = "../../crates/peroun-tables" }
 peroun-docs = { path = "../../crates/peroun-docs" }
+peroun-edit = { path = "../../crates/peroun-edit" }
+peroun-lsp = { path = "../../crates/peroun-lsp" }
 base64 = "0.22"
 serde_json = "1.0.157"
 url = "2"

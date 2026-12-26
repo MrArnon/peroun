@@ -11,8 +11,8 @@ import { flushSync } from "react-dom";
 import {
   listSessions,
   onIndexUpdated,
-  type SearchHit,
   type SessionRow,
+  type SessionSearchHit,
   searchSessions,
   sessionChildren,
 } from "./api";
@@ -257,7 +257,7 @@ function useSessionData() {
 }
 
 function useSearch(text: string) {
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [hits, setHits] = useState<SessionSearchHit[] | null>(null);
 
   useEffect(() => {
     if (text.trim() === "") {

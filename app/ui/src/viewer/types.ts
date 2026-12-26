@@ -1,7 +1,7 @@
 import type { ViewerFile } from "../api";
 import type { OpenFile } from "./openFile";
 
-export type ViewerMode = "file" | "diff";
+export type ViewerMode = "file" | "diff" | "edit";
 
 export type ViewerTabProps = {
   path: string;
@@ -12,6 +12,10 @@ export type ViewerTabProps = {
   epoch: number;
   opened?: number;
   openFile: OpenFile;
+  column?: number | null;
+  agentBusy?: boolean;
+  // line: where edit mode starts
+  onMode?: (mode: ViewerMode, line?: number) => void;
 };
 
 export type KindViewProps = {
@@ -23,4 +27,9 @@ export type KindViewProps = {
   reloadKey: number;
   opened?: number;
   openFile: OpenFile;
+  column?: number | null;
+  agentBusy?: boolean;
+  onMode?: (mode: ViewerMode, line?: number) => void;
+  // 1-based first shown line
+  onTopLine?: (line: number) => void;
 };

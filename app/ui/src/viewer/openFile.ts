@@ -1,6 +1,14 @@
 import { createContext } from "react";
 
-export type OpenFileOptions = { line?: number; mode?: "file" | "diff"; cwd?: string };
+export type OpenFileOptions = {
+  line?: number;
+  column?: number;
+  mode?: "file" | "diff";
+  cwd?: string;
+  edit?: boolean;
+  // The next pane, made if needed.
+  side?: boolean;
+};
 export type OpenFile = (path: string, opts?: OpenFileOptions) => void;
 
 export const OpenFileContext = createContext<OpenFile | null>(null);

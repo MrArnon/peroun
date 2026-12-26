@@ -16,6 +16,7 @@ import {
   agentSetEffort,
   agentSetModel,
   agentStart,
+  knownRepos,
   type LiveSession,
   onAgentEvent,
   openPath,
@@ -38,15 +39,19 @@ import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { notifyAttention, setBadge } from "../notify";
+import { QuickOpenSlot } from "../quickopen/QuickOpenSlot";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
+import { SearchSlot } from "../search/SearchSlot";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
 import { type OpenFile, OpenFileContext } from "../viewer/openFile";
 import { ViewerSlot } from "../viewer/ViewerSlot";
+import type { View } from "./ActivityBar";
 import type { Attention, AttentionInput } from "./attention";
 import type { KeyContext } from "./closedTabs";
 import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
@@ -284,6 +289,14 @@ export function Workspace() {
   const focus = useRef(state.focus);
   focus.current = state.focus;
   const shell = useRef<ShellHandle>(null);
+  const [shownView, setShownView] = useState<View | null>(null);
+  const [explorerFolder, setExplorerFolder] = useState<string | null>(null);
+  const [repos, setRepos] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (shownView !== "files" || repos) return;
+    setRepos([]);
+    knownRepos().then(setRepos, () => {});
+  }, [shownView, repos]);
   const current = useRef(state);
   current.current = state;
   const panesRef = useRef<HTMLDivElement>(null);
@@ -955,9 +968,33 @@ export function Workspace() {
     }
   };
 
+  const pane = state.panes.find((p) => p.id === state.focus);
+  const active = state.tabs.find((t) => t.id === pane?.active);
+  const tabFolder = active && "cwd" in active ? active.cwd : null;
+  const folder = explorerFolder ?? tabFolder;
+  const folders = [...new Set([...(repos ?? []), ...state.live.map((l) => l.cwd)])];
+
   return (
     <Shell
       ref={shell}
+      onView={setShownView}
+      files={
+        <ExplorerSlot
+          folder={folder}
+          folders={folders}
+          onFolder={setExplorerFolder}
+          openFile={openerFor("files")}
+          epoch={folder ? (state.viewerEpochs[folder] ?? 0) : 0}
+          visible={shownView === "files"}
+        />
+      }
+      search={
+        <SearchSlot
+          folder={tabFolder}
+          openFile={openerFor("search")}
+          visible={shownView === "search"}
+        />
+      }
       sessionActions={
         appEmpty ? null : (
           <button
@@ -1085,6 +1122,13 @@ export function Workspace() {
           />
         </Suspense>
       )}
+      <QuickOpenSlot
+        open={false}
+        folder={tabFolder}
+        recent={[]}
+        openFile={openerFor("quickOpen")}
+        onClose={() => {}}
+      />
       {confirm && (
         <CloseConfirm
           title={confirm.title}

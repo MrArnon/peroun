@@ -18,3 +18,5 @@ supersedes an earlier one and both say so.
 | [0011](0011-git-init-guard.md) | Guard the git repository created for a working folder | Accepted |
 | [0012](0012-mcp-secrets-and-consent-in-the-core.md) | MCP secrets live in the keychain, and the core asks before code runs | Accepted |
 | [0013](0013-viewer-file-access.md) | The viewer reads files by id, inside a root the core chose | Accepted |
+| [0014](0014-editor-writes.md) | The core writes the files the editor saves | Proposed |
+| [0015](0015-language-servers.md) | Language servers are the owner's programs, run by a bounded client in the core | Proposed |

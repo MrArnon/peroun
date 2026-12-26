@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
 use xtask::{
-    bundle, check, check_commit_msg, docker, hooks, load_tasks, notices, packages, prereqs,
+    bundle, check, check_commit_msg, docker, hooks, load_tasks, lsp, notices, packages, prereqs,
     render_progress,
 };
 
@@ -26,6 +26,7 @@ commands:
   packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
                                     target/packages
   linux                             run the gate in a Linux container (Docker)
+  lsp [--install] <group>…|all      install the pinned language servers, or run their samples
   windows-check                     compile and lint for Windows in a container (Docker)";
 
 fn root() -> PathBuf {
@@ -53,6 +54,7 @@ fn main() -> ExitCode {
         ["packages", version, sums] => write_packages(&root, version, Path::new(sums)),
         ["linux"] => docker::linux(&root),
         ["windows-check"] => docker::windows_check(&root),
+        ["lsp", rest @ ..] => lsp::run(&root, rest),
         ["help" | "--help" | "-h"] => {
             println!("{USAGE}");
             Ok(())

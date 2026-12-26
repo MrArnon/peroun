@@ -59,7 +59,18 @@ pub(crate) enum Printed {
 /// Runs git with the repository's own programs (fsmonitor, prompts) switched off, killing it
 /// when it runs past `limits.timeout` and giving up once it prints more than `limits.max_output`.
 pub fn run_git(git: &Path, dir: &Path, args: &[&str], limits: Limits) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false, &[], None)? {
+    match run(
+        git,
+        dir,
+        args,
+        limits,
+        How {
+            keep_prefix: false,
+            allowed: &[],
+            input: None,
+            ceiling: false,
+        },
+    )? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -73,7 +84,18 @@ pub(crate) fn run_git_allowing(
     limits: Limits,
     allowed: &[i32],
 ) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false, allowed, None)? {
+    match run(
+        git,
+        dir,
+        args,
+        limits,
+        How {
+            keep_prefix: false,
+            allowed,
+            input: None,
+            ceiling: false,
+        },
+    )? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -88,7 +110,18 @@ pub(crate) fn run_git_fed(
     limits: Limits,
     allowed: &[i32],
 ) -> Result<Vec<u8>, GitError> {
-    match run(git, dir, args, limits, false, allowed, Some(input))? {
+    match run(
+        git,
+        dir,
+        args,
+        limits,
+        How {
+            keep_prefix: false,
+            allowed,
+            input: Some(input),
+            ceiling: false,
+        },
+    )? {
         Printed::All(out) => Ok(out),
         Printed::Prefix(_) => Err(GitError::TooLarge),
     }
@@ -101,7 +134,47 @@ pub(crate) fn run_git_prefix(
     args: &[&str],
     limits: Limits,
 ) -> Result<Printed, GitError> {
-    run(git, dir, args, limits, true, &[], None)
+    run(
+        git,
+        dir,
+        args,
+        limits,
+        How {
+            keep_prefix: true,
+            allowed: &[],
+            input: None,
+            ceiling: false,
+        },
+    )
+}
+
+/// Like [`run_git_prefix`] with `allowed` exit codes, never looking for a repository above `dir`.
+pub(crate) fn run_git_outside(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    limits: Limits,
+    allowed: &[i32],
+) -> Result<Printed, GitError> {
+    run(
+        git,
+        dir,
+        args,
+        limits,
+        How {
+            keep_prefix: true,
+            allowed,
+            input: None,
+            ceiling: true,
+        },
+    )
+}
+
+struct How<'a> {
+    keep_prefix: bool,
+    allowed: &'a [i32],
+    input: Option<Vec<u8>>,
+    ceiling: bool,
 }
 
 fn run(
@@ -109,10 +182,14 @@ fn run(
     dir: &Path,
     args: &[&str],
     limits: Limits,
-    keep_prefix: bool,
-    allowed: &[i32],
-    input: Option<Vec<u8>>,
+    how: How<'_>,
 ) -> Result<Printed, GitError> {
+    let How {
+        keep_prefix,
+        allowed,
+        input,
+        ceiling,
+    } = how;
     let mut cmd = Command::new(git);
     cmd.args([
         "-c",
@@ -135,6 +212,11 @@ fn run(
     .env("LC_ALL", "C");
     for var in REDIRECTING_VARS {
         cmd.env_remove(var);
+    }
+    // Git ignores a ceiling equal to its working folder, so the parent is the ceiling.
+    if ceiling {
+        let top = dir.parent().unwrap_or(dir);
+        cmd.env("GIT_CEILING_DIRECTORIES", plain(top.to_path_buf()));
     }
     #[cfg(windows)]
     {

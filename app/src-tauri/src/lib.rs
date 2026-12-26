@@ -2,6 +2,7 @@ mod agent;
 mod attachments;
 mod changes;
 mod commands;
+pub mod editor;
 mod extensions;
 pub mod files;
 mod guard;
@@ -17,6 +18,8 @@ pub mod shell;
 mod state;
 pub mod viewer;
 
+use peroun_edit as _;
+use peroun_lsp as _;
 use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::valid_mcp_name;
@@ -87,7 +90,15 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
-        .on_window_event(attachments::on_window_event)
+        .on_window_event(|window, event| {
+            attachments::on_window_event(window, event);
+            editor::guard::on_window_event(window, event);
+        })
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                editor::guard::on_page_load(webview.app_handle());
+            }
+        })
         .setup(|app| {
             extensions::record_main_thread();
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
@@ -111,6 +122,9 @@ pub fn run() {
             app.manage(viewer::access::ViewerState::default());
             app.manage(viewer::quicklook::QuickLookState::default());
             app.manage(viewer::tables::TableState::default());
+            app.manage(editor::guard::GuardState::default());
+            app.manage(editor::lsp::LspState::default());
+            app.manage(editor::search::SearchRuns::default());
             let profiles_path = app
                 .path()
                 .app_data_dir()
@@ -232,12 +246,39 @@ pub fn run() {
             viewer::tables::table_find,
             viewer::tables::table_close,
             viewer::docs::notebook_read,
-            viewer::docs::slides_read
+            viewer::docs::slides_read,
+            editor::save::editor_open,
+            editor::save::editor_save,
+            editor::save::editor_compare,
+            editor::tree::files_list,
+            editor::search::files_search,
+            editor::git::git_status,
+            editor::git::git_file_diff_side,
+            editor::lsp::lsp_languages,
+            editor::lsp::lsp_folders,
+            editor::lsp::lsp_set_folder,
+            editor::lsp::lsp_pick_program,
+            editor::lsp::lsp_clear_program,
+            editor::lsp::lsp_open,
+            editor::lsp::lsp_change,
+            editor::lsp::lsp_save,
+            editor::lsp::lsp_close,
+            editor::lsp::lsp_hover,
+            editor::lsp::lsp_definition,
+            editor::lsp::lsp_complete,
+            editor::lsp::lsp_resolve,
+            editor::lsp::lsp_restart,
+            editor::lsp::lsp_output,
+            editor::guard::editor_dirty,
+            editor::guard::editor_exit
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { api, .. } => {
+                editor::guard::on_exit_requested(app, &api);
+            }
+            tauri::RunEvent::Exit => {
                 if let Some(state) = app.try_state::<AppState>() {
                     state.close_terminals();
                 }
@@ -245,5 +286,6 @@ pub fn run() {
                     agents.shutdown();
                 }
             }
+            _ => {}
         });
 }

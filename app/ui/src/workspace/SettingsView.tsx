@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
+import { LanguageSettingsSlot } from "../editor/lsp/LanguageSettingsSlot";
 import { groupLabel, NO_FOLDER } from "../grouping";
 import {
   HIDDEN_KEY,
@@ -271,6 +272,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <h3>Connections</h3>
         <ProfilesPanel onChanged={onProfilesChanged} />
       </section>
+      <LanguageSettingsSlot />
     </div>
   );
 }

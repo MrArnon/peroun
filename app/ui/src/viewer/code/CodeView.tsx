@@ -76,7 +76,7 @@ const printableAscii = (key: string) => key.length === 1 && key >= " " && key <=
 const isLetter = (e: KeyboardEvent, letter: string) =>
   printableAscii(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`;
 
-export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps) {
+export function CodeView({ file, line, mode, opened, reloadKey, onTopLine }: KindViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState<{ doc: Doc; lines: Token[][] } | null>(null);
@@ -484,6 +484,7 @@ export function CodeView({ file, line, mode, opened, reloadKey }: KindViewProps)
             totalCount={total}
             initialTopMostItemIndex={initialTop}
             itemContent={row}
+            rangeChanged={onTopLine && ((range) => onTopLine(range.startIndex + 1))}
           />
         </div>
       ) : null}

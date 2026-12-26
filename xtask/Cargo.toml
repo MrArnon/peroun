@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 flate2 = "1"
+peroun-lsp = { path = "../crates/peroun-lsp" }
 serde_json = "1"
 toml = "1"
 

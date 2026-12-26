@@ -67,7 +67,12 @@ const MOVES: Record<string, (at: number, count: number) => number> = {
   End: (_, count) => count - 1,
 };
 
-export function Header(props: { file: ViewerFile; cwd: string | null; onReload: () => void }) {
+export function Header(props: {
+  file: ViewerFile;
+  cwd: string | null;
+  onReload: () => void;
+  onEdit?: () => void;
+}) {
   const { file, onReload } = props;
   const { notice, run } = useNotice();
   const bar = useRef<HTMLDivElement>(null);

@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -22,15 +23,17 @@ import {
 } from "../api";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
+import { eager } from "./eager";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
 import type { OutgoingMessage } from "./outgoing";
-import { QueueList } from "./QueueList";
-import { enqueue, queueOf, setPaused, takeNext } from "./queue";
+import { enqueue, queueOf, setPaused, takeNext, useQueue } from "./queue";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
 import { TasksSlot } from "./TasksSlot";
 import "./chat-extras.css";
+
+const QueueList = eager(() => import("./QueueList").then((m) => m.QueueList));
 
 type Props = {
   sessionKey: string;
@@ -87,6 +90,7 @@ function ChatSession({
     [store, sessionKey],
   );
   const state = useSyncExternalStore(subscribe, () => store.get(sessionKey));
+  const queued = useQueue(sessionKey).items.length;
   const dispatch = useCallback(
     (action: Parameters<ChatStore["dispatch"]>[1]) => store.dispatch(sessionKey, action),
     [store, sessionKey],
@@ -276,12 +280,22 @@ function ChatSession({
         tasks={Object.values(state.tasks ?? {})}
         onClearFinished={() => dispatch({ kind: "clearFinishedTasks" })}
       />
-      <QueueList
-        sessionKey={sessionKey}
-        canSend={!state.running && !state.closed}
-        onSendNext={sendNext}
-        editingRow={editingRow}
-      />
+      <Suspense
+        fallback={
+          queued > 0 && (
+            <p className="queue-note" role="status">
+              Loading queue…
+            </p>
+          )
+        }
+      >
+        <QueueList
+          sessionKey={sessionKey}
+          canSend={!state.running && !state.closed}
+          onSendNext={sendNext}
+          editingRow={editingRow}
+        />
+      </Suspense>
       <div
         className={note.shown ? "queue-note" : "visually-hidden"}
         role="status"

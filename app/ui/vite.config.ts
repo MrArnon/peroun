@@ -48,7 +48,15 @@ function pdfDecoders(): Plugin {
 }
 
 const SHARED_VIEWER =
-  /\/src\/(?:viewer\/(?:tokens|markdown|frame)\/|changes\/(?:visible|wordPairs|HunkView)\.)/;
+  /\/src\/(?:viewer\/(?:tokens\/|markdown\/|frame\/|viewerApi\.)|changes\/(?:visible|wordPairs|HunkView)\.)/;
+const SHARED_EDITOR = /\/src\/(?:editor\/editorApi\.|viewer\/code\/(?:changes\/|lines\.))/;
+
+function sharedOf(ids: string[], rule: RegExp): boolean {
+  return (
+    ids.some((id) => rule.test(id)) &&
+    ids.every((id) => rule.test(id) || id.includes("/node_modules/") || id.startsWith("\0"))
+  );
+}
 
 // Names chunks without moving modules between them: chunk groups pull the first chunk's
 // dependencies into shared chunks, which then load up front.
@@ -60,13 +68,13 @@ function chunkFileName(chunk: { moduleIds: string[]; isDynamicEntry: boolean }):
   if (ids.some((id) => id.includes("/node_modules/docx-preview/"))) {
     return "assets/docxLibrary-[hash].js";
   }
-  const shared =
-    !chunk.isDynamicEntry &&
-    ids.some((id) => SHARED_VIEWER.test(id)) &&
-    ids.every(
-      (id) => SHARED_VIEWER.test(id) || id.includes("/node_modules/") || id.startsWith("\0"),
-    );
-  return shared ? "assets/viewerShared-[hash].js" : "assets/[name]-[hash].js";
+  if (ids.some((id) => id.includes("/node_modules/@codemirror/view/"))) {
+    return "assets/editorLibrary-[hash].js";
+  }
+  if (chunk.isDynamicEntry) return "assets/[name]-[hash].js";
+  if (sharedOf(ids, SHARED_VIEWER)) return "assets/viewerShared-[hash].js";
+  if (sharedOf(ids, SHARED_EDITOR)) return "assets/editorShared-[hash].js";
+  return "assets/[name]-[hash].js";
 }
 
 export default defineConfig(() => ({

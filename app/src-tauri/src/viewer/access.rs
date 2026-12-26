@@ -14,6 +14,8 @@ use crate::{ResolvedPaths, check_known, is_inside};
 /// every slot so held, an open is refused.
 pub const MAX_OPEN_IDS: usize = 256;
 pub const MAX_GRANTS: usize = 4096;
+/// Files granted from language servers' answers, kept apart so they never push out the others.
+pub const MAX_SERVER_GRANTS: usize = 512;
 
 pub const REFUSED: &str = "Peroun cannot open this file here";
 pub const GONE: &str = "The file was moved or deleted";
@@ -26,12 +28,23 @@ pub struct ViewerState {
     watching: AtomicBool,
 }
 
+/// Where a grant, and an id admitted through it, came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Link,
+    Known,
+    Picked,
+    Relative,
+    Server,
+}
+
 #[derive(Default)]
 struct Inner {
     ids: HashMap<String, Slot>,
     tick: u64,
-    grants: HashMap<PathBuf, PathBuf>,
+    grants: HashMap<PathBuf, (PathBuf, Origin)>,
     grant_order: VecDeque<PathBuf>,
+    server_order: VecDeque<PathBuf>,
 }
 
 struct Slot {
@@ -42,6 +55,7 @@ struct Slot {
     /// A tab id once it is read; never evicted.
     pinned: bool,
     kind: Option<ViewKind>,
+    origin: Origin,
 }
 
 /// A file the access rule admits, and the root it was admitted under. Both are canonical.
@@ -72,12 +86,12 @@ impl ViewerState {
             return Err(REFUSED.into());
         }
         let real = regular_file(Path::new(path)).ok_or(REFUSED)?;
-        let root = linked
-            .and_then(|(resolved, root)| (resolved == real).then_some(root))
-            .or_else(|| known_root(&real, known))
+        let (root, origin) = linked
+            .and_then(|(resolved, root)| (resolved == real).then_some((root, Origin::Link)))
+            .or_else(|| known_root(&real, known).map(|root| (root, Origin::Known)))
             .or_else(|| self.lock().grants.get(&real).cloned())
             .ok_or(REFUSED)?;
-        self.open(Granted { path: real, root }, true)
+        self.open(Granted { path: real, root }, true, origin)
     }
 
     // Run before the path is resolved, so a path outside every root (on Windows, a network
@@ -104,14 +118,18 @@ impl ViewerState {
         let real = regular_file(path).ok_or(REFUSED)?;
         let root = real.parent().ok_or(REFUSED)?.to_path_buf();
         let granted = Granted { path: real, root };
-        self.grant(&granted);
-        self.open(granted, true)
+        self.grant(&granted, Origin::Picked);
+        self.open(granted, true, Origin::Picked)
     }
 
-    /// A resource named relative to the id's file, admitted only inside the id's root.
+    /// A resource named relative to the id's file, admitted only inside the id's root. An id a
+    /// language server's answer granted opens nothing beside it.
     pub fn admit_relative(&self, id: &str, rel: &str) -> Result<(String, Granted), String> {
         let given = Path::new(rel);
         if rel.is_empty() || rel.contains('\0') || anchored(given) || stream_name(rel) {
+            return Err(REFUSED.into());
+        }
+        if self.origin(id) == Some(Origin::Server) {
             return Err(REFUSED.into());
         }
         let base = self.granted_in(id).map_err(|_| REFUSED)?;
@@ -124,8 +142,29 @@ impl ViewerState {
             path: real,
             root: base.root,
         };
-        self.grant(&granted);
-        self.open(granted, false)
+        self.grant(&granted, Origin::Relative);
+        self.open(granted, false, Origin::Relative)
+    }
+
+    /// Where the id's grant came from: a chat link, a known folder, the dialog, a relative open,
+    /// or a language server's answer.
+    pub fn origin(&self, id: &str) -> Option<Origin> {
+        self.lock().ids.get(id).map(|slot| slot.origin)
+    }
+
+    /// Grants `path` for reading with the file itself as root and [`Origin::Server`], when it is
+    /// a regular file; answers whether the file can now be admitted. An existing grant of another
+    /// origin is kept.
+    pub fn grant_read(&self, path: &Path) -> bool {
+        let Some(real) = regular_file(path) else {
+            return false;
+        };
+        let granted = Granted {
+            root: real.clone(),
+            path: real,
+        };
+        self.grant(&granted, Origin::Server);
+        true
     }
 
     /// The id's file, after checking again that it is a regular file inside its root.
@@ -171,7 +210,12 @@ impl ViewerState {
     }
 
     // The least recently used id that no tab is reading makes room; with none, the open fails.
-    fn open(&self, granted: Granted, tab: bool) -> Result<(String, Granted), String> {
+    fn open(
+        &self,
+        granted: Granted,
+        tab: bool,
+        origin: Origin,
+    ) -> Result<(String, Granted), String> {
         let id = new_id();
         let mut inner = self.lock();
         inner.tick += 1;
@@ -181,6 +225,7 @@ impl ViewerState {
             tab,
             pinned: false,
             kind: None,
+            origin,
         };
         inner.ids.insert(id.clone(), slot);
         while inner.ids.len() > MAX_OPEN_IDS {
@@ -199,22 +244,33 @@ impl ViewerState {
         Ok((id, granted))
     }
 
-    fn grant(&self, granted: &Granted) {
+    fn grant(&self, granted: &Granted, origin: Origin) {
         let mut inner = self.lock();
         let Inner {
             grants,
             grant_order,
+            server_order,
             ..
         } = &mut *inner;
-        if grants
-            .insert(granted.path.clone(), granted.root.clone())
-            .is_some()
-        {
-            grant_order.retain(|p| p != &granted.path);
+        let path = &granted.path;
+        let before = grants.get(path).map(|(_, o)| *o);
+        if origin == Origin::Server && before.is_some_and(|o| o != Origin::Server) {
+            return;
         }
-        grant_order.push_back(granted.path.clone());
-        while grant_order.len() > MAX_GRANTS {
-            if let Some(old) = grant_order.pop_front() {
+        grants.insert(path.clone(), (granted.root.clone(), origin));
+        match before {
+            Some(Origin::Server) => server_order.retain(|p| p != path),
+            Some(_) => grant_order.retain(|p| p != path),
+            None => {}
+        }
+        let (order, limit) = if origin == Origin::Server {
+            (server_order, MAX_SERVER_GRANTS)
+        } else {
+            (grant_order, MAX_GRANTS)
+        };
+        order.push_back(path.clone());
+        while order.len() > limit {
+            if let Some(old) = order.pop_front() {
                 grants.remove(&old);
             }
         }
