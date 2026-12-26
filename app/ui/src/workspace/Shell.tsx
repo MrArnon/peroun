@@ -3,6 +3,8 @@ import { ActivityBar, VIEW_TITLE, type View } from "./ActivityBar";
 import { ExtensionsShown } from "./ExtensionsSlot";
 import { Sidebar } from "./Sidebar";
 
+const FOCUSABLE = 'input, textarea, select, [role="tree"]';
+
 export type ShellHandle = {
   toggleSidebar: () => void;
   focusSearch: () => void;
@@ -65,7 +67,26 @@ export function Shell(props: Props) {
   useEffect(() => {
     if (focusRequest === 0) return;
     const root = view === "sessions" ? sessionsView.current : views.current[view];
-    root?.querySelector<HTMLElement>('input, textarea, select, [role="tree"]')?.focus();
+    if (!root) return;
+    const target = () => root.querySelector<HTMLElement>(FOCUSABLE);
+    const found = target();
+    if (found) {
+      found.focus();
+      return;
+    }
+    // A lazy view shows its fallback first; focus its field once it renders.
+    const observer = new MutationObserver(() => {
+      if (root.closest("[hidden]")) {
+        observer.disconnect();
+        return;
+      }
+      const late = target();
+      if (!late) return;
+      observer.disconnect();
+      late.focus();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [focusRequest]);
 
   useEffect(() => {
@@ -110,7 +131,16 @@ export function Shell(props: Props) {
           "extensions",
           <ExtensionsShown value={open && view === "extensions"}>{extensions}</ExtensionsShown>,
         )}
-        {view === "settings" && <div className="sidebar-view">{settings}</div>}
+        {view === "settings" && (
+          <div
+            className="sidebar-view"
+            ref={(el) => {
+              views.current.settings = el;
+            }}
+          >
+            {settings}
+          </div>
+        )}
       </Sidebar>
       {children}
       {status}
