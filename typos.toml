@@ -9,8 +9,8 @@ extend-exclude = [
 ]
 
 [default]
-# a streamed fragment of "Omega" in test data
-extend-ignore-re = ['(?:text|visible): "Ome"']
+# a streamed fragment of "Omega" and a word split by a control character, in test data
+extend-ignore-re = ['(?:text|visible): "Ome"', 'pic\\u\{8\}ture']
 
 [default.extend-words]
 # "café" with the accent stripped, in slug test data

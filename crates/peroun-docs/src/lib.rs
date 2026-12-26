@@ -1,10 +1,20 @@
 //! Readers for notebooks and slide decks.
 
-use base64 as _;
-use quick_xml as _;
-use serde as _;
-use serde_json as _;
-use zip as _;
+mod ansi;
+mod lenient;
+mod notebook;
+mod slides;
+mod zipread;
+
+pub use ansi::strip_ansi;
+pub use notebook::{
+    Cell, Image, MAX_CELLS, MAX_IMAGE_BYTES, MAX_NOTEBOOK_IMAGES, MAX_OUTPUT_TEXT, Notebook,
+    NotebookError, Output, Stream, read_notebook,
+};
+pub use slides::{
+    Block, Deck, DeckError, MAX_DECK_BYTES, MAX_PART_BYTES, MAX_SLIDES, MAX_THUMBNAIL_BYTES,
+    MAX_ZIP_ENTRIES, Paragraph, Slide, read_slides,
+};
 
 #[cfg(test)]
 use tempfile as _;
