@@ -127,7 +127,7 @@ fn kinds_come_from_bytes() {
         ("alpha.csv", "table"),
         ("beta.tsv", "table"),
         ("gamma.xlsx", "table"),
-        ("delta.ods", "table"),
+        ("delta.ods", "other"),
         ("epsilon-gzip.parquet", "table"),
         ("epsilon-zstd.parquet", "table"),
         ("iota.pdf", "pdf"),
@@ -255,7 +255,7 @@ fn zip_kinds_by_part() {
         ("word/document.xml", "docx"),
         ("ppt/presentation.xml", "pptx"),
         ("xl/workbook.xml", "table"),
-        ("xl/workbook.bin", "table"),
+        ("xl/workbook.bin", "other"),
         ("docs/readme.txt", "other"),
     ]
     .into_iter()
@@ -265,7 +265,7 @@ fn zip_kinds_by_part() {
         assert_eq!(kind_of(dir, &format!("case-{i}.zip"), &zip), kind, "{part}");
     }
     let ods = stored_zip(&[("mimetype", ODS), ("content.xml", XML)]);
-    assert_eq!(kind_of(dir, "sheet.zip", &ods), "table");
+    assert_eq!(kind_of(dir, "sheet.zip", &ods), "other");
 
     assert_eq!(MAX_ZIP_ENTRIES, 10_000);
     let names: Vec<String> = (0..MAX_ZIP_ENTRIES).map(|i| format!("f/{i}.xml")).collect();

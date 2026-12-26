@@ -104,8 +104,6 @@ impl From<Format> for TableFormat {
             Format::Tsv => Self::Tsv,
             Format::Xlsx => Self::Xlsx,
             Format::Xlsm => Self::Xlsm,
-            Format::Xlsb => Self::Xlsb,
-            Format::Ods => Self::Ods,
             Format::Parquet => Self::Parquet,
         }
     }

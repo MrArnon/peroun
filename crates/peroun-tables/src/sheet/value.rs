@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use calamine::{Data, DataRef, ExcelDateTime};
+use calamine::{DataRef, ExcelDateTime};
 
 use crate::model::float_text as float;
 
@@ -92,21 +92,6 @@ pub(crate) fn text_of_ref<'a>(value: &'a DataRef<'_>) -> Option<Cow<'a, str>> {
         DataRef::DateTimeIso(s) => Cow::Owned(iso_date(s)),
         DataRef::DurationIso(s) => Cow::Owned(iso_duration(s)),
         DataRef::Error(e) => Cow::Owned(e.to_string()),
-    };
-    non_empty(text)
-}
-
-pub(crate) fn text_of(value: &Data) -> Option<Cow<'_, str>> {
-    let text = match value {
-        Data::Empty => return None,
-        Data::Int(n) => Cow::Owned(n.to_string()),
-        Data::Float(f) => Cow::Owned(float(*f)),
-        Data::String(s) => Cow::Borrowed(s.as_str()),
-        Data::Bool(b) => Cow::Borrowed(if *b { "TRUE" } else { "FALSE" }),
-        Data::DateTime(d) => Cow::Owned(date_time(d)),
-        Data::DateTimeIso(s) => Cow::Owned(iso_date(s)),
-        Data::DurationIso(s) => Cow::Owned(iso_duration(s)),
-        Data::Error(e) => Cow::Owned(e.to_string()),
     };
     non_empty(text)
 }

@@ -15,11 +15,11 @@ pub(crate) use index::CsvTable;
 const CANDIDATES: [u8; 4] = *b",\t;|";
 const UTF16_MAX_BYTES: u64 = 256 * 1024 * 1024;
 const RECORD_MAX_BYTES: u64 = 16 * 1024 * 1024;
-const PAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const PAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 const BUFFER_BYTES: usize = 64 * 1024;
-const SAMPLE_MAX_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const SAMPLE_MAX_BYTES: usize = 16 * 1024 * 1024;
 const COLUMN_MAX: usize = 16_384;
-const CELL_BYTES: usize = size_of::<Option<String>>();
+pub(crate) const CELL_BYTES: usize = size_of::<Option<String>>();
 
 /// The delimiter whose count per line is most consistent, outside quotes, in `sample`.
 pub fn sniff_delimiter(sample: &[u8], tsv_name: bool) -> char {

@@ -7,34 +7,54 @@ use crate::csv_table::CsvTable;
 use crate::model::{Format, TableError};
 use crate::parquet_table::ParquetTable;
 use crate::sheet::SheetTable;
+use crate::zip_guard;
 
 const PARQUET_MAGIC: [u8; 4] = *b"PAR1";
+const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
+/// The part the viewer's detection names a workbook by; the reader takes the same.
+const WORKBOOK: &str = "xl/workbook.xml";
+const BINARY_WORKBOOK: &str = "xl/workbook.bin";
 
-fn starts_with_parquet_magic(path: &Path) -> bool {
+fn magic(path: &Path) -> Option<[u8; 4]> {
     let mut magic = [0_u8; 4];
-    File::open(path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .is_ok_and(|()| magic == PARQUET_MAGIC)
+    let mut file = File::open(path).ok()?;
+    file.read_exact(&mut magic).ok().map(|()| magic)
 }
 
-/// The reader for a file: Parquet by its magic whatever the name, the rest by extension.
+/// The reader for a file: Parquet by its magic whatever the name, a ZIP by its parts, the rest
+/// by extension. `.xls`, `.xlsb` and `.ods` are left to the default app.
 pub(crate) fn reader(path: &Path, sheet_max_cells: u64) -> Result<Reader, TableError> {
-    if starts_with_parquet_magic(path) {
-        return ParquetTable::open(path).map(Reader::Parquet);
-    }
     let extension = path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    let sheet = |format| SheetTable::open(path, format, sheet_max_cells).map(Reader::Sheet);
+    let named_xlsx = matches!(extension.as_str(), "xlsx" | "xlsm");
+    match magic(path) {
+        Some(PARQUET_MAGIC) => return ParquetTable::open(path).map(Reader::Parquet),
+        Some(ZIP_MAGIC) => {
+            let archive = zip_guard::check(path)?;
+            if archive.index_for_name(WORKBOOK).is_none() {
+                let binary = archive.index_for_name(BINARY_WORKBOOK).is_some();
+                return Err(if named_xlsx && !binary {
+                    TableError::Unreadable
+                } else {
+                    TableError::Unsupported
+                });
+            }
+            let format = if extension == "xlsm" {
+                Format::Xlsm
+            } else {
+                Format::Xlsx
+            };
+            return SheetTable::open(archive, format, sheet_max_cells).map(Reader::Sheet);
+        }
+        _ => {}
+    }
     Ok(match extension.as_str() {
         "csv" => Reader::Csv(CsvTable::open(path, false)?),
         "tsv" | "tab" => Reader::Csv(CsvTable::open(path, true)?),
-        "xlsx" => sheet(Format::Xlsx)?,
-        "xlsm" => sheet(Format::Xlsm)?,
-        "xlsb" => sheet(Format::Xlsb)?,
-        "ods" => sheet(Format::Ods)?,
+        "xlsx" | "xlsm" => return Err(TableError::Unreadable),
         "parquet" => Reader::Parquet(ParquetTable::open(path)?),
         _ => return Err(TableError::Unsupported),
     })

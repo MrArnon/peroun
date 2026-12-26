@@ -116,18 +116,25 @@ impl StoreBuilder {
         Ok(())
     }
 
-    pub(crate) fn finish(self) -> CellStore {
+    /// The store, unless the box around its non-empty cells holds more than the cell bound:
+    /// every row is padded to the box's width when it is read.
+    pub(crate) fn finish(self) -> Result<CellStore, TableError> {
+        if self.store.cells.is_empty() {
+            return Ok(CellStore::default());
+        }
+        let height = u64::from(self.bottom - self.store.top) + 1;
+        let width = u64::from(self.right - self.store.left) + 1;
+        if height.saturating_mul(width) > self.max_cells {
+            return Err(TOO_LARGE);
+        }
         let mut store = if self.sorted {
             self.store
         } else {
             resort(self.store)
         };
-        if store.cells.is_empty() {
-            return CellStore::default();
-        }
-        store.height = u64::from(self.bottom - store.top) + 1;
-        store.width = (self.right - store.left) as usize + 1;
-        store
+        store.height = height;
+        store.width = width as usize;
+        Ok(store)
     }
 }
 
