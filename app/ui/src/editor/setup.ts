@@ -102,7 +102,12 @@ export function buildSetup(lib: Lib): Setup {
       EditorView.domEventHandlers({
         keydown: (e) => {
           const plain = e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState?.("AltGraph");
-          if (!plain || e.code !== "KeyZ") return false;
+          if (!plain) return false;
+          // On macOS Option keys type text, so only an Option+Z that types nothing else counts.
+          const ascii = /^[!-~]$/.test(e.key);
+          const z =
+            ascii || opts.platform === "mac" ? e.key.toLowerCase() === "z" : e.code === "KeyZ";
+          if (!z) return false;
           opts.onWrapKey();
           return true;
         },

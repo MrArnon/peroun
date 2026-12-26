@@ -896,7 +896,12 @@ export function EditorView(props: EditorProps) {
         <button type="button" title="Ctrl+G" onClick={withView((v, l) => l.gotoLine(v))}>
           Go to line
         </button>
-        <button type="button" aria-pressed={wrap} title="Alt+Z" onClick={toggleWrap}>
+        <button
+          type="button"
+          aria-pressed={wrap}
+          title={platform === "mac" ? undefined : "Alt+Z"}
+          onClick={toggleWrap}
+        >
           Wrap lines
         </button>
         {summary.counts && summary.counts.removed > 0 ? (
