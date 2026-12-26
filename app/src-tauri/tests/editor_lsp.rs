@@ -754,8 +754,9 @@ fn restarts_are_limited() {
     let again = lab.hub.restart(&doc_id(&doc)).expect("restart answers");
     let again = serde_json::to_value(&again).unwrap();
     assert!(RUNNING.contains(&state(&again).as_str()), "{again}");
+    // The manual restart clears the budget, so automatic restarts may follow it at once.
     lab.wait("a manual restart", || {
-        count(&lab.log(), "initialize") == 2 + MAX_RESTARTS
+        count(&lab.log(), "initialize") >= 2 + MAX_RESTARTS
     });
 }
 
