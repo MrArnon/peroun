@@ -188,22 +188,51 @@ fn relationships(bytes: &[u8], source: &str) -> Result<BTreeMap<String, Rel>, De
 }
 
 /// Joins a relative target to `folder` inside the archive; `None` for absolute targets, ones
-/// with a scheme or drive, and ones that climb above the root.
+/// with a scheme or drive, and ones that climb above the root. Segments are percent-decoded.
 fn resolve(folder: &str, target: &str) -> Option<String> {
     if target.is_empty() || target.starts_with('/') || target.contains([':', '\\']) {
         return None;
     }
-    let mut parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
+    let mut parts: Vec<String> = folder
+        .split('/')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect();
     for segment in target.split('/') {
-        match segment {
+        match percent_decode(segment)?.as_str() {
             "" | "." => {}
             ".." => {
                 parts.pop()?;
             }
-            name => parts.push(name),
+            name => parts.push(name.to_owned()),
         }
     }
     Some(parts.join("/"))
+}
+
+/// `None` when a decoded segment is not UTF-8 or holds a separator, a colon or NUL; a `%` not
+/// followed by two hex digits stays as written.
+fn percent_decode(segment: &str) -> Option<String> {
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let pair = bytes
+            .get(i + 1..i + 3)
+            .filter(|pair| bytes[i] == b'%' && pair.iter().all(u8::is_ascii_hexdigit));
+        match pair.and_then(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()) {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    let decoded = String::from_utf8(out).ok()?;
+    (!decoded.contains(['/', '\\', ':', '\0'])).then_some(decoded)
 }
 
 /// The `r:id` of each `p:sldId` in `p:sldIdLst`, in order.
@@ -326,7 +355,6 @@ enum Item {
 struct Line {
     level: u8,
     no_bullet: bool,
-    bullet_mark: bool,
     text: String,
 }
 
@@ -404,7 +432,6 @@ impl Walk {
         match name {
             "pPr" => line.level = attr(start, "lvl").and_then(|l| l.parse().ok()).unwrap_or(0),
             "buNone" => line.no_bullet = true,
-            "buChar" | "buAutoNum" | "buBlip" => line.bullet_mark = true,
             "t" => self.in_text = true,
             "br" => line.text.push(' '),
             _ => {}
@@ -506,7 +533,7 @@ fn slide_blocks(items: Vec<Item>) -> (Option<String>, Vec<Block>) {
                     .into_iter()
                     .map(|line| Paragraph {
                         level: line.level,
-                        bullet: !line.no_bullet && (body || line.bullet_mark),
+                        bullet: body && !line.no_bullet,
                         text: line.text,
                     })
                     .collect();
@@ -533,4 +560,54 @@ fn notes_text(items: Vec<Item>) -> Option<String> {
         }
     }
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blocks(xml: &str) -> Vec<Block> {
+        slide_blocks(outline(xml.as_bytes()).unwrap().items).1
+    }
+
+    #[test]
+    fn a_plain_text_box_is_never_a_bullet() {
+        let xml = r#"<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>
+            <p:sp><p:txBody><a:p><a:pPr><a:buChar char="x"/></a:pPr><a:r><a:t>box</a:t></a:r></a:p></p:txBody></p:sp>
+            <p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>
+                <p:txBody><a:p><a:pPr><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:t>body</a:t></a:r></a:p></p:txBody></p:sp>
+            </p:spTree></p:cSld></p:sld>"#;
+        let bullets: Vec<bool> = blocks(xml)
+            .into_iter()
+            .flat_map(|block| match block {
+                Block::Text(paragraphs) => paragraphs.into_iter().map(|p| p.bullet).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        assert_eq!(bullets, [false, true]);
+    }
+
+    #[test]
+    fn targets_are_percent_decoded_inside_the_archive() {
+        assert_eq!(
+            resolve("ppt/slides", "slide%201.xml").as_deref(),
+            Some("ppt/slides/slide 1.xml")
+        );
+        assert_eq!(
+            resolve("ppt/slides", "%2e%2E/notesSlides/n%C3%A9.xml").as_deref(),
+            Some("ppt/notesSlides/n\u{e9}.xml")
+        );
+        assert_eq!(
+            resolve("ppt/slides", "100%.xml").as_deref(),
+            Some("ppt/slides/100%.xml")
+        );
+        assert_eq!(
+            resolve("ppt/slides", "%+1.xml").as_deref(),
+            Some("ppt/slides/%+1.xml")
+        );
+        for hostile in ["a%2Fb.xml", "a%5Cb.xml", "a%00.xml", "C%3A.xml", "%FF.xml"] {
+            assert_eq!(resolve("ppt/slides", hostile), None, "{hostile}");
+        }
+        assert_eq!(resolve("ppt", "%2e%2e/%2e%2e/x.xml"), None);
+    }
 }

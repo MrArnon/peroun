@@ -8,10 +8,8 @@ use crate::slides::{DeckError, MAX_DECK_BYTES, MAX_PART_BYTES, MAX_ZIP_ENTRIES};
 
 const EOCD: [u8; 4] = *b"PK\x05\x06";
 const EOCD_LEN: usize = 22;
-const ZIP64_LOCATOR: [u8; 4] = *b"PK\x06\x07";
-const ZIP64_LOCATOR_LEN: usize = 20;
-const ZIP64_EOCD_SIG: [u8; 4] = *b"PK\x06\x06";
-const MAX_COMMENT: usize = u16::MAX as usize;
+/// Covers every place a reader looks for the record: the record, a full comment and some slack.
+const TAIL: u64 = 1 << 17;
 
 /// An archive whose parts are looked up by name and read within the part and deck bounds.
 pub(crate) struct Package {
@@ -88,41 +86,35 @@ impl Package {
 }
 
 /// The largest entry count any end-of-central-directory record in the tail declares, read before
-/// the archive's directory is parsed.
+/// the archive's directory is parsed. A record that may lead to ZIP64 data is refused: a deck
+/// within the entry and file bounds never needs it, and its count is not known here.
 fn declared_entries(file: &mut File) -> Result<u64, DeckError> {
     let len = file
         .seek(SeekFrom::End(0))
         .map_err(|_| DeckError::Unreadable)?;
-    let window = len.min((EOCD_LEN + MAX_COMMENT + ZIP64_LOCATOR_LEN) as u64);
+    let window = len.min(TAIL);
     let tail = read_at(file, len - window, window as usize)?;
-    let mut found = None;
+    entries_in_tail(&tail)
+}
+
+fn entries_in_tail(tail: &[u8]) -> Result<u64, DeckError> {
+    let mut found: Option<u64> = None;
     for at in (0..=tail.len().saturating_sub(EOCD_LEN)).rev() {
-        if tail.len() < EOCD_LEN || tail[at..at + 4] != EOCD {
+        if tail.len() < at + EOCD_LEN || tail[at..at + 4] != EOCD {
             continue;
         }
         let record = &tail[at..at + EOCD_LEN];
-        let mut count = u64::from(u16::from_le_bytes([record[10], record[11]]));
-        let offset = u32::from_le_bytes([record[16], record[17], record[18], record[19]]);
-        if (count == u64::from(u16::MAX) || offset == u32::MAX) && at >= ZIP64_LOCATOR_LEN {
-            let locator = &tail[at - ZIP64_LOCATOR_LEN..at];
-            if locator[..4] == ZIP64_LOCATOR {
-                let mut start = [0; 8];
-                start.copy_from_slice(&locator[8..16]);
-                if let Ok(record) = read_at(file, u64::from_le_bytes(start), 40)
-                    && record[..4] == ZIP64_EOCD_SIG
-                {
-                    let mut total = [0; 8];
-                    total.copy_from_slice(&record[32..40]);
-                    let total = u64::from_le_bytes(total);
-                    count = if count == u64::from(u16::MAX) {
-                        total
-                    } else {
-                        count.max(total)
-                    };
-                }
-            }
+        let field16 = |i: usize| u16::from_le_bytes([record[i], record[i + 1]]);
+        let field32 =
+            |i: usize| u32::from_le_bytes([record[i], record[i + 1], record[i + 2], record[i + 3]]);
+        if at + EOCD_LEN + usize::from(field16(20)) > tail.len() {
+            continue;
         }
-        found = Some(found.map_or(count, |seen: u64| seen.max(count)));
+        let count = field16(10);
+        if count == u16::MAX || field32(12) == u32::MAX || field32(16) == u32::MAX {
+            return Err(DeckError::TooLarge);
+        }
+        found = Some(found.map_or(u64::from(count), |seen| seen.max(u64::from(count))));
     }
     found.ok_or(DeckError::Unreadable)
 }
@@ -134,4 +126,69 @@ fn read_at(file: &mut File, start: u64, len: usize) -> Result<Vec<u8>, DeckError
     file.read_exact(&mut bytes)
         .map_err(|_| DeckError::Unreadable)?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use super::*;
+
+    fn eocd(count: u16, size: u32, offset: u32, comment: u16) -> Vec<u8> {
+        let mut record = EOCD.to_vec();
+        record.extend([0; 4]);
+        record.extend(count.to_le_bytes());
+        record.extend(count.to_le_bytes());
+        record.extend(size.to_le_bytes());
+        record.extend(offset.to_le_bytes());
+        record.extend(comment.to_le_bytes());
+        record
+    }
+
+    fn zip64_tail(declared: u64) -> Vec<u8> {
+        let mut bytes = b"PK\x06\x06".to_vec();
+        bytes.extend(44u64.to_le_bytes());
+        bytes.extend([0; 20]);
+        bytes.extend(declared.to_le_bytes());
+        bytes.extend([0; 16]);
+        bytes.extend(b"PK\x06\x07");
+        bytes.extend([0; 4]);
+        bytes.extend(0u64.to_le_bytes());
+        bytes.extend(1u32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn zip64_hints_are_refused_before_the_directory_is_parsed() {
+        for (size, offset) in [(u32::MAX, 0), (0, u32::MAX)] {
+            let mut tail = zip64_tail(10_001);
+            tail.extend(eocd(5, size, offset, 0));
+            assert_eq!(entries_in_tail(&tail), Err(DeckError::TooLarge));
+        }
+        let mut tail = zip64_tail(3);
+        tail.extend(eocd(u16::MAX, 0, 0, 0));
+        assert_eq!(entries_in_tail(&tail), Err(DeckError::TooLarge));
+
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let mut tail = zip64_tail(10_001);
+        tail.extend(eocd(5, u32::MAX, 0, 0));
+        file.write_all(&tail).unwrap();
+        assert!(matches!(
+            Package::open(file.path()),
+            Err(DeckError::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn a_match_whose_comment_runs_past_the_end_is_not_a_record() {
+        let mut tail = eocd(60_000, 0, 0, 1_000);
+        tail.extend([0; 40]);
+        tail.extend(eocd(3, 0, 0, 0));
+        assert_eq!(entries_in_tail(&tail), Ok(3));
+
+        let mut tail = eocd(9, 0, 0, 4);
+        tail.extend(b"note");
+        assert_eq!(entries_in_tail(&tail), Ok(9));
+        assert_eq!(entries_in_tail(b"no record"), Err(DeckError::Unreadable));
+    }
 }
