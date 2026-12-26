@@ -11,9 +11,16 @@ import type { TextContent } from "../../api";
 import { currentPlatform } from "../../keyboard";
 import { languageFor } from "../tokens/languages";
 import { type Token, tokenize } from "../tokens/tokenize";
-import type { KindViewProps } from "../types";
+import type { KindViewProps, ViewerMode } from "../types";
 import { viewerText } from "../viewerApi";
 import "./code.css";
+import "./changes/changes.css";
+import { InlineDiff, inlineStarts } from "./changes/InlineDiff";
+import { type DiffLayout, ModeSwitch } from "./changes/ModeSwitch";
+import { buildModel, sideBlocks, sideRows } from "./changes/model";
+import { SideBySide } from "./changes/SideBySide";
+import { SummaryLine } from "./changes/SummaryLine";
+import { useChanges } from "./changes/useChanges";
 import { FindBar } from "./FindBar";
 import {
   FIND_CAP,
@@ -24,9 +31,10 @@ import {
   LINE_MAX_CHARS,
 } from "./find";
 import { GoToLine } from "./GoToLine";
-import { type LineMark, LineRow } from "./lines";
+import { changeMarks, EndRow, type LineMark, LineRow, RemovedRow } from "./lines";
 
 const WRAP_KEY = "peroun.viewer.wrap";
+const LAYOUT_KEY = "peroun.viewer.diffLayout";
 const NO_MATCHES = { matches: [] as FindMatch[], capped: false };
 
 type Doc = { lines: string[]; chars: number; crlf: boolean; lossy: boolean };
@@ -46,13 +54,29 @@ function readWrap(): boolean {
   }
 }
 
+function readLayout(): DiffLayout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "side" ? "side" : "inline";
+  } catch {
+    return "inline";
+  }
+}
+
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Without storage the choice lasts until the view closes.
+  }
+};
+
 const printableAscii = (key: string) => key.length === 1 && key >= " " && key <= "~";
 
 // A Latin layout keeps its letter; any other layout falls back to the physical key.
 const isLetter = (e: KeyboardEvent, letter: string) =>
   printableAscii(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`;
 
-export function CodeView({ file, line, reloadKey }: KindViewProps) {
+export function CodeView({ file, line, mode, reloadKey }: KindViewProps) {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tokens, setTokens] = useState<{ doc: Doc; lines: Token[][] } | null>(null);
@@ -70,6 +94,15 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const follow = useRef(false);
   const platform = currentPlatform();
+  const [view, setView] = useState<ViewerMode>(mode);
+  const [layout, setLayout] = useState(readLayout);
+  const [whole, setWhole] = useState(false);
+  const [hideRemoved, setHideRemoved] = useState(false);
+  const inline = useRef<HTMLDivElement>(null);
+  const side = useRef<VirtuosoHandle>(null);
+  const cursor = useRef(-1);
+
+  useEffect(() => setView(mode), [mode]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `reloadKey` is the trigger
   useEffect(() => {
@@ -110,6 +143,24 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
       live = false;
     };
   }, [doc, large, language]);
+
+  const { full, short } = useChanges(file, reloadKey, view === "diff" && !whole);
+  const overlay = full?.diff && !full.reason ? full.diff : null;
+  const model = useMemo(
+    () => (overlay && doc ? buildModel(overlay, doc.lines.length) : null),
+    [overlay, doc],
+  );
+  const changed = model != null && model.blocks.length > 0;
+  const diffMode = view === "diff" && changed;
+  const hunks = diffMode ? (whole ? overlay?.hunks : short?.diff?.hunks) : undefined;
+  const rows = useMemo(
+    () => (hunks && layout === "side" ? sideRows(hunks) : null),
+    [hunks, layout],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each is a new set of blocks
+  useEffect(() => {
+    cursor.current = -1;
+  }, [model, diffMode, hunks, layout]);
 
   const ready = doc != null;
   useEffect(() => {
@@ -200,7 +251,45 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
     list.current?.scrollToIndex({ index: found.matches[next].line, align: "center" });
   };
 
+  const pickLayout = (next: DiffLayout) => {
+    setLayout(next);
+    store(LAYOUT_KEY, next);
+  };
+  // Leaves the change a third of the way down, with what led to it above.
+  const third = () => -Math.round((root.current?.clientHeight ?? 0) / 3);
+  const stepChange = (by: 1 | -1) => {
+    let count = 0;
+    let reveal: (k: number) => void = () => {};
+    if (!diffMode && model) {
+      count = model.blocks.length;
+      reveal = (k) =>
+        list.current?.scrollToIndex({ index: model.blocks[k], align: "start", offset: third() });
+    } else if (diffMode && rows) {
+      const starts = sideBlocks(rows);
+      count = starts.length;
+      reveal = (k) =>
+        side.current?.scrollToIndex({ index: starts[k], align: "start", offset: third() });
+    } else if (diffMode) {
+      const starts = inlineStarts(inline.current);
+      count = starts.length;
+      reveal = (k) => {
+        const box = starts[k].closest("figure");
+        if (box) box.scrollTop = starts[k].offsetTop - box.clientHeight / 3;
+      };
+    }
+    const next = cursor.current + by;
+    if (next < 0 || next >= count) return;
+    cursor.current = next;
+    reveal(next);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "F7" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      stepChange(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (diffMode) return;
     const primary = platform === "mac" ? e.metaKey : e.ctrlKey;
     const other = platform === "mac" ? e.ctrlKey : e.metaKey;
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && isLetter(e, "g")) {
@@ -225,23 +314,49 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
   ].filter((note): note is string => typeof note === "string");
   const lineTokens = tokens && tokens.doc === doc ? tokens.lines : null;
 
+  const lineCount = doc?.lines.length ?? 0;
   const row = (i: number) => {
+    const removed = model?.removedAt.get(i);
+    const above =
+      removed && !hideRemoved ? removed.map((r) => <RemovedRow key={r.oldNo} line={r} />) : null;
+    if (i >= lineCount) {
+      return (
+        <>
+          {above}
+          <EndRow folded={hideRemoved} />
+        </>
+      );
+    }
     const text = doc?.lines[i] ?? "";
     const own = text.length <= LINE_MAX_CHARS ? lineTokens?.[i] : undefined;
-    const marks: LineMark[] = (byLine.get(i) ?? []).map(({ match, n }) => ({
-      start: match.start,
-      end: match.end,
-      current: n === active,
-    }));
+    const kind = model?.kinds[i] ?? null;
+    const hits = byLine.get(i) ?? [];
+    const marks: LineMark[] =
+      hits.length > 0
+        ? hits.map(({ match, n }) => ({
+            start: match.start,
+            end: match.end,
+            current: n === active,
+          }))
+        : changeMarks(model?.parts.get(i), text);
     return (
-      <LineRow
-        number={i + 1}
-        tokens={own ?? [{ text, type: null }]}
-        marks={marks}
-        target={i === target}
-      />
+      <>
+        {above}
+        <LineRow
+          number={i + 1}
+          tokens={own ?? [{ text, type: null }]}
+          marks={marks}
+          target={i === target}
+          change={
+            model
+              ? { kind, deletion: removed != null && kind !== "changed", folded: hideRemoved }
+              : undefined
+          }
+        />
+      </>
     );
   };
+  const total = lineCount + (model?.removedAt.has(lineCount) ? 1 : 0);
 
   const digits = String(doc?.lines.length ?? 1).length;
   const style = { "--gutter-digits": `${digits}ch` } as CSSProperties;
@@ -257,21 +372,57 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
       onKeyDown={onKeyDown}
     >
       <div className="code-toolbar">
-        <button type="button" aria-pressed={wrap} title="Alt+Z" onClick={toggleWrap}>
-          Wrap lines
-        </button>
-        <button type="button" title="Ctrl+G" onClick={openGoTo}>
-          Go to line
-        </button>
-        <button
-          ref={findButton}
-          type="button"
-          title={platform === "mac" ? "⌘F" : "Ctrl+F"}
-          onClick={openFind}
-        >
-          Find
-        </button>
+        {diffMode ? null : (
+          <>
+            <button type="button" aria-pressed={wrap} title="Alt+Z" onClick={toggleWrap}>
+              Wrap lines
+            </button>
+            <button type="button" title="Ctrl+G" onClick={openGoTo}>
+              Go to line
+            </button>
+            <button
+              ref={findButton}
+              type="button"
+              title={platform === "mac" ? "⌘F" : "Ctrl+F"}
+              onClick={openFind}
+            >
+              Find
+            </button>
+          </>
+        )}
+        {changed ? (
+          <>
+            <ModeSwitch
+              mode={view}
+              onMode={setView}
+              layout={layout}
+              onLayout={pickLayout}
+              whole={whole}
+              onWhole={setWhole}
+            />
+            {!diffMode && model.removed > 0 ? (
+              <button
+                type="button"
+                aria-pressed={hideRemoved}
+                onClick={() => setHideRemoved(!hideRemoved)}
+              >
+                Hide removed lines
+              </button>
+            ) : null}
+            <button type="button" title="Shift+F7" onClick={() => stepChange(-1)}>
+              Previous change
+            </button>
+            <button type="button" title="F7" onClick={() => stepChange(1)}>
+              Next change
+            </button>
+          </>
+        ) : null}
       </div>
+      <SummaryLine
+        reason={full?.reason ?? null}
+        counts={model}
+        onShowDiff={changed && !diffMode ? () => setView("diff") : null}
+      />
       {notes.length > 0 ? (
         <div className="code-notes">
           {notes.map((note) => (
@@ -279,10 +430,10 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
           ))}
         </div>
       ) : null}
-      {goToOpen && doc ? (
+      {goToOpen && doc && !diffMode ? (
         <GoToLine count={doc.lines.length} onGo={goTo} onClose={closeGoTo} />
       ) : null}
-      {findOpen ? (
+      {findOpen && !diffMode ? (
         <FindBar
           query={query}
           matchCase={matchCase}
@@ -300,11 +451,19 @@ export function CodeView({ file, line, reloadKey }: KindViewProps) {
           {error}
         </p>
       ) : null}
-      {doc ? (
+      {diffMode ? (
+        rows ? (
+          <SideBySide rows={rows} listRef={side} />
+        ) : hunks ? (
+          <InlineDiff hunks={hunks} rootRef={inline} />
+        ) : short?.reason ? (
+          <p className="code-summary">{short.reason}</p>
+        ) : null
+      ) : doc ? (
         <div className="code-lines">
           <Virtuoso
             ref={list}
-            totalCount={doc.lines.length}
+            totalCount={total}
             initialTopMostItemIndex={initialTop}
             itemContent={row}
           />

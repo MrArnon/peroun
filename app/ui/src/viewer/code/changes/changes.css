@@ -1,0 +1,159 @@
+.code-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.code-summary-plus,
+.code-summary-minus {
+  font-family: var(--font-mono);
+}
+
+.code-summary-plus {
+  color: var(--add-bar);
+}
+
+.code-summary-minus {
+  color: var(--del-bar);
+}
+
+.code-radios {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.code-radios label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.code-line.diff-add,
+.code-line.diff-del {
+  box-shadow: none;
+}
+
+.code-line.diff-add .code-gutter {
+  background: var(--add-bg);
+}
+
+.code-line.diff-del .code-gutter {
+  background: var(--del-bg);
+}
+
+.code-gutter-old {
+  font-style: italic;
+}
+
+.code-change {
+  position: relative;
+  flex: none;
+  width: 6px;
+  margin-right: var(--space-1);
+}
+
+.code-change-bar {
+  position: absolute;
+  inset: 0 1px;
+}
+
+.code-change-bar-added {
+  background: var(--add-bar);
+}
+
+/* Changed lines get a hollow bar, so the shape differs from an added line's, not only the colour. */
+.code-change-bar-changed {
+  border: 2px solid var(--info-edge);
+  border-block: none;
+}
+
+.code-change-triangle {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid var(--del-bar);
+}
+
+.code-end {
+  min-height: 0.75em;
+}
+
+.code-line mark[data-change="add"],
+.code-side-cell mark[data-change="add"] {
+  border-radius: 2px;
+  background: var(--add-word-bg);
+  color: var(--add-word-fg);
+}
+
+.code-line mark[data-change="del"],
+.code-side-cell mark[data-change="del"] {
+  border-radius: 2px;
+  background: var(--del-word-bg);
+  color: var(--del-word-fg);
+}
+
+:is(.code-line, .code-side-cell) mark[data-change] :is(.tok, .text-control) {
+  color: inherit;
+}
+
+.code-side-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.code-side-cell {
+  display: flex;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+
+.code-side-cell .code-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-side-cell.diff-add .code-gutter {
+  background: var(--add-bg);
+}
+
+.code-side-cell.diff-del .code-gutter {
+  background: var(--del-bg);
+}
+
+.code-side-filler {
+  background: var(--surface-2-bg);
+}
+
+.code-side-header,
+.code-inline .changes-hunk {
+  padding: 0 var(--space-2);
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+  white-space: pre;
+}
+
+.code-inline {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.code-inline .diff {
+  position: relative;
+  flex: 1;
+  max-height: none;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
