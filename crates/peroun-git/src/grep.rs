@@ -20,6 +20,8 @@ const NOT_VALID: &str = "This search is not valid";
 const ERROR_CHARS: usize = 200;
 const STDERR_KEPT: u64 = 64 * 1024;
 const TICK: Duration = Duration::from_millis(20);
+/// Bytes of one line that are searched and decoded; a longer line's rest is never looked at.
+const LINE_WINDOW: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrepQuery {
@@ -141,6 +143,8 @@ impl Search<'_> {
             "grep",
             "--no-color",
             "--no-textconv",
+            // One thread writes as it goes; more keep each file's whole output until it is done.
+            "--threads=1",
             "-I",
             "-z",
             "-n",
@@ -228,10 +232,9 @@ impl Search<'_> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(GitError::NotFound),
             Err(_) => return Err(GitError::Failed("git could not run".to_string())),
         };
-        let chunks = read_chunks(child.stdout.take());
+        let chunks = read_chunks(child.stdout.take(), self.max_output);
         let stderr = read_stderr(child.stderr.take());
         let mut pending: Vec<u8> = Vec::new();
-        let mut read = 0usize;
         loop {
             if self.stop.load(Ordering::SeqCst) {
                 return Ok(end(child, End::Stopped));
@@ -242,17 +245,22 @@ impl Search<'_> {
                 None => TICK,
             };
             match chunks.recv_timeout(wait) {
-                Ok(chunk) => {
-                    read += chunk.len();
+                Ok(Chunk::Over) => return Ok(end(child, End::Enough)),
+                Ok(Chunk::Data(chunk)) => {
                     pending.extend_from_slice(&chunk);
                     let mut more = true;
                     // A record ends with a line feed, so a chunk without one completes none.
                     if chunk.contains(&b'\n') {
                         let used;
-                        (used, more) = records(&pending, &mut each);
+                        (used, more) = records(&pending, &mut |r| {
+                            !self.stop.load(Ordering::SeqCst) && each(r)
+                        });
                         pending.drain(..used);
                     }
-                    if !more || read > self.max_output {
+                    if self.stop.load(Ordering::SeqCst) {
+                        return Ok(end(child, End::Stopped));
+                    }
+                    if !more {
                         return Ok(end(child, End::Enough));
                     }
                 }
@@ -303,16 +311,32 @@ fn end(mut child: Child, how: End) -> End {
     how
 }
 
-fn read_chunks(source: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
-    let (tx, rx) = mpsc::channel();
+enum Chunk {
+    Data(Vec<u8>),
+    /// Git printed more than `max` bytes; nothing more is read.
+    Over,
+}
+
+const CHUNK_BYTES: usize = 64 * 1024;
+/// Chunks read ahead of the consumer; past them the reader, and then git, wait.
+const CHUNKS_AHEAD: usize = 4;
+
+fn read_chunks(source: Option<impl Read + Send + 'static>, max: usize) -> mpsc::Receiver<Chunk> {
+    let (tx, rx) = mpsc::sync_channel(CHUNKS_AHEAD);
     if let Some(mut source) = source {
         std::thread::spawn(move || {
-            let mut buf = vec![0u8; 64 * 1024];
+            let mut buf = vec![0u8; CHUNK_BYTES];
+            let mut read = 0usize;
             loop {
                 match source.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        if tx.send(buf[..n].to_vec()).is_err() {
+                        read += n;
+                        if tx.send(Chunk::Data(buf[..n].to_vec())).is_err() {
+                            break;
+                        }
+                        if read > max {
+                            let _ = tx.send(Chunk::Over);
                             break;
                         }
                     }
@@ -448,6 +472,25 @@ fn strip_cr(text: &[u8]) -> &[u8] {
     text.strip_suffix(b"\r").unwrap_or(text)
 }
 
+/// The line without its `\r`, cut to [`LINE_WINDOW`] bytes at a character start.
+fn line_text(text: &[u8]) -> &[u8] {
+    let text = strip_cr(text);
+    if text.len() <= LINE_WINDOW {
+        return text;
+    }
+    let mut cut = LINE_WINDOW;
+    while cut > LINE_WINDOW - 3 && text[cut] & 0xC0 == 0x80 {
+        cut -= 1;
+    }
+    &text[..cut]
+}
+
+/// Whether a cut line's first match, at git's 1-based byte `column`, starts past the window.
+fn past_window(text: &[u8], column: u32) -> bool {
+    let kept = line_text(text).len();
+    kept < strip_cr(text).len() && (column as usize).saturating_sub(1) >= kept
+}
+
 fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
@@ -546,8 +589,9 @@ impl Needle {
         }
     }
 
-    /// Every occurrence in the line that does not overlap an earlier one, as character ranges.
-    fn spans(&self, d: &Decoded) -> Vec<(usize, usize)> {
+    /// The first `room` occurrences in the line that do not overlap an earlier one, as character
+    /// ranges.
+    fn spans(&self, d: &Decoded, room: usize) -> Vec<(usize, usize)> {
         let folded: Vec<char>;
         let hay = if self.fold {
             folded = d.chars.iter().map(|&c| lower(c)).collect();
@@ -563,6 +607,9 @@ impl Needle {
             let bounded = !self.whole_word
                 || ((start == 0 || !word(hay[start - 1])) && (end == hay.len() || !word(hay[end])));
             if start >= free && bounded {
+                if spans.len() == room {
+                    break;
+                }
                 spans.push((start, end));
                 free = end;
             }
@@ -622,6 +669,10 @@ impl Collect {
         Ok(files.len() - 1)
     }
 
+    fn room(&self) -> usize {
+        MAX_GREP_MATCHES - self.result.matches
+    }
+
     /// Adds `hits` up to the match cap; answers false once the cap stops the search.
     fn add(&mut self, file: usize, mut hits: Vec<GrepHit>) -> bool {
         let room = MAX_GREP_MATCHES - self.result.matches;
@@ -673,14 +724,18 @@ impl Search<'_> {
             let Some(path) = paths.get(r.path) else {
                 return true;
             };
+            if past_window(r.text, r.column) {
+                return true;
+            }
+            let text = line_text(r.text);
+            let start = (r.column as usize).saturating_sub(1);
             let Ok(file) = out.file(path) else {
                 return false;
             };
-            let text = strip_cr(r.text);
             let d = decode(text);
-            let mut spans = needle.spans(&d);
+            // One past the room, so a line that fills it marks the result capped.
+            let mut spans = needle.spans(&d, out.room() + 1);
             if spans.is_empty() {
-                let start = (r.column as usize).saturating_sub(1);
                 spans.push(d.widen(start, start + self.query.text.len()));
             }
             out.add(file, line_hits(r.line, &d, &spans))
@@ -696,21 +751,25 @@ struct Found {
     column: u32,
     text: Vec<u8>,
     spans: Vec<(usize, usize)>,
+    /// A match could not be placed in the window, so neither can any later one on the line.
+    done: bool,
 }
 
 impl Found {
     /// Places a match `-o` printed: the line's first at git's column, each later one by a
     /// forward search from the end of the one before, since git's later columns are wrong.
     fn place(&mut self, column: u32, matched: &[u8], whole_word: bool) -> bool {
-        if matched.is_empty() {
+        if matched.is_empty() || self.done {
             return false;
         }
         let start = match self.spans.last() {
-            None => (column as usize).saturating_sub(1).min(self.text.len()),
-            Some(&(_, end)) => match find(&self.text, matched, end, whole_word) {
-                Some(start) => start,
-                None => return false,
-            },
+            None if (column as usize).saturating_sub(1) >= self.text.len() => None,
+            None => Some((column as usize).saturating_sub(1)),
+            Some(&(_, end)) => find(&self.text, matched, end, whole_word),
+        };
+        let Some(start) = start else {
+            self.done = true;
+            return false;
         };
         let end = (start + matched.len()).min(self.text.len());
         self.spans.push((start, end));
@@ -765,6 +824,10 @@ impl Search<'_> {
             let Some(path) = paths.get(r.path) else {
                 return true;
             };
+            if past_window(r.text, r.column) {
+                return true;
+            }
+            let text = line_text(r.text);
             if found.len() >= MAX_GREP_MATCHES {
                 capped = true;
                 return false;
@@ -780,8 +843,9 @@ impl Search<'_> {
                 file: names.len() - 1,
                 line: r.line,
                 column: r.column,
-                text: strip_cr(r.text).to_vec(),
+                text: text.to_vec(),
                 spans: Vec::new(),
+                done: false,
             });
             true
         })?;
@@ -907,5 +971,67 @@ mod tests {
             let hit = &got.files[0].hits[0];
             assert_eq!((hit.column, hit.length), (2, 5), "regex: {regex}");
         }
+    }
+
+    /// Up to `left` bytes of `x`, counting what was read.
+    struct Endless {
+        left: usize,
+        read: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Read for Endless {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(self.left);
+            buf[..n].fill(b'x');
+            self.left -= n;
+            self.read.fetch_add(n, Ordering::SeqCst);
+            Ok(n)
+        }
+    }
+
+    fn endless(left: usize) -> (Endless, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        (
+            Endless {
+                left,
+                read: read.clone(),
+            },
+            read,
+        )
+    }
+
+    #[test]
+    fn the_reader_waits_for_a_slow_consumer() {
+        let (source, read) = endless(64 << 20);
+        let chunks = read_chunks(Some(source), usize::MAX);
+        let ahead = 1 << 20;
+        let mut last = usize::MAX;
+        // Wait until the reader stops moving.
+        while read.load(Ordering::SeqCst) != last && read.load(Ordering::SeqCst) <= ahead {
+            last = read.load(Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            read.load(Ordering::SeqCst) <= ahead,
+            "read ahead {last} bytes"
+        );
+        drop(chunks);
+    }
+
+    #[test]
+    fn the_reader_stops_past_its_bound() {
+        let max = 1 << 20;
+        let (source, read) = endless(64 << 20);
+        let mut data = 0usize;
+        let mut over = false;
+        for chunk in read_chunks(Some(source), max) {
+            match chunk {
+                Chunk::Data(d) => data += d.len(),
+                Chunk::Over => over = true,
+            }
+        }
+        assert!(over);
+        assert!(data <= max + CHUNK_BYTES, "{data} bytes handed on");
+        assert!(read.load(Ordering::SeqCst) <= max + CHUNK_BYTES);
     }
 }

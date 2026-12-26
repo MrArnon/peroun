@@ -11,5 +11,8 @@ publish.workspace = true
 [dev-dependencies]
 tempfile = "3"
 
+[target.'cfg(unix)'.dev-dependencies]
+nix = { version = "0.32", default-features = false, features = ["resource"] }
+
 [lints]
 workspace = true
