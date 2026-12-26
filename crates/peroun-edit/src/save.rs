@@ -204,7 +204,7 @@ fn replace(tmp: &Path, path: &Path) -> Result<(), EditError> {
                     return Err(EditError::InUse);
                 }
                 tries += 1;
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(Duration::from_millis(100));
             }
             Err(e) => return Err(io_error(&e)),
         }
