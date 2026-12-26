@@ -72,10 +72,7 @@ impl Reader {
     fn rows_at(&mut self, indices: &[u64]) -> Result<Vec<Row>, TableError> {
         match self {
             Self::Csv(csv) => csv.rows_at(indices),
-            Self::Sheet(sheet) => Ok(indices
-                .iter()
-                .map_while(|&index| sheet.rows(index, 1).pop())
-                .collect()),
+            Self::Sheet(sheet) => Ok(sheet.rows_at(indices)),
             Self::Parquet(parquet) => parquet.rows_at(indices),
         }
     }

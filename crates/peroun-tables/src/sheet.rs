@@ -1,6 +1,5 @@
 use std::fs::File;
 use std::io::{BufReader, Seek, SeekFrom};
-use std::ops::Range;
 
 use calamine::{Reader, SheetType, SheetVisible, Xlsx};
 use zip::ZipArchive;
@@ -145,12 +144,20 @@ impl SheetTable {
         self.page(offset.saturating_add(skip)..end + skip, PAGE_MAX_BYTES)
     }
 
-    /// The rows of `range`, stopping before the held text and padded cells pass `budget`.
-    fn page(&self, range: Range<u64>, budget: usize) -> Vec<Row> {
+    /// The rows at `indices` in the order given, as one page.
+    pub(crate) fn rows_at(&self, indices: &[u64]) -> Vec<Row> {
+        let skip = u64::from(self.header);
+        let count = self.row_count();
+        let rows = indices.iter().take_while(|&&index| index < count);
+        self.page(rows.map(|&index| index + skip), PAGE_MAX_BYTES)
+    }
+
+    /// The rows of `rows`, stopping before the held text and padded cells pass `budget`.
+    fn page(&self, rows: impl IntoIterator<Item = u64>, budget: usize) -> Vec<Row> {
         let slots = self.store.width().saturating_mul(CELL_BYTES);
         let mut cost = 0_usize;
         let mut out = Vec::new();
-        for index in range {
+        for index in rows {
             let row = self.store.row(index);
             let text: usize = row.iter().flatten().map(String::len).sum();
             cost = cost.saturating_add(slots).saturating_add(text);

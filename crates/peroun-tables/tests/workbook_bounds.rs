@@ -113,6 +113,11 @@ fn a_wide_sheet_answers_pages_within_the_page_budget() {
         seen += page.len() as u64;
     }
     assert_eq!(table.find("fake", None, true).unwrap(), Some((599, 16_383)));
+    table.sort(Some(0), false).unwrap();
+    let sorted = table.rows(0, 500).unwrap();
+    assert!(!sorted.is_empty());
+    assert!(sorted.len() * 16_384 * size_of::<Option<String>>() <= PAGE_BYTES);
+    assert_eq!(table.rows(599, 500).unwrap().len(), 1);
 }
 
 fn items(n: u64) -> String {
