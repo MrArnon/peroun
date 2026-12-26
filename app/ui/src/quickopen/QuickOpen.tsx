@@ -93,6 +93,8 @@ export function QuickOpen({ folder, recent, openFile, onClose }: QuickOpenProps)
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // Keys that compose text with an input method belong to the input method.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const n = rows.length;
     if (e.key === "ArrowDown" && n) setSelected((current + 1) % n);
     else if (e.key === "ArrowUp" && n) setSelected((current - 1 + n) % n);

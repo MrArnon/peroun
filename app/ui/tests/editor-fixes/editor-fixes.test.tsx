@@ -185,10 +185,10 @@ test("columns_count_characters", async () => {
   await waitFor(() => expect(statusStrip()).toHaveTextContent("Ln 1, Col 3"));
 });
 
-test("link_column_counts_characters", async () => {
+test("link_column_counts_utf16_units", async () => {
   const text = "\u{1F600}\u{1F600}abc\n";
   open(text);
-  await mount({ line: 1, column: 4 }, { until: text });
+  await mount({ line: 1, column: 6 }, { until: text });
   await waitFor(() => expect(cm().state.selection.main.head).toBe(5));
 });
 

@@ -22,6 +22,7 @@ import {
   type EditorHandle,
   editorFor,
   isDirty,
+  onQuitRefused,
   park,
   registerEditor,
   setDirty,
@@ -59,9 +60,13 @@ type Parked = {
   writable: boolean;
   readOnly: string | null;
   name: string;
+  // Where a save still in flight at the unmount reports, once an editor took this state back.
+  follow?: (saved: Saved) => void;
 };
 
-type Session = Omit<Parked, "state"> & {
+type Saved = { base: EditBase; saved: Text; read: Ends };
+
+type Session = Omit<Parked, "state" | "follow"> & {
   view: View | null;
   // The language glue's extension, kept across a new state.
   lang: Extension;
@@ -83,7 +88,7 @@ function tooLong(text: string): boolean {
   }
 }
 
-// Columns count characters, so a surrogate pair is one.
+// The status strip counts characters, so a surrogate pair is one.
 function columnOf(text: string): number {
   let column = 1;
   for (let i = 0; i < text.length; i++, column++) {
@@ -96,13 +101,11 @@ function columnOf(text: string): number {
   return column;
 }
 
+// Columns that come in (links, search, language servers) count UTF-16 units; never split a pair.
 function offsetOf(text: string, column: number): number {
-  let at = 0;
-  for (let n = 1; n < column && at < text.length; n++) {
-    const c = text.codePointAt(at) ?? 0;
-    at += c > 0xffff ? 2 : 1;
-  }
-  return at;
+  const at = Math.min(Math.max(Math.trunc(column) - 1, 0), text.length);
+  const c = text.charCodeAt(at);
+  return c >= 0xdc00 && c <= 0xdfff && at > 0 ? at - 1 : at;
 }
 
 function readWrap(): boolean {
@@ -125,7 +128,11 @@ const endsChanged = (read: LineEnds, chosen: Ends | null) =>
 function parkedHandle(path: string, p: Parked): EditorHandle {
   return {
     blocked: () =>
-      endsToWrite(p.read, p.chosen) ? null : `${p.name} mixes line ends; open it to choose`,
+      !p.base || !p.writable
+        ? `${p.name} cannot be saved; open it to copy the text`
+        : endsToWrite(p.read, p.chosen)
+          ? null
+          : `${p.name} mixes line ends; open it to choose`,
     discard: () => drop(path),
     save: async () => {
       const ends = endsToWrite(p.read, p.chosen);
@@ -359,13 +366,13 @@ export function EditorView(props: EditorProps) {
     name: live.current.name,
   });
 
-  const save = async (hash?: string): Promise<boolean> => {
+  const save = async (hash?: string, quiet = false): Promise<boolean> => {
     const s = session.current;
     const f = live.current.file;
     if (!s.view || !s.setup || !f || !s.base || !s.writable || s.saving) return false;
     let write = endsToWrite(s.read, s.chosen);
     if (!write) {
-      if (!live.current.visible) return false;
+      if (!live.current.visible || quiet) return false;
       const choice = await question(MIXED, ["LF", "CRLF", "Cancel"]);
       if (choice === "Cancel") return false;
       write = choice === "CRLF" ? "crlf" : "lf";
@@ -390,7 +397,9 @@ export function EditorView(props: EditorProps) {
     if (s.view !== view) {
       const p = parkedBy.current;
       if (out.kind !== "saved" || !p) return out.kind === "saved";
-      Object.assign(p.state, { base: out.base, saved: doc, read: write });
+      const done: Saved = { base: out.base, saved: doc, read: write };
+      Object.assign(p.state, done);
+      p.state.follow?.(done);
       const clean = isClean(p.state.state.doc, doc) && !endsChanged(write, p.state.chosen);
       if (clean && editorFor(path) === p.handle) {
         unpark(path);
@@ -437,6 +446,9 @@ export function EditorView(props: EditorProps) {
       closeLanguage();
       view.destroy();
       s.view = null;
+      // The owner chose to drop the text, so nothing is left to guard.
+      s.marked = false;
+      setDirty(path, false);
       setPhase("long");
       return;
     }
@@ -539,15 +551,22 @@ export function EditorView(props: EditorProps) {
 
   const blocked = () => {
     const s = session.current;
-    if (live.current.visible || endsToWrite(s.read, s.chosen)) return null;
-    return `${live.current.name} mixes line ends; open it to choose`;
+    const { name: n, file: f, visible: shown } = live.current;
+    if (gone || !f || !s.base || conflict?.disk === null)
+      return `${n} is gone from disk; open it to copy the text`;
+    if (conflict) return `${n} changed on disk; open it to choose`;
+    if (!s.writable) return `${n} is read-only`;
+    if (endsToWrite(s.read, s.chosen)) return null;
+    return shown
+      ? `${n} mixes line ends; choose LF or CRLF under its text`
+      : `${n} mixes line ends; open it to choose`;
   };
 
   const act = useRef({ onUpdate, save, discard, blocked, step, toggleWrap });
   act.current = { onUpdate, save, discard, blocked, step, toggleWrap };
   const handle = useMemo<EditorHandle>(
     () => ({
-      save: () => act.current.save(),
+      save: (quiet) => act.current.save(undefined, quiet),
       discard: () => act.current.discard(),
       blocked: () => act.current.blocked(),
     }),
@@ -648,6 +667,18 @@ export function EditorView(props: EditorProps) {
     const f = live.current.file;
     s.marked = isDirty(path);
     const unregister = registerEditor(path, handle);
+    let again: Parked | null = null;
+    if (taken)
+      taken.follow = (d) => {
+        if (again) {
+          Object.assign(again, d);
+          again.follow?.(d);
+          return;
+        }
+        Object.assign(s, d);
+        setEnds({ read: d.read, chosen: s.chosen });
+        syncDirty();
+      };
     const library = import("./library");
     library.catch(() => {});
     (async () => {
@@ -671,12 +702,16 @@ export function EditorView(props: EditorProps) {
       const view = s.view;
       if (view && s.marked) {
         const { setup: _s, view: _v, marked: _m, saving: _g, lang: _l, ...rest } = s;
-        const parked: Parked = { ...rest, state: view.state };
+        // The session copied the taken state's follow; the new parked state starts without one.
+        const parked: Parked = { ...rest, state: view.state, follow: undefined };
+        again = parked;
         const held = parkedHandle(path, parked);
         parkedBy.current = { state: parked, handle: held };
         park(path, parked, held);
-      } else if (!view && taken) park(path, taken, parkedHandle(path, taken));
-      else unregister();
+      } else if (!view && taken) {
+        taken.follow = undefined;
+        park(path, taken, parkedHandle(path, taken));
+      } else unregister();
       closeLanguage();
       view?.destroy();
       s.view = null;
@@ -709,6 +744,18 @@ export function EditorView(props: EditorProps) {
     const { view, setup } = session.current;
     view?.dispatch({ effects: setup?.overlay.setHidden.of(hideRemoved) });
   }, [hideRemoved]);
+
+  useEffect(
+    () =>
+      onQuitRefused(() => {
+        if (session.current.marked)
+          setProblem({
+            text: "Quit stopped: this file has unsaved changes; save it first",
+            reload: false,
+          });
+      }),
+    [],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when first shown writable
   useEffect(() => {
@@ -849,7 +896,12 @@ export function EditorView(props: EditorProps) {
         <button type="button" title="Ctrl+G" onClick={withView((v, l) => l.gotoLine(v))}>
           Go to line
         </button>
-        <button type="button" aria-pressed={wrap} title="Alt+Z" onClick={toggleWrap}>
+        <button
+          type="button"
+          aria-pressed={wrap}
+          title={platform === "mac" ? undefined : "Alt+Z"}
+          onClick={toggleWrap}
+        >
           Wrap lines
         </button>
         {summary.counts && summary.counts.removed > 0 ? (
