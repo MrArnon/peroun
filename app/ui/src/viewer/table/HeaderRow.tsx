@@ -7,12 +7,21 @@ export type HeaderProps = {
   sort: TableInfo["sort"];
   widths: number[];
   numWidth: number;
+  selectedColumn: number;
   onSort: (column: number) => void;
 };
 
-export function HeaderRow({ columns, sort, widths, numWidth, onSort }: HeaderProps) {
+export function HeaderRow({
+  columns,
+  sort,
+  widths,
+  numWidth,
+  selectedColumn,
+  width,
+  onSort,
+}: HeaderProps & { width: number }) {
   return (
-    <div role="row" aria-rowindex={1} className="tv-row tv-head">
+    <div role="row" aria-rowindex={1} className="tv-row tv-head" style={{ width }}>
       <div role="columnheader" aria-colindex={1} className="tv-num" style={{ width: numWidth }}>
         <span className="visually-hidden">Row</span>
       </div>
@@ -28,8 +37,11 @@ export function HeaderRow({ columns, sort, widths, numWidth, onSort }: HeaderPro
             className="tv-cell"
             style={{ width: widths[i] }}
           >
+            {/* One header tab stop, so the grid stays reachable while the selected row is scrolled away. */}
             <button
               type="button"
+              tabIndex={i === selectedColumn ? 0 : -1}
+              data-head={i}
               title={`${column.name} (${column.type})`}
               onClick={() => onSort(i)}
             >

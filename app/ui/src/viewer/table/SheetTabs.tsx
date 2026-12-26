@@ -1,8 +1,13 @@
 import type { KeyboardEvent } from "react";
 
-type Props = { sheets: string[]; current: number; onSelect: (sheet: number) => void };
+type Props = {
+  sheets: string[];
+  current: number;
+  controls: string;
+  onSelect: (sheet: number) => void;
+};
 
-export function SheetTabs({ sheets, current, onSelect }: Props) {
+export function SheetTabs({ sheets, current, controls, onSelect }: Props) {
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -20,6 +25,7 @@ export function SheetTabs({ sheets, current, onSelect }: Props) {
           type="button"
           role="tab"
           aria-selected={i === current}
+          aria-controls={controls}
           tabIndex={i === current ? 0 : -1}
           onClick={() => onSelect(i)}
         >
