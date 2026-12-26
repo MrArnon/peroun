@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -39,6 +40,8 @@ const STATUS_GAP: Duration = Duration::from_millis(200);
 /// A server's decoded events waiting for the hub; past it, its reader waits.
 const EVENTS_BOUND: usize = 4;
 const TARGETS_WITHIN: Duration = Duration::from_secs(2);
+const RESOLVE_WITHIN: Duration = Duration::from_millis(500);
+const MAX_RESOLVING: usize = 4;
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 const INIT_TIMEOUT: Duration = Duration::from_secs(30);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -153,6 +156,8 @@ struct Inner {
     sink: Sink,
     state: Mutex<State>,
     stopping: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// Helper threads still resolving a published path, a stalled mount for one.
+    resolving: Arc<AtomicUsize>,
 }
 
 #[derive(Default)]
@@ -965,10 +970,33 @@ impl Inner {
         if !folder.is_some_and(|f| lexically_inside(&path, &f)) {
             return Vec::new();
         }
-        let Ok(real) = std::fs::canonicalize(&path) else {
+        let Some(real) = self.canonical_soon(path.clone()) else {
             return Vec::new();
         };
         matching(&lock(&self.state), Some(&real)).unwrap_or_default()
+    }
+
+    /// A local path's canonical form from a helper thread; none past `RESOLVE_WITHIN`, or at
+    /// once while `MAX_RESOLVING` earlier ones still hang.
+    fn canonical_soon(&self, path: PathBuf) -> Option<PathBuf> {
+        if self.resolving.fetch_add(1, Ordering::SeqCst) >= MAX_RESOLVING {
+            self.resolving.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        let resolving = Arc::clone(&self.resolving);
+        let (tx, rx) = mpsc::sync_channel(1);
+        let spawned = std::thread::Builder::new()
+            .name("lsp-resolve".into())
+            .spawn(move || {
+                let real = canonical(&path).ok().filter(|p| is_local(p));
+                resolving.fetch_sub(1, Ordering::SeqCst);
+                let _ = tx.send(real);
+            });
+        if spawned.is_err() {
+            self.resolving.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        rx.recv_timeout(RESOLVE_WITHIN).ok().flatten()
     }
 
     /// Sends a document's diagnostics while the document is still open with this server.
@@ -1007,6 +1035,14 @@ fn is_local(path: &Path) -> bool {
             Component::Prefix(p) => matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)),
             _ => true,
         })
+}
+
+fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    #[cfg(test)]
+    if path.file_name() == Some(OsStr::new(tests::STALLED)) {
+        std::thread::sleep(tests::STALL);
+    }
+    std::fs::canonicalize(path)
 }
 
 /// A local path with no `..` that lies under `folder`.
@@ -1142,6 +1178,7 @@ impl LspHub {
                 ..State::default()
             }),
             stopping: Mutex::default(),
+            resolving: Arc::default(),
         });
         LspHub { inner }
     }
@@ -2202,6 +2239,37 @@ mod tests {
         }
     }
 
+    pub(super) const STALLED: &str = "stalled.fakelang";
+    pub(super) const STALL: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn a_stalled_path_inside_the_folder_holds_the_events_briefly() {
+        let (lab, _seen) = recording(json!({}));
+        let doc = lab.open("fake\n").doc_id;
+        let (key, generation, own) = {
+            let st = lock(&lab.hub.inner.state);
+            let key = st.docs[&doc].key.clone();
+            let generation = st.servers[&key].generation;
+            (key, generation, st.docs[&doc].uri.clone())
+        };
+        let stalled = lab.base.join("alpha").join("gamma").join(STALLED);
+        let uri = url::Url::from_file_path(&stalled).unwrap().to_string();
+        let inner = &lab.hub.inner;
+        let started = Instant::now();
+        for _ in 0..12 {
+            assert!(inner.diagnostic_targets(&key, generation, &uri).is_empty());
+        }
+        let took = started.elapsed();
+        assert!(
+            took < RESOLVE_WITHIN * 6,
+            "{took:?} for twelve stalled paths"
+        );
+        assert!(inner.resolving.load(Ordering::SeqCst) <= MAX_RESOLVING);
+        let quick = Instant::now();
+        assert_eq!(inner.diagnostic_targets(&key, generation, &own), vec![doc]);
+        assert!(quick.elapsed() < RESOLVE_WITHIN);
+    }
+
     #[test]
     fn network_and_device_paths_are_not_local() {
         assert!(!is_local(Path::new("relative/x.cs")));
@@ -2284,7 +2352,7 @@ mod tests {
             for _ in 0..8 {
                 scope.spawn(|| {
                     for _ in 0..100 {
-                        let version = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let version = next.fetch_add(1, Ordering::SeqCst);
                         let answer = lab.hub.change(&doc, version, std::slice::from_ref(&edit));
                         assert!(!answer.resync, "version {version} asked for a resync");
                     }
