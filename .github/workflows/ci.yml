@@ -114,4 +114,10 @@ jobs:
         run: cargo xtask lsp --install all
 
       - name: Language samples
-        run: cargo xtask lsp all
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cargo xtask lsp all 2>&1 | tee "${RUNNER_TEMP}/lsp.log"; then
+            perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\r$//' "${RUNNER_TEMP}/lsp.log" | grep -vE '^ *(Compiling|Checking|Downloaded|Downloading) ' | tail -60 | awk '{ gsub(/%/, "%25"); gsub(/\r/, "%0D"); printf "%s%%0A", $0 }' | sed 's/^/::error title=Language samples::/'; echo
+            exit 1
+          fi
