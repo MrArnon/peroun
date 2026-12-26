@@ -742,22 +742,25 @@ struct Found {
     column: u32,
     text: Vec<u8>,
     spans: Vec<(usize, usize)>,
+    /// A match could not be placed in the window, so neither can any later one on the line.
+    done: bool,
 }
 
 impl Found {
     /// Places a match `-o` printed: the line's first at git's column, each later one by a
     /// forward search from the end of the one before, since git's later columns are wrong.
     fn place(&mut self, column: u32, matched: &[u8], whole_word: bool) -> bool {
-        if matched.is_empty() {
+        if matched.is_empty() || self.done {
             return false;
         }
         let start = match self.spans.last() {
-            None if column as usize > self.text.len() => return false,
-            None => (column as usize).saturating_sub(1),
-            Some(&(_, end)) => match find(&self.text, matched, end, whole_word) {
-                Some(start) => start,
-                None => return false,
-            },
+            None if column as usize > self.text.len() => None,
+            None => Some((column as usize).saturating_sub(1)),
+            Some(&(_, end)) => find(&self.text, matched, end, whole_word),
+        };
+        let Some(start) = start else {
+            self.done = true;
+            return false;
         };
         let end = (start + matched.len()).min(self.text.len());
         self.spans.push((start, end));
@@ -829,6 +832,7 @@ impl Search<'_> {
                 column: r.column,
                 text: line_text(r.text).to_vec(),
                 spans: Vec::new(),
+                done: false,
             });
             true
         })?;
