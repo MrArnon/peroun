@@ -84,6 +84,8 @@ test("a page taller than the first keeps the pages after it in place", async () 
   vi.mocked(library.openPdf).mockResolvedValueOnce(doc);
   render(<PdfView {...viewProps(file)} />);
   await waitFor(() => expect(mountedPages()).toEqual([1, 2, 3]));
+  const second = () => document.querySelector<HTMLElement>('.pdf-page[data-page="2"]');
+  await waitFor(() => expect(second()?.style.height).toBe("2048px"));
   const scroller = screen.getByRole("region", { name: file.name });
   // Page 2 is 2048 px tall, so page 10 starts 9 × 1036 + 1024 px below the first page.
   scroller.scrollTop = 9 * 1036 + 1024;
