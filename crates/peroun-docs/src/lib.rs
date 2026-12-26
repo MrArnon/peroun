@@ -15,6 +15,7 @@ pub use slides::{
     Block, Deck, DeckError, MAX_DECK_BYTES, MAX_PART_BYTES, MAX_SLIDES, MAX_THUMBNAIL_BYTES,
     MAX_ZIP_ENTRIES, Paragraph, Slide, read_slides, read_slides_from,
 };
+pub use zipread::{MAX_PACKAGE_RATIO, MAX_PACKAGE_UNPACKED, PACKAGE_RATIO_FLOOR, check_package};
 
 #[cfg(test)]
 use tempfile as _;

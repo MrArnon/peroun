@@ -1,7 +1,7 @@
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 
-use zip::ZipArchive;
+use zip::{ZipArchive, ZipReadOptions};
 
 use crate::slides::{DeckError, MAX_DECK_BYTES, MAX_PART_BYTES, MAX_ZIP_ENTRIES};
 
@@ -81,6 +81,72 @@ impl Package {
         }
         self.read_within(name, limit)
     }
+}
+
+pub const MAX_PACKAGE_UNPACKED: u64 = 256 * 1024 * 1024;
+pub const MAX_PACKAGE_RATIO: u64 = 100;
+/// Parts at most this size may pack more densely than [`MAX_PACKAGE_RATIO`].
+pub const PACKAGE_RATIO_FLOOR: u64 = 16 * 1024 * 1024;
+
+/// Checks an archive held in memory before another reader unpacks it: the entry count, each
+/// part's declared size and ratio, and every part streamed against its declared size and the
+/// running total.
+pub fn check_package(bytes: &[u8]) -> Result<(), DeckError> {
+    let window = bytes.len().min(TAIL as usize);
+    if entries_in_tail(&bytes[bytes.len() - window..])? > MAX_ZIP_ENTRIES as u64 {
+        return Err(DeckError::TooLarge);
+    }
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| DeckError::Unreadable)?;
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(DeckError::TooLarge);
+    }
+    let mut sizes = Vec::with_capacity(archive.len());
+    let mut total: u64 = 0;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index_data(index)
+            .map_err(|_| DeckError::Unreadable)?;
+        let (size, packed) = (entry.size(), entry.compressed_size());
+        total = total.saturating_add(size);
+        let dense =
+            size > PACKAGE_RATIO_FLOOR && size > packed.max(1).saturating_mul(MAX_PACKAGE_RATIO);
+        if total > MAX_PACKAGE_UNPACKED || dense {
+            return Err(DeckError::TooLarge);
+        }
+        sizes.push((entry.is_dir(), size));
+    }
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut read_total: u64 = 0;
+    for (index, (is_dir, size)) in sizes.into_iter().enumerate() {
+        if is_dir {
+            continue;
+        }
+        let options = ZipReadOptions::new().ignore_crc32(true);
+        let mut part = archive
+            .by_index_with_options(index, options)
+            .map_err(|_| DeckError::Unreadable)?;
+        let mut read: u64 = 0;
+        loop {
+            // Asking for no more than the declared size makes only an overrun fail past it.
+            let room = usize::try_from(size - read.min(size))
+                .unwrap_or(usize::MAX)
+                .clamp(1, buffer.len());
+            let n = match part.read(&mut buffer[..room]) {
+                Ok(n) => n,
+                Err(_) if read >= size => return Err(DeckError::TooLarge),
+                Err(_) => return Err(DeckError::Unreadable),
+            };
+            if n == 0 {
+                break;
+            }
+            read += n as u64;
+            read_total += n as u64;
+            if read > size || read_total > MAX_PACKAGE_UNPACKED {
+                return Err(DeckError::TooLarge);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The largest entry count any end-of-central-directory record in the tail declares, read before
@@ -175,6 +241,72 @@ mod tests {
             Package::from_file(File::open(file.path()).unwrap()),
             Err(DeckError::TooLarge)
         ));
+    }
+
+    fn package(parts: &[(&str, u64, zip::CompressionMethod)]) -> Vec<u8> {
+        use zip::write::{SimpleFileOptions, ZipWriter};
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let chunk = vec![0u8; 1 << 20];
+        for (name, len, method) in parts {
+            let options = SimpleFileOptions::default()
+                .compression_method(*method)
+                .large_file(false);
+            writer.start_file(*name, options).unwrap();
+            let mut left = *len;
+            while left > 0 {
+                let n = left.min(chunk.len() as u64) as usize;
+                writer.write_all(&chunk[..n]).unwrap();
+                left -= n as u64;
+            }
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    // Rewrites the unpacked size a part's local and central headers declare.
+    fn declare_size(bytes: &mut [u8], size: u32) {
+        for (sig, at) in [(b"PK\x03\x04", 22), (b"PK\x01\x02", 24)] {
+            let start = bytes.windows(4).position(|w| w == sig).unwrap();
+            bytes[start + at..start + at + 4].copy_from_slice(&size.to_le_bytes());
+        }
+    }
+
+    const STORED: zip::CompressionMethod = zip::CompressionMethod::Stored;
+    const DEFLATED: zip::CompressionMethod = zip::CompressionMethod::Deflated;
+
+    #[test]
+    fn a_plain_package_passes() {
+        let bytes = package(&[("word/document.xml", 4096, DEFLATED), ("a.xml", 10, STORED)]);
+        assert_eq!(check_package(&bytes), Ok(()));
+        assert_eq!(check_package(b"not an archive"), Err(DeckError::Unreadable));
+    }
+
+    #[test]
+    fn a_dense_part_is_refused() {
+        let big = PACKAGE_RATIO_FLOOR + (1 << 20);
+        let bytes = package(&[("word/document.xml", big, DEFLATED)]);
+        assert!(bytes.len() < 1 << 20);
+        assert_eq!(check_package(&bytes), Err(DeckError::TooLarge));
+    }
+
+    #[test]
+    fn a_declared_total_past_the_bound_is_refused() {
+        let mut bytes = package(&[("word/document.xml", 16, STORED)]);
+        declare_size(&mut bytes, u32::try_from(MAX_PACKAGE_UNPACKED + 1).unwrap());
+        assert_eq!(check_package(&bytes), Err(DeckError::TooLarge));
+    }
+
+    #[test]
+    fn a_part_that_inflates_past_its_declared_size_is_refused() {
+        let mut bytes = package(&[("word/document.xml", 1 << 20, DEFLATED)]);
+        declare_size(&mut bytes, 1000);
+        assert_eq!(check_package(&bytes), Err(DeckError::TooLarge));
+    }
+
+    #[test]
+    fn too_many_entries_are_refused() {
+        let names: Vec<String> = (0..=MAX_ZIP_ENTRIES).map(|i| format!("p{i}")).collect();
+        let parts: Vec<_> = names.iter().map(|n| (n.as_str(), 0, STORED)).collect();
+        assert_eq!(check_package(&package(&parts)), Err(DeckError::TooLarge));
     }
 
     #[test]

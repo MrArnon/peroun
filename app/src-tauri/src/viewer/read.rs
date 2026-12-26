@@ -110,9 +110,24 @@ pub fn read_text(granted: &Granted) -> Result<TextContent, String> {
     read_raw(granted).map(|(_, bytes)| decode_text(&bytes))
 }
 
-/// The file's bytes, at most its kind's limit.
+/// The file's bytes, at most its kind's limit. An archive is bounded here, because the webview
+/// unpacks a document's bytes itself.
 pub fn read_bytes(granted: &Granted) -> Result<Vec<u8>, String> {
-    read_raw(granted).map(|(_, bytes)| bytes)
+    use peroun_docs::DeckError;
+    let (kind, bytes) = read_raw(granted)?;
+    let checked = match kind {
+        ViewKind::Image | ViewKind::Pdf => Ok(()),
+        ViewKind::Docx => peroun_docs::check_package(&bytes),
+        _ => match peroun_docs::check_package(&bytes) {
+            Err(DeckError::Unreadable) => Ok(()),
+            other => other,
+        },
+    };
+    match checked {
+        Ok(()) => Ok(bytes),
+        Err(DeckError::TooLarge) => Err(TOO_LARGE.into()),
+        Err(DeckError::Unreadable) => Err(UNREADABLE.into()),
+    }
 }
 
 // One handle serves the head and the body, so the file is never opened by path twice.
