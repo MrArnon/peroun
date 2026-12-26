@@ -7,6 +7,7 @@ import {
   lspPickProgram,
   lspSetFolder,
 } from "../editorApi";
+import "./languageSettings.css";
 
 // The same marks as `./shown`, copied: an import shared with the glue would split a chunk off.
 const HIDDEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
@@ -67,7 +68,7 @@ export function LanguageSettings() {
           })}
         </ul>
       )}
-      <h4>Folders with language features</h4>
+      <h4 className="settings-subhead">Folders with language features</h4>
       {folders.length === 0 ? (
         <p className="settings-hint">None yet</p>
       ) : (
