@@ -32,6 +32,7 @@ fn live(key: &str, state: &str) -> LiveSession {
         profile_id: None,
         permission_mode: None,
         state: state.to_string(),
+        agent_id: None,
     }
 }
 

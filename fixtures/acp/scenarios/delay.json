@@ -1,0 +1,6 @@
+{
+  "delayMs": {
+    "initialize": 200,
+    "session/new": 300
+  }
+}

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-mod shell;
+pub mod shell;
 mod user_shell;
 
 pub use shell::{
@@ -173,6 +173,99 @@ fn is_executable(meta: &std::fs::Metadata) -> bool {
 #[cfg(not(unix))]
 fn is_executable(_meta: &std::fs::Metadata) -> bool {
     true
+}
+
+/// The first of `names` in the absolute folders of `path`, folder by folder in order; on
+/// Windows each of `pathext`'s extensions, then the bare name. An executable regular file on
+/// Unix, any regular file on Windows.
+pub fn find_program(names: &[&str], path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    find_program_as(names, path, &extensions(pathext))
+}
+
+/// `find_program` trying each name with exactly `extensions` appended (`""` for the bare name),
+/// on every OS.
+pub fn find_program_as(names: &[&str], path: &OsStr, extensions: &[String]) -> Option<PathBuf> {
+    let folders: Vec<PathBuf> = std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
+        .collect();
+    names.iter().find_map(|name| {
+        folders.iter().find_map(|dir| {
+            extensions
+                .iter()
+                .map(|ext| dir.join(format!("{name}{ext}")))
+                .find(|candidate| {
+                    std::fs::metadata(candidate).is_ok_and(|m| m.is_file() && is_executable(&m))
+                })
+        })
+    })
+}
+
+#[cfg(windows)]
+fn extensions(pathext: Option<&OsStr>) -> Vec<String> {
+    let list = pathext
+        .and_then(OsStr::to_str)
+        .unwrap_or(".COM;.EXE;.BAT;.CMD");
+    let mut out: Vec<String> = list
+        .split(';')
+        .filter(|ext| !ext.is_empty())
+        .map(str::to_string)
+        .collect();
+    out.push(String::new());
+    out
+}
+
+#[cfg(not(windows))]
+fn extensions(_pathext: Option<&OsStr>) -> Vec<String> {
+    vec![String::new()]
+}
+
+/// Variables that change how a Node program or any dynamically linked program loads. The
+/// sidecar must not run with the user's, so the core hands them over renamed and the sidecar
+/// gives them back to the agents it starts.
+pub const SIDECAR_LOADER_VARS: [&str; 15] = [
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "NODE_REPL_EXTERNAL_MODULE",
+    "NODE_PRESERVE_SYMLINKS",
+    "NODE_PRESERVE_SYMLINKS_MAIN",
+    "NODE_ICU_DATA",
+    "NODE_V8_COVERAGE",
+    "NODE_COMPILE_CACHE",
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "LD_AUDIT",
+    "DYLD_INSERT_LIBRARIES",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FRAMEWORK_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH",
+];
+
+pub const AGENT_ENV_PREFIX: &str = "PEROUN_AGENT_ENV_";
+
+fn same_name(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+/// The sidecar's environment from `vars`: each loader variable renamed to `AGENT_ENV_PREFIX` +
+/// its name, and every name that already carries the prefix dropped, so none is smuggled in.
+pub fn sidecar_env(vars: Vec<(String, String)>) -> Vec<(String, String)> {
+    vars.into_iter()
+        .filter(|(name, _)| {
+            !name
+                .get(..AGENT_ENV_PREFIX.len())
+                .is_some_and(|head| same_name(head, AGENT_ENV_PREFIX))
+        })
+        .map(
+            |(name, value)| match SIDECAR_LOADER_VARS.iter().find(|v| same_name(v, &name)) {
+                Some(loader) => (format!("{AGENT_ENV_PREFIX}{loader}"), value),
+                None => (name, value),
+            },
+        )
+        .collect()
 }
 
 #[cfg(test)]

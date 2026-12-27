@@ -557,6 +557,7 @@ fn attachments_wait_only_for_open_sessions() {
         profile_id: None,
         permission_mode: None,
         state: state.to_string(),
+        agent_id: None,
     };
     let sessions = [
         live("s-1", "ready"),

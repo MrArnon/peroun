@@ -1,6 +1,6 @@
 import type { AgentBackend } from "./backend.js";
 import { createLineDecoder, encode, requestIdOf } from "./protocol.js";
-import { createServer } from "./server.js";
+import { createServer, type Server, type ServerExtra } from "./server.js";
 
 const INVALID_REQUEST = -32600;
 const TOO_LONG = "The message is too long to send.";
@@ -19,18 +19,25 @@ export interface Output {
 export interface StdioOptions {
   exit: (code: number) => void;
   log: (message: string) => void;
+  extra?: ServerExtra;
+  onServer?: (server: Server) => void;
 }
 
-// Resolves once input has ended, in-flight requests finished, sessions closed and output drained.
+// Resolves once input has ended, sessions closed, in-flight requests finished and output drained.
 export function runStdio(
   input: Input,
   output: Output,
   backend: AgentBackend,
-  { exit, log }: StdioOptions,
+  { exit, log, extra, onServer }: StdioOptions,
 ): Promise<void> {
-  const server = createServer(backend, (line) => {
-    output.write(line);
-  });
+  const server = createServer(
+    backend,
+    (line) => {
+      output.write(line);
+    },
+    extra,
+  );
+  onServer?.(server);
   const pending = new Set<Promise<void>>();
 
   output.on("error", (e) => {
@@ -62,8 +69,10 @@ export function runStdio(
   input.on("data", decode);
   return new Promise((resolve) => {
     input.on("end", async () => {
+      // Sessions and agents stop at once; a request still waiting would only delay them.
+      const closing = server.closeAll();
       while (pending.size > 0) await Promise.all([...pending]);
-      await server.closeAll();
+      await closing;
       output.write("", () => {
         exit(0);
         resolve();

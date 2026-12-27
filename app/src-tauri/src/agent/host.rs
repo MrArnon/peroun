@@ -9,11 +9,17 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use peroun_agents::resolve::Launch;
 use peroun_cli::mcp::redact_detail;
 use peroun_cli::text::clean_line;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::acp::{
+    ACP_START_TIMEOUT, AGENT_DESCRIBE_TIMEOUT, AGENT_LIST_TIMEOUT, INVALID_PARAMS,
+    MAX_ACP_HISTORY_BYTES, MAX_AUTH_METHOD_ID_CHARS, MAX_CONFIG_ID_CHARS, MAX_MODE_OR_VALUE_CHARS,
+    NO_SUCH_SETTING, check_chars, end_agent_trees, start_refusal, valid_acp_session_id,
+};
 use super::answers::{ForkAnswer, RewindAnswer};
 use super::rewind::{NOTHING_CHANGED, RewindResult, fork_mode, rewound_notice, shown_path};
 use super::rpc::{self, Incoming, Line};
@@ -24,6 +30,8 @@ use crate::guard::{is_session_var, kill_tree, valid_session_id};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events kept per session so a reloaded window can rebuild its chat.
 pub const HISTORY_LIMIT: usize = 2000;
+/// What closed agent sessions keep together, in bytes; the oldest closed are emptied first.
+pub const MAX_CLOSED_ACP_HISTORY_BYTES: usize = MAX_ACP_HISTORY_BYTES;
 const USED_IDS_LIMIT: usize = 10_000;
 /// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
 pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
@@ -88,14 +96,28 @@ pub fn drop_disallowed_mode_updates(value: &mut Value) {
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
+const NOT_LOCAL: &str = "This folder is not on this computer";
 const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SidecarSpec {
     pub node: Option<PathBuf>,
     pub searched: Vec<PathBuf>,
     pub script: PathBuf,
     pub env: Vec<(String, String)>,
+}
+
+// Names only, so a value never reaches a log.
+impl std::fmt::Debug for SidecarSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(k, _)| k.as_str()).collect();
+        f.debug_struct("SidecarSpec")
+            .field("node", &self.node)
+            .field("searched", &self.searched)
+            .field("script", &self.script)
+            .field("env", &names)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -105,6 +127,9 @@ pub struct StartRequest {
     pub resume_id: Option<String>,
     pub permission_mode: Option<String>,
     pub profile_id: Option<String>,
+    /// Another agent's id; the default agent without one.
+    #[serde(default)]
+    pub agent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -118,6 +143,15 @@ pub struct LiveSession {
     /// The mode the session was started with; None when the user's own settings decide.
     pub permission_mode: Option<String>,
     pub state: String,
+    /// `None` for the default agent.
+    pub agent_id: Option<String>,
+}
+
+/// An agent program the sidecar started, as its `agent/process` notification gave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AgentPid {
+    pub pid: u32,
+    pub start_ms: u64,
 }
 
 type Pending = Mutex<Option<HashMap<u64, Sender<Result<Value, String>>>>>;
@@ -128,6 +162,8 @@ struct Sidecar {
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Child>,
     done: AtomicBool,
+    // Set once on_exit has ended this generation's agent trees.
+    agents_ended: AtomicBool,
     pending: Pending,
     next_id: AtomicU64,
 }
@@ -147,9 +183,13 @@ struct Session {
     live: LiveSession,
     generation: u64,
     history: VecDeque<(u64, Value)>,
+    // Another agent's history is also bounded in bytes: each kept entry's size by its seq.
+    sizes: HashMap<u64, usize>,
+    kept_bytes: usize,
     used_ids: UsedIds,
     // Beside `live.state`, which keeps following the agent's own turns while files are rewound.
     rewinding: bool,
+    closed_at: Option<u64>,
 }
 
 /// Message ids already sent in a session: the agent silently drops a repeated one.
@@ -181,23 +221,82 @@ pub struct PromptInput {
 }
 
 impl Session {
+    fn new(live: LiveSession, generation: u64) -> Session {
+        Session {
+            live,
+            generation,
+            history: VecDeque::new(),
+            sizes: HashMap::new(),
+            kept_bytes: 0,
+            used_ids: UsedIds::default(),
+            rewinding: false,
+            closed_at: None,
+        }
+    }
+
+    fn is_acp(&self) -> bool {
+        self.live.agent_id.is_some()
+    }
+
     // A finished message replaces its stream deltas, which keeps long replies within the limit.
     fn record(&mut self, seq: u64, event: Value) {
         if event["kind"] == "assistantMessage" {
-            let id = &event["messageId"];
-            self.history
-                .retain(|(_, e)| !(e["kind"] == "textDelta" && &e["messageId"] == id));
+            let id = event["messageId"].clone();
+            self.drop_where(|e| e["kind"] == "textDelta" && e["messageId"] == id);
         }
         if event["kind"] == "task" {
-            let id = &event["task"]["taskId"];
-            self.history
-                .retain(|(_, e)| !(e["kind"] == "task" && &e["task"]["taskId"] == id));
+            let id = event["task"]["taskId"].clone();
+            self.drop_where(|e| e["kind"] == "task" && e["task"]["taskId"] == id);
         }
         if self.history.len() >= HISTORY_LIMIT {
-            self.history.pop_front();
+            self.pop_oldest();
+        }
+        if self.is_acp() {
+            let size = entry_bytes(seq, &event);
+            while !self.history.is_empty() && self.kept_bytes + size > MAX_ACP_HISTORY_BYTES {
+                self.pop_oldest();
+            }
+            self.sizes.insert(seq, size);
+            self.kept_bytes += size;
         }
         self.history.push_back((seq, event));
     }
+
+    fn drop_where(&mut self, gone: impl Fn(&Value) -> bool) {
+        let (sizes, kept) = (&mut self.sizes, &mut self.kept_bytes);
+        self.history.retain(|(seq, e)| {
+            let keep = !gone(e);
+            if !keep && let Some(size) = sizes.remove(seq) {
+                *kept -= size;
+            }
+            keep
+        });
+    }
+
+    fn pop_oldest(&mut self) {
+        if let Some((seq, _)) = self.history.pop_front()
+            && let Some(size) = self.sizes.remove(&seq)
+        {
+            self.kept_bytes -= size;
+        }
+    }
+}
+
+/// The bytes of `{"seq":…,"event":…}`, the entry's JSON as `history` answers it.
+fn entry_bytes(seq: u64, event: &Value) -> usize {
+    struct Count(usize);
+    impl Write for Count {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0 += buf.len();
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    let _ = serde_json::to_writer(&mut count, event);
+    r#"{"seq":,"event":}"#.len() + seq.to_string().len() + count.0
 }
 
 #[derive(Default)]
@@ -207,6 +306,8 @@ struct Inner {
     next_key: u64,
     generation: u64,
     next_seq: u64,
+    /// Running agent programs, each with the sidecar generation that reported it.
+    agent_pids: Vec<(u64, AgentPid)>,
 }
 
 impl Inner {
@@ -214,8 +315,38 @@ impl Inner {
         let seq = self.next_seq + 1;
         let session = self.sessions.iter_mut().find(|s| s.live.key == key)?;
         self.next_seq = seq;
+        let closing = event["kind"] == "closed";
         session.record(seq, event);
+        if closing {
+            session.closed_at.get_or_insert(seq);
+            self.trim_closed();
+        }
         Some(seq)
+    }
+
+    fn trim_closed(&mut self) {
+        self.trim_closed_to(MAX_CLOSED_ACP_HISTORY_BYTES);
+    }
+
+    // Each session's bound holds while it runs; closed ones share one, keeping their last entry.
+    fn trim_closed_to(&mut self, cap: usize) {
+        let mut closed: Vec<&mut Session> = self
+            .sessions
+            .iter_mut()
+            .filter(|s| s.is_acp() && s.closed_at.is_some())
+            .collect();
+        closed.sort_by_key(|s| s.closed_at);
+        let mut total: usize = closed.iter().map(|s| s.kept_bytes).sum();
+        for session in closed {
+            if total <= cap {
+                break;
+            }
+            let before = session.kept_bytes;
+            while session.history.len() > 1 {
+                session.pop_oldest();
+            }
+            total -= before - session.kept_bytes;
+        }
     }
 }
 
@@ -290,6 +421,9 @@ impl AgentHost {
         settings: Option<Value>,
         before: impl FnOnce() -> Option<String>,
     ) -> Result<String, String> {
+        if req.agent_id.is_some() {
+            return Err(crate::NOT_AVAILABLE.to_string());
+        }
         if let Some(id) = &req.resume_id
             && !valid_session_id(id)
         {
@@ -300,34 +434,58 @@ impl AgentHost {
         {
             return Err(format!("permission mode not allowed: {mode}"));
         }
-        let cwd = Path::new(&req.cwd);
-        if !cwd.is_absolute() || !cwd.is_dir() {
-            return Err(format!(
-                "working directory is not an existing absolute path: {}",
-                req.cwd
-            ));
-        }
+        check_cwd(&req.cwd)?;
         let sidecar = self.ensure_sidecar()?;
         let notice = before();
+        let key = self.add_session(&sidecar, &req, None, notice);
+        let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
+        let result = self.shared.request(&sidecar, "session/start", params);
+        self.started(key, result)
+    }
+
+    /// Starts a session of another agent with `launch`, its program and arguments.
+    pub fn start_agent(&self, req: StartRequest, launch: &Launch) -> Result<String, String> {
+        check_agent_start(&req)?;
+        let sidecar = self.ensure_sidecar()?;
+        let key = self.add_session(&sidecar, &req, Some(launch.agent_id.clone()), None);
+        let mut params = json!({
+            "sessionKey": key,
+            "cwd": req.cwd,
+            "agent": agent_params(launch),
+        });
+        if let Some(id) = &req.resume_id {
+            params["resumeId"] = json!(id);
+        }
+        let timeout = self.shared.scaled(ACP_START_TIMEOUT);
+        let result = self
+            .shared
+            .request_within(&sidecar, "session/start", params, timeout);
+        self.started(key, result)
+    }
+
+    // Records the session as starting, with `notice` as its first event when there is one.
+    fn add_session(
+        &self,
+        sidecar: &Sidecar,
+        req: &StartRequest,
+        agent_id: Option<String>,
+        notice: Option<String>,
+    ) -> String {
         let (key, noticed) = {
             let mut inner = lock(&self.shared.inner);
             inner.next_key += 1;
             let key = format!("s-{}", inner.next_key);
-            inner.sessions.push(Session {
-                live: LiveSession {
-                    key: key.clone(),
-                    cwd: req.cwd.clone(),
-                    resume_id: req.resume_id.clone(),
-                    agent_session_id: None,
-                    profile_id: req.profile_id.clone(),
-                    permission_mode: req.permission_mode.clone(),
-                    state: "starting".to_string(),
-                },
-                generation: sidecar.generation,
-                history: VecDeque::new(),
-                used_ids: UsedIds::default(),
-                rewinding: false,
-            });
+            let live = LiveSession {
+                key: key.clone(),
+                cwd: req.cwd.clone(),
+                resume_id: req.resume_id.clone(),
+                agent_session_id: None,
+                profile_id: req.profile_id.clone(),
+                permission_mode: req.permission_mode.clone(),
+                state: "starting".to_string(),
+                agent_id,
+            };
+            inner.sessions.push(Session::new(live, sidecar.generation));
             let noticed = notice.map(|text| {
                 let event = json!({ "kind": "notice", "text": text });
                 (inner.record(&key, event.clone()), event)
@@ -337,8 +495,11 @@ impl AgentHost {
         if let Some((Some(seq), event)) = noticed {
             self.shared.emit_event(&key, event, seq);
         }
-        let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
-        match self.shared.request(&sidecar, "session/start", params) {
+        key
+    }
+
+    fn started(&self, key: String, result: Result<Value, String>) -> Result<String, String> {
+        match result {
             Ok(_) => Ok(key),
             Err(e) => {
                 lock(&self.shared.inner)
@@ -490,7 +651,9 @@ impl AgentHost {
 
     pub fn respond(&self, key: &str, request_id: &str, response: Value) -> Result<(), String> {
         let mut response = response;
-        drop_disallowed_mode_updates(&mut response);
+        if !self.is_acp(key) {
+            drop_disallowed_mode_updates(&mut response);
+        }
         let (sidecar, previous) = self
             .shared
             .transition(key, |s| (s == "waiting").then_some("running"))?;
@@ -519,6 +682,79 @@ impl AgentHost {
         self.shared
             .request(&sidecar, "session/close", json!({ "sessionKey": key }))
             .map(|_| ())
+    }
+
+    /// The agent programs the sidecar reported running, oldest first.
+    pub fn agent_pids(&self) -> Vec<AgentPid> {
+        lock(&self.shared.inner)
+            .agent_pids
+            .iter()
+            .map(|(_, p)| *p)
+            .collect()
+    }
+
+    /// What an agent says about itself, from a short-lived process the sidecar starts.
+    pub fn describe_agent(&self, launch: &Launch, cwd: &Path) -> Result<Value, String> {
+        self.agent_request("agent/describe", launch, cwd, AGENT_DESCRIBE_TIMEOUT)
+    }
+
+    /// The agent's own list of its sessions, from a short-lived process the sidecar starts.
+    pub fn list_agent_sessions(&self, launch: &Launch, cwd: &Path) -> Result<Value, String> {
+        self.agent_request("agent/listSessions", launch, cwd, AGENT_LIST_TIMEOUT)
+    }
+
+    fn agent_request(
+        &self,
+        method: &str,
+        launch: &Launch,
+        cwd: &Path,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let sidecar = self.ensure_sidecar()?;
+        let params = json!({ "agent": agent_params(launch), "cwd": cwd.to_string_lossy() });
+        let timeout = self.shared.scaled(timeout);
+        self.shared
+            .request_within(&sidecar, method, params, timeout)
+    }
+
+    pub fn set_agent_mode(&self, key: &str, mode_id: &str) -> Result<(), String> {
+        check_chars(mode_id, MAX_MODE_OR_VALUE_CHARS)?;
+        self.acp_only(key)?;
+        let params = json!({ "sessionKey": key, "modeId": mode_id });
+        self.simple(key, "session/setAgentMode", params)
+    }
+
+    pub fn set_config(&self, key: &str, config_id: &str, value: &Value) -> Result<(), String> {
+        check_chars(config_id, MAX_CONFIG_ID_CHARS)?;
+        match value {
+            Value::String(text) => check_chars(text, MAX_MODE_OR_VALUE_CHARS)?,
+            Value::Bool(_) => {}
+            _ => return Err(INVALID_PARAMS.to_string()),
+        }
+        self.acp_only(key)?;
+        let params = json!({ "sessionKey": key, "configId": config_id, "value": value });
+        self.simple(key, "session/setConfig", params)
+    }
+
+    pub fn authenticate(&self, key: &str, method_id: &str) -> Result<(), String> {
+        check_chars(method_id, MAX_AUTH_METHOD_ID_CHARS)?;
+        self.acp_only(key)?;
+        let params = json!({ "sessionKey": key, "methodId": method_id });
+        self.simple(key, "session/authenticate", params)
+    }
+
+    fn acp_only(&self, key: &str) -> Result<(), String> {
+        match self.session(key)?.agent_id {
+            Some(_) => Ok(()),
+            None => Err(NO_SUCH_SETTING.to_string()),
+        }
+    }
+
+    fn is_acp(&self, key: &str) -> bool {
+        lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .any(|s| s.live.key == key && s.is_acp())
     }
 
     pub fn list(&self) -> Vec<LiveSession> {
@@ -593,6 +829,7 @@ impl AgentHost {
             resume_id,
             permission_mode: fork_mode(&history, source.permission_mode.as_deref()),
             profile_id: source.profile_id,
+            agent_id: source.agent_id,
         };
         let forked = self.start(req, claude, settings)?;
         Ok(ForkAnswer::Forked {
@@ -621,11 +858,19 @@ impl AgentHost {
             .ok_or_else(|| "the agent sent no answer".to_string())
     }
 
+    /// True once `shutdown` began: nothing new starts from then on.
+    pub fn is_stopping(&self) -> bool {
+        self.shared.stopping.load(Ordering::SeqCst)
+    }
+
     /// Closes the sidecar's stdin so it can clean up, then kills its whole process tree.
     pub fn shutdown(&self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
         let sidecar = lock(&self.shared.inner).sidecar.take();
-        let Some(sidecar) = sidecar else { return };
+        let Some(sidecar) = sidecar else {
+            self.shared.end_all_agents();
+            return;
+        };
         let end = std::time::Instant::now() + SHUTDOWN_GRACE;
         let mut closed = false;
         while !sidecar.done.load(Ordering::SeqCst) && std::time::Instant::now() < end {
@@ -646,6 +891,12 @@ impl AgentHost {
             std::thread::sleep(Duration::from_millis(20));
         }
         sidecar.force_kill();
+        // The process exits after this returns, cutting the reader off mid-way.
+        let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        while !sidecar.agents_ended.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.shared.end_all_agents();
     }
 
     // Why the message cannot be rewound or forked now, if it cannot.
@@ -814,9 +1065,15 @@ impl Drop for AgentHost {
 impl Shared {
     fn spawn_sidecar(self: &Arc<Self>, node: &Path) -> Result<Arc<Sidecar>, String> {
         let mut command = Command::new(node);
+        let own: Vec<(std::ffi::OsString, std::ffi::OsString)> = std::env::vars_os().collect();
+        for (name, _) in &own {
+            if name.to_str().is_some_and(is_loader_or_prefixed) {
+                command.env_remove(name);
+            }
+        }
         command
             .arg(&self.spec.script)
-            .envs(self.spec.env.iter().map(|(k, v)| (k, v)))
+            .envs(sidecar_vars(&own, &self.spec.env))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -857,6 +1114,7 @@ impl Shared {
             generation,
             pid,
             done: AtomicBool::new(false),
+            agents_ended: AtomicBool::new(false),
             stdin: Mutex::new(Some(stdin)),
             child: Mutex::new(child),
             pending: Mutex::new(Some(HashMap::new())),
@@ -902,10 +1160,25 @@ impl Shared {
                     let _ = tx.send(result);
                 }
             }
-            Incoming::Event { key, mut event } => {
-                drop_disallowed_mode_updates(&mut event);
-                if let Some(seq) = self.apply_event(sidecar.generation, &key, &event) {
+            Incoming::Event { key, event } => {
+                if let Some((seq, event)) = self.apply_event(sidecar.generation, &key, event) {
                     self.emit_event(&key, event, seq);
+                }
+            }
+            Incoming::Process {
+                pid,
+                start_ms,
+                running,
+            } => {
+                let mut inner = lock(&self.inner);
+                let generation = sidecar.generation;
+                inner
+                    .agent_pids
+                    .retain(|(g, p)| !(*g == generation && p.pid == pid));
+                if running {
+                    inner
+                        .agent_pids
+                        .push((generation, AgentPid { pid, start_ms }));
                 }
             }
             Incoming::Ignored => {}
@@ -934,13 +1207,17 @@ impl Shared {
     }
 
     // Returns None for a session this sidecar does not own, so nothing crosses sessions;
-    // otherwise records the event and returns its sequence number.
-    fn apply_event(&self, generation: u64, key: &str, event: &Value) -> Option<u64> {
+    // otherwise records the event and returns it with its sequence number. The default agent's
+    // mode list applies to its own sessions only.
+    fn apply_event(&self, generation: u64, key: &str, mut event: Value) -> Option<(u64, Value)> {
         let mut inner = lock(&self.inner);
         let session = inner
             .sessions
             .iter_mut()
             .find(|s| s.live.key == key && s.generation == generation)?;
+        if !session.is_acp() {
+            drop_disallowed_mode_updates(&mut event);
+        }
         let live = &mut session.live;
         match event["kind"].as_str() {
             // A ready event while idle starts a turn the agent began by itself.
@@ -965,7 +1242,8 @@ impl Shared {
             Some("closed") => live.state = "closed".to_string(),
             _ => {}
         }
-        inner.record(key, event.clone())
+        let seq = inner.record(key, event.clone())?;
+        Some((seq, event))
     }
 
     fn on_exit(&self, sidecar: &Arc<Sidecar>) {
@@ -979,7 +1257,7 @@ impl Shared {
         }
         // Dropping the senders wakes every waiting request.
         lock(&sidecar.pending).take();
-        let closed: Vec<(String, u64)> = {
+        let (closed, agents) = {
             let mut inner = lock(&self.inner);
             if inner
                 .sidecar
@@ -988,6 +1266,10 @@ impl Shared {
             {
                 inner.sidecar = None;
             }
+            let (ended, kept) = std::mem::take(&mut inner.agent_pids)
+                .into_iter()
+                .partition(|(g, _)| *g == sidecar.generation);
+            inner.agent_pids = kept;
             let keys: Vec<String> = inner
                 .sessions
                 .iter_mut()
@@ -997,19 +1279,44 @@ impl Shared {
                     s.live.key.clone()
                 })
                 .collect();
-            keys.into_iter()
+            let closed: Vec<(String, u64)> = keys
+                .into_iter()
                 .filter_map(|key| {
                     let seq = inner.record(&key, exit_event())?;
                     Some((key, seq))
                 })
-                .collect()
+                .collect();
+            (closed, ended)
         };
+        end_agents(agents);
+        sidecar.agents_ended.store(true, Ordering::SeqCst);
         for (key, seq) in closed {
             self.emit_event(&key, exit_event(), seq);
         }
     }
 
+    // Each entry is taken out of the list before its tree is ended, so none is ended twice.
+    fn end_all_agents(&self) {
+        let agents = std::mem::take(&mut lock(&self.inner).agent_pids);
+        end_agents(agents);
+    }
+
     fn request(&self, sidecar: &Sidecar, method: &str, params: Value) -> Result<Value, String> {
+        self.request_within(sidecar, method, params, self.timeout)
+    }
+
+    // A longer time-out shrinks with the host's own, so tests can shorten every one alike.
+    fn scaled(&self, timeout: Duration) -> Duration {
+        timeout.mul_f64(self.timeout.as_secs_f64() / REQUEST_TIMEOUT.as_secs_f64())
+    }
+
+    fn request_within(
+        &self,
+        sidecar: &Sidecar,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
         let id = sidecar.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel();
         match lock(&sidecar.pending).as_mut() {
@@ -1027,13 +1334,13 @@ impl Shared {
             self.forget(sidecar, id);
             return Err(EXIT_REASON.to_string());
         }
-        match rx.recv_timeout(self.timeout) {
+        match rx.recv_timeout(timeout) {
             Ok(result) => result,
             Err(RecvTimeoutError::Timeout) => {
                 self.forget(sidecar, id);
                 Err(format!(
                     "{method} timed out after {} s",
-                    self.timeout.as_secs_f32()
+                    timeout.as_secs_f32()
                 ))
             }
             Err(RecvTimeoutError::Disconnected) => Err(EXIT_REASON.to_string()),
@@ -1175,6 +1482,47 @@ fn check_task_id(id: &str) -> Result<(), String> {
     }
 }
 
+fn same_env_name(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+fn is_loader_or_prefixed(name: &str) -> bool {
+    let prefix = peroun_paths::AGENT_ENV_PREFIX;
+    peroun_paths::SIDECAR_LOADER_VARS
+        .iter()
+        .any(|v| same_env_name(v, name))
+        || name
+            .get(..prefix.len())
+            .is_some_and(|head| same_env_name(head, prefix))
+}
+
+// The app's own variables overlaid with the spec's, each loader variable moved aside so the
+// sidecar's `node` never loads with it and the agents get it back.
+fn sidecar_vars(
+    own: &[(std::ffi::OsString, std::ffi::OsString)],
+    spec: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut vars: Vec<(String, String)> = own
+        .iter()
+        .filter_map(|(k, v)| Some((k.to_str()?.to_string(), v.to_str()?.to_string())))
+        .collect();
+    for (name, value) in spec {
+        match vars.iter_mut().find(|(k, _)| same_env_name(k, name)) {
+            Some(entry) => entry.1.clone_from(value),
+            None => vars.push((name.clone(), value.clone())),
+        }
+    }
+    peroun_paths::sidecar_env(vars)
+}
+
+fn end_agents(agents: Vec<(u64, AgentPid)>) {
+    end_agent_trees(agents.into_iter().map(|(_, entry)| entry).collect());
+}
+
 fn exit_event() -> Value {
     json!({ "kind": "closed", "reason": EXIT_REASON })
 }
@@ -1189,6 +1537,41 @@ fn log_stderr(stderr: impl std::io::Read) {
             Line::Eof => break,
         }
     }
+}
+
+/// What refuses another agent's start before anything runs, so no consent is asked for it.
+pub(crate) fn check_agent_start(req: &StartRequest) -> Result<(), String> {
+    // A share would be opened by the checks below, a network call before any refusal.
+    if !peroun_index::is_plain_local_folder(&req.cwd) {
+        return Err(NOT_LOCAL.to_string());
+    }
+    if let Some(line) = start_refusal(req) {
+        return Err(line.to_string());
+    }
+    if let Some(id) = &req.resume_id
+        && !valid_acp_session_id(id)
+    {
+        return Err("invalid session id to resume".to_string());
+    }
+    check_cwd(&req.cwd)
+}
+
+fn check_cwd(cwd: &str) -> Result<(), String> {
+    let path = Path::new(cwd);
+    if !path.is_absolute() || !path.is_dir() {
+        return Err(format!(
+            "working directory is not an existing absolute path: {cwd}"
+        ));
+    }
+    Ok(())
+}
+
+fn agent_params(launch: &Launch) -> Value {
+    json!({
+        "program": launch.program.to_string_lossy(),
+        "args": launch.args,
+        "name": launch.name,
+    })
 }
 
 fn is_profile(req: &StartRequest) -> bool {
@@ -1256,6 +1639,7 @@ mod mode_tests {
             resume_id: None,
             permission_mode: Some(BYPASS_MODE.to_string()),
             profile_id: None,
+            agent_id: None,
         };
         let err = host().start(req, Path::new("/x/claude"), None).unwrap_err();
         assert!(err.contains("not allowed"), "{err}");
@@ -1279,21 +1663,31 @@ mod history_tests {
     use super::*;
 
     fn session() -> Session {
-        Session {
-            live: LiveSession {
-                key: "s-1".into(),
-                cwd: "/tmp".into(),
-                resume_id: None,
-                agent_session_id: None,
-                profile_id: None,
-                permission_mode: None,
-                state: "ready".into(),
-            },
-            generation: 1,
-            history: VecDeque::new(),
-            used_ids: UsedIds::default(),
-            rewinding: false,
-        }
+        let live = LiveSession {
+            key: "s-1".into(),
+            cwd: "/tmp".into(),
+            resume_id: None,
+            agent_session_id: None,
+            profile_id: None,
+            permission_mode: None,
+            state: "ready".into(),
+            agent_id: None,
+        };
+        Session::new(live, 1)
+    }
+
+    #[test]
+    fn an_agent_history_counts_what_its_deltas_freed() {
+        let mut s = session();
+        s.live.agent_id = Some("custom-1".into());
+        let delta = json!({ "kind": "textDelta", "messageId": "m1", "text": "abc" });
+        s.record(1, delta.clone());
+        assert_eq!(s.kept_bytes, entry_bytes(1, &delta));
+        let message = json!({ "kind": "assistantMessage", "messageId": "m1" });
+        s.record(2, message.clone());
+        assert_eq!(s.kept_bytes, entry_bytes(2, &message));
+        let shown = serde_json::to_vec(&json!({ "seq": 2, "event": message })).unwrap();
+        assert_eq!(entry_bytes(2, &message), shown.len());
     }
 
     #[test]
@@ -1320,6 +1714,36 @@ mod history_tests {
     }
 
     #[test]
+    fn closed_agent_sessions_share_one_bound_oldest_closed_first() {
+        let mut inner = Inner::default();
+        for key in ["s-1", "s-2", "s-3"] {
+            let mut s = session();
+            s.live.key = key.into();
+            s.live.agent_id = Some("custom-1".into());
+            inner.sessions.push(s);
+        }
+        let text = json!({ "kind": "notice", "text": "x".repeat(1_000) });
+        for key in ["s-1", "s-2", "s-3"] {
+            for _ in 0..3 {
+                inner.record(key, text.clone()).unwrap();
+            }
+        }
+        let closed = json!({ "kind": "closed", "reason": "fake" });
+        inner.record("s-2", closed.clone()).unwrap();
+        inner.record("s-1", closed.clone()).unwrap();
+        let kept = |inner: &Inner, key: &str| {
+            let s = inner.sessions.iter().find(|s| s.live.key == key).unwrap();
+            (s.history.len(), s.kept_bytes)
+        };
+        let one = kept(&inner, "s-1").1;
+        inner.trim_closed_to(one + 100);
+        assert_eq!(kept(&inner, "s-2").0, 1);
+        assert_eq!(kept(&inner, "s-2").1, entry_bytes(10, &closed));
+        assert_eq!(kept(&inner, "s-1"), (4, one));
+        assert_eq!(kept(&inner, "s-3").0, 3);
+    }
+
+    #[test]
     fn history_is_bounded_oldest_first() {
         let mut s = session();
         for seq in 0..(HISTORY_LIMIT as u64 + 5) {
@@ -1340,6 +1764,7 @@ mod start_params_tests {
             resume_id: None,
             permission_mode: None,
             profile_id: None,
+            agent_id: None,
         }
     }
 

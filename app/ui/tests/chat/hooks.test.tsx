@@ -77,10 +77,10 @@ test("consecutive_hooks_merge_into_one_item", () => {
   expect(apart.items.filter((item) => item.kind === "hooks")).toHaveLength(2);
 });
 
-test("success_hooks_collapsed_with_summary", () => {
+test("success_hooks_collapsed_with_summary", async () => {
   mount();
   push(hook({ context: "Use the probe skill." }));
-  const one = screen.getByRole("button", { name: "1 hook ran: SessionStart" });
+  const one = await screen.findByRole("button", { name: "1 hook ran: SessionStart" });
   expect(one).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByText(/Use the probe skill\./)).not.toBeInTheDocument();
 
@@ -92,10 +92,10 @@ test("success_hooks_collapsed_with_summary", () => {
   expect(two).toHaveAttribute("aria-expanded", "false");
 });
 
-test("expand_shows_context_as_plain_text", () => {
+test("expand_shows_context_as_plain_text", async () => {
   mount();
   push(hook({ context: "Use the probe skill. **bold** [link](https://example.test)" }));
-  const button = screen.getByRole("button", { name: "1 hook ran: SessionStart" });
+  const button = await screen.findByRole("button", { name: "1 hook ran: SessionStart" });
   fireEvent.click(button);
   expect(button).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByText(/Context for the agent/)).toBeInTheDocument();
@@ -106,16 +106,16 @@ test("expand_shows_context_as_plain_text", () => {
   expect(document.querySelector("strong")).toBeNull();
 });
 
-test("system_message_visible", () => {
+test("system_message_visible", async () => {
   mount();
   push(hook({ message: "Probe ready." }));
-  expect(screen.getByText(/Probe ready\./)).toBeVisible();
+  expect(await screen.findByText(/Probe ready\./)).toBeVisible();
 });
 
-test("failed_hook_shows_warning", () => {
+test("failed_hook_shows_warning", async () => {
   mount();
   push(hook({ outcome: "error", output: "boom: probe failed", exitCode: 2 }));
-  expect(screen.getByText(/SessionStart:startup \(SessionStart\) failed/)).toBeVisible();
+  expect(await screen.findByText(/SessionStart:startup \(SessionStart\) failed/)).toBeVisible();
 });
 
 test("no_raw_json_rendered", () => {

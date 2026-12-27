@@ -1,0 +1,51 @@
+{
+  "history": [
+    {
+      "sessionUpdate": "user_message_chunk",
+      "content": {
+        "type": "text",
+        "text": "List the files in alpha"
+      }
+    },
+    {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+        "type": "text",
+        "text": "There are two files."
+      }
+    },
+    {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "t-1",
+      "title": "Read /tmp/alpha/one.txt",
+      "kind": "read",
+      "status": "pending",
+      "locations": [
+        {
+          "path": "/tmp/alpha/one.txt"
+        }
+      ]
+    },
+    {
+      "sessionUpdate": "tool_call_update",
+      "toolCallId": "t-1",
+      "status": "completed",
+      "content": [
+        {
+          "type": "content",
+          "content": {
+            "type": "text",
+            "text": "fake contents"
+          }
+        }
+      ]
+    },
+    {
+      "sessionUpdate": "agent_message_chunk",
+      "content": {
+        "type": "text",
+        "text": "Done."
+      }
+    }
+  ]
+}

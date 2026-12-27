@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { visibleText } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
@@ -15,8 +16,11 @@ function record(v: unknown): Record<string, unknown> {
 
 function diffs(name: string, input: unknown): { oldText: string; newText: string }[] {
   const o = record(input);
-  if (name === "Edit") return [{ oldText: str(o.old_string), newText: str(o.new_string) }];
-  if (name === "Write") return [{ oldText: "", newText: str(o.content) }];
+  // Another agent may leave a diff out; then there is nothing to draw.
+  if (name === "Edit" && (typeof o.old_string === "string" || typeof o.new_string === "string"))
+    return [{ oldText: str(o.old_string), newText: str(o.new_string) }];
+  if (name === "Write" && typeof o.content === "string")
+    return [{ oldText: "", newText: o.content }];
   if (name === "MultiEdit" && Array.isArray(o.edits)) {
     return o.edits.map((e) => {
       const r = record(e);
@@ -28,7 +32,7 @@ function diffs(name: string, input: unknown): { oldText: string; newText: string
 
 function summarize(input: unknown): string {
   const o = record(input);
-  for (const k of ["command", "file_path", "pattern", "path", "url"]) {
+  for (const k of ["command", "file_path", "pattern", "path", "url", "title"]) {
     if (typeof o[k] === "string") return o[k] as string;
   }
   return "";
@@ -59,6 +63,8 @@ const TOOL_ICONS: Record<string, IconName> = {
   Glob: "folder",
   LS: "folder",
   Grep: "search",
+  Search: "search",
+  Run: "terminal",
 };
 
 export type ToolStatus = "Running" | "Done" | "Failed";
@@ -86,6 +92,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
   const edits = diffs(item.name, item.input);
   const path = str(record(item.input).file_path);
   const summary = summarize(item.input);
+  const note = record(item.input).note;
   const target = linkPath(item.input) === summary ? summary : "";
   const epoch = item.result === null ? "running" : "done";
   const linked = useLinkable(target, epoch);
@@ -99,14 +106,17 @@ export function ToolCard({ item }: { item: ToolItem }) {
           onClick={() => setOpen(!open)}
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} />
-          <Icon name={TOOL_ICONS[item.name] ?? "dot"} />
+          <Icon name={Object.hasOwn(TOOL_ICONS, item.name) ? TOOL_ICONS[item.name] : "dot"} />
           <span className="tool-name">{item.name}</span>
-          {!linked && <span className="tool-summary">{summary}</span>}
+          {!linked && <span className="tool-summary">{visibleText(summary)}</span>}
         </button>
         {linked && (
           <span className="tool-summary">
             <FileLink text={target} epoch={epoch} />
           </span>
+        )}
+        {typeof note === "string" && (
+          <span className="tool-summary tool-note">({visibleText(note)})</span>
         )}
         <StatusIcon status={toolStatus(item)} />
       </div>

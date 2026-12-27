@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { AgentBadge, AgentsContext, agentName } from "./agents/AgentBadge";
 import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
 import { Icon } from "./ui/icons";
 
@@ -11,11 +12,13 @@ export function statusText(s: IndexStatus): string {
 
 type Props = {
   profile?: string;
+  agent?: string;
   needYou?: number;
   onShowNeedYou?: () => void;
 };
 
-export function StatusBar({ profile, needYou = 0, onShowNeedYou }: Props) {
+export function StatusBar({ profile, agent, needYou = 0, onShowNeedYou }: Props) {
+  const { list } = useContext(AgentsContext);
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const indexing = status?.indexing ?? false;
 
@@ -59,7 +62,10 @@ export function StatusBar({ profile, needYou = 0, onShowNeedYou }: Props) {
           {`${needYou} need you`}
         </button>
       )}
-      <span className="status-end">{profile ? <span title="Profile">{profile}</span> : null}</span>
+      <span className="status-end">
+        {agent ? <AgentBadge agentId={agent} name={agentName(list, agent)} /> : null}
+        {profile ? <span title="Profile">{profile}</span> : null}
+      </span>
     </footer>
   );
 }

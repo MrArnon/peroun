@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 // Controls, format and default-ignorable characters, line and paragraph separators. Tag
 // characters and variation selectors are default-ignorable, so hidden text shows as marks.
@@ -25,22 +25,20 @@ const RANGES: [number, number][] = [
   [0xe0000, 0xe0fff],
 ];
 
-/** The fallback for a runtime without Unicode property escapes. */
+/** The same set by code point ranges, for a check that needs no Unicode property escapes. */
 export const hiddenByRanges = (c: number) => RANGES.some(([lo, hi]) => c >= lo && c <= hi);
 
-const PROPS = "[\\p{Cc}\\p{Cf}\\p{Default_Ignorable_Code_Point}\\p{Zl}\\p{Zp}]";
-const byProperty = (() => {
-  try {
-    return new RegExp(PROPS, "u");
-  } catch {
-    return null;
-  }
-})();
+// Every supported webview has Unicode property escapes.
+const BY_PROPERTY = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
 
-const hidden = (c: number) =>
-  c !== 0x09 && (byProperty?.test(String.fromCodePoint(c)) ?? hiddenByRanges(c));
+const hidden = (c: number) => c !== 0x09 && BY_PROPERTY.test(String.fromCodePoint(c));
 
 const codeOf = (c: number) => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
+
+// Hidden and bidirectional characters show as marks, so text from an agent cannot disguise itself.
+const HIDDEN_ALL = new RegExp(BY_PROPERTY.source, "gu");
+export const withMarks = (text: string) =>
+  text.replace(HIDDEN_ALL, (ch) => `<${codeOf(ch.codePointAt(0) ?? 0)}>`);
 
 export function hiddenCharacters(text: string): string[] {
   const found = new Set<string>();
@@ -75,3 +73,13 @@ export function visibleText(text: string): ReactNode {
   if (start < text.length) out.push(text.slice(start));
   return out;
 }
+
+/** As `visibleText`, keeping line breaks for text shown in lines. */
+export const visibleLines = (text: string): ReactNode =>
+  text.split(/\r?\n/).map((line, n) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: lines of one fixed text
+    <Fragment key={n}>
+      {n > 0 && "\n"}
+      {visibleText(line)}
+    </Fragment>
+  ));

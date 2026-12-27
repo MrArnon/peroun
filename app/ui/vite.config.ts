@@ -50,6 +50,7 @@ function pdfDecoders(): Plugin {
 const SHARED_VIEWER =
   /\/src\/(?:viewer\/(?:tokens\/|markdown\/|frame\/|viewerApi\.)|changes\/(?:visible|wordPairs|HunkView)\.)/;
 const SHARED_EDITOR = /\/src\/(?:editor\/editorApi\.|viewer\/code\/(?:changes\/|lines\.))/;
+const SHARED_AGENTS = /\/src\/agents\/agentsApi\./;
 
 function sharedOf(ids: string[], rule: RegExp): boolean {
   return (
@@ -74,6 +75,7 @@ function chunkFileName(chunk: { moduleIds: string[]; isDynamicEntry: boolean }):
   if (chunk.isDynamicEntry) return "assets/[name]-[hash].js";
   if (sharedOf(ids, SHARED_VIEWER)) return "assets/viewerShared-[hash].js";
   if (sharedOf(ids, SHARED_EDITOR)) return "assets/editorShared-[hash].js";
+  if (sharedOf(ids, SHARED_AGENTS)) return "assets/agentsShared-[hash].js";
   return "assets/[name]-[hash].js";
 }
 
@@ -94,6 +96,14 @@ export default defineConfig(() => ({
     },
   },
   plugins: [react(), pdfDecoders()],
+  resolve: {
+    alias: [
+      {
+        find: /^@ungap\/structured-clone$/,
+        replacement: fileURLToPath(new URL("src/nativeClone.ts", import.meta.url)),
+      },
+    ],
+  },
 
   // demo.html is for development only: the build and its bundle budget cover index.html alone.
   build: {

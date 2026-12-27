@@ -71,6 +71,7 @@ fn bypass_update_in_a_response_is_never_forwarded() {
         resume_id: None,
         permission_mode: None,
         profile_id: None,
+        agent_id: None,
     };
     let key = host
         .start(req, Path::new("/opt/tools/claude"), None)

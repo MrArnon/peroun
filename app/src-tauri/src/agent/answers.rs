@@ -18,6 +18,8 @@ pub enum RewindAnswer {
     },
 }
 
+// One answer per fork, serialised at once, so its size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum ForkAnswer {

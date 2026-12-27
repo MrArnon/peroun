@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use crate::parse::{Entry, EntryKind, ParsedLine};
 
-const AGENT: &str = "claude-code";
+pub(crate) const AGENT: &str = "claude-code";
 const TITLE_CHARS: usize = 120;
 const UNTITLED: &str = "(untitled)";
 

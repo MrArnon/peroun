@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { AgentBadge, AgentsContext, agentName } from "../agents/AgentBadge";
 import type { LiveSession } from "../api";
 import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
@@ -44,6 +45,7 @@ export function useClosedRemoval(
 export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearClosed }: Props) {
   useSessionMarks();
   const menu = useSessionMenu();
+  const { list } = useContext(AgentsContext);
   return (
     <section
       className="live"
@@ -82,6 +84,7 @@ export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearCl
               <span id={titleId} className="live-title">
                 {title}
               </span>
+              {s.agentId && <AgentBadge agentId={s.agentId} name={agentName(list, s.agentId)} />}
               {mark ? (
                 <AttentionMarker id={markId} state={mark} />
               ) : (

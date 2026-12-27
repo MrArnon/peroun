@@ -1,7 +1,8 @@
 # Architecture
 
 Peroun is a [Tauri 2](https://tauri.app) desktop app: a Rust core and a React + TypeScript user
-interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
+interface in the system web view, plus a Node.js sidecar that runs the default agent's SDK and
+speaks the Agent Client Protocol to other agent programs.
 
 ```text
 ┌──────────── Tauri 2 window (React + TS + Vite), macOS / Windows / Linux ──────────────┐
@@ -26,7 +27,7 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 | `peroun-pty` | Pseudo-terminals for running agents and shells (ConPTY on Windows) | 1 |
 | `app/src-tauri` | Window, app state, Tauri commands and events | 1 |
 | `app/ui` | Sidebar, transcript, terminal, and later chat, viewers and editor | 1+ |
-| Agent sidecar | `AgentBackend` implementations: the first agent's SDK, ACP agents later | 2, 6 |
+| Agent sidecar | `AgentBackend` implementations: the default agent's SDK, and `acp/` for other agent programs | 2, 6 |
 | `peroun-cli` | Drives the agent's own CLI for plugins, marketplaces and MCP servers | 3 |
 | `peroun-secrets` | OS keychain entries for connection profiles and MCP server values; the key helpers | 2, 3 |
 | `peroun-tables` | Streams CSV and TSV and reads `.xlsx` sheets for the table viewer, within memory bounds; sort and find | 4 |
@@ -35,6 +36,8 @@ interface in the system web view, plus a Node.js sidecar that runs agent SDKs.
 | `peroun-edit` | Hashes, encodes and atomically replaces an edited file; compares unsaved text with the file on disk | 5 |
 | `peroun-lsp` | The bounded language-server client: the language table, message framing, capped decoders, documents and server processes | 5 |
 | Editor | The viewer tab's edit mode on a lazy editor library, the file tree, quick open, search in files, the staged view, and language features (`app/src-tauri/src/editor/`, `app/ui/src/editor/`) | 5 |
+| `peroun-agents` | The agent table, custom agents, `agents.json` and its consented programs, and resolving an agent id to a launch | 6 |
+| Other agents | Consent dialogs, starts, listings and checks in the core (`app/src-tauri/src/agents/`, `agent/acp.rs`); the agent choice, cards, badges and Settings → Agents in `app/ui/src/agents/` | 6 |
 
 ## Release bundles
 
@@ -55,6 +58,9 @@ version-manager folders.
    run, parses each line tolerantly, and stores metadata and search text in SQLite.
 3. A file watcher re-syncs changed files; the UI reads through its own connection and refreshes on
    an `index-updated` event.
+4. Other agents' sessions come from their own session lists, read only on the owner's action and
+   after one of their sessions closes, and stored beside the default agent's (see
+   [Other agents](#other-agents)).
 
 ## Threads and connections
 
@@ -306,6 +312,71 @@ Editing, finding files and language features. The design and its decisions are i
   `UnsavedDialog` 2 KiB, and `edits`, `dirty`, `notify` (notices and the dock badge) and
   `useModal` 1 KiB each. To make room, the chat's `QueueList`, `QuestionCard` and `DiffView`
   (2, 2 and 3 KiB, with `wordDiff` 2 KiB) left the first chunk.
+
+## Other agents
+
+Sessions with agent programs other than the default agent, over the Agent Client Protocol. The
+design and its decisions are in the [other providers spec](specs/2026-12-28-other-providers.md);
+which programs may run, and how, is [ADR 0016](adr/0016-agent-programs.md).
+
+- **The ACP client in the sidecar.** `sidecar/src/acp/` is a second `AgentBackend` and Peroun's
+  own bounded client, not the protocol library. `connection.ts` starts one process per session as
+  an argument list with `shell: false`, leading its own process group on Unix, and reads its
+  standard output as newline-framed JSON-RPC: a message of at most 8 MiB, malformed lines counted
+  and 100 of them ending the session. One writer feeds the agent and stops it when more than
+  16 MiB wait; standard error stays in a 256 KiB ring in the connection and is never logged.
+  Stopping is `session/close` when offered, the end of input, then `SIGTERM` and `SIGKILL` to the
+  group a second apart (`taskkill /T /F` on Windows); at quit every agent gets the steps at once.
+  `decode.ts` turns each message into Peroun's own capped types, `map.ts` turns `session/update`
+  into the chat's events under per-period budgets that never hold control events, coalesce state
+  events and drop bulk ones with a visible notice, and `requests.ts`, `signin.ts` and `options.ts`
+  answer permission requests with the option the owner picked and handle sign-in, modes, models
+  and options. `list.ts` lists or describes an agent in a short-lived process. Every limit is a
+  named constant in `acp/types.ts`; what the sidecar keeps for a session stays under
+  `MAX_SESSION_KEPT_BYTES`, and strings it keeps from agent input are copies. Peroun declares no
+  file system or terminal capability, so the agent uses its own tools.
+- **In the core.** `AgentHost` keys an ACP session, keeps its history (2,000 events and 64 MiB; all
+  closed ones together 64 MiB) and replays it to a reloaded web view like any session. The sidecar
+  reports each agent process with its pid and start time (`agent/process`, never forwarded to the
+  web view); `agent/acp.rs` ends every recorded tree when the sidecar ends, crashes or is killed,
+  and at quit, and only for a pid whose process started within 2 s of the recorded time. At most
+  16 agent programs run at once.
+- **The agent table and consent.** `peroun-agents` holds seven rows and finds each row's programs
+  on the login shell's `PATH` (on Windows only with `.COM`, `.EXE`, `.BAT` or `.CMD`). It keeps
+  `agents.json` in the config folder: chosen programs, at most 32 custom agents and at most 256
+  consented canonical paths, checked on load as the dialogs check them, written atomically and
+  never over a file the run could not read. It resolves an agent id to a `Launch`; the web view
+  never names a program or an argument. `app/src-tauri/src/agents/` shows the consent dialog
+  before a program's first start by a session, a "Check" or a refresh, with its command, its
+  canonical path and, when it differs, the path it starts as; the web view cannot answer it, and
+  two first starts of one program share one dialog. A `.cmd` or `.bat` program on Windows runs
+  through `cmd.exe /d /s /c` only when neither its path nor its arguments hold shell syntax.
+- **The login environment and masking.** On Unix the core reads the login shell's whole
+  environment once at start, in the probe that reads its `PATH` (the `PATH` first in its own
+  block, then the agent variables, then `env -0`; at most 2,000 variables and 1 MiB, all or
+  nothing), and starts the sidecar with it as its process environment, so no value crosses IPC. A
+  Peroun started from a terminal keeps its own values and takes only the ones it lacks. Variables
+  that change how a program loads (`NODE_OPTIONS`, `LD_PRELOAD` and the like) are moved aside for
+  Peroun's own `node` and moved back for each agent. Other agents start from a copy of the
+  sidecar's environment taken before the default agent's library loads. Every text from an agent's
+  process that leaves the connection, such as the standard error tail and its error messages,
+  passes `maskSecrets` first: each environment value of 8 characters or more and each token shape
+  becomes `…`. `SidecarSpec` and `LoginShell` print variable names only in `Debug`.
+- **The listed sessions source.** `peroun-index`'s `SessionSource` trait has two sources: the
+  file indexer for the default agent and `Listed` for another agent's own session list.
+  `agents_refresh_history` runs on "Read sessions" in Settings → Agents, on "Refresh agent
+  sessions" in the sidebar's menu and after an ACP session of that agent closes, never at start
+  or for an agent without consent. It asks the sidecar's `agent/listSessions`, which pages
+  `session/list` (5,000 sessions over at most 20 pages in 30 s), and `Store::replace_listed`
+  replaces that agent's rows (`acp:<agent>:<id>`) in one transaction on a write connection of its
+  own. Folders that are not plain local paths are dropped, the indexer's `clear()` keeps listed
+  rows, and only their titles are searched. "Resume" starts the agent with the session id and the
+  agent replays it.
+- **Lazy chunks.** Each new chunk has a budget in `app/ui/lazy-chunks.d/`: `AgentSettings`
+  4 KiB, `AgentOptions` 3 KiB, and `AgentPlan`, `SignInCard`, `ListedSession` and `agentsShared`
+  (the lazy command wrappers) 2 KiB each. The first chunk holds only their slots, the agent choice
+  and the badges; the Settings-only styles load with `AgentSettings` and `ListedSession`. To make
+  room, the chat's `PlanCard` and `HooksItem` (2 KiB each) left the first chunk.
 
 ## Principles
 

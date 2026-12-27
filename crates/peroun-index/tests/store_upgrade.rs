@@ -67,6 +67,7 @@ fn schema_one_index_is_rebuilt() {
         repo: None,
         limit: 10,
         offset: 0,
+        agent: None,
     };
     let ids: Vec<String> = store.list(&q).unwrap().into_iter().map(|r| r.id).collect();
     assert_eq!(ids, ["new"]);

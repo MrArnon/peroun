@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { forkSession, getSessionMessages, query } from "@anthropic-ai/claude-agent-sdk";
+import { agentEnv } from "../acp/limits.js";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import {
   type AgentEvent,
@@ -252,7 +253,10 @@ export function createClaudeBackend(
   sessions: SessionFns = sdkSessions,
 ): AgentBackend {
   return {
-    async start(p: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
+    async start(start: StartParams, sink: (e: AgentEvent) => void): Promise<AgentSession> {
+      const { claudePath } = start;
+      if (claudePath === undefined) throw new Error("claudePath is required");
+      const p = { ...start, claudePath };
       const emit = createDeltaBuffer(sink).push;
       const requested = p.permissionMode === undefined ? undefined : checkMode(p.permissionMode);
       if (p.settings || p.stripAuthEnv) {
@@ -299,7 +303,7 @@ export function createClaudeBackend(
         // A person answers every request here, so a call auto mode cannot check is asked, not refused.
         askWhenAutoModeCannotCheck: true,
         enableFileCheckpointing: true,
-        env: childEnv(envOptions),
+        env: childEnv(envOptions, agentEnv(process.env)),
         ...(p.resumeId ? { resume: p.resumeId } : {}),
         ...(requested ? { permissionMode: requested } : {}),
         ...(p.settings ? { settings: p.settings, settingsDelivery: "initialize" } : {}),

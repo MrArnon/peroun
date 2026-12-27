@@ -1,15 +1,27 @@
-import type { AgentBackend, AgentSession } from "./backend.js";
+import { RpcError } from "./acp/connection.js";
+import {
+  MAX_AUTH_METHOD_ID_CHARS,
+  MAX_LAUNCH_ARG_CHARS,
+  MAX_LAUNCH_ARGS,
+  MAX_LAUNCH_NAME_CHARS,
+  MAX_OPTION_ID_CHARS,
+  MAX_OPTION_VALUE_CHARS,
+  MAX_PATH_CHARS,
+} from "./acp/types.js";
+import type { AgentBackend, AgentSession, AgentTools } from "./backend.js";
 import { FORK_FAILED, FORK_NOT_SAVED, FORK_NOT_STARTED } from "./claude/checkpoints.js";
 import { isMessageId, parseImages } from "./claude/content.js";
 import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
 import { isTaskId } from "./claude/tasks.js";
 import {
   type AgentEvent,
+  type AgentLaunch,
   type AgentResponse,
   encode,
   isEffortLevel,
   isPermissionMode,
   type PermissionMode,
+  type ProcessReport,
   type PromptImage,
   type StartParams,
 } from "./protocol.js";
@@ -18,15 +30,6 @@ const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
 const BACKEND_ERROR = -32000;
 const INVALID_REQUEST = -32600;
-
-class RpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -44,13 +47,56 @@ function requireString(p: Record<string, unknown>, key: string): string {
   return v;
 }
 
+const chars = (v: string) => [...v].length;
+
+/** A string of `min` to `max` characters (code points). */
+function boundedString(v: unknown, min: number, max: number, what: string): string {
+  if (!isString(v) || chars(v) < min || chars(v) > max) {
+    throw new RpcError(INVALID_PARAMS, `${what} must be ${min} to ${max} characters`);
+  }
+  return v;
+}
+
+const LINE_BREAK_OR_NUL = /[\0\r\n]/;
+
+// A local path only: a drive path on Windows, else "/" but not "//"; never a network path.
+const LOCAL_PATH = process.platform === "win32" ? /^[A-Za-z]:[\\/]/ : /^\/(?!\/)/;
+
+function absolutePath(v: unknown, what: string): string {
+  if (
+    !isString(v) ||
+    !LOCAL_PATH.test(v) ||
+    chars(v) > MAX_PATH_CHARS ||
+    LINE_BREAK_OR_NUL.test(v)
+  ) {
+    throw new RpcError(INVALID_PARAMS, `${what} must be an absolute path`);
+  }
+  return v;
+}
+
+function parseLaunch(v: unknown): AgentLaunch {
+  if (!isObject(v)) throw new RpcError(INVALID_PARAMS, "agent must be an object");
+  const program = absolutePath(v.program, "agent.program");
+  const args = v.args;
+  const argOk = (a: unknown) =>
+    isString(a) && chars(a) <= MAX_LAUNCH_ARG_CHARS && !LINE_BREAK_OR_NUL.test(a);
+  if (!Array.isArray(args) || args.length > MAX_LAUNCH_ARGS || !args.every(argOk)) {
+    throw new RpcError(INVALID_PARAMS, "agent.args are not valid");
+  }
+  const name = boundedString(v.name, 1, MAX_LAUNCH_NAME_CHARS, "agent.name");
+  return { program, args: args as string[], name };
+}
+
 function parseStart(params: unknown): StartParams {
   const p = objectParams(params);
   const out = {
     sessionKey: requireString(p, "sessionKey"),
     cwd: requireString(p, "cwd"),
-    claudePath: requireString(p, "claudePath"),
   } as StartParams;
+  if (p.agent !== undefined) out.agent = parseLaunch(p.agent);
+  if (out.agent === undefined || p.claudePath !== undefined) {
+    out.claudePath = requireString(p, "claudePath");
+  }
   if (p.resumeId !== undefined) out.resumeId = requireString(p, "resumeId");
   if (p.permissionMode !== undefined) out.permissionMode = parseMode(p.permissionMode);
   if (isObject(p.settings)) out.settings = p.settings;
@@ -141,10 +187,34 @@ function parseResponse(v: unknown): AgentResponse {
   return v as AgentResponse;
 }
 
+export type ServerExtra = {
+  acp?: AgentBackend;
+  tools?: AgentTools;
+  /** Stops agent programs no session holds yet, such as listings, checks and starts. */
+  stopAgents?: () => Promise<void>;
+};
+
+export type Server = {
+  handle(line: string): Promise<void>;
+  closeAll(): Promise<void>;
+  processReport(r: ProcessReport): void;
+};
+
+function parseToolParams(params: unknown): { agent: AgentLaunch; cwd: string } {
+  const p = objectParams(params);
+  return { agent: parseLaunch(p.agent), cwd: absolutePath(p.cwd, "cwd") };
+}
+
+function parseConfigValue(v: unknown): string | boolean {
+  if (typeof v === "boolean") return v;
+  return boundedString(v, 0, MAX_OPTION_VALUE_CHARS, "value");
+}
+
 export function createServer(
   backend: AgentBackend,
   write: (line: string) => void,
-): { handle(line: string): Promise<void>; closeAll(): Promise<void> } {
+  extra: ServerExtra = {},
+): Server {
   type Entry = { session?: AgentSession; open: boolean };
   const sessions = new Map<string, Entry>();
 
@@ -160,11 +230,16 @@ export function createServer(
   const notify = (sessionKey: string, event: AgentEvent) =>
     safeWrite(encode({ jsonrpc: "2.0", method: "session/event", params: { sessionKey, event } }));
 
-  async function closeSession(key: string, entry: Entry, reason: string): Promise<void> {
+  async function closeSession(
+    key: string,
+    entry: Entry,
+    reason: string,
+    opts?: { quitting: true },
+  ): Promise<void> {
     entry.open = false;
     sessions.delete(key);
     try {
-      await entry.session?.close();
+      await (opts ? entry.session?.close(opts) : entry.session?.close());
     } finally {
       notify(key, { kind: "closed", reason });
     }
@@ -179,16 +254,20 @@ export function createServer(
   async function dispatch(method: string, params: unknown): Promise<unknown> {
     switch (method) {
       case "initialize":
-        return { protocolVersion: 1, backends: ["claude"] };
+        return { protocolVersion: 1, backends: extra.acp ? ["claude", "acp"] : ["claude"] };
       case "session/start": {
         const p = parseStart(params);
+        const chosen = p.agent ? extra.acp : backend;
+        if (!chosen) throw new RpcError(INVALID_PARAMS, "this sidecar cannot start other agents");
         if (sessions.has(p.sessionKey)) throw new RpcError(INVALID_PARAMS, "sessionKey in use");
         const entry: Entry = { open: true };
         sessions.set(p.sessionKey, entry);
         try {
-          entry.session = await backend.start(p, (e) => {
+          entry.session = await chosen.start(p, (e) => {
             if (entry.open) notify(p.sessionKey, e);
           });
+          // The sidecar began quitting while this session started.
+          if (!entry.open) await entry.session.close({ quitting: true }).catch(() => {});
         } catch (e) {
           entry.open = false;
           sessions.delete(p.sessionKey);
@@ -331,6 +410,43 @@ export function createServer(
         );
         return { moved };
       }
+      case "session/setAgentMode": {
+        const p = objectParams(params);
+        const s = session(p);
+        const modeId = boundedString(p.modeId, 1, MAX_OPTION_VALUE_CHARS, "modeId");
+        if (!s.setAgentMode) throw new RpcError(METHOD_NOT_FOUND, "this agent has no modes");
+        await s.setAgentMode(modeId);
+        return {};
+      }
+      case "session/setConfig": {
+        const p = objectParams(params);
+        const s = session(p);
+        const configId = boundedString(p.configId, 1, MAX_OPTION_ID_CHARS, "configId");
+        const value = parseConfigValue(p.value);
+        if (!s.setConfig) throw new RpcError(METHOD_NOT_FOUND, "this agent has no options");
+        await s.setConfig(configId, value);
+        return {};
+      }
+      case "session/authenticate": {
+        const p = objectParams(params);
+        const s = session(p);
+        // An empty id asks the agent to try again after a sign-in elsewhere.
+        const methodId = boundedString(p.methodId, 0, MAX_AUTH_METHOD_ID_CHARS, "methodId");
+        if (!s.authenticate) throw new RpcError(METHOD_NOT_FOUND, "this agent cannot sign in");
+        await s.authenticate(methodId);
+        return {};
+      }
+      case "agent/listSessions": {
+        const { agent, cwd } = parseToolParams(params);
+        if (!extra.tools) throw new RpcError(METHOD_NOT_FOUND, "this sidecar cannot list sessions");
+        return await extra.tools.listSessions(agent, cwd);
+      }
+      case "agent/describe": {
+        const { agent, cwd } = parseToolParams(params);
+        if (!extra.tools)
+          throw new RpcError(METHOD_NOT_FOUND, "this sidecar cannot describe agents");
+        return await extra.tools.describe(agent, cwd);
+      }
       case "session/close": {
         const p = objectParams(params);
         const key = requireString(p, "sessionKey");
@@ -345,9 +461,14 @@ export function createServer(
 
   return {
     async closeAll() {
-      await Promise.allSettled(
-        [...sessions].map(([key, entry]) => closeSession(key, entry, "sidecar shutting down")),
+      const closing = [...sessions].map(([key, entry]) =>
+        closeSession(key, entry, "sidecar shutting down", { quitting: true }),
       );
+      await Promise.allSettled([...closing, extra.stopAgents?.()]);
+    },
+    processReport(r) {
+      const params = { pid: r.pid, startMs: r.startMs, running: r.running };
+      safeWrite(encode({ jsonrpc: "2.0", method: "agent/process", params }));
     },
     async handle(line) {
       let msg: Record<string, unknown> | undefined;

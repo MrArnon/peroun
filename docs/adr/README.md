@@ -20,3 +20,4 @@ supersedes an earlier one and both say so.
 | [0013](0013-viewer-file-access.md) | The viewer reads files by id, inside a root the core chose | Accepted |
 | [0014](0014-editor-writes.md) | The core writes the files the editor saves | Accepted |
 | [0015](0015-language-servers.md) | Language servers are the owner's programs, run by a bounded client in the core | Accepted |
+| [0016](0016-agent-programs.md) | Other agents' programs | Accepted |

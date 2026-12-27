@@ -12,6 +12,12 @@ export type SessionRow = {
   updatedMs: number | null;
   userMessages: number;
   childCount: number;
+  // The core always sends these three; rows made in the webview may leave them out.
+  /** The agent the session belongs to; the default agent's is "claude-code". */
+  agent?: string;
+  agentSessionId?: string;
+  /** Known from the agent's own list only, so it has no transcript here. */
+  listed?: boolean;
 };
 
 export type MatchField = "title" | "prompt" | "file";
@@ -34,6 +40,7 @@ export type ListQuery = {
   repo: string | null;
   limit: number;
   offset: number;
+  agent?: string | null;
 };
 
 export type TranscriptItem =
@@ -102,6 +109,8 @@ export type AgentStartRequest = {
   permissionMode?: string;
   profileId?: string;
   initGit: boolean;
+  /** Another agent's id; the default agent without one. */
+  agentId?: string;
 };
 export type LiveSession = {
   key: string;
@@ -112,6 +121,8 @@ export type LiveSession = {
   /** The mode the session was started with; null when the user's settings decide. */
   permissionMode?: string | null;
   state: AgentState;
+  /** `null` (or absent, in sessions made in the webview) for the default agent. */
+  agentId?: string | null;
 };
 
 export const agentStart = (req: AgentStartRequest) => invoke<string>("agent_start", { req });
@@ -137,6 +148,36 @@ export const agentRespond = (key: string, requestId: string, response: AgentResp
   invoke<void>("agent_respond", { key, requestId, response });
 export const agentClose = (key: string) => invoke<void>("agent_close", { key });
 export const agentList = () => invoke<LiveSession[]>("agent_list");
+
+export type AgentInfo = {
+  id: string;
+  name: string;
+  command: string;
+  found: string | null;
+  chosen: string | null;
+  hint: string | null;
+  licence: string | null;
+  custom: boolean;
+  consented: boolean;
+};
+/** `notice`: the settings could not be read and were reset. */
+export type AgentList = { agents: AgentInfo[]; notice: string | null };
+export type HistoryReport = {
+  supported: boolean;
+  count: number;
+  truncated: boolean;
+  dropped: number;
+};
+
+export const agentSetAgentMode = (key: string, modeId: string) =>
+  invoke<void>("agent_set_agent_mode", { key, modeId });
+export const agentsList = () => invoke<AgentList>("agents_list");
+export const agentsRefreshHistory = (id: string) =>
+  invoke<HistoryReport>("agents_refresh_history", { id });
+export const agentSetConfig = (key: string, configId: string, value: string | boolean) =>
+  invoke<void>("agent_set_config", { key, configId, value });
+export const agentAuthenticate = (key: string, methodId: string) =>
+  invoke<void>("agent_authenticate", { key, methodId });
 export type AgentHistoryEntry = { seq: number; event: AgentEvent | HostEntry };
 /** Entries the host records besides the agent's events: what the user did in the chat. */
 export type HostEntry =

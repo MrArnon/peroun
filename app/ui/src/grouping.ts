@@ -1,4 +1,5 @@
 import type { SessionRow } from "./api";
+import { withMarks } from "./changes/visible";
 
 export type Group = { key: string; label: string; sessions: SessionRow[] };
 
@@ -28,7 +29,7 @@ export function groupSessions(rows: SessionRow[], pinned?: ReadonlySet<string>):
   }
   const groups = [...byKey].map(([key, sessions]) => ({
     key,
-    label: key === PINNED ? "Pinned" : groupLabel(key),
+    label: key === PINNED ? "Pinned" : withMarks(groupLabel(key)),
     sessions: [...sessions].sort((a, b) => time(b) - time(a)),
   }));
   return groups.sort(

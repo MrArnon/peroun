@@ -93,6 +93,7 @@ fn session(host: &AgentHost, cwd: &Path) -> String {
         resume_id: None,
         permission_mode: None,
         profile_id: Some(PROFILE.to_string()),
+        agent_id: None,
     };
     let key = host.start(req, Path::new(CLAUDE), None).unwrap();
     wait_until(|| state(host, &key) == "ready");

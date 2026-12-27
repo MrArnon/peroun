@@ -92,6 +92,7 @@ fn session(host: &AgentHost, cwd: &Path, resume: Option<&str>) -> String {
         resume_id: resume.map(str::to_string),
         permission_mode: None,
         profile_id: None,
+        agent_id: None,
     };
     let key = host
         .start(req, Path::new("/opt/tools/claude"), None)

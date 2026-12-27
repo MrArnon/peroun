@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   lazy,
   type MouseEvent,
+  type ReactNode,
   Suspense,
   useRef,
   useState,
@@ -16,6 +17,14 @@ export type MenuProps = {
   y?: number;
   opener: HTMLElement;
   onClose: () => void;
+};
+
+export type ListMenuProps = {
+  keep: HTMLElement | null;
+  onReport: (line: string) => void;
+  /** Called as a refresh starts, before its report. */
+  onRefreshing?: () => void;
+  onClose: (back: boolean) => void;
 };
 
 export type FilterProps = {
@@ -46,6 +55,7 @@ const part = <P,>(pick: (m: Chunk) => ComponentType<P>) =>
   );
 const SessionMenu = part((m) => m.default);
 const FilterList = part((m) => m.FilterList);
+const ListMenu = part((m) => m.ListMenu);
 
 // The write path lives in the lazy chunk; reading a row is the only write the list makes itself.
 export const readLater = (id: string) => {
@@ -76,32 +86,59 @@ export function useSessionMenu() {
   return { open, slot };
 }
 
-export function FilterButton({ value, onChange }: Omit<FilterProps, "keep" | "onClose">) {
+function MenuButton(props: {
+  label?: string;
+  text: ReactNode;
+  menu: (keep: HTMLElement | null, onClose: (back: boolean) => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   return (
     <div className="session-filter" ref={root}>
       <button
         type="button"
+        aria-label={props.label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        Filter: {FILTERS.find(([k]) => k === value)?.[1]}
+        {props.text}
       </button>
       {open ? (
         <Suspense>
-          <FilterList
-            value={value}
-            onChange={onChange}
-            keep={root.current}
-            onClose={(back) => {
-              setOpen(false);
-              if (back) root.current?.querySelector("button")?.focus();
-            }}
-          />
+          {props.menu(root.current, (back) => {
+            setOpen(false);
+            if (back) root.current?.querySelector("button")?.focus();
+          })}
         </Suspense>
       ) : null}
     </div>
+  );
+}
+
+export function FilterButton({ value, onChange }: Omit<FilterProps, "keep" | "onClose">) {
+  return (
+    <MenuButton
+      text={`Filter: ${FILTERS.find(([k]) => k === value)?.[1]}`}
+      menu={(keep, onClose) => (
+        <FilterList value={value} onChange={onChange} keep={keep} onClose={onClose} />
+      )}
+    />
+  );
+}
+
+/** The session list's own menu; refreshing reads the found agents that have consent. */
+export function ListMenuButton({
+  onReport,
+  onRefreshing,
+}: Pick<ListMenuProps, "onReport" | "onRefreshing">) {
+  return (
+    <MenuButton
+      label="Session list actions"
+      text="⋯"
+      menu={(keep, onClose) => (
+        <ListMenu keep={keep} onReport={onReport} onRefreshing={onRefreshing} onClose={onClose} />
+      )}
+    />
   );
 }

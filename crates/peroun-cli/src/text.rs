@@ -26,7 +26,7 @@ pub fn clean_line(s: &str, max_bytes: usize) -> String {
 }
 
 /// Bidi controls and zero-width characters that can hide or reorder text.
-pub(crate) fn is_invisible_format(c: char) -> bool {
+pub fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
         '\u{200b}'..='\u{200f}'

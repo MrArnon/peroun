@@ -1,6 +1,7 @@
+pub mod acp;
 mod answers;
-mod commands;
-mod host;
+pub mod commands;
+pub mod host;
 pub(crate) mod rewind;
 mod rpc;
 
@@ -10,7 +11,7 @@ pub use commands::{
     git_init_notice, git_init_notice_with, sidecar_script,
 };
 pub use host::{
-    AgentHost, LiveSession, PERMISSION_MODES, PromptInput, SidecarSpec, StartRequest,
+    AgentHost, AgentPid, LiveSession, PERMISSION_MODES, PromptInput, SidecarSpec, StartRequest,
     drop_disallowed_mode_updates, valid_mcp_name, valid_permission_mode,
 };
 pub use rewind::{SHOWN_FILES, fork_mode, rewind_body};

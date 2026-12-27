@@ -98,6 +98,7 @@ fn query() -> ListQuery {
         repo: None,
         limit: 100,
         offset: 0,
+        agent: None,
     }
 }
 

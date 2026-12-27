@@ -1,0 +1,15 @@
+.agent-badge {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+}
+
+.sidebar-status:empty {
+  margin-block: 0;
+}

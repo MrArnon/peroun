@@ -7,28 +7,143 @@ const MARKER: &str = "__PEROUN__";
 const MARKER_END: &str = "__";
 const VARS_START: &[u8] = b"__PEROUN_ENV__\0";
 const VARS_END: &[u8] = b"__PEROUN_ENV_END__";
+const LOGIN_START: &[u8] = b"__PEROUN_LOGIN__\0";
+const LOGIN_END: &[u8] = b"__PEROUN_LOGIN_END__";
+const PATH_START: &[u8] = b"__PEROUN_PATH__\0";
 const AGENT_PREFIXES: [&str; 2] = ["ANTHROPIC_", "CLAUDE_CODE_"];
 
-/// What a login shell adds: its PATH, and its `ANTHROPIC_*` and `CLAUDE_CODE_*` variables.
+/// The most variables a login environment keeps.
+pub const MAX_LOGIN_VARS: usize = 2_000;
+/// The most a login environment keeps: `name.len() + 1 + value.len()` over the kept variables.
+pub const MAX_LOGIN_ENV_BYTES: usize = 1_048_576;
+
+/// What a login shell adds: its PATH, its `ANTHROPIC_*` and `CLAUDE_CODE_*` variables, and its
+/// whole environment for other agents' programs (empty until it is read).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct LoginShell {
     pub path: Vec<PathBuf>,
     pub agent_vars: Vec<(String, String)>,
+    pub env: Vec<(String, String)>,
 }
 
 // Names only, so a value never reaches a log.
 impl std::fmt::Debug for LoginShell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names: Vec<&str> = self.agent_vars.iter().map(|(k, _)| k.as_str()).collect();
+        let names = |vars: &[(String, String)]| -> Vec<String> {
+            vars.iter().map(|(k, _)| k.clone()).collect()
+        };
         f.debug_struct("LoginShell")
             .field("path", &self.path)
-            .field("agent_vars", &names)
+            .field("agent_vars", &names(&self.agent_vars))
+            .field("env", &names(&self.env))
             .finish()
     }
 }
 
+fn find(output: &[u8], marker: &[u8]) -> Option<usize> {
+    output.windows(marker.len()).position(|w| w == marker)
+}
+
+// The PATH the probe printed first, between its marker and a NUL, and the offset past that NUL.
+fn framed_path(output: &[u8]) -> Option<(&[u8], usize)> {
+    let start = find(output, PATH_START)? + PATH_START.len();
+    let len = output[start..].iter().position(|b| *b == 0)?;
+    Some((&output[start..start + len], start + len + 1))
+}
+
+// Where the agent variables block may start: past the framed PATH, when there is one.
+fn after_path(output: &[u8]) -> usize {
+    framed_path(output).map_or(0, |(_, end)| end)
+}
+
+// Where the `env -0` block may start: past the agent variables, which come before it.
+fn after_vars(output: &[u8]) -> usize {
+    let from = after_path(output);
+    let Some(start) = find(&output[from..], VARS_START).map(|at| from + at) else {
+        return from;
+    };
+    let mut at = start + VARS_START.len();
+    for record in output[at..].split(|b| *b == 0) {
+        at += record.len() + 1;
+        if record == VARS_END {
+            return at.min(output.len());
+        }
+    }
+    from
+}
+
+/// The PATH a probe printed in its own NUL-framed block, which comes before everything else.
+pub fn parse_framed_path(output: &[u8], os: Os) -> Vec<PathBuf> {
+    let Some((path, _)) = framed_path(output) else {
+        return Vec::new();
+    };
+    let sep = if os == Os::Windows { ';' } else { ':' };
+    String::from_utf8_lossy(path)
+        .split(sep)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+// The probe's `env -0` records and the offset just past their end marker; `None` when the block
+// is missing or unfinished.
+fn login_records(output: &[u8]) -> Option<(Vec<&[u8]>, usize)> {
+    let from = after_vars(output);
+    let output = &output[from..];
+    let start = output
+        .windows(LOGIN_START.len())
+        .position(|w| w == LOGIN_START)?
+        + LOGIN_START.len();
+    let mut records = Vec::new();
+    let mut at = start;
+    for record in output[start..].split(|b| *b == 0) {
+        at += record.len() + 1;
+        if record == LOGIN_END {
+            return Some((records, from + at.min(output.len())));
+        }
+        records.push(record);
+    }
+    None
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The login shell's variables a probe printed, in order, without nested-session markers or bad
+/// names; empty when they pass `MAX_LOGIN_VARS` or `MAX_LOGIN_ENV_BYTES`, or were not all read.
+pub fn parse_shell_env(output: &[u8]) -> Vec<(String, String)> {
+    let Some((records, _)) = login_records(output) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut total = 0usize;
+    for record in records {
+        let Ok(text) = std::str::from_utf8(record) else {
+            continue;
+        };
+        let Some((name, value)) = text.split_once('=') else {
+            continue;
+        };
+        if !valid_env_name(name) || crate::is_nested_session_var(std::ffi::OsStr::new(name)) {
+            continue;
+        }
+        total += name.len() + 1 + value.len();
+        if out.len() == MAX_LOGIN_VARS || total > MAX_LOGIN_ENV_BYTES {
+            return Vec::new();
+        }
+        out.push((name.to_string(), value.to_string()));
+    }
+    out
+}
+
 /// The agent variables a probe printed, in order, without nested-session markers or empty values.
 pub fn parse_shell_agent_vars(output: &[u8]) -> Vec<(String, String)> {
+    let output = &output[after_path(output)..];
     let Some(start) = output
         .windows(VARS_START.len())
         .position(|w| w == VARS_START)
@@ -112,23 +227,30 @@ mod probe {
 
 #[cfg(unix)]
 mod probe {
-    use super::{LoginShell, parse_shell_agent_vars, parse_shell_path};
+    use super::{LoginShell, parse_framed_path, parse_shell_agent_vars, parse_shell_env};
     use crate::{Env, Os};
     use std::io::Read;
     use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    // Runs under /bin/sh whatever the login shell is. Variables come first, NUL-separated, so a
-    // value can never be mistaken for the PATH marker, which `parse_shell_path` finds last.
-    const PROBE: &str = r#"printf '__PEROUN_ENV__'
-for n in $(env | sed -n -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p'); do
-  printf '\000%s=' "$n"; printenv "$n"
-done
-printf '\000__PEROUN_ENV_END__\000'
-printf '__PEROUN__%s__' "$PATH""#;
+    // Runs under /bin/sh whatever the login shell is, passed whole as one single-quoted line so
+    // that sh-like, fish, csh and nu login shells all hand it over unchanged; it holds no `'`.
+    // The PATH comes first in a NUL-framed block, then the agent variables, then the whole
+    // environment, so an environment too large to keep still leaves the PATH and those variables.
+    const PROBE: &str = concat!(
+        r#"printf "__PEROUN_PATH__\000%s\000" "$PATH"; "#,
+        r#"printf "__PEROUN_ENV__"; "#,
+        r#"for n in $(env | sed -n -e "s/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p" "#,
+        r#"-e "s/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p"); do "#,
+        r#"printf "\000%s=" "$n"; printenv "$n"; done; "#,
+        r#"printf "\000__PEROUN_ENV_END__\000"; "#,
+        r#"printf "__PEROUN_LOGIN__\000"; env -0; printf "__PEROUN_LOGIN_END__\000""#,
+    );
 
-    const MAX_OUTPUT: u64 = 64 * 1024;
+    // Room for the PATH and the agent variables, each no larger than a kept environment, before
+    // the environment itself; whatever follows is read and dropped so the shell exits normally.
+    const MAX_OUTPUT: usize = 3 * super::MAX_LOGIN_ENV_BYTES + 64 * 1024;
     const POLL: Duration = Duration::from_millis(10);
 
     pub(super) fn read(env: &Env, timeout: Duration) -> Option<LoginShell> {
@@ -140,8 +262,7 @@ printf '__PEROUN__%s__' "$PATH""#;
         let deadline = Instant::now() + timeout;
         let mut command = Command::new(shell);
         command
-            .args(["-l", "-c", "exec /bin/sh -c \"$PEROUN_PROBE\""])
-            .env("PEROUN_PROBE", PROBE)
+            .args(["-l", "-c", &format!("exec /bin/sh -c '{PROBE}'")])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -150,9 +271,7 @@ printf '__PEROUN__%s__' "$PATH""#;
         let mut stdout = child.stdout.take()?;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = (&mut stdout).take(MAX_OUTPUT).read_to_end(&mut buf);
-            let _ = tx.send(buf);
+            let _ = tx.send(read_head(&mut stdout, MAX_OUTPUT));
         });
         let buf = rx.recv_timeout(remaining(deadline)).ok();
         let status = buf.as_ref().and_then(|_| wait_until(&mut child, deadline));
@@ -165,11 +284,29 @@ printf '__PEROUN__%s__' "$PATH""#;
             }
         }
         let buf = buf?;
-        let path = parse_shell_path(&String::from_utf8_lossy(&buf), env.os);
+        let path = parse_framed_path(&buf, env.os);
         (!path.is_empty()).then(|| LoginShell {
             path,
             agent_vars: parse_shell_agent_vars(&buf),
+            env: parse_shell_env(&buf),
         })
+    }
+
+    // The first `cap` bytes, then everything else read and dropped until the pipe closes.
+    pub(super) fn read_head(reader: &mut impl Read, cap: usize) -> Vec<u8> {
+        let mut head = Vec::new();
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => return head,
+                Ok(n) => {
+                    let room = cap.saturating_sub(head.len()).min(n);
+                    head.extend_from_slice(&chunk[..room]);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => return head,
+            }
+        }
     }
 
     fn remaining(deadline: Instant) -> Duration {
@@ -220,14 +357,49 @@ pub fn with_login_path(env: Env, timeout: Duration) -> Env {
     with_login_shell(env, timeout).0
 }
 
-/// Merges the login shell's PATH into `env` and returns the shell's agent variables.
+type Remembered = Vec<(Vec<PathBuf>, Vec<(String, String)>)>;
+
+// The last few environments `with_login_shell` read, each beside the PATH it merged, so the
+// sidecar can be started with one without probing the shell a second time.
+static REMEMBERED: std::sync::Mutex<Remembered> = std::sync::Mutex::new(Vec::new());
+const REMEMBERED_LIMIT: usize = 4;
+
+/// The whole environment of the login shell `with_login_shell` read when it returned an `Env`
+/// whose PATH is `path`; `None` when it read none (Windows, a failed or timed-out probe).
+pub fn login_env_for(path: &[PathBuf]) -> Option<Vec<(String, String)>> {
+    let remembered = REMEMBERED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    remembered
+        .iter()
+        .find(|(p, _)| p == path)
+        .map(|(_, env)| env.clone())
+}
+
+fn remember(path: &[PathBuf], env: Vec<(String, String)>) {
+    let mut remembered = REMEMBERED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    remembered.retain(|(p, _)| p != path);
+    if !env.is_empty() {
+        remembered.insert(0, (path.to_vec(), env));
+        remembered.truncate(REMEMBERED_LIMIT);
+    }
+}
+
+/// Merges the login shell's PATH into `env` and returns the shell's agent variables; the shell's
+/// whole environment is then [`login_env_for`] the merged PATH.
 pub fn with_login_shell(mut env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
     match read_login_shell(&env, timeout) {
         Some(login) => {
             env.path = merge_paths(&env.path, &login.path);
+            remember(&env.path, login.env);
             (env, login.agent_vars)
         }
-        None => (env, Vec::new()),
+        None => {
+            remember(&env.path, Vec::new());
+            (env, Vec::new())
+        }
     }
 }
 
@@ -317,6 +489,23 @@ __PEROUN__/a__";
     }
 
     #[test]
+    fn a_login_value_holding_a_marker_is_only_a_value() {
+        let out = b"__PEROUN_PATH__\0/a:__PEROUN_ENV__\0\
+__PEROUN_ENV__\0ANTHROPIC_B=__PEROUN_LOGIN__\n\0__PEROUN_ENV_END__\0\
+__PEROUN_LOGIN__\0X=__PEROUN_ENV__\0ANTHROPIC_A=fake\0__PEROUN_LOGIN_END__\0";
+        assert_eq!(
+            parse_shell_agent_vars(out),
+            [("ANTHROPIC_B".to_string(), "__PEROUN_LOGIN__".to_string())]
+        );
+        assert_eq!(parse_shell_env(out).len(), 2);
+        assert_eq!(
+            parse_framed_path(out, Os::Linux),
+            [PathBuf::from("/a"), PathBuf::from("__PEROUN_ENV__")]
+        );
+        assert!(parse_shell_env(b"__PEROUN_LOGIN__\0X=1\0").is_empty());
+    }
+
+    #[test]
     fn underscored_entries_and_marker_noise_survive() {
         let out = "x __PEROUN__ banner\n__PEROUN__/a/__pypackages__:/my__dir__\nbye\n";
         assert_eq!(
@@ -356,7 +545,7 @@ mod tests {
     fn login_path_is_parsed_and_merged() {
         let tmp = tempfile::tempdir().unwrap();
         let env = env_with_shell(
-            "#!/bin/sh\necho noise\nprintf '__PEROUN__/a:/b__'\n",
+            "#!/bin/sh\necho noise\nprintf '__PEROUN_PATH__\\000/a:/b\\000'\n",
             tmp.path(),
         );
         let t = Duration::from_secs(5);
@@ -372,7 +561,10 @@ mod tests {
     fn failing_or_missing_shell_is_none() {
         let tmp = tempfile::tempdir().unwrap();
         let t = Duration::from_secs(5);
-        let failing = env_with_shell("#!/bin/sh\nprintf '__PEROUN__/b__'\nexit 1\n", tmp.path());
+        let failing = env_with_shell(
+            "#!/bin/sh\nprintf '__PEROUN_PATH__\\000/b\\000'\nexit 1\n",
+            tmp.path(),
+        );
         assert_eq!(login_shell_path(&failing, t), None);
         let mut missing = failing.clone();
         missing
@@ -403,7 +595,7 @@ mod tests {
     fn grandchild_holding_pipe_is_killed() {
         let tmp = tempfile::tempdir().unwrap();
         let env = env_with_shell(
-            "#!/bin/sh\nprintf '__PEROUN__/b__'\nsleep 5 &\nwait\n",
+            "#!/bin/sh\nprintf '__PEROUN_PATH__\\000/b\\000'\nsleep 5 &\nwait\n",
             tmp.path(),
         );
         let start = Instant::now();
