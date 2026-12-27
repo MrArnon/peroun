@@ -41,43 +41,81 @@ notice to each.
   - `effective`: `model` (a string by the sidecar's `modelOverride` test, else `null`),
     `defaultMode` after `filterEscalatingDefaultMode` (one of the known modes, else `null`),
     `outputStyle` (at most `MAX_STYLE_NAME_CHARS` characters without control characters, else
-    `null`), and `disableAllHooks`, `managedHooksOnly` (`allowManagedHooksOnly`) and
-    `managedRulesOnly` (`allowManagedPermissionRulesOnly`) as `true` only when `true`;
+    `null`), `envModel` (the effective `env.ANTHROPIC_MODEL`, a string by the same
+    `modelOverride` test, else `null`; it outranks `model`), and `disableAllHooks`,
+    `managedHooksOnly` (`allowManagedHooksOnly`) and `managedRulesOnly`
+    (`allowManagedPermissionRulesOnly`) as `true` only when `true`;
   - `error`: `null`, or "The agent's settings could not be read" on a rejection, a throw or a
     time-out, with `tiers` empty.
   `main.ts` already routes `config/resolve` to it (P8-T02).
-- **The host's call.** `provenance::resolve(app, cwd)` sends `config/resolve` with an absolute
-  canonical `cwd` (else the answer is `TEXT_NOT_KNOWN` without a call), waits up to
-  `PROVENANCE_TIMEOUT_MS` plus 2,000 ms, and decodes the answer by the same caps; a sidecar that is
-  not running answers an error, which the overview turns into `TEXT_FALLBACK`.
+- **The host's call.** `resolve_with(host, cwd)` sends `config/resolve` through the host's sidecar
+  with an absolute canonical `cwd` (else it answers `Err(TEXT_NOT_KNOWN)` without a call), waits up
+  to `PROVENANCE_TIMEOUT_MS` plus 2,000 ms, and decodes the answer by the same caps; a sidecar that
+  is not running, a time-out or an answer that does not decode is an `Err`, which the overview
+  turns into `TEXT_FALLBACK`. `resolve(app, cwd)` takes the app's `AgentHost` and calls it.
 - **Categories.** `changed(old, new)` compares two settings values and answers each category whose
   keys differ, in the order of `Category`: `permissions.*` → Permissions, `env` → Environment,
-  `model` → Model, `statusLine` → StatusLine, `outputStyle` → OutputStyle, `hooks` and
+  `model` → Model, `env.ANTHROPIC_MODEL` → Environment and Model, `statusLine` → StatusLine,
+  `outputStyle` → OutputStyle, `hooks` and
   `disableAllHooks` → Hooks, any other key → Other. A Markdown write's category is its kind
   (Instructions, Memory, Agents, Commands, Skills, OutputStyles). `applies(c)` answers `Now` or
   `Restart` by P8-S1's E4 table; a category the table does not settle, and `Other`, answer
   `Restart`.
-- **Reach.** `reached(written, live)` answers the keys of the open sessions whose `agentId` is absent
+- **Reach.** `reached(written, live)` answers the keys of the open sessions whose `agentId` is
+  absent
   and whose folder, canonical, is the written folder or inside it, for the local and project levels
   and for memory; every open default-agent session for the user level; none for managed.
-- **Notices.** `announce(app, written)` posts to each reached session, through
-  `AgentHost::post_notice(key, text)`, `TEXT_NOTICE_RESTART` when any of the write's categories
-  needs a restart, else `TEXT_NOTICE_NOW`, with `{list}` the categories' names in lower case joined
-  by ", " ("hooks, model"). `post_notice` appends `{ kind: "notice", text }` to the session's
+- **Notices.** `announce_with(host, live, written)` posts to each session `reached` answers,
+  through `host.post_notice(key, text)`, `TEXT_NOTICE_RESTART` when any of the write's categories
+  needs a restart, else `TEXT_NOTICE_NOW`, with `{list}` the categories' words from
+  `CATEGORY_WORDS` joined by ", " ("hooks, model", "status line, output style", "other settings").
+  `announce(app, written)` takes the app's host and its live sessions and calls it.
+  `post_notice` appends `{ kind: "notice", text }` to the session's
   history as any agent event (so a reloaded webview sees it) and emits it on `agent://event`; an
   unknown or closed key posts nothing.
-- **Preview reach.** The `Reach` a preview shows comes from `reached` and `applies`: `sessions` the
-  count reached, `restart` the count that would get the restart line, `categories` the names.
+- **Preview reach.** `reach_of(written, live)` answers the `Reach` a preview shows: `sessions` the
+  count `reached` answers, `restart` the count that would get the restart line, `categories` the
+  words.
 
 ## Interfaces
 
-As P8-T02 placed them: `resolveConfig`, `Resolve`, the sidecar's `ConfigProvenance`; `Category`,
-`Applies`, `applies`, `changed`; `provenance::resolve`, `notice::{reached, announce}`, `Written`,
-`Reach`; `AgentHost::post_notice`; the `TEXT_NOTICE_*` lines.
+From P8-T02, copied verbatim:
+
+```rust
+// peroun-config (applies.rs)
+pub enum Category { Instructions, Memory, Permissions, Environment, Model, StatusLine,
+    OutputStyle, Hooks, Agents, Commands, Skills, OutputStyles, Other }
+pub enum Applies { Now, Restart }
+pub fn applies(c: Category) -> Applies;
+pub fn changed(old: &Value, new: &Value) -> Vec<Category>;
+// host
+pub struct Written { pub level: Level, pub folder: Option<PathBuf>, pub kind: ItemKind,
+    pub categories: Vec<Category> }
+// config/provenance.rs, config/notice.rs (P8-T07)
+pub fn resolve_with(host: &AgentHost, cwd: &Path) -> Result<ConfigProvenance, String>;
+pub fn resolve(app: &AppHandle, cwd: &Path) -> Result<ConfigProvenance, String>; // calls resolve_with
+pub fn reached(written: &Written, live: &[LiveSession]) -> Vec<String>;   // session keys
+pub fn reach_of(written: &Written, live: &[LiveSession]) -> Reach;
+pub fn announce_with(host: &AgentHost, live: &[LiveSession], written: &Written);
+pub fn announce(app: &AppHandle, written: &Written);                       // calls announce_with
+impl AgentHost { pub fn post_notice(&self, key: &str, text: &str); }        // agent/host.rs
+```
+
+```ts
+// sidecar/src/claude/config.ts
+export type Resolve = (opts: { cwd: string; settingSources: string[];
+  readRegistryPolicy?: () => unknown }) => Promise<unknown>;
+export function resolveConfig(cwd: string, deps?: { resolve?: Resolve; platform?: string;
+  timeoutMs?: number }): Promise<ConfigProvenance>;
+```
+
+Also used: the spec's `ConfigProvenance` and `ConfigTier`, `Reach`, `LiveSession`, the
+`TEXT_NOTICE_*` lines and `CATEGORY_WORDS`, and the constants at the top of `config.ts`.
 
 ## Tests
 
-- `resolve_answers_key_paths_only` (`sidecar/tests/config-resolve.test.ts`): for each recorded answer
+- `resolve_answers_key_paths_only` (`sidecar/tests/config-resolve.test.ts`): for each recorded
+  answer
   in `fixtures/config/provenance/`, the tiers' keys are the expected paths, and the JSON of the
   result holds none of the fixture's values (environment values, rule strings, commands).
 - `resolve_caps_hold`: `MAX_TIERS`, `MAX_TIER_KEYS` and `MAX_KEY_PATH_CHARS` at N and N + 1; a path
@@ -87,19 +125,25 @@ As P8-T02 placed them: `resolveConfig`, `Resolve`, the sidecar's `ConfigProvenan
 - `resolve_errors_are_reported`: a rejection and a throw.
 - `registry_policy_is_read_on_windows`: with `platform: "win32"` no `readRegistryPolicy` is passed;
   with `darwin` and `linux` none is needed.
-- `provenance_goes_through_the_sidecar` (`app/src-tauri/tests/config_notice.rs`): the fake sidecar
-  logs one `config/resolve` with the canonical folder, and its answer is decoded.
-- `provenance_needs_an_absolute_folder`: a relative path sends nothing.
+- `env_model_is_answered`: a fixture whose `env.ANTHROPIC_MODEL` and `model` differ answers both,
+  and `envModel` holds no other `env` value.
+- `provenance_goes_through_the_sidecar` (`app/src-tauri/tests/config_notice.rs`): `resolve_with` on
+  an `AgentHost` over the fake sidecar of the host tests logs one `config/resolve` with the
+  canonical folder, and its answer is decoded; a fake that never answers gives an `Err` after the
+  wait.
+- `provenance_needs_an_absolute_folder`: a relative path sends nothing and answers `Err`.
 - `changed_categories` (`crates/peroun-config/tests/applies.rs`): one change per category, two at
-  once, none.
+  once, none; `env.ANTHROPIC_MODEL` gives Environment and Model.
 - `applies_follows_the_probe`: every category answers as P8-S1's table says; `Other` restarts.
 - `sessions_reached_by_level_and_folder`: user reaches all default-agent sessions; project and local
-  reach those in or under the folder only; a sibling folder with a common prefix is not reached.
+  reach those in or under the folder only (a session in a subfolder included); a sibling folder
+  with a common prefix is not reached; `reach_of` counts them and the restarts.
 - `other_agents_get_no_notice`: an ACP session in the folder is not reached.
 - `one_notice_per_session_per_write`: a write with three categories posts one line per session.
-- `notice_text_says_restart_or_now`: the two lines, with the categories listed.
+- `notice_text_says_restart_or_now`: the two lines, with the categories listed in words ("status
+  line", "output style", "other settings"), never enum names.
 - `post_notice_reaches_history_and_webview`: the notice is in the session's history and emitted
-  once; an unknown key posts nothing.
+  once; an unknown key posts nothing; `announce_with` on the fake host posts through it.
 
 ## Steps
 

@@ -43,12 +43,18 @@ the task files they touch; the rows that need a real app window in
    `DISABLE_ERROR_REPORTING=1` and every other opt-out the agent documents; the folder is deleted
    after the case. Before the first run the probe lists the owner's config directory's top level
    (names and stamps only) and lists it again at the end; the two must be equal.
-4. **No model is reached (E0).** `ANTHROPIC_BASE_URL` points at `spike/p8/fake-model.mjs` on
-   `127.0.0.1`, `ANTHROPIC_API_KEY` is a made-up value, and the run's connections are watched
-   (`lsof -i -a -p <pid>` on macOS, the container's network log on Linux); a run that opens any
+4. **No model or account is reached (E0).** `ANTHROPIC_BASE_URL` points at
+   `spike/p8/fake-model.mjs` on `127.0.0.1`, `ANTHROPIC_API_KEY` is a made-up value, and
+   `ANTHROPIC_AUTH_TOKEN` and every provider switch (the variables `profiles::PROVIDER_SWITCHES`
+   names) are unset, so no stored sign-in can stand in; `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY`
+   point at a closed `127.0.0.1` port with `NO_PROXY=127.0.0.1`, so a connection anywhere else fails
+   at once. The Linux cases run with `--network none` (the fake service inside the container). On
+   macOS the connections are also watched over the run's whole process tree for its whole length
+   (`lsof -i` polled every 100 ms over the tree), as a check, not the guard. A run that tries any
    other connection is stopped and recorded. The fake service answers the messages endpoint with a
-   scripted reply (plain text, or one tool call of `Bash` with `echo sample` and then text), logs
-   every request body to a file, and answers anything else 404. It has no dependencies.
+   scripted reply (plain text, or one tool call of `Bash` with `echo sample` and then text) only
+   when the request carries the made-up key, answers 401 otherwise, logs every request body (never
+   its headers) to a file, and answers anything else 404. It has no dependencies.
 5. The agent is the installed one (`peroun_paths::find_claude`'s program, its version recorded),
    started headless (`-p` with stream JSON) or through the sidecar's own library from a scratch
    script; nothing is installed globally, and no app window or browser window opens (the owner's
@@ -82,24 +88,34 @@ Each line is a row in the results table: check, result per system, evidence.
 ### Checks
 
 - [ ] E0 **Isolation.** The fake model service answers the agent; a `-p` run with a plain reply and
-  one with the tool call both finish; the connection watch shows only `127.0.0.1`; the owner's
-  config directory listing is unchanged (Rule 3).
+  one with the tool call both finish; a run without the made-up key gets 401 and reaches nothing
+  else; the proxies, the unset sign-in variables and `--network none` are recorded per case; the
+  connection watch shows only `127.0.0.1`; the owner's config directory listing is unchanged
+  (Rule 3).
 - [ ] E1 **Which files are read.** In one case per system: a unique marker line in every candidate
   file of the spec's Locations table (user, project and local instructions, `.claude/CLAUDE.md`,
   memory under `<config>/projects/<slug>/memory/` with the slug Peroun computes, rules folders,
   an agent, a command, a skill and an output style at user and project level) and in decoys
-  that must not count (`CLAUDE.md.bak`, a skill folder without `SKILL.md`); one run; which markers
+  that must not count (`CLAUDE.md.bak`, a skill folder without `SKILL.md`); also a `CLAUDE.md` in
+  the
+  project's parent folder and one in a nested folder of the project, and a session started in a
+  subfolder of the project (does it read `<project>/.claude/settings.json` and
+  `settings.local.json`, and which `CLAUDE.md` files?); a lower-case `claude.md` on macOS; one run
+  per layout; which markers
   the fake service's logged request holds, in which order, and where (system prompt, tool
   descriptions). In the Linux container the managed `CLAUDE.md` too. Ruling: the Locations table
-  and the slug rule confirmed or amended; rules folders in or out (spec Decision 19).
+  and the slug rule confirmed or amended; rules folders in or out (spec Decision 19); whether a
+  session in a subfolder is reached by the project's changes (spec Section 9, P8-T07's `reached`).
 - [ ] E2 **Precedence.** `model`, `permissions.defaultMode`, `outputStyle` and an `env` variable set
   at user, project and local level in turn (seen as the model the request names, the mode the init
   message reports, the style's text, a hook that prints the variable); permission lists at two
-  levels with a deny over an allow; hooks at all three levels (all run?); `disableAllHooks` at one
-  level; an agent, a command, a skill and an output style of one name at user and project level.
+  levels with a deny over an allow; hooks at all three levels (all run?); `disableAllHooks: true`
+  at each level in turn and `false` at a higher level than a `true` (which hooks run: its scope);
+  `env.ANTHROPIC_MODEL` and `model` at the same and at different levels (which model the request
+  names); an agent, a command, a skill and an output style of one name at user and project level.
   In the Linux container: a managed file setting `model`, `allowManagedHooksOnly` and a deny rule.
   Ruling: the Precedence table confirmed or amended, including whether a command name clash is
-  refused.
+  refused, the model rule and `disableAllHooks`'s scope (spec Decision 16).
 - [ ] E3 **The library's merge.** `resolveSettings` from the sidecar's own library (a scratch
   script, the same options `readAgentSettings` uses plus the registry policy on Windows) for E2's
   layouts: the shape of its answer (tiers, their names, whether each names its file, the effective
@@ -118,25 +134,35 @@ Each line is a row in the results table: check, result per system, evidence.
   synthetic (Section 6's session id, paths in a scratch folder, `echo sample`); exit 0 with JSON
   output, exit 2 and exit 1 as the agent treats them; the default timeout, and a hook that exceeds
   its `timeout`; any event or hook type the installed agent has beyond the table. On the hosted
-  Windows runner (a throwaway CI test the orchestrator starts): which shell runs a hook. If no runner
+  Windows runner (a throwaway CI test the orchestrator starts): which shell runs a hook. If no
+  runner
   run reports before P8-T02, the Windows test-run is refused with "Test runs are not available on
   Windows yet" and becomes a P2-T16 row. Ruling: `HOOK_EVENTS`, the shells per system, the outcome
   mapping.
-- [ ] E6 **Files the agent cannot read.** A settings file with a duplicate key (which value wins), one
+- [ ] E6 **Files the agent cannot read.** A settings file with a duplicate key (which value wins),
+  one
   that does not parse, one with an unknown top-level key, one with a key of the wrong type: what the
   agent does with each (ignores the file, the key, or stops), and what it reports. Ruling: whether
   Decision 13's read-only rule and Decision 15's choice stand.
-- [ ] E7 **Names the forms need.** From the agent's documentation and help output: every settings
-  key that makes it run a command (at least `apiKeyHelper`, the credential refresh commands and
-  `statusLine`); its built-in output style names; the front matter fields each kind of file takes;
-  whether an agent's front matter needs `name` and `description`. Ruling: the lists in
-  `peroun-config` and the spec's Research rows.
+- [ ] E7 **Names the forms need.** From the agent's documentation, its help output and its
+  library's settings schema: every settings key that makes it run a command (at least
+  `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `otelHeadersHelper` and `statusLine`);
+  every environment variable it reads to pick or wrap a program (at least the spec's `LOADER_ENV`
+  list, `CLAUDE_CODE_SHELL_PREFIX` included); every key that enables plugins or starts project
+  servers (at least `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers`); every
+  permission-mode key (`permissions.defaultMode` and any other); the front matter fields that run
+  commands or skip prompts (`hooks`, `allowed-tools`, `permissionMode`) and whether command files'
+  `!` lines run a shell; its built-in output style names; the front matter fields each kind of file
+  takes; whether an agent's front matter needs `name` and `description`. Ruling: the named lists in
+  `peroun-config` (`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `CODE_FIELDS`), never
+  shorter than the spec's Research table, and the spec's Research rows.
 - [ ] E8 **Costs.** On synthetic trees made by a script: a scan of 1,000 items of each kind at user
   and project level with descriptions; a parse and a single-value edit of a 1,048,576 B settings
   file and of one 64 levels deep; the masked text of a file with 500 environment variables. Each
   timed (median of five); a ruling if any passes 200 ms on the probe machine.
 - [ ] E9 **Real-app rows.** To P2-T16: the native confirmations' wording, focus and keyboard on the
-  three systems (a command to save, a secret value, a hook test-run); the folder dialog for extra
+  three systems (a command to save, an `env` loader variable, an allow rule, a secret value, a hook
+  test-run); the folder dialog for extra
   folders; a real hook test-run by the owner; "Restart session" on a real session after a change;
   a settings file kept in a dotfiles folder by a link.
 

@@ -20,10 +20,13 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 - Modify: `app/src-tauri/src/config/{write,previews,backups,consent,files}.rs` (the stubs' bodies
   and the commands `config_preview`, `config_save`, `config_open`, `config_check`, `config_new`,
   `config_delete`, `config_backups`, `config_restore`, `config_forget_backups`,
-  `config_pick_folder`), the `create` function in `crates/peroun-edit/src/save.rs`, the `writable`
-  and `editor_save_with` functions in `app/src-tauri/src/editor/save.rs` (the `Config` branch only),
-  `docs/adr/<n>-agent-configuration-writes.md` (written; status "Accepted")
-- Tests: new `app/src-tauri/tests/{config_write,config_backups}.rs`, `crates/peroun-edit/tests/create.rs`;
+  `config_pick_folder`), the `create` function in `crates/peroun-edit/src/save.rs`,
+  `docs/adr/<n>-agent-configuration-writes.md` (written; status "Accepted"). The editor's and
+  viewer's routing (`editor_open_routed`, `editor_save_routed`, `text_allowed`) is P8-T02's and
+  frozen; this task fills `config_route`, `text_refused` and `editor_save_config_with`, which it
+  calls.
+- Tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths}.rs`,
+  `crates/peroun-edit/tests/create.rs`;
   every test makes its config directory, projects and backup folder under a temporary folder and
   passes a fake `Consent` that records what it was asked
 - Changelog: `changelog.d/agent-configuration-backups.added.md` ("Peroun keeps the last ten
@@ -39,9 +42,17 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   (`WriteRoot::Config`), inside `<k>/.claude/` of a canonical known folder `k` (`ProjectConfig(k)`),
   or be exactly `<k>/CLAUDE.md` or `<k>/CLAUDE.local.md` (`ProjectInstructions(k)`). It refuses,
   with the matching fixed line: a path under a managed folder (`TEXT_MANAGED`, even when it is also
-  under a root); a path with a `.git` component (`TEXT_OUTSIDE`); a path whose own form lies under a
+  under a root); a path with a `.git` component, without regard to case on macOS and Windows
+  (`TEXT_OUTSIDE`); a path whose own form lies under a
   root while its canonical form does not (`TEXT_LINKS_OUT`); anything else (`TEXT_OUTSIDE`). It
   runs at every preview and again at every write, with the known folders of that moment.
+- `config_route(path, roots, known)` answers `None` for a path under no config location, else the
+  file's `ConfigEntry` (its level and kind by the spec's Locations table: `<config>/settings.json`
+  user settings, `<k>/.claude/settings.local.json` local settings, `<config>/projects/<slug>/memory/
+  *.md` project memory of the known folder whose slug it is, and so on; a Markdown file under a
+  config location that is none of the kinds, such as `<config>/notes.md`, is `None`) as `Ok`, or
+  `Err(line)` when `check_target` refuses it (managed, links out) so it opens read-only. It decides
+  by the canonical path alone; the origin of the grant plays no part.
 - Folders Peroun creates (`agents/`, `commands/<ns>/`, `skills/<name>/`, `output-styles/`,
   `<k>/.claude/`) are made one level at a time, each checked with `symlink_metadata` to be a plain
   folder before the next, below an existing root folder; the config directory itself is never
@@ -49,71 +60,98 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 
 ### Previews
 
-- `config_preview(target, edits, baseHash)`: the level's settings file (local
-  `<k>/.claude/settings.local.json`, project `<k>/.claude/settings.json`, user
+- `preview_with(deps, target, edits, base_hash)` (the command `config_preview`): the level's
+  settings file (local `<k>/.claude/settings.local.json`, project `<k>/.claude/settings.json`, user
   `<config>/settings.json`; managed and command line answer `TEXT_MANAGED`) is checked, read up to
   `MAX_SETTINGS_BYTES` (a missing file is `{}` and a final line end, base `None`), and compared with
-  `baseHash` (a mismatch answers a preview with the problem `TEXT_CONFLICT` and no id). The
-  `SettingsEdit`s map to `peroun_config::Edit`s; `replaceHidden` sets a string at a path whose value
-  is masked now, and any other edit at or under such a path is refused ("Hidden values can only be
+  `base_hash` (a mismatch answers a preview with the problem `TEXT_CONFLICT` and no id). The
+  `SettingsEdit`s map to `peroun_config::Edit`s (`replaceHidden` to `Set`, `move` to `Move`); any
+  string in an edit's value that holds `MASK` refuses the whole preview with `TEXT_MASK_SENT`; at a
+  path whose value is masked now (`hidden` or `partly`), or under one, only `remove`, `removeAt`,
+  `move` and `replaceHidden` are taken, and any other edit is refused ("Hidden values can only be
   replaced"), so a masked value is kept by the core's own copy. `apply`, `parse`, `settings` and the
-  duplicate check run on the result; `commands` of the old and new value give the added or changed
-  commands; the `env` values added or changed whose name or value looks secret give the names to
-  confirm; the diff is `peroun_git`'s no-index diff of `masked_text` old and new (the editor's
-  compare path, its limits and time-out), labelled with the file's name and level.
-- The answer holds `problems`, `commands` (as the confirmation will show them), `reach` from
-  `notice::reached` (empty until lane D), and a `previewId` only when there are no problems: the core
-  holds `Held { path, level, folder, kind, base_hash, bytes }` under `prv-<16 hex digits>`, at most
-  `MAX_PREVIEWS` (the oldest dropped), each for `PREVIEW_TTL`.
-- `config_check(viewerId, text, lineEnds)` does the same for an editor tab of a `Config` id: the text
-  is encoded as `editor_save` would, checked (`settings` for a settings file, `check_markdown` for a
-  Markdown file, whose warnings go to `warnings` and do not stop the save), and diffed masked; it
-  holds nothing (`previewId: null`), since the editor saves its own text.
+  duplicate check run on the result, and `bypass_set(old, new)` (any key: the problem
+  `TEXT_NO_BYPASS` at that path); `new_code(code_keys(old), code_keys(new))` gives the code changes
+  and `commands` shows each as "<place>: <`mask_words` of its text>"; the `env` values added or
+  changed whose name or value looks secret give the names to confirm; the diff is `peroun_git`'s
+  no-index diff of `masked_text` old and new (the editor's compare path, its limits and time-out),
+  labelled with the file's name and level.
+- The answer holds `problems`, `commands`, `reach` from `notice::reach_of(&written, deps.live)`
+  (zeros until lane D), and a `previewId` only when there are no problems: the core holds
+  `Held { entry, base_hash, bytes, then: None }` in `deps.state.previews` under
+  `prv-<16 hex digits>`, at most `MAX_PREVIEWS` (the oldest dropped), each for `PREVIEW_TTL`.
+- `preview_then_with(deps, target, edits, base_hash, then)` is the same for edits the core made
+  itself (P8-T06's hook edits): it takes `peroun_config::Edit`s, skips only the rules for values
+  from the webview (`MASK` and masked paths), runs every other check, and holds `then` with the
+  bytes, which `save_with` runs after the write.
+- `check_with(deps, viewer_id, text, ends)` (the command `config_check`) does the same for an editor
+  tab of any config path (`config_route` of the viewer id's path; `None` answers `TEXT_OUTSIDE`):
+  the text is encoded as `editor_save` would, checked (`settings` and `bypass_set` for a settings
+  file; `check_markdown` and `markdown_bypass_set` for a Markdown file, whose warnings go to
+  `warnings` and do not stop the save), its code changes found (`code_keys` or
+  `markdown_code_keys`), and diffed masked; it holds nothing (`previewId: null`), since the editor
+  saves its own text.
 
 ### The save
 
-- `config_save(previewId)` takes the held preview (gone or expired: "The review expired; review it
-  again"), then, under the one config writer lock: `check_target` again; reads the file again and
-  answers `{ kind: "conflict" }` when its SHA-256 is not the held base (or the file appeared or went
-  since); runs the checks again on the held bytes (`{ kind: "invalid", problems }` on any problem);
-  recomputes the added or changed commands from the bytes and asks `consent.confirm_commands`, and
-  the secret-looking new values and asks `consent.confirm_secret` (either `false`:
-  `{ kind: "cancelled" }`, nothing written); calls `backups.before(path)`; writes (a replace through
-  `peroun_edit::save::save` with the held base, a new file through `create`, a delete through
-  `remove_file` after the backup); computes the categories with `peroun_config::applies::changed`
-  (or the item's kind for Markdown) and calls `announce`; answers `{ kind: "saved", itemId }` with
-  the item's id from `ids.issue`. Any failure after the backup leaves the file as it was and answers
-  the fixed line of the failure (Plan 5's: "The file is read-only", "The file is in use by another
+- `save_with(deps, preview_id)` (the command `config_save`) takes the held preview from
+  `deps.state.previews` (gone or expired: `TEXT_REVIEW_EXPIRED`), then, under
+  `deps.state.writer`: `check_target` again; reads the file again and answers `{ kind: "conflict" }`
+  when its SHA-256 is not the held base (or the file appeared or went since); runs the checks again
+  on the held bytes, `bypass_set` included (`{ kind: "invalid", problems }` on any problem);
+  recomputes the code changes from the bytes and, when there are any, asks
+  `deps.consent.confirm_code` with each one's full text as a `CodeChange` (an environment value
+  that looks secret masked, its name shown), and the secret-looking new values and asks
+  `confirm_secret` (either `false`: `{ kind: "cancelled" }`, nothing written); calls
+  `deps.state.backups.before(path)`; writes (a replace through `peroun_edit::save::save` with the
+  held base, a new file through `create`, a delete through `remove_file` after the backup); runs the
+  held `then` against `deps.state.off`; computes the categories with
+  `peroun_config::applies::changed` (or the item's kind for Markdown) and calls
+  `deps.announce(&written)`; answers `{ kind: "saved", itemId }` with the item's id from
+  `deps.state.ids.issue`. Any failure after the backup leaves the file as it was and answers the
+  fixed line of the failure (Plan 5's: "The file is read-only", "The file is in use by another
   program", "The file could not be saved").
 - `NativeConsent` shows the spec's dialogs with the system's message dialog: "Cancel" first and the
-  default, the action button second; every hidden or control character of a command shown as
-  `<U+XXXX>`; one dialog per save that lists every command or every name. Its answer is the dialog's
-  return value in the core.
+  default, the action button second; every hidden or control character shown as `<U+XXXX>`; one
+  dialog per save that lists every code change (`TEXT_CONFIRM_CODE`) or every name
+  (`TEXT_CONFIRM_SECRET`). Its answer is the dialog's return value in the core. It logs nothing it
+  shows.
 
 ### The editor's saves
 
-- `config_open(itemId)`: the id's path must pass `check_target` (or be managed, which opens
-  read-only); a settings file that holds a masked value answers `TEXT_SECRET_FILE`; else
-  `admit_config(path, root)` grants it with the `Config` origin, the id is pinned, and the canonical
-  path is answered, which the workspace then opens as any granted file. The
-  editor's read-only line for such an id is `TEXT_MANAGED` or `TEXT_LINKS_OUT` when they apply.
-- `writable` answers, for a `Config` id, the result of `check_target` at that moment; `editor_save_with`
-  for a `Config` id runs, after Plan 5's own checks and before its write, the checks on the encoded
-  bytes (`SaveOutcome::Invalid`), the confirmations (`SaveOutcome::Cancelled`) and the backup, and
-  after the write `announce`. Every other id saves exactly as before.
+- `open_with(deps, item_id)` (the command `config_open`): the id's entry must pass `check_target`
+  (or be managed, which opens read-only); `text_refused` answers `TEXT_SECRET_FILE` for it; else
+  `deps.viewer.admit_config(path)` grants it with the `Config` origin, the id is pinned, and the
+  canonical path is answered, which the workspace then opens as any granted file.
+- `text_refused(path, roots, known)` answers `TEXT_SECRET_FILE` for a settings file that
+  `config_route` names whose parsed value `is_masked` after `mask` (or that does not parse but holds
+  a word `mask_words` would mask), else `None`; the viewer's text and byte reads and the editor's
+  open refuse such a file through it, whatever its origin.
+- `editor_save_config_with(deps, viewer_id, text, base_hash, ends)` serves every editor save of a
+  path `config_route` names, whatever the grant's origin (a file tree, chat link or quick-open tab
+  as much as a `Config` tab): under `deps.state.writer`, `check_target` (its line as Plan 5's
+  read-only answer), then Plan 5's own checks and encoding, then on the encoded bytes the checks
+  (`SaveOutcome::Invalid`, `bypass_set` and `markdown_bypass_set` included), the code and secret
+  confirmations (`SaveOutcome::Cancelled`), the backup, the write through `peroun_edit::save::save`
+  with `base_hash` (`Conflict` as Plan 5 answers it), and after it `deps.announce`. Every path
+  `config_route` does not name saves exactly as before, through P8-T02's routing.
 
 ### New files and deletes
 
-- `config_new(level, folder, kind, name)`: `name` must match `NAME_PATTERN`; for a command it may be
-  up to `MAX_NEW_DEPTH` names joined by `/` (folders) before the file's name. The path comes from the
+- `new_with(deps, target, kind, name)` (the command `config_new`): at the local level only
+  settings and instructions may be made (`TEXT_LOCAL_KINDS` for an agent, command, skill or output
+  style); `name` must match `NAME_PATTERN`; for a command it may be
+  up to `MAX_NEW_DEPTH` names joined by `/` (folders) before the file's name. The path comes from
+  the
   kind and level (agent `agents/<name>.md`, command `commands/<ns>/<name>.md`, skill
   `skills/<name>/SKILL.md`, output style `output-styles/<name>.md`, memory `<name>.md` in the
   project's memory folder; instructions ignore `name`: user `<config>/CLAUDE.md`, project
   `<k>/CLAUDE.md`, local `<k>/CLAUDE.local.md`), under `<config>` for user and memory and
   `<k>/.claude/` for project and local. An existing file answers a preview with the problem
-  `TEXT_EXISTS`. The bytes are the spec's Section 7 templates with LF line ends; the preview's diff
-  runs from empty; the save creates the folders and the file.
-- `config_delete(itemId)`: a preview whose diff runs to empty and whose save backs the file up and
+  `TEXT_EXISTS`. The bytes are the spec's Section 7 templates with LF line ends (none sets a code
+  key or a mode); the preview's diff runs from empty; the save creates the folders and the file.
+- `delete_with(deps, item_id)` (the command `config_delete`): a preview whose diff runs to empty and
+  whose save backs the file up and
   removes it; a skill's `SKILL.md` is deleted with its folder only when the folder holds nothing
   else (`TEXT_SKILL_FILES` otherwise); a settings or instruction file may be deleted; a memory
   folder never is.
@@ -130,12 +168,17 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   files `0600` on Unix; skips the copy when the newest backup's bytes are equal; then keeps the
   newest `BACKUPS_PER_FILE` of that file and removes the oldest backups of any file until all fit in
   `MAX_BACKUP_BYTES`. `<dir>` is `<app data>/config-backups`; a save whose `backups.dir()` lies
-  inside the config directory or a known folder answers "The file could not be saved" and writes
-  nothing.
-- `config_backups(itemId)` lists them newest first (`id` the file's stem, `ms`, `bytes`);
-  `config_restore(itemId, backupId)` answers a preview whose bytes are the backup's and whose base is
-  the file's current hash (a missing file: base `None`, the save creates it); `config_forget_backups`
-  removes that file's folder.
+  inside a write root (the config directory or a known folder's `.claude/`) answers "The file could
+  not be saved" and writes nothing; one inside a known folder's other parts (the app's data folder
+  under a known home folder) is fine. Pruning never removes the backup `before` just made.
+- `backups_with(deps, item_id)` (`config_backups`) lists them newest first (`id` the file's stem,
+  `ms`, `bytes`); `restore_with(deps, item_id, backup_id)` (`config_restore`) answers a preview
+  whose
+  bytes are the backup's and whose base is the file's current hash (a missing file: base `None`, the
+  save creates it), with the same checks as any preview, so a backup that sets `bypassPermissions`
+  where the file does not is refused with `TEXT_NO_BYPASS` and its code changes are confirmed at the
+  save; `forget_backups_with` (`config_forget_backups`) removes that file's folder. Backups are
+  reached through the item's id, so those of a deleted file are listed while its id lasts.
 - `config_pick_folder()` opens the core's folder dialog and answers the canonical absolute path, or
   `null`; nothing is granted by it.
 
@@ -143,16 +186,86 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 
 `docs/adr/<n>-agent-configuration-writes.md`: context (Plan 3's rejection of direct writes, why the
 agent's files have no command), the options (the agent's tool, a hidden session, direct writes),
-the decision (spec Decisions 1, 9, 10, 11, 22, 27 and 28: the roots, previews of exact bytes,
-confirmations in the core, backups outside the config directory, ids instead of paths), and the
+the decision (spec Decisions 1, 9, 10, 11, 14, 22, 27, 28, 38 and 40: the roots, previews of exact
+bytes, code-key confirmations in the core on every path, the skipping mode never written, config
+files recognised by path whatever their origin, backups outside the write roots, ids instead of
+paths), and the
 consequences; ADR 0014 gains a "See also" line through `docs/adr/README.md` only.
 
 ## Interfaces
 
-As P8-T02 placed them: `check_target`, `WriteRoot`, `WriteDeps`, `save_with`, `Held`, `Previews`,
-`Backups`, `Consent`, `NativeConsent`, `CommandChange`, `Written`, the shared types `Preview`,
-`ConfigSaved`, `Backup`, `SettingsEdit`, `ConfigTarget`; `peroun_edit::save::create`,
-`EditError::Exists`; `ViewerState::admit_config`; `SaveOutcome::{Invalid, Cancelled}`; the `TEXT_*`
+From P8-T02, copied verbatim (the types, the write rule, previews, backups and files):
+
+```rust
+// config/types.rs (P8-T02, frozen)
+pub struct ConfigState { pub ids: ids::ConfigIds, pub previews: previews::Previews,
+    pub writer: Mutex<()>, pub running: Mutex<()>, pub off: off::OffRecords,
+    pub backups: backups::Backups }
+impl ConfigState { pub fn new(backups_dir: PathBuf, records: PathBuf) -> ConfigState; }
+pub struct ConfigEntry { pub path: PathBuf, pub level: Level, pub kind: ItemKind,
+    pub folder: Option<PathBuf> }
+pub struct Written { pub level: Level, pub folder: Option<PathBuf>, pub kind: ItemKind,
+    pub categories: Vec<Category> }
+pub struct CodeChange { pub place: String, pub text: String }  // full text: the native dialog only
+pub trait Consent: Send + Sync {
+    fn confirm_code(&self, changes: &[CodeChange]) -> bool;
+    fn confirm_secret(&self, names: &[String]) -> bool;
+    fn confirm_run(&self, command: &str) -> bool; }
+pub struct ConfigDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub state: &'a ConfigState, pub viewer: &'a ViewerState, pub consent: &'a dyn Consent,
+    pub live: &'a [LiveSession], pub announce: &'a dyn Fn(&Written), pub now_ms: u64 }
+pub struct NativeConsent(pub AppHandle);                                // consent.rs (P8-T05)
+
+// config/ids.rs (P8-T02, real)
+impl ConfigIds { pub fn issue(&self, entry: ConfigEntry) -> String; pub fn pin(&self, id: &str);
+    pub fn entry(&self, id: &str) -> Option<ConfigEntry>; }
+
+// config/write.rs (P8-T05)
+pub enum WriteRoot { Config, ProjectConfig(PathBuf), ProjectInstructions(PathBuf) }
+pub fn check_target(path: &Path, roots: &Roots, known: &[PathBuf])
+    -> Result<WriteRoot, &'static str>;
+pub fn config_route(path: &Path, roots: &Roots, known: &[PathBuf])
+    -> Option<Result<ConfigEntry, &'static str>>;      // None: not a config path; Err: read-only line
+pub fn preview_with(deps: &ConfigDeps, target: &ConfigTarget, edits: &[SettingsEdit],
+    base_hash: Option<&str>) -> Result<Preview, String>;
+pub fn preview_then_with(deps: &ConfigDeps, target: &ConfigTarget, edits: &[Edit],
+    base_hash: Option<&str>, then: Option<Then>) -> Result<Preview, String>;   // core-made edits
+pub fn save_with(deps: &ConfigDeps, preview_id: &str) -> Result<ConfigSaved, String>;
+pub fn check_with(deps: &ConfigDeps, viewer_id: &str, text: &str, ends: WriteEnds)
+    -> Result<Preview, String>;
+pub fn editor_save_config_with(deps: &ConfigDeps, viewer_id: &str, text: &str, base_hash: &str,
+    ends: WriteEnds) -> Result<SaveOutcome, String>;
+// config/previews.rs (P8-T05)
+pub struct Held { pub entry: ConfigEntry, pub base_hash: Option<String>,
+    pub bytes: Option<Vec<u8>>, pub then: Option<Then> }                 // bytes None: delete
+pub enum Then { RecordOff(off::OffRecord), DropOff(String) }              // after the write
+impl Previews { pub fn hold(&self, held: Held, now_ms: u64) -> String;
+    pub fn take(&self, id: &str, now_ms: u64) -> Option<Held>; }
+// config/backups.rs (P8-T05)
+impl Backups { pub fn new(dir: PathBuf) -> Backups; pub fn dir(&self) -> &Path;
+    pub fn before(&self, path: &Path, now_ms: u64) -> io::Result<()>;
+    pub fn list(&self, path: &Path) -> Vec<Backup>;
+    pub fn read(&self, path: &Path, id: &str) -> io::Result<Vec<u8>>;
+    pub fn forget(&self, path: &Path) -> io::Result<()>; }
+// config/files.rs (P8-T05)
+pub fn text_refused(path: &Path, roots: &Roots, known: &[PathBuf]) -> Option<&'static str>;
+pub fn open_with(deps: &ConfigDeps, item_id: &str) -> Result<String, String>;
+pub fn new_with(deps: &ConfigDeps, target: &ConfigTarget, kind: ItemKind, name: &str)
+    -> Result<Preview, String>;
+pub fn delete_with(deps: &ConfigDeps, item_id: &str) -> Result<Preview, String>;
+pub fn backups_with(deps: &ConfigDeps, item_id: &str) -> Result<Vec<Backup>, String>;
+pub fn restore_with(deps: &ConfigDeps, item_id: &str, backup_id: &str) -> Result<Preview, String>;
+pub fn forget_backups_with(deps: &ConfigDeps, item_id: &str) -> Result<(), String>;
+```
+
+Also used: `peroun_config`'s `parse`, `apply`, `Edit`, `settings`, `code_keys`,
+`markdown_code_keys`, `new_code`, `bypass_set`, `markdown_bypass_set`, `mask`, `mask_words`,
+`is_masked`, `masked_text`, `check_markdown`, `changed` (signatures as P8-T03's and P8-T07's
+Interfaces copy them); `reach_of(written: &Written, live: &[LiveSession]) -> Reach` (P8-T07);
+`OffRecords::{add, drop}` (P8-T06); `ViewerState::admit_config(&self, path: &Path) ->
+Result<(String, Granted), String>`; `peroun_edit::save::create(path: &Path, bytes: &[u8], private:
+bool) -> Result<Stamp, EditError>` and `EditError::Exists`; `SaveOutcome::{Invalid, Cancelled}`;
+the shared types `Preview`, `ConfigSaved`, `Backup`, `SettingsEdit`, `ConfigTarget`; the `TEXT_*`
 lines and the host limits.
 
 ## Tests
@@ -175,8 +288,19 @@ lines and the host limits.
   conflict and is not written.
 - `checks_run_again_at_the_save`: a held preview whose bytes fail the checks (made through the
   editor path with a bad text) answers `invalid` and writes nothing.
-- `new_commands_need_confirmation`: a new hook, a changed status line and an E7 key each ask once,
-  listing every command; "Save" writes.
+- `new_commands_need_confirmation`: one case of each code-key class, each asking once and listing
+  every change in full: a new hook, a changed status line, an `apiKeyHelper`, `env.NODE_OPTIONS`,
+  `enabledPlugins`, an added allow rule, `acceptEdits` as the default mode; in Markdown an agent's
+  front matter `hooks` and a command file's new `!` line through `editor_save_config_with`; "Save"
+  writes. A moved rule and a removed hook ask nothing.
+- `default_mode_bypass_is_never_written`: `bypassPermissions` set by a crafted `preview_with`, by an
+  editor save (settings and an agent's `permissionMode`), by a restore of a backup that holds it
+  and by `replaceHidden` is refused with `TEXT_NO_BYPASS` and writes nothing; a file that already
+  holds it keeps those bytes through an edit to another key.
+- `masks_are_never_sent_back`: a `set` value, an `insert` value and a `replaceHidden` value holding
+  `•••` are refused with `TEXT_MASK_SENT`.
+- `masked_rules_move_and_remove`: a masked allow rule moves with `move` and goes with `removeAt`;
+  its bytes are the file's own.
 - `removed_commands_ask_nothing`.
 - `cancelled_dialogs_change_nothing`: commands and secret values, each cancelled: no write, no
   backup, no notice.
@@ -198,14 +322,29 @@ lines and the host limits.
 - `restore_goes_through_the_write_rule`: a restore is a preview, backs up the current file, and is
   refused outside the roots.
 - `backups_stay_out_of_the_config_dir`: a backup folder inside the config directory or a known
-  folder makes the save answer "The file could not be saved" and write nothing.
+  folder's `.claude/` makes the save answer "The file could not be saved" and write nothing; one in
+  a known folder that is the synthetic home (outside its `.claude/`) saves.
+- `pruning_keeps_the_newest_backup`: at `MAX_BACKUP_BYTES` with one large file, the backup just
+  made stays and older ones of other files go.
 - `one_config_write_at_a_time`: two saves from two threads never interleave (the second sees the
   first's hash and answers a conflict).
 - `config_open_grants_config_origin`: the viewer id's origin is `Config`; a managed file opens
   read-only with `TEXT_MANAGED`.
 - `settings_with_secrets_do_not_open_as_text`.
-- `editor_saves_of_config_ids_are_checked`: a bad JSON text answers `invalid`, a new hook asks, a
-  good save backs up and calls `announce`; an ordinary id saves as before.
+- `editor_saves_of_config_ids_are_checked` (`config_editor_paths.rs`): a bad JSON text answers
+  `invalid`, a new hook asks, a good save backs up and calls `announce`; an ordinary id saves as
+  before.
+- `file_tree_saves_of_config_files_are_checked`: `<k>/.claude/settings.json` and `<k>/CLAUDE.md`
+  granted with the `Known` origin, as the file tree grants them, save through
+  `editor_save_routed` only by the config rule (a new hook asks, a backup is made, `announce` is
+  called); a chat-link grant of `<config>/settings.json` the same.
+- `config_settings_with_secrets_never_reach_the_viewer`: a settings file under a config root with a
+  secret value, granted as the file tree grants it, is refused by `text_allowed` and
+  `editor_open_routed` with `TEXT_SECRET_FILE`; one without secrets opens.
+- `editor_saves_take_the_writer_lock`: an editor save and a preview's save of one file from two
+  threads never interleave.
+- `local_level_holds_settings_and_instructions`: `new_with` at the local level for each other kind
+  answers `TEXT_LOCAL_KINDS`.
 - `form_edits_keep_line_ends`: a CRLF settings file keeps CRLF through a form save.
 - `hidden_values_are_kept_or_replaced`: a save that touches another key keeps the hidden value byte
   for byte; `replaceHidden` replaces it; a `set` under it is refused.

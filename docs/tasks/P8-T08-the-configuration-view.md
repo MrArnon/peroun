@@ -31,8 +31,9 @@ this one opens them through their slots.
   it mounts, when the folder changes, on Refresh, after any save the view or a slot reports, and
   when the stamp poll finds a change. The stamp poll runs every `STAMP_POLL_MS` only while the view
   is visible (the document visible and the view the sidebar's current one), by calling
-  `configOverview` and comparing each settings view's `baseHash` and each item's set; it never polls
-  when hidden.
+  `configStamps(folder)` and comparing the answer with the one taken with the last overview; only a
+  different fingerprint calls `configOverview`. It never polls when hidden, and never calls
+  `configOverview` from the poll otherwise.
 - **Folder selector.** "Everywhere" first, then the folders the sidebar already knows (known
   repositories and open sessions' folders), each by its group label as the sidebar shows it; the
   choice is kept in the window's storage.
@@ -46,14 +47,19 @@ this one opens them through their slots.
   spec's line. Then the sections Permissions, Environment, Model, Status line, Output style and
   Other keys: each shows its `effective` rows (the value and "from Project"), the rows that are
   `overridden` ("User sets `opus`; overridden"), and for lists each level's entries with the level
-  beside each; a `hidden` value shows "Hidden". Each section's "Edit" opens `ConfigFormsSlot` with
+  beside each; a `hidden` value shows "Hidden" and a `partly` value its masked text; a default mode
+  of `bypassPermissions` shows read-only with `NO_BYPASS_LINE`. The Model section shows
+  `env.ANTHROPIC_MODEL` and `model` together, naming which wins. Each section's "Edit" opens
+  `ConfigFormsSlot` with
   the section and the writable levels; Other keys has, per writable level with a settings file and
   no `secret`, "Open as text" (`configOpen` of that level's settings item, then `openEditor`), and
   for a level with `secret` the line `TEXT_SECRET_FILE` in place of the button.
 - **Hooks tab.** For each event of the overview's hooks, in the agent's order: each `HookRow`'s
   level, matcher (or "every"), command in code style, timeout, "Off" when `on` is false, and buttons
-  that open `HookEditorSlot` (edit, test run, remove, the switch; P8-T10 fills them). A line per
-  level in `allHooksOff` says "All hooks are turned off at User level". "Add hook" opens
+  that open `HookEditorSlot` (edit, test run, remove, the switch; P8-T10 fills them). When
+  `allHooksOff` is not empty one line above the list says "All hooks are off, set at User level"
+  (every level named, "and"), with "Turn hooks back on" (`HookEditorSlot` with `allHooks`); else
+  "Turn all hooks off" opens the same. `status`, when set, shows as one line. "Add hook" opens
   `HookEditorSlot` with no hook.
 - **Files tab.** Groups Instructions, Memory, Agents, Commands, Skills and Output styles, each with
   its count; each `ConfigItem` row shows its name in code style, its level, its description, its
@@ -70,10 +76,25 @@ this one opens them through their slots.
 
 ## Interfaces
 
-As P8-T02 placed them: `ConfigView` with the props its slot passes (`folders: { path: string;
-label: string }[]`, `visible: boolean`, `openEditor(path: string)`), the wrappers of
-`config/configApi.ts`, the types of `config/types.ts`,
-`ConfigFormsSlot`, `HookEditorSlot` and their props, `STAMP_POLL_MS`.
+From P8-T02, copied verbatim:
+
+```ts
+// ConfigViewSlot's props
+type ConfigViewProps = { folders: { path: string; label: string }[]; visible: boolean;
+  openEditor(path: string): void };
+// config/configApi.ts (used here)
+function configOverview(folder: string | null): Promise<ConfigOverview>;
+function configStamps(folder: string | null): Promise<string>;
+function configOpen(itemId: string): Promise<string>;
+// slots opened from here
+// ConfigForms { form: FormRequest; overview: ConfigOverview; onDone(saved: boolean): void }
+// HookEditor { request: HookRequest; overview: ConfigOverview; onDone(saved: boolean): void }
+```
+
+The types of `config/types.ts` as the spec's Shared types give them (`ConfigOverview`, `LevelInfo`,
+`ConfigItem`, `SettingsView`, `SettingRow`, `Masked` with `partly`, `HookRow` with
+`commandHidden`, `FormRequest`, `HookRequest`), and from `config/limits.ts` `STAMP_POLL_MS`,
+`NO_BYPASS_LINE`.
 
 ## Tests
 
@@ -87,13 +108,18 @@ label: string }[]`, `visible: boolean`, `openEditor(path: string)`), the wrapper
   both with their levels.
 - `other_keys_are_listed_masked`: a hidden value reads "Hidden"; "Open as text" is absent for a
   `secret` level and shows its line.
-- `hooks_tab_lists_by_event`: events in order, matcher "every", "Off" rows, the all-hooks line.
+- `hooks_tab_lists_by_event`: events in order, matcher "every", "Off" rows, the all-hooks line
+  naming every level that sets it, and the `status` line.
 - `files_tab_groups_and_shadow_marks`.
 - `selecting_a_file_opens_the_editor`: `configOpen` then `openEditor` with the answer; an error
   shows on the row.
 - `status_line_and_refresh`.
-- `stamp_poll_only_while_visible`: with fake timers, polls while visible and none while the document
-  is hidden or another view is current.
+- `stamp_poll_only_while_visible`: with fake timers, `configStamps` is called while visible and not
+  while the document is hidden or another view is current; an unchanged fingerprint never calls
+  `configOverview`, a changed one calls it once.
+- `masked_and_bypass_values_show_their_lines`: a `partly` value shows its masked text, a
+  `bypassPermissions` mode shows `NO_BYPASS_LINE`, and `env.ANTHROPIC_MODEL` is named as the winner
+  over `model`.
 - `provenance_fallback_is_said`.
 - `other_agents_line`.
 - `config_text_is_inert`: a description with `<img src=x onerror=…>`, ANSI and U+202E renders as

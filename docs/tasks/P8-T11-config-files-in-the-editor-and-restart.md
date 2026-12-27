@@ -33,21 +33,42 @@ open session so it reads its configuration again.
   confirms and backs up) and "Cancel" answers `false`, leaving the text unsaved and the cursor where
   it was. A `configCheck` that fails (the file is gone, the core refuses) shows its line in the
   dialog and answers `false`. The dialog and `configApi` load only for such tabs.
-- **Ordinary tabs.** A tab without `config` passes no `beforeSave` and saves exactly as in 0.9.0.
+- **Ordinary tabs.** A tab without `config` passes no `beforeSave` and calls `editor_save` exactly
+  as in 0.9.0. The core decides by path (spec Decision 38): a config file opened from the file tree
+  or a chat link is saved through the config rule with its native confirmations and backup, and
+  answers `invalid` or `cancelled` as P8-T02's bar lines show them; nothing in the UI changes for
+  it.
 - **Read-only reasons.** A `Config` file the core opens read-only shows the core's line (managed,
   links out) as Plan 5's read-only line; nothing new is drawn.
 - **Restart session.** The session menu shows "Restart session" for an open session of the default
   agent (`agentId` null); during a turn it is disabled with "Stop the agent first"; ACP sessions do
   not show it. It calls `onRestart(key)`. The workspace's handler closes the session through the
   core (as closing its tab does, but keeping the tab) and starts it again with `resume` set to its
-  agent session id in the same folder, profile, model and mode (`restartMode`, so a restart never
-  widens permissions), in the same tab, carrying the chat with the line "Session restarted", as the
+  agent session id in the same folder, profile and mode (`restartMode`, so a restart never widens
+  permissions) and no model, so a `model` change in the settings applies (spec Decision 25), in the
+  same tab, carrying the chat with the line "Session restarted", as the
   existing restart of a closed session does; queued, unsent text stays in the composer.
 
 ## Interfaces
 
-As P8-T02 placed them: `EditorProps.beforeSave`, `OpenFileOptions.config`, `ConfigDiffSlot` and its
-props, `configCheck`, the `SessionMenu` prop `onRestart`, the workspace's restart helpers.
+From P8-T02, copied verbatim:
+
+```ts
+// editor/types.ts
+beforeSave?: (text: string, lineEnds: "lf" | "crlf") => Promise<boolean>;   // EditorProps
+// viewer/types.ts
+config?: boolean;                                                           // OpenFileOptions
+// SessionMenu's new prop, passed by SessionMenuSlot
+onRestart?: (key: string) => void;
+// ConfigDiffSlot's props
+type ConfigDiffProps = { preview: Preview; busy: boolean; outcome: string | null;
+  onSave(): void; onCancel(): void };
+// config/configApi.ts (used here)
+function configCheck(id: string, text: string, lineEnds: "lf" | "crlf"): Promise<Preview>;
+```
+
+Also used: `LiveSession` (with `model`, which the restart does not pass on), the workspace's
+existing restart helpers and `agentStart`, `SaveOutcome`'s `invalid` and `cancelled`.
 
 ## Tests
 
@@ -61,13 +82,15 @@ props, `configCheck`, the `SessionMenu` prop `onRestart`, the workspace's restar
 - `read_only_reasons_show`: the core's managed line shows as the read-only line.
 - `restart_session_in_the_menu`: shown for a default-agent session, absent for an ACP session.
 - `restart_is_disabled_during_a_turn`.
-- `restart_resumes_by_id_in_the_same_tab`: the close, then a start with `resume` and the same mode,
-  model and profile; the tab and the chat stay.
+- `restart_resumes_by_id_in_the_same_tab`: the close, then a start with `resume` and the same
+  folder, mode and profile and no `model` (a session started with one included); the tab and the
+  chat stay.
 - `editor_loads_no_config_chunk_for_ordinary_files`: editing an ordinary file loads neither
   `ConfigDiff` nor `configShared`.
 
 ## Steps
 
 - [ ] Test author (blind): the tests above, from this file and the spec.
-- [ ] Implement until green; `cargo xtask check` (initial JS within the plan cap).
+- [ ] Implement until green; `cargo xtask check` (initial JS within the plan cap, `ViewerView`
+  within its 6 KiB, `SessionMenu` within 4 KiB).
 - [ ] Commits `test(P8-T11): …` and `feat(P8-T11): …`; review; set this task `done`.

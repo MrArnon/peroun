@@ -41,8 +41,11 @@ session is told which changes need a restart.
 
 The spec records how each part was decided: Peroun writes the files itself through a config write
 rule built on Plan 5's (Decisions 1, 10, 11 and 27), which level wins comes from the agent library's
-own merge (Decision 2), form edits keep the file's text (Decision 3), commands the agent runs are
-confirmed natively (Decision 9), secret values never leave the core (Decision 7), a hook is turned
+own merge (Decision 2), form edits keep the file's text (Decision 3), every change that makes the
+agent run code or skip prompts is confirmed natively on every path (Decision 9), the mode that
+skips every prompt is never written (Decision 14), config files are recognised by path however
+they are opened (Decision 38), secret values never leave the core (Decision 7), a hook is turned
 off through Peroun's own record (Decision 15), test-runs run in a scratch folder (Decision 17),
 backups live in Peroun's data folder (Decision 22), open sessions get a notice (Decision 23), and
-other agents' configuration is Plan 8b (Decision 24).
+other agents' configuration is Plan 8b (Decision 24). The design review of 2026-12-27 and the
+controller's rulings added Decisions 37 to 49.

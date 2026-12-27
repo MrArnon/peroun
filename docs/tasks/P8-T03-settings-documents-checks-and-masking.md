@@ -41,12 +41,17 @@ Lanes B and C branch from this task's reviewed commit.
   - `Remove(path)` removes the member with its comma (the one after it, or before it when it is the
     last) and the whitespace that belonged to its line;
   - `Insert(path, index, value)` puts a list item at `index` (0 to the list's length);
-  - `RemoveAt(path, index)` removes one list item the same way.
+  - `RemoveAt(path, index)` removes one list item the same way;
+  - `Move(path, from, to)` moves one list item, its bytes unchanged, to index `to` of the list
+    without it (the separators and indentation of the places it leaves and joins follow the list's
+    own).
   A new member or item is written on its own line in the indentation of its siblings, or, in an
   empty object or list, the parent's indentation plus the file's unit (two spaces, four spaces or a
   tab, from the first indented line; two spaces when there is none); a value is serialised with
-  that indentation. The file's line ends (CRLF when the file has any CRLF and no bare LF, else LF),
-  its BOM and its final line end are kept; a new file (`{}` with a final line end) gets LF. The
+  that indentation. Existing bytes keep their line ends whatever they are; the lines an edit adds
+  use CRLF when the file has any CRLF and no bare LF, else LF (so a file of mixed line ends keeps
+  them and gets LF for new lines). Its BOM and its final line end are kept; a new file (`{}` with a
+  final line end) gets LF. The
   result is parsed again, and `apply` fails with a `Problem` unless its value equals the old value
   with exactly the edits applied (spec Decision 3); a document with a duplicate key is refused
   first, naming the key. A path through a missing list, a non-object, or
@@ -55,7 +60,8 @@ Lanes B and C branch from this task's reviewed commit.
   by the spec's Research table and Limits: `permissions.allow`, `ask`, `deny` (lists of at most
   `MAX_RULES` strings of 1 to `MAX_RULE_CHARS` characters without control characters),
   `permissions.defaultMode` (`default`, `acceptEdits`, `plan`, `bypassPermissions`, and any mode
-  P8-S1 adds), `permissions.additionalDirectories` (at most `MAX_EXTRA_DIRS` absolute paths of at
+  P8-S1 adds: a valid shape when read; writing it is refused by `bypass_set`, below),
+  `permissions.additionalDirectories` (at most `MAX_EXTRA_DIRS` absolute paths of at
   most `MAX_PATH_CHARS`), `env` (an object of at most `MAX_ENV_VARS` members, names by
   `ENV_NAME_PATTERN`, string values of at most `MAX_ENV_VALUE_CHARS` without NUL), `model`
   (`MODEL_PATTERN`), `statusLine` (`type` `"command"`, `command` of 1 to `MAX_COMMAND_CHARS`
@@ -66,17 +72,38 @@ Lanes B and C branch from this task's reviewed commit.
   `MAX_HOOKS_PER_GROUP`, each with a `type` string; for `command`, `command` 1 to
   `MAX_COMMAND_CHARS` without NUL and an optional integer `timeout` 1 to `MAX_HOOK_TIMEOUT_S`).
   An event outside `HOOK_EVENTS` or a hook type other than `command` is "not checked", never a
-  problem. Each problem names the key path (`permissions.allow[3]`, `hooks.Stop[0].hooks[1].timeout`)
+  problem. Each problem names the key path (`permissions.allow[3]`,
+  `hooks.Stop[0].hooks[1].timeout`)
   and says what is wrong in one line.
-- **Commands.** `commands(value)` lists every command the file makes the agent run, as `(place,
-  command)` with place like "A `PreToolUse` hook (`Bash`) at this level" or "The status line": each
-  hook command, `statusLine.command`, and each key P8-S1's E7 listed (`apiKeyHelper` and the rest),
-  in file order.
+- **Code keys.** `code_keys(value)` lists, in file order, every entry of the spec's code-key
+  classes a settings value holds, as `CodeKey { place, key, text }`: each hook command
+  (`place` "A `PreToolUse` hook (`Bash`)", `key` the index-free path `hooks.PreToolUse(Bash)`,
+  `text` the command), `statusLine.command`, each `COMMAND_KEYS` key, each `env` entry named in
+  `LOADER_ENV` (`text` the value), each
+  `SERVER_KEYS` key (`text` its compact JSON), each `permissions.allow` entry, and each `MODE_KEYS`
+  key whose value is `acceptEdits`. `markdown_code_keys(kind, text)` does the same for a Markdown
+  file: each `CODE_FIELDS` front matter field present (`hooks` for agents and skills,
+  `allowed-tools`, `permissionMode`; `text` the field's lines) and, for commands and skills, each
+  body line that starts with `SHELL_LINE_PREFIX` followed by a non-space (outside fenced code
+  blocks). Keys never hold a list index (`permissions.allow`, `env.NODE_OPTIONS`), so moving or
+  removing an entry changes no other entry's key. `new_code(old, new)` answers the entries of `new`
+  that `old` does not hold with the same `key` and `text`, counted as a multiset (a second copy of
+  an existing hook is new), in `new`'s order; removing or reordering entries answers none.
+- **The skipping mode.** `bypass_set(old, new)` answers every `MODE_KEYS` key path whose value in
+  `new` is `BYPASS_MODE` and whose value in `old` (absent when `old` is `None`) is not; an
+  unchanged value answers nothing. `markdown_bypass_set(old, new)` is `true` when `new`'s front
+  matter `permissionMode` is `BYPASS_MODE` and `old`'s is not.
 - **Masking.** `mask(value)` answers a copy with each masked value replaced by `MASK`: an `env`
   member whose name passes `is_secret_name` or whose value passes `is_secret_value`, and any other
-  string value that passes `is_secret_value`. `masked_text(doc)` answers the document's text with
-  the same values' spans replaced by `"•••"` (quotes kept), so a diff of two masked texts shows
-  which lines changed and never a value. `Doc`'s and every type's `Debug` print key paths and
+  string value that passes `is_secret_value`; every other string is replaced by `mask_words` of it.
+  `mask_words(text)` splits the text into whitespace-separated words, the whitespace kept, passes
+  the words to `peroun_cli::mcp::redact_args` (Plan 3's rule: a secret-looking word, the word after
+  a secret-named flag or after `Bearer` or `Basic`, the value of a secret-named `NAME=value`), and
+  joins them back with the original whitespace. `is_masked(value)` is `true` when any string in the
+  value holds `MASK`. `masked_text(doc)` answers the document's text with each string value's span
+  replaced by the JSON encoding of its masked form (`"•••"` for a whole value), so a diff of two
+  masked texts shows which lines changed and never a value or a secret-looking word. `Doc`'s and
+  every type's `Debug` print key paths and
   lengths only, never a value.
 - **Front matter.** `front_matter(text)` answers `None` when the text does not start with a `---`
   line (after an optional BOM), else the fields up to the closing `---` line, each `key: value`
@@ -90,10 +117,35 @@ Lanes B and C branch from this task's reviewed commit.
 
 ## Interfaces
 
-As P8-T02 placed them (spec, Rust): `parse`, `Doc::{value, duplicate_key}`, `Edit`, `apply`,
-`Problem`, `ParseError`, `settings`, `commands`, `mask`, `masked_text`, `FrontMatter`,
-`front_matter`, `check_markdown`; the limits of `peroun_config::limits`; `MASK`, `is_secret_name`
-and `is_secret_value` from `peroun_cli::mcp`.
+From P8-T02 (spec Interfaces, `peroun-config`), copied:
+
+```rust
+pub struct Doc { /* text, spans, tree */ }
+pub fn parse(text: &str) -> Result<Doc, ParseError>;                              // document
+impl Doc { pub fn value(&self) -> &serde_json::Value; pub fn duplicate_key(&self) -> Option<String>; }
+pub enum Edit { Set(Vec<String>, Value), Remove(Vec<String>), Insert(Vec<String>, usize, Value),
+    RemoveAt(Vec<String>, usize), Move(Vec<String>, usize, usize) }
+pub fn apply(text: &str, edits: &[Edit]) -> Result<String, Problem>;              // document
+pub struct Problem { pub path: String, pub message: String }
+pub struct ParseError { pub line: usize, pub column: usize, pub message: String }
+pub fn settings(value: &Value) -> (Vec<Problem>, Vec<String>);                    // check
+pub struct CodeKey { pub place: String, pub key: String, pub text: String }        // check
+pub fn code_keys(value: &Value) -> Vec<CodeKey>;                                  // check
+pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey>;            // check
+pub fn new_code(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;                // check
+pub fn bypass_set(old: Option<&Value>, new: &Value) -> Vec<String>;               // check
+pub fn markdown_bypass_set(old: Option<&str>, new: &str) -> bool;                 // check
+pub fn mask(value: &Value) -> Value;  pub fn masked_text(doc: &Doc) -> String;    // mask
+pub fn mask_words(text: &str) -> String;  pub fn is_masked(value: &Value) -> bool; // mask
+pub struct FrontMatter { pub fields: Vec<(String, String)>, pub body_start: usize }
+pub fn front_matter(text: &str) -> Result<Option<FrontMatter>, String>;           // front
+pub fn check_markdown(kind: ItemKind, name: &str, text: &str) -> (Vec<Problem>, Vec<String>);
+```
+
+The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … `MAX_EDITS`,
+`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `BYPASS_MODE`, `CODE_FIELDS`,
+`SHELL_LINE_PREFIX`); from `peroun_cli::mcp`: `MASK`, `is_secret_name(&str) -> bool`,
+`is_secret_value(&str) -> bool`, `redact_args(&[String]) -> Vec<String>`.
 
 ## Tests
 
@@ -104,8 +156,10 @@ and `is_secret_value` from `peroun_cli::mcp`.
 - `new_members_use_the_file_indent`: two, four, tab and none; an empty object and an empty list.
 - `remove_takes_its_comma`: first, middle, last and only member, and list items the same.
 - `insert_and_remove_at_in_lists`: at 0, the middle and the end; an index past the end is a problem.
-- `line_ends_and_final_newline_are_kept`: CRLF, LF, mixed (written LF), with and without a final
-  line end.
+- `move_keeps_the_item_bytes`: a list item moved up, down, to the ends and onto itself keeps its
+  bytes; an index out of range is a problem.
+- `line_ends_and_final_newline_are_kept`: CRLF, LF, and mixed (existing bytes kept, new lines LF),
+  with and without a final line end.
 - `bom_is_kept`.
 - `unknown_keys_survive_byte_for_byte`: every byte outside the edited spans is unchanged, numbers
   like `1.0` and `1e3` and escapes like `\u00e9` included.
@@ -120,11 +174,24 @@ and `is_secret_value` from `peroun_cli::mcp`.
 - `setting_limits_hold_at_n_and_n_plus_one`: every limit of the checks, at N and N + 1.
 - `unknown_keys_are_listed_not_checked`: an unknown top-level key, an unknown event and a `prompt`
   hook are listed, not problems.
-- `commands_are_found`: hooks of two events, the status line and each E7 key, in file order.
+- `code_keys_of_every_class_are_found`: hooks of two events, the status line, each `COMMAND_KEYS`
+  key, a `LOADER_ENV` variable (`NODE_OPTIONS`) and a plain one (not listed), each `SERVER_KEYS`
+  key, an allow rule and `acceptEdits`, in file order; in Markdown an agent's `hooks`, a skill's
+  `allowed-tools`, a command's `!` line (and one inside a fence, not listed).
+- `new_code_ignores_moves_and_removals`: a changed command, an added rule and a second copy of a
+  hook are new; a removed hook, a reordered rule list and a hook moved to another group are not.
+- `default_mode_bypass_is_never_written`: `bypass_set` names `permissions.defaultMode` when it is
+  set to or changed to `bypassPermissions` (from absent, from `plan`), and nothing when the old
+  value was already it or another key changed; `markdown_bypass_set` the same for an agent's
+  `permissionMode`.
 - `secret_names_and_values_are_masked`: `API_TOKEN`, `PASSWORD`, a synthetic JWT under a plain
   name, a URL with user info, a plain `PATH` left as is.
 - `masked_text_hides_every_secret`: no secret fixture value appears in the masked text, and the
   unmasked rest is byte for byte the same.
+- `embedded_secrets_are_masked_by_word`: a hook command `curl -H "Authorization: Bearer <JWT>"`, a
+  status line with `--token <token>`, a rule with a URL holding user info and a helper with
+  `API_KEY=<value>` each keep every other word and their spacing and show `•••` for the secret;
+  `is_masked` is true for each, false for a plain value.
 - `debug_holds_no_value`: `format!("{:?}")` of a `Doc`, a `Problem` and an `Edit` holding the
   fixture's secret values holds none of them.
 - `front_matter_rules`: none, empty, fields, lists, quotes, CRLF, a BOM, an unclosed block, a bad

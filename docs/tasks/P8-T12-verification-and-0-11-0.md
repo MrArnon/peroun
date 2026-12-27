@@ -45,7 +45,8 @@ New states in `app/ui/src/demo/scenes.ts`, synthetic names (`alpha/`, `beta-proj
 
 ### Browser checks
 
-On the demo build with the test browser driver, headless: every new scene plus `chat`, `settings` and
+On the demo build with the test browser driver, headless: every new scene plus `chat`, `settings`
+and
 `editor`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page-scroll assertions of
 P3-T18 at each size; in `config-form`, `config-review` and `config-run` no element sticks out of its
 box; the network log of a fresh load shows none of `ConfigView`, `ConfigForms`, `HookEditor`,
@@ -56,20 +57,27 @@ origin, and neither does it while the check interacts: switching tabs and folder
 
 ### Cross-lane tests
 
-Before the release, `app/src-tauri/tests/config_end_to_end.rs` checks what no single lane could, with
-a temporary config directory and project, a fake `Consent`, the fake sidecar of the host tests (which
+Before the release, `app/src-tauri/tests/config_end_to_end.rs` checks what no single lane could,
+with
+a temporary config directory and project, a fake `Consent`, the fake sidecar of the host tests
+(which
 answers `config/resolve` from `fixtures/config/provenance/`) and an `AgentHost` on it with two open
-default-agent sessions. Each test calls the function the command itself calls:
+default-agent sessions. Each test calls the function the command itself calls, with a `ConfigDeps`
+whose `announce` is `|w| notice::announce_with(&host, &live, w)` and an `OverviewDeps` whose
+`provenance` is `|cwd| provenance::resolve_with(&host, cwd)`:
 
-- `editor_save_of_a_config_file_is_backed_up_and_announced`: `editor_save_with` of a `Config` id for
-  a project settings file that adds a hook asks the fake once; on "Save" the file is written, a
+- `editor_save_of_a_config_file_is_backed_up_and_announced`: `editor_save_routed` of a `Config` id
+  for a project settings file that adds a hook asks the fake once; on "Save" the file is written, a
   backup exists, and the session in the project gets the restart notice while the other does not.
-- `hook_off_and_on_end_to_end`: `config_hook_set_on` false then `config_save`, then the overview
-  lists the hook as off from its record; on again, saved, and the file holds the hook as before byte
-  for byte.
+- `file_tree_save_of_a_config_file_is_checked_end_to_end`: the same file granted as the file tree
+  grants it, saved through `editor_save_routed`, asks, backs up and announces the same way.
+- `hook_off_and_on_end_to_end`: `hook_set_on_with` false then `save_with`, then `overview_with`
+  lists the hook as off from its record; on again, saved: the file's parsed value equals the one
+  before, and the hook is in the group with its matcher (at its end).
 - `overview_uses_the_agent_s_order`: `overview_with` with the real provenance call names the
   winners the fixture's tiers give.
-- `overview_lists_hooks_and_off_records`: hooks from every level and the off records, with their ids.
+- `overview_lists_hooks_and_off_records`: hooks from every level and the off records, with their
+  ids, and each id works in `hook_set_on_with`.
 
 ### Manual checks added to P2-T16
 
@@ -93,15 +101,24 @@ rows.
   workflow.
 - Product-name sweep, as in P3-T18: no product or brand name in the app's text, the demo or the new
   documents.
-- `docs/verification/plan-8.md`, in the shape of `plan-6.md`: date, machine, commit range, plan link;
-  features, tasks, probe facts, gates, bundle, binary, browser checks and findings; the manual checks
+- `docs/verification/plan-8.md`, in the shape of `plan-6.md`: date, machine, commit range, plan
+  link;
+  features, tasks, probe facts, gates, bundle, binary, browser checks and findings; the manual
+  checks
   added; known limits (at least: changes made outside Peroun are not announced and show in the view
   up to 5 s late while it is visible; a settings file holding a secret-looking value is edited only
   through the forms; a value wrongly taken for a secret can only be replaced; backups of a settings
   file hold its secret values in clear in Peroun's data folder; a file linked outside its level is
   read-only; a test-run runs without the owner's folder and secrets, so a hook that needs them
   behaves differently; a command a hook starts in a new process group of its own may outlive the
-  time limit on Unix; on Windows test-runs follow P8-S1's ruling; the managed level is read-only and
+  time limit on Unix, and its output after the run ends is not read; a test-run is not a sandbox
+  and runs with the owner's file access; on Windows test-runs follow P8-S1's ruling; a config file
+  opened from the file tree saves with the native confirmations and a backup but without the diff
+  dialog; a settings file holding a secret-looking value does not open as text in the viewer
+  either, though its git history in the Changes view still shows it; backups of a deleted file are
+  listed only while the app runs; a hook turned back on may sit at another place in its group;
+  the mode that skips every permission prompt is never set through Peroun; the managed level is
+  read-only and
   its hooks are not test-run; macOS and Windows managed paths rest on the documentation; other
   agents' configuration, plugin items, a skill's other files and imports wait for Plan 8b; the
   window between the last hash check and the rename, as in Plan 5).
@@ -112,7 +129,8 @@ rows.
   P8-S1, P8-T02 to P8-T12 and the umbrella P8-T01 done.
 - Commits: `test(P8-T12): cross-lane configuration tests`, `docs(P8-T12): Plan 8 verification and
   manual checks`, then `chore(P8-T12): release 0.11.0`.
-- Push `main`, then `git tag v0.11.0 && git push origin v0.11.0`; watch the release workflow until it
+- Push `main`, then `git tag v0.11.0 && git push origin v0.11.0`; watch the release workflow until
+  it
   publishes "Peroun 0.11.0"; then the tap and bucket as `docs/publishing.md` says, and the README's
   download links in a `docs:` commit, pushed.
 
