@@ -90,11 +90,11 @@ fn root_of(path: &Path, roots: &Roots, known: &[PathBuf], real_only: bool) -> Op
         let Some(parts) = parts_below(path, &k) else {
             continue;
         };
-        if matches!(parts.as_slice(), [name] if name == "CLAUDE.md" || name == "CLAUDE.local.md") {
+        if matches!(parts.as_slice(), [name] if is_instructions_name(name)) {
             return Some(WriteRoot::ProjectInstructions(k));
         }
         let last = parts.len().saturating_sub(1);
-        if let Some(i) = parts[..last].iter().position(|p| p == ".claude") {
+        if let Some(i) = parts[..last].iter().position(|p| same_name(p, ".claude")) {
             return Some(WriteRoot::ProjectConfig(below(&k, &parts[..i])));
         }
     }
@@ -211,8 +211,30 @@ pub fn config_route(
     })
 }
 
+// The file systems of macOS and Windows compare names without regard to case, as the scan does.
+const FOLD_CASE: bool = cfg!(any(target_os = "macos", windows));
+
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    a == b || (FOLD_CASE && a.eq_ignore_ascii_case(b))
+}
+
+fn same_os_name(a: &std::ffi::OsStr, b: &str) -> bool {
+    a.to_str().is_some_and(|a| same_name(a, b))
+}
+
+fn is_skill_file(name: &std::ffi::OsStr) -> bool {
+    same_os_name(name, "SKILL.md")
+}
+
+fn is_instructions_name(name: &str) -> bool {
+    same_name(name, "CLAUDE.md") || same_name(name, "CLAUDE.local.md")
+}
+
 fn is_settings_name(name: &str) -> bool {
-    name.starts_with("settings") && name.ends_with(".json")
+    let (Some(head), Some(tail)) = (name.get(..8), name.len().checked_sub(5)) else {
+        return false;
+    };
+    same_name(head, "settings") && name.get(tail..).is_some_and(|t| same_name(t, ".json"))
 }
 
 fn is_markdown(name: &str) -> bool {
@@ -267,7 +289,7 @@ fn config_shape(
     if rest.is_empty() {
         return match first.as_str() {
             _ if settings => user(ItemKind::Settings),
-            "CLAUDE.md" | "CLAUDE.local.md" => user(ItemKind::Instructions),
+            name if is_instructions_name(name) => user(ItemKind::Instructions),
             _ if md => Some(Err(())),
             _ => None,
         };
@@ -275,7 +297,18 @@ fn config_shape(
     if !settings && !md {
         return None;
     }
-    let kind = match (first.as_str(), rest.len()) {
+    let dir = [
+        "agents",
+        "commands",
+        "skills",
+        "output-styles",
+        "rules",
+        "projects",
+    ]
+    .into_iter()
+    .find(|d| same_name(first, d))
+    .unwrap_or_default();
+    let kind = match (dir, rest.len()) {
         ("agents" | "commands" | "skills" | "output-styles" | "rules", _) if settings => {
             return user(ItemKind::Settings);
         }
@@ -285,13 +318,13 @@ fn config_shape(
         ("output-styles", 1) => ItemKind::OutputStyle,
         ("rules", _) => ItemKind::Instructions,
         ("agents" | "skills" | "output-styles", _) => return Some(Err(())),
-        ("projects", 3) if rest[1] == "memory" && md => {
+        ("projects", 3) if same_name(&rest[1], "memory") && md => {
             let folder = config.join("projects").join(&rest[0]).join("memory");
             let owner = known.iter().find(|k| {
                 memory_dir(config, &crate::viewer::read::plain_path(k.to_path_buf())) == folder
             });
             return Some(owner.map_or(Err(()), |k| {
-                Ok((Level::User, ItemKind::Memory, Some(k.clone())))
+                Ok((Level::Project, ItemKind::Memory, Some(k.clone())))
             }));
         }
         _ => return None,
@@ -301,15 +334,15 @@ fn config_shape(
 
 fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<Shape> {
     let name = parts.last()?;
-    let local = name.contains(".local.");
+    let local = same_name(name, "settings.local.json") || same_name(name, "CLAUDE.local.md");
     let level = if local { Level::Local } else { Level::Project };
     if parts.len() == 1 {
-        let instructions = name == "CLAUDE.md" || name == "CLAUDE.local.md";
+        let instructions = is_instructions_name(name);
         return instructions.then(|| Ok((level, ItemKind::Instructions, Some(k.to_path_buf()))));
     }
     let i = parts[..parts.len() - 1]
         .iter()
-        .position(|p| p == ".claude")?;
+        .position(|p| same_name(p, ".claude"))?;
     let folder = Some(below(k, &parts[..i]));
     if settings {
         return Some(Ok((level, ItemKind::Settings, folder)));
@@ -319,12 +352,12 @@ fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<S
     }
     let inner = &parts[i + 1..];
     let kind = match inner {
-        [name] if name == "CLAUDE.md" || name == "CLAUDE.local.md" => ItemKind::Instructions,
-        [dir, _] if dir == "agents" => ItemKind::Agent,
-        [dir, _, ..] if dir == "commands" => ItemKind::Command,
-        [dir, _, _, ..] if dir == "skills" => ItemKind::Skill,
-        [dir, _] if dir == "output-styles" => ItemKind::OutputStyle,
-        [dir, _, ..] if dir == "rules" => ItemKind::Instructions,
+        [name] if is_instructions_name(name) => ItemKind::Instructions,
+        [dir, _] if same_name(dir, "agents") => ItemKind::Agent,
+        [dir, _, ..] if same_name(dir, "commands") => ItemKind::Command,
+        [dir, _, _, ..] if same_name(dir, "skills") => ItemKind::Skill,
+        [dir, _] if same_name(dir, "output-styles") => ItemKind::OutputStyle,
+        [dir, _, ..] if same_name(dir, "rules") => ItemKind::Instructions,
         _ => return Some(Err(())),
     };
     Some(Ok((level, kind, folder)))
@@ -523,8 +556,7 @@ fn secret_names(old: Option<&Value>, new: Option<&Value>) -> Vec<String> {
 // The name a Markdown item goes by: its file's stem, or a skill's folder for `SKILL.md`.
 fn item_name(entry: &ConfigEntry) -> String {
     let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned());
-    let skill =
-        entry.kind == ItemKind::Skill && entry.path.file_name().is_some_and(|n| n == "SKILL.md");
+    let skill = entry.kind == ItemKind::Skill && entry.path.file_name().is_some_and(is_skill_file);
     let named = if skill {
         entry.path.parent().and_then(stem)
     } else {
@@ -534,14 +566,14 @@ fn item_name(entry: &ConfigEntry) -> String {
 }
 
 fn skill_has_other_files(entry: &ConfigEntry) -> bool {
-    if entry.kind != ItemKind::Skill || entry.path.file_name().is_none_or(|n| n != "SKILL.md") {
+    if entry.kind != ItemKind::Skill || !entry.path.file_name().is_some_and(is_skill_file) {
         return false;
     }
     let Some(folder) = entry.path.parent() else {
         return true;
     };
     fs::read_dir(folder).map_or(true, |entries| {
-        entries.flatten().any(|e| e.file_name() != "SKILL.md")
+        entries.flatten().any(|e| !is_skill_file(&e.file_name()))
     })
 }
 
@@ -1258,7 +1290,7 @@ fn write_held(
                 _ => NOT_SAVED,
             })?;
             if entry.kind == ItemKind::Skill
-                && entry.path.file_name().is_some_and(|n| n == "SKILL.md")
+                && entry.path.file_name().is_some_and(is_skill_file)
                 && let Some(folder) = entry.path.parent()
             {
                 let _ = fs::remove_dir(folder);

@@ -4,6 +4,8 @@ use std::fs;
 use std::sync::atomic::Ordering;
 
 use config_common::*;
+use peroun_config::locations::memory_dir;
+use peroun_config::{ItemKind, Level};
 use serde_json::json;
 
 fn project_hooks_off() -> World {
@@ -79,4 +81,65 @@ fn a_false_that_outranks_nothing_asks_nothing() {
     put_json(&w.settings_of("local"), &json!({ "disableAllHooks": true }));
     w.applied("user", turn_back_on());
     assert!(w.consent.asked_nothing());
+}
+
+#[test]
+fn only_the_two_local_files_route_as_local() {
+    let w = World::new();
+    let claude = w.project.join(".claude");
+    for (path, level) in [
+        (
+            claude.join("commands").join("fake.local.md"),
+            Level::Project,
+        ),
+        (claude.join("rules").join("fake.local.md"), Level::Project),
+        (claude.join("settings.local.json"), Level::Local),
+        (w.project.join("CLAUDE.local.md"), Level::Local),
+    ] {
+        put(&path, "fake\n");
+        let entry = w.route(&path).unwrap().unwrap();
+        assert_eq!(entry.level, level, "{}", path.display());
+    }
+}
+
+#[test]
+fn memory_routes_at_the_project_level_and_reaches_its_folder() {
+    let w = World::new();
+    let memory = memory_dir(&w.config, &w.project);
+    let file = memory.join("fake-topic.md");
+    put(&file, "fake memory\n");
+    let entry = w.route(&file).unwrap().unwrap();
+    assert_eq!(entry.level, Level::Project);
+    assert_eq!(entry.kind, ItemKind::Memory);
+
+    let id = w.grant_config(&file);
+    let outcome = w.editor_save(&id, &file, "fake memory, changed\n").unwrap();
+    assert_eq!(outcome["kind"], "saved", "{outcome}");
+    let notices = w.notices();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0]["level"], "project");
+    assert_eq!(notices[0]["folder"], s(&w.project));
+}
+
+#[cfg(any(target_os = "macos", windows))]
+#[test]
+fn fixed_names_fold_case_where_the_system_does() {
+    let w = World::new();
+    let lower = w.project.join("claude.md");
+    put(&lower, "fake instructions\n");
+    let entry = w.route(&lower).unwrap().unwrap();
+    assert_eq!(entry.kind, ItemKind::Instructions);
+    assert_eq!(entry.level, Level::Project);
+
+    let skill = w.project.join(".Claude").join("Skills").join("fake-skill");
+    put(
+        &skill.join("skill.md"),
+        "---\nname: fake-skill\ndescription: fake\n---\n",
+    );
+    let entry = w.route(&skill.join("skill.md")).unwrap().unwrap();
+    assert_eq!(entry.kind, ItemKind::Skill);
+
+    let local = w.project.join("claude.local.md");
+    put(&local, "fake local\n");
+    assert_eq!(w.route(&local).unwrap().unwrap().level, Level::Local);
 }
