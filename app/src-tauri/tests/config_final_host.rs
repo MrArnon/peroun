@@ -18,6 +18,8 @@ use peroun_lib::config::types::{
 };
 use peroun_lib::config::write;
 use peroun_lib::config::{TEXT_NOT_EMPTY, private_folder};
+use peroun_lib::editor::SearchQuery;
+use peroun_lib::editor::search::{SearchRuns, files_search_in};
 use peroun_lib::{Profile, ProfileKind, ProfileStore};
 use peroun_secrets::SecretStore;
 use serde_json::json;
@@ -504,4 +506,45 @@ fn the_everywhere_folder_is_private_and_empty() {
         Err(TEXT_NOT_EMPTY.to_string())
     );
     assert!(private_folder(&folder, false).is_ok());
+}
+
+#[test]
+fn project_search_leaves_out_settings_files_with_hidden_values() {
+    let Some(git) = git() else {
+        return;
+    };
+    let w = World::new();
+    let claude = w.project.join(".claude");
+    put_json(
+        &claude.join("settings.local.json"),
+        &json!({ "env": { "FAKE_NEEDLE_TOKEN": FAKE_JWT } }),
+    );
+    put_json(
+        &claude.join("settings.json"),
+        &json!({ "env": { "FAKE_NEEDLE_PLAIN": "1" } }),
+    );
+    put(&w.project.join("notes.txt"), "FAKE_NEEDLE_TOKEN is set\n");
+    let query = SearchQuery {
+        text: "FAKE_NEEDLE".to_string(),
+        match_case: true,
+        whole_word: false,
+        regex: false,
+        include: None,
+    };
+    let found = files_search_in(
+        &SearchRuns::default(),
+        &s(&w.project),
+        &query,
+        &w.known,
+        &git,
+        &w.roots(),
+    )
+    .unwrap();
+    let shown = serde_json::to_string(&found).unwrap();
+    assert!(!shown.contains(FAKE_JWT), "{shown}");
+    let paths: Vec<&str> = found.files.iter().map(|f| f.path.as_str()).collect();
+    assert!(paths.contains(&"notes.txt"), "{paths:?}");
+    assert!(paths.contains(&".claude/settings.json"), "{paths:?}");
+    assert!(!paths.contains(&".claude/settings.local.json"), "{paths:?}");
+    assert_eq!(found.matches, 2);
 }
