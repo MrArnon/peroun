@@ -7,9 +7,16 @@ Use these terms consistently in code, docs, commit messages and the UI.
 | Agent | A program that works on code on the user's behalf, usually a command-line tool. Peroun drives agents; it is not one |
 | Provider | The company or service behind an agent's model: a model vendor, a cloud platform or a gateway |
 | Agent backend | Peroun's adapter for one kind of agent, behind the common `AgentBackend` interface |
+| Default agent | The agent Peroun drives through its SDK backend, as before Plan 6. A session without an agent id is the default agent's, and only it uses connection profiles |
+| Agent program | A program the owner installed that speaks the Agent Client Protocol over its standard input and output. Peroun starts one process per session (at most 16 programs at once, listings and checks included), only after consent, and never ships, downloads or updates one |
+| Agent table | The core's built-in rows of known agent programs (`peroun-agents`): each row's command, the programs looked for on the login shell's `PATH`, its fixed arguments, the tool that installs it and its licence. A row joins only after a probe shows it answers the protocol and opens a session or asks to sign in |
+| Custom agent | An agent the owner adds in Settings → Agents: a name, a program picked in the core's own file dialog and at most 32 arguments, confirmed word for word in a native dialog. Its id is `custom-<n>`, never reused; removing it removes its listed sessions |
+| Consent (agents) | The owner's "Start" in a native dialog before a program's first start by a session, a "Check" or a refresh. Kept in `agents.json` by the program's canonical path until "Forget"; another path asks again. The webview cannot answer it |
+| Launch | What the core hands the sidecar to start an agent program: its absolute path in the form the owner picked, its arguments and its display name. The core resolves it from an agent id; nothing from the webview, a file or an agent becomes a program or an argument |
 | Session | One conversation with an agent, with its own history file. Identified by the agent's session id |
 | Subagent transcript | The history of a helper agent that a session started. Shown nested under its parent session, never as a session of its own |
-| Session source | Peroun's reader for one agent's session history on disk |
+| Session source | One way an agent's sessions reach the session index, behind `SessionSource`: the default agent's history files on disk, or another agent's listed sessions |
+| Listed session | A session an agent program reported through the protocol's session list, kept in the index as `acp:<agent>:<id>` with its folder, title and last activity. Only its title is searched; opening it offers "Resume", which starts the agent and replays it into the chat |
 | Session index | Peroun's local SQLite database of session metadata and search text, rebuilt from the session sources |
 | Transcript | The readable rendering of a session's history |
 | Connection profile | How a session reaches its provider: inherit the agent's own settings, an API key, a cloud platform or a gateway |
