@@ -37,7 +37,7 @@
 .agent-plan li[data-status="inProgress"] .plan-mark {
   width: calc(1.2em / 1.4);
   font-size: 1.4em;
-  line-height: 1;
+  line-height: 0;
 }
 
 .plan-status,
