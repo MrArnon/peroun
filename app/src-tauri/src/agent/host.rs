@@ -169,9 +169,20 @@ struct Sidecar {
     agents_ended: AtomicBool,
     pending: Pending,
     next_id: AtomicU64,
+    // Holds the sidecar and everything it starts; `None` once ended or when it could not be made.
+    #[cfg(windows)]
+    job: Mutex<Option<peroun_winproc::Job>>,
 }
 
 impl Sidecar {
+    // Ends whatever the sidecar's tree left running, once the host has run its own ends.
+    fn end_job(&self) {
+        #[cfg(windows)]
+        if let Some(job) = lock(&self.job).take() {
+            let _ = job.terminate();
+        }
+    }
+
     // Under the child lock so a pid that on_exit already reaped is never signalled.
     fn force_kill(&self) {
         let mut child = lock(&self.child);
@@ -900,6 +911,7 @@ impl AgentHost {
             std::thread::sleep(Duration::from_millis(10));
         }
         self.shared.end_all_agents();
+        sidecar.end_job();
     }
 
     // Why the message cannot be rewound or forked now, if it cannot.
@@ -1101,6 +1113,8 @@ impl Shared {
         let mut child = command
             .spawn()
             .map_err(|e| format!("could not start Node.js at {}: {e}", node.display()))?;
+        #[cfg(windows)]
+        let job = hold_in_job(child.id());
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -1122,6 +1136,8 @@ impl Shared {
             child: Mutex::new(child),
             pending: Mutex::new(Some(HashMap::new())),
             next_id: AtomicU64::new(1),
+            #[cfg(windows)]
+            job: Mutex::new(job),
         });
         lock(&self.inner).sidecar = Some(Arc::clone(&sidecar));
         let (shared, sc) = (Arc::clone(self), Arc::clone(&sidecar));
@@ -1134,6 +1150,7 @@ impl Shared {
             .ok();
         if let Err(e) = spawned {
             sidecar.force_kill();
+            sidecar.end_job();
             lock(&self.inner).sidecar = None;
             return Err(format!("could not start the agent reader: {e}"));
         }
@@ -1292,6 +1309,7 @@ impl Shared {
             (closed, ended)
         };
         end_agents(agents);
+        sidecar.end_job();
         sidecar.agents_ended.store(true, Ordering::SeqCst);
         for (key, seq) in closed {
             self.emit_event(&key, exit_event(), seq);
@@ -1520,6 +1538,19 @@ fn sidecar_vars(
         }
     }
     peroun_paths::sidecar_env(vars)
+}
+
+// The host holds the child's handle, so its pid cannot be reused before it joins.
+#[cfg(windows)]
+fn hold_in_job(pid: u32) -> Option<peroun_winproc::Job> {
+    let job = peroun_winproc::Job::kill_on_close().and_then(|job| job.assign(pid).map(|()| job));
+    match job {
+        Ok(job) => Some(job),
+        Err(e) => {
+            eprintln!("[agent] warning: could not hold the sidecar's processes in a job: {e}");
+            None
+        }
+    }
 }
 
 fn end_agents(agents: Vec<(u64, AgentPid)>) {
