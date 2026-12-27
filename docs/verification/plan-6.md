@@ -368,6 +368,9 @@ the four that matter most are under [Open: maintainer](#open-maintainer).
 
 ## Known limits
 
+- On Windows, ending agent trees at quit or with the sidecar can take a few seconds: the pid
+  guard reads each process's start time through PowerShell first (the workspace forbids unsafe
+  code, so no direct system call).
 - Only the titles of listed sessions are searched; their prompts and files are not, and no
   transcript shows without starting the agent.
 - Listings refresh only on the owner's action ("Read sessions", "Refresh agent sessions") and
