@@ -1,0 +1,126 @@
+---
+id: P8-S2
+title: "Agent configuration follow-up probe"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-T12, P6-T14]
+test_commit: null
+feat_commit: null
+---
+
+# P8-S2: Agent configuration follow-up probe
+
+Lane 0, first. Plan: `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec
+`docs/specs/2027-01-03-agent-configuration-follow-up.md`. Plan 8b leans on facts that decide the
+interfaces the blind tests use: which shell the agent runs a hook through on each system and how it
+finds it on Windows, git's function context, a plugin's layout as the agent reads it, how imports
+are followed, which hook input fields a session's history holds, which config files the agent
+writes itself, and where each Plan 6 agent's makers document its files. It measures first, checks
+each fact in isolation, makes the synthetic fixtures the lanes share, and applies its rulings.
+
+**Files:** `docs/spikes/s<n>-config-follow-up-probe.md` (the next free spike number when this task
+starts, every reference to it updated); `fixtures/config/{diff,plugins,imports,history,others}/**`,
+each folder described in `fixtures/config/README.md` with the script that made it:
+`diff/<case>.{old,new,git}` (pairs and git's output), `plugins/` (a listing as `plugin list --json`
+printed it with paths made synthetic, and plugin folders of each layout), `imports/` (instruction
+trees), `history/<case>.json` (a session's history entries and the hook inputs the agent gave in the
+same turns, values made synthetic), `others/<agent>/` (made-up files of every documented name and
+notation); scratch under `spike/p8b/` (ignored) or `/tmp`; with the rulings, the spec's "Amendments
+from P8-S2", the plan and the task files they touch; the rows that need a real app window in
+`docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`.
+
+## Rules
+
+1. Plan 8's P8-S1 Rules 1 to 6 hold unchanged: synthetic content only, measurements first, the
+   owner's configuration never read or written (every process with `HOME`, `CLAUDE_CONFIG_DIR`,
+   the `XDG_*` folders, `APPDATA`, `LOCALAPPDATA` and `USERPROFILE` under `/tmp/peroun-p8b/<case>`,
+   deleted after; the names-only evidence check before and after), no model or account reached
+   (the fake model service on `127.0.0.1`, the proxies closed, `--network none` in the Linux
+   container, the macOS sandbox profile), the installed agent only, the versions recorded.
+2. **No other agent's program runs.** E8 reads documentation pages (recording each address,
+   version and date) and the agents' own packages' files as text, never starts a program, and makes
+   its fixtures by hand.
+3. **Windows rows run on the hosted Windows runner only**, from a throwaway `ci/` branch the
+   orchestrator pushes, as P8-S1 did; the test file stays out of `main`.
+4. No app window, no visible browser, no `open -a`, no built app binary run (the owner's rule).
+
+## Checklist
+
+Each line is a row in the results table: check, result per system, evidence.
+
+### Measurements (first)
+
+- [ ] M1 **Room.** The first chunk of 0.14.0 by the gate's measure, and of a scratch build of
+  P8-T14's planned graph (the `OtherAgentsTab` slot loading its placeholder through `lazy`, the new
+  wrappers in `config/configApi.ts`): the growth (expected 0 B) and the plan cap (0.14.0 plus
+  128 B); every new non-initial file matched to a budget.
+- [ ] M2 **Binary.** A release build with P8-T14's skeleton against 0.14.0 on macOS arm64 (file
+  sizes only; never run); `cargo deny check` passes; no crate enters the lock.
+
+### Checks
+
+- [ ] E1 **Shells.** macOS and Linux: a command hook with `shell: "bash"` and one with
+  `shell: "powershell"` (with and without `pwsh` on `PATH`), each recording `$0`, the parent and the
+  arguments: which program runs, or what the agent says. Windows runner: the default hook and
+  `shell: "bash"` with `CLAUDE_CODE_GIT_BASH_PATH` set to a copy of `bash.exe`, with `git`'s folders
+  on and off `PATH`, and (read from the bundled library, never run outside the runner) the full
+  search order and the default install folders; `shell: "powershell"` with `pwsh` on and off
+  `PATH`; the arguments each shell gets and how the command is quoted; exit codes 0, 1 and 2.
+  Ruling: `hook_shell`'s table per system (P8-T17), Section 5 of the spec.
+- [ ] E2 **Hunk headers.** `git diff --no-index` on synthetic pairs (JSON settings, Markdown with
+  headings and prose, lines starting with `_`, `$`, a digit, a space, a tab, a non-ASCII letter, a
+  context line over 80 bytes, a change on the first line, two hunks): the headers, recorded into
+  `fixtures/config/diff/`. Ruling: the rule and `MAX_FUNC_CONTEXT_BYTES` (P8-T15).
+- [ ] E3 **Plugins.** With a local directory marketplace (as Plan 3's probe made it): plugins at
+  user, project and local scope, one disabled, one with a manifest naming other folders and an
+  inline `hooks` object, one with `hooks/hooks.json`, one with a path leaving its folder; the
+  listing's rows (`installPath`, `projectPath`); which agents, commands, skills and hooks a session
+  in the folder sees (markers in the fake service's request and hooks that write a file), the
+  names it offers (`/<plugin>:<name>`), and which wins against a level's item of the same name.
+  Ruling: the Plugins table, the loaded rule and the names (P8-T19).
+- [ ] E4 **Imports and a skill's files.** Instruction files importing by relative, `~/` and
+  absolute paths, six hops deep, a cycle, a missing file, an `@` in a code span and in a fenced
+  block, an import from outside the project (what a headless run does); a skill folder with a
+  script and a resource the skill's text names. Which markers reach the request. Ruling: the
+  Imports table and `MAX_IMPORT_DEPTH` (P8-T20).
+- [ ] E5 **The Windows tree.** On the runner, a command that starts a grandchild which outlives
+  it: the job object (`peroun_winproc::Job::kill_on_close`, assigned after the start) ends both, and
+  how long `taskkill /T /F` takes after; ten runs. Ruling: P8-T17's end of a run.
+- [ ] E6 **History and hook input.** A session held open through the library with hooks for
+  `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `UserPromptSubmit`,
+  `Stop` and `SubagentStop` saving their input; the same turns' entries in Peroun's history shape
+  (the sidecar's mapped events, as `AgentHost::history` keeps them): field by field, what history
+  holds and what only the hook input has. Recorded into `fixtures/config/history/`. Ruling: the
+  Research table "A session's last input" (P8-T18).
+- [ ] E7 **Files the agent writes.** During a headless session with "Always allow" answered, a
+  memory saved and the commands a headless session can use: every file under the config directory
+  and the project whose stamp changes. Ruling: the Research table and the watch's exclusions
+  (P8-T22).
+- [ ] E8 **Other agents' files.** For each Plan 6 agent (`codex-acp`, `gemini`, `copilot`,
+  `opencode`, `qwen`, `vibe-acp`, `kimi`): its maker's current documentation of configuration and
+  instruction files (address, version, date), the variables that move them, the files that hold
+  only sign-in data, the notation of each. An agent with no such page is moved out (the spec's Not
+  in this plan). Ruling: `AGENT_FILES` and `SECRET_ONLY_FILES` (P8-T23).
+- [ ] E9 **Keyboard settings.** From the documentation and a run with a `keybindings.json`: its
+  shape, whether any action runs a command, whether a running session reads a change. Ruling: the
+  `Keybindings` category's `applies`, and whether a code key is added (P8-T14, P8-T20).
+- [ ] E10 **Real-app rows.** To P2-T16: a real Windows test-run of a bash and a `pwsh` hook with
+  the native confirmation naming the shell; a key moved to a profile and a session started with it;
+  an outside edit of `CLAUDE.md` while a session is open; the other agents tab on a machine with
+  their files.
+
+## Output
+
+The spike document in the shape of `s9-config-probe.md`: versions, the measurement table, the
+results table, then a table per check, and one ruling per row that changes the spec, the plan or a
+task. Apply each ruling in the same commit and list it under the spec's "Amendments from P8-S2".
+
+## Steps
+
+- [ ] M1, M2; record them.
+- [ ] The fake model service and driver under `spike/p8b/` (Plan 8's, copied); E1 to E9 headlessly
+  on macOS, in the Linux container and, for E1 and E5, on the Windows runner; E10 to P2-T16.
+- [ ] Fixture scripts and fixtures; each fixture read once by a small script to show it parses.
+- [ ] Write the spike document and the rulings; amend the spec, the plan and the tasks.
+- [ ] `cargo xtask tasks`; `cargo xtask check --fast`.
+- [ ] Commit `docs(P8-S2): …` with the fixtures; set this task `done` with the commit.

@@ -1,0 +1,140 @@
+---
+id: P8-T19
+title: "Plugin items"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-T14]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T19: Plugin items
+
+Lane C, first. Plan: `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec Section 1 and the
+Plugins table as P8-S2's E3 ruled it. The agents, commands, skills and hooks of every plugin the
+agent loads for a folder, read-only, beside the levels' items.
+
+## Files
+
+- Modify: `crates/peroun-config/src/plugins.rs`, `app/src-tauri/src/config/plugin_items.rs`,
+  `app/src-tauri/src/config/files.rs` (`open_with` answers a plugin item read-only)
+- Tests: new `crates/peroun-config/tests/plugins.rs`, `app/src-tauri/tests/config_plugin_items.rs`
+  (both read `fixtures/config/plugins/`). The test author deletes lane C's stub tests,
+  `crates/peroun-config/tests/smoke_8b_c.rs` and `app/src-tauri/tests/config_stubs_8b_c.rs`, in the
+  `test(P8-T19)` commit
+- Changelog: `changelog.d/config-plugin-items.added.md` ("The configuration view lists the agents,
+  commands, skills and hooks your plugins bring.")
+
+## Behaviour
+
+- **`scan_plugin(root)`.** `root.folder` is the plugin's canonical folder. The manifest
+  `.claude-plugin/plugin.json` is read up to `MAX_SETTINGS_BYTES` and parsed with Plan 8's parser; a
+  file that does not parse is a problem and the defaults apply. For each of `agents`, `commands` and
+  `skills`, a string or a list of strings names paths relative to the folder; a path that is
+  absolute, holds `..` past the folder, or resolves (links followed) outside it is a problem
+  ("`commands` names a path outside the plugin; not read") and is skipped; without the member, the
+  default folder (`agents/`, `commands/`, `skills/`) is read. Each folder is scanned with Plan 8's
+  rules for its kind (names, namespaces, descriptions cleaned and cut, `MAX_ITEMS_PER_KIND`,
+  `MAX_SCAN_ENTRIES`, `MAX_LIST_DEPTH`, links out of the plugin folder marked `outside`, front
+  matter problems), each `Found` at `root.level`. `hooks`: an object is the hooks themselves; a
+  string names a JSON file inside the folder; without it `hooks/hooks.json`; the file's top `hooks`
+  member (or the inline object) goes through Plan 8's `hooks_of(root.level, None, &json!({"hooks":
+  …}))`. `truncated` counts items left out by the caps.
+- **`roots_of(list, folder, config)`.** Keeps installed rows with `enabled: true`, an
+  `install_path`, and a scope that reaches the folder (user and managed always; project and local
+  when `project_path`, canonical, equals the folder; for "Everywhere" (`None`) user and managed
+  only), whose canonical `install_path` lies inside `<config>/plugins/`; a row outside counts in the
+  second number. Each becomes a `PluginRoot` with its id, the level of its scope and the folder; at
+  most `MAX_PLUGINS`, in the listing's order.
+- **`plugin_items_with(deps, list, folder)`.** Checks `folder` as the overview does
+  (`check_known`), calls `list(cwd)` (the folder's canonical path, or the "Everywhere" scratch
+  folder), applies `roots_of` and `scan_plugin`, and answers `PluginItems`: one `ConfigItem` per
+  item with an id from `deps.ids` (its entry's kind the item's kind, its level the plugin's),
+  `plugin` the id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id, `shadowedBy` `None`, a command's
+  `name` `<plugin name>:<name>` where E3 found the agent offers it so (the plugin name the part of
+  the id before `@`); one `HookRow` per hook with `plugin`, the id `<plugin item id>/<hook key>`,
+  `editable` and `runnable` false, its command masked by `mask_words` and `commandHidden` as Plan 8
+  sets it; `status` one line when anything was left out ("2 plugin folders outside the agent's
+  folders were not read", "and N more plugins", the scan's problems joined), or the listing's error
+  redacted as Plan 3's errors are ("Plugin items could not be read: …").
+- **Opening.** `open_with` of a plugin item's id grants the file with the `Config` origin and the
+  editor opens it read-only with `TEXT_PLUGIN_READ_ONLY`; `config_route` never names a file under
+  `<config>/plugins/` (Plan 8), so no write path accepts it.
+- **The command** `config_plugin_items` passes Plan 3's `plugins::list(ctx, false, cwd, folder)`
+  as `list`.
+
+## Interfaces
+
+Copied verbatim from P8-T14 and Plan 8:
+
+```rust
+pub struct PluginRoot { pub id: String, pub level: Level, pub folder: PathBuf }   // peroun_config
+pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problems: Vec<String>,
+    pub truncated: usize }
+pub fn scan_plugin(root: &PluginRoot) -> PluginScan;
+pub fn hooks_of(level: Level, folder: Option<&Path>, value: &Value) -> Vec<Hook>;    // Plan 8
+pub struct Found { pub level: Level, pub kind: ItemKind, pub name: String, pub path: PathBuf,
+    pub description: Option<String>, pub problem: Option<String>, pub outside: bool } // Plan 8
+pub fn mask_words(text: &str) -> String;                                           // Plan 8
+pub struct Plugin { pub id: String, pub name: String, pub marketplace: String,
+    pub version: Option<String>, pub scope: PluginScope, pub enabled: bool,
+    pub description: Option<String>, pub errors: Vec<String>, pub update: Option<String>,
+    pub project_path: Option<String>, pub install_path: Option<String> }  // peroun_cli
+pub struct PluginList { pub installed: Vec<Plugin>, pub available: Vec<AvailablePlugin>,
+    pub dropped: usize }                                                  // peroun_cli (Plan 3)
+pub fn roots_of(list: &PluginList, folder: Option<&Path>, config: &Path)
+    -> (Vec<PluginRoot>, usize);
+pub fn plugin_items_with(deps: &OverviewDeps<'_>,
+    list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
+    -> Result<PluginItems, String>;
+pub struct PluginItems { pub items: Vec<ConfigItem>, pub hooks: Vec<HookRow>,
+    pub status: Option<String> }                                          // config/types.rs
+pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>;  // Plan 8
+pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub ids: &'a ids::ConfigIds, pub off: &'a off::OffRecords, pub live: &'a [LiveSession],
+    pub profiles: &'a [(String, String)], pub scratch: &'a Path,
+    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String> }    // Plan 8
+```
+
+`ConfigItem` and `HookRow` are P8-T14's (Plan 8's fields with `plugin`, `parent`, `import_spec`).
+
+## Tests
+
+- `manifest_paths_and_default_folders` (`crates/peroun-config/tests/plugins.rs`): a plugin with no
+  manifest members lists its default folders; one naming `"commands": ["extra/"]` lists only those
+  commands; a list of two paths lists both.
+- `paths_out_of_the_plugin_are_problems`: `"../x"`, an absolute path and a link leaving the folder
+  are problems and not read.
+- `plugin_hooks_from_file_and_inline`: `hooks/hooks.json`, a named file and an inline object each
+  give their hooks with events, matchers and commands; a hooks file that does not parse is a
+  problem.
+- `plugin_caps_hold`: `MAX_ITEMS_PER_KIND` items list and one more is counted in `truncated`; a
+  manifest of `MAX_SETTINGS_BYTES` parses and one byte more is a problem.
+- `links_out_of_a_plugin_are_read_only`: a command file linking outside is listed `outside`.
+- `loaded_plugins_by_scope_enabled_and_folder` (`app/src-tauri/tests/config_plugin_items.rs`): from
+  E3's listing fixture with paths placed in a temporary config directory, a disabled row, a
+  project row of another folder and a built-in row are left out; user and managed rows reach every
+  folder and "Everywhere"; a local row reaches only its folder.
+- `install_paths_outside_plugins_are_counted`: a row whose `install_path` is outside
+  `<config>/plugins/` (or links out of it) is not read and is counted in the status line.
+- `plugin_rows_are_read_only_with_their_id`: each item has `plugin`, `readOnly` naming it and no
+  shadow; a level's item of the same name keeps its own `shadowedBy`.
+- `plugin_hooks_are_masked_and_not_runnable`: a hook command with a made-up token shows `•••`;
+  `editable` and `runnable` are false; its id starts with its plugin's item id.
+- `plugins_are_capped`: `MAX_PLUGINS` and one more loaded rows list `MAX_PLUGINS` and say "and 1
+  more plugins".
+- `failed_listing_is_a_status_line`: a `list` that answers an error with a made-up token in it
+  gives no rows and a status line with the token masked.
+- `plugin_items_open_read_only`: `open_with` of a plugin item grants it read-only with the line,
+  and `editor_save_routed` of that id is refused; no file changes.
+- `command_names_carry_the_plugin`: a command `x` of plugin `demo-tools@demo-market` is named as E3
+  recorded (`demo-tools:x`).
+- Test support: the `test(P8-T19)` commit deletes `crates/peroun-config/tests/smoke_8b_c.rs` and
+  `app/src-tauri/tests/config_stubs_8b_c.rs`.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures; delete lane
+  C's stub tests in the same commit.
+- [ ] Implement until green; `cargo xtask check`.
+- [ ] Commits `test(P8-T19): …` and `feat(P8-T19): …`; review; set this task `done`.

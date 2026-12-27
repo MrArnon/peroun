@@ -27,7 +27,8 @@ The umbrella for Plan 8. It is done when P8-T12 is.
   - [P8-T10](P8-T10-hooks-panel-and-test-runs.md) Hooks panel and test-runs
   - [P8-T11](P8-T11-config-files-in-the-editor-and-restart.md) Config files in the editor and restart
   - [P8-T12](P8-T12-verification-and-0-11-0.md) Verification and 0.11.0
-- Follow-up: [P8-T13](P8-T13-agent-configuration-follow-up.md) Plan 8b, planned.
+- Follow-up: [P8-T13](P8-T13-agent-configuration-follow-up.md) Plan 8b, in
+  `docs/plans/plan-8b-agent-configuration-follow-up.md`.
 
 ## Scope
 

@@ -1,0 +1,124 @@
+---
+id: P8-T17
+title: "Test-runs on every system"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-T15]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T17: Test-runs on every system
+
+Lane B, branched from lane A's reviewed P8-T15 commit. Plan:
+`docs/plans/plan-8b-agent-configuration-follow-up.md`; spec Section 5 and the Shells table as
+P8-S2's E1 and E5 ruled it. A hook's test-run runs through the shell the agent would use, on
+macOS, Linux and Windows, under Plan 8's rules; 0.11.0's `TEXT_NO_WINDOWS_RUN` goes.
+
+## Files
+
+- Modify: `app/src-tauri/src/config/run.rs`
+- Tests: new `app/src-tauri/tests/config_run_shells.rs` (every system),
+  `app/src-tauri/tests/config_run_windows.rs` (`#![cfg(windows)]`, run on the hosted Windows
+  runner). The test author deletes lane B's stub test, `app/src-tauri/tests/config_stubs_8b_b.rs`,
+  in the `test(P8-T17)` commit
+- Changelog: `changelog.d/config-windows-test-runs.added.md` ("Hooks can be test-run on Windows,
+  through the shell the agent uses.")
+
+## Behaviour
+
+- **`hook_shell(env, kind)`.** From the agent host's environment `env` (never the process's):
+  - macOS and Linux: `Default` is `/bin/sh` with `["-c"]`, label `/bin/sh`; `Bash` and `PowerShell`
+    as E1's table rules (a program found on `env`'s `PATH` by `peroun_paths::find_program`, with
+    E1's arguments; the label the program's file name), or `Err(TEXT_SHELL_REFUSED)` where E1 found
+    the agent refuses that shell; `TEXT_NO_SHELL` when the program is not found.
+  - Windows: `Bash`, and `Default` when `git`'s `bash.exe` is found: `CLAUDE_CODE_GIT_BASH_PATH`
+    when it is an absolute path to an existing file; else, for the first `git.exe` on `PATH` (names
+    and `PATHEXT` matched without regard to case), the `bash.exe` E1 found the agent derives from it
+    (for example `<git>\..\..\bin\bash.exe`); else each default install folder E1 lists, in its
+    order, under `ProgramFiles`, `ProgramFiles(x86)` and `LOCALAPPDATA` from `env`; with E1's
+    arguments (for example `["-c"]`); label `bash.exe`. `PowerShell`, and `Default` without `git`:
+    `pwsh.exe` on `PATH`, else E1's fallback (for example `powershell.exe` under `SystemRoot`), with
+    E1's arguments (at least `-NoProfile`, `-NonInteractive`, `-Command`); label the file name.
+    `TEXT_NO_SHELL` when none is found.
+- **`hook_run_with`** asks `hook.run_shell()` (P8-T15's rule), then `hook_shell(deps.env, kind)`,
+  then `deps.consent.confirm_run(command, &shell.label)`, then runs, and answers
+  `HookRun.shell` = `shell.label`. On Windows the run's environment is `run_vars` with every name
+  compared without regard to case (`Path` and `PATH` are one).
+- **Windows run.** `spawn` keeps `CREATE_NO_WINDOW`; right after the start the child is assigned to
+  a `peroun_winproc::Job::kill_on_close()` job. At the limit `stop` terminates the job, then calls
+  `guard::kill_tree(pid)`, then waits for the child; after a normal exit `end_group` terminates the
+  job the same way, so a grandchild left behind ends with it. The job is closed when the run ends.
+  A job that cannot be made or assigned falls back to Plan 8's `kill_tree` alone and the run goes
+  on. The scratch folder, the sample on standard input, `CLAUDE_PROJECT_DIR`, the output caps,
+  `RUN_KILL_GRACE` and the one-at-a-time lock are Plan 8's, unchanged.
+- **Unix** is unchanged except the shell choice for `Bash` and `PowerShell`.
+
+## Interfaces
+
+Copied verbatim from P8-T14 and Plan 8's P8-T06:
+
+```rust
+pub struct Shell { pub program: PathBuf, pub args: Vec<String>, pub label: String }
+pub fn hook_shell(env: &Env, kind: HookShell) -> Result<Shell, &'static str>;
+pub fn run_vars(source: &[(String, String)]) -> Vec<(String, String)>;
+pub struct RunInput<'a> { pub command: &'a str, pub event: &'a str, pub sample: &'a str,
+    pub vars: Vec<(String, String)>, pub mask: Vec<String>, pub shell: &'a Shell,
+    pub temp: &'a Path, pub limit: Duration }
+pub fn run_with(input: RunInput<'_>) -> Result<HookRun, String>;
+pub fn hook_run_with(deps: &ConfigDeps<'_>, temp: &Path, hook_id: &str, sample: &str)
+    -> Result<Option<HookRun>, String>;
+pub fn run_text(command: &str, shell: &str) -> String;                    // config::confirm
+pub trait Consent: Send + Sync { /* Plan 8's */
+    fn confirm_run(&self, command: &str, shell: &str) -> bool; }          // config/types.rs
+impl Hook { pub fn run_shell(&self) -> Result<HookShell, &'static str>; }  // peroun_config
+pub enum HookShell { Default, Bash, PowerShell }
+pub struct HookRun { pub code: Option<i32>, pub timed_out: bool, pub ms: u64, pub stdout: String,
+    pub stderr: String, pub stdout_cut: u64, pub stderr_cut: u64, pub outcome: RunOutcome,
+    pub decision: Option<String>, pub still_open: bool, pub shell: String }  // config/types.rs
+impl Job { pub fn kill_on_close() -> io::Result<Job>; pub fn assign(&self, pid: u32)
+    -> io::Result<()>; pub fn terminate(&self) -> io::Result<()>; }   // peroun_winproc (Windows)
+```
+
+## Tests
+
+Every test builds its own `Env` with a temporary `PATH`, home and the variables it names; none
+reads the process's environment or a real `git` install.
+
+- `unix_shells_follow_the_probe` (`config_run_shells.rs`, `#[cfg(unix)]`): `Default` is `/bin/sh
+  -c`; `Bash` with a fake `bash` script on the test `PATH` answers it with E1's arguments, and runs
+  a hook that prints `$0` through it; `PowerShell` answers as E1 ruled (a fake `pwsh` found, or
+  `TEXT_SHELL_REFUSED`).
+- `no_shell_found_says_so`: an empty `PATH` answers `TEXT_NO_SHELL` for `Bash`, and
+  `hook_run_with` answers it before any confirmation is asked.
+- `run_answers_name_the_shell`: a run's `HookRun.shell` is the label, and the fake `Consent`'s
+  `confirm_run` received the same label.
+- `windows_git_bash_from_the_variable` (`config_run_windows.rs`, the hosted Windows runner): a
+  temporary `bash.exe` (the runner's `git` `bash.exe` copied into a temporary folder) named by
+  `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on `PATH`; a relative or missing value is skipped.
+- `windows_git_bash_from_git_on_path`: with no variable, a temporary `git.exe` in a folder laid
+  out as E1 records, on `PATH` (as `Path` in any case), gives its `bash.exe`.
+- `windows_git_bash_from_the_install_folders`: with neither, a `bash.exe` under a temporary
+  `ProgramFiles` in E1's layout is found; with none, `Default` falls back to `pwsh`.
+- `windows_powershell_without_git`: `Default` without `git` and `PowerShell` answer `pwsh.exe` from
+  `PATH`, else E1's fallback under `SystemRoot`.
+- `windows_powershell_arguments`: the arguments equal E1's, and a run of `exit 2` through
+  `pwsh` answers `blocks`.
+- `windows_runs_end_their_tree`: a hook that starts a child that sleeps 60 s and exits; after the
+  run (within 10 s) the child is gone; and a hook that sleeps past a 2 s limit is stopped with its
+  child.
+- `windows_runs_clean_the_environment_in_any_case`: `ssh_auth_sock`, `Anthropic_Api_Key` and a
+  profile variable in mixed case are not in the child's environment (it prints `set`); `Path`
+  and `HOME` stay, as `run_vars` keeps them.
+- `windows_runs_stop_at_the_limit`: `timedOut`, no code, the duration under the limit plus 10 s.
+- `windows_runs_use_a_scratch_folder`: the working folder is a new `hook-run-…` folder under the
+  given temp folder, removed after, and `CLAUDE_PROJECT_DIR` names it.
+- Test support: the `test(P8-T17)` commit deletes `app/src-tauri/tests/config_stubs_8b_b.rs`.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, from this file, the spec and P8-S2's E1 and E5 rows.
+- [ ] Implement until green; `cargo xtask check`; `cargo xtask windows-check`; the Windows tests on
+  the hosted runner through a `ci/` branch the orchestrator pushes, their result recorded in this
+  file.
+- [ ] Commits `test(P8-T17): …` and `feat(P8-T17): …`; review; set this task `done`.

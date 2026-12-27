@@ -1,0 +1,114 @@
+---
+id: P8-T22
+title: "Changes made outside Peroun"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-T21]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T22: Changes made outside Peroun
+
+Lane D, after P8-T21. Plan: `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec Section 10
+and the Research table "Files the agent writes itself" as P8-S2's E7 ruled it. While a
+default-agent session is open, a change another program makes to a file the session read at its
+start gives it one notice when a restart or a new session is needed.
+
+## Files
+
+- Modify: `crates/peroun-config/src/stamps.rs`, `app/src-tauri/src/config/watch.rs`
+- Tests: new `crates/peroun-config/tests/stamps.rs`, `app/src-tauri/tests/config_watch.rs`
+- Changelog: `changelog.d/config-outside-changes.added.md` ("Open sessions say when the agent's
+  configuration was changed outside Peroun and needs a restart.")
+
+## Behaviour
+
+- **`stamps(roots, folders)`.** Without opening any file: for the user level, `<config>`'s
+  `settings.json`, `CLAUDE.md`, `keybindings.json`, and every file the scan would list under its
+  `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/` (Plan 8's walking rules and
+  caps); for each folder in `folders` (canonical, known), its `.claude/settings.json`,
+  `.claude/settings.local.json`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and the same
+  item folders under its `.claude/`. Memory folders, `projects/`, plugin folders and every other
+  path are left out. Each present file is a `FileStamp` (its level and kind as `config_route`
+  would name them, its size and modification time in ms); a missing file of a fixed name is not
+  listed. Sorted by path.
+- **`Watch`.** Behind a mutex: per path its baseline (stamp, and for a settings file its parsed
+  value up to `MAX_SETTINGS_BYTES`, else `None`), the stamp seen at the last poll and how many polls
+  in a row it has been the same, and the folders being watched.
+- **`poll_with(env, known, live, post)`.** The sessions are `live` without `agent_id` (the default
+  agent); none means: clear the watched folders and return. Their folders, canonical and known,
+  oldest session first, at most `MAX_WATCHED_FOLDERS`. A folder not watched before joins with its
+  files' current stamps as baselines and announces nothing; the same for the user level on the
+  first poll. For each path: a stamp different from the baseline that has been the same for
+  `OUTSIDE_SETTLE_POLLS` polls (counting this one) is a change, and the baseline becomes it; a path
+  that appears or disappears counts as a change the same way. A settings change's categories are
+  `applies::changed(old, new)` (`Other` when either does not parse); a Markdown change's are its
+  kind's (`Instructions`, `Agents`, `Commands`, `Skills`, `OutputStyles`), `Keybindings` for the
+  keyboard settings. Categories whose `applies` is `Now` are dropped. For each remaining change,
+  the sessions `notice::reached` names for a `Written` of that level, folder and kind; per session
+  the categories of every change this poll, merged in Plan 8's order, in one line:
+  `TEXT_NOTICE_OUTSIDE` when any needs a restart, else `TEXT_NOTICE_OUTSIDE_NEW`, the categories in
+  Plan 8's words; `post(session key, line)` once per session per poll.
+- **`wrote(path)`.** Sets the path's baseline to its stamp and value now (read after the write), and
+  its settle count to zero, so a write by Peroun is never announced by the poll.
+- **`start(app)`.** Spawns one thread named `config-watch` that sleeps `OUTSIDE_POLL_MS` and calls
+  `poll_with` with the agent host's environment, the known folders, `host.list()` and
+  `host.post_notice`; it stops when the app quits. The poll never runs on the main thread.
+
+## Interfaces
+
+Copied verbatim from P8-T14 and Plan 8:
+
+```rust
+pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, pub bytes: u64,
+    pub modified_ms: u64 }                                                        // stamps.rs
+pub fn stamps(roots: &Roots, folders: &[PathBuf]) -> Vec<FileStamp>;
+pub fn scan(roots: &Roots) -> Scan;                                               // Plan 8
+pub struct Watch { /* baselines, settling counts */ }
+impl Watch { pub fn new() -> Watch; pub fn wrote(&self, path: &Path);
+    pub fn poll_with(&self, env: &Env, known: &[PathBuf], live: &[LiveSession],
+        post: &dyn Fn(&str, &str)); }                            // post(session key, line)
+pub fn start(app: &AppHandle);
+pub fn changed(old: &Value, new: &Value) -> Vec<Category>;                         // Plan 8
+pub fn applies(c: Category) -> Applies;                                            // Plan 8
+pub fn reached(written: &Written, live: &[LiveSession]) -> Vec<String>;            // Plan 8
+impl AgentHost { pub fn list(&self) -> Vec<LiveSession>;
+    pub fn post_notice(&self, key: &str, text: &str); }                           // Plan 8
+```
+
+## Tests
+
+`app/src-tauri/tests/config_watch.rs` drives `poll_with` by hand (no thread, no clock) over a
+temporary config directory and known folders, with `LiveSession` values and a `post` closure
+that records calls:
+
+- `stamps_cover_what_the_scan_lists` (`crates/peroun-config/tests/stamps.rs`): over a synthetic
+  tree with every kind at both levels, the stamped paths equal the scan's item paths plus the
+  fixed-name files, and hold no memory, `projects/` or plugin path.
+- `baselines_announce_nothing`: the first two polls with an open session post nothing.
+- `a_settled_change_is_announced_once`: a project `CLAUDE.md` edited between polls posts one
+  restart line naming "instructions" to the session in the folder after `OUTSIDE_SETTLE_POLLS`
+  polls, and nothing on the polls after.
+- `unsettled_changes_wait`: a file edited on every poll posts nothing until it stays the same.
+- `own_writes_are_not_announced`: a file changed and then passed to `wrote` posts nothing.
+- `apply_now_categories_are_dropped`: a settings change of `permissions.allow` (as "Always allow"
+  writes) or `env.FOO` posts nothing; one of `statusLine` posts a restart line.
+- `memory_is_not_watched`: a file written under `<config>/projects/<slug>/memory/` posts nothing.
+- `notices_reach_by_folder`: a user-level change reaches every default-agent session; a project
+  change reaches the session in the folder, not the one elsewhere, and never an ACP session.
+- `one_notice_per_session_per_poll`: two files changed in one poll give one line with both
+  categories.
+- `new_session_categories_say_so`: a change of `model` alone gives `TEXT_NOTICE_OUTSIDE_NEW`.
+- `deleted_and_new_files_count`: a command file removed, and one added, each give a "commands"
+  restart line.
+- `poll_stops_without_sessions`: with no session, a change posts nothing, and a session opened
+  later takes the new state as its baseline.
+- `watched_folders_are_capped`: `MAX_WATCHED_FOLDERS` + 1 sessions in different folders watch the
+  oldest `MAX_WATCHED_FOLDERS`.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, from this file and the spec.
+- [ ] Implement until green; `cargo xtask check`.
+- [ ] Commits `test(P8-T22): …` and `feat(P8-T22): …`; review; set this task `done`.

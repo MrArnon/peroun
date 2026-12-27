@@ -1,0 +1,284 @@
+---
+id: P8-T14
+title: "Follow-up interfaces and room"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-S2]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T14: Follow-up interfaces and room
+
+Lane 0, after P8-S2. Plan: `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec
+`docs/specs/2027-01-03-agent-configuration-follow-up.md` (Interfaces, Limits). It lands every
+interface of Plan 8b as types, constants, stubs, command registrations, wiring and a slot, so the
+six lanes never edit a shared file or a caller in another lane's file. It adds no feature a user
+sees: every new command answers `NOT_AVAILABLE` until its lane replaces the stub, and the new tab
+is a placeholder.
+
+After this task the files the plan's "Frozen after P8-T14" names are frozen.
+
+## Files
+
+- Modify: `crates/peroun-config/src/{lib,limits,applies,hooks,scan}.rs` (modules declared; new
+  kinds, category, limits and lists; `HookShell` and `run_shell` with the stub body below;
+  `SkillFile` and `skill_files` as a stub), `crates/peroun-cli/src/plugins.rs`
+  (`Plugin.install_path`, parsed from `installPath`, its `Debug` printing only its length),
+  `app/src-tauri/src/config/{mod,types,previews,confirm,overview,write,files,hooks,run}.rs` (the
+  commands, types, `Then::MoveKey`, `run_text(command, shell)`, and the wiring below),
+  `app/src-tauri/src/lib.rs` (the commands; `watch::start` in the setup),
+  `app/src-tauri/src/state.rs` if `ConfigState` construction moves, `xtask/src/check.rs`
+  (`test_home_env` adds `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`,
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH`), `crates/peroun-config/tests/env_guard.rs` (the same names, and
+  the new test paths), every `ConfigDeps` construction (`config/mod.rs`, and in tests
+  `config_common/mod.rs`, `config_hooks.rs`, `config_routing.rs`, `config_end_to_end.rs`,
+  `config_hook_records.rs` and `config_run.rs` under `app/src-tauri/tests/`, the `keys` field
+  `&NoKeys`) and the five fake `Consent`s there (the new `confirm_run` argument),
+  `app/ui/src/api.ts` (the shared types), `app/ui/src/config/{configApi,limits,types}.ts`,
+  `app/ui/src/config/ConfigView.tsx` (the fourth tab rendering `OtherAgentsTabSlot`, nothing else),
+  `app/src-tauri/src/profiles.rs` (`check_base_url` becomes `pub(crate)`, nothing else),
+  `typos.toml` if a new word needs it
+- Create: `crates/peroun-config/src/{plugins,imports,others,stamps}.rs` (stubs with their types),
+  `app/src-tauri/src/config/{diff,rulings,deleted,samples,plugin_items,move_key,watch,others}.rs`
+  (`diff.rs` holds Plan 8's `line_diff`, `hunks_of` and their helpers moved from `write.rs` byte for
+  byte; the rest stubs), `app/ui/src/config/{OtherAgentsTabSlot,OtherAgentsTab}.tsx` (the
+  placeholder says "Not available yet"), `app/ui/lazy-chunks.d/OtherAgentsTab.json` (4)
+- Tests, frozen with the task: `crates/peroun-config/tests/limits_8b.rs`,
+  `crates/peroun-cli/tests/plugin_install_path.rs`, `app/src-tauri/tests/{config_types_8b,
+  config_commands_8b,config_keys}.rs`, `app/ui/tests/interfaces-8b/{api-wrappers.test.ts,
+  slots.test.tsx,limits.test.ts}`; `xtask/tests/test_home.rs` and
+  `crates/peroun-config/tests/env_guard.rs` extended
+- Tests of the stubs, one file per lane, each owned by that lane and deleted by its first test
+  author: `crates/peroun-config/tests/{smoke_8b_a,smoke_8b_c,smoke_8b_d,smoke_8b_e}.rs`,
+  `app/src-tauri/tests/{config_stubs_8b_a,config_stubs_8b_b,config_stubs_8b_c,config_stubs_8b_d,
+  config_stubs_8b_e}.rs`
+- Changelog: none
+
+## Behaviour
+
+- **`peroun-config`.** `lib.rs` declares `plugins`, `imports`, `others` and `stamps` and re-exports
+  their types. `ItemKind` gains `SkillFile` and `Keybindings`, and every `match` on it in Plan 8's
+  code gets an arm: a `SkillFile` is never a settings file, has no front matter rules and its
+  notices name "skills"; `Keybindings` is checked as JSON and named "keyboard settings". `Category`
+  gains `Keybindings`, whose `applies` is P8-S2's E9 answer (`Restart` if E9 settled nothing), and
+  `changed` never answers it for a settings file. `limits.rs` holds every row of the spec's Limits
+  table not marked (host) or (UI) and the lists `SECRET_ONLY_FILES` and `MOVABLE_KEYS`, as P8-S2
+  ruled them. `hooks.rs` gains `HookShell`, `TEXT_RUN_UNKNOWN_SHELL`, `TEXT_RUN_UNKNOWN_EVENT` and
+  `Hook::run_shell`, whose body is 0.11.0's host rule until lane A (a non-`command` hook, no
+  command, an event outside `HOOK_EVENTS` or `args` refused with their lines; `shell` absent or
+  `"bash"` is `Default`; any other `shell` refused); `run_refusal` becomes `run_shell().err()`. The
+  new modules are stubs with their full signatures: `scan_plugin` an empty `PluginScan`,
+  `skill_files` none, `import_specs` and `follow` none, `other_files` none, `masked_lines` the mask
+  for the whole text with count 1, `stamps` none. `others::AGENT_FILES` is empty (lane E fills it).
+- **`peroun-cli`.** `Plugin.install_path` holds `installPath` when the row has one (a string of at
+  most 4,096 characters without control characters, else `None`); nothing else changes.
+- **The host's types** (`config/types.rs`): the spec's new shared types (`PluginItems`,
+  `DeletedFile`, `SampleSession`, `SessionSample`, `OtherLevel`, `OtherFile`, `OtherAgent`,
+  `OtherAgents`, `OtherText`), `ConfigItem`'s `plugin`, `parent` and `import_spec` (all `None` in
+  Plan 8's code paths), `HookRow.plugin`, `HookRun.shell`; the host's limits of the spec's table;
+  the lines `TEXT_NOTICE_OUTSIDE`, `TEXT_NOTICE_OUTSIDE_NEW`, `TEXT_PLUGIN_READ_ONLY` ("Part of
+  plugin `{id}`; change it through the plugin"), `TEXT_IMPORT_MISSING`, `TEXT_IMPORT_OUTSIDE`,
+  `TEXT_IMPORT_REPEAT`, `TEXT_OTHER_READ_ONLY`, `TEXT_OTHER_UNDOCUMENTED`, `TEXT_OTHER_UNKNOWN`
+  ("Peroun does not know this agent's files yet"), `TEXT_NOT_TEXT`, `TEXT_KEY_NOT_STORED`,
+  `TEXT_KEY_IN_BOTH`, `TEXT_KEY_WARNING`, `TEXT_NO_SAMPLE`, `TEXT_SAMPLE_PATTERN`,
+  `TEXT_SAMPLE_TOO_LARGE`, `TEXT_SHELL_REFUSED`, each with the spec's wording; `KeyStore`, `NoKeys`
+  (every call answers `Err("Not available")`), and `ProfileKeys` (over a `ProfileStore` and a
+  `SecretStore`: `save_key` calls `ProfileStore::save(profile, Some(secret))`, `read_key` the
+  store's `get`), the one the app passes; `ConfigDeps.keys`; `ConfigState.rulings`
+  (`rulings::Rulings::default()`), `ConfigState.watch` (`watch::Watch::new()`) and
+  `ConfigState.other_ids` (`others::OtherIds::default()`).
+- **Moves and wiring, real.** `config/diff.rs` takes `line_diff`, `hunks_of`, `shown_line`,
+  `CONTEXT` and `MAX_DIFF_CELLS` from `write.rs` unchanged, and `write.rs` calls it; Plan 8's diff
+  tests stay green. `previews::Then` gains `MoveKey { name: String, profile: Profile }`.
+  `confirm::run_text(command, shell)` adds the line "Shell: `<shell>`" after the question's empty
+  line, before the command; `Consent::confirm_run` gains the argument `shell`, which
+  `NativeConsent` passes to `run_text` and `hook_run_with` fills with `Shell.label` (`Shell` gains
+  `label`, `/bin/sh` on Unix); the five fake `Consent`s under `app/src-tauri/tests/` take the new
+  argument and ignore it. The overview's `runnable` and `hook_run_with` call
+  `hook.run_refusal()` (the crate's) and the host's `run_refusal` is removed. `overview_with` calls
+  `rulings::record(&state.rulings, folder, &rows)` with the levels it marks read-only; every write
+  path (`preview_with`, `preview_then_with`, `save_with`, `check_with`, `editor_save_config_with`,
+  `new_with`, `delete_with`, `restore_with`, the host hook edits) calls `rulings::refusal` first and
+  answers its line; `save_with` calls `move_key::before_write(deps, &held)` for a `Then::MoveKey`
+  preview after the hash check and before the write; every write calls
+  `deps.state.watch.wrote(path)` after it lands; the write commands' wrappers call
+  `rulings::ensure_with` with the provenance closure the overview uses; the app's setup calls
+  `watch::start(app)`, a stub that does nothing.
+- **Commands.** `config/mod.rs` registers the spec's eight new commands, each a thin wrapper that
+  builds its deps from the app's state and calls one function below; `lib.rs` lists them. Stubs
+  answer `NOT_AVAILABLE` (`config_deleted` and `config_sample_sessions` an empty list).
+- **UI.** `app/ui/src/api.ts` holds the new shared types and fields beside Plan 8's, and
+  `config/types.ts` re-exports them; `config/limits.ts` the UI rows; `configApi.ts` one wrapper per
+  new command (`configPluginItems`, `configDeleted`, `configRestoreDeleted`, `configSampleSessions`,
+  `configSessionSample`, `configMoveKey`, `configOtherAgents`, `configOtherText`), each `invoke` of
+  its command with its arguments in camel case; `ConfigView.tsx` gains the tab "Other agents"
+  rendering `OtherAgentsTabSlot`, which loads `OtherAgentsTab` through `lazy`.
+
+## Interfaces
+
+Each consuming task copies its part verbatim. Plan 8's signatures (P8-T02) hold unchanged except
+`ConfigDeps` (one field), `Shell` (one field), and `run_text` and `Consent::confirm_run` (one
+argument each).
+
+```rust
+// peroun-config
+pub enum ItemKind { Settings, Instructions, Memory, Agent, Command, Skill, OutputStyle,
+    SkillFile, Keybindings }                                                      // lib.rs
+pub enum Category { Instructions, Memory, Permissions, Environment, Model, StatusLine,
+    OutputStyle, Hooks, Agents, Commands, Skills, OutputStyles, Other, Keybindings } // applies.rs
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookShell { Default, Bash, PowerShell }                                  // hooks.rs
+impl Hook { pub fn run_shell(&self) -> Result<HookShell, &'static str>;
+    pub fn run_refusal(&self) -> Option<&'static str>; pub fn runnable(&self) -> bool; }
+pub struct PluginRoot { pub id: String, pub level: Level, pub folder: PathBuf }   // plugins.rs
+pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problems: Vec<String>,
+    pub truncated: usize }
+pub fn scan_plugin(root: &PluginRoot) -> PluginScan;
+pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }  // scan.rs
+pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);   // (files, cut)
+pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
+    pub found: bool, pub repeat: bool }                                          // imports.rs
+pub fn import_specs(text: &str) -> Vec<String>;
+pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> Option<String>) -> Vec<Import>;
+pub enum OtherLevel { System, User, Project }                                     // others.rs
+pub enum Notation { Json, Jsonc, Toml, Markdown }
+pub enum Base { Home(&'static str), Var { name: &'static str, home: &'static str },
+    Project(&'static str), System(&'static str) }      // the path below its base, or the OS folder
+pub struct OtherSpec { pub agent: &'static str, pub level: OtherLevel, pub base: Base,
+    pub pattern: &'static str, pub notation: Notation }  // pattern: a file name or `dir/**/*.ext`
+pub const AGENT_FILES: &[OtherSpec];
+pub struct OtherFound { pub agent: &'static str, pub level: OtherLevel, pub label: String,
+    pub path: PathBuf, pub notation: Notation, pub exists: bool, pub bytes: Option<u64> }
+pub fn other_files(env: &peroun_paths::Env, project: Option<&Path>) -> Vec<OtherFound>;
+pub fn masked_lines(text: &str, notation: Notation) -> (String, usize);           // (text, masked)
+pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, pub bytes: u64,
+    pub modified_ms: u64 }                                                        // stamps.rs
+pub fn stamps(roots: &Roots, folders: &[PathBuf]) -> Vec<FileStamp>;
+
+// peroun-cli
+pub struct Plugin { /* Plan 3's fields */ pub install_path: Option<String> }
+
+// the host: config/types.rs
+pub trait KeyStore: Send + Sync {
+    fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String>;
+    fn read_key(&self, profile_id: &str) -> Result<Option<String>, String>; }
+pub struct NoKeys;
+pub struct ProfileKeys<'a> { pub profiles: &'a ProfileStore,
+    pub secrets: &'a (dyn SecretStore + Send + Sync) }
+pub struct ConfigDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub state: &'a ConfigState, pub viewer: &'a ViewerState, pub consent: &'a dyn Consent,
+    pub live: &'a [LiveSession], pub announce: &'a dyn Fn(&Written), pub now_ms: u64,
+    pub keys: &'a dyn KeyStore }
+pub struct ConfigState { /* Plan 8's fields */ pub rulings: rulings::Rulings,
+    pub watch: watch::Watch, pub other_ids: others::OtherIds }
+// config/previews.rs
+pub enum Then { RecordOff(OffRecord), DropOff(String), MoveKey { name: String, profile: Profile } }
+pub trait Consent: Send + Sync {
+    fn confirm_code(&self, changes: &[CodeChange]) -> bool;
+    fn confirm_secret(&self, names: &[String]) -> bool;
+    fn confirm_run(&self, command: &str, shell: &str) -> bool; }       // config/types.rs
+// config/confirm.rs
+pub fn run_text(command: &str, shell: &str) -> String;
+// config/run.rs (lane B)
+pub struct Shell { pub program: PathBuf, pub args: Vec<String>, pub label: String }
+pub fn hook_shell(env: &Env, kind: HookShell) -> Result<Shell, &'static str>;
+// config/diff.rs (lane A)
+pub fn line_diff(old: &str, new: &str) -> Option<Vec<Hunk>>;
+pub fn function_context(old_lines: &[&str], first: usize) -> Option<String>;
+// config/rulings.rs (lane A)
+#[derive(Default)]
+pub struct Rulings { /* canonical settings file → line, for the app run */ }
+pub fn record(rulings: &Rulings, folder: Option<&Path>, ruled: &[(PathBuf, &'static str)]);
+pub fn ensure_with(rulings: &Rulings, roots: &Roots, scratch: &Path,
+    provenance: &dyn Fn(&Path) -> Result<ConfigProvenance, String>);
+pub fn refusal(rulings: &Rulings, path: &Path) -> Option<&'static str>;
+// config/deleted.rs (lane A)
+pub fn deleted_with(deps: &ConfigDeps<'_>) -> Result<Vec<DeletedFile>, String>;
+pub fn restore_deleted_with(deps: &ConfigDeps<'_>, deleted_id: &str, backup_id: &str)
+    -> Result<Preview, String>;
+// config/samples.rs (lane B)
+pub fn sample_sessions_with(deps: &ConfigDeps<'_>, hook_id: &str)
+    -> Result<Vec<SampleSession>, String>;
+pub fn session_sample_with(deps: &ConfigDeps<'_>,
+    history: &dyn Fn(&str) -> Result<Vec<Value>, String>, hook_id: &str, session_key: &str)
+    -> Result<SessionSample, String>;
+// config/plugin_items.rs (lane C)
+pub fn roots_of(list: &PluginList, folder: Option<&Path>, config: &Path)
+    -> (Vec<PluginRoot>, usize);                                  // (loaded, outside the folder)
+pub fn plugin_items_with(deps: &OverviewDeps<'_>,
+    list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
+    -> Result<PluginItems, String>;
+// config/move_key.rs (lane D)
+pub fn move_key_with(deps: &ConfigDeps<'_>, item_id: &str, name: &str, profile_name: &str)
+    -> Result<Preview, String>;
+pub fn before_write(deps: &ConfigDeps<'_>, held: &Held) -> Result<(), String>;
+// config/watch.rs (lane D)
+pub struct Watch { /* baselines, settling counts */ }
+impl Watch { pub fn new() -> Watch; pub fn wrote(&self, path: &Path);
+    pub fn poll_with(&self, env: &Env, known: &[PathBuf], live: &[LiveSession],
+        post: &dyn Fn(&str, &str)); }                            // post(session key, line)
+pub fn start(app: &AppHandle);
+// config/others.rs (lane E)
+#[derive(Default)]
+pub struct OtherIds { /* oth-<n> → path and notation, for the app run */ }
+pub fn other_agents_with(deps: &OverviewDeps<'_>, ids: &OtherIds,
+    installed: &dyn Fn(&str) -> bool, folder: Option<&str>) -> Result<OtherAgents, String>;
+pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, String>;
+```
+
+```ts
+// app/ui/src/config/configApi.ts
+export const configPluginItems = (folder: string | null) => invoke<PluginItems>(…);
+export const configDeleted = () => invoke<DeletedFile[]>(…);
+export const configRestoreDeleted = (deletedId: string, backupId: string) => invoke<Preview>(…);
+export const configSampleSessions = (hookId: string) => invoke<SampleSession[]>(…);
+export const configSessionSample = (hookId: string, sessionKey: string) =>
+  invoke<SessionSample>(…);
+export const configMoveKey = (itemId: string, name: string, profileName: string) =>
+  invoke<Preview>(…);
+export const configOtherAgents = (folder: string | null) => invoke<OtherAgents>(…);
+export const configOtherText = (itemId: string) => invoke<OtherText>(…);
+// app/ui/src/config/OtherAgentsTabSlot.tsx
+export function OtherAgentsTabSlot(props: { folder: string | null }): JSX.Element;
+```
+
+## Tests
+
+- `config_limits_match_the_spec` (`crates/peroun-config/tests/limits_8b.rs`, and the host's in
+  `app/src-tauri/tests/config_types_8b.rs`): every new row of the spec's Limits table, by name and
+  value.
+- `ui_limits_match_the_core` (`app/ui/tests/interfaces-8b/limits.test.ts`): the UI rows equal the
+  core's.
+- `named_lists_hold_the_ruled_entries`: `SECRET_ONLY_FILES` and `MOVABLE_KEYS` hold the spec's
+  entries after P8-S2's rulings.
+- `new_config_types_serialise_in_camel_case`: each new type and field, `ItemKind`'s two kinds as
+  `skillFile` and `keybindings`, `HookRun.shell`.
+- `item_kinds_cover_skill_files_and_keybindings`: `applies` of `Category::Keybindings` is E9's;
+  Plan 8's `changed` never answers it.
+- `new_commands_are_registered` (`app/src-tauri/tests/config_commands_8b.rs`): each of the eight
+  names is in the invoke handler and answers its stub.
+- `config_deps_carry_a_key_store` and `key_store_round_trips_through_profiles`
+  (`app/src-tauri/tests/config_keys.rs`): `ProfileKeys` over a temporary profiles file and
+  `peroun_secrets::MemoryStore` saves a profile with its key and reads it back; `NoKeys` refuses.
+- `plugin_list_carries_install_path` (`crates/peroun-cli/tests/plugin_install_path.rs`): the C1
+  fixture's rows carry it, the built-in row does not, a path with a control character is `None`,
+  and `Debug` prints its length only.
+- `run_text_names_the_shell`: the line sits after the question's empty line, the cap counts it.
+- `new_config_wrappers_invoke_their_commands`, `initial_code_calls_no_new_config_wrapper`,
+  `other_agents_tab_slot_is_lazy` (`app/ui/tests/interfaces-8b/`).
+- `config_tests_use_their_own_env` (extended): fails when a new test path reads any of the other
+  agents' variables from the process; `tests_run_with_their_own_home` (extended): the five names
+  point into the test home.
+- Per-lane stub tests, deleted by each lane's first test author: `lane_a_stubs`
+  (`config_stubs_8b_a.rs`, `smoke_8b_a.rs`), `lane_b_stubs`, `lane_c_stubs`, `lane_d_stubs`,
+  `lane_e_stubs`, each asserting its lane's stubs answer as Behaviour says.
+- Plan 8's tests stay green, the moved diff's included.
+
+## Steps
+
+- [ ] Test author (blind, sparse tree): the frozen tests and the stub tests, from this file, the
+  spec and P8-S2's fixtures.
+- [ ] Implement: the types, constants, lines, stubs, moves, wiring, commands, slot and budget;
+  `cargo xtask check`; the first chunk measured against M1's cap.
+- [ ] Commits `test(P8-T14): …` and `feat(P8-T14): …`; review; set this task `done`.

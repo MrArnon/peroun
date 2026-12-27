@@ -1,0 +1,103 @@
+---
+id: P8-T18
+title: "Samples from a session"
+plan: plan-8b-agent-configuration-follow-up
+status: todo
+depends_on: [P8-T17]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T18: Samples from a session
+
+Lane B, after P8-T17. Plan: `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec Section 6
+and the Research table "A session's last input" as P8-S2's E6 ruled it. A test-run's sample can be
+built from an open session's last tool call, prompt or answer.
+
+## Files
+
+- Modify: `app/src-tauri/src/config/samples.rs`
+- Tests: new `app/src-tauri/tests/config_samples.rs` (reads `fixtures/config/history/`)
+- Changelog: `changelog.d/config-session-samples.added.md` ("A hook's test-run can use an open
+  session's last input as its sample.")
+
+## Behaviour
+
+- **`sample_sessions_with(deps, hook_id)`.** For a live hook of a writable level (Plan 8's
+  `named`), the sessions in `deps.live` that `notice::reached` names for a `Written` at the hook's
+  level, folder and kind `Settings`, each `{ key, label }`: the label is the session's folder's last
+  name and its start time (`HH:MM`, from the session's first history entry, else no time). A managed
+  hook, an off record (`off-…`) and a plugin hook (`HookRow.plugin`, which has no settings item id)
+  answer an empty list; an unknown id answers Plan 8's `TEXT_HOOK_CHANGED`.
+- **`session_sample_with(deps, history, hook_id, session_key)`.** The session must be in that list
+  (else "This session is not open for this hook"). `history(session_key)` gives its entries; only
+  the newest `MAX_SAMPLE_HISTORY` are read. By event, as E6's fixtures map it:
+  - `PreToolUse`, `PermissionRequest`: the newest tool call entry whose tool name the matcher names
+    gives `tool_name`, `tool_input` and `tool_use_id` (not for `PermissionRequest`);
+  - `PostToolUse`: the newest such call with a successful result adds `tool_response`;
+    `PostToolUseFailure`: the newest with an error adds `error` and `is_interrupt: false`;
+  - `UserPromptSubmit`: the newest prompt the owner sent gives `prompt`;
+  - `Stop`, `SubagentStop`: the newest finished answer's text gives `last_assistant_message`, with
+    `stop_hook_active: false`;
+  - any other event: `Err(TEXT_NO_SAMPLE)` with the event's name.
+  The matcher: absent, empty or `*` matches every call; text of letters, digits, `_` and `-`, or
+  such names joined by `|`, matches those names exactly; anything else matches every call and the
+  answer's `note` is `TEXT_SAMPLE_PATTERN` (else `None`). No matching entry answers
+  `Err(TEXT_NO_SAMPLE)`.
+- **The sample.** Starts from the recorded sample for the event (Plan 8's `hook_sample`), then sets
+  the fields above, `session_id` to the session's agent session id (else its key),
+  `permission_mode` to `LiveSession.permission_mode` when the event has it, and keeps `cwd` as
+  `<scratch>` and `transcript_path` as `<scratch>/transcript.jsonl`. Pretty-printed; past
+  `MAX_SAMPLE_BYTES` it answers `Err(TEXT_SAMPLE_TOO_LARGE)`. Nothing is read from any file.
+
+## Interfaces
+
+Copied verbatim from P8-T14 and Plan 8:
+
+```rust
+pub fn sample_sessions_with(deps: &ConfigDeps<'_>, hook_id: &str)
+    -> Result<Vec<SampleSession>, String>;
+pub fn session_sample_with(deps: &ConfigDeps<'_>,
+    history: &dyn Fn(&str) -> Result<Vec<Value>, String>, hook_id: &str, session_key: &str)
+    -> Result<SessionSample, String>;
+pub struct SampleSession { pub key: String, pub label: String }          // config/types.rs
+pub struct SessionSample { pub sample: String, pub note: Option<String> } // config/types.rs
+pub fn hook_sample(deps: &ConfigDeps<'_>, hook_id: &str) -> Result<String, String>; // Plan 8
+pub fn reached(written: &Written, live: &[LiveSession]) -> Vec<String>;              // Plan 8
+pub struct Written { pub level: Level, pub folder: Option<PathBuf>, pub kind: ItemKind,
+    pub categories: Vec<Category> }
+pub struct LiveSession { pub key: String, pub cwd: String, pub resume_id: Option<String>,
+    pub agent_session_id: Option<String>, pub profile_id: Option<String>,
+    pub permission_mode: Option<String>, pub state: String, pub agent_id: Option<String>,
+    pub model: Option<String> }
+impl AgentHost { pub fn history(&self, key: &str) -> Result<Vec<Value>, String>; }  // the command
+```
+
+The command `config_hook_session_sample` passes `|key| host.history(key)`; tests pass a closure
+over `fixtures/config/history/`.
+
+## Tests
+
+- `sessions_listed_by_reach`: a user-level hook lists every default-agent session; a project-level
+  one only the session in its folder; an ACP session is never listed.
+- `managed_off_and_plugin_hooks_list_none`.
+- `tool_samples_take_the_newest_matching_call`: a history with `Bash`, `Read`, `Bash` calls and a
+  matcher `Read` takes the `Read` call; `Bash|Read` the last `Bash`; the fields equal E6's
+  recorded hook input for that turn, but for the scratch paths and the fields history lacks.
+- `pattern_matchers_take_the_newest_call_and_say_so`: `Bash(.*)` takes the newest call and its
+  `note` is `TEXT_SAMPLE_PATTERN`; a plain matcher's is `None`.
+- `prompt_samples_take_the_newest_prompt`, `stop_samples_take_the_newest_answer`.
+- `other_events_keep_the_recorded_sample`: `PreCompact` answers `TEXT_NO_SAMPLE`.
+- `samples_keep_scratch_paths`: `cwd` and `transcript_path` name `<scratch>` whatever the session's
+  folder.
+- `session_samples_are_capped`: a tool input making the sample `MAX_SAMPLE_BYTES` passes, one byte
+  more answers `TEXT_SAMPLE_TOO_LARGE`.
+- `history_read_is_capped`: a match older than the newest `MAX_SAMPLE_HISTORY` entries is not
+  found; one at the edge is.
+- `no_matching_entry_says_so`, `unknown_session_is_refused`.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures.
+- [ ] Implement until green; `cargo xtask check`.
+- [ ] Commits `test(P8-T18): …` and `feat(P8-T18): …`; review; set this task `done`.
