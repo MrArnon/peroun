@@ -311,3 +311,23 @@ it.runIf(process.platform !== "win32")(
   },
   15_000,
 );
+
+it("a_throwing_process_reporter_never_breaks_the_connection", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (e: unknown) => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    setProcessReporter(() => {
+      throw new Error("reporter failed");
+    });
+    const { conn, child, ended } = start();
+    child.stdout.write(line(update("still read")));
+    child.exit();
+    expect(await ended).toBe(TEXT.exited(0));
+    await expect(conn.stop()).resolves.toBeUndefined();
+    await sleep(50);
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});

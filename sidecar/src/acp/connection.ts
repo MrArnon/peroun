@@ -292,7 +292,8 @@ class Connection implements AgentConnection {
     if (typeof child.pid === "number") {
       this.pid = child.pid;
       this.startMs = startMs;
-      reportProcess({ pid: child.pid, startMs, running: true });
+      const pid = child.pid;
+      guarded(() => reportProcess({ pid, startMs, running: true }));
     }
     child.on("error", (e) => {
       if (this.pid === null) this.notStarted(TEXT.couldNotStart(codeOf(e)));
@@ -327,7 +328,8 @@ class Connection implements AgentConnection {
     const pid = this.pid;
     const gone = () => {
       this.release();
-      if (pid !== null) reportProcess({ pid, startMs: this.startMs, running: false });
+      const startMs = this.startMs;
+      if (pid !== null) guarded(() => reportProcess({ pid, startMs, running: false }));
     };
     // Programs the agent started may still run in its group; while one does, its id is not reused.
     // The exit is reported once they are gone, so the core still ends the group if the sidecar dies.
