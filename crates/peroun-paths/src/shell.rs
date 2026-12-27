@@ -7,6 +7,8 @@ const MARKER: &str = "__PEROUN__";
 const MARKER_END: &str = "__";
 const VARS_START: &[u8] = b"__PEROUN_ENV__\0";
 const VARS_END: &[u8] = b"__PEROUN_ENV_END__";
+const LOGIN_START: &[u8] = b"__PEROUN_LOGIN__\0";
+const LOGIN_END: &[u8] = b"__PEROUN_LOGIN_END__";
 const AGENT_PREFIXES: [&str; 2] = ["ANTHROPIC_", "CLAUDE_CODE_"];
 
 /// The most variables a login environment keeps.
@@ -37,8 +39,64 @@ impl std::fmt::Debug for LoginShell {
     }
 }
 
+// The probe's `env -0` records and the offset just past their end marker; `None` when the block
+// is missing or unfinished.
+fn login_records(output: &[u8]) -> Option<(Vec<&[u8]>, usize)> {
+    let start = output
+        .windows(LOGIN_START.len())
+        .position(|w| w == LOGIN_START)?
+        + LOGIN_START.len();
+    let mut records = Vec::new();
+    let mut at = start;
+    for record in output[start..].split(|b| *b == 0) {
+        at += record.len() + 1;
+        if record == LOGIN_END {
+            return Some((records, at.min(output.len())));
+        }
+        records.push(record);
+    }
+    None
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The login shell's variables a probe printed, in order, without nested-session markers or bad
+/// names; empty when they pass `MAX_LOGIN_VARS` or `MAX_LOGIN_ENV_BYTES`, or were not all read.
+pub fn parse_shell_env(output: &[u8]) -> Vec<(String, String)> {
+    let Some((records, _)) = login_records(output) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut total = 0usize;
+    for record in records {
+        let Ok(text) = std::str::from_utf8(record) else {
+            continue;
+        };
+        let Some((name, value)) = text.split_once('=') else {
+            continue;
+        };
+        if !valid_env_name(name) || crate::is_nested_session_var(std::ffi::OsStr::new(name)) {
+            continue;
+        }
+        total += name.len() + 1 + value.len();
+        if out.len() == MAX_LOGIN_VARS || total > MAX_LOGIN_ENV_BYTES {
+            return Vec::new();
+        }
+        out.push((name.to_string(), value.to_string()));
+    }
+    out
+}
+
 /// The agent variables a probe printed, in order, without nested-session markers or empty values.
 pub fn parse_shell_agent_vars(output: &[u8]) -> Vec<(String, String)> {
+    // A login variable's value may hold the marker text, so the search starts past that block.
+    let output = login_records(output).map_or(output, |(_, end)| &output[end..]);
     let Some(start) = output
         .windows(VARS_START.len())
         .position(|w| w == VARS_START)
@@ -122,23 +180,27 @@ mod probe {
 
 #[cfg(unix)]
 mod probe {
-    use super::{LoginShell, parse_shell_agent_vars, parse_shell_path};
+    use super::{LoginShell, parse_shell_agent_vars, parse_shell_env, parse_shell_path};
     use crate::{Env, Os};
     use std::io::Read;
     use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    // Runs under /bin/sh whatever the login shell is. Variables come first, NUL-separated, so a
-    // value can never be mistaken for the PATH marker, which `parse_shell_path` finds last.
-    const PROBE: &str = r#"printf '__PEROUN_ENV__'
-for n in $(env | sed -n -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p'); do
-  printf '\000%s=' "$n"; printenv "$n"
-done
-printf '\000__PEROUN_ENV_END__\000'
-printf '__PEROUN__%s__' "$PATH""#;
+    // Runs under /bin/sh whatever the login shell is, passed whole as one single-quoted line so
+    // that sh-like, fish, csh and nu login shells all hand it over unchanged; it holds no `'`.
+    // Variables come first, NUL-separated, so a value can never be mistaken for the PATH marker,
+    // which `parse_shell_path` finds last.
+    const PROBE: &str = concat!(
+        r#"printf "__PEROUN_LOGIN__\000"; env -0; printf "__PEROUN_LOGIN_END__\000"; "#,
+        r#"printf "__PEROUN_ENV__"; "#,
+        r#"for n in $(env | sed -n -e "s/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*/\1/p" "#,
+        r#"-e "s/^\(CLAUDE_CODE_[A-Za-z0-9_]*\)=.*/\1/p"); do "#,
+        r#"printf "\000%s=" "$n"; printenv "$n"; done; "#,
+        r#"printf "\000__PEROUN_ENV_END__\000"; printf "__PEROUN__%s__" "$PATH""#,
+    );
 
-    const MAX_OUTPUT: u64 = 64 * 1024;
+    const MAX_OUTPUT: u64 = super::MAX_LOGIN_ENV_BYTES as u64 + 64 * 1024;
     const POLL: Duration = Duration::from_millis(10);
 
     pub(super) fn read(env: &Env, timeout: Duration) -> Option<LoginShell> {
@@ -150,8 +212,7 @@ printf '__PEROUN__%s__' "$PATH""#;
         let deadline = Instant::now() + timeout;
         let mut command = Command::new(shell);
         command
-            .args(["-l", "-c", "exec /bin/sh -c \"$PEROUN_PROBE\""])
-            .env("PEROUN_PROBE", PROBE)
+            .args(["-l", "-c", &format!("exec /bin/sh -c '{PROBE}'")])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -179,7 +240,7 @@ printf '__PEROUN__%s__' "$PATH""#;
         (!path.is_empty()).then(|| LoginShell {
             path,
             agent_vars: parse_shell_agent_vars(&buf),
-            env: Vec::new(),
+            env: parse_shell_env(&buf),
         })
     }
 
@@ -231,14 +292,49 @@ pub fn with_login_path(env: Env, timeout: Duration) -> Env {
     with_login_shell(env, timeout).0
 }
 
-/// Merges the login shell's PATH into `env` and returns the shell's agent variables.
+type Remembered = Vec<(Vec<PathBuf>, Vec<(String, String)>)>;
+
+// The last few environments `with_login_shell` read, each beside the PATH it merged, so the
+// sidecar can be started with one without probing the shell a second time.
+static REMEMBERED: std::sync::Mutex<Remembered> = std::sync::Mutex::new(Vec::new());
+const REMEMBERED_LIMIT: usize = 4;
+
+/// The whole environment of the login shell `with_login_shell` read when it returned an `Env`
+/// whose PATH is `path`; `None` when it read none (Windows, a failed or timed-out probe).
+pub fn login_env_for(path: &[PathBuf]) -> Option<Vec<(String, String)>> {
+    let remembered = REMEMBERED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    remembered
+        .iter()
+        .find(|(p, _)| p == path)
+        .map(|(_, env)| env.clone())
+}
+
+fn remember(path: &[PathBuf], env: Vec<(String, String)>) {
+    let mut remembered = REMEMBERED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    remembered.retain(|(p, _)| p != path);
+    if !env.is_empty() {
+        remembered.insert(0, (path.to_vec(), env));
+        remembered.truncate(REMEMBERED_LIMIT);
+    }
+}
+
+/// Merges the login shell's PATH into `env` and returns the shell's agent variables; the shell's
+/// whole environment is then [`login_env_for`] the merged PATH.
 pub fn with_login_shell(mut env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
     match read_login_shell(&env, timeout) {
         Some(login) => {
             env.path = merge_paths(&env.path, &login.path);
+            remember(&env.path, login.env);
             (env, login.agent_vars)
         }
-        None => (env, Vec::new()),
+        None => {
+            remember(&env.path, Vec::new());
+            (env, Vec::new())
+        }
     }
 }
 
@@ -325,6 +421,18 @@ __PEROUN__/a__";
         );
         assert!(parse_shell_agent_vars(b"__PEROUN_ENV__\0ANTHROPIC_X=1").is_empty());
         assert!(parse_shell_agent_vars(b"__PEROUN__/a__").is_empty());
+    }
+
+    #[test]
+    fn a_login_value_holding_a_marker_is_only_a_value() {
+        let out = b"__PEROUN_LOGIN__\0X=__PEROUN_ENV__\0ANTHROPIC_A=fake\0__PEROUN_LOGIN_END__\0\
+__PEROUN_ENV__\0ANTHROPIC_B=1\n\0__PEROUN_ENV_END__\0__PEROUN__/a__";
+        assert_eq!(
+            parse_shell_agent_vars(out),
+            [("ANTHROPIC_B".to_string(), "1".to_string())]
+        );
+        assert_eq!(parse_shell_env(out).len(), 2);
+        assert!(parse_shell_env(b"__PEROUN_LOGIN__\0X=1\0").is_empty());
     }
 
     #[test]

@@ -207,12 +207,12 @@ pub fn ensure_consent(
     change(state, |s| s.consent(&program))
 }
 
-fn pathext() -> Option<&'static OsStr> {
+pub(crate) fn pathext() -> Option<&'static OsStr> {
     cfg!(windows).then(|| OsStr::new(AGENT_PATHEXT))
 }
 
 /// The login shell's `PATH`, read once: a GUI launch does not carry it.
-fn login_path() -> &'static OsStr {
+pub(crate) fn login_path() -> &'static OsStr {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
         let env = peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
