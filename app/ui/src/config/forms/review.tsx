@@ -6,7 +6,14 @@ import { CONFLICT_LINE, errorText, LEVEL_WORDS, Text } from "../view/text";
 
 export type Done = (saved: boolean, itemId?: string) => void;
 type Make = () => Promise<Preview>;
-type Open = { again: Make; preview: Preview; busy: boolean; outcome: string | null };
+// spent: the core has used up this preview, so the next click reviews again.
+type Open = {
+  again: Make;
+  preview: Preview;
+  busy: boolean;
+  outcome: string | null;
+  spent: boolean;
+};
 
 const outcomeLine = (r: Exclude<ConfigSaved, { kind: "saved" }>) =>
   r.kind === "conflict"
@@ -21,7 +28,7 @@ export function useReview(onDone: Done) {
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
   const update = (next: Partial<Open>) => setOpen((o) => o && { ...o, ...next });
-  const fail = (e: unknown) => update({ busy: false, outcome: errorText(e) });
+  const fail = (e: unknown) => update({ busy: false, outcome: errorText(e), spent: true });
 
   const run = (make: Make, again: Make = make) => {
     if (pending.current) return false;
@@ -29,7 +36,7 @@ export function useReview(onDone: Done) {
     setError(null);
     make()
       .then(
-        (preview) => setOpen({ again, preview, busy: false, outcome: null }),
+        (preview) => setOpen({ again, preview, busy: false, outcome: null, spent: false }),
         (e: unknown) => setError(errorText(e)),
       )
       .finally(() => {
@@ -41,15 +48,18 @@ export function useReview(onDone: Done) {
   const save = () => {
     if (!open || open.busy) return;
     const id = open.preview.previewId;
-    if (open.outcome === CONFLICT_LINE) {
+    if (open.spent) {
       update({ busy: true });
-      open.again().then((preview) => update({ preview, busy: false, outcome: null }), fail);
+      open
+        .again()
+        .then((preview) => update({ preview, busy: false, outcome: null, spent: false }), fail);
       return;
     }
     if (id === null) return;
     update({ busy: true });
     configSave(id).then((r) => {
-      if (r.kind !== "saved") return update({ busy: false, outcome: outcomeLine(r) });
+      if (r.kind !== "saved")
+        return update({ busy: false, outcome: outcomeLine(r), spent: r.kind !== "cancelled" });
       setOpen(null);
       onDone(true, r.itemId);
     }, fail);
@@ -60,6 +70,7 @@ export function useReview(onDone: Done) {
       preview={open.preview}
       busy={open.busy}
       outcome={open.outcome}
+      again={open.spent}
       onSave={save}
       onCancel={() => setOpen(null)}
     />

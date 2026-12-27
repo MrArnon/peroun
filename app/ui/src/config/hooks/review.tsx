@@ -5,7 +5,8 @@ import type { ConfigSaved, Preview } from "../types";
 import { CONFLICT_LINE, errorText, Text } from "../view/text";
 
 export type Make = () => Promise<Preview>;
-type Open = { preview: Preview; busy: boolean; outcome: string | null };
+// spent: the core has used up this preview, so the next click reviews again.
+type Open = { preview: Preview; busy: boolean; outcome: string | null; spent: boolean };
 
 const outcomeLine = (r: Exclude<ConfigSaved, { kind: "saved" }>) =>
   r.kind === "conflict"
@@ -27,7 +28,7 @@ export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
 
   const show = (make: Make) =>
     make().then(
-      (preview) => setOpen({ preview, busy: false, outcome: null }),
+      (preview) => setOpen({ preview, busy: false, outcome: null, spent: false }),
       (e: unknown) => {
         queue.current = [];
         setOpen(null);
@@ -35,7 +36,7 @@ export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
       },
     );
   const update = (next: Partial<Open>) => setOpen((o) => o && { ...o, ...next });
-  const fail = (e: unknown) => update({ busy: false, outcome: errorText(e) });
+  const fail = (e: unknown) => update({ busy: false, outcome: errorText(e), spent: true });
 
   const start = (makes: Make[]) => {
     if (queue.current.length > 0 || !makes[0]) return;
@@ -48,14 +49,15 @@ export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
     const make = queue.current[0];
     if (!open || open.busy || !make) return;
     update({ busy: true });
-    if (open.outcome === CONFLICT_LINE) {
-      make().then((preview) => update({ preview, busy: false, outcome: null }), fail);
+    if (open.spent) {
+      make().then((preview) => update({ preview, busy: false, outcome: null, spent: false }), fail);
       return;
     }
     const id = open.preview.previewId;
     if (id === null) return update({ busy: false });
     configSave(id).then((r) => {
-      if (r.kind !== "saved") return update({ busy: false, outcome: outcomeLine(r) });
+      if (r.kind !== "saved")
+        return update({ busy: false, outcome: outcomeLine(r), spent: r.kind !== "cancelled" });
       saved.current = true;
       queue.current = queue.current.slice(1);
       const following = queue.current[0];
@@ -93,6 +95,7 @@ export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
           preview={open.preview}
           busy={open.busy}
           outcome={open.outcome}
+          again={open.spent}
           onSave={save}
           onCancel={cancel}
         />

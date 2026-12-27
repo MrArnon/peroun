@@ -15,7 +15,7 @@ export function FileRow({ item, error, onSelect, open }: Props) {
     open({ kind: "form", title, form: { kind, itemId: item.id } });
   const which = `${withMarks(item.name)}, ${LEVEL_WORDS[item.level]}`;
   return (
-    <li className="cfg-file">
+    <li className="cfg-file" data-key={item.path}>
       <button
         type="button"
         className="cfg-file-open"

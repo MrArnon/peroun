@@ -36,6 +36,14 @@ const store = (key: string, value: string | null) => {
   } catch {}
 };
 
+type Folder = ConfigViewProps["folders"][number];
+// Folders whose last segments match read with their parent segment too.
+const distinct = (f: Folder, all: Folder[]) => {
+  if (all.filter((g) => g.label === f.label).length < 2) return f.label;
+  const parent = f.path.split(/[\\/]/).filter(Boolean).at(-2);
+  return parent ? `${parent}/${f.label}` : f.label;
+};
+
 export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
   const base = useId();
   const [choice, setChoice] = useState(() => stored(FOLDER_KEY));
@@ -45,6 +53,9 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
   });
   const [drill, setDrill] = useState<Drill | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  // Where focus goes back once a save's re-read lands: the opener's row may have been replaced.
+  const refocus = useRef<{ key: string | null; label: string | null } | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
   const folder = choice !== null && folders.some((f) => f.path === choice) ? choice : null;
   const { overview, reading, error, readAt, read } = useOverview(folder, visible);
@@ -69,9 +80,33 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
     setDrill(next);
   };
   const done = (saved: boolean) => {
+    const from = returnTo.current;
+    refocus.current =
+      saved && from
+        ? {
+            key: from.closest("[data-key]")?.getAttribute("data-key") ?? null,
+            label: from.getAttribute("aria-label"),
+          }
+        : null;
     setDrill(null);
     if (saved) read();
   };
+  useEffect(() => {
+    const want = refocus.current;
+    if (reading || drill !== null || !want) return;
+    refocus.current = null;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    const row = [...(panel.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].find(
+      (r) => r.dataset.key === want.key,
+    );
+    const buttons = [...(row?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const target =
+      buttons.find((b) => b.getAttribute("aria-label") === want.label && !b.disabled) ??
+      buttons.find((b) => !b.disabled) ??
+      panel.current;
+    target?.focus();
+  }, [reading, drill]);
   const pickTab = (next: Tab, focus: boolean) => {
     setTab(next);
     store(TAB_KEY, next);
@@ -120,7 +155,7 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
               <option value="">Everywhere</option>
               {folders.map((f) => (
                 <option key={f.path} value={f.path} title={withMarks(f.path)}>
-                  {withMarks(f.label)}
+                  {withMarks(distinct(f, folders))}
                 </option>
               ))}
             </select>
@@ -158,6 +193,7 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
             aria-labelledby={`${base}-tab-${tab}`}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: the panel's first control can sit far below the tabs
             tabIndex={0}
+            ref={panel}
             className="cfg-panel"
           >
             {props && tab === "settings" && <SettingsTab {...props} />}

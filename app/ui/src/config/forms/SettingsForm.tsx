@@ -1,5 +1,5 @@
 import { type ComponentType, type ReactNode, useRef, useState } from "react";
-import { configPreview } from "../configApi";
+import { configOverview, configPreview } from "../configApi";
 import type { ConfigOverview, ConfigTarget, Level, SettingsEdit, SettingsView } from "../types";
 import { Text, writableLevels } from "../view/text";
 import { ordered } from "./checks";
@@ -33,7 +33,7 @@ export function SettingsForm(props: Props) {
 }
 
 // The body's edits are made on the view it started from, so they go out with that view's hash;
-// only "Review again" after a conflict moves to the latest one.
+// only "Review again" moves to the latest one, read afresh since the poll may not have run yet.
 function LevelForm({ target, overview, onDone, Body, levels }: Props & { levels: Level[] }) {
   const [start, setStart] = useState(() => {
     const view = viewAt(overview, levels[0]);
@@ -53,11 +53,18 @@ function LevelForm({ target, overview, onDone, Body, levels }: Props & { levels:
       review={review}
       disabled={blocked || edits.length === 0}
       onReview={() => {
-        const again = () => {
-          const hash = latest.current.baseHash;
-          setStart((s) => ({ ...s, hash }));
-          return configPreview(to, edits, hash);
-        };
+        const fresh = () =>
+          Promise.resolve()
+            .then(() => configOverview(target.folder))
+            .then(
+              (o) => (o ? viewAt(o, level) : latest.current).baseHash,
+              () => latest.current.baseHash,
+            );
+        const again = () =>
+          fresh().then((hash) => {
+            setStart((s) => ({ ...s, hash }));
+            return configPreview(to, edits, hash);
+          });
         if (review.run(() => configPreview(to, edits, start.hash), again)) sent?.();
       }}
     />

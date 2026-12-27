@@ -18,13 +18,20 @@ const reachLine = ({ sessions, restart }: Reach) =>
         restart > 0 ? `; ${plural(restart, "needs", "need")} a restart` : ""
       }`;
 
-export function ConfigDiff({ preview, busy, outcome, onSave, onCancel }: ConfigDiffProps) {
+export function ConfigDiff({
+  preview,
+  busy,
+  outcome,
+  again: spent,
+  onSave,
+  onCancel,
+}: ConfigDiffProps) {
   const ref = useRef<HTMLDivElement>(null);
   const title = useId();
   useModal(ref, onCancel);
   const { diff, problems, warnings, commands } = preview;
   const reach = reachLine(preview.reach);
-  const again = outcome === CONFLICT_LINE;
+  const again = spent ?? outcome === CONFLICT_LINE;
   return (
     <div className="modal-backdrop">
       <div
@@ -43,7 +50,9 @@ export function ConfigDiff({ preview, busy, outcome, onSave, onCancel }: ConfigD
         {diff.binary || diff.tooLarge ? (
           <p>{diff.binary ? "A binary file" : "Too large to show"}</p>
         ) : diff.hunks.length > 0 ? (
-          <HunkView hunks={diff.hunks} />
+          <section aria-label={`Changes to ${visibleText(preview.label)}`}>
+            <HunkView hunks={diff.hunks} />
+          </section>
         ) : (
           <p>No change to the text</p>
         )}

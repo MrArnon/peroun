@@ -36,10 +36,13 @@ export function useOverview(folder: string | null, visible: boolean): OverviewSt
     const at = ++seq.current;
     busy.current = true;
     setReading(true);
+    // The stamp is taken first, so a write during the read shows as a change at the next poll.
     const stamps = configStamps(folder).catch(() => null);
-    const answer = configOverview(folder).then(
-      (value) => ({ value, error: null }),
-      (e: unknown) => ({ value: null, error: errorText(e) }),
+    const answer = stamps.then(() =>
+      configOverview(folder).then(
+        (value) => ({ value, error: null }),
+        (e: unknown) => ({ value: null, error: errorText(e) }),
+      ),
     );
     Promise.all([stamps, answer]).then(([s, { value, error: failed }]) => {
       if (at !== seq.current) return;
