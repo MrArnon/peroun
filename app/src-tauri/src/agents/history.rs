@@ -1,25 +1,355 @@
 //! Other agents' sessions as their own lists give them, kept in the session index.
 
-use std::path::Path;
+use std::any::Any;
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
+use peroun_agents::resolve::{Launch, Resolved, resolve};
+use peroun_agents::settings::AgentSettings;
+use peroun_index::{Listed, ListedSession, MAX_LISTED_PER_AGENT, SessionSource, Store, SyncReport};
+use serde::Deserialize;
 use serde_json::Value;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use super::consent::NativeConsent;
+use super::settings::ensure_consent;
 use super::types::HistoryReport;
-use crate::NOT_AVAILABLE;
+use super::{AgentConsent, AgentsState};
+use crate::agent::{AgentHost, AgentState, LiveSession};
+use crate::state::AppState;
 
-#[tauri::command]
-pub async fn agents_refresh_history<R: Runtime>(
-    _app: AppHandle<R>,
-    _id: String,
+const NO_INDEX: &str = "The session index is not available";
+const ALREADY_READING: &str = "Reading this agent's sessions already";
+const STARTING: &str = "Peroun is still starting";
+const INDEX_EVENT: &str = "index-updated";
+const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Listing {
+    supported: bool,
+    #[serde(default)]
+    sessions: Vec<Value>,
+    #[serde(default)]
+    truncated: bool,
+    #[serde(default)]
+    dropped: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    session_id: String,
+    cwd: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    updated_ms: Option<i64>,
+}
+
+fn rows_of(listing: Listing) -> (Vec<ListedSession>, bool, u32) {
+    let mut truncated = listing.truncated;
+    let mut dropped = listing.dropped;
+    let mut rows = Vec::new();
+    for value in listing.sessions {
+        if rows.len() == MAX_LISTED_PER_AGENT {
+            truncated = true;
+            break;
+        }
+        match serde_json::from_value::<Entry>(value) {
+            Ok(e) => rows.push(ListedSession {
+                session_id: e.session_id,
+                cwd: e.cwd,
+                title: e.title,
+                updated_ms: e.updated_ms,
+            }),
+            Err(_) => dropped = dropped.saturating_add(1),
+        }
+    }
+    (rows, truncated, dropped)
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// Lists `launch`'s sessions and replaces its listed rows in the index at `index`, through a
+/// connection of its own.
+pub fn refresh(
+    index: &Path,
+    launch: &Launch,
+    list: impl FnOnce(&Launch) -> Result<Value, String>,
 ) -> Result<HistoryReport, String> {
-    Err(NOT_AVAILABLE.to_string())
+    let listing: Listing = serde_json::from_value(list(launch)?)
+        .map_err(|e| format!("Could not read the agent's sessions: {e}"))?;
+    if !listing.supported {
+        return Ok(HistoryReport {
+            supported: false,
+            count: 0,
+            truncated: false,
+            dropped: 0,
+        });
+    }
+    let (rows, truncated, dropped) = rows_of(listing);
+    let offered = rows.len();
+    let store = Store::open(index).map_err(|e| e.to_string())?;
+    let mut source = Listed {
+        agent: launch.agent_id.clone(),
+        rows,
+        store,
+    };
+    let written = source.sync().map_err(|e| e.to_string())?.files_changed;
+    Ok(HistoryReport {
+        supported: true,
+        count: written,
+        truncated,
+        dropped: dropped.saturating_add(count(offered).saturating_sub(written)),
+    })
+}
+
+/// The command's steps with the resolving and listing injected; `resolve` includes consent.
+pub fn refresh_command(
+    index: Option<&Path>,
+    resolve: impl FnOnce() -> Result<Launch, String>,
+    list: impl FnOnce(&Launch) -> Result<Value, String>,
+) -> Result<HistoryReport, String> {
+    let index = index.ok_or(NO_INDEX)?;
+    let launch = resolve()?;
+    refresh(index, &launch, list)
 }
 
 /// Removes the agent's listed sessions from the index at `index`.
-pub fn forget_in(_index: &Path, _agent_id: &str) -> Result<(), String> {
-    Ok(())
+pub fn forget_in(index: &Path, agent_id: &str) -> Result<(), String> {
+    Store::open(index)
+        .and_then(|mut store| store.replace_listed(agent_id, &[]))
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// The agent whose sessions to read again after `event`: only a consented agent's `closed`.
+pub fn should_refresh(
+    live: &LiveSession,
+    event: &Value,
+    consented: impl Fn(&str) -> bool,
+) -> Option<String> {
+    if event["kind"].as_str() != Some("closed") {
+        return None;
+    }
+    live.agent_id.clone().filter(|id| consented(id))
+}
+
+fn running() -> &'static Mutex<HashSet<String>> {
+    static RUNNING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    RUNNING.get_or_init(Mutex::default)
+}
+
+/// Marks a refresh of one agent as running until dropped.
+struct Running(String);
+
+impl Running {
+    fn start(id: &str) -> Option<Running> {
+        let mut set = running().lock().unwrap_or_else(|e| e.into_inner());
+        set.insert(id.to_string()).then(|| Running(id.to_string()))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        running()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.0);
+    }
+}
+
+fn settings_of(agents: &AgentsState) -> MutexGuard<'_, AgentSettings> {
+    agents.settings.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn resolve_launch(
+    agents: &AgentsState,
+    consent: &dyn AgentConsent,
+    id: &str,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Result<Launch, String> {
+    let resolved = resolve(&settings_of(agents), id, path, pathext);
+    match resolved {
+        Resolved::Ready(launch) => Ok(launch),
+        Resolved::NeedsConsent(launch) => {
+            ensure_consent(agents, &launch, consent)?;
+            Ok(launch)
+        }
+        Resolved::NotFound { hint } if hint.is_empty() => {
+            Err("The agent program was not found".to_string())
+        }
+        Resolved::NotFound { hint } => Err(format!(
+            "The agent program was not found; install it with {hint}"
+        )),
+        Resolved::Refused { reason } => Err(reason),
+        Resolved::Unknown => Err("Unknown agent".to_string()),
+    }
+}
+
+/// Never asks: a session's close reads an agent's sessions only once it has consent.
+struct NoDialog;
+
+impl AgentConsent for NoDialog {
+    fn ask_start(&self, _command: &str, _program: &Path, _launch: &Path) -> bool {
+        false
+    }
+
+    fn ask_add(&self, _command_line: &str, _editing: bool, _secret_warning: bool) -> bool {
+        false
+    }
+
+    fn pick_program(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// The login shell's `PATH`, and on Windows the agents' own `PATHEXT`.
+fn search_path() -> (OsString, Option<OsString>) {
+    let (env, _) =
+        peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
+    let path = std::env::join_paths(&env.path).unwrap_or_default();
+    let pathext = cfg!(windows).then(|| OsString::from(peroun_agents::table::AGENT_PATHEXT));
+    (path, pathext)
+}
+
+fn is_consented(agents: &AgentsState, id: &str, path: &OsStr, pathext: Option<&OsStr>) -> bool {
+    let settings = settings_of(agents);
+    match resolve(&settings, id, path, pathext) {
+        Resolved::Ready(launch) | Resolved::NeedsConsent(launch) => {
+            settings.is_consented(&launch.program)
+        }
+        _ => false,
+    }
+}
+
+/// The command's body: resolve with consent, list through the host, replace the listed rows.
+#[allow(clippy::too_many_arguments)]
+pub fn refresh_agent(
+    agents: &AgentsState,
+    host: &AgentHost,
+    index: Option<&Path>,
+    data: &Path,
+    consent: &dyn AgentConsent,
+    id: &str,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Result<HistoryReport, String> {
+    let _running = Running::start(id).ok_or(ALREADY_READING)?;
+    refresh_command(
+        index,
+        || resolve_launch(agents, consent, id, path, pathext),
+        |launch| host.list_agent_sessions(launch, data),
+    )
+}
+
+/// `after_event`'s body: reads a consented agent's sessions again once one of its sessions
+/// closed, unless a refresh of that agent runs; never asks the owner.
+pub fn after_event_with(
+    agents: &AgentsState,
+    host: &AgentHost,
+    index: Option<&Path>,
+    data: &Path,
+    live: &LiveSession,
+    event: &Value,
+) -> Option<Result<HistoryReport, String>> {
+    if event["kind"].as_str() != Some("closed") || live.agent_id.is_none() {
+        return None;
+    }
+    let (path, pathext) = search_path();
+    let pathext = pathext.as_deref();
+    let id = should_refresh(live, event, |id| is_consented(agents, id, &path, pathext))?;
+    let _running = Running::start(&id)?;
+    Some(refresh_command(
+        index,
+        || resolve_launch(agents, &NoDialog, &id, &path, pathext),
+        |launch| host.list_agent_sessions(launch, data),
+    ))
+}
+
+fn notify_sidebar<R: Runtime>(app: &AppHandle<R>, report: &HistoryReport) {
+    let sync = SyncReport {
+        files_changed: report.count,
+        ..SyncReport::default()
+    };
+    let _ = app.emit(INDEX_EVENT, sync);
+}
+
+fn data_folder<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+// Only the native runtime has dialogs; elsewhere nothing is asked, as if the owner cancelled.
+fn consent_of<R: Runtime>(app: &AppHandle<R>) -> Box<dyn AgentConsent> {
+    match (app as &dyn Any).downcast_ref::<AppHandle>() {
+        Some(native) => Box::new(NativeConsent::new(native.clone())),
+        None => Box::new(NoDialog),
+    }
+}
+
+#[tauri::command]
+pub async fn agents_refresh_history<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<HistoryReport, String> {
+    let worker = app.clone();
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        let agents = worker.try_state::<AgentsState>().ok_or(STARTING)?;
+        let agent = worker.try_state::<AgentState>().ok_or(STARTING)?;
+        let index = worker.try_state::<AppState>().ok_or(STARTING)?.index_path();
+        let data = data_folder(&worker)?;
+        let (path, pathext) = search_path();
+        let consent = consent_of(&worker);
+        refresh_agent(
+            &agents,
+            agent.host(),
+            index.as_deref(),
+            &data,
+            consent.as_ref(),
+            &id,
+            &path,
+            pathext.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    notify_sidebar(&app, &report);
+    Ok(report)
 }
 
 /// Runs for every agent event the host emits; `key` is the session's.
-pub fn after_event<R: Runtime>(_app: &AppHandle<R>, _key: &str, _event: &Value) {}
+pub fn after_event<R: Runtime>(app: &AppHandle<R>, key: &str, event: &Value) {
+    if event["kind"].as_str() != Some("closed") {
+        return;
+    }
+    let (app, key, event) = (app.clone(), key.to_string(), event.clone());
+    std::thread::spawn(move || {
+        let (Some(agents), Some(agent), Some(state)) = (
+            app.try_state::<AgentsState>(),
+            app.try_state::<AgentState>(),
+            app.try_state::<AppState>(),
+        ) else {
+            return;
+        };
+        let Ok(data) = data_folder(&app) else {
+            return;
+        };
+        let host = agent.host();
+        let Some(live) = host.list().into_iter().find(|s| s.key == key) else {
+            return;
+        };
+        let index = state.index_path();
+        if let Some(Ok(report)) =
+            after_event_with(&agents, host, index.as_deref(), &data, &live, &event)
+        {
+            notify_sidebar(&app, &report);
+        }
+    });
+}
