@@ -19,8 +19,20 @@ fn start_times_start_no_powershell() {
 #[test]
 fn the_sidecar_starts_without_a_window() {
     let host = source("src/agent/host.rs");
+    let start = host
+        .find("fn spawn_sidecar")
+        .expect("src/agent/host.rs has no spawn_sidecar");
+    let end = start
+        + host[start..]
+            .find(".spawn()")
+            .expect("spawn_sidecar does not spawn");
+    let body: String = host[start..end]
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect();
     assert!(
-        host.contains("0x0800_0000") || host.contains("CREATE_NO_WINDOW"),
-        "src/agent/host.rs does not start the sidecar without a window"
+        body.contains("creation_flags(0x0800_0000)")
+            || body.contains("creation_flags(CREATE_NO_WINDOW)"),
+        "spawn_sidecar does not start the sidecar without a window"
     );
 }
