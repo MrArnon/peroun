@@ -2,8 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use peroun_lib::agent::host::SIDECAR_STOP_GRACE;
 use peroun_lib::{AgentHost, SidecarSpec, StartRequest};
 use serde_json::Value;
+
+const MARGIN: Duration = Duration::from_secs(1);
 
 type Events = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -169,6 +172,8 @@ fn crash_kills_orphaned_group_members() {
 #[cfg(unix)]
 #[test]
 fn shutdown_force_kills_a_sidecar_that_ignores_stdin_close() {
+    use peroun_lib::agent::host::KILL_GRACE;
+
     let work = tempfile::tempdir().unwrap();
     let (host, events) = host("fake-sidecar-stubborn.mjs", vec![]);
     let key = start(&host, work.path()).unwrap();
@@ -182,8 +187,14 @@ fn shutdown_force_kills_a_sidecar_that_ignores_stdin_close() {
     let started = Instant::now();
     host.shutdown();
     let took = started.elapsed();
-    assert!(took >= Duration::from_secs(1), "no grace period: {took:?}");
-    assert!(took < Duration::from_secs(4), "shutdown too slow: {took:?}");
+    assert!(
+        took >= SIDECAR_STOP_GRACE - MARGIN,
+        "no grace period: {took:?}"
+    );
+    assert!(
+        took < SIDECAR_STOP_GRACE + KILL_GRACE + MARGIN,
+        "shutdown too slow: {took:?}"
+    );
     assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
 }
 
@@ -221,7 +232,10 @@ fn shutdown_force_kills_a_stubborn_sidecar_and_its_tree_on_windows() {
     let started = Instant::now();
     host.shutdown();
     let took = started.elapsed();
-    assert!(took >= Duration::from_secs(1), "no grace period: {took:?}");
+    assert!(
+        took >= SIDECAR_STOP_GRACE - MARGIN,
+        "no grace period: {took:?}"
+    );
     assert!(wait_for(|| (!alive(own) && !alive(grandchild)).then_some(())).is_some());
 }
 

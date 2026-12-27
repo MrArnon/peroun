@@ -30,6 +30,8 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
   `THIRD_PARTY_NOTICES.md` if `cargo xtask notices` changes it
 - Tests: new `crates/peroun-winproc/tests/api.rs`, `app/src-tauri/tests/p7_interfaces.rs` with
   `app/src-tauri/tests/fake-sidecar-slow-stop.mjs`, `xtask/tests/p7_interfaces.rs`
+- Modify (tests): `app/src-tauri/tests/agent_host_safety.rs` (the stubborn-sidecar shutdown
+  bounds follow `SIDECAR_STOP_GRACE` and `KILL_GRACE`)
 - Changelog: none
 
 ## Behaviour
