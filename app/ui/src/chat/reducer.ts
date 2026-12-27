@@ -75,6 +75,8 @@ export type ChatState = {
   modeNote?: string;
   /** Counts the agent's mode refusals, so one that repeats the last note still shows as new. */
   modeRefusals?: number;
+  /** Counts sign-in requests, so a repeated one gets a new card. */
+  signIns?: number;
   /** The mode the session was started with; null when the user's settings decide. */
   requestedMode?: string | null;
   slashCommands: string[];
@@ -118,8 +120,6 @@ export function summarizeResponse(r: AgentResponse): string {
 }
 
 export const closedNotice = (reason: string) => `Session closed: ${reason}`;
-
-let signIns = 0;
 
 export function initialChatState(): ChatState {
   return {
@@ -435,14 +435,17 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       else items.push(...plan);
       return { ...state, items };
     }
-    case "authRequired":
+    case "authRequired": {
+      const signIns = (state.signIns ?? 0) + 1;
       return {
         ...state,
+        signIns,
         items: [
           ...state.items.filter((i) => i.kind !== "signIn"),
-          { kind: "signIn", methods: action.methods, n: ++signIns },
+          { kind: "signIn", methods: action.methods, n: signIns },
         ],
       };
+    }
     case "agentModes": {
       const { kind: _kind, ...agentModes } = action;
       return { ...state, agentModes };
