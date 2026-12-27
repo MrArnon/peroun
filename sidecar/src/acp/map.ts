@@ -259,6 +259,20 @@ type Call = {
 
 type Shape = { name: string; input: Record<string, unknown> };
 
+const blank = (id: string): Call => ({
+  id,
+  title: "",
+  kind: "other",
+  location: null,
+  diffs: NO_DIFFS,
+  raw: null,
+  result: "",
+  status: undefined,
+  bytes: 0,
+  updates: 0,
+  sent: { name: "", input: {} },
+});
+
 function shapeOf(c: Call): Shape {
   const { kept, tooLarge, others } = c.diffs;
   const input: Record<string, unknown> = { title: c.title, kind: c.kind };
@@ -312,6 +326,8 @@ export type Mapper = {
   counted(): number;
   /** The cost in dollars the agent last gave this period. */
   cost(): number | undefined;
+  /** A permission request's tool call as a card shows it; the known call is not changed. */
+  shapeFor(toolCall: unknown): Shape;
 };
 
 type Run = { id: string; text: string[]; thinking: string[] };
@@ -477,17 +493,11 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     }
     callCount++;
     const c: Call = {
-      id,
+      ...blank(id),
       title: decodeTitle(u.title) ?? "",
       kind: decodeKind(u.kind),
       location: decodeFirstLocation(u.locations) ?? null,
-      diffs: NO_DIFFS,
-      raw: null,
-      result: "",
       status: u.status,
-      bytes: 0,
-      updates: 0,
-      sent: { name: "", input: {} },
     };
     applyState(c, u.content, u.rawInput, "rawInput" in u, isFinal(u.status));
     calls.set(id, c);
@@ -523,6 +533,23 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
       sendUpdate(c, s);
     }
     if (final) finish(c);
+  };
+
+  const shapeFor = (u: unknown): Shape => {
+    const tc = isObject(u) ? u : {};
+    const id = decodeToolId(tc.toolCallId);
+    const known = id === null ? undefined : calls.get(id);
+    const c: Call = known ? { ...known } : blank(id ?? "");
+    const title = decodeTitle(tc.title);
+    if (title !== null) c.title = title;
+    if (typeof tc.kind === "string") c.kind = decodeKind(tc.kind);
+    const location = decodeFirstLocation(tc.locations);
+    if (location !== undefined) c.location = location;
+    const decoded = decodeToolContent(tc.content);
+    if (decoded && decoded.diffs.length > 0)
+      c.diffs = chooseDiffs(decoded.diffs, MAX_CALL_DIFF_BYTES);
+    if ("rawInput" in tc) c.raw = decodeRawInput(tc.rawInput);
+    return shapeOf(c);
   };
 
   const other = (kind: string) => {
@@ -614,5 +641,6 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     },
     counted: () => counted,
     cost: () => cost,
+    shapeFor,
   };
 }

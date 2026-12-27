@@ -10,9 +10,12 @@ import {
   openAgent,
   RpcError,
 } from "./connection.js";
-import { decodeModeId, isObject } from "./decode.js";
-import { decodeAgentInfo, decodeCapabilities } from "./decode-common.js";
+import { isObject } from "./decode.js";
+import { decodeAgentInfo, decodeAuthMethods, decodeCapabilities } from "./decode-common.js";
 import { createMapper, createPipe } from "./map.js";
+import { createSettings } from "./options.js";
+import { createRequests } from "./requests.js";
+import { createSignIn, needsSignIn } from "./signin.js";
 import {
   MAX_HELD_PROMPT_BYTES,
   MAX_HELD_PROMPTS,
@@ -25,6 +28,7 @@ import {
 
 const BACKEND_ERROR = -32000;
 const METHOD_NOT_FOUND = -32601;
+const PERMISSION = "session/request_permission";
 const CLOSED_BY_USER = "closed by user";
 /**
  * The session opens a moment after `start` answers, so what the agent writes right after
@@ -132,8 +136,14 @@ function createSession(
     mapper.startPeriod(false);
   };
 
+  const requests = createRequests(pipe.push, mapper.shapeFor);
+  const settings = createSettings(pipe.push, (method, params) =>
+    conn.request(method, { sessionId, ...params }, timeouts.setting),
+  );
+
   const emitClosed = (reason: string) => {
     if (closed) return;
+    requests.cancelAll();
     closed = true;
     held.length = 0;
     heldBytes = 0;
@@ -150,7 +160,15 @@ function createSession(
 
   conn.onNotification((_method, params) => {
     if (closed) return;
-    mapper.update(isObject(params) ? params.update : undefined);
+    const u = isObject(params) ? params.update : undefined;
+    const kind = isObject(u) ? u.sessionUpdate : undefined;
+    if (kind === "config_option_update" && isObject(u)) return settings.update(u.configOptions);
+    mapper.update(u);
+    if (kind === "current_mode_update" && isObject(u)) settings.modeUpdate(u.currentModeId);
+  });
+  conn.onRequest(async (method, params) => {
+    if (method !== PERMISSION) throw new RpcError(METHOD_NOT_FOUND, "Method not found");
+    return requests.ask(params, closed || closing ? null : sessionId);
   });
   conn.onExit((reason) => {
     if (!started || closed || closing) return;
@@ -208,19 +226,19 @@ function createSession(
 
   const becomeReady = (result: Record<string, unknown>) => {
     endPeriod(false);
-    const modes = isObject(result.modes) ? result.modes : null;
     const info = decodeAgentInfo(init.agentInfo);
+    const { model, mode } = settings.fromAnswer(result);
     const features: Feature[] = [];
     if (caps.images) features.push("images");
-    if (modes && Array.isArray(modes.availableModes)) features.push("agentModes");
+    if (settings.hasModes()) features.push("agentModes");
     if (Array.isArray(result.configOptions) && result.configOptions.length > 0)
       features.push("options");
     ready = true;
     pipe.push({
       kind: "ready",
       agentSessionId: sessionId ?? "",
-      model: "",
-      permissionMode: (modes && decodeModeId(modes.currentModeId)) ?? "",
+      model,
+      permissionMode: mode ?? "",
       cwd: p.cwd,
       mcpServers: [],
       slashCommands: [],
@@ -229,6 +247,7 @@ function createSession(
     });
     pipe.gate.flushHeld();
     nextPeriod(true);
+    settings.emitAll();
     sendNext();
   };
 
@@ -251,6 +270,20 @@ function createSession(
   const stop = () => {
     stopped ??= conn.stop();
     return stopped;
+  };
+
+  const signIn = createSignIn({
+    push: pipe.push,
+    methods: () => decodeAuthMethods(init.authMethods),
+    signIn: (methodId) => conn.request("authenticate", { methodId }, timeouts.authenticate),
+    async reopen() {
+      const answer = await opening();
+      if (!closed && !closing) becomeReady(isObject(answer) ? answer : {});
+    },
+    alive: () => !closed && !closing,
+  });
+  const live = () => {
+    if (closed || closing) throw new RpcError(BACKEND_ERROR, SESSION_CLOSED);
   };
 
   const api: AgentSession = {
@@ -276,9 +309,10 @@ function createSession(
     },
     async interrupt() {
       const t = turn;
-      if (!t || t.ended || closed || closing) return;
-      conn.notify("session/cancel", { sessionId });
-      if (t.grace) return;
+      const running = t !== null && !t.ended && !closed && !closing;
+      if (running) conn.notify("session/cancel", { sessionId });
+      requests.cancelAll();
+      if (!running || t.grace) return;
       t.grace = setTimeout(() => {
         if (t.ended || closed || closing) return;
         pipe.push({ kind: "notice", text: TEXT.didNotStop });
@@ -289,13 +323,32 @@ function createSession(
     async setMode() {
       throw new RpcError(METHOD_NOT_FOUND, TEXT.ownModes);
     },
-    respond() {},
+    respond(requestId, r) {
+      requests.respond(requestId, r);
+    },
+    async setAgentMode(modeId) {
+      live();
+      await settings.setAgentMode(modeId);
+    },
+    async setConfig(configId, value) {
+      live();
+      await settings.setConfig(configId, value);
+    },
+    async setModel(model) {
+      live();
+      await settings.setModel(model);
+    },
+    async authenticate(methodId) {
+      live();
+      await signIn.authenticate(methodId);
+    },
     async close(opts) {
       if (closing || closed) {
         await stopped;
         return;
       }
       closing = true;
+      requests.cancelAll();
       held.length = 0;
       heldBytes = 0;
       if (turn) clearTimeout(turn.grace);
@@ -318,7 +371,11 @@ function createSession(
           (answer) => {
             if (!closed && !closing) becomeReady(isObject(answer) ? answer : {});
           },
-          (e: unknown) => fail(reasonOf(e)),
+          (e: unknown) => {
+            if (closed || closing) return;
+            if (needsSignIn(e)) signIn.ask();
+            else fail(reasonOf(e));
+          },
         );
       }, OPEN_AFTER_MS);
     },

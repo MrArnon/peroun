@@ -1,0 +1,104 @@
+import type { AgentEvent, AgentResponse } from "../protocol.js";
+import { isObject } from "./decode.js";
+import { clean, cut } from "./limits.js";
+import {
+  MAX_OPEN_PERMISSIONS,
+  MAX_PERMISSION_OPTION_NAME_CHARS,
+  MAX_PERMISSION_OPTIONS,
+} from "./types.js";
+
+type Kind = "allow_once" | "allow_always" | "reject_once" | "reject_always";
+type PermissionOption = { optionId: string; name: string; kind: Kind };
+type Decision = Extract<AgentResponse, { kind: "permission" }>["decision"];
+type Outcome = { outcome: { outcome: "cancelled" } | { outcome: "selected"; optionId: string } };
+
+const KINDS: ReadonlySet<string> = new Set([
+  "allow_once",
+  "allow_always",
+  "reject_once",
+  "reject_always",
+]);
+const CANCELLED: Outcome = { outcome: { outcome: "cancelled" } };
+
+/** The kinds a decision may answer, in order; an allow never falls back to a reject. */
+const WANTED: Record<Decision, Kind[]> = {
+  allowOnce: ["allow_once", "allow_always"],
+  allowAlways: ["allow_always", "allow_once"],
+  deny: ["reject_once", "reject_always"],
+};
+
+function decodeOptions(v: unknown): PermissionOption[] {
+  if (!Array.isArray(v)) return [];
+  const out: PermissionOption[] = [];
+  for (const o of v.slice(0, MAX_PERMISSION_OPTIONS)) {
+    if (!isObject(o) || typeof o.optionId !== "string" || o.optionId === "") continue;
+    if (typeof o.kind !== "string" || !KINDS.has(o.kind)) continue;
+    const name =
+      typeof o.name === "string" ? clean(cut(o.name, MAX_PERMISSION_OPTION_NAME_CHARS)) : "";
+    out.push({ optionId: o.optionId, name, kind: o.kind as Kind });
+  }
+  return out;
+}
+
+function pickOption(options: PermissionOption[], decision: Decision): Outcome {
+  for (const kind of WANTED[decision]) {
+    const found = options.find((o) => o.kind === kind);
+    if (found) return { outcome: { outcome: "selected", optionId: found.optionId } };
+  }
+  return CANCELLED;
+}
+
+type Open = { options: PermissionOption[]; answer(o: Outcome): void };
+type Shape = { name: string; input: Record<string, unknown> };
+
+export type Requests = {
+  /** Answers `session/request_permission` once the owner decides, or `cancelled`. */
+  ask(params: unknown, sessionId: string | null): Promise<Outcome>;
+  respond(requestId: string, r: AgentResponse): void;
+  /** Answers every open request `cancelled`. */
+  cancelAll(): void;
+};
+
+/** The permission bridge: the agent's requests become cards, the owner's answers options. */
+export function createRequests(
+  push: (e: AgentEvent) => void,
+  shape: (toolCall: unknown) => Shape,
+): Requests {
+  const open = new Map<string, Open>();
+  let next = 0;
+  return {
+    async ask(params, sessionId) {
+      if (!isObject(params) || sessionId === null || params.sessionId !== sessionId)
+        return CANCELLED;
+      const options = decodeOptions(params.options);
+      if (options.length === 0 || open.size >= MAX_OPEN_PERMISSIONS) return CANCELLED;
+      const requestId = `p-${++next}`;
+      const { name, input } = shape(params.toolCall);
+      return new Promise<Outcome>((answer) => {
+        open.set(requestId, { options, answer });
+        push({
+          kind: "permissionRequest",
+          requestId,
+          toolName: name,
+          input,
+          canAllowAlways: options.some((o) => o.kind === "allow_always"),
+        });
+      });
+    },
+    respond(requestId, r) {
+      if (r.kind !== "permission") return;
+      const o = open.get(requestId);
+      if (!o) return;
+      open.delete(requestId);
+      o.answer(pickOption(o.options, r.decision));
+    },
+    cancelAll() {
+      const all = [...open.entries()];
+      open.clear();
+      for (const [requestId, o] of all) {
+        o.answer(CANCELLED);
+        push({ kind: "requestCancelled", requestId });
+      }
+    },
+  };
+}

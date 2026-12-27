@@ -51,6 +51,8 @@ export class RpcError extends Error {
   constructor(
     readonly code: number,
     message: string,
+    /** The agent answered with this error, rather than the connection failing. */
+    readonly fromAgent = false,
   ) {
     super(message);
   }
@@ -452,7 +454,7 @@ class Connection implements AgentConnection {
       const raw = isObject(error) && typeof error.message === "string" ? error.message : "";
       message = maskedHead(raw, this.env, MAX_RPC_ERROR_CHARS);
     } finally {
-      p.reject(new RpcError(code, message));
+      p.reject(new RpcError(code, message, true));
     }
   }
 
