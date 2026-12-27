@@ -138,7 +138,11 @@ fn release_workflow_shape() {
         .position(|l| l.trim_end() == "  release:")
         .expect("the release job");
     let release_offset: usize = lines[..release].iter().map(|l| l.len() + 1).sum();
-    for permission in ["id-token: write", "attestations: write"] {
+    assert!(
+        lines.iter().any(|l| l.trim_end() == "permissions: {}"),
+        "no top-level permissions: {{}}"
+    );
+    for permission in ["id-token: write", "attestations: write", "contents: write"] {
         assert_eq!(text.matches(permission).count(), 1, "{permission}");
         assert!(
             text.find(permission).unwrap() > release_offset,
@@ -149,6 +153,16 @@ fn release_workflow_shape() {
     assert_eq!(
         lines[release + 1..].iter().filter(|l| is_if_tag(l)).count(),
         1
+    );
+    let job = block(&lines, release);
+    let runs_on = job
+        .iter()
+        .find(|l| key(l).starts_with("runs-on:"))
+        .expect("the release job's runs-on");
+    assert!(
+        job.iter()
+            .any(|l| is_if_tag(l) && indent(l) == indent(runs_on)),
+        "the release job's tag condition is not at job level"
     );
     assert_eq!(text.matches("actions/upload-artifact@").count(), 1);
     let upload = lines
