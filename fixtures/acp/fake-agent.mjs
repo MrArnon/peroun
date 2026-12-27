@@ -46,7 +46,7 @@ const request = (method, params) => {
 };
 const update = (u) => send({ method: "session/update", params: { sessionId, update: u } });
 
-const flood = async () => {
+const flood = () => {
   const { count = 0, update: u } = scenario.flood;
   for (let n = 0; n < count; n++) update(u);
 };
@@ -76,11 +76,12 @@ const cancelled = (me) =>
     else cancelWaiters.add(done);
   });
 
-const reply = (message, result) => {
+const reply = (message, result, then) => {
   const error = scenario.errors?.[message.method];
   const delay = scenario.delayMs?.[message.method] ?? 0;
   const out = () => {
     send(error ? { id: message.id, error } : { id: message.id, result });
+    then?.();
     if (message.method === scenario.exitOn) setTimeout(() => process.exit(3), 20);
   };
   if (delay > 0) setTimeout(out, delay);
@@ -94,7 +95,6 @@ const afterInitialize = async () => {
     writeRaw(raw);
     await sleep(10);
   }
-  if (scenario.flood && scenario.flood.when === "start") await flood();
   if (scenario.noRead) {
     process.stdin.pause();
     process.stdin.removeAllListeners("data");
@@ -120,7 +120,10 @@ const handle = (message) => {
   if (message.id === undefined) return;
   switch (method) {
     case "initialize":
-      reply(message, initialize);
+      // Written in the same tick as the answer, so it always comes before any later answer.
+      reply(message, initialize, () => {
+        if (scenario.flood && scenario.flood.when === "start") flood();
+      });
       setTimeout(afterInitialize, 0);
       return;
     case "authenticate":
