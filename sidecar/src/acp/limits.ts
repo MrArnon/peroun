@@ -47,8 +47,32 @@ export function clean(text: string): string {
   return text.replace(CONTROL, "");
 }
 
-/** Every environment value long enough to be a secret, then every token shape, as `MASK`. */
+/** The most characters masked in one pass; the token shapes overflow the regexp stack on more. */
+export const MAX_MASKED_CHARS = 1_048_576;
+/** Room past a cut for a token shape that starts before it. */
+const MASK_MARGIN_CHARS = 4_096;
+
+/**
+ * Every environment value long enough to be a secret, then every token shape, as `MASK`. Past
+ * `MAX_MASKED_CHARS` only a head is kept: the text two heads `margin` apart mask alike, then `MASK`.
+ */
 export function maskSecrets(text: string, env: NodeJS.ProcessEnv): string {
+  if (text.length <= MAX_MASKED_CHARS) return maskAll(text, env);
+  let longest = 0;
+  for (const v of Object.values(env))
+    if (typeof v === "string") longest = Math.max(longest, v.length);
+  const margin = longest + MASK_MARGIN_CHARS;
+  if (margin >= MAX_MASKED_CHARS) return MASK;
+  const long = maskAll(text.slice(0, MAX_MASKED_CHARS), env);
+  const short = maskAll(text.slice(0, MAX_MASKED_CHARS - margin), env);
+  let end = 0;
+  while (end < short.length && short.charCodeAt(end) === long.charCodeAt(end)) end++;
+  if (end > 0 && isHigh(long.charCodeAt(end - 1))) end--;
+  const kept = long.slice(0, end);
+  return kept.endsWith(MASK) ? kept : kept + MASK;
+}
+
+function maskAll(text: string, env: NodeJS.ProcessEnv): string {
   const values = [
     ...new Set(
       Object.values(env).filter(
