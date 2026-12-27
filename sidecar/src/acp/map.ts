@@ -227,17 +227,17 @@ function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
   return { filePath, kept, bytes, tooLarge, others: others.size };
 }
 
-const NAMES: Record<string, string> = {
-  read: "Read",
-  edit: "Edit",
-  delete: "Delete",
-  move: "Move",
-  search: "Search",
-  execute: "Run",
-  think: "Think",
-  fetch: "Fetch",
-  switch_mode: "Mode",
-};
+const NAMES: ReadonlyMap<string, string> = new Map([
+  ["read", "Read"],
+  ["edit", "Edit"],
+  ["delete", "Delete"],
+  ["move", "Move"],
+  ["search", "Search"],
+  ["execute", "Run"],
+  ["think", "Think"],
+  ["fetch", "Fetch"],
+  ["switch_mode", "Mode"],
+]);
 
 /** A title note as the card's `note` shows it: without the space and parentheses. */
 const bare = (note: string) => note.trim().slice(1, -1);
@@ -283,7 +283,7 @@ function shapeOf(c: Call): Shape {
   const filePath = c.diffs.filePath ?? c.location;
   if (filePath !== null) input.file_path = filePath;
   if (c.kind === "execute") input.command = c.title;
-  let name = NAMES[c.kind] ?? "Tool";
+  let name = NAMES.get(c.kind) ?? "Tool";
   const [only] = kept;
   if (kept.length === 1 && only) {
     if (only.oldText === null) {

@@ -118,11 +118,11 @@ export function resultText(texts: string[]): string {
   return cut(texts.join("\n\n"), MAX_RESULT_CHARS);
 }
 
-const STATUSES: Record<string, PlanEntry["status"]> = {
-  pending: "pending",
-  in_progress: "inProgress",
-  completed: "completed",
-};
+const STATUSES: ReadonlyMap<string, PlanEntry["status"]> = new Map([
+  ["pending", "pending"],
+  ["in_progress", "inProgress"],
+  ["completed", "completed"],
+]);
 const PRIORITIES = new Set(["high", "medium", "low"]);
 
 export function decodePlan(v: unknown): PlanEntry[] | null {
@@ -131,8 +131,8 @@ export function decodePlan(v: unknown): PlanEntry[] | null {
   for (const e of v) {
     if (out.length >= MAX_PLAN_ENTRIES) break;
     if (!isObject(e) || typeof e.content !== "string") continue;
-    const status = typeof e.status === "string" ? STATUSES[e.status] : undefined;
-    if (!status || typeof e.priority !== "string" || !PRIORITIES.has(e.priority)) continue;
+    if (typeof e.priority !== "string" || !PRIORITIES.has(e.priority)) continue;
+    const status = (typeof e.status === "string" && STATUSES.get(e.status)) || "pending";
     out.push({
       content: clean(cut(e.content, MAX_PLAN_ENTRY_CHARS)),
       priority: e.priority as PlanEntry["priority"],
