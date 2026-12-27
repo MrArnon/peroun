@@ -5,8 +5,6 @@ use anyhow::Result;
 use crate::indexer::{Indexer, SyncReport};
 use crate::store::Store;
 
-pub(crate) const NOT_AVAILABLE: &str = "Not available yet";
-
 /// One agent's sessions; each source writes its own rows.
 pub trait SessionSource {
     fn agent(&self) -> &str;
@@ -34,8 +32,13 @@ impl SessionSource for Listed {
         &self.agent
     }
 
+    /// `files_changed` counts the sessions written.
     fn sync(&mut self) -> Result<SyncReport> {
-        anyhow::bail!(NOT_AVAILABLE)
+        let written = self.store.replace_listed(&self.agent, &self.rows)?;
+        Ok(SyncReport {
+            files_changed: u32::try_from(written)?,
+            ..SyncReport::default()
+        })
     }
 }
 

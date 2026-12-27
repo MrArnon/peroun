@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
-use crate::session::SessionMeta;
-use crate::source::{ListedSession, NOT_AVAILABLE};
+use crate::session::{AGENT, SessionMeta};
+use crate::source::{ListedSession, is_plain_local_folder};
 
 const MAX_FTS_ROWS: i64 = 20_000;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -124,6 +124,46 @@ const ROW_COLUMNS: &str = "s.id, s.parent_id, s.title, s.cwd, s.git_branch, s.up
 
 /// The most rows one agent's listing keeps.
 pub const MAX_LISTED_PER_AGENT: usize = 5_000;
+
+const LISTED_PREFIX: &str = "listed:";
+const UNTITLED: &str = "(untitled)";
+const MAX_LISTED_SESSION_ID_CHARS: usize = 128;
+const MAX_LISTED_TITLE_CHARS: usize = 500;
+const MAX_PATH_CHARS: usize = 4_096;
+
+fn valid_listed_agent(agent: &str) -> bool {
+    !agent.is_empty()
+        && agent != AGENT
+        && agent
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// The protocol's session id pattern, `^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`.
+fn valid_listed_session_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes.len() <= MAX_LISTED_SESSION_ID_CHARS
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
+}
+
+impl ListedSession {
+    /// Whether `replace_listed` keeps this row: a protocol session id and a plain local folder.
+    pub fn is_storable(&self) -> bool {
+        valid_listed_session_id(&self.session_id)
+            && self.cwd.chars().count() <= MAX_PATH_CHARS
+            && is_plain_local_folder(&self.cwd)
+    }
+}
+
+fn listed_title(title: Option<&str>) -> String {
+    match title.filter(|t| !t.trim().is_empty()) {
+        Some(t) => t.chars().take(MAX_LISTED_TITLE_CHARS).collect(),
+        None => UNTITLED.to_string(),
+    }
+}
 
 /// The id the agent knows: a listed row's id after its `acp:<agent>:` prefix.
 fn agent_session_id(id: &str, agent: &str, listed: bool) -> String {
@@ -560,8 +600,50 @@ impl Store {
     }
 
     /// Replaces `agent`'s listed rows with `rows`, answering how many it kept.
-    pub fn replace_listed(&mut self, _agent: &str, _rows: &[ListedSession]) -> Result<usize> {
-        anyhow::bail!(NOT_AVAILABLE)
+    pub fn replace_listed(&mut self, agent: &str, rows: &[ListedSession]) -> Result<usize> {
+        if !valid_listed_agent(agent) {
+            anyhow::bail!("not an agent whose sessions can be listed: {agent:?}");
+        }
+        let file = format!("{LISTED_PREFIX}{agent}");
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM docs WHERE sid IN (SELECT id FROM sessions WHERE agent = ?1 AND file = ?2)",
+            params![agent, file],
+        )?;
+        tx.execute(
+            "DELETE FROM sessions WHERE agent = ?1 AND file = ?2",
+            params![agent, file],
+        )?;
+        let mut inserted = 0;
+        {
+            let mut session = tx.prepare(
+                "INSERT OR IGNORE INTO sessions(id, parent_id, agent, file, cwd, project_cwd, \
+                 git_branch, title, first_prompt, started_ms, updated_ms, model, input_tokens, \
+                 output_tokens, files, user_messages, malformed_lines) \
+                 VALUES (?1, NULL, ?2, ?3, ?4, ?4, NULL, ?5, NULL, ?6, ?6, NULL, 0, 0, '[]', 0, 0)",
+            )?;
+            let mut doc = tx.prepare("INSERT INTO docs(sid, field, text) VALUES (?1, ?2, ?3)")?;
+            for row in rows {
+                if inserted == MAX_LISTED_PER_AGENT {
+                    break;
+                }
+                if !row.is_storable() {
+                    continue;
+                }
+                let id = format!("acp:{agent}:{}", row.session_id);
+                let title = listed_title(row.title.as_deref());
+                let changed =
+                    session.execute(params![id, agent, file, row.cwd, title, row.updated_ms])?;
+                if changed > 0 {
+                    doc.execute(params![id, TITLE, title])?;
+                    inserted += 1;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(inserted)
     }
 
     pub fn project_cwds(&self) -> Result<Vec<String>> {
@@ -670,9 +752,12 @@ impl Store {
 
     pub fn clear(&mut self) -> Result<()> {
         let tx = self.conn.transaction()?;
+        // Listed rows come from the agents, not from the files a new parser reads again.
         tx.execute_batch(
-            "DELETE FROM docs; DELETE FROM sessions; DELETE FROM files; \
-             INSERT INTO fts(fts) VALUES ('delete-all');",
+            "DELETE FROM docs WHERE sid NOT IN \
+                 (SELECT id FROM sessions WHERE substr(file, 1, length('listed:')) = 'listed:'); \
+             DELETE FROM sessions WHERE substr(file, 1, length('listed:')) <> 'listed:'; \
+             DELETE FROM files;",
         )?;
         tx.commit()?;
         Ok(())
@@ -780,5 +865,50 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600, "{}", file.display());
         }
         drop((store, second));
+    }
+    fn listed(id: &str, cwd: &str, title: Option<&str>) -> ListedSession {
+        ListedSession {
+            session_id: id.into(),
+            cwd: cwd.into(),
+            title: title.map(str::to_string),
+            updated_ms: Some(1),
+        }
+    }
+
+    #[test]
+    fn listed_titles_are_cut() {
+        let mut store = Store::open_in_memory().unwrap();
+        let whole = "é".repeat(MAX_LISTED_TITLE_CHARS);
+        let over = "é".repeat(MAX_LISTED_TITLE_CHARS + 1);
+        let n = store
+            .replace_listed(
+                "beta-agent",
+                &[
+                    listed("s1", "/w", Some(&whole)),
+                    listed("s2", "/w", Some(&over)),
+                ],
+            )
+            .unwrap();
+        assert_eq!(n, 2);
+        let title_of = |id: &str| store.get(id).unwrap().unwrap().title;
+        assert_eq!(title_of("acp:beta-agent:s1"), whole);
+        assert_eq!(title_of("acp:beta-agent:s2"), whole);
+    }
+
+    #[test]
+    fn listed_rows_skip_overlong_folders() {
+        let mut store = Store::open_in_memory().unwrap();
+        let fits = format!("/{}", "a".repeat(MAX_PATH_CHARS - 1));
+        let over = format!("/{}", "a".repeat(MAX_PATH_CHARS));
+        assert!(listed("s1", &fits, None).is_storable());
+        assert!(!listed("s2", &over, None).is_storable());
+        let n = store
+            .replace_listed(
+                "beta-agent",
+                &[listed("s1", &fits, None), listed("s2", &over, None)],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+        assert!(store.get("acp:beta-agent:s2").unwrap().is_none());
     }
 }
