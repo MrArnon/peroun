@@ -240,6 +240,9 @@ expanding the root manifest's `[workspace] members` globs (today `crates/*`, `ap
 `xtask`) to folders holding a `Cargo.toml`; a tracked manifest elsewhere, such as the editor
 fixture's `fixtures/editor/lsp/rust/Cargo.toml`, is not a member.
 
+- The root manifest's `[workspace.lints.rust]` sets `unsafe_code` to `"forbid"` (as a string or
+  as `level`). Rule text: `workspace unsafe_code is not forbid`, at the line of the `unsafe_code`
+  key, else of the table's header, else line 1.
 - Every workspace member's `Cargo.toml` has `[lints]` with `workspace = true`, except an excepted
   crate. Rule text: `<crate>: not on the workspace lints`.
 - An excepted crate's manifest has no `[lints] workspace` key and its own `[lints.rust]` and
@@ -786,3 +789,9 @@ verification record lists them under "Open: owner".
 6. **Checks that need a token**: `gh attestation verify` on a downloaded release file (and the
    attestation lookup, if the public endpoint asks for a token), and a rerun of a release workflow
    job that failed for a passing reason (a hosted runner's fault), from the run's page.
+
+## Amendments from the final review
+
+- **Workspace lint.** The `unsafe code` step also checks that the root manifest still forbids
+  `unsafe_code` (the first bullet of that step), since every crate outside the exceptions relies on
+  it and the excepted crate's expected tables follow the workspace's.

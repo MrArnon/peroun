@@ -134,6 +134,40 @@ fn follows_exception(manifest: &Table, workspace: &Table) -> bool {
         && lints.get("clippy").and_then(Value::as_table) == Some(&clippy)
 }
 
+fn forbids_unsafe_code(workspace: &Table) -> bool {
+    let level =
+        table(workspace, &["workspace", "lints", "rust"]).and_then(|r| r.get("unsafe_code"));
+    let level = match level {
+        Some(Value::Table(t)) => t.get("level"),
+        other => other,
+    };
+    level.and_then(Value::as_str) == Some("forbid")
+}
+
+/// Every crate outside the exceptions relies on this lint, so the step checks it is still `forbid`.
+fn workspace_findings(workspace_manifest: &str) -> Vec<Finding> {
+    if workspace_manifest
+        .parse::<Table>()
+        .is_ok_and(|ws| forbids_unsafe_code(&ws))
+    {
+        return Vec::new();
+    }
+    let lines: Vec<String> = workspace_manifest
+        .lines()
+        .map(|l| l.chars().filter(|c| !c.is_whitespace()).collect())
+        .collect();
+    let line = lines
+        .iter()
+        .position(|l| l.starts_with("unsafe_code="))
+        .or_else(|| lines.iter().position(|l| l == "[workspace.lints.rust]"))
+        .map_or(1, |i| i + 1);
+    vec![Finding {
+        path: "Cargo.toml".to_string(),
+        line,
+        rule: "workspace unsafe_code is not forbid".to_string(),
+    }]
+}
+
 pub fn manifest_findings(
     path: &str,
     manifest: &str,
@@ -280,7 +314,7 @@ pub fn scan(root: &Path) -> Result<Vec<Finding>, String> {
     let excepted = exceptions(&agents_md)?;
     let workspace = read(root, "Cargo.toml")?;
     let tracked = tracked_files(root)?;
-    let mut found = Vec::new();
+    let mut found = workspace_findings(&workspace);
     let mut names = Vec::new();
     for member in members(root)? {
         let path = format!("{member}/Cargo.toml");
