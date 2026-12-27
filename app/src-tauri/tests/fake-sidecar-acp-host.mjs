@@ -2,7 +2,8 @@
 // and, first, the loader variable names it was started with. FAKE_DELAYS maps a method to the
 // milliseconds before its answer (session/start only when it carries an agent). FAKE_PROCESSES
 // lists { pid, startMs } pairs: "process" reports them, FAKE_REPORT_AT_START reports them when a
-// session starts, and the prompt "exit" ends the sidecar.
+// session starts, and the prompt "exit" ends the sidecar. FAKE_LISTED, a JSON list of session ids,
+// makes agent/listSessions answer as a listing agent does, with those sessions in the given cwd.
 import { appendFileSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -82,6 +83,19 @@ const LISTING = (cwd) => ({
   dropped: 0,
 });
 
+const listed = process.env.FAKE_LISTED && JSON.parse(process.env.FAKE_LISTED);
+const SUPPORTED = (cwd) => ({
+  supported: true,
+  sessions: listed.map((sessionId) => ({
+    sessionId,
+    cwd,
+    title: `Fake ${sessionId}`,
+    updatedMs: 1,
+  })),
+  truncated: false,
+  dropped: 0,
+});
+
 function answer(id, method, params) {
   const key = params.sessionKey;
   if (method === "initialize")
@@ -107,7 +121,8 @@ function answer(id, method, params) {
     return prompt(key, params.text);
   }
   if (method === "agent/describe") return reply(id, DESCRIPTION);
-  if (method === "agent/listSessions") return reply(id, LISTING(params.cwd));
+  if (method === "agent/listSessions")
+    return reply(id, listed ? SUPPORTED(params.cwd) : LISTING(params.cwd));
   reply(id, {});
   if (method === "session/close") event(key, { kind: "closed", reason: "closed" });
 }
