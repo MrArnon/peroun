@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use super::confirm::{confirm_fits, confirm_text};
 use super::notice::reach_of;
+use super::off::TEXT_OFF_NOT_KEPT;
 use super::previews::{Held, Then};
 use super::types::{
     CodeChange, ConfigDeps, ConfigEntry, ConfigSaved, ConfigTarget, Preview, Reach, SettingsEdit,
@@ -832,7 +833,10 @@ pub(crate) fn entry_at(deps: &ConfigDeps<'_>, path: &Path) -> Result<ConfigEntry
     }
 }
 
-fn settings_entry(deps: &ConfigDeps<'_>, target: &ConfigTarget) -> Result<ConfigEntry, String> {
+pub(crate) fn settings_entry(
+    deps: &ConfigDeps<'_>,
+    target: &ConfigTarget,
+) -> Result<ConfigEntry, String> {
     let path = match target.level {
         Level::Managed | Level::CommandLine => return Err(TEXT_MANAGED.to_string()),
         Level::User => deps.roots().config.join("settings.json"),
@@ -869,6 +873,17 @@ fn current_settings(path: &Path) -> Result<Option<Current>, String> {
         encoding,
         hash: hash_hex(&bytes),
     }))
+}
+
+/// A settings file's value and hash now, for edits the core makes: `{}` and no hash for a file
+/// that does not exist, `null` for one that does not parse.
+pub(crate) fn settings_now(path: &Path) -> Result<(Value, Option<String>), String> {
+    let current = current_settings(path)?;
+    let value = match &current {
+        None => Value::Object(serde_json::Map::new()),
+        Some(c) => parsed(Some(&c.text)).unwrap_or(Value::Null),
+    };
+    Ok((value, current.map(|c| c.hash)))
 }
 
 fn holds_mask(value: &Value) -> bool {
@@ -1209,7 +1224,10 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
     }
     match held.then {
         Some(Then::RecordOff(record)) => {
-            let _ = deps.state.off.add(record);
+            if deps.state.off.add(record).is_err() {
+                announce(deps, entry, review.categories);
+                return Err(TEXT_OFF_NOT_KEPT.to_string());
+            }
         }
         Some(Then::DropOff(key)) => {
             let _ = deps.state.off.drop(&key);

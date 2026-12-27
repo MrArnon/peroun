@@ -1,0 +1,1 @@
+- Add, edit, turn off and test-run the agent's hooks, with sample input, from Agent configuration.
