@@ -25,19 +25,27 @@ backups are listed and restored through the write rule.
 
 ## Behaviour
 
-- **Rulings.** `Rulings` keeps, behind a mutex, a map from a canonical settings file to its line
-  (`TEXT_OTHER_CONFIG_DIR` or `TEXT_SAME_FILE`) and the set of folders (`None` for "Everywhere")
-  recorded so far. `record(rulings, folder, ruled)` replaces the entries recorded for that folder
-  with `ruled` and marks the folder recorded; an empty `ruled` clears them. `ensure_with` does
-  nothing once any folder is recorded; else it calls `provenance(scratch)` once and records
-  `TEXT_OTHER_CONFIG_DIR` for `<config>/settings.json` when the answer's `user` tier names a file
-  outside the canonical config directory (the overview's own test), and records nothing on an
-  `Err`. A second `ensure_with` after an `Err` asks again (nothing was recorded), but never more
-  than once per write command.
-- **Refusal.** `refusal(rulings, path)` answers the line when `path`, canonical, is a ruled file or
-  lies inside the folder of a ruled user file's level (the user level's other files, for
-  `TEXT_OTHER_CONFIG_DIR`: `CLAUDE.md`, agents, commands, skills, output styles, rules and
-  `keybindings.json` under the config directory, and project memory), else `None`. Every write path
+- **Rulings.** `Rulings` keeps, behind a mutex, a map from `(canonical settings file, level)` to
+  its line (`TEXT_OTHER_CONFIG_DIR` at `User`, `TEXT_SAME_FILE` at `Project`), each project entry
+  with the folder that recorded it, and the set of folders (`None` for "Everywhere") recorded so
+  far. `record(rulings, folder, ruled)` replaces every `User` entry, whatever the folder (the user
+  tier does not depend on it), and the `Project` entries recorded for that folder, with `ruled`,
+  and marks the folder recorded; an empty `ruled` clears them. `ensure_with` does nothing once any
+  folder is recorded; else it calls `provenance(scratch)` once and records `(<config>/settings.json,
+  User, TEXT_OTHER_CONFIG_DIR)` when the answer's `user` tier names a file outside the canonical
+  config directory (the overview's own test), and records nothing on an `Err`. A second
+  `ensure_with` after an `Err` asks again (nothing was recorded), but never more than once per
+  write command.
+- **Refusal.** `refusal(rulings, path, level)` takes the canonical target path and the target's
+  level (its `ConfigTarget`'s or `ConfigEntry`'s) and answers:
+  - for a `TEXT_OTHER_CONFIG_DIR` entry, the line for a `User` target, and for a target of any
+    level that lies under the canonical config directory (the user level's other files:
+    `CLAUDE.md`, agents, commands, skills, output styles, rules and `keybindings.json`, and project
+    memory under `projects/`);
+  - for a `TEXT_SAME_FILE` entry, the line for a `Project` or `Local` target that is the ruled file
+    or lies in its folder, as Plan 8's `level_read_only` marks only the project side; a `User`
+    target of the same file stays writable;
+  - else `None`. Every write path
   P8-T14 wired answers it: a preview as a `Problem` with path `""` (Save disabled), a save, a new
   file, a delete, a restore, a key move and an editor save as an `Err` with the line, and the
   editor's open as the read-only line, through the `refused` closure P8-T14's `editor_open`
@@ -63,11 +71,12 @@ Copied verbatim from P8-T14 and Plan 8's P8-T02:
 
 ```rust
 #[derive(Default)]
-pub struct Rulings { /* canonical settings file → line, for the app run */ }
-pub fn record(rulings: &Rulings, folder: Option<&Path>, ruled: &[(PathBuf, &'static str)]);
+pub struct Rulings { /* (canonical settings file, level) → line, for the app run */ }
+pub fn record(rulings: &Rulings, folder: Option<&Path>,
+    ruled: &[(PathBuf, Level, &'static str)]);
 pub fn ensure_with(rulings: &Rulings, roots: &Roots, scratch: &Path,
     provenance: &dyn Fn(&Path) -> Result<ConfigProvenance, String>);
-pub fn refusal(rulings: &Rulings, path: &Path) -> Option<&'static str>;
+pub fn refusal(rulings: &Rulings, path: &Path, level: Level) -> Option<&'static str>;
 pub fn deleted_with(deps: &ConfigDeps<'_>) -> Result<Vec<DeletedFile>, String>;
 pub fn restore_deleted_with(deps: &ConfigDeps<'_>, deleted_id: &str, backup_id: &str)
     -> Result<Preview, String>;
@@ -97,8 +106,10 @@ pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
 
 `OverviewDeps::rulings` is `Some(&state.rulings)` in the app's `config_overview` and `None` in
 `config_stamps`; with `Some(r)`, `overview_with` calls `record(r, folder, &ruled)` just before it
-answers, `ruled` the canonical settings file and line of each level it marked read-only (P8-T14
-wires it). `ConfigDeps`, `ConfigProvenance`, `Preview`, `ConfigSaved` and `Backup` are as P8-T14
+answers, `ruled` the canonical settings file, level and line of each level it marked read-only
+(P8-T14 wires it, and passes each write's target level to `refusal`; the editor's `refused`
+closure takes the level from `config_route`'s entry). `ConfigDeps`, `ConfigProvenance`, `Preview`,
+`ConfigSaved` and `Backup` are as P8-T14
 and P8-T02 declare them.
 
 ## Tests
@@ -113,6 +124,14 @@ known folders and a fake `Consent`, with the provenance as a closure:
   it; no file changes and no backup is made; the fake `Consent` is never asked.
 - `same_file_project_level_is_refused`: a known folder that is the home folder, whose project file
   is the user file, refuses project-level writes with `TEXT_SAME_FILE`.
+- `same_file_leaves_the_user_level_writable`: after the overview of that home folder records
+  `TEXT_SAME_FILE`, a user-level form preview, `hook_set_on_with` and `editor_save_routed` of
+  `<config>/settings.json`, and `deleted_with`'s user-level records, are not refused, and
+  `editor_open_routed` with `editor_open`'s closure opens the file writable.
+- `user_ruling_clears_from_any_overview`: an overview of folder A whose provenance names a user
+  file outside the config directory rules the user level; an "Everywhere" overview (or one of
+  folder B) whose provenance names `<config>/settings.json` clears it, and user-level writes land
+  without folder A being read again; folder A's own `TEXT_SAME_FILE` entry, when it has one, stays.
 - `a_ruling_clears_with_the_next_overview`: `overview_with` with `rulings: Some(&r)` and a
   provenance naming a user file outside the config directory records the ruling, and the writes
   above are refused; a second overview of the same folder whose provenance names
@@ -124,7 +143,8 @@ known folders and a fake `Consent`, with the provenance as a closure:
 - `failed_provenance_leaves_the_level_writable`: an `Err` records nothing, and the write lands as
   in 0.11.0.
 - `ruled_files_open_read_only_in_the_editor`: `editor_open_routed` of a ruled file, with
-  `refused` = `|p| refusal(&rulings, p).map(str::to_string)` as `editor_open` builds it, answers it
+  `refused` = `|p| config_route(p, &roots, known).and_then(Result::ok).and_then(|e| refusal(&rulings,
+  p, e.level)).map(str::to_string)` as `editor_open` builds it, answers it
   read-only with the line; `editor_save_routed` of the same id answers the line as an `Err`.
 - `deleted_files_are_listed_from_their_records`: after `delete_with` and its save, and a new
   `ConfigState` over the same backups folder (a restart), `deleted_with` lists the file with its

@@ -53,10 +53,19 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   token written as an import shows `•••`. `home` is the agent host's home. The overview's `read`
   decides in two steps:
   - lexically first, with no file-system call: the path with `.` and `..` folded is inside when it
-    starts with a config root of the overview's `Roots` or the known folder (both canonical), else
-    it answers `Skipped` without opening it, asking whether it exists or resolving a link in it,
-    so an instruction file cannot make Peroun read, or report the presence of, a file under the
-    home folder; the row shows only `TEXT_IMPORT_OUTSIDE`;
+    lies under a config root of the overview's `Roots` or the known folder, each compared twice,
+    as `Roots` gives it (from the agent host's environment, not resolved) and in canonical form,
+    so a `~/.claude` that is a link, macOS's `/var` that resolves to `/private/var` and Windows's
+    `\\?\` prefix all still match. The comparison is component-wise, after the `\\?\` prefix
+    is removed as `links::is_inside` removes it, with case ignored on Windows (a private helper
+    in `overview.rs`, since `is_inside` keeps case). Else it answers `Skipped` without opening it,
+    asking whether it exists or resolving a link in it, so an instruction file cannot make Peroun
+    read, or report the presence of, a file under the home folder; the row shows only
+    `TEXT_IMPORT_OUTSIDE`;
+  - an inside path that is not Markdown (its extension other than `.md`, case ignored, unless
+    P8-S2's E4 shows the agent loads other text files as instructions, then the E4 list) answers
+    `Skipped` too, without being read: it is listed, opens as its route says, and is never followed,
+    so an `@` spec cannot make Peroun read `<config>/.credentials.json`, a transcript or a binary;
   - only a lexically inside path is canonicalised; when the canonical path leaves the roots and the
     known folder (a link pointing out), it answers `Skipped` too and is not read; else
     `config_route` decides its route, and the read is `peroun_edit`'s text load bounded by
@@ -65,8 +74,9 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
     later one answer `Skipped`, and the overview's status gains `TEXT_IMPORT_BUDGET` once ("Imports
     past 16 MiB were listed, not read").
   `<config>/keybindings.json`, when present, is a user-level item of kind `Keybindings`, name
-  `keybindings.json`; the scan's walker lists it, so Plan 8's `stamp` (the view's 5 s refresh) and
-  P8-T14's `walk_paths` both see it.
+  `keybindings.json`; the scan's walker lists it (this task's change; P8-T14 leaves the walker
+  as Plan 8 has it), so Plan 8's `stamp` (the view's 5 s refresh), P8-T14's `walk_paths` and lane
+  D's `stamps` all see it once both lanes merge (P8-T26's `outside_keybindings_change_is_announced`).
 - **Routing** (`write.rs`). `config_route` names any file in a `skills/<name>/` folder of a level
   that is not Markdown as `SkillFile` (Markdown as Plan 8 does), and `<config>/keybindings.json` as
   `Keybindings`. A `SkillFile` save runs the write rule's roots, hash check, writer lock, backup,
@@ -129,10 +139,17 @@ impl Watch { pub fn wrote(&self, path: &Path); }                                
 - `import_cycles_are_listed_once`: `a → b → a` lists `b` and then `a` with `repeat`, and stops.
 - `missing_imports_are_marked`: a spec to no file is listed with `found: false`.
 - `skipped_imports_are_not_followed`: a `read` that answers `Skipped` for one path lists it with
-  `skipped` and never asks `read` for the paths its text would name.
+  `skipped` and never asks `read` for the paths its text would name; in the overview, an inside
+  `@~/.claude/.credentials.json` and an `@notes.txt` holding an `@` spec are listed, never read
+  (a counting `read` wrapper sees no call for them) and their specs not followed.
 - `overview_lists_skill_files_and_imports` (`app/src-tauri/tests/config_imports.rs`): over a
   temporary config directory and project, the overview's items hold the skill's files with
   `parent`, and the project `CLAUDE.md`'s imports with `parent`, `importSpec` and their lines.
+  Two more cases, on all three hosted systems: a config directory reached through a link (a
+  directory link on Windows, skipped with a note when the runner cannot make one), whose
+  `@~/.claude/rules/x.md` is read and followed; and a home given in a form that is not canonical
+  (a temporary folder as the environment names it, `/var/…` on macOS, a differently cased path on
+  Windows), whose `~/` import under the config directory is read and followed.
 - `outside_imports_do_not_open`: an import of a file outside every root has
   `TEXT_IMPORT_OUTSIDE` and an `imp-` id, and `open_with` of its id answers the line.
 - `outside_imports_are_not_read`: an outside import whose file imports a second file lists the

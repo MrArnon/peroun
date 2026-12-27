@@ -25,9 +25,11 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   kinds, category, limits and lists; `HookShell` and `run_shell` with the stub body below;
   `SkillFile` and `skill_files` as a stub; `walk_paths`, real), `crates/peroun-cli/src/plugins.rs`
   (`Plugin.install_path`, parsed from `installPath`, never serialised, its `Debug` printing only its
-  length), `app/src-tauri/src/config/{mod,types,previews,confirm,overview,write,files,hooks,run,
-  backups}.rs` (the commands, types, `Then::MoveKey`, `run_text(command, shell)`,
-  `Backups::replace`, and the wiring below), `app/src-tauri/src/editor/save.rs` (the open's
+  length), `app/src-tauri/src/config/{mod,types,previews,confirm,consent,overview,write,files,
+  hooks,run,backups}.rs` (the commands, types, `Then::MoveKey`, `run_text(command, shell)`,
+  `NativeConsent::confirm_run`'s `shell`, `Backups::replace`, and the wiring below; in `run.rs`'s
+  own unit test `the_group_ends_with_the_shell` the `Shell` literal gains `label`),
+  `app/src-tauri/src/editor/save.rs` (the open's
   `refused` argument and the two commands' rulings, nothing else; coordinated with Plan 5b),
   `app/src-tauri/src/extensions/{commands,core}.rs` (`plugin_list_now`, nothing else),
   `app/src-tauri/src/lib.rs` (the commands; `watch::start` in the setup),
@@ -49,7 +51,8 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   `app/ui/src/api.ts` (the shared types), `app/ui/src/config/{configApi,limits,types}.ts`,
   `app/ui/src/config/ConfigView.tsx` (the fourth tab rendering `OtherAgentsTabSlot`, nothing else),
   `app/src-tauri/src/profiles.rs` (`check_base_url` becomes `pub(crate)`, and
-  `ProfileStore::read_secret`, nothing else), `typos.toml` if a new word needs it
+  `ProfileStore::read_secret`, nothing else), `app/src-tauri/src/agents/settings.rs`
+  (`agents_infos`, below, nothing else), `typos.toml` if a new word needs it
 - Create: `crates/peroun-config/src/{plugins,imports,others,stamps}.rs` (stubs with their types),
   `app/src-tauri/src/config/{diff,rulings,deleted,samples,plugin_items,move_key,watch,others}.rs`
   (`diff.rs` holds Plan 8's `line_diff`, `hunks_of` and their helpers moved from `write.rs` byte for
@@ -128,7 +131,10 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   (`watch::Watch::new()`), `ConfigState.other_ids` (`others::OtherIds::default()`) and
   `ConfigState.plugin_files` (`plugin_items::PluginFiles::default()`: the `plg-<n>` ids lane C
   issues, each naming a canonical file and its plugin id).
-- **Id namespaces.** Plan 8's `ConfigIds` (`cfg-<n>`) holds only files a config route names. A
+- **Id namespaces.** Plan 8's `ConfigIds` (`cfg-<n>`) never holds a path under
+  `<config>/plugins/` or an unrouted import; the ids Plan 8's overview issues for a link-out
+  item's canonical target and for managed items stay, and `check_target` refuses their writes as in
+  Plan 8. A
   plugin item, a plugin's hooks file and an import with no `config_route` entry never get a
   `cfg-` id: plugin files get `plg-<n>` from `PluginFiles` (at most `MAX_CONFIG_IDS`, oldest
   dropped first), their hook rows `plg-<n>/<hook key>`, and an unrouted import `imp-<n>`, numbered
@@ -169,11 +175,12 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   The overview's `runnable` and `hook_run_with` call `hook.run_refusal()` (the crate's) and the
   host's `run_refusal` and its `TEXT_RUN_SHELL` are removed. `overview_with`, when
   `deps.rulings` is `Some(r)`, calls `rulings::record(r, folder, &ruled)` just before it answers,
-  `ruled` holding, for each level it marked read-only with `TEXT_OTHER_CONFIG_DIR` or
-  `TEXT_SAME_FILE`, that level's canonical settings file and the line. Every write path
-  (`preview_with`, `preview_then_with`, `save_with`, `check_with`, `editor_save_config_with`,
-  `new_with`, `delete_with`, `restore_with`, the host hook edits) calls `rulings::refusal` first
-  and answers its line.
+  `ruled` holding, for each level it marked read-only with `TEXT_OTHER_CONFIG_DIR` (`User`) or
+  `TEXT_SAME_FILE` (`Project`), that level's canonical settings file, the level and the line.
+  Every write path (`preview_with`, `preview_then_with`, `save_with`, `check_with`,
+  `editor_save_config_with`, `new_with`, `delete_with`, `restore_with`, the host hook edits) calls
+  `rulings::refusal(rulings, path, level)` first, with the canonical target path and the level of
+  its `ConfigTarget` or `ConfigEntry`, and answers its line.
 - **`save_with` for a `Then::MoveKey` preview**, in exactly this order, every other save as in
   Plan 8:
   1. the hash check (a changed file answers `Conflict`; the keychain is untouched);
@@ -202,8 +209,10 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   `refused: &dyn Fn(&Path) -> Option<String>`, asked with the canonical path before the route's
   rule: its line, when `Some`, is the open's read-only reason, and for a `Config`-origin grant
   that `config_route` does not name it replaces `CANNOT_SAVE`. `editor_open` passes
-  `|p| rulings::refusal(&state.rulings, p).map(str::to_string).or_else(||
-  plugin_items::read_only_line(&state.plugin_files, p))`. `editor_save_routed` needs no change:
+  `|p| config_route(p, &roots, known).and_then(Result::ok).and_then(|e|
+  rulings::refusal(&state.rulings, p, e.level)).map(str::to_string).or_else(||
+  plugin_items::read_only_line(&state.plugin_files, p))`: the level is the route entry's, and a
+  path with no route has no ruling. `editor_save_routed` needs no change:
   its config branch is `editor_save_config_with`, which asks `refusal`.
 - **Commands.** `config/mod.rs` registers the spec's eight new commands; `lib.rs` lists them. Each
   body is exactly this (stubs answer `NOT_AVAILABLE`, `config_deleted` and
@@ -224,15 +233,21 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   - `config_other_agents(folder)`: `with_overview`, then `other_agents_with(d,
     &state.other_ids, &others::system_root(d.env), &installed, folder)` with `installed =
     |id|` true when that id's
-    `AgentInfo` in `agents::settings::agents_list(agents_state, &login_path(false), pathext())`,
+    `AgentInfo` in `agents::settings::agents_infos(agents_state, &login_path(false), pathext())`,
     read once per call, has `found` or `chosen` set (Plan 6's own finder:
     `peroun_agents::table::find` with `AGENT_PATHEXT`, never the environment's `PATHEXT`).
+    `agents_infos` is new in `agents/settings.rs`, `pub(crate)`: `infos(&lock(&state.settings),
+    path, pathext)`, the list `agents_list` answers without taking its one-time notice, so the
+    "settings were reset" line still reaches Plan 6's Settings view.
   - `config_other_text(itemId)`: `other_text_with(&state.other_ids, &item_id)`; no deps.
   `with_deps` builds `keys` as `ProfileKeys { profiles: &store }` from the managed
   `ProfileStore`, or `&NoKeys` when it is absent.
 - **Host stubs.** Until their lane: `rulings::refusal` `None`, `record` and `ensure_with` nothing;
-  `deleted_with` an empty list, `restore_deleted_with` `NOT_AVAILABLE`; `hook_shell` Plan 8's
-  shells and on Windows `TEXT_NO_WINDOWS_RUN`; `sample_sessions_with` none,
+  `deleted_with` an empty list, `restore_deleted_with` `NOT_AVAILABLE`; `hook_shell` on Unix
+  `/bin/sh -c` (label `/bin/sh`) for `Default` and `Bash` and `TEXT_SHELL_REFUSED` for
+  `PowerShell`, so a `"powershell"` hook that lane A's rule lets through never runs through
+  `/bin/sh` before lane B lands, and on Windows `TEXT_NO_WINDOWS_RUN` for every kind;
+  `sample_sessions_with` none,
   `session_sample_with` `NOT_AVAILABLE`; `plugin_items_with` no rows, `read_only_line` `None`;
   `move_key_with` `NOT_AVAILABLE`, `before_write` `Ok(())`, `after_write_failed` its `err`,
   `after_write` `None`; `Watch::poll_with` and `wrote` nothing; `other_agents_with` no agents,
@@ -323,6 +338,9 @@ pub(crate) fn ensure_rulings(app: &AppHandle, path: Option<&Path>);
 // editor/save.rs
 pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots,
     refused: &dyn Fn(&Path) -> Option<String>) -> Result<EditorText, String>;
+// agents/settings.rs
+pub(crate) fn agents_infos(state: &AgentsState, path: &OsStr, pathext: Option<&OsStr>)
+    -> Vec<AgentInfo>;                                       // agents_list's list, notice kept
 // extensions/commands.rs
 impl ExtState { pub(crate) fn plugin_list_now(&self, cwd: &Path, folder: Option<&Path>)
     -> Result<PluginList, JobError>; }
@@ -342,11 +360,12 @@ pub fn line_diff(old: &str, new: &str) -> Option<Vec<Hunk>>;
 pub fn function_context(old_lines: &[&str], first: usize) -> Option<String>;
 // config/rulings.rs (lane A)
 #[derive(Default)]
-pub struct Rulings { /* canonical settings file → line, for the app run */ }
-pub fn record(rulings: &Rulings, folder: Option<&Path>, ruled: &[(PathBuf, &'static str)]);
+pub struct Rulings { /* (canonical settings file, level) → line, for the app run */ }
+pub fn record(rulings: &Rulings, folder: Option<&Path>,
+    ruled: &[(PathBuf, Level, &'static str)]);
 pub fn ensure_with(rulings: &Rulings, roots: &Roots, scratch: &Path,
     provenance: &dyn Fn(&Path) -> Result<ConfigProvenance, String>);
-pub fn refusal(rulings: &Rulings, path: &Path) -> Option<&'static str>;
+pub fn refusal(rulings: &Rulings, path: &Path, level: Level) -> Option<&'static str>;
 // config/deleted.rs (lane A)
 pub fn deleted_with(deps: &ConfigDeps<'_>) -> Result<Vec<DeletedFile>, String>;
 pub fn restore_deleted_with(deps: &ConfigDeps<'_>, deleted_id: &str, backup_id: &str)
@@ -443,8 +462,10 @@ export function OtherAgentsTabSlot(props: { folder: string | null }): JSX.Elemen
   made to fail (the backups folder read-only on Unix), each answer `Err` with what the stub
   `after_write_failed` passes through (the write's error, `NOT_SAVED`) and leave the file
   unchanged; lane D's tests cover the hooks' bodies and the conflict at `write_held`);
-  `config_ids_hold_only_routed_files` (an overview, with stub lanes, issues `cfg-` ids only for
-  paths `config_route` names, and `delete_with`, `backups_with`, `restore_with`,
+  `config_ids_never_name_plugin_files_or_unrouted_imports` (an overview, with stub lanes, issues
+  no `cfg-` id for a path under `<config>/plugins/` or for an import with no route; the `cfg-` ids
+  it issues for a link-out item's canonical target and for managed items, as Plan 8 does, are
+  refused by `check_target` as before; and `delete_with`, `backups_with`, `restore_with`,
   `forget_backups_with`, `hook_remove_with` and `hook_set_on_with` of `plg-1`, `plg-1/k` and
   `imp-1` answer their unknown-item line);
   `overview_records_rulings_when_given` (with the stub `record`, an overview with `rulings:

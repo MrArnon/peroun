@@ -39,9 +39,16 @@ from P8-S2", the plan and the task files they touch; the rows that need a real a
    container, the macOS sandbox profile), the installed agent only, the versions recorded.
 2. **No other agent's program runs.** E8 reads documentation pages (recording each address,
    version and date) and the agents' own packages' files as text, never starts a program, and makes
-   its fixtures by hand. Those packages are fetched with `npm pack <name>@<version>
-   --ignore-scripts` into `/tmp/peroun-p8b/packs/` with `--cache /tmp/peroun-p8b/npm-cache` and
-   unpacked there; the owner's installed copies and global folders are never read.
+   its fixtures by hand. The npm packages are fetched with `npm pack <name>@<version>
+   --ignore-scripts --registry https://registry.npmjs.org/` into `/tmp/peroun-p8b/packs/`, under
+   Rule 1's temporary `HOME`, with `--cache /tmp/peroun-p8b/npm-cache` and `npm_config_userconfig`
+   and `npm_config_globalconfig` naming empty files in the case folder, so the owner's `~/.npmrc`
+   and its tokens are never read; the agents shipped as Python packages (`kimi`, `vibe-acp`) are
+   fetched with `pip download --no-deps --no-binary :all: -d /tmp/peroun-p8b/packs/` under the
+   same `HOME` with `PIP_CONFIG_FILE=/dev/null`, or read from their documentation only when no
+   source archive exists. Every package is unpacked there and read as text, never installed or
+   run; the fetch runs outside the `--network none` container step. The owner's installed copies
+   and global folders are never read.
 3. **Nothing installed globally.** E1's `pwsh` on macOS and Linux is the portable archive of a
    released `pwsh` 7 unpacked under `/tmp/peroun-p8b/pwsh/` (its address, version and SHA-256
    recorded) and put on the case's own `PATH` only; it is deleted with the case folders.
@@ -77,8 +84,10 @@ Each line is a row in the results table: check, result per system, evidence.
   `shell: "powershell"` (with and without Rule 3's portable `pwsh` on the case's `PATH`), each
   recording `$0`, the parent and the
   arguments: which program runs, or what the agent says. Windows runner: the default hook and
-  `shell: "bash"` with `CLAUDE_CODE_GIT_BASH_PATH` set to a copy of `bash.exe`, with `git`'s folders
-  on and off `PATH`, and (read from the bundled library, never run outside the runner) the full
+  `shell: "bash"` with `CLAUDE_CODE_GIT_BASH_PATH` set to the runner's
+  `<ProgramFiles>\Git\bin\bash.exe` (a copied `bash.exe` cannot start, P8-T17; a placeholder file
+  is used only to see which path the agent chooses), with `git`'s folders on and off `PATH`, and
+  (read from the bundled library, never run outside the runner) the full
   search order and the default install folders; `shell: "powershell"` with `pwsh` on and off
   `PATH`; the arguments each shell gets and how the command is quoted; exit codes 0, 1 and 2.
   Ruling: `hook_shell`'s table per system (P8-T17), Section 5 of the spec.
@@ -92,7 +101,11 @@ Each line is a row in the results table: check, result per system, evidence.
   listing's rows (`installPath`, `projectPath`); which agents, commands, skills and hooks a session
   in the folder sees (markers in the fake service's request and hooks that write a file), the
   names it offers (`/<plugin>:<name>`), and which wins against a level's item of the same name.
-  Ruling: the Plugins table, the loaded rule and the names (P8-T19).
+  The same listing run through Plan 3's runner with an empty scratch folder as `cwd`, as
+  `config_plugin_items` runs it for "Everywhere": every file in the scratch folder before and after,
+  which must stay empty (`with_overview` refuses a non-empty one with `TEXT_NOT_EMPTY`); if it does
+  not, the ruling passes Plan 3's own `cwd` for "Everywhere" instead. Ruling: the Plugins table,
+  the loaded rule, the names and the listing's `cwd` (P8-T19).
 - [ ] E4 **Imports and a skill's files.** Instruction files importing by relative, `~/` and
   absolute paths, six hops deep, a cycle, a missing file, an `@` in a code span and in a fenced
   block, an import from outside the project (what a headless run does); a skill folder with a
@@ -109,7 +122,11 @@ Each line is a row in the results table: check, result per system, evidence.
   Research table "A session's last input" (P8-T18).
 - [ ] E7 **Files the agent writes.** During a headless session with "Always allow" answered, a
   memory saved and the commands a headless session can use: every file under the config directory
-  and the project whose stamp changes. Ruling: the Research table and the watch's exclusions
+  and the project whose stamp changes. Then each of Plan 3's management commands run once through
+  its runner in the case's home (`plugin enable`, `disable`, `install`, `uninstall`, `marketplace
+  add`, `remove`, against the local marketplace of E3): every file it changes and, for a settings
+  file, the top-level keys that differ. A key outside `SERVER_KEYS` written by them is a ruling
+  that adds it to the poll's filter. Ruling: the Research table and the watch's exclusions
   (P8-T22).
 - [ ] E8 **Other agents' files.** For each Plan 6 agent (`codex-acp`, `gemini`, `copilot`,
   `opencode`, `qwen`, `vibe-acp`, `kimi`): its maker's current documentation of configuration and

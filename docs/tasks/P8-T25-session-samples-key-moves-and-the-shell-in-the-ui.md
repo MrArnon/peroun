@@ -33,8 +33,10 @@ its result; the Environment form moves the agent's key into a connection profile
 - **The shell.** The result shows "Shell: `<shell>`" (`HookRun.shell`) above the exit code. The
   panel's "This is not a sandbox" line stays on every system.
 - **Key move.** In the Environment form, a row whose name is `ANTHROPIC_API_KEY` or
-  `ANTHROPIC_AUTH_TOKEN` (exact; the core decides the rest) at a writable level shows "Move to a
-  connection profile". It opens an inline field "Profile name" (1 to `MAX_PROFILE_NAME_CHARS`
+  `ANTHROPIC_AUTH_TOKEN` (exact, on every system; the UI does not offer the action for another
+  spelling, such as `anthropic_api_key` on Windows, which the core would accept when called) at a
+  writable level shows "Move to a connection profile". It opens an inline field "Profile name" (1 to
+  `MAX_PROFILE_NAME_CHARS`
   characters, checked before sending, with the count) and "Review", which calls
   `configMoveKey(itemId, name, profileName)` and opens the review dialog with the preview, its
   warning shown as Plan 8's dialog shows warnings. After the save, a `ConfigSaved.warning` (backups

@@ -121,7 +121,8 @@ holds them.
   sandbox, and the panel says so.
 - A real session's transcript passed to a hook: a session sample takes the event's fields from the
   session's history, and its `transcript_path` and `cwd` still name the scratch folder.
-- Noise: no notice for Peroun's own writes, for changes that apply at once, or for the agent's
+- Noise: no notice for Peroun's own writes (Plan 3's plugin commands included), for changes that
+  apply at once, or for the agent's
   memory; at most one notice per session per poll.
 - A heavier first paint, or a network connection: nothing new loads at start; Peroun opens no
   connection (the plugin listing runs the agent's command-line tool as Plan 3's manager does, with
@@ -252,6 +253,7 @@ is amended here. `<config>` is the agent's config directory and `<project>` a kn
 | `<config>/projects/<slug>/memory/*` | the agent saves a memory | none: memory is left out |
 | `<config>/settings.json` | some interactive commands (P8-S2 lists those a headless session uses) | by category |
 | `<config>/.claude.json`, `<config>/projects/**/*.jsonl`, `<config>/todos/**` | state and transcripts | none: not config files |
+| the scope's `settings.json` (`enabledPlugins`, `extraKnownMarketplaces`) | Plan 3's Plugins view runs `plugin enable`, `disable`, `install`, `uninstall` or `marketplace add`, `remove` | none: `SERVER_KEYS` are left out of the comparison |
 
 ### Other agents' files (P8-S2 E8)
 
@@ -312,8 +314,9 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   (`<plugin>:<name>`, Research). Plugin rows never shadow a level's item and are never shadowed
   (P8-S2 records the agent's own order; the view lists them after the levels' rows).
 - **Ids.** A plugin's item and hooks file get ids of their own, `plg-<n>`, kept for the run in
-  `ConfigState.plugin_files` apart from Plan 8's `ConfigIds` (which holds only files a config route
-  names), as other agents' `oth-` ids are; a plugin hook row is `plg-<n>/<hook key>`. Every
+  `ConfigState.plugin_files` apart from Plan 8's `ConfigIds` (which never holds a plugin file or an
+  unrouted import, Decision 41), as other agents' `oth-` ids are; a plugin hook row is
+  `plg-<n>/<hook key>`. Every
   id-based write path (delete, restore, backups, the hook edits, switches and run, the key move)
   resolves through `ConfigIds` only, so it answers an unknown item for a plugin's id before it
   touches a file (Decision 41).
@@ -351,9 +354,14 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   view (Decisions 8 and 41); when it also lies outside the known folder it is listed one hop deep
   and nothing more: Peroun neither reads it, follows its own imports, nor checks that it exists
   (the agent asks the owner before it loads such a file; Peroun has no one to ask). "Outside" is
-  decided lexically first, with `.` and `..` folded and no file-system call; only a path lexically
-  inside is canonicalised, and one whose link leads out is treated as outside and not read. An
-  import inside a root opens and saves as that file's route says.
+  decided lexically first, with `.` and `..` folded and no file-system call, against each root both
+  as the environment names it and in canonical form (component-wise, the Windows `\\?\` prefix
+  removed and case ignored there), so a config directory reached through a link or a temporary
+  home under `/var` still counts as inside; only a path lexically inside is canonicalised, and one
+  whose link leads out is treated as outside and not read. Only Markdown imports (`.md`, or the
+  kinds P8-S2's E4 shows the agent loads) are read and followed; any other inside file is listed
+  and opens by its route, unread. An import inside a root opens and saves as that file's route
+  says.
 - **Keyboard settings.** `<config>/keybindings.json` is listed at the user level as kind
   `keybindings` in a "Keyboard" group of the Files tab and routes as `keybindings`: its save is
   checked to parse as JSON (Plan 8's parser, `MAX_SETTINGS_BYTES`, no duplicate keys), backed up,
@@ -478,15 +486,20 @@ compare the two byte for byte.
 
 - **The ruling.** `config::rulings::Rulings` (in `ConfigState`) keeps, for the app run, the
   read-only lines the overview gave the user level (`TEXT_OTHER_CONFIG_DIR`) and each folder's
-  project level (`TEXT_SAME_FILE`), keyed by the canonical settings file; each overview replaces the
-  entries of the folder it read (`overview_with` records them through `OverviewDeps.rulings`,
-  which the app's `config_overview` sets and `config_stamps` and Plan 8's tests leave `None`). When
+  project level (`TEXT_SAME_FILE`), keyed by the canonical settings file and the level; every
+  overview replaces the user-level entries, whatever its folder, and the project entries of the
+  folder it read (`overview_with` records them through `OverviewDeps.rulings`, which the app's
+  `config_overview` sets and `config_stamps` and Plan 8's tests leave `None`). When
   a write reaches a user-level file before any overview of the
   run, `rulings::ensure_with` asks the provenance once (at the "Everywhere" scratch folder, as the
   overview does) and records its answer; a failed call records nothing, so the level stays writable
   as in 0.11.0 and the documented order applies.
-- **Every path.** `rulings::refusal(state, entry)` answers the line for a target whose level the
-  ruling names. Previews from forms and hook switches, saves, new files, deletes, restores (of a
+- **Every path.** `rulings::refusal(rulings, path, level)` answers the line for a target whose
+  level the ruling names: `TEXT_OTHER_CONFIG_DIR` for a `User` target and any path under the
+  config directory, `TEXT_SAME_FILE` for a `Project` or `Local` target only. When the known folder
+  is the home folder, the project's settings file is the user's own, and the user level stays
+  writable, as in Plan 8. Previews from forms and hook switches, saves, new files, deletes, restores
+  (of a
   live or a deleted file), key moves and editor saves of any origin call it before anything else and
   answer the line as a problem (previews) or an error (saves); the editor opens such a file
   read-only with the line. A ruling that clears (the next overview finds the agent reads this
@@ -540,18 +553,23 @@ compare the two byte for byte.
   never drift; the managed and user levels are walked once per poll, each folder's levels once) of
   at most `MAX_WATCHED_FILES` files those sessions read at their start: the user
   level's settings, instructions, rules, agents, commands, skills, output styles and keyboard
-  settings, and for each session's folder (at most `MAX_WATCHED_FOLDERS`, the oldest session's
+  settings (these once lane C's walker lists them, Decision 48), and for each session's folder (at
+  most `MAX_WATCHED_FOLDERS`, the oldest session's
   first) the project and local files Plan 8's Section 9 says reach it. Memory folders are not
   watched. With no such session the poll stops, and starts again with the next session.
 - **A change.** A file whose stamp differs from its baseline and is the same in
   `OUTSIDE_SETTLE_POLLS` polls in a row is a change; the first poll after the watch starts (or after
   a folder joins) sets the baselines and announces nothing. For a settings file the core then reads
   it (at most `MAX_SETTINGS_BYTES`) and compares it with the value it kept from the baseline by
-  `peroun_config::applies::changed`; a file that does not parse gives `Other`. A Markdown file gives
+  `peroun_config::applies::changed`, with every top-level `SERVER_KEYS` key removed from both
+  values first (Decision 47); a file that does not parse gives `Other`. A Markdown file gives
   its kind's category. A file that appears or goes counts the same.
 - **Peroun's own writes.** Every config write (forms, switches, new files, deletes, restores, editor
   saves, key moves) calls `watch::wrote(path)` after it lands, which sets that file's baseline
-  (stamp and value) to what was written, so Plan 8's own notice stays the only one.
+  (stamp and value) to what was written, so Plan 8's own notice stays the only one. Plan 3's
+  plugin and marketplace commands, which the agent's command-line tool runs for Peroun, write only
+  `SERVER_KEYS` keys (`enabledPlugins`, `extraKnownMarketplaces`) into the scope's settings file,
+  and the comparison leaves those keys out, so they are never announced as outside changes.
 - **The line.** The categories whose `applies` is `Restart` or `NewSession` are kept, the others
   (`Now`) dropped; when any remain, each session the file reaches (Plan 8's `reached`) gets one
   notice per poll, all files of that poll merged: "Agent configuration changed outside Peroun
@@ -763,7 +781,8 @@ and copied verbatim by each consuming task:
   check, `gate` and `fits`, with the checked bytes), `after_write_failed` (any failure after it)
   and `after_write` for a `Then::MoveKey` preview; every write path's call of `rulings::refusal`;
   `overview_with`'s call of `rulings::record` when `OverviewDeps.rulings` is set; the id
-  namespaces (`cfg-` for routed files only, `plg-`, `imp-`, `oth-` resolved by no write path);
+  namespaces (`cfg-` never for a plugin file or an unrouted import, `plg-`, `imp-`, `oth-` resolved
+  by no write path);
   every write's call of
   `state.watch.wrote`; `confirm::run_text(command, shell)` and `Consent::confirm_run(command,
   shell)`; `watch::start` in the app's setup.
@@ -903,9 +922,11 @@ if wrong. P8-S2 confirms the facts they rest on.
 21. **Hunk headers follow git's default function-context rule, cut to 80 bytes.** — The review
     asked for parity with git; the default rule needs no attributes. — A header that differs from
     git's in a case the fixtures miss shows a different context line, never a different change.
-22. **A read-only ruling is the overview's, kept for the run and asked once before any overview.** —
-    Every path then refuses what the view shows read-only, without a sidecar call per save; the
-    overview records it through a new `OverviewDeps.rulings`, so the stamp check never does. — A
+22. **A read-only ruling is the overview's, keyed by file and level, kept for the run and asked
+    once before any overview.** — Every path then refuses what the view shows read-only, without a
+    sidecar call per save; the overview records it through a new `OverviewDeps.rulings`, so the
+    stamp check never does; the level in the key keeps the user file writable when the home folder
+    is the known folder, and any overview clears a user-level ruling. — A
     ruling can be up to one overview old; a failed call leaves the level writable as in 0.11.0;
     eight `OverviewDeps` constructions change in P8-T14.
 23. **Only `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` move, into a new profile.** — A profile
@@ -955,7 +976,9 @@ if wrong. P8-S2 confirms the facts they rest on.
     without the rule a cloned project's instruction file could make Peroun read, and report, files
     under the home folder. — The view does not show what an outside import itself imports, or
     whether it exists; the owner opens it from the file tree. "Outside" is decided lexically
-    before any file-system call, and a link inside that leads out counts as outside.
+    before any file-system call, against each root as named and as canonical, and a link inside
+    that leads out counts as outside; only Markdown imports are read, so a spec naming a
+    credentials file or a transcript never makes Peroun read it.
 36. **A moved key is taken out of the settings file's backups too.** — The move exists to take the
     key out of cleartext files, and Plan 8's backups would keep up to ten copies of it. — A backup
     rewritten in place no longer restores the key; one that cannot be rewritten keeps it, and the
@@ -976,10 +999,12 @@ if wrong. P8-S2 confirms the facts they rest on.
 40. **`Plugin.install_path` is never serialised.** — Plan 3's Plugins view has no use for an
     absolute path in the webview. — None; the core reads it.
 41. **Plugin files and unrouted imports get ids of their own (`plg-`, `imp-`), never Plan 8's
-    `cfg-` ids, which name routed files only.** — Plan 8's delete, restore, backups and hook paths
-    resolve an id and then check only that the path lies inside the config directory, which a
-    plugin's cache folder and an unrouted import do; an id those paths cannot resolve keeps them
-    away without a new check in each. — `config_open` learns one more prefix, and a path that
+    `cfg-` ids.** — Plan 8's delete, restore, backups and hook paths resolve an id and then check
+    only that the path lies inside the config directory, which a plugin's cache folder and an
+    unrouted import do; an id those paths cannot resolve keeps them away without a new check in
+    each. The `cfg-` ids Plan 8's overview issues for a link-out item's canonical target and for
+    managed items, which no route names, stay, and `check_target` refuses their writes as in
+    Plan 8. — `config_open` learns one more prefix, and a path that
     ever needs a write for such a file would have to route it first.
 42. **The fields added to Plan 8's shared types are sent always (`null` when empty) and optional in
     TypeScript.** — Plan 8's UI fixtures build these types without the new fields and stay valid
@@ -1002,6 +1027,24 @@ if wrong. P8-S2 confirms the facts they rest on.
     no start time.** — The list reads no history and `LiveSession` holds no start time; a local
     time would need a time-zone source. — Two sessions in one folder are told apart by their keys
     only.
+47. **The outside-change poll compares settings files with every `SERVER_KEYS` key left out,
+    rather than Plan 3's commands calling `watch.wrote`.** — Plan 3's plugin, marketplace and
+    server commands write only those keys, its views show the result and its plugin reload brings
+    open sessions up to date; leaving the keys out needs no edit to Plan 3's frozen job code and has
+    no race between a job's end and a poll. — A hand edit of only those keys in another program
+    gets no outside notice; Plan 3's views show it at their next open.
+48. **`keybindings.json` reaches the stamps only through lane C's walker change; lane D's tests do
+    not name it, and P8-T26 checks the two together.** — Lane D then needs no code from lane C, and
+    P8-T14 changes no walk the overview lists items from, so no unrouted `keybindings.json` row gets
+    a writable `cfg-` id before P8-T20 routes it. — An outside edit of the keyboard settings is
+    announced only once both lanes have merged.
+
+## Open items
+
+None. Every Critical, Important and Minor finding of the three design reviews is fixed in this
+spec, the plan or the task files; no Minor is left. The choices those reviews offered are settled
+with the recommended option (Decisions 22, 35, 41, 47 and 48), and P8-S2's rulings may still amend
+them (below).
 
 ## Amendments from P8-S2
 

@@ -25,10 +25,11 @@ start gives it one notice when a restart or a new session is needed.
 ## Behaviour
 
 - **`stamps(roots, folders)`.** Without opening any file, by filtering P8-T14's
-  `scan::walk_paths` (Plan 8's walk, its rules and caps; lane D never walks a folder itself): the
-  user level's entries (`settings.json`, `CLAUDE.md`, `keybindings.json` and the files under
-  `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`) from one `walk_paths(roots,
-  true)` with no project, the only walk of the managed and user levels per call; for each folder
+  `scan::walk_paths` (Plan 8's walk, its rules and caps; lane D never walks a folder itself): every
+  user-level entry of one `walk_paths(roots, true)` with no project (`settings.json`, `CLAUDE.md`
+  and the files under `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`), the only
+  walk of the managed and user levels per call; `keybindings.json` joins by itself once lane C's
+  walker lists it (P8-T20), so lane D's tests never name it and P8-T26 covers it; for each folder
   in `folders` (canonical, known), the project and local entries of `walk_paths(roots_with_project,
   false)`, which walks that folder's levels only (`.claude/settings.json`,
   `.claude/settings.local.json`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and the item
@@ -42,12 +43,18 @@ start gives it one notice when a restart or a new session is needed.
   in a row it has been the same, and the folders being watched.
 - **`poll_with(env, known, live, post)`.** The sessions are `live` without `agent_id` (the default
   agent); none means: clear the watched folders and return. Their folders, canonical and known,
-  oldest session first, at most `MAX_WATCHED_FOLDERS`. A folder not watched before joins with its
+  oldest session first, at most `MAX_WATCHED_FOLDERS`: "oldest" is the order of `live`, which
+  `AgentHost::list` answers in creation order (`LiveSession` holds no start time), so `poll_with`
+  keeps the order it is given and tests pass `live` oldest first. A folder not watched before joins
+  with its
   files' current stamps as baselines and announces nothing; the same for the user level on the
   first poll. For each path: a stamp different from the baseline that has been the same for
   `OUTSIDE_SETTLE_POLLS` polls (counting this one) is a change, and the baseline becomes it; a path
   that appears or disappears counts as a change the same way. A settings change's categories are
-  `applies::changed(old, new)` (`Other` when either does not parse); a Markdown change's are its
+  `applies::changed(old', new')`, where `old'` and `new'` are the two values with every top-level
+  key on `SERVER_KEYS` removed, so a change of those keys alone (what Plan 3's plugin and
+  marketplace commands write, and which Plan 3's views and plugin reload already handle) is no
+  change; `Other` when either does not parse; a Markdown change's are its
   kind's (`Instructions`, `Agents`, `Commands`, `Skills`, `OutputStyles`), `Keybindings` for the
   keyboard settings. Categories whose `applies` is `Now` are dropped. For each remaining change,
   the sessions `notice::reached` names for a `Written` of that level, folder and kind; per session
@@ -98,6 +105,10 @@ that records calls:
   polls, and nothing on the polls after.
 - `unsettled_changes_wait`: a file edited on every poll posts nothing until it stays the same.
 - `own_writes_are_not_announced`: a file changed and then passed to `wrote` posts nothing.
+- `plugin_manager_writes_are_not_outside`: a user `settings.json` whose `enabledPlugins` and
+  `extraKnownMarketplaces` change between polls, as Plan 3's `plugin enable` and `marketplace add`
+  write them, posts nothing; the same change with `statusLine` added posts one restart line naming
+  only the status line.
 - `apply_now_categories_are_dropped`: a settings change of `permissions.allow` (as "Always allow"
   writes) or `env.FOO` posts nothing; one of `statusLine` posts a restart line.
 - `memory_is_not_watched`: a file written under `<config>/projects/<slug>/memory/` posts nothing.

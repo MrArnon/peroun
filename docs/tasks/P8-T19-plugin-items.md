@@ -106,7 +106,7 @@ pub fn plugin_items_with(deps: &OverviewDeps<'_>, files: &PluginFiles,
     list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
     -> Result<PluginItems, String>;
 #[derive(Default)]
-pub struct PluginFiles { /* canonical file → plugin id, for the app run */ }
+pub struct PluginFiles { /* plg-<n> → canonical file and plugin id, for the app run */ }
 pub fn read_only_line(files: &PluginFiles, path: &Path) -> Option<String>;
 pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots,
     refused: &dyn Fn(&Path) -> Option<String>) -> Result<EditorText, String>;   // P8-T14

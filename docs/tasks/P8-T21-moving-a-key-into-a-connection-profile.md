@@ -29,7 +29,9 @@ connection profile's keychain entry; the settings file loses it only once the ke
 - **`move_key_with(deps, item_id, name, profile_name)`.** `item_id` names a settings item of a
   writable level (Plan 8's `ConfigIds::entry` only, kind `Settings`, not managed, not command line;
   a `plg-`, `imp-` or `oth-` id, which `ConfigIds` never holds, answers Plan 8's `GONE`);
-  `name` must be on `MOVABLE_KEYS` (else "Only the agent's key can be moved to a profile");
+  `name` must be on `MOVABLE_KEYS` (else "Only the agent's key can be moved to a profile"),
+  compared as the agent reads environment names: exactly on macOS and Linux, without regard to
+  case on Windows, where the profile still keeps the name as `MOVABLE_KEYS` spells it;
   `profile_name`, trimmed, must have 1 to `MAX_PROFILE_NAME_CHARS` characters and no control
   character. The core reads the file now (Plan 8's `settings_now`), takes `env.<name>`: it must be a
   string of 1 to `MAX_ENV_VALUE_CHARS` characters (else the problem "This entry has no value to
@@ -117,8 +119,9 @@ temporary profiles file, one `ProfileStore` over `peroun_secrets::MemoryStore` w
 `ProfileKeys` (and `KeyStore` fakes that fail), and made-up keys (`FAKE_KEY_…`):
 
 - `move_offered_for_the_two_names_only`: `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` give a
-  preview; `GITHUB_TOKEN` and `anthropic_api_key` on Linux answer the line (names compare as the
-  agent reads them: exact on macOS and Linux, without regard to case on Windows).
+  preview and `GITHUB_TOKEN` answers the line, on every system; under `#[cfg(not(windows))]`,
+  `anthropic_api_key` answers the line; under `#[cfg(windows)]` (the hosted Windows runner) it
+  gives a preview.
 - `preview_removes_the_entry_and_warns`: the diff removes one line (and `env` when it empties), the
   warning names the profile, other keys keep their bytes.
 - `the_value_never_leaves_the_core`: the made-up value is in no field of the preview's JSON, of the

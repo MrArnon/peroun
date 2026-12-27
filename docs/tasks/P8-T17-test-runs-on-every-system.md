@@ -48,7 +48,9 @@ new.
     (for example `<git>\..\..\bin\bash.exe`); else each default install folder E1 lists, in its
     order, under `ProgramFiles`, `ProgramFiles(x86)` and `LOCALAPPDATA` from `env`; with E1's
     arguments (for example `["-c"]`); label `bash.exe`. `PowerShell`, and `Default` without `git`:
-    `pwsh.exe` on `PATH`, else E1's fallback (for example `powershell.exe` under `SystemRoot`), with
+    `pwsh.exe` on `PATH` (`peroun_paths::find_program_as(&["pwsh"], path, &[".exe".into()])`,
+    absolute `PATH` folders only, never `PATHEXT`), else E1's fallback (for example `powershell.exe`
+    under `SystemRoot`), with
     E1's arguments (at least `-NoProfile`, `-NonInteractive`, `-Command`); label the file name.
     `TEXT_NO_SHELL` when none is found.
 - **`hook_run_with`** asks `hook.run_shell()` (P8-T15's rule), then `hook_shell(deps.env, kind)`,
