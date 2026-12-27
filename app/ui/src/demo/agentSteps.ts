@@ -36,9 +36,9 @@ export const AGENT_STEPS: Record<AgentScene, () => Promise<void>> = {
         r.textContent?.includes("Found at"),
       ),
     );
-    row.closest(".agent-settings")?.scrollIntoView({ block: "start" });
     (await until(() => buttonIn(row, "Check"))).click();
     await until(() => row.querySelector(".agent-description"));
+    row.closest(".agent-settings")?.scrollIntoView({ block: "start" });
   },
   "agent-error": async () => {
     await until(() => button("Show output"));

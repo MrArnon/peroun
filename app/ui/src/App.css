@@ -1722,6 +1722,21 @@ button {
   font-size: var(--text-ui);
 }
 
+.msg-notice button {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.msg-notice button:hover {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
 .markdown > :first-child {
   margin-top: 0;
 }
