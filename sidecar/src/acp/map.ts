@@ -197,12 +197,20 @@ type DiffChoice = {
 
 const NO_DIFFS: DiffChoice = { filePath: null, kept: [], bytes: 0, tooLarge: false, others: 0 };
 
+/**
+ * Room a tool event leaves beside its diffs' escaped text: the title, path, raw input (escaped
+ * once more) and the event around them. Escaping can grow a diff up to six times.
+ */
+const TOOL_EVENT_ROOM = 262_144;
+const escapedBytes = (text: string | null) => (text === null ? 0 : jsonBytes(text) - 2);
+
 /** The diffs of the first diff's path that fit every byte limit, in order. */
 function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
   const filePath = diffs[0]?.path ?? null;
   const kept: Diff[] = [];
   const others = new Set<string>();
   let bytes = 0;
+  let escaped = 0;
   let tooLarge = false;
   for (const d of diffs) {
     if (d.path !== filePath) {
@@ -212,32 +220,34 @@ function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
     const old = d.oldText === null ? 0 : Buffer.byteLength(d.oldText);
     const fresh = Buffer.byteLength(d.newText);
     const total = bytes + old + fresh;
-    if (
-      old > MAX_DIFF_BYTES ||
-      fresh > MAX_DIFF_BYTES ||
-      total > MAX_CALL_DIFF_BYTES ||
-      total > room
-    ) {
+    const fits =
+      old <= MAX_DIFF_BYTES &&
+      fresh <= MAX_DIFF_BYTES &&
+      total <= MAX_CALL_DIFF_BYTES &&
+      total <= room;
+    const grown = fits ? escaped + escapedBytes(d.oldText) + escapedBytes(d.newText) : 0;
+    if (!fits || grown > MAX_EVENT_BYTES - TOOL_EVENT_ROOM) {
       tooLarge = true;
       continue;
     }
     kept.push(d);
     bytes = total;
+    escaped = grown;
   }
   return { filePath, kept, bytes, tooLarge, others: others.size };
 }
 
-const NAMES: Record<string, string> = {
-  read: "Read",
-  edit: "Edit",
-  delete: "Delete",
-  move: "Move",
-  search: "Search",
-  execute: "Run",
-  think: "Think",
-  fetch: "Fetch",
-  switch_mode: "Mode",
-};
+const NAMES: ReadonlyMap<string, string> = new Map([
+  ["read", "Read"],
+  ["edit", "Edit"],
+  ["delete", "Delete"],
+  ["move", "Move"],
+  ["search", "Search"],
+  ["execute", "Run"],
+  ["think", "Think"],
+  ["fetch", "Fetch"],
+  ["switch_mode", "Mode"],
+]);
 
 /** A title note as the card's `note` shows it: without the space and parentheses. */
 const bare = (note: string) => note.trim().slice(1, -1);
@@ -250,7 +260,7 @@ type Call = {
   diffs: DiffChoice;
   raw: string | null;
   result: string;
-  status: unknown;
+  status: CallStatus;
   /** What this call adds to the period's open calls' state. */
   bytes: number;
   updates: number;
@@ -258,6 +268,11 @@ type Call = {
 };
 
 type Shape = { name: string; input: Record<string, unknown> };
+
+/** Only whether a call has ended is kept, never the agent's own value. */
+type CallStatus = "completed" | "failed" | "open" | undefined;
+const statusOf = (v: unknown): CallStatus =>
+  v === "completed" || v === "failed" ? v : v === undefined || v === null ? undefined : "open";
 
 const blank = (id: string): Call => ({
   id,
@@ -283,7 +298,7 @@ function shapeOf(c: Call): Shape {
   const filePath = c.diffs.filePath ?? c.location;
   if (filePath !== null) input.file_path = filePath;
   if (c.kind === "execute") input.command = c.title;
-  let name = NAMES[c.kind] ?? "Tool";
+  let name = NAMES.get(c.kind) ?? "Tool";
   const [only] = kept;
   if (kept.length === 1 && only) {
     if (only.oldText === null) {
@@ -497,7 +512,7 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
       title: decodeTitle(u.title) ?? "",
       kind: decodeKind(u.kind),
       location: decodeFirstLocation(u.locations) ?? null,
-      status: u.status,
+      status: statusOf(u.status),
     };
     applyState(c, u.content, u.rawInput, "rawInput" in u, isFinal(u.status));
     calls.set(id, c);
@@ -523,7 +538,8 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     if (typeof u.kind === "string") c.kind = decodeKind(u.kind);
     const location = decodeFirstLocation(u.locations);
     if (location !== undefined) c.location = location;
-    if (u.status !== undefined && u.status !== null) c.status = u.status;
+    const status = statusOf(u.status);
+    if (status !== undefined) c.status = status;
     const final = isFinal(c.status);
     applyState(c, u.content, u.rawInput, "rawInput" in u, final);
     const s = shapeOf(c);

@@ -1,6 +1,6 @@
 import type { AgentEvent, ModelOption } from "../protocol.js";
 import { RpcError } from "./connection.js";
-import { decodeModeId, isObject } from "./decode.js";
+import { decodeModeId, exactId, isObject } from "./decode.js";
 import { clean, cut } from "./limits.js";
 import {
   type AgentMode,
@@ -28,12 +28,6 @@ const text = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") return null;
   const out = clean(cut(v, max));
   return out === "" ? null : out;
-};
-
-/** An id sent back to the agent: whole or left out, never cut or cleaned. */
-const exactId = (v: unknown, max: number): string | null => {
-  if (typeof v !== "string" || v === "" || clean(v) !== v) return null;
-  return cut(v, max) === v ? v : null;
 };
 
 function decodeModes(v: unknown): AgentMode[] {
@@ -90,7 +84,7 @@ function decodeOption(o: Record<string, unknown>, id: string): ConfigOption | nu
   };
   if (o.type === "boolean") return { type: "boolean", ...base, current: o.currentValue === true };
   if (o.type !== "select" || typeof o.currentValue !== "string") return null;
-  const current = clean(cut(o.currentValue, MAX_OPTION_VALUE_CHARS));
+  const current = exactId(o.currentValue, MAX_OPTION_VALUE_CHARS) ?? "";
   return { type: "select", ...base, current, values: decodeValues(o.options) };
 }
 
@@ -129,7 +123,7 @@ function decodeFieldModels(v: Record<string, unknown>): FieldModels {
       effortLevels: [],
     });
   }
-  return { models, current: text(v.currentModelId, MAX_OPTION_VALUE_CHARS) };
+  return { models, current: exactId(v.currentModelId, MAX_OPTION_VALUE_CHARS) };
 }
 
 const firstSelect = (options: ConfigOption[], category: string): Select | undefined =>

@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import type { AgentLaunch } from "../protocol.js";
 import { agentEnv, clean, cut, maskSecrets } from "./limits.js";
-import { acquireSlot, reportProcess } from "./processes.js";
+import { acquireSlot, reportProcess, trackAgent } from "./processes.js";
 import {
   MASK,
   MAX_MALFORMED_LINES,
@@ -226,7 +226,15 @@ export function openAgent(
 ): AgentConnection {
   const release = acquireSlot();
   if (!release) throw new RpcError(BACKEND_ERROR, TEXT.tooManyAgents);
-  return new Connection(launch, cwd, env, deps, release);
+  let released = false;
+  let untrack: (() => void) | null = null;
+  const conn = new Connection(launch, cwd, env, deps, () => {
+    released = true;
+    untrack?.();
+    release();
+  });
+  if (!released) untrack = trackAgent(conn);
+  return conn;
 }
 
 class Connection implements AgentConnection {

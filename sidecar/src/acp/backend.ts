@@ -18,6 +18,7 @@ import { createSignIn, needsSignIn } from "./signin.js";
 import {
   MAX_HELD_PROMPT_BYTES,
   MAX_HELD_PROMPTS,
+  MAX_PENDING_WRITE_BYTES,
   SESSION_ID,
   STDERR_TAIL_CHARS,
   TEXT,
@@ -35,6 +36,8 @@ const CLOSED_BY_USER = "closed by user";
  * `initialize` arrives before the opening's answer and counts as the opening.
  */
 const OPEN_AFTER_MS = 25;
+/** Room for `session/prompt`'s request around its blocks, the session id included. */
+const PROMPT_ENVELOPE_BYTES = 1_024;
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -94,7 +97,9 @@ function createSession(
   const pipe = createPipe(emit);
   const mapper = createMapper(pipe.push);
   mapper.startPeriod(true);
-  let init: Record<string, unknown> = {};
+  // Only what is decoded from `initialize` is kept, never its answer.
+  let info = decodeAgentInfo(undefined);
+  let authMethods = decodeAuthMethods(undefined);
   let caps = decodeCapabilities(undefined);
   let started = false;
   let ready = false;
@@ -209,7 +214,6 @@ function createSession(
 
   const becomeReady = (result: Record<string, unknown>) => {
     endPeriod(false);
-    const info = decodeAgentInfo(init.agentInfo);
     const { model, mode } = settings.fromAnswer(result);
     const features: Feature[] = [];
     if (caps.images) features.push("images");
@@ -257,7 +261,7 @@ function createSession(
 
   const signIn = createSignIn({
     push: pipe.push,
-    methods: () => decodeAuthMethods(init.authMethods),
+    methods: () => authMethods,
     signIn: (methodId) => conn.request("authenticate", { methodId }, timeouts.authenticate),
     async reopen() {
       const answer = await opening();
@@ -281,8 +285,12 @@ function createSession(
         { type: "text", text },
         ...images.map((i) => ({ type: "image", mimeType: i.mediaType, data: i.data })),
       ];
-      if (ready && !turn && held.length === 0) return sendPrompt(blocks);
       const bytes = Buffer.byteLength(JSON.stringify(blocks));
+      if (bytes + PROMPT_ENVELOPE_BYTES > MAX_PENDING_WRITE_BYTES) {
+        pipe.push({ kind: "promptBlocked", reason: TEXT.promptTooLarge });
+        return;
+      }
+      if (ready && !turn && held.length === 0) return sendPrompt(blocks);
       if (held.length >= MAX_HELD_PROMPTS || heldBytes + bytes > MAX_HELD_PROMPT_BYTES) {
         pipe.push({ kind: "promptBlocked", reason: TEXT.busy });
         return;
@@ -345,7 +353,8 @@ function createSession(
   return {
     api,
     open(result: Record<string, unknown>) {
-      init = result;
+      info = decodeAgentInfo(result.agentInfo);
+      authMethods = decodeAuthMethods(result.authMethods);
       caps = decodeCapabilities(result.agentCapabilities);
       started = true;
       setTimeout(() => {

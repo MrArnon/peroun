@@ -15,12 +15,18 @@ const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 const unitsAt = (text: string, i: number) =>
   isHigh(text.charCodeAt(i)) && i + 1 < text.length && isLow(text.charCodeAt(i + 1)) ? 2 : 1;
 
+/**
+ * A flat copy of `text`. A slice or a replacement keeps its whole source string alive, so a short
+ * string kept from a large message is copied; JSON keeps lone surrogates as they are.
+ */
+export const detach = (text: string): string => JSON.parse(JSON.stringify(text)) as string;
+
 /** The first `maxChars` characters (code points), never half a surrogate pair. */
 export function cut(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   let i = 0;
   for (let n = 0; n < maxChars && i < text.length; n++) i += unitsAt(text, i);
-  return text.slice(0, i);
+  return i === text.length ? text : detach(text.slice(0, i));
 }
 
 /** The longest prefix of at most `maxBytes` UTF-8 bytes that ends at a character boundary. */
@@ -37,14 +43,15 @@ export function cutBytes(text: string, maxBytes: number): string {
     bytes += size;
     i += width;
   }
-  return text.slice(0, i);
+  return i === text.length ? text : detach(text.slice(0, i));
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: C0 but tab and newline, DEL and C1
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
 
 export function clean(text: string): string {
-  return text.replace(CONTROL, "");
+  const out = text.replace(CONTROL, "");
+  return out.length === text.length ? text : detach(out);
 }
 
 /** The most characters masked in one pass; the token shapes overflow the regexp stack on more. */

@@ -29,7 +29,7 @@ const capped = (v: unknown, max: number): string | null =>
 export function decodeChunk(content: unknown): string | null {
   if (!isObject(content) || content.type !== "text" || typeof content.text !== "string")
     return null;
-  return cut(content.text, MAX_CHUNK_CHARS);
+  return clean(cut(content.text, MAX_CHUNK_CHARS));
 }
 
 export function decodeToolId(v: unknown): string | null {
@@ -85,7 +85,7 @@ export function decodeToolContent(v: unknown): ToolContent | null {
     } else if (item.type === "content") {
       const block = item.content;
       if (isObject(block) && block.type === "text" && typeof block.text === "string")
-        out.texts.push(cut(block.text, MAX_RESULT_CHARS));
+        out.texts.push(clean(cut(block.text, MAX_RESULT_CHARS)));
     }
   }
   return out;
@@ -118,11 +118,11 @@ export function resultText(texts: string[]): string {
   return cut(texts.join("\n\n"), MAX_RESULT_CHARS);
 }
 
-const STATUSES: Record<string, PlanEntry["status"]> = {
-  pending: "pending",
-  in_progress: "inProgress",
-  completed: "completed",
-};
+const STATUSES: ReadonlyMap<string, PlanEntry["status"]> = new Map([
+  ["pending", "pending"],
+  ["in_progress", "inProgress"],
+  ["completed", "completed"],
+]);
 const PRIORITIES = new Set(["high", "medium", "low"]);
 
 export function decodePlan(v: unknown): PlanEntry[] | null {
@@ -131,8 +131,8 @@ export function decodePlan(v: unknown): PlanEntry[] | null {
   for (const e of v) {
     if (out.length >= MAX_PLAN_ENTRIES) break;
     if (!isObject(e) || typeof e.content !== "string") continue;
-    const status = typeof e.status === "string" ? STATUSES[e.status] : undefined;
-    if (!status || typeof e.priority !== "string" || !PRIORITIES.has(e.priority)) continue;
+    if (typeof e.priority !== "string" || !PRIORITIES.has(e.priority)) continue;
+    const status = (typeof e.status === "string" && STATUSES.get(e.status)) || "pending";
     out.push({
       content: clean(cut(e.content, MAX_PLAN_ENTRY_CHARS)),
       priority: e.priority as PlanEntry["priority"],
@@ -180,7 +180,12 @@ export function decodeNotice(u: Record<string, unknown>): string | null {
   return description ? cut(`${title}: ${description}`, MAX_NOTICE_CHARS) : title;
 }
 
+/** An id sent back to the agent: whole or left out, never cut or cleaned. */
+export const exactId = (v: unknown, max: number): string | null => {
+  if (typeof v !== "string" || v === "" || clean(v) !== v) return null;
+  return cut(v, max) === v ? v : null;
+};
+
 export function decodeModeId(v: unknown): string | null {
-  const id = capped(v, MAX_MODE_ID_CHARS);
-  return id === "" ? null : id;
+  return exactId(v, MAX_MODE_ID_CHARS);
 }
