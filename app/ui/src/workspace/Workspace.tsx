@@ -1148,184 +1148,183 @@ export function Workspace() {
   const folder = picked && picked.at === shownFolder ? picked.folder : shownFolder;
   const folders = [...new Set([...(repos ?? []), ...sessionFolders])];
 
-  return (
-    <AgentsContext.Provider value={agents}>
-      <Shell
-        ref={shell}
-        onView={setShownView}
-        files={
-          <ExplorerSlot
-            folder={folder}
-            folders={folders}
-            onFolder={(f) => setPicked({ folder: f, at: shownFolder })}
-            openFile={openerFor("files")}
-            epoch={folder ? (state.viewerEpochs[folder] ?? 0) : 0}
-            visible={shownView === "files"}
+  const view = (
+    <Shell
+      ref={shell}
+      onView={setShownView}
+      files={
+        <ExplorerSlot
+          folder={folder}
+          folders={folders}
+          onFolder={(f) => setPicked({ folder: f, at: shownFolder })}
+          openFile={openerFor("files")}
+          epoch={folder ? (state.viewerEpochs[folder] ?? 0) : 0}
+          visible={shownView === "files"}
+        />
+      }
+      search={
+        <SearchSlot
+          folder={shownFolder}
+          openFile={openerFor("search")}
+          visible={shownView === "search"}
+        />
+      }
+      sessionActions={
+        appEmpty ? null : (
+          <button
+            type="button"
+            className="sidebar-action"
+            title={`New session (${shortcutLabel("newSession")})`}
+            onClick={() => setDialogPane(state.focus)}
+          >
+            <Icon name="plus" />
+            New session
+          </button>
+        )
+      }
+      sessions={
+        <>
+          <LiveSessions
+            sessions={state.live}
+            attention={state.attention}
+            onOpen={openLive}
+            onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+            onClearClosed={() =>
+              removeLive(
+                state.live
+                  .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
+                  .map((l) => l.key),
+              )
+            }
           />
-        }
-        search={
-          <SearchSlot
-            folder={shownFolder}
-            openFile={openerFor("search")}
-            visible={shownView === "search"}
+          <SessionSidebar
+            onSelectRow={openRow}
+            empty={<EmptyState variant="history" />}
+            liveStates={liveStates}
           />
-        }
-        sessionActions={
-          appEmpty ? null : (
-            <button
-              type="button"
-              className="sidebar-action"
-              title={`New session (${shortcutLabel("newSession")})`}
-              onClick={() => setDialogPane(state.focus)}
-            >
-              <Icon name="plus" />
-              New session
-            </button>
-          )
-        }
-        sessions={
-          <>
-            <LiveSessions
-              sessions={state.live}
+        </>
+      }
+      settings={<SettingsSlot onProfilesChanged={loadProfileNames} />}
+      extensions={
+        <ExtensionsSlot
+          onOpenTerminal={openCommandTerminal}
+          onLiveStatus={(key, servers) => {
+            if (!closedKeys.current.has(key)) setMcpRows(key, servers);
+          }}
+        />
+      }
+      problems={problems}
+      status={<StatusBar {...focused} needYou={needYou.length} onShowNeedYou={showNeedYou} />}
+    >
+      <main>
+        <div className="tabs">
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={state.panes.length >= MAX_PANES}
+            title={`Split (${shortcutLabel("split")})`}
+            onClick={() => dispatch({ type: "split" })}
+          >
+            <Icon name="split" />
+            Split
+          </button>
+        </div>
+        <div
+          ref={panesRef}
+          className="panes"
+          data-count={state.panes.length}
+          data-tab-drag={drag ? "" : undefined}
+        >
+          {state.panes.map((pane, i) => (
+            <Pane
+              key={pane.id}
+              pane={pane}
+              index={i}
+              focused={pane.id === state.focus}
+              closable={state.panes.length > 1}
+              tabs={pane.tabs.flatMap((id) => {
+                const t = tabsById.get(id);
+                return t ? [named(t)] : [];
+              })}
+              unseen={unseen}
               attention={state.attention}
-              onOpen={openLive}
-              onDismiss={(key) => dispatch({ type: "dismissLive", key })}
-              onClearClosed={() =>
-                removeLive(
-                  state.live
-                    .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
-                    .map((l) => l.key),
+              empty={
+                appEmpty ? (
+                  <EmptyState
+                    variant="app"
+                    onNewSession={() => setDialogPane(pane.id)}
+                    onOpenRecent={openTranscript}
+                  />
+                ) : (
+                  <EmptyState
+                    variant="pane"
+                    onNewSession={() => setDialogPane(pane.id)}
+                    onOpenRecent={openTranscript}
+                    onMoveHere={() => dispatch({ type: "moveHere", paneId: pane.id })}
+                    canMoveHere={canMoveHere(state, pane.id)}
+                  />
                 )
               }
+              renderPanel={(t) => renderPanel(t, pane.id)}
+              onFocus={() => dispatch({ type: "focusPane", paneId: pane.id })}
+              onClosePane={() => closePane(pane)}
+              onDismissError={() => dispatch({ type: "error", paneId: pane.id, message: null })}
+              onActivate={(tabId) => dispatch({ type: "activate", tabId })}
+              onCloseTab={(t) => requestClose(t, pane.id)}
+              dragging={drag?.tabId ?? null}
+              drop={drag?.target?.paneId === pane.id ? drag.target : null}
+              dropTop={drag?.barHeight}
+              onTabMouseDown={onTabMouseDown}
+              onMoveTab={moveTabBy}
             />
-            <SessionSidebar
-              onSelectRow={openRow}
-              empty={<EmptyState variant="history" />}
-              liveStates={liveStates}
-            />
-          </>
-        }
-        settings={<SettingsSlot onProfilesChanged={loadProfileNames} />}
-        extensions={
-          <ExtensionsSlot
-            onOpenTerminal={openCommandTerminal}
-            onLiveStatus={(key, servers) => {
-              if (!closedKeys.current.has(key)) setMcpRows(key, servers);
+          ))}
+        </div>
+        <div role="status" aria-live="polite" aria-label="Tab moves" className="visually-hidden">
+          {announcement.text && <span key={announcement.n}>{announcement.text}</span>}
+        </div>
+      </main>
+      {dialogPane !== null && (
+        <Suspense>
+          <NewSessionDialog
+            onCancel={() => setDialogPane(null)}
+            onError={(m) => fail(dialogPane, m)}
+            onStart={(v) => {
+              const paneId = dialogPane;
+              setDialogPane(null);
+              void startSession(paneId, v);
             }}
           />
-        }
-        problems={problems}
-        status={<StatusBar {...focused} needYou={needYou.length} onShowNeedYou={showNeedYou} />}
-      >
-        <main>
-          <div className="tabs">
-            <button
-              type="button"
-              className="toolbar-button"
-              disabled={state.panes.length >= MAX_PANES}
-              title={`Split (${shortcutLabel("split")})`}
-              onClick={() => dispatch({ type: "split" })}
-            >
-              <Icon name="split" />
-              Split
-            </button>
-          </div>
-          <div
-            ref={panesRef}
-            className="panes"
-            data-count={state.panes.length}
-            data-tab-drag={drag ? "" : undefined}
-          >
-            {state.panes.map((pane, i) => (
-              <Pane
-                key={pane.id}
-                pane={pane}
-                index={i}
-                focused={pane.id === state.focus}
-                closable={state.panes.length > 1}
-                tabs={pane.tabs.flatMap((id) => {
-                  const t = tabsById.get(id);
-                  return t ? [named(t)] : [];
-                })}
-                unseen={unseen}
-                attention={state.attention}
-                empty={
-                  appEmpty ? (
-                    <EmptyState
-                      variant="app"
-                      onNewSession={() => setDialogPane(pane.id)}
-                      onOpenRecent={openTranscript}
-                    />
-                  ) : (
-                    <EmptyState
-                      variant="pane"
-                      onNewSession={() => setDialogPane(pane.id)}
-                      onOpenRecent={openTranscript}
-                      onMoveHere={() => dispatch({ type: "moveHere", paneId: pane.id })}
-                      canMoveHere={canMoveHere(state, pane.id)}
-                    />
-                  )
-                }
-                renderPanel={(t) => renderPanel(t, pane.id)}
-                onFocus={() => dispatch({ type: "focusPane", paneId: pane.id })}
-                onClosePane={() => closePane(pane)}
-                onDismissError={() => dispatch({ type: "error", paneId: pane.id, message: null })}
-                onActivate={(tabId) => dispatch({ type: "activate", tabId })}
-                onCloseTab={(t) => requestClose(t, pane.id)}
-                dragging={drag?.tabId ?? null}
-                drop={drag?.target?.paneId === pane.id ? drag.target : null}
-                dropTop={drag?.barHeight}
-                onTabMouseDown={onTabMouseDown}
-                onMoveTab={moveTabBy}
-              />
-            ))}
-          </div>
-          <div role="status" aria-live="polite" aria-label="Tab moves" className="visually-hidden">
-            {announcement.text && <span key={announcement.n}>{announcement.text}</span>}
-          </div>
-        </main>
-        {dialogPane !== null && (
-          <Suspense>
-            <NewSessionDialog
-              onCancel={() => setDialogPane(null)}
-              onError={(m) => fail(dialogPane, m)}
-              onStart={(v) => {
-                const paneId = dialogPane;
-                setDialogPane(null);
-                void startSession(paneId, v);
-              }}
-            />
-          </Suspense>
-        )}
-        <QuickOpenSlot
-          open={quickOpen}
-          folder={shownFolder}
-          recent={recent}
-          openFile={(path, o) => {
-            setRecent((r) => [path, ...r.filter((p) => p !== path)].slice(0, 20));
-            openerFor("quickOpen")(path, o);
-          }}
-          onClose={() => setQuickOpen(false)}
-        />
-        {unsaved && edits && (
-          <Suspense>
-            <edits.UnsavedGuard
-              {...unsaved}
-              onClose={() => setUnsaved(null)}
-              onError={(m) => fail(state.focus, m)}
-            />
-          </Suspense>
-        )}
-        {confirm && (
-          <Suspense>
-            <CloseConfirm
-              title={confirm.title}
-              onCancel={() => setConfirm(null)}
-              onConfirm={confirmClose}
-            />
-          </Suspense>
-        )}
-      </Shell>
-    </AgentsContext.Provider>
+        </Suspense>
+      )}
+      <QuickOpenSlot
+        open={quickOpen}
+        folder={shownFolder}
+        recent={recent}
+        openFile={(path, o) => {
+          setRecent((r) => [path, ...r.filter((p) => p !== path)].slice(0, 20));
+          openerFor("quickOpen")(path, o);
+        }}
+        onClose={() => setQuickOpen(false)}
+      />
+      {unsaved && edits && (
+        <Suspense>
+          <edits.UnsavedGuard
+            {...unsaved}
+            onClose={() => setUnsaved(null)}
+            onError={(m) => fail(state.focus, m)}
+          />
+        </Suspense>
+      )}
+      {confirm && (
+        <Suspense>
+          <CloseConfirm
+            title={confirm.title}
+            onCancel={() => setConfirm(null)}
+            onConfirm={confirmClose}
+          />
+        </Suspense>
+      )}
+    </Shell>
   );
+  return <AgentsContext.Provider value={agents}>{view}</AgentsContext.Provider>;
 }
