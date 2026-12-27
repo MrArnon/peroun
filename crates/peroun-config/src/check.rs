@@ -35,14 +35,6 @@ impl fmt::Debug for CodeKey {
 }
 
 const WHOLE_FILE: &str = "The agent ignores this whole file: ";
-const MODES: [&str; 6] = [
-    "default",
-    "acceptEdits",
-    "plan",
-    "auto",
-    "dontAsk",
-    BYPASS_MODE,
-];
 const DEFAULT_MODE: &str = "default";
 
 /// A character class and how many of it may follow.
@@ -262,11 +254,7 @@ impl Checker {
                     }
                 }
                 "defaultMode" => {
-                    if let Some(mode) = self.string(&path, v)
-                        && !MODES.contains(&mode)
-                    {
-                        self.problem(&path, "is not a permission mode the agent knows");
-                    }
+                    self.string(&path, v);
                 }
                 "additionalDirectories" => {
                     for (i, dir) in self

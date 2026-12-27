@@ -114,10 +114,8 @@ fn edited_keys_are_checked() {
     ] {
         clean(&json!({ "permissions": { "defaultMode": mode } }));
     }
-    flagged(
-        &json!({ "permissions": { "defaultMode": "sampleMode" } }),
-        "permissions.defaultMode",
-    );
+    // An unknown mode runs as the default one and is confirmed as code, not refused.
+    clean(&json!({ "permissions": { "defaultMode": "sampleMode" } }));
 
     clean(&json!({ "permissions": { "additionalDirectories": [abs("a"), abs("b")] } }));
     flagged(
