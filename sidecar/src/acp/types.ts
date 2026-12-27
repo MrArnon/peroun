@@ -199,5 +199,5 @@ export const TEXT = {
   signInFailed: (reason: string) => `Signing in did not finish: ${reason}`,
   cannotList: (reason: string) => `Could not read the agent's sessions: ${reason}`,
   promptTooLarge: "The prompt is too large to send to this agent",
-  noAllowOnce: "This agent offers no one-time approval for this request, so it was denied",
+  noAllowOnce: "This agent offers no one-time approval for this request, so it was not allowed",
 } as const;

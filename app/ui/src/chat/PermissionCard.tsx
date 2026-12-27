@@ -65,6 +65,7 @@ function PermissionCardBody({
     );
   }
 
+  const canAllowOnce = event.canAllowOnce !== false;
   const deny = (): AgentResponse =>
     message
       ? { kind: "permission", decision: "deny", message }
@@ -78,7 +79,7 @@ function PermissionCardBody({
         if (e.key === "Escape") {
           e.preventDefault();
           denyRef.current?.focus();
-        } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+        } else if (canAllowOnce && e.key === "Enter" && !e.nativeEvent.isComposing) {
           const t = e.target as HTMLElement;
           if (t !== allowRef.current && t.closest("button,input,textarea,select,a")) return;
           e.preventDefault();
@@ -100,15 +101,17 @@ function PermissionCardBody({
         onChange={(e) => setMessage(e.target.value)}
       />
       <div className="card-actions">
-        <button
-          type="button"
-          data-variant="primary"
-          ref={allowRef}
-          disabled={done}
-          onClick={() => respond({ kind: "permission", decision: "allowOnce" })}
-        >
-          Allow once
-        </button>
+        {canAllowOnce && (
+          <button
+            type="button"
+            data-variant="primary"
+            ref={allowRef}
+            disabled={done}
+            onClick={() => respond({ kind: "permission", decision: "allowOnce" })}
+          >
+            Allow once
+          </button>
+        )}
         {event.canAllowAlways && !event.autoModeUnchecked && (
           <button
             type="button"

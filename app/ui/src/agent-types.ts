@@ -147,6 +147,7 @@ export type AgentEvent =
       toolName: string;
       input: unknown;
       canAllowAlways: boolean;
+      canAllowOnce?: boolean;
       reason?: string;
       autoModeUnchecked?: boolean;
     }
