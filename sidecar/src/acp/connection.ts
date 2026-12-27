@@ -96,15 +96,20 @@ class LineReader {
       const last = piece.length > 0 ? piece[piece.length - 1] : this.parts.at(-1)?.at(-1);
       const size = last === 0x0d ? total - 1 : total;
       if (size > this.max) return this.overflow();
-      const whole = this.parts.length === 0 ? piece : Buffer.concat([...this.parts, piece], total);
-      lines.push(whole.subarray(0, size));
+      lines.push(
+        this.parts.length === 0
+          ? piece.subarray(0, size)
+          : Buffer.concat([...this.parts, piece], size),
+      );
       this.parts = [];
       this.kept = 0;
       from = nl + 1;
     }
     const rest = chunk.length - from;
     if (rest === 0) return lines;
-    if (this.kept + rest > this.max) return this.overflow();
+    // One `\r` past `max` may still be dropped before the `\n`.
+    const over = this.kept + rest - this.max;
+    if (over > 1 || (over === 1 && chunk[chunk.length - 1] !== 0x0d)) return this.overflow();
     this.parts.push(from === 0 ? chunk : chunk.subarray(from));
     this.kept += rest;
     return lines;
@@ -166,13 +171,44 @@ const codeOf = (e: unknown) => {
   return typeof code === "string" ? cut(clean(code), 64) : "unknown";
 };
 
-/** The last `n` UTF-16 units of `text`, never starting inside a surrogate pair. */
+const isHigh = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
+const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+
+/** The last `n` characters (code points) of `text`. */
 function lastChars(text: string, n: number): string {
-  if (text.length <= n) return text;
-  let at = text.length - n;
-  const unit = text.charCodeAt(at);
-  if (unit >= 0xdc00 && unit <= 0xdfff) at++;
+  let at = text.length;
+  for (let left = n; left > 0 && at > 0; left--) {
+    at -= at >= 2 && isLow(text.charCodeAt(at - 1)) && isHigh(text.charCodeAt(at - 2)) ? 2 : 1;
+  }
   return text.slice(at);
+}
+
+/** Room past a cut for a token shape that starts before it. */
+const TOKEN_MARGIN_CHARS = 4_096;
+
+/**
+ * `raw` cleaned, masked and cut to `maxChars`. Only a bounded head is masked, because the token
+ * patterns overflow the regexp stack on megabytes; the masked text near that head's end is
+ * dropped, so a secret the bound cut in half never shows.
+ */
+function maskedHead(raw: string, env: NodeJS.ProcessEnv, maxChars: number): string {
+  let longest = 0;
+  for (const v of Object.values(env))
+    if (typeof v === "string") longest = Math.max(longest, v.length);
+  const margin = longest + TOKEN_MARGIN_CHARS;
+  const bound = maxChars + 2 * margin;
+  if (raw.length <= bound) return cut(maskSecrets(clean(raw), env), maxChars);
+  const masked = maskSecrets(clean(raw.slice(0, bound)), env);
+  let end = Math.max(0, masked.length - margin);
+  if (end > 0 && isHigh(masked.charCodeAt(end - 1))) end--;
+  return cut(masked.slice(0, end), maxChars);
+}
+
+/** Runs `cb`; a throw in a caller's handler must never leave the stream handler. */
+function guarded(cb: () => void): void {
+  try {
+    cb();
+  } catch {}
 }
 
 /** Starts the agent program; throws `RpcError(-32000, TEXT.tooManyAgents)` without a free slot. */
@@ -206,6 +242,7 @@ class Connection implements AgentConnection {
   private exited = false;
   private reason: string | null = null;
   private stopping: Promise<void> | null = null;
+  private groupEnded: Promise<void> = Promise.resolve();
   private notificationCb: ((method: string, params: unknown) => void) | null = null;
   private requestCb: ((method: string, params: unknown) => Promise<unknown>) | null = null;
 
@@ -285,7 +322,31 @@ class Connection implements AgentConnection {
     this.exited = true;
     this.release();
     if (this.pid !== null) reportProcess({ pid: this.pid, startMs: this.startMs, running: false });
+    // Programs the agent started may still run in its group; while one does, its id is not reused.
+    if (!this.windows) this.groupEnded = this.endGroup();
     this.wakeExitWaiters();
+  }
+
+  private async endGroup(): Promise<void> {
+    if (!this.groupSignal("SIGTERM")) return;
+    const until = Date.now() + this.timeouts.stopStep;
+    while (Date.now() < until) {
+      await new Promise((done) => setTimeout(done, 20));
+      if (!this.groupSignal(0)) return;
+    }
+    this.groupSignal("SIGKILL");
+  }
+
+  /** Whether the group still had a member to signal. */
+  private groupSignal(signal: NodeJS.Signals | 0): boolean {
+    const pid = this.pid;
+    if (pid === null || pid <= 1) return false;
+    try {
+      process.kill(-pid, signal);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private wakeExitWaiters(): void {
@@ -300,7 +361,7 @@ class Connection implements AgentConnection {
       p.reject(new RpcError(BACKEND_ERROR, reason));
     }
     this.pending.clear();
-    for (const cb of this.exitCbs.splice(0)) cb(reason);
+    for (const cb of this.exitCbs.splice(0)) guarded(() => cb(reason));
     if (!this.exited) void this.stop();
   }
 
@@ -329,6 +390,14 @@ class Connection implements AgentConnection {
       this.malformedLine();
       return;
     }
+    try {
+      this.dispatch(msg);
+    } catch {
+      this.malformedLine();
+    }
+  }
+
+  private dispatch(msg: Json): void {
     const { id, method } = msg;
     if (typeof method === "string") {
       if (id === undefined) this.notification(method, msg.params);
@@ -348,7 +417,8 @@ class Connection implements AgentConnection {
   }
 
   private notification(method: string, params: unknown): void {
-    if (method === "session/update" && this.notificationCb) this.notificationCb(method, params);
+    const cb = this.notificationCb;
+    if (method === "session/update" && cb) guarded(() => cb(method, params));
     else this.counts.droppedNotifications++;
   }
 
@@ -360,14 +430,19 @@ class Connection implements AgentConnection {
     }
     this.pending.delete(msg.id);
     clearTimeout(p.timer);
-    if (msg.error !== undefined && msg.error !== null) p.reject(this.agentError(msg.error));
-    else p.resolve(msg.result);
-  }
-
-  private agentError(error: unknown): RpcError {
+    if (msg.error === undefined || msg.error === null) {
+      p.resolve(msg.result);
+      return;
+    }
+    const error = msg.error;
     const code = isObject(error) && Number.isInteger(error.code) ? (error.code as number) : -32603;
-    const raw = isObject(error) && typeof error.message === "string" ? error.message : "";
-    return new RpcError(code, cut(maskSecrets(clean(raw), this.env), MAX_RPC_ERROR_CHARS));
+    let message = "";
+    try {
+      const raw = isObject(error) && typeof error.message === "string" ? error.message : "";
+      message = maskedHead(raw, this.env, MAX_RPC_ERROR_CHARS);
+    } finally {
+      p.reject(new RpcError(code, message));
+    }
   }
 
   private answer(id: number | string, method: string, params: unknown): void {
@@ -391,8 +466,12 @@ class Connection implements AgentConnection {
   private write(msg: object): void {
     const stdin = this.child?.stdin;
     if (this.reason !== null || !stdin || stdin.destroyed || stdin.writableEnded) return;
-    stdin.write(`${JSON.stringify(msg)}\n`);
-    if (stdin.writableLength > MAX_PENDING_WRITE_BYTES) this.end(TEXT.stoppedReading);
+    const line = `${JSON.stringify(msg)}\n`;
+    if (stdin.writableLength + Buffer.byteLength(line) > MAX_PENDING_WRITE_BYTES) {
+      this.end(TEXT.stoppedReading);
+      return;
+    }
+    stdin.write(line);
   }
 
   request(method: string, params: object, timeoutMs: number | null): Promise<unknown> {
@@ -426,7 +505,7 @@ class Connection implements AgentConnection {
   onExit(cb: (reason: string) => void): void {
     const reason = this.reason;
     if (reason === null) this.exitCbs.push(cb);
-    else queueMicrotask(() => cb(reason));
+    else queueMicrotask(() => guarded(() => cb(reason)));
   }
 
   stderrTail(maxChars: number): string {
@@ -441,7 +520,7 @@ class Connection implements AgentConnection {
 
   private async runStop(): Promise<void> {
     const child = this.child;
-    if (!child || this.exited) return;
+    if (!child || this.exited) return this.groupEnded;
     const step = this.timeouts.stopStep;
     const stdin = child.stdin;
     if (stdin && !stdin.destroyed && !stdin.writableEnded) {
@@ -449,17 +528,13 @@ class Connection implements AgentConnection {
       if (this.reason === null) stdin.end();
       else stdin.destroy();
     }
-    if (await this.exitWithin(step)) {
-      // Programs the agent started may still run in its group.
-      if (!this.windows) this.signalGroup("SIGTERM");
-      return;
-    }
+    if (await this.exitWithin(step)) return this.groupEnded;
     if (this.windows) this.taskkill();
     else this.signalGroup("SIGTERM");
-    if (await this.exitWithin(step)) return;
+    if (await this.exitWithin(step)) return this.groupEnded;
     if (this.windows) return;
     this.signalGroup("SIGKILL");
-    await this.exitWithin(step);
+    if (await this.exitWithin(step)) return this.groupEnded;
   }
 
   private exitWithin(ms: number): Promise<boolean> {
@@ -474,13 +549,8 @@ class Connection implements AgentConnection {
   }
 
   private signalGroup(signal: NodeJS.Signals): void {
-    const pid = this.pid;
-    if (pid === null || pid <= 1) return;
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      if (!this.exited) this.child?.kill(signal);
-    }
+    if (this.pid === null || this.pid <= 1) return;
+    if (!this.groupSignal(signal) && !this.exited) this.child?.kill(signal);
   }
 
   private taskkill(): void {
