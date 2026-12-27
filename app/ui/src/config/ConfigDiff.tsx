@@ -50,7 +50,9 @@ export function ConfigDiff({
         {diff.binary || diff.tooLarge ? (
           <p>{diff.binary ? "A binary file" : "Too large to show"}</p>
         ) : diff.hunks.length > 0 ? (
-          <HunkView hunks={diff.hunks} />
+          <section aria-label={`Changes to ${visibleText(preview.label)}`}>
+            <HunkView hunks={diff.hunks} />
+          </section>
         ) : (
           <p>No change to the text</p>
         )}
