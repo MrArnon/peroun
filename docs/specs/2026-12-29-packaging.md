@@ -227,11 +227,14 @@ line after the note.
 
 - In `xtask/docker/*.Dockerfile`, every `FROM` names `<image>[:<tag>]@sha256:<64 lowercase hex>`
   (an optional `--platform=` flag and `AS <stage>` allowed), or a stage named by an earlier
-  `AS`. Rule text: `FROM without a digest`.
+  `AS`. Rule text: `FROM without a digest`. A `COPY --from=` value is held to the same rule (a
+  stage's number also passes).
 - In the same files, every `RUN` instruction (its continuation lines joined) that holds the word
-  `curl` or `wget` also holds `sha256sum -c` or `sha256sum --check`. Rule text: `download without
-  a checksum`.
-- In `.github/workflows/*.yml`, every `uses:` value is a local path (`./…`) or
+  `curl` or `wget` also holds `sha256sum -c` or `sha256sum --check`, and every `ADD` with an
+  `http://`, `https://` or `git@` source has a `--checksum=sha256:` flag. Rule text: `download
+  without a checksum`.
+- In `.github/workflows/*.yml` and `*.yaml`, and in every `action.yml` or `action.yaml` under
+  `.github/`, every `uses:` value is a local path (`./…`) or
   `<owner>/<repo>[/<path>]@<40 lowercase hex>`. Rule text: `action not pinned by SHA`.
 
 **unsafe code** (`xtask/src/unsafe_code.rs`). AGENTS.md's "Unsafe code" section holds a table
@@ -800,3 +803,5 @@ verification record lists them under "Open: owner".
 - **Parts of a word.** An address or home-folder match is masked when it holds any run of letters
   and digits of a listed word, not only the whole word, so a match that stops inside a multi-part
   word (`/Users/<first>` against `<first> <last>`) shows no part of it.
+- **More image and action forms.** The `image pins` step also reads `ADD` downloads, `COPY --from=`
+  images, `.yaml` workflows and composite actions' `action.yml` files under `.github/`.

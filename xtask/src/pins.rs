@@ -233,6 +233,36 @@ pub fn dockerfile_findings(path: &str, text: &str) -> Vec<Finding> {
                     stages.insert(stage.to_ascii_lowercase());
                 }
             }
+            "ADD" => {
+                let first = instruction.lines().next().unwrap_or("");
+                let words: Vec<&str> = first.split_whitespace().skip(1).collect();
+                let (flags, paths): (Vec<&str>, Vec<&str>) =
+                    words.iter().partition(|w| w.starts_with("--"));
+                let sources = &paths[..paths.len().saturating_sub(1)];
+                let remote = sources.iter().any(|w| {
+                    let w = w.to_ascii_lowercase();
+                    w.starts_with("http://") || w.starts_with("https://") || w.starts_with("git@")
+                });
+                let checked = flags.iter().any(|f| f.starts_with("--checksum=sha256:"));
+                if remote && !checked {
+                    found.push(finding(path, line, "download without a checksum"));
+                }
+            }
+            "COPY" => {
+                let first = instruction.lines().next().unwrap_or("");
+                let from = first
+                    .split_whitespace()
+                    .skip(1)
+                    .take_while(|w| w.starts_with("--"))
+                    .find_map(|w| w.strip_prefix("--from="));
+                if let Some(image) = from {
+                    let staged = stages.contains(&image.to_ascii_lowercase())
+                        || image.bytes().all(|b| b.is_ascii_digit());
+                    if !staged && !pinned_image_re().is_match(image) {
+                        found.push(finding(path, line, "FROM without a digest"));
+                    }
+                }
+            }
             "RUN" => {
                 let script = without_comments(&instruction);
                 let checked =
@@ -272,8 +302,15 @@ fn is_dockerfile(path: &str) -> bool {
 }
 
 fn is_workflow(path: &str) -> bool {
-    path.strip_prefix(".github/workflows/")
-        .is_some_and(|name| !name.contains('/') && name.ends_with(".yml"))
+    let yaml = |name: &str| name.ends_with(".yml") || name.ends_with(".yaml");
+    let workflow = path
+        .strip_prefix(".github/workflows/")
+        .is_some_and(|name| !name.contains('/') && yaml(name));
+    let action = path.strip_prefix(".github/").is_some_and(|rest| {
+        let name = rest.rsplit('/').next().unwrap_or(rest);
+        name == "action.yml" || name == "action.yaml"
+    });
+    workflow || action
 }
 
 pub fn scan(root: &Path) -> Result<Vec<Finding>, String> {
