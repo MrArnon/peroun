@@ -1,5 +1,4 @@
 import type { LiveSession } from "../api";
-import { MASK } from "../config/limits";
 import type {
   ConfigOverview,
   HookRow,
@@ -28,6 +27,8 @@ type Json = Record<string, unknown>;
 
 const ORDER: Level[] = ["managed", "commandLine", "local", "project", "user"];
 const SECRET = /(TOKEN|SECRET|PASSWORD|_KEY)$/;
+// The core's mask, kept here so the demo pulls no configuration module into its first chunk.
+const MASK = "\u2022\u2022\u2022";
 
 export const isConfigCommand = (cmd: string) => cmd.startsWith("config_");
 
@@ -41,11 +42,7 @@ export const masked = (text: string) => text.replaceAll(FAKE_TOKEN, MASK);
 
 function leaves(value: Json, prefix: string[] = []): [string[], unknown][] {
   return Object.entries(value).flatMap(([k, v]): [string[], unknown][] =>
-    k === "hooks" && prefix.length === 0
-      ? []
-      : isObject(v) && k !== "statusLine"
-        ? leaves(v, [...prefix, k])
-        : [[[...prefix, k], v]],
+    isObject(v) && Object.keys(v).length > 0 ? leaves(v, [...prefix, k]) : [[[...prefix, k], v]],
   );
 }
 
@@ -56,7 +53,9 @@ export const settingsOf = (items: DemoItem[], folder: string | null) =>
   items.filter((i) => i.kind === "settings" && (i.folder === null || i.folder === folder));
 
 function views(items: DemoItem[], folder: string | null, version: number): SettingsView[] {
-  return settingsOf(items, folder).map((i) => {
+  const rank = (i: DemoItem) => ORDER.indexOf(i.level);
+  const files = settingsOf(items, folder).sort((a, b) => rank(a) - rank(b));
+  return files.map((i) => {
     const rows = leaves(parse(i.text)).map(
       ([path, v]): SettingRow => ({
         path: path.join("."),
