@@ -140,8 +140,9 @@ test("respond_failure_shows_notice", async () => {
     input: { command: "ls" },
     canAllowAlways: false,
   });
+  const allow = await screen.findByRole("button", { name: "Allow once" });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
+    fireEvent.click(allow);
   });
   expect(await screen.findByText(/resp boom/)).toBeInTheDocument();
 });

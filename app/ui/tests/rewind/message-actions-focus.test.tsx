@@ -44,7 +44,7 @@ test.each([
   send({ kind: "userPrompt", text: "fake message", uuid: "uuid-fake-focus" } as StoreEvent);
   send({ kind: "turnEnd", isError: false, durationMs: 1 } as StoreEvent);
 
-  const button = screen.getByRole("button", { name: "Message actions" });
+  const button = await screen.findByRole("button", { name: "Message actions" });
   button.focus();
   fireEvent.keyDown(button, { key: "ArrowDown" });
   await act(async () => {

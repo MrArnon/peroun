@@ -33,9 +33,10 @@ function mount() {
   );
 }
 
-function idleMessage(text = "the message text", uuid: string | undefined = UUID) {
+async function idleMessage(text = "the message text", uuid: string | undefined = UUID) {
   send({ kind: "userPrompt", text, ...(uuid ? { uuid } : {}) } as StoreEvent);
   send({ kind: "turnEnd", isError: false, durationMs: 1 } as StoreEvent);
+  await screen.findAllByRole("button", { name: "Message actions" });
 }
 
 const actionsButton = () => screen.getByRole("button", { name: "Message actions" });
@@ -70,8 +71,8 @@ afterEach(cleanup);
 
 test("actions_only_on_messages_with_ids", async () => {
   mount();
-  idleMessage("with an id", UUID);
-  idleMessage("without an id", undefined);
+  await idleMessage("with an id", UUID);
+  await idleMessage("without an id", undefined);
   send({
     kind: "assistantMessage",
     messageId: "m-fake-1",
@@ -87,9 +88,9 @@ test("actions_only_on_messages_with_ids", async () => {
   expect(mocks.agentRewindFiles).toHaveBeenCalledWith("s-1", UUID);
 });
 
-test("menu_keys", () => {
+test("menu_keys", async () => {
   mount();
-  idleMessage();
+  await idleMessage();
   const button = actionsButton();
   const menu = openMenu();
   const items = within(menu).getAllByRole("menuitem");
@@ -119,7 +120,7 @@ test("rewind_calls_the_core", async () => {
     reason: "No files changed since this message",
   });
   mount();
-  idleMessage();
+  await idleMessage();
   await choose(REWIND);
   await flush();
   expect(mocks.agentRewindFiles).toHaveBeenCalledTimes(1);
@@ -129,7 +130,7 @@ test("rewind_calls_the_core", async () => {
 
 test("cancel_adds_nothing", async () => {
   mount();
-  idleMessage();
+  await idleMessage();
   const before = store.get("s-1").items.length;
   await choose(REWIND);
   await flush();
@@ -142,7 +143,7 @@ test("fork_hands_over_the_session_and_text", async () => {
   const session = live("s-2", "/fake/work", "ready");
   mocks.agentFork.mockResolvedValueOnce({ outcome: "forked", session, rewound: null });
   mount();
-  idleMessage("the message text");
+  await idleMessage("the message text");
 
   await choose(FORK);
   await flush();
@@ -180,6 +181,7 @@ test("running_and_closed_disable", async () => {
   mount();
   send({ kind: "userPrompt", text: "the message text", uuid: UUID } as StoreEvent);
   expect(store.get("s-1").running).toBe(true);
+  await screen.findByRole("button", { name: "Message actions" });
 
   expectAllDisabled("Stop the agent first");
   await flush();
@@ -205,7 +207,7 @@ test("busy_while_in_flight", async () => {
     }),
   );
   mount();
-  idleMessage();
+  await idleMessage();
   await choose(FORK);
   expect(mocks.agentFork).toHaveBeenCalledWith("s-1", UUID, false);
   const button = actionsButton();
@@ -224,7 +226,7 @@ test("busy_while_in_flight", async () => {
 test("failure_becomes_a_notice", async () => {
   mocks.agentRewindFiles.mockRejectedValue(new Error("boom"));
   mount();
-  idleMessage();
+  await idleMessage();
   await choose(REWIND);
   await flush();
   expect(mocks.agentRewindFiles).toHaveBeenCalledWith("s-1", UUID);
