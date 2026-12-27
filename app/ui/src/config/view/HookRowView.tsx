@@ -11,7 +11,10 @@ export function HookRowView({ hook, open }: { hook: HookRow; open: OpenDrill }) 
     hook.matcher === null ? "every" : withMarks(hook.matcher)
   }`;
   return (
-    <li className={hook.on ? "cfg-hook" : "cfg-hook cfg-hook-off"}>
+    <li
+      className={hook.on ? "cfg-hook" : "cfg-hook cfg-hook-off"}
+      data-key={`${hook.level}\n${hook.event}\n${hook.matcher ?? ""}\n${hook.command}`}
+    >
       <div className="cfg-hook-line">
         <span className="cfg-level-word">{LEVEL_WORDS[hook.level]}</span>{" "}
         <span className="cfg-matcher">
