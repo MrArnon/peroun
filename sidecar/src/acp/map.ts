@@ -191,11 +191,19 @@ type DiffChoice = {
   filePath: string | null;
   kept: Diff[];
   bytes: number;
+  escaped: number;
   tooLarge: boolean;
   others: number;
 };
 
-const NO_DIFFS: DiffChoice = { filePath: null, kept: [], bytes: 0, tooLarge: false, others: 0 };
+const NO_DIFFS: DiffChoice = {
+  filePath: null,
+  kept: [],
+  bytes: 0,
+  escaped: 0,
+  tooLarge: false,
+  others: 0,
+};
 
 /**
  * Room a tool event leaves beside its diffs' escaped text: the title, path, raw input (escaped
@@ -234,7 +242,56 @@ function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
     bytes = total;
     escaped = grown;
   }
-  return { filePath, kept, bytes, tooLarge, others: others.size };
+  return { filePath, kept, bytes, escaped, tooLarge, others: others.size };
+}
+
+const diffBytes = (d: Diff) =>
+  (d.oldText === null ? 0 : Buffer.byteLength(d.oldText)) + Buffer.byteLength(d.newText);
+const diffEscaped = (d: Diff) => escapedBytes(d.oldText) + escapedBytes(d.newText);
+
+/** The card event as a tool call first sends it, the largest form a call's shape takes. */
+const cardEvent = (id: string, s: Shape): AgentEvent => ({
+  kind: "assistantMessage",
+  messageId: `acp-tool-${id}`,
+  blocks: [{ type: "toolUse", id, name: s.name, input: s.input }],
+});
+
+/** Room left for a permission card's or update's own fields beside the card's shape. */
+const CARD_MARGIN = 1_024;
+const CARD_LIMIT = MAX_EVENT_BYTES - CARD_MARGIN;
+
+/** An upper bound of the card's size: escaping writes at most 6 bytes per UTF-16 unit. */
+function cardBound(c: Call): number {
+  const units =
+    2 * c.title.length +
+    2 * c.id.length +
+    (c.raw?.length ?? 0) +
+    (c.diffs.filePath ?? c.location ?? "").length;
+  return c.diffs.escaped + 6 * units + 64 * c.diffs.kept.length + 4_096;
+}
+
+/** Leaves out the last kept diffs, then the raw input, until the call's card fits one event. */
+function fitCard(c: Call): void {
+  if (cardBound(c) <= CARD_LIMIT) return;
+  let over = eventBytes(cardEvent(c.id, shapeOf(c))) - CARD_LIMIT;
+  while (over > 0) {
+    const kept = [...c.diffs.kept];
+    if (kept.length === 0) {
+      if (c.raw === null) return;
+      c.raw = null;
+    } else {
+      let freed = 0;
+      while (kept.length > 0 && freed < over) freed += diffEscaped(kept.pop() as Diff);
+      c.diffs = {
+        ...c.diffs,
+        kept,
+        bytes: kept.reduce((n, d) => n + diffBytes(d), 0),
+        escaped: kept.reduce((n, d) => n + diffEscaped(d), 0),
+        tooLarge: true,
+      };
+    }
+    over = eventBytes(cardEvent(c.id, shapeOf(c))) - CARD_LIMIT;
+  }
 }
 
 const NAMES: ReadonlyMap<string, string> = new Map([
@@ -471,6 +528,9 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
       const text = decodeRawInput(raw);
       c.raw = text !== null && Buffer.byteLength(text) <= room() - bytes ? text : null;
     }
+    const diffs = c.diffs.bytes;
+    fitCard(c);
+    bytes -= diffs - c.diffs.bytes;
     if (c.raw !== null) bytes += Buffer.byteLength(c.raw);
     c.bytes = bytes;
     state += bytes;
@@ -517,11 +577,7 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     applyState(c, u.content, u.rawInput, "rawInput" in u, isFinal(u.status));
     calls.set(id, c);
     c.sent = shapeOf(c);
-    out({
-      kind: "assistantMessage",
-      messageId: `acp-tool-${id}`,
-      blocks: [{ type: "toolUse", id, name: c.sent.name, input: c.sent.input }],
-    });
+    out(cardEvent(id, c.sent));
     if (isFinal(c.status)) finish(c);
   };
 
@@ -565,6 +621,7 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     if (decoded && decoded.diffs.length > 0)
       c.diffs = chooseDiffs(decoded.diffs, MAX_CALL_DIFF_BYTES);
     if ("rawInput" in tc) c.raw = decodeRawInput(tc.rawInput);
+    fitCard(c);
     return shapeOf(c);
   };
 

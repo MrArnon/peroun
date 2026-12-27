@@ -95,6 +95,32 @@ test("a_diff_that_grows_when_escaped_never_makes_a_tool_card_too_large", () => {
   expect(events.at(-1)).toMatchObject({ kind: "toolResult", toolUseId: "fake-edit" });
 });
 
+test("a_card_whose_other_fields_grow_when_escaped_still_fits_one_event", () => {
+  const lone = "\ud800";
+  const path = `/${lone.repeat(4_095)}`;
+  const events = mapped([
+    {
+      sessionUpdate: "tool_call",
+      toolCallId: "fake-room",
+      title: lone.repeat(500),
+      kind: "execute",
+      locations: [{ path }],
+      rawInput: "\u{1F600}".repeat(65_534),
+      content: [{ type: "diff", path, oldText: "\u0001".repeat(1_354_000), newText: "" }],
+    },
+    { sessionUpdate: "tool_call_update", toolCallId: "fake-room", status: "completed" },
+  ]);
+  expect(events.filter((e) => eventBytes(e) > MAX_EVENT_BYTES)).toEqual([]);
+  expect(events.some((e) => e.kind === "notice" && e.text === TEXT.eventTooLarge)).toBe(false);
+  const card = events.find((e) => e.kind === "assistantMessage") as Extract<
+    AgentEvent,
+    { kind: "assistantMessage" }
+  >;
+  expect(card.blocks[0]).toMatchObject({ type: "toolUse", id: "fake-room" });
+  expect(JSON.stringify(card)).toContain("diff too large to show");
+  expect(events.at(-1)).toMatchObject({ kind: "toolResult", toolUseId: "fake-room" });
+});
+
 const FAKE = fileURLToPath(new URL("../../fixtures/acp/fake-agent.mjs", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "peroun-acp-minors-"));
 const sessions: AgentSession[] = [];
