@@ -392,7 +392,11 @@ fn one_notice_per_session_per_write() {
     }
     std::thread::sleep(Duration::from_millis(300));
     for key in [&a, &b] {
-        assert_eq!(config_notices(&host, key), [want.clone()], "{key}");
+        assert_eq!(
+            config_notices(&host, key),
+            std::slice::from_ref(&want),
+            "{key}"
+        );
         assert_eq!(emitted_notices(&events, key, &want), 1, "{key}");
     }
     host.shutdown();
