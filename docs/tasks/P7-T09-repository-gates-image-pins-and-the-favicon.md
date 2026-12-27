@@ -2,10 +2,10 @@
 id: P7-T09
 title: "Repository gates, image pins and the favicon"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T05]
-test_commit: null
-feat_commit: null
+test_commit: 8d265bb862fba4e5fa079938ea36b633dadf2220
+feat_commit: ba50dc5c1575635dd183e8314ed9d58d595c3d6e
 ---
 
 # P7-T09: Repository gates, image pins and the favicon

@@ -2,10 +2,10 @@
 id: P7-T05
 title: "Interfaces"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P6-T13]
-test_commit: null
-feat_commit: null
+test_commit: 87ca0067719204a2329b87ec7372bc6b19d6a84c
+feat_commit: e17c13ff32533cd2209f46bce5915bc464c5bdd8
 ---
 
 # P7-T05: Interfaces

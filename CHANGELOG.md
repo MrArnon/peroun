@@ -7,6 +7,26 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
+### Added
+
+- Linux arm64 builds: `.deb`, `.rpm` and AppImage.
+- Every release file comes with a build provenance attestation:
+  `gh attestation verify <file> --repo MrArnon/peroun` shows which workflow run built it.
+
+### Fixed
+
+- The app's page icon is Peroun's mark.
+- On Windows, quitting Peroun, or the agent sidecar ending, now ends the programs the agents
+  started, also those an agent left behind when it exited on its own; ending agents at quit no
+  longer waits for a slow lookup. When Windows does not let Peroun group them, they end as in 0.9.0.
+  See [Windows limits](README.md#windows-limits).
+- On Windows, closing a terminal tab ends the programs started in it, also those its shell left
+  running after it exited; a program in the tab that asks to break away from it fails to start.
+  When Windows does not let Peroun group a tab's programs, the tab ends them as 0.9.0 did.
+  See [Windows limits](README.md#windows-limits).
+
 ## [0.9.0] - 2026-12-27
 
 ### Added

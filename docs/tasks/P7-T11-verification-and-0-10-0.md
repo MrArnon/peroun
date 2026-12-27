@@ -2,10 +2,10 @@
 id: P7-T11
 title: "Verification and 0.10.0"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T05, P7-T06, P7-T07, P7-T08, P7-T09, P7-T10]
 test_commit: null
-feat_commit: null
+feat_commit: 7444ad1
 ---
 
 # P7-T11: Verification and 0.10.0

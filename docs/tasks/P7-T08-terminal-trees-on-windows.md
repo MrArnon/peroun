@@ -2,10 +2,10 @@
 id: P7-T08
 title: "Terminal trees on Windows"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T06]
-test_commit: null
-feat_commit: null
+test_commit: 69f9d1743cc8f35019040fa0a985f18d5e63b3b8
+feat_commit: 323bc7866bf584203c0b536d1038bfee683222af
 ---
 
 # P7-T08: Terminal trees on Windows

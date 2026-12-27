@@ -2,10 +2,10 @@
 id: P7-T10
 title: "Release provenance, arm64 Linux and channels"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T05]
-test_commit: null
-feat_commit: null
+test_commit: d2c07cbb5c5ffe6bf4a80b3b0020d43e19ecaeb4
+feat_commit: 64342057b39f92e68935ebdae4b1238546c08a5b
 ---
 
 # P7-T10: Release provenance, arm64 Linux and channels

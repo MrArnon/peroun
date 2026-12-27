@@ -171,17 +171,17 @@ files, not the table.
 | [P6-T12](P6-T12-settings-agents.md) | Settings → Agents | plan-6-other-providers | done | P6-T10 |
 | [P6-T13](P6-T13-verification-and-0-9-0.md) | Verification and 0.9.0 | plan-6-other-providers | done | P6-T03, P6-T04, P6-T05, P6-T06, P6-T07, P6-T08, P6-T09, P6-T10, P6-T11, P6-T12 |
 | [P6-T14](P6-T14-other-providers-follow-up.md) | Other providers follow-up (Plan 6b) | plan-6b-other-providers-follow-up | planned | P6-T13 |
-| [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | todo | P2-T14, P7-T11 |
+| [P7-T01](P7-T01-packaging-and-release.md) | Packaging and release | plan-7-packaging-and-release | done | P2-T14, P7-T11 |
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
 | [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) | Windows runtime on hosted runners | plan-7-packaging-and-release | done | P7-T02 |
 | [P7-T04](P7-T04-manual-windows-terminal-check.md) | Manual Windows terminal check | plan-7-packaging-and-release | todo | P7-T03 |
-| [P7-T05](P7-T05-interfaces.md) | Interfaces | plan-7-packaging-and-release | todo | P6-T13 |
-| [P7-T06](P7-T06-windows-process-control.md) | Windows process control | plan-7-packaging-and-release | todo | P7-T05 |
-| [P7-T07](P7-T07-sidecar-job-and-start-times.md) | The sidecar's job and start times | plan-7-packaging-and-release | todo | P7-T06 |
-| [P7-T08](P7-T08-terminal-trees-on-windows.md) | Terminal trees on Windows | plan-7-packaging-and-release | todo | P7-T06 |
-| [P7-T09](P7-T09-repository-gates-image-pins-and-the-favicon.md) | Repository gates, image pins and the favicon | plan-7-packaging-and-release | todo | P7-T05 |
-| [P7-T10](P7-T10-release-provenance-arm64-linux-and-channels.md) | Release provenance, arm64 Linux and channels | plan-7-packaging-and-release | todo | P7-T05 |
-| [P7-T11](P7-T11-verification-and-0-10-0.md) | Verification and 0.10.0 | plan-7-packaging-and-release | todo | P7-T05, P7-T06, P7-T07, P7-T08, P7-T09, P7-T10 |
+| [P7-T05](P7-T05-interfaces.md) | Interfaces | plan-7-packaging-and-release | done | P6-T13 |
+| [P7-T06](P7-T06-windows-process-control.md) | Windows process control | plan-7-packaging-and-release | done | P7-T05 |
+| [P7-T07](P7-T07-sidecar-job-and-start-times.md) | The sidecar's job and start times | plan-7-packaging-and-release | done | P7-T06 |
+| [P7-T08](P7-T08-terminal-trees-on-windows.md) | Terminal trees on Windows | plan-7-packaging-and-release | done | P7-T06 |
+| [P7-T09](P7-T09-repository-gates-image-pins-and-the-favicon.md) | Repository gates, image pins and the favicon | plan-7-packaging-and-release | done | P7-T05 |
+| [P7-T10](P7-T10-release-provenance-arm64-linux-and-channels.md) | Release provenance, arm64 Linux and channels | plan-7-packaging-and-release | done | P7-T05 |
+| [P7-T11](P7-T11-verification-and-0-10-0.md) | Verification and 0.10.0 | plan-7-packaging-and-release | done | P7-T05, P7-T06, P7-T07, P7-T08, P7-T09, P7-T10 |
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
 
 - Plan 1: 17/18 done
@@ -190,6 +190,6 @@ files, not the table.
 - Plan 4: 20/21 done
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
-- Plan 7: 2/11 done
+- Plan 7: 10/11 done
 - Plan 8: 0/1 done
 <!-- progress:end -->

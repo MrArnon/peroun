@@ -1,1 +1,0 @@
-- Linux arm64 builds: `.deb`, `.rpm` and AppImage.

@@ -2,10 +2,10 @@
 id: P7-T07
 title: "The sidecar's job and start times"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T06]
-test_commit: null
-feat_commit: null
+test_commit: 52471e8b21ae9dac11012e26169ceb3416c70257
+feat_commit: dce3f8e40ca70a6c4b19445a1ab223d59126bee7
 ---
 
 # P7-T07: The sidecar's job and start times

@@ -227,7 +227,8 @@ The builds are not signed yet. See [Not signed yet](#not-signed-yet).
 release page over the old one.
 
 **Which agents are supported?**
-One today; see Prerequisites. Peroun talks to agents through one interface so that others can follow.
+Several: the one under Prerequisites, and any installed agent program that speaks the Agent Client
+Protocol, after you allow it once. Peroun talks to every agent through one interface.
 
 ## Documentation
 

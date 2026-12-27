@@ -1,1 +1,0 @@
-- The app's page icon is Peroun's mark.

@@ -2,10 +2,10 @@
 id: P7-T01
 title: "Packaging and release"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P2-T14, P7-T11]
 test_commit: null
-feat_commit: null
+feat_commit: beca794
 ---
 
 # P7-T01: Packaging and release

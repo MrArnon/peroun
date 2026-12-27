@@ -2,10 +2,10 @@
 id: P7-T06
 title: "Windows process control"
 plan: plan-7-packaging-and-release
-status: todo
+status: done
 depends_on: [P7-T05]
-test_commit: null
-feat_commit: null
+test_commit: a27df88517ac00c09a98fe8c966d6d7a39991354
+feat_commit: 934d156ad5e31eb394a804cc844a834aa25509d1
 ---
 
 # P7-T06: Windows process control
