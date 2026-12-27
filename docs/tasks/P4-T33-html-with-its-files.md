@@ -42,11 +42,14 @@ viewer commands, inlines them, and hands the frame the result. Tested against mo
   read with `viewerText` (at most `HTML_CSS_MAX`); images with `viewerBytes` only when the answered
   kind is `image` (SVG included, as `data:image/svg+xml`); fonts with `viewerBytes` by their
   extension (`font/woff2`, `font/woff`, `font/ttf`, `font/otf`). Each probe's id is closed after its
-  read. Four reads at a time; at most `HTML_FILES_MAX` files, `HTML_FILE_MAX` each and
+  read. `HTML_READS_AT_ONCE` (4) reads at a time; at most `HTML_FILES_MAX` files, `HTML_FILE_MAX`
+  each and
   `HTML_FILES_TOTAL` in all; past a cap the rest are skipped as "too large".
 - **Rewriting.** A stylesheet link becomes a `<style>` with the sheet's text, its own `url()`
   references rewritten and its `@import`s replaced by the imported text up to
-  `HTML_IMPORT_DEPTH` levels (a cycle stops at the repeat); `url()` in `style` elements and
+  `HTML_IMPORT_DEPTH` levels (a cycle stops at the repeat); every `</style` in inlined CSS text,
+  any case, is written `<\/style` so a stylesheet cannot end its element and add markup to the
+  `srcdoc`; `url()` in `style` elements and
   attributes rewritten the same way; image and font references become `data:` URLs (base64). The
   document is serialized (`documentElement.outerHTML` with the doctype) and passed through Plan 4's
   `withCsp`, which puts the CSP meta first; a result over `HTML_SRCDOC_MAX` falls back to
@@ -63,12 +66,14 @@ viewer commands, inlines them, and hands the frame the result. Tested against mo
 Plan 4's wrappers, unchanged: `viewerOpenRelative(id, rel)`, `viewerText(id)` and
 `viewerBytes(id)` (`viewer/viewerApi.ts`), `viewerClose(id)` (`api.ts`); Plan 4's
 `withCsp(html: string): string` and `FRAME_CSP` from `viewer/frame/srcdoc.ts`.
-`HTML_FILES_MAX`, `HTML_FILE_MAX`, `HTML_FILES_TOTAL`,
-`HTML_CSS_MAX`, `HTML_IMPORT_DEPTH` and `HTML_SRCDOC_MAX` are in `viewer/html/limits.ts`.
+`HTML_FILES_MAX`, `HTML_FILE_MAX`, `HTML_FILES_TOTAL`, `HTML_CSS_MAX`, `HTML_READS_AT_ONCE`,
+`HTML_IMPORT_DEPTH` and `HTML_SRCDOC_MAX` are in `viewer/html/limits.ts`.
 
 ## Tests
 
-- `stylesheets_are_inlined`, `imports_follow_three_levels` (a fourth is left out; a cycle stops),
+- `stylesheets_are_inlined` (a sheet holding `</STYLE><img src=x>` stays one `style` element with
+  that text escaped, and the serialized page holds no `img` from it),
+  `imports_follow_three_levels` (a fourth is left out; a cycle stops),
   `css_urls_become_data_urls` (quoted, unquoted and escaped forms from P4-S2 E5),
   `images_srcset_and_posters`, `fonts_load_through_font_face`.
 - `only_files_inside_the_root_load`: a refused `viewerOpenRelative` is counted "outside the folder".

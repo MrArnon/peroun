@@ -29,5 +29,11 @@ condition that brings it back:
 - An interactive preview pane on Windows that hosts the system's preview handlers: when the owner
   asks for scrolling previews after using the still preview.
 - A preview inside the pane on Linux: when a desktop offers one on the session bus.
-- SQL on `.xlsx`, `.xls` and `.ods` without the query tool's spreadsheet extension installed: when
-  the owner installs it (Peroun loads it from disk, never installs it).
+- SQL on `.xlsx` and `.xlsm` without the query tool's spreadsheet extension installed: when the
+  owner installs it (Peroun loads it from disk, never installs it).
+- SQL on `.xls`, `.xlsb` and `.ods`, which the query tool cannot read with or without its
+  extension: when the tool gains a reader for them, or a design converts the reader process's rows
+  to a format the tool reads.
+- An operating-system sandbox for the reader process (a system-call or file-access filter on
+  Linux, a sandbox profile on macOS, a low-rights container on Windows): when a parser bug in a
+  reader dependency is reported, or Plan 4c takes it up.

@@ -17,15 +17,16 @@ the four isolated formats; the host's reader pool and the table that talks to a 
 ## Files
 
 - Modify: `crates/peroun-tables/src/isolated.rs` (the `.xls`, `.xlsb` and `.ods` branches),
-  `crates/peroun-tables/src/prescan/{mod,cfb,xls,xlsb,ods}.rs`,
+  `crates/peroun-tables/src/{sheet,open}.rs` and `crates/peroun-tables/src/sheet/**` (the
+  workbook formats behind `SheetTable`), `crates/peroun-tables/src/prescan/{mod,cfb,xls,xlsb,ods}.rs`,
   `app/src-tauri/src/viewer/{isolated,kind}.rs`
-- Tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs` (with the `reader` feature, from
-  `fixtures/viewers-4b/tables/`), `app/src-tauri/tests/viewer_isolated.rs` (with the real reader
-  through `PEROUN_READER`, which `cargo xtask check` sets to the program it built, and with
-  `app/src-tauri/tests/fake-reader.mjs` for crashes, hangs and slow answers),
-  `app/src-tauri/tests/fake-reader.mjs` (speaks the protocol; `FAKE_READER_MODE` = `crash-on-open`,
-  `hang`, `slow-rows`, `echo`), and the updated kind tests in `app/src-tauri/tests/viewer_kinds.rs`
-  (the four formats' rows change from `other` to `table`)
+- Tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs` (`#![cfg(feature = "reader")]`, run
+  in the gate's second invocation, from `fixtures/viewers-4b/tables/`),
+  `app/src-tauri/tests/viewer_isolated.rs` (with the real reader through `PEROUN_READER`, which
+  `cargo xtask check` sets to the program it built; crashes, hangs and slow answers through the
+  reader's test-only requests with `"test": true` in `ReaderSpec.limits_env`), and the updated kind
+  tests in `app/src-tauri/tests/viewer_kinds.rs` (the four formats' rows change from `other` to
+  `table`)
 - Changelog: `changelog.d/viewers-isolated-tables.added.md` ("Parquet, legacy `.xls`, `.xlsb` and
   `.ods` files open as tables, read in a separate process.")
 
@@ -50,13 +51,17 @@ the four isolated formats; the host's reader pool and the table that talks to a 
   text, refused past `SHEET_MAX_CELLS`; a single repeat over `ODS_MAX_ROW_REPEAT` rows or
   `ODS_MAX_COL_REPEAT` columns that holds a value is refused.
 - Refusals answer `TableError::TooLarge(SHEET_TOO_LARGE)`, or `Unreadable` for a broken structure.
-  The pre-scan reads the opened handle, then rewinds it for the library.
+  The pre-scan reads the opened handle, then rewinds it for the library. `check` is
+  `check_with_limits(file, format, &PrescanLimits::DEFAULT)`; the tests pass smaller limits, so a
+  bound is checked at N and N + 1 with files of kilobytes, never the 512 MiB a real
+  `CFB_MAX_SECTORS` + 1 file would take.
 
 ### Opening and kinds
 
-- `open_isolated` runs `prescan::check`, then the spreadsheet library on the same handle (its
-  `.xls`, `.xlsb` and `.ods` readers, with Plan 4's page and sample budgets), and `Info.isolated`
-  is `true`.
+- `isolated::open` runs `prescan::check`, then the spreadsheet library on the same handle (its
+  `.xls`, `.xlsb` and `.ods` readers, with Plan 4's page and sample budgets) through `SheetTable`,
+  which this task makes hold any of the library's workbook readers (`Format::{Xls, Xlsb, Ods}`
+  added by P4-T21); `Table::open_isolated` (P4-T21's, in `api.rs`) sets `Info.isolated`.
 - `viewer/kind.rs`: the Parquet magic at the start and end, a compound file holding a `Workbook`
   or `Book` stream, a ZIP holding `xl/workbook.bin`, and a ZIP whose first entry `mimetype` holds
   `application/vnd.oasis.opendocument.spreadsheet` are kind `table` with the `TableFormat`
@@ -67,8 +72,10 @@ the four isolated formats; the host's reader pool and the table that talks to a 
 - `ReaderPool::open` starts `spec.program --serve` with `env_clear()` (plus `PEROUN_READER_LIMITS`
   only when `spec.limits_env` is set, which only tests do), its working folder the app's temporary
   folder, stdin and stdout piped, stderr read on a thread and dropped past `READER_STDERR_KEPT`;
-  on Windows inside a `Job::kill_on_close()` with `limit_memory(READER_JOB_MAX)`. It waits for the
-  `open` answer within `READER_START` + `READER_OPEN`.
+  on Windows inside a `Job::kill_on_close()` with `limit_memory(READER_JOB_MAX)` and
+  `limit_active_processes(1)`, the reader assigned to the job before its first request. It waits
+  for the `open` answer within `READER_START` + `READER_OPEN`. A spec without a program answers
+  `READER_MISSING` and starts nothing.
 - Each `ReaderTable` method sends one request and waits within `READER_PAGE` (rows, info) or
   `READER_LONG` (sort, filter, find); past it, or when the reader exits or answers a broken line,
   the reader is killed (the job on Windows) and the method answers `READER_FAILED` ("This file is
@@ -78,6 +85,9 @@ the four isolated formats; the host's reader pool and the table that talks to a 
   ends readers idle for `READER_IDLE`; the next call on such a table starts a reader again, reopens
   the file and replays the sheet, header, sort and filter it had.
 - `close` sends `close`, waits 2 s, then kills.
+- `one_shot(op, timeout)` starts a reader as `open` does (same environment, job and limits),
+  sends the one request, waits within `timeout`, then ends the reader (`close`, then kill); it
+  counts toward `READERS_MAX` while it runs, and answers `READER_FAILED` on a crash or timeout.
 
 ## Interfaces
 
@@ -85,24 +95,35 @@ Copied verbatim from P4-T21:
 
 ```rust
 pub enum IsolatedFormat { Parquet, Xls, Xlsb, Ods }
-pub mod prescan { pub fn check(file: &mut File, format: IsolatedFormat) -> Result<(), TableError>; }
+pub struct PrescanLimits { pub cfb_sectors: u64, pub cfb_stream: u64, pub biff_records: u64,
+    pub sheet_cells: u64, pub shared_strings: u64, pub ods_row_repeat: u64,
+    pub ods_col_repeat: u64 }
+impl PrescanLimits { pub const DEFAULT: PrescanLimits; }
+pub mod prescan {
+    pub fn check(file: &mut File, format: IsolatedFormat) -> Result<(), TableError>;
+    #[doc(hidden)]
+    pub fn check_with_limits(file: &mut File, format: IsolatedFormat, limits: &PrescanLimits)
+        -> Result<(), TableError>;
+}
 impl Table {
     #[cfg(feature = "reader")]
     pub fn open_isolated(path: &Path, root: &Path, format: IsolatedFormat)
         -> Result<Table, TableError>;
 }
+pub struct TablePage { pub rows: Vec<Row>, pub numbers: Vec<u64> }
+pub use peroun_reader_protocol::CellRef;
 pub trait TableOps: Send {
     fn info(&self) -> Result<Info, String>;
     fn select_sheet(&mut self, sheet: usize) -> Result<(), String>;
     fn set_header(&mut self, header: bool) -> Result<(), String>;
-    fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, String>;
+    fn rows(&mut self, offset: u64, limit: usize) -> Result<TablePage, String>;
     fn sort(&mut self, column: Option<usize>, descending: bool) -> Result<(), String>;
     fn find(&mut self, query: &str, from: Option<CellRef>, backwards: bool)
         -> Result<Option<CellRef>, String>;
     fn filter(&mut self, filter: Option<TableFilter>) -> Result<(), String>;
     fn close(&mut self);
 }
-pub struct ReaderSpec { pub program: PathBuf, pub limits_env: Option<String> }
+pub struct ReaderSpec { pub program: Option<PathBuf>, pub limits_env: Option<String> }
 impl ReaderPool {
     pub fn new(spec: ReaderSpec, now: Arc<dyn Fn() -> Instant + Send + Sync>) -> ReaderPool;
     pub fn open(&self, path: &Path, root: &Path, format: IsolatedFormat)
@@ -114,12 +135,20 @@ impl ReaderPool {
 pub fn open_isolated(tables: &TableState, pool: &ReaderPool, granted: &Granted,
     format: IsolatedFormat) -> Result<TableInfo, String>;
 pub fn reader_program() -> Option<PathBuf>;
+pub fn write_request(output: &mut impl Write, request: &Request) -> io::Result<()>;
+pub fn read_answer(input: &mut impl BufRead, max: usize) -> Result<Option<Answer>, LineError>;
+impl Job { pub fn limit_memory(&self, bytes: u64) -> io::Result<()>;
+    pub fn limit_active_processes(&self, count: u32) -> io::Result<()>; }    // Windows
 pub const READER_FAILED: &str = "This file is too large or too damaged to read here";
 pub const READER_EVICTED: &str = "Closed to make room; Reload";
+pub const READER_MISSING: &str = "This file needs Peroun's reader, which is missing; reinstall Peroun";
 ```
 
-`one_shot` starts a reader that serves one request and ends (lane K's previews use it), within the
-pool's count.
+The `READER_*` limits are `peroun_reader_protocol::limits`'; the fixed lines are the host's
+`viewer/limits.rs`. The test-only requests (`testCrash`, `testHang`, `testSlowRows`, `testEcho`)
+and their answers are the spec's (Interfaces, The reader's protocol); a test sends them by
+building a pool whose `limits_env` holds `{"test": true}` and calling the reader through it, or
+through `one_shot`.
 
 ## Tests
 
@@ -131,21 +160,30 @@ pool's count.
   under 16 MiB allocated).
 - `honest_files_pass_the_pre_scans`: every honest `.xls`, `.xlsb` and `.ods` fixture passes and
   opens.
-- `prescan_limits_hold_at_n_and_n_plus_one`: each pre-scan constant, with fixtures made by the test
-  at N and N + 1.
+- `prescan_limits_hold_at_n_and_n_plus_one`: each `PrescanLimits` field, through
+  `check_with_limits` with small limits (for example 64 sectors, 1,000 records) and files the test
+  makes at N and N + 1; `PrescanLimits::DEFAULT` equals the constants.
 - `xls_xlsb_ods_open_isolated`: sheets, header sniffing, dates and errors as Plan 4's `.xlsx`
-  tests expect; `Info.isolated` true.
+  tests expect; `Info.isolated` true; Plan 4's `.xlsx` tests still pass.
 - `isolated_formats_are_tables` (kind tests): each format by its bytes, a misleading extension
   included; a `.xls`-named text file stays `code`.
-- `isolated_tables_page_sort_and_find`: through the table commands on the real reader.
-- `a_crashed_reader_answers_the_fixed_line` and `the_app_goes_on_after_a_reader_crash`: with the
-  fake in `crash-on-open` and `echo` modes; after the crash another table opens.
-- `slow_readers_are_killed_at_the_limit`: `hang` with an injected `READER_PAGE` of 2 s; the process
-  is gone after.
-- `readers_start_clean`: the fake in `echo` mode reports its environment (empty but
-  `PEROUN_READER_LIMITS` when set), its arguments (`--serve` only) and its working folder.
+- `isolated_tables_page_sort_and_find`: through the table commands on the real reader;
+  `TableRows.numbers` are the file's rows after a sort.
+- `a_crashed_reader_answers_the_fixed_line` and `the_app_goes_on_after_a_reader_crash`: a reader
+  sent `testCrash` answers `READER_FAILED` on the next call; another table opens after.
+- `slow_readers_are_killed_at_the_limit`: `testHang` with an injected `READER_PAGE` of 2 s; the
+  process is gone after. `testSlowRows` of 1 s with the same limit answers.
+- `readers_start_clean`: `testEcho` shows an environment empty but `PEROUN_READER_LIMITS`, the
+  arguments `--serve` only and the app's temporary folder as the working folder.
 - `pool_holds_at_most_four`, `idle_readers_end` (injected clock), `a_reopened_reader_returns_to_its_place`
   (sheet, header, sort and filter replayed), `closing_the_tab_ends_the_reader`.
+- `one_shot_serves_one_request`: `one_shot(TestEcho)` answers and the reader is gone after; a
+  `testHang` one-shot answers `READER_FAILED` after an injected 2 s timeout.
+- `a_missing_reader_says_so`: a spec without a program answers `READER_MISSING` from `open` and
+  `one_shot`.
+- `pool_readers_run_in_a_limited_job` (`#[cfg(windows)]`, hosted runner): `testEcho`'s `limits`
+  shows the job's process memory limit of `READER_JOB_MAX` and an active-process limit of 1 (the
+  limits themselves are `job_limits_memory_on_windows` and `job_limits_processes_on_windows`, P4-T22).
 
 ## Steps
 

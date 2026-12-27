@@ -80,7 +80,9 @@ Each item of the Plan 4b list is in, cut where it is very large. What is cut, an
 | PDF character maps | The standard fonts that the PDF library ships beside its maps | Some of them are under the SIL Open Font License, which the allowlist does not hold; system fonts stand in, as today | The allowlist gains that licence, or an allowlisted font set covers the fourteen standard fonts |
 | Preview on Windows | An interactive preview pane hosting the system's preview handlers inside Peroun's window | It needs native child windows over the webview and COM hosting with unsafe code across the app; a still image from the system gives the value for most files | The owner asks for scrolling previews on Windows after using the still preview |
 | Preview on Linux | A preview inside the pane | Linux has no system preview service that draws into another program's window | A desktop offers one on the session bus |
-| SQL on tables | `.xlsx`, `.xls` and `.ods` when the query tool has no reader for them installed | Its spreadsheet reader is an extension it would download, and Peroun never lets it reach the network | The owner installs the extension; Peroun then loads it from disk (`LOAD`, never `INSTALL`) |
+| SQL on `.xlsx` | `.xlsx` and `.xlsm` when the query tool's spreadsheet extension is not installed | Its spreadsheet reader is an extension it would download, and Peroun never lets it reach the network | The owner installs the extension; Peroun then loads it from disk (`LOAD`, never `INSTALL`) |
+| SQL on `.xls`, `.xlsb`, `.ods` | SQL on these three formats at all | The query tool has no reader for them, with or without its extension | The query tool gains a reader for them, or Peroun converts the reader process's rows to a format the tool reads (a Plan 4c design) |
+| Reader sandbox | An operating-system sandbox for `peroun-reader` (a system-call filter or a file-access sandbox on Linux, a sandbox profile on macOS, a low-rights container on Windows) | Each is a platform design of its own; Plan 4b bounds the reader's memory, files, descriptors and children instead (Section 4) | A parser bug in a reader dependency is reported, or Plan 4c takes it up |
 
 These rows go to [P4-T38](../tasks/P4-T38-viewers-second-follow-up.md) (Plan 4c, planned), with
 the conditions above.
@@ -88,8 +90,11 @@ the conditions above.
 ## Anti-goals
 
 - Peroun or a program it starts opening a network connection. The reader process has no network
-  code; the query tool runs with extension downloads off and every file access off after it has
-  loaded the one file.
+  code, and after it opens its file it can open no new descriptor (Unix) and start no program;
+  the query tool runs with extension downloads off and every file access off after it has
+  loaded the one file. What this does not cover (a memory-safety bug in a reader dependency on
+  Windows, a system handler the shell runs for a preview) is a known limit, with the reader
+  sandbox in [Not in this plan](#not-in-this-plan).
 - A document's script running: HTML, SVG, PDF, notebook and slide content stays inert; widgets are
   drawn from saved state by Peroun's own code.
 - A table file crashing the app: every format whose reader cannot be bounded in process is read in
@@ -240,7 +245,10 @@ Pane drop target  ────────────────────�
   ```
 
   The mention is written as the message box writes one (quoted when the path holds a space, `./`
-  before a leading `~`, `@` or `-`); at most 10 quoted lines a comment, then `> …`; a line longer
+  before a leading `~`, `@` or `-`), with the range right after it and outside the quotes:
+  `@"src/a b.ts"#12-14`. P4-S2 (E11) checks from the agent's documentation which range form it
+  reads (`#12-14` or `#L12-14`) and rules the form; at most 10 quoted lines a comment, then `> …`; a
+  line longer
   than 500 characters is cut with `…`.
 - **When the file changes.** Comments keep their line numbers; one whose lines no longer hold the
   text they had shows "The lines changed" and is still sent, quoting the text it was written on.
@@ -320,7 +328,9 @@ button; the count is in a status region.
   git, and checks `duckdb --version` against the version the probe sets (P4-S2, E3). Settings →
   Viewers shows "Query tool: `duckdb` 1.x at /path" or "No query tool found", with "Choose…" (the
   core's own file dialog; the page never names a program) and "Use found". A tool older than the
-  floor says "This query tool is too old for safe use here".
+  floor says "This query tool is too old for safe use here". The chosen program is kept as
+  `queryTool` in `viewers.json` in the app's config folder, which only Choose… and Use found
+  write (atomic replace, at most 4 KiB); the owner's `settings.json` stays read-only to the app.
 - **The SQL bar.** In a table view of a CSV, TSV, Parquet or (when the tool has its spreadsheet
   reader installed) `.xlsx` file, "SQL" opens a bar: a text field holding
   `SELECT * FROM t LIMIT 100`, "Run" (⌘Enter, Ctrl+Enter) and "Back to the file". The file is the
@@ -335,8 +345,10 @@ button; the count is in a status region.
 
 #### Security
 
-Each run starts the tool as an argument list, `duckdb -init <empty file> -json`, with its working
-folder a new empty scratch folder that is removed after, and writes to its standard input:
+Each run starts the tool as an argument list, `duckdb -init <empty file> -bail -json`, with its
+working folder a new empty scratch folder that is removed after, and writes to its standard
+input (`-bail` ends the run at the first failed statement, so a lock line that fails stops the
+run before the owner's query):
 
 ```sql
 SET autoinstall_known_extensions = false;
@@ -350,15 +362,22 @@ CREATE TABLE t AS SELECT * FROM read_csv('<path>', delim = '<d>', header = <h>);
 SET enable_external_access = false;
 SET lock_configuration = true;
 .safe_mode
+SELECT 'peroun-locked' AS l;
 <the owner's query>
 ```
 
 (`read_parquet('<path>')` for Parquet; `LOAD excel;` and `read_xlsx('<path>', header = <h>)` for
-`.xlsx`, only when the probe's check finds the extension already installed.) The path is the
-granted file's canonical path, checked against its root just before the run, with `'` doubled; a
-path holding a control character is refused. After the load the tool can read and write no file
-and change no setting; the owner's query sees only `t`. The tool's environment is the login
-shell's with Peroun's own variables and every name `profiles::PROVIDER_SWITCHES` lists removed.
+`.xlsx` and `.xlsm`, only when the probe's check finds the extension already installed.) The last
+lock line is a sentinel: the result parser reads the owner's result only after the sentinel's
+own JSON array, so a run that stopped before the lock (a failed load, an unknown setting) shows
+the tool's error, never an unlocked result. Every value written into the prelude (the path, the
+scratch folder, the delimiter) goes through one quoting function that doubles `'` and refuses a
+control character, a NUL or a line break (`QUERY_BAD_PATH`); the path is the granted file's
+canonical path, checked against its root just before the run. After the load the tool can read
+and write no file and change no setting; the owner's query sees only `t`. The tool's environment
+is the one Plan 8's `config::run::run_vars` gives a program the owner runs: the login shell's
+without Peroun's own variables, the agents' credential, endpoint and provider variables, the
+nested-session variables, secret-named variables and secret-looking values.
 Standard output is read up to 16 MiB and standard error up to 64 KiB; past either the run is
 stopped and says so. The tool is the owner's, not Peroun's: it is not sandboxed beyond these
 settings, and the view says "Runs your query tool, `duckdb`, on this file".
@@ -392,14 +411,24 @@ the lazy chunk `SqlBar` (at most 3 KiB).
 
 - **The program.** `peroun-reader` is a Rust program of the workspace (crate `peroun-reader`), built
   for each target and shipped beside the app as the bundler's external binary. It links
-  `peroun-tables` with the `parquet` feature; the app does not, so the app's binary holds no
-  Parquet code. Its dependency tree holds no network or async runtime crate (a test reads
-  `cargo metadata`).
+  `peroun-tables` with the `reader` feature (which turns on `parquet`). The protocol, its line
+  codec and every reader and preview limit live in a crate of their own,
+  `peroun-reader-protocol`, which depends on `peroun-tables` without features; the app depends on
+  that crate and never on `peroun-reader`, so the app's binary holds no Parquet code and no reader
+  (`app_tree_has_no_parquet`). Its dependency tree holds no network or async runtime crate (a
+  test reads `cargo metadata`).
 - **Memory.** Its global allocator is `cap::Cap<System>`, set at start to 1 GiB; an allocation past
   it fails and the reader ends, as any allocation failure ends it. On Linux the reader also sets
   `RLIMIT_AS` to 4 GiB for itself (through `nix`, before it reads anything); on Windows the app
   puts it in a job with a 1.5 GiB process memory limit and kill-on-close (`peroun-winproc`). The
   probe (P4-S2, E1) measures both and may change the numbers.
+- **Sealed after open.** Once the file is open (and before any row is read), the reader seals
+  itself: on Unix `RLIMIT_FSIZE` 0 (a write to any file ends it) and `RLIMIT_NOFILE` at its
+  highest open descriptor + 1, so it can open no file and no socket; on Linux also
+  `PR_SET_NO_NEW_PRIVS`. On Windows the host's job allows one active process, so the reader
+  starts no program. A reader serves one file: a second `open` is refused. What a parser bug
+  could still do (on Windows, write or connect with the owner's rights) is a known limit; an
+  operating-system sandbox is in [Not in this plan](#not-in-this-plan).
 - **Time.** Start within 10 s; open within 60 s; a page of rows within 30 s; sort, filter, count
   and find within 120 s each. Past a limit the host kills the reader (the job on Windows, the
   process elsewhere) and answers the fixed line.
@@ -452,7 +481,9 @@ A pre-scan is a first check, not the bound: what it misses, the reader's memory 
   "(too large)" when some were not, with their names in the tooltip.
 
 **Security and bounds:** the file is parsed with `DOMParser` into a document without a browsing
-context, which loads and runs nothing; the view serializes it after replacing the references, and
+context, which loads and runs nothing; the view serializes it after replacing the references
+(inlined CSS text has every `</style` written `<\/style`, so a stylesheet cannot close its element),
+and
 the frame gets it as `srcdoc` with Plan 4's CSP meta first, `sandbox=""` and
 `referrerpolicy="no-referrer"`, unchanged. Images go through the core's kind check (an image's
 bytes, never SVG as a document: SVG references load as `data:image/svg+xml` in an image only).
@@ -557,14 +588,21 @@ the binary table, about 1.5 MB (P4-S2, M2).
   type with no handler says "The system has no preview for this file".
 - **Linux.** Where the desktop's file previewer answers on the session bus (the
   `org.gnome.NautilusPreviewer` name, checked once per run with `gdbus`), the header's "Quick
-  preview" (and File → Quick Preview) opens the file in it, a window of its own, as `qlmanage`
+  preview" opens the file in it, a window of its own, as `qlmanage`
   does on macOS. Elsewhere the button stays absent.
 - macOS is unchanged.
 
 **Security:** on Windows the image is drawn in `peroun-reader` (`--serve`, the request
 `thumbnail`), so a third-party handler that crashes or hangs ends the reader, not the app, within
 its memory cap and a 20 s limit; the answer is PNG bytes of at most 16 MiB, shown through a `blob:`
-URL like any image. On Linux the previewer is started as an argument list, one at a time, with the
+URL like any image. A file the system keeps in the cloud (its attributes hold
+`FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN` or `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`)
+is refused with the no-preview line before the shell is asked, so a preview never makes the sync
+program download it. A third-party handler is the system's code, run as the shell runs it; one that
+reaches the network, or runs outside the reader through the system's surrogate, is a known limit.
+The shell's image factory is a COM interface, reached through the `windows` crate (0.62); the
+bitmap is encoded with the `png` crate (0.18); both are in the lock already. On Linux the previewer
+is started as an argument list, one at a time, with the
 URI built from the granted canonical path:
 
 ```text
@@ -597,53 +635,62 @@ the open call, and the workspace's `sendToSession` handler that the review bar c
 
 ### Limits
 
-Every row is a named constant in the place it names, each a file P4-T21 writes and freezes; the
-tests check each at N and N + 1, and `viewer_follow_up_limits_match_the_spec` checks the table
-against the constants.
+Every row is a named constant in the file it names; each new constant is in a file P4-T21 writes
+and freezes, and a row marked "Plan N" is an existing constant this plan keeps. The tests check
+each at N and N + 1, and `viewer_follow_up_limits_match_the_spec` (Rust) and
+`ui_follow_up_limits_match_the_spec` (UI) parse this table and check every row against its
+constant; each row names its file, so no row depends on the one above it.
 
-| Limit | Value | Constant, where |
-| --- | --- | --- |
-| Comments a tab | 50 | `COMMENTS_MAX`, `app/ui/src/viewer/review/limits.ts` |
-| Characters a comment | 4,000 | `COMMENT_MAX_CHARS`, same |
-| Quoted lines a comment | 10 | `QUOTED_LINES_MAX`, same |
-| Quoted line length | 500 characters | `QUOTED_LINE_MAX`, same |
-| Review text | 64 KiB (UTF-8) | `REVIEW_TEXT_MAX`, same; past it "Too long to send at once" |
-| Filter conditions | 16 | `FILTERS_MAX`, `crates/peroun-tables/src/lib.rs` |
-| Filter value | 1,024 bytes | `FILTER_VALUE_MAX`, same |
-| Rows a filter covers | 5,000,000 | `FILTER_MAX_ROWS` (= `SORT_MAX_ROWS`), same |
-| SQL text | 64 KiB | `QUERY_MAX_BYTES`, `app/src-tauri/src/viewer/limits.rs` |
-| SQL result rows | 10,000 | `QUERY_MAX_ROWS`, same |
-| Query tool output | 16 MiB out, 64 KiB error | `QUERY_MAX_STDOUT`, `QUERY_MAX_STDERR`, same |
-| Query time | 60 s | `QUERY_TIMEOUT`, same |
-| Queries at once | 2 (1 a table) | `QUERIES_MAX`, same |
-| Error text shown | 2,000 characters | `QUERY_ERROR_SHOWN`, same |
-| Reader heap | 1 GiB | `READER_HEAP_MAX`, `crates/peroun-reader/src/limits.rs` |
-| Reader address space (Linux) | 4 GiB | `READER_AS_MAX`, same |
-| Reader job memory (Windows) | 1.5 GiB | `READER_JOB_MAX`, same |
-| Readers at once | 4 | `READERS_MAX`, same |
-| Reader idle end | 300 s | `READER_IDLE`, same |
-| Reader start, open, page, long step | 10 s, 60 s, 30 s, 120 s | `READER_START`, `READER_OPEN`, `READER_PAGE`, `READER_LONG`, same |
-| Reader line | 32 MiB | `READER_LINE_MAX`, same |
-| Reader standard error kept | 64 KiB | `READER_STDERR_KEPT`, same |
-| Compound-file sectors | 2^20 | `CFB_MAX_SECTORS`, `crates/peroun-tables/src/lib.rs` |
-| Compound-file stream | 256 MiB | `CFB_MAX_STREAM`, same |
-| `BIFF8` records | 50,000,000 | `BIFF_MAX_RECORDS`, same |
-| `.ods` single repeat with a value | 1,048,576 rows, 16,384 columns | `ODS_MAX_ROW_REPEAT`, `ODS_MAX_COL_REPEAT`, same |
-| HTML files a page | 128 | `HTML_FILES_MAX`, `app/ui/src/viewer/html/limits.ts` |
-| HTML file, all files, stylesheet text | 16 MiB, 64 MiB, 4 MiB | `HTML_FILE_MAX`, `HTML_FILES_TOTAL`, `HTML_CSS_MAX`, same |
-| `@import` depth | 3 | `HTML_IMPORT_DEPTH`, same |
-| `srcdoc` | 96 MiB | `HTML_SRCDOC_MAX`, same |
-| Slide shapes | 2,000 a slide, 50,000 a deck | `MAX_SHAPES_SLIDE`, `MAX_SHAPES_DECK`, `crates/peroun-docs/src/limits.rs` |
-| Slide group depth | 8 | `MAX_GROUP_DEPTH`, same |
-| Slide text | 200,000 runs, 16 MiB | `MAX_RUNS`, `MAX_LAYOUT_TEXT`, same |
-| Slide picture | 16 MiB; 4 at once, 256 a deck | `MAX_MEDIA_BYTES` (core); `MEDIA_AT_ONCE`, `MEDIA_MAX` (`app/ui/src/viewer/slides/limits.ts`) |
-| Widgets | 500, depth 8, 16 MiB of state | `MAX_WIDGETS`, `MAX_WIDGET_DEPTH`, `MAX_WIDGET_STATE`, same |
-| Widget value shown | 1,000 characters | `MAX_WIDGET_TEXT`, same |
-| ANSI spans an output | 20,000 | `MAX_SPANS`, same |
-| PDF outline | 5,000 items, 10 levels, 300 characters a title | `OUTLINE_MAX_ITEMS`, `OUTLINE_MAX_DEPTH`, `OUTLINE_TITLE_MAX`, `app/ui/src/viewer/pdf/limits.ts` |
-| System preview | 1,024 px, 16 MiB, 20 s | `PREVIEW_SIDE`, `PREVIEW_MAX_BYTES`, `PREVIEW_TIMEOUT`, `crates/peroun-reader/src/limits.rs` |
-| Files a drop | 10 | `DROP_OPEN_MAX`, `app/ui/src/workspace/drop/limits.ts` |
-| Filter typing pause | 300 ms | `FILTER_DEBOUNCE_MS`, `app/ui/src/viewer/table/limits.ts` |
+| Limit | Value | Constant | File |
+| --- | --- | --- | --- |
+| Comments a tab | 50 | `COMMENTS_MAX` | `app/ui/src/viewer/review/limits.ts` |
+| Characters a comment | 4,000 | `COMMENT_MAX_CHARS` | `app/ui/src/viewer/review/limits.ts` |
+| Quoted lines a comment | 10 | `QUOTED_LINES_MAX` | `app/ui/src/viewer/review/limits.ts` |
+| Quoted line length | 500 characters | `QUOTED_LINE_MAX` | `app/ui/src/viewer/review/limits.ts` |
+| Review text | 64 KiB (UTF-8) | `REVIEW_TEXT_MAX`; past it "Too long to send at once" | `app/ui/src/viewer/review/limits.ts` |
+| Filter conditions | 16 | `FILTERS_MAX` | `crates/peroun-tables/src/api.rs` |
+| Filter value | 1,024 bytes | `FILTER_VALUE_MAX` | `crates/peroun-tables/src/api.rs` |
+| Rows a filter covers | 5,000,000 | `FILTER_MAX_ROWS` (= `SORT_MAX_ROWS`) | `crates/peroun-tables/src/api.rs` |
+| Filter typing pause | 300 ms | `FILTER_DEBOUNCE_MS` | `app/ui/src/viewer/table/limits.ts` |
+| SQL text | 64 KiB | `QUERY_MAX_BYTES` | `app/src-tauri/src/viewer/limits.rs` |
+| SQL result rows | 10,000 | `QUERY_MAX_ROWS` | `app/src-tauri/src/viewer/limits.rs` |
+| Query tool output | 16 MiB out, 64 KiB error | `QUERY_MAX_STDOUT`, `QUERY_MAX_STDERR` | `app/src-tauri/src/viewer/limits.rs` |
+| Query time | 60 s | `QUERY_TIMEOUT` | `app/src-tauri/src/viewer/limits.rs` |
+| Queries at once | 2 (1 a table) | `QUERIES_MAX` | `app/src-tauri/src/viewer/limits.rs` |
+| Error text shown | 2,000 characters | `QUERY_ERROR_SHOWN` | `app/src-tauri/src/viewer/limits.rs` |
+| Viewer preferences file | 4 KiB | `VIEWER_PREFS_MAX` | `app/src-tauri/src/viewer/limits.rs` |
+| Open tables | 16 | `MAX_OPEN_TABLES` (Plan 4) | `app/src-tauri/src/viewer/tables.rs` |
+| Reader heap | 1 GiB | `READER_HEAP_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader address space (Linux) | 4 GiB | `READER_AS_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader job memory (Windows) | 1.5 GiB | `READER_JOB_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Readers at once | 4 | `READERS_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader idle end, idle sweep | 300 s, every 60 s | `READER_IDLE`, `READER_SWEEP` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader start, open, page, long step | 10 s, 60 s, 30 s, 120 s | `READER_START`, `READER_OPEN`, `READER_PAGE`, `READER_LONG` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader line | 32 MiB | `READER_LINE_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader standard error kept | 64 KiB | `READER_STDERR_KEPT` | `crates/peroun-reader-protocol/src/limits.rs` |
+| System preview | 1,024 px, 16 MiB, 20 s | `PREVIEW_SIDE`, `PREVIEW_MAX_BYTES`, `PREVIEW_TIMEOUT` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Compound-file sectors | 2^20 | `CFB_MAX_SECTORS` | `crates/peroun-tables/src/api.rs` |
+| Compound-file stream | 256 MiB | `CFB_MAX_STREAM` | `crates/peroun-tables/src/api.rs` |
+| `BIFF8` records | 50,000,000 | `BIFF_MAX_RECORDS` | `crates/peroun-tables/src/api.rs` |
+| `.ods` single repeat with a value | 1,048,576 rows, 16,384 columns | `ODS_MAX_ROW_REPEAT`, `ODS_MAX_COL_REPEAT` | `crates/peroun-tables/src/api.rs` |
+| HTML files a page | 128 | `HTML_FILES_MAX` | `app/ui/src/viewer/html/limits.ts` |
+| HTML file, all files, stylesheet text | 16 MiB, 64 MiB, 4 MiB | `HTML_FILE_MAX`, `HTML_FILES_TOTAL`, `HTML_CSS_MAX` | `app/ui/src/viewer/html/limits.ts` |
+| HTML reads at once | 4 | `HTML_READS_AT_ONCE` | `app/ui/src/viewer/html/limits.ts` |
+| `@import` depth | 3 | `HTML_IMPORT_DEPTH` | `app/ui/src/viewer/html/limits.ts` |
+| `srcdoc` | 96 MiB | `HTML_SRCDOC_MAX` | `app/ui/src/viewer/html/limits.ts` |
+| Slides a deck | 1,000 | `MAX_SLIDES` (Plan 4) | `crates/peroun-docs/src/slides.rs` |
+| Slide shapes | 2,000 a slide, 50,000 a deck | `MAX_SHAPES_SLIDE`, `MAX_SHAPES_DECK` | `crates/peroun-docs/src/limits.rs` |
+| Slide group depth | 8 | `MAX_GROUP_DEPTH` | `crates/peroun-docs/src/limits.rs` |
+| Slide text | 200,000 runs, 16 MiB | `MAX_RUNS`, `MAX_LAYOUT_TEXT` | `crates/peroun-docs/src/limits.rs` |
+| Slide picture | 16 MiB | `MAX_MEDIA_BYTES` | `crates/peroun-docs/src/limits.rs` |
+| Slide pictures loading | 4 at once, 256 a deck | `MEDIA_AT_ONCE`, `MEDIA_MAX` | `app/ui/src/viewer/slides/limits.ts` |
+| Widgets | 500, depth 8, 16 MiB of state | `MAX_WIDGETS`, `MAX_WIDGET_DEPTH`, `MAX_WIDGET_STATE` | `crates/peroun-docs/src/limits.rs` |
+| Widget value shown | 1,000 characters | `MAX_WIDGET_TEXT` | `crates/peroun-docs/src/limits.rs` |
+| Notebook images in all, widget images included | 20 MiB | `MAX_NOTEBOOK_IMAGES` (Plan 4) | `crates/peroun-docs/src/notebook.rs` |
+| ANSI spans an output | 20,000 | `MAX_SPANS` | `crates/peroun-docs/src/limits.rs` |
+| PDF outline | 5,000 items, 10 levels, 300 characters a title | `OUTLINE_MAX_ITEMS`, `OUTLINE_MAX_DEPTH`, `OUTLINE_TITLE_MAX` | `app/ui/src/viewer/pdf/limits.ts` |
+| Files a drop | 10 | `DROP_OPEN_MAX` | `app/ui/src/workspace/drop/limits.ts` |
+| Drop claim window | 60 s | `DROP_TTL` (Plan 3c) | `app/src-tauri/src/attachments/mod.rs` |
 
 ## Interfaces
 
@@ -668,14 +715,23 @@ slots before the lanes start. Names here are binding.
 | `viewer_open_dropped` | `paths` | `DroppedOpen` | P4-T36 |
 
 Changed: `table_open`, `table_status` and the other table commands also serve isolated tables
-(P4-T23); `TableFormat` gains `xls`; `TableInfo` gains `isolated`, `filtered` and `filtering`;
+(P4-T23); `TableFormat` gains `xls` (and `peroun_tables::Format` gains `Xls`, `Xlsb` and `Ods`);
+`TableInfo` gains `isolated`, `filtered` and `filtering`;
 `TableRows` gains `numbers` (the file's row numbers of the rows sent); the Changes view's `Hunk`
 gains `fingerprint` (filled by the core, so the webview never hashes); `notebook_read`'s outputs
-gain spans and widgets (P4-T30); `viewer_quick_look` runs the Linux previewer (P4-T35); kind
+gain spans and widgets (P4-T30); `viewer_quick_look` runs the Linux previewer and
+`ViewerFile.quickLook` is true on Linux when
+the previewer answers (P4-T35); kind
 detection gives `table` for the isolated formats (P4-T23). `editor_save` (Plan 5) is the undo of a
 reject, unchanged.
 
-### The reader's protocol (`crates/peroun-reader/src/protocol.rs`)
+### The reader's protocol (`crates/peroun-reader-protocol`)
+
+The protocol crate holds the request and answer types, the line codec for both directions
+(`read_request`, `write_answer` for the reader; `write_request`, `read_answer` for the host), the
+`Limits` with every reader and preview constant, and `CellRef`; it depends on `serde`,
+`serde_json`, `base64` and `peroun-tables` without features. The host's `viewer/tables.rs`
+re-exports its `CellRef`, so the IPC shape is Plan 4's.
 
 ```ts
 type ReaderRequest = { id: number } & (
@@ -686,13 +742,24 @@ type ReaderRequest = { id: number } & (
   | { op: "find"; query: string; from: CellRef | null; backwards: boolean }
   | { op: "filter"; filter: TableFilter | null }
   | { op: "thumbnail"; path: string; root: string; side: number }   // Windows only
-  | { op: "close" });
+  | { op: "close" }
+  // only when PEROUN_READER_LIMITS holds "test": true (tests; the host never sets it)
+  | { op: "testAllocate"; bytes: number } | { op: "testCrash" } | { op: "testHang" }
+  | { op: "testSlowRows"; seconds: number } | { op: "testEcho" } | { op: "testOpen"; path: string });
 type ReaderAnswer = { id: number } & ({ ok: unknown } | { err: string });
+type CellRef = { row: number; column: number };          // Plan 4's host shape
 ```
 
-`ok` holds the matching `peroun-tables` value as JSON (`ReaderInfo`, `TableRows`, `CellRef | null`,
-PNG bytes as base64 for `thumbnail`); `err` is one of the fixed lines of `TableError::message` or
-"The system has no preview for this file".
+`ok` by request: `open`, `info`, `selectSheet`, `setHeader`, `sort` and `filter` answer
+`peroun_tables::Info` as JSON (camel case, through the crate's `serde` derives); `rows` answers
+`TablePage = { rows: (string | null)[][]; numbers: number[] }` (`numbers`: each row's row in the
+file); `find` answers `CellRef | null`; `thumbnail` answers `{ png: string }` (base64); `close`
+answers `{}`; `testEcho` answers `{ env: [string, string][]; args: string[]; cwd: string;
+limits: string }` (`limits`: the reader's own resource limits as the system reports them);
+`testOpen` answers `{ opened: boolean; error: string | null }` after trying to open the path for
+reading (the seal test).
+`err` is one of the fixed lines of `TableError::message` or "The system has no preview for this
+file".
 
 ### Shared types (TypeScript; Rust mirrors them with `serde(rename_all = "camelCase")`)
 
@@ -762,24 +829,39 @@ sessions whose working folder holds the path, the tab's own first (P4-T21 declar
   (5b, 6b, 8b) start from what this plan leaves.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ReviewParts` 6, `SqlBar` 3,
   `SlideView` 8, `SystemPreview` 3; the grown budgets `CodeView` 18, `TableView` 13, `HtmlView` 6,
-  `PptxView` 5,
-  `NotebookView` 10, `PdfView` 11; P4-T21 writes them all.
-- New dependencies, and only these: Rust `cap` 0.1 (MIT OR Apache-2.0; `peroun-reader` only), the
-  `resource` feature of `nix` 0.30 for `peroun-reader` on Linux, the `Win32_UI_Shell`,
-  `Win32_Graphics_Gdi`, `Win32_Graphics_Imaging` and `Win32_System_Com` features of `windows-sys`
-  0.61 for `peroun-winproc` (or the `windows` crate the probe names, if the image factory needs
-  its interfaces), and the `parquet` feature of `peroun-tables` turned on by `peroun-reader`. No
-  UI dependency. All are added by P4-T21, so no lane edits a manifest or a lock file; licences
-  pass `cargo deny` and `cargo xtask check` without changing `deny.toml`; the Parquet crates and
-  the character maps are named in `THIRD_PARTY_NOTICES.md`.
-- The app's own build never enables `peroun-tables/parquet`: the release builds the app and the
-  reader in separate cargo invocations, and the release check `app_binary_holds_no_parquet`
-  reads `cargo tree -p peroun -e features`.
+  `PptxView` 5, `NotebookView` 10, `PdfView` 11, and for the views that gain mounts
+  `ViewerView` 7 (from 6: slots, `agentBusy`, `sendToSession`), `SettingsView` 4 (from 3: the
+  `QueryToolSetting` mount, which pulls `viewer/viewerApi.ts` into its graph) and `ImageView` 5
+  (from 4: the preview slot); P4-S2's M1 measures each and P4-T21 writes them all.
+- New dependencies, and only these: Rust `cap` 0.1 (MIT OR Apache-2.0; `peroun-reader` only); the
+  `resource` feature of `nix` 0.30 for `peroun-reader` on Unix and its `process` feature on
+  Linux; `serde` (derive) as a dependency of `peroun-tables` (already in the tree); the `windows`
+  crate 0.62 (MIT OR Apache-2.0, already in the lock) with `Win32_UI_Shell`, `Win32_System_Com`,
+  `Win32_Graphics_Gdi` and `Win32_Storage_FileSystem` and the `png` crate 0.18 (MIT OR
+  Apache-2.0, already in the lock), both Windows-only dependencies of `peroun-winproc`, unless
+  P4-S2's E8 result on the hosted Windows runner rules otherwise before P4-T21 freezes the
+  manifests; and the `reader` feature of `peroun-tables` (which turns on `parquet`), enabled only
+  by `peroun-reader`. Two new crates: `peroun-reader-protocol` (the protocol and limits) and
+  `peroun-test-tools` (test programs, never shipped). No UI dependency. All are added by P4-T21,
+  so no lane edits a manifest or a lock file; licences pass `cargo deny` and `cargo xtask check`
+  without changing `deny.toml`; the Parquet crates and the character maps are named in
+  `THIRD_PARTY_NOTICES.md`.
+- The app's own build never enables `peroun-tables/parquet` or `reader` and never links
+  `peroun-reader`: the app depends on `peroun-reader-protocol` only; the release builds the app and
+  the reader in separate cargo invocations; the release check `app_tree_has_no_parquet` reads
+  `cargo tree -p peroun -e features` for each target. In the gate, the workspace's tests and
+  coverage run in two invocations so cargo's feature unification never turns Parquet on for the
+  app's tests: `--workspace --exclude peroun-reader` (where Plan 4's `parquet_off` test runs), then
+  `-p peroun-reader -p peroun-tables` (where the Parquet, pre-scan and isolated tests run); the gate
+  fails when either list lacks its marker test.
+- `peroun-winproc/src/thumbnail.rs` holds `unsafe` code (COM and GDI); P4-T21 adds its row to the
+  `AGENTS.md` unsafe-code table and amends ADR 0017 before any lane writes it.
 - The CSP is unchanged.
 - The reader and the query tool are started as argument lists; the reader with an empty
   environment; neither through a shell.
 - Every write goes through `editor_save_routed` (reject) or `editor_save` (its undo); nothing else
-  writes a file the owner can see. The query tool's scratch folder is removed after each run.
+  writes a file the owner can see. The app's own `viewers.json` (the chosen query tool) is written
+  only by Choose… and Use found. The query tool's scratch folder is removed after each run.
 - Light and dark from existing tokens plus 16 `--ansi-*` tokens per theme, which P4-T21 adds from
   the terminal's palette; AA contrast; colour never the only signal.
 - macOS, Windows and Linux; OS-specific code only in `#[cfg]` modules; paths through `Path`; CRLF
@@ -789,7 +871,11 @@ sessions whose working folder holds the path, the tab's own first (P4-T21 declar
 - Synthetic test data only, made by the tests or committed under `fixtures/viewers-4b/` by P4-S2.
 - No test runs the real query tool except P4-S2 and the `#[ignore]`d check
   `real_query_tool_lockdown`, which runs only when `PEROUN_QUERY_TOOL` names a binary under `/tmp`;
-  host tests use a fake tool script. No test reads the owner's home or config.
+  host tests use the fake query tool, a Rust program of `peroun-test-tools` that `cargo xtask
+  check` builds and names in `PEROUN_FAKE_QUERY_TOOL`, copied by each test to
+  `<tmp>/duckdb[.exe]`; tests that need a misbehaving reader use the real reader's test-only
+  requests. No test script needs `node` on the PATH, so every fake runs on the hosted Windows
+  runner and with an empty environment. No test reads the owner's home or config.
 - Blind-test TDD with the exact interfaces of each task file; task ids never in code.
 
 ## Tests
@@ -808,7 +894,8 @@ Each task file lists its tests by name. In outline:
   the fake tool receives, dot lines refused, the path quoting, results parsed and cut, errors, the
   time limit and Stop, the output caps, the environment, the scratch folder removed.
 - **Reader:** the protocol round trip, the heap cap ending the reader on a bomb, the address-space
-  limit on Linux and the job on Windows (hosted runner), the time limits, the pool's size and idle
+  limit on Linux and the job on Windows (hosted runner), the seal after open (no file write, no new
+  descriptor, no child), the time limits, the pool's size and idle
   end, a crash answering the fixed line while the app goes on, the grant checks in the reader,
   the dependency tree without network crates, Parquet, `.xls`, `.xlsb` and `.ods` fixtures.
 - **Pre-scans:** a forged `DIMENSIONS`, a looping sector chain, a sector count past the bound, an
@@ -870,10 +957,12 @@ if wrong.
     it; the tool is run as git is. — Owners without it get filters only.
 14. **The query tool's program is set only through the core's file dialog, never by the page.** —
     A script in the webview could otherwise run any program. — Typing a path is not possible.
-15. **Each query starts the tool once: it loads the file into table `t`, then external access is
-    turned off, the configuration locked and safe mode set, before the owner's query.** — Allowed
-    paths in that tool are writable as well as readable, so nothing stays allowed while the owner's
-    text runs. — Each query reloads the file (seconds on files of gigabytes).
+15. **Each query starts the tool once with `-bail`: it loads the file into table `t`, then external
+    access is turned off, the configuration locked and safe mode set, then a sentinel line, before
+    the owner's query; the owner's result is read only after the sentinel's.** — Allowed paths in
+    that tool are writable as well as readable, so nothing stays allowed while the owner's text
+    runs; `-bail` and the sentinel make a failed lock line stop the run instead of running the
+    owner's SQL unlocked. — Each query reloads the file (seconds on files of gigabytes).
 16. **Lines starting with a dot are refused before the tool runs.** — The tool's own commands
     (shell, files) begin with a dot; safe mode is the second guard. — A line that starts with a
     number like `.5` must be written `0.5`.
@@ -894,8 +983,11 @@ if wrong.
     Linux and Windows.
 22. **One reader per open isolated file, at most 4, ended after 5 idle minutes.** — A crash costs
     one tab; idle readers hold no memory. — A fifth file closes the least recently used reader.
-23. **The app's build never enables Parquet; only the reader does.** — The app binary keeps none
-    of the code whose bounds failed review. — Two cargo invocations in the release.
+23. **The app's build never enables Parquet and never links the reader; the protocol and limits
+    both sides use live in `peroun-reader-protocol`, which depends on `peroun-tables` without
+    features.** — The app binary keeps none of the code whose bounds failed review, and a crate
+    dependency on the reader would turn Parquet on through cargo's feature unification. — Two cargo
+    invocations in the release and in the gate's test run; one more small crate.
 24. **Pre-scans for `.xls`, `.xlsb` and `.ods` are Peroun's own record readers, run in the reader
     before the library.** — They turn most bombs into "too large" instead of a stopped reader; the
     process bound makes an inexact pre-scan safe. — Some honest files with forged-looking headers
@@ -934,6 +1026,46 @@ if wrong.
     the bundler's external binary, the PDF map reader and the shell's image factory are not
     documented well enough to write blind tests from. — A day before the lanes.
 38. **Version 0.12.0 after verification.** — New features; no change to stored data. — None.
+39. **`peroun-tables`' frozen surface is a new `api.rs` (constants, the filter and page types,
+    `IsolatedFormat`, `PrescanLimits`, `open_isolated`), re-exported by `lib.rs`; lane B owns
+    `lib.rs`, `sort.rs` and `find.rs`, lane A owns `sheet.rs`, `sheet/**` and `open.rs`.** —
+    Filters change how rows, sort and find are served, which lives in `lib.rs`, and the new
+    workbook formats change `SheetTable`; freezing those files would stop both lanes. — The two
+    lanes' files must stay apart; P4-T21 adds `Format::{Xls, Xlsb, Ods}` and `Reader::Memory` first
+    so neither needs the other's file.
+40. **`TableOps::rows` answers the page with the file's row numbers, and `peroun-tables` derives
+    `serde` on its model.** — The grid shows file row numbers inside a filter, and the reader's
+    answers need a wire shape both sides share. — `serde` compiles into `peroun-tables` for every
+    user, which costs nothing new in the tree.
+41. **The reader seals itself after opening its file: no file growth, no new descriptor, no new
+    privileges on Unix; one active process in its job on Windows; one file a reader.** — A parser
+    bug in a dependency with C code then cannot write files or open sockets on Unix, using only
+    `nix` features already allowed. — On Windows a parser bug can still write or connect; an
+    operating-system sandbox is Plan 4c's.
+42. **The Windows still preview uses the `windows` crate 0.62 for the shell's COM interface and the
+    `png` crate 0.18, both already in the lock; P4-T21 adds the unsafe-code row and amends
+    ADR 0017; E8's runner result comes before the manifests freeze.** — The plain bindings crate
+    has no COM interfaces, and hand-written vtables would be more unsafe code. — A larger Windows
+    build of `peroun-winproc`.
+43. **The Windows preview refuses files kept in the cloud.** — Asking the shell for them makes the
+    sync program download them, a connection the owner did not ask for. — Such files show no
+    preview until they are on disk.
+44. **The query tool's environment is `config::run::run_vars`'s.** — It is already the rule for a
+    program the owner runs, and drops credentials and secret-looking values the login shell holds.
+    — A tool setting the owner keeps in a secret-named variable is not passed.
+45. **Test fakes are Rust programs: the real reader with test-only requests, and the fake query
+    tool in `peroun-test-tools`.** — A script fake needs `node` on the PATH, which an empty
+    environment lacks and which cannot be started as a program on Windows. — One more test crate.
+46. **The chosen query tool is kept in the app's own `viewers.json`, not in `settings.json`.** —
+    The settings file is the owner's and the app never writes it. — One more small file in the
+    app's config folder.
+47. **Each Run and Back closes the previous result table, and a table with a live result is never
+    evicted.** — Result tables share the 16 open tables; without this a few queries could evict the
+    file the view returns to. — At most one result a table.
+48. **The gate runs the workspace's tests in two invocations, with and without the reader.** —
+    Cargo unifies features per invocation, so one run would compile the app's tests with Parquet
+    and silently skip Plan 4's `parquet_off` test. — A longer gate (a second compile of
+    `peroun-tables`).
 
 ## Amendments from P4-S2
 
@@ -948,5 +1080,6 @@ None yet.
 A follow-up plan (`plan-4c-viewers-second-follow-up`, task P4-T38, planned) holds the rows of
 [Not in this plan](#not-in-this-plan), each with its condition: live widgets and script outputs
 (only with a sandbox the owner approves), the slide shapes left out, the PDF standard fonts, an
-interactive preview pane on Windows, an in-pane preview on Linux, and SQL on spreadsheets without
-the tool's extension.
+interactive preview pane on Windows, an in-pane preview on Linux, SQL on `.xlsx` without the
+tool's extension, SQL on `.xls`, `.xlsb` and `.ods`, and an operating-system sandbox for the
+reader.

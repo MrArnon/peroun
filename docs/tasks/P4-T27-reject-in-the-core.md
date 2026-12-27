@@ -88,7 +88,11 @@ pub fn editor_save_routed(deps: &ConfigDeps<'_>, id: &str, text: &str, base_hash
 - `reject_rebuilds_only_that_change` (host): a file with three changes in a test repository; a
   reject of the second leaves the first and third, and git then reports two hunks.
 - `reject_keeps_line_ends_and_encoding`: a CRLF file and a UTF-16 LE file with a BOM keep their line
-  ends and encoding.
+  ends and encoding. The test repository's `.gitattributes` holds
+  `*.txt working-tree-encoding=UTF-16LE-BOM` (set before the file is committed), so git stores and
+  diffs the text as UTF-8 and the hunks are text; the editor's save keeps the working file UTF-16.
+  A UTF-16 file without that attribute answers `refused` with the binary line (git sees NUL
+  bytes), also checked here. P4-S2's E9 records both behaviours.
 - `changed_files_are_refused`: a `base_hash` that is not the file's answers `changed` and writes
   nothing.
 - `config_files_reject_through_the_config_rule`: a reject in a project's `.claude/settings.json`

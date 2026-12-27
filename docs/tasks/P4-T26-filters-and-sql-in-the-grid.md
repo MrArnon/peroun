@@ -45,7 +45,9 @@ in Settings → Viewers, and the isolated tables' status. Tested against mocks o
   multi-line field (`SELECT * FROM t LIMIT 100` at first, kept per table in the window), "Run"
   (⌘Enter, Ctrl+Enter), "Stop" while running, and the line "Runs your query tool, `duckdb`, on
   this file". A `result` replaces the grid's table id with the result's (sorting, find and filters
-  work on it), with "Back to the file" and "N rows (cut at 10,000)" when `cut`; an `error` shows its
+  work on it), with "Back to the file" (which calls Plan 4's `tableClose` on the result id; the
+  core closes a result on each new Run too) and "N rows (cut at 10,000)" when `cut`; an `error`
+  shows its
   text as text under the bar; `refused` shows its line; `stopped` shows "Stopped".
 - **Settings → Viewers.** `QueryToolSetting`: "Query tool: `duckdb` <version> at <path>" or "No
   query tool found", "Choose…" (calls `queryToolPick`) and "Use found" (calls `queryToolReset`,
@@ -67,6 +69,7 @@ export const tableQueryStop = (tableId: string) => invoke<void>("table_query_sto
 export const queryTool = () => invoke<QueryTool>("query_tool");
 export const queryToolPick = () => invoke<QueryTool>("query_tool_pick");
 export const queryToolReset = () => invoke<QueryTool>("query_tool_reset");
+export const tableClose = (tableId: string) => invoke<void>("table_close", { tableId }); // Plan 4
 type SqlBarSlotProps = { info: TableInfo; tool: QueryTool; onResult: (r: TableInfo | null) => void };
 ```
 
@@ -92,7 +95,8 @@ With mocks of the wrappers above and Plan 4's table mocks (`app/ui/tests/helpers
   bytes (a multi-byte character not split).
 - `sql_bar_runs_and_shows_results`: Run and ⌘Enter call `tableQuery`; a `result` shows its rows in
   the grid and the cut line.
-- `back_to_the_file`: the file's table id again, its sort and filter kept.
+- `back_to_the_file`: the file's table id again, its sort and filter kept; `tableClose` called once
+  with the result's id.
 - `sql_errors_are_text`: an error holding `<b>` shows the characters.
 - `stop_a_running_query`: Stop calls `tableQueryStop`; `stopped` shows its line.
 - `sql_needs_a_usable_tool`: each of the three reasons as the disabled button's tooltip.

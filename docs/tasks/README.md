@@ -150,7 +150,7 @@ files, not the table.
 | [P4-T32](P4-T32-notebook-widgets-and-coloured-tracebacks.md) | Notebook widgets and coloured tracebacks | plan-4b-viewers-follow-up | todo | P4-T21 |
 | [P4-T33](P4-T33-html-with-its-files.md) | HTML with its files | plan-4b-viewers-follow-up | todo | P4-T21 |
 | [P4-T34](P4-T34-pdf-outline-and-character-maps.md) | PDF outline and character maps | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) | System previews on Windows and Linux | plan-4b-viewers-follow-up | todo | P4-T22 |
+| [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) | System previews on Windows and Linux | plan-4b-viewers-follow-up | todo | P4-T23 |
 | [P4-T36](P4-T36-drop-to-open.md) | Drop to open | plan-4b-viewers-follow-up | todo | P4-T21 |
 | [P4-T37](P4-T37-verification-and-0-12-0.md) | Verification and 0.12.0 | plan-4b-viewers-follow-up | todo | P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36 |
 | [P4-T38](P4-T38-viewers-second-follow-up.md) | Viewers second follow-up (Plan 4c) | plan-4c-viewers-second-follow-up | planned | P4-T37 |

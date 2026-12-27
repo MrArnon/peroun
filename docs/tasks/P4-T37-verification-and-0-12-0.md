@@ -22,7 +22,7 @@ owner said for each release.
   `CONTEXT.md`, `docs/architecture.md`, `README.md` (features, and the version in the Linux
   commands), `CHANGELOG.md`, `changelog.d/**` (fragments removed), `docs/tasks/*.md` front matter
 - Version 0.12.0 in the files the previous release changed, plus
-  `crates/peroun-reader/Cargo.toml`
+  `crates/{peroun-reader,peroun-reader-protocol,peroun-test-tools}/Cargo.toml`
 - Screenshots stay outside the repository (for example `/tmp/peroun-4b-shots/`).
 
 ## Behaviour
@@ -117,8 +117,11 @@ rows.
 
 - Gates on merged `main`: `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`,
   each with its result and duration; the hosted Windows runner's result for the Windows-only tests
-  (`job_limits_memory_on_windows`, `windows_preview_runs_in_the_reader`,
-  `windows_preview_end_to_end`, the query tool's Windows kill path).
+  (`job_limits_memory_on_windows`, `job_limits_processes_on_windows`,
+  `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`,
+  `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path
+  in `queries_stop_at_the_limit` with the fake query tool built as `duckdb.exe`); the gate's two
+  test invocations each with their marker test (`parquet_off`, the Parquet tests).
 - Bundle table: initial JS and CSS, and every new and grown chunk (gzip -9), with the change from
   0.11.0; initial JS within the plan cap (173,703 B, or the moved build's figure P4-T21 recorded);
   the gate reports no lazy chunk without a budget.
@@ -135,11 +138,18 @@ rows.
   program, locked by its own settings, not a sandbox; SQL on spreadsheets needs the tool's
   extension already installed; filters are AND only and stop at 5,000,000 rows; the reader's
   memory is bound by its own allocator on macOS and by the system as well on Linux and Windows;
+  the reader's seal stops file writes, new descriptors and children on Unix and children on
+  Windows, but it is not an operating-system sandbox: on Windows a parser bug in a reader
+  dependency could still write files or connect with the owner's rights (the reader sandbox is a
+  Plan 4c row); SQL on `.xls`, `.xlsb` and `.ods` is not available;
   a fifth isolated table closes the oldest reader; pre-scans can refuse honest files with forged-
   looking headers; HTML files reload only on the HTML file's own change or Reload; slides draw no
   charts, diagrams without fallbacks, effects or media; widgets are still, from saved state only;
   PDFs still lack the standard fonts; the Windows preview is a still image and runs the system's
-  installed handlers in the reader; the Linux previewer is a separate window and only where the
+  installed handlers in the reader, or in the system's surrogate process outside the reader's job,
+  and a third-party handler may reach the network; files kept in the cloud get no preview; the
+  Linux previewer, like the macOS quick preview, may load remote content an HTML file names; the
+  Linux previewer is a separate window and only where the
   desktop has one; a dropped file is its own root, so its neighbours do not load; Plan 4c's rows).
 - `CONTEXT.md` gains Reader process, Isolated table, Review comment, Accept mark, Reject, Query
   tool and Result table; `docs/architecture.md` the reader process, the table routing and the

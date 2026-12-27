@@ -35,7 +35,9 @@ As the spec's Section 1 says, with these exact parts:
   `QUOTED_LINES_MAX` quoted lines `> <text>` (each cut at `QUOTED_LINE_MAX` characters with `…`),
   `> …` if more, then the comment's text. The relative path is from the chosen session's `cwd`
   (the file's absolute path when it is outside it); the mention is written by the message box's
-  `mentionText` rule (P3-T29), imported from `chat/mentions/mentionToken.ts`. Over
+  `mentionText` rule (P3-T29), imported from `chat/mentions/mentionToken.ts`, and the range follows
+  it outside the quotes (`@"src/a b.ts"#12-14`), in the form P4-S2's E11 rules (`#12-14` unless it
+  rules `#L12-14`). Over
   `REVIEW_TEXT_MAX` bytes, Send and Copy are disabled with "Too long to send at once".
 - A comment holds `{ id, side: "new" | "old", from, to, text, quoted: string[] }`; `quoted` is
   taken when it is added; after a reload, a comment whose lines no longer hold `quoted` shows "The
@@ -94,8 +96,9 @@ hunk fixtures:
   line numbers.
 - `comments_in_both_diffs`: inline and side by side keep one list.
 - `review_text_has_its_shape`: the spec's example, byte for byte, from its comments.
-- `mentions_are_written_as_the_message_box_writes_them`: a path with a space, one starting with
-  `-`, a file outside the session's folder (absolute).
+- `mentions_are_written_as_the_message_box_writes_them`: a path with a space (`@"src/a b.ts"#12-14`,
+  the range outside the quotes), one starting with `-`, a file outside the session's folder
+  (absolute).
 - `quotes_are_capped`: 11 lines quote 10 and `> …`; a 501-character line is cut.
 - `review_limits_hold`: the 50th comment is taken, the 51st not ("At most 50 comments"); 4,000
   characters taken, 4,001 not; a text over `REVIEW_TEXT_MAX` disables Send and Copy.

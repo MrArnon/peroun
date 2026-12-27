@@ -37,15 +37,16 @@ window in `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`.
    `LOCALAPPDATA` and `USERPROFILE` under `/tmp/peroun-p4b/<case>`, deleted after the case.
 4. **The query tool** is downloaded once by the probe into `/tmp/peroun-p4b/tool/` (its release
    archive, its checksum recorded; never installed, never on the PATH), at the newest release and
-   at the oldest release the floor is tested against. Its runs have the temporary home and, on
-   macOS, `lsof -i` polled every 100 ms over the run's process tree as the network check; the Linux
-   cases run in a container with `--network none`. The probe's own download is the only network
+   at the oldest release the floor is tested against. Its runs have the temporary home; on macOS
+   each runs under a deny-network sandbox profile (`sandbox-exec` with `(deny network*)`), so a
+   connection attempt fails and is logged, with `lsof -i` polled every 100 ms as a second record;
+   the Linux cases run in a container with `--network none`. The probe's own download is the only network
    use, and it happens before any case.
 5. **No window.** Nothing the probe runs opens a window or a visible browser, and no built app
    binary runs (the owner's window rule): browser checks are headless; the Linux previewer runs in
    a container under a virtual display; the Windows rows run as `#[cfg(windows)]` probe tests on
-   the hosted Windows runner the next time CI runs, as P8-S1's runner test did, and until then the
-   designed fallback stands.
+   the hosted Windows runner through a `ci/p4b-probe` branch, as P8-S1's runner test did. P4-T21
+   does not write a manifest until E1's and E8's Windows results are in the spike.
 6. Record the versions: system, `node`, `rustc`, the bundler, `pdfjs-dist`, the test DOM, the query
    tool, git.
 
@@ -61,12 +62,14 @@ Each line is a row in the results table: check, result per system, evidence.
   `ReviewSlot`, `SlideViewSlot`, `SqlBarSlot` and `QueryToolSetting` mounts. The initial growth
   against the plan's 512 B; if over, the first-chunk parts that could move to a lazy chunk with
   what each frees. Then placeholder builds of `ReviewParts`, `SqlBar` and `SlideView` and the grown
-  views, listing every emitted chunk, so P4-T21's budgets cover the graph.
+  views (`ViewerView`, `SettingsView` with `QueryToolSetting` and `viewerApi.ts` in its graph, and
+  `ImageView` with its slot included), listing every emitted chunk, so P4-T21's budgets cover the
+  graph.
 - [ ] M2 **Binary.** A release build of `peroun-reader` (with `cap`, `peroun-tables/reader` and
   `parquet`) per host target the probe can build (macOS arm64, Linux x64 in the container): its
   size, stripped. The app's growth from the embedded character maps (the `cmaps/` folder's size
-  packed and in the binary) and from the `windows-sys` features (Windows, from the runner's build
-  log). Recorded for P4-T37's binary table.
+  packed and in the binary) and from the `windows` and `png` crates in `peroun-winproc` (Windows,
+  from the runner's build log). Recorded for P4-T37's binary table.
 
 ### Checks
 
@@ -79,7 +82,12 @@ Each line is a row in the results table: check, result per system, evidence.
   scratch program with a 1 GiB cap: each ends the program or answers an error, never a hang past
   60 s. Windows (runner test): a job with `JOB_OBJECT_LIMIT_PROCESS_MEMORY` of 256 MiB ends a child
   that commits more; the exit code it shows. Rulings: `READER_HEAP_MAX`, `READER_AS_MAX`,
-  `READER_JOB_MAX` and whether 1 GiB leaves the honest fixtures room.
+  `READER_JOB_MAX` and whether 1 GiB leaves the honest fixtures room. The seal: after a scratch
+  reader has opened an honest fixture, `RLIMIT_FSIZE` 0 and `RLIMIT_NOFILE` at its highest
+  descriptor + 1 (macOS and Linux) and `PR_SET_NO_NEW_PRIVS` (Linux): the table still pages,
+  sorts, finds and filters; opening a file and a socket both fail; a write to a file ends it.
+  Windows (runner test): a job with `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` of 1 stops its process from
+  starting a child. Ruling: the seal's order and limits.
 - [ ] E2 **Shipping a second program.** With `bundle.externalBin: ["binaries/peroun-reader"]` on a
   scratch branch: whether `tauri-build` requires the file to exist for a plain `cargo build` of the
   app (and so for `cargo xtask check`), and the order xtask must follow; where the bundle puts it
@@ -87,7 +95,10 @@ Each line is a row in the results table: check, result per system, evidence.
   and Linux (deb, rpm, AppImage), read from a `--no-bundle` build's layout and the bundler's
   source, not by running the app; whether the macOS signing step signs it; whether one cargo
   invocation for the workspace unifies `peroun-tables/parquet` into the app (expected: yes), and
-  the invocations the release must use. Ruling: P4-T21's wiring of `tauri.conf.json`, xtask and the
+  the invocations the release and the gate must use: that `cargo nextest list --workspace --exclude
+  peroun-reader` lists `parquet_off` and `cargo nextest list -p peroun-reader -p peroun-tables`
+  lists the Parquet tests, and that `cargo tree -p peroun -e features` with `peroun-reader-protocol`
+  holds no `parquet`. Ruling: P4-T21's wiring of `tauri.conf.json`, xtask and the
   two workflows, and `reader_program()`'s lookup.
 - [ ] E3 **The query tool locked.** For the newest release and the oldest one that passes, each
   from `/tmp`: the arguments `-init <empty> -json` with the planned standard input (spec Section 3);
@@ -97,7 +108,11 @@ Each line is a row in the results table: check, result per system, evidence.
   `INSTALL httpfs`, `LOAD httpfs`, `SELECT * FROM 'https://127.0.0.1:9/x.csv'`,
   `SET enable_external_access = true`, `RESET lock_configuration`, `.shell echo x`, `.system echo x`,
   `.read /tmp/x.sql`, `.output /tmp/out`, `.open /tmp/db`, `.import`; with and without the
-  `.safe_mode` line (whether the release has it, and whether it can follow the load). A spill:
+  `.safe_mode` line (whether the release has it, and whether it can follow the load). `-bail`:
+  that the release takes it, and that with a deliberately failing lock line (an unknown setting)
+  the run stops there, prints no sentinel and runs no later line; without `-bail`, that it would
+  go on (the reason for the flag). The sentinel's output shape. A scratch folder whose path holds
+  `'`, quoted by doubling, accepted by `temp_directory`. A spill:
   a query over a CSV larger than `memory_limit` writes only under `temp_directory` and finishes or
   fails cleanly. `LOAD excel` with the extension absent (fails, no connection) and present (the
   probe installs it into the temporary home only, then cuts the network). No connection by any
@@ -132,16 +147,28 @@ Each line is a row in the results table: check, result per system, evidence.
   SGR codes (16, 256 and true colours, bold, reset, cursor moves).
 - [ ] E8 **System previews.** Windows (runner test): the shell's image factory
   (`IShellItemImageFactory::GetImage`) on a synthetic `.txt`, `.pdf` and `.png` from a child
-  process: whether it answers, the bitmap's format, time, and whether `windows-sys` holds the
-  interfaces or the `windows` crate is needed. Linux (container with a session bus and the
+  process, through the `windows` crate 0.62 (the plain bindings crate has no COM interfaces):
+  whether it answers, the bitmap's format, time, the features it needs, and whether a handler runs
+  in the calling process or in the system's surrogate (recorded for the known limits). Linux
+  (container with a session bus and the
   previewer installed, a virtual display): the bus name, whether it is activatable, the exact
   `gdbus` arguments and URI form that open a file, and what `gdbus` answers when the name is
-  absent.
+  absent. Windows also: a file with `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` or
+  `FILE_ATTRIBUTE_OFFLINE` where the runner can set it (else the attribute check by unit), and
+  that `GetFileAttributesW` answers them without reading the file; the PNG from the `png` crate.
 - [ ] E9 **Hunks.** Synthetic repositories (CRLF, UTF-16 with a BOM, no final line end, a first and
   a last hunk, an added file, a hunk next to another): `file_diff_full`'s hunks for each; the
   fingerprint (SHA-256 over the old start, then each removed and added line with its op, joined
   by `\n`) of each, written into `fixtures/viewers-4b/hunks/*.json` with the expected text after a
-  reject. Whether `DiffLine.text` holds `\r` and how the missing final line end shows.
+  reject. Whether `DiffLine.text` holds `\r` and how the missing final line end shows. The UTF-16
+  file both with `*.txt working-tree-encoding=UTF-16LE-BOM` in `.gitattributes` (expected: text
+  hunks) and without it (expected: git reports it binary), recorded for P4-T27.
+- [ ] E11 **Mention ranges.** From the agent's own documentation for its installed version
+  (`claude --help` and its docs pages saved under `/tmp`, never a model call): whether a file
+  mention takes a line range, in which form (`@path#12-14`, `@path#L12-14`), and how a quoted path
+  takes it (`@"a b.ts"#12-14`). Ruling: the review text's mention form (spec Section 1,
+  P4-T28); with no documented form, the quoted lines carry the meaning and the range stays as
+  written.
 - [ ] E10 **Real-app rows.** The rows that need a real window, to P2-T16: the Linux previewer on a
   desktop, the Windows preview with installed handlers, dropping files on panes, the query tool's
   path in Settings.

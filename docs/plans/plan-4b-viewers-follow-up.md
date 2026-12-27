@@ -13,16 +13,20 @@ maps; a system preview on Windows and Linux; files dropped on a pane opened. Rel
 
 **Architecture:** a new program, `peroun-reader` (its own crate, shipped as the bundler's external
 binary), reads the hostile table formats behind a counting allocator and the system's memory
-limits, and on Windows draws the shell's still previews; the host's `viewer/tables.rs` serves
-in-process and isolated tables through one `TableOps` trait. `peroun-tables` gains filters,
+limits, and on Windows draws the shell's still previews; its protocol and limits live in
+`peroun-reader-protocol`, the only reader crate the app links, so the app never turns Parquet on;
+the host's `viewer/tables.rs` serves in-process and isolated tables through one `TableOps` trait.
+`peroun-tables` gains filters,
 result tables and the pre-scans; `peroun-git` gains hunk fingerprints and the reject text, saved
 through Plan 5's `editor_save_routed`; `peroun-docs` gains the slide layout model, widget state
 and ANSI spans. The UI adds a review layer to the code viewer, a filter row and a SQL bar to the
 grid, a slide view, widget and colour rendering in notebooks, inlined HTML files, a PDF outline
 panel and map reader, the Windows preview and a pane drop target.
 
-**Tech stack:** as before; one new crate and program, `peroun-reader`, with `cap` its only new
-dependency; new features of `nix` and `windows-sys`; nothing new in the UI or the sidecar.
+**Tech stack:** as before; new crates `peroun-reader` (the program), `peroun-reader-protocol` and
+`peroun-test-tools` (test programs, never shipped); `cap` the only new dependency; new features of
+`nix`; the `windows` and `png` crates (already in the lock) for `peroun-winproc` on Windows; `serde`
+in `peroun-tables`; nothing new in the UI or the sidecar.
 
 **Spec:** `docs/specs/2026-12-31-viewers-follow-up.md` (decided under the owner's delegation, with
 its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
@@ -45,16 +49,22 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
   crate in its tree; the query tool runs with extension downloads off and file access off after
   its load. No test reaches the network.
 - No test runs the real query tool, reads the owner's home or config, or runs a built app binary.
-  Host tests use `app/src-tauri/tests/fake-query-tool.mjs`; the reader's own tests run the
-  `peroun-reader` program built by cargo; host tests that need a reader run the same program
-  through `PEROUN_READER` or the fake `app/src-tauri/tests/fake-reader.mjs`. Only P4-S2 and the
-  `#[ignore]`d `real_query_tool_lockdown` run the real query tool, from `/tmp`, with a temporary
-  `HOME`.
+  Every fake is a Rust program, so it runs with an empty environment and on the hosted Windows
+  runner: host tests use the fake query tool `fake-query-tool` (crate `peroun-test-tools`, built by
+  `cargo xtask check` and named in `PEROUN_FAKE_QUERY_TOOL`; each test copies it to
+  `<tmp>/duckdb[.exe]`); the reader's own tests run the `peroun-reader` program built by cargo;
+  host tests that need a reader run the same program through `PEROUN_READER`, and a crashing,
+  hanging or slow reader through its test-only requests (`testCrash`, `testHang`, `testSlowRows`,
+  `testEcho`, answered only with `"test": true` in `PEROUN_READER_LIMITS`). A test that finds
+  `PEROUN_READER` or `PEROUN_FAKE_QUERY_TOOL` unset fails with a line naming the gate, never
+  skips. Only P4-S2 and the `#[ignore]`d `real_query_tool_lockdown` run the real query tool, from
+  `/tmp`, with a temporary `HOME`.
 - Files are written only by a reject (`editor_save_routed`) and its undo (`editor_save`); the
   query tool's scratch folders are removed after each run.
 - The reader and the query tool are argument lists, never a shell; the reader starts with an empty
-  environment and the argument `--serve` only; the query tool's environment is the login shell's
-  without Peroun's variables or any name in `profiles::PROVIDER_SWITCHES`.
+  environment and the argument `--serve` only, and seals itself after opening its file; the query
+  tool runs with `-bail` and its environment is `config::run::run_vars` of the login shell's
+  (Plan 8's rule for a program the owner runs).
 - Every host entry point a test or another lane calls is a function P4-T21 declares with its exact
   signature and dependencies as arguments; each consuming task copies the signature verbatim into
   its Interfaces section.
@@ -96,18 +106,23 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
    (P4-T22 `heap_cap_ends_the_reader`, `address_space_is_limited_on_linux`,
    `job_limits_memory_on_windows`, P4-T23 `a_crashed_reader_answers_the_fixed_line`).
 4. The reader opens only granted files, by the same grant rules, writes nothing, and its tree holds
-   no network crate; it starts with an empty environment and `--serve` (P4-T22
-   `reader_applies_the_grant_rules`, `reader_tree_has_no_network_crate`, P4-T23
-   `readers_start_clean`).
-5. The app's build holds no Parquet code (P4-T21 `app_tree_has_no_parquet`, P4-T37's release
-   check).
+   no network crate; it starts with an empty environment and `--serve`; after its open it can grow
+   no file, open no descriptor and start no program (P4-T22 `reader_applies_the_grant_rules`,
+   `reader_tree_has_no_network_crate`, `the_reader_is_sealed_after_open`,
+   `one_file_a_reader`; P4-T23 `readers_start_clean`,
+   `pool_readers_run_in_a_limited_job`).
+5. The app's build holds no Parquet code and no reader crate, and the gate's test runs keep the
+   features apart (P4-T21 `app_tree_has_no_parquet`, `gate_runs_parquet_off_and_parquet_tests`,
+   P4-T37's release check).
 6. Pre-scans refuse forged headers before the library runs, and honest fixtures pass (P4-T23
    `forged_dimensions_are_refused`, `looping_sector_chains_are_refused`, `ods_repeat_bombs_are_refused`,
    `xlsb_boxes_are_bounded`, `honest_files_pass_the_pre_scans`).
-7. The query tool loads one file, then can read or write nothing and change no setting; dot lines
-   never reach it; its output, time and environment are capped and cleaned; its program is set only
-   by the core's dialog (P4-T25 `standard_input_is_the_locked_prelude`, `dot_lines_are_refused`,
-   `paths_are_quoted_and_checked`, `output_caps_stop_the_run`, `queries_stop_at_the_limit`,
+7. The query tool loads one file, then can read or write nothing and change no setting; a failed
+   lock line stops the run (`-bail`, the sentinel); dot lines never reach it; every value in the
+   prelude is quoted by one function; its output, time and environment are capped and cleaned;
+   its program is set only by the core's dialog (P4-T25 `standard_input_is_the_locked_prelude`,
+   `a_failed_prelude_stops_the_run`, `dot_lines_are_refused`, `paths_are_quoted_and_checked`,
+   `scratch_paths_are_quoted`, `output_caps_stop_the_run`, `queries_stop_at_the_limit`,
    `the_tool_environment_is_clean`, `the_program_comes_from_the_dialog`; the `#[ignore]`d
    `real_query_tool_lockdown`).
 8. Filters hold their bounds and compose with sort and find (P4-T24 `filter_limits_hold_at_n_and_n_plus_one`,
@@ -123,8 +138,9 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
     core answers only listed names (P4-T34 `pdf_options_fetch_nothing`, `cmap_names_are_listed`).
 12. A dropped path is opened only when the system dropped it, once (P4-T36
     `only_dropped_paths_open`, `a_drop_is_claimed_once`).
-13. The Windows preview runs in the reader within its limits; the Linux previewer is an argument
-    list (P4-T35 `windows_preview_runs_in_the_reader`, `linux_previewer_arguments`).
+13. The Windows preview runs in the reader within its limits, never for a file kept in the cloud;
+    the Linux previewer is an argument list (P4-T35 `windows_preview_runs_in_the_reader`,
+    `cloud_files_get_no_preview`, `linux_previewer_arguments`).
 14. Every Limits row is a named constant with a test at N and N + 1
     (`viewer_follow_up_limits_match_the_spec`, P4-T21).
 15. None of the new chunks loads at start; initial JS ends within the plan cap (P4-T21
@@ -144,14 +160,15 @@ files before the lanes start.
 ## Lanes
 
 The lanes run in parallel worktrees after P4-T21, except lane K, which branches from lane A's
-reviewed P4-T22 commit (its Windows preview is a request the reader serves). No two lanes edit the
+reviewed P4-T23 commit (its Windows preview is a request the reader serves, through the pool's
+`one_shot`, which P4-T23 writes). No two lanes edit the
 same file; tasks within a lane run in the order listed, and `depends_on` records that order.
 
 | Lane | Tasks, in order | Files the lane owns |
 | --- | --- | --- |
 | 0 — probe and interfaces | P4-S2 → P4-T21 | `docs/spikes/s10-viewers-follow-up-probe.md`, `fixtures/viewers-4b/**`, `spike/p4b/**` (ignored); then the files P4-T21 lists |
-| A — reader process | P4-T22 → P4-T23 | `crates/peroun-reader/src/{serve,memory,open}.rs`, `crates/peroun-reader/tests/{serve,memory,grant,tree}.rs`, the `limit_memory` method in `crates/peroun-winproc/src/windows.rs`; then `crates/peroun-tables/src/{isolated.rs,prescan/**}`, `app/src-tauri/src/viewer/{isolated,kind}.rs`; tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs`, `app/src-tauri/tests/viewer_isolated.rs`, `app/src-tauri/tests/fake-reader.mjs`; deletes `crates/peroun-reader/tests/stubs_a.rs` |
-| B — filters and SQL (core) | P4-T24 → P4-T25 | `crates/peroun-tables/src/{filter,memory_table}.rs`, `app/src-tauri/src/viewer/query.rs`; tests: new `crates/peroun-tables/tests/{filter,memory_table}.rs`, `app/src-tauri/tests/{viewer_filter,viewer_query}.rs`, `app/src-tauri/tests/fake-query-tool.mjs`; deletes `crates/peroun-tables/tests/stubs_b.rs` and `app/src-tauri/tests/stubs_4b_b.rs` |
+| A — reader process | P4-T22 → P4-T23 | `crates/peroun-reader/src/{serve,memory,open}.rs`, the bodies of `Job::limit_memory` and `Job::limit_active_processes` in `crates/peroun-winproc/src/windows.rs` (one hunk, the two stubs P4-T21 puts at the end of the file; the rest of the file is frozen); tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,tree}.rs`, `crates/peroun-winproc/tests/job_memory.rs`; then `crates/peroun-tables/src/{isolated,sheet,open}.rs`, `crates/peroun-tables/src/{sheet,prescan}/**`, `app/src-tauri/src/viewer/{isolated,kind}.rs`; tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs`, `app/src-tauri/tests/viewer_isolated.rs`, the modified `app/src-tauri/tests/viewer_kinds.rs`; deletes `crates/peroun-reader/tests/stubs_a.rs` |
+| B — filters and SQL (core) | P4-T24 → P4-T25 | `crates/peroun-tables/src/{lib,sort,find,filter,memory_table}.rs`, `app/src-tauri/src/viewer/query.rs`; tests: new `crates/peroun-tables/tests/{filter,memory_table}.rs`, `app/src-tauri/tests/{viewer_filter,viewer_query}.rs`, `crates/peroun-test-tools/fakes/fake_query_tool.rs` (the fake query tool; P4-T21's stub replaced); deletes `crates/peroun-tables/tests/stubs_b.rs` and `app/src-tauri/tests/stubs_4b_b.rs` |
 | C — reject in the core | P4-T27 | `crates/peroun-git/src/hunks.rs`, `app/src-tauri/src/viewer/hunks.rs`; tests: new `crates/peroun-git/tests/hunks.rs`, `app/src-tauri/tests/viewer_hunks.rs`; deletes `app/src-tauri/tests/stubs_4b_c.rs` |
 | D — documents core | P4-T29 → P4-T30 | `crates/peroun-docs/src/{layout,widgets,ansi,notebook}.rs`, `app/src-tauri/src/viewer/docs.rs`; tests: new `crates/peroun-docs/tests/{layout,widgets,ansi_spans}.rs`, `app/src-tauri/tests/viewer_layout.rs`; deletes `crates/peroun-docs/tests/stubs_d.rs` |
 | E — slides UI | P4-T31 | `app/ui/src/viewer/slides/**` (not `limits.ts` or `SlideViewSlot.tsx`), `app/ui/src/viewer/office/{PptxView.tsx,office.css}`; tests: new `app/ui/tests/slides-viewer/**` |
@@ -160,7 +177,7 @@ same file; tasks within a lane run in the order listed, and `depends_on` records
 | H — PDF | P4-T34 | `app/ui/src/viewer/pdf/**` (not `limits.ts`), `app/src-tauri/src/viewer/cmaps.rs`; tests: new `app/ui/tests/pdf-outline/**`, `app/src-tauri/tests/viewer_cmaps.rs` |
 | I — table UI | P4-T26 | `app/ui/src/viewer/table/**` (not `limits.ts` or `sql/SqlBarSlot.tsx`); tests: new `app/ui/tests/table-filters/**` |
 | J — review UI | P4-T28 | `app/ui/src/viewer/code/**`, `app/ui/src/viewer/review/**` (not `limits.ts` or `ReviewSlot.tsx`); tests: new `app/ui/tests/code-review/**` |
-| K — system previews (after P4-T22) | P4-T35 | `crates/peroun-reader/src/thumbnail.rs`, `crates/peroun-winproc/src/thumbnail.rs`, `app/src-tauri/src/viewer/preview.rs`, `app/ui/src/viewer/system/**` (not `SystemPreviewSlot.tsx`); tests: new `crates/peroun-reader/tests/thumbnail.rs`, `app/src-tauri/tests/viewer_preview.rs`, `app/ui/tests/system-preview/**`; deletes `app/src-tauri/tests/stubs_4b_k.rs` |
+| K — system previews (after P4-T23) | P4-T35 | `crates/peroun-reader/src/thumbnail.rs`, `crates/peroun-winproc/src/thumbnail.rs`, `app/src-tauri/src/viewer/preview.rs`, `app/ui/src/viewer/system/**` (not `SystemPreviewSlot.tsx`); tests: new `crates/peroun-reader/tests/thumbnail.rs`, `crates/peroun-winproc/tests/thumbnail.rs`, `app/src-tauri/tests/viewer_preview.rs`, `app/ui/tests/system-preview/**`; deletes `app/src-tauri/tests/stubs_4b_k.rs` |
 | L — drop to open | P4-T36 | `app/ui/src/workspace/drop/**` (not `limits.ts`), `app/src-tauri/src/viewer/dropped.rs`; tests: new `app/ui/tests/pane-drop/**`, `app/src-tauri/tests/viewer_dropped.rs`; deletes `app/src-tauri/tests/stubs_4b_l.rs` |
 | — (after the lanes) | P4-T37 | `app/src-tauri/tests/follow_up_end_to_end.rs`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-4b.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
@@ -173,7 +190,7 @@ lane's first test author deletes it in the `test(<id>)` commit, before any stub 
 lane turns another's test red and implementers never edit a test.
 
 Order: P4-S2 starts on `main` after 0.11.0; P4-T21 after P4-S2. Then every lane but K starts at
-once; lane K branches from lane A's P4-T22 commit once its review has passed and merges after
+once; lane K branches from lane A's P4-T23 commit once its review has passed and merges after
 lane A. Every function a lane calls in another lane's file exists as a compiled stub from P4-T21,
 so no lane waits for another except by that branch point. Each lane merges after its own final
 `cargo xtask check` on a rebase onto `main`. P4-T37 starts after all lanes have merged.
@@ -182,14 +199,18 @@ Frozen after P4-T21: `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kin
 `app/ui/src/viewer/ViewerView.tsx`, every `limits.ts` the Limits table names under `app/ui/src`,
 `app/ui/src/viewer/review/ReviewSlot.tsx`, `app/ui/src/viewer/slides/SlideViewSlot.tsx`,
 `app/ui/src/viewer/table/sql/SqlBarSlot.tsx`, `app/ui/src/viewer/system/SystemPreviewSlot.tsx`,
+`app/ui/src/viewer/image/ImageView.tsx`,
 `app/ui/src/workspace/{Workspace,Pane,SettingsView}.tsx`, `app/ui/src/App.css`,
 `app/ui/vite.config.ts`, `app/ui/tests/helpers/**`, `app/src-tauri/src/lib.rs`,
-`app/src-tauri/src/viewer/{mod,tables,access,read,quicklook}.rs`, `app/src-tauri/src/settings.rs`,
+`app/src-tauri/src/viewer/{mod,tables,access,read,quicklook,limits,prefs,cmap_names}.rs`,
+`app/src-tauri/src/settings.rs`,
 `app/src-tauri/src/attachments/{mod,store}.rs`, `app/src-tauri/src/editor/{mod,save}.rs`,
-`app/src-tauri/tauri.conf.json`, `crates/peroun-tables/src/{lib,model}.rs`,
+`app/src-tauri/tauri.conf.json`, `crates/peroun-tables/src/{api,model}.rs`,
 `crates/peroun-git/src/lib.rs`, `crates/peroun-docs/src/lib.rs`,
-`crates/peroun-reader/src/{lib,limits,protocol,main}.rs`, `crates/peroun-winproc/src/lib.rs`,
-`crates/peroun-winproc/src/windows.rs` (all but `limit_memory`, lane A's), `xtask/src/**`,
+`crates/peroun-reader/src/{lib,main}.rs`, `crates/peroun-reader-protocol/**`,
+`crates/peroun-docs/src/limits.rs`, `crates/peroun-winproc/src/lib.rs`,
+`crates/peroun-winproc/src/windows.rs` (all but the bodies of the two stubs at its end, lane
+A's), `AGENTS.md`, `docs/adr/0017-windows-process-control.md`, `xtask/src/**`,
 `.github/workflows/{ci,release}.yml`, `fixtures/viewers-4b/**`, every `Cargo.toml`, `Cargo.lock`,
 `app/ui/package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md`,
 `docs/adr/README.md` and every lazy-chunk budget file. A lane that needs a change there reports it,
@@ -200,29 +221,43 @@ Cross-lane facts that hold without shared files:
 - Every new IPC command exists from P4-T21, registered in `lib.rs` through `viewer/mod.rs`, and
   answers `NOT_AVAILABLE` ("Not available yet") until its lane replaces the stub. UI lanes test
   against mocks of `viewer/viewerApi.ts`, so no UI task waits for the core.
-- `viewer/tables.rs` holds `TableOps` (`info`, `select_sheet`, `set_header`, `rows`, `sort`,
-  `find`, `filter`, `close`), implemented there for `peroun_tables::Table`; `TableState` keeps
-  `Box<dyn TableOps + Send>` per table id, so lane A's `ReaderTable`, lane B's result tables and
-  Plan 4's tables share every table command. `table_open` asks `isolated::open_isolated`
-  (lane A; until then "not supported") for a granted file whose kind says `isolated`.
-- `peroun-tables`' `lib.rs` declares `filter`, `memory_table`, `isolated` and `prescan`; each
-  delegates to a stub until its lane: `Table::filter` answers `TableError::Unsupported`,
-  `Table::from_rows` builds an empty table, `Table::open_isolated` answers `Unsupported` and every
-  pre-scan passes. The feature `reader` (which `peroun-reader` turns on, with `parquet`) gates
-  `open_isolated`; the app's build never enables it.
-- `peroun-reader`'s `protocol.rs` (types and the line codec) and `limits.rs` are real from P4-T21;
-  `main.rs` holds the global `Cap<System>` allocator and calls `serve::main(&ALLOC)`, whose stub
-  answers every request "Not available yet"; `thumbnail::answer` answers "The system has no
-  preview for this file" until lane K.
+- `viewer/tables.rs` holds `TableOps` (`info`, `select_sheet`, `set_header`, `rows` (the page
+  with the file's row numbers), `sort`, `find`, `filter`, `close`), implemented there for
+  `peroun_tables::Table`; `TableState` keeps `Box<dyn TableOps + Send>` per table id, so lane A's
+  `ReaderTable`, lane B's result tables and Plan 4's tables share every table command, and
+  `rows_with` fills `TableRows.numbers` for each. `insert_result` and `close_result` keep one
+  result a source table and never evict a table with a live result. `table_open` asks
+  `isolated::open_isolated` (lane A; until then "not supported") for a granted file whose kind
+  says `isolated`. `CellRef` is `peroun_reader_protocol::CellRef`, re-exported.
+- `peroun-tables`' frozen surface is `api.rs` (re-exported by `lib.rs`): the filter, page and
+  pre-scan types and constants, `IsolatedFormat`, and `Table::open_isolated` (`#[cfg(feature =
+  "reader")]`), which calls lane A's `isolated::open` and
+  sets the table's `isolated` flag. `model.rs` (frozen) gains `Format::{Xls, Xlsb, Ods}` and the
+  `serde` derives; `lib.rs` (lane B's) gains, from P4-T21, `Reader::Memory`, the `isolated`
+  field and the stubs `Table::filter` (`TableError::Unsupported`), `filter_with_limit`,
+  `row_numbers` (the plain offsets), `from_rows` (an empty table); `isolated::open` answers
+  `Unsupported` and every pre-scan passes until lane A. The feature `reader` (`parquet` and the
+  pre-scans) is enabled only by `peroun-reader`.
+- `peroun-reader-protocol` (frozen, real from P4-T21) holds `Op`, `Request`, `Answer`, the codec for
+  both directions, `Limits` and every reader and preview constant; the app and the reader both
+  depend on it. `peroun-reader`'s `main.rs` holds the global `Cap<System>` allocator and calls
+  `serve::main(&ALLOC)`, whose stub answers every request "Not available yet";
+  `thumbnail::answer` answers "The system has no preview for this file" until lane K.
 - The host finds the reader by `reader_program()` (next to the app's own executable, or
-  `PEROUN_READER` in tests), real from P4-T21; `ReaderPool` (lane A) is the only code that starts
-  it, and lane K's `viewer_system_preview` asks the pool for a one-shot reader.
+  `PEROUN_READER` in tests), real from P4-T21. `lib.rs` manages a `ReaderPool` built from it (a
+  missing reader answers `READER_MISSING` on open), a `QueryToolState` and a thread that calls
+  `ReaderPool::sweep_idle` every `READER_SWEEP`; `ReaderPool` (lane A) is the only code that
+  starts the reader, and lane K's `viewer_system_preview` asks the pool for a one-shot reader.
+- `viewer/read.rs` sets `ViewerFile.quickLook` from `quicklook::available()`: true on macOS, and
+  on Linux when `preview::linux_previewer` (lane K; P4-T21's stub answers `None`) found the
+  previewer, cached for the run.
 - `peroun_git::hunks::{fingerprint, revert_text}` are stubs (an empty string; `Err(Moved)`) until
   lane C; `fingerprint` is the one function the UI's fingerprints must match, so lane J's mocks
   take fingerprints from the fixtures P4-S2 makes with it.
 - `OpenFile.sendToSession` and `OpenFile.reviewSessions` are real from P4-T21 (the workspace
   appends to `sessionStore`'s draft and focuses the chat tab); lane J calls them.
-- `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch (lane K fills it) and passes
+- `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch, and `ImageView.tsx` in its
+  undecodable state (lane K fills it); `ViewerView.tsx` passes
   `agentBusy` and `sendToSession` to `CodeView` (lane J); `Pane.tsx` mounts lane L's
   `PaneDropTarget` from `workspace/drop/PaneDrop.tsx`, a stub that renders nothing until lane L.
 - `SettingsView.tsx` mounts `QueryToolSetting` from `viewer/table/QueryToolSetting.tsx` in a
@@ -257,8 +292,8 @@ later plan rebases onto 0.12.0 and keeps them:
   (`sendToSession` appends to the draft), `crates/peroun-winproc/src/{lib,windows}.rs`.
 - Plan 8b (configuration): `app/src-tauri/src/config/**` is not edited here; a reject of a config
   file goes through it unchanged.
-- `app/ui/src/workspace/SettingsView.tsx` (a "Viewers" section) and `app/src-tauri/src/settings.rs`
-  (the query tool's path).
+- `app/ui/src/workspace/SettingsView.tsx` (a "Viewers" section) and `app/src-tauri/src/viewer/prefs.rs`
+  (the query tool's path in the app's own `viewers.json`; `settings.rs` is unchanged).
 - `app/src-tauri/src/attachments/{mod,store}.rs` (the drop log's claim, shared with viewer drops).
 - The spike number: this plan's probe takes `docs/spikes/s10-…`; later probes take s11 on.
 
@@ -283,14 +318,21 @@ repositories (E9); the real-app rows to P2-T16 (E10). Done: the spike document,
 ### P4-T21: Interfaces and room (lane 0, after P4-S2)
 
 Every type, constant, line, stub, command registration, slot and placeholder; the room move M1
-names, if any; the `peroun-reader` crate with `protocol.rs`, `limits.rs`, `main.rs` and the stub
-serve loop; the external binary in the bundle, xtask and the workflows; `TableOps` and the table
-routing; `reader_program()`; `sendToSession` and `reviewSessions`; the mounts in `ViewerView`,
-`Pane` and `SettingsView`; the `--ansi-*` tokens; the map copy and its list; chunk budgets;
+names, if any; the `peroun-reader-protocol` crate (real), the `peroun-reader` crate with
+`main.rs` and the stub serve loop, and `peroun-test-tools` with its stub fake; `peroun-tables`'
+`api.rs`, the new formats and the `serde` derives; the external binary in the bundle, xtask (the
+reader and the fakes built first, the two test invocations) and the workflows; `TableOps`, the
+table routing and the result pinning; `reader_program()`, the managed pool, the query tool state,
+the sweep thread and `viewers.json`; the Windows unsafe-code row and ADR 0017's amendment;
+`sendToSession` and `reviewSessions`; the mounts in `ViewerView`, `ImageView`, `Pane` and
+`SettingsView`, and `quickLook` on Linux; the `--ansi-*` tokens; the map copy and its list; chunk budgets;
 dependencies and notices. **Tests:** `viewer_follow_up_limits_match_the_spec`,
 `ui_follow_up_limits_match_the_spec`, `follow_up_types_serialise_in_camel_case`,
 `reader_protocol_round_trips`, `reader_program_is_found_next_to_the_app`,
-`app_tree_has_no_parquet`, `follow_up_commands_are_registered`, `table_ops_serve_in_process_tables`,
+`app_tree_has_no_parquet`, `gate_runs_parquet_off_and_parquet_tests`,
+`follow_up_commands_are_registered`, `table_ops_serve_in_process_tables`,
+`results_never_evict_their_source`, `viewer_prefs_round_trip`, `reader_pool_is_managed`,
+`quick_look_follows_the_previewer`,
 `cmap_names_match_the_copied_files`, `ansi_tokens_meet_contrast`,
 `send_to_session_appends_and_focuses`, `review_sessions_list_folder_sessions_first`,
 `follow_up_slots_are_lazy`, `follow_up_wrappers_invoke_their_commands`,
@@ -304,8 +346,11 @@ and the per-lane stub tests (`lane_a_stubs_answer_not_available`,
 ### P4-T22: The reader program (lane A)
 
 The serve loop over the protocol; the memory limits per system (the cap, `RLIMIT_AS`, the job's
-`limit_memory`); the time and line rules; opening granted files with the grant rules; Parquet
-through `peroun-tables`. **Tests:** `serve_answers_each_request_in_order`, `bad_lines_end_the_reader`,
+`limit_memory`); the seal after open (`RLIMIT_FSIZE`, `RLIMIT_NOFILE`, no new privileges, one
+active process); the test-only requests; the time and line rules; opening granted files with the
+grant rules; Parquet through `peroun-tables`. **Tests:** `serve_answers_each_request_in_order`,
+`bad_lines_end_the_reader`, `the_reader_is_sealed_after_open`, `one_file_a_reader`,
+`test_requests_need_the_test_flag`, `job_limits_processes_on_windows`,
 `long_lines_end_the_reader`, `stdin_closed_ends_the_reader`, `close_ends_the_reader`,
 `heap_cap_ends_the_reader`, `smaller_limits_come_from_the_environment`, `larger_limits_are_ignored`,
 `address_space_is_limited_on_linux`, `job_limits_memory_on_windows`,
@@ -324,7 +369,8 @@ the reopen at the view's place. **Tests:** `forged_dimensions_are_refused`,
 `isolated_formats_are_tables`, `isolated_tables_page_sort_and_find`,
 `a_crashed_reader_answers_the_fixed_line`, `the_app_goes_on_after_a_reader_crash`,
 `slow_readers_are_killed_at_the_limit`, `readers_start_clean`, `pool_holds_at_most_four`,
-`idle_readers_end`, `a_reopened_reader_returns_to_its_place`, `closing_the_tab_ends_the_reader`.
+`idle_readers_end`, `a_reopened_reader_returns_to_its_place`, `closing_the_tab_ends_the_reader`,
+`one_shot_serves_one_request`, `a_missing_reader_says_so`, `pool_readers_run_in_a_limited_job`.
 
 ### P4-T24: Filters in the core (lane B)
 
@@ -346,7 +392,8 @@ the caps, the time limit and Stop; results as a result table. **Tests:**
 `the_tool_is_found_on_the_login_path`, `the_version_floor_is_checked`,
 `the_program_comes_from_the_dialog`, `use_found_resets_the_choice`, `arguments_are_exact`,
 `standard_input_is_the_locked_prelude`, `parquet_and_xlsx_preludes`,
-`xlsx_needs_the_installed_extension`, `dot_lines_are_refused`, `paths_are_quoted_and_checked`,
+`xlsx_needs_the_installed_extension`, `a_failed_prelude_stops_the_run`, `dot_lines_are_refused`,
+`paths_are_quoted_and_checked`, `scratch_paths_are_quoted`,
 `control_characters_in_paths_are_refused`, `results_become_a_table`,
 `results_are_cut_at_the_row_limit`, `errors_show_their_first_characters`,
 `output_caps_stop_the_run`, `queries_stop_at_the_limit`, `stop_ends_the_run`,
@@ -453,11 +500,12 @@ and `viewer_pdf_cmap` over the embedded files. **Tests:** `outline_panel_lists_i
 `pdf_options_fetch_nothing`, `the_map_reader_calls_the_core`, `cmap_names_are_listed`,
 `cmap_bytes_come_from_the_assets`, `unknown_names_are_refused`.
 
-### P4-T35: System previews on Windows and Linux (lane K, after P4-T22)
+### P4-T35: System previews on Windows and Linux (lane K, after P4-T23)
 
 The shell's still preview in the reader (`thumbnail`), the host's one-shot request, the preview
 in the `other` view and for undecodable images; the Linux previewer's check and argument list for
-`viewer_quick_look`. **Tests:** `windows_preview_runs_in_the_reader`, `preview_bounds_hold`,
+`viewer_quick_look`. **Tests:** `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`,
+`preview_bounds_hold`,
 `no_handler_says_so`, `system_preview_asks_a_one_shot_reader`, `linux_previewer_arguments`,
 `linux_previewer_is_checked_once`, `no_previewer_no_button`, `one_preview_at_a_time`,
 `preview_button_on_windows_other_files`, `preview_shows_as_an_image`,

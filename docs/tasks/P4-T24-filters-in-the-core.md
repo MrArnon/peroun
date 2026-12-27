@@ -16,7 +16,8 @@ thread; sort and find inside the filter; in-memory result tables for SQL.
 
 ## Files
 
-- Modify: `crates/peroun-tables/src/{filter,memory_table}.rs`
+- Modify: `crates/peroun-tables/src/{lib,sort,find,filter,memory_table}.rs` (lane B owns `lib.rs`
+  from P4-T21 on; `api.rs` and `model.rs` are frozen)
 - Tests: new `crates/peroun-tables/tests/{filter,memory_table}.rs`,
   `app/src-tauri/tests/viewer_filter.rs`. The test author deletes
   `crates/peroun-tables/tests/stubs_b.rs` and `app/src-tauri/tests/stubs_4b_b.rs` in the
@@ -40,9 +41,9 @@ thread; sort and find inside the filter; in-memory result tables for SQL.
 - **Running.** `Table::filter` starts the pass on a worker thread and returns at once; `Info`
   says `filtering: true` and `filtered` the rows found so far; `rows(offset, limit)` serves the
   filtered rows (with the sort applied over them when a sort is set), and `row_numbers(offset,
-  limit)` the file's row numbers of those rows, which the host sends as `TableRows.numbers`. A new
-  filter
-  or a clear sets a stop flag the pass checks every 4,096 rows; the old pass ends before the new
+  limit)` the file's row numbers of those rows, which the host's `TableOps::rows` puts in its
+  `TablePage` and sends as `TableRows.numbers`. A new filter or a clear sets a stop flag the pass
+  checks every 4,096 rows; the old pass ends before the new
   one starts. A CSV still counting is filtered up to the counted rows, and the pass continues as
   counting goes on.
 - **Bounds.** Past `FILTER_MAX_ROWS` rows in the file, `filter` answers
@@ -69,10 +70,15 @@ pub const FILTERS_MAX: usize = 16; pub const FILTER_VALUE_MAX: usize = 1024;
 pub const FILTER_MAX_ROWS: u64 = SORT_MAX_ROWS;
 impl Table {
     pub fn filter(&mut self, filter: Option<TableFilter>) -> Result<(), TableError>;
+    #[doc(hidden)]
+    pub fn filter_with_limit(&mut self, filter: Option<TableFilter>, max_rows: u64)
+        -> Result<(), TableError>;
     pub fn from_rows(columns: Vec<Column>, rows: Vec<Row>, note: Option<String>) -> Table;
     pub fn row_numbers(&mut self, offset: u64, limit: usize) -> Result<Vec<u64>, TableError>;
 }
+pub struct TablePage { pub rows: Vec<Row>, pub numbers: Vec<u64> }
 pub const FILTER_REFUSED: &str = "This filter cannot be used";
+pub const FILTER_TOO_MANY: &str = "Too many rows to filter";
 impl TableState {
     pub fn filter(&self, table_id: &str, filter: Option<TableFilter>) -> Result<TableInfo, String>;
 }
@@ -105,7 +111,10 @@ impl TableState {
 - `filters_survive_a_reload` (host): the same filter sent after a reload's `table_open` answers the
   same rows.
 
-`filter_with_limit` is declared by P4-T21 beside `sort_with_limit`, `#[doc(hidden)]`.
+`filter_with_limit` is declared by P4-T21 beside `sort_with_limit`, `#[doc(hidden)]`. P4-T21's
+`lib.rs` already holds `Reader::Memory` (with the stub `MemoryTable`), the `isolated` field and a
+`row_numbers` right for Plan 4's tables; the constants and types above are in the frozen
+`api.rs`.
 
 ## Steps
 
