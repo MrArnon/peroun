@@ -30,7 +30,7 @@ Every lane reads these files and never edits them.
 | `front-matter/crlf.md`, `bom.md`, `unterminated.md` | CRLF line ends, a byte order mark, a fence never closed |
 
 `biome.json` and `front-matter/.markdownlint.jsonc` keep the formatters off the samples, whose
-shapes are the point.
+shapes are the point, and `.gitattributes` keeps their bytes (CRLF included).
 
 ## `make-fixtures.mjs`
 
