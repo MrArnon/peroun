@@ -29,6 +29,8 @@ const isObject = (v: unknown): v is Json =>
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Opened = { conn: AgentConnection; init: Json; timeouts: Timeouts };
+/** `env`: the sidecar's environment as it started, before the bundled library changes it. */
+export type ToolDeps = ConnectionDeps & { env?: NodeJS.ProcessEnv };
 
 /**
  * Starts the agent, runs `initialize` and `use`, and settles only once the agent has stopped.
@@ -37,11 +39,11 @@ type Opened = { conn: AgentConnection; init: Json; timeouts: Timeouts };
 async function withAgent<T>(
   agent: AgentLaunch,
   cwd: string,
-  deps: ConnectionDeps,
+  deps: ToolDeps,
   failure: (reason: string) => string,
   use: (opened: Opened) => Promise<T>,
 ): Promise<T> {
-  const conn = openAgent(agent, cwd, process.env, deps);
+  const conn = openAgent(agent, cwd, deps.env ?? process.env, deps);
   const timeouts = { ...TIMEOUTS_MS, ...deps.timeouts };
   try {
     const init = await conn.request(
@@ -95,7 +97,7 @@ function decodeEntry(value: unknown, windows: boolean): ListedSession | null {
 export async function listSessions(
   agent: AgentLaunch,
   cwd: string,
-  deps: ConnectionDeps = {},
+  deps: ToolDeps = {},
 ): Promise<Listing> {
   const windows = (deps.platform ?? process.platform) === "win32";
   return withAgent(agent, cwd, deps, TEXT.cannotList, async ({ conn, init, timeouts }) => {
@@ -146,7 +148,7 @@ export async function listSessions(
 export async function describe(
   agent: AgentLaunch,
   cwd: string,
-  deps: ConnectionDeps = {},
+  deps: ToolDeps = {},
 ): Promise<AgentDescription> {
   return withAgent(
     agent,
