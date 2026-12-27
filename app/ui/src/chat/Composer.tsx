@@ -548,7 +548,7 @@ export function Composer({
             />
           )}
           {agentOptions.length > 0 && onSetOption && (
-            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} />
+            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} disabled={disabled} />
           )}
           {running && (
             <button

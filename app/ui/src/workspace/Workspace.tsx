@@ -1100,6 +1100,7 @@ export function Workspace() {
             store={chats}
             onRestart={restartFor(t.key, paneId)}
             onForked={(session, draft) => openForked(t.key, session, draft)}
+            agentId={sessionFor(t.key)?.agentId}
             actions={
               <ChatActions
                 sessionKey={t.key}
