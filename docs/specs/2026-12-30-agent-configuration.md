@@ -1435,9 +1435,9 @@ From `docs/spikes/s9-config-probe.md`; each ruling there names its passages.
   Interfaces (`Applies::NewSession`); P8-T02 (`TEXT_NOTICE_NEW`), P8-T07 (`applies`, notices and
   tests), P8-T11 (restart).
 - **E5, hooks.** `HOOK_EVENTS` is the library's 35 names; 16 recorded samples; shells, outcomes,
-  time limits and hook types as measured; Windows test-runs refuse until the runner test reports.
-  Changed: Research (Hooks), Section 6 (the shell); P8-T02 (`HOOK_EVENTS`), P8-T06 (samples,
-  `hook_shell`, tests).
+  time limits and hook types as measured; Windows test-runs are refused in 0.11.0, and running
+  them through the shell the runner test found moves to P8-T13. Changed: Research (Hooks),
+  Section 6 (the shell); P8-T02 (`HOOK_EVENTS`), P8-T06 (samples, `hook_shell`, tests), P8-T13.
 - **E6, unreadable files.** The last duplicate wins; a file that does not parse or has a wrong-typed
   known key is ignored whole and silently. Changed: Decision 13 (reason); P8-T03 (the wrong-type
   problem and its test).
@@ -1448,6 +1448,42 @@ From `docs/spikes/s9-config-probe.md`; each ruling there names its passages.
 - **E8, costs.** The scan passes 200 ms at its caps; it already runs off the main thread. Nothing
   changes.
 - **E9, real-app rows.** Added to P2-T16.
+
+## Amendments from the final review
+
+Rulings of Plan 8's final review; where a section's text and a line here differ, the line here
+holds.
+
+- **Hooks turned back on from above.** A write that makes a higher level's `disableAllHooks` win
+  over a lower level's `true` (for a user file in any known folder, for a project or local file in
+  its own folder) loses the guard as removing the `true` does: one native confirmation, "All hooks
+  turn back on", with the hooks it reaches. `<config>/settings.local.json` is not read for that
+  list (E1).
+- **The test-run dialog** is held to `MAX_CONFIRM_CHARS` and `MAX_CONFIRM_LINES` as the code
+  confirmation is: a command that does not fit is refused with `TEXT_CONFIRM_TOO_LONG` before
+  anything is asked or run. Test run is offered only for a command hook of a known event without
+  `args` and without a `shell` other than `bash`, by one rule in the overview and the run.
+- **Project search** leaves out every file that opens as text only through the forms
+  (`TEXT_SECRET_FILE`), so a masked value never reaches the webview (Decisions 7 and 39). An
+  editor save of such a file is refused with the same line.
+- **Masks.** A mask in any segment of an edit's path is refused with `TEXT_MASK_SENT`; a
+  duplicated key's name is shown with what looks like a secret masked.
+- **Without git** a preview's diff comes from Peroun's own line diff (git's context and hunk
+  headers, too large past four million compared cells); a save never depends on the diff.
+- **Routing.** The write rule folds the case of its fixed names (`CLAUDE.md`, `CLAUDE.local.md`,
+  `.claude`, `SKILL.md`, the item folders, `settings*.json`) on macOS and Windows, as the scan
+  does (E1). Only `settings.local.json` and `CLAUDE.local.md` route at the Local level. Memory
+  routes at the Project level with its folder, as the scan lists it, so its notice reaches that
+  folder's sessions.
+- **Turned-off hooks.** Both caps (`MAX_OFF_HOOKS` and `MAX_PEROUN_CONFIG_BYTES`) are checked
+  before the settings write removes the hook, at the preview and again at the save.
+- **A cancelled question** (the owner answers Cancel in a native confirmation) leaves the review
+  held under its id and first time, so Save can be asked again until it expires.
+- **Stamps** (`config_stamps`) read no profile and no keychain item; the overview lists profiles
+  by name without the keychain.
+- **Folders.** "Everywhere" stands on `config-everywhere` in the app's cache folder, not
+  `<temp>`, made `0700` on Unix and refused unless empty; test-run scratch folders are made in
+  `config-runs` beside it, also `0700`.
 
 ## Plan 8b
 

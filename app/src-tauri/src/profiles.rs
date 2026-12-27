@@ -419,6 +419,15 @@ impl ProfileStore {
         Ok(out)
     }
 
+    /// Each profile's id and name, the default first, read without the keychain.
+    pub fn names(&self) -> Result<Vec<(String, String)>, String> {
+        let _g = self.guard();
+        let inherit = Profile::inherit();
+        let mut out = vec![(inherit.id, inherit.name)];
+        out.extend(self.read()?.into_iter().map(|p| (p.id, p.name)));
+        Ok(out)
+    }
+
     pub fn save(&self, p: Profile, secret: Option<String>) -> Result<(), String> {
         let _g = self.guard();
         if p.id == INHERIT_ID {

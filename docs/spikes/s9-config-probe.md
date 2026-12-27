@@ -108,8 +108,9 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
     to the model) or the prompt (it never reaches the model); exit 1 continues. `timeout: 1` ends
     the hook at 1 s; with no timeout a `PreToolUse` hook was waited for 75 s, and a
     `UserPromptSubmit` hook of 70 s was left behind at 30 s. Hook types: `command`, `prompt`,
-    `agent`, `http`, `mcp_tool`; only `command` is edited. On Windows the shell is the
-    documented one (Git Bash, else PowerShell) until the runner test reports. Changes the spec's
+    `agent`, `http`, `mcp_tool`; only `command` is edited. On Windows the runner test found Git
+    Bash by default and `pwsh` for `shell: "powershell"`; Peroun's Windows test-run is refused in
+    0.11.0 and moves to P8-T13. Changes the spec's
     Hooks table, P8-T02 (`HOOK_EVENTS`), P8-T06 (samples for the other events: the four common
     fields only).
 13. **E6: Decisions 13 and 15 stand; a wrong-typed key is a problem.** The agent takes the last of
@@ -404,9 +405,9 @@ still saw the old settings.
 
 | Fact | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Shell | `/bin/sh` (bash 3.2 as `sh`), `$0` `/bin/sh` | `/bin/sh` = `dash`, parent `claude` | documented: Git Bash when found, else PowerShell; `shell: "powershell"` picks `pwsh`; the runner test reports |
+| Shell | `/bin/sh` (bash 3.2 as `sh`), `$0` `/bin/sh` | `/bin/sh` = `dash`, parent `claude` | the runner test: Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent finds it elsewhere); `shell: "bash"` Git Bash; `shell: "powershell"` `pwsh` 7.6; without Git, PowerShell as documented (not observable on the runner) |
 | `args` form | the program runs without a shell (documented) | the same | the same |
-| `CLAUDE_PROJECT_DIR` | the session's canonical folder | the same | — |
+| `CLAUDE_PROJECT_DIR` | the session's canonical folder | the same | set (the runner test) |
 
 ### Code keys and guard keys (E7)
 
@@ -462,8 +463,9 @@ has not reported.
 - **Windows (the orchestrator).** `/tmp/peroun-briefs/p8-s1-windows/probe-p8-windows-hook-shell.test.ts`
   is a Windows-only test, to copy to `sidecar/tests/` on a `ci/` branch only: it runs the agent the
   library installs on Windows with a temporary home and config directory and the fake model
-  service, and prints which shell runs a hook with and without Git Bash on the path. Until it
-  reports, the Windows test-run refuses with `TEXT_NO_WINDOWS_RUN` and the shell is a P2-T16 row.
+  service, and prints which shell runs a hook with and without Git Bash on the path. It reported
+  the facts in the Hooks table's Windows column. The Windows test-run still refuses with
+  `TEXT_NO_WINDOWS_RUN` in 0.11.0; running it moves to P8-T13.
   The macOS and Windows managed folders come from the documentation and were not written.
 - **Plan 7.** M1 was measured on 0.9.0; the orchestrator measures M1's first chunk again on
   0.10.0 and restates the plan cap if it moved.

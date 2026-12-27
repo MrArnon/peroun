@@ -60,10 +60,24 @@ impl Previews {
 
     /// The held preview, once; `None` when it is unknown, taken or expired.
     pub fn take(&self, id: &str, now_ms: u64) -> Option<Held> {
+        self.take_timed(id, now_ms).map(|(held, _)| held)
+    }
+
+    /// The held preview and when it was held, once.
+    pub(crate) fn take_timed(&self, id: &str, now_ms: u64) -> Option<(Held, u64)> {
         let mut all = self.lock();
         let at = all.iter().position(|(held_id, _, _)| held_id == id)?;
         let (_, held_at, held) = all.remove(at)?;
-        (!expired(held_at, now_ms)).then_some(held)
+        (!expired(held_at, now_ms)).then_some((held, held_at))
+    }
+
+    /// Holds a taken preview again under its id and first time, as if it was never taken.
+    pub(crate) fn put_back(&self, id: &str, held: Held, held_at: u64) {
+        let mut all = self.lock();
+        all.push_back((id.to_string(), held_at, held));
+        while all.len() > MAX_PREVIEWS {
+            all.pop_front();
+        }
     }
 }
 

@@ -232,8 +232,9 @@ Also used: `Held`, `Previews::hold` and `save_with` as P8-T05 copies them; `Hook
 - `hook_limits_hold_at_n_and_n_plus_one`: matcher, command and timeout; a matcher on an event
   without one.
 - `test_runs_ask_every_time` (`config_run.rs`): two runs ask twice; "Cancel" starts nothing.
-- `test_runs_read_the_hook_at_run_time`: a hook whose command changes in the file after the overview
-  is confirmed and run with the file's new command; a hook gone answers `TEXT_HOOK_CHANGED`.
+- `test_runs_read_the_hook_at_run_time`: a hook moved within its file after the overview is
+  confirmed and run; a hook whose command changed, or a hook gone, answers `TEXT_HOOK_CHANGED` and
+  asks nothing.
 - `test_runs_use_a_scratch_folder`: `pwd` prints the scratch folder, `CLAUDE_PROJECT_DIR` equals it,
   the transcript exists and is empty, the folder is gone after.
 - `test_runs_clean_the_environment`: `run_vars` of a synthetic environment holding `API_TOKEN`, a

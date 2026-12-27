@@ -30,8 +30,10 @@ const TEXT_BAD_NAME: &str =
 /// value the forms would mask.
 pub fn text_refused(path: &Path, roots: &Roots, known: &[PathBuf]) -> Option<&'static str> {
     let _routed = config_route(path, roots, known)?;
-    let name = path.file_name()?.to_str()?;
-    if !name.ends_with(".json") {
+    let json = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    if !json {
         return None;
     }
     let bytes = match read_capped(path, MAX_SETTINGS_BYTES) {

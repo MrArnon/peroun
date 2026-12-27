@@ -412,7 +412,7 @@ impl<'a> View<'a> {
 fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
     let raw = hook.command.clone().unwrap_or_default();
     let command = mask_words(&raw);
-    let runnable = writable && hook.kind == "command" && hook.command.is_some();
+    let runnable = writable && super::run::run_refusal(&hook).is_none();
     HookRow {
         id: format!("{id}/{}", hook.key),
         level,
@@ -499,7 +499,10 @@ impl File {
                 ));
             }
             Ok(doc) => match doc.duplicate_key() {
-                Some(key) => self.problem = Some(TEXT_DUPLICATE.replace("{key}", &key)),
+                Some(key) => {
+                    let shown = super::write::shown_key(&key);
+                    self.problem = Some(TEXT_DUPLICATE.replace("{key}", &shown));
+                }
                 None => {
                     leaves(&mask(doc.value()), "", &mut self.rows);
                     self.value = Some(doc.value().clone());

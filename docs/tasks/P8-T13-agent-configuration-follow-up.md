@@ -26,3 +26,16 @@ section:
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.
+
+From the final review of Plan 8:
+
+- Test-running a hook on Windows. 0.11.0 refuses it with `TEXT_NO_WINDOWS_RUN`. The Windows
+  runner test (`docs/spikes/s9-config-probe.md`, Hooks) found the agent runs a command hook with
+  Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent
+  finds it elsewhere); `shell: "bash"` runs Git Bash and `shell: "powershell"` runs `pwsh` 7.6;
+  the hook sees `CLAUDE_PROJECT_DIR`. A machine without Git could not be observed on the runner,
+  so the fallback to PowerShell stays as documented. The test-run would find the shell the way
+  the agent does and keep the run's other rules (scratch folder, clean environment, limits).
+- Widening `peroun-cli`'s `is_invisible_format` to the tag characters (U+E0000 to U+E007F) that
+  the native confirmations already show as codes on their own, so one list serves every place
+  that shows hidden characters.

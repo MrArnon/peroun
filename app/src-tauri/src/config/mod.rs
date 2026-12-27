@@ -83,15 +83,36 @@ pub(crate) fn with_deps<T>(
     f(&deps)
 }
 
+pub const TEXT_NOT_EMPTY: &str = "The folder that stands for everywhere is not empty";
+
 // A folder of the app's own cache, made on first use.
-fn cache_folder(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+fn cache_folder(app: &AppHandle, name: &str, empty: bool) -> Result<PathBuf, String> {
     let folder = app
         .path()
         .app_cache_dir()
         .map_err(|_| NOT_AVAILABLE.to_string())?
         .join(name);
-    std::fs::create_dir_all(&folder).map_err(|_| NOT_AVAILABLE.to_string())?;
-    std::fs::canonicalize(&folder).map_err(|_| NOT_AVAILABLE.to_string())
+    private_folder(&folder, empty)
+}
+
+/// `folder` made if missing, open to its owner alone on Unix, canonical; with `empty`, refused
+/// when it holds anything.
+pub fn private_folder(folder: &std::path::Path, empty: bool) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(folder).map_err(|_| NOT_AVAILABLE.to_string())?;
+    let real = std::fs::canonicalize(folder).map_err(|_| NOT_AVAILABLE.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o700))
+            .map_err(|_| NOT_AVAILABLE.to_string())?;
+    }
+    if empty {
+        let mut entries = std::fs::read_dir(&real).map_err(|_| NOT_AVAILABLE.to_string())?;
+        if entries.next().is_some() {
+            return Err(TEXT_NOT_EMPTY.to_string());
+        }
+    }
+    Ok(real)
 }
 
 /// Runs `f` with the dependencies of the overview, built from the app's state.
@@ -108,12 +129,9 @@ fn with_overview<T>(
         .unwrap_or_default();
     let profiles: Vec<(String, String)> = app
         .try_state::<ProfileStore>()
-        .and_then(|s| s.list().ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|p| (p.id, p.name))
-        .collect();
-    let scratch = cache_folder(app, "config-everywhere")?;
+        .and_then(|s| s.names().ok())
+        .unwrap_or_default();
+    let scratch = cache_folder(app, "config-everywhere", true)?;
     let provenance = |cwd: &std::path::Path| provenance::resolve(app, cwd);
     let deps = overview::OverviewDeps {
         env: &env,
@@ -139,10 +157,25 @@ pub async fn config_overview(
     .await
 }
 
+// The stamp reads only the known folders and the files' metadata: no profiles, no keychain.
 #[tauri::command]
 pub async fn config_stamps(app: AppHandle, folder: Option<String>) -> Result<String, String> {
     blocking(app, move |app| {
-        with_overview(app, |d| overview::stamps_with(d, folder.as_deref()))
+        let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
+        let env = agent_env(app)?;
+        let known = known_folders(app);
+        let never = |_: &std::path::Path| Err(NOT_AVAILABLE.to_string());
+        let deps = overview::OverviewDeps {
+            env: &env,
+            known: &known,
+            ids: &state.ids,
+            off: &state.off,
+            live: &[],
+            profiles: &[],
+            scratch: std::path::Path::new(""),
+            provenance: &never,
+        };
+        overview::stamps_with(&deps, folder.as_deref())
     })
     .await
 }
@@ -297,7 +330,7 @@ pub async fn config_hook_run(
     sample: String,
 ) -> Result<Option<HookRun>, String> {
     blocking(app, move |app| {
-        let temp = cache_folder(app, "config-runs")?;
+        let temp = cache_folder(app, "config-runs", false)?;
         with_deps(app, |d| run::hook_run_with(d, &temp, &hook_id, &sample))
     })
     .await

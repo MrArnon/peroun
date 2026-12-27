@@ -31,7 +31,7 @@ use super::types::{
     TEXT_MASK_SENT, TEXT_NO_BYPASS, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_REVIEW_EXPIRED,
     TEXT_SKILL_FILES, TEXT_TOO_LARGE, TEXT_UNPLACED, Written,
 };
-use crate::changes::{ChangeStatus, FileDiff, git_error_message};
+use crate::changes::{ChangeStatus, DiffLine, DiffOp, FileDiff, Hunk};
 use crate::editor::save::{CANNOT_SAVE, IN_USE, LINKED, NOT_SAVED, READ_ONLY, SAVE_TOO_LARGE};
 use crate::editor::{EditBase, SaveOutcome, WriteEnds};
 use crate::viewer::ViewKind;
@@ -90,11 +90,11 @@ fn root_of(path: &Path, roots: &Roots, known: &[PathBuf], real_only: bool) -> Op
         let Some(parts) = parts_below(path, &k) else {
             continue;
         };
-        if matches!(parts.as_slice(), [name] if name == "CLAUDE.md" || name == "CLAUDE.local.md") {
+        if matches!(parts.as_slice(), [name] if is_instructions_name(name)) {
             return Some(WriteRoot::ProjectInstructions(k));
         }
         let last = parts.len().saturating_sub(1);
-        if let Some(i) = parts[..last].iter().position(|p| p == ".claude") {
+        if let Some(i) = parts[..last].iter().position(|p| same_name(p, ".claude")) {
             return Some(WriteRoot::ProjectConfig(below(&k, &parts[..i])));
         }
     }
@@ -211,8 +211,30 @@ pub fn config_route(
     })
 }
 
+// The file systems of macOS and Windows compare names without regard to case, as the scan does.
+const FOLD_CASE: bool = cfg!(any(target_os = "macos", windows));
+
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    a == b || (FOLD_CASE && a.eq_ignore_ascii_case(b))
+}
+
+fn same_os_name(a: &std::ffi::OsStr, b: &str) -> bool {
+    a.to_str().is_some_and(|a| same_name(a, b))
+}
+
+fn is_skill_file(name: &std::ffi::OsStr) -> bool {
+    same_os_name(name, "SKILL.md")
+}
+
+fn is_instructions_name(name: &str) -> bool {
+    same_name(name, "CLAUDE.md") || same_name(name, "CLAUDE.local.md")
+}
+
 fn is_settings_name(name: &str) -> bool {
-    name.starts_with("settings") && name.ends_with(".json")
+    let (Some(head), Some(tail)) = (name.get(..8), name.len().checked_sub(5)) else {
+        return false;
+    };
+    same_name(head, "settings") && name.get(tail..).is_some_and(|t| same_name(t, ".json"))
 }
 
 fn is_markdown(name: &str) -> bool {
@@ -267,7 +289,7 @@ fn config_shape(
     if rest.is_empty() {
         return match first.as_str() {
             _ if settings => user(ItemKind::Settings),
-            "CLAUDE.md" | "CLAUDE.local.md" => user(ItemKind::Instructions),
+            name if is_instructions_name(name) => user(ItemKind::Instructions),
             _ if md => Some(Err(())),
             _ => None,
         };
@@ -275,7 +297,18 @@ fn config_shape(
     if !settings && !md {
         return None;
     }
-    let kind = match (first.as_str(), rest.len()) {
+    let dir = [
+        "agents",
+        "commands",
+        "skills",
+        "output-styles",
+        "rules",
+        "projects",
+    ]
+    .into_iter()
+    .find(|d| same_name(first, d))
+    .unwrap_or_default();
+    let kind = match (dir, rest.len()) {
         ("agents" | "commands" | "skills" | "output-styles" | "rules", _) if settings => {
             return user(ItemKind::Settings);
         }
@@ -285,13 +318,13 @@ fn config_shape(
         ("output-styles", 1) => ItemKind::OutputStyle,
         ("rules", _) => ItemKind::Instructions,
         ("agents" | "skills" | "output-styles", _) => return Some(Err(())),
-        ("projects", 3) if rest[1] == "memory" && md => {
+        ("projects", 3) if same_name(&rest[1], "memory") && md => {
             let folder = config.join("projects").join(&rest[0]).join("memory");
             let owner = known.iter().find(|k| {
                 memory_dir(config, &crate::viewer::read::plain_path(k.to_path_buf())) == folder
             });
             return Some(owner.map_or(Err(()), |k| {
-                Ok((Level::User, ItemKind::Memory, Some(k.clone())))
+                Ok((Level::Project, ItemKind::Memory, Some(k.clone())))
             }));
         }
         _ => return None,
@@ -301,15 +334,15 @@ fn config_shape(
 
 fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<Shape> {
     let name = parts.last()?;
-    let local = name.contains(".local.");
+    let local = same_name(name, "settings.local.json") || same_name(name, "CLAUDE.local.md");
     let level = if local { Level::Local } else { Level::Project };
     if parts.len() == 1 {
-        let instructions = name == "CLAUDE.md" || name == "CLAUDE.local.md";
+        let instructions = is_instructions_name(name);
         return instructions.then(|| Ok((level, ItemKind::Instructions, Some(k.to_path_buf()))));
     }
     let i = parts[..parts.len() - 1]
         .iter()
-        .position(|p| p == ".claude")?;
+        .position(|p| same_name(p, ".claude"))?;
     let folder = Some(below(k, &parts[..i]));
     if settings {
         return Some(Ok((level, ItemKind::Settings, folder)));
@@ -319,12 +352,12 @@ fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<S
     }
     let inner = &parts[i + 1..];
     let kind = match inner {
-        [name] if name == "CLAUDE.md" || name == "CLAUDE.local.md" => ItemKind::Instructions,
-        [dir, _] if dir == "agents" => ItemKind::Agent,
-        [dir, _, ..] if dir == "commands" => ItemKind::Command,
-        [dir, _, _, ..] if dir == "skills" => ItemKind::Skill,
-        [dir, _] if dir == "output-styles" => ItemKind::OutputStyle,
-        [dir, _, ..] if dir == "rules" => ItemKind::Instructions,
+        [name] if is_instructions_name(name) => ItemKind::Instructions,
+        [dir, _] if same_name(dir, "agents") => ItemKind::Agent,
+        [dir, _, ..] if same_name(dir, "commands") => ItemKind::Command,
+        [dir, _, _, ..] if same_name(dir, "skills") => ItemKind::Skill,
+        [dir, _] if same_name(dir, "output-styles") => ItemKind::OutputStyle,
+        [dir, _, ..] if same_name(dir, "rules") => ItemKind::Instructions,
         _ => return Some(Err(())),
     };
     Some(Ok((level, kind, folder)))
@@ -398,6 +431,15 @@ pub(crate) fn review(
         let secrets = secret_names(old_value.as_ref(), new_value.as_ref());
         let mut keys: Vec<(CodeKey, bool)> = added.into_iter().map(|k| (k, false)).collect();
         keys.extend(lost.into_iter().map(|k| (k, true)));
+        let own = keys
+            .iter()
+            .any(|(k, lost)| *lost && k.key == "disableAllHooks");
+        if !own
+            && let Some(was) =
+                hooks_turn_back_on(deps, entry, old_value.as_ref(), new_value.as_ref())
+        {
+            keys.push((was, true));
+        }
         (keys, secrets, categories)
     } else {
         if let Some(text) = new {
@@ -482,7 +524,7 @@ fn settings_problems(
         }
     };
     if let Some(key) = doc.duplicate_key() {
-        problems.push(problem(&key, &TEXT_DUPLICATE.replace("{key}", &key)));
+        problems.push(duplicate_problem(&key));
     }
     let value = doc.value().clone();
     problems.extend(settings(&value).0);
@@ -490,6 +532,30 @@ fn settings_problems(
         problems.push(problem(&path, TEXT_NO_BYPASS));
     }
     Some(value)
+}
+
+/// A duplicated key's path with what looks like a secret in it masked: each such name, and from
+/// the last place a secret starts when it holds dots of its own.
+pub(crate) fn shown_key(key: &str) -> String {
+    let mut parts: Vec<String> = key.split('.').map(str::to_string).collect();
+    for part in &mut parts {
+        if is_secret_value(part) {
+            *part = MASK.to_string();
+        }
+    }
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(key.match_indices('.').map(|(i, _)| i + 1))
+        .collect();
+    if let Some(k) = starts.iter().rposition(|&at| is_secret_value(&key[at..])) {
+        parts.truncate(k);
+        parts.push(MASK.to_string());
+    }
+    parts.join(".")
+}
+
+pub(crate) fn duplicate_problem(key: &str) -> Problem {
+    let shown = shown_key(key);
+    problem(&shown, &TEXT_DUPLICATE.replace("{key}", &shown))
 }
 
 // `env` values added or changed whose name or value looks like a secret.
@@ -514,8 +580,7 @@ fn secret_names(old: Option<&Value>, new: Option<&Value>) -> Vec<String> {
 // The name a Markdown item goes by: its file's stem, or a skill's folder for `SKILL.md`.
 fn item_name(entry: &ConfigEntry) -> String {
     let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned());
-    let skill =
-        entry.kind == ItemKind::Skill && entry.path.file_name().is_some_and(|n| n == "SKILL.md");
+    let skill = entry.kind == ItemKind::Skill && entry.path.file_name().is_some_and(is_skill_file);
     let named = if skill {
         entry.path.parent().and_then(stem)
     } else {
@@ -525,14 +590,14 @@ fn item_name(entry: &ConfigEntry) -> String {
 }
 
 fn skill_has_other_files(entry: &ConfigEntry) -> bool {
-    if entry.kind != ItemKind::Skill || entry.path.file_name().is_none_or(|n| n != "SKILL.md") {
+    if entry.kind != ItemKind::Skill || !entry.path.file_name().is_some_and(is_skill_file) {
         return false;
     }
     let Some(folder) = entry.path.parent() else {
         return true;
     };
     fs::read_dir(folder).map_or(true, |entries| {
-        entries.flatten().any(|e| e.file_name() != "SKILL.md")
+        entries.flatten().any(|e| !is_skill_file(&e.file_name()))
     })
 }
 
@@ -548,15 +613,84 @@ fn kind_category(kind: ItemKind) -> Option<Category> {
     }
 }
 
+// Whether all hooks are off by the merged `disableAllHooks`: the highest level that sets it.
+fn hooks_off(levels: &[Option<Value>]) -> Option<&Value> {
+    let set = levels
+        .iter()
+        .rev()
+        .find_map(|v| v.as_ref()?.get("disableAllHooks").filter(|v| !v.is_null()))?;
+    let on = !matches!(set, Value::Bool(false)) && set.as_str() != Some("");
+    on.then_some(set)
+}
+
+// The guard lost when the write makes a lower level's `disableAllHooks` lose to a higher one:
+// for a user file, in every known folder; for a project or local file, in its own folder.
+fn hooks_turn_back_on(
+    deps: &ConfigDeps<'_>,
+    entry: &ConfigEntry,
+    old: Option<&Value>,
+    new: Option<&Value>,
+) -> Option<CodeKey> {
+    let roots = deps.roots();
+    let folders: Vec<Option<PathBuf>> = match (entry.level, &entry.folder) {
+        (Level::User, _) => std::iter::once(None)
+            .chain(
+                deps.known
+                    .iter()
+                    .filter_map(|k| fs::canonicalize(k).ok())
+                    .map(Some),
+            )
+            .collect(),
+        (Level::Project | Level::Local, Some(folder)) => vec![Some(folder.clone())],
+        _ => return None,
+    };
+    let read = |file: &Path| {
+        read_capped(file, MAX_SETTINGS_BYTES)
+            .ok()
+            .flatten()
+            .and_then(|bytes| parsed(decode(&bytes).as_deref()))
+    };
+    for folder in folders {
+        let mut files = vec![roots.config.join("settings.json")];
+        if let Some(k) = &folder {
+            let claude = k.join(".claude");
+            files.extend([
+                claude.join("settings.json"),
+                claude.join("settings.local.json"),
+            ]);
+        }
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        for file in files {
+            let real = canonical_form(&file).unwrap_or(file);
+            if real == entry.path {
+                before.push(old.cloned());
+                after.push(new.cloned());
+            } else {
+                let value = read(&real);
+                before.push(value.clone());
+                after.push(value);
+            }
+        }
+        if let Some(was) = hooks_off(&before)
+            && hooks_off(&after).is_none()
+        {
+            return Some(CodeKey {
+                place: "All hooks turn back on".to_string(),
+                key: "disableAllHooks".to_string(),
+                text: was.to_string(),
+            });
+        }
+    }
+    None
+}
+
 // The hook commands all hooks turning back on reaches, each cut to its first line: the user
-// level's files, then each known folder's project and local files, read now; the file being
+// level's file, then each known folder's project and local files, read now; the file being
 // written as it will be.
 fn hook_commands(deps: &ConfigDeps<'_>, entry: &ConfigEntry, new: Option<&Value>) -> Vec<String> {
     let roots = deps.roots();
-    let mut files = vec![
-        roots.config.join("settings.json"),
-        roots.config.join("settings.local.json"),
-    ];
+    let mut files = vec![roots.config.join("settings.json")];
     for k in deps.known.iter().filter_map(|k| fs::canonicalize(k).ok()) {
         let claude = k.join(".claude");
         files.extend([
@@ -682,36 +816,174 @@ fn label_of(entry: &ConfigEntry) -> String {
     format!("{name} ({})", level_word(entry.level))
 }
 
-// The diff of the masked texts, by git outside any repository, in a private scratch folder.
-fn masked_diff(label: &str, old: Option<&str>, new: Option<&str>) -> Result<FileDiff, String> {
-    let git = crate::files::git_program().ok_or_else(|| git_error_message(&GitError::NotFound))?;
-    let dir = scratch_dir().ok_or(UNREADABLE)?;
-    let (a, b) = (dir.join("old"), dir.join("new"));
-    let result = fs::write(&a, old.unwrap_or_default())
-        .and_then(|()| fs::write(&b, new.unwrap_or_default()))
-        .map_err(|_| UNREADABLE.to_string())
-        .and_then(|()| {
-            match peroun_git::diff_no_index(&git, &dir, &a, &b, peroun_git::DEFAULT_LIMITS) {
-                Ok(diff) => Ok(FileDiff::from(diff)),
-                Err(GitError::TooLarge) => Ok(FileDiff {
-                    path: String::new(),
-                    status: ChangeStatus::Modified,
-                    binary: false,
-                    too_large: true,
-                    hunks: Vec::new(),
-                }),
-                Err(e) => Err(git_error_message(&e)),
-            }
-        });
-    let _ = fs::remove_dir_all(&dir);
-    let mut diff = result?;
+// The diff of the masked texts, by git outside any repository, in a private scratch folder; by
+// the core's own line diff when git is missing or fails.
+fn masked_diff(label: &str, old: Option<&str>, new: Option<&str>) -> FileDiff {
+    text_diff(crate::files::git_program().as_deref(), label, old, new)
+}
+
+/// The diff of two texts, by `git` when given, else or when it fails by an in-process line diff.
+pub fn text_diff(
+    git: Option<&Path>,
+    label: &str,
+    old: Option<&str>,
+    new: Option<&str>,
+) -> FileDiff {
+    let by_git = git.and_then(|git| git_diff(git, old, new));
+    let mut diff = by_git.unwrap_or_else(|| {
+        let hunks = line_diff(old.unwrap_or_default(), new.unwrap_or_default());
+        FileDiff {
+            path: String::new(),
+            status: ChangeStatus::Modified,
+            binary: false,
+            too_large: hunks.is_none(),
+            hunks: hunks.unwrap_or_default(),
+        }
+    });
     diff.path = label.to_string();
     diff.status = match (old, new) {
         (None, _) => ChangeStatus::Added,
         (_, None) => ChangeStatus::Deleted,
         _ => ChangeStatus::Modified,
     };
-    Ok(diff)
+    diff
+}
+
+fn git_diff(git: &Path, old: Option<&str>, new: Option<&str>) -> Option<FileDiff> {
+    let dir = scratch_dir()?;
+    let (a, b) = (dir.join("old"), dir.join("new"));
+    let written = fs::write(&a, old.unwrap_or_default())
+        .and_then(|()| fs::write(&b, new.unwrap_or_default()));
+    let result = written.ok().and_then(|()| {
+        match peroun_git::diff_no_index(git, &dir, &a, &b, peroun_git::DEFAULT_LIMITS) {
+            Ok(diff) => Some(FileDiff::from(diff)),
+            Err(GitError::TooLarge) => Some(FileDiff {
+                path: String::new(),
+                status: ChangeStatus::Modified,
+                binary: false,
+                too_large: true,
+                hunks: Vec::new(),
+            }),
+            Err(_) => None,
+        }
+    });
+    let _ = fs::remove_dir_all(&dir);
+    result
+}
+
+// Lines of context around each change, as git shows them.
+const CONTEXT: usize = 3;
+// The most cells the line table may take before the diff is shown as too large.
+const MAX_DIFF_CELLS: usize = 4_000_000;
+
+// A line as shown: without its line end, so a last line without one still differs.
+fn shown_line(line: &str) -> String {
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    line.strip_suffix('\r').unwrap_or(line).to_string()
+}
+
+/// The hunks between two texts by their longest common lines, with git's context and headers;
+/// `None` when the changed middle is too large to compare.
+pub fn line_diff(old: &str, new: &str) -> Option<Vec<Hunk>> {
+    let a: Vec<&str> = old.split_inclusive('\n').collect();
+    let b: Vec<&str> = new.split_inclusive('\n').collect();
+    let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let tail = a[head..]
+        .iter()
+        .rev()
+        .zip(b[head..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (mid_a, mid_b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let cells = (mid_a.len() + 1).checked_mul(mid_b.len() + 1)?;
+    if cells > MAX_DIFF_CELLS {
+        return None;
+    }
+    let width = mid_b.len() + 1;
+    let mut table = vec![0u32; cells];
+    for i in (0..mid_a.len()).rev() {
+        for j in (0..mid_b.len()).rev() {
+            table[i * width + j] = if mid_a[i] == mid_b[j] {
+                table[(i + 1) * width + j + 1] + 1
+            } else {
+                table[(i + 1) * width + j].max(table[i * width + j + 1])
+            };
+        }
+    }
+    let mut ops: Vec<(DiffOp, &str)> = a[..head].iter().map(|l| (DiffOp::Context, *l)).collect();
+    let (mut i, mut j) = (0, 0);
+    while i < mid_a.len() || j < mid_b.len() {
+        if i < mid_a.len() && j < mid_b.len() && mid_a[i] == mid_b[j] {
+            ops.push((DiffOp::Context, mid_a[i]));
+            (i, j) = (i + 1, j + 1);
+        } else if j == mid_b.len()
+            || (i < mid_a.len() && table[(i + 1) * width + j] >= table[i * width + j + 1])
+        {
+            ops.push((DiffOp::Removed, mid_a[i]));
+            i += 1;
+        } else {
+            ops.push((DiffOp::Added, mid_b[j]));
+            j += 1;
+        }
+    }
+    ops.extend(a[a.len() - tail..].iter().map(|l| (DiffOp::Context, *l)));
+    Some(hunks_of(&ops))
+}
+
+fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
+    let changed: Vec<usize> = (0..ops.len())
+        .filter(|&k| ops[k].0 != DiffOp::Context)
+        .collect();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for k in changed {
+        let (from, to) = (k.saturating_sub(CONTEXT), (k + CONTEXT + 1).min(ops.len()));
+        match spans.last_mut() {
+            Some(last) if from <= last.1 => last.1 = to,
+            _ => spans.push((from, to)),
+        }
+    }
+    let (mut old_no, mut new_no, mut at) = (1u32, 1u32, 0usize);
+    let mut out = Vec::new();
+    for (from, to) in spans {
+        for (op, _) in &ops[at..from] {
+            old_no += u32::from(*op != DiffOp::Added);
+            new_no += u32::from(*op != DiffOp::Removed);
+        }
+        let (old_start, new_start) = (old_no, new_no);
+        let mut lines = Vec::new();
+        for (op, text) in &ops[from..to] {
+            let old = (*op != DiffOp::Added).then_some(old_no);
+            let new = (*op != DiffOp::Removed).then_some(new_no);
+            old_no += u32::from(old.is_some());
+            new_no += u32::from(new.is_some());
+            lines.push(DiffLine {
+                op: *op,
+                text: shown_line(text),
+                old_no: old,
+                new_no: new,
+            });
+        }
+        let (old_lines, new_lines) = (old_no - old_start, new_no - new_start);
+        let start = |s: u32, n: u32| if n == 0 { s - 1 } else { s };
+        let range = |s: u32, n: u32| match n {
+            1 => format!("{s}"),
+            _ => format!("{},{n}", start(s, n)),
+        };
+        out.push(Hunk {
+            old_start: start(old_start, old_lines),
+            old_lines,
+            new_start: start(new_start, new_lines),
+            new_lines,
+            header: format!(
+                "@@ -{} +{} @@",
+                range(old_start, old_lines),
+                range(new_start, new_lines)
+            ),
+            lines,
+        });
+        at = to;
+    }
+    out
 }
 
 fn scratch_dir() -> Option<PathBuf> {
@@ -758,7 +1030,7 @@ pub(crate) fn previewed(
         &label,
         review.old_masked.as_deref(),
         review.new_masked.as_deref(),
-    )?;
+    );
     let written = Written {
         level: entry.level,
         folder: entry.folder.clone(),
@@ -928,6 +1200,17 @@ fn masked_at(old: &Value, path: &[String]) -> bool {
     false
 }
 
+fn edit_path(edit: &SettingsEdit) -> &[String] {
+    match edit {
+        SettingsEdit::Set { path, .. }
+        | SettingsEdit::Insert { path, .. }
+        | SettingsEdit::Remove { path }
+        | SettingsEdit::RemoveAt { path, .. }
+        | SettingsEdit::Move { path, .. }
+        | SettingsEdit::ReplaceHidden { path, .. } => path,
+    }
+}
+
 // The webview's edits as the core's, refused where they hold the mask or touch a hidden value
 // other than to remove, move or replace it.
 fn from_webview(edits: &[SettingsEdit], old: Option<&Value>) -> Result<Vec<Edit>, String> {
@@ -939,7 +1222,7 @@ fn from_webview(edits: &[SettingsEdit], old: Option<&Value>) -> Result<Vec<Edit>
             }
             SettingsEdit::ReplaceHidden { value, .. } => value.contains(MASK),
             _ => false,
-        };
+        } || edit_path(edit).iter().any(|p| p.contains(MASK));
         if sent {
             return Err(TEXT_MASK_SENT.to_string());
         }
@@ -1012,6 +1295,13 @@ fn settings_preview(
     let new = match apply(old.unwrap_or("{}\n"), edits) {
         Ok(text) => text,
         Err(found) => {
+            let duplicate = old
+                .and_then(|t| parse(t).ok())
+                .and_then(|doc| doc.duplicate_key());
+            let found = match duplicate {
+                Some(key) => duplicate_problem(&key),
+                None => found,
+            };
             return previewed(deps, entry, base, old, None, None, false, vec![found]);
         }
     };
@@ -1180,7 +1470,7 @@ fn write_held(
                 _ => NOT_SAVED,
             })?;
             if entry.kind == ItemKind::Skill
-                && entry.path.file_name().is_some_and(|n| n == "SKILL.md")
+                && entry.path.file_name().is_some_and(is_skill_file)
                 && let Some(folder) = entry.path.parent()
             {
                 let _ = fs::remove_dir(folder);
@@ -1200,10 +1490,10 @@ fn announce(deps: &ConfigDeps<'_>, entry: &ConfigEntry, categories: Vec<Category
 }
 
 pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved, String> {
-    let held = deps
+    let (held, held_at) = deps
         .state
         .previews
-        .take(preview_id, deps.now_ms)
+        .take_timed(preview_id, deps.now_ms)
         .ok_or(TEXT_REVIEW_EXPIRED)?;
     let _writer = writer(deps);
     let entry = &held.entry;
@@ -1240,8 +1530,15 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
     let review = match gate(deps, entry, old_text.as_deref(), new_text.as_deref())? {
         Ok(review) => review,
         Err(Stop::Invalid(problems)) => return Ok(ConfigSaved::Invalid { problems }),
-        Err(Stop::Cancelled) => return Ok(ConfigSaved::Cancelled),
+        // A question the owner said no to leaves the review as it was, to save after all.
+        Err(Stop::Cancelled) => {
+            deps.state.previews.put_back(preview_id, held, held_at);
+            return Ok(ConfigSaved::Cancelled);
+        }
     };
+    if let Some(Then::RecordOff(record)) = &held.then {
+        deps.state.off.fits(record)?;
+    }
     deps.state
         .backups
         .before(&entry.path, deps.now_ms)
@@ -1346,6 +1643,9 @@ pub fn editor_save_config_with(
         None => return Err(CANNOT_SAVE.into()),
     };
     check_target(&entry.path, &deps.roots(), deps.known)?;
+    if let Some(line) = super::files::text_refused(&entry.path, &deps.roots(), deps.known) {
+        return Err(line.to_string());
+    }
     let loaded = match load(&entry.path, TEXT_LIMIT) {
         Ok(loaded) => loaded,
         Err(EditError::TooLarge) => return Ok(SaveOutcome::Conflict { disk: None }),

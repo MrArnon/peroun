@@ -2,7 +2,9 @@
 
 use peroun_cli::text::is_invisible_format;
 
-use super::types::{CodeChange, MAX_CONFIRM_CHARS, MAX_CONFIRM_LINES, TEXT_CONFIRM_CODE};
+use super::types::{
+    CodeChange, MAX_CONFIRM_CHARS, MAX_CONFIRM_LINES, TEXT_CONFIRM_CODE, TEXT_CONFIRM_RUN,
+};
 
 /// The question line, then per change an empty line, its place and its text's lines.
 pub fn confirm_text(changes: &[CodeChange]) -> String {
@@ -13,6 +15,12 @@ pub fn confirm_text(changes: &[CodeChange]) -> String {
         lines.extend(change.text.split('\n').map(|line| shown(line, false)));
     }
     lines.join("\n")
+}
+
+/// The test-run question: its line, an empty line, then the command's lines.
+pub fn run_text(command: &str) -> String {
+    let lines: Vec<String> = command.split('\n').map(|l| shown(l, true)).collect();
+    format!("{TEXT_CONFIRM_RUN}\n\n{}", lines.join("\n"))
 }
 
 /// Whether the system dialog shows the text whole.

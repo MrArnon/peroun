@@ -1,6 +1,6 @@
 // Writes every file under fixtures/config/ from literals: the hook inputs keep the fields and value
-// types the installed agent sent (P8-S1 E5) with invented values; the provenance answers keep the
-// shape the library's resolveSettings gave (E3) with the paths made synthetic.
+// types as the installed agent sent them in the probe, with invented values; the provenance answers
+// keep the shape the library's resolveSettings gave in the probe, with the paths made synthetic.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

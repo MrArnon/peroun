@@ -4,11 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use peroun_config::Roots;
+use peroun_config::locations::roots;
 use peroun_git::{DEFAULT_LIMITS, GitError, GrepQuery, GrepResult};
+use peroun_paths::Env;
 use tauri::{AppHandle, Manager};
 
 use super::{SearchFile, SearchHit, SearchQuery, SearchResults};
 use crate::changes::{git_error_message, with_git};
+use crate::config::files::text_refused;
 use crate::known_folder::{NOT_KNOWN, check_known, known_folders};
 
 const NOT_VALID: &str = "This search is not valid";
@@ -42,12 +46,27 @@ impl SearchRuns {
     }
 }
 
+/// A search with the agent's config locations of this process's environment.
 pub fn files_search_with(
     runs: &SearchRuns,
     cwd: &str,
     query: &SearchQuery,
     known: &[PathBuf],
     git: &Path,
+) -> Result<SearchResults, String> {
+    let roots = roots(&Env::current(), None);
+    files_search_in(runs, cwd, query, known, git, &roots)
+}
+
+/// A search that leaves out every settings file the editor refuses to open as text, so a value
+/// the forms mask never reaches the webview.
+pub fn files_search_in(
+    runs: &SearchRuns,
+    cwd: &str,
+    query: &SearchQuery,
+    known: &[PathBuf],
+    git: &Path,
+    config: &Roots,
 ) -> Result<SearchResults, String> {
     let folder = match check_known(cwd, known) {
         Ok(folder) if super::save::in_git(&folder) => {
@@ -74,10 +93,37 @@ pub fn files_search_with(
         return Ok(SearchResults::default());
     }
     match got {
-        Ok(result) => Ok(results(result)),
+        Ok(result) => Ok(without_secret_files(
+            results(result),
+            &folder,
+            config,
+            known,
+        )),
         Err(GitError::Failed(reason)) if reason == NOT_VALID => Err(reason),
         Err(e) => Err(git_error_message(&e)),
     }
+}
+
+fn without_secret_files(
+    mut found: SearchResults,
+    folder: &Path,
+    config: &Roots,
+    known: &[PathBuf],
+) -> SearchResults {
+    let mut dropped = 0usize;
+    found.files.retain(|f| {
+        let json = Path::new(&f.path)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+        let refused = json && text_refused(&folder.join(&f.path), config, known).is_some();
+        if refused {
+            dropped += f.hits.len();
+        }
+        !refused
+    });
+    let dropped = u32::try_from(dropped).unwrap_or(u32::MAX);
+    found.matches = found.matches.saturating_sub(dropped);
+    found
 }
 
 fn results(result: GrepResult) -> SearchResults {
@@ -121,7 +167,9 @@ pub async fn files_search(
             runs.stop_older();
             return Err(e);
         }
-        with_git(|git| files_search_with(&runs, &cwd, &query, &known, git))
+        let env = crate::config::agent_env(&app).unwrap_or_else(|_| Env::current());
+        let config = roots(&env, None);
+        with_git(|git| files_search_in(&runs, &cwd, &query, &known, git, &config))
     })
     .await
     .map_err(|_| "The search could not run".to_string())?
