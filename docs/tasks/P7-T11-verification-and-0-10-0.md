@@ -49,8 +49,12 @@ release.
 ### No token
 
 The orchestrator has no token and no `gh`: it pushes branches and tags, and reads the public API
-with `curl` (unauthenticated, 60 requests an hour: it polls every 2 minutes, in the background with
-a Monitor that prints each job's conclusion as it lands). Anything that needs a token is listed
+with `curl` (unauthenticated, 60 requests an hour). It finds a run once from the runs list, then
+polls only that run's `jobs_url`, every 3 minutes, sending the last answer's `ETag` as
+`If-None-Match` (the service documents that a `304` answer does not count; the 3-minute interval
+alone keeps it to 20 requests an hour), in the background with a
+Monitor that prints each job's conclusion as it lands. After a `403` it waits until the
+`x-ratelimit-reset` time before the next request. Anything that needs a token is listed
 under the owner's steps (spec [Owner-run steps](../specs/2026-12-29-packaging.md#owner-run-steps)
 item 6), never worked around.
 
@@ -86,9 +90,10 @@ no request leaves the app's origin. Shots to `/tmp/peroun-7-shots/`.
 
 ### After the release: attestations and the apt layout
 
-- Attestations: for each line of the published `SHA256SUMS` (fetched with `curl` from the
-  release's download address), `GET /repos/MrArnon/peroun/attestations/sha256:<hex>` answers at
-  least one attestation. If the endpoint asks for a token, record that and leave the check to the
+- Attestations: for each line of the published `SHA256SUMS` (fetched with `curl` from the release's
+  download address), `GET /repos/MrArnon/peroun/attestations/sha256:<hex>` answers at least one
+  attestation, and so does `sha256:<hex>` of the `SHA256SUMS` file itself (attested with the rest,
+  `subject-path: dist/*`). If the endpoint asks for a token, record that and leave the check to the
   owner (`gh attestation verify`).
 - apt layout: `curl` the published `Peroun_0.10.0_amd64.deb` and `Peroun_0.10.0_arm64.deb` into
   one folder, `/tmp/peroun-apt/debs/`; `cargo xtask apt-repo 0.10.0 /tmp/peroun-apt/debs
@@ -107,7 +112,9 @@ A "Process trees and release files (0.10.0)" list. On Windows: quit with a termi
 `ping -t 127.0.0.1` and an agent session mid-turn, and Task Manager shows neither left; a tab
 whose shell ran `start /b ping -t 127.0.0.1` and then `exit`, closed: the ping is gone; an agent
 that exits by itself leaving a child: the child is gone at quit; a program that a tab starts in a
-window (for example `notepad`) ends with the tab. Anywhere: `gh attestation verify` on a
+window (for example `notepad`) ends with the tab; in a tab running Git Bash, `git status` and
+`node -v` work; an agent's shell tool runs a command (Git Bash on Windows); both while the job
+exists. Anywhere: `gh attestation verify` on a
 downloaded release file; the arm64 `.deb` installed on an arm64 Linux machine; the apt repository
 after the owner has published it.
 

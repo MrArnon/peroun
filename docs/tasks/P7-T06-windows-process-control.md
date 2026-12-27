@@ -64,11 +64,17 @@ full path under `%SystemRoot%\System32` (`cmd.exe`, `PING.EXE`, `taskkill.exe`,
 `WindowsPowerShell\v1.0\powershell.exe`); `node` from `PATH` (the hosted runner has it). A
 console child started without a window gets a console host of its own, which usually joins the
 job too, so tests never count a job's processes: they find the processes they watch by pid files
-and assert that sets hold them. "The `powershell.exe` grandchild" is `powershell.exe -NoProfile
--NonInteractive -Command "Set-Content -Path '<file>' -Value $PID; Start-Sleep -Seconds 600"`,
-which writes its own pid to `<file>` (a temporary path). "Gone within 30 s" polls `started` every
-100 ms until it answers `Gone`, or `At` a start time other than the one read before (the pid was
-reused).
+and assert that sets hold them. "The `powershell.exe` grandchild" is the script line
+`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive
+-Command "Set-Content -Path '<file>' -Value $PID; Start-Sleep -Seconds 600"` (one line), which
+writes its own pid to `<file>` (a temporary path). A test that names script lines writes them,
+CRLF-separated, to a temporary `.cmd` file and runs `cmd.exe /d /c <that file>` (one argument), so
+no quotes are nested through `Command::args`. A pid file is read once its text, trimmed of CR, LF
+and spaces, parses as a `u32`, polled every 100 ms for up to 30 s. "Gone within 30 s" polls
+`started` every 100 ms until it answers `Gone`, or `At` a start time other than the one read
+before (the pid was reused). The files under `tests/` hold no `unsafe` keyword and no
+`unsafe_code` token, not even in a comment or a string: P7-T09's `unsafe code` step reads them
+and allows `unsafe` only in `src/windows.rs`.
 
 ## Tests
 
@@ -90,27 +96,38 @@ reused).
 
 `tests/jobs.rs` (all `#[cfg(windows)]`). A child that must be in the job before it starts its
 own child first waits about 2 s (`PING.EXE -n 3 127.0.0.1 >nul`, or `setTimeout` in `node`), so
-the test's `assign` comes first. "The grandchild's pid" is the one its pid file holds, read once
-the file is not empty (within 30 s).
+the test's `assign` comes first. "The grandchild's pid" is the one its pid file holds, read as
+Interfaces says.
 
-- `children_join_the_job`: a job; `cmd.exe /d /c "PING.EXE -n 3 127.0.0.1 >nul & <grandchild>"`,
-  with `<grandchild>` the `powershell.exe` grandchild, assigned; once the grandchild's pid is
+- `children_join_the_job`: a job; the script lines `@PING.EXE -n 3 127.0.0.1 >nul` and the
+  `powershell.exe` grandchild, run as Interfaces says and assigned; once the grandchild's pid is
   known, `process_ids()` holds the child's pid and the grandchild's. The job is terminated at the end.
 - `terminating_a_job_ends_child_and_grandchild`: as above; `process_ids()` is read and kept;
   `terminate()`; the child and the grandchild are gone within 30 s, the child's exit code is 1,
   and every pid of the kept list is gone within 30 s.
-- `dropping_a_job_ends_what_is_left`: `cmd.exe /d /c "PING.EXE -n 3 127.0.0.1 >nul & start /b
-  <grandchild> & exit 0"` assigned; the child exits with 0; the grandchild's pid is in
-  `process_ids()` and `started` answers `At(_)` for it, again 1 s later; `process_ids()` is read
-  and kept; the job is dropped; the grandchild and every pid of the kept list are gone within
-  30 s.
+- `dropping_a_job_ends_what_is_left`: the script lines `@PING.EXE -n 3 127.0.0.1 >nul`, a line of
+  `start "" /b`, a space and the `powershell.exe` grandchild's line, and `exit 0`, assigned (`start
+  ""` gives the empty window title, so the quoted program path is the program); the child exits with
+  0; the grandchild's pid is in `process_ids()` and `started` answers `At(_)` for it, again 1 s
+  later; `process_ids()` is read and kept; the job is dropped; the grandchild and every pid of the
+  kept list are gone within 30 s.
 - `breaking_away_is_refused`: the test binary runs itself (`std::env::current_exe()`, arguments
   `--exact breakaway_helper --nocapture`, environment `PEROUN_WINPROC_HELPER=breakaway`) as the
   child and assigns it. `breakaway_helper` is a `#[test]` that returns at once unless that
   variable is set; then it waits 2 s, tries to start `PING.EXE -n 600 127.0.0.1` with
-  `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW`, prints `refused=<raw os error>` when the start
-  fails or `pid=<n>` (and ends that ping with `taskkill.exe /PID <n> /F`) when it starts, and exits
-  0. The test reads the child's output: `refused=5` (access denied: the job permits no breakaway).
+  `CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW` and null stdin, stdout and stderr, prints
+  `refused=<raw os error>` when the start fails or `pid=<n>` when it starts, and exits 0. After
+  `pid=<n>` it ends that ping with `taskkill.exe /PID <n> /F`, unless `PEROUN_WINPROC_KEEP` is
+  set, which keeps it running. The test reads the child's output: a line `refused=5` (access
+  denied: the helper is directly in the job, which permits no breakaway).
+- `breaking_away_under_node_stays_in_the_job`: the test writes `parent.js`, which waits 2 s, then
+  runs `process.argv[2]` with the arguments `--exact breakaway_helper --nocapture` through
+  `child_process.spawnSync` (not detached, `windowsHide: true`, `stdio: "inherit"`) and exits with
+  its status. `node parent.js <current_exe>` (with `CREATE_NO_WINDOW`, environment
+  `PEROUN_WINPROC_HELPER=breakaway` and `PEROUN_WINPROC_KEEP=1`, stdout piped) is assigned. Its
+  output holds a line `pid=<n>` (the helper sat in `libuv`'s job, which allows breakaway, so the
+  ping climbed to the test's job and started); `process_ids()` holds `n`; `terminate()`; the ping
+  is gone within 30 s.
 - `assigning_a_gone_pid_fails`: `assign(0xFFFF_FFFC)` is an error whose message starts with
   `OpenProcess`.
 - `a_process_in_another_job_can_join`: `PING.EXE -n 600 127.0.0.1` assigned to one job, then to a
@@ -127,13 +144,31 @@ the file is not empty (within 30 s).
   the ping's pid is known, `process_ids()` holds it; `terminate()`; the ping is gone within 30 s.
   This is the path the default agent's tools take: `inner.js` sits in `libuv`'s nested job, which
   allows silent breakaway.
+- `git_bash_starts_programs_in_the_job`: if `C:\Program Files\Git\bin\bash.exe` is missing, the
+  test prints `no Git Bash; skipped` and returns (the hosted runner has it). `<node>` is the
+  `node.exe` found on `PATH`; it and each output file are written with `/` separators. The bash
+  command is `git --version > '<file>'; '<node>' -v >> '<file>'`. It runs twice, each time with
+  its own job and file:
+  - the script lines `@PING.EXE -n 3 127.0.0.1 >nul` and `"C:\Program Files\Git\bin\bash.exe" -c
+    "<the bash command>"`, run as Interfaces says and assigned (a shell directly in the job, as a
+    tab's is);
+  - `parent.js`, which waits 2 s, then runs `process.argv[2]` with the arguments `-c` and
+    `process.argv[3]` through `child_process.spawnSync` (not detached, `windowsHide: true`,
+    `stdio: "ignore"`): `node parent.js <bash path> "<the bash command>"` (with
+    `CREATE_NO_WINDOW`) assigned (bash under `node`'s own job, as an agent's shell tool is).
+
+  Each time, within 60 s, the file holds a line starting `git version` and a line starting `v`;
+  the job is terminated at the end. A breakaway request by the shell's runtime would make these
+  starts fail with access denied, so this holds the shell the default agent uses on Windows.
 
 ## Steps
 
 - [ ] Test author: both files in a sparse worktree; `test(P7-T06)`; the orchestrator confirms red
   on the hosted Windows runner (`ci/p7-a`) and on macOS for the three arithmetic tests. If
-  `a_node_grandchild_stays_in_the_job` stays red once the bodies are in, the climb rule is not as
-  the spec reads it: stop and report, never loosen the test.
+  `a_node_grandchild_stays_in_the_job` or `breaking_away_under_node_stays_in_the_job` stays red
+  once the bodies are in, the climb rule is not as the spec reads it; if
+  `git_bash_starts_programs_in_the_job` does, Git Bash asks to break away. Either way: stop and
+  report, never loosen the test.
 - [ ] Implementer: the bodies; `cargo xtask check`, `cargo xtask windows-check`, and green on
   `ci/p7-a`, including the coverage floor for the crate on Windows; `feat(P7-T06)`.
 - [ ] Reviewer: Review Focus 1 and 2 of the plan; every `unsafe` block read line by line against

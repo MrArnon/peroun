@@ -47,7 +47,10 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
   system's "Nested jobs" page: `libuv` puts each non-detached child of a `node` process into a job
   that allows silent breakaway, a grandchild then climbs out of every job up the chain that
   permits breakaway, so Peroun's jobs permit none. Consequences: the spec's Windows limits, among
-  them that a program asking to break away fails to start under Peroun.
+  them that a program asking to break away cannot leave Peroun's job. When its parent runs under
+  `node`'s own job (most tools an agent runs), it starts and stays in the job. When its parent is
+  directly in Peroun's job (a tab's shell and what that shell starts itself), its start fails with
+  access denied, shown only as that program's own error; Peroun logs nothing.
 - **AGENTS.md.** "None yet." under "Unsafe code" becomes a table with the columns Crate, Files and
   Reason, and one row: `peroun-winproc`; `crates/peroun-winproc/src/windows.rs`; "Windows job
   objects and process creation times, which no allowlisted crate wraps safely" with a link to ADR
@@ -82,15 +85,15 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
   The owned-handle type keeps the raw handle as an integer (`usize`), cast at each call, so `Job`
   is `Send` and `Sync` without an `unsafe impl`.
 - **Manifests.** `app/src-tauri/Cargo.toml` drops `windows-sys` and adds `peroun-winproc = { path =
-  "../../crates/peroun-winproc" }` under `[target.'cfg(windows)'.dependencies]` (integration
-  tests see a normal dependency, so no dev-dependency entry); `app/src-tauri/src/lib.rs`'s
+  "../../crates/peroun-winproc" }` under `[target.'cfg(windows)'.dependencies]` (integration tests
+  see a normal dependency, so no dev-dependency entry); `app/src-tauri/src/lib.rs`'s
   `#[cfg(windows)] use windows_sys as _;` becomes `#[cfg(windows)] use peroun_winproc as _;`.
   `crates/peroun-pty/Cargo.toml` adds the same entry (path `../peroun-winproc`), and its
-  `src/lib.rs` gains `#[cfg(windows)] use peroun_winproc as _;`. `xtask/Cargo.toml` adds
-  `sha2 = "0.10"` and `regex = "1"` (1.13.2, already in the lock); `xtask/src/lib.rs` names
-  `regex` once (`use regex as _;`) until lane D uses it. `Cargo.lock` gains the workspace crate and
-  no third-party package;
-  `cargo deny check` and `cargo xtask notices` stay clean.
+  `src/lib.rs` gains `#[cfg(windows)] use peroun_winproc as _;`. `xtask/Cargo.toml` adds `sha2 =
+  "0.10"` and `regex = "1"` (1.13.2, already in the lock); `xtask/src/lib.rs` names `regex` once
+  (`use regex as _;`), and the line stays after lane D uses the crate: it is harmless, and
+  `xtask/src/lib.rs` is frozen, so no later task edits it. `Cargo.lock` gains the workspace crate
+  and no third-party package; `cargo deny check` and `cargo xtask notices` stay clean.
 - **Host constants.** `app/src-tauri/src/agent/host.rs`: `SHUTDOWN_GRACE` becomes the two public
   constants of the spec, `SIDECAR_STOP_GRACE` (4 s) for the first wait and `KILL_GRACE` (2 s) for
   the second, reachable as `peroun_lib::agent::host::{SIDECAR_STOP_GRACE, KILL_GRACE}`. Nothing

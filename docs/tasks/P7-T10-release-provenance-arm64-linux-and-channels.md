@@ -44,7 +44,9 @@ attestation and a Windows signing stub; `cargo xtask apt-repo` writes an apt rep
   <bytes>` for each file in `dist/`, then `::error::` for each name of `files` missing from
   `dist/` and each file of `dist/` not in `files`, and fails if there was one.
 - The `actions/upload-artifact` step and the `release` job gain
-  `if: startsWith(github.ref, 'refs/tags/v')`: a dry run uploads nothing.
+  `if: startsWith(github.ref, 'refs/tags/v')`: a dry run publishes nothing and uploads no
+  build file (the dependency steps' caches are still saved for its ref; signing and notarization
+  run only when their secrets exist, as on a tag).
 - A matrix row: `os: ubuntu-22.04-arm`, `name: aarch64-unknown-linux-gnu`, `targets:
   aarch64-unknown-linux-gnu`, `bundles: deb,rpm,appimage`; the Linux package step runs on it as
   on the x64 row. If the dry run shows the AppImage cannot be built there, first add `libfuse2`
@@ -94,7 +96,10 @@ tar header's checksum is not checked; the test's headers may leave it blank.
   `main`, push, and tag again.
 - "Homebrew tap and Scoop bucket": `SHA256SUMS` is fetched with `curl -fsSL --create-dirs -o
   "/tmp/peroun-$v/SHA256SUMS" "https://github.com/MrArnon/peroun/releases/download/v$v/SHA256SUMS"`
-  instead of `gh release download`, so the step needs no `gh`.
+  instead of `gh release download`, and the per-release block's two `gh repo clone` lines become
+  `git clone https://github.com/MrArnon/homebrew-tap /tmp/homebrew-tap` and `git clone
+  https://github.com/MrArnon/scoop-bucket /tmp/scoop-bucket`, so the per-release step needs no
+  `gh`. `gh repo create` stays, as a one-time step for the owner.
 - "Checking a download": `gh attestation verify <file> --repo MrArnon/peroun` and
   `sha256sum -c SHA256SUMS --ignore-missing`.
 - "winget" (owner-run), replacing "winget, later":

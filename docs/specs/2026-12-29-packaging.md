@@ -102,8 +102,10 @@ app ends), and sets `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` alone: no breakaway lim
 The limit structure starts as `Default::default()`, which the `windows-sys` structures implement,
 never `mem::zeroed`. `assign(pid)` opens the process with `PROCESS_SET_QUOTA | PROCESS_TERMINATE`
 and adds it; a process already in another job joins as a nested job, which the targets (Windows
-10 and later) allow. Children a process in the job starts later are in the job; one that asks to
-break away (`CREATE_BREAKAWAY_FROM_JOB`) fails to start with access denied. `terminate()` ends
+10 and later) allow. Children a process in the job starts later are in the job. One that asks to
+break away (`CREATE_BREAKAWAY_FROM_JOB`) cannot leave it: when its parent's immediate job is
+`libuv`'s (a non-detached child of `node`), it climbs to Peroun's job, starts and stays there;
+when its parent is directly in Peroun's job, its start fails with access denied. `terminate()` ends
 every process in the job with exit code 1. `process_ids()` lists the job's processes
 (`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits); the header is
 decoded in safe code from the buffer's words (64-bit targets only: word 0 holds the assigned count
@@ -122,6 +124,13 @@ chain, moving up the hierarchy until it reaches a job that does not permit break
 permits no breakaway, so the climb stops there and every grandchild stays in Peroun's job. With
 `BREAKAWAY_OK` on Peroun's job, everything an agent's tools start would leave it. P7-T06's
 `a_node_grandchild_stays_in_the_job` and P7-T07's tests hold this.
+
+**Git Bash.** On Windows the default agent's shell tool, and often a tab, runs Git Bash, whose
+runtime decides for itself whether to ask for breakaway when it starts a program. Under a job
+that permits none, such a request from a shell directly in Peroun's job would fail every start.
+P7-T06's `git_bash_starts_programs_in_the_job` runs `git` and `node` from Git Bash both directly
+in a job and under `node`'s own job, and P2-T16 checks a tab and an agent's shell tool by hand
+(Decision 31).
 
 Each `unsafe` block holds one system call and carries a `// SAFETY:` comment saying why its
 arguments are valid; handles are owned by a private type that closes them on drop and is neither
@@ -197,11 +206,14 @@ first 8,192 bytes is skipped). Matching uses the `regex` crate (Decision 26).
 - Private words, in every scanned file, `SKIPPED` included, and in every tracked path: when
   `PEROUN_PRIVATE_WORDS` names a file, each of its lines that is not blank and does not start with
   `#`, trimmed, is a word. A line of a scanned file that holds a word, without case, is a finding
-  whose rule text is `a private word`, never the word. An address or home-folder match that holds
-  a word is reported as `address holding a private word` or `home folder holding a private word`,
-  without the match. A tracked path that holds a word gives one finding, line 1, rule `a private
-  word in the path`, and every finding of that file shows the path as `<a path holding a private
-  word>`. So a shared log never shows a word of the list (Decision 27).
+  whose rule text is `a private word`, never the word. An address or home-folder match that holds a
+  word is reported as `address holding a private word` or `home folder holding a private word`,
+  without the match, and replaces the line's `a private word` finding: a line gives one `a private
+  word` finding only when none of its masked findings exists, so a line whose only word sits in one
+  address or home folder gives exactly one finding. A tracked path that holds a word gives one
+  finding, line 1, rule `a private word in the path`, and every finding of that file shows the path
+  as `<a path holding a private word>`. So a shared log never shows a word of the list (Decision
+  27).
 - The variable unset or empty: the other rules run and the step says "private words: not set".
   Set to a file that cannot be read: the step fails with the path. Set and read: it says "private
   words: <n>". The list lives outside the repository, on the owner's machine (Decision 13).
@@ -273,19 +285,20 @@ fixture's `fixtures/editor/lsp/rust/Cargo.toml`, is not a member.
 ### 6. Release workflow
 
 - **Dry run** (Decisions 22 and 25). The workflow's `push` trigger lists `tags: ["v*"]` and
-  `branches: ["release-dry/**"]`; there is no `workflow_dispatch`. Pushing a branch is all it
-  takes, so the orchestrator, which can push branches and read the public API but holds no token,
-  can start it before `main` is pushed, and it needs nothing on the default branch. On a branch the
-  version step reads the app version and prints "Dry run: no tag, version <v>"; on a tag it
-  compares as today. Every build row builds and runs a new step, "Check the release files", which
-  compares `dist/` with the row's `files` list (a new matrix key, `<v>` replaced by the version),
-  writes one `::notice title=release file::<name> <bytes>` annotation per file, and fails with
-  `::error::` naming each missing or unexpected file. The upload of the row's files
-  (`actions/upload-artifact`) and the whole `release` job carry
-  `if: startsWith(github.ref, 'refs/tags/v')`, so a dry run uploads nothing anywhere: no
-  artifact, no release, no attestation. The orchestrator reads the run's jobs and their
-  conclusions, and each job's annotations (`/check-runs/<job id>/annotations`), from the public
-  API without a token.
+  `branches: ["release-dry/**"]`; there is no `workflow_dispatch`. Pushing a branch is all it takes,
+  so the orchestrator, which can push branches and read the public API but holds no token, can start
+  it before `main` is pushed, and it needs nothing on the default branch. On a branch the version
+  step reads the app version and prints "Dry run: no tag, version <v>"; on a tag it compares as
+  today. Every build row builds and runs a new step, "Check the release files", which compares
+  `dist/` with the row's `files` list (a new matrix key, `{v}` replaced by the version), writes one
+  `::notice title=release file::<name> <bytes>` annotation per file, and fails with `::error::`
+  naming each missing or unexpected file. The upload of the row's files (`actions/upload-artifact`)
+  and the whole `release` job carry `if: startsWith(github.ref, 'refs/tags/v')`, so a dry run
+  publishes nothing and uploads no build file: no artifact, no release, no attestation. The build
+  caches of the dependency steps are still saved for the `release-dry/*` ref (private, and no tag
+  run reads them), and signing and notarization run on a dry run only when their secrets exist, as
+  on a tag. The orchestrator reads the run's jobs and their conclusions, and each job's annotations
+  (`/check-runs/<job id>/annotations`), from the public API without a token.
 - **Linux arm64.** A matrix row on the hosted `ubuntu-22.04-arm` runner, target
   `aarch64-unknown-linux-gnu`, bundles `deb,rpm,appimage`. If the AppImage cannot be built there,
   the Linux package step first adds `libfuse2` and the build step sets
@@ -315,7 +328,9 @@ fixture's `fixtures/editor/lsp/rust/Cargo.toml`, is not a member.
 
 - **Tap and bucket.** `cargo xtask packages` and the steps in `docs/publishing.md`, run by the
   orchestrator after each release; the step that fetches `SHA256SUMS` uses `curl` on the release's
-  public download address instead of `gh release download`, since the orchestrator has no `gh`.
+  public download address instead of `gh release download`, and the tap and bucket are cloned
+  with `git clone` over their public addresses instead of `gh repo clone`, since the orchestrator
+  has no `gh`; creating them (`gh repo create`) stays a one-time owner step.
 - **winget.** Owner-run (Decision 15). `docs/publishing.md` gives the exact steps: fork
   `microsoft/winget-pkgs` with `gh repo fork --clone=false` (later versions first bring the fork
   up to date with `gh repo sync MrArnon/winget-pkgs`), a shallow, blob-less, sparse clone of the
@@ -510,8 +525,11 @@ Named here so the verification record and the README can say them exactly.
   quit, at a crash or a restart of the sidecar), not when its session closes.
 - On Windows, a program an agent or a terminal tab started ends with the sidecar or the tab, a
   window program too, such as a browser started when none was running. A program that asks to
-  break away from its job (`CREATE_BREAKAWAY_FROM_JOB`, as some installers do) fails to start
-  there with access denied; it can be started from outside Peroun (Decision 8).
+  break away (`CREATE_BREAKAWAY_FROM_JOB`, as some installers do) cannot leave Peroun's job.
+  When its parent runs under `node`'s own job (most tools an agent runs), it starts and stays in
+  the job. When its parent is directly in Peroun's job (a tab's shell and what that shell starts
+  itself), its start fails with access denied, shown only as that program's own error; Peroun
+  logs nothing. It can be started from outside Peroun (Decision 8).
 - On Windows, console programs attached to a terminal tab already ended with the tab in 0.9.0;
   the job adds detached programs, window programs and programs whose parent has exited.
 - On Windows, a child that a terminal tab's program starts in the microseconds before the core
@@ -527,7 +545,7 @@ Named here so the verification record and the README can say them exactly.
 - A provenance attestation proves which run of the release workflow built a file from which
   commit; checking it needs `gh`; it says nothing about the code's safety. The release check
   confirms through the public API that each file has one; `gh attestation verify` is the owner's.
-- A release dry run uploads nothing, so its files are checked by name and size in the run only;
+- A release dry run uploads no build file, so its files are checked by name and size in the run only;
   the installer table compares the published release with 0.9.0's.
 - The apt repository lists only the newest version, amd64 and arm64; it is signed by hand and
   exists only once the owner has published it; there is no rpm repository and no Flathub.
@@ -542,7 +560,9 @@ Named here so the verification record and the README can say them exactly.
 - No new third-party crate or npm package: `windows-sys` 0.61, `sha2` 0.10 and `regex` 1 are
   already in `Cargo.lock`; `flate2` is already a dependency of `xtask`.
 - The orchestrator holds no token and no `gh`: it pushes branches and reads the public API
-  (unauthenticated, 60 requests an hour, so it polls every 2 minutes). Anything that needs a token
+  (unauthenticated, 60 requests an hour, so once a run is found it polls only the run's
+  `jobs_url`, every 3 minutes, with `If-None-Match`, and waits for `x-ratelimit-reset` after a
+  `403`). Anything that needs a token
   (a workflow dispatch, a rerun, `gh attestation verify`) is the owner's.
 - Every check an agent runs is headless: never take the active window from the browser the owner
   uses, never run a built app binary, never open an app window; on Windows, test children start
@@ -570,7 +590,8 @@ Names per task; each task file gives the full behaviour.
   `terminating_a_job_ends_child_and_grandchild`, `dropping_a_job_ends_what_is_left`,
   `breaking_away_is_refused` (with its child, `breakaway_helper`), `assigning_a_gone_pid_fails`,
   `a_process_in_another_job_can_join`, `a_long_process_list_is_read`,
-  `a_node_grandchild_stays_in_the_job`.
+  `a_node_grandchild_stays_in_the_job`, `breaking_away_under_node_stays_in_the_job`,
+  `git_bash_starts_programs_in_the_job`.
 - P7-T07: `quit_ends_what_the_sidecar_started`, `a_sidecar_that_exits_takes_its_children`;
   `start_times_start_no_powershell`, `the_sidecar_starts_without_a_window` (every system).
 - P7-T08: `killing_a_terminal_ends_its_tree`, `a_dropped_terminal_ends_what_its_shell_left`,
@@ -634,8 +655,13 @@ Made on 2026-12-29 under the owner's delegation; each is decision — why — co
    breakaway, and under the system's climb rule a grandchild then leaves every job up the chain
    that permits breakaway (Section 1); with `BREAKAWAY_OK` on Peroun's job, everything an
    agent's tools start would escape it. Without it the climb stops at Peroun's job. P7-T06's `a_node_grandchild_stays_in_the_job`
-   holds it on a hosted runner. — A program that asks to break away fails to start inside a tab
-   or an agent with access denied; it is started from outside Peroun. If such programs turn out
+   holds it on a hosted runner. (Changed after the re-review: a breakaway request does not always
+   fail.) — A program that asks to break away cannot leave Peroun's job. When its parent runs
+   under `node`'s own job (most tools an agent runs), it starts and stays in the job; when its
+   parent is directly in Peroun's job (a tab's shell and what that shell starts itself), its start
+   fails with access denied, shown only as that program's own error, and Peroun logs nothing
+   (P7-T06's `breaking_away_is_refused` and `breaking_away_under_node_stays_in_the_job`). Such a
+   program is started from outside Peroun. If such programs turn out
    common, a follow-up can start them through a helper outside the job.
 9. **A process joins its job right after it starts, by pid.** — The standard library and the pty
    library start processes without a suspended start; the spawner holds the handle, so the pid
@@ -688,14 +714,14 @@ Made on 2026-12-29 under the owner's delegation; each is decision — why — co
     A's branch does not inherit their failures. — Lanes B and C start later.
 24. **The favicon is `brand/mark.svg`, copied as `app/ui/public/favicon.svg`; the template's
     files are deleted.** — The mark already exists and scales. — None.
-25. **The dry run starts by pushing a branch that matches `release-dry/**`; no
-    `workflow_dispatch`; a dry run uploads nothing.** — A dispatch needs a token and a workflow
-    file on the default branch that declares it; the orchestrator has neither, and the default
-    branch still holds 0.9.0's workflow. A branch push needs only the branch. `ci/**` is not used
-    because the CI workflow already runs on it. Guarding the artifact upload too means a dry run
-    leaves no downloadable file for anyone. — Its files cannot be fetched for a closer look: names
-    and sizes are read from the run's annotations, and the installer table and the apt layout check
-    wait for the published release (Decision 29).
+25. **The dry run starts by pushing a branch that matches `release-dry/**`; no `workflow_dispatch`;
+    a dry run publishes nothing and uploads no build file.** — A dispatch needs a token and a
+    workflow file on the default branch that declares it; the orchestrator has neither, and the
+    default branch still holds 0.9.0's workflow. A branch push needs only the branch. `ci/**` is not
+    used because the CI workflow already runs on it. Guarding the artifact upload too means a dry
+    run leaves no downloadable file for anyone. — Its files cannot be fetched for a closer look:
+    names and sizes are read from the run's annotations, and the installer table and the apt layout
+    check wait for the published release (Decision 29).
 26. **`xtask` adds `regex = "1"` for the scan rules.** — The rules are regular expressions;
     `regex` 1.13.2 is already in the lock (MIT OR Apache-2.0), so the lock gains nothing, and
     hand-written matchers would need their own matching rules spelt out for test authors. — None.
@@ -717,6 +743,29 @@ Made on 2026-12-29 under the owner's delegation; each is decision — why — co
 30. **Windows tests identify the processes they watch by pid files and assert sets, not counts.**
     — A console program started without a window gets a console host of its own, which usually
     joins the job too, so counts of a job's processes vary. — None.
+31. **(After the re-review.) Git Bash is tested directly in a job and under `node`'s job.** — It
+    is the default agent's shell tool on Windows and a common tab shell, and its runtime decides
+    for itself whether to ask for breakaway; `node`, `cmd` and PowerShell tell nothing about it.
+    The test skips with a note where Git Bash is missing; the hosted runner has it. — If it is red,
+    Decision 8 needs a helper outside the job for that shell before 0.10.0.
+32. **(After the re-review.) Breakaway under `node`'s job has a test of its own,
+    `breaking_away_under_node_stays_in_the_job`, beside `breaking_away_is_refused`.** — The two
+    answers differ (the program starts and stays, or fails with access denied), and each is a
+    user-facing limit; one test with two parts would hide which part failed. — None.
+33. **(After the re-review.) Windows test commands with nested quotes go through a temporary
+    `.cmd` file, and `start` always gets `""` as its title.** — `Command::args` escapes inner
+    quotes as `\"`, which `cmd.exe` does not read, and `start` takes a first quoted argument as the
+    window title. — None.
+34. **(After the re-review.) A masked address or home-folder finding replaces the line's
+    `a private word` finding.** — One finding per match keeps the count fixed for test authors
+    and says the same thing once. — A line with a word both inside and outside a match shows only
+    the masked finding; the file is opened anyway to find the name.
+35. **(After the re-review.) Polling uses the run's `jobs_url` alone, every 3 minutes, with
+    `If-None-Match`, and waits for `x-ratelimit-reset` after a `403`.** — The runs list and the
+    jobs list every 2 minutes spend the whole unauthenticated budget before the annotations,
+    release listings and attestation lookups. — A job's end is seen up to 3 minutes late.
+36. **(After the re-review.) The `use regex as _;` line in `xtask/src/lib.rs` stays once lane D
+    uses the crate.** — The file is frozen, and the line is harmless. — None.
 
 ## Owner-run steps
 

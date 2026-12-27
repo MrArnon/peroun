@@ -50,7 +50,8 @@ Each item names the tests that hold it; "review only" marks what no test can see
    on drop, on every path, and is neither `Clone` nor `Copy`; the job handle is not inheritable;
    the job permits no breakaway; the process-id buffer grows from 64 ids, doubling, to at most
    65,536. Tests: P7-T06's `tests/jobs.rs`, among them `a_node_grandchild_stays_in_the_job`,
-   `breaking_away_is_refused` and `a_long_process_list_is_read`.
+   `breaking_away_is_refused`, `breaking_away_under_node_stays_in_the_job`,
+   `git_bash_starts_programs_in_the_job` and `a_long_process_list_is_read`.
 2. No `unsafe` and no `unsafe_code` attribute anywhere else; ADR 0017 and the AGENTS.md row exist
    before the crate; the `unsafe code` step is green on `main`. Tests: P7-T09's
    `unsafe_outside_the_listed_files_is_found` and `the_repository_follows_the_unsafe_rule`.
@@ -72,8 +73,8 @@ Each item names the tests that hold it; "review only" marks what no test can see
    `the_repository_has_no_private_references`.
 6. Release workflow: `id-token: write` and `attestations: write` only on the publishing job; the
    upload and the publishing job run only for `v*` tags, and a `release-dry/**` push builds every
-   row and uploads nothing; the signing steps never print a secret and change nothing without
-   them (review only for the secrets); every action pinned by full SHA. Tests:
+   row, publishes nothing and uploads no build file; the signing steps never print a secret and
+   change nothing without them (review only for the secrets); every action pinned by full SHA. Tests:
    `release_workflow_shape`, `the_repository_is_pinned` (P7-T10, P7-T09).
 7. `apt-repo` writes byte-identical files for the same input (`packages_gz_is_reproducible`,
    `write_repo_writes_three_files`); no key, passphrase or signature step in the repository or
@@ -156,7 +157,8 @@ command, registered over stubs; `ci/p7-0` pushed after the merge.
 `terminating_a_job_ends_child_and_grandchild`, `dropping_a_job_ends_what_is_left`,
 `breaking_away_is_refused` (with its child, `breakaway_helper`), `assigning_a_gone_pid_fails`,
 `a_process_in_another_job_can_join`, `a_long_process_list_is_read`,
-`a_node_grandchild_stays_in_the_job`.
+`a_node_grandchild_stays_in_the_job`, `breaking_away_under_node_stays_in_the_job`,
+`git_bash_starts_programs_in_the_job`.
 
 ### P7-T07: The sidecar's job and start times (lane B, after lane A)
 

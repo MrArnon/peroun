@@ -71,16 +71,17 @@ end is ended with `taskkill.exe /PID <n> /F`.
   exit; the `Pty` is kept.
 - `a_dropped_terminal_ends_what_its_shell_left`: as the previous test, then the `Pty` is dropped;
   the grandchild is gone within 30 s.
-- `an_attached_grandchild_ends_with_the_tab` (green before and after; it guards what 0.9.0
-  already did): the lines `PING.EXE -n 3 127.0.0.1 >nul`, `start "" /b <the attached grandchild>`
-  and `exit 0`; once the pid file holds a pid, the `Pty` is dropped; the grandchild is gone within
-  30 s.
+- `an_attached_grandchild_ends_with_the_tab` (green after; it guards what 0.9.0 already did, and if
+  it is red before, the orchestrator notes that and goes on): the lines
+  `PING.EXE -n 3 127.0.0.1 >nul`, `start "" /b <the attached grandchild>` and `exit 0`; once the
+  pid file holds a pid, the `Pty` is dropped; the grandchild is gone within 30 s.
 
 ## Steps
 
 - [ ] Test author: the test file in a sparse worktree; `test(P7-T08)`; the orchestrator confirms
   red on `ci/p7-c` (in 0.9.0 the detached grandchild outlives the kill and the drop;
-  `an_attached_grandchild_ends_with_the_tab` is green).
+  `an_attached_grandchild_ends_with_the_tab` is expected green; if it is red, that is noted in
+  the record and does not hold up the step).
 - [ ] Implementer: the job; `cargo xtask check`, `cargo xtask windows-check`, green on `ci/p7-c`
   with the existing `pty.rs` tests; the changelog fragment; `feat(P7-T08)`.
 - [ ] Reviewer: Review Focus 4; no window opens in any test.

@@ -116,10 +116,11 @@ crates, and `xtask` is not one. Below, "a private address" means such a built st
 - `private_words_are_found_without_showing_them`: with words `["Zorblat"]`, a line holding
   `the zorblat team` gives one finding whose rule is `a private word` and whose fields hold no
   `zorblat` in any case.
-- `words_in_matches_are_not_shown`: with words `["Zorblat"]`, a private address whose domain
-  holds `zorblat` gives a finding with rule `address holding a private word`, and a home folder
-  whose user name is `zorblat` one with rule `home folder holding a private word`; no field of any
-  finding holds `zorblat` in any case.
+- `words_in_matches_are_not_shown`: with words `["Zorblat"]`, two separate lines: one holding
+  only a private address whose domain holds `zorblat` gives exactly one finding, rule `address
+  holding a private word`; one holding only a home folder whose user name is `zorblat` gives
+  exactly one finding, rule `home folder holding a private word` (the masked finding replaces the
+  line's `a private word` finding); no field of any finding holds `zorblat` in any case.
 - `private_words_file_is_read`: `read_words` of a file with `Zorblat`, a blank line, `# note` and
   `Quux` with two spaces on each side answers `["Zorblat", "Quux"]`; of a missing file, an error
   naming its path.
