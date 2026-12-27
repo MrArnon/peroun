@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::custom::{program_refusal, validate_custom};
+
 pub const SETTINGS_FILE: &str = "agents.json";
 pub const MAX_SETTINGS_BYTES: u64 = 1_048_576;
 pub const MAX_CUSTOM: usize = 32;
@@ -16,6 +18,8 @@ pub const PROGRAM_MISSING: &str = "This program could not be found";
 
 const BAD_FILE: &str = "agents.json.bad";
 const RESET: &str = "Agent settings could not be read; they were kept as agents.json.bad and reset";
+const NOT_SAVED: &str =
+    "Agent settings were not saved: agents.json could not be read and is kept as it is";
 const TOO_MANY: &str = "Too many agent programs are allowed; forget one in Settings → Agents";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +65,12 @@ impl AgentSettings {
 
     pub fn save(&self, folder: &Path) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("Agent settings could not be saved: {e}");
+        // A file this run could not read, or could not move aside, is never replaced.
+        match read_capped(&folder.join(SETTINGS_FILE)) {
+            Ok(bytes) if parse(&bytes).is_none() => return Err(NOT_SAVED.to_string()),
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(failed(e)),
+            _ => {}
+        }
         let mut text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         text.push(b'\n');
         fs::create_dir_all(folder).map_err(failed)?;
@@ -117,13 +127,34 @@ fn parse(bytes: &[u8]) -> Option<AgentSettings> {
     if settings.custom.len() > MAX_CUSTOM || settings.consented.len() > MAX_CONSENTED {
         return None;
     }
+    // An edited file is held to what the dialogs accept, so they show exactly what runs.
+    let entries_ok = settings.custom.iter().enumerate().all(|(at, c)| {
+        custom_number(&c.id).is_some()
+            && !settings.custom[..at].iter().any(|other| other.id == c.id)
+            && validate_custom(&c.name, &c.args).is_ok()
+            && program_refusal(&c.program).is_none()
+    }) && settings
+        .chosen
+        .values()
+        .all(|p| program_refusal(p).is_none());
+    if !entries_ok {
+        return None;
+    }
     // An edited file must not make the counter hand out an id already in use.
     let highest = settings
         .custom
         .iter()
-        .filter_map(|c| c.id.strip_prefix("custom-")?.parse::<u32>().ok())
+        .filter_map(|c| custom_number(&c.id))
         .max()
         .unwrap_or(0);
     settings.next_custom = settings.next_custom.max(highest);
     Some(settings)
+}
+
+fn custom_number(id: &str) -> Option<u32> {
+    let digits = id.strip_prefix("custom-")?;
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
