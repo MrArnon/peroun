@@ -5,6 +5,7 @@ import { type AgentInfo, agentsList, agentsRefreshHistory, type HistoryReport } 
 import { useModal } from "../workspace/useModal";
 import { AgentBadge, withMarks } from "./AgentBadge";
 import * as api from "./agentsApi";
+import "./agent-settings.css";
 
 const MAX_NAME = 100;
 const MAX_ARGS = 32;

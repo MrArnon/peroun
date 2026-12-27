@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import type { SessionRow } from "../api";
 import { relativeTime } from "../time";
 import { AgentBadge, AgentsContext, agentName, withMarks } from "./AgentBadge";
+import "./agent-settings.css";
 
 export default function ListedSession({ row, onResume }: { row: SessionRow; onResume(): void }) {
   const { list } = useContext(AgentsContext);
