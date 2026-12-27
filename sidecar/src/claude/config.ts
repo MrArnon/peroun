@@ -1,3 +1,4 @@
+import { posix, win32 } from "node:path";
 import { filterEscalatingDefaultMode, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
 import { MAX_PATH_CHARS } from "../acp/types.js";
 import { type ConfigProvenance, type ConfigTier, isPermissionMode } from "../protocol.js";
@@ -41,13 +42,15 @@ const FAILED: ConfigProvenance = {
   error: READ_ERROR,
 };
 
-const isAbsolute = (p: string) =>
-  p.startsWith("/") || p.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(p);
-
-const pathOf = (v: unknown): string | null =>
-  typeof v === "string" && chars(v) <= MAX_PATH_CHARS && isAbsolute(v) && !CONTROL.test(v)
+const pathOf = (v: unknown, platform: string): string | null =>
+  typeof v === "string" &&
+  chars(v) <= MAX_PATH_CHARS &&
+  (platform === "win32" ? win32 : posix).isAbsolute(v) &&
+  !CONTROL.test(v)
     ? v
     : null;
+
+const showable = (segment: string) => segment.length > 0 && !CONTROL.test(segment);
 
 /** The dotted paths a tier's settings set, without any value. */
 function keysOf(settings: unknown): string[] {
@@ -60,20 +63,21 @@ function keysOf(settings: unknown): string[] {
       return;
     }
     for (const [k, v] of Object.entries(value)) {
-      walk(v, depth === 0 ? k : `${path}.${k}`, depth + 1);
+      if (showable(k)) walk(v, depth === 0 ? k : `${path}.${k}`, depth + 1);
     }
   };
   walk(settings, "", 0);
   return keys;
 }
 
-function tierOf(raw: unknown): ConfigTier | null {
+function tierOf(raw: unknown, platform: string): ConfigTier | null {
   if (!isDict(raw) || typeof raw.source !== "string") return null;
-  return {
-    source: [...raw.source].slice(0, MAX_SOURCE_CHARS).join(""),
-    path: pathOf(raw.path),
-    keys: keysOf(raw.settings),
-  };
+  const source = [...raw.source]
+    .filter((c) => !CONTROL.test(c))
+    .slice(0, MAX_SOURCE_CHARS)
+    .join("");
+  if (source.length === 0) return null;
+  return { source, path: pathOf(raw.path, platform), keys: keysOf(raw.settings) };
 }
 
 function modeOf(resolved: unknown): string | null {
@@ -92,13 +96,13 @@ const styleOf = (v: unknown): string | null =>
     ? v
     : null;
 
-function provenanceOf(resolved: unknown): ConfigProvenance {
+function provenanceOf(resolved: unknown, platform: string): ConfigProvenance {
   if (!isDict(resolved)) return FAILED;
   const effective = isDict(resolved.effective) ? resolved.effective : {};
   const env = isDict(effective.env) ? effective.env : {};
   const sources = Array.isArray(resolved.sources) ? resolved.sources : [];
   const tiers = sources
-    .map(tierOf)
+    .map((raw) => tierOf(raw, platform))
     .filter((t): t is ConfigTier => t !== null)
     .slice(0, MAX_TIERS);
   return {
@@ -122,8 +126,10 @@ export function resolveConfig(
   deps: { resolve?: Resolve; platform?: string; timeoutMs?: number } = {},
 ): Promise<ConfigProvenance> {
   const resolve = deps.resolve ?? (resolveSettings as unknown as Resolve);
+  const platform = deps.platform ?? process.platform;
+  const sources = ["user", "project", "local"];
   return within(
-    async () => provenanceOf(await resolve({ cwd, settingSources: ["user", "project", "local"] })),
+    async () => provenanceOf(await resolve({ cwd, settingSources: sources }), platform),
     deps.timeoutMs ?? PROVENANCE_TIMEOUT_MS,
     FAILED,
   );
