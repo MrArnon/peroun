@@ -17,7 +17,9 @@ export default function AgentPlan({ entries }: { entries: PlanEntry[] }) {
       {/* biome-ignore lint/a11y/noRedundantRoles: list styles drop the implicit role in WebKit */}
       <ul role="list">
         {entries.map((entry, n) => {
-          const [mark, text] = STATUS[entry.status];
+          const [mark, text] = Object.hasOwn(STATUS, entry.status)
+            ? STATUS[entry.status]
+            : STATUS.pending;
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a plan arrives whole and is replaced whole
             <li key={n} data-status={entry.status}>
