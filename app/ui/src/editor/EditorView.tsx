@@ -386,6 +386,8 @@ export function EditorView(props: EditorProps) {
     const overlay = s.setup.overlay;
     const gate = live.current.beforeSave;
     if (gate) {
+      // The review it opens can be answered only in the shown tab.
+      if (!live.current.visible || quiet) return false;
       s.saving = true;
       let go = false;
       try {
@@ -575,7 +577,8 @@ export function EditorView(props: EditorProps) {
       return `${n} is gone from disk; open it to copy the text`;
     if (conflict) return `${n} changed on disk; open it to choose`;
     if (!s.writable) return `${n} is read-only`;
-    if (endsToWrite(s.read, s.chosen)) return null;
+    if (endsToWrite(s.read, s.chosen))
+      return live.current.beforeSave ? `Review the changes to ${n} in its tab` : null;
     return shown
       ? `${n} mixes line ends; choose LF or CRLF under its text`
       : `${n} mixes line ends; open it to choose`;
