@@ -1,0 +1,4 @@
+Types: deb
+URIs: https://github.com/MrArnon/peroun/releases/download
+Suites: apt/
+Signed-By: /etc/apt/keyrings/peroun.asc

@@ -40,10 +40,23 @@ Turn on private vulnerability reporting (Settings → Code security) so that
    the crate and package manifests, and the version in the README's Linux commands.
 2. Run `cargo xtask check` and `cargo xtask windows-check`, then commit
    `chore(<scope>): release <version>`.
-3. Push `main`, then the tag: `git tag v<version> && git push origin v<version>`.
-4. The [release workflow](../.github/workflows/release.yml) builds every bundle, checks that the
-   tag matches the app version, and publishes the release "Peroun <version>" with the notes from
-   CHANGELOG.md, every bundle and `SHA256SUMS`.
+3. Dry run, before `main` is pushed and tagged: push the commit to a `release-dry/` branch,
+   `git push origin HEAD:refs/heads/release-dry/<v>`. The release workflow builds every row and
+   checks its file names, but uploads and publishes nothing. Follow it on the run's page, or
+   without a token through
+   `https://api.github.com/repos/MrArnon/peroun/actions/runs?branch=release-dry/<v>` and the
+   run's `jobs_url`; each job's file names and sizes are its annotations
+   (`https://api.github.com/repos/MrArnon/peroun/check-runs/<job id>/annotations`). Every build
+   row green and the publishing job skipped is a pass; then delete the branch
+   (`git push origin :release-dry/<v>`).
+4. Push `main`, then the tag: `git tag v<version> && git push origin v<version>`.
+5. The [release workflow](../.github/workflows/release.yml) builds every bundle, checks that the
+   tag matches the app version, writes `SHA256SUMS`, attests the build provenance of every file,
+   and publishes the release "Peroun <version>" with the notes from CHANGELOG.md, every bundle
+   and `SHA256SUMS`.
+
+If the attestation or a publishing step fails on the tag, no release exists yet: delete the tag
+(`git push origin :refs/tags/v<v>` and `git tag -d v<v>`), fix on `main`, push, and tag again.
 
 ## Release files
 
@@ -52,22 +65,30 @@ Turn on private vulnerability reporting (Settings → Code security) so that
 | `Peroun_<v>_aarch64.dmg`, `Peroun_<v>_x64.dmg` | macOS, Apple silicon and Intel |
 | `Peroun_<v>_x64_en-US.msi`, `Peroun_<v>_x64-setup.exe` | Windows installers |
 | `Peroun_<v>_x64-portable.zip` | Windows, unpacked app for Scoop |
-| `Peroun_<v>_amd64.deb`, `Peroun-<v>-1.x86_64.rpm`, `Peroun_<v>_amd64.AppImage` | Linux |
+| `Peroun_<v>_amd64.deb`, `Peroun-<v>-1.x86_64.rpm`, `Peroun_<v>_amd64.AppImage` | Linux x64 |
+| `Peroun_<v>_arm64.deb`, `Peroun-<v>-1.aarch64.rpm`, `Peroun_<v>_aarch64.AppImage` | Linux arm64 |
 | `SHA256SUMS` | Checksums of all of the above |
+
+## Checking a download
+
+Each release file has a build provenance attestation. With the GitHub CLI,
+`gh attestation verify <file> --repo MrArnon/peroun` shows which run of the release workflow
+built it, from which commit. Without it, download `SHA256SUMS` beside the files and run
+`sha256sum -c SHA256SUMS --ignore-missing`.
 
 ## Homebrew tap and Scoop bucket
 
 After the release workflow has finished, fill the manifests from the release checksums:
 
 ```sh
-v=0.5.0
-gh release download "v$v" --repo MrArnon/peroun --pattern SHA256SUMS --dir "/tmp/peroun-$v"
+v=0.10.0
+curl -fsSL --create-dirs -o "/tmp/peroun-$v/SHA256SUMS" "https://github.com/MrArnon/peroun/releases/download/v$v/SHA256SUMS"
 cargo xtask packages "$v" "/tmp/peroun-$v/SHA256SUMS"
 ```
 
 This writes `target/packages/homebrew-tap/Casks/peroun.rb` and
-`target/packages/scoop-bucket/bucket/peroun.json`. The first time, create the two public
-repositories:
+`target/packages/scoop-bucket/bucket/peroun.json`. The first time, the owner creates the two
+public repositories:
 
 ```sh
 gh repo create MrArnon/homebrew-tap --public --description "Homebrew tap for Peroun"
@@ -77,14 +98,14 @@ gh repo create MrArnon/scoop-bucket --public --description "Scoop bucket for Per
 Then, for each release:
 
 ```sh
-gh repo clone MrArnon/homebrew-tap /tmp/homebrew-tap
+git clone https://github.com/MrArnon/homebrew-tap /tmp/homebrew-tap
 mkdir -p /tmp/homebrew-tap/Casks
 cp target/packages/homebrew-tap/Casks/peroun.rb /tmp/homebrew-tap/Casks/
 git -C /tmp/homebrew-tap add Casks/peroun.rb
 git -C /tmp/homebrew-tap commit -m "peroun $v"
 git -C /tmp/homebrew-tap push
 
-gh repo clone MrArnon/scoop-bucket /tmp/scoop-bucket
+git clone https://github.com/MrArnon/scoop-bucket /tmp/scoop-bucket
 mkdir -p /tmp/scoop-bucket/bucket
 cp target/packages/scoop-bucket/bucket/peroun.json /tmp/scoop-bucket/bucket/
 git -C /tmp/scoop-bucket add bucket/peroun.json
@@ -97,20 +118,145 @@ Check them on a Mac with
 `scoop bucket add peroun https://github.com/MrArnon/scoop-bucket` then `scoop install peroun`
 on Windows.
 
-## winget, later
+## winget (owner-run)
 
 `cargo xtask packages` also writes a winget manifest under
-`target/packages/winget/manifests/p/Peroun/Peroun/<version>/`. To submit it from the owner's
-account: fork `microsoft/winget-pkgs`, copy that folder to the same path in the fork, run
-`winget validate --manifest <folder>` on Windows, and open a pull request. Microsoft reviews it
-before `winget install Peroun.Peroun` works.
+`target/packages/winget/manifests/p/Peroun/Peroun/<version>/`. The owner submits it from their
+own account. Copy the folder into a fork of `microsoft/winget-pkgs` that holds only Peroun's
+path (later versions first bring the fork up to date with `gh repo sync`):
+
+```sh
+v=0.10.0
+gh release download "v$v" --repo MrArnon/peroun --pattern SHA256SUMS --dir "/tmp/peroun-$v"
+cargo xtask packages "$v" "/tmp/peroun-$v/SHA256SUMS"
+gh repo fork microsoft/winget-pkgs --clone=false
+gh repo sync MrArnon/winget-pkgs
+git clone --depth 1 --filter=blob:none --sparse https://github.com/MrArnon/winget-pkgs /tmp/winget-pkgs
+git -C /tmp/winget-pkgs sparse-checkout set manifests/p/Peroun
+git -C /tmp/winget-pkgs switch -c "peroun-$v"
+mkdir -p /tmp/winget-pkgs/manifests/p/Peroun/Peroun
+cp -R "target/packages/winget/manifests/p/Peroun/Peroun/$v" /tmp/winget-pkgs/manifests/p/Peroun/Peroun/
+```
+
+Then, on a Windows machine, with `<folder>` the copied version folder:
+
+```powershell
+winget validate --manifest <folder>
+winget settings --enable LocalManifestFiles
+winget install --manifest <folder>
+```
+
+`winget settings --enable LocalManifestFiles` needs an administrator shell. Once the install
+works, commit, push to the fork and open the pull request:
+
+```sh
+git -C /tmp/winget-pkgs add "manifests/p/Peroun/Peroun/$v"
+git -C /tmp/winget-pkgs commit -m "New package: Peroun.Peroun version $v"
+git -C /tmp/winget-pkgs push -u origin "peroun-$v"
+gh pr create --repo microsoft/winget-pkgs --head "MrArnon:peroun-$v" \
+  --title "New package: Peroun.Peroun version $v" \
+  --body "Peroun $v from https://github.com/MrArnon/peroun/releases/tag/v$v"
+```
+
+Later versions use the title "New version: Peroun.Peroun version $v" for the commit and the pull
+request. Microsoft reviews the pull request before `winget install Peroun.Peroun` works.
+
+## apt repository (owner-run)
+
+A flat apt repository whose files are the assets of a release tagged `apt` in this repository;
+each `Packages` entry points at the `.deb` on its own version's release. Users add
+[packaging/apt/peroun.sources](../packaging/apt/peroun.sources). Only the newest version is
+listed. Once, make a signing key and the `apt` release:
+
+```sh
+gpg --quick-generate-key "Peroun releases <max.polyakov.vrn@gmail.com>" ed25519 sign 2y
+gh release create apt --repo MrArnon/peroun --title "apt repository" --notes "Package indexes for apt; not a release. See the README." --prerelease --latest=false
+```
+
+Per release, write the indexes, sign them and upload them:
+
+```sh
+v=0.10.0
+gh release download "v$v" --repo MrArnon/peroun --pattern '*.deb' --dir "/tmp/peroun-$v"
+cargo xtask apt-repo "$v" "/tmp/peroun-$v" target/apt
+gpg --armor --export "Peroun releases" > target/apt/peroun.asc
+gpg --local-user "Peroun releases" --clearsign -o target/apt/InRelease target/apt/Release
+gpg --local-user "Peroun releases" --armor --detach-sign -o target/apt/Release.gpg target/apt/Release
+gh release upload apt --repo MrArnon/peroun --clobber target/apt/Packages \
+  target/apt/Packages.gz target/apt/Release target/apt/InRelease target/apt/Release.gpg \
+  target/apt/peroun.asc
+```
+
+Then check it in a throwaway container (headless; it installs nothing on the machine itself):
+
+```sh
+docker run --rm debian:bookworm-slim sh -ec '
+  apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+  install -d /etc/apt/keyrings
+  curl -fsSL https://github.com/MrArnon/peroun/releases/download/apt/peroun.asc -o /etc/apt/keyrings/peroun.asc
+  curl -fsSL https://raw.githubusercontent.com/MrArnon/peroun/main/packaging/apt/peroun.sources -o /etc/apt/sources.list.d/peroun.sources
+  apt-get update && apt-get install -y peroun && dpkg -s peroun | grep "^Version"'
+```
+
+Once it prints the version, add these lines to the README under Linux:
+
+```sh
+sudo install -d /etc/apt/keyrings
+sudo curl -fsSL https://github.com/MrArnon/peroun/releases/download/apt/peroun.asc -o /etc/apt/keyrings/peroun.asc
+sudo curl -fsSL https://raw.githubusercontent.com/MrArnon/peroun/main/packaging/apt/peroun.sources -o /etc/apt/sources.list.d/peroun.sources
+sudo apt update && sudo apt install peroun
+```
+
+## The main cask repository, once signed
+
+Not before notarization works: the main cask repository takes only casks that pass the macOS
+first-launch check. Then submit the tap's cask without its `caveats` block as
+`Casks/p/peroun.rb` in a fork of `Homebrew/homebrew-cask`:
+
+```sh
+v=0.10.0
+cask="$PWD/target/packages/homebrew-tap/Casks/peroun.rb"
+export HOMEBREW_NO_INSTALL_FROM_API=1
+brew tap --force homebrew/cask
+cd "$(brew --repository homebrew/cask)"
+gh repo fork --remote --remote-name fork
+git switch -c peroun
+mkdir -p Casks/p
+cp "$cask" Casks/p/peroun.rb
+```
+
+Delete the `caveats <<~EOS` … `EOS` block from `Casks/p/peroun.rb`, then:
+
+```sh
+brew audit --cask --new --online peroun
+brew style --fix Casks/p/peroun.rb
+git add Casks/p/peroun.rb
+git commit -m "peroun $v (new cask)"
+git push -u fork peroun
+gh pr create --repo Homebrew/homebrew-cask --head MrArnon:peroun --title "peroun $v (new cask)" --web
+```
+
+The `--web` page shows the repository's checklist to fill in before the pull request is opened.
+
+## Flathub
+
+Not planned: Peroun runs the user's own programs (agent command-line tools, git, shells,
+language servers), and a sandbox that allows that defeats itself and its review.
 
 ## Signing, later
 
 The workflow signs macOS builds only when the repository has the `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY` secrets (and notarizes them when
 `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` exist). Without them the app is ad-hoc signed,
-which is what the README's first-launch steps describe. Windows builds are not signed.
+which is what the README's first-launch steps describe.
+
+Windows builds are signed only when the repository has `WINDOWS_CERTIFICATE` (a base64 PFX) and
+`WINDOWS_CERTIFICATE_PASSWORD`, with `WINDOWS_TIMESTAMP_URL` for a timestamp server if wanted.
+The workflow imports the certificate on the runner and gives the build its thumbprint. Without
+them the build stays unsigned. This path is untested until a certificate exists.
+
+Provenance attestations are not code signing: they need no secret and prove only which run of
+the release workflow built a file.
 
 ## Owner checks
 
