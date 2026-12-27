@@ -1,5 +1,5 @@
 import { HOOK_EVENTS } from "../limits";
-import type { ConfigOverview, HookRow, Level } from "../types";
+import type { ConfigOverview, HookRow, Level, SettingRow } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
 import { HookRowView } from "./HookRowView";
 import { joinWords, LEVEL_WORDS, Text, targetOf, writableLevels } from "./text";
@@ -15,12 +15,19 @@ function byEvent(hooks: HookRow[]): [string, HookRow[]][] {
   return [...groups].sort(([a], [b]) => known(a) - known(b));
 }
 
+const isTrue = (row: SettingRow | undefined) =>
+  row?.value.kind === "plain" && row.value.value === true;
+const effective = (overview: ConfigOverview, path: string) =>
+  overview.effective.find((r) => r.path === path);
+
 function AllHooks({ overview, open }: Props) {
   const writable = writableLevels(overview);
   const off = overview.allHooksOff;
   const words = off.map((l) => LEVEL_WORDS[l]);
   const backOn = off.filter((l): l is Level => writable.includes(l));
-  if (off.length > 0) {
+  const winner = effective(overview, "disableAllHooks");
+  const overridden = winner !== undefined && !isTrue(winner);
+  if (off.length > 0 && !overridden) {
     return (
       <div className="cfg-all-hooks">
         <p className="cfg-warn">
@@ -48,9 +55,16 @@ function AllHooks({ overview, open }: Props) {
       </div>
     );
   }
-  if (writable.length === 0) return null;
+  const outranked = off.length > 0 && winner && (
+    <p className="cfg-line">
+      Hooks run: {joinWords(words)} {off.length > 1 ? "levels turn" : "level turns"} them off,
+      overridden by {LEVEL_WORDS[winner.level]} level
+    </p>
+  );
+  if (writable.length === 0) return outranked || null;
   return (
     <div className="cfg-all-hooks">
+      {outranked}
       <button
         type="button"
         className="cfg-button"
@@ -80,8 +94,19 @@ export function HooksTab({ overview, open }: Props) {
         request: { kind: "add", target: targetOf(overview, level), event: null },
       })),
     );
+  const managedOnly = [
+    effective(overview, "allowManagedHooksOnly"),
+    ...overview.settings
+      .filter((v) => v.level === "managed")
+      .map((v) => v.rows.find((r) => r.path === "allowManagedHooksOnly")),
+  ].some(isTrue);
   return (
     <div className="cfg-tab">
+      {managedOnly && (
+        <p className="cfg-warn">
+          The managed policy runs managed hooks only; the hooks of other levels do not run
+        </p>
+      )}
       <AllHooks overview={overview} open={open} />
       {overview.status !== null && (
         <p className="cfg-line">
