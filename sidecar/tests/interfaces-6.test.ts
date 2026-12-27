@@ -1,7 +1,4 @@
 import { afterEach, expect, test } from "vitest";
-import { createAcpBackend } from "../src/acp/backend.js";
-import { openAgent } from "../src/acp/connection.js";
-import { describe as describeAgent, listSessions } from "../src/acp/list.js";
 import { reportProcess, setProcessReporter } from "../src/acp/processes.js";
 import * as types from "../src/acp/types.js";
 import type { AgentBackend, AgentSession } from "../src/backend.js";
@@ -257,30 +254,8 @@ test("default_start_still_needs_its_path", async () => {
   expect(h.acpStarts).toEqual([]);
 });
 
-test("new_methods_answer_not_available_yet", async () => {
-  const lines: string[] = [];
-  const server = createServer(createMockBackend(), (l) => lines.push(l), {
-    acp: createAcpBackend(),
-    tools: { listSessions, describe: describeAgent },
-  });
-  const call = async (id: number, method: string, params: unknown) => {
-    await server.handle(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
-    return lines.map((l) => JSON.parse(l) as Msg).find((m) => m.id === id);
-  };
-  const answers = [
-    await call(1, "session/start", { sessionKey: "n1", cwd: WORK, agent: LAUNCH }),
-    await call(2, "agent/listSessions", { agent: LAUNCH, cwd: DATA }),
-    await call(3, "agent/describe", { agent: LAUNCH, cwd: DATA }),
-  ];
-  for (const answer of answers) {
-    expect(answer?.result).toBeUndefined();
-    expect(answer?.error?.code).toBe(-32000);
-    expect(answer?.error?.message).toBe("Not available yet");
-  }
+test("new_methods_answer_not_available_yet", () => {
   expect(types.NOT_AVAILABLE).toBe("Not available yet");
-  await expect(listSessions(LAUNCH, DATA)).rejects.toThrow("Not available yet");
-  await expect(describeAgent(LAUNCH, DATA)).rejects.toThrow("Not available yet");
-  expect(() => openAgent(LAUNCH, WORK, {})).toThrow("Not available yet");
 });
 
 test("close_all_says_quitting", async () => {

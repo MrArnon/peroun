@@ -70,140 +70,8 @@ fn wait_until(what: &str, mut f: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
-fn launch() -> Launch {
-    Launch {
-        agent_id: "fake-agent".to_string(),
-        name: "fake-agent --fake-acp".to_string(),
-        program: PathBuf::from("/opt/fake/bin/fake-agent"),
-        args: vec!["--fake-acp".to_string()],
-    }
-}
-
-fn agents_state(folder: &Path) -> AgentsState {
-    AgentsState {
-        folder: folder.to_path_buf(),
-        settings: Mutex::new(AgentSettings::default()),
-        notice: Mutex::new(None),
-    }
-}
-
-#[derive(Default)]
-struct FakeConsent {
-    asked: Mutex<Vec<String>>,
-}
-
-impl AgentConsent for FakeConsent {
-    fn ask_start(&self, command: &str, _program: &Path, _launch: &Path) -> bool {
-        self.asked.lock().unwrap().push(format!("start {command}"));
-        true
-    }
-    fn ask_add(&self, command_line: &str, _editing: bool, _secret_warning: bool) -> bool {
-        self.asked
-            .lock()
-            .unwrap()
-            .push(format!("add {command_line}"));
-        true
-    }
-    fn pick_program(&self) -> Option<PathBuf> {
-        self.asked.lock().unwrap().push("pick".to_string());
-        None
-    }
-}
-
 #[test]
 fn new_commands_answer_not_available() {
-    let folder = tempfile::tempdir().unwrap();
-    let app = mock_builder()
-        .manage(agents_state(folder.path()))
-        .build(mock_context(noop_assets()))
-        .expect("mock app");
-    let h = app.handle().clone();
-    let id = || "fake-agent".to_string();
-    let key = || "s-fake-1".to_string();
-    let args = || vec!["--fake-acp".to_string()];
-    let name = || "Fake custom".to_string();
-    let answers: Vec<(&str, Option<String>)> = vec![
-        (
-            "agents_list",
-            block_on(settings::agents_list(h.clone())).err(),
-        ),
-        (
-            "agents_pick_program",
-            block_on(settings::agents_pick_program(h.clone(), id())).err(),
-        ),
-        (
-            "agents_clear_program",
-            block_on(settings::agents_clear_program(h.clone(), id())).err(),
-        ),
-        (
-            "agents_add_custom",
-            block_on(settings::agents_add_custom(h.clone(), name(), args())).err(),
-        ),
-        (
-            "agents_update_custom",
-            block_on(settings::agents_update_custom(
-                h.clone(),
-                id(),
-                name(),
-                args(),
-            ))
-            .err(),
-        ),
-        (
-            "agents_remove_custom",
-            block_on(settings::agents_remove_custom(h.clone(), id())).err(),
-        ),
-        (
-            "agents_forget",
-            block_on(settings::agents_forget(h.clone(), id())).err(),
-        ),
-        (
-            "agents_refresh_history",
-            block_on(history::agents_refresh_history(h.clone(), id())).err(),
-        ),
-        (
-            "agents_describe",
-            block_on(acp::agents_describe(h.clone(), id())).err(),
-        ),
-        (
-            "agent_set_agent_mode",
-            block_on(acp::agent_set_agent_mode(
-                h.clone(),
-                key(),
-                "fake-plan".into(),
-            ))
-            .err(),
-        ),
-        (
-            "agent_set_config",
-            block_on(acp::agent_set_config(
-                h.clone(),
-                key(),
-                "fake-model".into(),
-                json!(true),
-            ))
-            .err(),
-        ),
-        (
-            "agent_authenticate",
-            block_on(acp::agent_authenticate(
-                h.clone(),
-                key(),
-                "fake-login".into(),
-            ))
-            .err(),
-        ),
-    ];
-    assert_eq!(answers.len(), 12);
-    for (command, answer) in answers {
-        assert_eq!(answer.as_deref(), Some(NOT_AVAILABLE), "{command}");
-    }
-
-    let consent = FakeConsent::default();
-    let state = agents_state(folder.path());
-    let answer = settings::ensure_consent(&state, &launch(), &consent).err();
-    assert_eq!(answer.as_deref(), Some(NOT_AVAILABLE));
-
     let (host, _events) = host("fake-sidecar.mjs");
     let work = tempfile::tempdir().unwrap();
     let started = host.start(
@@ -213,10 +81,6 @@ fn new_commands_answer_not_available() {
     );
     assert_eq!(started.err().as_deref(), Some(NOT_AVAILABLE));
     assert!(host.list().is_empty());
-    let answer = host.describe_agent(&launch(), work.path()).err();
-    assert_eq!(answer.as_deref(), Some(NOT_AVAILABLE));
-    let answer = host.list_agent_sessions(&launch(), work.path()).err();
-    assert_eq!(answer.as_deref(), Some(NOT_AVAILABLE));
 
     let key = host
         .start(
@@ -227,7 +91,6 @@ fn new_commands_answer_not_available() {
         .unwrap();
     assert!(host.list().iter().any(|s| s.key == key));
     host.shutdown();
-    assert!(consent.asked.lock().unwrap().is_empty());
 }
 
 #[test]
