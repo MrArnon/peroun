@@ -839,6 +839,19 @@ mod tests {
             let new = markdown_code_keys(ItemKind::Agent, &agent("echo two"));
             assert_eq!(new_code(&old, &new).len(), 1, "{:?}", agent("echo one"));
         }
+        let hooks = group("echo one");
+        for anchor in ["x: {? &e EVENT : 1}", "x: [? &e EVENT : 1]"] {
+            let agent = |event: &str| {
+                format!(
+                    "---\nname: sample\ndescription: Sample\n{}\nhooks: {{? *e : {hooks}}}\n\
+                     ---\nBody.\n",
+                    anchor.replace("EVENT", event)
+                )
+            };
+            let old = markdown_code_keys(ItemKind::Agent, &agent("Stop"));
+            let new = markdown_code_keys(ItemKind::Agent, &agent("PreToolUse"));
+            assert_eq!(new_code(&old, &new).len(), 1, "{:?}", agent("PreToolUse"));
+        }
     }
 
     #[test]

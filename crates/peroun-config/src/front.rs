@@ -313,13 +313,15 @@ fn after_key(node: &str) -> Option<&str> {
     None
 }
 
-/// A flow collection read line by line: its open brackets, an open quoted scalar and the last
-/// character outside whitespace, since a quote only opens where a node starts.
+/// A flow collection read line by line: its open brackets, an open quoted scalar, the last
+/// character outside whitespace and whether it was a `?` that starts an explicit key, since a
+/// quote only opens where a node starts.
 #[derive(Default)]
 struct Flow {
     depth: usize,
     quote: Option<char>,
     prev: Option<char>,
+    key: bool,
 }
 
 impl Flow {
@@ -358,8 +360,10 @@ fn flow_refs(line: &str, flow: &mut Flow) -> bool {
             None => true,
             Some('[' | '{' | ',') => true,
             Some(':') => gap || adjacent,
+            Some('?') => gap && flow.key,
             _ => false,
         };
+        flow.key = c == '?' && starts && chars.peek().is_none_or(|n| n.is_whitespace());
         adjacent = c == ':' && matches!(prev, Some('"' | '\'' | ']' | '}'));
         match c {
             '[' | '{' => flow.depth += 1,
@@ -533,6 +537,8 @@ mod tests {
             "tools: [\"a\n  , *b\"]",
             "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: echo one",
             "- \"*quoted\"",
+            "tools: [a?b, ?x, a? *b]",
+            "map: {a?: b}",
         ];
         for text in plain {
             let lines: Vec<&str> = text.lines().collect();
@@ -557,6 +563,11 @@ mod tests {
             "x: [ \"a # b\", *s ]",
             "x: [\"a\n  b # c\", *s]",
             "x: [foo\n  \"bar, *s]",
+            "x: {? &e Stop : 1}",
+            "hooks: {? *e : []}",
+            "x: [? &e Stop : 1]",
+            "x: [a, ? *e : 1]",
+            "x: {?\n  &e Stop : 1}",
         ];
         for text in refs {
             let lines: Vec<&str> = text.lines().collect();
