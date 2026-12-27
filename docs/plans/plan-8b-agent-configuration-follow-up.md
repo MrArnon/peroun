@@ -188,7 +188,8 @@ Frozen after P8-T14: `crates/peroun-config/src/{lib,limits,locations,applies}.rs
 `app/src-tauri/src/config/{mod,types,ids,previews,backups}.rs`, the `save_with` key-move branch
 in `app/src-tauri/src/config/write.rs`, `app/src-tauri/src/editor/save.rs`,
 `app/src-tauri/src/extensions/{commands,core}.rs`, `app/src-tauri/src/profiles.rs`,
-`app/src-tauri/src/agents/settings.rs`, `app/src-tauri/src/config/consent.rs`,
+`app/src-tauri/src/agents/settings.rs`, `app/src-tauri/src/config/consent.rs` but `shown`, which
+lane A owns,
 `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/ui/src/api.ts`,
 `app/ui/src/config/{configApi,limits,types}.ts`, `app/ui/src/config/OtherAgentsTabSlot.tsx`,
 `xtask/src/check.rs`, `crates/peroun-config/tests/env_guard.rs`,

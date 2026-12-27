@@ -39,8 +39,9 @@ from P8-S2", the plan and the task files they touch; the rows that need a real a
    container, the macOS sandbox profile), the installed agent only, the versions recorded.
 2. **No other agent's program runs.** E8 reads documentation pages (recording each address,
    version and date) and the agents' own packages' files as text, never starts a program, and makes
-   its fixtures by hand. The npm packages are fetched with `npm pack <name>@<version>
-   --ignore-scripts --registry https://registry.npmjs.org/` into `/tmp/peroun-p8b/packs/`, under
+   its fixtures by hand. The packages from the JavaScript registry are fetched with
+   `npm pack <name>@<version> --ignore-scripts --registry https://registry.npmjs.org/` into
+   `/tmp/peroun-p8b/packs/`, under
    Rule 1's temporary `HOME`, with `--cache /tmp/peroun-p8b/npm-cache` and `npm_config_userconfig`
    and `npm_config_globalconfig` naming empty files in the case folder, so the owner's `~/.npmrc`
    and its tokens are never read; the agents shipped as Python packages (`kimi`, `vibe-acp`) are

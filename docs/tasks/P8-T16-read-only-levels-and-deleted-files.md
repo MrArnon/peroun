@@ -30,7 +30,9 @@ backups are listed and restored through the write rule.
   with the folder that recorded it, and the set of folders (`None` for "Everywhere") recorded so
   far. `record(rulings, folder, ruled)` replaces every `User` entry, whatever the folder (the user
   tier does not depend on it), and the `Project` entries recorded for that folder, with `ruled`,
-  and marks the folder recorded; an empty `ruled` clears them. `ensure_with` does nothing once any
+  and marks the folder recorded; an empty `ruled` clears them. An overview whose provenance
+  failed has no tiers and so no `User` entry, and clears a user ruling, as Plan 8's fallback then
+  shows that level writable (Decision 50). `ensure_with` does nothing once any
   folder is recorded; else it calls `provenance(scratch)` once and records `(<config>/settings.json,
   User, TEXT_OTHER_CONFIG_DIR)` when the answer's `user` tier names a file outside the canonical
   config directory (the overview's own test), and records nothing on an `Err`. A second
@@ -42,9 +44,10 @@ backups are listed and restored through the write rule.
     level that lies under the canonical config directory (the user level's other files:
     `CLAUDE.md`, agents, commands, skills, output styles, rules and `keybindings.json`, and project
     memory under `projects/`);
-  - for a `TEXT_SAME_FILE` entry, the line for a `Project` or `Local` target that is the ruled file
-    or lies in its folder, as Plan 8's `level_read_only` marks only the project side; a `User`
-    target of the same file stays writable;
+  - for a `TEXT_SAME_FILE` entry, the line for a `Project` target under the folder that recorded
+    the entry (the project root, so `<project>/CLAUDE.md` too), as Plan 8's `level_read_only`
+    marks every `Project` item read-only; a `Local` target and a `User` target of the same file
+    stay writable, as Plan 8's view shows them (Decision 49);
   - else `None`. Every write path
   P8-T14 wired answers it: a preview as a `Problem` with path `""` (Save disabled), a save, a new
   file, a delete, a restore, a key move and an editor save as an `Err` with the line, and the
@@ -123,7 +126,9 @@ known folders and a fake `Consent`, with the provenance as a closure:
   `restore_with` and `editor_save_routed` of a user-level `CLAUDE.md` and of `settings.json` answer
   it; no file changes and no backup is made; the fake `Consent` is never asked.
 - `same_file_project_level_is_refused`: a known folder that is the home folder, whose project file
-  is the user file, refuses project-level writes with `TEXT_SAME_FILE`.
+  is the user file, refuses project-level writes with `TEXT_SAME_FILE`, of the project settings
+  file and of the project's `CLAUDE.md`; a `Local` write of that folder's `settings.local.json`
+  lands.
 - `same_file_leaves_the_user_level_writable`: after the overview of that home folder records
   `TEXT_SAME_FILE`, a user-level form preview, `hook_set_on_with` and `editor_save_routed` of
   `<config>/settings.json`, and `deleted_with`'s user-level records, are not refused, and
@@ -131,7 +136,8 @@ known folders and a fake `Consent`, with the provenance as a closure:
 - `user_ruling_clears_from_any_overview`: an overview of folder A whose provenance names a user
   file outside the config directory rules the user level; an "Everywhere" overview (or one of
   folder B) whose provenance names `<config>/settings.json` clears it, and user-level writes land
-  without folder A being read again; folder A's own `TEXT_SAME_FILE` entry, when it has one, stays.
+  without folder A being read again; folder A's own `TEXT_SAME_FILE` entry, when it has one, stays;
+  an overview of folder B whose provenance answers `Err` clears it too.
 - `a_ruling_clears_with_the_next_overview`: `overview_with` with `rulings: Some(&r)` and a
   provenance naming a user file outside the config directory records the ruling, and the writes
   above are refused; a second overview of the same folder whose provenance names

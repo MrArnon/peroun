@@ -493,17 +493,18 @@ compare the two byte for byte.
   a write reaches a user-level file before any overview of the
   run, `rulings::ensure_with` asks the provenance once (at the "Everywhere" scratch folder, as the
   overview does) and records its answer; a failed call records nothing, so the level stays writable
-  as in 0.11.0 and the documented order applies.
+  as in 0.11.0 and the documented order applies. An overview whose provenance fails records no
+  user entry, so it clears a user ruling, as that overview shows the level writable (Decision 50).
 - **Every path.** `rulings::refusal(rulings, path, level)` answers the line for a target whose
   level the ruling names: `TEXT_OTHER_CONFIG_DIR` for a `User` target and any path under the
-  config directory, `TEXT_SAME_FILE` for a `Project` or `Local` target only. When the known folder
-  is the home folder, the project's settings file is the user's own, and the user level stays
-  writable, as in Plan 8. Previews from forms and hook switches, saves, new files, deletes, restores
-  (of a
-  live or a deleted file), key moves and editor saves of any origin call it before anything else and
-  answer the line as a problem (previews) or an error (saves); the editor opens such a file
-  read-only with the line. A ruling that clears (the next overview finds the agent reads this
-  folder again) lets writes through again.
+  config directory, `TEXT_SAME_FILE` for a `Project` target under the folder that recorded it only
+  (its `CLAUDE.md` too; a `Local` target stays writable, as Plan 8's view shows it, Decision 49).
+  When the known folder is the home folder, the project's settings file is the user's own, and the
+  user level stays writable, as in Plan 8. Previews from forms and hook switches, saves, new files,
+  deletes, restores (of a live or a deleted file), key moves and editor saves of any origin call it
+  before anything else and answer the line as a problem (previews) or an error (saves); the editor
+  opens such a file read-only with the line. A ruling that clears (the next overview finds the
+  agent reads this folder again) lets writes through again.
 - **The editor.** The editor's open and save live in Plan 5's `editor/save.rs`, which P8-T14 edits
   once, coordinated with Plan 5b, and then freezes: `editor_open_routed` takes a `refused` closure
   whose line, when any, is the open's read-only reason (the rulings', or a plugin item's
@@ -1038,13 +1039,24 @@ if wrong. P8-S2 confirms the facts they rest on.
     P8-T14 changes no walk the overview lists items from, so no unrouted `keybindings.json` row gets
     a writable `cfg-` id before P8-T20 routes it. — An outside edit of the keyboard settings is
     announced only once both lanes have merged.
+49. **A same-file ruling refuses `Project` targets under the folder that recorded it, and leaves
+    `Local` writable.** — It is the line Plan 8's `level_read_only` draws: every `Project` item,
+    the project's `CLAUDE.md` included, shows read-only and `Local` shows writable, so no path
+    refuses what the view offers or saves what it shows read-only. — A `Local` file that the agent
+    in fact reads beside the user's own settings can still be written; a later plan that marks
+    `Local` read-only in the view must widen this refusal with it.
+50. **An overview whose provenance fails clears a user ruling.** — That overview shows the user
+    level writable (Plan 8's fallback when there are no tiers), and the ruling follows the latest
+    overview so the paths never refuse what the view offers; keeping the old entry would need a
+    second rule for "no answer". — After one failed call the user level is writable until the next
+    overview that answers, as in 0.11.0, so a write can land in a file the agent does not read.
 
 ## Open items
 
 None. Every Critical, Important and Minor finding of the three design reviews is fixed in this
 spec, the plan or the task files; no Minor is left. The choices those reviews offered are settled
-with the recommended option (Decisions 22, 35, 41, 47 and 48), and P8-S2's rulings may still amend
-them (below).
+with the recommended option (Decisions 22, 35, 41, 47, 48, 49 and 50), and P8-S2's rulings may
+still amend them (below).
 
 ## Amendments from P8-S2
 
