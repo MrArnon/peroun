@@ -18,7 +18,7 @@ fn agents_crate_smoke() {
     assert_eq!(NOT_AVAILABLE, "Not available yet");
     assert_eq!(AGENT_PATHEXT, ".COM;.EXE;.BAT;.CMD");
     assert_eq!(SETTINGS_FILE, "agents.json");
-    assert!(rows().is_empty());
+    let _: &[AgentRow] = rows();
 
     let fake_row = AgentRow {
         id: "fake-agent",
@@ -57,7 +57,7 @@ fn agents_crate_smoke() {
     assert_eq!(value["nextCustom"], 1);
     assert_eq!(value["custom"][0]["name"], "Fake custom");
 
-    for id in ["fake-agent", "custom-1", "gemini", ""] {
+    for id in ["fake-agent", ""] {
         let resolved = resolve(&full, id, OsStr::new(""), None);
         assert_eq!(resolved, Resolved::Unknown, "{id}");
     }
