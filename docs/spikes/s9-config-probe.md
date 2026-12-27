@@ -405,9 +405,10 @@ still saw the old settings.
 
 | Fact | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Shell | `/bin/sh` (bash 3.2 as `sh`), `$0` `/bin/sh` | `/bin/sh` = `dash`, parent `claude` | the runner test: Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent finds it elsewhere); `shell: "bash"` Git Bash; `shell: "powershell"` `pwsh` 7.6; without Git, PowerShell as documented (not observable on the runner) |
+| Shell | `/bin/sh` (bash 3.2 as `sh`), `$0` `/bin/sh` | `/bin/sh` = `dash`, parent `claude` | the runner test: Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent finds it elsewhere); `shell: "bash"` Git Bash; `shell: "powershell"` PowerShell 7 (`pwsh` 7.6); without Git, PowerShell as documented (not observable on the runner) |
 | `args` form | the program runs without a shell (documented) | the same | the same |
 | `CLAUDE_PROJECT_DIR` | the session's canonical folder | the same | set (the runner test) |
+| The agent after its turn | — | — | did not exit within 120 s on the runner (a time-out of the probe, not a hook fact) |
 
 ### Code keys and guard keys (E7)
 
@@ -464,7 +465,8 @@ has not reported.
   is a Windows-only test, to copy to `sidecar/tests/` on a `ci/` branch only: it runs the agent the
   library installs on Windows with a temporary home and config directory and the fake model
   service, and prints which shell runs a hook with and without Git Bash on the path. It reported
-  the facts in the Hooks table's Windows column. The Windows test-run still refuses with
+  the facts in the Hooks table's Windows column; the agent itself did not exit within 120 s after
+  its turn there. The Windows test-run still refuses with
   `TEXT_NO_WINDOWS_RUN` in 0.11.0; running it moves to P8-T13.
   The macOS and Windows managed folders come from the documentation and were not written.
 - **Plan 7.** M1 was measured on 0.9.0; the orchestrator measures M1's first chunk again on

@@ -348,3 +348,35 @@ the owner's own configuration:
   use it; the restarted session keeps its model).
 - [ ] A settings file kept in a dotfiles folder and linked into the config directory: it shows
   read-only with the line that it links outside the agent's folders.
+
+Agent configuration (0.11.0), in a release build on macOS, Windows and Linux, on a real project
+with the owner's own configuration. The read-only rows come first; every change is undone before
+the next system:
+
+- [ ] "Agent configuration" in the activity bar with the project chosen: the Settings tab lists
+  the five levels with their files, the winning value of each setting at the level that sets it,
+  and the environment values that look secret shown hidden; "Everywhere" shows the managed and
+  user levels only.
+- [ ] The Hooks and Files tabs list the owner's hooks by event and level and every instructions,
+  agent, command, skill and output style file at its level; a managed item is read-only.
+- [ ] One form change (for example a permission rule at the project level): "Review" shows the
+  diff and what it reaches, "Save" writes it, the file keeps its other text and order, and
+  "Backups" then "Review restore" brings the old file back.
+- [ ] "Add hook" at the project level: the native confirmation's wording word for word, the
+  command shown whole, which button has the focus, Tab reaches both, Enter and Escape answer as
+  the spec says; "Cancel" writes nothing.
+- [ ] That hook turned off and on again: off, it leaves the settings file and shows as off; on,
+  it is back in its group with its matcher.
+- [ ] "Test run" on that hook with its sample: the native confirmation, then the exit code, the
+  time, both outputs and what the agent would do; a command that sleeps past its `timeout` shows
+  "Stopped at the time limit". On Windows the panel says "Test runs are not available on Windows
+  yet".
+- [ ] A `CLAUDE.md` edited in an editor tab: the save opens the review with the diff, "Save"
+  writes it and "Cancel" leaves the file as it was.
+- [ ] With a session open in the project, a saved change shows the restart notice in its chat;
+  "Restart session" (from the notice, and from the session menu) restarts it and the change
+  applies.
+- [ ] A settings file kept in a dotfiles folder and linked into the config directory: shown
+  read-only, its forms and hooks offer no change.
+- [ ] Every row of "Agent configuration probe (P8-S1)" above, again on 0.11.0.
+- [ ] About Peroun shows 0.11.0.

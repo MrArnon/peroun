@@ -29,8 +29,9 @@ section:
 
 From the final review of Plan 8:
 
-- Test-running a hook on Windows. 0.11.0 refuses it with `TEXT_NO_WINDOWS_RUN`. The Windows
-  runner test (`docs/spikes/s9-config-probe.md`, Hooks) found the agent runs a command hook with
+- Test-running a hook on Windows, through Git Bash or PowerShell as the agent finds them. 0.11.0
+  refuses it with `TEXT_NO_WINDOWS_RUN`. The Windows runner test
+  (`docs/spikes/s9-config-probe.md`, Hooks) found the agent runs a command hook with
   Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent
   finds it elsewhere); `shell: "bash"` runs Git Bash and `shell: "powershell"` runs `pwsh` 7.6;
   the hook sees `CLAUDE_PROJECT_DIR`. A machine without Git could not be observed on the runner,
@@ -39,3 +40,8 @@ From the final review of Plan 8:
 - Widening `peroun-cli`'s `is_invisible_format` to the tag characters (U+E0000 to U+E007F) that
   the native confirmations already show as codes on their own, so one list serves every place
   that shows hidden characters.
+- One rule for which hooks can be test-run: the crate's `Hook::run_refusal` refuses any `shell`
+  member, while the host's (which decides in 0.11.0) allows `shell: "bash"`; wire the overview and
+  the run to one of them, refusing only a shell Peroun does not run.
+- The in-process line diff that previews use without git writes hunk headers without git's
+  function context (the text after the second `@@`).
