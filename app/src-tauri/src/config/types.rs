@@ -223,7 +223,7 @@ pub struct ConfigTarget {
 
 /// No value may hold the mask; at a masked path only `Remove`, `RemoveAt`, `Move` and
 /// `ReplaceHidden` apply.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SettingsEdit {
     Set {
@@ -251,6 +251,57 @@ pub enum SettingsEdit {
         path: Vec<String>,
         value: String,
     },
+}
+
+// Values may be secrets, so only their kind and size print.
+impl std::fmt::Debug for SettingsEdit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Set { path, value } => f
+                .debug_struct("Set")
+                .field("path", path)
+                .field("value", &ValueShape(value))
+                .finish(),
+            Self::Remove { path } => f.debug_struct("Remove").field("path", path).finish(),
+            Self::Insert { path, index, value } => f
+                .debug_struct("Insert")
+                .field("path", path)
+                .field("index", index)
+                .field("value", &ValueShape(value))
+                .finish(),
+            Self::RemoveAt { path, index } => f
+                .debug_struct("RemoveAt")
+                .field("path", path)
+                .field("index", index)
+                .finish(),
+            Self::Move { path, from, to } => f
+                .debug_struct("Move")
+                .field("path", path)
+                .field("from", from)
+                .field("to", to)
+                .finish(),
+            Self::ReplaceHidden { path, value } => f
+                .debug_struct("ReplaceHidden")
+                .field("path", path)
+                .field("value_chars", &value.chars().count())
+                .finish(),
+        }
+    }
+}
+
+struct ValueShape<'a>(&'a Value);
+
+impl std::fmt::Debug for ValueShape<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            Value::Null => f.write_str("null"),
+            Value::Bool(_) => f.write_str("bool"),
+            Value::Number(_) => f.write_str("number"),
+            Value::String(s) => write!(f, "string({} chars)", s.chars().count()),
+            Value::Array(a) => write!(f, "array({} items)", a.len()),
+            Value::Object(o) => write!(f, "object({} keys)", o.len()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -298,13 +349,27 @@ pub struct Backup {
 }
 
 /// `command` `None` keeps the hook's command as the file holds it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HookInput {
     pub event: String,
     pub matcher: Option<String>,
     pub command: Option<String>,
     pub timeout: Option<u32>,
+}
+
+impl std::fmt::Debug for HookInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookInput")
+            .field("event", &self.event)
+            .field("matcher", &self.matcher)
+            .field(
+                "command_chars",
+                &self.command.as_ref().map(|c| c.chars().count()),
+            )
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -443,5 +508,63 @@ impl ConfigDeps<'_> {
     /// The roots of the agent's environment; known folders are passed apart.
     pub fn roots(&self) -> peroun_config::Roots {
         peroun_config::locations::roots(self.env, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SECRET: &str = "fake-secret-0000";
+
+    #[test]
+    fn settings_edits_never_print_their_values() {
+        let path = vec!["env".to_string(), "FAKE_TOKEN".to_string()];
+        let edits = [
+            SettingsEdit::Set {
+                path: path.clone(),
+                value: json!(SECRET),
+            },
+            SettingsEdit::Set {
+                path: path.clone(),
+                value: json!({ "FAKE_TOKEN": SECRET }),
+            },
+            SettingsEdit::Insert {
+                path: path.clone(),
+                index: 0,
+                value: json!([SECRET]),
+            },
+            SettingsEdit::ReplaceHidden {
+                path,
+                value: SECRET.to_string(),
+            },
+        ];
+        for edit in &edits {
+            let shown = format!("{edit:?} {edit:#?}");
+            assert!(!shown.contains(SECRET), "{shown}");
+            assert!(!shown.contains("fake-secret"), "{shown}");
+        }
+        let shown = format!("{:?}", edits[3]);
+        assert!(
+            shown.contains("FAKE_TOKEN") && shown.contains("16"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn hook_inputs_never_print_their_command() {
+        let input = HookInput {
+            event: "PreToolUse".to_string(),
+            matcher: Some("Bash".to_string()),
+            command: Some(format!("echo {SECRET}")),
+            timeout: Some(5),
+        };
+        let shown = format!("{input:?} {input:#?}");
+        assert!(!shown.contains(SECRET), "{shown}");
+        assert!(
+            shown.contains("PreToolUse") && shown.contains("Bash"),
+            "{shown}"
+        );
     }
 }
