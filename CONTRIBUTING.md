@@ -126,6 +126,20 @@ in [ADR 0007](docs/adr/0007-dev-tooling-license-exceptions.md) (development tool
 [ADR 0008](docs/adr/0008-agent-sdk-production-exception.md) (the SDK and its platform
 packages, the one production exception).
 
+## Container images
+
+The gate's images in [xtask/docker/](xtask/docker/) name each base image by tag and digest, and
+check every download against a pinned SHA-256; the `image pins` step of `cargo xtask check`
+enforces both.
+
+- **Digest:** `docker buildx imagetools inspect <image>:<tag>` prints the digest of the
+  multi-platform index on its `Digest:` line; the `FROM` line names `<image>:<tag>@<digest>`.
+- **Checksum:** take the SHA-256 per architecture from the release's checksum file when it has
+  one, or run `sha256sum <archive>` on the downloaded archive and compare it with the release
+  page; the Dockerfile holds one value per architecture and checks it with `sha256sum -c`.
+- The dependency bot proposes new digests weekly, never a major `node` line; a new tool version
+  needs its checksums refreshed by hand in the same change.
+
 ## Changelog
 
 User-visible changes add a fragment to [changelog.d/](changelog.d/): a file named
