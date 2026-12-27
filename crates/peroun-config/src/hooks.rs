@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::{Edit, Level, Problem};
 
@@ -80,14 +81,251 @@ pub enum HookChange {
     },
 }
 
-pub fn hooks_of(_level: Level, _folder: Option<&Path>, _value: &Value) -> Vec<Hook> {
-    Vec::new()
+const EDITABLE_MEMBERS: [&str; 3] = ["type", "command", "timeout"];
+const HOOK_CHANGED: &str = "The hook changed since it was read; review it again";
+
+/// A group's matcher as Peroun compares it: absent, empty and `*` all mean every.
+fn matcher_of(group: &Map<String, Value>) -> Result<Option<String>, ()> {
+    match group.get("matcher") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(m)) if m.is_empty() || m == "*" => Ok(None),
+        Some(Value::String(m)) => Ok(Some(m.clone())),
+        Some(_) => Err(()),
+    }
+}
+
+fn level_name(level: Level) -> String {
+    serde_json::to_value(level)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn key_of(
+    level: Level,
+    folder: Option<&Path>,
+    event: &str,
+    matcher: Option<&str>,
+    json: &Value,
+    occurrence: usize,
+) -> String {
+    let folder = folder.map(|f| f.to_string_lossy().into_owned());
+    let mut hasher = Sha256::new();
+    for part in [
+        level_name(level).as_str(),
+        folder.as_deref().unwrap_or(""),
+        event,
+        matcher.unwrap_or(""),
+        json.to_string().as_str(),
+        occurrence.to_string().as_str(),
+    ] {
+        hasher.update(part.as_bytes());
+        hasher.update([0]);
+    }
+    let digest = hasher.finalize();
+    digest[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn listed(level: Level, folder: Option<&Path>, value: &Value) -> Result<Vec<Hook>, ()> {
+    let Some(events) = value.get("hooks") else {
+        return Ok(Vec::new());
+    };
+    let events = events.as_object().ok_or(())?;
+    let mut out: Vec<Hook> = Vec::new();
+    for (event, groups) in events {
+        for (g, group) in groups.as_array().ok_or(())?.iter().enumerate() {
+            let group = group.as_object().ok_or(())?;
+            let matcher = matcher_of(group)?;
+            let hooks = group.get("hooks").and_then(Value::as_array).ok_or(())?;
+            for (i, json) in hooks.iter().enumerate() {
+                let hook = json.as_object().ok_or(())?;
+                let kind = match hook.get("type") {
+                    None => String::new(),
+                    Some(Value::String(t)) => t.clone(),
+                    Some(_) => return Err(()),
+                };
+                let command = hook
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                let timeout = hook
+                    .get("timeout")
+                    .and_then(Value::as_u64)
+                    .and_then(|t| u32::try_from(t).ok());
+                let editable = level != Level::Managed
+                    && HOOK_EVENTS.contains(&event.as_str())
+                    && kind == "command"
+                    && command.is_some()
+                    && hook.get("timeout").is_none_or(|_| timeout.is_some())
+                    && hook.keys().all(|k| EDITABLE_MEMBERS.contains(&k.as_str()));
+                let occurrence = out
+                    .iter()
+                    .filter(|h| h.event == *event && h.matcher == matcher && h.json == *json)
+                    .count();
+                let key = key_of(level, folder, event, matcher.as_deref(), json, occurrence);
+                out.push(Hook {
+                    key,
+                    occurrence,
+                    event: event.clone(),
+                    matcher: matcher.clone(),
+                    kind,
+                    command,
+                    timeout,
+                    group: g,
+                    index: i,
+                    json: json.clone(),
+                    editable,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn hooks_of(level: Level, folder: Option<&Path>, value: &Value) -> Vec<Hook> {
+    listed(level, folder, value).unwrap_or_default()
+}
+
+fn problem(path: &str, message: &str) -> Problem {
+    Problem {
+        path: path.to_string(),
+        message: message.to_string(),
+    }
+}
+
+fn path(parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|p| (*p).to_string()).collect()
+}
+
+// Where a new hook goes: the end of the first group with its matcher, else a new group at the
+// end of its event's list.
+fn added(
+    value: &Value,
+    event: &str,
+    matcher: Option<String>,
+    json: Value,
+) -> Result<Vec<Edit>, Problem> {
+    let matcher = matcher.filter(|m| !m.is_empty() && m != "*");
+    let mut group = Map::new();
+    if let Some(m) = &matcher {
+        group.insert("matcher".to_string(), json!(m));
+    }
+    group.insert("hooks".to_string(), json!([json.clone()]));
+    let group = Value::Object(group);
+    let Some(events) = value.get("hooks") else {
+        return Ok(vec![Edit::Set(path(&["hooks"]), json!({ event: [group] }))]);
+    };
+    let events = events
+        .as_object()
+        .ok_or_else(|| problem("hooks", "`hooks` is not an object"))?;
+    let Some(groups) = events.get(event) else {
+        return Ok(vec![Edit::Set(path(&["hooks", event]), json!([group]))]);
+    };
+    let at = format!("hooks.{event}");
+    let groups = groups
+        .as_array()
+        .ok_or_else(|| problem(&at, "is not a list"))?;
+    for (g, existing) in groups.iter().enumerate() {
+        let Some(existing) = existing.as_object() else {
+            continue;
+        };
+        if matcher_of(existing).ok() != Some(matcher.clone()) {
+            continue;
+        }
+        let Some(hooks) = existing.get("hooks").and_then(Value::as_array) else {
+            continue;
+        };
+        let g = g.to_string();
+        return Ok(vec![Edit::Insert(
+            path(&["hooks", event, &g, "hooks"]),
+            hooks.len(),
+            json,
+        )]);
+    }
+    Ok(vec![Edit::Insert(
+        path(&["hooks", event]),
+        groups.len(),
+        group,
+    )])
 }
 
 pub fn hook_edits(
-    _value: &Value,
-    _hook: Option<&Hook>,
-    _change: HookChange,
+    value: &Value,
+    hook: Option<&Hook>,
+    change: HookChange,
 ) -> Result<Vec<Edit>, Problem> {
-    Ok(Vec::new())
+    let place = |h: &Hook| (h.group.to_string(), h.index.to_string());
+    let held = |h: &Hook| {
+        let (g, i) = place(h);
+        let found = value
+            .get("hooks")
+            .and_then(|e| e.get(&h.event))
+            .and_then(|gs| gs.get(h.group))
+            .and_then(|gr| gr.get("hooks"))
+            .and_then(|hs| hs.get(h.index));
+        match found == Some(&h.json) {
+            true => Ok((g, i)),
+            false => Err(problem("hooks", HOOK_CHANGED)),
+        }
+    };
+    match (change, hook) {
+        (
+            HookChange::Add {
+                event,
+                matcher,
+                json,
+            },
+            _,
+        )
+        | (
+            HookChange::Restore {
+                event,
+                matcher,
+                json,
+            },
+            _,
+        ) => added(value, &event, matcher, json),
+        (HookChange::Replace { json }, Some(h)) => {
+            let (g, i) = held(h)?;
+            let at = |member: &str| path(&["hooks", &h.event, &g, "hooks", &i, member]);
+            let old = h.json.as_object().cloned().unwrap_or_default();
+            let new = json.as_object().cloned().unwrap_or_default();
+            let mut edits: Vec<Edit> = new
+                .iter()
+                .filter(|(k, v)| old.get(*k) != Some(*v))
+                .map(|(k, v)| Edit::Set(at(k), v.clone()))
+                .collect();
+            edits.extend(
+                old.keys()
+                    .filter(|k| !new.contains_key(*k))
+                    .map(|k| Edit::Remove(at(k))),
+            );
+            Ok(edits)
+        }
+        (HookChange::Remove, Some(h)) => {
+            let (g, _) = held(h)?;
+            let events = value.get("hooks").and_then(Value::as_object);
+            let groups = events
+                .and_then(|e| e.get(&h.event))
+                .and_then(Value::as_array);
+            let hooks = groups
+                .and_then(|gs| gs.get(h.group))
+                .and_then(|gr| gr.get("hooks"))
+                .and_then(Value::as_array);
+            let edit = match (
+                hooks.map(Vec::len),
+                groups.map(Vec::len),
+                events.map(Map::len),
+            ) {
+                (Some(1), Some(1), Some(1)) => Edit::Remove(path(&["hooks"])),
+                (Some(1), Some(1), _) => Edit::Remove(path(&["hooks", &h.event])),
+                (Some(1), _, _) => Edit::RemoveAt(path(&["hooks", &h.event]), h.group),
+                _ => Edit::RemoveAt(path(&["hooks", &h.event, &g, "hooks"]), h.index),
+            };
+            Ok(vec![edit])
+        }
+        (HookChange::Replace { .. } | HookChange::Remove, None) => {
+            Err(problem("hooks", HOOK_CHANGED))
+        }
+    }
 }
