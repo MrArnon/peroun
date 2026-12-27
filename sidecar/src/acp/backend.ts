@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { AgentBackend, AgentSession } from "../backend.js";
 import { SESSION_CLOSED } from "../claude/mcp.js";
 import type { AgentEvent, AgentLaunch, Feature, StartParams } from "../protocol.js";
@@ -25,6 +24,7 @@ import {
   TIMEOUTS_MS,
   type Timeouts,
 } from "./types.js";
+import { clientVersion } from "./version.js";
 
 const BACKEND_ERROR = -32000;
 const METHOD_NOT_FOUND = -32601;
@@ -35,23 +35,6 @@ const CLOSED_BY_USER = "closed by user";
  * `initialize` arrives before the opening's answer and counts as the opening.
  */
 const OPEN_AFTER_MS = 25;
-
-let version: string | undefined;
-
-/** The sidecar's version, from its own manifest when one is found. */
-function clientVersion(): string {
-  if (version !== undefined) return version;
-  version = "0.0.0";
-  for (const rel of ["../package.json", "../../package.json"]) {
-    try {
-      const manifest: unknown = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
-      if (!isObject(manifest) || manifest.name !== "peroun-sidecar") continue;
-      if (typeof manifest.version === "string") version = manifest.version;
-      break;
-    } catch {}
-  }
-  return version;
-}
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

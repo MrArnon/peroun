@@ -19,9 +19,9 @@ import {
   TIMEOUTS_MS,
   type Timeouts,
 } from "./types.js";
+import { clientVersion } from "./version.js";
 
 const BACKEND_ERROR = -32000;
-const CLIENT_VERSION = "0.8.0";
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json =>
@@ -46,7 +46,7 @@ async function withAgent<T>(
   try {
     const init = await conn.request(
       "initialize",
-      INITIALIZE_PARAMS(CLIENT_VERSION),
+      INITIALIZE_PARAMS(clientVersion()),
       timeouts.initialize,
     );
     const refused = checkVersion(init);
