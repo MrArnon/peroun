@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use peroun_config::document::parse;
-use peroun_config::hooks::hooks_of;
+use peroun_config::hooks::{Hook, hooks_of};
 use peroun_config::limits::MAX_SETTINGS_BYTES;
 use peroun_config::locations::roots;
 use peroun_config::mask::{MASK, is_masked, mask, mask_words};
@@ -15,7 +15,7 @@ use peroun_paths::Env;
 use serde_json::Value;
 
 use super::ids::ConfigIds;
-use super::off::OffRecords;
+use super::off::{OffRecord, OffRecords};
 use super::types::{
     CommandLine, ConfigEntry, ConfigItem, ConfigOverview, ConfigProvenance, Effective, HookRow,
     LevelInfo, Masked, SettingRow, SettingsView, TEXT_DUPLICATE, TEXT_FALLBACK, TEXT_LINKS_OUT,
@@ -68,7 +68,8 @@ pub fn overview_with(
         .iter()
         .filter_map(|&level| view.read_settings(level))
         .collect();
-    let rules = Winners::new(&files, tiers.as_ref());
+    let mut rules = Winners::new(&files, tiers.as_ref());
+    rules.unread = view.other_config.then_some(Level::User);
     let settings = files.iter().map(|f| f.view(&rules)).collect();
     let effective = rules.effective(&files, tiers.as_ref().map(|t| &t.effective));
     Ok(ConfigOverview {
@@ -212,9 +213,18 @@ impl<'a> View<'a> {
             .filter(|(f, _)| f.level == Level::User)
             .map(|(_, r)| r.clone())
             .collect();
+        let mut claimed = HashSet::new();
+        // A second listing of one file is named by its own path, so every row keeps its own id.
         let items = items
             .into_iter()
             .filter(|(f, r)| !matches!(f.level, Level::Project | Level::Local) || !user.contains(r))
+            .map(|(f, r)| match claimed.insert(r.clone()) {
+                true => (f, r),
+                false => {
+                    let listed = f.path.clone();
+                    (f, listed)
+                }
+            })
             .collect();
         let user_file = real(&roots.config.join("settings.json"));
         let same_file = roots
@@ -370,6 +380,13 @@ impl<'a> View<'a> {
         Some(file)
     }
 
+    /// The level's settings file links out of its folder, so it is shown but never changed.
+    fn settings_outside(&self, level: Level) -> bool {
+        self.items
+            .iter()
+            .any(|(f, _)| f.level == level && f.kind == ItemKind::Settings && f.outside)
+    }
+
     fn hooks(&self, files: &[File]) -> Vec<HookRow> {
         let mut out = Vec::new();
         for file in files {
@@ -378,51 +395,59 @@ impl<'a> View<'a> {
             };
             let level = file.level;
             let folder = self.folder_of(level);
-            let writable = self.writable(level);
+            let writable = self.writable(level) && !self.settings_outside(level);
             if let Some(value) = &file.value {
                 for hook in hooks_of(level, folder.as_deref(), value) {
-                    let raw = hook.command.clone().unwrap_or_default();
-                    let command = mask_words(&raw);
-                    let runnable = writable && hook.kind == "command" && hook.command.is_some();
-                    out.push(HookRow {
-                        id: format!("{id}/{}", hook.key),
-                        level,
-                        event: hook.event,
-                        matcher: hook.matcher,
-                        kind: hook.kind,
-                        command_hidden: command != raw,
-                        command,
-                        timeout: hook.timeout,
-                        on: true,
-                        editable: hook.editable && writable,
-                        runnable,
-                    });
+                    out.push(hook_row(id, level, hook, writable));
                 }
             }
             for record in self.deps.off.rows(level, folder.as_deref()) {
-                let text = |key: &str| record.json.get(key).and_then(Value::as_str);
-                let raw = text("command").unwrap_or_default();
-                let command = mask_words(raw);
-                out.push(HookRow {
-                    id: format!("{id}/off-{}", record.key),
-                    level,
-                    event: record.event.clone(),
-                    matcher: record.matcher.clone(),
-                    kind: text("type").unwrap_or("command").to_string(),
-                    command_hidden: command != raw,
-                    command,
-                    timeout: record
-                        .json
-                        .get("timeout")
-                        .and_then(Value::as_u64)
-                        .and_then(|t| u32::try_from(t).ok()),
-                    on: false,
-                    editable: writable,
-                    runnable: false,
-                });
+                out.push(off_row(id, level, &record, writable));
             }
         }
         out
+    }
+}
+
+fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
+    let raw = hook.command.clone().unwrap_or_default();
+    let command = mask_words(&raw);
+    let runnable = writable && hook.kind == "command" && hook.command.is_some();
+    HookRow {
+        id: format!("{id}/{}", hook.key),
+        level,
+        event: mask_words(&hook.event),
+        matcher: hook.matcher.as_deref().map(mask_words),
+        kind: mask_words(&hook.kind),
+        command_hidden: command != raw,
+        command,
+        timeout: hook.timeout,
+        on: true,
+        editable: hook.editable && writable,
+        runnable,
+    }
+}
+
+fn off_row(id: &str, level: Level, record: &OffRecord, writable: bool) -> HookRow {
+    let text = |key: &str| record.json.get(key).and_then(Value::as_str);
+    let raw = text("command").unwrap_or_default();
+    let command = mask_words(raw);
+    HookRow {
+        id: format!("{id}/off-{}", record.key),
+        level,
+        event: mask_words(&record.event),
+        matcher: record.matcher.as_deref().map(mask_words),
+        kind: mask_words(text("type").unwrap_or("command")),
+        command_hidden: command != raw,
+        command,
+        timeout: record
+            .json
+            .get("timeout")
+            .and_then(Value::as_u64)
+            .and_then(|t| u32::try_from(t).ok()),
+        on: false,
+        editable: writable,
+        runnable: false,
     }
 }
 
@@ -550,6 +575,8 @@ struct Winners {
     files: Vec<(Level, Vec<String>)>,
     /// `env.ANTHROPIC_MODEL` is set, so it outranks `model`.
     env_model: bool,
+    /// A level whose file the agent does not read.
+    unread: Option<Level>,
 }
 
 const KNOWN: [&str; 4] = [MODEL, ENV_MODEL, "permissions.defaultMode", "outputStyle"];
@@ -576,6 +603,7 @@ impl Winners {
             tiers,
             files,
             env_model,
+            unread: None,
         }
     }
 
@@ -628,7 +656,7 @@ impl Winners {
                 let level = self.winner(path)?;
                 let value = files
                     .iter()
-                    .filter(|f| f.level == level)
+                    .filter(|f| f.level == level && self.unread != Some(level))
                     .flat_map(|f| f.rows.iter())
                     .find(|(p, _)| p == path)
                     .map(|(_, v)| v.clone())
@@ -675,4 +703,59 @@ fn command_line(deps: &OverviewDeps<'_>, folder: &Path) -> Option<CommandLine> {
         mode: session.permission_mode.clone(),
         profile,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const TOKEN: &str = "sk-fake-0000000000000000000000000000000000000000";
+
+    fn hook(matcher: &str) -> Hook {
+        Hook {
+            key: "k1".into(),
+            occurrence: 0,
+            event: "PreToolUse".into(),
+            matcher: Some(matcher.into()),
+            kind: "command".into(),
+            command: Some("fake-check".into()),
+            timeout: None,
+            group: 0,
+            index: 0,
+            json: json!({}),
+            editable: true,
+        }
+    }
+
+    #[test]
+    fn hook_rows_mask_every_text() {
+        let row = hook_row("s", Level::User, hook(&format!("Bash {TOKEN}")), true);
+        let shown = serde_json::to_string(&row).unwrap();
+        assert!(!shown.contains(TOKEN), "{shown}");
+        assert_eq!(row.event, "PreToolUse");
+        assert!(row.editable && row.runnable);
+
+        let row = hook_row("s", Level::User, hook("Bash|Edit"), false);
+        assert_eq!(row.matcher.as_deref(), Some("Bash|Edit"));
+        assert!(!row.editable && !row.runnable);
+    }
+
+    #[test]
+    fn off_rows_mask_every_text() {
+        let record = OffRecord {
+            key: "k1".into(),
+            level: Level::User,
+            folder: None,
+            event: "PreToolUse".into(),
+            matcher: Some(TOKEN.into()),
+            json: json!({ "type": TOKEN, "command": "fake-check" }),
+            off_ms: 1,
+        };
+        let row = off_row("s", Level::User, &record, false);
+        let shown = serde_json::to_string(&row).unwrap();
+        assert!(!shown.contains(TOKEN), "{shown}");
+        assert_eq!(row.id, "s/off-k1");
+        assert!(!row.editable && !row.on);
+    }
 }
