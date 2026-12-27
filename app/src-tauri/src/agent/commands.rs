@@ -181,18 +181,21 @@ fn plain_path(path: &Path) -> PathBuf {
     }
 }
 
-/// The agent `id` names, once its program may run: `consent` asks before a first run.
+/// The agent `id` names, once its program may run: `consent` asks before a first run. `fresh`
+/// reads the login shell's PATH again.
 pub(crate) fn consented_launch(
     agents: &AgentsState,
     consent: &dyn AgentConsent,
     id: &str,
+    fresh: bool,
 ) -> Result<Launch, String> {
+    let path = login_path(fresh);
     let resolved = {
         let settings = agents
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        resolve(&settings, id, login_path(), pathext())
+        resolve(&settings, id, &path, pathext())
     };
     match resolved {
         Resolved::Ready(launch) => Ok(launch),
@@ -217,7 +220,7 @@ pub fn start_request(
 ) -> Result<String, String> {
     let id = req.agent_id.clone().ok_or(UNKNOWN_AGENT)?;
     check_agent_start(&req)?;
-    let launch = consented_launch(agents, consent, &id)?;
+    let launch = consented_launch(agents, consent, &id, false)?;
     host.start_agent(req, &launch)
 }
 

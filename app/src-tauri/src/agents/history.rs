@@ -256,11 +256,17 @@ impl<T: Clone> Recent<T> {
     }
 }
 
+// Every agent lookup reads this one PATH, so Settings, starts and refreshes find the same program.
+static LOGIN_PATH: Recent<OsString> = Recent::new(PATH_REUSE);
+
+fn login_path_with(fresh: bool, compute: impl FnOnce() -> OsString) -> OsString {
+    LOGIN_PATH.get(fresh, compute)
+}
+
 /// The login shell's `PATH`, and on Windows the agents' own `PATHEXT`. `fresh` runs the shell
 /// even when it ran a moment ago.
-fn search_path(fresh: bool) -> (OsString, Option<OsString>) {
-    static LOGIN_PATH: Recent<OsString> = Recent::new(PATH_REUSE);
-    let path = LOGIN_PATH.get(fresh, || {
+pub(crate) fn search_path(fresh: bool) -> (OsString, Option<OsString>) {
+    let path = login_path_with(fresh, || {
         let (env, _) =
             peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
         std::env::join_paths(&env.path).unwrap_or_default()
@@ -497,5 +503,12 @@ mod tests {
             }
         });
         assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn settings_starts_and_refreshes_read_one_recent_path() {
+        let seeded = login_path_with(true, || OsString::from("/fake/seeded/bin"));
+        assert_eq!(crate::agents::settings::login_path(false), seeded);
+        assert_eq!(search_path(false).0, seeded);
     }
 }

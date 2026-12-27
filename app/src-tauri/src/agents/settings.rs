@@ -2,7 +2,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 
 use peroun_agents::custom::{
     self, custom_agent, custom_program_refusal, is_runnable, plain_form, program_refusal,
@@ -21,7 +21,6 @@ const NOT_STARTED: &str = "The agent was not started";
 const NOT_A_ROW: &str = "Only a listed agent can use a chosen program";
 const UNKNOWN: &str = "This agent is not known";
 const NO_SUCH_CUSTOM: &str = "This custom agent no longer exists";
-const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -211,13 +210,10 @@ pub(crate) fn pathext() -> Option<&'static OsStr> {
     cfg!(windows).then(|| OsStr::new(AGENT_PATHEXT))
 }
 
-/// The login shell's `PATH`, read once: a GUI launch does not carry it.
-pub(crate) fn login_path() -> &'static OsStr {
-    static PATH: OnceLock<OsString> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let env = peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
-        std::env::join_paths(&env.path).unwrap_or_default()
-    })
+/// The login shell's `PATH`, which a GUI launch does not carry, as recently read; `fresh` reads
+/// it again.
+pub(crate) fn login_path(fresh: bool) -> OsString {
+    history::search_path(fresh).0
 }
 
 /// Runs `f` off the main thread, where a dialog may wait for the owner.
@@ -240,7 +236,7 @@ pub(crate) async fn agents_list_command<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<AgentList, String> {
     blocking(app, |state, _| {
-        Ok(agents_list(state, login_path(), pathext()))
+        Ok(agents_list(state, &login_path(false), pathext()))
     })
     .await
 }
@@ -291,7 +287,7 @@ pub async fn agents_add_custom<R: Runtime>(
 ) -> Result<Option<AgentInfo>, String> {
     blocking(app, move |state, app| {
         let consent = NativeConsent::new(app.clone());
-        add_custom(state, &consent, name, args, login_path(), pathext())
+        add_custom(state, &consent, name, args, &login_path(false), pathext())
     })
     .await
 }
@@ -305,7 +301,15 @@ pub async fn agents_update_custom<R: Runtime>(
 ) -> Result<Option<AgentInfo>, String> {
     blocking(app, move |state, app| {
         let consent = NativeConsent::new(app.clone());
-        update_custom(state, &consent, &id, name, args, login_path(), pathext())
+        update_custom(
+            state,
+            &consent,
+            &id,
+            name,
+            args,
+            &login_path(false),
+            pathext(),
+        )
     })
     .await
 }
@@ -326,7 +330,7 @@ pub async fn agents_remove_custom<R: Runtime>(app: AppHandle<R>, id: String) -> 
 #[tauri::command]
 pub async fn agents_forget<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
     blocking(app, move |state, _| {
-        forget(state, &id, login_path(), pathext())
+        forget(state, &id, &login_path(false), pathext())
     })
     .await
 }

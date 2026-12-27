@@ -334,7 +334,7 @@ pub async fn agents_describe<R: Runtime>(app: AppHandle<R>, id: String) -> Resul
     tauri::async_runtime::spawn_blocking(move || {
         let agents = app.try_state::<AgentsState>().ok_or(STARTING)?;
         let state = app.try_state::<AgentState>().ok_or(STARTING)?;
-        let launch = consented_launch(&agents, &NativeConsent::new(app.clone()), &id)?;
+        let launch = consented_launch(&agents, &NativeConsent::new(app.clone()), &id, true)?;
         let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         state.host().describe_agent(&launch, &data)

@@ -25,7 +25,23 @@ pub fn command(row: &AgentRow) -> String {
     words.join(" ")
 }
 
-/// On Windows callers pass `AGENT_PATHEXT`, never the environment's `PATHEXT`.
+/// On Windows callers pass `AGENT_PATHEXT`, never the environment's `PATHEXT`, and only names
+/// with one of its extensions count: the bare file is one the sidecar cannot start.
 pub fn find(row: &AgentRow, path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
-    peroun_paths::find_program(row.programs, path, pathext)
+    let extensions = if cfg!(windows) {
+        windows_extensions(pathext)
+    } else {
+        vec![String::new()]
+    };
+    peroun_paths::find_program_as(row.programs, path, &extensions)
+}
+
+pub fn windows_extensions(pathext: Option<&OsStr>) -> Vec<String> {
+    pathext
+        .and_then(OsStr::to_str)
+        .unwrap_or(AGENT_PATHEXT)
+        .split(';')
+        .filter(|ext| !ext.is_empty())
+        .map(str::to_string)
+        .collect()
 }
