@@ -497,7 +497,7 @@ fn findings_step(found: Result<Vec<Finding>, String>) -> Outcome {
         Ok(found) if found.is_empty() => Outcome::Pass,
         Ok(found) => {
             for f in &found {
-                eprintln!("{}:{}: {}", f.path, f.line, f.rule);
+                println!("    {}:{}: {}", f.path, f.line, f.rule);
             }
             Outcome::Fail(format!("{} finding(s)", found.len()))
         }

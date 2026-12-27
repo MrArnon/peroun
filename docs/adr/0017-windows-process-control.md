@@ -83,7 +83,8 @@ in `unsafe` code, and the workspace forbids `unsafe` code.
 - What an agent left running after it exited by itself ends with its sidecar, not when its
   session closes.
 - A child that a terminal tab's program starts before the core adds the program to its job is
-  outside the job, and `taskkill /T` no longer runs when the job exists.
+  outside the job, and `taskkill /T` no longer runs when the job exists, so that child outlives
+  the tab.
 - When a job cannot be made or joined, that sidecar or tab ends its tree as before, with the old
   limits.
 - Language servers, CLI runs and git runs still end through `taskkill /T`.
