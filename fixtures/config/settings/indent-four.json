@@ -1,0 +1,14 @@
+{
+    "model": "sample-model",
+    "permissions": {
+        "allow": [
+            "Bash(echo sample)"
+        ],
+        "deny": [
+            "Read(./secrets/**)"
+        ]
+    },
+    "env": {
+        "SAMPLE_VAR": "sample"
+    }
+}

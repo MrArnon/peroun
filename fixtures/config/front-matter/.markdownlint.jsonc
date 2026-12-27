@@ -1,0 +1,2 @@
+// The samples are inputs to the front matter reader, not documents.
+{ "default": false }

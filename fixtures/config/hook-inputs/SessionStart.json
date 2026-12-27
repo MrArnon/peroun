@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/tmp/hook-run-0000000000000000/transcript.jsonl",
+  "cwd": "/tmp/hook-run-0000000000000000",
+  "hook_event_name": "SessionStart",
+  "source": "startup",
+  "seconds_since_last_response": 0,
+  "context_tokens": 0,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0,
+  "prompt_id": "00000000-0000-4000-8000-000000000001",
+  "model": "sample-model"
+}

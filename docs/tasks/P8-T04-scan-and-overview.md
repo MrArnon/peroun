@@ -34,8 +34,11 @@ level, and the command line level.
   `commands/**/*.md`, `skills/<name>/SKILL.md`, `output-styles/*.md`), project
   (`<project>/.claude/settings.json`, `<project>/CLAUDE.md`, `<project>/.claude/CLAUDE.md`, the same
   four folders under `<project>/.claude/`, and the files of `memory_dir(config, project)` as kind
-  `Memory` at level `Project`) and local (`.claude/settings.local.json`, `CLAUDE.local.md`); rules
-  folders only if P8-S1's E1 ruled them in (`rules_folders_follow_the_probe`). Only regular files
+  `Memory` at level `Project`) and local (`.claude/settings.local.json`, `CLAUDE.local.md`); and the
+  rules folders, which P8-S1's E1 ruled in: `<config>/rules/**/*.md` at level `User` and
+  `<project>/.claude/rules/**/*.md` at level `Project`, kind `Instructions`, named by their path
+  under `rules/` (`rules_folders_follow_the_probe`). `memory_dir` is given the project's canonical
+  folder. Only regular files
   with the names above count; `CLAUDE.md.bak` and a skill folder without `SKILL.md` do not. On
   macOS and Windows the names compare without regard to case (`claude.md`, `skill.md`).
 - **Names.** An agent's, output style's or memory file's name is its file name without `.md`; a
@@ -59,8 +62,8 @@ level, and the command line level.
   and `<project>/CLAUDE.local.md` its own root (a link there to any other file is `outside`).
 - **Order and shadowing.** Items sort by kind, then name (case-insensitive, then bytes).
   `shadowed(items)` marks each agent, command, skill or output style whose kind and name also exist
-  at a level that wins by P8-S1's E2 (project over user unless the probe ruled otherwise) with that
-  level.
+  at a level that wins by P8-S1's E2 (agents and output styles: project over user; commands and
+  skills: user over project) with that level.
 - **The stamp.** `stamp(roots)` walks the same entries as `scan`, within its caps, with
   `symlink_metadata` only, and answers the hex SHA-256 of every path's bytes, size and modification
   time in walk order; it opens and parses nothing.
@@ -180,8 +183,10 @@ tests; the overview's hook and record rows are tested end to end in P8-T12. Also
   are found; on Linux they are not.
 - `descriptions_are_cleaned_and_cut`: a description with U+202E and a control character, and one
   past `MAX_DESCRIPTION_CHARS`; a broken front matter gives the problem.
-- `shadowed_items_name_the_winner`: an agent at user and project level.
-- `rules_folders_follow_the_probe`: rules files are listed exactly when P8-S1 ruled them in.
+- `shadowed_items_name_the_winner`: an agent at user and project level (the user's is shadowed by
+  the project's), and a command at both (the project's is shadowed by the user's).
+- `rules_folders_follow_the_probe`: `<config>/rules/a.md` and `<k>/.claude/rules/b/c.md` are listed
+  as instructions at their levels, named `a` and `b/c`; a file outside `rules/` is not.
 - `overview_shapes`: the overview of a two-level tree in JSON matches the spec's types.
 - `overview_masks_settings`: a settings fixture with secret names and values gives `Hidden` rows and
   `secret: true`.

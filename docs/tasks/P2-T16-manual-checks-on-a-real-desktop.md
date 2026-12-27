@@ -305,3 +305,26 @@ the owner installed and signed in to on the owner's own accounts; write down whi
   wording, focus and keys, the custom agent and file dialogs, the `.cmd` agent on Windows, the
   launcher-started environment and two `opencode acp` sessions at once.
 - [ ] About Peroun shows 0.9.0.
+
+Agent configuration probe (P8-S1, before the Plan 8 lanes), in a release build on each system
+unless a row names one. P8-S1 ran the agent headlessly with a temporary home and a fake model
+service (`docs/spikes/s9-config-probe.md`); these rows need the real app, its native dialogs and
+the owner's own configuration:
+
+- [ ] The native code confirmation on macOS, Windows and Linux, for each of: a settings save that
+  adds a hook command, an `env` loader variable (`NODE_OPTIONS`), an allow rule, a removed deny
+  rule, a secret-looking value, and a hook test-run: the wording word for word, the exact text
+  never masked, which button has the focus, Tab reaches both buttons, Enter and Escape answer as
+  the spec says.
+- [ ] A code change of `MAX_CONFIRM_CHARS` characters in `MAX_CONFIRM_LINES` lines: each system's
+  dialog shows it whole (write down any system that cuts it or adds a scroll bar).
+- [ ] The folder dialog for an extra folder (`permissions.additionalDirectories`): it opens on
+  each system, Cancel adds nothing, a chosen folder appears in the form.
+- [ ] A real hook test-run by the owner: a hook of the owner's own on a real event, its output,
+  exit code and time as the panel shows them; on Windows, the shell it ran through (or the line
+  "Test runs are not available on Windows yet" if P8-S1's runner test has not reported).
+- [ ] "Restart session" on a real session after a change: a deny rule added (applies before the
+  restart), a `CLAUDE.md` edit (applies after it), a `model` change (the notice says new sessions
+  use it; the restarted session keeps its model).
+- [ ] A settings file kept in a dotfiles folder and linked into the config directory: it shows
+  read-only with the line that it links outside the agent's folders.

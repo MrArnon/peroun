@@ -175,7 +175,7 @@ files, not the table.
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
 | [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) | Windows runtime on hosted runners | plan-7-packaging-and-release | done | P7-T02 |
 | [P7-T04](P7-T04-manual-windows-terminal-check.md) | Manual Windows terminal check | plan-7-packaging-and-release | todo | P7-T03 |
-| [P8-S1](P8-S1-agent-configuration-probe.md) | Agent configuration probe | plan-8-agent-configuration | planned | P7-T01 |
+| [P8-S1](P8-S1-agent-configuration-probe.md) | Agent configuration probe | plan-8-agent-configuration | in-progress | P7-T01 |
 | [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01, P8-T12 |
 | [P8-T02](P8-T02-interfaces-and-room.md) | Interfaces and room | plan-8-agent-configuration | planned | P8-S1 |
 | [P8-T03](P8-T03-settings-documents-checks-and-masking.md) | Settings documents, checks and masking | plan-8-agent-configuration | planned | P8-T02 |

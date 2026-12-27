@@ -471,7 +471,7 @@ lines and the host limits.
   `editor_save_routed` only by the config rule (a new hook asks, a backup is made, `announce` is
   called); a chat-link grant of `<config>/settings.json` the same.
 - `file_tree_saves_of_nested_claude_files_are_checked`: `<k>/sub/.claude/settings.json` with a new
-  hook, `<k>/.claude/commands/a/b/c/d/e/x.md` (past `MAX_LIST_DEPTH`) and a skill's second Markdown
+  hook, `<k>/.claude/commands/a/b/c/d/e/f/g/h/i/x.md` (past `MAX_LIST_DEPTH`) and a skill's second Markdown
   file with a new `!` line, `<config>/settings.local.json` with a new allow rule, each granted as
   the file tree grants it, ask through `editor_save_routed` and are backed up; their entries name
   the level and folder the spec gives (`<k>/sub` for the first).

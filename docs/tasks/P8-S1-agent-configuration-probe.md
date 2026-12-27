@@ -2,7 +2,7 @@
 id: P8-S1
 title: "Agent configuration probe"
 plan: plan-8-agent-configuration
-status: planned
+status: in-progress
 depends_on: [P7-T01]
 test_commit: null
 feat_commit: null
@@ -75,7 +75,7 @@ Each line is a row in the results table: check, result per system, evidence.
 
 ### Measurements (first)
 
-- [ ] M1 **Chunks and room.** The release build Plan 8 starts from (Plan 7's): initial JS and CSS
+- [x] M1 **Chunks and room.** The release build Plan 8 starts from (Plan 7's): initial JS and CSS
   (gzip -9, as Plan 6 measured), and the gate's measure. Then a scratch build of P8-T02's planned
   graph on a scratch branch: the activity bar item with its icon and label, the `ConfigViewSlot`
   in the sidebar loading its placeholder through `lazy`, `ConfigFormsSlot`, `HookEditorSlot` and
@@ -86,13 +86,13 @@ Each line is a row in the results table: check, result per system, evidence.
   of the first chunk to move into lazy chunks so that at least 1,024 B are free under the gate
   after the planned growth, measure the build with them moved, and state the plan cap (that build
   plus 768 B).
-- [ ] M2 **Binary growth.** A release build of the app with the `peroun-config` skeleton as P8-T02
+- [x] M2 **Binary growth.** A release build of the app with the `peroun-config` skeleton as P8-T02
   adds it, against the starting release on macOS arm64 (file sizes only; the binary is never run);
   `cargo deny check` passes; no crate enters the lock.
 
 ### Checks
 
-- [ ] E0 **Isolation.** The fake model service answers the agent; a `-p` run with a plain reply and
+- [x] E0 **Isolation.** The fake model service answers the agent; a `-p` run with a plain reply and
   one with the tool call both finish; a run without the made-up key gets 401 and reaches nothing
   else; the proxies, the unset sign-in variables and `--network none` are recorded per case; the
   connection watch shows only `127.0.0.1`; the owner's config directory shows no evidence of the
@@ -102,7 +102,7 @@ Each line is a row in the results table: check, result per system, evidence.
   container, as the managed level does; if it does, each macOS run is under a `sandbox-exec`
   profile that denies the security server's Mach service, checked by one run that tries the
   keychain and fails without a prompt (spec Decision 55).
-- [ ] E1 **Which files are read.** In one case per system: a unique marker line in every candidate
+- [x] E1 **Which files are read.** In one case per system: a unique marker line in every candidate
   file of the spec's Locations table (user, project and local instructions, `.claude/CLAUDE.md`,
   memory under `<config>/projects/<slug>/memory/` with the slug Peroun computes, rules folders,
   an agent, a command, a skill and an output style at user and project level) and in decoys
@@ -119,7 +119,7 @@ Each line is a row in the results table: check, result per system, evidence.
   descriptions). In the Linux container the managed `CLAUDE.md` too. Ruling: the Locations table
   and the slug rule confirmed or amended; rules folders in or out (spec Decision 19); whether a
   session in a subfolder is reached by the project's changes (spec Section 9, P8-T07's `reached`).
-- [ ] E2 **Precedence.** `model`, `permissions.defaultMode`, `outputStyle` and an `env` variable set
+- [x] E2 **Precedence.** `model`, `permissions.defaultMode`, `outputStyle` and an `env` variable set
   at user, project and local level in turn (seen as the model the request names, the mode the init
   message reports, the style's text, a hook that prints the variable); permission lists at two
   levels with a deny over an allow; hooks at all three levels (all run?); `disableAllHooks: true`
@@ -129,18 +129,18 @@ Each line is a row in the results table: check, result per system, evidence.
   In the Linux container: a managed file setting `model`, `allowManagedHooksOnly` and a deny rule.
   Ruling: the Precedence table confirmed or amended, including whether a command name clash is
   refused, the model rule and `disableAllHooks`'s scope (spec Decision 16).
-- [ ] E3 **The library's merge.** `resolveSettings` from the sidecar's own library (a scratch
+- [x] E3 **The library's merge.** `resolveSettings` from the sidecar's own library (a scratch
   script, the same options `readAgentSettings` uses plus the registry policy on Windows) for E2's
   layouts: the shape of its answer (tiers, their names, whether each names its file, the effective
   object), its time, and whether a managed file in the container appears; record the answers into
   `fixtures/config/provenance/` with paths made synthetic. Ruling: the `config/resolve` mapping
   P8-T07 implements, and the tier names the spec lists.
-- [ ] E4 **What reaches a running session.** A session held open through the library from a scratch
+- [x] E4 **What reaches a running session.** A session held open through the library from a scratch
   script; between two prompts, change each category of the spec's "When a change reaches a running
   session" table and see whether the next request (or the next hook run, or the status line's
   output) shows it; then resume the session by its id and check that every category is read again.
   Ruling: the table P8-T07's `applies` encodes, each row "now" or "restart".
-- [ ] E5 **Hooks.** A hook per event of the Research table, each saving its standard input to a file
+- [x] E5 **Hooks.** A hook per event of the Research table, each saving its standard input to a file
   in the case folder, its arguments and `$0`, the parent process and `CLAUDE_PROJECT_DIR`; runs that
   fire each event (a tool call, a prompt, a stop, a compaction by command, a session start and end);
   the inputs recorded become `fixtures/config/hook-inputs/<Event>.json` with every value made
@@ -152,12 +152,12 @@ Each line is a row in the results table: check, result per system, evidence.
   run reports before P8-T02, the Windows test-run is refused with "Test runs are not available on
   Windows yet" and becomes a P2-T16 row. Ruling: `HOOK_EVENTS`, the shells per system, the outcome
   mapping.
-- [ ] E6 **Files the agent cannot read.** A settings file with a duplicate key (which value wins),
+- [x] E6 **Files the agent cannot read.** A settings file with a duplicate key (which value wins),
   one
   that does not parse, one with an unknown top-level key, one with a key of the wrong type: what the
   agent does with each (ignores the file, the key, or stops), and what it reports. Ruling: whether
   Decision 13's read-only rule and Decision 15's choice stand.
-- [ ] E7 **Names the forms need.** From the agent's documentation, its help output and its
+- [x] E7 **Names the forms need.** From the agent's documentation, its help output and its
   library's settings schema: every settings key that makes it run a command (at least
   `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `otelHeadersHelper` and `statusLine`);
   every environment variable it reads to pick or wrap a program (at least the spec's `LOADER_ENV`
@@ -173,11 +173,11 @@ Each line is a row in the results table: check, result per system, evidence.
   `peroun-config` (`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `GUARD_KEYS`,
   `CODE_FIELDS`), never shorter than the spec's Research table, `ASKING_MODES` never longer than
   the modes shown to ask, and the spec's Research rows.
-- [ ] E8 **Costs.** On synthetic trees made by a script: a scan of 1,000 items of each kind at user
+- [x] E8 **Costs.** On synthetic trees made by a script: a scan of 1,000 items of each kind at user
   and project level with descriptions; a parse and a single-value edit of a 1,048,576 B settings
   file and of one 64 levels deep; the masked text of a file with 500 environment variables. Each
   timed (median of five); a ruling if any passes 200 ms on the probe machine.
-- [ ] E9 **Real-app rows.** To P2-T16: the native confirmations' wording, focus and keyboard on the
+- [x] E9 **Real-app rows.** To P2-T16: the native confirmations' wording, focus and keyboard on the
   three systems (a command to save, an `env` loader variable, an allow rule, a removed deny rule,
   a secret value, a hook test-run, and a code change at `MAX_CONFIRM_CHARS` in `MAX_CONFIRM_LINES`
   lines, which must show whole); the folder dialog for extra
@@ -196,11 +196,11 @@ under the spec's "Amendments from P8-S1".
 
 ## Steps
 
-- [ ] M1, M2; record them.
-- [ ] The fake model service and the driver under `spike/p8/`; E0.
-- [ ] E1–E8 headlessly on macOS, in the Linux container and, for E5, on the Windows runner; E9 to
+- [x] M1, M2; record them.
+- [x] The fake model service and the driver under `spike/p8/`; E0.
+- [x] E1–E8 headlessly on macOS, in the Linux container and, for E5, on the Windows runner; E9 to
   P2-T16.
-- [ ] Fixture scripts and fixtures; each fixture read once by a small script to show it parses.
-- [ ] Write the spike document and the rulings; amend the spec, the plan and the tasks.
-- [ ] `cargo xtask tasks`; `cargo xtask check --fast`.
-- [ ] Commit `docs(P8-S1): …` with the fixtures; set this task `done` with the commit.
+- [x] Fixture scripts and fixtures; each fixture read once by a small script to show it parses.
+- [x] Write the spike document and the rulings; amend the spec, the plan and the tasks.
+- [x] `cargo xtask tasks`; `cargo xtask check --fast`.
+- [x] Commit `docs(P8-S1): …` with the fixtures; set this task `done` with the commit.

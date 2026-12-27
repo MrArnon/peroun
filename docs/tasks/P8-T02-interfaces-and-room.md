@@ -204,8 +204,9 @@ After this task the files the plan's "Frozen after P8-T02" names are frozen.
   share it otherwise).
   `config/limits.ts` mirrors the limits the forms check, `STAMP_POLL_MS` (5,000), the hook events
   with their matcher suggestions (`HOOK_EVENTS`) and the built-in output style names
-  (`BUILT_IN_STYLES`), both as P8-S1 ruled, `MASK` (`•••`), and the lines the view shows itself:
-  `NO_BYPASS_LINE` (the spec's `TEXT_NO_BYPASS`) and `NOT_SANDBOX_LINE` (`TEXT_NOT_SANDBOX`).
+  (`BUILT_IN_STYLES`: `default`, `Explanatory`, `Learning`, `Proactive`), both as P8-S1 ruled,
+  `MASK` (`•••`), and the lines the view shows itself: `NO_BYPASS_LINE` (the spec's
+  `TEXT_NO_BYPASS`) and `NOT_SANDBOX_LINE` (`TEXT_NOT_SANDBOX`).
 - **Activity bar.** The view `"config"`, titled "Agent configuration", after "Plugins and MCP", with
   the `config` icon (the set's 27th). `icons.tsx` exports `ICON_NAMES`, a frozen array of every
   name, with `IconName = (typeof ICON_NAMES)[number]`, so `icons.test.tsx` counts the set at run
@@ -244,7 +245,9 @@ shell the agent uses, which was not found"; `TEXT_NO_WINDOWS_RUN` "Test runs are
 Windows yet" (used only by P8-S1's E5 ruling); `TEXT_FALLBACK` "The agent's own order could not be
 read; this is the documented order"; `TEXT_NOTICE_RESTART` "Agent configuration changed ({list}).
 Restart the session to use it: Session menu, Restart session."; `TEXT_NOTICE_NOW` "Agent
-configuration changed ({list}); this session uses it now."; `TEXT_NO_BYPASS` "Peroun does not set
+configuration changed ({list}); this session uses it now."; `TEXT_NOTICE_NEW` "Agent configuration
+changed ({list}). New sessions use it; this one keeps what it started with." (P8-S1's E4);
+`TEXT_NO_BYPASS` "Peroun does not set
 the mode that skips every permission prompt; change it outside Peroun if you mean to";
 `TEXT_MASK_SENT` "A hidden value cannot be sent back; replace it"; `TEXT_LOCAL_KINDS` "The local
 level holds only settings and instructions"; `TEXT_OTHER_CONFIG_DIR` "The agent reads its user
@@ -451,13 +454,17 @@ export type IconName = (typeof ICON_NAMES)[number];
 - `code_key_lists_hold_the_ruled_minimum` (`crates/peroun-config/tests/limits.rs`): each named list
   holds at least the spec's Research entries (`GUARD_KEYS` its guard table), `ASKING_MODES` holds
   `default` and `plan` and neither `acceptEdits` nor `BYPASS_MODE`, `BYPASS_MODE` is
-  `bypassPermissions`, `HOOK_EVENTS` is E5's list, and `RUN_DROP_VARS` holds the spec's names.
+  `bypassPermissions`, `HOOK_EVENTS` is E5's list (the 35 names of the spec's Hooks table, in that
+  order), and `RUN_DROP_VARS` holds the spec's names; `MAX_LIST_DEPTH` is 8.
 - `roots_follow_the_config_dir`: with `CLAUDE_CONFIG_DIR` set, empty and unset in a synthetic `Env`,
   the config root follows `claude_home`; a project is kept as given.
 - `managed_folders_per_system`: the folders for each `Os`, in order; on Windows from `ProgramFiles`
   and `ProgramData` in a synthetic `Env` (any case), and the defaults when they are unset.
-- `memory_dir_uses_the_slug`: `/tmp/alpha/beta-project` and a Windows path give the slug P8-S1's E1
-  recorded.
+- `memory_dir_uses_the_slug`: `/private/tmp/alpha/beta-project` gives
+  `-private-tmp-alpha-beta-project` and a Windows path its slug, every character outside
+  `[A-Za-z0-9-]` replaced by `-`; `memory_dir` takes the folder as given, and its callers pass the
+  canonical folder (P8-S1's E1: the agent resolves links first, so `/tmp/…` on macOS is
+  `/private/tmp/…`).
 - `config_ids_map_to_entries`, `config_ids_are_capped`: the same path gets the same id and `entry`
   gives back its level, kind and folder; ids never repeat; at `MAX_CONFIG_IDS` + 1 the oldest
   unpinned goes and pinned ids stay.

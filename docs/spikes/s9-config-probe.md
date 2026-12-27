@@ -40,6 +40,92 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
    `ConfigView`. The `configShared` budget file stays, for when lane E's views share it otherwise
    (a budget whose chunk is not built passes). Changes P8-T02's Behaviour (the UI paragraph).
 3. **M2: `peroun-config` costs 16.2 KiB of binary and no new crate.** Changes nothing.
+4. **E0: the isolation holds; macOS runs go through a sandbox profile.** The bundled library names
+   the keychain item `Claude Code<suffix>-credentials`, with `-<first 8 hex of SHA-256 of the
+   config directory>` appended when `CLAUDE_CONFIG_DIR` is set, so a temporary config directory
+   names an item no one has. Each macOS run still ran under `sandbox-exec` with `probe.sb.in`
+   (denies the security server's Mach services, the owner's `~/.claude`, `~/.claude.json` and
+   `~/Library/Keychains`, and every outbound connection but `localhost`); a keychain lookup
+   under it fails at once with exit 44 and no prompt. Changes nothing.
+5. **E1: rules folders are read; they join the scan as instructions.** `<config>/rules/**/*.md`
+   and `<project>/.claude/rules/**/*.md` reach the request after their level's `CLAUDE.md`.
+   Changes the spec's Locations table, Non-goals, Decision 19 and Plan 8b list, the plan's Plan 8b
+   line, P8-T04's scan and P8-T13.
+6. **E1: the memory slug is made from the canonical folder.** On macOS a session in
+   `/tmp/…/beta-project` keeps its memory under `-private-tmp-…-beta-project` (the agent resolves
+   links first); the given path's slug is not read. Only `MEMORY.md` reaches the request at the
+   start; topic files are read when it asks for them. In a git repository a session in a subfolder
+   uses the repository's memory. Changes the spec's Locations table and P8-T02's `memory_dir`
+   (the caller passes the canonical folder; `memory_dir_uses_the_slug` adds a link case).
+7. **E1: both project instruction files are read, `<config>/settings.local.json` is not, a parent
+   folder's `CLAUDE.md` is, and commands are read at any depth.** `<project>/CLAUDE.md` and
+   `<project>/.claude/CLAUDE.md` both reach the request; a `CLAUDE.md` in the project's parent
+   does too, though no level Peroun lists holds it (as with nested files); a nested folder's only
+   for a session started there. A command five folders deep is read, so `MAX_LIST_DEPTH` becomes
+   8. On macOS a lower-case `claude.md` is read (the file system ignores case), on Linux it is
+   not. Changes the spec's Locations table and Limits, P8-T02's limits and P8-T04.
+8. **E1: a session in a subfolder reads the project's `settings.json` never, and its
+   `settings.local.json` only when the project is a git repository.** It reads the subfolder's
+   own `.claude/settings.json` instead, and the agents, commands, skills, rules and `CLAUDE.md`
+   files of every folder up to the project and beyond. So a project-level settings write reaches
+   the sessions in the project folder itself, a local one also those below it in a repository,
+   and Markdown items and memory every session in or below the folder. The library's
+   `resolveSettings` for a subfolder reads the user level only, so `config/resolve` is asked with
+   the project folder. Changes the spec's Precedence table and Section 9, and P8-T07's Reach and
+   its test.
+9. **E2: precedence holds as read, except for names and `disableAllHooks`.** Local over project
+   over user for `model`, `permissions.defaultMode`, `outputStyle` and each `env` variable;
+   managed over all and the command line over the settings; `env.ANTHROPIC_MODEL` at any level
+   over `model` at any level; deny over ask over allow across levels; every level's hooks run, and
+   with `allowManagedHooksOnly` only managed ones. Of one name, agents and output styles take the
+   project's, commands and skills the user's; no clash is refused. `disableAllHooks` is one value
+   decided by the highest level that sets it: `false` locally turns the user's `true` off, and
+   managed hooks run whatever a lower level says. Changes the spec's Precedence table, the Guard
+   keys table, Decision 16 and P8-T04's shadowing.
+10. **E3: `config/resolve` maps tiers from `sources`, as P8-T07 says; the managed tier has no
+    path.** `sources` lists `user`, `project`, `local` and then `managed` (low to high), each with
+    its raw settings and `path`, except `managed`, which names `policyOrigin` instead;
+    `provenance` names one source per top-level key even when several add to it (`permissions`).
+    The library leaves out a file that does not parse or has a key of the wrong type. First call
+    14 ms, later ones 1.5 ms (macOS); 27 ms then 2 to 8 ms in the container. Changes P8-T07 (the
+    managed tier's `path` is `null`; the call names the project folder).
+11. **E4: the table P8-T07's `applies` encodes, with a third answer for model and agents.**
+    Permissions, environment, hooks and the `outputStyle` setting apply now (the agent re-reads
+    its settings file within 3 s and reports a new init). Instructions, memory, rules, commands,
+    skills and output style files need a restart (a resumed session reads them again). The model
+    and agents reach new sessions only: a resumed session keeps the model its transcript records
+    (a changed `env.ANTHROPIC_MODEL` does apply, a changed `model` does not) and keeps the agents
+    listing its history holds. The status line cannot be seen headless, so it restarts.
+    `Applies` gains `NewSession`, with the notice line `TEXT_NOTICE_NEW`; "Restart session" still
+    passes no model. Changes the spec's "When a change reaches" table, Section 9, Decision 25 and
+    Interfaces; P8-T02 (the enum, the line); P8-T07 (`applies`, the notice choice); P8-T11.
+12. **E5: `HOOK_EVENTS` is the library's list of 35; samples for the 16 the probe fired.** The
+    events, matcher values, input fields and shells are in the hooks table below. Hooks run
+    through `/bin/sh` on macOS (bash 3.2 in its `sh` mode) and Linux (`dash`), the agent their
+    parent, `CLAUDE_PROJECT_DIR` the session's canonical folder; a command with `args` runs without
+    a shell. Exit 0 continues and its output (plain, or JSON `additionalContext`) joins the
+    context for `UserPromptSubmit` and `SessionStart`; exit 2 blocks the tool call (standard error
+    to the model) or the prompt (it never reaches the model); exit 1 continues. `timeout: 1` ends
+    the hook at 1 s; with no timeout a `PreToolUse` hook was waited for 75 s, and a
+    `UserPromptSubmit` hook of 70 s was left behind at 30 s. Hook types: `command`, `prompt`,
+    `agent`, `http`, `mcp_tool`; only `command` is edited. On Windows the shell is the
+    documented one (Git Bash, else PowerShell) until the runner test reports. Changes the spec's
+    Hooks table, P8-T02 (`HOOK_EVENTS`), P8-T06 (samples for the other events: the four common
+    fields only).
+13. **E6: Decisions 13 and 15 stand; a wrong-typed key is a problem.** The agent takes the last of
+    two duplicate keys, ignores an unknown top-level key, and silently ignores a whole file that
+    does not parse or holds a known key of the wrong type, reporting nothing in the session.
+    P8-T03's `settings` reports a known key of the wrong type as "The agent ignores this whole
+    file: `<key>` is not <kind>". Changes Decision 13's reason and P8-T03.
+14. **E7: the named lists.** In the code keys and guard keys tables below; `ASKING_MODES` stays
+    `["plan", "default"]` (`dontAsk` turns prompts into refusals, so it does not ask; `auto`
+    approves by itself). Changes the spec's Code keys and Guard keys tables, its Settings keys row
+    for `permissions.defaultMode`, P8-T02's lists and `BUILT_IN_STYLES` (`default`, `Explanatory`,
+    `Learning`, `Proactive`).
+15. **E8: the scan passes 200 ms at its caps; nothing changes.** 4,000 files at one level take
+    0.32 to 0.41 s; P8-T04 already runs it off the main thread and the view shows "Loading…"; the
+    poll's stamp takes 12 to 14 ms. Changes nothing.
+16. **E9: the real-app rows go to P2-T16.** Changes P2-T16.
 
 ## Measurements
 
@@ -187,3 +273,197 @@ types with their serde derives and the stubs), by path in the app, every functio
 
 New in `Cargo.lock`: `peroun-config` only. `cargo deny check`: advisories, bans, licences and
 sources ok.
+
+## Results
+
+The agent on macOS is the installed `claude` 2.1.358; in the Linux container (Debian 12.15,
+aarch64, `peroun-linux`, run with `--network none`, the fake service inside) it is 2.1.353 from
+the library's own Linux package (`@anthropic-ai/claude-agent-sdk-linux-arm64` 0.3.353, unpacked
+from `npm pack` into a scratch folder), since the installed build is a macOS program. Node.js
+24.24.0 in the container.
+
+| Check | macOS 26.7.3 arm64 | Linux container | Evidence |
+| --- | --- | --- | --- |
+| E0 isolation | a plain reply and a `Bash` call of `echo sample` both finish; a wrong key gets 401 on every retry and reaches nothing else (stopped at the run's 60 s limit); no key at all: "Not logged in", no request | the same runs, with `--network none` | `run-case.sh`, `fake-model.mjs`, ruling 4 |
+| E1 files read | the locations table | the same, and the managed `CLAUDE.md` first | `e1-layout.sh`, `markers.mjs`; rulings 5 to 8 |
+| E2 precedence | the precedence table | managed rows | `e2.sh`; ruling 9 |
+| E3 the library's merge | `sources` per tier, 1.5 ms after the first call | and `managed` last | `e3.mjs`; ruling 10; `fixtures/config/provenance/` |
+| E4 a running session | the "when it applies" table | — | `e4.mjs`, `e4-read.mjs`; ruling 11 |
+| E5 hooks | the hooks table | `dash` | ruling 12; `fixtures/config/hook-inputs/` |
+| E6 unreadable files | duplicate: last wins; unknown key ignored; does not parse or wrong type: the file is ignored, nothing reported | — | `e2.sh` cases `e6*`; ruling 13 |
+| E7 names | the code keys table | — | the library's `sdk.d.ts` settings schema and the agent's documentation, runs in `e7`; ruling 14 |
+| E8 costs | the costs table | — | `e8/` (a scratch Rust crate, release build); ruling 15 |
+| E9 real-app rows | P2-T16 | P2-T16 | ruling 16 |
+
+Isolation, every case: `env -i` with `HOME`, `USERPROFILE`, `CLAUDE_CONFIG_DIR`, the four `XDG_*`
+folders, `APPDATA`, `LOCALAPPDATA`, `CLAUDE_CODE_TMPDIR` and `TMPDIR` under `/tmp/peroun-p8/<case>`;
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`,
+`DISABLE_ERROR_REPORTING`, `DISABLE_BUG_COMMAND`, `DISABLE_COST_WARNINGS`,
+`DISABLE_NON_ESSENTIAL_MODEL_CALLS`, `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`,
+`CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL`, `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` and
+`CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL` set to `1`; `ANTHROPIC_BASE_URL` the fake
+service on `127.0.0.1`, `ANTHROPIC_API_KEY` `FAKE_KEY_sample_0000`, and since the environment
+starts empty, `ANTHROPIC_AUTH_TOKEN` and every `profiles::PROVIDER_SWITCHES` variable unset; the
+three proxy variables (both cases) at the closed port `127.0.0.1:9` with `NO_PROXY=127.0.0.1`. The
+init message reported `apiKeySource` `ANTHROPIC_API_KEY`, `analytics_disabled` and
+`product_feedback_disabled` `true`. The connection watch (`lsof -i` over the run's tree every
+100 ms) saw no connection open at any poll (the runs last about a second), and the system log
+showed no sandbox denial of a connection. The owner's config directory: the same 47 top-level
+names before the first run and after the last, and no `projects/` entry holding
+`-tmp-peroun-p8` or `-private-tmp-peroun-p8`; nothing in it was opened.
+
+### Locations
+
+A unique marker in every candidate file; "order" is where the marker stands in the first request
+(all in the messages, as system reminders; agents, commands and skills as their listings).
+
+| File | Read, macOS | Read, Linux | Order |
+| --- | --- | --- | --- |
+| managed `CLAUDE.md` | not written (documentation) | yes | 1 |
+| `<config>/CLAUDE.md` | yes | yes | 2 |
+| `<config>/rules/**/*.md` | yes | yes | 3 |
+| `CLAUDE.md` in the project's parent | yes | yes | 4 |
+| `<project>/CLAUDE.md` | yes | yes | 5 |
+| `<project>/.claude/CLAUDE.md` | yes | yes | 6 |
+| `<project>/.claude/rules/**/*.md` | yes | yes | 7 |
+| `<project>/CLAUDE.local.md` | yes | yes | 8 |
+| `<sub>/CLAUDE.md`, session in `<sub>` | yes | yes | 9 |
+| `<project>/nested/CLAUDE.md`, session in the project | no (read for a session started there) | no | — |
+| memory `MEMORY.md`, canonical slug | yes | yes | 10 |
+| memory `MEMORY.md`, the given path's slug (macOS `/tmp` is a link) | no | the same as canonical | — |
+| memory topic file | no (on demand) | no | — |
+| agents, user and project | yes, project first | yes | listing |
+| skills, user and project | yes, user first | yes | listing |
+| commands, user, project and five folders deep (`a:b:c:d:e:deep-cmd`) | yes | yes | listing |
+| a skill's second Markdown file | no | no | — |
+| `CLAUDE.md.bak`, a skill folder without `SKILL.md` | no | no | — |
+| `<config>/settings.json`, `<project>/.claude/settings.json`, `settings.local.json` | yes (their hooks ran) | yes | — |
+| `<config>/settings.local.json` | no | no | — |
+| lower-case `claude.md` alone in a folder | yes | no | — |
+| session in `<project>/sub`: project `settings.json` / `settings.local.json` | no / no; in a git repository no / yes | the same | — |
+| session in `<project>/sub2` with its own `.claude/`: its settings, agent, command | yes, with the project's agents and commands too; the project's settings not | the same | — |
+
+Session folders under `<config>/projects/` use the canonical path with every character outside
+`[A-Za-z0-9-]` replaced by `-`; the init message's `memory_paths.auto` names the same folder.
+
+### Precedence
+
+| What | Measured |
+| --- | --- |
+| `model`, user/project/local | `m-local`; without local `m-project`; user alone `m-user` |
+| `permissions.defaultMode` | local over project over user; `acceptEdits` from a project file is honoured in `-p`; `default`, `acceptEdits`, `plan`, `auto`, `dontAsk` and `bypassPermissions` are taken; an unknown value gives `default` |
+| `outputStyle` | project over user; a style file of one name: the project's text |
+| `env` variable | local, then project, then user, per variable (the library merges `env` by name) |
+| permission lists | a deny at any level over an allow at any level; an ask over an allow; managed deny over local allow |
+| hooks | every level's run (order user, local, project on macOS; local, project, user on Linux) |
+| `disableAllHooks` | `true` at any one level: no hooks; `true` at user or project and `false` locally: all run; `false` at user and `true` locally: none; managed hooks run with a user `true` |
+| `allowManagedHooksOnly` (managed) | only managed hooks run |
+| `env.ANTHROPIC_MODEL` and `model` | the variable wins at the same level and across levels; `--model` wins over both; a managed variable over a local `model` |
+| managed `model` | over user and local |
+| one name at user and project | agents: project; output styles: project; commands: user; skills: user; no error |
+
+### When a change reaches a running session
+
+A session held open through the library (`e4.mjs`); the change between two prompts, 3 s before
+the second; then the session resumed by its id for a third. Without the pause the second prompt
+still saw the old settings.
+
+| Category | Second prompt | Resumed | Ruling |
+| --- | --- | --- | --- |
+| Permissions (a deny added) | denied | denied | now |
+| Environment (a variable a hook prints) | new value | new value | now |
+| Hooks (one added) | ran | ran | now |
+| `outputStyle` setting | new style, new init message | new style | now |
+| Model (`model` changed) | old | old (the transcript's); `--model` on resume or a new session takes it | new session |
+| Model (`env.ANTHROPIC_MODEL` changed) | — | new | new session (the category is one) |
+| Instructions (`CLAUDE.md`, user and project), rules, memory | old | new | restart |
+| Commands, skills (descriptions) | old | new | restart |
+| Output style file (the active style's text) | old | new | restart |
+| Agents (a description) | old | old (the history's listing) | new session |
+| Status line | not shown headless | — | restart (not settled) |
+
+### Hooks
+
+| Event | Fired by | Matcher values seen | Input fields beyond `session_id`, `transcript_path`, `cwd`, `hook_event_name` |
+| --- | --- | --- | --- |
+| `SessionStart` | every start, a resume, a compaction | `source`: `startup`, `resume`, `compact` | `source`, `model`, `prompt_id`, `seconds_since_last_response`, `context_tokens`, `prompt_cache_likely_expired`, `estimated_cache_write_usd` |
+| `InstructionsLoaded` | a project `CLAUDE.md` at start | — | `file_path`, `memory_type` (`Project`), `load_reason` (`session_start`) |
+| `UserPromptSubmit` | each prompt | — | `prompt_id`, `permission_mode`, `prompt` |
+| `UserPromptExpansion` | a slash command | — | `prompt_id`, `permission_mode`, `expansion_type` (`slash_command`), `command_name`, `command_args`, `command_source`, `prompt` |
+| `PreToolUse` | a tool call | tool names (`Bash`, `Agent`) | `prompt_id`, `permission_mode`, `effort`, `model`, `context_window`, `tool_name`, `tool_input`, `tool_use_id` |
+| `PermissionRequest` | a call that needs approval | tool names | the same as `PreToolUse` without `tool_use_id`, with `permission_suggestions` |
+| `PostToolUse` | a call that succeeded | tool names | the same as `PreToolUse`, with `tool_response`, `duration_ms` |
+| `PostToolUseFailure` | a call that failed | tool names | `error`, `is_interrupt`, `duration_ms` and the `PreToolUse` fields |
+| `PostToolBatch` | after each batch of calls | — | `tool_calls` (name, input, id, response) and the state fields |
+| `MessageDisplay` | each shown message | — | `prompt_id`, `turn_id`, `message_id`, `index`, `final`, `delta` |
+| `SubagentStart`, `SubagentStop` | a subagent | agent types (`general-purpose`) | `agent_id`, `agent_type`; Stop adds `agent_transcript_path`, `last_assistant_message`, `stop_hook_active`, `background_tasks`, `session_crons` |
+| `Stop` | each turn's end | — | `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons` and the state fields |
+| `PreCompact`, `PostCompact` | `/compact` | `trigger`: `manual` | `custom_instructions` (`null`); `compact_summary` |
+| `SessionEnd` | the end | — | `reason` (`other` in `-p`) |
+| the other 19 of the library's list (`StopFailure`, `Interrupt`, `PreModelSwitch`, `PostModelSwitch`, `PermissionDenied`, `Setup`, `TeammateIdle`, `TaskCreated`, `TaskCompleted`, `Elicitation`, `ElicitationResult`, `ConfigChange`, `WorktreeCreate`, `WorktreeRemove`, `CwdChanged`, `FileChanged`, `DirectoryAdded`, `PreSkillShellCommand`, `Notification`) | not fired by these runs | — | — |
+
+| Fact | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Shell | `/bin/sh` (bash 3.2 as `sh`), `$0` `/bin/sh` | `/bin/sh` = `dash`, parent `claude` | documented: Git Bash when found, else PowerShell; `shell: "powershell"` picks `pwsh`; the runner test reports |
+| `args` form | the program runs without a shell (documented) | the same | the same |
+| `CLAUDE_PROJECT_DIR` | the session's canonical folder | the same | — |
+
+### Code keys and guard keys (E7)
+
+| List | Entries ruled (the spec's Research entries kept) |
+| --- | --- |
+| `COMMAND_KEYS` | `hooks.*.command`, `hooks.*.args`, `hooks.*.url`, `hooks.*.server`, `hooks.*.tool`, `statusLine.command`, `subagentStatusLine.command`, `fileSuggestion.command`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`, `otelHeadersHelper`, `customHeadersHelper`, `proxyAuthHelper`, `processWrapper`, `policyHelper`, `sshHostCommands` |
+| `LOADER_ENV` | `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV`, `ENV`, `ZDOTDIR`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `PATH`, `SHELL`, `CLAUDE_CODE_SHELL`, `CLAUDE_CODE_SHELL_PREFIX`, `CLAUDE_CODE_PROCESS_WRAPPER`, `CLAUDE_CODE_GIT_BASH_PATH`, `CLAUDE_CODE_USE_POWERSHELL_TOOL`, `CLAUDE_ENV_FILE`, `USE_BUILTIN_RIPGREP`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH` |
+| `SERVER_KEYS` | `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `extraKnownMarketplaces`, `additionalMarketplaces`, `prependPlugins`, `appendPlugins` |
+| `MODE_KEYS` | `permissions.defaultMode`, and the keys that skip a prompt: `skipDangerousModePermissionPrompt`, `skipAutoPermissionPrompt`, `useAutoModeDuringPlan`, `permissions.webFetchAllowRulesSkipAsk` (any value not on `ASKING_MODES`, a boolean included, is a code key) |
+| `ASKING_MODES` | `plan`, `default` |
+| `GUARD_KEYS` | `disableAllHooks`, `permissions.deny`, `permissions.ask`, `permissions.disableBypassPermissionsMode`, `permissions.disableAutoMode`, `disableAutoMode`, `permissions.denyInsteadOfPrompting`, `permissions.blockReadsOutsideWorkingDirectories`, `permissions.blockWritesOutsideWorkingDirectories`, `disableSkillShellExecution`, `sandbox.enabled`, `allowManagedHooksOnly` |
+| `CODE_FIELDS` | `hooks`, `allowed-tools`, `permissionMode`, `mcpServers` |
+| `SHELL_LINE_PREFIX` | `!`: a command's or skill's `` !`…` `` runs a shell when invoked, under the permission rules (its own `allowed-tools` approves it; `touch` ran); with `disableSkillShellExecution: true` the text becomes "[shell command execution disabled by policy]" |
+| `BUILT_IN_STYLES` | `default`, `Explanatory`, `Learning`, `Proactive` (each adds its "# Output Style" text; an unknown name is echoed by the init message and adds none) |
+
+Front matter, as documented (the listing rule seen in `e7`): an agent is listed only with both
+`name` and `description`; agents take `name`, `description`, `tools`, `disallowedTools`, `model`,
+`permissionMode`, `hooks`, `skills`, `mcpServers`, `memory`, `color`, `effort`, `maxTurns`; commands
+`description`, `argument-hint`, `allowed-tools`, `model`, `disable-model-invocation`; skills `name`,
+`description`, `allowed-tools`, `model`, `disable-model-invocation`, `user-invocable`, `context`,
+`agent`, `hooks`, `argument-hint`, `paths`; output styles `name`, `description`,
+`keep-coding-instructions`. Hook entries take `type` (`command`, `prompt`, `agent`, `http`,
+`mcp_tool`), and a command hook `command`, `args`, `shell`, `timeout`, `if`, `onFailure`,
+`statusMessage`, `once`, `async`, `asyncRewake`.
+
+### Costs (E8)
+
+Median of five, release build of `spike/p8/e8` on synthetic trees from `e8-tree.mjs` (warm file
+cache).
+
+| Measure | Time |
+| --- | --- |
+| scan, user level: 1,000 each of agents, commands, skills, output styles, with 300-character descriptions | 315.5 ms |
+| scan, project level, the same | 303.4 to 414.5 ms (two runs) |
+| stamp of the same (metadata only) | 11.4 to 13.7 ms |
+| parse of a 1,048,024 B settings file (values and every span) | 1.3 ms |
+| one value edited by span and the result parsed again | 0.9 ms |
+| the same, a file nested 64 levels | under 0.05 ms |
+| masked text of a file with 500 variables (40,297 B) | 0.1 ms |
+
+### E9: real-app rows
+
+Added to `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`: the native confirmations'
+wording, focus and keyboard on the three systems (a command to save, an `env` loader variable, an
+allow rule, a removed deny rule, a secret value, a hook test-run, a code change at
+`MAX_CONFIRM_CHARS` in `MAX_CONFIRM_LINES` lines shown whole); the folder dialog for extra
+folders; a real hook test-run by the owner; "Restart session" on a real session after a change;
+a settings file kept in a dotfiles folder by a link; and the Windows hook shell if the runner test
+has not reported.
+
+## Left for others
+
+- **Windows (the orchestrator).** `/tmp/peroun-briefs/p8-s1-windows/probe-p8-windows-hook-shell.test.ts`
+  is a Windows-only test, to copy to `sidecar/tests/` on a `ci/` branch only: it runs the agent the
+  library installs on Windows with a temporary home and config directory and the fake model
+  service, and prints which shell runs a hook with and without Git Bash on the path. Until it
+  reports, the Windows test-run refuses with `TEXT_NO_WINDOWS_RUN` and the shell is a P2-T16 row.
+  The macOS and Windows managed folders come from the documentation and were not written.
+- **Plan 7.** M1 was measured on 0.9.0; the orchestrator measures M1's first chunk again on
+  0.10.0 and restates the plan cap if it moved.

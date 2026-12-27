@@ -99,7 +99,9 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
 
 - `hook_sample(deps, hook_id)` (`config_hook_sample`) answers the fixture of the hook's event
   (`fixtures/config/hook-inputs/<Event>.json`, built in with `include_str!`), pretty-printed, with
-  `cwd` `"<scratch>"` and `transcript_path` `"<scratch>/transcript.jsonl"`.
+  `cwd` `"<scratch>"` and `transcript_path` `"<scratch>/transcript.jsonl"`; an event of
+  `HOOK_EVENTS` without a fixture (P8-S1 recorded 16 of the 35) answers the four fields every
+  input has (`session_id`, `transcript_path`, `cwd`, `hook_event_name`).
 - `hook_run_with(deps, temp, hook_id, sample)` (`config_hook_run`) reads the hook from its settings
   file at that moment (the hook gone or changed: `TEXT_HOOK_CHANGED`), and refuses, each with one
   line: a managed hook or a turned-off record (`TEXT_NOT_RUNNABLE`), a hook that is not `editable`
@@ -121,11 +123,12 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
 - `run_with(input)` makes `<temp>/hook-run-<16 hex digits>` (`0700` on Unix) with an empty
   `transcript.jsonl`; replaces the sample's `cwd` and `transcript_path` when they start with
   `<scratch>` by the real folder; starts `shell.program` with `shell.args` and the command as the
-  last argument (`hook_shell`: on Unix `/bin/sh` with `-c`, or what P8-S1 ruled; `TEXT_NO_SHELL`
-  when the program is missing), the scratch folder as its working folder, `vars` plus
-  `CLAUDE_PROJECT_DIR` (the scratch folder) as its whole environment, standard input a pipe that
-  gets the sample and is closed, standard output and standard error pipes; on Unix in a new process
-  group.
+  last argument (`hook_shell`: on Unix `/bin/sh` with `-c`, as P8-S1's E5 found the agent does on
+  macOS and Linux; on Windows `Err(TEXT_NO_WINDOWS_RUN)` until the runner test the spike names
+  reports a shell, then that one; `TEXT_NO_SHELL` when the program is missing), the scratch folder
+  as its working folder, `vars` plus `CLAUDE_PROJECT_DIR` (the scratch folder) as its whole
+  environment, standard input a pipe that gets the sample and is closed, standard output and
+  standard error pipes; on Unix in a new process group.
 - Two threads read the outputs, keeping the first `MAX_RUN_OUTPUT_BYTES` of each and counting the
   rest, so the program never blocks on a full pipe. At `limit` the group gets `SIGTERM`, then
   `SIGKILL` after `RUN_KILL_GRACE` (on Windows `guard::kill_tree`), and the run is `timedOut`.
@@ -254,7 +257,7 @@ Also used: `Held`, `Previews::hold` and `save_with` as P8-T05 copies them; `Hook
   asking.
 - `managed_and_off_hooks_do_not_run`.
 - `samples_are_synthetic`: every event's sample parses, names `<scratch>`, and holds no path of the
-  machine the tests run on.
+  machine the tests run on; an event without a fixture gives the four common fields.
 - `sample_must_parse_and_fit`: `MAX_SAMPLE_BYTES` at N and N + 1; a JSON list refused.
 - `test_run_output_is_masked`: a command printing a synthetic environment value of 8 characters and
   a token shape shows `MASK`; a 7-character value shows.

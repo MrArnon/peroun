@@ -1,0 +1,23 @@
+{
+  "apiKeyHelper": "echo FAKE_TOKEN_sample",
+  "awsAuthRefresh": "echo sample",
+  "statusLine": {
+    "type": "command",
+    "command": "echo sample",
+    "padding": 0
+  },
+  "env": {
+    "NODE_OPTIONS": "--sample",
+    "CLAUDE_CODE_SHELL_PREFIX": "echo"
+  },
+  "enabledPlugins": {
+    "sample-plugin@sample-market": true
+  },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(echo sample:*)"
+    ]
+  },
+  "disableAllHooks": true
+}

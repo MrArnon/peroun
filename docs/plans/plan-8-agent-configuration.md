@@ -503,6 +503,6 @@ menu, disabled during a turn, resuming by id in the same tab. **Tests:**
 ## Deferred
 
 Plan 8b (`P8-T13`, planned): other agents' configuration files; items that plugins bring; a skill's
-other files; imports inside instruction files; rules folders if the probe finds them unread;
+other files; imports inside instruction files;
 moving secret-looking environment values into a connection profile; announcing changes made outside
 Peroun; test-running a hook with a real session's last input.

@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/tmp/hook-run-0000000000000000/transcript.jsonl",
+  "cwd": "/tmp/hook-run-0000000000000000",
+  "hook_event_name": "PostCompact",
+  "prompt_id": "00000000-0000-4000-8000-000000000001",
+  "trigger": "manual",
+  "compact_summary": "Sample summary."
+}

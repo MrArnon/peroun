@@ -43,11 +43,12 @@ notice to each.
   "local"] }`, and on `win32` without `readRegistryPolicy` so the library reads the registry policy,
   within `PROVENANCE_TIMEOUT_MS`. From the library's answer, in the shape P8-S1's E3 recorded:
   - `tiers`: per source the library reports (at most `MAX_TIERS`), `source` as the library names it
-    (cut to 32 characters), `path` when the source names a file (an absolute path of at most 4,096
-    characters, else `null`), and `keys`: the dotted paths of every leaf the source's settings set,
-    objects descended, lists and `hooks.<Event>` as one key, `env.<NAME>` per variable, each at most
-    `MAX_KEY_PATH_CHARS` (a longer one is left out), at most `MAX_TIER_KEYS` (the rest left out); no
-    value is ever copied;
+    (cut to 32 characters: `user`, `project`, `local`, `managed`, `flag`, low to high as the
+    library lists them), `path` when the source names a file (an absolute path of at most 4,096
+    characters, else `null`; the managed tier names `policyOrigin` instead and has `null`), and
+    `keys`: the dotted paths of every leaf the source's settings set, objects descended, lists and
+    `hooks.<Event>` as one key, `env.<NAME>` per variable, each at most `MAX_KEY_PATH_CHARS` (a
+    longer one is left out), at most `MAX_TIER_KEYS` (the rest left out); no value is ever copied;
   - `effective`: `model` (a string by the sidecar's `modelOverride` test, else `null`),
     `defaultMode` after `filterEscalatingDefaultMode` (one of the known modes, else `null`),
     `outputStyle` (at most `MAX_STYLE_NAME_CHARS` characters without control characters, else
@@ -68,16 +69,21 @@ notice to each.
   `model` → Model, `env.ANTHROPIC_MODEL` → Environment and Model, `statusLine` → StatusLine,
   `outputStyle` → OutputStyle, `hooks` and
   `disableAllHooks` → Hooks, any other key → Other. A Markdown write's category is its kind
-  (Instructions, Memory, Agents, Commands, Skills, OutputStyles). `applies(c)` answers `Now` or
-  `Restart` by P8-S1's E4 table; a category the table does not settle, and `Other`, answer
-  `Restart`.
+  (Instructions, Memory, Agents, Commands, Skills, OutputStyles). `applies(c)` answers by P8-S1's
+  E4 table: `Now` for Permissions, Environment, Hooks and OutputStyle; `NewSession` for Model and
+  Agents; `Restart` for Instructions, Memory, Commands, Skills, OutputStyles, StatusLine and
+  `Other`.
 - **Reach.** `reached(written, live)` answers the keys of the open sessions whose `agentId` is
   absent
-  and whose folder, canonical, is the written folder or inside it, for the local and project levels
-  and for memory; every open default-agent session for the user level; none for managed.
+  and whose folder, canonical, is the written folder, for the project's `settings.json`; the
+  folder or inside it for the project's `settings.local.json` when the folder holds `.git` (else
+  the folder only), and for the project's Markdown items and memory; every open default-agent
+  session for the user level; none for managed (P8-S1's E1: a session in a subfolder never reads
+  the project's `settings.json`).
 - **Notices.** `announce_with(host, live, written)` posts to each session `reached` answers,
   through `host.post_notice(key, text)`, `TEXT_NOTICE_RESTART` when any of the write's categories
-  needs a restart, else `TEXT_NOTICE_NOW`, with `{list}` the categories' words from
+  needs a restart, else `TEXT_NOTICE_NEW` when any reaches new sessions only, else
+  `TEXT_NOTICE_NOW`, with `{list}` the categories' words from
   `CATEGORY_WORDS` joined by ", " ("hooks, model", "status line, output style", "other settings").
   `announce(app, written)` takes the app's host and its live sessions and calls it.
   `post_notice` appends `{ kind: "notice", text }` to the session's
@@ -95,7 +101,7 @@ From P8-T02, copied verbatim:
 // peroun-config (applies.rs)
 pub enum Category { Instructions, Memory, Permissions, Environment, Model, StatusLine,
     OutputStyle, Hooks, Agents, Commands, Skills, OutputStyles, Other }
-pub enum Applies { Now, Restart }
+pub enum Applies { Now, Restart, NewSession }
 pub fn applies(c: Category) -> Applies;
 pub fn changed(old: &Value, new: &Value) -> Vec<Category>;
 // host
@@ -143,10 +149,13 @@ Also used: the spec's `ConfigProvenance` and `ConfigTier`, `Reach`, `LiveSession
 - `provenance_needs_an_absolute_folder`: a relative path sends nothing and answers `Err`.
 - `changed_categories` (`crates/peroun-config/tests/applies.rs`): one change per category, two at
   once, none; `env.ANTHROPIC_MODEL` gives Environment and Model.
-- `applies_follows_the_probe`: every category answers as P8-S1's table says; `Other` restarts.
-- `sessions_reached_by_level_and_folder`: user reaches all default-agent sessions; project and local
-  reach those in or under the folder only (a session in a subfolder included); a sibling folder
-  with a common prefix is not reached; `reach_of` counts them and the restarts.
+- `applies_follows_the_probe`: every category answers as P8-S1's table says (Model and Agents
+  `NewSession`); `Other` restarts.
+- `sessions_reached_by_level_and_folder`: user reaches all default-agent sessions; a project
+  `settings.json` write reaches the session in the folder and not one in a subfolder; a local one
+  reaches a subfolder's session when the folder holds `.git` and not otherwise; a project
+  `CLAUDE.md` write reaches both; a sibling folder with a common prefix is not reached; `reach_of`
+  counts them and the restarts.
 - `other_agents_get_no_notice`: an ACP session in the folder is not reached.
 - `one_notice_per_session_per_write`: a write with three categories posts one line per session.
 - `notice_text_says_restart_or_now`: the two lines, with the categories listed in words ("status

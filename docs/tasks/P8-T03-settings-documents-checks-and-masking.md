@@ -61,8 +61,9 @@ Lanes B and C branch from this task's reviewed commit.
 - **Checks.** `settings(value)` answers the problems and the key paths it did not check. It checks,
   by the spec's Research table and Limits: `permissions.allow`, `ask`, `deny` (lists of at most
   `MAX_RULES` strings of 1 to `MAX_RULE_CHARS` characters without control characters),
-  `permissions.defaultMode` (`default`, `acceptEdits`, `plan`, `bypassPermissions`, and any mode
-  P8-S1 adds: a valid shape when read; writing it is refused by `bypass_set`, below),
+  `permissions.defaultMode` (`default`, `acceptEdits`, `plan`, `auto`, `dontAsk`,
+  `bypassPermissions`: a valid shape when read; writing the last is refused by `bypass_set`,
+  below),
   `permissions.additionalDirectories` (at most `MAX_EXTRA_DIRS` absolute paths of at
   most `MAX_PATH_CHARS`), `env` (an object of at most `MAX_ENV_VARS` members, names by
   `ENV_NAME_PATTERN`, string values of at most `MAX_ENV_VALUE_CHARS` without NUL), `model`
@@ -76,7 +77,9 @@ Lanes B and C branch from this task's reviewed commit.
   An event outside `HOOK_EVENTS` or a hook type other than `command` is "not checked", never a
   problem. Each problem names the key path (`permissions.allow[3]`,
   `hooks.Stop[0].hooks[1].timeout`)
-  and says what is wrong in one line.
+  and says what is wrong in one line. A key the agent knows set to a value of the wrong JSON type
+  (a number for `model`, a string for `permissions`) is a problem that begins "The agent ignores
+  this whole file: ", since the agent then reads none of the file (P8-S1's E6).
 - **Code keys.** `code_keys(value)` lists, in file order, every entry of the spec's code-key
   classes a settings value holds, as `CodeKey { place, key, text }`: each hook command
   (`place` "A `PreToolUse` hook (`Bash`)", `key` the index-free path `hooks.PreToolUse(Bash)`,
@@ -189,6 +192,8 @@ The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … 
 - `edited_keys_are_checked`: each key of the Behaviour list, a good and a bad value, with the
   problem's path and line.
 - `setting_limits_hold_at_n_and_n_plus_one`: every limit of the checks, at N and N + 1.
+- `wrong_types_drop_the_file`: `fixtures/config/settings/wrong-type.json` and `permissions` a string
+  each give one problem beginning "The agent ignores this whole file: ".
 - `unknown_keys_are_listed_not_checked`: an unknown top-level key, an unknown event and a `prompt`
   hook are listed, not problems.
 - `code_keys_of_every_class_are_found`: hooks of two events, the status line, each `COMMAND_KEYS`

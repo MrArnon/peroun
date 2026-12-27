@@ -23,7 +23,6 @@ section:
 - Items that plugins bring (hooks, agents, commands, skills), shown read-only with their plugin.
 - A skill's other files (scripts and resources), and imports inside instruction files followed and
   listed.
-- Rules folders, if P8-S1 found that the installed agent does not read them yet.
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.

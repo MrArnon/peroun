@@ -45,7 +45,8 @@ open session so it reads its configuration again.
   not show it. It calls `onRestart(key)`. The workspace's handler closes the session through the
   core (as closing its tab does, but keeping the tab) and starts it again with `resume` set to its
   agent session id in the same folder, profile and mode (`restartMode`, so a restart never widens
-  permissions) and no model, so a `model` change in the settings applies (spec Decision 25), in the
+  permissions) and no model, so the session keeps the model it ran (a resumed session keeps its
+  transcript's model; spec Decision 25), in the
   same tab, carrying the chat with the line "Session restarted", as the
   existing restart of a closed session does; queued, unsent text stays in the composer.
 
@@ -67,8 +68,8 @@ type ConfigDiffProps = { preview: Preview; busy: boolean; outcome: string | null
 function configCheck(id: string, text: string, lineEnds: "lf" | "crlf"): Promise<Preview>;
 ```
 
-Also used: `LiveSession` (with `model`, which the restart does not pass on), the workspace's
-existing restart helpers and `agentStart`, `SaveOutcome`'s `invalid` and `cancelled`.
+Also used: `LiveSession` (with `model`, which the restart does not pass on; the agent keeps it), the
+workspace's existing restart helpers and `agentStart`, `SaveOutcome`'s `invalid` and `cancelled`.
 
 ## Tests
 

@@ -61,8 +61,8 @@ agent's behaviour except files the owner reviewed before saving.
 - The agent's other state file (its user config with the MCP servers it keeps for each folder) and
   MCP servers in general: Plan 3's manager owns them, and the view links to it.
 - Items that plugins bring (their hooks, agents, commands and skills), the files beside a skill's
-  `SKILL.md` (scripts and resources), imports inside instruction files, rules folders the probe
-  does not confirm, and keyboard settings: Plan 8b.
+  `SKILL.md` (scripts and resources), imports inside instruction files, and keyboard settings:
+  Plan 8b.
 - Changing a managed policy, or anything outside the config directory and a known folder's project
   configuration (Section 8).
 - A settings editor for every key the agent has: keys outside the forms are shown and kept, and
@@ -172,13 +172,13 @@ when set and not empty, else `.claude` in the home folder) and `<project>` a kno
 | Local | settings | `<project>/.claude/settings.local.json` |
 | Local | instructions | `<project>/CLAUDE.local.md` |
 | Project | settings | `<project>/.claude/settings.json` |
-| Project | instructions | `<project>/CLAUDE.md` or `<project>/.claude/CLAUDE.md`; for a session in a subfolder also the `CLAUDE.md` files of the folders between it and the project, and nested ones read when the agent works in their folder (P8-S1 E1 says which; Peroun lists the project's own two) |
+| Project | instructions | `<project>/CLAUDE.md` and `<project>/.claude/CLAUDE.md`, both read (P8-S1 E1); also the `CLAUDE.md` of the project's parent folders, for a session in a subfolder those of the folders between it and the project, and nested ones read when the agent works in their folder (Peroun lists the project's own two); on macOS and Windows a `claude.md` in any case counts, on Linux only `CLAUDE.md` |
 | Project | agents, commands, skills, output styles | `<project>/.claude/agents/*.md`, `.claude/commands/**/*.md` (a subfolder is a namespace), `.claude/skills/<name>/SKILL.md`, `.claude/output-styles/*.md` |
-| User | settings | `<config>/settings.json` |
+| User | settings | `<config>/settings.json` (`<config>/settings.local.json` is not read, P8-S1 E1) |
 | User | instructions | `<config>/CLAUDE.md` |
 | User | agents, commands, skills, output styles | `<config>/agents/*.md`, `<config>/commands/**/*.md`, `<config>/skills/<name>/SKILL.md`, `<config>/output-styles/*.md` |
-| User (per project) | memory | `<config>/projects/<slug>/memory/` with `MEMORY.md` and topic files, where `<slug>` is the project path with every character outside `[A-Za-z0-9-]` replaced by `-` (as the agent names its session folders under `<config>/projects/`; P8-S1 confirms) |
-| — | rules folders | `<config>/rules/**/*.md` and `<project>/.claude/rules/**/*.md` in recent releases; listed only if P8-S1 finds the installed agent reads them (Decision 19) |
+| User (per project) | memory | `<config>/projects/<slug>/memory/` with `MEMORY.md` (read at the start) and topic files (read when asked for), where `<slug>` is the project's canonical path (links resolved: `/tmp` is `/private/tmp` on macOS) with every character outside `[A-Za-z0-9-]` replaced by `-`, as the agent names its session folders under `<config>/projects/` (P8-S1 E1) |
+| User, Project | rules | `<config>/rules/**/*.md` and `<project>/.claude/rules/**/*.md`, read at the start after their level's `CLAUDE.md` (P8-S1 E1), listed as instructions (Decision 19) |
 
 ### Precedence (as read)
 
@@ -186,19 +186,19 @@ when set and not empty, else `.claude` in the home folder) and `<project>` a kno
 | --- | --- |
 | Settings, one value (`model`, `permissions.defaultMode`, `outputStyle`, `statusLine`, an `env` variable) | managed, then command line, then local, then project, then user: the highest level that sets it wins |
 | The model | `env.ANTHROPIC_MODEL` at any level outranks `model` (as `sidecar/src/claude/settings.ts` already reads it: a managed variable, then the effective `model`'s level order); the Model section shows both and names which wins (P8-S1 E2 measures) |
-| `disableAllHooks` | one merged value, not a per-level switch: `true` at any level other than managed turns off the hooks of every level except managed ones, and only managed policy can turn off managed hooks (P8-S1 E2 confirms the scope) |
-| A session in a subfolder of a project | reads `<project>/.claude/settings.json` and `settings.local.json` as its project and local levels (P8-S1 E1 confirms; notices reach such sessions, Section 9) |
+| `disableAllHooks` | one merged value, not a per-level switch, decided by the highest level that sets it (P8-S1 E2): `true` there turns off the hooks of every level except managed ones, and a `false` above a `true` turns them back on; only managed policy can turn off managed hooks |
+| A session in a subfolder of a project | never reads `<project>/.claude/settings.json`; reads `<project>/.claude/settings.local.json` only when the project is a git repository's root; reads its own folder's `.claude/settings.json`, and the agents, commands, skills, rules and `CLAUDE.md` files of every folder up to the project (P8-S1 E1; Section 9's reach follows this) |
 | Permission rule lists, extra folders | every level adds its entries; a matching deny wins over ask, ask over allow |
 | Hooks | every level's hooks run, unless managed policy allows managed hooks only or a level turns all hooks off |
 | Instructions and memory | every file found is read at the session's start, from the most general to the most specific |
-| Agents, commands, skills, output styles of one name | project over user (P8-S1 confirms for each kind, and for commands whether the agent refuses the clash instead) |
+| Agents, commands, skills, output styles of one name | agents and output styles: project over user; commands and skills: user over project; no clash is refused (P8-S1 E2) |
 
 ### Settings keys the forms edit
 
 | Key | Shape |
 | --- | --- |
 | `permissions.allow`, `permissions.ask`, `permissions.deny` | lists of rule strings such as `Bash(npm run test:*)` or `Read(./secrets/**)` |
-| `permissions.defaultMode` | `default`, `acceptEdits`, `plan` (and `bypassPermissions`, read and shown, never offered or written by Peroun; Decision 14) |
+| `permissions.defaultMode` | `default`, `acceptEdits`, `plan` (and `auto` and `dontAsk`, read and shown and written only with the confirmation; `bypassPermissions`, read and shown, never offered or written by Peroun; Decision 14; an unknown value runs as `default`, P8-S1 E2) |
 | `permissions.additionalDirectories` | list of folder paths |
 | `env` | object of string values |
 | `model` | a model name or alias |
@@ -208,24 +208,23 @@ when set and not empty, else `.claude` in the home folder) and `<project>` a kno
 | `disableAllHooks` | `true` or absent |
 
 **Code keys**: what makes the agent run code or skip prompts at its next start. Adding or changing
-one needs the native confirmation (Section 8), whichever path writes it. At least, with P8-S1's E7
-adding every other one the installed agent has:
+one needs the native confirmation (Section 8), whichever path writes it. As P8-S1's E7 ruled them:
 
 | Class | In settings files | In Markdown files |
 | --- | --- | --- |
-| Commands | `hooks.*.command`, `statusLine.command`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `otelHeadersHelper` (`COMMAND_KEYS`) | front matter `hooks` (agents and skills); a command file's or skill's `!` shell lines (`CODE_FIELDS`, `SHELL_LINE_PREFIX`) |
-| Loader and shell variables | `env` entries named `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `PATH`, `SHELL`, `CLAUDE_CODE_SHELL_PREFIX`, and every variable the agent reads to pick a program (`LOADER_ENV`) | — |
-| Plugins and servers | `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers` (`SERVER_KEYS`) | — |
-| Prompts skipped | `permissions.allow` entries; any permission-mode key set to a value not on `ASKING_MODES` (`MODE_KEYS`) | front matter `allowed-tools`, `permissionMode` (`CODE_FIELDS`) |
+| Commands | `hooks.*.command`, `hooks.*.args`, `hooks.*.url`, `hooks.*.server`, `hooks.*.tool`, `statusLine.command`, `subagentStatusLine.command`, `fileSuggestion.command`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`, `otelHeadersHelper`, `customHeadersHelper`, `proxyAuthHelper`, `processWrapper`, `policyHelper`, `sshHostCommands` (`COMMAND_KEYS`) | front matter `hooks` and `mcpServers` (agents and skills); a command file's or skill's `` !`…` `` shell lines, run when invoked (`CODE_FIELDS`, `SHELL_LINE_PREFIX`) |
+| Loader and shell variables | `env` entries named `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV`, `ENV`, `ZDOTDIR`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `PATH`, `SHELL`, `CLAUDE_CODE_SHELL`, `CLAUDE_CODE_SHELL_PREFIX`, `CLAUDE_CODE_PROCESS_WRAPPER`, `CLAUDE_CODE_GIT_BASH_PATH`, `CLAUDE_CODE_USE_POWERSHELL_TOOL`, `CLAUDE_ENV_FILE`, `USE_BUILTIN_RIPGREP`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (`LOADER_ENV`) | — |
+| Plugins and servers | `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `extraKnownMarketplaces`, `additionalMarketplaces`, `prependPlugins`, `appendPlugins` (`SERVER_KEYS`) | — |
+| Prompts skipped | `permissions.allow` entries; any `MODE_KEYS` key (`permissions.defaultMode`, `skipDangerousModePermissionPrompt`, `skipAutoPermissionPrompt`, `useAutoModeDuringPlan`, `permissions.webFetchAllowRulesSkipAsk`) set to a value not on `ASKING_MODES`, a boolean included | front matter `allowed-tools`, `permissionMode` (`CODE_FIELDS`) |
 
 `ASKING_MODES` holds the permission modes that ask at least as often as the default: `default`,
-`plan`, and any mode P8-S1's E7 shows asks more. Every other value of a `MODE_KEYS` key
-(`acceptEdits`, an automatic-approval mode, a value a later release adds) is a code key, so an
-unknown mode is confirmed by default (Decision 9). Environment names are compared with `LOADER_ENV`
-without regard to case on every system, since the agent matches them in any case on Windows (a
-needless dialog elsewhere is the cost).
+`plan` (P8-S1's E7: no other mode asks more; `dontAsk` refuses instead of asking). Every other value
+of a `MODE_KEYS` key (`acceptEdits`, an automatic-approval mode, a value a later release adds) is a
+code key, so an unknown mode is confirmed by default (Decision 9). Environment names are compared
+with `LOADER_ENV` without regard to case on every system, since the agent matches them in any case
+on Windows (a needless dialog elsewhere is the cost).
 
-Any permission-mode key (`MODE_KEYS`: `permissions.defaultMode` and any P8-S1 finds; in Markdown,
+Any permission-mode key (`MODE_KEYS`; in Markdown,
 front matter `permissionMode`) set or changed to `bypassPermissions` (`BYPASS_MODE`) is refused,
 never confirmed (Decision 14).
 
@@ -235,37 +234,36 @@ as a new code key (Decision 50):
 
 | Guard | Lost when |
 | --- | --- |
-| `disableAllHooks: true` | removed or set to anything else ("All hooks turn back on", with each hook command of the levels it reaches) |
+| `disableAllHooks: true` | removed, set to anything else, or outranked by a `false` at a higher level (P8-S1 E2) ("All hooks turn back on", with each hook command of the levels it reaches) |
 | `permissions.deny` and `permissions.ask` entries | an entry removed or changed ("Deny rule removed: <rule>") |
 | a `MODE_KEYS` value on `ASKING_MODES` | `plan` removed, or changed from `plan` to `default`; removing `default` loses nothing, since an absent mode is `default` |
-| any key P8-S1's E7 adds (such as `disableBypassPermissionsMode`) | removed or loosened |
+| `permissions.disableBypassPermissionsMode`, `permissions.disableAutoMode`, `disableAutoMode`, `permissions.denyInsteadOfPrompting`, `permissions.blockReadsOutsideWorkingDirectories`, `permissions.blockWritesOutsideWorkingDirectories`, `disableSkillShellExecution`, `sandbox.enabled`, `allowManagedHooksOnly` (P8-S1 E7) | removed or loosened |
 
 ### Hooks
 
 | Fact | As read |
 | --- | --- |
-| Events | `PreToolUse`, `PostToolUse`, `Notification`, `UserPromptSubmit`, `Stop`, `SubagentStop`, `PreCompact`, `SessionStart`, `SessionEnd`; P8-S1 lists any others the installed agent fires |
-| Matchers | tool names or a pattern for `PreToolUse` and `PostToolUse`; `manual` or `auto` for `PreCompact`; `startup`, `resume`, `clear` or `compact` for `SessionStart`; none for the rest |
-| Input | JSON on standard input: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, and per event `tool_name`, `tool_input`, `tool_response`, `prompt`, `message`, `stop_hook_active`, `trigger`, `source`, `reason` |
-| Result | exit 0 continues (standard output may hold a JSON decision; for prompts and session starts it is added as context); exit 2 blocks and gives standard error to the agent; any other code is a non-blocking error shown to the user |
-| Time limit | 60 s unless the hook sets `timeout` |
-| How it runs | through a shell, with `CLAUDE_PROJECT_DIR` set; P8-S1 records which shell on each system |
-| Hook types | `command`; P8-S1 records others (a prompt type), which Peroun lists and does not edit |
+| Events | the library's `HOOK_EVENTS`, 35 names (P8-S1 E5): `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `Notification`, `UserPromptSubmit`, `UserPromptExpansion`, `SessionStart`, `SessionEnd`, `Stop`, `StopFailure`, `Interrupt`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `PreModelSwitch`, `PostModelSwitch`, `PermissionRequest`, `PermissionDenied`, `Setup`, `TeammateIdle`, `TaskCreated`, `TaskCompleted`, `Elicitation`, `ElicitationResult`, `ConfigChange`, `WorktreeCreate`, `WorktreeRemove`, `InstructionsLoaded`, `CwdChanged`, `FileChanged`, `DirectoryAdded`, `MessageDisplay`, `PreSkillShellCommand`; the probe fired 16 and recorded their input |
+| Matchers | tool names or a pattern for the tool events (`PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`); `manual` or `auto` for `PreCompact` and `PostCompact`; `startup`, `resume`, `clear` or `compact` for `SessionStart`; agent types for `SubagentStart` and `SubagentStop`; none for the rest |
+| Input | JSON on standard input: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, and per event the fields of `fixtures/config/hook-inputs/<Event>.json` (P8-S1 E5) |
+| Result | exit 0 continues (its standard output, plain or JSON `additionalContext`, joins the context for `UserPromptSubmit` and `SessionStart`); exit 2 blocks a tool call (standard error to the model) or a prompt (it never reaches the model); any other code continues, a non-blocking error shown to the user |
+| Time limit | the hook's `timeout`; without one the agent waited 75 s for a `PreToolUse` hook and left a `UserPromptSubmit` hook behind at 30 s (P8-S1 E5); Peroun's test-run keeps its own limit |
+| How it runs | through `/bin/sh` on macOS and Linux (`dash` on Debian), Git Bash or else PowerShell on Windows (documented; P8-S1's runner test confirms), `shell: "powershell"` for `pwsh`; with `args`, the program without a shell; `CLAUDE_PROJECT_DIR` is the session's canonical folder |
+| Hook types | `command` (also `args`, `shell`, `timeout`, `if`, `onFailure`, `statusMessage`, `once`, `async`, `asyncRewake`), `prompt`, `agent`, `http`, `mcp_tool`; Peroun edits `command` hooks and lists the others without editing them |
 
-### When a change reaches a running session (expected; P8-S1 measures)
+### When a change reaches a running session (P8-S1 E4)
 
-| Category | Expected | Notice |
+| Category | Measured | Notice |
 | --- | --- | --- |
-| Instructions, memory | read at a session's start | restart |
-| Permissions | read again when the settings file changes | applies now |
-| Environment, model, output style | read at start | restart |
-| Hooks | taken at start | restart |
-| Status line | read again when the settings file changes | applies now |
-| Agents, output style files | read at start | restart |
-| Commands, skills | read again when their folder changes | applies now |
+| Permissions, environment, hooks, output style (the setting) | read again within 3 s of the settings file's change | applies now |
+| Instructions, memory, rules | read at a session's start; a resumed session reads them again | restart |
+| Commands, skills, output style files | the same | restart |
+| Status line | not seen headless | restart |
+| Model | a resumed session keeps the model its transcript records; a new session takes it | new sessions |
+| Agents | a resumed session keeps the agents listing its history holds | new sessions |
 
-Restarting a session means closing it and resuming it by its id; P8-S1 checks that a resumed
-session reads every category again. A category P8-S1 cannot settle is treated as "restart".
+Restarting a session means closing it and resuming it by its id. A category P8-S1 could not settle
+is treated as "restart".
 
 ## Design
 
@@ -324,7 +322,8 @@ sets which key.
   control and hidden formatting characters, shown as text). A file whose front matter does not
   parse is listed with its problem.
 - **Shadowed items.** An item of one kind and name at more than one level is marked at each lower
-  level "Overridden by Project" (or the level that wins, by the precedence P8-S1 confirms).
+  level "Overridden by Project" (or the level that wins: the project's agents and output styles,
+  the user's commands and skills, P8-S1 E2).
 - **Command line.** With a folder chosen and an open default-agent session in it, the level shows
   that session's model (the one the owner chose at its start, `LiveSession.model`, which P8-T02
   adds), permission mode and connection profile name (the profile's id from `LiveSession`, named
@@ -512,7 +511,9 @@ sets which key.
   parse is set aside as Plan 3's `extensions.json` is (`.corrupt-<ms>`, the newest three kept) and
   the run starts with no records, saying so once.
 - **All hooks.** `disableAllHooks` is one merged setting (Research): "Turn all hooks off" sets
-  `disableAllHooks: true` at the writable level the owner picks, and "Turn hooks back on" removes it
+  `disableAllHooks: true` at the writable level the owner picks and removes a `false` from each
+  writable level above it (the highest level that sets it decides, P8-S1 E2), and "Turn hooks back
+  on" removes it
   from each writable level that sets it, each a reviewed save with the native confirmation of a
   lost guard (Section 8); a managed `true` cannot be undone here. Per-hook records are kept apart
   from it.
@@ -535,9 +536,10 @@ sets which key.
 - **How it runs.** One test-run at a time. The core makes a new scratch folder in the app's
   temporary
   folder (`hook-run-<16 hex digits>`, `0700` on Unix), writes an empty transcript file in it, and
-  starts the shell P8-S1 found the agent uses (on Unix `/bin/sh -c <command>` as one argument list,
-  on Windows the program P8-S1 records, else "Test runs need the shell the agent uses, which was not
-  found"), with the scratch folder as its working folder, the sample on its standard input (then
+  starts the shell P8-S1 found the agent uses (on Unix `/bin/sh -c <command>` as one argument list;
+  on Windows "Test runs are not available on Windows yet" until P8-S1's runner test reports the
+  program, then that one; "Test runs need the shell the agent uses, which was not found" when it
+  is missing), with the scratch folder as its working folder, the sample on its standard input (then
   closed), and the environment of the sidecar (the login shell's, Plan 6) less Peroun's session
   variables, the loader variables, every variable a connection profile sets, the agent sockets
   (`SSH_AUTH_SOCK`, `SSH_AGENT_PID`, `GPG_AGENT_INFO` and every name ending `_AGENT_SOCK`,
@@ -731,21 +733,24 @@ sets which key.
   kind (instructions, memory, agent, command, skill, output
   style).
 - **Which sessions.** Open sessions of the default agent (`agentId` absent): every one for a change
-  at the user level; for the project and local levels and for project memory, those whose canonical
-  folder is the project or inside it (P8-S1 E1 confirms that such a session reads the project's
-  settings).
+  at the user level; for the project's `settings.json`, those whose canonical folder is the
+  project; for its `settings.local.json`, also those inside it when the project holds `.git`; for
+  the project's Markdown items and memory, those whose canonical folder is the project or inside
+  it (P8-S1 E1: a session in a subfolder never reads the project's `settings.json`).
 - **The line.** Each such session gets one `notice` event, through the host as any agent event, so
   the chat shows it with no new code, the categories named in words ("permissions", "environment",
   "model", "status line", "output style", "hooks", "other settings", "instructions", "memory",
   "agents", "commands", "skills", "output styles"): "Agent configuration changed (hooks, model).
   Restart the
   session to use it: Session menu, Restart session." when a category needs a restart by
-  `peroun_config::applies` (P8-S1's table), else "Agent configuration changed (permissions); this
-  session uses it now.". One line per session per write.
+  `peroun_config::applies` (P8-S1's table); else, when one reaches new sessions only, "Agent
+  configuration changed (model). New sessions use it; this one keeps what it started with."; else
+  "Agent configuration changed (permissions); this session uses it now.". One line per session per
+  write.
 - **Restart.** The sidebar's session menu gains "Restart session" for an open default-agent session:
   it closes the session and resumes it by its id in the same tab, carrying the chat as Plan 2's
-  restart does, with the same folder, profile and mode and no model, so a changed `model` applies
-  (Decision 25); it is disabled during a turn with "Stop the agent first".
+  restart does, with the same folder, profile and mode and no model, so the session keeps its own
+  model (Decision 25); it is disabled during a turn with "Stop the agent first".
 
 ### Limits
 
@@ -766,7 +771,7 @@ a test at N and N + 1 in the task that enforces it.
 | A description shown | 500 characters | `MAX_DESCRIPTION_CHARS` |
 | Items of one kind at one level | 1,000, then "and N more" | `MAX_ITEMS_PER_KIND` |
 | Folder entries read for one level | 20,000 | `MAX_SCAN_ENTRIES` |
-| Command namespace depth | 4 folders when listing, 3 when creating | `MAX_LIST_DEPTH`, `MAX_NEW_DEPTH` |
+| Command namespace depth | 8 folders when listing, 3 when creating | `MAX_LIST_DEPTH`, `MAX_NEW_DEPTH` |
 | Files in one project's memory folder | 200 | `MAX_MEMORY_FILES` |
 | A new item's name | `^[a-z0-9][a-z0-9-]{0,63}$` | `NAME_PATTERN` |
 | Permission rules per list per level | 1,000 of 1 to 1,024 characters, no control character | `MAX_RULES`, `MAX_RULE_CHARS` |
@@ -949,7 +954,7 @@ pub fn mask_words(text: &str) -> String;       // mask: Plan 3's word rule, whit
 pub fn is_masked(value: &Value) -> bool;       // mask: true when any string holds MASK
 pub enum Category { Instructions, Memory, Permissions, Environment, Model, StatusLine,
     OutputStyle, Hooks, Agents, Commands, Skills, OutputStyles, Other }
-pub enum Applies { Now, Restart }
+pub enum Applies { Now, Restart, NewSession }
 pub fn applies(c: Category) -> Applies;                                           // applies
 pub fn changed(old: &Value, new: &Value) -> Vec<Category>;                         // applies
 
@@ -1152,7 +1157,8 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
 12. **The managed level is read-only, and its hooks are not test-run.** — It is policy the owner did
     not write. — The owner cannot test a policy hook here.
 13. **A settings file that does not parse, sets a key twice, or passes the size or depth caps is
-    read-only in the forms.** — Which duplicate the agent takes is not Peroun's to guess. — The
+    read-only in the forms.** — The agent takes the last of two keys (P8-S1 E6), but a span edit
+    could change the one it ignores. — The
     owner
     fixes it as text first.
 14. **The mode that skips every permission prompt (`bypassPermissions`) is never offered and never
@@ -1175,9 +1181,10 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     in the backups.
 16. **`disableAllHooks` is shown as the one merged setting it is, with every level that sets it;
     "Turn all hooks off" sets it at a writable level and "Turn hooks back on" removes it from each
-    writable level that sets it.** — In the agent's merge `true` at any non-managed level turns off
-    every level's hooks but managed ones, so a per-level switch would mislead. — If P8-S1 finds a
-    narrower scope, the line and the switch follow its ruling.
+    writable level that sets it.** — In the agent's merge the highest level that sets it decides
+    for every level's hooks but managed ones (P8-S1 E2), so a per-level switch would mislead, and
+    "Turn all hooks off" also removes a `false` from each writable level above the one it writes. —
+    A managed `false` keeps hooks on, and the line says so.
 17. **A test-run asks every time, runs in an empty scratch folder with a cleaned environment, for
     the
     hook's timeout or 60 s at most, keeps 65,536 B of each output, one at a time, through the shell
@@ -1187,11 +1194,10 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
 18. **Sample inputs are the shapes P8-S1 records from the real agent per event, with synthetic
     values, and the owner may edit them.** — The hook sees what it will see in a session. — A shape
     that changes in a release is stale until re-recorded; the owner can edit it meanwhile.
-19. **Rules folders are listed only if P8-S1 finds that the installed agent reads them; plugin
-    items,
-    a skill's other files and imports inside instruction files wait for Plan 8b.** — Only files the
-    agent is shown to read belong in "what applies". — Owners of those features use the editor or a
-    terminal until Plan 8b.
+19. **Rules folders are listed as instructions, since P8-S1 found the installed agent reads them;
+    plugin items, a skill's other files and imports inside instruction files wait for Plan 8b.** —
+    Only files the agent is shown to read belong in "what applies". — Owners of those features use
+    the editor or a terminal until Plan 8b.
 20. **New agents, commands, skills and output styles come from fixed templates, with names
     `^[a-z0-9][a-z0-9-]{0,63}$`, created exclusively.** — Nothing is ever overwritten by a create,
     and names stay portable across the three systems. — A file with another name is created outside
@@ -1206,18 +1212,18 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     as
     the file does, outside the keychain; "Delete backups" removes them.
 23. **Open sessions learn of a change through the existing `notice` event, one per session per
-    write, saying restart or now by P8-S1's table; a category the probe cannot settle says
-    restart.** — No chat code changes, and the owner learns what the change needs. — Changes made
-    outside Peroun are not announced.
+    write, saying restart, new sessions or now by P8-S1's table; a category the probe could not
+    settle says restart.** — No chat code changes, and the owner learns what the change needs. —
+    Changes made outside Peroun are not announced.
 24. **Other agents' configuration is out of scope; the view says they keep their own, and Plan 8b
     reads their files where their makers document them.** — The protocol carries no configuration
     beyond the session options the chat already shows, and a reader per private format is Plan 6's
     deferred cost. — An owner of other agents configures them in their own files meanwhile.
 25. **"Restart session" in the session menu closes an open default-agent session and resumes it by
     its id, with its folder, profile and mode and no model.** — The agent reads its configuration at
-    start, resuming keeps the conversation, and pinning the model would keep a `model` change from
-    ever applying. — A session started with a chosen model comes back on the configured one; a
-    session in a turn must be stopped first.
+    start and resuming keeps the conversation; a resumed session keeps the model its transcript
+    records whatever the settings say (P8-S1 E4), so a `model` change is announced for new
+    sessions. — A session in a turn must be stopped first.
 26. **While visible, the view asks `config_stamps` every 5 s (sizes and modification times only, no
     parse, no sidecar call) and reads the overview only when the fingerprint changes; nothing
     watches the files otherwise.** — Light: a full overview can scan 20,000 entries and wait 10 s on
@@ -1405,6 +1411,43 @@ From `docs/spikes/s9-config-probe.md`; each ruling there names its passages.
   chunk and `configShared` is not emitted (P8-T02's UI paragraph).
 - **M2, the binary.** `peroun-config`'s skeleton adds 16,544 B and no crate to the lock; nothing
   changes.
+- **E0, isolation.** The keychain item's name follows the config directory; macOS runs went through
+  a sandbox profile. Nothing changes.
+- **E1, locations.** Rules folders are read and listed as instructions; both project instruction
+  files are read; a parent folder's `CLAUDE.md` is read; `<config>/settings.local.json` is not; a
+  lower-case `claude.md` counts on macOS and Windows; the memory slug uses the canonical folder,
+  and only `MEMORY.md` is read at the start; commands are read at any depth (`MAX_LIST_DEPTH` 8); a
+  session in a subfolder never reads the project's `settings.json` and reads its
+  `settings.local.json` only in a git repository. Changed: Research (Locations, Precedence),
+  Non-goals, Section 9 (which sessions), Limits, Decision 19, Plan 8b; the plan's Plan 8b line;
+  P8-T02 (`memory_dir_uses_the_slug`, `MAX_LIST_DEPTH`), P8-T04 (rules, the canonical folder),
+  P8-T05 (the deep command path), P8-T07 (Reach and its test), P8-T13.
+- **E2, precedence.** Confirmed, except: commands and skills of one name take the user's, agents
+  and output styles the project's; `disableAllHooks` is decided by the highest level that sets it.
+  Changed: Research (Precedence, Guard keys), Section 1 (shadowed items), Section 5 (all hooks),
+  Decision 16; P8-T04 (shadowing and its test).
+- **E3, the library's merge.** Tiers come from `sources`; the managed tier has no path. Changed:
+  P8-T07 (tier names and `path`).
+- **E4, a running session.** Permissions, environment, hooks and the `outputStyle` setting apply
+  now; instructions, memory, rules, commands, skills, style files and the status line need a
+  restart; the model and agents reach new sessions only, since a resumed session keeps them.
+  Changed: Research ("When a change reaches"), Section 9 (the line, restart), Decisions 23 and 25,
+  Interfaces (`Applies::NewSession`); P8-T02 (`TEXT_NOTICE_NEW`), P8-T07 (`applies`, notices and
+  tests), P8-T11 (restart).
+- **E5, hooks.** `HOOK_EVENTS` is the library's 35 names; 16 recorded samples; shells, outcomes,
+  time limits and hook types as measured; Windows test-runs refuse until the runner test reports.
+  Changed: Research (Hooks), Section 6 (the shell); P8-T02 (`HOOK_EVENTS`), P8-T06 (samples,
+  `hook_shell`, tests).
+- **E6, unreadable files.** The last duplicate wins; a file that does not parse or has a wrong-typed
+  known key is ignored whole and silently. Changed: Decision 13 (reason); P8-T03 (the wrong-type
+  problem and its test).
+- **E7, names.** `COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `GUARD_KEYS`,
+  `CODE_FIELDS` and `BUILT_IN_STYLES` as the spike lists them; `ASKING_MODES` stays `plan`,
+  `default`. Changed: Research (Settings keys, Code keys, Guard keys); P8-T02 (`BUILT_IN_STYLES`),
+  P8-T03 (the modes read).
+- **E8, costs.** The scan passes 200 ms at its caps; it already runs off the main thread. Nothing
+  changes.
+- **E9, real-app rows.** Added to P2-T16.
 
 ## Plan 8b
 
@@ -1415,7 +1458,6 @@ What Plan 8 leaves, for a follow-up planned after 0.11.0 from what the owner ask
 - Items that plugins bring (hooks, agents, commands, skills), shown read-only with their plugin.
 - A skill's other files (scripts and resources), and imports inside instruction files followed and
   listed.
-- Rules folders, if P8-S1 finds the installed agent does not read them yet.
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.
