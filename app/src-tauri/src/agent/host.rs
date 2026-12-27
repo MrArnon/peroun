@@ -30,6 +30,8 @@ use crate::guard::{is_session_var, kill_tree, valid_session_id};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events kept per session so a reloaded window can rebuild its chat.
 pub const HISTORY_LIMIT: usize = 2000;
+/// What closed agent sessions keep together, in bytes; the oldest closed are emptied first.
+pub const MAX_CLOSED_ACP_HISTORY_BYTES: usize = MAX_ACP_HISTORY_BYTES;
 const USED_IDS_LIMIT: usize = 10_000;
 /// The modes Peroun may start or switch a session in. `bypassPermissions` is never one of them.
 pub const PERMISSION_MODES: [&str; 5] = ["auto", "plan", "acceptEdits", "default", "dontAsk"];
@@ -187,6 +189,7 @@ struct Session {
     used_ids: UsedIds,
     // Beside `live.state`, which keeps following the agent's own turns while files are rewound.
     rewinding: bool,
+    closed_at: Option<u64>,
 }
 
 /// Message ids already sent in a session: the agent silently drops a repeated one.
@@ -227,6 +230,7 @@ impl Session {
             kept_bytes: 0,
             used_ids: UsedIds::default(),
             rewinding: false,
+            closed_at: None,
         }
     }
 
@@ -311,8 +315,38 @@ impl Inner {
         let seq = self.next_seq + 1;
         let session = self.sessions.iter_mut().find(|s| s.live.key == key)?;
         self.next_seq = seq;
+        let closing = event["kind"] == "closed";
         session.record(seq, event);
+        if closing {
+            session.closed_at.get_or_insert(seq);
+            self.trim_closed();
+        }
         Some(seq)
+    }
+
+    fn trim_closed(&mut self) {
+        self.trim_closed_to(MAX_CLOSED_ACP_HISTORY_BYTES);
+    }
+
+    // Each session's bound holds while it runs; closed ones share one, keeping their last entry.
+    fn trim_closed_to(&mut self, cap: usize) {
+        let mut closed: Vec<&mut Session> = self
+            .sessions
+            .iter_mut()
+            .filter(|s| s.is_acp() && s.closed_at.is_some())
+            .collect();
+        closed.sort_by_key(|s| s.closed_at);
+        let mut total: usize = closed.iter().map(|s| s.kept_bytes).sum();
+        for session in closed {
+            if total <= cap {
+                break;
+            }
+            let before = session.kept_bytes;
+            while session.history.len() > 1 {
+                session.pop_oldest();
+            }
+            total -= before - session.kept_bytes;
+        }
     }
 }
 
@@ -822,6 +856,11 @@ impl AgentHost {
         result["moved"]
             .as_bool()
             .ok_or_else(|| "the agent sent no answer".to_string())
+    }
+
+    /// True once `shutdown` began: nothing new starts from then on.
+    pub fn is_stopping(&self) -> bool {
+        self.shared.stopping.load(Ordering::SeqCst)
     }
 
     /// Closes the sidecar's stdin so it can clean up, then kills its whole process tree.
@@ -1672,6 +1711,36 @@ mod history_tests {
         );
         let left: Vec<u64> = s.history.iter().map(|(seq, _)| *seq).collect();
         assert_eq!(left, [2, 4]);
+    }
+
+    #[test]
+    fn closed_agent_sessions_share_one_bound_oldest_closed_first() {
+        let mut inner = Inner::default();
+        for key in ["s-1", "s-2", "s-3"] {
+            let mut s = session();
+            s.live.key = key.into();
+            s.live.agent_id = Some("custom-1".into());
+            inner.sessions.push(s);
+        }
+        let text = json!({ "kind": "notice", "text": "x".repeat(1_000) });
+        for key in ["s-1", "s-2", "s-3"] {
+            for _ in 0..3 {
+                inner.record(key, text.clone()).unwrap();
+            }
+        }
+        let closed = json!({ "kind": "closed", "reason": "fake" });
+        inner.record("s-2", closed.clone()).unwrap();
+        inner.record("s-1", closed.clone()).unwrap();
+        let kept = |inner: &Inner, key: &str| {
+            let s = inner.sessions.iter().find(|s| s.live.key == key).unwrap();
+            (s.history.len(), s.kept_bytes)
+        };
+        let one = kept(&inner, "s-1").1;
+        inner.trim_closed_to(one + 100);
+        assert_eq!(kept(&inner, "s-2").0, 1);
+        assert_eq!(kept(&inner, "s-2").1, entry_bytes(10, &closed));
+        assert_eq!(kept(&inner, "s-1"), (4, one));
+        assert_eq!(kept(&inner, "s-3").0, 3);
     }
 
     #[test]

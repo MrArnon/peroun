@@ -1,8 +1,9 @@
 //! Settings → Agents: the agents found, the programs chosen and the custom agents.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
 use peroun_agents::custom::{
     self, custom_agent, custom_program_refusal, is_runnable, plain_form, program_refusal,
@@ -21,7 +22,6 @@ const NOT_STARTED: &str = "The agent was not started";
 const NOT_A_ROW: &str = "Only a listed agent can use a chosen program";
 const UNKNOWN: &str = "This agent is not known";
 const NO_SUCH_CUSTOM: &str = "This custom agent no longer exists";
-const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -46,7 +46,21 @@ pub fn agents_list(state: &AgentsState, path: &OsStr, pathext: Option<&OsStr>) -
     AgentList { agents, notice }
 }
 
-/// Keeps the program the owner picks as a row's choice, in its plain canonical form.
+/// The picked program in the plain form it is kept and launched in; a link stays a link, so
+/// only consent follows it to its target.
+fn picked_program(picked: &Path) -> Result<PathBuf, String> {
+    let picked = plain_form(picked);
+    if let Some(line) = program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    if let Some(line) = custom_program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    Ok(picked.to_path_buf())
+}
+
+/// Keeps the program the owner picks as a row's choice, in its plain form.
 pub fn pick_program(
     state: &AgentsState,
     consent: &dyn AgentConsent,
@@ -58,14 +72,7 @@ pub fn pick_program(
     let Some(picked) = consent.pick_program() else {
         return Ok(None);
     };
-    let picked = plain_form(&picked);
-    if let Some(line) = program_refusal(picked) {
-        return Err(line.to_string());
-    }
-    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
-    if let Some(line) = custom_program_refusal(&program) {
-        return Err(line.to_string());
-    }
+    let program = picked_program(&picked)?;
     let kept = program.to_string_lossy().into_owned();
     change(state, |s| {
         s.chosen.insert(id.to_string(), program);
@@ -98,14 +105,7 @@ pub fn add_custom(
     let Some(picked) = consent.pick_program() else {
         return Ok(None);
     };
-    let picked = plain_form(&picked);
-    if let Some(line) = program_refusal(picked) {
-        return Err(line.to_string());
-    }
-    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
-    if let Some(line) = custom_program_refusal(&program) {
-        return Err(line.to_string());
-    }
+    let program = picked_program(&picked)?;
     if !consent.ask_add(&command_line(&program, &args), false, is_secret(&args)) {
         return Ok(None);
     }
@@ -196,6 +196,14 @@ pub fn ensure_consent(
     let program = canonical(&launch.program)
         .filter(|p| is_runnable(p))
         .ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    // A start that arrives while the dialog for the same program is open takes its answer.
+    let Some(_asking) = Asking::start(&program) else {
+        return if lock(&state.settings).is_consented(&launch.program) {
+            Ok(())
+        } else {
+            Err(NOT_STARTED.to_string())
+        };
+    };
     // The owner's name for a custom agent is never shown as what runs.
     let shown = match row(&launch.agent_id) {
         Some(row) => command(row),
@@ -207,17 +215,46 @@ pub fn ensure_consent(
     change(state, |s| s.consent(&program))
 }
 
+fn asking() -> &'static (Mutex<HashSet<PathBuf>>, Condvar) {
+    static ASKING: OnceLock<(Mutex<HashSet<PathBuf>>, Condvar)> = OnceLock::new();
+    ASKING.get_or_init(Default::default)
+}
+
+/// The program whose start dialog is open; dropped once its answer is recorded.
+struct Asking(PathBuf);
+
+impl Asking {
+    /// `None` after waiting for another caller's dialog for `program` to close.
+    fn start(program: &Path) -> Option<Asking> {
+        let (open, closed) = asking();
+        let mut open = lock(open);
+        if !open.contains(program) {
+            open.insert(program.to_path_buf());
+            return Some(Asking(program.to_path_buf()));
+        }
+        while open.contains(program) {
+            open = closed.wait(open).unwrap_or_else(|e| e.into_inner());
+        }
+        None
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let (open, closed) = asking();
+        lock(open).remove(&self.0);
+        closed.notify_all();
+    }
+}
+
 pub(crate) fn pathext() -> Option<&'static OsStr> {
     cfg!(windows).then(|| OsStr::new(AGENT_PATHEXT))
 }
 
-/// The login shell's `PATH`, read once: a GUI launch does not carry it.
-pub(crate) fn login_path() -> &'static OsStr {
-    static PATH: OnceLock<OsString> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let env = peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
-        std::env::join_paths(&env.path).unwrap_or_default()
-    })
+/// The login shell's `PATH`, which a GUI launch does not carry, as recently read; `fresh` reads
+/// it again.
+pub(crate) fn login_path(fresh: bool) -> OsString {
+    history::search_path(fresh).0
 }
 
 /// Runs `f` off the main thread, where a dialog may wait for the owner.
@@ -240,7 +277,7 @@ pub(crate) async fn agents_list_command<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<AgentList, String> {
     blocking(app, |state, _| {
-        Ok(agents_list(state, login_path(), pathext()))
+        Ok(agents_list(state, &login_path(false), pathext()))
     })
     .await
 }
@@ -291,7 +328,7 @@ pub async fn agents_add_custom<R: Runtime>(
 ) -> Result<Option<AgentInfo>, String> {
     blocking(app, move |state, app| {
         let consent = NativeConsent::new(app.clone());
-        add_custom(state, &consent, name, args, login_path(), pathext())
+        add_custom(state, &consent, name, args, &login_path(false), pathext())
     })
     .await
 }
@@ -305,7 +342,15 @@ pub async fn agents_update_custom<R: Runtime>(
 ) -> Result<Option<AgentInfo>, String> {
     blocking(app, move |state, app| {
         let consent = NativeConsent::new(app.clone());
-        update_custom(state, &consent, &id, name, args, login_path(), pathext())
+        update_custom(
+            state,
+            &consent,
+            &id,
+            name,
+            args,
+            &login_path(false),
+            pathext(),
+        )
     })
     .await
 }
@@ -326,7 +371,7 @@ pub async fn agents_remove_custom<R: Runtime>(app: AppHandle<R>, id: String) -> 
 #[tauri::command]
 pub async fn agents_forget<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
     blocking(app, move |state, _| {
-        forget(state, &id, login_path(), pathext())
+        forget(state, &id, &login_path(false), pathext())
     })
     .await
 }

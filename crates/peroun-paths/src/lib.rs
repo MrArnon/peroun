@@ -179,10 +179,15 @@ fn is_executable(_meta: &std::fs::Metadata) -> bool {
 /// Windows each of `pathext`'s extensions, then the bare name. An executable regular file on
 /// Unix, any regular file on Windows.
 pub fn find_program(names: &[&str], path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    find_program_as(names, path, &extensions(pathext))
+}
+
+/// `find_program` trying each name with exactly `extensions` appended (`""` for the bare name),
+/// on every OS.
+pub fn find_program_as(names: &[&str], path: &OsStr, extensions: &[String]) -> Option<PathBuf> {
     let folders: Vec<PathBuf> = std::env::split_paths(path)
         .filter(|dir| dir.is_absolute())
         .collect();
-    let extensions = extensions(pathext);
     names.iter().find_map(|name| {
         folders.iter().find_map(|dir| {
             extensions

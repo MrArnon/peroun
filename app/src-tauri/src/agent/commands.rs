@@ -181,18 +181,21 @@ fn plain_path(path: &Path) -> PathBuf {
     }
 }
 
-/// The agent `id` names, once its program may run: `consent` asks before a first run.
+/// The agent `id` names, once its program may run: `consent` asks before a first run. `fresh`
+/// reads the login shell's PATH again.
 pub(crate) fn consented_launch(
     agents: &AgentsState,
     consent: &dyn AgentConsent,
     id: &str,
+    fresh: bool,
 ) -> Result<Launch, String> {
+    let path = login_path(fresh);
     let resolved = {
         let settings = agents
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        resolve(&settings, id, login_path(), pathext())
+        resolve(&settings, id, &path, pathext())
     };
     match resolved {
         Resolved::Ready(launch) => Ok(launch),
@@ -217,7 +220,7 @@ pub fn start_request(
 ) -> Result<String, String> {
     let id = req.agent_id.clone().ok_or(UNKNOWN_AGENT)?;
     check_agent_start(&req)?;
-    let launch = consented_launch(agents, consent, &id)?;
+    let launch = consented_launch(agents, consent, &id, false)?;
     host.start_agent(req, &launch)
 }
 
@@ -226,6 +229,10 @@ fn sidecar_spec(env: &Env, script: PathBuf) -> SidecarSpec {
         .map(|p| p.to_string_lossy().into_owned())
         .ok();
     let mut vars = peroun_paths::shell::login_env_for(&env.path).unwrap_or_default();
+    // A terminal launch already carries the owner's environment; the profile only fills gaps.
+    if peroun_paths::launched_from_terminal(env) {
+        vars.retain(|(name, _)| !env.vars.contains_key(name));
+    }
     match (path, vars.iter_mut().find(|(k, _)| k == "PATH")) {
         (Some(path), Some(entry)) => entry.1 = path,
         (Some(path), None) => vars.push(("PATH".to_string(), path)),
@@ -393,6 +400,38 @@ FAKE_LOGIN_ONLY=fake-value /bin/sh -c \"$3\"\n";
                 .starts_with("/fake/app/bin:/fake/login/bin")
         );
         assert_eq!(spec.env.iter().filter(|(k, _)| k == "PATH").count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_terminal_launch_keeps_its_own_values() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let shell = dir.path().join("fake-login-shell");
+        let body = "#!/bin/sh\nexec /usr/bin/env -i PATH=/fake/login/bin:/usr/bin:/bin \
+FAKE_SHARED=fake-profile FAKE_LOGIN_ONLY=fake-value /bin/sh -c \"$3\"\n";
+        std::fs::write(&shell, body).unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut start = env(vec![PathBuf::from("/fake/term/bin")]);
+        for (name, value) in [
+            ("SHELL", shell.to_string_lossy().into_owned()),
+            ("TERM", "xterm-256color".to_string()),
+            ("FAKE_SHARED", "fake-terminal".to_string()),
+        ] {
+            start.vars.insert(name.into(), value);
+        }
+        let (merged, _) = peroun_paths::with_login_shell(start, std::time::Duration::from_secs(5));
+        let spec = sidecar_spec(&merged, PathBuf::from("main.js"));
+        let get = |name: &str| {
+            spec.env
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(get("FAKE_SHARED"), None);
+        assert_eq!(get("FAKE_LOGIN_ONLY"), Some("fake-value"));
+        let path = std::env::join_paths(&merged.path).unwrap();
+        assert_eq!(get("PATH"), path.to_str());
     }
 
     #[test]
