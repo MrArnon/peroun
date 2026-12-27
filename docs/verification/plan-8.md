@@ -33,7 +33,8 @@
 | `cargo xtask check` (macOS) | `979d41b` | Pass, 406 s; every coverage floor met (`app/src-tauri` 81.7 % on `4902c76`) |
 | `cargo xtask windows-check` | lanes and fix wave | Pass |
 | Hosted CI | `ci/p8-int-525ca74` | Linux, Windows and macOS: every test passed but the env guard, which caught one test reading the real environment; fixed in `fbe5f9b` |
-| Hosted CI | `ci/p8-int-979d41b` | see Release |
+| Hosted CI | `ci/p8-int-979d41b` | Windows coverage of `app/src-tauri` 79.3 % (fixed with Windows run tests, `0b03f26`); Linux ran out of disk in the coverage build (fixed by freeing the runner's disk, `13f2101`) |
+| Hosted CI, the release candidate | `59cc725` | Linux and Windows pass; the hosted macOS runner was not acquired twice, so a full local `cargo xtask check` on macOS on the same commit stood in (pass, 612 s). A yanked `field-offset` 0.3.7 was found by an earlier macOS run and replaced by 0.3.8 (`a7a57e7`) |
 | Private-word `references` | merged `main` | No finding; the list file was deleted afterwards |
 | Product-name sweep of lines added since 0.10.0 | merged `main` | Pass: the hits are identifiers (the agent's own environment variable and file names, read and written as they are; the CSS `cursor` property) |
 
@@ -97,8 +98,8 @@ Recorded in the plan's ledger; the binding ones:
 | Step | Result |
 | --- | --- |
 | Dry run on `release-dry/0.11.0` (run 52158326925) | Pass: every build row green, publishing skipped. msi 11,579,392 B, setup.exe 8,023,733 B, portable zip 11,650,865 B; arm64 deb 12,387,938 B, aarch64 AppImage 87,980,552 B, aarch64 rpm 12,393,265 B; x64 dmg 10,576,087 B, aarch64 dmg 9,889,454 B; amd64 deb 12,804,454 B, amd64 AppImage 90,335,736 B, x86_64 rpm 12,807,873 B |
-| Release workflow publishes "Peroun 0.11.0" | pending |
-| Attestations | pending |
+| Release workflow publishes "Peroun 0.11.0" | Published with 12 files: aarch64 dmg 9,889,462 B, x64 dmg 10,576,063 B, setup.exe 8,019,810 B, msi 11,579,392 B, portable zip 11,650,873 B, amd64 deb 12,804,106 B, arm64 deb 12,387,328 B, x86_64 rpm 12,807,478 B, aarch64 rpm 12,393,460 B, amd64 AppImage 90,323,448 B, aarch64 AppImage 88,001,032 B, `SHA256SUMS`; the tap and the bucket point at 0.11.0 |
+| Attestations | Pass: the public attestations endpoint answers for all 11 files and `SHA256SUMS` |
 
 ## Open: maintainer
 
