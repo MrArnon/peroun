@@ -18,6 +18,7 @@ import { createSignIn, needsSignIn } from "./signin.js";
 import {
   MAX_HELD_PROMPT_BYTES,
   MAX_HELD_PROMPTS,
+  MAX_PENDING_WRITE_BYTES,
   SESSION_ID,
   STDERR_TAIL_CHARS,
   TEXT,
@@ -35,6 +36,8 @@ const CLOSED_BY_USER = "closed by user";
  * `initialize` arrives before the opening's answer and counts as the opening.
  */
 const OPEN_AFTER_MS = 25;
+/** Room for `session/prompt`'s request around its blocks, the session id included. */
+const PROMPT_ENVELOPE_BYTES = 1_024;
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -282,8 +285,12 @@ function createSession(
         { type: "text", text },
         ...images.map((i) => ({ type: "image", mimeType: i.mediaType, data: i.data })),
       ];
-      if (ready && !turn && held.length === 0) return sendPrompt(blocks);
       const bytes = Buffer.byteLength(JSON.stringify(blocks));
+      if (bytes + PROMPT_ENVELOPE_BYTES > MAX_PENDING_WRITE_BYTES) {
+        pipe.push({ kind: "promptBlocked", reason: TEXT.promptTooLarge });
+        return;
+      }
+      if (ready && !turn && held.length === 0) return sendPrompt(blocks);
       if (held.length >= MAX_HELD_PROMPTS || heldBytes + bytes > MAX_HELD_PROMPT_BYTES) {
         pipe.push({ kind: "promptBlocked", reason: TEXT.busy });
         return;

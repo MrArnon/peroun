@@ -29,7 +29,7 @@ const capped = (v: unknown, max: number): string | null =>
 export function decodeChunk(content: unknown): string | null {
   if (!isObject(content) || content.type !== "text" || typeof content.text !== "string")
     return null;
-  return cut(content.text, MAX_CHUNK_CHARS);
+  return clean(cut(content.text, MAX_CHUNK_CHARS));
 }
 
 export function decodeToolId(v: unknown): string | null {
@@ -85,7 +85,7 @@ export function decodeToolContent(v: unknown): ToolContent | null {
     } else if (item.type === "content") {
       const block = item.content;
       if (isObject(block) && block.type === "text" && typeof block.text === "string")
-        out.texts.push(cut(block.text, MAX_RESULT_CHARS));
+        out.texts.push(clean(cut(block.text, MAX_RESULT_CHARS)));
     }
   }
   return out;
@@ -180,7 +180,12 @@ export function decodeNotice(u: Record<string, unknown>): string | null {
   return description ? cut(`${title}: ${description}`, MAX_NOTICE_CHARS) : title;
 }
 
+/** An id sent back to the agent: whole or left out, never cut or cleaned. */
+export const exactId = (v: unknown, max: number): string | null => {
+  if (typeof v !== "string" || v === "" || clean(v) !== v) return null;
+  return cut(v, max) === v ? v : null;
+};
+
 export function decodeModeId(v: unknown): string | null {
-  const id = capped(v, MAX_MODE_ID_CHARS);
-  return id === "" ? null : id;
+  return exactId(v, MAX_MODE_ID_CHARS);
 }

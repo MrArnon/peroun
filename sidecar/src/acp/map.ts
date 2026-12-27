@@ -197,12 +197,20 @@ type DiffChoice = {
 
 const NO_DIFFS: DiffChoice = { filePath: null, kept: [], bytes: 0, tooLarge: false, others: 0 };
 
+/**
+ * Room a tool event leaves beside its diffs' escaped text: the title, path, raw input (escaped
+ * once more) and the event around them. Escaping can grow a diff up to six times.
+ */
+const TOOL_EVENT_ROOM = 262_144;
+const escapedBytes = (text: string | null) => (text === null ? 0 : jsonBytes(text) - 2);
+
 /** The diffs of the first diff's path that fit every byte limit, in order. */
 function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
   const filePath = diffs[0]?.path ?? null;
   const kept: Diff[] = [];
   const others = new Set<string>();
   let bytes = 0;
+  let escaped = 0;
   let tooLarge = false;
   for (const d of diffs) {
     if (d.path !== filePath) {
@@ -212,17 +220,19 @@ function chooseDiffs(diffs: Diff[], room: number): DiffChoice {
     const old = d.oldText === null ? 0 : Buffer.byteLength(d.oldText);
     const fresh = Buffer.byteLength(d.newText);
     const total = bytes + old + fresh;
-    if (
-      old > MAX_DIFF_BYTES ||
-      fresh > MAX_DIFF_BYTES ||
-      total > MAX_CALL_DIFF_BYTES ||
-      total > room
-    ) {
+    const fits =
+      old <= MAX_DIFF_BYTES &&
+      fresh <= MAX_DIFF_BYTES &&
+      total <= MAX_CALL_DIFF_BYTES &&
+      total <= room;
+    const grown = fits ? escaped + escapedBytes(d.oldText) + escapedBytes(d.newText) : 0;
+    if (!fits || grown > MAX_EVENT_BYTES - TOOL_EVENT_ROOM) {
       tooLarge = true;
       continue;
     }
     kept.push(d);
     bytes = total;
+    escaped = grown;
   }
   return { filePath, kept, bytes, tooLarge, others: others.size };
 }
