@@ -4,11 +4,11 @@ import { configHookRun, configHookSample } from "../configApi";
 import { MAX_SAMPLE_BYTES, NOT_SANDBOX_LINE } from "../limits";
 import type { ConfigOverview, HookRow, HookRun } from "../types";
 import { Code, errorText, Text } from "../view/text";
+import { TEXT_OUTPUT_OPEN } from "./words";
 
 const RUN_LINE =
   "The command runs as you, starting in an empty scratch folder, for at most 60 seconds, " +
   "with this input and without Peroun's keys. You will be asked to confirm it.";
-const TEXT_OUTPUT_OPEN = "Output still open; stopped reading";
 const OUTCOMES: Record<HookRun["outcome"], string> = {
   continues: "Continues",
   context: "Continues; the output is added as context",
@@ -57,9 +57,6 @@ function Output({ label, text, cut }: { label: string; text: string; cut: number
 function Result({ run }: { run: HookRun }) {
   return (
     <div className="cfg-section">
-      <p className="cfg-hook-outcome" role="status">
-        {OUTCOMES[run.outcome]}
-      </p>
       {run.timedOut && <p className="cfg-warn">Stopped at the time limit</p>}
       <p className="cfg-line">
         Exit code {run.code ?? "none"}, {(run.ms / 1000).toFixed(1)} s
@@ -157,7 +154,15 @@ function Runner({ hookId }: { hookId: string }) {
           <Text text={error} />
         </p>
       )}
-      {result === null && <p role="status">Not run</p>}
+      <p className="cfg-hook-outcome" role="status">
+        {running
+          ? "Running…"
+          : result === null
+            ? "Not run"
+            : result
+              ? OUTCOMES[result.outcome]
+              : ""}
+      </p>
       {result && <Result run={result} />}
     </>
   );

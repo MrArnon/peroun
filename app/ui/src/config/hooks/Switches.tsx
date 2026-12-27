@@ -3,10 +3,10 @@ import { configPreview } from "../configApi";
 import type { ConfigOverview, Level, SettingsEdit } from "../types";
 import { joinWords, LEVEL_WORDS, targetOf, writableLevels } from "../view/text";
 import { type Make, useHookReview } from "./review";
+import { TEXT_MANAGED } from "./words";
 
 type Done = (saved: boolean) => void;
 
-const TEXT_MANAGED = "Managed settings are read-only";
 const KEY = ["disableAllHooks"];
 // Highest first: the highest level that sets the key decides.
 const RANK: Level[] = ["managed", "commandLine", "local", "project", "user"];

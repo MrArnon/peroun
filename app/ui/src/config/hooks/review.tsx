@@ -16,7 +16,8 @@ const outcomeLine = (r: Exclude<ConfigSaved, { kind: "saved" }>) =>
 
 /**
  * Reviews and saves each preview in turn, then calls `onDone(true)`. A cancel ends the walk and
- * calls `onDone` unless `stay` keeps the form open and nothing was saved yet.
+ * calls `onDone` unless `stay` keeps the form open and nothing was saved yet. A preview that fails
+ * after a save leaves the error and a "Done" that reports the save.
  */
 export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
   const [open, setOpen] = useState<Open | null>(null);
@@ -76,6 +77,16 @@ export function useHookReview(onDone: (saved: boolean) => void, stay = false) {
         <p className="cfg-error" role="alert">
           <Text text={error} />
         </p>
+      )}
+      {error !== null && saved.current && (
+        <>
+          <p className="cfg-line">The changes reviewed before this one were saved</p>
+          <div className="cfg-actions">
+            <button type="button" className="cfg-button" onClick={() => onDone(true)}>
+              Done
+            </button>
+          </div>
+        </>
       )}
       {open && (
         <ConfigDiffSlot
