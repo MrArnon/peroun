@@ -45,3 +45,6 @@ From the final review of Plan 8:
   the run to one of them, refusing only a shell Peroun does not run.
 - The in-process line diff that previews use without git writes hunk headers without git's
   function context (the text after the second `@@`).
+- Writes to a level the view shows as read-only: when the agent reads its user settings from
+  another folder, the forms and hook switches still write the user file Peroun knows; refuse them
+  as the view does.
