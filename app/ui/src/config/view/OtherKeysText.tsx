@@ -26,7 +26,8 @@ export function OtherKeysText({ overview, openEditor }: Props) {
         const error = errors[s.level];
         return (
           <li key={s.level}>
-            <span className="cfg-level-word">{word}</span>{" "}
+            <span className="cfg-level-word">{word}</span>
+            {s.secret ? ": " : " "}
             {s.secret ? (
               <span className="cfg-line">{TEXT_SECRET_FILE}</span>
             ) : (

@@ -4,6 +4,8 @@ import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
 import { type AgentsFake, agentsCommand, isAgentsCommand } from "./fakeAgents";
 import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
+import { type ConfigFake, isConfigCommand } from "./fakeConfig";
+import { makeConfigCommand } from "./fakeConfigCore";
 import { type EditorFake, isEditorCommand, makeEditorCommand } from "./fakeEditor";
 import { extCommand } from "./fakeExt";
 import { isViewerCommand, makeViewerCommand, type ViewerFake } from "./fakeViewer";
@@ -30,6 +32,8 @@ export type Scene = {
   editor?: EditorFake;
   /** Other agents: their list, listing, sign-in, modes and options. */
   agents?: AgentsFake;
+  /** The agent configuration: its files, turned-off hooks and a test-run's result. */
+  config?: ConfigFake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -41,6 +45,7 @@ export function installFake(scene: Scene): void {
   const ext = scene.ext ?? structuredClone(EMPTY_EXT);
   const viewer = scene.viewer && makeViewerCommand(scene.viewer);
   const editor = scene.editor && makeEditorCommand(scene.editor);
+  const config = scene.config && makeConfigCommand(scene.config, () => scene.live);
   // The host answers a command before the agent's events about it arrive.
   const later = (key: string, event: AgentEvent) => {
     const n = ++seq;
@@ -103,6 +108,7 @@ export function installFake(scene: Scene): void {
             ? { outcome: "sent" }
             : (scene.notify ?? { outcome: "sent" });
         default: {
+          if (config && isConfigCommand(cmd)) return config(cmd, args);
           if (editor && isEditorCommand(cmd)) return editor(cmd, args);
           if (scene.agents && isAgentsCommand(cmd))
             return agentsCommand(cmd, args, scene.agents, later);
