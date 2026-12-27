@@ -122,7 +122,7 @@ impl Backups {
     }
 }
 
-// Callers from other lanes may pass a path that is not canonical; key by the canonical one.
+// A caller may pass a path that is not canonical; key by the canonical one.
 fn canonical(path: &Path) -> PathBuf {
     canonical_form(path).unwrap_or_else(|| path.to_path_buf())
 }
