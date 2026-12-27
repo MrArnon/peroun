@@ -107,9 +107,10 @@ break away (`CREATE_BREAKAWAY_FROM_JOB`) cannot leave it: when its parent's imme
 `libuv`'s (a non-detached child of `node`), it climbs to Peroun's job, starts and stays there;
 when its parent is directly in Peroun's job, its start fails with access denied. `terminate()` ends
 every process in the job with exit code 1. `process_ids()` lists the job's processes
-(`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits); the header is
-decoded in safe code from the buffer's words (64-bit targets only: word 0 holds the assigned count
-in its low half and the listed count in its high half; the ids follow from word 1). Dropping a
+(`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits, an error past
+65,536 ids); the header is decoded in safe code from the buffer's words (64-bit targets only: word
+0 holds the assigned count in its low half and the listed count in its high half; the ids follow
+from word 1). Dropping a
 `Job` closes its handle; the last handle closed ends every process still in it, and so does the
 app's exit or crash, since the system closes the handles of a process that ends. `Job` is `Send`
 and `Sync`. Errors are `std::io::Error::last_os_error()` with the call named in the message.
@@ -199,21 +200,21 @@ first 8,192 bytes is skipped). Matching uses the `regex` crate (Decision 26).
   lower case.
 - Home folders, in every scanned file, `SKIPPED` included (a lockfile is where a private registry
   mirror or a user folder shows up): every `/Users/<name>`, `/home/<name>` and
-  `<drive>:\Users\<name>` (with `\`, `\\` or `/` as separators), where `<name>` is the run of
-  `[A-Za-z0-9._-]` after the prefix, is a finding unless `<name>`, without case, is in
-  `SYNTHETIC_USERS` (the empty name, `a`, `demo`, `fake-user`, `me`, `runner`, `someone`). Rule
-  text: `home folder <match>`.
+  `<drive>:\Users\<name>` (with `\`, `\\` or `/` as separators, drive and `Users` in any case),
+  where `<name>` is the run of `[A-Za-z0-9._-]` after the prefix, is a finding unless `<name>`,
+  without case, is in `SYNTHETIC_USERS` (the empty name, `a`, `demo`, `fake-user`, `me`, `runner`,
+  `someone`). Rule text: `home folder <match>`.
 - Private words, in every scanned file, `SKIPPED` included, and in every tracked path: when
   `PEROUN_PRIVATE_WORDS` names a file, each of its lines that is not blank and does not start with
   `#`, trimmed, is a word. A line of a scanned file that holds a word, without case, is a finding
   whose rule text is `a private word`, never the word. An address or home-folder match that holds a
-  word is reported as `address holding a private word` or `home folder holding a private word`,
-  without the match, and replaces the line's `a private word` finding: a line gives one `a private
-  word` finding only when none of its masked findings exists, so a line whose only word sits in one
-  address or home folder gives exactly one finding. A tracked path that holds a word gives one
-  finding, line 1, rule `a private word in the path`, and every finding of that file shows the path
-  as `<a path holding a private word>`. So a shared log never shows a word of the list (Decision
-  27).
+  word, or any run of letters and digits of one, is reported as `address holding a private word`
+  or `home folder holding a private word`, without the match, and replaces the line's `a private
+  word` finding: a line gives one `a private word` finding only when none of its masked findings
+  exists, so a line whose only word sits in one address or home folder gives exactly one finding.
+  A tracked path that holds a word gives one finding, line 1, rule `a private word in the path`,
+  and every finding of that file shows the path as `<a path holding a private word>`. So a shared
+  log never shows a word of the list (Decision 27).
 - The variable unset or empty: the other rules run and the step says "private words: not set".
   Set to a file that cannot be read: the step fails with the path. Set and read: it says "private
   words: <n>". The list lives outside the repository, on the owner's machine (Decision 13).
@@ -227,11 +228,14 @@ line after the note.
 
 - In `xtask/docker/*.Dockerfile`, every `FROM` names `<image>[:<tag>]@sha256:<64 lowercase hex>`
   (an optional `--platform=` flag and `AS <stage>` allowed), or a stage named by an earlier
-  `AS`. Rule text: `FROM without a digest`.
+  `AS`. Rule text: `FROM without a digest`. A `COPY --from=` value is held to the same rule (a
+  stage's number also passes).
 - In the same files, every `RUN` instruction (its continuation lines joined) that holds the word
-  `curl` or `wget` also holds `sha256sum -c` or `sha256sum --check`. Rule text: `download without
-  a checksum`.
-- In `.github/workflows/*.yml`, every `uses:` value is a local path (`./…`) or
+  `curl` or `wget` also holds `sha256sum -c` or `sha256sum --check`, and every `ADD` with an
+  `http://`, `https://` or `git@` source has a `--checksum=sha256:` flag. Rule text: `download
+  without a checksum`.
+- In `.github/workflows/*.yml` and `*.yaml`, and in every `action.yml` or `action.yaml` under
+  `.github/`, every `uses:` value is a local path (`./…`) or
   `<owner>/<repo>[/<path>]@<40 lowercase hex>`. Rule text: `action not pinned by SHA`.
 
 **unsafe code** (`xtask/src/unsafe_code.rs`). AGENTS.md's "Unsafe code" section holds a table
@@ -240,6 +244,9 @@ expanding the root manifest's `[workspace] members` globs (today `crates/*`, `ap
 `xtask`) to folders holding a `Cargo.toml`; a tracked manifest elsewhere, such as the editor
 fixture's `fixtures/editor/lsp/rust/Cargo.toml`, is not a member.
 
+- The root manifest's `[workspace.lints.rust]` sets `unsafe_code` to `"forbid"` (as a string or
+  as `level`). Rule text: `workspace unsafe_code is not forbid`, at the line of the `unsafe_code`
+  key, else of the table's header, else line 1.
 - Every workspace member's `Cargo.toml` has `[lints]` with `workspace = true`, except an excepted
   crate. Rule text: `<crate>: not on the workspace lints`.
 - An excepted crate's manifest has no `[lints] workspace` key and its own `[lints.rust]` and
@@ -786,3 +793,18 @@ verification record lists them under "Open: owner".
 6. **Checks that need a token**: `gh attestation verify` on a downloaded release file (and the
    attestation lookup, if the public endpoint asks for a token), and a rerun of a release workflow
    job that failed for a passing reason (a hosted runner's fault), from the run's page.
+
+## Amendments from the final review
+
+- **Workspace lint.** The `unsafe code` step also checks that the root manifest still forbids
+  `unsafe_code` (the first bullet of that step), since every crate outside the exceptions relies on
+  it and the excepted crate's expected tables follow the workspace's.
+- **Windows home folders without case.** The drive form of the home-folder rule matches the drive
+  letter and `Users` in any case, as Windows reads them (`c:\users\<name>`).
+- **Parts of a word.** An address or home-folder match is masked when it holds any run of letters
+  and digits of a listed word, not only the whole word, so a match that stops inside a multi-part
+  word (`/Users/<first>` against `<first> <last>`) shows no part of it.
+- **More image and action forms.** The `image pins` step also reads `ADD` downloads, `COPY --from=`
+  images, `.yaml` workflows and composite actions' `action.yml` files under `.github/`.
+- **A list that does not fit.** `process_ids()` answers an error, not a cut list, when the job
+  still holds more ids than fit in 65,536.

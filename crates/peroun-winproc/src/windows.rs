@@ -194,9 +194,14 @@ impl Job {
             let header = words[0] as u64;
             let assigned = header & 0xFFFF_FFFF;
             let listed = header >> 32;
-            if (cut || assigned > listed) && ids < MOST_IDS {
-                ids *= 2;
-                continue;
+            if cut || assigned > listed {
+                if ids < MOST_IDS {
+                    ids *= 2;
+                    continue;
+                }
+                return Err(io::Error::other(format!(
+                    "QueryInformationJobObject: more than {MOST_IDS} processes"
+                )));
             }
             let listed = usize::try_from(listed).map_or(ids, |n| n.min(ids));
             return Ok(words[1..=listed].iter().map(|&id| id as u32).collect());

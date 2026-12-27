@@ -159,7 +159,8 @@ gh pr create --repo microsoft/winget-pkgs --head "MrArnon:peroun-$v" \
 ```
 
 Later versions use the title "New version: Peroun.Peroun version $v" for the commit and the pull
-request. Microsoft reviews the pull request before `winget install Peroun.Peroun` works.
+request. The winget maintainers review the pull request before `winget install Peroun.Peroun`
+works.
 
 ## apt repository (owner-run)
 
@@ -180,11 +181,23 @@ v=0.10.0
 gh release download "v$v" --repo MrArnon/peroun --pattern '*.deb' --dir "/tmp/peroun-$v"
 cargo xtask apt-repo "$v" "/tmp/peroun-$v" target/apt
 gpg --armor --export "Peroun releases" > target/apt/peroun.asc
-gpg --local-user "Peroun releases" --clearsign -o target/apt/InRelease target/apt/Release
-gpg --local-user "Peroun releases" --armor --detach-sign -o target/apt/Release.gpg target/apt/Release
+gpg --yes --local-user "Peroun releases" --clearsign -o target/apt/InRelease target/apt/Release
+gpg --yes --local-user "Peroun releases" --armor --detach-sign -o target/apt/Release.gpg target/apt/Release
 gh release upload apt --repo MrArnon/peroun --clobber target/apt/Packages \
   target/apt/Packages.gz target/apt/Release target/apt/InRelease target/apt/Release.gpg \
   target/apt/peroun.asc
+```
+
+The key expires two years after it was made (`gpg --list-keys "Peroun releases"` shows the date).
+A month before, extend it, export it again and upload it; then say in the release notes that apt
+users fetch `peroun.asc` into `/etc/apt/keyrings` again (as the apt instructions do), since
+their copy still carries the old date and `apt update` fails once it passes:
+
+```sh
+key=$(gpg --list-keys --with-colons "Peroun releases" | awk -F: '/^fpr/ { print $10; exit }')
+gpg --quick-set-expire "$key" 2y
+gpg --armor --export "Peroun releases" > target/apt/peroun.asc
+gh release upload apt --repo MrArnon/peroun --clobber target/apt/peroun.asc
 ```
 
 Then check it in a throwaway container (headless; it installs nothing on the machine itself):

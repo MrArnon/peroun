@@ -127,3 +127,74 @@ fn the_repository_is_pinned() {
     let findings = scan(root).unwrap();
     assert!(findings.is_empty(), "{findings:?}");
 }
+
+#[test]
+fn add_downloads_and_copied_images_are_pinned() {
+    let url = "https://example.test/tool.tgz";
+    let bare = with_from(&format!("ADD {url} /opt/tool.tgz\n"));
+    assert_eq!(
+        dockerfile_findings(DOCKERFILE, &bare),
+        vec![finding(DOCKERFILE, 2, "download without a checksum")]
+    );
+    let checked = with_from(&format!(
+        "ADD --checksum=sha256:{} {url} /opt/tool.tgz\nADD local.txt /opt/\n",
+        digest()
+    ));
+    let findings = dockerfile_findings(DOCKERFILE, &checked);
+    assert!(findings.is_empty(), "{findings:?}");
+
+    let staged = format!(
+        "FROM rust:1@sha256:{d} AS build\nFROM rust:1@sha256:{d}\n\
+         COPY --from=build /a /a\nCOPY --from=0 /b /b\n\
+         COPY --from=node:24@sha256:{d} /c /c\n",
+        d = digest()
+    );
+    let findings = dockerfile_findings(DOCKERFILE, &staged);
+    assert!(findings.is_empty(), "{findings:?}");
+    let tagged = with_from("COPY --from=node:24 /usr/local/bin/node /usr/local/bin/node\n");
+    assert_eq!(
+        dockerfile_findings(DOCKERFILE, &tagged),
+        vec![finding(DOCKERFILE, 2, "FROM without a digest")]
+    );
+}
+
+#[test]
+fn yaml_workflows_and_local_actions_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let unpinned = "steps:\n  - uses: actions/checkout@v7\n";
+    let files = [
+        ".github/workflows/a.yaml",
+        ".github/actions/setup/action.yml",
+        ".github/actions/other/action.yaml",
+        ".github/workflows/nested/b.yml",
+        "docs/action.yml",
+    ];
+    for path in files {
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, unpinned).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "-A"][..]] {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir.path())
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    let mut paths: Vec<String> = scan(dir.path())
+        .unwrap()
+        .into_iter()
+        .map(|f| f.path)
+        .collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            ".github/actions/other/action.yaml",
+            ".github/actions/setup/action.yml",
+            ".github/workflows/a.yaml",
+        ]
+    );
+}

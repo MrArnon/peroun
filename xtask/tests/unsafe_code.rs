@@ -230,3 +230,53 @@ fn the_repository_follows_the_unsafe_rule() {
         .collect();
     assert_eq!(krates, vec!["peroun-winproc"]);
 }
+
+#[test]
+fn a_workspace_that_does_not_forbid_unsafe_code_is_found() {
+    let agents = agents_md("None yet.\n");
+    let member = member_manifest("a");
+    let forbid_line = WORKSPACE
+        .lines()
+        .position(|l| l.starts_with("unsafe_code"))
+        .unwrap()
+        + 1;
+    let level = "unsafe_code = { level = \"forbid\", priority = 0 }";
+    let lowered = [
+        (WORKSPACE.replace("\"forbid\"", "\"deny\""), forbid_line),
+        (WORKSPACE.replace("\"forbid\"", "\"allow\""), forbid_line),
+        (WORKSPACE.replace("unsafe_code = \"forbid\"\n", ""), 5),
+        (
+            "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n".to_string(),
+            1,
+        ),
+    ];
+    for (workspace, line) in lowered {
+        let dir = git_repo(&[
+            ("Cargo.toml", workspace.as_str()),
+            ("AGENTS.md", agents.as_str()),
+            ("crates/a/Cargo.toml", member.as_str()),
+        ]);
+        let findings = scan(dir.path()).unwrap();
+        assert_eq!(
+            findings,
+            vec![xtask::references::Finding {
+                path: "Cargo.toml".into(),
+                line,
+                rule: "workspace unsafe_code is not forbid".into(),
+            }],
+            "{workspace}"
+        );
+    }
+
+    for workspace in [
+        WORKSPACE.to_string(),
+        WORKSPACE.replace("unsafe_code = \"forbid\"", level),
+    ] {
+        let dir = git_repo(&[
+            ("Cargo.toml", workspace.as_str()),
+            ("AGENTS.md", agents.as_str()),
+            ("crates/a/Cargo.toml", member.as_str()),
+        ]);
+        assert_eq!(scan(dir.path()).unwrap(), vec![], "{workspace}");
+    }
+}
