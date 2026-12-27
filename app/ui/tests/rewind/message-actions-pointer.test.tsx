@@ -29,7 +29,7 @@ type StoreEvent = Parameters<Store["dispatch"]>[1];
 
 let store: Store;
 
-function idleMessage() {
+async function idleMessage() {
   act(() => {
     store.dispatch(
       "s-1",
@@ -38,6 +38,7 @@ function idleMessage() {
     );
     store.dispatch("s-1", { kind: "turnEnd", isError: false, durationMs: 1 } as StoreEvent, 2);
   });
+  await screen.findByRole("button", { name: "Message actions" });
 }
 
 const trigger = () => screen.getByRole("button", { name: "Message actions" });
@@ -53,8 +54,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-test("pointer_presses_keep_focus_in_place", () => {
-  idleMessage();
+test("pointer_presses_keep_focus_in_place", async () => {
+  await idleMessage();
   expect(fireEvent.mouseDown(trigger())).toBe(false);
   fireEvent.click(trigger());
   const menu = screen.getByRole("menu");
@@ -63,16 +64,16 @@ test("pointer_presses_keep_focus_in_place", () => {
   expect(fireEvent.mouseDown(item)).toBe(false);
 });
 
-test("second_click_on_the_button_closes_the_menu", () => {
-  idleMessage();
+test("second_click_on_the_button_closes_the_menu", async () => {
+  await idleMessage();
   fireEvent.click(trigger());
   fireEvent.click(trigger());
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   expect(document.activeElement).toBe(trigger());
 });
 
-test("arrow_keys_on_the_button_open_the_menu", () => {
-  idleMessage();
+test("arrow_keys_on_the_button_open_the_menu", async () => {
+  await idleMessage();
   fireEvent.keyDown(trigger(), { key: "ArrowUp" });
   const items = within(screen.getByRole("menu")).getAllByRole("menuitem");
   expect(document.activeElement).toBe(items[2]);

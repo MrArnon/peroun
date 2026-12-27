@@ -28,7 +28,7 @@ const buttonIn = (root: Element | null, text: string) =>
 type Held = { cmTile?: { root?: { view?: EditorView } } };
 
 // The library keeps its view on the content element; reading it there keeps the library lazy.
-const viewOf = (dom: HTMLElement) =>
+export const viewOf = (dom: HTMLElement) =>
   (dom.querySelector(".cm-content") as (HTMLElement & Held) | null)?.cmTile?.root?.view ?? null;
 
 // Opens the next picked file in pane `n` and turns on editing, as File → Open File… then Edit.
@@ -45,7 +45,7 @@ async function edit(n = 1): Promise<EditorView> {
 
 const lineAt = (view: EditorView, n: number) => view.state.doc.line(n);
 
-function retype(view: EditorView, n: number, text: string) {
+export function retype(view: EditorView, n: number, text: string) {
   const line = lineAt(view, n);
   view.dispatch({
     changes: { from: line.from, to: line.to, insert: text },
@@ -66,7 +66,7 @@ function unsaved(view: EditorView) {
   retype(view, 9, "  let last: unknown = undefined;");
 }
 
-const press = (view: EditorView, key: string, code: string, mod = true) => {
+export const press = (view: EditorView, key: string, code: string, mod = true) => {
   const mac = currentPlatform() === "mac";
   view.contentDOM.dispatchEvent(
     new KeyboardEvent("keydown", {

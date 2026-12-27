@@ -1,32 +1,36 @@
 import type { ReactNode } from "react";
 
-export type IconName =
-  | "sessions"
-  | "files"
-  | "extensions"
-  | "settings"
-  | "chat"
-  | "terminal"
-  | "transcript"
-  | "close"
-  | "split"
-  | "plus"
-  | "search"
-  | "send"
-  | "stop"
-  | "check"
-  | "error"
-  | "spinner"
-  | "file"
-  | "folder"
-  | "branch"
-  | "chevron-right"
-  | "chevron-down"
-  | "warning"
-  | "info"
-  | "dot"
-  | "mode-dot"
-  | "brand";
+export const ICON_NAMES = Object.freeze([
+  "sessions",
+  "files",
+  "extensions",
+  "settings",
+  "chat",
+  "terminal",
+  "transcript",
+  "close",
+  "split",
+  "plus",
+  "search",
+  "send",
+  "stop",
+  "check",
+  "error",
+  "spinner",
+  "file",
+  "folder",
+  "branch",
+  "chevron-right",
+  "chevron-down",
+  "warning",
+  "info",
+  "dot",
+  "mode-dot",
+  "brand",
+  "config",
+] as const);
+
+export type IconName = (typeof ICON_NAMES)[number];
 
 const PATHS: Record<IconName, ReactNode> = {
   sessions: (
@@ -178,6 +182,14 @@ const PATHS: Record<IconName, ReactNode> = {
         strokeLinejoin="miter"
         d="M11 2 6.2 7.6l3.6 1L5 14"
       />
+    </>
+  ),
+  config: (
+    <>
+      <path d="M2 4h5M11 4h3M2 8h2M8 8h6M2 12h7M13 12h1" />
+      <circle cx="9" cy="4" r="1.5" />
+      <circle cx="6" cy="8" r="1.5" />
+      <circle cx="11" cy="12" r="1.5" />
     </>
   ),
 };

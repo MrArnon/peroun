@@ -2,6 +2,10 @@ use peroun_cli::command::Scope;
 use peroun_cli::mcp::MASK;
 use peroun_cli::text::clean_line;
 
+use crate::config::confirm::confirm_text;
+use crate::config::consent::plugin_on_change;
+use crate::config::types::TEXT_CONFIRM_CODE_TITLE;
+
 const HEALTH_SECRET: &str = "\nAn argument looks like a secret. It will be kept in clear in \
                              Peroun's settings and passed on the health command's command line.";
 
@@ -37,6 +41,11 @@ pub enum ConsentRequest {
         total: usize,
         insertions: u64,
         deletions: u64,
+    },
+    /// Turning a plugin on: the code confirmation of the config write rule.
+    TurnOnPlugin {
+        id: String,
+        scope: Option<Scope>,
     },
 }
 
@@ -127,6 +136,13 @@ pub fn consent_text(request: &ConsentRequest) -> (String, String, String) {
             crate::agent::rewind::rewind_body(files, *total, *insertions, *deletions),
             "Rewind",
         ),
+        ConsentRequest::TurnOnPlugin { id, scope } => {
+            return (
+                TEXT_CONFIRM_CODE_TITLE.to_string(),
+                confirm_text(&[plugin_on_change(id, *scope)]),
+                "Turn on".to_string(),
+            );
+        }
         ConsentRequest::RemoveMarketplace { name, plugins } => {
             let list = if plugins.is_empty() {
                 "No installed plugin comes from it.".to_string()

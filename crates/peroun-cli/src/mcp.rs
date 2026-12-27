@@ -547,6 +547,26 @@ fn url_holds_secret(url: &str) -> bool {
     }
 }
 
+/// A value the word rule would mask on its own, whatever its name: a token-shaped word, a URL
+/// with user information, or the credential after `Bearer` or `Basic`.
+pub fn is_secret_value(value: &str) -> bool {
+    let words: Vec<&str> = value.split_whitespace().collect();
+    let scheme_word = |w: &&str| {
+        let core = trim_punctuation(w);
+        core.eq_ignore_ascii_case("bearer") || core.eq_ignore_ascii_case("basic")
+    };
+    words
+        .iter()
+        .any(|w| token_kind(trim_punctuation(w)).is_some())
+        || words
+            .iter()
+            .any(|w| redact_urls(w).is_some_and(|(_, secret)| secret))
+        || words.iter().any(|w| scheme_values(w).0.is_some())
+        || words
+            .split_last()
+            .is_some_and(|(_, head)| head.iter().any(scheme_word))
+}
+
 fn contains_secret_word(s: &str) -> bool {
     let s = s.to_ascii_lowercase();
     SECRET_WORDS.iter().any(|w| s.contains(w))
@@ -554,7 +574,7 @@ fn contains_secret_word(s: &str) -> bool {
 
 /// A name whose value is a secret: one of [`SECRET_NAMES`] anywhere, or one of
 /// [`SECRET_PARTS`] as a whole part.
-fn is_secret_name(name: &str) -> bool {
+pub fn is_secret_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     SECRET_NAMES.iter().any(|w| lower.contains(w)) || has_secret_part(name)
 }

@@ -47,10 +47,25 @@ function pdfDecoders(): Plugin {
   };
 }
 
+// In jsdom tests Vite turns `new URL(path, import.meta.url)` into a dev server address; tests
+// that read source files by it need the file URL itself.
+function fileUrlsInTests(): Plugin {
+  return {
+    name: "file-urls-in-tests",
+    enforce: "pre",
+    apply: () => !!process.env.VITEST,
+    transform(code, id) {
+      if (!/[\\/]tests[\\/]/.test(id) || !code.includes("import.meta.url")) return null;
+      return { code: code.replaceAll("import.meta.url", 'import.meta["url"]'), map: null };
+    },
+  };
+}
+
 const SHARED_VIEWER =
   /\/src\/(?:viewer\/(?:tokens\/|markdown\/|frame\/|viewerApi\.)|changes\/(?:visible|wordPairs|HunkView)\.)/;
 const SHARED_EDITOR = /\/src\/(?:editor\/editorApi\.|viewer\/code\/(?:changes\/|lines\.))/;
 const SHARED_AGENTS = /\/src\/agents\/agentsApi\./;
+const SHARED_CONFIG = /\/src\/config\/(?:configApi|limits|types)\./;
 
 function sharedOf(ids: string[], rule: RegExp): boolean {
   return (
@@ -76,6 +91,7 @@ function chunkFileName(chunk: { moduleIds: string[]; isDynamicEntry: boolean }):
   if (sharedOf(ids, SHARED_VIEWER)) return "assets/viewerShared-[hash].js";
   if (sharedOf(ids, SHARED_EDITOR)) return "assets/editorShared-[hash].js";
   if (sharedOf(ids, SHARED_AGENTS)) return "assets/agentsShared-[hash].js";
+  if (sharedOf(ids, SHARED_CONFIG)) return "assets/configShared-[hash].js";
   return "assets/[name]-[hash].js";
 }
 
@@ -95,7 +111,7 @@ export default defineConfig(() => ({
       thresholds: { lines: 80 },
     },
   },
-  plugins: [react(), pdfDecoders()],
+  plugins: [react(), pdfDecoders(), fileUrlsInTests()],
   resolve: {
     alias: [
       {

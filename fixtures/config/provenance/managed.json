@@ -1,0 +1,84 @@
+{
+  "effective": {
+    "env": {
+      "SAMPLE_VAR": "l"
+    },
+    "permissions": {
+      "allow": [
+        "Bash(echo sample)"
+      ],
+      "deny": [
+        "Bash(echo sample)",
+        "Read(./secrets/**)"
+      ]
+    },
+    "model": "m-managed"
+  },
+  "provenance": {
+    "env": {
+      "source": "local",
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
+    },
+    "permissions": {
+      "source": "managed",
+      "policyOrigin": "file"
+    },
+    "model": {
+      "source": "managed",
+      "policyOrigin": "file"
+    }
+  },
+  "sources": [
+    {
+      "source": "user",
+      "settings": {
+        "env": {
+          "SAMPLE_VAR": "u"
+        },
+        "permissions": {
+          "allow": [
+            "Bash(echo sample)"
+          ]
+        },
+        "model": "m-user"
+      },
+      "path": "/home/someone/.claude/settings.json"
+    },
+    {
+      "source": "project",
+      "settings": {
+        "permissions": {
+          "deny": [
+            "Bash(echo sample)"
+          ]
+        },
+        "model": "m-project"
+      },
+      "path": "/home/someone/beta-project/.claude/settings.json"
+    },
+    {
+      "source": "local",
+      "settings": {
+        "env": {
+          "SAMPLE_VAR": "l"
+        }
+      },
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
+    },
+    {
+      "source": "managed",
+      "settings": {
+        "permissions": {
+          "deny": [
+            "Read(./secrets/**)"
+          ]
+        },
+        "model": "m-managed"
+      },
+      "policyOrigin": "file"
+    }
+  ],
+  "machinePolicy": {
+    "didNotLoad": false
+  }
+}

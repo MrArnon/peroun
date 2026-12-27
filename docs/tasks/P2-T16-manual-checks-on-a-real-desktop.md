@@ -325,3 +325,58 @@ Anywhere:
 - [ ] The arm64 `.deb` installs on an arm64 Linux machine and Peroun starts.
 - [ ] Once the owner has published the apt repository, its README lines install Peroun on Debian
   or Ubuntu, and `apt policy peroun` shows the newest version.
+
+Agent configuration probe (P8-S1, before the Plan 8 lanes), in a release build on each system
+unless a row names one. P8-S1 ran the agent headlessly with a temporary home and a fake model
+service (`docs/spikes/s9-config-probe.md`); these rows need the real app, its native dialogs and
+the owner's own configuration:
+
+- [ ] The native code confirmation on macOS, Windows and Linux, for each of: a settings save that
+  adds a hook command, an `env` loader variable (`NODE_OPTIONS`), an allow rule, a removed deny
+  rule, a secret-looking value, and a hook test-run: the wording word for word, the exact text
+  never masked, which button has the focus, Tab reaches both buttons, Enter and Escape answer as
+  the spec says.
+- [ ] A code change of `MAX_CONFIRM_CHARS` characters in `MAX_CONFIRM_LINES` lines: each system's
+  dialog shows it whole (write down any system that cuts it or adds a scroll bar).
+- [ ] The folder dialog for an extra folder (`permissions.additionalDirectories`): it opens on
+  each system, Cancel adds nothing, a chosen folder appears in the form.
+- [ ] A real hook test-run by the owner: a hook of the owner's own on a real event, its output,
+  exit code and time as the panel shows them; on Windows, the shell it ran through (or the line
+  "Test runs are not available on Windows yet" if P8-S1's runner test has not reported).
+- [ ] "Restart session" on a real session after a change: a deny rule added (applies before the
+  restart), a `CLAUDE.md` edit (applies after it), a `model` change (the notice says new sessions
+  use it; the restarted session keeps its model).
+- [ ] A settings file kept in a dotfiles folder and linked into the config directory: it shows
+  read-only with the line that it links outside the agent's folders.
+
+Agent configuration (0.11.0), in a release build on macOS, Windows and Linux, on a real project
+with the owner's own configuration. The read-only rows come first; every change is undone before
+the next system:
+
+- [ ] "Agent configuration" in the activity bar with the project chosen: the Settings tab lists
+  the five levels with their files, the winning value of each setting at the level that sets it,
+  and the environment values that look secret shown hidden; "Everywhere" shows the managed and
+  user levels only.
+- [ ] The Hooks and Files tabs list the owner's hooks by event and level and every instructions,
+  agent, command, skill and output style file at its level; a managed item is read-only.
+- [ ] One form change (for example a permission rule at the project level): "Review" shows the
+  diff and what it reaches, "Save" writes it, the file keeps its other text and order, and
+  "Backups" then "Review restore" brings the old file back.
+- [ ] "Add hook" at the project level: the native confirmation's wording word for word, the
+  command shown whole, which button has the focus, Tab reaches both, Enter and Escape answer as
+  the spec says; "Cancel" writes nothing.
+- [ ] That hook turned off and on again: off, it leaves the settings file and shows as off; on,
+  it is back in its group with its matcher.
+- [ ] "Test run" on that hook with its sample: the native confirmation, then the exit code, the
+  time, both outputs and what the agent would do; a command that sleeps past its `timeout` shows
+  "Stopped at the time limit". On Windows the panel says "Test runs are not available on Windows
+  yet".
+- [ ] A `CLAUDE.md` edited in an editor tab: the save opens the review with the diff, "Save"
+  writes it and "Cancel" leaves the file as it was.
+- [ ] With a session open in the project, a saved change shows the restart notice in its chat;
+  "Restart session" (from the notice, and from the session menu) restarts it and the change
+  applies.
+- [ ] A settings file kept in a dotfiles folder and linked into the config directory: shown
+  read-only, its forms and hooks offer no change.
+- [ ] Every row of "Agent configuration probe (P8-S1)" above, again on 0.11.0.
+- [ ] About Peroun shows 0.11.0.

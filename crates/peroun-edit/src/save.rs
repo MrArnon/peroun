@@ -47,6 +47,51 @@ pub fn save(path: &Path, bytes: &[u8], base_hash: &str, limit: u64) -> Result<Sa
     result
 }
 
+/// Creates the file at `path` with `bytes`, never replacing one that exists; `private` keeps it
+/// to the owner.
+pub fn create(path: &Path, bytes: &[u8], private: bool) -> Result<Stamp, EditError> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
+        if private {
+            options.mode(0o600);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let mut file = match options.open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(EditError::Exists),
+        Err(e) => return Err(io_error(&e)),
+    };
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| file.metadata());
+    drop(file);
+    let meta = match written {
+        Ok(meta) => meta,
+        Err(e) => {
+            let _ = fs::remove_file(path);
+            return Err(io_error(&e));
+        }
+    };
+    #[cfg(unix)]
+    if let Ok(dir) = File::open(folder_of(path)) {
+        let _ = dir.sync_all();
+    }
+    Ok(stamp_of(bytes, &meta))
+}
+
 /// Whether this process may not write the file: effective access on Unix, so a file another
 /// user owns or without the owner's write bit counts; the read-only attribute elsewhere.
 #[cfg(unix)]

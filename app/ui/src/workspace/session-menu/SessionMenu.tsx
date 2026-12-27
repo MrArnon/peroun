@@ -13,6 +13,7 @@ import { AgentBadge, AgentsContext, agentName, withMarks } from "../../agents/Ag
 import { type AgentInfo, agentsList, agentsRefreshHistory } from "../../api";
 import { type SessionMarks, sessionMarks, setSessionMarks } from "../sessionMeta";
 import { RenameDialog } from "./RenameDialog";
+import { RestartContext } from "./restartable";
 import { FILTERS, type FilterProps, type ListMenuProps, type MenuProps } from "./SessionMenuSlot";
 
 export { markRead } from "../sessionMeta";
@@ -23,12 +24,15 @@ type Item = {
   checked?: boolean;
   submenu?: boolean;
   code?: boolean;
+  // id of the line saying why the item is off
+  offBy?: string;
 };
 
 type ListProps = {
   label: string;
   items: Item[];
   header?: ReactNode;
+  footer?: ReactNode;
   describedBy?: string;
   className: string;
   style?: CSSProperties;
@@ -37,7 +41,8 @@ type ListProps = {
   onClose: (back: boolean) => void;
 };
 
-function Menu({ label, items, header, describedBy, className, style, keep, onClose }: ListProps) {
+function Menu(props: ListProps) {
+  const { label, items, header, footer, describedBy, className, style, keep, onClose } = props;
   const ref = useRef<HTMLDivElement>(null);
   // Some engines blur a focused element as it is removed; that must not close what replaces it.
   const leaving = useRef(false);
@@ -121,8 +126,11 @@ function Menu({ label, items, header, describedBy, className, style, keep, onClo
           type="button"
           {...(radio ? { role: "menuitemradio", "aria-checked": i.checked } : { role: "menuitem" })}
           aria-haspopup={i.submenu ? "menu" : undefined}
+          aria-disabled={i.offBy ? true : undefined}
+          aria-describedby={i.offBy}
           tabIndex={-1}
           onClick={() => {
+            if (i.offBy) return;
             leaving.current = true;
             i.run();
           }}
@@ -131,6 +139,7 @@ function Menu({ label, items, header, describedBy, className, style, keep, onClo
           {i.code ? <code className="agent-badge">{i.label}</code> : i.label}
         </button>
       ))}
+      {footer}
     </div>
   );
 }
@@ -148,12 +157,15 @@ function refocus(opener: HTMLElement, id: string) {
   setTimeout(() => find()?.focus());
 }
 
-export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
+export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: MenuProps) {
   const [renaming, setRenaming] = useState(false);
   const agents = useContext(AgentsContext);
   // Another agent's session has no rename.
   const agent = opener.dataset.agent || agents.of(id);
   const agentHeader = useId();
+  const busyLine = useId();
+  const live = useContext(RestartContext)(id);
+  const restart = onRestart && !agent ? live : undefined;
   const [style] = useState(() => {
     const r = opener.getBoundingClientRect();
     return { left: x ?? r.left, top: y ?? r.bottom };
@@ -192,7 +204,26 @@ export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
         toggle("pinned", "Pin", "Unpin"),
         toggle("unread", "Mark as unread", "Mark as read"),
         toggle("archived", "Archive", "Unarchive"),
+        ...(restart
+          ? [
+              {
+                label: "Restart session",
+                offBy: restart.busy ? busyLine : undefined,
+                run: () => {
+                  done();
+                  onRestart?.(restart.key);
+                },
+              },
+            ]
+          : []),
       ]}
+      footer={
+        restart?.busy && (
+          <div role="none" id={busyLine} className="session-menu-agent">
+            Stop the agent first
+          </div>
+        )
+      }
       onClose={(back) => (back ? done() : onClose())}
     />,
     document.body,

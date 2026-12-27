@@ -1,0 +1,115 @@
+{
+  "effective": {
+    "env": {
+      "SAMPLE_VAR": "l",
+      "ANTHROPIC_MODEL": "m-env-local"
+    },
+    "permissions": {
+      "allow": [
+        "Bash(echo sample)"
+      ],
+      "deny": [
+        "Bash(echo sample)"
+      ],
+      "defaultMode": "acceptEdits"
+    },
+    "model": "m-project",
+    "hooks": {
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "echo sample"
+            }
+          ]
+        }
+      ]
+    },
+    "outputStyle": "sample-style",
+    "disableAllHooks": false
+  },
+  "provenance": {
+    "env": {
+      "source": "local",
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
+    },
+    "permissions": {
+      "source": "project",
+      "path": "/home/someone/beta-project/.claude/settings.json"
+    },
+    "model": {
+      "source": "project",
+      "path": "/home/someone/beta-project/.claude/settings.json"
+    },
+    "hooks": {
+      "source": "user",
+      "path": "/home/someone/.claude/settings.json"
+    },
+    "outputStyle": {
+      "source": "project",
+      "path": "/home/someone/beta-project/.claude/settings.json"
+    },
+    "disableAllHooks": {
+      "source": "local",
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
+    }
+  },
+  "sources": [
+    {
+      "source": "user",
+      "settings": {
+        "env": {
+          "SAMPLE_VAR": "u"
+        },
+        "permissions": {
+          "allow": [
+            "Bash(echo sample)"
+          ]
+        },
+        "model": "m-user",
+        "hooks": {
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo sample"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "path": "/home/someone/.claude/settings.json"
+    },
+    {
+      "source": "project",
+      "settings": {
+        "permissions": {
+          "deny": [
+            "Bash(echo sample)"
+          ],
+          "defaultMode": "acceptEdits"
+        },
+        "model": "m-project",
+        "outputStyle": "sample-style"
+      },
+      "path": "/home/someone/beta-project/.claude/settings.json"
+    },
+    {
+      "source": "local",
+      "settings": {
+        "env": {
+          "SAMPLE_VAR": "l",
+          "ANTHROPIC_MODEL": "m-env-local"
+        },
+        "disableAllHooks": false
+      },
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
+    }
+  ],
+  "machinePolicy": {
+    "didNotLoad": false
+  }
+}

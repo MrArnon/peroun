@@ -556,6 +556,7 @@ fn attachments_wait_only_for_open_sessions() {
         agent_session_id: None,
         profile_id: None,
         permission_mode: None,
+        model: None,
         state: state.to_string(),
         agent_id: None,
     };

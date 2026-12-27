@@ -9,8 +9,6 @@ import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
 import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
-import { MessageActions } from "./MessageActions";
-import { PermissionCard } from "./PermissionCard";
 import { thinkingPreview } from "./preview";
 import type { ChatItem } from "./reducer";
 import { ToolCard } from "./ToolCard";
@@ -22,6 +20,12 @@ const QuestionCard = lazy(() =>
 );
 const PlanCard = lazy(() => import("./PlanCard").then((m) => ({ default: m.PlanCard })));
 const HooksItem = lazy(() => import("./HooksItem").then((m) => ({ default: m.HooksItem })));
+const PermissionCard = lazy(() =>
+  import("./PermissionCard").then((m) => ({ default: m.PermissionCard })),
+);
+const MessageActions = lazy(() =>
+  import("./MessageActions").then((m) => ({ default: m.MessageActions })),
+);
 
 type Props = {
   items: ChatItem[];
@@ -86,12 +90,14 @@ const ItemView = memo(function ItemView({
             <div>{item.text}</div>
             <Attachments item={item} />
             {uuid && actions && (
-              <MessageActions
-                availability={actions.availability}
-                busy={actions.busy.has(uuid)}
-                onRewind={() => actions.onRewind(uuid)}
-                onFork={(rewind) => actions.onFork(uuid, item.text, rewind)}
-              />
+              <Suspense>
+                <MessageActions
+                  availability={actions.availability}
+                  busy={actions.busy.has(uuid)}
+                  onRewind={() => actions.onRewind(uuid)}
+                  onFork={(rewind) => actions.onFork(uuid, item.text, rewind)}
+                />
+              </Suspense>
             )}
           </div>
         </div>
@@ -121,7 +127,18 @@ const ItemView = memo(function ItemView({
         onRespond: (r: AgentResponse) => onRespond(item.requestId, r),
       };
       const ev = item.event;
-      if (ev.kind === "permissionRequest") return <PermissionCard event={ev} {...common} />;
+      if (ev.kind === "permissionRequest")
+        return (
+          <Suspense
+            fallback={
+              <div className="card card-collapsed" role="status">
+                Loading request…
+              </div>
+            }
+          >
+            <PermissionCard event={ev} {...common} />
+          </Suspense>
+        );
       if (ev.kind === "questionRequest")
         return (
           <Suspense

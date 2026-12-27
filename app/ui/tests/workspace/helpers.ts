@@ -25,11 +25,20 @@ export const live = (key: string, cwd: string, state: LiveSession["state"]): Liv
   state,
 });
 
-export const mocks: Record<string, Mock> = {};
-
-export const listeners: { agentEvent: ((p: AgentEventPayload) => void) | null } = {
-  agentEvent: null,
+type Shared = {
+  mocks: Record<string, Mock>;
+  listeners: { agentEvent: ((p: AgentEventPayload) => void) | null };
 };
+
+// Kept on the global object so a suite that resets its modules still reads the mocks the
+// freshly imported app calls.
+const holder = globalThis as { __perounApiMocks?: Shared };
+holder.__perounApiMocks ??= { mocks: {}, listeners: { agentEvent: null } };
+const shared: Shared = holder.__perounApiMocks;
+
+export const mocks: Record<string, Mock> = shared.mocks;
+
+export const listeners: Shared["listeners"] = shared.listeners;
 
 export const resetApi = () => {
   listeners.agentEvent = null;

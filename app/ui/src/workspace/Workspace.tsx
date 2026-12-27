@@ -44,6 +44,7 @@ import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import { ConfigViewSlot } from "../config/ConfigViewSlot";
 import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { QuickOpenSlot } from "../quickopen/QuickOpenSlot";
@@ -68,6 +69,7 @@ import { Pane } from "./Pane";
 import { SettingsSlot } from "./SettingsSlot";
 import { Shell, type ShellHandle } from "./Shell";
 import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
+import { RestartContext } from "./session-menu/restartable";
 import {
   canMoveHere,
   canSplit,
@@ -872,6 +874,27 @@ export function Workspace() {
   };
 
   const openLive = (key: string) => dispatch({ type: "activate", tabId: `chat:${key}` });
+  // Closes an open session through the core, keeping its tab, and resumes it there.
+  const restartLive = (key: string) => {
+    const paneId = state.panes.find((p) => p.tabs.includes(`chat:${key}`))?.id ?? state.focus;
+    const again = restartFor(key, paneId);
+    if (!again) return;
+    closing.current.add(key);
+    agentClose(key).then(
+      () => {
+        dispatch({ type: "liveState", key, state: "closed" });
+        again();
+      },
+      (e) => {
+        closing.current.delete(key);
+        fail(paneId, e);
+      },
+    );
+  };
+  const restartable = (id: string) => {
+    const l = state.live.find((s) => s.agentSessionId === id && s.state !== "closed" && !s.agentId);
+    return l && { key: l.key, busy: busy.has(l.key) };
+  };
 
   const openTranscript = (session: TranscriptSource & { gitBranch?: string | null }) => {
     if (session.gitBranch) transcriptBranches.current.set(session.id, session.gitBranch);
@@ -1136,6 +1159,7 @@ export function Workspace() {
             epoch={viewerEpoch(state, t)}
             openFile={openerFor(t.id)}
             agentBusy={busyFolders.some((f) => inside(f, t.path))}
+            config={t.config}
             onMode={modeFor(t.id)}
           />
         );
@@ -1193,19 +1217,22 @@ export function Workspace() {
       }
       sessions={
         <>
-          <LiveSessions
-            sessions={state.live}
-            attention={state.attention}
-            onOpen={openLive}
-            onDismiss={(key) => dispatch({ type: "dismissLive", key })}
-            onClearClosed={() =>
-              removeLive(
-                state.live
-                  .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
-                  .map((l) => l.key),
-              )
-            }
-          />
+          <RestartContext.Provider value={restartable}>
+            <LiveSessions
+              sessions={state.live}
+              attention={state.attention}
+              onOpen={openLive}
+              onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+              onRestart={restartLive}
+              onClearClosed={() =>
+                removeLive(
+                  state.live
+                    .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
+                    .map((l) => l.key),
+                )
+              }
+            />
+          </RestartContext.Provider>
           <SessionSidebar
             onSelectRow={openRow}
             empty={<EmptyState variant="history" />}
@@ -1214,6 +1241,13 @@ export function Workspace() {
         </>
       }
       settings={<SettingsSlot onProfilesChanged={loadProfileNames} />}
+      config={
+        <ConfigViewSlot
+          folders={folders.map((path) => ({ path, label: lastSegment(path) }))}
+          visible={shownView === "config"}
+          openEditor={(path) => openerFor("config")(path, { edit: true, config: true })}
+        />
+      }
       extensions={
         <ExtensionsSlot
           onOpenTerminal={openCommandTerminal}

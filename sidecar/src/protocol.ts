@@ -28,7 +28,8 @@ export type Method =
   | "session/setConfig"
   | "session/authenticate"
   | "agent/listSessions"
-  | "agent/describe";
+  | "agent/describe"
+  | "config/resolve";
 
 export const MCP_LIVE_STATUSES = [
   "connected",
@@ -131,6 +132,23 @@ export type AgentDescription = {
 
 /** The `agent/process` notification: an agent program started or ended. */
 export type ProcessReport = { pid: number; startMs: number; running: boolean };
+
+/** One source the agent's settings merge read; the managed tier has no path. */
+export type ConfigTier = { source: string; path: string | null; keys: string[] };
+
+export type ConfigProvenance = {
+  tiers: ConfigTier[];
+  effective: {
+    model: string | null;
+    envModel: string | null;
+    defaultMode: string | null;
+    outputStyle: string | null;
+    disableAllHooks: boolean;
+    managedHooksOnly: boolean;
+    managedRulesOnly: boolean;
+  };
+  error: string | null;
+};
 
 export type StartParams = {
   sessionKey: string;

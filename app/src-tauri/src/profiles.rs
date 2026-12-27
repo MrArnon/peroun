@@ -226,7 +226,7 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
 }
 
 /// Credential sources a profile replaces, as the agent CLI reads them.
-const CREDENTIAL_ENV: [&str; 32] = [
+pub(crate) const CREDENTIAL_ENV: [&str; 32] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_CUSTOM_HEADERS",
@@ -261,7 +261,7 @@ const CREDENTIAL_ENV: [&str; 32] = [
     "CLAUDE_CODE_MARL_SORREL",
 ];
 
-const PROVIDER_SWITCHES: [&str; 9] = [
+pub(crate) const PROVIDER_SWITCHES: [&str; 9] = [
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
@@ -274,7 +274,7 @@ const PROVIDER_SWITCHES: [&str; 9] = [
 ];
 
 /// Endpoints that route model traffic around the profile's own.
-const ENDPOINT_ENV: [&str; 10] = [
+pub(crate) const ENDPOINT_ENV: [&str; 10] = [
     "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
     "CLAUDE_CODE_HOST_GATEWAY",
     "ANTHROPIC_UNIX_SOCKET",
@@ -416,6 +416,15 @@ impl ProfileStore {
         for p in self.read()? {
             out.push(self.with_secret_flag(p)?);
         }
+        Ok(out)
+    }
+
+    /// Each profile's id and name, the default first, read without the keychain.
+    pub fn names(&self) -> Result<Vec<(String, String)>, String> {
+        let _g = self.guard();
+        let inherit = Profile::inherit();
+        let mut out = vec![(inherit.id, inherit.name)];
+        out.extend(self.read()?.into_iter().map(|p| (p.id, p.name)));
         Ok(out)
     }
 

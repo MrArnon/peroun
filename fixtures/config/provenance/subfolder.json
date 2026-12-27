@@ -1,0 +1,23 @@
+{
+  "effective": {
+    "model": "m-user"
+  },
+  "provenance": {
+    "model": {
+      "source": "user",
+      "path": "/home/someone/.claude/settings.json"
+    }
+  },
+  "sources": [
+    {
+      "source": "user",
+      "settings": {
+        "model": "m-user"
+      },
+      "path": "/home/someone/.claude/settings.json"
+    }
+  ],
+  "machinePolicy": {
+    "didNotLoad": false
+  }
+}

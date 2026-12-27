@@ -145,6 +145,8 @@ pub struct LiveSession {
     pub profile_id: Option<String>,
     /// The mode the session was started with; None when the user's own settings decide.
     pub permission_mode: Option<String>,
+    /// The model the start named; None when the owner's settings decide.
+    pub model: Option<String>,
     pub state: String,
     /// `None` for the default agent.
     pub agent_id: Option<String>,
@@ -371,6 +373,7 @@ struct Shared {
     emit: EmitFn,
     timeout: Duration,
     inherit_env: Vec<(String, String)>,
+    env: peroun_paths::Env,
     inner: Mutex<Inner>,
     spawn: Mutex<()>,
     stopping: AtomicBool,
@@ -392,6 +395,7 @@ impl AgentHost {
                 emit: Box::new(emit),
                 timeout: REQUEST_TIMEOUT,
                 inherit_env: Vec::new(),
+                env: peroun_paths::Env::current(),
                 inner: Mutex::default(),
                 spawn: Mutex::new(()),
                 stopping: AtomicBool::new(false),
@@ -415,6 +419,52 @@ impl AgentHost {
             shared.inherit_env = vars;
         }
         self
+    }
+
+    /// The environment the host was built with, which its sessions start in.
+    #[must_use]
+    pub fn with_env(mut self, env: peroun_paths::Env) -> AgentHost {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.env = env;
+        }
+        self
+    }
+
+    /// The environment the agent starts with: Peroun's own merged with the login shell's.
+    pub fn agent_env(&self) -> &peroun_paths::Env {
+        &self.shared.env
+    }
+
+    /// Sends `method` to the sidecar outside any session, starting it if needed, and waits at
+    /// most `timeout` for the answer.
+    pub fn sidecar_request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let sidecar = self.ensure_sidecar()?;
+        self.shared
+            .request_within(&sidecar, method, params, timeout)
+    }
+
+    /// Posts `text` as a notice to the session `key`.
+    pub fn post_notice(&self, key: &str, text: &str) {
+        let event = json!({ "kind": "notice", "text": text });
+        let seq = {
+            let mut inner = lock(&self.shared.inner);
+            let open = inner
+                .sessions
+                .iter()
+                .any(|s| s.live.key == key && s.live.state != "closed");
+            if !open {
+                return;
+            }
+            inner.record(key, event.clone())
+        };
+        if let Some(seq) = seq {
+            self.shared.emit_event(key, event, seq);
+        }
     }
 
     pub fn start(
@@ -451,7 +501,11 @@ impl AgentHost {
         check_cwd(&req.cwd)?;
         let sidecar = self.ensure_sidecar()?;
         let notice = before();
-        let key = self.add_session(&sidecar, &req, None, notice);
+        let model = settings
+            .as_ref()
+            .and_then(|s| s["model"].as_str())
+            .map(str::to_string);
+        let key = self.add_session(&sidecar, &req, None, model, notice);
         let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
         let result = self.shared.request(&sidecar, "session/start", params);
         self.started(key, result)
@@ -461,7 +515,7 @@ impl AgentHost {
     pub fn start_agent(&self, req: StartRequest, launch: &Launch) -> Result<String, String> {
         check_agent_start(&req)?;
         let sidecar = self.ensure_sidecar()?;
-        let key = self.add_session(&sidecar, &req, Some(launch.agent_id.clone()), None);
+        let key = self.add_session(&sidecar, &req, Some(launch.agent_id.clone()), None, None);
         let mut params = json!({
             "sessionKey": key,
             "cwd": req.cwd,
@@ -483,6 +537,7 @@ impl AgentHost {
         sidecar: &Sidecar,
         req: &StartRequest,
         agent_id: Option<String>,
+        model: Option<String>,
         notice: Option<String>,
     ) -> String {
         let (key, noticed) = {
@@ -496,6 +551,7 @@ impl AgentHost {
                 agent_session_id: None,
                 profile_id: req.profile_id.clone(),
                 permission_mode: req.permission_mode.clone(),
+                model,
                 state: "starting".to_string(),
                 agent_id,
             };
@@ -1704,6 +1760,7 @@ mod history_tests {
             agent_session_id: None,
             profile_id: None,
             permission_mode: None,
+            model: None,
             state: "ready".into(),
             agent_id: None,
         };

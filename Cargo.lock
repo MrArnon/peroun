@@ -3065,6 +3065,7 @@ dependencies = [
  "notify-rust",
  "peroun-agents",
  "peroun-cli",
+ "peroun-config",
  "peroun-docs",
  "peroun-edit",
  "peroun-git",
@@ -3113,6 +3114,18 @@ dependencies = [
  "peroun-secrets",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "peroun-config"
+version = "0.10.0"
+dependencies = [
+ "peroun-cli",
+ "peroun-paths",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]

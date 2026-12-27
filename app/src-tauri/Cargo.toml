@@ -20,6 +20,7 @@ anyhow = "1.0.105"
 serde = { version = "1", features = ["derive"] }
 peroun-agents = { path = "../../crates/peroun-agents" }
 peroun-cli = { path = "../../crates/peroun-cli" }
+peroun-config = { path = "../../crates/peroun-config" }
 peroun-git = { path = "../../crates/peroun-git" }
 peroun-index = { path = "../../crates/peroun-index" }
 peroun-paths = { path = "../../crates/peroun-paths" }

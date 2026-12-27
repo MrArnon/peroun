@@ -36,6 +36,8 @@ pub enum Origin {
     Picked,
     Relative,
     Server,
+    /// The configuration view's own grant: the file alone is its root.
+    Config,
 }
 
 #[derive(Default)]
@@ -122,14 +124,25 @@ impl ViewerState {
         self.open(granted, true, Origin::Picked)
     }
 
+    /// A config file, granted with itself as root, so nothing beside it opens from its tab.
+    pub fn admit_config(&self, path: &Path) -> Result<(String, Granted), String> {
+        let real = regular_file(path).ok_or(REFUSED)?;
+        let granted = Granted {
+            root: real.clone(),
+            path: real,
+        };
+        self.grant(&granted, Origin::Config);
+        self.open(granted, true, Origin::Config)
+    }
+
     /// A resource named relative to the id's file, admitted only inside the id's root. An id a
-    /// language server's answer granted opens nothing beside it.
+    /// language server's answer or the configuration view granted opens nothing beside it.
     pub fn admit_relative(&self, id: &str, rel: &str) -> Result<(String, Granted), String> {
         let given = Path::new(rel);
         if rel.is_empty() || rel.contains('\0') || anchored(given) || stream_name(rel) {
             return Err(REFUSED.into());
         }
-        if self.origin(id) == Some(Origin::Server) {
+        if matches!(self.origin(id), Some(Origin::Server | Origin::Config)) {
             return Err(REFUSED.into());
         }
         let base = self.granted_in(id).map_err(|_| REFUSED)?;

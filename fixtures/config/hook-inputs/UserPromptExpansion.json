@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/tmp/hook-run-0000000000000000/transcript.jsonl",
+  "cwd": "/tmp/hook-run-0000000000000000",
+  "hook_event_name": "UserPromptExpansion",
+  "prompt_id": "00000000-0000-4000-8000-000000000001",
+  "permission_mode": "default",
+  "expansion_type": "slash_command",
+  "command_name": "sample-cmd",
+  "command_args": "",
+  "command_source": "projectSettings",
+  "prompt": "/sample-cmd"
+}

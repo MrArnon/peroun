@@ -196,6 +196,7 @@ test("ready_without_features_keeps_everything", async () => {
 
   setUp("k-default");
   expect(await screen.findByText("fake question")).toBeInTheDocument();
+  await screen.findByRole("button", { name: "Message actions" });
   expect(actionNames()).toEqual([REWIND, FORK, FORK_REWIND]);
   expect(mcpMarks()).toBe(withAll);
   expect(screen.getByRole("button", { name: STRIP })).toBeInTheDocument();

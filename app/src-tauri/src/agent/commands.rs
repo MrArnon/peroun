@@ -251,7 +251,7 @@ pub fn build_host(
     script: PathBuf,
     emit: impl Fn(&str, Value) + Send + Sync + 'static,
 ) -> (AgentHost, Option<PathBuf>) {
-    let host = AgentHost::new(sidecar_spec(env, script), emit);
+    let host = AgentHost::new(sidecar_spec(env, script), emit).with_env(env.clone());
     (host, peroun_paths::find_claude(env))
 }
 

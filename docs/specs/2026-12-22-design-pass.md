@@ -51,7 +51,8 @@ several sessions side by side, and the reading experience is where most time is 
   naming the chunk.
 - No new runtime dependencies. Icons are an inline SVG set of at most 24 icons in one module,
   drawn on a 16 px grid with `currentColor` strokes; paths may be taken from Lucide (ISC,
-  allowlisted) with attribution in `THIRD_PARTY_NOTICES.md`, or drawn by hand.
+  allowlisted) with attribution in `THIRD_PARTY_NOTICES.md`, or drawn by hand. Raised to 26 by
+  Plans 3 to 6 and to 27 by Plan 8, spec Decision 4.
 - Motion: 120 ms opacity or height transitions only; none under `prefers-reduced-motion`.
 - Long lists stay virtualized; streaming re-renders only the streaming item (already true).
 
