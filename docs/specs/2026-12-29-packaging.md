@@ -107,9 +107,10 @@ break away (`CREATE_BREAKAWAY_FROM_JOB`) cannot leave it: when its parent's imme
 `libuv`'s (a non-detached child of `node`), it climbs to Peroun's job, starts and stays there;
 when its parent is directly in Peroun's job, its start fails with access denied. `terminate()` ends
 every process in the job with exit code 1. `process_ids()` lists the job's processes
-(`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits); the header is
-decoded in safe code from the buffer's words (64-bit targets only: word 0 holds the assigned count
-in its low half and the listed count in its high half; the ids follow from word 1). Dropping a
+(`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits, an error past
+65,536 ids); the header is decoded in safe code from the buffer's words (64-bit targets only: word
+0 holds the assigned count in its low half and the listed count in its high half; the ids follow
+from word 1). Dropping a
 `Job` closes its handle; the last handle closed ends every process still in it, and so does the
 app's exit or crash, since the system closes the handles of a process that ends. `Job` is `Send`
 and `Sync`. Errors are `std::io::Error::last_os_error()` with the call named in the message.
@@ -805,3 +806,5 @@ verification record lists them under "Open: owner".
   word (`/Users/<first>` against `<first> <last>`) shows no part of it.
 - **More image and action forms.** The `image pins` step also reads `ADD` downloads, `COPY --from=`
   images, `.yaml` workflows and composite actions' `action.yml` files under `.github/`.
+- **A list that does not fit.** `process_ids()` answers an error, not a cut list, when the job
+  still holds more ids than fit in 65,536.
