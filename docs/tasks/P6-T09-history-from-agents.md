@@ -2,10 +2,10 @@
 id: P6-T09
 title: "History from agents"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T02]
-test_commit: null
-feat_commit: null
+test_commit: 68d3d3b72baba81ec5dea7f6c7ec88160bea20e1
+feat_commit: 8e60fac9a44cd56e42bbf46bb57d5ca70dc08dc3
 ---
 
 # P6-T09: History from agents

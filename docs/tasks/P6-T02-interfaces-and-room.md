@@ -2,10 +2,10 @@
 id: P6-T02
 title: "Interfaces and room"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-S1]
-test_commit: null
-feat_commit: null
+test_commit: c1836fec2317c2ca454847b92b53ae9be61da40d
+feat_commit: 9f755638af5d774a6c3f102aa6db955fcb77cece
 ---
 
 # P6-T02: Interfaces and room

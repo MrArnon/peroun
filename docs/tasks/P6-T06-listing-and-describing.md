@@ -2,10 +2,10 @@
 id: P6-T06
 title: "Listing and describing"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T03]
-test_commit: null
-feat_commit: null
+test_commit: 45cdacc3eb4fd84222ac910c47b4b014ad257857
+feat_commit: dd7fd43256b7e51a5c9e18c605cacc677d5bebd8
 ---
 
 # P6-T06: Listing and describing

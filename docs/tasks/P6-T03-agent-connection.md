@@ -2,10 +2,10 @@
 id: P6-T03
 title: "Agent connection"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T02]
-test_commit: null
-feat_commit: null
+test_commit: 8f46c67eb1062019094328950020e03180927c06
+feat_commit: 6d06d5b9fd8cde5689e91b866749f3d4fd99eec9
 ---
 
 # P6-T03: Agent connection

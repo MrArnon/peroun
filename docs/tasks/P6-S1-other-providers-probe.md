@@ -5,7 +5,7 @@ plan: plan-6-other-providers
 status: done
 depends_on: [P5-T19]
 test_commit: null
-feat_commit: 10ef99135f035fa2fa8e1d65a214bfe3f136c49e
+feat_commit: d5eee7da797a5b902cfbe5246ac171560224d735
 ---
 
 # P6-S1: Other providers probe

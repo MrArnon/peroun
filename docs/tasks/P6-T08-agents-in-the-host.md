@@ -2,10 +2,10 @@
 id: P6-T08
 title: "Agents in the host"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T07]
-test_commit: null
-feat_commit: null
+test_commit: 5c1ecdf559668f0a473ab2aa13a29a32033de877
+feat_commit: 5e959199074fb5a959e5c0964bf4a380bac7989a
 ---
 
 # P6-T08: Agents in the host

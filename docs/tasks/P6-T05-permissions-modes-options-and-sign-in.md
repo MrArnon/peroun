@@ -2,10 +2,10 @@
 id: P6-T05
 title: "Permissions, modes, options and sign-in"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T04]
-test_commit: null
-feat_commit: null
+test_commit: 61dc386559940589b67e8c680605ef605f0c91c7
+feat_commit: df07d29ebb1068a4663c8ce8669c7b2907ede9c0
 ---
 
 # P6-T05: Permissions, modes, options and sign-in

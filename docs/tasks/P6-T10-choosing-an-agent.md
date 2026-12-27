@@ -2,10 +2,10 @@
 id: P6-T10
 title: "Choosing an agent"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T02]
-test_commit: null
-feat_commit: null
+test_commit: 5769709a916fe0e262e470b0cb3d6fc41f6b163b
+feat_commit: 7ad98fa08929a3d63574f570d85767e0de1bb1de
 ---
 
 # P6-T10: Choosing an agent

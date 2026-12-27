@@ -2,10 +2,10 @@
 id: P6-T12
 title: "Settings → Agents"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T10]
-test_commit: null
-feat_commit: null
+test_commit: 4f3bf33affcc3bba5887904cafd54de0a50a9046
+feat_commit: cf13b4b871d943be02da4ebc5d5a2f15f6543715
 ---
 
 # P6-T12: Settings → Agents

@@ -2,10 +2,10 @@
 id: P6-T01
 title: "Other providers"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P2-T14, P6-T13]
 test_commit: null
-feat_commit: null
+feat_commit: fe30c3288f28515454e584cf2ecb38f930bd66b5
 ---
 
 # P6-T01: Other providers

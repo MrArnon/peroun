@@ -2,10 +2,10 @@
 id: P6-T13
 title: "Verification and 0.9.0"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T03, P6-T04, P6-T05, P6-T06, P6-T07, P6-T08, P6-T09, P6-T10, P6-T11, P6-T12]
-test_commit: null
-feat_commit: null
+test_commit: 36a5c9934de50d14c4871548d52164ae2877d758
+feat_commit: c3123bf754d3723ee8c165b3eeb33834d9b880ed
 ---
 
 # P6-T13: Verification and 0.9.0

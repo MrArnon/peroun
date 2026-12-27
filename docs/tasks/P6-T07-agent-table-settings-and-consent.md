@@ -2,10 +2,10 @@
 id: P6-T07
 title: "Agent table, settings and consent"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T02]
-test_commit: null
-feat_commit: null
+test_commit: 870319921f23f58155349982f0a8ca4f62aaa4d2
+feat_commit: c489c64a48d42491398494021ff7935b9bc50060
 ---
 
 # P6-T07: Agent table, settings and consent

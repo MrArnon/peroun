@@ -2,10 +2,10 @@
 id: P6-T11
 title: "Agent sessions in the chat"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T02]
-test_commit: null
-feat_commit: null
+test_commit: cf9204f2ff2ec978301a1e141509595ea2556f27
+feat_commit: 6d8f3f88b45ea0a03b54e9542d44b832567c99eb
 ---
 
 # P6-T11: Agent sessions in the chat

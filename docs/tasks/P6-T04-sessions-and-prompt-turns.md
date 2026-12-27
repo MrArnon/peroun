@@ -2,10 +2,10 @@
 id: P6-T04
 title: "Sessions and prompt turns"
 plan: plan-6-other-providers
-status: todo
+status: done
 depends_on: [P6-T03]
-test_commit: null
-feat_commit: null
+test_commit: 6a6eb36f8339acca39e1ec8e8ceb5cfc6fbc9bbd
+feat_commit: 8c36d3baedb92302070b3fa607ff973ff36d2ccf
 ---
 
 # P6-T04: Sessions and prompt turns

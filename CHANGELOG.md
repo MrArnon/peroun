@@ -7,6 +7,16 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
+### Added
+
+- Sessions can run any installed agent program that speaks the Agent Client Protocol: choose it in
+  the new session dialog; its listed sessions appear in the sidebar and resume.
+- Other agents' plans, sign-in, modes, models and options show in the chat.
+- Settings → Agents lists the agent programs Peroun found, with the tool that installs each, and adds
+  your own.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added
