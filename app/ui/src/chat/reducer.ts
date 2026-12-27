@@ -329,7 +329,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         if (t.kind !== "tool") return t;
         const old = previous.get(t.toolUseId);
         if (old?.kind === "tool") return { ...t, result: old.result };
-        const buffered = pending[t.toolUseId];
+        const buffered = Object.hasOwn(pending, t.toolUseId) ? pending[t.toolUseId] : undefined;
         if (buffered) {
           delete pending[t.toolUseId];
           return { ...t, result: buffered };

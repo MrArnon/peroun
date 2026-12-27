@@ -10,11 +10,13 @@ const detail = (text: string | null) =>
 export default function AgentOptions({
   options,
   onChange,
+  disabled = false,
 }: {
   options: ConfigOption[];
   onChange(configId: string, value: string | boolean): void;
+  disabled?: boolean;
 }) {
-  const { root, shown, close, pillProps, listProps } = useMenu(false);
+  const { root, shown, close, pillProps, listProps } = useMenu(disabled);
 
   const pick = (configId: string, value: string | boolean) => {
     close(true);

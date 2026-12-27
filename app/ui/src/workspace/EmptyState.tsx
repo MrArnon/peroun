@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { listSessions, type SessionRow } from "../api";
+import { visibleText } from "../changes/visible";
 import { Icon } from "../ui/icons";
 import { lastSegment } from "./store";
 
@@ -56,7 +57,7 @@ export function RecentSessions({ onOpen }: { onOpen: (row: SessionRow) => void }
           rows.map((row) => (
             <li key={row.id}>
               <button type="button" className="empty-recent-row" onClick={() => onOpen(row)}>
-                <span className="empty-recent-title">{row.title}</span>
+                <span className="empty-recent-title">{visibleText(row.title)}</span>
                 {row.cwd && <span className="empty-recent-repo">{lastSegment(row.cwd)}</span>}
               </button>
             </li>

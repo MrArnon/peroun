@@ -3,6 +3,7 @@ import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { AgentPlanSlot } from "../agents/AgentPlanSlot";
 import { SignInSlot } from "../agents/SignInSlot";
+import { visibleLines } from "../changes/visible";
 import { MarkdownText } from "../MarkdownText";
 import { Icon } from "../ui/icons";
 import { BlockedPrompt } from "./BlockedPrompt";
@@ -172,14 +173,14 @@ function Notice({ text, output }: { text: string; output?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="msg msg-notice">
-      {text}
+      {visibleLines(text)}
       {output !== undefined && (
         <>
           {" "}
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
             Show output
           </button>
-          {open && <pre className="card-input">{output}</pre>}
+          {open && <pre className="card-input">{visibleLines(output)}</pre>}
         </>
       )}
     </div>

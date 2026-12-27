@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type { AgentInfo } from "../api";
+import { withMarks } from "../changes/visible";
 import "./agents.css";
 
 export type Agents = {
@@ -10,14 +11,10 @@ export type Agents = {
 
 export const AgentsContext = createContext<Agents>({ list: [], of: () => undefined });
 
+export { withMarks };
+
 export const agentName = (list: readonly AgentInfo[], id: string) =>
   list.find((a) => a.id === id)?.name ?? null;
-
-// Hidden and bidirectional characters show as marks, so text from an agent cannot disguise itself.
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu;
-const mark = (c: string) =>
-  `<U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`;
-export const withMarks = (text: string) => text.replace(HIDDEN, mark);
 
 export function AgentBadge({ agentId, name }: { agentId: string; name: string | null }) {
   return (

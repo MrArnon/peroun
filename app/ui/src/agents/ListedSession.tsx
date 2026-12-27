@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import type { SessionRow } from "../api";
 import { relativeTime } from "../time";
 import { AgentBadge, AgentsContext, agentName, withMarks } from "./AgentBadge";
+import "./agent-settings.css";
 
 export default function ListedSession({ row, onResume }: { row: SessionRow; onResume(): void }) {
   const { list } = useContext(AgentsContext);
@@ -27,7 +28,7 @@ export default function ListedSession({ row, onResume }: { row: SessionRow; onRe
       <h2>{title}</h2>
       <dl>
         <dt>Folder</dt>
-        <dd>{row.cwd ?? "—"}</dd>
+        <dd>{row.cwd ? withMarks(row.cwd) : "—"}</dd>
         <dt>Last activity</dt>
         <dd>{row.updatedMs != null ? relativeTime(row.updatedMs) : "—"}</dd>
         <dt>Agent</dt>
@@ -47,7 +48,7 @@ export default function ListedSession({ row, onResume }: { row: SessionRow; onRe
       </button>
       {error && (
         <p role="alert" className="field-error">
-          {error}
+          {withMarks(error)}
         </p>
       )}
     </section>

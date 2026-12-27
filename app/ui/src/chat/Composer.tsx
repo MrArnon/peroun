@@ -21,7 +21,7 @@ import type {
 } from "../agent-types";
 import { AgentOptionsSlot } from "../agents/AgentOptionsSlot";
 import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
-import { visibleText } from "../changes/visible";
+import { visibleText, withMarks } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
@@ -548,7 +548,7 @@ export function Composer({
             />
           )}
           {agentOptions.length > 0 && onSetOption && (
-            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} />
+            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} disabled={disabled} />
           )}
           {running && (
             <button
@@ -734,7 +734,7 @@ function ChoiceMenu({
         {...pillProps}
         type="button"
         className="mode-pill"
-        aria-label={`${label}: ${valueLabel ?? NOT_REPORTED}`}
+        aria-label={`${label}: ${withMarks(valueLabel ?? NOT_REPORTED)}`}
         title={title}
       >
         <span className="choice-value">{visibleText(valueLabel ?? label)}</span>
@@ -758,9 +758,9 @@ function ChoiceMenu({
                 )}
               </span>,
               {
-                "aria-label": c.label,
+                "aria-label": withMarks(c.label),
                 "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
-                title: c.tip ?? undefined,
+                title: c.tip ? withMarks(c.tip) : undefined,
               },
             ),
           )}

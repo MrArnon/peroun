@@ -51,6 +51,8 @@ type Props = {
   /** Rendered at the end of the chat header. */
   actions?: ReactNode;
   onForked?: (session: LiveSession, draft: string) => void;
+  /** Another agent's id; such a session can do nothing more until its `ready` says so. */
+  agentId?: string | null;
 };
 
 const DEFAULT_PROFILE = "Use my settings";
@@ -86,6 +88,7 @@ function ChatSession({
   onRestart,
   actions,
   onForked,
+  agentId,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -211,7 +214,8 @@ function ChatSession({
   );
   const onRewind = useCallback((uuid: string) => act(uuid, ""), [act]);
   const { features, agentModes, options } = state;
-  const has = (f: Feature) => !features || features.includes(f);
+  const has = (f: Feature) => (features ? features.includes(f) : !agentId);
+  const other = !!agentId || state.agent !== null || (features !== null && !has("rewind"));
   const messageActions = useMemo(
     () =>
       ({
@@ -321,7 +325,7 @@ function ChatSession({
           });
         }}
         // Another agent offers only its own modes.
-        mode={features ? null : state.mode}
+        mode={other ? null : state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
         modeRefusals={state.modeRefusals}

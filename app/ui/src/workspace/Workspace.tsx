@@ -686,7 +686,13 @@ export function Workspace() {
   const resumeListed = (row: SessionRow, paneId: number) => {
     const id = row.agentSessionId;
     if (!id) return Promise.reject(new Error("This session has no agent session id"));
-    const open = state.live.find((l) => l.agentSessionId === id && l.agentId === row.agent);
+    const open = state.live.find(
+      (l) =>
+        l.state !== "closed" &&
+        l.agentId === row.agent &&
+        (l.agentSessionId === id || l.resumeId === id) &&
+        tabsById.has(`chat:${l.key}`),
+    );
     return open ? Promise.resolve(openLive(open.key)) : resume(id, row.cwd, paneId, row.agent);
   };
 
@@ -1066,7 +1072,7 @@ export function Workspace() {
             {nothingOpen && <BrandMark />}
             <h2 className="start-title">{nothingOpen ? "No sessions open" : "Start"}</h2>
             <p className="panel-hint">Choose a session in the sidebar to read it here.</p>
-            <RecentSessions onOpen={openTranscript} />
+            <RecentSessions onOpen={openRow} />
           </div>
         );
       case "transcript": {
@@ -1094,6 +1100,7 @@ export function Workspace() {
             store={chats}
             onRestart={restartFor(t.key, paneId)}
             onForked={(session, draft) => openForked(t.key, session, draft)}
+            agentId={sessionFor(t.key)?.agentId}
             actions={
               <ChatActions
                 sessionKey={t.key}
@@ -1255,13 +1262,13 @@ export function Workspace() {
                   <EmptyState
                     variant="app"
                     onNewSession={() => setDialogPane(pane.id)}
-                    onOpenRecent={openTranscript}
+                    onOpenRecent={openRow}
                   />
                 ) : (
                   <EmptyState
                     variant="pane"
                     onNewSession={() => setDialogPane(pane.id)}
-                    onOpenRecent={openTranscript}
+                    onOpenRecent={openRow}
                     onMoveHere={() => dispatch({ type: "moveHere", paneId: pane.id })}
                     canMoveHere={canMoveHere(state, pane.id)}
                   />

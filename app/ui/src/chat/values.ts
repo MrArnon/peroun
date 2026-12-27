@@ -25,5 +25,6 @@ const EFFORT_NAMES: Record<string, string> = {
 };
 
 export function effortName(level: string): string {
-  return EFFORT_NAMES[level] ?? level.charAt(0).toUpperCase() + level.slice(1);
+  if (Object.hasOwn(EFFORT_NAMES, level)) return EFFORT_NAMES[level];
+  return level.charAt(0).toUpperCase() + level.slice(1);
 }
