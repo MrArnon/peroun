@@ -46,7 +46,7 @@ pub const HOOK_EVENTS: &[&str] = &[
     "PreSkillShellCommand",
 ];
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Hook {
     /// Names the hook across reads: its level, folder, event, matcher and command.
     pub key: String,
@@ -63,7 +63,7 @@ pub struct Hook {
     pub editable: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum HookChange {
     Add {
         event: String,
@@ -81,8 +81,64 @@ pub enum HookChange {
     },
 }
 
+fn json_bytes(json: &Value) -> usize {
+    json.to_string().len()
+}
+
+// A command can embed a token, so only its size prints.
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Hook")
+            .field("key", &self.key)
+            .field("occurrence", &self.occurrence)
+            .field("event", &self.event)
+            .field("matcher", &self.matcher)
+            .field("kind", &self.kind)
+            .field(
+                "command_chars",
+                &self.command.as_ref().map(|c| c.chars().count()),
+            )
+            .field("timeout", &self.timeout)
+            .field("group", &self.group)
+            .field("index", &self.index)
+            .field("json_bytes", &json_bytes(&self.json))
+            .field("editable", &self.editable)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for HookChange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HookChange::Add {
+                event,
+                matcher,
+                json,
+            }
+            | HookChange::Restore {
+                event,
+                matcher,
+                json,
+            } => f
+                .debug_struct(match self {
+                    HookChange::Add { .. } => "Add",
+                    _ => "Restore",
+                })
+                .field("event", event)
+                .field("matcher", matcher)
+                .field("json_bytes", &json_bytes(json))
+                .finish(),
+            HookChange::Replace { json } => f
+                .debug_struct("Replace")
+                .field("json_bytes", &json_bytes(json))
+                .finish(),
+            HookChange::Remove => f.write_str("Remove"),
+        }
+    }
+}
+
 const EDITABLE_MEMBERS: [&str; 3] = ["type", "command", "timeout"];
-const HOOK_CHANGED: &str = "The hook changed since it was read; review it again";
+pub const TEXT_HOOK_CHANGED: &str = "The hook changed since it was read; review it again";
 
 /// A group's matcher as Peroun compares it: absent, empty and `*` all mean every.
 fn matcher_of(group: &Map<String, Value>) -> Result<Option<String>, ()> {
@@ -265,7 +321,7 @@ pub fn hook_edits(
             .and_then(|hs| hs.get(h.index));
         match found == Some(&h.json) {
             true => Ok((g, i)),
-            false => Err(problem("hooks", HOOK_CHANGED)),
+            false => Err(problem("hooks", TEXT_HOOK_CHANGED)),
         }
     };
     match (change, hook) {
@@ -325,7 +381,40 @@ pub fn hook_edits(
             Ok(vec![edit])
         }
         (HookChange::Replace { .. } | HookChange::Remove, None) => {
-            Err(problem("hooks", HOOK_CHANGED))
+            Err(problem("hooks", TEXT_HOOK_CHANGED))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &str = "fake-token-0123456789";
+
+    #[test]
+    fn debug_holds_no_command() {
+        let value = json!({ "hooks": { "Stop": [ { "hooks": [
+            { "type": "command", "command": format!("notify --token {SECRET}") }
+        ] } ] } });
+        let hook = hooks_of(Level::User, None, &value).remove(0);
+        let json = hook.json.clone();
+        let changes = [
+            HookChange::Add {
+                event: "Stop".to_string(),
+                matcher: None,
+                json: json.clone(),
+            },
+            HookChange::Replace { json: json.clone() },
+            HookChange::Restore {
+                event: "Stop".to_string(),
+                matcher: None,
+                json,
+            },
+            HookChange::Remove,
+        ];
+        let printed = format!("{hook:?} {changes:?}");
+        assert!(!printed.contains(SECRET), "{printed}");
+        assert!(printed.contains("command_chars") && printed.contains("Restore"));
     }
 }
