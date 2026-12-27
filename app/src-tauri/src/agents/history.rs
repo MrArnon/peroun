@@ -23,6 +23,7 @@ use crate::state::AppState;
 
 const NO_INDEX: &str = "The session index is not available";
 const ALREADY_READING: &str = "Reading this agent's sessions already";
+const UNREADABLE: &str = "Could not read the agent's sessions";
 const STARTING: &str = "Peroun is still starting";
 const INDEX_EVENT: &str = "index-updated";
 const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -55,18 +56,22 @@ fn rows_of(listing: Listing) -> (Vec<ListedSession>, bool, u32) {
     let mut dropped = listing.dropped;
     let mut rows = Vec::new();
     for value in listing.sessions {
-        if rows.len() == MAX_LISTED_PER_AGENT {
-            truncated = true;
-            break;
-        }
-        match serde_json::from_value::<Entry>(value) {
-            Ok(e) => rows.push(ListedSession {
+        let row = serde_json::from_value::<Entry>(value)
+            .ok()
+            .map(|e| ListedSession {
                 session_id: e.session_id,
                 cwd: e.cwd,
                 title: e.title,
                 updated_ms: e.updated_ms,
-            }),
-            Err(_) => dropped = dropped.saturating_add(1),
+            })
+            .filter(ListedSession::is_storable);
+        match row {
+            Some(_) if rows.len() == MAX_LISTED_PER_AGENT => {
+                truncated = true;
+                break;
+            }
+            Some(row) => rows.push(row),
+            None => dropped = dropped.saturating_add(1),
         }
     }
     (rows, truncated, dropped)
@@ -83,8 +88,8 @@ pub fn refresh(
     launch: &Launch,
     list: impl FnOnce(&Launch) -> Result<Value, String>,
 ) -> Result<HistoryReport, String> {
-    let listing: Listing = serde_json::from_value(list(launch)?)
-        .map_err(|e| format!("Could not read the agent's sessions: {e}"))?;
+    let listing: Listing =
+        serde_json::from_value(list(launch)?).map_err(|_| UNREADABLE.to_string())?;
     if !listing.supported {
         return Ok(HistoryReport {
             supported: false,
@@ -260,13 +265,14 @@ pub fn after_event_with(
     live: &LiveSession,
     event: &Value,
 ) -> Option<Result<HistoryReport, String>> {
-    if event["kind"].as_str() != Some("closed") || live.agent_id.is_none() {
+    if event["kind"].as_str() != Some("closed") {
         return None;
     }
+    // The guard comes before the login shell, so sessions closing together start one shell.
+    let _running = Running::start(live.agent_id.as_deref()?)?;
     let (path, pathext) = search_path();
     let pathext = pathext.as_deref();
     let id = should_refresh(live, event, |id| is_consented(agents, id, &path, pathext))?;
-    let _running = Running::start(&id)?;
     Some(refresh_command(
         index,
         || resolve_launch(agents, &NoDialog, &id, &path, pathext),
@@ -275,6 +281,9 @@ pub fn after_event_with(
 }
 
 fn notify_sidebar<R: Runtime>(app: &AppHandle<R>, report: &HistoryReport) {
+    if !report.supported {
+        return;
+    }
     let sync = SyncReport {
         files_changed: report.count,
         ..SyncReport::default()
@@ -352,4 +361,53 @@ pub fn after_event<R: Runtime>(app: &AppHandle<R>, key: &str, event: &Value) {
             notify_sidebar(&app, &report);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn listing(sessions: Vec<Value>) -> Listing {
+        serde_json::from_value(json!({ "supported": true, "sessions": sessions })).unwrap()
+    }
+
+    #[test]
+    fn refused_entries_do_not_use_up_the_cap() {
+        let mut sessions = vec![json!({ "sessionId": "bad id", "cwd": "/w" })];
+        sessions.extend(
+            (0..MAX_LISTED_PER_AGENT).map(|i| json!({ "sessionId": format!("s{i}"), "cwd": "/w" })),
+        );
+        let (rows, truncated, dropped) = rows_of(listing(sessions));
+        assert_eq!(rows.len(), MAX_LISTED_PER_AGENT);
+        assert!(!truncated);
+        assert_eq!(dropped, 1);
+    }
+
+    #[test]
+    fn entries_past_the_cap_truncate() {
+        let sessions = (0..=MAX_LISTED_PER_AGENT)
+            .map(|i| json!({ "sessionId": format!("s{i}"), "cwd": "/w" }))
+            .collect();
+        let (rows, truncated, dropped) = rows_of(listing(sessions));
+        assert_eq!(rows.len(), MAX_LISTED_PER_AGENT);
+        assert!(truncated);
+        assert_eq!(dropped, 0);
+    }
+
+    #[test]
+    fn an_unreadable_listing_quotes_nothing_from_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch {
+            agent_id: "beta-agent".into(),
+            name: "Beta".into(),
+            program: PathBuf::from("/fake/beta"),
+            args: Vec::new(),
+        };
+        let err = refresh(&dir.path().join("index.db"), &launch, |_| {
+            Ok(json!({ "supported": "fake-secret-value" }))
+        })
+        .unwrap_err();
+        assert_eq!(err, UNREADABLE);
+    }
 }

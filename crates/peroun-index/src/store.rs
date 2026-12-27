@@ -128,6 +128,8 @@ pub const MAX_LISTED_PER_AGENT: usize = 5_000;
 const LISTED_PREFIX: &str = "listed:";
 const UNTITLED: &str = "(untitled)";
 const MAX_LISTED_SESSION_ID_CHARS: usize = 128;
+const MAX_LISTED_TITLE_CHARS: usize = 500;
+const MAX_LISTED_FOLDER_CHARS: usize = 4_096;
 
 fn valid_listed_agent(agent: &str) -> bool {
     !agent.is_empty()
@@ -145,6 +147,22 @@ fn valid_listed_session_id(id: &str) -> bool {
         && bytes
             .iter()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
+}
+
+impl ListedSession {
+    /// Whether `replace_listed` keeps this row: a protocol session id and a plain local folder.
+    pub fn is_storable(&self) -> bool {
+        valid_listed_session_id(&self.session_id)
+            && self.cwd.chars().count() <= MAX_LISTED_FOLDER_CHARS
+            && is_plain_local_folder(&self.cwd)
+    }
+}
+
+fn listed_title(title: Option<&str>) -> String {
+    match title.filter(|t| !t.trim().is_empty()) {
+        Some(t) => t.chars().take(MAX_LISTED_TITLE_CHARS).collect(),
+        None => UNTITLED.to_string(),
+    }
 }
 
 /// The id the agent knows: a listed row's id after its `acp:<agent>:` prefix.
@@ -611,15 +629,11 @@ impl Store {
                 if inserted == MAX_LISTED_PER_AGENT {
                     break;
                 }
-                if !valid_listed_session_id(&row.session_id) || !is_plain_local_folder(&row.cwd) {
+                if !row.is_storable() {
                     continue;
                 }
                 let id = format!("acp:{agent}:{}", row.session_id);
-                let title = row
-                    .title
-                    .as_deref()
-                    .filter(|t| !t.trim().is_empty())
-                    .unwrap_or(UNTITLED);
+                let title = listed_title(row.title.as_deref());
                 let changed =
                     session.execute(params![id, agent, file, row.cwd, title, row.updated_ms])?;
                 if changed > 0 {
@@ -851,5 +865,42 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600, "{}", file.display());
         }
         drop((store, second));
+    }
+    fn listed(id: &str, cwd: &str, title: Option<&str>) -> ListedSession {
+        ListedSession {
+            session_id: id.into(),
+            cwd: cwd.into(),
+            title: title.map(str::to_string),
+            updated_ms: Some(1),
+        }
+    }
+
+    #[test]
+    fn listed_titles_are_cut() {
+        let mut store = Store::open_in_memory().unwrap();
+        let long = "é".repeat(MAX_LISTED_TITLE_CHARS + 20);
+        let n = store
+            .replace_listed("beta-agent", &[listed("s1", "/w", Some(&long))])
+            .unwrap();
+        assert_eq!(n, 1);
+        let title = store.get("acp:beta-agent:s1").unwrap().unwrap().title;
+        assert_eq!(title.chars().count(), MAX_LISTED_TITLE_CHARS);
+    }
+
+    #[test]
+    fn listed_rows_skip_overlong_folders() {
+        let mut store = Store::open_in_memory().unwrap();
+        let fits = format!("/{}", "a".repeat(MAX_LISTED_FOLDER_CHARS - 1));
+        let over = format!("/{}", "a".repeat(MAX_LISTED_FOLDER_CHARS));
+        assert!(listed("s1", &fits, None).is_storable());
+        assert!(!listed("s2", &over, None).is_storable());
+        let n = store
+            .replace_listed(
+                "beta-agent",
+                &[listed("s1", &fits, None), listed("s2", &over, None)],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+        assert!(store.get("acp:beta-agent:s2").unwrap().is_none());
     }
 }
