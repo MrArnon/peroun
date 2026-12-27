@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
@@ -100,4 +100,19 @@ test("resume_focuses_a_session_still_loading", async () => {
   fireEvent.click(await openListed());
   await waitFor(() => expect(alphaTab).toHaveAttribute("aria-selected", "true"));
   expect(mocks.agentStart).not.toHaveBeenCalled();
+});
+
+test("live_rows_of_another_agent_show_its_badge", async () => {
+  mocks.agentList.mockResolvedValue([
+    acpLive("k1", "/work/alpha", FOUND_ONE.id, "acp-fake-1"),
+    acpLive("k2", "/work/beta", null, "default-fake-2"),
+  ]);
+  await renderApp();
+  const liveSection = await screen.findByRole("region", { name: "Live sessions" });
+  const alpha = await within(liveSection).findByRole("button", { name: /^alpha — / });
+  const beta = within(liveSection).getByRole("button", { name: /^beta — / });
+  const badge = await within(alpha).findByTitle("Agent");
+  expect(badge.tagName).toBe("CODE");
+  expect(badge).toHaveTextContent(FOUND_ONE.name);
+  expect(within(beta).queryByTitle("Agent")).toBeNull();
 });

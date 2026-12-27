@@ -179,6 +179,7 @@ function Description({ d }: { d: AgentDescription }) {
     ["Loads sessions", yes(d.loadSession)],
     ["Lists sessions", yes(d.listSessions)],
     ["Resumes sessions", yes(d.resumeSession)],
+    ["Closes sessions", yes(d.closeSession)],
     ["Takes images", yes(d.images)],
     ["Sign-in methods", d.authMethods.map((m) => withMarks(m.name)).join(", ") || "None"],
   ];
@@ -247,17 +248,21 @@ export default function AgentSettings() {
     }
   }, [refocus]);
 
-  const load = () =>
-    Promise.resolve()
+  const loads = useRef(0);
+  const load = () => {
+    const n = ++loads.current;
+    return Promise.resolve()
       .then(() => agentsList())
       .then(
         (l) => {
+          if (n !== loads.current) return;
           setAgents(l?.agents ?? []);
           setNotice((n) => n ?? l?.notice ?? null);
           setFailure(null);
         },
-        (e: unknown) => setFailure(message(e)),
+        (e: unknown) => n === loads.current && setFailure(message(e)),
       );
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: loads once
   useEffect(() => void load(), []);
 
