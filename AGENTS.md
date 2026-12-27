@@ -60,6 +60,9 @@ Then run `cargo xtask tasks` and commit as `chore(<id>): …`.
 ## Unsafe code
 
 `unsafe_code` is forbidden workspace-wide. A crate that needs it (for example an OS integration
-crate calling a platform API) is listed here with the reason before it is added.
+crate calling a platform API) is listed here with the reason before it is added, and the gate's
+`unsafe code` step checks this table.
 
-None yet.
+| Crate | Files | Reason |
+| --- | --- | --- |
+| `peroun-winproc` | `crates/peroun-winproc/src/windows.rs` | Windows job objects and process creation times, which no allowlisted crate wraps safely ([ADR 0017](docs/adr/0017-windows-process-control.md)) |
