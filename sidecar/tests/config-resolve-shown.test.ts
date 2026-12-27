@@ -50,3 +50,21 @@ test("absolute paths follow the platform's rules", async () => {
   const windows = await run(tiers, "win32");
   expect(windows.tiers[0]?.path).toBe("C:\\Users\\someone\\.claude\\settings.json");
 });
+
+test("a lone surrogate is left out like a control character", async () => {
+  const result = await run(
+    [
+      {
+        source: "us\ud800er",
+        settings: { "bad\ud800key": 1, "\udc00": 2, "pair\ud83d\ude00": 3, model: "m" },
+        path: "/home/someone/\ud800/settings.json",
+      },
+    ],
+    "linux",
+  );
+  expect(result.error).toBeNull();
+  expect(result.tiers[0]?.source).toBe("user");
+  expect(result.tiers[0]?.keys).toEqual(["pair\ud83d\ude00", "model"]);
+  expect(result.tiers[0]?.path).toBeNull();
+  expect(JSON.stringify(result)).not.toMatch(/\\u[dD][89a-fA-F]/);
+});

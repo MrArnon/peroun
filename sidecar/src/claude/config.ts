@@ -25,8 +25,9 @@ type Dict = Record<string, unknown>;
 
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null && !Array.isArray(v);
 const chars = (v: string) => [...v].length;
+// A lone surrogate is here too: the host's JSON parser refuses one.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it finds
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]|\p{Cs}/u;
 
 const FAILED: ConfigProvenance = {
   tiers: [],
