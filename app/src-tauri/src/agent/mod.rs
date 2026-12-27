@@ -1,7 +1,7 @@
 pub mod acp;
 mod answers;
-mod commands;
-mod host;
+pub mod commands;
+pub mod host;
 pub(crate) mod rewind;
 mod rpc;
 
