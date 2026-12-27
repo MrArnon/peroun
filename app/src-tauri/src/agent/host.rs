@@ -435,8 +435,37 @@ impl AgentHost {
         &self.shared.env
     }
 
+    /// Sends `method` to the sidecar outside any session, starting it if needed, and waits at
+    /// most `timeout` for the answer.
+    pub fn sidecar_request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
+        let sidecar = self.ensure_sidecar()?;
+        self.shared
+            .request_within(&sidecar, method, params, timeout)
+    }
+
     /// Posts `text` as a notice to the session `key`.
-    pub fn post_notice(&self, _key: &str, _text: &str) {}
+    pub fn post_notice(&self, key: &str, text: &str) {
+        let event = json!({ "kind": "notice", "text": text });
+        let seq = {
+            let mut inner = lock(&self.shared.inner);
+            let open = inner
+                .sessions
+                .iter()
+                .any(|s| s.live.key == key && s.live.state != "closed");
+            if !open {
+                return;
+            }
+            inner.record(key, event.clone())
+        };
+        if let Some(seq) = seq {
+            self.shared.emit_event(key, event, seq);
+        }
+    }
 
     pub fn start(
         &self,
