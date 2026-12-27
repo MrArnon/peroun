@@ -163,11 +163,11 @@ impl Tab {
         let deadline = Instant::now() + WITHIN;
         loop {
             self.answer_cursor_queries();
-            if let Some(pid) = scratch.read_pid() {
-                if let Started::At(at) = started(pid) {
-                    scratch.seen.set(Some((pid, at)));
-                    return (pid, at);
-                }
+            if let Some(pid) = scratch.read_pid()
+                && let Started::At(at) = started(pid)
+            {
+                scratch.seen.set(Some((pid, at)));
+                return (pid, at);
             }
             assert!(
                 Instant::now() < deadline,
