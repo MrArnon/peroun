@@ -20,9 +20,19 @@ notice to each.
 - Modify: `sidecar/src/claude/config.ts` (below its frozen constants),
   `crates/peroun-config/src/applies.rs`, `app/src-tauri/src/config/{provenance,notice}.rs`, the
   `post_notice` method in `app/src-tauri/src/agent/host.rs`
+- Create: `app/src-tauri/tests/fake-sidecar-config.mjs`, a fake sidecar of its own (the shared
+  `fake-sidecar.mjs` stays untouched): it answers `config/resolve` from
+  `fixtures/config/provenance/<name>.json` (the name from its `PEROUN_FAKE_PROVENANCE` variable),
+  appends each call's method and `cwd` as one JSON line to the file `PEROUN_FAKE_LOG` names, and with
+  `PEROUN_FAKE_SILENT=1` never answers `config/resolve`; every other method it answers as
+  `fake-sidecar.mjs` does (its handlers copied, `session/start` included), so P8-T12 opens
+  sessions on it
 - Tests: new `sidecar/tests/config-resolve.test.ts` (with a fake `resolve` and the answers in
   `fixtures/config/provenance/`), `crates/peroun-config/tests/applies.rs`,
-  `app/src-tauri/tests/config_notice.rs` (with the fake sidecar of the host tests)
+  `app/src-tauri/tests/config_notice.rs` (with `fake-sidecar-config.mjs`). The test author deletes
+  lane D's stub tests, `crates/peroun-config/tests/smoke_d.rs`,
+  `app/src-tauri/tests/config_stubs_d.rs` and `sidecar/tests/config-stubs-d.test.ts`, in the
+  `test(P8-T07)` commit (spec Decision 53)
 - Changelog: `changelog.d/agent-configuration-notices.added.md` ("Open sessions say when a change to
   the agent's configuration needs a restart.")
 
@@ -128,9 +138,8 @@ Also used: the spec's `ConfigProvenance` and `ConfigTier`, `Reach`, `LiveSession
 - `env_model_is_answered`: a fixture whose `env.ANTHROPIC_MODEL` and `model` differ answers both,
   and `envModel` holds no other `env` value.
 - `provenance_goes_through_the_sidecar` (`app/src-tauri/tests/config_notice.rs`): `resolve_with` on
-  an `AgentHost` over the fake sidecar of the host tests logs one `config/resolve` with the
-  canonical folder, and its answer is decoded; a fake that never answers gives an `Err` after the
-  wait.
+  an `AgentHost` over `fake-sidecar-config.mjs` logs one `config/resolve` with the canonical folder,
+  and its answer is decoded; with `PEROUN_FAKE_SILENT=1` it gives an `Err` after the wait.
 - `provenance_needs_an_absolute_folder`: a relative path sends nothing and answers `Err`.
 - `changed_categories` (`crates/peroun-config/tests/applies.rs`): one change per category, two at
   once, none; `env.ANTHROPIC_MODEL` gives Environment and Model.

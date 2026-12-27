@@ -78,10 +78,11 @@ Lanes B and C branch from this task's reviewed commit.
 - **Code keys.** `code_keys(value)` lists, in file order, every entry of the spec's code-key
   classes a settings value holds, as `CodeKey { place, key, text }`: each hook command
   (`place` "A `PreToolUse` hook (`Bash`)", `key` the index-free path `hooks.PreToolUse(Bash)`,
-  `text` the command), `statusLine.command`, each `COMMAND_KEYS` key, each `env` entry named in
-  `LOADER_ENV` (`text` the value), each
-  `SERVER_KEYS` key (`text` its compact JSON), each `permissions.allow` entry, and each `MODE_KEYS`
-  key whose value is `acceptEdits`. `markdown_code_keys(kind, text)` does the same for a Markdown
+  `text` the command), `statusLine.command`, each `COMMAND_KEYS` key, each `env` entry whose name
+  matches a `LOADER_ENV` name without regard to case (`Path`, `node_options`; `text` the value),
+  each `SERVER_KEYS` key (`text` its compact JSON), each `permissions.allow` entry, and each
+  `MODE_KEYS` key whose value is not on `ASKING_MODES` (`acceptEdits`, and any value Peroun does
+  not know; `BYPASS_MODE` is `bypass_set`'s). `markdown_code_keys(kind, text)` does the same for a Markdown
   file: each `CODE_FIELDS` front matter field present (`hooks` for agents and skills,
   `allowed-tools`, `permissionMode`; `text` the field's lines) and, for commands and skills, each
   body line that starts with `SHELL_LINE_PREFIX` followed by a non-space (outside fenced code
@@ -89,6 +90,15 @@ Lanes B and C branch from this task's reviewed commit.
   removing an entry changes no other entry's key. `new_code(old, new)` answers the entries of `new`
   that `old` does not hold with the same `key` and `text`, counted as a multiset (a second copy of
   an existing hook is new), in `new`'s order; removing or reordering entries answers none.
+- **Guards.** `guard_keys(value)` lists, as `CodeKey`s, every `GUARD_KEYS` entry the value holds:
+  `disableAllHooks` when `true` (`key` `disableAllHooks`, `text` `true`), each `permissions.deny`
+  and `permissions.ask` entry (`key` `permissions.deny`, `text` the rule), and each `MODE_KEYS` key
+  whose value is on `ASKING_MODES` (`text` the value). `lost_guards(old, new)` answers, in `old`'s
+  order, each guard of `old` that `new` does not hold with the same `key` and `text` (a multiset,
+  as `new_code`), except a mode changed to a stricter `ASKING_MODES` value (`default` to `plan`),
+  with `place` saying what is lost ("All hooks turn back on", "Deny rule removed", "Ask rule
+  removed", "The permission mode is no longer `plan`"). A mode changed to a value off
+  `ASKING_MODES` is both a lost guard and new code; the caller shows it once, as new code.
 - **The skipping mode.** `bypass_set(old, new)` answers every `MODE_KEYS` key path whose value in
   `new` is `BYPASS_MODE` and whose value in `old` (absent when `old` is `None`) is not; an
   unchanged value answers nothing. `markdown_bypass_set(old, new)` is `true` when `new`'s front
@@ -135,6 +145,8 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey>;          
 pub fn new_code(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;                // check
 pub fn bypass_set(old: Option<&Value>, new: &Value) -> Vec<String>;               // check
 pub fn markdown_bypass_set(old: Option<&str>, new: &str) -> bool;                 // check
+pub fn guard_keys(value: &Value) -> Vec<CodeKey>;                                 // check: GUARD_KEYS held
+pub fn lost_guards(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;             // check: removed or loosened
 pub fn mask(value: &Value) -> Value;  pub fn masked_text(doc: &Doc) -> String;    // mask
 pub fn mask_words(text: &str) -> String;  pub fn is_masked(value: &Value) -> bool; // mask
 pub struct FrontMatter { pub fields: Vec<(String, String)>, pub body_start: usize }
@@ -143,8 +155,9 @@ pub fn check_markdown(kind: ItemKind, name: &str, text: &str) -> (Vec<Problem>, 
 ```
 
 The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … `MAX_EDITS`,
-`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `BYPASS_MODE`, `CODE_FIELDS`,
-`SHELL_LINE_PREFIX`); from `peroun_cli::mcp`: `MASK`, `is_secret_name(&str) -> bool`,
+`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `BYPASS_MODE`, `ASKING_MODES`,
+`GUARD_KEYS`, `CODE_FIELDS`, `SHELL_LINE_PREFIX`); from `peroun_cli::mcp`: `MASK`,
+`is_secret_name(&str) -> bool`,
 `is_secret_value(&str) -> bool`, `redact_args(&[String]) -> Vec<String>`.
 
 ## Tests
@@ -178,8 +191,17 @@ The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … 
   key, a `LOADER_ENV` variable (`NODE_OPTIONS`) and a plain one (not listed), each `SERVER_KEYS`
   key, an allow rule and `acceptEdits`, in file order; in Markdown an agent's `hooks`, a skill's
   `allowed-tools`, a command's `!` line (and one inside a fence, not listed).
+- `loader_names_match_in_any_case`: `env` keys `Path`, `node_options` and `Ld_Preload` are code keys;
+  `PATHS` and `NODE_OPTIONS_X` are not.
+- `unknown_mode_values_ask`: `permissions.defaultMode` set to `acceptEdits` and to a made-up
+  `autoApprove` are code keys; `default` and `plan` are not.
+- `guards_are_found_and_lost`: `guard_keys` finds `disableAllHooks: true`, a deny rule, an ask rule
+  and `plan`, not `disableAllHooks: false`; `lost_guards` answers removing `disableAllHooks`, a deny
+  rule, an ask rule, removing the mode and `plan` to `default`, and nothing for `default` to `plan`,
+  an added deny rule or a reordered list; a second copy of a deny rule removed is lost once.
 - `new_code_ignores_moves_and_removals`: a changed command, an added rule and a second copy of a
-  hook are new; a removed hook, a reordered rule list and a hook moved to another group are not.
+  hook are new; a removed hook, a reordered rule list and a hook moved to another group with the
+  same matcher are not; a hook moved to a group with another matcher is new.
 - `default_mode_bypass_is_never_written`: `bypass_set` names `permissions.defaultMode` when it is
   set to or changed to `bypassPermissions` (from absent, from `plan`), and nothing when the old
   value was already it or another key changed; `markdown_bypass_set` the same for an agent's

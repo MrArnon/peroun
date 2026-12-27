@@ -17,10 +17,11 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 
 ## Files
 
-- Modify: `app/src-tauri/src/config/{write,previews,backups,consent,files}.rs` (the stubs' bodies
-  and the commands `config_preview`, `config_save`, `config_open`, `config_check`, `config_new`,
-  `config_delete`, `config_backups`, `config_restore`, `config_forget_backups`,
-  `config_pick_folder`), the `create` function in `crates/peroun-edit/src/save.rs`,
+- Modify: `app/src-tauri/src/config/{write,previews,backups,consent,files}.rs` (the stubs' bodies;
+  the commands `config_preview`, `config_save`, `config_open`, `config_check`, `config_new`,
+  `config_delete`, `config_backups`, `config_restore`, `config_forget_backups` and
+  `config_pick_folder` are P8-T02's frozen wrappers in `config/mod.rs`, which call these
+  functions), the `create` function in `crates/peroun-edit/src/save.rs`,
   `docs/adr/<n>-agent-configuration-writes.md` (written; status "Accepted"). The editor's and
   viewer's routing (`editor_open_routed`, `editor_save_routed`, `text_allowed`) is P8-T02's and
   frozen; this task fills `config_route`, `text_refused` and `editor_save_config_with`, which it
@@ -28,7 +29,9 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 - Tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths}.rs`,
   `crates/peroun-edit/tests/create.rs`;
   every test makes its config directory, projects and backup folder under a temporary folder and
-  passes a fake `Consent` that records what it was asked
+  passes a fake `Consent` that records what it was asked. The test author deletes lane B's stub
+  tests, `crates/peroun-config/tests/smoke_b.rs` and `app/src-tauri/tests/config_stubs_b.rs`, in the
+  `test(P8-T05)` commit (spec Decision 53)
 - Changelog: `changelog.d/agent-configuration-backups.added.md` ("Peroun keeps the last ten
   versions of every agent configuration file it saves, and can restore them.")
 
@@ -39,20 +42,30 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 - `check_target(path, roots, known)` answers where a write may land, by spec Section 8: the path's
   canonical form (for a file that does not exist yet, the canonical form of its nearest existing
   folder joined with the remaining plain names) must lie inside the canonical config directory
-  (`WriteRoot::Config`), inside `<k>/.claude/` of a canonical known folder `k` (`ProjectConfig(k)`),
-  or be exactly `<k>/CLAUDE.md` or `<k>/CLAUDE.local.md` (`ProjectInstructions(k)`). It refuses,
+  (`WriteRoot::Config`), inside a `.claude/` folder at any depth of a canonical known folder `k`
+  (`ProjectConfig(d)`, `d` the folder holding that `.claude/`: `k` or a subfolder of it), or be
+  exactly `<k>/CLAUDE.md` or `<k>/CLAUDE.local.md` (`ProjectInstructions(k)`). It refuses,
   with the matching fixed line: a path under a managed folder (`TEXT_MANAGED`, even when it is also
   under a root); a path with a `.git` component, without regard to case on macOS and Windows
   (`TEXT_OUTSIDE`); a path whose own form lies under a
   root while its canonical form does not (`TEXT_LINKS_OUT`); anything else (`TEXT_OUTSIDE`). It
   runs at every preview and again at every write, with the known folders of that moment.
-- `config_route(path, roots, known)` answers `None` for a path under no config location, else the
-  file's `ConfigEntry` (its level and kind by the spec's Locations table: `<config>/settings.json`
-  user settings, `<k>/.claude/settings.local.json` local settings, `<config>/projects/<slug>/memory/
-  *.md` project memory of the known folder whose slug it is, and so on; a Markdown file under a
-  config location that is none of the kinds, such as `<config>/notes.md`, is `None`) as `Ok`, or
-  `Err(line)` when `check_target` refuses it (managed, links out) so it opens read-only. It decides
-  by the canonical path alone; the origin of the grant plays no part.
+- `config_route(path, roots, known)` routes by shape (spec Section 7, Decision 51). It answers
+  `None` for a path under no config location (the config directory, a managed folder, a `.claude/`
+  folder at any depth of a known folder, a known folder's `CLAUDE.md` and `CLAUDE.local.md`) and for
+  a file there that is neither `settings*.json` nor Markdown (a hook's script). Else `Ok` with the
+  file's `ConfigEntry`: any `settings*.json` is `Settings` (`<config>/settings.json` and
+  `<config>/settings.local.json` user, `settings.local.json` under a `.claude/` local, any other
+  under a `.claude/` project); a Markdown file takes the kind its folder names (`agents/` an agent,
+  `commands/` at any depth a command, any file of `skills/<name>/` a skill, `output-styles/` an
+  output style, `rules/` at any depth instructions, `<config>/projects/<slug>/memory/` the memory of
+  the known folder whose slug it is, `CLAUDE.md` and `CLAUDE.local.md` instructions), with level
+  user under the config directory, local for `*.local.*` names, else project, and `folder` the one
+  holding its `.claude/` (`<k>/sub` for `<k>/sub/.claude/agents/a.md`). `Err(TEXT_UNPLACED)` for a
+  Markdown file whose folder names no kind (`<config>/notes.md`, `<k>/.claude/notes/a.md`, a memory
+  folder whose slug is no known folder's), and `Err(line)` when `check_target` refuses the path
+  (managed, links out); both open read-only. It decides by the canonical path alone; the origin of
+  the grant plays no part.
 - Folders Peroun creates (`agents/`, `commands/<ns>/`, `skills/<name>/`, `output-styles/`,
   `<k>/.claude/`) are made one level at a time, each checked with `symlink_metadata` to be a plain
   folder before the next, below an existing root folder; the config directory itself is never
@@ -71,8 +84,11 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   `move` and `replaceHidden` are taken, and any other edit is refused ("Hidden values can only be
   replaced"), so a masked value is kept by the core's own copy. `apply`, `parse`, `settings` and the
   duplicate check run on the result, and `bypass_set(old, new)` (any key: the problem
-  `TEXT_NO_BYPASS` at that path); `new_code(code_keys(old), code_keys(new))` gives the code changes
-  and `commands` shows each as "<place>: <`mask_words` of its text>"; the `env` values added or
+  `TEXT_NO_BYPASS` at that path); `new_code(code_keys(old), code_keys(new))` gives the code changes,
+  `lost_guards(guard_keys(old), guard_keys(new))` the lost guards (a mode both lost and new shown
+  once, as new code), and `commands` shows each as "<place>: <`mask_words` of its text>"; when the
+  old text does not parse, `code_keys(old)` and `guard_keys(old)` are empty and `bypass_set` takes
+  `old` as `None`; the `env` values added or
   changed whose name or value looks secret give the names to confirm; the diff is `peroun_git`'s
   no-index diff of `masked_text` old and new (the editor's compare path, its limits and time-out),
   labelled with the file's name and level.
@@ -99,10 +115,16 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   `deps.state.writer`: `check_target` again; reads the file again and answers `{ kind: "conflict" }`
   when its SHA-256 is not the held base (or the file appeared or went since); runs the checks again
   on the held bytes, `bypass_set` included (`{ kind: "invalid", problems }` on any problem);
-  recomputes the code changes from the bytes and, when there are any, asks
-  `deps.consent.confirm_code` with each one's full text as a `CodeChange` (an environment value
-  that looks secret masked, its name shown), and the secret-looking new values and asks
-  `confirm_secret` (either `false`: `{ kind: "cancelled" }`, nothing written); calls
+  recomputes the code changes and lost guards from the old file as read now and the held bytes
+  (a delete: every guard of the file) and, when there are any, asks `deps.consent.confirm_code`
+  with each one's full text as a `CodeChange`, exactly as it will be written, secret-looking values
+  included (spec Decision 52); a "turn back on" of `disableAllHooks` lists the hook commands of the
+  user level and every known folder's project and local files, read now. When the dialog's text
+  would pass `MAX_CONFIRM_CHARS` or `MAX_CONFIRM_LINES`, the save answers
+  `{ kind: "invalid", problems: [{ path: "", message: TEXT_CONFIRM_TOO_LONG }] }` and asks nothing.
+  Then it asks
+  `confirm_secret` with the names of the secret-looking new values (either `false`:
+  `{ kind: "cancelled" }`, nothing written); calls
   `deps.state.backups.before(path)`; writes (a replace through `peroun_edit::save::save` with the
   held base, a new file through `create`, a delete through `remove_file` after the backup); runs the
   held `then` against `deps.state.off`; computes the categories with
@@ -113,9 +135,10 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   program", "The file could not be saved").
 - `NativeConsent` shows the spec's dialogs with the system's message dialog: "Cancel" first and the
   default, the action button second; every hidden or control character shown as `<U+XXXX>`; one
-  dialog per save that lists every code change (`TEXT_CONFIRM_CODE`) or every name
-  (`TEXT_CONFIRM_SECRET`). Its answer is the dialog's return value in the core. It logs nothing it
-  shows.
+  dialog per save that lists every code change and lost guard in full, never masked
+  (`TEXT_CONFIRM_CODE`), or every name, never a value (`TEXT_CONFIRM_SECRET`). Its answer is the
+  dialog's return value in the core. It logs nothing it shows, and nothing it shows reaches the
+  webview, an event or a log.
 
 ### The editor's saves
 
@@ -132,7 +155,9 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   as much as a `Config` tab): under `deps.state.writer`, `check_target` (its line as Plan 5's
   read-only answer), then Plan 5's own checks and encoding, then on the encoded bytes the checks
   (`SaveOutcome::Invalid`, `bypass_set` and `markdown_bypass_set` included), the code and secret
-  confirmations (`SaveOutcome::Cancelled`), the backup, the write through `peroun_edit::save::save`
+  confirmations as `save_with` asks them (new code and lost guards from the file as read now, an
+  old text that does not parse holding none, the dialog cap; `SaveOutcome::Cancelled`), the backup,
+  the write through `peroun_edit::save::save`
   with `base_hash` (`Conflict` as Plan 5 answers it), and after it `deps.announce`. Every path
   `config_route` does not name saves exactly as before, through P8-T02's routing.
 
@@ -151,8 +176,9 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   `TEXT_EXISTS`. The bytes are the spec's Section 7 templates with LF line ends (none sets a code
   key or a mode); the preview's diff runs from empty; the save creates the folders and the file.
 - `delete_with(deps, item_id)` (the command `config_delete`): a preview whose diff runs to empty and
-  whose save backs the file up and
-  removes it; a skill's `SKILL.md` is deleted with its folder only when the folder holds nothing
+  whose save confirms every guard the file holds (a removed `disableAllHooks: true` or deny rule
+  widens), backs the file up and removes it; a skill's `SKILL.md` is deleted with its folder only
+  when the folder holds nothing
   else (`TEXT_SKILL_FILES` otherwise); a settings or instruction file may be deleted; a memory
   folder never is.
 - `create(path, bytes, private)` opens the path with create-new semantics (never following a link;
@@ -179,8 +205,8 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   where the file does not is refused with `TEXT_NO_BYPASS` and its code changes are confirmed at the
   save; `forget_backups_with` (`config_forget_backups`) removes that file's folder. Backups are
   reached through the item's id, so those of a deleted file are listed while its id lasts.
-- `config_pick_folder()` opens the core's folder dialog and answers the canonical absolute path, or
-  `null`; nothing is granted by it.
+- `pick_folder(app)` (the command `config_pick_folder`) opens the core's folder dialog and answers
+  the canonical absolute path, or `None`; nothing is granted by it.
 
 ### The ADR
 
@@ -256,6 +282,28 @@ pub fn delete_with(deps: &ConfigDeps, item_id: &str) -> Result<Preview, String>;
 pub fn backups_with(deps: &ConfigDeps, item_id: &str) -> Result<Vec<Backup>, String>;
 pub fn restore_with(deps: &ConfigDeps, item_id: &str, backup_id: &str) -> Result<Preview, String>;
 pub fn forget_backups_with(deps: &ConfigDeps, item_id: &str) -> Result<(), String>;
+pub fn pick_folder(app: &AppHandle) -> Option<String>;   // the core's folder dialog; canonical path
+impl Consent for NativeConsent { /* this task: the spec's dialogs */ }
+
+// Outside config/ (P8-T02, real), which the routing tests call
+pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots)
+    -> Result<EditorText, String>;                                          // editor/save.rs
+pub fn editor_save_routed(deps: &ConfigDeps, id: &str, text: &str, base_hash: &str,
+    ends: WriteEnds) -> Result<SaveOutcome, String>;                        // editor/save.rs
+pub fn text_allowed(granted: &Granted, roots: &Roots, known: &[PathBuf])
+    -> Result<(), String>;                                                  // viewer/read.rs
+impl ViewerState { pub fn admit_config(&self, path: &Path) -> Result<(String, Granted), String>; }
+
+// Plan 5's grants, unchanged: a file-tree grant is `admit` of a path inside a known folder
+// (origin `Known`); a chat-link grant is `admit` of a path the links store remembered (`Link`)
+impl ViewerState { pub fn admit(&self, path: &str, links: &ResolvedPaths, known: &[PathBuf])
+    -> Result<(String, Granted), String>; }                                 // viewer/access.rs
+impl ResolvedPaths { pub fn new(cap: usize) -> Self;
+    pub fn remember(&self, shown: String, root: PathBuf); }                 // links.rs
+
+// peroun_config (P8-T03), besides those listed below
+pub fn guard_keys(value: &Value) -> Vec<CodeKey>;
+pub fn lost_guards(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;
 ```
 
 Also used: `peroun_config`'s `parse`, `apply`, `Edit`, `settings`, `code_keys`,
@@ -270,8 +318,8 @@ lines and the host limits.
 
 ## Tests
 
-- `every_root_is_writable`: a file in the config directory, in `<k>/.claude/`, and `<k>/CLAUDE.md`
-  and `<k>/CLAUDE.local.md` of a known folder.
+- `every_root_is_writable`: a file in the config directory, in `<k>/.claude/`, in
+  `<k>/sub/.claude/`, and `<k>/CLAUDE.md` and `<k>/CLAUDE.local.md` of a known folder.
 - `paths_outside_the_roots_are_refused`: `<k>/notes.md`, a sibling of the config directory, `..`
   components, a folder that is not known.
 - `links_out_of_a_root_are_refused` (Unix; Windows when links can be made): a file and a folder
@@ -291,8 +339,22 @@ lines and the host limits.
 - `new_commands_need_confirmation`: one case of each code-key class, each asking once and listing
   every change in full: a new hook, a changed status line, an `apiKeyHelper`, `env.NODE_OPTIONS`,
   `enabledPlugins`, an added allow rule, `acceptEdits` as the default mode; in Markdown an agent's
-  front matter `hooks` and a command file's new `!` line through `editor_save_config_with`; "Save"
-  writes. A moved rule and a removed hook ask nothing.
+  front matter `hooks` and a command file's new `!` line through `editor_save_config_with`; a
+  restore of a backup that adds a hook, and one that adds `NODE_OPTIONS`; "Save" writes. A moved
+  rule and a removed hook ask nothing. An `env.NODE_OPTIONS` whose value is a synthetic JWT, and a
+  hook command holding `Bearer <JWT>`, reach `confirm_code` in full, unmasked, and the preview's
+  `commands` masked.
+- `guard_removals_need_confirmation`: removing `disableAllHooks: true` (by a preview, a restore and
+  an editor save; the change lists the hook commands of the user and project files), removing a
+  deny rule and an ask rule, `plan` to `default`, and deleting a settings file that holds a deny
+  rule each ask once; adding a deny rule and `default` to `plan` ask nothing.
+- `unknown_modes_need_confirmation`: `permissions.defaultMode` set to `acceptEdits` and to a made-up
+  `autoApprove` ask; to `plan` asks nothing.
+- `long_confirmations_are_refused`: code changes whose dialog text is `MAX_CONFIRM_CHARS` characters
+  ask; one character more, and `MAX_CONFIRM_LINES` + 1 lines, answer `TEXT_CONFIRM_TOO_LONG` and
+  ask nothing.
+- `unparsed_old_files_hold_no_code`: an editor save over a settings file that does not parse, adding
+  a hook that was in the broken text, asks; one setting `bypassPermissions` is refused.
 - `default_mode_bypass_is_never_written`: `bypassPermissions` set by a crafted `preview_with`, by an
   editor save (settings and an agent's `permissionMode`), by a restore of a backup that holds it
   and by `replaceHidden` is refused with `TEXT_NO_BYPASS` and writes nothing; a file that already
@@ -338,6 +400,14 @@ lines and the host limits.
   granted with the `Known` origin, as the file tree grants them, save through
   `editor_save_routed` only by the config rule (a new hook asks, a backup is made, `announce` is
   called); a chat-link grant of `<config>/settings.json` the same.
+- `file_tree_saves_of_nested_claude_files_are_checked`: `<k>/sub/.claude/settings.json` with a new
+  hook, `<k>/.claude/commands/a/b/c/d/e/x.md` (past `MAX_LIST_DEPTH`) and a skill's second Markdown
+  file with a new `!` line, `<config>/settings.local.json` with a new allow rule, each granted as
+  the file tree grants it, ask through `editor_save_routed` and are backed up; their entries name
+  the level and folder the spec gives (`<k>/sub` for the first).
+- `unplaced_config_files_open_read_only`: `<config>/notes.md` and `<k>/.claude/notes/a.md` open
+  read-only with `TEXT_UNPLACED` and cannot be saved; `<k>/.claude/hooks/check.sh` saves through
+  Plan 5's rule unchanged.
 - `config_settings_with_secrets_never_reach_the_viewer`: a settings file under a config root with a
   secret value, granted as the file tree grants it, is refused by `text_allowed` and
   `editor_open_routed` with `TEXT_SECRET_FILE`; one without secrets opens.

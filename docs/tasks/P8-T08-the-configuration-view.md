@@ -89,7 +89,25 @@ function configOpen(itemId: string): Promise<string>;
 // slots opened from here
 // ConfigForms { form: FormRequest; overview: ConfigOverview; onDone(saved: boolean): void }
 // HookEditor { request: HookRequest; overview: ConfigOverview; onDone(saved: boolean): void }
+// config/types.ts (P8-T02, frozen), copied verbatim
+type FormKind = "permissions" | "environment" | "model" | "statusLine" | "outputStyle";
+type FormRequest =
+  | { kind: FormKind; target: ConfigTarget }
+  | { kind: "new"; target: ConfigTarget; itemKind: ItemKind }
+  | { kind: "delete" | "backups"; itemId: string };
+type HookRequest =
+  | { kind: "add"; target: ConfigTarget; event: string | null }
+  | { kind: "edit" | "run" | "remove"; hookId: string }
+  | { kind: "switch"; hookId: string; on: boolean }
+  | { kind: "allHooks"; target: ConfigTarget; off: boolean };
+  // allHooks off: set disableAllHooks at target; on: remove it at target (one level per request)
 ```
+
+The view builds each request: a form's "Edit" a `FormKind` request for that level, "New…" `new`,
+a row's "Delete" and "Backups…" `delete` and `backups`; "Add hook" `add`, a hook's "Edit", "Test
+run" and "Remove" `edit`, `run` and `remove`, its switch `switch` with the new state, "Turn all
+hooks off" `allHooks` with `off: true` at the picked level, and "Turn hooks back on" one `allHooks`
+with `off: false` per writable level that sets it.
 
 The types of `config/types.ts` as the spec's Shared types give them (`ConfigOverview`, `LevelInfo`,
 `ConfigItem`, `SettingsView`, `SettingRow`, `Masked` with `partly`, `HookRow` with

@@ -91,6 +91,18 @@ function configBackups(itemId: string): Promise<Backup[]>;
 function configRestore(itemId: string, backupId: string): Promise<Preview>;
 function configForgetBackups(itemId: string): Promise<void>;
 function configPickFolder(): Promise<string | null>;
+// config/types.ts (P8-T02, frozen), copied verbatim
+type FormKind = "permissions" | "environment" | "model" | "statusLine" | "outputStyle";
+type FormRequest =
+  | { kind: FormKind; target: ConfigTarget }
+  | { kind: "new"; target: ConfigTarget; itemKind: ItemKind }
+  | { kind: "delete" | "backups"; itemId: string };
+type HookRequest =
+  | { kind: "add"; target: ConfigTarget; event: string | null }
+  | { kind: "edit" | "run" | "remove"; hookId: string }
+  | { kind: "switch"; hookId: string; on: boolean }
+  | { kind: "allHooks"; target: ConfigTarget; off: boolean };
+  // allHooks off: set disableAllHooks at target; on: remove it at target (one level per request)
 ```
 
 The types of `config/types.ts` (`SettingsEdit` with `move` and `replaceHidden`, `Masked` with

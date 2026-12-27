@@ -36,13 +36,18 @@ the task files they touch; the rows that need a real app window in
    `echo sample`, `FAKE_TOKEN_…`); each committed file under 200 KB.
 2. **Measurements first** (M1, M2), before any check, so a ruling on room or size reaches P8-T02
    before anything is built on it.
-3. **The owner's configuration is never read or written.** Every run of the agent sets `HOME`,
+3. **The owner's configuration is never read or written.** Every process the probe starts (agent
+   runs and the scratch scripts that call the library in-process, which read `os.homedir()`
+   themselves) sets `HOME`,
    `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`,
    `APPDATA`, `LOCALAPPDATA` and `USERPROFILE` under `/tmp/peroun-p8/<case>`, with
    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `DISABLE_TELEMETRY=1`,
    `DISABLE_ERROR_REPORTING=1` and every other opt-out the agent documents; the folder is deleted
-   after the case. Before the first run the probe lists the owner's config directory's top level
-   (names and stamps only) and lists it again at the end; the two must be equal.
+   after the case. The orchestrator's own session writes the owner's config directory throughout,
+   so the check looks only for evidence of the probe, by names: before the first run and at the
+   end the probe lists the top-level names (nothing is opened) and the names under `projects/`;
+   no top-level name may be new, and no `projects/` entry's name may hold the `/tmp/peroun-p8`
+   slug (`-tmp-peroun-p8`).
 4. **No model or account is reached (E0).** `ANTHROPIC_BASE_URL` points at
    `spike/p8/fake-model.mjs` on `127.0.0.1`, `ANTHROPIC_API_KEY` is a made-up value, and
    `ANTHROPIC_AUTH_TOKEN` and every provider switch (the variables `profiles::PROVIDER_SWITCHES`
@@ -90,8 +95,13 @@ Each line is a row in the results table: check, result per system, evidence.
 - [ ] E0 **Isolation.** The fake model service answers the agent; a `-p` run with a plain reply and
   one with the tool call both finish; a run without the made-up key gets 401 and reaches nothing
   else; the proxies, the unset sign-in variables and `--network none` are recorded per case; the
-  connection watch shows only `127.0.0.1`; the owner's config directory listing is unchanged
-  (Rule 3).
+  connection watch shows only `127.0.0.1`; the owner's config directory shows no evidence of the
+  probe (Rule 3). Before any macOS run: from the bundled library's source (read, never run), the
+  keychain service name the agent uses for its sign-in and whether it follows the config directory.
+  If it does not, no agent runs on macOS: those rows come from the documentation and the Linux
+  container, as the managed level does; if it does, each macOS run is under a `sandbox-exec`
+  profile that denies the security server's Mach service, checked by one run that tries the
+  keychain and fails without a prompt (spec Decision 55).
 - [ ] E1 **Which files are read.** In one case per system: a unique marker line in every candidate
   file of the spec's Locations table (user, project and local instructions, `.claude/CLAUDE.md`,
   memory under `<config>/projects/<slug>/memory/` with the slug Peroun computes, rules folders,
@@ -100,7 +110,10 @@ Each line is a row in the results table: check, result per system, evidence.
   the
   project's parent folder and one in a nested folder of the project, and a session started in a
   subfolder of the project (does it read `<project>/.claude/settings.json` and
-  `settings.local.json`, and which `CLAUDE.md` files?); a lower-case `claude.md` on macOS; one run
+  `settings.local.json`, and which `CLAUDE.md` files?), and a `<project>/sub/.claude/` with its own
+  settings, agent and command for a session started in `<project>/sub` (read, and above or below
+  the project's?); a command file five folders deep and a skill's second Markdown file (read?);
+  `<config>/settings.local.json` (read?); a lower-case `claude.md` on macOS; one run
   per layout; which markers
   the fake service's logged request holds, in which order, and where (system prompt, tool
   descriptions). In the Linux container the managed `CLAUDE.md` too. Ruling: the Locations table
@@ -150,19 +163,24 @@ Each line is a row in the results table: check, result per system, evidence.
   every environment variable it reads to pick or wrap a program (at least the spec's `LOADER_ENV`
   list, `CLAUDE_CODE_SHELL_PREFIX` included); every key that enables plugins or starts project
   servers (at least `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers`); every
-  permission-mode key (`permissions.defaultMode` and any other); the front matter fields that run
+  permission-mode key (`permissions.defaultMode` and any other) and every value each accepts, with
+  whether it asks at least as often as `default`; every key that turns a guard on (at least
+  `disableAllHooks`, `permissions.deny`, `permissions.ask`, and any such as
+  `disableBypassPermissionsMode`); the front matter fields that run
   commands or skip prompts (`hooks`, `allowed-tools`, `permissionMode`) and whether command files'
   `!` lines run a shell; its built-in output style names; the front matter fields each kind of file
   takes; whether an agent's front matter needs `name` and `description`. Ruling: the named lists in
-  `peroun-config` (`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `CODE_FIELDS`), never
-  shorter than the spec's Research table, and the spec's Research rows.
+  `peroun-config` (`COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `GUARD_KEYS`,
+  `CODE_FIELDS`), never shorter than the spec's Research table, `ASKING_MODES` never longer than
+  the modes shown to ask, and the spec's Research rows.
 - [ ] E8 **Costs.** On synthetic trees made by a script: a scan of 1,000 items of each kind at user
   and project level with descriptions; a parse and a single-value edit of a 1,048,576 B settings
   file and of one 64 levels deep; the masked text of a file with 500 environment variables. Each
   timed (median of five); a ruling if any passes 200 ms on the probe machine.
 - [ ] E9 **Real-app rows.** To P2-T16: the native confirmations' wording, focus and keyboard on the
-  three systems (a command to save, an `env` loader variable, an allow rule, a secret value, a hook
-  test-run); the folder dialog for extra
+  three systems (a command to save, an `env` loader variable, an allow rule, a removed deny rule,
+  a secret value, a hook test-run, and a code change at `MAX_CONFIRM_CHARS` in `MAX_CONFIRM_LINES`
+  lines, which must show whole); the folder dialog for extra
   folders; a real hook test-run by the owner; "Restart session" on a real session after a change;
   a settings file kept in a dotfiles folder by a link.
 

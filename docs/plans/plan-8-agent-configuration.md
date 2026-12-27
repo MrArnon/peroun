@@ -108,7 +108,7 @@ its [Decisions](../specs/2026-12-30-agent-configuration.md#decisions),
    opened; a hidden value is only kept, moved, removed or replaced, and a mask is never sent back
    (P8-T03 `secret_names_and_values_are_masked`, `masked_text_hides_every_secret`,
    `embedded_secrets_are_masked_by_word`, `debug_holds_no_value`, P8-T04
-   `overview_never_answers_a_secret`, `hook_rows_name_their_file`, P8-T05
+   `overview_never_answers_a_secret`, P8-T12 `hook_rows_name_their_file`, P8-T05
    `settings_with_secrets_do_not_open_as_text`,
    `config_settings_with_secrets_never_reach_the_viewer`,
    `hidden_values_are_kept_or_replaced`, `masks_are_never_sent_back`, P8-T06
@@ -162,6 +162,17 @@ its [Decisions](../specs/2026-12-30-agent-configuration.md#decisions),
     table).
 16. Text from config files, hook commands and outputs renders inert, with visible marks for hidden
     characters (P8-T08 `config_text_is_inert`, P8-T10 `hook_commands_are_code_text`).
+17. Widening by removal and unknown modes ask natively: a lost guard (`disableAllHooks`, a deny or
+    ask rule, an asking mode) on every path, a delete included, and any mode off `ASKING_MODES`
+    (P8-T03 `guards_are_found_and_lost`, `unknown_mode_values_ask`; P8-T05
+    `guard_removals_need_confirmation`, `unknown_modes_need_confirmation`).
+18. The native confirmation shows the exact text, never masked, and within its cap (P8-T05
+    `new_commands_need_confirmation`, `long_confirmations_are_refused`).
+19. Files the agent reads but the view does not list are routed by shape: nested `.claude/`
+    folders, deep commands, a skill's other files (P8-T05
+    `file_tree_saves_of_nested_claude_files_are_checked`, `unplaced_config_files_open_read_only`).
+20. Stub tests live in per-lane files, each deleted by its lane's first test author; no frozen test
+    asserts a stub (P8-T02's Tests).
 
 ## Owner decisions
 
@@ -181,15 +192,20 @@ within a lane run in the order listed, and `depends_on` records that order.
 | Lane | Tasks, in order | Files the lane owns |
 | --- | --- | --- |
 | 0 — probe and interfaces | P8-S1 → P8-T02 | `docs/spikes/s9-config-probe.md`, `fixtures/config/**`, `spike/p8/**` (ignored); then the files P8-T02 lists |
-| A — documents | P8-T03 | `crates/peroun-config/src/{document,check,mask,front}.rs`; tests: new `crates/peroun-config/tests/{document,check,mask,front}.rs` |
-| B — writing and hooks (after P8-T03) | P8-T05 → P8-T06 | `app/src-tauri/src/config/{write,previews,backups,consent,files,hooks,off,run}.rs`, `crates/peroun-config/src/hooks.rs`, the `create` function in `crates/peroun-edit/src/save.rs`, the ADR P8-T02 placed; tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths,config_hooks,config_run}.rs`, `crates/peroun-config/tests/hooks.rs`, `crates/peroun-edit/tests/create.rs` |
-| C — scan and overview (after P8-T03) | P8-T04 | `crates/peroun-config/src/scan.rs`, `app/src-tauri/src/config/overview.rs`; tests: new `crates/peroun-config/tests/scan.rs`, `app/src-tauri/tests/config_overview.rs` |
-| D — provenance and notices | P8-T07 | `sidecar/src/claude/config.ts` (below its constants), `crates/peroun-config/src/applies.rs`, `app/src-tauri/src/config/{provenance,notice}.rs`, the `post_notice` method in `app/src-tauri/src/agent/host.rs`; tests: new `sidecar/tests/config-resolve.test.ts`, `crates/peroun-config/tests/applies.rs`, `app/src-tauri/tests/config_notice.rs` |
+| A — documents | P8-T03 | `crates/peroun-config/src/{document,check,mask,front}.rs`; tests: new `crates/peroun-config/tests/{document,check,mask,front}.rs`; deletes `crates/peroun-config/tests/smoke_a.rs` |
+| B — writing and hooks (after P8-T03) | P8-T05 → P8-T06 | `app/src-tauri/src/config/{write,previews,backups,consent,files,hooks,off,run}.rs`, `crates/peroun-config/src/hooks.rs`, the `create` function in `crates/peroun-edit/src/save.rs`, the ADR P8-T02 placed; tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths,config_hooks,config_run}.rs`, `crates/peroun-config/tests/hooks.rs`, `crates/peroun-edit/tests/create.rs`; deletes `crates/peroun-config/tests/smoke_b.rs` and `app/src-tauri/tests/config_stubs_b.rs` |
+| C — scan and overview (after P8-T03) | P8-T04 | `crates/peroun-config/src/scan.rs`, `app/src-tauri/src/config/overview.rs`; tests: new `crates/peroun-config/tests/scan.rs`, `app/src-tauri/tests/config_overview.rs`; deletes `crates/peroun-config/tests/smoke_c.rs` and `app/src-tauri/tests/config_stubs_c.rs` |
+| D — provenance and notices | P8-T07 | `sidecar/src/claude/config.ts` (below its constants), `crates/peroun-config/src/applies.rs`, `app/src-tauri/src/config/{provenance,notice}.rs`, the `post_notice` method in `app/src-tauri/src/agent/host.rs`; tests: new `sidecar/tests/config-resolve.test.ts`, `crates/peroun-config/tests/applies.rs`, `app/src-tauri/tests/config_notice.rs`, `app/src-tauri/tests/fake-sidecar-config.mjs`; deletes `crates/peroun-config/tests/smoke_d.rs`, `app/src-tauri/tests/config_stubs_d.rs` and `sidecar/tests/config-stubs-d.test.ts` |
 | E — the view and forms | P8-T08 → P8-T09 | `app/ui/src/config/{ConfigView,ConfigForms,ConfigDiff}.tsx`, `app/ui/src/config/{view,forms}/**`, `app/ui/src/config/config.css`; tests: new `app/ui/tests/{config-view,config-forms}/**` |
 | F — hooks UI, editor and restart (after P8-T09) | P8-T10 → P8-T11 | `app/ui/src/config/HookEditor.tsx`, `app/ui/src/config/hooks/**`, `app/ui/src/config/hooks.css`, the editor mount in `app/ui/src/viewer/ViewerView.tsx`, `app/ui/src/workspace/session-menu/SessionMenu.tsx`, the restart path in `app/ui/src/workspace/Workspace.tsx`; tests: new `app/ui/tests/{config-hooks,config-editor}/**` |
 | — (after the lanes) | P8-T12 | `app/src-tauri/tests/config_end_to_end.rs`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-8.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
+
+P8-T02 creates one stub test file per lane that fills stubs (`smoke_{a,b,c,d}.rs`,
+`config_stubs_{b,c,d}.rs`, `config-stubs-d.test.ts`). Each belongs to its lane, not to the frozen
+set: the lane's first test author deletes it in the `test(<id>)` commit, before any stub is filled,
+so no lane turns another's test red and implementers never edit a test (spec Decision 53).
 
 Order: P8-S1 starts on `main` after Plan 7's release; P8-T02 after P8-S1. Then lanes A, D and E
 start at once; lanes B and C branch from lane A's P8-T03 commit once its review has passed and merge
@@ -301,13 +317,14 @@ the editor and viewer routing; `AgentHost::agent_env` and `LiveSession.model`; t
 `tests_run_with_their_own_home`, `code_key_lists_hold_the_ruled_minimum`,
 `relative_opens_from_a_config_tab_reach_nothing`, `editor_and_viewer_are_routed`,
 `agent_env_is_the_hosts`, `icon_set_is_within_its_cap`,
-`config_types_serialise_in_camel_case`, `config_commands_answer_not_available`,
-`config_resolve_is_routed`, `config_resolve_answers_not_available_yet`,
-`config_origin_is_recorded`, `secret_tests_are_public`, `config_crate_smoke`,
+`config_types_serialise_in_camel_case`, `config_resolve_is_routed`,
+`config_origin_is_recorded`, `secret_tests_are_public`,
 `activity_bar_shows_agent_configuration`, `config_slots_are_lazy`,
 `config_wrappers_invoke_their_commands`, `initial_code_calls_no_config_wrapper`,
 `before_save_gates_the_save`, `invalid_and_cancelled_outcomes_are_not_saved`,
-`session_menu_slot_passes_on_restart`, `post_notice_is_a_stub`.
+`session_menu_slot_passes_on_restart`; and the per-lane stub tests (`lane_b_stubs_answer_not_available`,
+`lane_c_stubs_answer_not_available`, `lane_d_stubs_answer_not_available`, `post_notice_is_a_stub`,
+`config_resolve_answers_not_available_yet`, `smoke_a` to `smoke_d`), which their lanes delete.
 
 ### P8-T03: Settings documents, checks and masking (lane A)
 
@@ -323,7 +340,8 @@ its rules. **Tests:**
 `apply_refuses_an_edit_that_means_something_else`, `depth_and_size_are_capped`,
 `duplicate_keys_are_found`, `parse_errors_name_line_and_column`, `edited_keys_are_checked`,
 `setting_limits_hold_at_n_and_n_plus_one`, `unknown_keys_are_listed_not_checked`,
-`code_keys_of_every_class_are_found`, `new_code_ignores_moves_and_removals`,
+`code_keys_of_every_class_are_found`, `loader_names_match_in_any_case`,
+`unknown_mode_values_ask`, `guards_are_found_and_lost`, `new_code_ignores_moves_and_removals`,
 `default_mode_bypass_is_never_written`, `embedded_secrets_are_masked_by_word`,
 `secret_names_and_values_are_masked`, `masked_text_hides_every_secret`,
 `debug_holds_no_value`, `front_matter_rules`, `agents_need_name_and_description`,
@@ -344,7 +362,7 @@ from the open session. **Tests:** `items_of_every_kind_and_level`,
 `command_line_level_from_the_live_session`, `overview_never_answers_a_secret`,
 `names_ignore_case_where_the_system_does`, `config_dir_follows_the_agent_env`,
 `another_config_dir_is_read_only`, `everywhere_resolves_at_a_scratch_folder`,
-`same_file_tiers_show_once`, `env_model_outranks_model`, `hook_rows_name_their_file`,
+`same_file_tiers_show_once`, `env_model_outranks_model`,
 `partly_masked_values_are_marked`, `all_hooks_off_lists_every_level`,
 `stamps_change_only_with_files`.
 
@@ -372,7 +390,10 @@ ADR. **Tests:** `every_root_is_writable`, `paths_outside_the_roots_are_refused`,
 `file_tree_saves_of_config_files_are_checked`,
 `config_settings_with_secrets_never_reach_the_viewer`,
 `editor_saves_take_the_writer_lock`, `local_level_holds_settings_and_instructions`,
-`pruning_keeps_the_newest_backup`.
+`pruning_keeps_the_newest_backup`, `guard_removals_need_confirmation`,
+`unknown_modes_need_confirmation`, `long_confirmations_are_refused`,
+`unparsed_old_files_hold_no_code`, `file_tree_saves_of_nested_claude_files_are_checked`,
+`unplaced_config_files_open_read_only`.
 
 ### P8-T06: Hooks and test-runs (lane B)
 
@@ -460,7 +481,7 @@ menu, disabled during a turn, resuming by id in the same tab. **Tests:**
   (`editor_save_of_a_config_file_is_backed_up_and_announced`,
   `file_tree_save_of_a_config_file_is_checked_end_to_end`, `hook_off_and_on_end_to_end`,
   `overview_uses_the_agent_s_order`,
-  `overview_lists_hooks_and_off_records`); bundle and binary tables against
+  `overview_lists_hooks_and_off_records`, `hook_rows_name_their_file`); bundle and binary tables against
   the release Plan 8 started from.
 - [ ] Demo scenes for the three tabs, a form, the review dialog with a command to confirm, a
   test-run result, a config file in the editor and a restart notice; headless checks at three sizes

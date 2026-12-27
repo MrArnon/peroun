@@ -18,9 +18,12 @@ level, and the command line level.
 ## Files
 
 - Modify: `crates/peroun-config/src/scan.rs`, `app/src-tauri/src/config/overview.rs` (the stubs'
-  bodies, and the `config_overview` command's body there)
+  bodies; the `config_overview` and `config_stamps` commands are P8-T02's frozen wrappers in
+  `config/mod.rs`, which call `overview_with` and `stamps_with`)
 - Tests: new `crates/peroun-config/tests/scan.rs`, `app/src-tauri/tests/config_overview.rs`; both
-  build their trees under a temporary folder with a synthetic `Env`
+  build their trees under a temporary folder with a synthetic `Env`. The test author deletes lane
+  C's stub tests, `crates/peroun-config/tests/smoke_c.rs` and `app/src-tauri/tests/config_stubs_c.rs`,
+  in the `test(P8-T04)` commit (spec Decision 53)
 - Changelog: none (the view shows it from P8-T08)
 
 ## Behaviour
@@ -135,7 +138,22 @@ pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<Config
 pub fn stamps_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<String, String>;
 ```
 
-Also used: `hooks_of`, `mask`, `mask_words`, `front_matter` (as P8-T03 and P8-T06 copy them),
+Also used, copied from P8-T02 and P8-T03:
+
+```rust
+pub struct Hook { pub key: String, pub occurrence: usize, pub event: String, pub matcher: Option<String>,
+    pub kind: String, pub command: Option<String>, pub timeout: Option<u32>,
+    pub group: usize, pub index: usize, pub json: Value, pub editable: bool }
+pub fn hooks_of(level: Level, folder: Option<&Path>, value: &Value) -> Vec<Hook>;  // P8-T06's; a stub here
+pub fn mask(value: &Value) -> Value;
+pub fn mask_words(text: &str) -> String;       // Plan 3's word rule, whitespace kept
+pub fn front_matter(text: &str) -> Result<Option<FrontMatter>, String>;
+pub struct OffRecord { pub key: String, pub level: Level, pub folder: Option<PathBuf>,
+    pub event: String, pub matcher: Option<String>, pub json: serde_json::Value, pub off_ms: u64 }
+```
+
+Lane C branches from P8-T03, so `hooks_of` lists nothing and `OffRecords` holds no record in its
+tests; the overview's hook and record rows are tested end to end in P8-T12. Also used:
 `LiveSession` with `model`, the shared types `ConfigOverview`, `LevelInfo`, `ConfigItem`,
 `SettingsView`, `SettingRow`, `Masked`, `HookRow`, `ConfigProvenance`, and the lines
 `TEXT_NOT_KNOWN`, `TEXT_MANAGED`, `TEXT_LINKS_OUT`, `TEXT_FALLBACK`, `TEXT_SAME_FILE`,
@@ -186,9 +204,6 @@ Also used: `hooks_of`, `mask`, `mask_words`, `front_matter` (as P8-T03 and P8-T0
   is the user file, shows it at the user level only and the project level `TEXT_SAME_FILE`.
 - `env_model_outranks_model`: `env.ANTHROPIC_MODEL` at user level and `model` at project level give
   the user variable as the effective model and the project `model` overridden.
-- `hook_rows_name_their_file`: hook and record ids start with their level's settings item id; a
-  record and an identical live hook have different ids; a command with an embedded token shows it
-  masked with `commandHidden`.
 - `partly_masked_values_are_marked`: a status line with an embedded token is `partly`, a secret
   value `hidden`, a plain value `plain`.
 - `all_hooks_off_lists_every_level`: `disableAllHooks` at user and local level lists both.

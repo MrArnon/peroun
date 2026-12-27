@@ -58,11 +58,12 @@ origin, and neither does it while the check interacts: switching tabs and folder
 ### Cross-lane tests
 
 Before the release, `app/src-tauri/tests/config_end_to_end.rs` checks what no single lane could,
-with
-a temporary config directory and project, a fake `Consent`, the fake sidecar of the host tests
-(which
-answers `config/resolve` from `fixtures/config/provenance/`) and an `AgentHost` on it with two open
-default-agent sessions. Each test calls the function the command itself calls, with a `ConfigDeps`
+with a temporary config directory and project, a fake `Consent`, lane D's
+`app/src-tauri/tests/fake-sidecar-config.mjs` (which answers `config/resolve` from
+`fixtures/config/provenance/`) and an `AgentHost` on it with two open default-agent sessions, one
+in the project and one elsewhere, built as `app/src-tauri/tests/agent_host_calls.rs`'s `host_with`
+builds its host and starts its sessions (the signatures are in Interfaces below). Each test calls
+the function the command itself calls, with a `ConfigDeps`
 whose `announce` is `|w| notice::announce_with(&host, &live, w)` and an `OverviewDeps` whose
 `provenance` is `|cwd| provenance::resolve_with(&host, cwd)`:
 
@@ -78,6 +79,47 @@ whose `announce` is `|w| notice::announce_with(&host, &live, w)` and an `Overvie
   winners the fixture's tiers give.
 - `overview_lists_hooks_and_off_records`: hooks from every level and the off records, with their
   ids, and each id works in `hook_set_on_with`.
+- `hook_rows_name_their_file` (moved from P8-T04, which cannot see lane B's hooks): hook and record
+  ids start with their level's settings item id; a record and an identical live hook have
+  different ids; a command with an embedded token shows it masked with `commandHidden`.
+
+#### Interfaces
+
+Copied verbatim from P8-T02 (and Plan 6's host, unchanged):
+
+```rust
+pub struct ConfigDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub state: &'a ConfigState, pub viewer: &'a ViewerState, pub consent: &'a dyn Consent,
+    pub live: &'a [LiveSession], pub announce: &'a dyn Fn(&Written), pub now_ms: u64 }
+pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub ids: &'a ids::ConfigIds, pub off: &'a off::OffRecords, pub live: &'a [LiveSession],
+    pub profiles: &'a [(String, String)], pub scratch: &'a Path,
+    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String> }
+impl ConfigState { pub fn new(backups_dir: PathBuf, records: PathBuf) -> ConfigState; }
+pub trait Consent: Send + Sync {
+    fn confirm_code(&self, changes: &[CodeChange]) -> bool;
+    fn confirm_secret(&self, names: &[String]) -> bool;
+    fn confirm_run(&self, command: &str) -> bool; }
+pub fn editor_save_routed(deps: &ConfigDeps, id: &str, text: &str, base_hash: &str,
+    ends: WriteEnds) -> Result<SaveOutcome, String>;
+pub fn save_with(deps: &ConfigDeps, preview_id: &str) -> Result<ConfigSaved, String>;
+pub fn hook_set_on_with(deps: &ConfigDeps, hook_id: &str, on: bool) -> Result<Preview, String>;
+pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
+pub fn resolve_with(host: &AgentHost, cwd: &Path) -> Result<ConfigProvenance, String>;
+pub fn announce_with(host: &AgentHost, live: &[LiveSession], written: &Written);
+impl ViewerState { pub fn admit_config(&self, path: &Path) -> Result<(String, Granted), String>;
+    pub fn admit(&self, path: &str, links: &ResolvedPaths, known: &[PathBuf])
+        -> Result<(String, Granted), String>; }       // a file-tree grant: origin Known
+// the host (Plan 6)
+pub struct SidecarSpec { pub node: Option<PathBuf>, pub searched: Vec<PathBuf>,
+    pub script: PathBuf, pub env: Vec<(String, String)> }
+impl AgentHost { pub fn new(spec: SidecarSpec, emit: impl Fn(&str, Value) + Send + Sync + 'static)
+        -> AgentHost;
+    pub fn with_request_timeout(self, timeout: Duration) -> AgentHost;
+    pub fn start(&self, req: StartRequest, claude: &Path, settings: Option<Value>)
+        -> Result<String, String>;
+    pub fn list(&self) -> Vec<LiveSession>; }
+```
 
 ### Manual checks added to P2-T16
 
@@ -117,7 +159,11 @@ rows.
   dialog; a settings file holding a secret-looking value does not open as text in the viewer
   either, though its git history in the Changes view still shows it; backups of a deleted file are
   listed only while the app runs; a hook turned back on may sit at another place in its group;
-  the mode that skips every permission prompt is never set through Peroun; the managed level is
+  the mode that skips every permission prompt is never set through Peroun; the native
+  confirmation shows a code change's secret-looking values in full; a change too long for one
+  confirmation is refused and must be saved in parts; a Markdown file under a config folder that
+  names no kind opens read-only; enabling an installed plugin from the Plugins view asks no second
+  time (spec Decision 56); the managed level is
   read-only and
   its hooks are not test-run; macOS and Windows managed paths rest on the documentation; other
   agents' configuration, plugin items, a skill's other files and imports wait for Plan 8b; the

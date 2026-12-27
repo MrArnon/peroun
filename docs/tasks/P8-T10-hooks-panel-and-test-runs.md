@@ -73,6 +73,18 @@ function configHookSample(hookId: string): Promise<string>;
 function configHookRun(hookId: string, sample: string): Promise<HookRun | null>;
 function configPreview(target: ConfigTarget, edits: SettingsEdit[], baseHash: string | null): Promise<Preview>;
 function configSave(previewId: string): Promise<ConfigSaved>;
+// config/types.ts (P8-T02, frozen), copied verbatim
+type FormKind = "permissions" | "environment" | "model" | "statusLine" | "outputStyle";
+type FormRequest =
+  | { kind: FormKind; target: ConfigTarget }
+  | { kind: "new"; target: ConfigTarget; itemKind: ItemKind }
+  | { kind: "delete" | "backups"; itemId: string };
+type HookRequest =
+  | { kind: "add"; target: ConfigTarget; event: string | null }
+  | { kind: "edit" | "run" | "remove"; hookId: string }
+  | { kind: "switch"; hookId: string; on: boolean }
+  | { kind: "allHooks"; target: ConfigTarget; off: boolean };
+  // allHooks off: set disableAllHooks at target; on: remove it at target (one level per request)
 ```
 
 The types `HookRequest` (`add`, `edit`, `run`, `remove`, `switch`, `allHooks`), `HookRow` with

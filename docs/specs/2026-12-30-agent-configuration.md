@@ -79,7 +79,9 @@ agent's behaviour except files the owner reviewed before saving.
 - A secret value shown: environment values whose name or value looks like a secret, and every
   secret-looking word inside any other string, are masked in every list, form, diff, backup listing
   and error, as Plan 3 and Plan 6 mask; a settings file under a config location that holds one
-  never opens as text, in the viewer or the editor, whichever way it was opened.
+  never opens as text, in the viewer or the editor, whichever way it was opened. The one place a
+  value is shown whole is the core's native confirmation of a code change, which shows exactly
+  what will be written (Decision 52).
 - A hook test-run presented as safer than it is: it runs in an empty scratch folder, without
   Peroun's keychain values, connection profiles, session variables or agent sockets, and is stopped
   at its limit, but it runs as the owner with their file access, and the dialog and panel say so.
@@ -214,11 +216,29 @@ adding every other one the installed agent has:
 | Commands | `hooks.*.command`, `statusLine.command`, `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `otelHeadersHelper` (`COMMAND_KEYS`) | front matter `hooks` (agents and skills); a command file's or skill's `!` shell lines (`CODE_FIELDS`, `SHELL_LINE_PREFIX`) |
 | Loader and shell variables | `env` entries named `NODE_OPTIONS`, `NODE_PATH`, `BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `PATH`, `SHELL`, `CLAUDE_CODE_SHELL_PREFIX`, and every variable the agent reads to pick a program (`LOADER_ENV`) | — |
 | Plugins and servers | `enabledPlugins`, `enableAllProjectMcpServers`, `enabledMcpjsonServers` (`SERVER_KEYS`) | — |
-| Prompts skipped | `permissions.allow` entries; any permission-mode key set to `acceptEdits` (`MODE_KEYS`) | front matter `allowed-tools`, `permissionMode` (`CODE_FIELDS`) |
+| Prompts skipped | `permissions.allow` entries; any permission-mode key set to a value not on `ASKING_MODES` (`MODE_KEYS`) | front matter `allowed-tools`, `permissionMode` (`CODE_FIELDS`) |
+
+`ASKING_MODES` holds the permission modes that ask at least as often as the default: `default`,
+`plan`, and any mode P8-S1's E7 shows asks more. Every other value of a `MODE_KEYS` key
+(`acceptEdits`, an automatic-approval mode, a value a later release adds) is a code key, so an
+unknown mode is confirmed by default (Decision 9). Environment names are compared with `LOADER_ENV`
+without regard to case on every system, since the agent matches them in any case on Windows (a
+needless dialog elsewhere is the cost).
 
 Any permission-mode key (`MODE_KEYS`: `permissions.defaultMode` and any P8-S1 finds; in Markdown,
 front matter `permissionMode`) set or changed to `bypassPermissions` (`BYPASS_MODE`) is refused,
 never confirmed (Decision 14).
+
+**Guard keys** (`GUARD_KEYS`): what stops the agent running code or makes it ask. Removing or
+loosening one widens what the agent does at its next start, so it asks the same native confirmation
+as a new code key (Decision 50):
+
+| Guard | Lost when |
+| --- | --- |
+| `disableAllHooks: true` | removed or set to anything else ("All hooks turn back on", with each hook command of the levels it reaches) |
+| `permissions.deny` and `permissions.ask` entries | an entry removed or changed ("Deny rule removed: <rule>") |
+| a `MODE_KEYS` value on `ASKING_MODES` | removed, or changed from `plan` to `default` |
+| any key P8-S1's E7 adds (such as `disableBypassPermissionsMode`) | removed or loosened |
 
 ### Hooks
 
@@ -345,7 +365,8 @@ sets which key.
   setting it is: "All hooks are off, set at User level" (every level that sets it named), which
   covers every level's hooks but managed ones, with "Turn all hooks off" (a writable level to set
   it at) or "Turn hooks back on" (removing it from each writable level that sets it, one reviewed
-  save per level; a managed `true` is shown read-only). When the managed policy allows managed hooks
+  save per level, each confirmed natively since it turns hooks back on (Decision 50); a managed
+  `true` is shown read-only). When the managed policy allows managed hooks
   only, the tab says so above the list.
 - **Files tab.** Groups Instructions, Memory, Agents, Commands, Skills and Output styles; each row
   has the name in code style, its level, its description and the shadow mark; selecting a row
@@ -449,7 +470,8 @@ sets which key.
 - **Previews.** `config_preview(target, edits, baseHash)` applies the edits to the file as read
   (a missing file starts as `{}` plus a final line end), checks the result, and answers a
   `Preview`: an id, the diff of the masked old and new text, the problems, the code changes it adds
-  or changes (each masked word by word; the full text appears only in the native dialog), and the
+  or changes and the guards it loses (each masked word by word; the full text appears only in the
+  native dialog), and the
   sessions it reaches. The core keeps the new bytes under the
   id, at most 16 previews, each for 10 minutes; `config_save(previewId)` writes exactly those bytes
   (Section 8). An edit to a masked value carries no value from the webview except a replacement,
@@ -491,8 +513,9 @@ sets which key.
   the run starts with no records, saying so once.
 - **All hooks.** `disableAllHooks` is one merged setting (Research): "Turn all hooks off" sets
   `disableAllHooks: true` at the writable level the owner picks, and "Turn hooks back on" removes it
-  from each writable level that sets it, each a reviewed save; a managed `true` cannot be undone
-  here. Per-hook records are kept apart from it.
+  from each writable level that sets it, each a reviewed save with the native confirmation of a
+  lost guard (Section 8); a managed `true` cannot be undone here. Per-hook records are kept apart
+  from it.
 
 ### 6. Test-running a hook
 
@@ -553,12 +576,29 @@ sets which key.
   bar, unsaved-text guards.
 - **Any way in.** Whether a file is a config file is decided by its canonical path, never by how it
   was opened: `config::write::config_route(path, roots, known)` names the level, kind and folder of
-  every file under a config location (the config directory, a managed folder, a known folder's
-  `.claude/` and its two instruction files). The editor's open and save commands and the viewer's
-  text reads go through it: such a file opened from the file tree, a chat link or quick open saves
-  only through Section 8 (checks, native confirmations, backup, notices), opens read-only with the
-  route's line when it is not writable, and, when it is a settings file holding a masked value,
-  never reaches the viewer or the editor as text (Decisions 38 and 39).
+  every file under a config location (the config directory, a managed folder, a `.claude/` folder
+  at any depth inside a known folder, and the known folder's two instruction files). It routes by
+  the file's shape, not by what the view lists (Decision 51): any `settings*.json` there is a
+  settings file; a Markdown file is the kind its folder names (`agents/` an agent, `commands/` at
+  any depth a command, any file of a `skills/<name>/` folder a skill, `output-styles/` an output
+  style, `rules/` instructions, the memory folder memory, `CLAUDE.md` instructions); its level is
+  user under the config directory, local for `settings.local.json` and `CLAUDE.local.md`, else
+  project, and its folder the one holding that `.claude/` (`<k>/sub` for `<k>/sub/.claude/`). A
+  file of either shape whose folder names no kind (such as `<config>/notes.md` or
+  `<k>/.claude/notes/a.md`) opens read-only with "Peroun cannot tell how the agent reads this
+  file; edit it outside Peroun" (`TEXT_UNPLACED`). The editor's open and save commands and the
+  viewer's text reads go through it: such a file opened from the file tree, a chat link or quick
+  open saves only through Section 8 (checks, native confirmations, backup, notices), opens
+  read-only with the route's line when it is not writable, and, when it is a settings file holding
+  a masked value, never reaches the viewer or the editor as text (Decisions 38 and 39). Other files
+  in those folders (a hook's script, `keybindings.json`) are neither settings nor Markdown and save
+  as before: editing a script a hook runs is the owner's act in the editor, as editing any file the
+  agent runs is.
+- **The routing environment.** The roots come from the agent host's environment
+  (`AgentHost::agent_env`), so the first routed open or viewer read of a run builds the host if no
+  session has (the login shell read, within Plan 6's time limit; no sidecar starts), and that open
+  waits for it. A failed read leaves Peroun's own environment, which is also the one the agent then
+  starts with, so routing and the agent always read the same config directory (Decision 44).
 - **Settings as text.** "Open as text" opens a level's settings file the same way, unless the file
   holds a value that would be masked: then it answers "This file holds values that look like
   secrets, so it opens only in the forms", and so does any other way of opening it as text. A
@@ -601,7 +641,8 @@ sets which key.
 - **Where.** A config write (a preview's save, an editor save of a `Config` id, a new file, a
   delete, a restore) lands only on a canonical path, every link resolved, inside one of:
   1. the agent's config directory, canonical, when it is an existing folder;
-  2. `<project>/.claude/` of a folder that passes `check_known` at the time of the write;
+  2. a `.claude/` folder at any depth inside a folder that passes `check_known` at the time of the
+     write (`<project>/.claude/`, `<project>/sub/.claude/`);
   3. exactly `<project>/CLAUDE.md` or `<project>/CLAUDE.local.md` of such a folder.
   No component of the path is `.git` (without regard to case on macOS and Windows); the managed
   folders are never written, and a path inside one
@@ -616,16 +657,32 @@ sets which key.
   and 7 on the bytes it is about to write, `bypass_set` included; nothing the webview sends is
   written without passing them.
 - **Code keys.** The core compares the code keys (Research) of the old and the new file, settings
-  by `peroun_config::check::code_keys` and Markdown by `markdown_code_keys`; when one is added or
-  changed it shows a native dialog before anything is written, whatever the path (a form, a hook
-  switch, a new file, a restore, an editor save from the view or from anywhere else): "Save a
-  change the agent acts on at its next start? It can make the agent run code or skip permission
-  prompts." with each new or changed entry in full (hidden and control characters shown as their
-  codes; an environment value that looks secret masked, its name shown) and where it is ("A
-  `PreToolUse` hook at Project level", "The status line at User level", "`env.NODE_OPTIONS` at
-  User level", "An allow rule at Local level"), "Cancel" first (the default) and "Save". The answer
-  is the dialog's return value in the core (Plan 3's ADR 0012 rule); the webview's review dialog
-  never stands in for it. Removing an entry asks nothing (Decision 9).
+  by `peroun_config::check::code_keys` and Markdown by `markdown_code_keys`, and their guard keys
+  by `guard_keys` and `lost_guards`; when a code key is added or changed, or a guard is removed or
+  loosened, it shows a native dialog before anything is written, whatever the path (a form, a hook
+  switch, a new file, a delete, a restore, an editor save from the view or from anywhere else):
+  "Save a change the agent acts on at its next start? It can make the agent run code or skip
+  permission prompts." with each change in full, exactly as it will be written, secret-looking
+  values included (hidden and control characters shown as their codes; Decision 52), and where it
+  is ("A `PreToolUse` hook at Project level", "The status line at User level", "`env.NODE_OPTIONS`
+  at User level", "An allow rule at Local level", "All hooks turn back on at User level: …", "Deny
+  rule removed at Project level: …"), "Cancel" first (the default) and "Save". The answer is the
+  dialog's return value in the core (Plan 3's ADR 0012 rule); the webview's review dialog never
+  stands in for it. Removing a code key or adding a guard asks nothing (Decision 9). A delete
+  reports every guard of the file it removes. When the old file does not parse, it holds no code
+  keys and no guards for this comparison, so every code key of the new file asks, and
+  `bypass_set` takes it as absent.
+- **The dialog's length.** The dialog's text is at most `MAX_CONFIRM_CHARS` characters in at most
+  `MAX_CONFIRM_LINES` lines, so the system dialog shows it whole; a save whose changes need more
+  is refused with "This change is too long to confirm here; save it in smaller parts"
+  (`TEXT_CONFIRM_TOO_LONG`), nothing written (Decision 54). "All hooks turn back on" lists the hook
+  commands of the levels it reaches (the user level and every known folder's project and local
+  files, read at the save), each cut to one line, the rest as "and N more hooks".
+- **Writers before Plan 8.** Plan 3's plugin switch writes `enabledPlugins` through the agent's own
+  command for a plugin the owner consented to install (Plan 3's native dialog), and Plan 2's
+  "Always allow" answers are allow rules the agent writes after the owner's answer in its prompt.
+  Both stay as they are: the ruling covers the paths Plan 8 adds and every editor save it routes
+  (Decision 56).
 - **Writing.** A replace goes through `peroun_edit::save::save` (atomic replace through a temporary
   file in the same folder, the conflict check again before the rename, permission bits kept, hard
   links refused on Unix, retries on Windows); a new file through `peroun_edit::save::create`, which
@@ -721,12 +778,15 @@ a test at N and N + 1 in the task that enforces it.
 | The provenance answer | 10,000 ms; 5,000 key paths per tier of at most 512 characters; 8 tiers | `PROVENANCE_TIMEOUT_MS`, `MAX_TIER_KEYS`, `MAX_KEY_PATH_CHARS`, `MAX_TIERS` (sidecar) |
 | The stamp poll while the view is visible | every 5,000 ms | `STAMP_POLL_MS` (UI) |
 | Notices | one per session per write | — |
+| A native confirmation's text | 4,000 characters in 40 lines (P2-T16 checks each system shows it whole) | `MAX_CONFIRM_CHARS`, `MAX_CONFIRM_LINES` (host) |
 | A masked value | `•••`, for every value the secret tests catch; output values of 8 characters or more | `peroun_cli::mcp::MASK`, `MIN_MASKED_VALUE_CHARS` (host) |
 
 **Named lists.** Not limits, but named the same way and fixed by P8-S1's E7 before P8-T02: in
 `limits.rs`, `COMMAND_KEYS`, `LOADER_ENV`, `SERVER_KEYS`, `MODE_KEYS`, `BYPASS_MODE`
-(`"bypassPermissions"`), `CODE_FIELDS` and `SHELL_LINE_PREFIX` (`"!"`), each holding at least the
-Research table's code keys; in the host's `types.rs`, `RUN_DROP_VARS` (`SSH_AUTH_SOCK`,
+(`"bypassPermissions"`), `ASKING_MODES` (`["default", "plan"]` at least, strictest first),
+`GUARD_KEYS`, `CODE_FIELDS` and `SHELL_LINE_PREFIX` (`"!"`), each holding at least the Research
+table's entries (`ASKING_MODES` at most those the probe shows ask); in the host's `types.rs`,
+`RUN_DROP_VARS` (`SSH_AUTH_SOCK`,
 `SSH_AGENT_PID`, `GPG_AGENT_INFO`, and the suffix `_AGENT_SOCK`). P8-T02's
 `code_key_lists_hold_the_ruled_minimum` checks each against the spec.
 
@@ -863,6 +923,8 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey>;          
 pub fn new_code(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;                // check: added or changed
 pub fn bypass_set(old: Option<&Value>, new: &Value) -> Vec<String>;               // check: key paths
 pub fn markdown_bypass_set(old: Option<&str>, new: &str) -> bool;                 // check
+pub fn guard_keys(value: &Value) -> Vec<CodeKey>;                                 // check: GUARD_KEYS held
+pub fn lost_guards(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;             // check: removed or loosened
 pub struct Hook { pub key: String, pub occurrence: usize, pub event: String, pub matcher: Option<String>,
     pub kind: String, pub command: Option<String>, pub timeout: Option<u32>,
     pub group: usize, pub index: usize, pub json: Value, pub editable: bool }
@@ -907,7 +969,7 @@ compiled stub, and each task that consumes one copies the signature verbatim. Th
   `check_with`, `editor_save_config_with`; `config::previews`: `Held`, `Then`,
   `Previews::{hold, take}`; `config::backups`: `Backups::{new, dir, before, list, read, forget}`;
   `config::files`: `text_refused`, `open_with`, `new_with`, `delete_with`, `backups_with`,
-  `restore_with`, `forget_backups_with`; `config::consent`: `NativeConsent`.
+  `restore_with`, `forget_backups_with`, `pick_folder`; `config::consent`: `NativeConsent`.
 - `config::hooks` (P8-T06): `hook_edit_with`, `hook_remove_with`, `hook_set_on_with`,
   `hook_sample`; `config::off`: `OffRecord`, `OffRecords::{open, rows, add, drop, status}`;
   `config::run`: `Shell`, `hook_shell`, `run_vars`, `RunInput`, `run_with`, `hook_run_with`.
@@ -919,7 +981,12 @@ compiled stub, and each task that consumes one copies the signature verbatim. Th
   editor commands call them; a config path goes to `config::write`, any other to Plan 5's
   functions unchanged, and Plan 5's `editor_save_with` refuses a `Config` id); `viewer::read::
   text_allowed` (the viewer's text and byte reads call it); `AgentHost::agent_env` and
-  `LiveSession.model`; `AgentHost::post_notice(key, text)` (a stub until P8-T07).
+  `LiveSession.model`; `AgentHost::post_notice(key, text)` (a stub until P8-T07);
+  `xtask::check::test_home_env(root, pid)` (the test home, Decision 48).
+
+Every command lives in `config/mod.rs` as a thin wrapper (P8-T02, frozen) that builds the deps from
+the app's state and calls one function above; the lanes write those functions' bodies, never a
+command. The stub tests are split by the lane that fills each stub (Decision 53).
 
 ## Constraints
 
@@ -950,11 +1017,12 @@ compiled stub, and each task that consumes one copies the signature verbatim. Th
   fails when a test file under the plan's test paths calls `Env::current()`, `std::env::home_dir`,
   `dirs::`, `os.homedir()`, reads `HOME`, `USERPROFILE` or `CLAUDE_CONFIG_DIR` from the process
   (`env::var`, `var_os`, `process.env`), names `~/.claude`, or calls `resolveConfig` without
-  `resolve`. As a second guard, from P8-T02 on `cargo xtask check` runs the Rust and vitest suites
-  with `HOME`, `USERPROFILE`, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
-  `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `APPDATA` and `LOCALAPPDATA` pointing into a fresh empty
-  folder under `target/`, so a test that slips past the guard reads nothing of the owner's
-  (Decision 48).
+  `resolve`. As a second guard, from P8-T02 on `cargo xtask check` runs `cargo nextest` and the
+  vitest suites (`npm run test:run`) with `HOME`, `USERPROFILE`, `CLAUDE_CONFIG_DIR`,
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `APPDATA` and
+  `LOCALAPPDATA` pointing into a fresh empty folder `target/test-home/<pid>` of its own (removed
+  after), and `CARGO_HOME`, `RUSTUP_HOME` and `RUSTUP_TOOLCHAIN` passed through unchanged, so a
+  test that slips past the guard reads nothing of the owner's (Decision 48).
 - Blind-test TDD with the exact interfaces of each task file; task ids never in code.
 - No lane edits a crate root or a shared file: `peroun-config`'s `lib.rs` declares every lane's
   module, the host's `config/mod.rs` registers every command, and `server.ts` routes
@@ -979,8 +1047,10 @@ Each task file lists its tests by name. In outline:
 - **Write rule:** every root accepted and every path outside refused, links, `.git`, managed
   folders, a project that stops being known; conflicts by hash before and at the rename; create
   never replacing; permission bits; one writer for every path; backups made, deduplicated, pruned
-  by count and bytes, restored; native confirmations for every class of code key and for secret
-  values, on the form, restore, new file and editor paths, cancelled dialogs changing nothing;
+  by count and bytes, restored; native confirmations for every class of code key, every lost
+  guard, an unknown mode value and secret values, on the form, restore, delete, new file and editor
+  paths, with the full text and within the dialog cap, cancelled dialogs changing nothing; nested
+  `.claude/` files and deep command files routed by shape;
   `bypassPermissions` never written on any path; config files opened from the file tree checked
   and kept from the viewer when they hold secrets; relative opens from a config tab refused; masks
   never sent back; previews held, expired and capped.
@@ -1045,13 +1115,16 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
    profiles.** — Plan 3's Security 3: the value lands in clear in the agent's file. — One more
    click.
 9. **Adding or changing any code key (Research: commands, loader and shell variables, plugin and
-   server switches, allow rules, `acceptEdits`, and the Markdown fields that run commands or skip
-   prompts) asks in a native dialog with the exact text, "Cancel" first, on every path that writes
-   (forms, switches, new files, restores, editor saves from the view or from anywhere); removing one
-   asks nothing.** — Each of them makes the agent run code or skip prompts at its next start, the
-   webview is untrusted (ADRs 0012 to 0014), and its review dialog never stands in. — A dialog per
-   such save, an added allow rule and a hook turned back on included; a key the probe misses is
-   only reviewed in the webview until the list learns it.
+   server switches, allow rules, any permission mode not on `ASKING_MODES`, and the Markdown fields
+   that run commands or skip prompts), and removing or loosening any guard key (Decision 50), asks
+   in a native dialog with the exact text, "Cancel" first, on every path that writes (forms,
+   switches, new files, deletes, restores, editor saves from the view or from anywhere); removing a
+   code key or adding a guard asks nothing.** — Each of them makes the agent run code or skip
+   prompts at its next start, the webview is untrusted (ADRs 0012 to 0014), and its review dialog
+   never stands in. Modes are allowlisted, not listed, so a mode a later release adds asks by
+   default. — A dialog per such save, an added allow rule, a removed deny rule and a hook turned
+   back on included; a code key the probe misses is only reviewed in the webview until the list
+   learns it, while an unknown mode value asks.
 10. **The project's instruction files at its root (`CLAUDE.md`, `CLAUDE.local.md`) are inside the
     config write rule, as the only files outside `<project>/.claude/`.** — They are the project and
     local levels' instructions the scope names, and Plan 5's rule already writes them. — None known;
@@ -1176,7 +1249,8 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     check, confirmation or backup. The core checks, native confirmations and backups are the
     guarantee; the dialog is a courtesy the view adds. — A config file opened from the file tree
     saves without the diff dialog (the native confirmations still ask), and the editor of every
-    such file costs a route check at open and save.
+    such file costs a route check at open and save; the first routed open of a run waits for the
+    agent host's environment (Decision 44).
 39. **A settings file under a config location that holds a masked value never reaches the viewer or
     the editor as text, whichever way it was opened.** — Secrets are never shown; the file tree
     would otherwise show them in the code viewer. — Such a file is read and edited only through the
@@ -1205,8 +1279,11 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     level read-only.** — A launch from the desktop rather than a terminal leaves a
     `CLAUDE_CONFIG_DIR` set in the shell
     profile out of Peroun's own environment, and Peroun would edit a folder the agent does not read.
-    — Opening the view builds the agent host if no session has yet (the login shell read once, as
-    for the first chat).
+    — Opening the view, or the first editor open or viewer read of a run (which routing needs),
+    builds the agent host if no session has yet: the login shell read once, within Plan 6's time
+    limit, as for the first chat, and that open waits for it. A failed read leaves Peroun's own
+    environment, which the agent is then started with too, so routing never disagrees with the
+    agent and needs no fallback union of roots.
 45. **"Everywhere" asks the provenance at an empty scratch folder and drops its project and local
     tiers; a tier naming the same file as a lower one shows once, at the lower level.** — At the
     home folder the agent reads `~/.claude/settings.json` as project settings too, and the view
@@ -1226,12 +1303,63 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     when two hooks of one group depend on their order.
 48. **The plan's tests never see the owner's home: the guard rejects every way of reading it, and
     `cargo xtask check` runs the Rust and vitest suites with the home, config and data variables
-    pointing into an empty folder under `target/`.** — A grep alone misses `env::var("HOME")`,
-    `dirs::` and a sidecar test that calls the library's real resolver. — Existing tests that relied
-    on the real home folder are found by P8-T02 and given their own `Env` there.
+    pointing into an empty folder `target/test-home/<pid>`, one per gate run.** — A grep alone
+    misses `env::var("HOME")`, `dirs::` and a sidecar test that calls the library's real resolver;
+    the gate runs `cargo nextest` and `npm run test:run`, and rustup exports `CARGO_HOME`,
+    `RUSTUP_HOME` and `RUSTUP_TOOLCHAIN` to its children, which pass through, so moving `HOME` keeps
+    the toolchain; a folder per process keeps two gates in one target directory apart. — Existing
+    tests that relied on the real home folder are found by P8-T02 on macOS, `cargo xtask linux` and
+    the hosted Windows runner and given their own `Env` there; a CI-only failure found later on
+    `main` is the orchestrator's to fix. Windows known-folder lookups (the system's known-folder
+    call, which `dirs::` uses) ignore `USERPROFILE`, so a test reaching one would still see the
+    owner's folders on Windows; the guard's ban on `dirs::` in config tests is what covers it.
 49. **A hook's event and matcher are fixed when it is edited; only its command and timeout change.**
     — Moving a hook between groups is an add and a remove, which the owner can do in two reviewed
     saves, and the id then stays meaningful. — Changing a matcher takes two steps.
+50. **Removing or loosening a guard key (`disableAllHooks: true`, a deny or ask rule, an asking
+    permission mode, any the probe adds) asks the same native confirmation as a new code key, on
+    every path, a delete included.** — The ruling covers every change that can make the agent run
+    code or skip prompts at its next start, and these do it by removal: "Turn hooks back on"
+    re-enables every level's hook commands without adding one. — A dialog for each removed deny or
+    ask rule and each "Turn hooks back on"; a guard the probe misses is reviewed only in the webview
+    until the list learns it.
+51. **`config_route` decides by the file's shape at any depth (`settings*.json`, and Markdown in a
+    folder that names a kind) under the config directory and any `.claude/` folder inside a known
+    folder; a file of that shape whose folder names no kind opens read-only.** — The agent reads
+    settings, agents and commands of a `.claude/` folder in the subfolder a session starts in,
+    command files past the view's depth and a skill's other files; routing only what the view lists
+    would leave those on Plan 5's plain save with no confirmation. Read-only for the unplaced fails
+    closed where Peroun cannot name the checks. — Some files the view does not list are saved
+    through the config rule (with a backup and maybe a dialog) or open read-only in Peroun; other
+    files there (scripts, `keybindings.json`) save as before.
+52. **The native confirmation shows every code change in full, secret-looking values included;
+    only `confirm_secret` lists names alone.** — The ruling asks for the exact text, and a masked
+    `NODE_OPTIONS` or a value padded to look like a token would have the owner confirm code they
+    cannot read. The dialog is the core's, on the owner's own screen, and its text goes to no log,
+    event or webview. Refusing secret-looking values for these keys instead would block real helper
+    commands. — A secret in a command shows once in a system dialog someone could see over the
+    owner's shoulder.
+53. **The stub tests are split by the lane that fills each stub, one file per lane, which that
+    lane's first test author deletes in its `test(<id>)` commit; P8-T02's frozen tests assert only
+    what stays true.** — Implementers may not edit tests, so a frozen test of a stub turns red when
+    its lane fills it (Plan 6 met this, commit `01836a3`). — Four more small test files; a stub's
+    test lives only until its lane starts.
+54. **A native confirmation's text is capped (`MAX_CONFIRM_CHARS`, `MAX_CONFIRM_LINES`), and a save
+    whose changes need more is refused.** — A system message dialog may cut long text, which
+    would break "exact text shown". — A long hook command or a save of many code changes must be
+    split, or made outside Peroun; P2-T16 may lower the cap per system.
+55. **On macOS the probe runs the agent only once it is shown not to reach the owner's login
+    keychain.** — The agent keeps its sign-in there, and `HOME` and `CLAUDE_CONFIG_DIR` may not
+    change which keychain item it reads; a keychain prompt would also be a window. E0 reads the
+    bundled library's keychain service name; if it does not follow the config directory, macOS rows
+    come from the documentation and the Linux container, else each macOS run is under a
+    `sandbox-exec` profile that denies the security server. — Fewer macOS measurements, made up for
+    by P2-T16's real-app rows.
+56. **Plan 3's plugin switch and Plan 2's "Always allow" stay as they are.** — Plan 3 asks natively
+    at install and its switch runs the agent's own command; "Always allow" is the agent's write
+    after the owner answers its own prompt. Neither is a Plan 8 path, and the ruling covers Plan 8's
+    paths and every editor save it routes. — Enabling an installed plugin from Plan 3's view asks
+    no second time; Plan 8b may route it through this confirmation.
 
 ## Amendments from P8-S1
 
@@ -1250,3 +1378,4 @@ What Plan 8 leaves, for a follow-up planned after 0.11.0 from what the owner ask
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.
+- Plan 3's plugin switch through the code-key confirmation (Decision 56).

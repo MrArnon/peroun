@@ -18,8 +18,9 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
 ## Files
 
 - Modify: `crates/peroun-config/src/hooks.rs`, `app/src-tauri/src/config/{hooks,off,run}.rs` (the
-  stubs' bodies and the commands `config_hook_edit`, `config_hook_remove`, `config_hook_set_on`,
-  `config_hook_sample`, `config_hook_run`)
+  stubs' bodies; the commands `config_hook_edit`, `config_hook_remove`, `config_hook_set_on`,
+  `config_hook_sample` and `config_hook_run` are P8-T02's frozen wrappers in `config/mod.rs`, which
+  call these functions)
 - Tests: new `crates/peroun-config/tests/hooks.rs`,
   `app/src-tauri/tests/{config_hooks,config_run}.rs`
   (the runs use small shell commands the tests write, such as `printf`, `cat`, `sleep` and `env`,
@@ -80,6 +81,7 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
   though its place in its group may differ (spec Decision 47).
 - The all-hooks setting is a P8-T05 preview with `set ["disableAllHooks"] true` at one writable
   level, or `remove ["disableAllHooks"]` at each level that sets it, sent by the view; nothing here.
+  Turning hooks back on is a lost guard, which P8-T05's save confirms natively.
 
 ### Records (`off.rs`)
 
@@ -232,7 +234,10 @@ Also used: `Held`, `Previews::hold` and `save_with` as P8-T05 copies them; `Hook
 - `test_runs_use_a_scratch_folder`: `pwd` prints the scratch folder, `CLAUDE_PROJECT_DIR` equals it,
   the transcript exists and is empty, the folder is gone after.
 - `test_runs_clean_the_environment`: `run_vars` of a synthetic environment holding `API_TOKEN`, a
-  JWT-shaped value, a profile variable, a nested-session variable, `PEROUN_AGENT_ENV_NODE_OPTIONS`,
+  JWT-shaped value under `FOO`, one name of each profile list (the lists are `pub(crate)`, so the
+  test names them: `ANTHROPIC_API_KEY` for `CREDENTIAL_ENV`, `CLAUDE_CODE_USE_BEDROCK` for
+  `PROVIDER_SWITCHES`, `ANTHROPIC_UNIX_SOCKET` for `ENDPOINT_ENV`), the nested-session variables
+  `CLAUDECODE` and `CLAUDE_CODE_ENTRYPOINT`, `PEROUN_AGENT_ENV_NODE_OPTIONS`, `NODE_OPTIONS`,
   `SSH_AUTH_SOCK`, `SSH_AGENT_PID`, `GPG_AGENT_INFO` and `ALPHA_AGENT_SOCK` drops each and keeps
   `PATH` and `HOME`; a run of `env` through `hook_run_with` prints none of them.
 - `test_runs_stop_at_the_limit` (Unix): `sleep 30` with a 1 s timeout ends within the grace, with
