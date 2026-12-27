@@ -319,6 +319,10 @@ pub fn after_event_with(
         return None;
     }
     live.agent_id.as_ref()?;
+    // At quit every session closes; a login shell started then would outlive the app.
+    if host.is_stopping() {
+        return None;
+    }
     // Sessions closing together share one login shell; the guard waits for consent.
     let (path, pathext) = search_path(false);
     let pathext = pathext.as_deref();
@@ -510,5 +514,50 @@ mod tests {
         let seeded = login_path_with(true, || OsString::from("/fake/seeded/bin"));
         assert_eq!(crate::agents::settings::login_path(false), seeded);
         assert_eq!(search_path(false).0, seeded);
+    }
+
+    #[test]
+    fn no_refresh_starts_once_the_host_is_stopping() {
+        use crate::agent::SidecarSpec;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("fake-closing-agent");
+        std::fs::write(&program, b"#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&program, mode).unwrap();
+        }
+        let mut settings = AgentSettings::default();
+        let id = peroun_agents::custom::add_custom(&mut settings, "Fake", program.clone(), vec![])
+            .unwrap();
+        settings.consent(&program).unwrap();
+        let agents = AgentsState {
+            folder: dir.path().to_path_buf(),
+            settings: Mutex::new(settings),
+            notice: Mutex::new(None),
+        };
+        let spec = SidecarSpec {
+            node: None,
+            searched: vec![],
+            script: dir.path().join("missing-sidecar.js"),
+            env: vec![],
+        };
+        let host = AgentHost::new(spec, |_, _| {});
+        host.shutdown();
+        let live = LiveSession {
+            key: "s-1".into(),
+            cwd: "/fake/work".into(),
+            resume_id: None,
+            agent_session_id: None,
+            profile_id: None,
+            permission_mode: None,
+            state: "closed".into(),
+            agent_id: Some(id),
+        };
+        let closed = json!({ "kind": "closed", "reason": "fake reason" });
+        login_path_with(true, || OsString::from("/fake/seeded/bin"));
+        let report = after_event_with(&agents, &host, None, dir.path(), &live, &closed);
+        assert!(report.is_none(), "{report:?}");
     }
 }
