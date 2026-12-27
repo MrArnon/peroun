@@ -234,6 +234,18 @@ export default function AgentSettings() {
   const [results, setResults] = useState<Record<string, Results>>({});
   const [editing, setEditing] = useState<{ agent: AgentInfo | null } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
+  const [refocus, setRefocus] = useState<{ ids: string[] } | null>(null);
+
+  // A reload can remove the focused button; focus then goes to the first of `ids` still shown.
+  useEffect(() => {
+    if (!refocus) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    for (const id of refocus.ids) {
+      const el = document.getElementById(id);
+      if (el) return el.focus();
+    }
+  }, [refocus]);
 
   const load = () =>
     Promise.resolve()
@@ -251,20 +263,27 @@ export default function AgentSettings() {
 
   const result = (id: string, r: Results) =>
     setResults((v) => ({ ...v, [id]: { ...v[id], ...r } }));
-  const run = <T,>(id: string, label: string, work: () => Promise<T>, done: (v: T) => unknown) => {
+  const run = <T,>(
+    id: string,
+    label: string,
+    work: () => Promise<T>,
+    done: (v: T) => unknown,
+    focusIds?: string[],
+  ) => {
     const key = `${id}\n${label}`;
     setBusy((s) => new Set(s).add(key));
     result(id, { error: undefined });
     work()
       .then(done)
       .catch((e: unknown) => result(id, { error: message(e) }))
-      .finally(() =>
+      .finally(() => {
         setBusy((s) => {
           const next = new Set(s);
           next.delete(key);
           return next;
-        }),
-      );
+        });
+        if (focusIds) setRefocus({ ids: focusIds });
+      });
   };
   const saved = (info: AgentInfo) => {
     setAgents((v) =>
@@ -281,9 +300,14 @@ export default function AgentSettings() {
     const act = <T,>(label: string, work: () => Promise<T>, done: (v: T) => unknown = load) => (
       <button
         type="button"
+        id={`${nameId}b${label}`}
         aria-describedby={nameId}
         disabled={busy.has(`${a.id}\n${label}`)}
-        onClick={() => run(a.id, label, work, done)}
+        onClick={(e) => {
+          const focused = document.activeElement === e.currentTarget;
+          const ids = [`${nameId}b${label}`, `${nameId}bCheck`];
+          run(a.id, label, work, done, focused ? ids : undefined);
+        }}
       >
         {label}
       </button>
@@ -324,14 +348,20 @@ export default function AgentSettings() {
           {act(
             "Check",
             () => api.agentsDescribe(a.id),
-            (d) => result(a.id, { description: d }),
+            (d) => {
+              result(a.id, { description: d });
+              return load();
+            },
           )}
           {a.consented && act("Forget", () => api.agentsForget(a.id))}
           {a.found &&
             act(
               "Read sessions",
               () => agentsRefreshHistory(a.id),
-              (h) => result(a.id, { sessions: h }),
+              (h) => {
+                result(a.id, { sessions: h });
+                return load();
+              },
             )}
           {a.custom && (
             <>

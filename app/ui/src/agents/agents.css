@@ -63,6 +63,12 @@
   cursor: pointer;
 }
 
+.agent-settings button:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
+
 .agent-settings button:hover:not(:disabled) {
   background: var(--surface-2-bg);
   color: var(--surface-2-fg);
