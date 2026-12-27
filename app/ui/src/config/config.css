@@ -1,0 +1,206 @@
+.cfg-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+  font-size: var(--text-ui);
+}
+
+.cfg-main,
+.cfg-drill,
+.cfg-tab,
+.cfg-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cfg-main[hidden] {
+  display: none;
+}
+
+.cfg-folder,
+.cfg-status,
+.cfg-section-head,
+.cfg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cfg-folder,
+.cfg-status {
+  color: var(--muted-fg);
+}
+
+.cfg-folder select {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+}
+
+.cfg-tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.cfg-tab-button {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfg-tab-button[aria-selected="true"] {
+  border-bottom-color: var(--accent-bg);
+  color: var(--surface-1-fg);
+  font-weight: 600;
+}
+
+.cfg-status > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.cfg-button {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cfg-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cfg-view ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cfg-view h2,
+.cfg-view h3 {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
+.cfg-view p {
+  margin: 0;
+}
+
+.cfg-view code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.cfg-levels,
+.cfg-settings,
+.cfg-hooks,
+.cfg-files,
+.cfg-as-text,
+.cfg-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.cfg-level,
+.cfg-file,
+.cfg-hook,
+.cfg-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.cfg-level > ul,
+.cfg-level > p,
+.cfg-file > p,
+.cfg-file > .cfg-actions,
+.cfg-setting > ul {
+  flex-basis: 100%;
+}
+
+.cfg-view .cfg-entries {
+  padding-left: var(--space-3);
+}
+
+.cfg-level-name,
+.cfg-state {
+  font-weight: 600;
+}
+
+.cfg-line,
+.cfg-level-word,
+.cfg-count,
+.cfg-overridden {
+  color: var(--muted-fg);
+}
+
+.cfg-warn {
+  color: var(--warn-fg);
+}
+
+.cfg-error {
+  color: var(--error-fg);
+}
+
+.cfg-section,
+.cfg-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.cfg-hook-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  flex-basis: 100%;
+}
+
+.cfg-file-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cfg-switch {
+  width: 2em;
+  height: 1em;
+  border: 1px solid var(--border-strong);
+  border-radius: 1em;
+  background: var(--surface-1-bg);
+  cursor: pointer;
+}
+
+.cfg-switch[aria-checked="true"] {
+  background: var(--accent-bg);
+}
