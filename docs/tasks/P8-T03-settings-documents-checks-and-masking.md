@@ -2,10 +2,10 @@
 id: P8-T03
 title: "Settings documents, checks and masking"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T02]
-test_commit: null
-feat_commit: null
+test_commit: 13706012cbcbd6b1ad45ba5ffa838ef191645a98
+feat_commit: 4a29073d16a76fe89783a64ceeeaa0fbca278411
 ---
 
 # P8-T03: Settings documents, checks and masking

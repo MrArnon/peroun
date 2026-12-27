@@ -2,10 +2,10 @@
 id: P8-T12
 title: "Verification and 0.11.0"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T03, P8-T04, P8-T05, P8-T06, P8-T07, P8-T08, P8-T09, P8-T10, P8-T11]
-test_commit: null
-feat_commit: null
+test_commit: 8dc070de6c226b6340f58bc4c8cd390a4dadffb3
+feat_commit: cd4ef952d8403f00fd367ae8bee821c4a3d70648
 ---
 
 # P8-T12: Verification and 0.11.0

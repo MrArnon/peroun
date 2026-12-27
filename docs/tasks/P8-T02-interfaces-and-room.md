@@ -2,10 +2,10 @@
 id: P8-T02
 title: "Interfaces and room"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-S1]
-test_commit: null
-feat_commit: null
+test_commit: 9b4a5a679dc1a46e1bf4ed909b17782dd1b3c886
+feat_commit: 95d771c1b8bf591b0d1077618b08582bb5a6bc10
 ---
 
 # P8-T02: Interfaces and room

@@ -2,10 +2,10 @@
 id: P8-T09
 title: "Forms and the review dialog"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T08]
-test_commit: null
-feat_commit: null
+test_commit: d6a024bee4f9a12f807d1ddd784ff5dc15f9121f
+feat_commit: 8ad4e2857ac172ee046f2de84808031a5946b9c9
 ---
 
 # P8-T09: Forms and the review dialog

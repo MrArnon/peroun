@@ -2,10 +2,10 @@
 id: P8-T11
 title: "Config files in the editor and restart"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T10]
-test_commit: null
-feat_commit: null
+test_commit: d05c1c81d11ce3f453ec0bb0fbede74a79f7c584
+feat_commit: 088295024e5afe50d0e5b1c0fd7482e76a659262
 ---
 
 # P8-T11: Config files in the editor and restart

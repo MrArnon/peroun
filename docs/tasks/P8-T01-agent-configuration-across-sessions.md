@@ -2,10 +2,10 @@
 id: P8-T01
 title: "Agent configuration across sessions"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P3-T01, P5-T01, P8-T12]
 test_commit: null
-feat_commit: null
+feat_commit: 33c98f4672f5e7312213dda0d2ec4792b1aaecae
 ---
 
 # P8-T01: Agent configuration across sessions

@@ -1,1 +1,0 @@
-- Peroun keeps the last ten versions of every agent configuration file it saves, and can restore them.

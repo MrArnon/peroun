@@ -2,10 +2,10 @@
 id: P8-T10
 title: "Hooks panel and test-runs"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T09]
-test_commit: null
-feat_commit: null
+test_commit: 390f49271e9bffc90fa3c2daf4abe62384dab480
+feat_commit: 76ec35d5b7247b5841177f49105c2dda6eef2a38
 ---
 
 # P8-T10: Hooks panel and test-runs

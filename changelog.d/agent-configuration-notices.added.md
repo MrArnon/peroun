@@ -1,1 +1,0 @@
-- Open sessions say when a change to the agent's configuration needs a restart.

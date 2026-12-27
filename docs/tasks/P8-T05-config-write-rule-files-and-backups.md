@@ -2,10 +2,10 @@
 id: P8-T05
 title: "Config write rule, files and backups"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T03]
-test_commit: null
-feat_commit: null
+test_commit: 161651764289abade59e1c2f995be87bac816d27
+feat_commit: a736a7083fbf303c7c707c979e996f58ef875b0d
 ---
 
 # P8-T05: Config write rule, files and backups

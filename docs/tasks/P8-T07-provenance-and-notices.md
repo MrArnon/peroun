@@ -2,10 +2,10 @@
 id: P8-T07
 title: "Provenance and notices"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T02]
-test_commit: null
-feat_commit: null
+test_commit: 822f1ff2ceff715659e8ddf9094a1c43de1c28c8
+feat_commit: 91c591c160569c70602496f362b1060f1505cacf
 ---
 
 # P8-T07: Provenance and notices

@@ -7,6 +7,31 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-27
+
+### Added
+
+- Peroun keeps the last ten versions of every agent configuration file it saves, and can restore them.
+- Edit the agent's permissions, environment, model, status line and output style per level, and
+  review every change as a diff before it is saved.
+- Add, edit, turn off and test-run the agent's hooks, with sample input, from Agent configuration.
+  Test-runs are not available on Windows yet.
+- Open sessions say when a change to the agent's configuration needs a restart.
+- Agent configuration: every level of the agent's settings, hooks, instructions, agents, commands,
+  skills and output styles in one view, with the level each value comes from.
+- Restart session in the session menu closes an open session and resumes it, so it reads the
+  agent's configuration again.
+
+### Changed
+
+- Turning a plugin on now asks first, showing the exact change, because a plugin can run code
+  when the agent starts.
+
+### Security
+
+- The desktop bus library on Linux is on a release that ignores unknown message header fields,
+  where an older one could stop answering; the plugins' older copy has no fix yet.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added

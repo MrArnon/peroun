@@ -2,10 +2,10 @@
 id: P8-T06
 title: "Hooks and test-runs"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T05]
-test_commit: null
-feat_commit: null
+test_commit: 3ab432dbcb3db8e46f652db03cd4e82e88cdf086
+feat_commit: bf9f85c1d8b3989f4b8f0a59164c8f28731012a3
 ---
 
 # P8-T06: Hooks and test-runs

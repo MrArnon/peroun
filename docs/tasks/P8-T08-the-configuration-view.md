@@ -2,10 +2,10 @@
 id: P8-T08
 title: "The configuration view"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T02]
-test_commit: null
-feat_commit: null
+test_commit: 39e548b4c371625507d5c8c3368e79df5b7f0c3d
+feat_commit: dadc3dcf210e2e8ff5159d200fcd45e11a1e15ce
 ---
 
 # P8-T08: The configuration view

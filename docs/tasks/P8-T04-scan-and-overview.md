@@ -2,10 +2,10 @@
 id: P8-T04
 title: "Scan and overview"
 plan: plan-8-agent-configuration
-status: planned
+status: done
 depends_on: [P8-T03]
-test_commit: null
-feat_commit: null
+test_commit: 43c974ca1df669f90e51887435b2636cbcfefcb1
+feat_commit: a74b621db0c2de769ac0af95f2ee6fcc7319a2e9
 ---
 
 # P8-T04: Scan and overview
