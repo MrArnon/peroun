@@ -238,7 +238,7 @@ struct Walker {
     hash: Sha256,
     counts: BTreeMap<Level, Counts>,
     per_kind: HashMap<(Level, u8), usize>,
-    /// The level whose entry budget is being spent.
+    /// The level whose entry budget is being spent; the project's covers its local files.
     level: Level,
     entries: usize,
     stopped: bool,
@@ -423,7 +423,10 @@ impl Walker {
         let Some(entry) = find(entries, name) else {
             return;
         };
-        if let Some(Target::File { meta, outside }) = self.target(entry, root) {
+        let spending = std::mem::replace(&mut self.level, level);
+        let target = self.target(entry, root);
+        self.level = spending;
+        if let Some(Target::File { meta, outside }) = target {
             let shown = entry.name.to_string_lossy().into_owned();
             self.add(level, kind, shown, entry, &meta, outside);
         }
