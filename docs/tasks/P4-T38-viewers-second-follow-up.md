@@ -1,0 +1,33 @@
+---
+id: P4-T38
+title: "Viewers second follow-up (Plan 4c)"
+plan: plan-4c-viewers-second-follow-up
+status: planned
+depends_on: [P4-T37]
+test_commit: null
+feat_commit: null
+---
+
+# P4-T38: Viewers second follow-up (Plan 4c)
+
+Placeholder for Plan 4c. It is detailed into a spec, a plan and tasks with the writing-plans skill
+after 0.12.0 ships, from what the owner asks for after using Plan 4b's viewers.
+
+## Scope
+
+What Plan 4b leaves, from its spec's
+[Not in this plan](../specs/2026-12-31-viewers-follow-up.md#not-in-this-plan), each with the
+condition that brings it back:
+
+- Live notebook widgets and script outputs: only with a script sandbox without network or access
+  to Peroun that the owner approves; never by default.
+- Slide shapes Plan 4b labels instead of drawing: charts, diagrams without a drawn fallback,
+  gradients past their first colour, pattern fills, effects, 3D, text transforms, embedded media,
+  equations without a fallback picture; each when the owner names a deck that needs it.
+- The PDF library's standard fonts: when the allowlist gains their licence, or an allowlisted font
+  set covers the fourteen standard fonts.
+- An interactive preview pane on Windows that hosts the system's preview handlers: when the owner
+  asks for scrolling previews after using the still preview.
+- A preview inside the pane on Linux: when a desktop offers one on the session bus.
+- SQL on `.xlsx`, `.xls` and `.ods` without the query tool's spreadsheet extension installed: when
+  the owner installs it (Peroun loads it from disk, never installs it).

@@ -1,0 +1,122 @@
+---
+id: P4-T28
+title: "Comments, accept and reject in the code viewer"
+plan: plan-4b-viewers-follow-up
+status: todo
+depends_on: [P4-T21]
+test_commit: null
+feat_commit: null
+---
+
+# P4-T28: Comments, accept and reject in the code viewer
+
+Lane J. Plan: `docs/plans/plan-4b-viewers-follow-up.md`; spec Section 1. Comments on lines in the
+file view and both diffs, the review bar and text, Send into a session's message box, Accept with
+its marks, Reject and Undo. Tested against mocks of `viewer/viewerApi.ts` and `editor_save`, with
+fingerprints from `fixtures/viewers-4b/hunks/`.
+
+## Files
+
+- Modify: `app/ui/src/viewer/code/**` (the gutter's buttons, the hunk headers, the keys, the
+  summary line's counts; `CodeView` stays within 18 KiB), `app/ui/src/viewer/review/**` (not
+  `limits.ts` or `ReviewSlot.tsx`): `ReviewParts.tsx` (the placeholder), new `CommentBox.tsx`,
+  `CommentCard.tsx`, `ReviewBar.tsx`, `reviewText.ts`, `accepts.ts`, `review.css`
+- Tests: new `app/ui/tests/code-review/**`
+- Changelog: `changelog.d/viewers-review-comments.added.md` ("Comments on lines in the code viewer
+  go into a session's message box with the lines they name.")
+
+## Behaviour
+
+As the spec's Section 1 says, with these exact parts:
+
+- `reviewText(path, cwd, comments)` (pure, in `reviewText.ts`): the header `Review of <relative>:`,
+  then per comment in line order a blank line, the mention (`@<relative>#<a>-<b>`, `#<a>` for one
+  line, followed by a space and `(removed lines, as in the last commit)` for removed lines), up to
+  `QUOTED_LINES_MAX` quoted lines `> <text>` (each cut at `QUOTED_LINE_MAX` characters with `…`),
+  `> …` if more, then the comment's text. The relative path is from the chosen session's `cwd`
+  (the file's absolute path when it is outside it); the mention is written by the message box's
+  `mentionText` rule (P3-T29), imported from `chat/mentions/mentionToken.ts`. Over
+  `REVIEW_TEXT_MAX` bytes, Send and Copy are disabled with "Too long to send at once".
+- A comment holds `{ id, side: "new" | "old", from, to, text, quoted: string[] }`; `quoted` is
+  taken when it is added; after a reload, a comment whose lines no longer hold `quoted` shows "The
+  lines changed".
+- The review bar's menu calls `reviewSessions(file.path)`; choosing one calls
+  `sendToSession(key, reviewText(..))` and clears the comments. Copy writes the same text with the
+  clipboard API.
+- Closing a tab with comments: `guard` sets a check the tab's close awaits (P4-T21 wires it into
+  the workspace's close path, as Plan 5's unsaved check is), which asks in an in-app dialog
+  "Discard N comments?" with "Cancel" first and focused.
+- Accept: `accepts.ts` keeps `Map<repoPath + "\0" + path, Set<fingerprint>>` for the window;
+  `fingerprint` of each hunk comes from the hunk data's `fingerprint` field (P4-T21 adds it to the
+  `Hunk` type the core sends, filled by `peroun_git::hunks::fingerprint`), so the UI never hashes.
+  Accepted hunks get the class `accepted` (tints at half strength, a check in the gutter, hidden
+  text "accepted"); the summary line counts them; "Accept all"; "Undo accept".
+- Reject: `viewerHunkRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash)`; `reverted`
+  reloads and shows "Change rejected" with "Undo" (keeping `before` and `base` for the tab);
+  Undo calls `editorSave(id, before, base.hash, ends)` (Plan 5's wrapper) and reloads; `moved` and
+  `changed` show their lines and reload; `refused` shows its line. Reject is disabled with its
+  reason while `agentBusy`, while `editing` with unsaved text, or for a read-only file.
+- Keys, on a focused line in the gutter: C comment, A accept, R reject (the change at the line);
+  F7 and Shift+F7 unchanged. Every key has its button.
+- `ReviewParts` (lazy) holds the box, cards, bar and text; the gutter buttons in `CodeView` load
+  it on first use through `ReviewSlot`.
+
+## Interfaces
+
+Copied verbatim from P4-T21:
+
+```ts
+sendToSession(sessionKey: string, text: string): void;
+reviewSessions(path: string): ReviewSession[];
+type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
+export const viewerHunkRevert = (id: string, cwd: string, hunk: HunkRef, baseHash: string) =>
+  invoke<RevertOutcome>("viewer_hunk_revert", { id, cwd, hunk, baseHash });
+type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
+  lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
+  sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
+  onReload: () => void;
+  // the tab's close asks `ask` first when one is set
+  guard: (ask: (() => Promise<boolean>) | null) => void };
+```
+
+`HunkRef`, `RevertOutcome` and `EditBase` are the spec's and Plan 5's types; `Hunk` gains
+`fingerprint: string` (P4-T21); `COMMENTS_MAX`, `COMMENT_MAX_CHARS`, `QUOTED_LINES_MAX`,
+`QUOTED_LINE_MAX` and `REVIEW_TEXT_MAX` are in `viewer/review/limits.ts`.
+
+## Tests
+
+With mocks of `viewerHunkRevert`, `editorSave`, `sendToSession` and `reviewSessions`, and the
+hunk fixtures:
+
+- `comment_on_a_line_and_a_range`: the gutter button, Shift+click and C; Add and ⌘Enter/Ctrl+Enter;
+  Cancel and Escape; the card with Edit and Delete; the gutter mark.
+- `comment_on_removed_lines`: on a red row and on the old side of the side-by-side diff; the old
+  line numbers.
+- `comments_in_both_diffs`: inline and side by side keep one list.
+- `review_text_has_its_shape`: the spec's example, byte for byte, from its comments.
+- `mentions_are_written_as_the_message_box_writes_them`: a path with a space, one starting with
+  `-`, a file outside the session's folder (absolute).
+- `quotes_are_capped`: 11 lines quote 10 and `> …`; a 501-character line is cut.
+- `review_limits_hold`: the 50th comment is taken, the 51st not ("At most 50 comments"); 4,000
+  characters taken, 4,001 not; a text over `REVIEW_TEXT_MAX` disables Send and Copy.
+- `session_menu_lists_folder_sessions`: the menu shows `reviewSessions`'s answer in order.
+- `send_fills_the_draft_and_sends_nothing`: `sendToSession` once with the text; the comments clear;
+  no agent wrapper is called.
+- `no_session_offers_copy`: the line and Copy (clipboard mock).
+- `changed_lines_are_marked`: after a reload with other text at a comment's lines.
+- `closing_with_comments_asks`: the guard's dialog; Cancel keeps the tab, Discard closes.
+- `accept_marks_and_counts`, `accept_all`, `accepts_follow_fingerprints` (a hunk with a new
+  fingerprint after a reload is not accepted).
+- `reject_calls_the_core_and_reloads`: the exact `HunkRef` and base hash; the reload; the line.
+- `undo_writes_back_by_hash`: Undo calls `editorSave` with `before` and the answered base.
+- `reject_is_off_during_a_turn_and_with_edits`: each reason as the disabled button's tooltip.
+- `moved_and_changed_answers_reload`.
+- `review_keys`: C, A, R on a focused line; none when a text field has focus.
+- `review_controls_are_named`: "Accept change at lines 12 to 14", the form's label, the list.
+- `review_parts_are_lazy`: a code view without a comment or accept loads no `ReviewParts` chunk.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, in the `test(P4-T28)` commit.
+- [ ] Implementer: green without editing tests; `cargo xtask check` (the chunk budgets).
+- [ ] Reviewer: spec compliance, the test diff empty, the gate.
