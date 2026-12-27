@@ -6,6 +6,7 @@ use std::thread::{self, ThreadId};
 
 use peroun_cli::command::{CliCommand, Scope};
 use peroun_cli::run::{Output, RunError, RunSpec, spec_for};
+use peroun_lib::config::consent::plugin_on_change;
 use peroun_lib::{
     ChangedWhat, Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore,
     JobError, JobEvent, JobState, MarketplaceAction, MarketplaceActionRequest, PluginAction,
@@ -656,6 +657,7 @@ fn enable_checked_by_relisting() {
     let id = h.core.plugin_action(enable()).unwrap();
     assert_eq!(h.result(&id), json!({"message": "Enabled a"}));
     assert_eq!(h.calls().len(), 3);
+    assert_eq!(h.seen(), vec![turn_on("a@m", Some(Scope::User))]);
 }
 
 #[test]
@@ -1015,4 +1017,122 @@ fn plugin_id_validated_before_queue() {
     assert!(h.calls().is_empty());
     assert!(h.seen().is_empty());
     assert!(h.all().is_empty());
+}
+
+fn turn_on(id: &str, scope: Option<Scope>) -> ConsentRequest {
+    ConsentRequest::TurnOnPlugin {
+        id: id.to_string(),
+        scope,
+    }
+}
+
+fn declined() -> JobError {
+    JobError {
+        code: ErrorCode::Declined,
+        message: "Cancelled".to_string(),
+    }
+}
+
+#[test]
+fn turning_a_plugin_on_asks_first() {
+    let row = |enabled: bool| json!([{"id": "a@m", "scope": "user", "enabled": enabled}]);
+    let enabled_ok = || ok(r#"{"command":"enable","outcome":"ok","message":"Enabled a"}"#);
+    let enable = || request(PluginAction::Enable, "a@m", Some(Scope::User), None);
+    let enable_args = args(&["plugin", "enable", "a@m", "--json", "--scope", "user"]);
+
+    let h = Harness::new(counted_lists(row(false), row(true), enabled_ok()));
+    let id = h.core.plugin_action(enable()).unwrap();
+    assert_eq!(h.result(&id), json!({"message": "Enabled a"}));
+    assert_eq!(h.seen(), vec![turn_on("a@m", Some(Scope::User))]);
+    assert_eq!(
+        h.log(),
+        vec![
+            "run plugin list --json".to_string(),
+            "consent".to_string(),
+            "run plugin enable a@m --json --scope user".to_string(),
+            "run plugin list --json".to_string(),
+        ]
+    );
+    assert_eq!(
+        h.calls(),
+        vec![list_args(), enable_args.clone(), list_args()]
+    );
+    assert_eq!(h.changed(), vec![ChangedWhat::Plugins]);
+
+    let h = Harness::with(
+        Options {
+            consent: false,
+            ..Options::default()
+        },
+        counted_lists(row(false), row(true), enabled_ok()),
+    );
+    let id = h.core.plugin_action(enable()).unwrap();
+    assert_eq!(h.error(&id), declined());
+    assert_eq!(h.calls(), vec![list_args()]);
+    assert_eq!(h.seen(), vec![turn_on("a@m", Some(Scope::User))]);
+    assert!(h.changed().is_empty());
+
+    let h = Harness::new(counted_lists(
+        row(true),
+        row(false),
+        ok(r#"{"command":"disable","outcome":"ok","message":"Disabled a"}"#),
+    ));
+    let id = h
+        .core
+        .plugin_action(request(
+            PluginAction::Disable,
+            "a@m",
+            Some(Scope::User),
+            None,
+        ))
+        .unwrap();
+    h.result(&id);
+    assert!(h.seen().is_empty(), "turning off asked: {:?}", h.seen());
+
+    let h = Harness::new(|_| ok(r#"{"command":"install","outcome":"ok","message":"Installed"}"#));
+    let id = h
+        .core
+        .plugin_action(request(
+            PluginAction::Install,
+            "a@m",
+            Some(Scope::User),
+            None,
+        ))
+        .unwrap();
+    h.result(&id);
+    assert_eq!(
+        h.seen(),
+        vec![ConsentRequest::InstallPlugin {
+            id: "a@m".to_string(),
+            scope: Scope::User,
+        }]
+    );
+
+    let h = Harness::new(|spec| if is_list(spec) { ok("[]") } else { ok("{}") });
+    let id = h.core.plugin_action(enable()).unwrap();
+    assert_eq!(h.error(&id), invalid("This plugin is not installed here"));
+    assert_eq!(h.calls(), vec![list_args()]);
+    assert!(h.seen().is_empty(), "a plugin not installed here asked");
+}
+
+#[test]
+fn plugin_on_change_names_the_entry() {
+    let text = r#""enabledPlugins": { "a@m": true }"#;
+    for (scope, place) in [
+        (Some(Scope::User), "A plugin turned on at User level"),
+        (Some(Scope::Project), "A plugin turned on at Project level"),
+        (Some(Scope::Local), "A plugin turned on at Local level"),
+        (None, "A plugin turned on where it is installed"),
+    ] {
+        let change = plugin_on_change("a@m", scope);
+        assert_eq!(change.place, place);
+        assert_eq!(change.text, text);
+        let (title, body, button) = consent_text(&turn_on("a@m", scope));
+        assert_eq!(title, "Save a code change?");
+        assert!(body.contains(place) && body.contains(text), "{body}");
+        assert_eq!(button, "Turn on");
+        for shown in [&title, &body, &button] {
+            no_brand(shown);
+        }
+    }
 }
