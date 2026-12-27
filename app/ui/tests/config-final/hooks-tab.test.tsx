@@ -1,6 +1,6 @@
 import { cleanup, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { overview, plain, row, settingsView } from "../config-view/fixtures";
+import { hook, overview, plain, row, settingsView } from "../config-view/fixtures";
 import { configMocks, resetConfigApi } from "../config-view/mocks";
 import { openTab, renderView, textOf, waitRead } from "../config-view/render";
 import { resetApi } from "../workspace/helpers";
@@ -69,4 +69,20 @@ test("a managed hooks-only policy is said above the list", async () => {
   await renderView();
   await waitRead(2);
   expect(textOf(await openTab("Hooks"))).not.toContain("managed hooks only");
+});
+
+test("a turned-off hook cannot be edited until it is on", async () => {
+  configMocks.configOverview.mockResolvedValue(
+    overview({
+      hooks: [
+        hook("cfg-1/off-0123", "user", "Stop", "fake-off-hook", { on: false }),
+        hook("cfg-1/hooks.Stop.0", "user", "Stop", "fake-on-hook"),
+      ],
+    }),
+  );
+  await renderView();
+  await waitRead();
+  const panel = await openTab("Hooks");
+  const edits = within(panel).getAllByRole("button", { name: /^Edit hook/ });
+  expect(edits.map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, false]);
 });

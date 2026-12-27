@@ -40,7 +40,7 @@ export function HookRowView({ hook, open }: { hook: HookRow; open: OpenDrill }) 
         <button
           type="button"
           className="cfg-button"
-          disabled={!hook.editable}
+          disabled={!hook.editable || !hook.on}
           aria-label={`Edit hook: ${which}`}
           onClick={() => ask("edit", "Edit hook")}
         >
