@@ -33,6 +33,13 @@
   text-align: center;
 }
 
+/* The small triangle draws smaller than the check and circle beside it. */
+.agent-plan li[data-status="inProgress"] .plan-mark {
+  width: calc(1.2em / 1.4);
+  font-size: 1.4em;
+  line-height: 1;
+}
+
 .plan-status,
 .plan-priority,
 .sign-in-detail {
@@ -54,6 +61,16 @@
   font-weight: 600;
 }
 
+.agent-sign-in button {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
 .agent-sign-in li {
   display: flex;
   flex-wrap: wrap;
@@ -67,6 +84,18 @@
 
 .agent-sign-in li button {
   margin-left: auto;
+}
+
+.agent-sign-in button:disabled {
+  border-color: var(--border);
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
+
+.agent-sign-in button:hover:not(:disabled) {
+  background: var(--info-bg);
+  color: var(--info-fg);
 }
 
 .agent-sign-in p {

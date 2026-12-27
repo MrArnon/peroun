@@ -1,5 +1,6 @@
 import type { AgentEvent, AuthMethod, ConfigOption, PlanEntry } from "../agent-types";
 import type { HostEntry, LiveSession, SessionRow } from "../api";
+import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
 import { AGENT_KEY, type AgentsFake, DEMO_AGENTS } from "./fakeAgents";
 import { chatTab, dir, HOUR, history, live } from "./parts";
@@ -243,6 +244,10 @@ export function agentScene(state: AgentScene, base: Base, now: number): DemoScen
           listed(3, "Draft the config notes", 30, now),
           ...base.sessions,
         ],
+        storage: {
+          [COLLAPSE_DEFAULT_KEY]: "false",
+          [COLLAPSED_KEY]: JSON.stringify(["beta", "gamma", "delta"]),
+        },
         live: [],
         history: {},
         layout: EMPTY_LAYOUT,

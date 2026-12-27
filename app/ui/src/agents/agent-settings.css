@@ -8,6 +8,10 @@
   gap: 4px 12px;
 }
 
+.listed-session .panel-hint {
+  margin-bottom: var(--space-2);
+}
+
 .agent-list {
   margin: 0 0 var(--space-2);
   padding: 0;
