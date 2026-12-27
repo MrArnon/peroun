@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-26
+- See also: [ADR 0018](0018-agent-configuration-writes.md), the same safe writes for the agent's
+  configuration files
 
 ## Context and problem
 
