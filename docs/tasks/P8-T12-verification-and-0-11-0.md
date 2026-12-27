@@ -119,7 +119,27 @@ impl AgentHost { pub fn new(spec: SidecarSpec, emit: impl Fn(&str, Value) + Send
     pub fn start(&self, req: StartRequest, claude: &Path, settings: Option<Value>)
         -> Result<String, String>;
     pub fn list(&self) -> Vec<LiveSession>; }
+pub struct StartRequest { pub cwd: String, pub resume_id: Option<String>,
+    pub permission_mode: Option<String>, pub profile_id: Option<String>,
+    pub agent_id: Option<String> }                                     // agent/host.rs (Plan 6)
+pub struct LiveSession { pub key: String, pub cwd: String, pub resume_id: Option<String>,
+    pub agent_session_id: Option<String>, pub profile_id: Option<String>,
+    pub permission_mode: Option<String>, pub state: String, pub agent_id: Option<String>,
+    pub model: Option<String> }                       // agent/host.rs; `model` from P8-T02
+pub enum WriteEnds { Lf, Crlf }                                         // editor/mod.rs (Plan 5)
+pub struct Written { pub level: Level, pub folder: Option<PathBuf>, pub kind: ItemKind,
+    pub categories: Vec<Category> }                                     // config/types.rs
+pub enum ConfigSaved { Saved { item_id: String }, Conflict, Cancelled,
+    Invalid { problems: Vec<Problem> } }       // config/types.rs; JSON `{ kind: "saved", itemId }`
+pub struct Preview { pub preview_id: Option<String>, pub label: String, pub path: String,
+    pub diff: FileDiff, pub problems: Vec<Problem>, pub warnings: Vec<String>,
+    pub commands: Vec<String>, pub reach: Reach }                       // config/types.rs
+pub struct Reach { pub sessions: u32, pub restart: u32, pub categories: Vec<String> }
 ```
+
+The shared types' fields are the spec's Shared types (TypeScript) in snake case, as
+`config/types.rs` holds them with `serde(rename_all = "camelCase")`; `FileDiff` is the Changes
+view's type.
 
 ### Manual checks added to P2-T16
 
@@ -162,8 +182,8 @@ rows.
   the mode that skips every permission prompt is never set through Peroun; the native
   confirmation shows a code change's secret-looking values in full; a change too long for one
   confirmation is refused and must be saved in parts; a Markdown file under a config folder that
-  names no kind opens read-only; enabling an installed plugin from the Plugins view asks no second
-  time (spec Decision 56); the managed level is
+  names no kind opens read-only; turning a plugin on from the Plugins view now asks the same
+  native confirmation first (spec Decision 56); the managed level is
   read-only and
   its hooks are not test-run; macOS and Windows managed paths rest on the documentation; other
   agents' configuration, plugin items, a skill's other files and imports wait for Plan 8b; the

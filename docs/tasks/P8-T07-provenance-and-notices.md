@@ -153,9 +153,19 @@ Also used: the spec's `ConfigProvenance` and `ConfigTier`, `Reach`, `LiveSession
   line", "output style", "other settings"), never enum names.
 - `post_notice_reaches_history_and_webview`: the notice is in the session's history and emitted
   once; an unknown key posts nothing; `announce_with` on the fake host posts through it.
+- Test support: the host tests start `app/src-tauri/tests/fake-sidecar-config.mjs` (this task's,
+  created with the tests) as the sidecar. It answers `config/resolve` from
+  `fixtures/config/provenance/<name>.json`, `<name>` from its `PEROUN_FAKE_PROVENANCE` variable;
+  appends each call's method and `cwd` as one JSON line to the file `PEROUN_FAKE_LOG` names; with
+  `PEROUN_FAKE_SILENT=1` never answers `config/resolve`; and answers every other method as
+  `fake-sidecar.mjs` does (its handlers copied, `session/start` included), which stays untouched.
+- Test support: the `test(P8-T07)` commit deletes lane D's stub tests,
+  `crates/peroun-config/tests/smoke_d.rs`, `app/src-tauri/tests/config_stubs_d.rs` and
+  `sidecar/tests/config-stubs-d.test.ts`, whose stubs this task fills.
 
 ## Steps
 
-- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures.
+- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures; write
+  `fake-sidecar-config.mjs` and delete lane D's three stub tests in the same commit.
 - [ ] Implement until green; `cargo xtask check`.
 - [ ] Commits `test(P8-T07): …` and `feat(P8-T07): …`; review; set this task `done`.

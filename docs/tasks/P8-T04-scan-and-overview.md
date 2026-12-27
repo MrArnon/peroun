@@ -211,9 +211,13 @@ tests; the overview's hook and record rows are tested end to end in P8-T12. Also
   removing a file changes it; `stamps_with` never calls `provenance`.
 - `overview_never_answers_a_secret`: the overview's JSON for the secret fixtures holds none of their
   values.
+- Test support: the `test(P8-T04)` commit deletes lane C's stub tests,
+  `crates/peroun-config/tests/smoke_c.rs` and `app/src-tauri/tests/config_stubs_c.rs`, whose stubs
+  this task fills, so they would turn red.
 
 ## Steps
 
-- [ ] Test author (blind): the tests above, from this file and the spec.
+- [ ] Test author (blind): the tests above, from this file and the spec; delete lane C's two stub
+  tests in the same commit.
 - [ ] Implement `scan.rs` and `overview.rs` until green; `cargo xtask check`.
 - [ ] Commits `test(P8-T04): …` and `feat(P8-T04): …`; review; set this task `done`.

@@ -237,7 +237,7 @@ as a new code key (Decision 50):
 | --- | --- |
 | `disableAllHooks: true` | removed or set to anything else ("All hooks turn back on", with each hook command of the levels it reaches) |
 | `permissions.deny` and `permissions.ask` entries | an entry removed or changed ("Deny rule removed: <rule>") |
-| a `MODE_KEYS` value on `ASKING_MODES` | removed, or changed from `plan` to `default` |
+| a `MODE_KEYS` value on `ASKING_MODES` | `plan` removed, or changed from `plan` to `default`; removing `default` loses nothing, since an absent mode is `default` |
 | any key P8-S1's E7 adds (such as `disableBypassPermissionsMode`) | removed or loosened |
 
 ### Hooks
@@ -582,8 +582,12 @@ sets which key.
   settings file; a Markdown file is the kind its folder names (`agents/` an agent, `commands/` at
   any depth a command, any file of a `skills/<name>/` folder a skill, `output-styles/` an output
   style, `rules/` instructions, the memory folder memory, `CLAUDE.md` instructions); its level is
-  user under the config directory, local for `settings.local.json` and `CLAUDE.local.md`, else
-  project, and its folder the one holding that `.claude/` (`<k>/sub` for `<k>/sub/.claude/`). A
+  user for any file under the config directory (`<config>/settings.local.json` included), local for
+  `settings.local.json` and `CLAUDE.local.md` of a known folder, else project, and its folder the
+  one holding that `.claude/` (`<k>/sub` for `<k>/sub/.claude/`). Under the config directory only
+  the files directly in it and the kind folders directly in it (`agents/`, `commands/`, `skills/`,
+  `output-styles/`, `rules/`, `projects/<slug>/memory/`) route; a path in any other folder there
+  (plugin caches under `plugins/`) is not a config path. A
   file of either shape whose folder names no kind (such as `<config>/notes.md` or
   `<k>/.claude/notes/a.md`) opens read-only with "Peroun cannot tell how the agent reads this
   file; edit it outside Peroun" (`TEXT_UNPLACED`). The editor's open and save commands and the
@@ -672,17 +676,24 @@ sets which key.
   reports every guard of the file it removes. When the old file does not parse, it holds no code
   keys and no guards for this comparison, so every code key of the new file asks, and
   `bypass_set` takes it as absent.
-- **The dialog's length.** The dialog's text is at most `MAX_CONFIRM_CHARS` characters in at most
-  `MAX_CONFIRM_LINES` lines, so the system dialog shows it whole; a save whose changes need more
-  is refused with "This change is too long to confirm here; save it in smaller parts"
-  (`TEXT_CONFIRM_TOO_LONG`), nothing written (Decision 54). "All hooks turn back on" lists the hook
-  commands of the levels it reaches (the user level and every known folder's project and local
-  files, read at the save), each cut to one line, the rest as "and N more hooks".
+- **The dialog's length.** The dialog's message is built by one pure function,
+  `config::confirm::confirm_text(changes)` (P8-T02, frozen): the question line, then per change an
+  empty line, its place and its text's lines, hidden and control characters as `<U+XXXX>`, joined
+  by `\n` with no final line end; the title and buttons are not part of it. Its size is counted in
+  Unicode scalar values and its lines as the `\n`s plus one; `confirm_fits` holds when they are at
+  most `MAX_CONFIRM_CHARS` and `MAX_CONFIRM_LINES`, so the system dialog shows it whole. A save
+  whose message does not fit is refused with "This change is too long to confirm here; save it in
+  smaller parts" (`TEXT_CONFIRM_TOO_LONG`), nothing written (Decision 54). "All hooks turn back on"
+  lists the hook commands of the levels it reaches (the user level and every known folder's project
+  and local files, read at the save), each cut to one line, in order while the message, with a
+  last "and N more hooks" line for the rest, still fits.
 - **Writers before Plan 8.** Plan 3's plugin switch writes `enabledPlugins` through the agent's own
-  command for a plugin the owner consented to install (Plan 3's native dialog), and Plan 2's
-  "Always allow" answers are allow rules the agent writes after the owner's answer in its prompt.
-  Both stay as they are: the ruling covers the paths Plan 8 adds and every editor save it routes
-  (Decision 56).
+  command. From Plan 8, turning a plugin on asks this native confirmation in the core first (P8-T05,
+  in `extensions/plugins.rs`): the change "A plugin turned on at <Level> level" with the text
+  `"enabledPlugins": { "<id>": true }`, the same title and message builder, "Cancel" first; a "no"
+  runs nothing. Turning one off asks nothing; installing keeps Plan 3's own native question, asked
+  before the command. Plan 2's "Always allow" answers are allow rules the agent writes after the
+  owner's answer in its own prompt, and stay as they are (Decision 56).
 - **Writing.** A replace goes through `peroun_edit::save::save` (atomic replace through a temporary
   file in the same folder, the conflict check again before the rename, permission bits kept, hard
   links refused on Unix, retries on Windows); a new file through `peroun_edit::save::create`, which
@@ -949,8 +960,9 @@ pub fn create(path: &Path, bytes: &[u8], private: bool) -> Result<Stamp, EditErr
 pub fn is_secret_name(name: &str) -> bool;  pub fn is_secret_value(value: &str) -> bool;
 ```
 
-The host's `app/src-tauri/src/config/` holds `mod.rs`, `types.rs` and `ids.rs` (P8-T02, frozen;
-`ids.rs` real), and one file per lane's part: `overview.rs` (P8-T04); `write.rs`, `previews.rs`,
+The host's `app/src-tauri/src/config/` holds `mod.rs`, `types.rs`, `ids.rs` and `confirm.rs`
+(P8-T02, frozen; `ids.rs` and `confirm.rs` real), and one file per lane's part: `overview.rs`
+(P8-T04); `write.rs`, `previews.rs`,
 `backups.rs`, `consent.rs`, `files.rs` (P8-T05); `hooks.rs`, `off.rs`, `run.rs` (P8-T06);
 `provenance.rs`, `notice.rs` (P8-T07). In `peroun-config`, `limits.rs` and `locations.rs` are real
 from P8-T02; `document.rs`, `check.rs`, `mask.rs` and `front.rs` are P8-T03's, `scan.rs` P8-T04's,
@@ -962,14 +974,18 @@ the app's state. P8-T02 declares each with its exact signature in its Interfaces
 compiled stub, and each task that consumes one copies the signature verbatim. The names:
 
 - `config::types`: `ConfigState` (with `ConfigState::new`), `ConfigEntry`, `Written`,
-  `CodeChange`, `Consent` (`confirm_code`, `confirm_secret`, `confirm_run`), `ConfigDeps`;
-  `config::ids`: `ConfigIds::{issue, pin, entry}` (real).
+  `CodeChange` (its `Debug` prints the place and the text's length only), `Consent`
+  (`confirm_code`, `confirm_secret`, `confirm_run`), `ConfigDeps`;
+  `config::ids`: `ConfigIds::{issue, pin, entry}` (real); `config::confirm`: `confirm_text`,
+  `confirm_fits` (real); `extensions::consent`: `ConsentRequest::TurnOnPlugin` and its
+  `consent_text` arm (real, P8-T02).
 - `config::write` (P8-T05): `check_target`, `config_route`, `preview_with`, `preview_then_with`,
   `save_with`,
   `check_with`, `editor_save_config_with`; `config::previews`: `Held`, `Then`,
   `Previews::{hold, take}`; `config::backups`: `Backups::{new, dir, before, list, read, forget}`;
   `config::files`: `text_refused`, `open_with`, `new_with`, `delete_with`, `backups_with`,
-  `restore_with`, `forget_backups_with`, `pick_folder`; `config::consent`: `NativeConsent`.
+  `restore_with`, `forget_backups_with`, `pick_folder`; `config::consent`: `NativeConsent`,
+  `plugin_on_change`.
 - `config::hooks` (P8-T06): `hook_edit_with`, `hook_remove_with`, `hook_set_on_with`,
   `hook_sample`; `config::off`: `OffRecord`, `OffRecords::{open, rows, add, drop, status}`;
   `config::run`: `Shell`, `hook_shell`, `run_vars`, `RunInput`, `run_with`, `hook_run_with`.
@@ -1147,7 +1163,10 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     read-only, with that line, where it is the effective mode. — Peroun never widens permissions on
     its own pages (Plan 2's rule for sessions), and a webview that could ask for it would be the
     widest hole the feature has (controller ruling). — The owner sets it in a terminal or another
-    editor; a backup that holds it cannot be restored through Peroun.
+    editor; a backup that holds it cannot be restored through Peroun; and an editor save over a
+    settings file that does not parse is refused when the new text holds the value, even if the
+    broken text held it already, since the old value cannot be read (Peroun fails closed; the
+    owner repairs the file outside Peroun or removes the value).
 15. **Turning one hook off removes it through a reviewed save and keeps its JSON in Peroun's
     `agent-config.json`; turning it on puts it back after the native confirmation.** — The agent has
     no switch for one hook, and a key of Peroun's in the agent's file could be refused by a release.
@@ -1320,18 +1339,23 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     permission mode, any the probe adds) asks the same native confirmation as a new code key, on
     every path, a delete included.** — The ruling covers every change that can make the agent run
     code or skip prompts at its next start, and these do it by removal: "Turn hooks back on"
-    re-enables every level's hook commands without adding one. — A dialog for each removed deny or
+    re-enables every level's hook commands without adding one. Removing a `default` mode loses
+    nothing, since an absent mode is `default`. — A dialog for each removed deny or
     ask rule and each "Turn hooks back on"; a guard the probe misses is reviewed only in the webview
     until the list learns it.
 51. **`config_route` decides by the file's shape at any depth (`settings*.json`, and Markdown in a
-    folder that names a kind) under the config directory and any `.claude/` folder inside a known
-    folder; a file of that shape whose folder names no kind opens read-only.** — The agent reads
+    folder that names a kind) under any `.claude/` folder inside a known folder, and under the
+    config directory only for the files directly in it and its kind folders (plugin caches and
+    other folders there are not config paths); a file of that shape whose folder names no kind
+    opens read-only.** — The agent reads
     settings, agents and commands of a `.claude/` folder in the subfolder a session starts in,
     command files past the view's depth and a skill's other files; routing only what the view lists
     would leave those on Plan 5's plain save with no confirmation. Read-only for the unplaced fails
     closed where Peroun cannot name the checks. — Some files the view does not list are saved
     through the config rule (with a backup and maybe a dialog) or open read-only in Peroun; other
-    files there (scripts, `keybindings.json`) save as before.
+    files there (scripts, `keybindings.json`) save as before, and so do a plugin's files under the
+    config directory (only where a known folder grants them, as its scripts already do), which the
+    agent reads as the plugin's, never as a user item.
 52. **The native confirmation shows every code change in full, secret-looking values included;
     only `confirm_secret` lists names alone.** — The ruling asks for the exact text, and a masked
     `NODE_OPTIONS` or a value padded to look like a token would have the owner confirm code they
@@ -1345,9 +1369,12 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     its lane fills it (Plan 6 met this, commit `01836a3`). — Four more small test files; a stub's
     test lives only until its lane starts.
 54. **A native confirmation's text is capped (`MAX_CONFIRM_CHARS`, `MAX_CONFIRM_LINES`), and a save
-    whose changes need more is refused.** — A system message dialog may cut long text, which
-    would break "exact text shown". — A long hook command or a save of many code changes must be
-    split, or made outside Peroun; P2-T16 may lower the cap per system.
+    whose changes need more is refused; the cap is measured on `confirm_text`, the one pure function
+    that builds the message `NativeConsent` shows, in Unicode scalar values and `\n`-separated
+    lines.** — A system message dialog may cut long text, which would break "exact text shown",
+    and a cap measured on anything but the shown text could not be tested at N and N + 1. — A long
+    hook command or a save of many code changes must be split, or made outside Peroun; P2-T16 may
+    lower the cap per system.
 55. **On macOS the probe runs the agent only once it is shown not to reach the owner's login
     keychain.** — The agent keeps its sign-in there, and `HOME` and `CLAUDE_CONFIG_DIR` may not
     change which keychain item it reads; a keychain prompt would also be a window. E0 reads the
@@ -1355,11 +1382,15 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     come from the documentation and the Linux container, else each macOS run is under a
     `sandbox-exec` profile that denies the security server. — Fewer macOS measurements, made up for
     by P2-T16's real-app rows.
-56. **Plan 3's plugin switch and Plan 2's "Always allow" stay as they are.** — Plan 3 asks natively
-    at install and its switch runs the agent's own command; "Always allow" is the agent's write
-    after the owner answers its own prompt. Neither is a Plan 8 path, and the ruling covers Plan 8's
-    paths and every editor save it routes. — Enabling an installed plugin from Plan 3's view asks
-    no second time; Plan 8b may route it through this confirmation.
+56. **Plan 3's plugin switch asks the native code confirmation before it turns a plugin on
+    (P8-T05, one call in `extensions/plugins.rs`, the question `ConsentRequest::TurnOnPlugin` from
+    P8-T02); installing keeps its own native question, and Plan 2's "Always allow" stays as it
+    is.** — Controller ruling, round 3: enabling a plugin, or any write that adds or turns on an
+    `enabledPlugins` entry, asks in the core first, since a plugin can start commands at the
+    agent's next start; install already asks natively before its command, and "Always allow" is
+    the agent's write after the owner answers its own prompt. — Turning a plugin on takes one more
+    click, and Plan 3's tests that turn one on change with P8-T05; if a later agent writes
+    `enabledPlugins` by another command Peroun runs, that path needs the same call.
 
 ## Amendments from P8-S1
 
@@ -1378,4 +1409,3 @@ What Plan 8 leaves, for a follow-up planned after 0.11.0 from what the owner ask
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.
-- Plan 3's plugin switch through the code-key confirmation (Decision 56).

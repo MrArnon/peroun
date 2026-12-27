@@ -25,15 +25,22 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   `docs/adr/<n>-agent-configuration-writes.md` (written; status "Accepted"). The editor's and
   viewer's routing (`editor_open_routed`, `editor_save_routed`, `text_allowed`) is P8-T02's and
   frozen; this task fills `config_route`, `text_refused` and `editor_save_config_with`, which it
-  calls.
+  calls. `app/src-tauri/src/extensions/plugins.rs`: one call in `switch`, Plan 3's plugin switch
+  asking the code confirmation before it turns a plugin on (spec Decision 56); the question
+  itself, `ConsentRequest::TurnOnPlugin`, and the message builder `config/confirm.rs` are P8-T02's,
+  frozen and real.
 - Tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths}.rs`,
   `crates/peroun-edit/tests/create.rs`;
   every test makes its config directory, projects and backup folder under a temporary folder and
   passes a fake `Consent` that records what it was asked. The test author deletes lane B's stub
   tests, `crates/peroun-config/tests/smoke_b.rs` and `app/src-tauri/tests/config_stubs_b.rs`, in the
-  `test(P8-T05)` commit (spec Decision 53)
+  `test(P8-T05)` commit (spec Decision 53). Plan 3's tests that turn a plugin on
+  (`app/src-tauri/tests/{ext_plugins,ext_jobs,ext_folders,e2e_extensions}.rs`) are updated in the
+  same commit for the new question, and the switch's own tests are added to `ext_plugins.rs`
 - Changelog: `changelog.d/agent-configuration-backups.added.md` ("Peroun keeps the last ten
-  versions of every agent configuration file it saves, and can restore them.")
+  versions of every agent configuration file it saves, and can restore them."),
+  `changelog.d/plugin-turn-on-confirmation.changed.md` ("Turning a plugin on now asks first, showing
+  the exact change, because a plugin can run code when the agent starts.")
 
 ## Behaviour
 
@@ -53,7 +60,12 @@ the native confirmations, backups, new files and deletes, and the editor's saves
 - `config_route(path, roots, known)` routes by shape (spec Section 7, Decision 51). It answers
   `None` for a path under no config location (the config directory, a managed folder, a `.claude/`
   folder at any depth of a known folder, a known folder's `CLAUDE.md` and `CLAUDE.local.md`) and for
-  a file there that is neither `settings*.json` nor Markdown (a hook's script). Else `Ok` with the
+  a file there that is neither `settings*.json` nor Markdown (a hook's script). Under the config
+  directory only the files directly in it (`settings*.json` and Markdown) and the kind folders
+  directly in it (`<config>/agents/`, `<config>/commands/`, `<config>/skills/`,
+  `<config>/output-styles/`, `<config>/rules/`, `<config>/projects/<slug>/memory/`) route; a path
+  in any other folder under it (`<config>/plugins/**`, plugin caches, `<config>/todos/`) is `None`,
+  so a plugin's `commands/x.md` or `settings.json` is no user item. Else `Ok` with the
   file's `ConfigEntry`: any `settings*.json` is `Settings` (`<config>/settings.json` and
   `<config>/settings.local.json` user, `settings.local.json` under a `.claude/` local, any other
   under a `.claude/` project); a Markdown file takes the kind its folder names (`agents/` an agent,
@@ -119,8 +131,12 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   (a delete: every guard of the file) and, when there are any, asks `deps.consent.confirm_code`
   with each one's full text as a `CodeChange`, exactly as it will be written, secret-looking values
   included (spec Decision 52); a "turn back on" of `disableAllHooks` lists the hook commands of the
-  user level and every known folder's project and local files, read now. When the dialog's text
-  would pass `MAX_CONFIRM_CHARS` or `MAX_CONFIRM_LINES`, the save answers
+  user level and every known folder's project and local files, read now, each cut to its first
+  line, in that order for as long as the whole text, with a last line "and N more hooks" for the
+  rest (left out when none is left), still fits; a guard whose own lines do not fit refuses as
+  below. When
+  `confirm_fits(&confirm_text(&changes))` is `false` (P8-T02's pure functions, the very text the
+  dialog shows), the save answers
   `{ kind: "invalid", problems: [{ path: "", message: TEXT_CONFIRM_TOO_LONG }] }` and asks nothing.
   Then it asks
   `confirm_secret` with the names of the secret-looking new values (either `false`:
@@ -134,7 +150,9 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   fixed line of the failure (Plan 5's: "The file is read-only", "The file is in use by another
   program", "The file could not be saved").
 - `NativeConsent` shows the spec's dialogs with the system's message dialog: "Cancel" first and the
-  default, the action button second; every hidden or control character shown as `<U+XXXX>`; one
+  default, the action button second; for `confirm_code` the title `TEXT_CONFIRM_CODE_TITLE` and the
+  message `confirm_text(changes)` exactly (every hidden or control character shown as
+  `<U+XXXX>` there); one
   dialog per save that lists every code change and lost guard in full, never masked
   (`TEXT_CONFIRM_CODE`), or every name, never a value (`TEXT_CONFIRM_SECRET`). Its answer is the
   dialog's return value in the core. It logs nothing it shows, and nothing it shows reaches the
@@ -160,6 +178,19 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   the write through `peroun_edit::save::save`
   with `base_hash` (`Conflict` as Plan 5 answers it), and after it `deps.announce`. Every path
   `config_route` does not name saves exactly as before, through P8-T02's routing.
+
+### Plan 3's plugin switch
+
+- `plugin_on_change(id, scope)` answers the `CodeChange` of turning a plugin on: `place` "A plugin
+  turned on at User level" (Project, Local for those scopes; "A plugin turned on where it is
+  installed" for `None`) and `text` `"enabledPlugins": { "<id>": true }`.
+- Plan 3's `switch` (`extensions/plugins.rs`), when it turns a plugin on and after its "not
+  installed here" check, asks `ctx.consent.confirm(&ConsentRequest::TurnOnPlugin { id, scope })`
+  before it runs the agent's command; `false` answers `JobError::declined()` and runs nothing. When
+  `confirm_fits(&confirm_text(&[plugin_on_change(id, scope)]))` is `false` it answers
+  `JobError::invalid(TEXT_CONFIRM_TOO_LONG)` and asks nothing. Turning a plugin off asks nothing
+  (spec Decision 9). Install keeps its own native question, asked before the command, and is not
+  asked twice. The dialog is P8-T02's: the code confirmation's title and message, "Cancel" first.
 
 ### New files and deletes
 
@@ -233,6 +264,7 @@ pub struct ConfigEntry { pub path: PathBuf, pub level: Level, pub kind: ItemKind
 pub struct Written { pub level: Level, pub folder: Option<PathBuf>, pub kind: ItemKind,
     pub categories: Vec<Category> }
 pub struct CodeChange { pub place: String, pub text: String }  // full text: the native dialog only
+// derives Clone, PartialEq, Eq; Debug prints `place` and the text's length, never the text
 pub trait Consent: Send + Sync {
     fn confirm_code(&self, changes: &[CodeChange]) -> bool;
     fn confirm_secret(&self, names: &[String]) -> bool;
@@ -304,6 +336,22 @@ impl ResolvedPaths { pub fn new(cap: usize) -> Self;
 // peroun_config (P8-T03), besides those listed below
 pub fn guard_keys(value: &Value) -> Vec<CodeKey>;
 pub fn lost_guards(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey>;
+
+// config/confirm.rs (P8-T02, frozen, real)
+pub fn confirm_text(changes: &[CodeChange]) -> String;  // the native code confirmation's message
+pub fn confirm_fits(text: &str) -> bool;                // MAX_CONFIRM_CHARS chars, MAX_CONFIRM_LINES
+// config/consent.rs (P8-T05)
+pub fn plugin_on_change(id: &str, scope: Option<peroun_cli::command::Scope>) -> CodeChange;
+
+// extensions (Plan 3; the variant P8-T02's, frozen, real), as `peroun_lib` exports them
+pub enum ConsentRequest { /* Plan 3's variants */ TurnOnPlugin { id: String, scope: Option<Scope> } }
+pub fn consent_text(request: &ConsentRequest) -> (String, String, String);  // title, body, button
+pub trait Consent: Send + Sync { fn confirm(&self, request: &ConsentRequest) -> bool; /* … */ }
+impl ExtensionsCore { pub fn new(config: CoreConfig) -> ExtensionsCore;
+    pub fn plugin_action(&self, req: PluginActionRequest) -> Result<String, JobError>; } // job id
+pub struct PluginActionRequest { pub action: PluginAction, pub id: String,
+    pub scope: Option<Scope>, pub folder: Option<String> }
+// a test builds its core as `app/src-tauri/tests/ext_plugins.rs`'s `Harness` does
 ```
 
 Also used: `peroun_config`'s `parse`, `apply`, `Edit`, `settings`, `code_keys`,
@@ -350,9 +398,31 @@ lines and the host limits.
   rule each ask once; adding a deny rule and `default` to `plan` ask nothing.
 - `unknown_modes_need_confirmation`: `permissions.defaultMode` set to `acceptEdits` and to a made-up
   `autoApprove` ask; to `plan` asks nothing.
-- `long_confirmations_are_refused`: code changes whose dialog text is `MAX_CONFIRM_CHARS` characters
-  ask; one character more, and `MAX_CONFIRM_LINES` + 1 lines, answer `TEXT_CONFIRM_TOO_LONG` and
-  ask nothing.
+- `long_confirmations_are_refused`: the size is measured with `confirm_text` itself. A first save
+  adding a hook with a short command `c`, against a fake that answers `false` and records the
+  changes, gives the overhead `o = confirm_text(&recorded).chars().count() - c.chars().count()`;
+  a hook command of `MAX_CONFIRM_CHARS - o` characters (one of them `é`) asks, and of one character
+  more answers `TEXT_CONFIRM_TOO_LONG` and asks nothing. Likewise for lines: with `l` the lines of
+  that first text, a command of `MAX_CONFIRM_LINES - l + 1` short lines asks and one line more is
+  refused (`MAX_COMMAND_CHARS` is above `MAX_CONFIRM_CHARS`, so the command check never stops
+  it). Each time
+  the fake's recorded changes, passed to `confirm_text`, give exactly the length the test aimed at.
+- `turning_back_on_lists_hooks_to_fit`: removing `disableAllHooks: true` with many short hooks
+  across the user and project files lists hooks in order and ends with "and N more hooks", N the
+  rest, and `confirm_text` of the recorded changes fits; with few hooks there is no such line.
+- `turning_a_plugin_on_asks_first` (`ext_plugins.rs`, with its `Harness`): enabling an installed
+  `a@m` at the user scope asks once, `TurnOnPlugin { id: "a@m", scope: Some(Scope::User) }`, after
+  the list and before the agent's `plugin enable` command; a fake that answers `false` gives a
+  declined job and no enable command (the calls are the list only); `true` runs it as before.
+  Turning it off and installing ask no `TurnOnPlugin`; a plugin not installed here asks nothing.
+- `plugin_on_change_names_the_entry`: `plugin_on_change("a@m", Some(Scope::Project))` has the place
+  "A plugin turned on at Project level" and the text `"enabledPlugins": { "a@m": true }`; `None`
+  says "where it is installed".
+- Test support: the first `test(P8-T05)` commit deletes `crates/peroun-config/tests/smoke_b.rs` and
+  `app/src-tauri/tests/config_stubs_b.rs` (their stubs are filled here), and updates Plan 3's tests
+  that turn a plugin on (`ext_plugins.rs`, `ext_jobs.rs`, `ext_folders.rs`, `e2e_extensions.rs`): a
+  fake consent that says no to everything now also declines turning on, so those cases answer yes
+  to `TurnOnPlugin` or expect the declined job, and any list of seen requests gains it.
 - `unparsed_old_files_hold_no_code`: an editor save over a settings file that does not parse, adding
   a hook that was in the broken text, asks; one setting `bypassPermissions` is refused.
 - `default_mode_bypass_is_never_written`: `bypassPermissions` set by a crafted `preview_with`, by an

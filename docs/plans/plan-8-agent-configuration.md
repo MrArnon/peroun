@@ -166,8 +166,12 @@ its [Decisions](../specs/2026-12-30-agent-configuration.md#decisions),
     ask rule, an asking mode) on every path, a delete included, and any mode off `ASKING_MODES`
     (P8-T03 `guards_are_found_and_lost`, `unknown_mode_values_ask`; P8-T05
     `guard_removals_need_confirmation`, `unknown_modes_need_confirmation`).
-18. The native confirmation shows the exact text, never masked, and within its cap (P8-T05
-    `new_commands_need_confirmation`, `long_confirmations_are_refused`).
+18. The native confirmation shows the exact text, never masked, and within its cap, measured on
+    the one pure function that builds it (P8-T02 `confirm_text_has_its_shape`,
+    `confirm_fits_counts_characters_and_lines`; P8-T05 `new_commands_need_confirmation`,
+    `long_confirmations_are_refused`).
+    Plan 3's plugin switch asks the same confirmation before turning a plugin on (P8-T02
+    `turn_on_plugin_asks_the_code_confirmation`; P8-T05 `turning_a_plugin_on_asks_first`).
 19. Files the agent reads but the view does not list are routed by shape: nested `.claude/`
     folders, deep commands, a skill's other files (P8-T05
     `file_tree_saves_of_nested_claude_files_are_checked`, `unplaced_config_files_open_read_only`).
@@ -193,7 +197,7 @@ within a lane run in the order listed, and `depends_on` records that order.
 | --- | --- | --- |
 | 0 — probe and interfaces | P8-S1 → P8-T02 | `docs/spikes/s9-config-probe.md`, `fixtures/config/**`, `spike/p8/**` (ignored); then the files P8-T02 lists |
 | A — documents | P8-T03 | `crates/peroun-config/src/{document,check,mask,front}.rs`; tests: new `crates/peroun-config/tests/{document,check,mask,front}.rs`; deletes `crates/peroun-config/tests/smoke_a.rs` |
-| B — writing and hooks (after P8-T03) | P8-T05 → P8-T06 | `app/src-tauri/src/config/{write,previews,backups,consent,files,hooks,off,run}.rs`, `crates/peroun-config/src/hooks.rs`, the `create` function in `crates/peroun-edit/src/save.rs`, the ADR P8-T02 placed; tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths,config_hooks,config_run}.rs`, `crates/peroun-config/tests/hooks.rs`, `crates/peroun-edit/tests/create.rs`; deletes `crates/peroun-config/tests/smoke_b.rs` and `app/src-tauri/tests/config_stubs_b.rs` |
+| B — writing and hooks (after P8-T03) | P8-T05 → P8-T06 | `app/src-tauri/src/config/{write,previews,backups,consent,files,hooks,off,run}.rs`, `crates/peroun-config/src/hooks.rs`, the `create` function in `crates/peroun-edit/src/save.rs`, the plugin switch's one call in `app/src-tauri/src/extensions/plugins.rs`, the ADR P8-T02 placed; tests: new `app/src-tauri/tests/{config_write,config_backups,config_editor_paths,config_hooks,config_run}.rs`, `crates/peroun-config/tests/hooks.rs`, `crates/peroun-edit/tests/create.rs`; deletes `crates/peroun-config/tests/smoke_b.rs` and `app/src-tauri/tests/config_stubs_b.rs`; updates Plan 3's tests that turn a plugin on (`app/src-tauri/tests/{ext_plugins,ext_jobs,ext_folders,e2e_extensions}.rs`) |
 | C — scan and overview (after P8-T03) | P8-T04 | `crates/peroun-config/src/scan.rs`, `app/src-tauri/src/config/overview.rs`; tests: new `crates/peroun-config/tests/scan.rs`, `app/src-tauri/tests/config_overview.rs`; deletes `crates/peroun-config/tests/smoke_c.rs` and `app/src-tauri/tests/config_stubs_c.rs` |
 | D — provenance and notices | P8-T07 | `sidecar/src/claude/config.ts` (below its constants), `crates/peroun-config/src/applies.rs`, `app/src-tauri/src/config/{provenance,notice}.rs`, the `post_notice` method in `app/src-tauri/src/agent/host.rs`; tests: new `sidecar/tests/config-resolve.test.ts`, `crates/peroun-config/tests/applies.rs`, `app/src-tauri/tests/config_notice.rs`, `app/src-tauri/tests/fake-sidecar-config.mjs`; deletes `crates/peroun-config/tests/smoke_d.rs`, `app/src-tauri/tests/config_stubs_d.rs` and `sidecar/tests/config-stubs-d.test.ts` |
 | E — the view and forms | P8-T08 → P8-T09 | `app/ui/src/config/{ConfigView,ConfigForms,ConfigDiff}.tsx`, `app/ui/src/config/{view,forms}/**`, `app/ui/src/config/config.css`; tests: new `app/ui/tests/{config-view,config-forms}/**` |
@@ -222,7 +226,7 @@ of `sidecar/src/claude/config.ts`, `sidecar/package.json`, `fixtures/config/**`,
 `app/ui/src/editor/{EditorView.tsx,types.ts}`, `app/ui/src/viewer/{types,openFile}.ts`,
 `app/ui/src/workspace/session-menu/SessionMenuSlot.tsx`, `app/ui/vite.config.ts`,
 `app/ui/tests/helpers/**`, `app/src-tauri/src/lib.rs`,
-`app/src-tauri/src/config/{mod,types,ids}.rs`,
+`app/src-tauri/src/config/{mod,types,ids,confirm}.rs`, `app/src-tauri/src/extensions/consent.rs`,
 `app/src-tauri/src/viewer/{access,read}.rs`, `app/src-tauri/src/editor/{mod,save}.rs`,
 `app/src-tauri/src/agent/{mod,commands}.rs`, `app/src-tauri/src/agent/host.rs` (all but the body of
 `post_notice`, lane D's), `app/src-tauri/src/state.rs`, `app/src-tauri/src/profiles.rs`,
@@ -307,7 +311,8 @@ spec, this plan and the tasks.
 
 Every type, constant, line, stub, command registration, method route, slot and placeholder view;
 the room move M1 names; `peroun-config`'s skeleton with `limits.rs` and `locations.rs` real; the
-host's `config/ids.rs` real; every host entry point's signature as a stub; `Origin::Config` and
+host's `config/ids.rs` and `config/confirm.rs` (the code confirmation's text and its cap) real;
+every host entry point's signature as a stub; `Origin::Config` and
 the editor and viewer routing; `AgentHost::agent_env` and `LiveSession.model`; the test home;
 `EditorProps.beforeSave`; the activity bar item and the 27th icon; the public secret tests in
 `peroun-cli`; chunk names and budgets; the ADR placeholder.
@@ -317,7 +322,9 @@ the editor and viewer routing; `AgentHost::agent_env` and `LiveSession.model`; t
 `tests_run_with_their_own_home`, `code_key_lists_hold_the_ruled_minimum`,
 `relative_opens_from_a_config_tab_reach_nothing`, `editor_and_viewer_are_routed`,
 `agent_env_is_the_hosts`, `icon_set_is_within_its_cap`,
-`config_types_serialise_in_camel_case`, `config_resolve_is_routed`,
+`config_types_serialise_in_camel_case`, `confirm_text_has_its_shape`,
+`confirm_fits_counts_characters_and_lines`, `turn_on_plugin_asks_the_code_confirmation`,
+`config_resolve_is_routed`,
 `config_origin_is_recorded`, `secret_tests_are_public`,
 `activity_bar_shows_agent_configuration`, `config_slots_are_lazy`,
 `config_wrappers_invoke_their_commands`, `initial_code_calls_no_config_wrapper`,
@@ -371,8 +378,9 @@ from the open session. **Tests:** `items_of_every_kind_and_level`,
 The roots and refusals; previews of exact bytes with their cap and lifetime; the save with the
 hash checked again and the checks run again; native confirmations for commands and secret values;
 create, delete and the templates; backups, their pruning and restores; `config_open` with the
-`Config` origin and the editor's save of such ids; extra folders through the core's dialog; the
-ADR. **Tests:** `every_root_is_writable`, `paths_outside_the_roots_are_refused`,
+`Config` origin and the editor's save of such ids; extra folders through the core's dialog; Plan 3's
+plugin switch asking the code confirmation before it turns a plugin on; the ADR.
+**Tests:** `every_root_is_writable`, `paths_outside_the_roots_are_refused`,
 `links_out_of_a_root_are_refused`, `git_folders_are_refused`, `managed_folders_are_refused`,
 `a_folder_no_longer_known_is_refused`, `previews_hold_the_exact_bytes`,
 `previews_expire_and_are_capped`, `save_checks_the_hash_again`, `checks_run_again_at_the_save`,
@@ -392,7 +400,8 @@ ADR. **Tests:** `every_root_is_writable`, `paths_outside_the_roots_are_refused`,
 `editor_saves_take_the_writer_lock`, `local_level_holds_settings_and_instructions`,
 `pruning_keeps_the_newest_backup`, `guard_removals_need_confirmation`,
 `unknown_modes_need_confirmation`, `long_confirmations_are_refused`,
-`unparsed_old_files_hold_no_code`, `file_tree_saves_of_nested_claude_files_are_checked`,
+`turning_back_on_lists_hooks_to_fit`, `turning_a_plugin_on_asks_first`,
+`plugin_on_change_names_the_entry`, `unparsed_old_files_hold_no_code`, `file_tree_saves_of_nested_claude_files_are_checked`,
 `unplaced_config_files_open_read_only`.
 
 ### P8-T06: Hooks and test-runs (lane B)

@@ -20,7 +20,9 @@ Lanes B and C branch from this task's reviewed commit.
 
 - Modify: `crates/peroun-config/src/{document,check,mask,front}.rs` (the stubs' bodies)
 - Tests: new `crates/peroun-config/tests/{document,check,mask,front}.rs`, reading
-  `fixtures/config/settings/` and `fixtures/config/front-matter/`
+  `fixtures/config/settings/` and `fixtures/config/front-matter/`. The test author deletes lane A's
+  stub test, `crates/peroun-config/tests/smoke_a.rs`, in the `test(P8-T03)` commit (spec
+  Decision 53)
 - Changelog: none (no change a user sees yet)
 
 ## Behaviour
@@ -95,7 +97,9 @@ Lanes B and C branch from this task's reviewed commit.
   and `permissions.ask` entry (`key` `permissions.deny`, `text` the rule), and each `MODE_KEYS` key
   whose value is on `ASKING_MODES` (`text` the value). `lost_guards(old, new)` answers, in `old`'s
   order, each guard of `old` that `new` does not hold with the same `key` and `text` (a multiset,
-  as `new_code`), except a mode changed to a stricter `ASKING_MODES` value (`default` to `plan`),
+  as `new_code`), except a mode changed to a stricter `ASKING_MODES` value (`default` to `plan`)
+  and a mode whose old value is `default` (removing it loses nothing, since an absent mode is
+  `default`; changing it to a value off `ASKING_MODES` is new code),
   with `place` saying what is lost ("All hooks turn back on", "Deny rule removed", "Ask rule
   removed", "The permission mode is no longer `plan`"). A mode changed to a value off
   `ASKING_MODES` is both a lost guard and new code; the caller shows it once, as new code.
@@ -197,7 +201,8 @@ The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … 
   `autoApprove` are code keys; `default` and `plan` are not.
 - `guards_are_found_and_lost`: `guard_keys` finds `disableAllHooks: true`, a deny rule, an ask rule
   and `plan`, not `disableAllHooks: false`; `lost_guards` answers removing `disableAllHooks`, a deny
-  rule, an ask rule, removing the mode and `plan` to `default`, and nothing for `default` to `plan`,
+  rule, an ask rule, removing a `plan` mode and `plan` to `default`, and nothing for removing a
+  `default` mode, `default` to `plan`,
   an added deny rule or a reordered list; a second copy of a deny rule removed is lost once.
 - `new_code_ignores_moves_and_removals`: a changed command, an added rule and a second copy of a
   hook are new; a removed hook, a reordered rule list and a hook moved to another group with the
@@ -220,9 +225,12 @@ The limits and named lists of `peroun_config::limits` (`MAX_SETTINGS_BYTES` … 
   line.
 - `agents_need_name_and_description`: missing, empty and present; a name that differs warns.
 - `front_matter_caps`: `MAX_FRONT_MATTER_BYTES` and `MAX_FRONT_MATTER_FIELDS` at N and N + 1.
+- Test support: the `test(P8-T03)` commit deletes `crates/peroun-config/tests/smoke_a.rs`, whose
+  stubs of `document`, `check`, `mask` and `front` this task fills, so it would turn red.
 
 ## Steps
 
-- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures.
+- [ ] Test author (blind): the tests above, from this file, the spec and the fixtures; delete
+  `crates/peroun-config/tests/smoke_a.rs` in the same commit.
 - [ ] Implement the four modules until green; `cargo xtask check`.
 - [ ] Commits `test(P8-T03): …` and `feat(P8-T03): …`; review; set this task `done`.
