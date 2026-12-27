@@ -593,7 +593,8 @@ fn acp_requests_have_their_own_time_outs() {
         "session/start": 350,
         "agent/describe": 350,
         "agent/listSessions": 650,
-        "session/setAgentMode": 350,
+        // Far past the 300 ms base time-out, so a loaded runner cannot answer in time.
+        "session/setAgentMode": 1500,
     })
     .to_string();
     let lab = lab_with(&[("FAKE_DELAYS", &delays)], Duration::from_millis(300));
