@@ -21,7 +21,12 @@ which hooks can be test-run, and git's function context in the previews' own hun
   `app/src-tauri/src/config/confirm.rs` (`hidden` only), `app/src-tauri/src/config/consent.rs`
   (`shown` only), `app/src-tauri/src/config/diff.rs`
 - Tests: new `crates/peroun-cli/tests/tag_characters.rs`, `crates/peroun-config/tests/run_rule.rs`,
-  `app/src-tauri/tests/config_shared_rules.rs` (reads `fixtures/config/diff/`). The test author
+  `app/src-tauri/tests/config_shared_rules.rs` (reads `fixtures/config/diff/`). Plan 8 tests the
+  new rule changes, which the test author updates in `test(P8-T15)`:
+  `crates/peroun-config/tests/code_identity.rs` (its `"powershell"` case becomes `"zsh"` with
+  `TEXT_RUN_UNKNOWN_SHELL`, a `"powershell"` hook is added with no refusal, and the import of the
+  removed `TEXT_RUN_SHELL` goes) and `app/src-tauri/tests/config_final_host.rs` (in its refused
+  members, `{ "shell": "powershell" }` becomes `{ "shell": "zsh" }`). The test author
   deletes lane A's stub tests, `crates/peroun-config/tests/smoke_8b_a.rs` and
   `app/src-tauri/tests/config_stubs_8b_a.rs`, in the `test(P8-T15)` commit
 - Changelog: `changelog.d/config-hunk-headers.changed.md` ("Previews made without git show the
@@ -38,7 +43,8 @@ which hooks can be test-run, and git's function context in the previews' own hun
   `command` (`TEXT_RUN_ONLY_COMMAND`), no command (`TEXT_RUN_NO_COMMAND`), an event outside
   `HOOK_EVENTS` (`TEXT_RUN_UNKNOWN_EVENT`, "Peroun does not know this hook's event"), an `args`
   member (`TEXT_RUN_ARGS`), a `shell` member that is not the string `"bash"` or `"powershell"`
-  (`TEXT_RUN_UNKNOWN_SHELL`); else it answers `Default` (no `shell`), `Bash` or `PowerShell`.
+  (`TEXT_RUN_UNKNOWN_SHELL`); else it answers `Default` (no `shell`), `Bash` or `PowerShell`. The
+  crate's `TEXT_RUN_SHELL`, which P8-T14's stub still used, is removed; no code names it after.
   `run_refusal` is `run_shell().err()` and `runnable` its negation. The overview and `hook_run_with`
   already call it (P8-T14); whether the program exists is decided at the run.
 - **Function context.** `function_context(old_lines, first)` scans `old_lines[..first]` from the

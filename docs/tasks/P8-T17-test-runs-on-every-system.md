@@ -41,8 +41,10 @@ new.
     system's agent does not run this hook's `shell`") where E1 found
     the agent refuses that shell; `TEXT_NO_SHELL` when the program is not found.
   - Windows: `Bash`, and `Default` when `git`'s `bash.exe` is found: `CLAUDE_CODE_GIT_BASH_PATH`
-    when it is an absolute path to an existing file; else, for the first `git.exe` on `PATH` (names
-    and `PATHEXT` matched without regard to case), the `bash.exe` E1 found the agent derives from it
+    when it is an absolute path to an existing file; else, for the first `git.exe` on `PATH`
+    (`peroun_paths::find_program_as(&["git"], path, &[".exe".into()])`, folder and file names
+    matched without regard to case, never `PATHEXT`), the `bash.exe` E1 found the agent derives from
+    it
     (for example `<git>\..\..\bin\bash.exe`); else each default install folder E1 lists, in its
     order, under `ProgramFiles`, `ProgramFiles(x86)` and `LOCALAPPDATA` from `env`; with E1's
     arguments (for example `["-c"]`); label `bash.exe`. `PowerShell`, and `Default` without `git`:
@@ -92,7 +94,12 @@ impl Job { pub fn kill_on_close() -> io::Result<Job>; pub fn assign(&self, pid: 
 ## Tests
 
 Every test builds its own `Env` with a temporary `PATH`, home and the variables it names; none
-reads the process's environment or a real `git` install.
+reads the process's environment. Tests of the choice only (which file `hook_shell` answers) use
+empty placeholder files named `bash.exe`, `git.exe` or `pwsh.exe` in temporary folders and never
+run them. Tests that run a hook through `bash.exe` use the hosted runner's own Git for Windows,
+found at `<ProgramFiles>\Git\bin\bash.exe` from the runner's `ProgramFiles` and named in the
+test's `Env` (a copied `bash.exe` cannot start without the runtime files beside it); they are the
+only tests that read a real `git` install, and only on the runner.
 
 - `unix_shells_follow_the_probe` (`config_run_shells.rs`, `#[cfg(unix)]`): `Default` is `/bin/sh
   -c`; `Bash` with a fake `bash` script on the test `PATH` answers it with E1's arguments, and runs
@@ -103,9 +110,10 @@ reads the process's environment or a real `git` install.
 - `run_answers_name_the_shell`: a run's `HookRun.shell` is the label, and the fake `Consent`'s
   `confirm_run` received the program's full path (for `Bash`, the fake `bash`'s absolute path).
 - `windows_git_bash_from_the_variable` (added to `config_run_windows.rs`, the hosted Windows
-  runner): a temporary `bash.exe` (the runner's `git` `bash.exe` copied into a temporary folder)
-  named by `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on `PATH`, and the confirmation receives
-  its full path; a relative or missing value is skipped.
+  runner): a placeholder `bash.exe` named by `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on
+  `PATH`; a relative or missing value is skipped. With the variable naming the runner's
+  `<ProgramFiles>\Git\bin\bash.exe`, a run of `exit 2` answers `blocks` and the confirmation
+  receives that full path.
 - `windows_git_bash_from_git_on_path`: with no variable, a temporary `git.exe` in a folder laid
   out as E1 records, on `PATH` (as `Path` in any case), gives its `bash.exe`.
 - `windows_git_bash_from_the_install_folders`: with neither, a `bash.exe` under a temporary

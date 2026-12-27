@@ -66,11 +66,11 @@ type ItemKind = "settings" | "instructions" | "memory" | "agent" | "command" | "
   | "outputStyle" | "skillFile" | "keybindings";
 type ConfigItem = { id: string; level: Level; kind: ItemKind; name: string; path: string;
   description: string | null; problem: string | null; readOnly: string | null;
-  shadowedBy: Level | null; plugin: string | null; parent: string | null;
-  importSpec: string | null };
+  shadowedBy: Level | null; plugin?: string | null; parent?: string | null;
+  importSpec?: string | null };                         // the new fields optional; missing = null
 type HookRow = { id: string; level: Level; event: string; matcher: string | null;
   type: string; command: string; commandHidden: boolean; timeout: number | null; on: boolean;
-  editable: boolean; runnable: boolean; plugin: string | null };
+  editable: boolean; runnable: boolean; plugin?: string | null };
 type PluginItems = { items: ConfigItem[]; hooks: HookRow[]; status: string | null };
 type DeletedFile = { id: string; level: Level; kind: ItemKind; label: string; path: string;
   backups: Backup[] };

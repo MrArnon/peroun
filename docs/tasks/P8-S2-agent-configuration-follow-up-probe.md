@@ -39,9 +39,9 @@ from P8-S2", the plan and the task files they touch; the rows that need a real a
    container, the macOS sandbox profile), the installed agent only, the versions recorded.
 2. **No other agent's program runs.** E8 reads documentation pages (recording each address,
    version and date) and the agents' own packages' files as text, never starts a program, and makes
-   its fixtures by hand. Those packages are fetched with `npm pack <name>@<version>` into
-   `/tmp/peroun-p8b/packs/` with `--cache /tmp/peroun-p8b/npm-cache` and unpacked there; the owner's
-   installed copies and global folders are never read.
+   its fixtures by hand. Those packages are fetched with `npm pack <name>@<version>
+   --ignore-scripts` into `/tmp/peroun-p8b/packs/` with `--cache /tmp/peroun-p8b/npm-cache` and
+   unpacked there; the owner's installed copies and global folders are never read.
 3. **Nothing installed globally.** E1's `pwsh` on macOS and Linux is the portable archive of a
    released `pwsh` 7 unpacked under `/tmp/peroun-p8b/pwsh/` (its address, version and SHA-256
    recorded) and put on the case's own `PATH` only; it is deleted with the case folders.
@@ -64,6 +64,12 @@ Each line is a row in the results table: check, result per system, evidence.
   budgets, and any new shared chunk the stand-in makes, so its budget file lands with P8-T14.
 - [ ] M2 **Binary.** A release build with P8-T14's skeleton against 0.14.0 on macOS arm64 (file
   sizes only; never run); `cargo deny check` passes; no crate enters the lock.
+- [ ] M3 **Poll cost.** A scratch test under `spike/p8b/` running Plan 8's walker (what
+  `walk_paths` will run) over a synthetic tree at the scan's caps under `/tmp/peroun-p8b/poll/`:
+  one walk of the managed and user levels plus 1 and 64 project walks, median of 20, on macOS and
+  in the Linux container. Ruling: `OUTSIDE_POLL_MS` and `MAX_WATCHED_FILES` stand when a poll at 64
+  folders costs at most 50 ms (1 % of one core at 5 s); else the spec's Limits change so it does
+  (P8-T22).
 
 ### Checks
 
@@ -114,7 +120,10 @@ Each line is a row in the results table: check, result per system, evidence.
   page is moved out (the spec's Not in this plan). Ruling: `AGENT_FILES` and `SECRET_ONLY_FILES`
   (P8-T23).
 - [ ] E9 **Keyboard settings.** From the documentation and a run with a `keybindings.json`: its
-  shape, whether any action runs a command, whether a running session reads a change. Ruling: the
+  shape, whether any action runs a command, whether a running session reads a change (the
+  interactive interface, run under a pseudo-terminal the driver opens in the case's temporary home,
+  never in a terminal window; the change made by the driver, the answer read from the fake
+  service's requests and the terminal's output). Ruling: the
   `Keybindings` category's `applies`, and whether a code key is added (P8-T14, P8-T20).
 - [ ] E10 **Real-app rows.** To P2-T16: a real Windows test-run of a bash and a `pwsh` hook with
   the native confirmation naming the shell; a key moved to a profile and a session started with it;
@@ -129,7 +138,7 @@ task. Apply each ruling in the same commit and list it under the spec's "Amendme
 
 ## Steps
 
-- [ ] M1, M2; record them.
+- [ ] M1, M2, M3; record them.
 - [ ] The fake model service and driver under `spike/p8b/` (Plan 8's, copied); E1 to E9 headlessly
   on macOS, in the Linux container and, for E1 and E5, on the Windows runner; E10 to P2-T16.
 - [ ] Fixture scripts and fixtures; each fixture read once by a small script to show it parses.

@@ -87,8 +87,19 @@ pub struct DeletedFile { pub id: String, pub level: Level, pub kind: ItemKind, p
     pub path: String, pub backups: Vec<Backup> }                          // config/types.rs
 ```
 
-`ConfigDeps`, `OverviewDeps`, `ConfigProvenance`, `Preview`, `ConfigSaved` and `Backup` are as
-P8-T14 and P8-T02 declare them.
+```rust
+pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub ids: &'a ids::ConfigIds, pub off: &'a off::OffRecords, pub live: &'a [LiveSession],
+    pub profiles: &'a [(String, String)], pub scratch: &'a Path,
+    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String>,
+    pub rulings: Option<&'a rulings::Rulings> }                       // P8-T14
+```
+
+`OverviewDeps::rulings` is `Some(&state.rulings)` in the app's `config_overview` and `None` in
+`config_stamps`; with `Some(r)`, `overview_with` calls `record(r, folder, &ruled)` just before it
+answers, `ruled` the canonical settings file and line of each level it marked read-only (P8-T14
+wires it). `ConfigDeps`, `ConfigProvenance`, `Preview`, `ConfigSaved` and `Backup` are as P8-T14
+and P8-T02 declare them.
 
 ## Tests
 
@@ -102,10 +113,14 @@ known folders and a fake `Consent`, with the provenance as a closure:
   it; no file changes and no backup is made; the fake `Consent` is never asked.
 - `same_file_project_level_is_refused`: a known folder that is the home folder, whose project file
   is the user file, refuses project-level writes with `TEXT_SAME_FILE`.
-- `a_ruling_clears_with_the_next_overview`: `record` with an empty list for the folder lets the
-  same writes through.
-- `ensure_asks_once_before_any_overview`: two writes before any `record` call the provenance
-  closure once when it answers, and the second write is refused by the ruling the first recorded.
+- `a_ruling_clears_with_the_next_overview`: `overview_with` with `rulings: Some(&r)` and a
+  provenance naming a user file outside the config directory records the ruling, and the writes
+  above are refused; a second overview of the same folder whose provenance names
+  `<config>/settings.json` clears it and lets them through; `record` with an empty list does the
+  same; an overview with `rulings: None` records nothing.
+- `ensure_asks_once_before_any_overview`: `ensure_with` and then a write, done twice before any
+  `record` (as the commands' `ensure_rulings` does), call the provenance closure once when it
+  answers, and the second write is refused by the ruling the first `ensure_with` recorded.
 - `failed_provenance_leaves_the_level_writable`: an `Err` records nothing, and the write lands as
   in 0.11.0.
 - `ruled_files_open_read_only_in_the_editor`: `editor_open_routed` of a ruled file, with

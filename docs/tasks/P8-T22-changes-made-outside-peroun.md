@@ -27,9 +27,10 @@ start gives it one notice when a restart or a new session is needed.
 - **`stamps(roots, folders)`.** Without opening any file, by filtering P8-T14's
   `scan::walk_paths` (Plan 8's walk, its rules and caps; lane D never walks a folder itself): the
   user level's entries (`settings.json`, `CLAUDE.md`, `keybindings.json` and the files under
-  `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`) from `walk_paths` over the user
-  roots; for each folder in `folders` (canonical, known), the project and local entries of
-  `walk_paths` over the roots with that project (`.claude/settings.json`,
+  `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`) from one `walk_paths(roots,
+  true)` with no project, the only walk of the managed and user levels per call; for each folder
+  in `folders` (canonical, known), the project and local entries of `walk_paths(roots_with_project,
+  false)`, which walks that folder's levels only (`.claude/settings.json`,
   `.claude/settings.local.json`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and the item
   folders under `.claude/`). Memory entries, `projects/`, plugin folders and every other path are
   dropped. Each kept entry is a `FileStamp` (its level and kind as the walk names them, its size
@@ -67,7 +68,8 @@ Copied verbatim from P8-T14 and Plan 8:
 pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, pub bytes: u64,
     pub modified_ms: u64 }                                                        // stamps.rs
 pub fn stamps(roots: &Roots, folders: &[PathBuf]) -> Vec<FileStamp>;
-pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // P8-T14
+pub fn walk_paths(roots: &Roots, shared: bool)
+    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;                 // P8-T14
 pub fn scan(roots: &Roots) -> Scan;                                               // Plan 8
 pub struct Watch { /* baselines, settling counts */ }
 impl Watch { pub fn new() -> Watch; pub fn wrote(&self, path: &Path);
@@ -114,6 +116,8 @@ that records calls:
   user level and several folders (each kind under Plan 8's per-kind cap) totalling
   `MAX_WATCHED_FILES` are all stamped; one more file stamps `MAX_WATCHED_FILES`, the last folder's
   last path left out.
+- `the_user_level_is_walked_once` (`stamps.rs`): `stamps` over `MAX_WATCHED_FOLDERS` folders lists
+  each user-level path exactly once, before every folder's paths.
 
 ## Steps
 

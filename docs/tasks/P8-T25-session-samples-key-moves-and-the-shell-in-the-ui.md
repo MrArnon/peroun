@@ -40,7 +40,8 @@ its result; the Environment form moves the agent's key into a connection profile
   warning shown as Plan 8's dialog shows warnings. After the save, a `ConfigSaved.warning` (backups
   that still hold the key) shows as a status line under the form. The value is never read, shown
   or sent by the webview: the row's hidden value stays "Hidden".
-- **Refusals.** Any line the core answers (a ruled level, `TEXT_KEY_NOT_STORED`, `TEXT_KEY_IN_BOTH`,
+- **Refusals.** Any line the core answers (a ruled level, `TEXT_KEY_NOT_STORED`,
+  `TEXT_KEY_PROFILE_LEFT`, `TEXT_KEY_IN_BOTH`,
   a refused shell) is shown as the error of the action that asked.
 
 ## Interfaces
@@ -52,7 +53,7 @@ type SampleSession = { key: string; label: string };
 type SessionSample = { sample: string; note: string | null };
 type HookRun = { code: number | null; timedOut: boolean; ms: number; stdout: string;
   stderr: string; stdoutCut: number; stderrCut: number; outcome: "continues" | "context"
-  | "blocks" | "error"; decision: string | null; stillOpen: boolean; shell: string };
+  | "blocks" | "error"; decision: string | null; stillOpen: boolean; shell?: string };
 export const configSampleSessions = (hookId: string) => invoke<SampleSession[]>(…);
 export const configSessionSample = (hookId: string, sessionKey: string) =>
   invoke<SessionSample>(…);

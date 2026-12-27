@@ -71,10 +71,12 @@ as Plan 8's `config_end_to_end.rs` builds them:
   profile with the key in the store, the user settings without it, no file under the backups
   folder holding the value (the backup the save took included), and one environment notice.
 - `ruled_level_refuses_forms_hooks_and_editor`: with the fake sidecar's provenance naming a user
-  settings file outside the config directory, `overview_with` rules the user level, and a form
+  settings file outside the config directory, `overview_with` with `rulings: Some(&state.rulings)`
+  (as `config_overview` builds it) rules the user level, and a form
   preview, `hook_set_on_with` and `editor_save_routed` of a user file are refused with the line.
 - `plugin_items_from_the_fake_listing`: `plugin_items_with` over P8-S2's listing fixture placed in
-  the temporary config directory gives the plugin's rows and hooks, read-only, and
+  the temporary config directory gives the plugin's rows and hooks, read-only, with `plg-` ids
+  that `config_delete`'s `delete_with` and `hook_set_on_with` answer as unknown, and
   `overview_with`'s rows are unchanged.
 - `windows_test_run_end_to_end` (`#[cfg(windows)]`, the hosted Windows runner): a project hook run
   through `hook_run_with` with the fake `Consent` names `bash.exe` or `pwsh.exe`, answers its exit
@@ -98,9 +100,16 @@ pub fn hook_run_with(deps: &ConfigDeps<'_>, temp: &Path, hook_id: &str, sample: 
 pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
 pub fn move_key_with(deps: &ConfigDeps<'_>, item_id: &str, name: &str, profile_name: &str)
     -> Result<Preview, String>;
-pub fn plugin_items_with(deps: &OverviewDeps<'_>,
+pub fn plugin_items_with(deps: &OverviewDeps<'_>, files: &PluginFiles,
     list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
     -> Result<PluginItems, String>;
+#[derive(Default)]
+pub struct PluginFiles { /* plg-<n> → canonical file and plugin id, for the app run */ }
+pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
+    pub ids: &'a ids::ConfigIds, pub off: &'a off::OffRecords, pub live: &'a [LiveSession],
+    pub profiles: &'a [(String, String)], pub scratch: &'a Path,
+    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String>,
+    pub rulings: Option<&'a rulings::Rulings> }                       // P8-T14
 impl Watch { pub fn new() -> Watch; pub fn wrote(&self, path: &Path);
     pub fn poll_with(&self, env: &Env, known: &[PathBuf], live: &[LiveSession],
         post: &dyn Fn(&str, &str)); }

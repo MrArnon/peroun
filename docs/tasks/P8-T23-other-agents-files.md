@@ -30,10 +30,17 @@ with secret-looking values masked. Nothing is written.
 - **`AGENT_FILES`.** One `OtherSpec` per file or folder of the Research table as E8 ruled it, in
   the table's order: `Base::Home("…")` below the home folder; `Base::Var { name, home }` the
   variable's value from `env` when set to an absolute path, else `home` below the home folder;
-  `Base::Project("…")` below the project; `Base::System("…")` the system folder of the running
-  system that E8 records. A pattern is a file name, or `dir/*.ext` or `dir/**/*.ext` (at most
+  `Base::Project("…")` below the project; `Base::System("…")` below the system root;
+  `Base::VarOrSystem { name, system }` the variable's value from `env` when set to an absolute
+  path, else `system` below the system root (`gemini`'s `GEMINI_CLI_SYSTEM_SETTINGS_PATH`). The
+  system root is `other_files`' `system` argument (`system_root(env)` in the app, P8-T14:
+  `PROGRAMDATA`
+  on Windows, `/Library/Application Support` on macOS, `/etc` on Linux; a temporary folder in
+  tests), and a spec whose folder below it differs per system, as E8 records, is one row per system
+  under `#[cfg]`. A pattern is a file name, or `dir/*.ext` or `dir/**/*.ext` (at most
   `MAX_LIST_DEPTH` folders). An agent moved out by E8 has no row.
-- **`other_files(env, project)`.** For every spec of every agent: the files it names (a folder
+- **`other_files(env, system, project)`.** For every spec of every agent: the files it names (a
+  folder
   pattern walks with Plan 8's rules: no link followed out of its base, `MAX_SCAN_ENTRIES`), never a
   file whose name is on `SECRET_ONLY_FILES` (compared without regard to case), at most
   `MAX_OTHER_FILES` per agent; a fixed name that does not exist is listed with `exists: false`.
@@ -45,7 +52,8 @@ with secret-looking values masked. Nothing is written.
   `<name> = <value>` and `<NAME>=<value>` whose name `is_secret_name` accepts has its value replaced
   by `•••` (a quoted value to its closing quote, an unquoted one to the line's end or a `#`
   comment). The count is how many values were replaced or masked by any rule.
-- **`other_agents_with(deps, ids, installed, folder)`.** Checks `folder` as the overview does; one
+- **`other_agents_with(deps, ids, system, installed, folder)`.** Checks `folder` as the overview
+  does; one
   `OtherAgent` per Plan 6 row (`peroun_agents::rows()`), in that order: `id`, `installed(id)` (the
   command, wired by P8-T14 in frozen `config/mod.rs`, passes true when Plan 6's `agents_list` over
   the login `PATH` and `AGENT_PATHEXT` has `found` or `chosen` for the id), its files as
@@ -69,19 +77,22 @@ Copied verbatim from P8-T14 and Plan 8:
 pub enum OtherLevel { System, User, Project }                                     // others.rs
 pub enum Notation { Json, Jsonc, Toml, Markdown }
 pub enum Base { Home(&'static str), Var { name: &'static str, home: &'static str },
-    Project(&'static str), System(&'static str) }
+    Project(&'static str), System(&'static str),
+    VarOrSystem { name: &'static str, system: &'static str } }
 pub struct OtherSpec { pub agent: &'static str, pub level: OtherLevel, pub base: Base,
     pub pattern: &'static str, pub notation: Notation }
 pub const AGENT_FILES: &[OtherSpec];
 pub struct OtherFound { pub agent: &'static str, pub level: OtherLevel, pub label: String,
     pub path: PathBuf, pub notation: Notation, pub exists: bool, pub bytes: Option<u64> }
-pub fn other_files(env: &peroun_paths::Env, project: Option<&Path>) -> Vec<OtherFound>;
+pub fn other_files(env: &peroun_paths::Env, system: &Path, project: Option<&Path>)
+    -> Vec<OtherFound>;
+pub fn system_root(env: &peroun_paths::Env) -> PathBuf;                         // P8-T14, real
 pub fn masked_lines(text: &str, notation: Notation) -> (String, usize);
 pub fn masked_text(doc: &Doc) -> String; pub fn mask_words(text: &str) -> String;  // Plan 8
 pub fn is_secret_name(name: &str) -> bool;                                         // peroun_cli
 #[derive(Default)]
 pub struct OtherIds { /* oth-<n> → path and notation, for the app run */ }      // config/others.rs
-pub fn other_agents_with(deps: &OverviewDeps<'_>, ids: &OtherIds,
+pub fn other_agents_with(deps: &OverviewDeps<'_>, ids: &OtherIds, system: &Path,
     installed: &dyn Fn(&str) -> bool, folder: Option<&str>) -> Result<OtherAgents, String>;
 pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, String>;
 pub struct OtherFile { pub id: String, pub level: OtherLevel, pub label: String,
@@ -101,6 +112,10 @@ pub fn rows() -> &'static [AgentRow];                                       // p
   `exists: false`.
 - `overrides_by_variable`: `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME` and `OPENCODE_CONFIG` set to
   temporary paths move their files; a relative value is ignored.
+- `system_files_below_the_given_root`: with a temporary `system` folder holding E8's system file,
+  `gemini`'s system row is found there; `GEMINI_CLI_SYSTEM_SETTINGS_PATH` set to a temporary file
+  wins over it, and a relative value falls back to the root; no path outside the temporary folders
+  is asked about (a `system` that does not exist lists the row `exists: false`).
 - `secret_only_files_are_never_listed`: `auth.json`, `oauth_creds.json`, `.env` and `.ENV` in every
   folder are absent even when a pattern would match.
 - `masked_json_values`: a settings file with `"apiKey": "FAKE…"`, a made-up token in a string and

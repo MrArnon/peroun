@@ -50,21 +50,29 @@ agent loads for a folder, read-only, beside the levels' items.
   (`check_known`), calls `list(cwd)` (the folder's canonical path, or the "Everywhere" scratch
   folder; the command's closure already drops other folders' project and local rows through Plan
   3's `keep_folder`, and `roots_of` checks the folder again), applies `roots_of` and
-  `scan_plugin`, records each item's canonical file with its plugin id in `files` (replacing the
-  folder's earlier entries), and answers `PluginItems`: one `ConfigItem` per
-  item with an id from `deps.ids` (its entry's kind the item's kind, its level the plugin's),
-  `plugin` the id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id, `shadowedBy` `None`, a command's
+  `scan_plugin`, issues each item's canonical file, and each plugin's hooks file, a `plg-<n>` id
+  from `files` with its plugin id (the id already issued for that file, or a new one; at most
+  `MAX_CONFIG_IDS`, oldest dropped first; never an id from `deps.ids`, whose `ConfigIds` holds only
+  routed files), and answers `PluginItems`: one `ConfigItem` per item with its `plg-` id, its
+  level the plugin's, `plugin` the plugin's id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id,
+  `shadowedBy` `None`, a command's
   `name` `<plugin name>:<name>` where E3 found the agent offers it so (the plugin name the part of
-  the id before `@`); one `HookRow` per hook with `plugin`, the id `<plugin item id>/<hook key>`,
+  the id before `@`); one `HookRow` per hook with `plugin`, the id `<hooks file's plg- id>/<hook
+  key>`, which Plan 8's `hooks::split` never resolves (it asks `ConfigIds`),
   `editable` and `runnable` false, its command masked by `mask_words` and `commandHidden` as Plan 8
   sets it; `status` one line when anything was left out ("2 plugin folders outside the agent's
   folders were not read", "and N more plugins", the scan's problems joined), or the listing's error
   redacted as Plan 3's errors are ("Plugin items could not be read: …").
-- **Opening.** `open_with` of a plugin item's id grants the file with the `Config` origin.
-  `read_only_line(files, path)` answers `TEXT_PLUGIN_READ_ONLY` with the plugin's id for a file
-  `files` holds, else `None`; P8-T14's `editor_open` passes it through `refused`, so the editor
-  opens the file read-only with that line in place of `CANNOT_SAVE`. `config_route` never names a
-  file under `<config>/plugins/` (Plan 8), so no write path accepts it.
+- **Opening.** `open_with` of a `plg-` id resolves it through `deps.state.plugin_files` (an id it
+  does not hold answers Plan 8's `GONE`), checks the file is still inside `<config>/plugins/`, and
+  grants it with the `Config` origin; `cfg-` ids open as in Plan 8. `read_only_line(files, path)`
+  answers `TEXT_PLUGIN_READ_ONLY` with the plugin's id for a file `files` holds, else `None`;
+  P8-T14's `editor_open` passes it through `refused`, so the editor opens the file read-only with
+  that line in place of `CANNOT_SAVE`.
+- **Never written.** A `plg-` id is in no `ConfigIds`, so every id-based write path of Plan 8 and
+  Plan 8b (`entry_of`, `hooks::split`, `move_key_with`) answers its unknown-item line before it
+  reads a file; `config_route` never names a file under `<config>/plugins/` (Plan 8), so an editor
+  save of a plugin file is refused too (P8-T14).
 - **Order.** Plugin rows follow the levels' rows of their group, never shadow a level's item and
   are never shadowed, as E3 recorded the agent offers both (a level's command and a plugin's of
   the same name are both listed); if E3 found otherwise, its amendment is followed.
@@ -110,7 +118,17 @@ pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>
 pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
     pub ids: &'a ids::ConfigIds, pub off: &'a off::OffRecords, pub live: &'a [LiveSession],
     pub profiles: &'a [(String, String)], pub scratch: &'a Path,
-    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String> }    // Plan 8
+    pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String>,
+    pub rulings: Option<&'a rulings::Rulings> }                       // Plan 8, P8-T14
+pub fn delete_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Preview, String>; // Plan 8
+pub fn backups_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Vec<Backup>, String>;
+pub fn restore_with(deps: &ConfigDeps<'_>, item_id: &str, backup_id: &str)
+    -> Result<Preview, String>;
+pub fn forget_backups_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<(), String>;
+pub fn hook_remove_with(deps: &ConfigDeps<'_>, hook_id: &str) -> Result<Preview, String>;
+pub fn hook_set_on_with(deps: &ConfigDeps<'_>, hook_id: &str, on: bool) -> Result<Preview, String>;
+pub fn hook_edit_with(deps: &ConfigDeps<'_>, target: &ConfigTarget, hook: &HookInput,
+    hook_id: Option<&str>) -> Result<Preview, String>;                 // Plan 8 (config/hooks.rs)
 ```
 
 `ConfigItem` and `HookRow` are P8-T14's (Plan 8's fields with `plugin`, `parent`, `import_spec`).
@@ -147,6 +165,12 @@ pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
   the plugin's id; `editor_save_routed` of that id is refused; no file changes.
 - `plugin_hook_ids_do_not_run`: `hook_run_with` of a plugin hook's id answers Plan 8's unknown-hook
   line before any confirmation, and the fake `Consent` records no call.
+- `plugin_item_ids_are_never_written`: for every `plg-` id the listing gave (items and the hooks
+  file) `deps.state.ids.entry(id)` is `None`; `delete_with`, `backups_with`, `restore_with` and
+  `forget_backups_with` answer `GONE`; `hook_remove_with`, `hook_set_on_with` (on and off) and
+  `hook_edit_with` (with a valid edit) of each plugin hook row's id answer `TEXT_HOOK_CHANGED`; no
+  file under the
+  temporary `<config>/plugins/` and no backup changes, and the fake `Consent` records no call.
 - `plugin_and_level_items_keep_the_agents_order`: a level's command `x` and a plugin's command
   `x` are both listed, the plugin's after, neither with `shadowedBy`, as E3 recorded.
 - `command_names_carry_the_plugin`: a command `x` of plugin `demo-tools@demo-market` is named as E3

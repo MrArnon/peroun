@@ -45,15 +45,22 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   folder), `readOnly` Plan 8's links line when `outside`. Each instruction item (and each rules
   file) gets its imports: kind `Instructions`, `parent` the importing item's id (an import's own
   imports name it), `import_spec` the spec, `problem` `TEXT_IMPORT_MISSING` when not found or
-  `TEXT_IMPORT_REPEAT` when repeated, `readOnly` `TEXT_IMPORT_OUTSIDE` when its canonical path has
-  no `config_route` entry; such a row has an id whose entry `open_with` refuses with the same
-  line. `import_spec` is the spec through `mask_words`, so a
-  token written as an import shows `•••`. `home` is the agent host's home. The overview's `read`:
-  - a path outside (no `config_route` entry, not under the known folder) answers `Skipped`
-    without opening it or asking whether it exists, so an instruction file cannot make Peroun read,
-    or report the presence of, a file under the home folder; the row shows only
-    `TEXT_IMPORT_OUTSIDE`;
-  - else `peroun_edit`'s text load bounded by `TEXT_LIMIT`, counted against
+  `TEXT_IMPORT_REPEAT` when repeated. A routed import (its path has a `config_route` entry) gets
+  its id from `deps.ids` as any config file. Any other import has `readOnly` `TEXT_IMPORT_OUTSIDE`
+  and the id `imp-<n>` (numbered in the overview's order, stored nowhere), never a `deps.ids` id:
+  `open_with` answers `TEXT_IMPORT_OUTSIDE` for any `imp-` id, and every id-based write path
+  answers its unknown-item line (P8-T14). `import_spec` is the spec through `mask_words`, so a
+  token written as an import shows `•••`. `home` is the agent host's home. The overview's `read`
+  decides in two steps:
+  - lexically first, with no file-system call: the path with `.` and `..` folded is inside when it
+    starts with a config root of the overview's `Roots` or the known folder (both canonical), else
+    it answers `Skipped` without opening it, asking whether it exists or resolving a link in it,
+    so an instruction file cannot make Peroun read, or report the presence of, a file under the
+    home folder; the row shows only `TEXT_IMPORT_OUTSIDE`;
+  - only a lexically inside path is canonicalised; when the canonical path leaves the roots and the
+    known folder (a link pointing out), it answers `Skipped` too and is not read; else
+    `config_route` decides its route, and the read is `peroun_edit`'s text load bounded by
+    `TEXT_LIMIT`, counted against
     `MAX_IMPORT_BYTES_TOTAL` for the whole overview: once a read would pass it, that read and every
     later one answer `Skipped`, and the overview's status gains `TEXT_IMPORT_BUDGET` once ("Imports
     past 16 MiB were listed, not read").
@@ -83,7 +90,8 @@ pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub 
 pub enum ImportRead { Text(String), Missing, Skipped }
 pub fn import_specs(text: &str) -> Vec<String>;
 pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> ImportRead) -> Vec<Import>;
-pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // P8-T14
+pub fn walk_paths(roots: &Roots, shared: bool)
+    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;                 // P8-T14
 pub fn mask_words(text: &str) -> String;                                          // Plan 8
 pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
 pub fn config_route(path: &Path, roots: &Roots, known: &[PathBuf])
@@ -94,6 +102,11 @@ pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>
 pub fn new_with(deps: &ConfigDeps<'_>, target: &ConfigTarget, kind: ItemKind, name: &str)
     -> Result<Preview, String>;
 pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved, String>;
+pub fn delete_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Preview, String>; // Plan 8
+pub fn backups_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Vec<Backup>, String>;
+pub fn restore_with(deps: &ConfigDeps<'_>, item_id: &str, backup_id: &str)
+    -> Result<Preview, String>;
+pub fn forget_backups_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<(), String>;
 pub struct ConfigEntry { pub path: PathBuf, pub level: Level, pub kind: ItemKind,
     pub folder: Option<PathBuf> }                                                 // config/ids.rs
 impl Watch { pub fn wrote(&self, path: &Path); }                                  // P8-T14
@@ -121,10 +134,17 @@ impl Watch { pub fn wrote(&self, path: &Path); }                                
   temporary config directory and project, the overview's items hold the skill's files with
   `parent`, and the project `CLAUDE.md`'s imports with `parent`, `importSpec` and their lines.
 - `outside_imports_do_not_open`: an import of a file outside every root has
-  `TEXT_IMPORT_OUTSIDE`, and `open_with` of its id answers the line.
+  `TEXT_IMPORT_OUTSIDE` and an `imp-` id, and `open_with` of its id answers the line.
 - `outside_imports_are_not_read`: an outside import whose file imports a second file lists the
   first with `TEXT_IMPORT_OUTSIDE` and no `problem`, and the second not at all; an outside path
-  that does not exist looks the same as one that does.
+  that does not exist looks the same as one that does; a link under the known folder that points
+  outside (Unix), whose target imports a second file, is listed with `TEXT_IMPORT_OUTSIDE`, its
+  target is not read and the second file is not listed.
+- `unrouted_import_ids_are_never_written`: an import of `<config>/notes/x.md` (inside the config
+  directory, no route) and one of a known folder's `docs/a.md` have `imp-` ids;
+  `deps.state.ids.entry` of each is `None`; `delete_with`, `backups_with`, `restore_with` and
+  `forget_backups_with` of each answer `GONE`; no file or backup changes (P8-T21 covers the key
+  move).
 - `import_specs_are_masked`: `@~/sk-fake-0123456789abcdef.md` lists its `importSpec` with `•••`.
 - `import_reads_are_budgeted`: imports totalling `MAX_IMPORT_BYTES_TOTAL` are all read; one byte
   more leaves the last one `skipped` and the status holds `TEXT_IMPORT_BUDGET` once.

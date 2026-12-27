@@ -311,10 +311,16 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   `runnable: false`, its command masked word by word. Command rows show the name the agent offers
   (`<plugin>:<name>`, Research). Plugin rows never shadow a level's item and are never shadowed
   (P8-S2 records the agent's own order; the view lists them after the levels' rows).
-- **Opening.** A plugin item opens in an editor tab through `config_open`, read-only with its line:
-  the grant is the file itself, as Plan 8's `Config` grants are; the core keeps each plugin file's
-  id for the run (`ConfigState.plugin_files`), so the editor's open shows "Part of plugin `<id>`"
-  rather than Plan 5's plain "cannot be saved" line, and the editor never saves it.
+- **Ids.** A plugin's item and hooks file get ids of their own, `plg-<n>`, kept for the run in
+  `ConfigState.plugin_files` apart from Plan 8's `ConfigIds` (which holds only files a config route
+  names), as other agents' `oth-` ids are; a plugin hook row is `plg-<n>/<hook key>`. Every
+  id-based write path (delete, restore, backups, the hook edits, switches and run, the key move)
+  resolves through `ConfigIds` only, so it answers an unknown item for a plugin's id before it
+  touches a file (Decision 41).
+- **Opening.** A plugin item opens in an editor tab through `config_open`, the one path that
+  resolves `plg-` ids, read-only with its line: the grant is the file itself, as Plan 8's `Config`
+  grants are, so the editor's open shows "Part of plugin `<id>`" rather than Plan 5's plain
+  "cannot be saved" line, and the editor never saves it.
 - **When.** The Files and Hooks tabs ask `config_plugin_items` when the view opens, when the folder
   changes and on Refresh, never on the 5 s stamp poll; a failed listing gives one status line
   ("Plugin items could not be read: …", redacted as Plan 3's errors are) and no plugin rows.
@@ -341,10 +347,13 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   `@…` text (cleaned, cut to `MAX_PATH_CHARS`, masked word by word as Plan 8's values); its
   `problem` is "Not found; the agent skips it" when the file does not exist. An import whose path
   routes to no config root has the `readOnly` "Outside the agent's folders; open it from the file
-  tree" and does not open from the view (Decision 8); when it also lies outside the known folder it
-  is listed one hop deep and nothing more: Peroun neither reads it, follows its own imports, nor
-  checks that it exists (the agent asks the owner before it loads such a file; Peroun has no one
-  to ask). An import inside a root opens and saves as that file's route says.
+  tree", an id `imp-<n>` that resolves nowhere (never a `ConfigIds` id), and does not open from the
+  view (Decisions 8 and 41); when it also lies outside the known folder it is listed one hop deep
+  and nothing more: Peroun neither reads it, follows its own imports, nor checks that it exists
+  (the agent asks the owner before it loads such a file; Peroun has no one to ask). "Outside" is
+  decided lexically first, with `.` and `..` folded and no file-system call; only a path lexically
+  inside is canonicalised, and one whose link leads out is treated as outside and not read. An
+  import inside a root opens and saves as that file's route says.
 - **Keyboard settings.** `<config>/keybindings.json` is listed at the user level as kind
   `keybindings` in a "Keyboard" group of the Files tab and routes as `keybindings`: its save is
   checked to parse as JSON (Plan 8's parser, `MAX_SETTINGS_BYTES`, no duplicate keys), backed up,
@@ -363,7 +372,10 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
 - **The tab.** "Other agents" (the lazy `OtherAgentsTab`) lists each agent of Plan 6's table by its
   program in code style (`gemini`), whether Plan 6 found it installed, and its files for the chosen
   folder ("Everywhere": the user and system levels only): label, level, path, "Not present" or its
-  size. Files come from `config_other_agents(folder)`, each with an id of its own (`oth-<n>`, kept
+  size. System files lie below a system root the command passes (`PROGRAMDATA` on Windows,
+  `/Library/Application Support` on macOS, `/etc` on Linux) and tests replace with a temporary
+  folder, or at a documented variable's path (`gemini`'s `GEMINI_CLI_SYSTEM_SETTINGS_PATH`). Files
+  come from `config_other_agents(folder)`, each with an id of its own (`oth-<n>`, kept
   for the app run, at most `MAX_CONFIG_IDS`) that no write path and no `config_open` knows, so a
   file such as `<project>/AGENTS.md` is read here as text only, whatever lies beside it.
 - **The text.** Selecting a present file opens its masked text in the drill-down, read-only:
@@ -395,7 +407,9 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   or has `args` is refused with its line; `shell` absent is `HookShell::Default`, `"bash"` is
   `Bash`, `"powershell"` is `PowerShell`, any other value is refused ("This hook sets a `shell`
   Peroun does not run"). `Hook::run_refusal` is `run_shell().err()`; the host's own `run_refusal`
-  goes, and the overview's `runnable` and `hook_run_with` both call the crate's. Whether the shell
+  goes, and the overview's `runnable` and `hook_run_with` both call the crate's. The crate's
+  `TEXT_RUN_SHELL` and the host's go with them; lane A updates the two Plan 8 tests that expected
+  `powershell` refused (`zsh` is the refused case now). Whether the shell
   exists is decided at the run, with its line (`TEXT_NO_SHELL`), so a row can say "Test run" on a
   machine that later lacks the program.
 - **The program.** `config::run::hook_shell(env, kind)` answers the program and its arguments:
@@ -429,7 +443,8 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
 - **Which sessions.** `config_sample_sessions(hookId)` lists the open default-agent sessions the
   hook's level reaches by Plan 8's Section 9 rule (`notice::reached` on the hook's file): every one
   for the user level, those in the folder (or below it, as that rule says) for the project and local
-  levels; each as `{ key, label }`, the label the session's folder name and its start time. A
+  levels; each as `{ key, label }`, the label the session's folder name and the first 8
+  characters of its key (no start time: the list reads no history). A
   managed hook, a turned-off record and a plugin hook list none, as they are not runnable.
 - **The sample.** `config_hook_session_sample(hookId, sessionKey)` reads that session's history
   (`AgentHost::history`, its newest `MAX_SAMPLE_HISTORY` entries) and builds the event's input by
@@ -464,7 +479,9 @@ compare the two byte for byte.
 - **The ruling.** `config::rulings::Rulings` (in `ConfigState`) keeps, for the app run, the
   read-only lines the overview gave the user level (`TEXT_OTHER_CONFIG_DIR`) and each folder's
   project level (`TEXT_SAME_FILE`), keyed by the canonical settings file; each overview replaces the
-  entries of the folder it read. When a write reaches a user-level file before any overview of the
+  entries of the folder it read (`overview_with` records them through `OverviewDeps.rulings`,
+  which the app's `config_overview` sets and `config_stamps` and Plan 8's tests leave `None`). When
+  a write reaches a user-level file before any overview of the
   run, `rulings::ensure_with` asks the provenance once (at the "Everywhere" scratch folder, as the
   overview does) and records its answer; a failed call records nothing, so the level stays writable
   as in 0.11.0 and the documented order applies.
@@ -494,12 +511,17 @@ compare the two byte for byte.
   URL rule (https, or http for localhost only); the value is never in the preview, the webview or a
   log. A masked or missing value, a value that is empty or longer than `MAX_ENV_VALUE_CHARS`, or a
   name not of the two answers a problem.
-- **The save.** `save_with` of such a preview, after the hash check passes, reads the value again
-  from the bytes it checked, saves the profile with the value through `ProfileStore::save` (the
-  keychain), reads the entry back from the keychain and compares, and only then writes the file
-  without the entry. A keychain failure writes nothing and answers "The key could not be stored in
-  the system keychain; nothing changed". A file write that fails after the keychain step answers
-  "The profile `<name>` holds the key; the settings file still holds it too", so nothing is lost.
+- **The save.** `save_with` of such a preview runs the hash check, Plan 8's checks (`gate`) and
+  only then the keychain step, so a changed file, an invalid text or a cancelled question leaves the
+  keychain untouched. The keychain step reads the value again from the bytes the hash check read,
+  saves the profile with the value through `ProfileStore::save` (the keychain), reads the entry
+  back and compares; then the backup and the write of the file without the entry follow. A
+  keychain failure removes the profile again (`KeyStore::forget`) and answers "The key could not
+  be stored in the system keychain; nothing changed"; if the removal fails too, "… and the new
+  profile `<name>` could not be removed; delete it in Connection profiles"
+  (`TEXT_KEY_PROFILE_LEFT`). A failure after the keychain step (the backup, the write, or a
+  conflict found at the write) answers "The profile `<name>` holds the key; the settings file still
+  holds it too", so nothing is lost (Decision 43).
   The native confirmation is not asked (removing an entry adds no code), and the reach and notices
   are Plan 8's for an environment change.
 - **The backups.** Plan 8's write rule backs the file up, key included, before it changes, and up
@@ -515,7 +537,8 @@ compare the two byte for byte.
 - **What is watched.** While at least one open default-agent session exists, `config::watch` polls
   every `OUTSIDE_POLL_MS` the stamps (`peroun_config::stamps::stamps`: path, size, modification
   time; no file opened; it filters `scan::walk_paths`, the walk Plan 8's `stamp` makes, so the two
-  never drift) of at most `MAX_WATCHED_FILES` files those sessions read at their start: the user
+  never drift; the managed and user levels are walked once per poll, each folder's levels once) of
+  at most `MAX_WATCHED_FILES` files those sessions read at their start: the user
   level's settings, instructions, rules, agents, commands, skills, output styles and keyboard
   settings, and for each session's folder (at most `MAX_WATCHED_FOLDERS`, the oldest session's
   first) the project and local files Plan 8's Section 9 says reach it. Memory folders are not
@@ -632,16 +655,20 @@ change.
 
 ### Shared types (TypeScript; Rust mirrors them with `serde(rename_all = "camelCase")`)
 
+The fields added to Plan 8's types are optional in TypeScript (`?: … | null`), so Plan 8's UI
+fixtures stay valid; the core always sends them, `null` when empty, and the UI reads a missing one
+as `null` (Decision 42).
+
 ```ts
 type ItemKind = "settings" | "instructions" | "memory" | "agent" | "command" | "skill"
   | "outputStyle" | "skillFile" | "keybindings";                     // two kinds added
 type ConfigItem = { id: string; level: Level; kind: ItemKind; name: string; path: string;
   description: string | null; problem: string | null; readOnly: string | null;
   shadowedBy: Level | null;
-  plugin: string | null;        // the plugin's id for an item a plugin brings
-  parent: string | null;        // the skill's or importing file's item id
-  importSpec: string | null };  // the `@…` text of an import
-type HookRow = { /* Plan 8's fields */ plugin: string | null };
+  plugin?: string | null;       // the plugin's id for an item a plugin brings
+  parent?: string | null;       // the skill's or importing file's item id
+  importSpec?: string | null }; // the `@…` text of an import
+type HookRow = { /* Plan 8's fields */ plugin?: string | null };
 type PluginItems = { items: ConfigItem[]; hooks: HookRow[]; status: string | null };
 type DeletedFile = { id: string; level: Level; kind: ItemKind; label: string; path: string;
   backups: Backup[] };
@@ -654,9 +681,9 @@ type OtherAgent = { id: string; installed: boolean; files: OtherFile[]; note: st
   // note: "This agent does not document its configuration files", or null
 type OtherAgents = { agents: OtherAgent[] };
 type OtherText = { text: string; masked: number; cut: boolean };
-type HookRun = { /* Plan 8's fields */ shell: string };   // the program's short label
+type HookRun = { /* Plan 8's fields */ shell?: string };  // the program's short label
 type ConfigSaved = /* Plan 8's other kinds */
-  | { kind: "saved"; itemId: string; warning: string | null };  // warning: a key move's backups
+  | { kind: "saved"; itemId: string; warning?: string | null };  // a key move's warning
 ```
 
 ### Rust (`peroun-config`, `peroun-cli`, the host)
@@ -674,7 +701,8 @@ pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problem
 pub fn scan_plugin(root: &PluginRoot) -> PluginScan;                               // plugins
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }    // scan
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);      // scan
-pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // scan
+pub fn walk_paths(roots: &Roots, shared: bool)            // scan; shared: managed and user too
+    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
     pub found: bool, pub repeat: bool, pub skipped: bool }                         // imports
 pub enum ImportRead { Text(String), Missing, Skipped }                             // imports
@@ -684,7 +712,12 @@ pub enum OtherLevel { System, User, Project }                                   
 pub enum Notation { Json, Jsonc, Toml, Markdown }                                  // others
 pub struct OtherFound { pub agent: &'static str, pub level: OtherLevel, pub label: String,
     pub path: PathBuf, pub notation: Notation, pub exists: bool, pub bytes: Option<u64> }
-pub fn other_files(env: &peroun_paths::Env, project: Option<&Path>) -> Vec<OtherFound>;
+pub enum Base { Home(&'static str), Var { name: &'static str, home: &'static str },
+    Project(&'static str), System(&'static str),
+    VarOrSystem { name: &'static str, system: &'static str } }                     // others
+pub fn other_files(env: &peroun_paths::Env, system: &Path, project: Option<&Path>)
+    -> Vec<OtherFound>;
+pub fn system_root(env: &peroun_paths::Env) -> PathBuf;              // others, real from P8-T14
 pub fn masked_lines(text: &str, notation: Notation) -> (String, usize);            // others
 pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, pub bytes: u64,
     pub modified_ms: u64 }                                                         // stamps
@@ -702,9 +735,11 @@ Every host entry point a command, a test or another lane calls is a named `_with
 its dependencies as arguments (Plan 8's Decision 37), declared by P8-T14 with its exact signature
 and copied verbatim by each consuming task:
 
-- `config::types`: `KeyStore` (`save_key`, `read_key`) and `ProfileKeys` over one `ProfileStore`,
-  a new field `keys: &'a dyn KeyStore` in `ConfigDeps` (P8-T14 adds it to every construction,
-  tests included), `ConfigState`'s new `rulings`, `watch`, `other_ids` and `plugin_files`, the new
+- `config::types`: `KeyStore` (`save_key`, `read_key`, `forget`) and `ProfileKeys` over one
+  `ProfileStore`, a new field `keys: &'a dyn KeyStore` in `ConfigDeps` (P8-T14 adds it to every
+  construction, tests included), a new field `rulings: Option<&'a Rulings>` in
+  `config::overview::OverviewDeps` (likewise), `ConfigState`'s new `rulings`, `watch`, `other_ids`
+  and `plugin_files`, the new
   shared types, constants and lines; `previews::Then::MoveKey`.
 - Outside `config/`, from P8-T14 and frozen: `ProfileStore::read_secret` (`profiles.rs`),
   `Backups::replace` (`config/backups.rs`), `ExtState::plugin_list_now` (`extensions/`), and
@@ -724,9 +759,12 @@ and copied verbatim by each consuming task:
 - `config::others` (lane E): `OtherIds`, `other_agents_with`, `other_text_with`.
 - Wired by P8-T14 and frozen: the commands in `config/mod.rs`, each body with its closures (the
   plugin listing, the session history, Plan 6's finder) as P8-T14 gives them; `ensure_rulings`
-  before every write command; `save_with`'s calls of `move_key::before_write`,
-  `after_write_failed` and `after_write` for a `Then::MoveKey` preview; every write path's call of
-  `rulings::refusal`; `overview_with`'s call of `rulings::record`; every write's call of
+  before every write command; `save_with`'s calls of `move_key::before_write` (after the hash
+  check, `gate` and `fits`, with the checked bytes), `after_write_failed` (any failure after it)
+  and `after_write` for a `Then::MoveKey` preview; every write path's call of `rulings::refusal`;
+  `overview_with`'s call of `rulings::record` when `OverviewDeps.rulings` is set; the id
+  namespaces (`cfg-` for routed files only, `plg-`, `imp-`, `oth-` resolved by no write path);
+  every write's call of
   `state.watch.wrote`; `confirm::run_text(command, shell)` and `Consent::confirm_run(command,
   shell)`; `watch::start` in the app's setup.
 
@@ -775,12 +813,14 @@ Each task file lists its tests by name. In outline:
   paths kept, sessions listed by reach.
 - **Plugins, skill files, imports, keyboard:** loaded plugins chosen by scope, `enabled` and folder;
   the manifest's paths and the defaults; a path out of the plugin folder refused; plugin hooks
-  listed masked and never runnable; caps at N and N + 1; skill files listed, routed, saved with a
-  backup and no dialog; imports followed, code spans and blocks skipped, depth and count caps,
-  cycles, missing and outside files; `keybindings.json` listed, checked and backed up.
+  listed masked and never runnable; plugin and unrouted import ids refused by every write path;
+  caps at N and N + 1; skill files listed, routed, saved with a backup and no dialog; imports
+  followed, code spans and blocks skipped, depth and count caps, cycles, missing and outside files,
+  a link leading out; `keybindings.json` listed, checked and backed up.
 - **Key moves:** the value never in a preview, an answer, a log or a `Debug`; the keychain written
-  and read back before the file; a keychain failure writes nothing; a file failure keeps both; the
-  profile's kind and URL rule.
+  and read back before the file, after the checks and their question; a keychain failure writes
+  nothing and leaves no profile; a failure after the keychain step keeps both; the profile's kind
+  and URL rule.
 - **Outside changes:** baselines without a notice; a change announced once after settling; Peroun's
   own writes never announced; apply-now categories and memory dropped; reach by folder; the poll
   stopping without sessions; stamps covering what the scan lists.
@@ -823,7 +863,7 @@ if wrong. P8-S2 confirms the facts they rest on.
 8. **An import outside the agent's folders is listed but not opened from the view.** — A `Config`
    grant of any file on disk would let an instruction file decide what Peroun opens. — The owner
    opens it from the file tree. Decision 35 adds that one outside the known folder too is not
-   read.
+   read, and Decision 41 that its id is one no write path resolves.
 9. **`keybindings.json` is a config path with a parse check and a backup; a command-running action,
    if E9 finds one, becomes a code key.** — It is the agent's file in its config directory. — A
    needless dialog if E9 is wrong the other way.
@@ -864,21 +904,27 @@ if wrong. P8-S2 confirms the facts they rest on.
     asked for parity with git; the default rule needs no attributes. — A header that differs from
     git's in a case the fixtures miss shows a different context line, never a different change.
 22. **A read-only ruling is the overview's, kept for the run and asked once before any overview.** —
-    Every path then refuses what the view shows read-only, without a sidecar call per save. — A
-    ruling can be up to one overview old; a failed call leaves the level writable as in 0.11.0.
+    Every path then refuses what the view shows read-only, without a sidecar call per save; the
+    overview records it through a new `OverviewDeps.rulings`, so the stamp check never does. — A
+    ruling can be up to one overview old; a failed call leaves the level writable as in 0.11.0;
+    eight `OverviewDeps` constructions change in P8-T14.
 23. **Only `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` move, into a new profile.** — A profile
     holds one key through the key helper; other variables cannot reach the agent from the keychain
     (Not in this plan). — An owner with other secrets keeps Plan 8's warning.
-24. **The keychain is written and read back before the settings file changes.** — No path loses the
-    only copy. — A failed file write leaves the value in two places, said in the answer.
+24. **The keychain is written and read back before the settings file changes, and a keychain
+    failure removes the new profile again.** — No path loses the only copy, and none leaves a
+    profile without its key, which would fail at the next session start. — A failed file write
+    leaves the value in two places, said in the answer; a removal that fails too leaves the
+    profile listed, said in the answer (`TEXT_KEY_PROFILE_LEFT`).
 25. **The moved key's profile is of kind API key, or Gateway when the same file's base URL passes
     the profile rule.** — It keeps the endpoint the file used. — A gateway with an unusual URL gets
     an API-key profile, which the owner changes in Settings.
-26. **`ConfigDeps` gains one field, `keys`, a `KeyStore` the host implements over one
-    `ProfileStore`, which gains `read_secret`.** — The key move needs the keychain inside
-    `save_with`, and the read-back must ask the same handle the save wrote through; tests pass one
-    store over an in-memory `SecretStore`. — Seven constructions change in P8-T14, tests included,
-    and `profiles.rs` gains one method.
+26. **`ConfigDeps` gains one field, `keys`, a `KeyStore` (`save_key`, `read_key`, `forget`) the
+    host implements over one `ProfileStore`, which gains `read_secret`.** — The key move needs the
+    keychain inside `save_with`, the read-back must ask the same handle the save wrote through, and
+    a failed step must take the profile back out (`ProfileStore::delete`); tests pass one store over
+    an in-memory `SecretStore`. — Seven constructions change in P8-T14, tests included, and
+    `profiles.rs` gains one method.
 27. **Outside changes are found by a stamp poll every 5 s while a default-agent session is open,
     after two equal polls.** — No watcher noise from transcripts, one code path per system. — A
     change is told 5 to 15 s after it settles.
@@ -908,7 +954,8 @@ if wrong. P8-S2 confirms the facts they rest on.
     budget.** — The agent asks the owner before it loads such a file, and Peroun has no one to ask;
     without the rule a cloned project's instruction file could make Peroun read, and report, files
     under the home folder. — The view does not show what an outside import itself imports, or
-    whether it exists; the owner opens it from the file tree.
+    whether it exists; the owner opens it from the file tree. "Outside" is decided lexically
+    before any file-system call, and a link inside that leads out counts as outside.
 36. **A moved key is taken out of the settings file's backups too.** — The move exists to take the
     key out of cleartext files, and Plan 8's backups would keep up to ten copies of it. — A backup
     rewritten in place no longer restores the key; one that cannot be rewritten keeps it, and the
@@ -921,11 +968,40 @@ if wrong. P8-S2 confirms the facts they rest on.
     must not edit the frozen file, and a stub command that never calls the real source would pass
     its lane's tests and fail in the app. — P8-T14 is larger; a closure found wrong at a lane's
     review is changed on `main` by the orchestrator.
-39. **The stamp poll filters the scan's own walk (`walk_paths`) and watches at most 5,000 files.**
-    — One walk means `stamps` and the scan never drift; the cap bounds the poll at 64 folders. — A
-    file past the cap gets no outside notice; the next overview still shows the change.
+39. **The stamp poll filters the scan's own walk (`walk_paths`), walks the managed and user levels
+    once per poll, and watches at most 5,000 files.** — One walk means `stamps` and the scan never
+    drift; walking the shared levels once and the cap bound the poll at 64 folders, which P8-S2's
+    M3 measures. — `walk_paths` takes a `shared` flag; a file past the cap gets no outside notice,
+    and the next overview still shows the change.
 40. **`Plugin.install_path` is never serialised.** — Plan 3's Plugins view has no use for an
     absolute path in the webview. — None; the core reads it.
+41. **Plugin files and unrouted imports get ids of their own (`plg-`, `imp-`), never Plan 8's
+    `cfg-` ids, which name routed files only.** — Plan 8's delete, restore, backups and hook paths
+    resolve an id and then check only that the path lies inside the config directory, which a
+    plugin's cache folder and an unrouted import do; an id those paths cannot resolve keeps them
+    away without a new check in each. — `config_open` learns one more prefix, and a path that
+    ever needs a write for such a file would have to route it first.
+42. **The fields added to Plan 8's shared types are sent always (`null` when empty) and optional in
+    TypeScript.** — Plan 8's UI fixtures build these types without the new fields and stay valid
+    unedited; the one Rust test that lists the key sets (`config_types.rs`) is updated by P8-T14. —
+    A UI reader that forgets the `?? null` sees `undefined`, which renders as nothing.
+43. **A key move's save runs the hash check, the checks and their question before the keychain,
+    and sends every failure after the keychain step through one answer.** — A cancelled question or
+    an invalid text must not leave a profile behind, and a retry must not make a second one; a
+    backup failure or a conflict found at the write is the same case for the owner as a failed
+    write. — The order lives in frozen `save_with`; a change to Plan 8's save order is P8-T14's to
+    make.
+44. **Other agents' system files lie below a system root passed in, from the agent host's
+    environment on Windows and fixed per system elsewhere.** — Tests then never ask about the
+    machine's real system folders. — `other_files` and `other_agents_with` take one more argument.
+45. **The plugin listing for the view takes no scheduler slot.** — Plan 3's scheduler never holds a
+    read back while a write runs, so its own listing has the same exposure; the listing is a read of
+    the tool's output. — A listing during an install may show a half-installed plugin or an error
+    line until the next Refresh.
+46. **A session sample's label is the folder's name and the session key's first 8 characters, with
+    no start time.** — The list reads no history and `LiveSession` holds no start time; a local
+    time would need a time-zone source. — Two sessions in one folder are told apart by their keys
+    only.
 
 ## Amendments from P8-S2
 

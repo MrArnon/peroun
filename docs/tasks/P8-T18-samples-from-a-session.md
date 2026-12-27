@@ -26,9 +26,10 @@ built from an open session's last tool call, prompt or answer.
 - **`sample_sessions_with(deps, hook_id)`.** For a live hook of a writable level (Plan 8's
   `named`), the sessions in `deps.live` that `notice::reached` names for a `Written` at the hook's
   level, folder and kind `Settings`, each `{ key, label }`: the label is the session's folder's last
-  name and its start time (`HH:MM`, from the session's first history entry, else no time). A managed
-  hook, an off record (`off-…`) and a plugin hook (`HookRow.plugin`, which has no settings item id)
-  answer an empty list; an unknown id answers Plan 8's `TEXT_HOOK_CHANGED`.
+  name, a middle dot and the first 8 characters of its key (`work · 3f9a1c2e`); no time, since the
+  list reads no history and `LiveSession` holds no start time. A managed hook, an off record
+  (`off-…`) and a plugin hook (an id whose item part starts with `plg-`, which `ConfigIds` never
+  holds) answer an empty list; any other unknown id answers Plan 8's `TEXT_HOOK_CHANGED`.
 - **`session_sample_with(deps, history, hook_id, session_key)`.** The session must be in that list
   (else "This session is not open for this hook"). `history(session_key)` gives its entries; only
   the newest `MAX_SAMPLE_HISTORY` are read. By event, as E6's fixtures map it:
