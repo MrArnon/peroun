@@ -398,6 +398,15 @@ pub(crate) fn review(
         let secrets = secret_names(old_value.as_ref(), new_value.as_ref());
         let mut keys: Vec<(CodeKey, bool)> = added.into_iter().map(|k| (k, false)).collect();
         keys.extend(lost.into_iter().map(|k| (k, true)));
+        let own = keys
+            .iter()
+            .any(|(k, lost)| *lost && k.key == "disableAllHooks");
+        if !own
+            && let Some(was) =
+                hooks_turn_back_on(deps, entry, old_value.as_ref(), new_value.as_ref())
+        {
+            keys.push((was, true));
+        }
         (keys, secrets, categories)
     } else {
         if let Some(text) = new {
@@ -548,15 +557,84 @@ fn kind_category(kind: ItemKind) -> Option<Category> {
     }
 }
 
+// Whether all hooks are off by the merged `disableAllHooks`: the highest level that sets it.
+fn hooks_off(levels: &[Option<Value>]) -> Option<&Value> {
+    let set = levels
+        .iter()
+        .rev()
+        .find_map(|v| v.as_ref()?.get("disableAllHooks").filter(|v| !v.is_null()))?;
+    let on = !matches!(set, Value::Bool(false)) && set.as_str() != Some("");
+    on.then_some(set)
+}
+
+// The guard lost when the write makes a lower level's `disableAllHooks` lose to a higher one:
+// for a user file, in every known folder; for a project or local file, in its own folder.
+fn hooks_turn_back_on(
+    deps: &ConfigDeps<'_>,
+    entry: &ConfigEntry,
+    old: Option<&Value>,
+    new: Option<&Value>,
+) -> Option<CodeKey> {
+    let roots = deps.roots();
+    let folders: Vec<Option<PathBuf>> = match (entry.level, &entry.folder) {
+        (Level::User, _) => std::iter::once(None)
+            .chain(
+                deps.known
+                    .iter()
+                    .filter_map(|k| fs::canonicalize(k).ok())
+                    .map(Some),
+            )
+            .collect(),
+        (Level::Project | Level::Local, Some(folder)) => vec![Some(folder.clone())],
+        _ => return None,
+    };
+    let read = |file: &Path| {
+        read_capped(file, MAX_SETTINGS_BYTES)
+            .ok()
+            .flatten()
+            .and_then(|bytes| parsed(decode(&bytes).as_deref()))
+    };
+    for folder in folders {
+        let mut files = vec![roots.config.join("settings.json")];
+        if let Some(k) = &folder {
+            let claude = k.join(".claude");
+            files.extend([
+                claude.join("settings.json"),
+                claude.join("settings.local.json"),
+            ]);
+        }
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        for file in files {
+            let real = canonical_form(&file).unwrap_or(file);
+            if real == entry.path {
+                before.push(old.cloned());
+                after.push(new.cloned());
+            } else {
+                let value = read(&real);
+                before.push(value.clone());
+                after.push(value);
+            }
+        }
+        if let Some(was) = hooks_off(&before)
+            && hooks_off(&after).is_none()
+        {
+            return Some(CodeKey {
+                place: "All hooks turn back on".to_string(),
+                key: "disableAllHooks".to_string(),
+                text: was.to_string(),
+            });
+        }
+    }
+    None
+}
+
 // The hook commands all hooks turning back on reaches, each cut to its first line: the user
-// level's files, then each known folder's project and local files, read now; the file being
+// level's file, then each known folder's project and local files, read now; the file being
 // written as it will be.
 fn hook_commands(deps: &ConfigDeps<'_>, entry: &ConfigEntry, new: Option<&Value>) -> Vec<String> {
     let roots = deps.roots();
-    let mut files = vec![
-        roots.config.join("settings.json"),
-        roots.config.join("settings.local.json"),
-    ];
+    let mut files = vec![roots.config.join("settings.json")];
     for k in deps.known.iter().filter_map(|k| fs::canonicalize(k).ok()) {
         let claude = k.join(".claude");
         files.extend([
