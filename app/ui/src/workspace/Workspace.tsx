@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { type Agents, AgentsContext } from "../agents/AgentBadge";
+import { type Agents, AgentsContext, withMarks } from "../agents/AgentBadge";
 import { ListedSessionSlot } from "../agents/ListedSessionSlot";
 import {
   type AgentInfo,
@@ -875,8 +875,9 @@ export function Workspace() {
   // Another agent's listed session has no transcript here; its tab shows the resume panel.
   const listedRows = useRef(new Map<string, SessionRow>());
   const openRow = (row: SessionRow) => {
-    if (row.listed) listedRows.current.set(row.id, row);
-    openTranscript(row);
+    if (!row.listed) return openTranscript(row);
+    listedRows.current.set(row.id, row);
+    openTranscript({ ...row, title: withMarks(row.title) });
   };
 
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);

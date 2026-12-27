@@ -56,6 +56,12 @@ test("listed_titles_show_hidden_marks", async () => {
   const heading = screen.getByRole("heading", { level: 2, name: /<U\+202E>/ });
   expect(heading.textContent).toBe("Fake<U+202E>title<U+200B>");
   expect(screen.getByRole("region", { name: /<U\+202E>/ })).toBeInTheDocument();
+  const tab = screen.getByRole("tab", { name: /<U\+202E>/ });
+  expect(tab.textContent).toContain("Fake<U+202E>title<U+200B>");
+  expect(tab.textContent).not.toContain("\u202E");
+  expect(
+    screen.getByRole("button", { name: "Close Fake<U+202E>title<U+200B>" }),
+  ).toBeInTheDocument();
 });
 
 test("a_listed_row_without_an_agent_session_id_starts_nothing", async () => {
