@@ -7,7 +7,9 @@ use std::sync::Mutex;
 use peroun_agents::resolve::{Launch, Resolved, resolve};
 use peroun_agents::settings::{AgentSettings, CustomAgent, SETTINGS_FILE, canonical};
 use peroun_agents::table::{AGENT_PATHEXT, find, row};
-use peroun_lib::agents::consent::{SECRET_WARNING, add_text, command_line, start_text};
+#[cfg(unix)]
+use peroun_lib::agents::consent::start_text;
+use peroun_lib::agents::consent::{SECRET_WARNING, add_text, command_line};
 use peroun_lib::agents::settings as cmd;
 use peroun_lib::agents::{AgentConsent, AgentsState};
 use tempfile::TempDir;
