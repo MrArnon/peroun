@@ -162,6 +162,18 @@ impl Running {
     }
 }
 
+/// Runs `work` unless a refresh of `id` runs; spares a second refresh the login shell.
+fn unless_running<T>(id: &str, work: impl FnOnce() -> T) -> Result<T, String> {
+    let busy = running()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(id);
+    if busy {
+        return Err(ALREADY_READING.to_string());
+    }
+    Ok(work())
+}
+
 impl Drop for Running {
     fn drop(&mut self) {
         running()
@@ -347,7 +359,7 @@ pub async fn agents_refresh_history<R: Runtime>(
         let agent = worker.try_state::<AgentState>().ok_or(STARTING)?;
         let index = worker.try_state::<AppState>().ok_or(STARTING)?.index_path();
         let data = data_folder(&worker)?;
-        let (path, pathext) = search_path(true);
+        let (path, pathext) = unless_running(&id, || search_path(true))?;
         let consent = consent_of(&worker);
         refresh_agent(
             &agents,
@@ -442,6 +454,18 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err, UNREADABLE);
+    }
+
+    #[test]
+    fn a_running_refresh_spares_the_second_its_work() {
+        let id = "unit-busy-agent";
+        let held = Running::start(id).unwrap();
+        let mut ran = false;
+        let err = unless_running(id, || ran = true).unwrap_err();
+        assert_eq!(err, ALREADY_READING);
+        assert!(!ran);
+        drop(held);
+        assert_eq!(unless_running(id, || 7), Ok(7));
     }
 
     #[test]
