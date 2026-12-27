@@ -36,6 +36,14 @@ const store = (key: string, value: string | null) => {
   } catch {}
 };
 
+type Folder = ConfigViewProps["folders"][number];
+// Folders whose last segments match read with their parent segment too.
+const distinct = (f: Folder, all: Folder[]) => {
+  if (all.filter((g) => g.label === f.label).length < 2) return f.label;
+  const parent = f.path.split(/[\\/]/).filter(Boolean).at(-2);
+  return parent ? `${parent}/${f.label}` : f.label;
+};
+
 export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
   const base = useId();
   const [choice, setChoice] = useState(() => stored(FOLDER_KEY));
@@ -120,7 +128,7 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
               <option value="">Everywhere</option>
               {folders.map((f) => (
                 <option key={f.path} value={f.path} title={withMarks(f.path)}>
-                  {withMarks(f.label)}
+                  {withMarks(distinct(f, folders))}
                 </option>
               ))}
             </select>

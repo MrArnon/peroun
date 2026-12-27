@@ -32,7 +32,13 @@ export function FilesTab({ overview, open, openEditor }: Props) {
     <div className="cfg-tab">
       {GROUPS.map((g) => {
         const rows = items.filter((i) => i.kind === g.kind);
-        const levels = g.kind === "instructions" ? writable : writable.filter((l) => l !== "local");
+        // Memory belongs to a project folder, so Everywhere has nowhere to put it.
+        const levels =
+          g.kind === "instructions"
+            ? writable
+            : g.kind === "memory" && overview.folder === null
+              ? []
+              : writable.filter((l) => l !== "local");
         const create = () =>
           open(
             forLevel(`New ${g.one}`, levels, (level) => ({
