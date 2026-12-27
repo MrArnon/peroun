@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 // Controls, format and default-ignorable characters, line and paragraph separators. Tag
 // characters and variation selectors are default-ignorable, so hidden text shows as marks.
@@ -73,3 +73,13 @@ export function visibleText(text: string): ReactNode {
   if (start < text.length) out.push(text.slice(start));
   return out;
 }
+
+/** As `visibleText`, keeping line breaks for text shown in lines. */
+export const visibleLines = (text: string): ReactNode =>
+  text.split(/\r?\n/).map((line, n) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: lines of one fixed text
+    <Fragment key={n}>
+      {n > 0 && "\n"}
+      {visibleText(line)}
+    </Fragment>
+  ));
