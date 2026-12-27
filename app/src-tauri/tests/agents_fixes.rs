@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use peroun_agents::resolve::{Launch, Resolved, resolve};
+use peroun_agents::resolve::Launch;
+#[cfg(unix)]
+use peroun_agents::resolve::{Resolved, resolve};
 use peroun_agents::settings::{AgentSettings, canonical};
 use peroun_lib::agents::settings as cmd;
 use peroun_lib::agents::{AgentConsent, AgentsState};
@@ -76,6 +78,7 @@ fn state(folder: &Path) -> AgentsState {
     }
 }
 
+#[cfg(unix)]
 fn launch_of(resolved: Resolved) -> Launch {
     match resolved {
         Resolved::Ready(launch) | Resolved::NeedsConsent(launch) => launch,
