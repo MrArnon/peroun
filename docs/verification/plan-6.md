@@ -163,7 +163,7 @@ Run on `lane/p6-int` after every lane, both integration passes, the fix wave and
 | `cargo xtask check` on macOS | Pass in 393.0 s at `6701c3b`: 1,401 Rust tests run, 1,401 passed, 52 skipped; UI and sidecar suites pass; line coverage floors hold (`app/src-tauri` 81.8% after the second integration pass, from 79.96% before it) |
 | `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
 | `cargo xtask linux` (a Linux container) | Pass in 876.7 s at `c5a9c25`: 1,404 tests run, 1,404 passed, 52 skipped; the first run filled the container disk and the second found two budget tests over 120 s under coverage, a quadratic step in `splitText` (fixed, 130 s to 0.7 s) |
-| CI on macOS, Windows and Linux | <!-- controller: ci --> |
+| CI on macOS, Windows and Linux | `ci/p6-int-6701c3b` found a timing margin on macOS and a stale lsp cache step (fixed on `main`); later runs found two more hosted-runner timing margins on macOS and three on Windows (harness fixes `37bf04e`, `a77ff29`, `530b8d7`). `ci/p6-int-5aadfbe` passes on macOS, Windows and Linux, with the language servers job. |
 | Release workflow publishes "Peroun 0.9.0", with the installer sizes | <!-- controller: release --> |
 | Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: no line added since 0.8.0 names a product in text a person reads; the hits are identifiers (the default backend's module and field names, its session kind) |
 
