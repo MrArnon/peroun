@@ -5,10 +5,6 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-// Linked now so the lanes that fill the stubs need no manifest change.
-use peroun_edit as _;
-use sha2 as _;
-
 pub mod applies;
 pub mod check;
 pub mod document;
