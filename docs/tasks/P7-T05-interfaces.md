@@ -36,11 +36,18 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
 
 - **ADR 0017, "Windows process control"** (MADR, accepted, 2026-12-29). Context: process trees on
   Windows can be ended only by root pid today, start times cost a `powershell.exe` run, and the
-  workspace forbids `unsafe` code. Options: keep `taskkill /T` and `powershell.exe`; a job-object
-  wrapper crate (pulls the larger `windows` bindings and still leaves creation times to unsafe
-  code); an own crate over `windows-sys` (chosen). Decision: spec Decisions 6 to 10, the crate's
-  rules (one file, one call per block, `// SAFETY:` on each, owned handles, the lint tables
-  below, the `unsafe code` step). Consequences: the spec's Windows limits.
+  workspace forbids `unsafe` code. Options: keep `taskkill /T` and `powershell.exe`; the
+  `windows` bindings the app already uses (their job and process functions are `unsafe fn` too,
+  so no `unsafe` is saved); a job-wrapper crate (new third-party code); std's `OwnedHandle` for
+  the handles (one more `unsafe` per handle); an own crate over `windows-sys` with a private
+  handle type over the integer value (chosen). Decision: spec Decisions 6 to 10, the crate's
+  rules (one file, one call per block, `// SAFETY:` on each, owned handles that are neither
+  `Clone` nor `Copy`, a job handle that is not inherited, the lint tables below, the `unsafe code`
+  step). It states the runtime's nested-job rule from spec Section 1, with the link to the
+  system's "Nested jobs" page: `libuv` puts each non-detached child of a `node` process into a job
+  that allows silent breakaway, a grandchild then climbs out of every job up the chain that
+  permits breakaway, so Peroun's jobs permit none. Consequences: the spec's Windows limits, among
+  them that a program asking to break away fails to start under Peroun.
 - **AGENTS.md.** "None yet." under "Unsafe code" becomes a table with the columns Crate, Files and
   Reason, and one row: `peroun-winproc`; `crates/peroun-winproc/src/windows.rs`; "Windows job
   objects and process creation times, which no allowlisted crate wraps safely" with a link to ADR
@@ -71,15 +78,18 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
   `#![allow(unsafe_code)]`, is declared `#[cfg(windows)] mod windows;`, and names `windows_sys`
   once (`use windows_sys as _;`) so `cargo-machete` sees the dependency. `Job` holds a private
   owned-handle type; the stub's never makes a system call.
+  The type is neither `Clone` nor `Copy`.
   The owned-handle type keeps the raw handle as an integer (`usize`), cast at each call, so `Job`
   is `Send` and `Sync` without an `unsafe impl`.
 - **Manifests.** `app/src-tauri/Cargo.toml` drops `windows-sys` and adds `peroun-winproc = { path =
-  "../../crates/peroun-winproc" }` under `[target.'cfg(windows)'.dependencies]` and under
-  `[target.'cfg(windows)'.dev-dependencies]`; `app/src-tauri/src/lib.rs`'s
+  "../../crates/peroun-winproc" }` under `[target.'cfg(windows)'.dependencies]` (integration
+  tests see a normal dependency, so no dev-dependency entry); `app/src-tauri/src/lib.rs`'s
   `#[cfg(windows)] use windows_sys as _;` becomes `#[cfg(windows)] use peroun_winproc as _;`.
-  `crates/peroun-pty/Cargo.toml` adds the same two entries (path `../peroun-winproc`), and its
+  `crates/peroun-pty/Cargo.toml` adds the same entry (path `../peroun-winproc`), and its
   `src/lib.rs` gains `#[cfg(windows)] use peroun_winproc as _;`. `xtask/Cargo.toml` adds
-  `sha2 = "0.10"`. `Cargo.lock` gains the workspace crate and no third-party package;
+  `sha2 = "0.10"` and `regex = "1"` (1.13.2, already in the lock); `xtask/src/lib.rs` names
+  `regex` once (`use regex as _;`) until lane D uses it. `Cargo.lock` gains the workspace crate and
+  no third-party package;
   `cargo deny check` and `cargo xtask notices` stay clean.
 - **Host constants.** `app/src-tauri/src/agent/host.rs`: `SHUTDOWN_GRACE` becomes the two public
   constants of the spec, `SIDECAR_STOP_GRACE` (4 s) for the first wait and `KILL_GRACE` (2 s) for
@@ -90,9 +100,12 @@ After this task the files the plan's "Frozen after P7-T05" names are frozen.
   stub that finds nothing (`Ok(vec![])` or `vec![]`) or, for `apt`, answers
   `Err("not available yet")` (`field` answers `None`, `packages` and `release` the empty string,
   `gzip` an empty vector). `check.rs` gains the steps `references`, `image pins`, `unsafe code`
-  and `brand files`, after `notices`, each `fast: true`, each calling its module's `scan` (the
-  references step reads `PRIVATE_WORDS_VAR` through `read_words`) and failing with one line per
-  finding; and `pub fn step_names(fast: bool) -> Vec<&'static str>`, the names that a run with
+  and `brand files`, after `notices`, each `fast: true`. The `references` step reads
+  `PRIVATE_WORDS_VAR` (unset or empty is `None`), calls `references::step(root, words_file)`,
+  prints every line it answers, and fails on `Err` (printing it) or when there is a line after
+  the first; the stub `step` answers `Ok(vec!["private words: not set".into()])`. The other three
+  call their module's `scan` and fail with one `<path>:<line>: <rule>` line per finding. And
+  `pub fn step_names(fast: bool) -> Vec<&'static str>`, the names that a run with
   that flag would run, in order. `main.rs` routes `apt-repo <version> <folder> <out>` and
   `apt-repo <version> <folder> <out> --date <D>` to `apt::write_repo`, and its usage text gains
   `apt-repo <version> <folder> <out> [--date D]` with the line "write the apt repository
@@ -135,5 +148,8 @@ The spec's [Interfaces](../specs/2026-12-29-packaging.md#interfaces), exactly.
 - [ ] Test author: the three test files in a sparse worktree; `test(P7-T05)`.
 - [ ] Implementer: the crate, manifests, constants and xtask stubs; `cargo xtask check` and
   `cargo xtask windows-check` green; `feat(P7-T05)`.
+- [ ] Orchestrator: after the merge, push `main` as `ci/p7-0`; the hosted runners run
+  `winproc_windows_api_is_declared` and `quit_waits_for_a_slow_sidecar_stop` on Windows before
+  lane A's branch does.
 - [ ] Reviewer: the frozen API matches the spec character for character; no `unsafe` block yet;
   the lock gained no third-party package.

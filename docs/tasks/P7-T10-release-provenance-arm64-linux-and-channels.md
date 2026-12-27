@@ -30,14 +30,27 @@ attestation and a Windows signing stub; `cargo xtask apt-repo` writes an apt rep
 
 ### Release workflow
 
-- `on:` adds `workflow_dispatch:`. In the build jobs, the version step compares the tag with the
+- `on: push:` keeps `tags: ["v*"]` and adds `branches: ["release-dry/**"]`; no
+  `workflow_dispatch` (spec Decision 25: the orchestrator has no token, and a dispatch needs the
+  trigger on the default branch). In the build jobs, the version step compares the tag with the
   app version only when `github.ref_type` is `tag`; otherwise it reads the app version into
-  `VERSION` and prints "Dry run: no tag, version <v>". The `release` job gains
-  `if: startsWith(github.ref, 'refs/tags/v')`.
+  `VERSION` and prints "Dry run: no tag, version <v>".
+- Each matrix row gains `files`, the row's release file names with `{v}` for the version: macOS
+  `Peroun_{v}_aarch64.dmg Peroun_{v}_x64.dmg`; Windows `Peroun_{v}_x64_en-US.msi
+  Peroun_{v}_x64-setup.exe Peroun_{v}_x64-portable.zip`; Linux x64 `Peroun_{v}_amd64.deb
+  Peroun-{v}-1.x86_64.rpm Peroun_{v}_amd64.AppImage`; Linux arm64 `Peroun_{v}_arm64.deb
+  Peroun-{v}-1.aarch64.rpm Peroun_{v}_aarch64.AppImage`. A new step after the portable archive,
+  "Check the release files" (`shell: bash`), writes `::notice title=release file::<name>
+  <bytes>` for each file in `dist/`, then `::error::` for each name of `files` missing from
+  `dist/` and each file of `dist/` not in `files`, and fails if there was one.
+- The `actions/upload-artifact` step and the `release` job gain
+  `if: startsWith(github.ref, 'refs/tags/v')`: a dry run uploads nothing.
 - A matrix row: `os: ubuntu-22.04-arm`, `name: aarch64-unknown-linux-gnu`, `targets:
   aarch64-unknown-linux-gnu`, `bundles: deb,rpm,appimage`; the Linux package step runs on it as
-  on the x64 row. If the dry run shows the AppImage cannot be built there, that row's bundles
-  become `deb,rpm` and `docs/publishing.md` says so.
+  on the x64 row. If the dry run shows the AppImage cannot be built there, first add `libfuse2`
+  to the Linux package step and `APPIMAGE_EXTRACT_AND_RUN: "1"` to the build step's `env:` on
+  Linux rows; only if it still fails do that row's bundles become `deb,rpm` (and its `files` lose
+  the AppImage), and `docs/publishing.md` says so.
 - The `release` job: `permissions: contents: write, id-token: write, attestations: write`; after
   the checksums step, `actions/attest-build-provenance` pinned by its full SHA (with the version in
   a comment) with `subject-path: dist/*`. No other job's permissions change. The notes' "Install"
@@ -61,16 +74,27 @@ least one), creates `out`, and writes `Packages`, `Packages.gz` and `Release`, a
 paths in that order; `date` `None` takes the clock (UTC, RFC 2822, for example
 `Tue, 29 Dec 2026 12:00:00 +0000`). Errors: no `.deb` found: "no Peroun_<version>_amd64.deb or
 Peroun_<version>_arm64.deb in <folder>"; a member missing: "<deb>: no control.tar.gz"; the other
-messages as the spec gives them. `field(control, name)` answers a field's value (continuation
-lines joined with `\n`), compared by name without case.
+messages as the spec gives them. `field(control, name)` answers a field's value, compared by
+name without case; continuation lines are joined with `\n`, each without its leading space. The
+tar header's checksum is not checked; the test's headers may leave it blank.
 
 `packaging/apt/peroun.sources` holds the spec's four lines.
 
 ### `docs/publishing.md`
 
-- "Release files" gains the arm64 rows; "Cutting a release" gains the dry run before the tag:
-  push a `ci/<name>` branch, `gh workflow run release.yml --repo MrArnon/peroun --ref
-  ci/<name>`, `gh run watch`, then check the artifacts' names.
+- "Release files" gains the arm64 rows; "Cutting a release" gains the dry run before `main` is
+  pushed and tagged: `git push origin HEAD:refs/heads/release-dry/<v>`; follow it on the run's
+  page, or without a token through
+  `https://api.github.com/repos/MrArnon/peroun/actions/runs?branch=release-dry/<v>` and the run's
+  `jobs_url`; each job's file names and sizes are its annotations
+  (`/repos/MrArnon/peroun/check-runs/<job id>/annotations`). Every row green and the publishing
+  job skipped is a pass; then delete the branch (`git push origin :release-dry/<v>`). It also
+  says what to do when the attestation or a publishing step fails on the tag: no release exists
+  yet, so delete the tag (`git push origin :refs/tags/v<v>` and `git tag -d v<v>`), fix on
+  `main`, push, and tag again.
+- "Homebrew tap and Scoop bucket": `SHA256SUMS` is fetched with `curl -fsSL --create-dirs -o
+  "/tmp/peroun-$v/SHA256SUMS" "https://github.com/MrArnon/peroun/releases/download/v$v/SHA256SUMS"`
+  instead of `gh release download`, so the step needs no `gh`.
 - "Checking a download": `gh attestation verify <file> --repo MrArnon/peroun` and
   `sha256sum -c SHA256SUMS --ignore-missing`.
 - "winget" (owner-run), replacing "winget, later":
@@ -80,9 +104,9 @@ lines joined with `\n`), compared by name without case.
   gh release download "v$v" --repo MrArnon/peroun --pattern SHA256SUMS --dir "/tmp/peroun-$v"
   cargo xtask packages "$v" "/tmp/peroun-$v/SHA256SUMS"
   gh repo fork microsoft/winget-pkgs --clone=false
-  git clone --filter=blob:none --no-checkout https://github.com/MrArnon/winget-pkgs /tmp/winget-pkgs
+  gh repo sync MrArnon/winget-pkgs
+  git clone --depth 1 --filter=blob:none --sparse https://github.com/MrArnon/winget-pkgs /tmp/winget-pkgs
   git -C /tmp/winget-pkgs sparse-checkout set manifests/p/Peroun
-  git -C /tmp/winget-pkgs checkout master
   git -C /tmp/winget-pkgs switch -c "peroun-$v"
   mkdir -p /tmp/winget-pkgs/manifests/p/Peroun/Peroun
   cp -R "target/packages/winget/manifests/p/Peroun/Peroun/$v" /tmp/winget-pkgs/manifests/p/Peroun/Peroun/
@@ -96,19 +120,21 @@ lines joined with `\n`), compared by name without case.
   $v" --body "Peroun $v from https://github.com/MrArnon/peroun/releases/tag/v$v"`. Later versions
   use the title "New version: …".
 - "apt repository" (owner-run). Once: `gpg --quick-generate-key "Peroun releases
-  <max.polyakov.vrn@gmail.com>" ed25519 sign 2y`, `gpg --armor --export "Peroun releases" >
-  /tmp/peroun.asc`, and `gh release create apt --repo MrArnon/peroun --title "apt repository"
-  --notes "Package indexes for apt; not a release. See the README." --prerelease --latest=false`.
+  <max.polyakov.vrn@gmail.com>" ed25519 sign 2y` and `gh release create apt --repo
+  MrArnon/peroun --title "apt repository" --notes "Package indexes for apt; not a release. See
+  the README." --prerelease --latest=false`.
   Per release:
 
   ```sh
   v=0.10.0
   gh release download "v$v" --repo MrArnon/peroun --pattern '*.deb' --dir "/tmp/peroun-$v"
   cargo xtask apt-repo "$v" "/tmp/peroun-$v" target/apt
+  gpg --armor --export "Peroun releases" > target/apt/peroun.asc
   gpg --local-user "Peroun releases" --clearsign -o target/apt/InRelease target/apt/Release
   gpg --local-user "Peroun releases" --armor --detach-sign -o target/apt/Release.gpg target/apt/Release
   gh release upload apt --repo MrArnon/peroun --clobber target/apt/Packages \
-    target/apt/Packages.gz target/apt/Release target/apt/InRelease target/apt/Release.gpg /tmp/peroun.asc
+    target/apt/Packages.gz target/apt/Release target/apt/InRelease target/apt/Release.gpg \
+    target/apt/peroun.asc
   ```
 
   The container check (headless; it installs into a throwaway container only):
@@ -156,7 +182,8 @@ orders by the control's `Architecture`, `amd64` first.
 `xtask/tests/apt.rs` builds synthetic `.deb` files itself: an `ar` archive (`!<arch>\n`, then for
 each member a 60-byte header of name padded to 16, mtime 12, owner 6, group 6, mode 8, size 10 and
 `` `\n ``, the data, and one `\n` when the size is odd) holding `debian-binary` (`2.0\n`),
-`control.tar.gz` (a gzip of a ustar tar with one entry `./control`) and `data.tar.gz` (an empty
+`control.tar.gz` (a gzip of a ustar tar with one entry `./control`: name in bytes 0 to 99,
+octal size in bytes 124 to 135, the checksum field left blank) and `data.tar.gz` (an empty
 tar). The control used:
 
 ```text
@@ -193,17 +220,21 @@ Description: Desktop app for many agent sessions
 
 `xtask/tests/release_workflow.rs` reads `.github/workflows/release.yml` as text:
 
-- `release_workflow_shape`: it holds `workflow_dispatch:`; a row with `os: ubuntu-22.04-arm` and
-  `aarch64-unknown-linux-gnu`; `actions/attest-build-provenance@` followed by 40 lower-case hex;
-  `id-token: write` and `attestations: write` once each, both after the `release:` job's line
-  (two spaces in); the line `if: startsWith(github.ref, 'refs/tags/v')` after it; the text "No
-  signing secrets: the Windows build stays unsigned."; and every `secrets.` reference on a line of
-  the form `<NAME>: ${{ secrets.<NAME> }}`.
+- `release_workflow_shape`: it holds no `workflow_dispatch`; under `on:` the `push:` trigger
+  lists `v*` under `tags` and `release-dry/**` under `branches`; a row with
+  `os: ubuntu-22.04-arm` and `aarch64-unknown-linux-gnu`, and that row's `files` holds
+  `Peroun_{v}_arm64.deb`; the text "Check the release files"; `actions/attest-build-provenance@`
+  followed by 40 lower-case hex; `id-token: write` and `attestations: write` once each, both
+  after the `release:` job's line (two spaces in); the line
+  `if: startsWith(github.ref, 'refs/tags/v')` once after that job's line and once within the four
+  lines before or after the `actions/upload-artifact@` line; the text "No signing secrets: the
+  Windows build stays unsigned."; and every `secrets.` reference on a line of the form
+  `<NAME>: ${{ secrets.<NAME> }}`.
 
 ## Steps
 
 - [ ] Test author: both files in a sparse worktree; `test(P7-T10)`.
 - [ ] Implementer: the workflow, `apt.rs`, `peroun.sources`, `packaging/README.md`,
   `docs/publishing.md`; `cargo xtask check` (actionlint included); the changelog fragments;
-  `feat(P7-T10)`. The dry run itself is P7-T11's.
+  `feat(P7-T10)`. The dry run itself is P7-T11's; lane E may push nothing.
 - [ ] Reviewer: Review Focus 6 and 7; the publishing steps are exact and need nothing outside them.

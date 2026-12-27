@@ -30,8 +30,9 @@ repository pass them: container bases by digest, checked downloads and the brand
 
 The spec's Section 4, rule by rule, with its rule texts; and Section 5:
 
-- Both Dockerfiles name `node:24-bookworm-slim` and `rust:1-bookworm` by tag and the digest of
-  the multi-platform index (`docker buildx imagetools inspect <image>:<tag>`, the `Digest:` line).
+- `linux.Dockerfile` names `node:24-bookworm-slim` and `rust:1-bookworm`, and
+  `windows.Dockerfile` names `rust:1-bookworm`, each by tag and the digest of the multi-platform
+  index (`docker buildx imagetools inspect <image>:<tag>`, the `Digest:` line).
   The second stage of `linux.Dockerfile` keeps `COPY --from=node`.
 - `cargo-binstall` v1.31.0 comes from its release archive
   `cargo-binstall-<arch>-unknown-linux-musl.tgz` for `x86_64` or `aarch64` (by
@@ -41,7 +42,8 @@ The spec's Section 4, rule by rule, with its rule texts; and Section 5:
 - The `actionlint` 1.7.12 archive is checked the same way, with the SHA-256 per architecture taken
   from that release's checksum file.
 - `.github/dependabot.yml` gains `package-ecosystem: docker`, `directory: /xtask/docker`, weekly,
-  commit prefix `build`.
+  commit prefix `build`, and `ignore: [{dependency-name: node, update-types:
+  ["version-update:semver-major"]}]`, so it never proposes a `node` line without long-term support.
 - `cargo xtask linux` and `cargo xtask windows-check` still pass on the new images (run in the
   background with progress lines; they take minutes).
 - The `references` step on this repository with no private list finds nothing; nor do the other
@@ -62,6 +64,7 @@ pub struct Finding { pub path: String, pub line: usize, pub rule: String }
 pub fn scan_text(path: &str, text: &str, words: &[String]) -> Vec<Finding>;
 pub fn read_words(file: &Path) -> Result<Vec<String>, String>;
 pub fn scan(root: &Path, words: &[String]) -> Result<Vec<Finding>, String>;
+pub fn step(root: &Path, words_file: Option<&Path>) -> Result<Vec<String>, String>;
 // xtask::pins
 pub fn dockerfile_findings(path: &str, text: &str) -> Vec<Finding>;
 pub fn workflow_findings(path: &str, text: &str) -> Vec<Finding>;
@@ -71,7 +74,8 @@ pub struct Exception { pub krate: String, pub files: Vec<String>, pub reason: St
 pub fn exceptions(agents_md: &str) -> Result<Vec<Exception>, String>;
 pub fn manifest_findings(path: &str, manifest: &str, workspace_manifest: &str, excepted: bool)
     -> Vec<Finding>;
-pub fn allow_findings(path: &str, text: &str, files: &[String]) -> Vec<Finding>;
+pub fn unsafe_findings(path: &str, text: &str, files: &[String]) -> Vec<Finding>;
+pub fn members(root: &Path) -> Result<Vec<String>, String>;
 pub fn scan(root: &Path) -> Result<Vec<Finding>, String>;
 // xtask::brand
 pub const TEMPLATE_FILES: &[&str];   // vite.svg, tauri.svg, react.svg
@@ -79,7 +83,12 @@ pub const FAVICON_LINK: &str;        // <link rel="icon" type="image/svg+xml" hr
 pub fn scan(root: &Path) -> Result<Vec<Finding>, String>;
 ```
 
-`line` is 1-based; a manifest finding without a line uses 1. A `scan(root)` over a temporary
+`line` is 1-based; a manifest finding without a line uses 1. `scan_text` applies the address
+rule only when the path's file name is not in `SKIPPED`, and masks as the spec says; `scan` adds
+the path findings. `step` answers "private words: not set" for `None`, the `read_words` error for
+an unreadable file, and "private words: <n>" for a list, then one `<path>:<line>: <rule>` line per
+finding of `scan`. `members` answers folders relative to the root, with `/` separators, sorted.
+The rules are `regex` expressions (`xtask` depends on `regex` 1). A `scan(root)` over a temporary
 folder needs that folder to be a git repository with the files added (`git init`, `git add`), as
 the scans read `git ls-files`. The repository's own root is `Path::new(env!("CARGO_MANIFEST_DIR"))`
 's parent.
@@ -88,8 +97,8 @@ the scans read `git ls-files`. The repository's own root is `Path::new(env!("CAR
 
 Strings the `references` step would flag are built at run time (for example
 `format!("{}@{}", "someone", "elsewhere.org")`, `format!("/Users/{}", "jdoe")`), never written
-literally; likewise `allow(unsafe_code)` in an excepted crate's sample is
-`concat!("allow(", "unsafe_code)")`. Below, "a private address" means such a built string.
+literally. The `unsafe code` samples may be plain string literals: the step reads only excepted
+crates, and `xtask` is not one. Below, "a private address" means such a built string.
 
 `xtask/tests/references.rs`:
 
@@ -107,13 +116,27 @@ literally; likewise `allow(unsafe_code)` in an excepted crate's sample is
 - `private_words_are_found_without_showing_them`: with words `["Zorblat"]`, a line holding
   `the zorblat team` gives one finding whose rule is `a private word` and whose fields hold no
   `zorblat` in any case.
+- `words_in_matches_are_not_shown`: with words `["Zorblat"]`, a private address whose domain
+  holds `zorblat` gives a finding with rule `address holding a private word`, and a home folder
+  whose user name is `zorblat` one with rule `home folder holding a private word`; no field of any
+  finding holds `zorblat` in any case.
 - `private_words_file_is_read`: `read_words` of a file with `Zorblat`, a blank line, `# note` and
   `Quux` with two spaces on each side answers `["Zorblat", "Quux"]`; of a missing file, an error
   naming its path.
-- `skipped_and_binary_files_are_not_read`: in a temporary git repository, a private address in
+- `scan_reads_tracked_text_files`: in a temporary git repository, a private address in
   `Cargo.lock`, `package-lock.json`, `THIRD_PARTY_NOTICES.md` and in a file whose first bytes hold
   a NUL gives no finding from `scan`; the same address in `notes.md` gives one, with path
-  `notes.md`; an untracked file is not read.
+  `notes.md`; a home folder (built) in `Cargo.lock` gives one; an untracked file is not read; a
+  tracked file deleted from the working tree is skipped and `scan` still answers `Ok`.
+- `words_in_skipped_files_and_paths_are_found`: in a temporary git repository with words
+  `["Zorblat"]`: a line holding `zorblat` in `package-lock.json` gives `a private word`; a tracked
+  file `docs/zorblat-notes.md` with no matching text gives one finding, line 1, rule `a private
+  word in the path`, path `<a path holding a private word>`; a private address in that file gives
+  a finding with that same masked path; no field of any finding holds `zorblat`.
+- `step_reports_the_word_list`: on a temporary git repository with one private address in
+  `notes.md`, `step(root, None)` answers `["private words: not set", "notes.md:1: address
+  <the address>"]`; `step(root, Some(<missing file>))` is an error naming the file;
+  `step(root, Some(<a file with two words>))` answers a first line `private words: 2`.
 - `the_repository_has_no_private_references`: `scan(<repository root>, &[])` is empty.
 
 `xtask/tests/pins.rs`:
@@ -138,16 +161,29 @@ literally; likewise `allow(unsafe_code)` in an excepted crate's sample is
   sentence and a table with one row `` | `peroun-winproc` | `crates/peroun-winproc/src/windows.rs` |
   Windows job objects | `` answers one `Exception`; a second Files value after ", " is read too; a
   file with no table answers no exceptions; one with no section is an error.
+- `members_come_from_the_workspace_globs`: a temporary folder whose root `Cargo.toml` has
+  `[workspace] members = ["crates/*", "app"]`, with `crates/a/Cargo.toml`, `crates/b/Cargo.toml`,
+  `crates/notes/` (no manifest), `app/Cargo.toml` and `fixtures/x/Cargo.toml`: `members` answers
+  `["app", "crates/a", "crates/b"]`.
 - `members_use_the_workspace_lints`: `manifest_findings` of a manifest with `[lints]
   workspace = true` and `excepted == false` is empty; without it, `<crate>: not on the workspace
   lints`.
 - `an_excepted_crate_denies_and_documents`: with the workspace manifest's lint tables as in the
-  repository, an excepted manifest holding P7-T05's tables is empty; one with `unsafe_code =
+  repository, an excepted manifest holding the tables of `crates/peroun-winproc/Cargo.toml`
+  (copied here: `[lints.rust]` `unsafe_code = "deny"`, `rust_2018_idioms = { level = "warn",
+  priority = -1 }`, `unused_qualifications = "warn"`; `[lints.clippy]` `dbg_macro`, `todo` and
+  `unimplemented` `"warn"`, `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block`
+  `"deny"`) is empty; one with `unsafe_code =
   "allow"`, one missing `undocumented_unsafe_blocks`, one missing `rust_2018_idioms`, and one with
   `[lints] workspace = true` each give `<crate>: lints differ from the exception's`.
-- `allow_outside_the_listed_files_is_found`: `allow_findings("crates/x/src/other.rs", <text with
-  the built attribute>, &["crates/x/src/windows.rs"])` is one finding on its line; the same text
-  at `crates/x/src/windows.rs` is none.
+- `unsafe_outside_the_listed_files_is_found`: for each of these texts,
+  `unsafe_findings("crates/x/src/other.rs", <text>, &["crates/x/src/windows.rs".into()])` is one
+  finding, rule `unsafe code outside an exception`, on the text's line: `#![allow(unsafe_code)]`,
+  `#[allow(dead_code, unsafe_code)]`, `#[expect(unsafe_code)]`, `#[warn(unsafe_code)]`,
+  `#[cfg_attr(windows, allow(unsafe_code))]`, `unsafe { f() }`, `unsafe fn f() {}`,
+  `unsafe impl Send for T {}`, `unsafe extern "C" {}` and `unsafe trait T {}`. The same texts at
+  `crates/x/src/windows.rs` give none, and so does `crates/x/tests/t.rs` holding `fn unsafe_ish()
+  {}`; `crates/x/tests/t.rs` holding `unsafe { f() }` gives one.
 - `the_repository_follows_the_unsafe_rule`: `unsafe_code::scan(<repository root>)` is empty, and
   `exceptions` of the repository's AGENTS.md answers exactly `peroun-winproc`.
 

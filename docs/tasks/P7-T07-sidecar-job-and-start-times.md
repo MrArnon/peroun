@@ -21,7 +21,7 @@ times come from `peroun_winproc::started`.
   `app/src-tauri/src/guard.rs` if the tree kill needs it; `app/src-tauri/src/lib.rs`'s
   `use peroun_winproc as _;` line may be removed once the crate is used
 - Tests: new `app/src-tauri/tests/agent_windows_trees.rs`, new
-  `app/src-tauri/tests/fake-sidecar-tree.mjs`
+  `app/src-tauri/tests/fake-sidecar-tree.mjs`, new `app/src-tauri/tests/windows_sources.rs`
 - Changelog: `changelog.d/windows-agent-trees.fixed.md`: "- On Windows, quitting Peroun, or the
   agent sidecar ending, now ends every program the agents started, also those an agent left
   behind when it exited on its own; ending agents at quit no longer waits for a slow lookup."
@@ -60,7 +60,8 @@ the sleeper writes its own pid to the file named by `FAKE_PID_FILE` and waits 60
 parent is then gone, so no tree kill by parent can reach it. With `FAKE_EXIT_AFTER_SPAWN=1` the
 fake sidecar exits with 0 once the pid file exists. "Gone within 30 s" polls
 `peroun_winproc::started` every 100 ms; the test ends any sleeper still alive with
-`taskkill.exe /PID <n> /F`.
+`taskkill.exe /PID <n> /F`. The intermediate `node` sits in `libuv`'s nested job, which allows
+silent breakaway, so these tests also hold spec Section 1's climb rule for the sidecar's tree.
 
 - `quit_ends_what_the_sidecar_started`: an `AgentHost` on the fake starts a default-agent session;
   within 30 s the pid file holds a pid that `started` answers `At(_)` for; `shutdown()`; the
@@ -68,12 +69,26 @@ fake sidecar exits with 0 once the pid file exists. "Gone within 30 s" polls
 - `a_sidecar_that_exits_takes_its_children`: the same with `FAKE_EXIT_AFTER_SPAWN=1`; once the pid
   file exists, the host is left running; the sleeper is gone within 30 s; then `shutdown()`.
 
+`app/src-tauri/tests/windows_sources.rs` (every system) reads source files under
+`CARGO_MANIFEST_DIR` as text:
+
+- `start_times_start_no_powershell`: `src/agent/acp.rs` and `src/guard.rs` hold no
+  `powershell`, in any case.
+- `the_sidecar_starts_without_a_window`: `src/agent/host.rs` holds `0x0800_0000` or
+  `CREATE_NO_WINDOW`.
+
+The fallback when a job cannot be made or joined (one warning, then 0.9.0's behaviour) and the
+job's creation before the first request are review only: no test can make the system refuse a
+job, and the tests see only that the sidecar's grandchildren end.
+
 ## Steps
 
-- [ ] Test author: the test and the fake in a sparse worktree; `test(P7-T07)`; the orchestrator
-  confirms red on `ci/p7-b` (the sleeper outlives both).
+- [ ] Test author: the tests and the fake in a sparse worktree; `test(P7-T07)`; the orchestrator
+  confirms red on `ci/p7-b` (the sleeper outlives both; `start_times_start_no_powershell` is red
+  on every system).
 - [ ] Implementer: the job, the ending, the start times; `cargo xtask check`,
   `cargo xtask windows-check`, green on `ci/p7-b` with the existing `agent_acp_host.rs` tests of
   `end_agent_tree`; the changelog fragment; `feat(P7-T07)`.
 - [ ] Reviewer: Review Focus 3; the job is made before the first request on every spawn path;
-  `CREATE_NO_WINDOW` kept on the sidecar's start.
+  a failed job logs one warning and the sidecar runs as in 0.9.0; `CREATE_NO_WINDOW` kept on the
+  sidecar's start.

@@ -87,8 +87,8 @@ SYNCHRONIZE`:
 
 - the open fails with `ERROR_INVALID_PARAMETER` (87): `Started::Gone` (no such process);
 - it fails with any other error, such as `ERROR_ACCESS_DENIED` (5): `Started::Unknown`;
-- the handle is signalled (`WaitForSingleObject(h, 0)` answers `WAIT_OBJECT_0`): `Started::Gone`
-  (the process exited; another holder keeps its object alive);
+- `WaitForSingleObject(h, 0)` answers `WAIT_OBJECT_0` (the process exited; another holder keeps
+  its object alive): `Started::Gone`; it answers `WAIT_FAILED`: `Started::Unknown`;
 - otherwise `GetProcessTimes`' creation time, through `filetime_to_unix_ms`: `Started::At(ms)`,
   or `Started::Unknown` when the call fails or the time is before 1970.
 
@@ -96,20 +96,36 @@ The handle is closed on every path. `filetime_to_unix_ms(ticks)` takes 100 ns ti
 1601-01-01 UTC and answers `(ticks - 116_444_736_000_000_000) / 10_000`, or `None` below that
 offset. `open_error_means_gone(code)` is true for 87 only.
 
-**Jobs.** `Job::kill_on_close()` creates an unnamed job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
-JOB_OBJECT_LIMIT_BREAKAWAY_OK` (Decision 8). `assign(pid)` opens the process with
-`PROCESS_SET_QUOTA | PROCESS_TERMINATE` and adds it; a process already in another job joins as a
-nested job, which the targets (Windows 10 and later) allow. Children a process in the job starts
-later are in the job, unless they ask to break away (`CREATE_BREAKAWAY_FROM_JOB`).
-`terminate()` ends every process in the job with exit code 1. `process_ids()` lists the job's
-processes (`JobObjectBasicProcessIdList`, growing its buffer until the list fits).
-Dropping a `Job` closes its handle; the last handle closed ends every process still in it, and so
-does the app's exit or crash, since the system closes the handles of a process that ends. `Job` is
-`Send` and `Sync`. Errors are `std::io::Error::last_os_error()` with the call named in the
-message.
+**Jobs.** `Job::kill_on_close()` creates an unnamed job with a null security-attributes pointer,
+so its handle is not inherited by children (an inherited copy would keep the job open after the
+app ends), and sets `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` alone: no breakaway limit (Decision 8).
+The limit structure starts as `Default::default()`, which the `windows-sys` structures implement,
+never `mem::zeroed`. `assign(pid)` opens the process with `PROCESS_SET_QUOTA | PROCESS_TERMINATE`
+and adds it; a process already in another job joins as a nested job, which the targets (Windows
+10 and later) allow. Children a process in the job starts later are in the job; one that asks to
+break away (`CREATE_BREAKAWAY_FROM_JOB`) fails to start with access denied. `terminate()` ends
+every process in the job with exit code 1. `process_ids()` lists the job's processes
+(`JobObjectBasicProcessIdList` into a `Vec<usize>`, growing until the list fits); the header is
+decoded in safe code from the buffer's words (64-bit targets only: word 0 holds the assigned count
+in its low half and the listed count in its high half; the ids follow from word 1). Dropping a
+`Job` closes its handle; the last handle closed ends every process still in it, and so does the
+app's exit or crash, since the system closes the handles of a process that ends. `Job` is `Send`
+and `Sync`. Errors are `std::io::Error::last_os_error()` with the call named in the message.
+
+**The runtime's own job.** The sidecar, the default agent and many tools run on `node`, whose
+process library, `libuv`, puts every non-detached child it starts into a job of its own process,
+with `KILL_ON_JOB_CLOSE | BREAKAWAY_OK | SILENT_BREAKAWAY_OK`; inside Peroun's job that job is
+nested. A process that such a child starts breaks away silently from `libuv`'s job, and the
+system's rule for nested jobs ([Nested jobs](https://learn.microsoft.com/windows/win32/procthread/nested-jobs))
+is that it then "breaks away from the immediate job object and from each job in the parent job
+chain, moving up the hierarchy until it reaches a job that does not permit breakaway". Peroun's job
+permits no breakaway, so the climb stops there and every grandchild stays in Peroun's job. With
+`BREAKAWAY_OK` on Peroun's job, everything an agent's tools start would leave it. P7-T06's
+`a_node_grandchild_stays_in_the_job` and P7-T07's tests hold this.
 
 Each `unsafe` block holds one system call and carries a `// SAFETY:` comment saying why its
-arguments are valid; handles are owned by a private type that closes them on drop.
+arguments are valid; handles are owned by a private type that closes them on drop and is neither
+`Clone` nor `Copy`, so no handle is closed twice.
 
 ### 2. The sidecar's job and start times in the core
 
@@ -147,34 +163,53 @@ made or joined, logged once per terminal) the tab ends its tree with `taskkill /
 A tab whose process exits by itself keeps its job, and what it left, until the tab's `Pty` is
 dropped.
 
+Console programs still attached to the tab's pseudo console already ended with the tab in 0.9.0:
+dropping the `Pty` closes the pseudo console, and the system ends what is attached to it. What
+the job adds is the rest: detached programs (no console), window programs, and programs whose
+parent has exited, which `taskkill /T` cannot reach by parent pid.
+
 ### 4. Repository gates
 
 Four new steps of `cargo xtask check`, each a text scan of tracked files (`git ls-files`) that
 runs in under a second, so each also runs in `--fast` (Decision 21). Each reports every finding
 as `<path>:<line>: <rule>` and fails when there is one.
 
-**references** (`xtask/src/references.rs`). Text files only (a file with a NUL byte in its first
-8,192 bytes is skipped), except `SKIPPED`: `Cargo.lock`, `package-lock.json` and
-`THIRD_PARTY_NOTICES.md`, which hold third parties' own addresses.
+**references** (`xtask/src/references.rs`). Tracked files that exist in the working tree (a
+tracked file deleted locally is skipped, not an error), text only (a file with a NUL byte in its
+first 8,192 bytes is skipped). Matching uses the `regex` crate (Decision 26).
 
-- Addresses: every match of `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+`, compared without
-  case, is a finding unless its last label is a reserved one (`invalid`, `test`, `example`,
-  `localhost`), its domain is `example.com`, `example.net` or `example.org`, the address is in
-  `ALLOWED_EMAILS` (`max.polyakov.vrn@gmail.com`, `noreply@anthropic.com`, `a@b.io`,
-  `me@corp.com`), or its last label is a file extension of `FILE_EXTENSIONS` (`txt`, `md`, `png`,
-  `svg`, `jpg`, `json`, `csv`, `pdf`, `rs`, `ts`, `tsx`, `js`), as in `@a.txt` or
-  `128x128@2x.png`, or its last label is all digits, as in a pinned version (`tool@1.2.3`) or an
-  IP address. Rule text: `address <match>`.
-- Home folders: every `/Users/<name>`, `/home/<name>` and `<drive>:\Users\<name>` (with `\`, `\\`
-  or `/` as separators), where `<name>` is the run of `[A-Za-z0-9._-]` after the prefix, is a
-  finding unless `<name>`, without case, is in `SYNTHETIC_USERS` (the empty name, `a`, `demo`,
-  `fake-user`, `me`, `runner`, `someone`). Rule text: `home folder <match>`.
-- Private words: when `PEROUN_PRIVATE_WORDS` names a file, each of its lines that is not blank and
-  does not start with `#` is a word; a line of a scanned file that holds a word, without case, is
-  a finding whose rule text is `a private word`, never the word, so a shared log does not leak the
-  list. The variable unset: the step passes on the other rules and says "private words: not set".
-  Set to a file that cannot be read: the step fails with the path. The list lives outside the
-  repository, on the owner's machine (Decision 13).
+- Addresses, in every scanned file except those whose file name is in `SKIPPED` (`Cargo.lock`,
+  `package-lock.json`, `THIRD_PARTY_NOTICES.md`, which hold third parties' own addresses): every
+  match of `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+`, compared without case, is a
+  finding unless its last label is a reserved one (`invalid`, `test`, `example`, `localhost`), its
+  domain is `example.com`, `example.net` or `example.org`, the address is in `ALLOWED_EMAILS`
+  (`max.polyakov.vrn@gmail.com`, `noreply@anthropic.com`, `a@b.io`, `me@corp.com`), or its last
+  label is a file extension of `FILE_EXTENSIONS` (`txt`, `md`, `png`, `svg`, `jpg`, `json`, `csv`,
+  `pdf`, `rs`, `ts`, `tsx`, `js`), as in `@a.txt` or `128x128@2x.png`, or its last label is all
+  digits, as in a pinned version (`tool@1.2.3`) or an IP address. Rule text: `address <match>`, in
+  lower case.
+- Home folders, in every scanned file, `SKIPPED` included (a lockfile is where a private registry
+  mirror or a user folder shows up): every `/Users/<name>`, `/home/<name>` and
+  `<drive>:\Users\<name>` (with `\`, `\\` or `/` as separators), where `<name>` is the run of
+  `[A-Za-z0-9._-]` after the prefix, is a finding unless `<name>`, without case, is in
+  `SYNTHETIC_USERS` (the empty name, `a`, `demo`, `fake-user`, `me`, `runner`, `someone`). Rule
+  text: `home folder <match>`.
+- Private words, in every scanned file, `SKIPPED` included, and in every tracked path: when
+  `PEROUN_PRIVATE_WORDS` names a file, each of its lines that is not blank and does not start with
+  `#`, trimmed, is a word. A line of a scanned file that holds a word, without case, is a finding
+  whose rule text is `a private word`, never the word. An address or home-folder match that holds
+  a word is reported as `address holding a private word` or `home folder holding a private word`,
+  without the match. A tracked path that holds a word gives one finding, line 1, rule `a private
+  word in the path`, and every finding of that file shows the path as `<a path holding a private
+  word>`. So a shared log never shows a word of the list (Decision 27).
+- The variable unset or empty: the other rules run and the step says "private words: not set".
+  Set to a file that cannot be read: the step fails with the path. Set and read: it says "private
+  words: <n>". The list lives outside the repository, on the owner's machine (Decision 13).
+
+`references::step(root, words_file)` does all of this and answers the lines to print: first the
+"private words" note, then one `<path>:<line>: <rule>` line per finding; or the error. `check.rs`
+only reads the variable, calls `step`, prints every line, and fails on an error or when there is a
+line after the note.
 
 **image pins** (`xtask/src/pins.rs`).
 
@@ -188,7 +223,10 @@ as `<path>:<line>: <rule>` and fails when there is one.
   `<owner>/<repo>[/<path>]@<40 lowercase hex>`. Rule text: `action not pinned by SHA`.
 
 **unsafe code** (`xtask/src/unsafe_code.rs`). AGENTS.md's "Unsafe code" section holds a table
-with the columns Crate, Files and Reason; each row is an exception.
+with the columns Crate, Files and Reason; each row is an exception. Workspace members are found by
+expanding the root manifest's `[workspace] members` globs (today `crates/*`, `app/src-tauri`,
+`xtask`) to folders holding a `Cargo.toml`; a tracked manifest elsewhere, such as the editor
+fixture's `fixtures/editor/lsp/rust/Cargo.toml`, is not a member.
 
 - Every workspace member's `Cargo.toml` has `[lints]` with `workspace = true`, except an excepted
   crate. Rule text: `<crate>: not on the workspace lints`.
@@ -197,9 +235,13 @@ with the columns Crate, Files and Reason; each row is an exception.
   `"forbid"`, and with `undocumented_unsafe_blocks = "deny"` and
   `multiple_unsafe_ops_per_block = "deny"` added to clippy's. Rule text: `<crate>: lints differ
   from the exception's`.
-- In an excepted crate, `allow(unsafe_code)` appears in no tracked `.rs` file outside the row's
-  Files column. Rule text: `allow(unsafe_code) outside an exception`. Every other crate is held
-  by the compiler: under `forbid`, an `allow(unsafe_code)` does not build.
+- In an excepted crate (its `src/`, `tests/`, `benches/`, `examples/` and `build.rs` alike), a
+  tracked `.rs` file outside the row's Files column that holds the token `unsafe_code` (in any
+  attribute: `allow`, `expect`, `warn`, a list such as `allow(dead_code, unsafe_code)`, or inside
+  `cfg_attr`) or the keyword `unsafe` before `{`, `fn`, `impl`, `extern` or `trait` is a finding,
+  one per line. Rule text: `unsafe code outside an exception`. The lint is `deny` there, so any of
+  these forms would turn it off outside the listed files (Decision 28). Every other crate is held
+  by the compiler: under `forbid`, no attribute can lower the lint.
 - A row whose crate is not a workspace member is a finding: `<crate>: no such crate`.
 
 **brand files** (`xtask/src/brand.rs`).
@@ -213,9 +255,10 @@ with the columns Crate, Files and Reason; each row is an exception.
 
 ### 5. Container images
 
-- `xtask/docker/linux.Dockerfile` and `windows.Dockerfile` name their bases by tag and digest
-  (`node:24-bookworm-slim@sha256:…`, `rust:1-bookworm@sha256:…`), the digest of the multi-platform
-  index, read with `docker buildx imagetools inspect <image>:<tag>`.
+- `xtask/docker/linux.Dockerfile` names `node:24-bookworm-slim@sha256:…` and
+  `rust:1-bookworm@sha256:…`, and `windows.Dockerfile` names `rust:1-bookworm@sha256:…`: tag and
+  the digest of the multi-platform index, read with `docker buildx imagetools inspect
+  <image>:<tag>`.
 - `cargo-binstall` comes from its v1.31.0 release archive for the image's architecture
   (`x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`), checked against a pinned SHA-256
   per architecture, instead of piping its install script into a shell. The tools it installs stay
@@ -223,23 +266,39 @@ with the columns Crate, Files and Reason; each row is an exception.
 - The `actionlint` archive is checked against a pinned SHA-256 per architecture, read from its
   release's checksum file.
 - `.github/dependabot.yml` gains the `docker` ecosystem for `/xtask/docker`, weekly, commit prefix
-  `build`, so digests move by reviewed pull requests (Decision 14). CONTRIBUTING.md says how to
-  refresh a checksum by hand.
+  `build`, with `ignore: [{dependency-name: node, update-types: ["version-update:semver-major"]}]`
+  so it proposes new digests and minor tags but never a `node` line without long-term support
+  (Decision 14). CONTRIBUTING.md says how to refresh a checksum by hand.
 
 ### 6. Release workflow
 
-- **Dry run.** `workflow_dispatch` runs the build jobs on any ref; the version check then reads
-  the app version instead of the tag; the publishing job runs only for a `v*` tag
-  (`if: startsWith(github.ref, 'refs/tags/v')`). The orchestrator runs it on `ci/p7-release`
-  before tagging (Decision 22).
+- **Dry run** (Decisions 22 and 25). The workflow's `push` trigger lists `tags: ["v*"]` and
+  `branches: ["release-dry/**"]`; there is no `workflow_dispatch`. Pushing a branch is all it
+  takes, so the orchestrator, which can push branches and read the public API but holds no token,
+  can start it before `main` is pushed, and it needs nothing on the default branch. On a branch the
+  version step reads the app version and prints "Dry run: no tag, version <v>"; on a tag it
+  compares as today. Every build row builds and runs a new step, "Check the release files", which
+  compares `dist/` with the row's `files` list (a new matrix key, `<v>` replaced by the version),
+  writes one `::notice title=release file::<name> <bytes>` annotation per file, and fails with
+  `::error::` naming each missing or unexpected file. The upload of the row's files
+  (`actions/upload-artifact`) and the whole `release` job carry
+  `if: startsWith(github.ref, 'refs/tags/v')`, so a dry run uploads nothing anywhere: no
+  artifact, no release, no attestation. The orchestrator reads the run's jobs and their
+  conclusions, and each job's annotations (`/check-runs/<job id>/annotations`), from the public
+  API without a token.
 - **Linux arm64.** A matrix row on the hosted `ubuntu-22.04-arm` runner, target
   `aarch64-unknown-linux-gnu`, bundles `deb,rpm,appimage`. If the AppImage cannot be built there,
-  that row drops `appimage` and the limit says so; `.deb` and `.rpm` must build.
+  the Linux package step first adds `libfuse2` and the build step sets
+  `APPIMAGE_EXTRACT_AND_RUN=1` (the AppImage tools then run without FUSE); only if it still fails
+  does that row drop `appimage`, and the limit says so. `.deb` and `.rpm` must build.
 - **Provenance.** The publishing job, after writing `SHA256SUMS`, runs
   `actions/attest-build-provenance` (pinned by SHA) with `subject-path: dist/*`, and holds
   `contents: write`, `id-token: write` and `attestations: write`; no other job gains a permission.
   The release notes' "Install" paragraph names `gh attestation verify <file> --repo
-  MrArnon/peroun` (Decision 3).
+  MrArnon/peroun` (Decision 3). The dry run never runs this step or the publishing ones. If one
+  fails on the tag, no release exists yet, since the attestation runs before `gh release create`:
+  delete the tag (`git push origin :refs/tags/v<v>` and `git tag -d v<v>`), fix on `main`, push,
+  and tag again.
 - **Windows signing stub.** A step on the Windows row, off unless the repository has both
   `WINDOWS_CERTIFICATE` (a base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`: it imports the
   certificate into the runner's current-user store and writes `target/windows-sign.json` with
@@ -249,16 +308,19 @@ with the columns Crate, Files and Reason; each row is an exception.
   secrets: the Windows build stays unsigned." and the build is unchanged. The macOS path is
   unchanged (Decision 2).
 - **Release files** add `Peroun_<v>_arm64.deb`, `Peroun-<v>-1.aarch64.rpm` and
-  `Peroun_<v>_aarch64.AppImage`; the dry run confirms the exact names, and `docs/publishing.md`'s
-  table follows them.
+  `Peroun_<v>_aarch64.AppImage`; the arm64 row's `files` list holds them, so the dry run fails
+  if a name differs, and `docs/publishing.md`'s table follows them.
 
 ### 7. Channels
 
-- **Tap and bucket.** Unchanged: `cargo xtask packages` and the steps in `docs/publishing.md`, run
-  by the orchestrator after each release.
+- **Tap and bucket.** `cargo xtask packages` and the steps in `docs/publishing.md`, run by the
+  orchestrator after each release; the step that fetches `SHA256SUMS` uses `curl` on the release's
+  public download address instead of `gh release download`, since the orchestrator has no `gh`.
 - **winget.** Owner-run (Decision 15). `docs/publishing.md` gives the exact steps: fork
-  `microsoft/winget-pkgs` with `gh repo fork --clone=false`, a partial sparse clone of the fork
-  holding only `manifests/p/Peroun/`, a branch `peroun-<v>`, the generated folder copied in,
+  `microsoft/winget-pkgs` with `gh repo fork --clone=false` (later versions first bring the fork
+  up to date with `gh repo sync MrArnon/winget-pkgs`), a shallow, blob-less, sparse clone of the
+  fork (`--depth 1 --filter=blob:none --sparse`) holding only `manifests/p/Peroun/`, a branch
+  `peroun-<v>`, the generated folder copied in,
   `winget validate --manifest <folder>` and a local `winget install --manifest <folder>` on a
   Windows machine, commit, push to the fork, and `gh pr create --repo microsoft/winget-pkgs`.
 - **apt.** A flat repository whose files are assets of a release tagged `apt` in the project's
@@ -287,9 +349,13 @@ with the columns Crate, Files and Reason; each row is an exception.
 
 `apt-repo` reads a `.deb` as an `ar` archive (`!<arch>\n`, 60-byte member headers, members padded
 to an even length) and its `control.tar.gz` member as a gzip-compressed tar (512-byte headers),
-taking the `./control` (or `control`) entry. A `control.tar.xz` or `control.tar.zst` member is
+taking the `./control` (or `control`) entry: a ustar header's name (bytes 0 to 99, up to the
+first NUL) and its octal size (bytes 124 to 135); the header checksum is not checked, so a test
+may leave it blank. A `control.tar.xz` or `control.tar.zst` member is
 refused with "<deb>: control.tar.<ext> is not read; only control.tar.gz". The control's `Version`
-must equal `<version>`, else "<deb>: control Version <x> is not <version>".
+must equal `<version>`, else "<deb>: control Version <x> is not <version>". `field(control,
+name)` answers a field's value, compared by name without case; continuation lines are joined with
+`\n`, each without its leading space.
 
 - `Packages`: one stanza per `.deb`, `amd64` before `arm64`, separated by one blank line, ending
   with a newline: the control's fields in their order (continuation lines kept), then
@@ -359,7 +425,7 @@ impl Job {
     pub fn terminate(&self) -> std::io::Result<()>;
     pub fn process_ids(&self) -> std::io::Result<Vec<u32>>;
 }
-// impl Drop for Job: closes the handle. Job: Send + Sync.
+// impl Drop for Job: closes the handle. Job: Send + Sync, neither Clone nor Copy.
 ```
 
 ### Core (`app/src-tauri/src/agent/host.rs`, reached as `peroun_lib::agent::host::…`)
@@ -386,8 +452,11 @@ pub const PRIVATE_WORDS_VAR: &str = "PEROUN_PRIVATE_WORDS";
 pub struct Finding { pub path: String, pub line: usize, pub rule: String }
 pub fn scan_text(path: &str, text: &str, words: &[String]) -> Vec<Finding>;
 pub fn read_words(file: &Path) -> Result<Vec<String>, String>;
-/// Tracked text files of `root` (by `git ls-files`), less `SKIPPED`.
+/// Tracked text files of `root` (by `git ls-files`) that exist, and every tracked path.
 pub fn scan(root: &Path, words: &[String]) -> Result<Vec<Finding>, String>;
+/// The step's lines: "private words: not set" or "private words: <n>", then
+/// `<path>:<line>: <rule>` per finding; or the error (an unreadable list names its path).
+pub fn step(root: &Path, words_file: Option<&Path>) -> Result<Vec<String>, String>;
 
 // pins.rs (reuses references::Finding)
 pub fn dockerfile_findings(path: &str, text: &str) -> Vec<Finding>;
@@ -400,7 +469,9 @@ pub struct Exception { pub krate: String, pub files: Vec<String>, pub reason: St
 pub fn exceptions(agents_md: &str) -> Result<Vec<Exception>, String>;
 pub fn manifest_findings(path: &str, manifest: &str, workspace_manifest: &str, excepted: bool)
     -> Vec<Finding>;
-pub fn allow_findings(path: &str, text: &str, files: &[String]) -> Vec<Finding>;
+pub fn unsafe_findings(path: &str, text: &str, files: &[String]) -> Vec<Finding>;
+/// Member folders, relative to the root, from the root manifest's `[workspace] members` globs.
+pub fn members(root: &Path) -> Result<Vec<String>, String>;
 pub fn scan(root: &Path) -> Result<Vec<Finding>, String>;
 
 // brand.rs
@@ -438,8 +509,11 @@ Named here so the verification record and the README can say them exactly.
 - On Windows, what an agent left running after it exited by itself ends with its sidecar (at
   quit, at a crash or a restart of the sidecar), not when its session closes.
 - On Windows, a program an agent or a terminal tab started ends with the sidecar or the tab, a
-  window program too, such as a browser started when none was running; only a program that asks
-  to break away from its job outlives it.
+  window program too, such as a browser started when none was running. A program that asks to
+  break away from its job (`CREATE_BREAKAWAY_FROM_JOB`, as some installers do) fails to start
+  there with access denied; it can be started from outside Peroun (Decision 8).
+- On Windows, console programs attached to a terminal tab already ended with the tab in 0.9.0;
+  the job adds detached programs, window programs and programs whose parent has exited.
 - On Windows, a child that a terminal tab's program starts in the microseconds before the core
   adds the program to its job is outside the job; `taskkill /T` no longer runs when the job
   exists, so that child outlives the tab.
@@ -451,19 +525,25 @@ Named here so the verification record and the README can say them exactly.
   signing path is untested until a certificate exists; no listing in the main cask repository.
 - No Windows arm64 build: Windows on arm64 runs the x64 build under emulation.
 - A provenance attestation proves which run of the release workflow built a file from which
-  commit; checking it needs `gh`; it says nothing about the code's safety.
+  commit; checking it needs `gh`; it says nothing about the code's safety. The release check
+  confirms through the public API that each file has one; `gh attestation verify` is the owner's.
+- A release dry run uploads nothing, so its files are checked by name and size in the run only;
+  the installer table compares the published release with 0.9.0's.
 - The apt repository lists only the newest version, amd64 and arm64; it is signed by hand and
   exists only once the owner has published it; there is no rpm repository and no Flathub.
 - The references step finds addresses, home folders and the private list's words; a name of
-  another shape that is on no list passes.
+  another shape that is on no list passes; the hosted runners run it without a list.
 - The tools `cargo-binstall` installs in the gate image are pinned by version, not by checksum.
 
 ## Constraints
 
 - Plan 1's Global Constraints, Plan 2's additions and the owner rules hold unchanged, among them:
   no network calls by the app; allowlisted licences only; no brand names in public text.
-- No new third-party crate or npm package: `windows-sys` 0.61 and `sha2` 0.10 are already in
-  `Cargo.lock`; `flate2` is already a dependency of `xtask`.
+- No new third-party crate or npm package: `windows-sys` 0.61, `sha2` 0.10 and `regex` 1 are
+  already in `Cargo.lock`; `flate2` is already a dependency of `xtask`.
+- The orchestrator holds no token and no `gh`: it pushes branches and reads the public API
+  (unauthenticated, 60 requests an hour, so it polls every 2 minutes). Anything that needs a token
+  (a workflow dispatch, a rerun, `gh attestation verify`) is the owner's.
 - Every check an agent runs is headless: never take the active window from the browser the owner
   uses, never run a built app binary, never open an app window; on Windows, test children start
   with `CREATE_NO_WINDOW` (`0x0800_0000`) or inside the pseudo console.
@@ -488,19 +568,25 @@ Names per task; each task file gives the full behaviour.
   `open_errors_classify`, `a_live_child_has_its_start_time`, `an_exited_child_is_gone`,
   `a_pid_that_never_existed_is_gone`, `start_times_are_quick`, `children_join_the_job`,
   `terminating_a_job_ends_child_and_grandchild`, `dropping_a_job_ends_what_is_left`,
-  `breaking_away_on_request_leaves_the_job`, `assigning_a_gone_pid_fails`,
-  `a_process_in_another_job_can_join`.
-- P7-T07: `quit_ends_what_the_sidecar_started`, `a_sidecar_that_exits_takes_its_children`.
+  `breaking_away_is_refused` (with its child, `breakaway_helper`), `assigning_a_gone_pid_fails`,
+  `a_process_in_another_job_can_join`, `a_long_process_list_is_read`,
+  `a_node_grandchild_stays_in_the_job`.
+- P7-T07: `quit_ends_what_the_sidecar_started`, `a_sidecar_that_exits_takes_its_children`;
+  `start_times_start_no_powershell`, `the_sidecar_starts_without_a_window` (every system).
 - P7-T08: `killing_a_terminal_ends_its_tree`, `a_dropped_terminal_ends_what_its_shell_left`,
-  `a_terminal_that_exits_keeps_its_children_until_dropped`.
+  `a_terminal_that_exits_keeps_its_children_until_dropped`,
+  `an_attached_grandchild_ends_with_the_tab`.
 - P7-T09: `reserved_and_allowed_addresses_pass`, `other_addresses_are_found`,
   `file_names_are_not_addresses`, `synthetic_home_folders_pass`, `other_home_folders_are_found`,
-  `private_words_are_found_without_showing_them`, `private_words_file_is_read`,
-  `skipped_and_binary_files_are_not_read`, `the_repository_has_no_private_references`,
+  `private_words_are_found_without_showing_them`, `words_in_matches_are_not_shown`,
+  `private_words_file_is_read`, `scan_reads_tracked_text_files`,
+  `words_in_skipped_files_and_paths_are_found`, `step_reports_the_word_list`,
+  `the_repository_has_no_private_references`,
   `digest_pinned_from_passes`, `from_without_a_digest_is_found`, `stage_names_pass`,
   `downloads_need_a_checksum`, `actions_need_a_full_sha`, `the_repository_is_pinned`,
-  `exceptions_are_read_from_agents_md`, `members_use_the_workspace_lints`,
-  `an_excepted_crate_denies_and_documents`, `allow_outside_the_listed_files_is_found`,
+  `exceptions_are_read_from_agents_md`, `members_come_from_the_workspace_globs`,
+  `members_use_the_workspace_lints`, `an_excepted_crate_denies_and_documents`,
+  `unsafe_outside_the_listed_files_is_found`,
   `the_repository_follows_the_unsafe_rule`, `favicon_is_the_mark`, `template_files_are_found`,
   `html_links_the_favicon`, `the_repository_has_no_template_files`.
 - P7-T10: `control_is_read_from_ar_and_gzip_tar`, `other_control_compression_is_refused`,
@@ -530,19 +616,27 @@ Made on 2026-12-29 under the owner's delegation; each is decision — why — co
 6. **One crate, `peroun-winproc`, over `windows-sys`, holds the workspace's only `unsafe` code
    (ADR 0017, AGENTS.md, the `unsafe code` step).** — `windows-sys` is already in the lock under
    MIT OR Apache-2.0, so no new third-party code ships; no crate on the allowlist wraps both job
-   objects and process creation times safely, and a job wrapper would pull the larger `windows`
-   bindings and still leave the time to unsafe code; one file of single-call blocks is easy to
-   review. — About 150 lines of unsafe code are Peroun's; a mistake there can crash the app on
+   objects and process creation times safely. The `windows` bindings, already an app dependency,
+   declare these job and process functions `unsafe fn` too, so they would save no `unsafe`; a
+   job-wrapper crate would be new third-party code to review. Std's `OwnedHandle` was considered
+   for the handles and not taken: building one from a raw handle is one more `unsafe` per handle,
+   where a private type over the integer value needs none. One file of single-call blocks is easy
+   to review. — About 150 lines of unsafe code are Peroun's; a mistake there can crash the app on
    Windows, which is why it is the plan's first review focus.
 7. **One job per sidecar process and one per terminal tab, not one per agent through a launcher
    program.** — It matches Unix, where the core ends a gone agent's group at quit; it needs no
    helper binary in the bundles and no change to the sidecar's two ways of starting agents. — What
    an agent left after exiting by itself lives until its sidecar ends; a launcher on the same
    crate can be added later.
-8. **Jobs end on close and let a child break away only when it asks.** — A crash or kill of the app
-   then ends every child; a program that asks to outlive its parent (an installer, a browser's
-   broker) still starts, where a job without `BREAKAWAY_OK` would make its start fail. — Such a
-   program outlives the tab or the sidecar.
+8. **Jobs end on close and permit no breakaway.** (Changed after review; it first allowed
+   `BREAKAWAY_OK`.) — A crash or kill of the app then ends every child. `node`'s process library,
+   `libuv`, puts each non-detached child in a nested job of its own that allows silent
+   breakaway, and under the system's climb rule a grandchild then leaves every job up the chain
+   that permits breakaway (Section 1); with `BREAKAWAY_OK` on Peroun's job, everything an
+   agent's tools start would escape it. Without it the climb stops at Peroun's job. P7-T06's `a_node_grandchild_stays_in_the_job`
+   holds it on a hosted runner. — A program that asks to break away fails to start inside a tab
+   or an agent with access denied; it is started from outside Peroun. If such programs turn out
+   common, a follow-up can start them through a helper outside the job.
 9. **A process joins its job right after it starts, by pid.** — The standard library and the pty
    library start processes without a suspended start; the spawner holds the handle, so the pid
    cannot be reused; the sidecar starts nothing before its first request and a shell nothing before
@@ -583,14 +677,46 @@ Made on 2026-12-29 under the owner's delegation; each is decision — why — co
     servers); a sandbox needs a permission to run host programs, which defeats it and its review.
     — No listing in a Linux software centre; `.deb`, `.rpm` and AppImage cover the systems.
 21. **The four new steps run in `--fast` too.** — Text scans under a second. — None.
-22. **A dry run of the release build on `ci/p7-release` before the tag.** — The workflow gains an
-    arm64 row, an attestation and a signing step; a failed publish after the tag is costlier. — One
-    extra run of the build jobs.
-23. **An interfaces task, and lane A before lanes B and C.** — Lanes B and C call lane A's crate,
-    and lanes D and E share `xtask`'s command list and gate; the Windows tests of B and C need the
-    real crate, so they start once lane A has merged. — Lanes B and C start later.
+22. **A dry run of the release build on a `release-dry/<v>` branch before `main` is pushed and
+    tagged.** (Changed after review: it first named a dispatch on `ci/p7-release`.) — The workflow
+    gains an arm64 row, an attestation and a signing step; a failed publish after the tag is
+    costlier. — One extra run of the build jobs.
+23. **An interfaces task, and lane A before lanes B and C; `ci/p7-0` pushed after P7-T05.** —
+    Lanes B and C call lane A's crate, and lanes D and E share `xtask`'s command list and gate;
+    the Windows tests of B and C need the real crate, so they start once lane A has merged. P7-T05's
+    own Windows test and its slow-stop test first run on the hosted runner from `ci/p7-0`, so lane
+    A's branch does not inherit their failures. — Lanes B and C start later.
 24. **The favicon is `brand/mark.svg`, copied as `app/ui/public/favicon.svg`; the template's
     files are deleted.** — The mark already exists and scales. — None.
+25. **The dry run starts by pushing a branch that matches `release-dry/**`; no
+    `workflow_dispatch`; a dry run uploads nothing.** — A dispatch needs a token and a workflow
+    file on the default branch that declares it; the orchestrator has neither, and the default
+    branch still holds 0.9.0's workflow. A branch push needs only the branch. `ci/**` is not used
+    because the CI workflow already runs on it. Guarding the artifact upload too means a dry run
+    leaves no downloadable file for anyone. — Its files cannot be fetched for a closer look: names
+    and sizes are read from the run's annotations, and the installer table and the apt layout check
+    wait for the published release (Decision 29).
+26. **`xtask` adds `regex = "1"` for the scan rules.** — The rules are regular expressions;
+    `regex` 1.13.2 is already in the lock (MIT OR Apache-2.0), so the lock gains nothing, and
+    hand-written matchers would need their own matching rules spelt out for test authors. — None.
+27. **The references step never prints a word of the list: matches holding one are masked, paths
+    are checked and masked, and `SKIPPED` files skip only the address rule.** — A private address
+    or user folder that holds a word would otherwise print it, paths were not checked, and
+    lockfiles are where a private registry mirror appears. — A masked finding takes a look at the
+    file to see which name it is.
+28. **The `unsafe code` step looks for the token `unsafe_code` and the keyword `unsafe` outside the
+    listed files of an excepted crate, not one attribute's text.** — Under `deny`, `expect`, `warn`,
+    a list or a `cfg_attr` would turn the lint off just as well. — A comment or string that holds
+    the token is a finding too; such text belongs in the listed files or nowhere.
+29. **Checks that need the built files run on the published release, with no token: the installer
+    table from the public release listing, the apt layout check on the downloaded `.deb` files,
+    and each file's attestation found through the attestations endpoint where it answers without
+    a token; `gh attestation verify` is the owner's.** — The orchestrator has no token, workflow
+    artifacts need one, and a dry run uploads none. — A fault found there needs a patch release;
+    the apt repository is published only after the owner's own check, so no user meets it first.
+30. **Windows tests identify the processes they watch by pid files and assert sets, not counts.**
+    — A console program started without a window gets a console host of its own, which usually
+    joins the job too, so counts of a job's processes vary. — None.
 
 ## Owner-run steps
 
@@ -608,3 +734,6 @@ verification record lists them under "Open: owner".
 4. **Private word list**: keep a file of the names that must never appear and point
    `PEROUN_PRIVATE_WORDS` at it in the shell that runs `cargo xtask check`.
 5. **P7-T04 and P2-T16**: the manual checks at a Windows desktop, now with the process-tree rows.
+6. **Checks that need a token**: `gh attestation verify` on a downloaded release file (and the
+   attestation lookup, if the public endpoint asks for a token), and a rerun of a release workflow
+   job that failed for a passing reason (a hosted runner's fault), from the run's page.
