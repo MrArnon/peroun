@@ -68,8 +68,34 @@ pub fn end_agent_tree(entry: AgentPid) -> bool {
     if !may_end(entry.pid, std::process::id(), own_group()) {
         return false;
     }
+    end_if_same(entry, started(entry.pid))
+}
+
+/// Ends every recorded agent's tree as `end_agent_tree` does.
+#[cfg(not(windows))]
+pub(crate) fn end_agent_trees(entries: Vec<AgentPid>) {
+    for entry in entries {
+        end_agent_tree(entry);
+    }
+}
+
+// Each start time costs a PowerShell call, so all of them are read in one.
+#[cfg(windows)]
+pub(crate) fn end_agent_trees(entries: Vec<AgentPid>) {
+    let (own, group) = (std::process::id(), own_group());
+    let entries: Vec<AgentPid> = entries
+        .into_iter()
+        .filter(|e| may_end(e.pid, own, group))
+        .collect();
+    let pids: Vec<u32> = entries.iter().map(|e| e.pid).collect();
+    for (entry, started) in entries.into_iter().zip(started_all(&pids)) {
+        end_if_same(entry, started);
+    }
+}
+
+fn end_if_same(entry: AgentPid, started: Started) -> bool {
     let tolerance = PID_START_TOLERANCE.as_millis() as u64;
-    match started(entry.pid) {
+    match started {
         Started::Gone => end_gone_group(entry.pid),
         Started::At(ms) if ms.abs_diff(entry.start_ms) <= tolerance => {
             crate::guard::kill_tree(entry.pid);
@@ -79,6 +105,7 @@ pub fn end_agent_tree(entry: AgentPid) -> bool {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 enum Started {
     Gone,
     At(u64),
@@ -213,6 +240,17 @@ fn started(pid: u32) -> Started {
 // The system's own creation time, through the system's PowerShell.
 #[cfg(windows)]
 fn started(pid: u32) -> Started {
+    started_all(&[pid]).pop().unwrap_or(Started::Unknown)
+}
+
+#[cfg(windows)]
+fn started_all(pids: &[u32]) -> Vec<Started> {
+    // Each call's command line stays far below the system's limit.
+    pids.chunks(256).flat_map(started_chunk).collect()
+}
+
+#[cfg(windows)]
+fn started_chunk(pids: &[u32]) -> Vec<Started> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let root = std::env::var_os("SystemRoot")
@@ -220,9 +258,13 @@ fn started(pid: u32) -> Started {
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
     let program = root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let ids: Vec<String> = pids.iter().map(u32::to_string).collect();
     let script = format!(
-        "$p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; \
-         if ($p) {{ ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() }} else {{ 'gone' }}"
+        "foreach ($i in @({})) {{ try {{ \
+         $p = Get-Process -Id $i -ErrorAction SilentlyContinue; \
+         if ($p) {{ [string]$i + ' ' + ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() }} \
+         else {{ [string]$i + ' gone' }} }} catch {{ }} }}",
+        ids.join(",")
     );
     let out = std::process::Command::new(program)
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
@@ -230,14 +272,33 @@ fn started(pid: u32) -> Started {
         .stderr(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output();
-    let Ok(out) = out else {
-        return Started::Unknown;
-    };
-    let text = String::from_utf8_lossy(&out.stdout);
-    match text.trim() {
-        "gone" => Started::Gone,
-        ms => ms.parse().map_or(Started::Unknown, Started::At),
+    let text = out
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    start_times(&text, pids)
+}
+
+/// Lines of `<pid> <ms>` or `<pid> gone`, in `pids`' order; a pid without one is unknown.
+#[cfg(any(windows, test))]
+fn start_times(text: &str, pids: &[u32]) -> Vec<Started> {
+    let mut found = std::collections::HashMap::new();
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(pid), Some(value), None) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let Ok(pid) = pid.parse::<u32>() else {
+            continue;
+        };
+        let started = match value {
+            "gone" => Started::Gone,
+            ms => ms.parse().map_or(Started::Unknown, Started::At),
+        };
+        found.insert(pid, started);
     }
+    pids.iter()
+        .map(|p| found.remove(p).unwrap_or(Started::Unknown))
+        .collect()
 }
 
 /// Runs `f` on the host off the main thread, since a request may wait for its time-out.
@@ -322,6 +383,21 @@ mod tests {
         for bad in ["", "-x", ".x", "a b", "a/b", "é"] {
             assert!(!valid_acp_session_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn start_times_follow_the_pids() {
+        let text = "12 1700000000123\r\n34 gone\nnoise\n56 x\n";
+        assert_eq!(
+            start_times(text, &[34, 12, 56, 78]),
+            vec![
+                Started::Gone,
+                Started::At(1_700_000_000_123),
+                Started::Unknown,
+                Started::Unknown,
+            ]
+        );
+        assert!(start_times("", &[]).is_empty());
     }
 
     #[test]

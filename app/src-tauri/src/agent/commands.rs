@@ -8,9 +8,8 @@ use serde_json::Value;
 
 use peroun_agents::resolve::{Launch, Resolved, resolve};
 
-use super::acp::start_refusal;
 use super::answers::ForkAnswer;
-use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest};
+use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest, check_agent_start};
 use crate::agents::settings::{ensure_consent, login_path, pathext};
 use crate::agents::{AgentConsent, AgentsState};
 use crate::commands::{temp_roots, usable_repos};
@@ -217,9 +216,7 @@ pub fn start_request(
     req: StartRequest,
 ) -> Result<String, String> {
     let id = req.agent_id.clone().ok_or(UNKNOWN_AGENT)?;
-    if let Some(line) = start_refusal(&req) {
-        return Err(line.to_string());
-    }
+    check_agent_start(&req)?;
     let launch = consented_launch(agents, consent, &id)?;
     host.start_agent(req, &launch)
 }
@@ -486,6 +483,61 @@ mod state_tests {
         let err = state.fork("s-1", UUID, false, &Refuse, None).unwrap_err();
         assert_eq!(err, AGENT_NOT_FOUND);
         assert_eq!(state.history("s-1").unwrap_err(), "unknown session s-1");
+    }
+
+    struct NeverAsked;
+
+    impl AgentConsent for NeverAsked {
+        fn ask_start(&self, _: &str, _: &Path, _: &Path) -> bool {
+            panic!("consent was asked for a start that is refused")
+        }
+        fn ask_add(&self, _: &str, _: bool, _: bool) -> bool {
+            false
+        }
+        fn pick_program(&self) -> Option<PathBuf> {
+            None
+        }
+    }
+
+    #[test]
+    fn refused_starts_ask_no_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = peroun_agents::settings::AgentSettings {
+            custom: vec![peroun_agents::settings::CustomAgent {
+                id: "custom-1".to_string(),
+                name: "Fake agent".to_string(),
+                program: std::env::current_exe().unwrap(),
+                args: Vec::new(),
+            }],
+            next_custom: 1,
+            ..Default::default()
+        };
+        let agents = AgentsState {
+            folder: dir.path().to_path_buf(),
+            settings: Mutex::new(settings),
+            notice: Mutex::new(None),
+        };
+        let work = dir.path().to_string_lossy().into_owned();
+        let missing = dir.path().join("missing").to_string_lossy().into_owned();
+        let host = idle_host();
+        for (cwd, resume) in [
+            ("//host/x", None),
+            (work.as_str(), Some("-x")),
+            (&missing, None),
+        ] {
+            let req = StartRequest {
+                cwd: cwd.to_string(),
+                resume_id: resume.map(str::to_string),
+                permission_mode: None,
+                profile_id: None,
+                agent_id: Some("custom-1".to_string()),
+            };
+            assert!(
+                start_request(&host, &agents, &NeverAsked, req).is_err(),
+                "{cwd}"
+            );
+        }
+        assert!(host.list().is_empty());
     }
 
     #[test]

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::acp::{
     ACP_START_TIMEOUT, AGENT_DESCRIBE_TIMEOUT, AGENT_LIST_TIMEOUT, INVALID_PARAMS,
     MAX_ACP_HISTORY_BYTES, MAX_AUTH_METHOD_ID_CHARS, MAX_CONFIG_ID_CHARS, MAX_MODE_OR_VALUE_CHARS,
-    NO_SUCH_SETTING, check_chars, end_agent_tree, start_refusal, valid_acp_session_id,
+    NO_SUCH_SETTING, check_chars, end_agent_trees, start_refusal, valid_acp_session_id,
 };
 use super::answers::{ForkAnswer, RewindAnswer};
 use super::rewind::{NOTHING_CHANGED, RewindResult, fork_mode, rewound_notice, shown_path};
@@ -160,6 +160,8 @@ struct Sidecar {
     stdin: Mutex<Option<ChildStdin>>,
     child: Mutex<Child>,
     done: AtomicBool,
+    // Set once on_exit has ended this generation's agent trees.
+    agents_ended: AtomicBool,
     pending: Pending,
     next_id: AtomicU64,
 }
@@ -409,19 +411,7 @@ impl AgentHost {
 
     /// Starts a session of another agent with `launch`, its program and arguments.
     pub fn start_agent(&self, req: StartRequest, launch: &Launch) -> Result<String, String> {
-        // A share would be opened by the checks below, a network call before any refusal.
-        if !peroun_index::is_plain_local_folder(&req.cwd) {
-            return Err(NOT_LOCAL.to_string());
-        }
-        if let Some(line) = start_refusal(&req) {
-            return Err(line.to_string());
-        }
-        if let Some(id) = &req.resume_id
-            && !valid_acp_session_id(id)
-        {
-            return Err("invalid session id to resume".to_string());
-        }
-        check_cwd(&req.cwd)?;
+        check_agent_start(&req)?;
         let sidecar = self.ensure_sidecar()?;
         let key = self.add_session(&sidecar, &req, Some(launch.agent_id.clone()), None);
         let mut params = json!({
@@ -862,6 +852,11 @@ impl AgentHost {
             std::thread::sleep(Duration::from_millis(20));
         }
         sidecar.force_kill();
+        // The process exits after this returns, cutting the reader off mid-way.
+        let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        while !sidecar.agents_ended.load(Ordering::SeqCst) && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         self.shared.end_all_agents();
     }
 
@@ -1080,6 +1075,7 @@ impl Shared {
             generation,
             pid,
             done: AtomicBool::new(false),
+            agents_ended: AtomicBool::new(false),
             stdin: Mutex::new(Some(stdin)),
             child: Mutex::new(child),
             pending: Mutex::new(Some(HashMap::new())),
@@ -1254,6 +1250,7 @@ impl Shared {
             (closed, ended)
         };
         end_agents(agents);
+        sidecar.agents_ended.store(true, Ordering::SeqCst);
         for (key, seq) in closed {
             self.emit_event(&key, exit_event(), seq);
         }
@@ -1484,9 +1481,7 @@ fn sidecar_vars(
 }
 
 fn end_agents(agents: Vec<(u64, AgentPid)>) {
-    for (_, entry) in agents {
-        end_agent_tree(entry);
-    }
+    end_agent_trees(agents.into_iter().map(|(_, entry)| entry).collect());
 }
 
 fn exit_event() -> Value {
@@ -1503,6 +1498,23 @@ fn log_stderr(stderr: impl std::io::Read) {
             Line::Eof => break,
         }
     }
+}
+
+/// What refuses another agent's start before anything runs, so no consent is asked for it.
+pub(crate) fn check_agent_start(req: &StartRequest) -> Result<(), String> {
+    // A share would be opened by the checks below, a network call before any refusal.
+    if !peroun_index::is_plain_local_folder(&req.cwd) {
+        return Err(NOT_LOCAL.to_string());
+    }
+    if let Some(line) = start_refusal(req) {
+        return Err(line.to_string());
+    }
+    if let Some(id) = &req.resume_id
+        && !valid_acp_session_id(id)
+    {
+        return Err("invalid session id to resume".to_string());
+    }
+    check_cwd(&req.cwd)
 }
 
 fn check_cwd(cwd: &str) -> Result<(), String> {
