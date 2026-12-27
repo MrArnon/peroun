@@ -96,7 +96,7 @@ Recorded in the plan's ledger; the binding ones:
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/0.11.0` | pending |
+| Dry run on `release-dry/0.11.0` (run 52158326925) | Pass: every build row green, publishing skipped. msi 11,579,392 B, setup.exe 8,023,733 B, portable zip 11,650,865 B; arm64 deb 12,387,938 B, aarch64 AppImage 87,980,552 B, aarch64 rpm 12,393,265 B; x64 dmg 10,576,087 B, aarch64 dmg 9,889,454 B; amd64 deb 12,804,454 B, amd64 AppImage 90,335,736 B, x86_64 rpm 12,807,873 B |
 | Release workflow publishes "Peroun 0.11.0" | pending |
 | Attestations | pending |
 

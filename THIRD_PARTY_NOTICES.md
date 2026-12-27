@@ -1507,7 +1507,7 @@ Copyright 2021 Ivan Smirnov
 (c) You must retain, in the Source form of any Derivative Works
 ```
 
-#### field-offset 0.3.7
+#### field-offset 0.3.8
 
 - License: MIT OR Apache-2.0
 - Source: <https://github.com/Diggsey/rust-field-offset>
