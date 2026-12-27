@@ -228,10 +228,16 @@ fn unquote(value: &str) -> &str {
 fn uses_refs(lines: &[&str]) -> bool {
     // Lines indented at least this much continue the scalar above.
     let mut text_from: Option<usize> = None;
-    let mut flow = 0usize;
+    let mut flow = Flow::default();
     for line in lines {
         let content = line.trim_start();
         let indent = line.len() - content.len();
+        if flow.open() {
+            if flow_refs(content, &mut flow) {
+                return true;
+            }
+            continue;
+        }
         if content.is_empty() {
             continue;
         }
@@ -242,12 +248,6 @@ fn uses_refs(lines: &[&str]) -> bool {
             text_from = None;
         }
         let code = without_comment(content).trim_end();
-        if flow > 0 {
-            if flow_refs(code, &mut flow) {
-                return true;
-            }
-            continue;
-        }
         let mut node = code;
         let mut item = false;
         while let Some(rest) = node.strip_prefix(['-', '?'])
@@ -269,7 +269,9 @@ fn uses_refs(lines: &[&str]) -> bool {
             }
         }
         if node.starts_with(['[', '{']) {
-            if flow_refs(node, &mut flow) {
+            // The comment cut may fall inside a quoted scalar, so read the raw rest.
+            let start = code.len() - node.len();
+            if flow_refs(&content[start..], &mut flow) {
                 return true;
             }
         } else if !node.is_empty() {
@@ -288,15 +290,21 @@ fn is_ref(node: &str) -> bool {
 /// The text after a mapping key's `:`, outside quotes.
 fn after_key(node: &str) -> Option<&str> {
     let mut quote = None;
+    let mut closed = None;
     let mut chars = node.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
         match (quote, c) {
             (Some('"'), '\\') => {
                 chars.next();
             }
-            (Some(q), c) if c == q => quote = None,
+            (Some(q), c) if c == q => {
+                quote = None;
+                closed = Some(i + 1);
+            }
             (None, '"' | '\'') if i == 0 => quote = Some(c),
-            (None, ':') if chars.peek().is_none_or(|(_, n)| n.is_whitespace()) => {
+            (None, ':')
+                if closed == Some(i) || chars.peek().is_none_or(|(_, n)| n.is_whitespace()) =>
+            {
                 return Some(&node[i + 1..]);
             }
             _ => {}
@@ -305,19 +313,35 @@ fn after_key(node: &str) -> Option<&str> {
     None
 }
 
-/// Reads one line of a flow collection, `depth` its open brackets; true at a node that starts
-/// with an anchor, an alias or a tag.
-fn flow_refs(line: &str, depth: &mut usize) -> bool {
-    let mut quote = None;
-    let mut prev: Option<char> = None;
-    let mut gap = false;
+/// A flow collection read line by line: its open brackets, an open quoted scalar and the last
+/// character outside whitespace, since a quote only opens where a node starts.
+#[derive(Default)]
+struct Flow {
+    depth: usize,
+    quote: Option<char>,
+    prev: Option<char>,
+}
+
+impl Flow {
+    fn open(&self) -> bool {
+        self.depth > 0 || self.quote.is_some()
+    }
+}
+
+/// Reads one line of a flow collection; true at a node that starts with an anchor, an alias
+/// or a tag.
+fn flow_refs(line: &str, flow: &mut Flow) -> bool {
+    let mut prev = flow.prev;
+    let mut gap = prev.is_some();
+    // A `:` right after a quoted key or a collection needs no space before its value.
+    let mut adjacent = false;
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
-        if let Some(q) = quote {
+        if let Some(q) = flow.quote {
             if q == '"' && c == '\\' {
                 chars.next();
             } else if c == q {
-                quote = None;
+                flow.quote = None;
             }
             prev = Some(c);
             gap = false;
@@ -327,16 +351,20 @@ fn flow_refs(line: &str, depth: &mut usize) -> bool {
             gap = true;
             continue;
         }
+        if c == '#' && (prev.is_none() || gap) {
+            break;
+        }
         let starts = match prev {
             None => true,
             Some('[' | '{' | ',') => true,
-            Some(':') => gap,
+            Some(':') => gap || adjacent,
             _ => false,
         };
+        adjacent = c == ':' && matches!(prev, Some('"' | '\'' | ']' | '}'));
         match c {
-            '[' | '{' => *depth += 1,
-            ']' | '}' => *depth = depth.saturating_sub(1),
-            '"' | '\'' if starts => quote = Some(c),
+            '[' | '{' => flow.depth += 1,
+            ']' | '}' => flow.depth = flow.depth.saturating_sub(1),
+            '"' | '\'' if starts => flow.quote = Some(c),
             '&' | '*' | '!' if starts && chars.peek().is_some_and(|n| !n.is_whitespace()) => {
                 return true;
             }
@@ -345,6 +373,7 @@ fn flow_refs(line: &str, depth: &mut usize) -> bool {
         prev = Some(c);
         gap = false;
     }
+    flow.prev = prev;
     false
 }
 
@@ -499,6 +528,9 @@ mod tests {
             "description: |\n  **Note** *this*\n  &more",
             "description: first\n  *continued*",
             "tools: [Bash(git log *), Read]",
+            "tools: [Bash(git add:*), Read]",
+            "tools: [\"a # *b\", 'c''*d'] # *e",
+            "tools: [\"a\n  , *b\"]",
             "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: echo one",
             "- \"*quoted\"",
         ];
@@ -517,6 +549,14 @@ mod tests {
             "tools: [\n  Read,\n  *a ]",
             "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: *c",
             "nested:\n  <<: *base",
+            "x: {\"k\":&s [a]}",
+            "hooks: {\"Stop\":*s}",
+            "\"hooks\":*s",
+            "x: [\"\n  \", &s [a]]",
+            "hooks: {Pre: [{matcher: \"a\n  \", hooks: []}], Stop: *s}",
+            "x: [ \"a # b\", *s ]",
+            "x: [\"a\n  b # c\", *s]",
+            "x: [foo\n  \"bar, *s]",
         ];
         for text in refs {
             let lines: Vec<&str> = text.lines().collect();

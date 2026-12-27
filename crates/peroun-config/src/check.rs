@@ -818,6 +818,27 @@ mod tests {
         let new = markdown_code_keys(ItemKind::Agent, &agent("echo two"));
         assert_eq!(new_code(&old, &new).len(), 1);
         assert!(new_code(&old, &old).is_empty());
+        let group = |command: &str| format!("[{{hooks: [{{type: command, command: {command}}}]}}]");
+        let flow = [
+            |g: &str| format!("x: {{\"k\":&s {g}}}\nhooks: {{\"Stop\":*s}}"),
+            |g: &str| {
+                format!(
+                    "x: [\"\n  \", &s {g}]\nhooks: {{PreToolUse: [{{matcher: \"a\n  \", \
+                     hooks: []}}], Stop: *s}}"
+                )
+            },
+        ];
+        for form in flow {
+            let agent = |command: &str| {
+                format!(
+                    "---\nname: sample\ndescription: Sample\n{}\n---\nBody.\n",
+                    form(&group(command))
+                )
+            };
+            let old = markdown_code_keys(ItemKind::Agent, &agent("echo one"));
+            let new = markdown_code_keys(ItemKind::Agent, &agent("echo two"));
+            assert_eq!(new_code(&old, &new).len(), 1, "{:?}", agent("echo one"));
+        }
     }
 
     #[test]
