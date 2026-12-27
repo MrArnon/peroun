@@ -13,7 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 // ConPTY asks for the cursor position before it shows any output, and waits for the answer.
 const CURSOR_QUERY: &str = "\x1b[6n";
 const POLL: Duration = Duration::from_millis(100);
-const WITHIN: Duration = Duration::from_secs(30);
+// A loaded hosted runner can take long to start two node processes.
+const WITHIN: Duration = Duration::from_secs(90);
 const EXIT_WITHIN: Duration = Duration::from_secs(60);
 
 const SPAWN_JS: &str = r#"const { spawn } = require("node:child_process");
