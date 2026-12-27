@@ -2,17 +2,41 @@
 id: P7-T01
 title: "Packaging and release"
 plan: plan-7-packaging-and-release
-status: planned
-depends_on: [P2-T14]
+status: todo
+depends_on: [P2-T14, P7-T11]
 test_commit: null
 feat_commit: null
 ---
 
 # P7-T01: Packaging and release
 
-Placeholder for Plan 7. It is detailed into tasks with the writing-plans skill when Plan 6 ships.
+The umbrella for Plan 7. It is done when P7-T11 is.
 
-## Scope
+- Spec (decided under the owner's delegation): `docs/specs/2026-12-29-packaging.md`
+- Plan, lanes and review focus: `docs/plans/plan-7-packaging-and-release.md`
+- Done before the plan: [P7-T02](P7-T02-first-public-release.md) First public release (0.4.1),
+  [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) Windows runtime on hosted runners
+- The owner's, open: [P7-T04](P7-T04-manual-windows-terminal-check.md) Manual Windows terminal
+  check
+- Tasks:
+  - [P7-T05](P7-T05-interfaces.md) Interfaces
+  - [P7-T06](P7-T06-windows-process-control.md) Windows process control
+  - [P7-T07](P7-T07-sidecar-job-and-start-times.md) The sidecar's job and start times
+  - [P7-T08](P7-T08-terminal-trees-on-windows.md) Terminal trees on Windows
+  - [P7-T09](P7-T09-repository-gates-image-pins-and-the-favicon.md) Repository gates, image pins
+    and the favicon
+  - [P7-T10](P7-T10-release-provenance-arm64-linux-and-channels.md) Release provenance, arm64
+    Linux and channels
+  - [P7-T11](P7-T11-verification-and-0-10-0.md) Verification and 0.10.0
+
+Where the lists below went: notices and their gate, icons, the bundle identifier, the release
+workflow, the tap, the bucket and the README were done by P7-T02 (the spec's "What is already
+done"); the favicon, the reference scrub's gate and the image digests are P7-T09; the Windows job
+object and its ADR are P7-T05 to P7-T08; signing stays off by the owner's choice (spec Decision
+2), with provenance in its place (P7-T10); winget, apt, the main cask repository and Flathub are
+spec Decisions 15 and 18 to 20.
+
+## Scope (as first set)
 
 per-OS bundles, signing (needs certificates), release workflow (release PR →
 tag → build → signed checksums).
