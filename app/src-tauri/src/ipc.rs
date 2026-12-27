@@ -146,6 +146,9 @@ pub async fn agent_start(app: AppHandle, req: AgentStartRequest) -> Result<Strin
         start: req,
         init_git,
     } = req;
+    if req.agent_id.is_some() {
+        return crate::agent::acp::start_with_agent(app, req).await;
+    }
     commands::check_dir(&req.cwd)?;
     let settings = match req.profile_id.clone() {
         Some(id) => {

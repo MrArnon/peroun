@@ -1,74 +1,332 @@
 //! Settings → Agents: the agents found, the programs chosen and the custom agents.
 
-use peroun_agents::resolve::{AgentInfo, Launch};
-use tauri::{AppHandle, Runtime};
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use peroun_agents::custom::{
+    self, custom_agent, custom_program_refusal, is_runnable, plain_form, program_refusal,
+    validate_custom,
+};
+use peroun_agents::resolve::{AgentInfo, Launch, Resolved, info, infos, resolve};
+use peroun_agents::settings::{AgentSettings, PROGRAM_MISSING, canonical};
+use peroun_agents::table::{AGENT_PATHEXT, command, row};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+use super::consent::{NativeConsent, command_line};
 use super::types::AgentList;
-use super::{AgentConsent, AgentsState};
-use crate::NOT_AVAILABLE;
+use super::{AgentConsent, AgentsState, history};
+
+const NOT_STARTED: &str = "The agent was not started";
+const NOT_A_ROW: &str = "Only a listed agent can use a chosen program";
+const UNKNOWN: &str = "This agent is not known";
+const NO_SUCH_CUSTOM: &str = "This custom agent no longer exists";
+const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Applies `change` to a copy, saves it, then keeps it; a failed save changes nothing.
+fn change<T>(
+    state: &AgentsState,
+    change: impl FnOnce(&mut AgentSettings) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut settings = lock(&state.settings);
+    let mut next = settings.clone();
+    let answer = change(&mut next)?;
+    next.save(&state.folder)?;
+    *settings = next;
+    Ok(answer)
+}
+
+pub fn agents_list(state: &AgentsState, path: &OsStr, pathext: Option<&OsStr>) -> AgentList {
+    let agents = infos(&lock(&state.settings), path, pathext);
+    let notice = lock(&state.notice).take();
+    AgentList { agents, notice }
+}
+
+/// Keeps the program the owner picks as a row's choice, in its plain canonical form.
+pub fn pick_program(
+    state: &AgentsState,
+    consent: &dyn AgentConsent,
+    id: &str,
+) -> Result<Option<String>, String> {
+    if row(id).is_none() {
+        return Err(NOT_A_ROW.to_string());
+    }
+    let Some(picked) = consent.pick_program() else {
+        return Ok(None);
+    };
+    let picked = plain_form(&picked);
+    if let Some(line) = program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    if let Some(line) = custom_program_refusal(&program) {
+        return Err(line.to_string());
+    }
+    let kept = program.to_string_lossy().into_owned();
+    change(state, |s| {
+        s.chosen.insert(id.to_string(), program);
+        Ok(())
+    })?;
+    Ok(Some(kept))
+}
+
+pub fn clear_program(state: &AgentsState, id: &str) -> Result<(), String> {
+    change(state, |s| {
+        s.chosen.remove(id);
+        Ok(())
+    })
+}
+
+fn is_secret(args: &[String]) -> bool {
+    peroun_cli::mcp::redact_args(args) != args
+}
+
+/// Validates, asks for the program, shows the command line it will run, then keeps it.
+pub fn add_custom(
+    state: &AgentsState,
+    consent: &dyn AgentConsent,
+    name: String,
+    args: Vec<String>,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Result<Option<AgentInfo>, String> {
+    validate_custom(&name, &args)?;
+    let Some(picked) = consent.pick_program() else {
+        return Ok(None);
+    };
+    let picked = plain_form(&picked);
+    if let Some(line) = program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    if let Some(line) = custom_program_refusal(&program) {
+        return Err(line.to_string());
+    }
+    if !consent.ask_add(&command_line(&program, &args), false, is_secret(&args)) {
+        return Ok(None);
+    }
+    let id = change(state, |s| custom::add_custom(s, &name, program, args))?;
+    Ok(info(&lock(&state.settings), &id, path, pathext))
+}
+
+/// The program stays; the new name and arguments are confirmed as the add was.
+pub fn update_custom(
+    state: &AgentsState,
+    consent: &dyn AgentConsent,
+    id: &str,
+    name: String,
+    args: Vec<String>,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Result<Option<AgentInfo>, String> {
+    validate_custom(&name, &args)?;
+    let program = custom_agent(&lock(&state.settings), id)
+        .map(|agent| agent.program.clone())
+        .ok_or_else(|| NO_SUCH_CUSTOM.to_string())?;
+    if let Some(line) = program_refusal(&program) {
+        return Err(line.to_string());
+    }
+    if !consent.ask_add(&command_line(&program, &args), true, is_secret(&args)) {
+        return Ok(None);
+    }
+    change(state, |s| custom::update_custom(s, id, &name, args))?;
+    Ok(info(&lock(&state.settings), id, path, pathext))
+}
+
+/// Saves first, so `forget` runs only once the agent is gone from the settings.
+pub fn remove_custom(
+    state: &AgentsState,
+    id: &str,
+    forget: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    // A listed agent's sessions are never forgotten through here; a custom id already gone
+    // still is, so a removal whose `forget` failed can be repeated.
+    if row(id).is_some() {
+        return Err(NO_SUCH_CUSTOM.to_string());
+    }
+    change(state, |s| {
+        custom::remove_custom(s, id);
+        Ok(())
+    })?;
+    forget(id)
+}
+
+/// `remove_custom`, also removing the agent's listed sessions from the index at `index`.
+pub fn remove_custom_in(state: &AgentsState, index: Option<&Path>, id: &str) -> Result<(), String> {
+    remove_custom(state, id, |id| match index {
+        Some(index) => history::forget_in(index, id),
+        None => Ok(()),
+    })
+}
+
+/// Drops the consent of the program `id` resolves to now.
+pub fn forget(
+    state: &AgentsState,
+    id: &str,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Result<(), String> {
+    let resolved = resolve(&lock(&state.settings), id, path, pathext);
+    match resolved {
+        Resolved::Ready(launch) | Resolved::NeedsConsent(launch) => change(state, |s| {
+            s.forget(&launch.program);
+            Ok(())
+        }),
+        Resolved::Unknown => Err(UNKNOWN.to_string()),
+        Resolved::NotFound { .. } | Resolved::Refused { .. } => Ok(()),
+    }
+}
 
 /// Asks before `launch`'s program runs for the first time, and records the answer.
 pub fn ensure_consent(
-    _state: &AgentsState,
-    _launch: &Launch,
-    _consent: &dyn AgentConsent,
+    state: &AgentsState,
+    launch: &Launch,
+    consent: &dyn AgentConsent,
 ) -> Result<(), String> {
-    Err(NOT_AVAILABLE.to_string())
+    if let Some(line) = program_refusal(&launch.program) {
+        return Err(line.to_string());
+    }
+    if lock(&state.settings).is_consented(&launch.program) {
+        return Ok(());
+    }
+    let program = canonical(&launch.program)
+        .filter(|p| is_runnable(p))
+        .ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    // The owner's name for a custom agent is never shown as what runs.
+    let shown = match row(&launch.agent_id) {
+        Some(row) => command(row),
+        None => command_line(&launch.program, &launch.args),
+    };
+    if !consent.ask_start(&shown, &program, &launch.program) {
+        return Err(NOT_STARTED.to_string());
+    }
+    change(state, |s| s.consent(&program))
 }
 
-fn not_available<T>() -> Result<T, String> {
-    Err(NOT_AVAILABLE.to_string())
+pub(crate) fn pathext() -> Option<&'static OsStr> {
+    cfg!(windows).then(|| OsStr::new(AGENT_PATHEXT))
 }
 
-#[tauri::command]
-pub async fn agents_list<R: Runtime>(_app: AppHandle<R>) -> Result<AgentList, String> {
-    not_available()
+/// The login shell's `PATH`, read once: a GUI launch does not carry it.
+pub(crate) fn login_path() -> &'static OsStr {
+    static PATH: OnceLock<OsString> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let env = peroun_paths::with_login_path(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
+        std::env::join_paths(&env.path).unwrap_or_default()
+    })
 }
+
+/// Runs `f` off the main thread, where a dialog may wait for the owner.
+async fn blocking<R: Runtime, T: Send + 'static>(
+    app: AppHandle<R>,
+    f: impl FnOnce(&AgentsState, &AppHandle<R>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || match app.try_state::<AgentsState>() {
+        Some(state) => f(&state, &app),
+        None => Err("Peroun is still starting".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// The IPC command `agents_list` shares its name with the function above, so the macros
+// `generate_handler!` looks up by that name forward to this command.
+#[tauri::command(rename = "agents_list")]
+pub(crate) async fn agents_list_command<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<AgentList, String> {
+    blocking(app, |state, _| {
+        Ok(agents_list(state, login_path(), pathext()))
+    })
+    .await
+}
+
+#[doc(hidden)]
+macro_rules! __cmd__agents_list {
+    (@metadata) => {
+        $crate::agents::settings::__cmd__agents_list_command!(@metadata)
+    };
+    ($path:path, $invoke:ident) => {
+        $crate::agents::settings::__cmd__agents_list_command!(
+            $crate::agents::settings::agents_list_command,
+            $invoke
+        )
+    };
+}
+
+#[doc(hidden)]
+macro_rules! __tauri_command_name_agents_list {
+    () => {
+        "agents_list"
+    };
+}
+
+pub(crate) use {__cmd__agents_list, __tauri_command_name_agents_list};
 
 #[tauri::command]
 pub async fn agents_pick_program<R: Runtime>(
-    _app: AppHandle<R>,
-    _id: String,
+    app: AppHandle<R>,
+    id: String,
 ) -> Result<Option<String>, String> {
-    not_available()
+    blocking(app, move |state, app| {
+        pick_program(state, &NativeConsent::new(app.clone()), &id)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn agents_clear_program<R: Runtime>(
-    _app: AppHandle<R>,
-    _id: String,
-) -> Result<(), String> {
-    not_available()
+pub async fn agents_clear_program<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+    blocking(app, move |state, _| clear_program(state, &id)).await
 }
 
 #[tauri::command]
 pub async fn agents_add_custom<R: Runtime>(
-    _app: AppHandle<R>,
-    _name: String,
-    _args: Vec<String>,
+    app: AppHandle<R>,
+    name: String,
+    args: Vec<String>,
 ) -> Result<Option<AgentInfo>, String> {
-    not_available()
+    blocking(app, move |state, app| {
+        let consent = NativeConsent::new(app.clone());
+        add_custom(state, &consent, name, args, login_path(), pathext())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn agents_update_custom<R: Runtime>(
-    _app: AppHandle<R>,
-    _id: String,
-    _name: String,
-    _args: Vec<String>,
+    app: AppHandle<R>,
+    id: String,
+    name: String,
+    args: Vec<String>,
 ) -> Result<Option<AgentInfo>, String> {
-    not_available()
+    blocking(app, move |state, app| {
+        let consent = NativeConsent::new(app.clone());
+        update_custom(state, &consent, &id, name, args, login_path(), pathext())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn agents_remove_custom<R: Runtime>(
-    _app: AppHandle<R>,
-    _id: String,
-) -> Result<(), String> {
-    not_available()
+pub async fn agents_remove_custom<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+    blocking(app, move |state, app| {
+        let index = app
+            .try_state::<crate::AppState>()
+            .and_then(|s| s.index_path());
+        remove_custom_in(state, index.as_deref(), &id)?;
+        let _ = app.emit("index-updated", peroun_index::SyncReport::default());
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn agents_forget<R: Runtime>(_app: AppHandle<R>, _id: String) -> Result<(), String> {
-    not_available()
+pub async fn agents_forget<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+    blocking(app, move |state, _| {
+        forget(state, &id, login_path(), pathext())
+    })
+    .await
 }

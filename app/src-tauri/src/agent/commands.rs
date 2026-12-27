@@ -6,10 +6,17 @@ use peroun_paths::Env;
 use serde::Deserialize;
 use serde_json::Value;
 
+use peroun_agents::resolve::{Launch, Resolved, resolve};
+
 use super::answers::ForkAnswer;
-use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest};
+use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest, check_agent_start};
+use crate::agents::settings::{ensure_consent, login_path, pathext};
+use crate::agents::{AgentConsent, AgentsState};
 use crate::commands::{temp_roots, usable_repos};
 use crate::extensions::Consent;
+
+const UNKNOWN_AGENT: &str = "Unknown agent";
+const PROGRAM_NOT_FOUND: &str = "The agent program was not found";
 
 pub const AGENT_NOT_FOUND: &str =
     "The agent CLI was not found; install it and make sure it is on your PATH";
@@ -174,14 +181,61 @@ fn plain_path(path: &Path) -> PathBuf {
     }
 }
 
+/// The agent `id` names, once its program may run: `consent` asks before a first run.
+pub(crate) fn consented_launch(
+    agents: &AgentsState,
+    consent: &dyn AgentConsent,
+    id: &str,
+) -> Result<Launch, String> {
+    let resolved = {
+        let settings = agents
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        resolve(&settings, id, login_path(), pathext())
+    };
+    match resolved {
+        Resolved::Ready(launch) => Ok(launch),
+        Resolved::NeedsConsent(launch) => {
+            ensure_consent(agents, &launch, consent)?;
+            Ok(launch)
+        }
+        Resolved::NotFound { hint } if hint.is_empty() => Err(PROGRAM_NOT_FOUND.to_string()),
+        Resolved::NotFound { hint } => Err(format!("{PROGRAM_NOT_FOUND}; install it with {hint}")),
+        Resolved::Refused { reason } => Err(reason),
+        Resolved::Unknown => Err(UNKNOWN_AGENT.to_string()),
+    }
+}
+
+/// Starts another agent's session: resolves `req.agent_id`, asks before its program first runs,
+/// then hands the launch to the host.
+pub fn start_request(
+    host: &AgentHost,
+    agents: &AgentsState,
+    consent: &dyn AgentConsent,
+    req: StartRequest,
+) -> Result<String, String> {
+    let id = req.agent_id.clone().ok_or(UNKNOWN_AGENT)?;
+    check_agent_start(&req)?;
+    let launch = consented_launch(agents, consent, &id)?;
+    host.start_agent(req, &launch)
+}
+
 fn sidecar_spec(env: &Env, script: PathBuf) -> SidecarSpec {
+    let path = std::env::join_paths(&env.path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .ok();
+    let mut vars = peroun_paths::shell::login_env_for(&env.path).unwrap_or_default();
+    match (path, vars.iter_mut().find(|(k, _)| k == "PATH")) {
+        (Some(path), Some(entry)) => entry.1 = path,
+        (Some(path), None) => vars.push(("PATH".to_string(), path)),
+        (None, _) => vars.retain(|(k, _)| k != "PATH"),
+    }
     SidecarSpec {
         node: peroun_paths::find_node(env),
         searched: env.path.clone(),
         script,
-        env: std::env::join_paths(&env.path)
-            .map(|p| vec![("PATH".to_string(), p.to_string_lossy().into_owned())])
-            .unwrap_or_default(),
+        env: vars,
     }
 }
 
@@ -308,6 +362,39 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn spec_carries_the_login_environment_with_the_merged_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let shell = dir.path().join("fake-login-shell");
+        let body = "#!/bin/sh\nexec /usr/bin/env -i PATH=/fake/login/bin:/usr/bin:/bin \
+FAKE_LOGIN_ONLY=fake-value /bin/sh -c \"$3\"\n";
+        std::fs::write(&shell, body).unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut start = env(vec![PathBuf::from("/fake/app/bin")]);
+        start
+            .vars
+            .insert("SHELL".into(), shell.to_string_lossy().into_owned());
+        let (merged, _) = peroun_paths::with_login_shell(start, std::time::Duration::from_secs(5));
+        let spec = sidecar_spec(&merged, PathBuf::from("main.js"));
+        let get = |name: &str| {
+            spec.env
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(get("FAKE_LOGIN_ONLY"), Some("fake-value"));
+        let path = std::env::join_paths(&merged.path).unwrap();
+        assert_eq!(get("PATH"), path.to_str());
+        assert!(
+            path.to_str()
+                .unwrap()
+                .starts_with("/fake/app/bin:/fake/login/bin")
+        );
+        assert_eq!(spec.env.iter().filter(|(k, _)| k == "PATH").count(), 1);
+    }
+
     #[test]
     fn script_path_points_at_the_sidecar_build() {
         assert!(script_path().ends_with("sidecar/dist/main.js"));
@@ -396,6 +483,61 @@ mod state_tests {
         let err = state.fork("s-1", UUID, false, &Refuse, None).unwrap_err();
         assert_eq!(err, AGENT_NOT_FOUND);
         assert_eq!(state.history("s-1").unwrap_err(), "unknown session s-1");
+    }
+
+    struct NeverAsked;
+
+    impl AgentConsent for NeverAsked {
+        fn ask_start(&self, _: &str, _: &Path, _: &Path) -> bool {
+            panic!("consent was asked for a start that is refused")
+        }
+        fn ask_add(&self, _: &str, _: bool, _: bool) -> bool {
+            false
+        }
+        fn pick_program(&self) -> Option<PathBuf> {
+            None
+        }
+    }
+
+    #[test]
+    fn refused_starts_ask_no_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = peroun_agents::settings::AgentSettings {
+            custom: vec![peroun_agents::settings::CustomAgent {
+                id: "custom-1".to_string(),
+                name: "Fake agent".to_string(),
+                program: std::env::current_exe().unwrap(),
+                args: Vec::new(),
+            }],
+            next_custom: 1,
+            ..Default::default()
+        };
+        let agents = AgentsState {
+            folder: dir.path().to_path_buf(),
+            settings: Mutex::new(settings),
+            notice: Mutex::new(None),
+        };
+        let work = dir.path().to_string_lossy().into_owned();
+        let missing = dir.path().join("missing").to_string_lossy().into_owned();
+        let host = idle_host();
+        for (cwd, resume) in [
+            ("//host/x", None),
+            (work.as_str(), Some("-x")),
+            (&missing, None),
+        ] {
+            let req = StartRequest {
+                cwd: cwd.to_string(),
+                resume_id: resume.map(str::to_string),
+                permission_mode: None,
+                profile_id: None,
+                agent_id: Some("custom-1".to_string()),
+            };
+            assert!(
+                start_request(&host, &agents, &NeverAsked, req).is_err(),
+                "{cwd}"
+            );
+        }
+        assert!(host.list().is_empty());
     }
 
     #[test]

@@ -18,10 +18,14 @@ pub fn row(id: &str) -> Option<&'static AgentRow> {
     rows().iter().find(|row| row.id == id)
 }
 
-pub fn command(_row: &AgentRow) -> String {
-    String::new()
+/// The first program and the arguments, as the owner would type them.
+pub fn command(row: &AgentRow) -> String {
+    let mut words: Vec<&str> = row.programs.first().copied().into_iter().collect();
+    words.extend_from_slice(row.args);
+    words.join(" ")
 }
 
-pub fn find(_row: &AgentRow, _path: &OsStr, _pathext: Option<&OsStr>) -> Option<PathBuf> {
-    None
+/// On Windows callers pass `AGENT_PATHEXT`, never the environment's `PATHEXT`.
+pub fn find(row: &AgentRow, path: &OsStr, pathext: Option<&OsStr>) -> Option<PathBuf> {
+    peroun_paths::find_program(row.programs, path, pathext)
 }
