@@ -1532,6 +1532,9 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
         Err(Stop::Invalid(problems)) => return Ok(ConfigSaved::Invalid { problems }),
         Err(Stop::Cancelled) => return Ok(ConfigSaved::Cancelled),
     };
+    if let Some(Then::RecordOff(record)) = &held.then {
+        deps.state.off.fits(record)?;
+    }
     deps.state
         .backups
         .before(&entry.path, deps.now_ms)

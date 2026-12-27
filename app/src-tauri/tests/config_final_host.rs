@@ -4,9 +4,14 @@ use std::fs;
 use std::sync::atomic::Ordering;
 
 use config_common::*;
+use peroun_config::hooks::hooks_of;
 use peroun_config::locations::memory_dir;
 use peroun_config::{ItemKind, Level};
-use peroun_lib::config::types::{TEXT_MASK_SENT, TEXT_SECRET_FILE};
+use peroun_lib::config::hooks::hook_set_on_with;
+use peroun_lib::config::off::{OffRecord, OffRecords};
+use peroun_lib::config::types::{
+    MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES, TEXT_MASK_SENT, TEXT_SECRET_FILE,
+};
 use peroun_lib::config::write;
 use serde_json::json;
 
@@ -258,4 +263,87 @@ fn a_huge_change_without_git_is_too_large_to_show() {
     let diff = write::text_diff(None, "fake", Some(&old), Some(&new));
     assert!(diff.too_large);
     assert!(write::line_diff("a\n", "b\n").is_some());
+}
+
+const TOO_MANY: &str = "Too many hooks are turned off; turn some on or remove them";
+
+fn big_record(n: usize, folder: &std::path::Path) -> OffRecord {
+    OffRecord {
+        key: format!("{n:016x}"),
+        level: Level::Project,
+        folder: Some(folder.to_path_buf()),
+        event: "PreToolUse".to_string(),
+        matcher: Some("Bash".to_string()),
+        json: json!({ "type": "command", "command": format!("echo {}", "f".repeat(8000)) }),
+        off_ms: START_MS,
+    }
+}
+
+// Records until the next big one would pass the file's size cap.
+fn fill(records: &OffRecords, folder: &std::path::Path) -> usize {
+    let mut n = 0;
+    while records.fits(&big_record(n, folder)).is_ok() {
+        records.add(big_record(n, folder)).unwrap();
+        n += 1;
+    }
+    n
+}
+
+#[test]
+fn records_stay_under_the_file_cap() {
+    let w = World::new();
+    let path = w.base.join("records").join("agent-config.json");
+    let records = OffRecords::open(path.clone());
+    let n = fill(&records, &w.project);
+    assert!(n < count(MAX_OFF_HOOKS), "{n}");
+    assert_eq!(
+        records.add(big_record(n, &w.project)),
+        Err(TOO_MANY.to_string())
+    );
+    assert!(size(fs::metadata(&path).unwrap().len()) <= size(MAX_PEROUN_CONFIG_BYTES));
+    let again = OffRecords::open(path);
+    assert_eq!(again.status(), None);
+    assert_eq!(again.rows(Level::Project, Some(&w.project)).len(), n);
+}
+
+fn hook_id(w: &World) -> String {
+    let path = w.settings_of("project");
+    let value: serde_json::Value = serde_json::from_str(&read(&path)).unwrap();
+    let hook = hooks_of(Level::Project, Some(&w.project), &value).remove(0);
+    let item = w.issue(&path, Level::Project, ItemKind::Settings, Some(&w.project));
+    format!("{item}/{}", hook.key)
+}
+
+#[test]
+fn a_hook_is_kept_when_its_record_would_not_fit() {
+    let w = World::new();
+    let command = format!("echo {}", "g".repeat(8000));
+    put_json(
+        &w.settings_of("project"),
+        &json!({ "hooks": { "PreToolUse": hook_group(&command) } }),
+    );
+    let before = read(&w.settings_of("project"));
+    let other = w.base.join("other");
+    fill(&w.state.off, &other);
+    let off = w.run(|deps| hook_set_on_with(deps, &hook_id(&w), false));
+    assert_eq!(off.err(), Some(TOO_MANY.to_string()));
+    assert_eq!(read(&w.settings_of("project")), before);
+}
+
+#[test]
+fn a_held_turn_off_is_refused_when_the_records_filled_since() {
+    let w = World::new();
+    let command = format!("echo {}", "h".repeat(8000));
+    put_json(
+        &w.settings_of("project"),
+        &json!({ "hooks": { "PreToolUse": hook_group(&command) } }),
+    );
+    let before = read(&w.settings_of("project"));
+    let preview = w
+        .run(|deps| hook_set_on_with(deps, &hook_id(&w), false))
+        .unwrap();
+    let id = preview.preview_id.clone().unwrap();
+    fill(&w.state.off, &w.base.join("other"));
+    assert_eq!(w.save_raw(&id), Err(TOO_MANY.to_string()));
+    assert_eq!(read(&w.settings_of("project")), before);
 }

@@ -259,6 +259,7 @@ pub fn hook_set_on_with(deps: &ConfigDeps<'_>, hook_id: &str, on: bool) -> Resul
                 json: hook.json,
                 off_ms: deps.now_ms,
             };
+            deps.state.off.fits(&record)?;
             let then = Some(Then::RecordOff(record));
             preview_then_with(deps, &target_of(&entry), &edits, hash.as_deref(), then)
         }

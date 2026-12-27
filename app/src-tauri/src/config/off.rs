@@ -91,14 +91,16 @@ impl OffRecords {
             .collect()
     }
 
+    /// `Err` with the line to show when one more record would pass the count or the file's size.
+    pub fn fits(&self, r: &OffRecord) -> Result<(), String> {
+        let records = lock(&self.records);
+        with_one_more(&records, r).map(|_| ())
+    }
+
     pub fn add(&self, r: OffRecord) -> Result<(), String> {
         let mut records = lock(&self.records);
-        if records.len() >= MAX_OFF_HOOKS {
-            return Err(TEXT_TOO_MANY.to_string());
-        }
-        let mut next = records.clone();
-        next.push(r);
-        write_atomic(&self.path, &next).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
+        let (next, bytes) = with_one_more(&records, &r)?;
+        write_atomic(&self.path, &bytes).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
         *records = next;
         Ok(())
     }
@@ -110,7 +112,8 @@ impl OffRecords {
         };
         let mut next = records.clone();
         next.remove(at);
-        write_atomic(&self.path, &next).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
+        let bytes = encoded(&next).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
+        write_atomic(&self.path, &bytes).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
         *records = next;
         Ok(())
     }
@@ -119,6 +122,30 @@ impl OffRecords {
     pub fn status(&self) -> Option<String> {
         lock(&self.status).take()
     }
+}
+
+// The records with `r` added and their file's bytes, within both caps.
+fn with_one_more(
+    records: &[OffRecord],
+    r: &OffRecord,
+) -> Result<(Vec<OffRecord>, Vec<u8>), String> {
+    if records.len() >= MAX_OFF_HOOKS {
+        return Err(TEXT_TOO_MANY.to_string());
+    }
+    let mut next = records.to_vec();
+    next.push(r.clone());
+    let bytes = encoded(&next).map_err(|_| TEXT_NOT_WRITTEN.to_string())?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_PEROUN_CONFIG_BYTES {
+        return Err(TEXT_TOO_MANY.to_string());
+    }
+    Ok((next, bytes))
+}
+
+fn encoded(records: &[OffRecord]) -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec_pretty(&OffFile {
+        version: VERSION,
+        off_hooks: records.to_vec(),
+    })
 }
 
 enum Loaded {
@@ -215,14 +242,9 @@ fn prune(dir: &Path, prefix: &str) {
 }
 
 // Through a new file in the same folder, so a reader sees the old records or the new, never part.
-fn write_atomic(path: &Path, records: &[OffRecord]) -> std::io::Result<()> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let file = OffFile {
-        version: VERSION,
-        off_hooks: records.to_vec(),
-    };
-    let bytes = serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?;
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
@@ -244,7 +266,7 @@ fn write_atomic(path: &Path, records: &[OffRecord]) -> std::io::Result<()> {
         opts.mode(0o600);
     }
     let written = opts.open(&tmp).and_then(|mut out| {
-        out.write_all(&bytes)?;
+        out.write_all(bytes)?;
         out.sync_all()
     });
     let renamed = written.and_then(|()| std::fs::rename(&tmp, path));
