@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: ["release-dry/**"]
 
 permissions: {}
 
@@ -27,18 +28,27 @@ jobs:
             name: macos
             targets: aarch64-apple-darwin x86_64-apple-darwin
             bundles: app,dmg
+            files: Peroun_{v}_aarch64.dmg Peroun_{v}_x64.dmg
           - os: windows-latest
             name: x86_64-pc-windows-msvc
             targets: x86_64-pc-windows-msvc
             bundles: msi,nsis
+            files: Peroun_{v}_x64_en-US.msi Peroun_{v}_x64-setup.exe Peroun_{v}_x64-portable.zip
           - os: ubuntu-22.04
             name: x86_64-unknown-linux-gnu
             targets: x86_64-unknown-linux-gnu
             bundles: deb,rpm,appimage
+            files: Peroun_{v}_amd64.deb Peroun-{v}-1.x86_64.rpm Peroun_{v}_amd64.AppImage
+          - os: ubuntu-22.04-arm
+            name: aarch64-unknown-linux-gnu
+            targets: aarch64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+            files: Peroun_{v}_arm64.deb Peroun-{v}-1.aarch64.rpm Peroun_{v}_aarch64.AppImage
     runs-on: ${{ matrix.os }}
     env:
       TARGETS: ${{ matrix.targets }}
       BUNDLES: ${{ matrix.bundles }}
+      FILES: ${{ matrix.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,7 +84,9 @@ jobs:
         shell: bash
         run: |
           version="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "Dry run: no tag, version $version"
+          elif [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match app version $version"
             exit 1
           fi
@@ -103,12 +115,59 @@ jobs:
             fi
           done
 
+      # Off unless the repository has both certificate secrets; without them the build is unsigned.
+      - name: Use the Windows signing secrets when they exist
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            Write-Output "No signing secrets: the Windows build stays unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "peroun-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          try {
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My `
+              -Password $password | Where-Object HasPrivateKey | Select-Object -First 1
+          } finally {
+            Remove-Item -Force $pfx
+          }
+          if (-not $cert) {
+            Write-Output "::error::the certificate has no private key"
+            exit 1
+          }
+          $windows = [ordered]@{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256" }
+          if ($env:WINDOWS_TIMESTAMP_URL) { $windows.timestampUrl = $env:WINDOWS_TIMESTAMP_URL }
+          New-Item -ItemType Directory -Force target | Out-Null
+          @{ bundle = @{ windows = $windows } } | ConvertTo-Json -Depth 5 |
+            Set-Content -Encoding utf8NoBOM target/windows-sign.json
+
       - name: Build the bundles
         shell: bash
         run: |
+          config=app/src-tauri/tauri.release.conf.json
+          if [ -f target/windows-sign.json ]; then
+            node -e '
+              const fs = require("fs");
+              const [base, over, out] = process.argv.slice(1);
+              const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+              const merge = (a, b) => {
+                for (const [k, v] of Object.entries(b)) a[k] = isObject(v) && isObject(a[k]) ? merge(a[k], v) : v;
+                return a;
+              };
+              const read = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+              fs.writeFileSync(out, JSON.stringify(merge(read(base), read(over)), null, 2));
+            ' "$config" target/windows-sign.json target/release.conf.json
+            config=target/release.conf.json
+          fi
           for target in $TARGETS; do
             npx --no-install tauri build --ci \
-              --config app/src-tauri/tauri.release.conf.json \
+              --config "$config" \
               --target "$target" --bundles "$BUNDLES"
           done
 
@@ -137,7 +196,31 @@ jobs:
           Copy-Item THIRD_PARTY_NOTICES.md, LICENSE, NOTICE $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/Peroun_$($env:VERSION)_x64-portable.zip"
 
+      - name: Check the release files
+        shell: bash
+        run: |
+          shopt -s nullglob
+          expected=" ${FILES//\{v\}/$VERSION} "
+          status=0
+          for path in dist/*; do
+            echo "::notice title=release file::${path#dist/} $(wc -c < "$path" | tr -d ' ')"
+          done
+          for name in $expected; do
+            if [ ! -f "dist/$name" ]; then
+              echo "::error::missing release file $name"
+              status=1
+            fi
+          done
+          for path in dist/*; do
+            case "$expected" in
+              *" ${path#dist/} "*) ;;
+              *) echo "::error::unexpected release file ${path#dist/}"; status=1 ;;
+            esac
+          done
+          exit "$status"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: bundles-${{ matrix.name }}
           path: dist/*
@@ -147,9 +230,12 @@ jobs:
   release:
     name: publish the release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,8 +267,13 @@ jobs:
 
           See the README for the install command on each system. These builds are not signed
           yet; the README gives the first-launch steps. `SHA256SUMS` lists the checksum of every
-          file.
+          file. `gh attestation verify <file> --repo MrArnon/peroun` checks that a file was built
+          by this repository's release workflow.
           EOF
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
 
       - name: Create the release
         env:
