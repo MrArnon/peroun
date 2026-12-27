@@ -14,7 +14,7 @@ export const resetConfigApi = () => {
 const pending = () => new Promise<never>(() => {});
 
 export const createConfigApiMock = () => {
-  resetConfigApi();
+  if (!configMocks.configOverview) resetConfigApi();
   return new Proxy(
     {},
     {
