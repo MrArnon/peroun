@@ -614,16 +614,18 @@ fn shell_runs(body: &str) -> Vec<&str> {
     let mut after_space = true;
     let mut at = 0;
     while let Some(c) = body[at..].chars().next() {
-        if c == '!' && after_space {
-            if let Some(inner) = body[at + 1..].strip_prefix('`') {
-                if let Some(len) = inner.find('`').filter(|&n| n > 0) {
-                    let end = at + 2 + len + 1;
-                    out.push(&body[at..end]);
-                    at = end;
-                    after_space = false;
-                    continue;
-                }
-            }
+        if c == '!'
+            && after_space
+            && let Some(len) = body[at + 1..]
+                .strip_prefix('`')
+                .and_then(|inner| inner.find('`'))
+                .filter(|&n| n > 0)
+        {
+            let end = at + 2 + len + 1;
+            out.push(&body[at..end]);
+            at = end;
+            after_space = false;
+            continue;
         }
         after_space = c.is_whitespace();
         at += c.len_utf8();
