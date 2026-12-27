@@ -235,7 +235,7 @@ fn release_lists_both_indexes() {
     assert_eq!(
         text,
         format!(
-            "Origin: Peroun\nLabel: Peroun\nDate: {DATE}\nArchitectures: amd64 arm64\n\
+            "Origin: Peroun\nLabel: Peroun\nSuite: apt/\nDate: {DATE}\nArchitectures: amd64 arm64\n\
              Description: Peroun releases\nSHA256:\n {} {} Packages\n {} {} Packages.gz\n",
             sha256_hex(&p),
             p.len(),

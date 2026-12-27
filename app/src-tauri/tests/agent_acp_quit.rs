@@ -55,6 +55,8 @@ fn wait_for(limit: Duration, mut f: impl FnMut() -> bool) -> bool {
 fn shutdown_returns_after_the_agent_trees_end() {
     let started = now_ms();
     let decoys: Vec<Child> = (0..DECOYS).map(|_| sleeper()).collect();
+    // Taken after the decoys: spawning them on a loaded runner can outlast the start tolerance.
+    let agents_started = now_ms();
     let mut agents: Vec<Child> = (0..AGENTS).map(|_| sleeper()).collect();
     let list: Vec<Value> = decoys
         .iter()
@@ -62,7 +64,7 @@ fn shutdown_returns_after_the_agent_trees_end() {
         .chain(
             agents
                 .iter()
-                .map(|c| json!({ "pid": c.id(), "startMs": started })),
+                .map(|c| json!({ "pid": c.id(), "startMs": agents_started })),
         )
         .collect();
     let dir = tempfile::tempdir().unwrap();
