@@ -155,15 +155,91 @@ folder's list 0.34 ms and a title search 0.37 ms (3.0 ms when all 5,000 match).
 
 ## Gates
 
-<!-- controller: gates -->
+Run on `lane/p6-int` after every lane, both integration passes, the fix wave and the merge of
+`main`'s post-0.8.0 fixes (`c5a9c25`), with the visual lane's last fixes merged after (`93c1794`).
+
+| Check | Result |
+| --- | --- |
+| `cargo xtask check` on macOS | Pass in 393.0 s at `6701c3b`: 1,401 Rust tests run, 1,401 passed, 52 skipped; UI and sidecar suites pass; line coverage floors hold (`app/src-tauri` 81.8% after the second integration pass, from 79.96% before it) |
+| `cargo xtask windows-check` (x86_64-pc-windows-gnu) | Pass |
+| `cargo xtask linux` (a Linux container) | Pass in 876.7 s at `c5a9c25`: 1,404 tests run, 1,404 passed, 52 skipped; the first run filled the container disk and the second found two budget tests over 120 s under coverage, a quadratic step in `splitText` (fixed, 130 s to 0.7 s) |
+| CI on macOS, Windows and Linux | <!-- controller: ci --> |
+| Release workflow publishes "Peroun 0.9.0", with the installer sizes | <!-- controller: release --> |
+| Product-name sweep of `app/ui/src`, `sidecar/src` and `app/src-tauri/src` | Pass: no line added since 0.8.0 names a product in text a person reads; the hits are identifiers (the default backend's module and field names, its session kind) |
 
 ## Bundle
 
-<!-- controller: bundle -->
+`cd app/ui && npx vite build` in each tree, then `gzip.compress(data, 9)` in `python3 -I` on each
+built file. The gate's bundle step was replayed separately with the repository's own `xtask::budget`
+functions (`required_lazy_budgets`, `measure`, `check`, `check_lazy`) after the same `vite build
+app/ui --outDir target/ui-dist --emptyOutDir` that `cargo xtask check` runs; there is still no
+`cargo xtask` subcommand for the bundle step alone, so a scratch binary outside the repository
+called the budget functions, as in Plan 5.
+
+| Part | Budget | 0.8.0 (`v0.8.0`) | 0.9.0 head `6701c3b` | Change from 0.8.0 |
+| --- | --- | --- | --- | --- |
+| Initial JavaScript | 170 KiB gate; plan cap 173,880 B | 172,720 B | 173,594 B (gate's measure 173,832 B, 169.8 KB; gzip -9 in the gate's out dir 173,590 B) | +874 B |
+| Initial CSS | 20 KiB | 9,523 B | 9,564 B (gate 9,574 B, 9.3 KB) | +41 B |
+| `PlanCard` (P6-T02 move) | 2 KiB | in the first chunk | 597 B | moved |
+| `HooksItem` (P6-T02 move) | 2 KiB | in the first chunk | 625 B | moved |
+| `AgentSettings` | 4 KiB | new | 3,192 B, plus 518 B CSS (`agent-settings`) | new |
+| `AgentPlan` | 2 KiB | new | 461 B | new |
+| `SignInCard` | 2 KiB | new | 639 B | new |
+| `AgentOptions` | 3 KiB | new | 593 B | new |
+| `ListedSession` | 2 KiB | new | 610 B | new |
+| `agentsShared` | 2 KiB | new | not built (see concerns) | new budget |
+| New lazy CSS `chat` | none (CSS) | new | 638 B | new |
+
+Other chunks that changed by more than a few bytes (not in the task's list): `SessionMenu` 1,833 →
+2,379 B (+546, of 4 KiB); `NewSessionDialog` 2,245 → 2,594 B (+349, of 3 KiB, 478 B left);
+`SettingsView` 2,799 → 2,879 B (+80, of 3 KiB, 193 B left); `viewerShared` seven files 6,359 B → six
+files 5,649 B (−710, of 8 KiB; the split changed); `dropping` −27 B, `QuickOpen` −21 B, `ViewerView`
+−20 B, `editorLanguage` −19 B, `CodeView` −18 B; every other chunk within ±15 B. `editorLibrary`
+120,714 B (gate: 117.9 of 118 KB, unchanged). All built files together: 1,097,753 B (0.8.0),
+1,106,575 B (0.9.0 head), +8,822 B.
+
+Checks:
+
+| Check | Figures | Result |
+| --- | --- | --- |
+| Initial JS within 1,536 B over 0.8.0 after P6-T02's moves (M1's moved build 172,344 B, spec and `s8-acp-probe.md`) | 173,594 − 172,344 = 1,250 B | Pass, 286 B headroom |
+| Under the binding plan cap 173,880 B | 173,594 B (173,590 B in the gate's out dir) | Pass, 286 B headroom (48 B by the gate's own flate2 measure, 173,832 B) |
+| Initial JS against the 0.8.0 build as built here | 173,594 − 172,720 = +874 B | Within 1,536 B |
+| Gate: initial chunks under 170 KB JS / 20 KB CSS | 169.8 KB and 9.3 KB by the gate's measure | Pass (248 B under 174,080 B) |
+| Gate: no lazy chunk without a budget, none over its budget, none loading up front | `check_lazy` returned Ok over all 61 budgets; 60 built, `agentsShared` reported "not built" | Pass |
+| The 0.8.0 tag against Plan 5's record | 172,720 B initial JS, as recorded for `826321d` | Same |
 
 ## Binary
 
-<!-- controller: binary -->
+`cargo build --release -p peroun --features tauri/custom-protocol` with each tree's own UI build, as
+in Plans 4 and 5. Only file sizes were read; no binary was run.
+
+| Build | `target/release/peroun` | Change | Build time |
+| --- | --- | --- | --- |
+| 0.8.0 (`v0.8.0`, `f5788de`) | 14,160,976 B | — (Plan 5's record for `826321d`: 14,160,960 B) | 283 s (cold target dir) |
+| 0.9.0 head (`6701c3b`) | 14,557,984 B | +397,008 B (+0.38 MiB, +2.8 %) | 244 s (cold target dir) |
+
+Where the growth goes (estimates):
+
+| Part | 0.8.0 | 0.9.0 | Change | How measured |
+| --- | --- | --- | --- | --- |
+| Embedded interface (all `dist` files, brotli quality 9 as the framework embeds them in release) | 1,134,195 B | 1,142,287 B | +8,092 B | `brotli -q 9` per file, summed; raw `dist` 4,104,047 → 4,125,212 B |
+| `peroun-agents` machine code | — | 28,064–79,408 B | new | estimate, see below |
+| The rest (the agent host, history, settings, consent and event code in the app crate, about 2,340 lines added there since 0.8.0, and the other crates' changes, with their unwind tables and constants) | | | about +310–361 KB | remainder |
+
+The share of `peroun-agents` is an estimate, made as the Plan 5 lane did: `cargo bloat` is not
+installed (nothing was installed). A third release build with `CARGO_PROFILE_RELEASE_STRIP=false`
+(18,336,984 B unstripped, 260 s, in a scratch target dir since deleted) was read with `nm -n -m`,
+and each `__text` symbol's size taken as the distance to the next symbol. The low figure counts
+symbols whose v0-mangled path starts in the crate; the high figure counts every symbol that names
+the crate anywhere, including generic code instantiated over its types by the app crate. With LTO
+and one codegen unit, code inlined into the app crate's callers is not counted, and unwind tables
+and constants are left out. So `peroun-agents` is roughly 28–79 KB of the 10,474,872 B `__text`
+section (0.27–0.76 %), about 0.2–0.5 % of the shipped binary. The crate embeds no files (no
+`include_bytes!`/`include_str!`; the agent table is Rust constants), and `Cargo.lock` gains no
+third-party crate since 0.8.0 (only `peroun-agents`). For reference in the same build: `peroun-lsp`
+110,400–237,412 B, `peroun-edit` 15,272–17,956 B, `peroun-paths` 20,232–39,704 B, the app crate
+(`peroun_lib`) 893,760 B first-crate. Installer sizes come from the release workflow, not this lane.
 
 ## Agents
 
@@ -193,11 +269,38 @@ macOS.
 
 ## Cross-lane tests
 
-<!-- controller: e2e -->
+`app/src-tauri/tests/agents_end_to_end.rs` (`fe37d54`), with a fake sidecar that logs each
+request, a fake consent, a host on that sidecar, agent settings on a temporary folder and an
+index on a temporary file; each test calls the function its command calls. All three pass, and no
+composition bug turned up:
+
+- `refresh_needs_consent_end_to_end`: "Cancel" asks once, answers "The agent was not started" and
+  sends no listing; "Start" sends one listing and the rows land.
+- `closed_without_consent_lists_nothing`: a closed session of an agent without consent lists
+  nothing and asks nothing; with consent its close lists once and the rows land. It starts the
+  machine's login shell for the search path (capped at 5 s).
+- `removing_a_custom_agent_removes_its_rows`: only that agent's rows go, and its id then resolves
+  as unknown.
+
+Removing the consent check in `after_event_with` made the second test fail, as it should.
 
 ## Browser checks
 
-<!-- controller: browser -->
+On the demo build served on `127.0.0.1`, headlessly in the test browser driver, from
+`lane/p6-v` (`c3123bf` scenes, `e26d3b3` and `767cded` fixes): the 9 new scenes plus `chat`,
+`live`, `settings` and `editor`, in light and dark, at 1280×800, 900×700 and 1280×1200.
+
+- 78 of 78 states pass: no page scroll, `.app` fills the window, no element past its box in
+  `agent-options`, `agent-settings` and `new-session-agent`, no text cut, no console errors.
+- Fresh loads of the empty app, `live` and `chat` fetch none of `AgentSettings`, `AgentPlan`,
+  `SignInCard`, `AgentOptions`, `ListedSession` or `agentsShared`.
+- No request leaves the app's origin while each new scene is open, nor during "Sign in" and "Try
+  again", picking a mode and an option, "Check" and "Read sessions", "Resume" and "Show output".
+- Fixed in one wave and shot again: unstyled sign-in and "Show output" buttons, the resume
+  panel's button touching its hint, and an undersized in-progress plan mark.
+- Accepted: the modes menu and the options menu cannot be open together (opening one closes the
+  other); `agent-error` closes a running session in its step, since a session closed at load has
+  no tab to restore; the permission card for an edit shows the file path only, as the task says.
 
 ## Final review
 
@@ -335,7 +438,8 @@ the four that matter most are under [Open: maintainer](#open-maintainer).
   integration pass found the cause, a quadratic split of long text pieces, and raised the core's
   coverage to 81.78 %.
 - On `main`, the language servers' CI job went red when a cache restored `target/lsp-servers/`
-  without its program links; CI now installs them fresh (`f620fe627464ee32fce198198aeea2a36f644c7b`).
+  without its program links; CI now installs them fresh
+  (`f620fe627464ee32fce198198aeea2a36f644c7b`).
   A notebook range test raced a fake list's subscribe effect and was fixed in its harness
   (`163e4cc2378ea4fe415d542b4d310beebcfb2010`); the pattern to watch is a test that drives a mock
   right after `findBy`, before passive effects run.
