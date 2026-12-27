@@ -2,10 +2,10 @@
 id: P8-S1
 title: "Agent configuration probe"
 plan: plan-8-agent-configuration
-status: in-progress
+status: done
 depends_on: [P7-T01]
 test_commit: null
-feat_commit: null
+feat_commit: ff109394bd7317857a5121d9d6ab583705c8c3b5
 ---
 
 # P8-S1: Agent configuration probe
