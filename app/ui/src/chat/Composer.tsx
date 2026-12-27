@@ -1,5 +1,7 @@
 import {
+  type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type RefObject,
   useEffect,
   useId,
@@ -8,9 +10,17 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { Attachment, ConfigOption, ModelOption, SlashCommand } from "../agent-types";
+import type {
+  AgentMode,
+  Attachment,
+  ConfigOption,
+  Feature,
+  ModelOption,
+  SlashCommand,
+} from "../agent-types";
 import { AgentOptionsSlot } from "../agents/AgentOptionsSlot";
 import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
+import { visibleText } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
@@ -20,7 +30,7 @@ import "./composer-extras.css";
 import { MentionList } from "./mentions/MentionList";
 import { insertMention, mentionAt } from "./mentions/mentionToken";
 import { useMentions } from "./mentions/useMentions";
-import { nextMode, shiftTabCycles } from "./modeCycle";
+import { nextIn, nextMode, shiftTabCycles } from "./modeCycle";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
@@ -55,6 +65,11 @@ type Props = {
   /** Another agent's own options, shown in its options menu. */
   agentOptions?: ConfigOption[];
   onSetOption?: (configId: string, value: string | boolean) => void;
+  /** Another agent's own modes, shown instead of the permission modes. */
+  agentModes?: { current: string | null; modes: AgentMode[] } | null;
+  onSetAgentMode?: (modeId: string) => void;
+  /** What the session can do; null or absent means everything. */
+  features?: Feature[] | null;
   context?: { usedTokens: number; windowTokens: number | null } | null;
 };
 
@@ -64,6 +79,7 @@ const MAX_ROWS = 12;
 const EDGE = 8;
 
 const NOT_ATTACHED = "Could not attach that.";
+const NO_IMAGES = "This agent does not take images";
 
 // Shown until the attaching chunk is in, and for good if it cannot load: what will be sent
 // stays visible.
@@ -95,6 +111,91 @@ function useKeepInPane(menu: RefObject<HTMLElement | null>, shown: boolean) {
   }, [menu, shown]);
 }
 
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
+const menuItems = (list: RefObject<HTMLElement | null>, role = '[role^="menuitem"]') => [
+  ...(list.current?.querySelectorAll<HTMLElement>(role) ?? []),
+];
+
+/**
+ * A pill and its menu: opening focuses the checked item, else the first; outside clicks and blur
+ * close it; arrows walk its items in order.
+ */
+function useMenu(disabled: boolean, onHide?: () => void) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const shown = open && !disabled;
+  useKeepInPane(list, shown);
+  const hide = () => {
+    setOpen(false);
+    onHide?.();
+  };
+  const close = (refocus: boolean) => {
+    hide();
+    if (refocus) pill.current?.focus();
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it listens while the menu shows
+  useEffect(() => {
+    if (!shown) return;
+    const items = menuItems(list);
+    (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) hide();
+    };
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [shown]);
+  const onMenuKey = (e: KeyboardEvent) => {
+    const items = menuItems(list);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to = (
+      { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 } as Record<
+        string,
+        number
+      >
+    )[e.key];
+    if (to !== undefined) {
+      e.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "Tab") close(false);
+  };
+  const pillProps = {
+    ref: pill,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": shown,
+    "aria-controls": shown ? menuId : undefined,
+    disabled,
+    onMouseDown: keepFocus,
+    // Rendered at once, so the menu is there even when the click runs inside a batched update.
+    onClick: () => (shown ? close(false) : flushSync(() => setOpen(true))),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true);
+      }
+    },
+  };
+  const listProps = {
+    ref: list,
+    id: menuId,
+    className: "mode-list",
+    onKeyDown: onMenuKey,
+    // Keeps focus in the menu on click, where WebKit would otherwise blur it first.
+    onMouseDown: keepFocus,
+    onBlur: (e: FocusEvent) => {
+      if (!root.current?.contains(e.relatedTarget as Node | null)) hide();
+    },
+  };
+  return { root, list, shown, close, pillProps, listProps };
+}
+
 export function Composer({
   sessionKey,
   cwd,
@@ -117,8 +218,15 @@ export function Composer({
   onSetEffort,
   agentOptions = [],
   onSetOption,
+  agentModes,
+  onSetAgentMode,
+  features,
   context,
 }: Props) {
+  const takes = (f: Feature) => !features || features.includes(f);
+  const agentList = agentModes?.modes.length && onSetAgentMode ? agentModes.modes : null;
+  const agentMode = agentModes?.current ?? null;
+  const agentName = (id: string | null) => agentList?.find((m) => m.id === id)?.name ?? null;
   const [ownValue, setOwnValue] = useState("");
   const value = shownValue ?? ownValue;
   const onChange = (text: string) => {
@@ -139,7 +247,7 @@ export function Composer({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a report or a refusal is the trigger
   useEffect(() => {
     askedMode.current = null;
-  }, [mode, modeNote, modeRefusals]);
+  }, [mode, modeNote, modeRefusals, agentModes]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
   const adding = (call: Promise<Attachment | Attachment[]>) => {
@@ -289,6 +397,7 @@ export function Composer({
             const files = [...(e.clipboardData?.files ?? [])];
             if (!files.length) return;
             e.preventDefault();
+            if (!takes("images")) return setStatus(NO_IMAGES);
             loadAttaching().then(
               (m) => m.paste(sessionKey, files, setStatus),
               () => setStatus(NOT_ATTACHED),
@@ -334,15 +443,21 @@ export function Composer({
               !e.altKey &&
               !e.metaKey &&
               shiftTabCycles() &&
-              !disabled &&
-              mode &&
-              onSetMode
+              !disabled
             ) {
+              const set = agentList ? onSetAgentMode : mode && onSetMode;
+              if (!set) return;
               e.preventDefault();
-              const next = nextMode(askedMode.current ?? mode);
+              const from = askedMode.current ?? (agentList ? agentMode : mode) ?? null;
+              const next = agentList
+                ? nextIn(
+                    agentList.map((m) => m.id),
+                    from,
+                  )
+                : nextMode(from);
               askedMode.current = next;
-              onSetMode(next);
-              setModeSaid(`Mode: ${modeLabel(next)}`);
+              set(next);
+              setModeSaid(`Mode: ${agentList ? agentName(next) : modeLabel(next)}`);
             }
           }}
         />
@@ -357,14 +472,31 @@ export function Composer({
           >
             {glyph && <glyph.Paperclip />}
           </button>
-          {mode && onSetMode && (
-            <ModeMenu
-              mode={mode}
-              fromSettings={modeFromSettings}
-              note={modeNote}
+          {agentList ? (
+            <ChoiceMenu
+              label="Mode"
+              value={agentMode}
+              valueLabel={agentName(agentMode)}
+              title="Mode"
+              choices={agentList.map((m) => ({
+                value: m.id,
+                label: m.name,
+                tip: m.description,
+              }))}
               disabled={disabled}
-              onSelect={onSetMode}
+              onSelect={onSetAgentMode as (id: string) => void}
             />
+          ) : (
+            mode &&
+            onSetMode && (
+              <ModeMenu
+                mode={mode}
+                fromSettings={modeFromSettings}
+                note={modeNote}
+                disabled={disabled}
+                onSelect={onSetMode}
+              />
+            )
           )}
           {models.length > 0 && onSetModel && (
             <ChoiceMenu
@@ -391,7 +523,7 @@ export function Composer({
               onSelect={onSetModel}
             />
           )}
-          {efforts.length > 0 && onSetEffort && (
+          {efforts.length > 0 && onSetEffort && takes("effort") && (
             <ChoiceMenu
               label="Effort"
               value={effort}
@@ -457,84 +589,26 @@ type ModeMenuProps = {
   onSelect: (mode: string) => void;
 };
 
-const MORE = "\u0000more";
-
 function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProps) {
-  const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const pill = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const items = useRef(new Map<string, HTMLButtonElement>());
-  const focusNext = useRef<string | null>(null);
-  const menuId = useId();
+  const { root, list, shown, close, pillProps, listProps } = useMenu(disabled, () =>
+    setMore(false),
+  );
   const noteId = useId();
   const sourceId = useId();
-  const shown = open && !disabled;
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
   const icon = Object.hasOwn(MODE_ICON, mode) ? MODE_ICON[mode] : null;
   const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
-  useKeepInPane(list, shown);
 
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    setMore(false);
-    if (refocus) pill.current?.focus();
-  };
-
+  // Opening "More" moves focus to its first mode.
   useEffect(() => {
-    if (!shown) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) {
-        setOpen(false);
-        setMore(false);
-      }
-    };
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [shown]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves only when the menu opens or grows
-  useEffect(() => {
-    if (!shown) return;
-    const target = focusNext.current ?? mode;
-    focusNext.current = null;
-    (items.current.get(target) ?? items.current.get(MAIN_MODES[0].value))?.focus();
-  }, [shown, moreShown]);
-
-  const ordered = () =>
-    [...MAIN_MODES.map((m) => m.value), MORE, ...(moreShown ? MORE_MODES.map((m) => m.value) : [])]
-      .map((v) => items.current.get(v))
-      .filter((i): i is HTMLButtonElement => i !== undefined);
-
-  const onMenuKey = (e: KeyboardEvent) => {
-    const list = ordered();
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
-    const move = (n: number) => {
-      e.preventDefault();
-      list[(n + list.length) % list.length]?.focus();
-    };
-    if (e.key === "ArrowDown") move(at + 1);
-    else if (e.key === "ArrowUp") move(at - 1);
-    else if (e.key === "Home") move(0);
-    else if (e.key === "End") move(list.length - 1);
-    else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close(true);
-    } else if (e.key === "Tab") close(false);
-  };
-
-  const keep = (value: string) => (el: HTMLButtonElement | null) => {
-    if (el) items.current.set(value, el);
-    else items.current.delete(value);
-  };
+    if (more) menuItems(list, '[role="menuitemradio"]')[MAIN_MODES.length]?.focus();
+  }, [more, list]);
 
   const radio = (m: ModeOption) => (
     <button
       key={m.value}
-      ref={keep(m.value)}
       type="button"
       role="menuitemradio"
       aria-checked={m.value === mode}
@@ -552,27 +626,14 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   return (
     <div className="mode-menu" ref={root}>
       <button
-        ref={pill}
+        {...pillProps}
         type="button"
         className="mode-pill permission-pill"
         aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={shown}
-        aria-controls={shown ? menuId : undefined}
         aria-describedby={note ? noteId : fromSettings ? sourceId : undefined}
         title={
           note ?? (fromSettings ? "Permission mode, from your agent settings" : "Permission mode")
         }
-        disabled={disabled}
-        onMouseDown={(e) => e.preventDefault()}
-        // Rendered at once, so the menu is there even when the click runs inside a batched update.
-        onClick={() => (shown ? close(false) : flushSync(() => setOpen(true)))}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
       >
         {note && <Icon name="info" />}
         {icon && (
@@ -594,34 +655,16 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
         </span>
       )}
       {shown && (
-        <div
-          ref={list}
-          id={menuId}
-          role="menu"
-          aria-label="Permission mode"
-          className="mode-list"
-          onKeyDown={onMenuKey}
-          // Keeps focus in the menu on click, where WebKit would otherwise blur it first.
-          onMouseDown={(e) => e.preventDefault()}
-          onBlur={(e) => {
-            if (!root.current?.contains(e.relatedTarget as Node | null)) {
-              setOpen(false);
-              setMore(false);
-            }
-          }}
-        >
+        <div {...listProps} role="menu" aria-label="Permission mode">
           {MAIN_MODES.map(radio)}
           <button
-            ref={keep(MORE)}
             type="button"
             role="menuitem"
             className="mode-more"
             aria-expanded={moreShown}
             tabIndex={-1}
             onClick={() => {
-              if (moreShown) return;
-              focusNext.current = MORE_MODES[0].value;
-              setMore(true);
+              if (!moreShown) setMore(true);
             }}
           >
             <Icon name={moreShown ? "chevron-down" : "chevron-right"} />
@@ -634,7 +677,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   );
 }
 
-type Choice = { value: string; label: string; detail?: string };
+type Choice = { value: string; label: string; detail?: string; tip?: string | null };
 
 type ChoiceMenuProps = {
   label: string;
@@ -659,94 +702,23 @@ function ChoiceMenu({
   disabled,
   onSelect,
 }: ChoiceMenuProps) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const pill = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const shown = open && !disabled;
-  useKeepInPane(list, shown);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) pill.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!shown) return;
-    const onPointer = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [shown]);
-
-  useEffect(() => {
-    if (!shown) return;
-    const items = [
-      ...(list.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
-    ];
-    (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
-  }, [shown]);
-
-  const onMenuKey = (e: KeyboardEvent) => {
-    const items = [
-      ...(list.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
-    ];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const move = (n: number) => {
-      e.preventDefault();
-      items[(n + items.length) % items.length]?.focus();
-    };
-    if (e.key === "ArrowDown") move(at + 1);
-    else if (e.key === "ArrowUp") move(at - 1);
-    else if (e.key === "Home") move(0);
-    else if (e.key === "End") move(items.length - 1);
-    else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close(true);
-    } else if (e.key === "Tab") close(false);
-  };
+  const { root, shown, close, pillProps, listProps } = useMenu(disabled);
 
   return (
     <div className="mode-menu" ref={root}>
       <button
-        ref={pill}
+        {...pillProps}
         type="button"
         className="mode-pill"
         aria-label={`${label}: ${valueLabel ?? NOT_REPORTED}`}
-        aria-haspopup="menu"
-        aria-expanded={shown}
-        aria-controls={shown ? menuId : undefined}
         title={title}
-        disabled={disabled}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => (shown ? close(false) : flushSync(() => setOpen(true)))}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
       >
-        <span className="choice-value">{valueLabel ?? label}</span>
+        <span className="choice-value">{visibleText(valueLabel ?? label)}</span>
         {suffix && valueLabel !== null && <span className="mode-source">{suffix}</span>}
         <Icon name="chevron-down" />
       </button>
       {shown && (
-        <div
-          ref={list}
-          id={menuId}
-          role="menu"
-          aria-label={label}
-          className="mode-list"
-          onKeyDown={onMenuKey}
-          onMouseDown={(e) => e.preventDefault()}
-          onBlur={(e) => {
-            if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
-          }}
-        >
+        <div {...listProps} role="menu" aria-label={label}>
           {choices.map((c, n) => (
             <button
               key={c.value}
@@ -754,7 +726,8 @@ function ChoiceMenu({
               role="menuitemradio"
               aria-checked={c.value === value}
               aria-label={c.label}
-              aria-describedby={c.detail ? `${menuId}-${n}` : undefined}
+              aria-describedby={c.detail ? `${listProps.id}-${n}` : undefined}
+              title={c.tip ?? undefined}
               tabIndex={-1}
               onClick={() => {
                 close(true);
@@ -763,9 +736,9 @@ function ChoiceMenu({
             >
               <Icon name="check" />
               <span className="choice-text">
-                <span>{c.label}</span>
+                <span>{visibleText(c.label)}</span>
                 {c.detail && (
-                  <span id={`${menuId}-${n}`} className="choice-detail">
+                  <span id={`${listProps.id}-${n}`} className="choice-detail">
                     {c.detail}
                   </span>
                 )}

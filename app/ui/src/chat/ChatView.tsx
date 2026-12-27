@@ -9,13 +9,16 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { AgentResponse, SentImage } from "../agent-types";
+import type { AgentResponse, Feature, SentImage } from "../agent-types";
 import {
+  agentAuthenticate,
   agentFork,
   agentInterrupt,
   agentPrompt,
   agentRespond,
   agentRewindFiles,
+  agentSetAgentMode,
+  agentSetConfig,
   agentSetEffort,
   agentSetMode,
   agentSetModel,
@@ -207,6 +210,8 @@ function ChatSession({
     [sessionKey, onForked, dispatch, fail],
   );
   const onRewind = useCallback((uuid: string) => act(uuid, ""), [act]);
+  const { features, agentModes, options } = state;
+  const has = (f: Feature) => !features || features.includes(f);
   const messageActions = useMemo(
     () =>
       ({
@@ -217,27 +222,18 @@ function ChatSession({
       }) as const,
     [state.closed, state.running, busy, onRewind, act],
   );
-
-  const setMode = useCallback(
-    (mode: string) => {
-      agentSetMode(sessionKey, mode).catch((e) => fail(e, false));
-    },
-    [sessionKey, fail],
+  // The mode menu and the model picker carry these two.
+  const model = options.find((o) => o.type === "select" && o.category === "model");
+  const shownOptions = options.filter((o) => o !== model && o.id !== agentModes?.configId);
+  // The call answers at once; the card waits for the next sign-in request or `ready`.
+  const onSignIn = useCallback(
+    (methodId: string) => agentAuthenticate(sessionKey, methodId),
+    [sessionKey],
   );
+  const onRetry = useCallback(() => agentAuthenticate(sessionKey, ""), [sessionKey]);
 
-  const setModel = useCallback(
-    (model: string) => {
-      agentSetModel(sessionKey, model).catch((e) => fail(e, false));
-    },
-    [sessionKey, fail],
-  );
-
-  const setEffort = useCallback(
-    (level: string) => {
-      agentSetEffort(sessionKey, level).catch((e) => fail(e, false));
-    },
-    [sessionKey, fail],
-  );
+  // A failed call shows as a notice; the agent's own report changes the chat.
+  const quietly = (call: Promise<unknown>) => void call.catch((e) => fail(e, false));
 
   return (
     <section className="chat-view">
@@ -265,7 +261,10 @@ function ChatSession({
           items={state.items}
           onRespond={respond}
           onEdit={setDraft}
-          messageActions={messageActions}
+          onSignIn={onSignIn}
+          onRetry={onRetry}
+          // Each action rewinds files, forks, or both, so the menu needs both.
+          messageActions={has("rewind") && has("fork") ? messageActions : undefined}
         />
       </LinkRoot.Provider>
       {state.closed && onRestart && (
@@ -275,11 +274,13 @@ function ChatSession({
           </button>
         </div>
       )}
-      <TasksSlot
-        sessionKey={sessionKey}
-        tasks={Object.values(state.tasks ?? {})}
-        onClearFinished={() => dispatch({ kind: "clearFinishedTasks" })}
-      />
+      {has("tasks") && (
+        <TasksSlot
+          sessionKey={sessionKey}
+          tasks={Object.values(state.tasks ?? {})}
+          onClearFinished={() => dispatch({ kind: "clearFinishedTasks" })}
+        />
+      )}
       <Suspense
         fallback={
           queued > 0 && (
@@ -319,16 +320,22 @@ function ChatSession({
             fail(e, false);
           });
         }}
-        mode={state.mode}
+        // Another agent offers only its own modes.
+        mode={features ? null : state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
         modeRefusals={state.modeRefusals}
-        onSetMode={setMode}
+        onSetMode={(mode) => quietly(agentSetMode(sessionKey, mode))}
         models={state.models}
         model={state.model}
         effort={state.effort}
-        onSetModel={setModel}
-        onSetEffort={setEffort}
+        onSetModel={(model) => quietly(agentSetModel(sessionKey, model))}
+        onSetEffort={(level) => quietly(agentSetEffort(sessionKey, level))}
+        agentModes={agentModes}
+        onSetAgentMode={(id) => quietly(agentSetAgentMode(sessionKey, id))}
+        agentOptions={shownOptions}
+        onSetOption={(id, value) => quietly(agentSetConfig(sessionKey, id, value))}
+        features={features}
         context={state.context}
       />
     </section>
