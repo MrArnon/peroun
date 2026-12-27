@@ -41,12 +41,14 @@ fn plan_test_files(root: &Path) -> Vec<PathBuf> {
         n.starts_with("config_") && n.ends_with(".rs")
     };
     if let Ok(entries) = fs::read_dir(root.join("app/src-tauri/tests")) {
-        out.extend(
-            entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file() && rust(p)),
-        );
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() && name_of(&path).starts_with("config_") {
+                let rs = |p: &Path| p.extension().is_some_and(|e| e == "rs");
+                under(&path, &rs, &mut out);
+            } else if path.is_file() && rust(&path) {
+                out.push(path);
+            }
+        }
     }
     let sidecar = |p: &Path| {
         let n = name_of(p);
@@ -285,5 +287,37 @@ fn config_tests_use_their_own_env() {
         found.len(),
         planted.len(),
         "nothing else is flagged: {found:#?}"
+    );
+}
+
+#[test]
+fn shared_config_harness_folders_are_scanned() {
+    let tmp = tempfile::tempdir().unwrap();
+    plant(
+        tmp.path(),
+        "app/src-tauri/tests/config_common/mod.rs",
+        "let e = Env::current();",
+    );
+    plant(
+        tmp.path(),
+        "app/src-tauri/tests/config_common/deep/x.rs",
+        "std::env::var(\"HOME\")",
+    );
+    plant(
+        tmp.path(),
+        "app/src-tauri/tests/other_common/mod.rs",
+        "let e = Env::current();",
+    );
+    let mut hits: Vec<(String, &'static str)> = scan(tmp.path(), None)
+        .into_iter()
+        .map(|(p, k)| (name_of(p.parent().unwrap()) + "/" + &name_of(&p), k))
+        .collect();
+    hits.sort();
+    assert_eq!(
+        hits,
+        [
+            ("config_common/mod.rs".to_string(), "Env::current()"),
+            ("deep/x.rs".to_string(), "env::var of a home variable"),
+        ]
     );
 }
