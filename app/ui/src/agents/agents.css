@@ -1,0 +1,107 @@
+.agent-badge {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+}
+
+.listed-session {
+  padding: 16px;
+}
+
+.listed-session dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.sidebar-status:empty {
+  margin-block: 0;
+}
+
+.agent-list {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-ui);
+}
+
+.agent-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+}
+
+.agent-row-line,
+.agent-row-actions,
+.agent-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.agent-row code {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.agent-settings button {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.agent-settings button:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
+
+.agent-settings button:hover:not(:disabled) {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.agent-confirm p,
+.agent-row > p {
+  margin: 0;
+}
+
+.agent-description {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--space-3);
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.agent-description div {
+  display: contents;
+}
+
+.agent-description dd {
+  margin: 0;
+}
+
+.agent-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  resize: vertical;
+}

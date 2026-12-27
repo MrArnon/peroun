@@ -8,8 +8,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { type Agents, AgentsContext, withMarks } from "../agents/AgentBadge";
 import { ListedSessionSlot } from "../agents/ListedSessionSlot";
 import {
+  type AgentInfo,
   type AgentState,
   agentClose,
   agentHistory,
@@ -17,6 +19,7 @@ import {
   agentSetEffort,
   agentSetModel,
   agentStart,
+  agentsList,
   knownRepos,
   type LiveSession,
   onAgentEvent,
@@ -536,6 +539,25 @@ export function Workspace() {
 
   useEffect(() => loadProfileNames(), [loadProfileNames]);
 
+  const [agentInfos, setAgentInfos] = useState<readonly AgentInfo[]>([]);
+  const inSettings = shownView === "settings";
+  // Settings → Agents may have changed them.
+  useEffect(() => {
+    if (!inSettings)
+      attempt(() => agentsList()).then(
+        (l) => Array.isArray(l?.agents) && setAgentInfos(l.agents),
+        () => {},
+      );
+  }, [inSettings]);
+  const agents = useMemo<Agents>(
+    () => ({
+      list: agentInfos,
+      of: (id) =>
+        state.live.find((l) => l.key === id || l.agentSessionId === id)?.agentId ?? undefined,
+    }),
+    [agentInfos, state.live],
+  );
+
   useEffect(() => {
     try {
       return onAgentEvent((p) => {
@@ -592,12 +614,14 @@ export function Workspace() {
         cwd = made.path;
         branch = made.branch;
       }
+      const { agentId } = v;
       const inherit = v.profileId === "inherit";
       const mode = startMode(v.permissionMode);
       const key = await agentStart({
         cwd,
         ...(mode ? { permissionMode: mode } : {}),
         ...(inherit ? {} : { profileId: v.profileId }),
+        ...(agentId ? { agentId } : {}),
         initGit: initGit(),
       });
       chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
@@ -614,6 +638,7 @@ export function Workspace() {
           profileId: inherit ? null : v.profileId,
           permissionMode: mode ?? null,
           state: lastState.current.get(key) ?? "starting",
+          agentId,
         },
       });
     } catch (e) {
@@ -621,38 +646,48 @@ export function Workspace() {
     }
   };
 
-  const continueInChat = async (sessionId: string, cwd: string | null, paneId: number) => {
-    if (!cwd) {
-      fail(paneId, "This session has no working directory to continue in");
-      return;
-    }
-    try {
-      const mode = startMode();
-      const key = await agentStart({
+  const resume = async (
+    sessionId: string,
+    cwd: string | null,
+    paneId: number,
+    agentId?: string,
+  ) => {
+    if (!cwd) throw new Error("This session has no working directory to continue in");
+    const mode = agentId ? undefined : startMode();
+    const key = await agentStart({
+      cwd,
+      resumeId: sessionId,
+      ...(mode ? { permissionMode: mode } : {}),
+      ...(agentId ? { agentId } : {}),
+      initGit: !agentId && initGit(),
+    });
+    chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
+    chats.settle(key);
+    rememberBranch(key, transcriptBranches.current.get(sessionId));
+    dispatch({
+      type: "addChat",
+      paneId,
+      session: {
+        key,
         cwd,
         resumeId: sessionId,
-        ...(mode ? { permissionMode: mode } : {}),
-        initGit: initGit(),
-      });
-      chats.dispatch(key, { kind: "modeRequested", mode: mode ?? null });
-      chats.settle(key);
-      rememberBranch(key, transcriptBranches.current.get(sessionId));
-      dispatch({
-        type: "addChat",
-        paneId,
-        session: {
-          key,
-          cwd,
-          resumeId: sessionId,
-          agentSessionId: null,
-          profileId: null,
-          permissionMode: mode ?? null,
-          state: lastState.current.get(key) ?? "starting",
-        },
-      });
-    } catch (e) {
-      fail(paneId, e);
-    }
+        agentSessionId: null,
+        profileId: null,
+        permissionMode: mode ?? null,
+        state: lastState.current.get(key) ?? "starting",
+        agentId,
+      },
+    });
+  };
+  const continueInChat = (sessionId: string, cwd: string | null, paneId: number) =>
+    resume(sessionId, cwd, paneId).catch((e) => fail(paneId, e));
+
+  // A tab that already runs the agent's session is focused rather than started again.
+  const resumeListed = (row: SessionRow, paneId: number) => {
+    const id = row.agentSessionId;
+    if (!id) return Promise.reject(new Error("This session has no agent session id"));
+    const open = state.live.find((l) => l.agentSessionId === id && l.agentId === row.agent);
+    return open ? Promise.resolve(openLive(open.key)) : resume(id, row.cwd, paneId, row.agent);
   };
 
   const restartFor = (key: string, paneId: number): (() => void) | undefined => {
@@ -664,13 +699,15 @@ export function Workspace() {
       const old = chats.get(key);
       const requestedMode =
         old.requestedMode !== undefined ? old.requestedMode : (live.permissionMode ?? null);
-      const mode = restartMode({ ...old, requestedMode });
+      const { agentId } = live;
+      const mode = agentId ? undefined : restartMode({ ...old, requestedMode });
       attempt(() =>
         agentStart({
           cwd: live.cwd,
           resumeId,
           ...(mode ? { permissionMode: mode } : {}),
           ...(live.profileId ? { profileId: live.profileId } : {}),
+          ...(agentId ? { agentId } : {}),
           initGit: initGit(),
         }),
       ).then(
@@ -690,6 +727,7 @@ export function Workspace() {
               profileId: live.profileId,
               permissionMode: mode ?? null,
               state: lastState.current.get(next) ?? "starting",
+              agentId,
             },
           });
           // The picker shows what the agent reports, so a choice it refuses needs no message.
@@ -837,8 +875,9 @@ export function Workspace() {
   // Another agent's listed session has no transcript here; its tab shows the resume panel.
   const listedRows = useRef(new Map<string, SessionRow>());
   const openRow = (row: SessionRow) => {
-    if (row.listed) listedRows.current.set(row.id, row);
-    openTranscript(row);
+    if (!row.listed) return openTranscript(row);
+    listedRows.current.set(row.id, row);
+    openTranscript({ ...row, title: withMarks(row.title) });
   };
 
   const tabsById = useMemo(() => new Map(state.tabs.map((t) => [t.id, t])), [state.tabs]);
@@ -1033,14 +1072,7 @@ export function Workspace() {
       case "transcript": {
         const listed = listedRows.current.get(t.sessionId);
         if (listed) {
-          return (
-            <ListedSessionSlot
-              row={listed}
-              onResume={() =>
-                void continueInChat(listed.agentSessionId ?? listed.id, t.cwd, paneId)
-              }
-            />
-          );
+          return <ListedSessionSlot row={listed} onResume={() => resumeListed(listed, paneId)} />;
         }
         return (
           <TranscriptPanel
@@ -1118,7 +1150,7 @@ export function Workspace() {
   const folder = picked && picked.at === shownFolder ? picked.folder : shownFolder;
   const folders = [...new Set([...(repos ?? []), ...sessionFolders])];
 
-  return (
+  const view = (
     <Shell
       ref={shell}
       onView={setShownView}
@@ -1296,4 +1328,5 @@ export function Workspace() {
       )}
     </Shell>
   );
+  return <AgentsContext.Provider value={agents}>{view}</AgentsContext.Provider>;
 }

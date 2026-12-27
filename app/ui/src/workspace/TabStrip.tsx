@@ -1,4 +1,5 @@
-import { Fragment, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, useContext } from "react";
+import { AgentsContext, agentName, withMarks } from "../agents/AgentBadge";
 import { Glyph } from "../chat/glyphs";
 import { Icon, type IconName } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
@@ -46,6 +47,13 @@ const DropMarker = () => (
 export function TabStrip(props: Props) {
   const { label, tabs, active, unseen, attention, onActivate, onClose } = props;
   const { dragging = null, dropIndex = null } = props;
+  const agents = useContext(AgentsContext);
+  const tip = (t: Tab) => {
+    if (t.kind === "viewer") return t.path;
+    if (t.kind !== "chat") return undefined;
+    const agent = agents.of(t.key);
+    return agent ? `${t.cwd} · ${withMarks(agentName(agents.list, agent) ?? agent)}` : t.cwd;
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
     if (el.getAttribute("role") !== "tab") return;
@@ -94,7 +102,7 @@ export function TabStrip(props: Props) {
                 aria-describedby={dot || mark ? `dot-${domId(t.id)}` : undefined}
                 tabIndex={selected ? 0 : -1}
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
-                title={t.kind === "chat" ? t.cwd : t.kind === "viewer" ? t.path : undefined}
+                title={tip(t)}
                 onClick={() => onActivate(t.id)}
                 onMouseDown={(e) => props.onTabMouseDown?.(t.id, e)}
               >
