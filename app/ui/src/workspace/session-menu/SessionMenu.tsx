@@ -1,8 +1,17 @@
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { AgentBadge, AgentsContext, agentName, shownAgent } from "../../agents/AgentBadge";
+import { agentsRefreshHistory } from "../../api";
 import { type SessionMarks, sessionMarks, setSessionMarks } from "../sessionMeta";
 import { RenameDialog } from "./RenameDialog";
-import { FILTERS, type FilterProps, type MenuProps } from "./SessionMenuSlot";
+import { FILTERS, type FilterProps, type ListMenuProps, type MenuProps } from "./SessionMenuSlot";
 
 export { markRead } from "../sessionMeta";
 
@@ -11,6 +20,7 @@ type Item = { label: string; run: () => void; checked?: boolean };
 type ListProps = {
   label: string;
   items: Item[];
+  header?: ReactNode;
   className: string;
   style?: CSSProperties;
   /** Pointer presses inside it leave the menu open; defaults to the menu itself. */
@@ -18,7 +28,7 @@ type ListProps = {
   onClose: (back: boolean) => void;
 };
 
-function Menu({ label, items, className, style, keep, onClose }: ListProps) {
+function Menu({ label, items, header, className, style, keep, onClose }: ListProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Some engines blur a focused element as it is removed; that must not close what replaces it.
   const leaving = useRef(false);
@@ -94,6 +104,7 @@ function Menu({ label, items, className, style, keep, onClose }: ListProps) {
         e.stopPropagation();
       }}
     >
+      {header}
       {items.map((i) => (
         <button
           key={i.label}
@@ -128,6 +139,9 @@ function refocus(opener: HTMLElement, id: string) {
 
 export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
   const [renaming, setRenaming] = useState(false);
+  const agents = useContext(AgentsContext);
+  // Another agent's session has no rename.
+  const agent = opener.dataset.agent || agents.of(id);
   const [style] = useState(() => {
     const r = opener.getBoundingClientRect();
     return { left: x ?? r.left, top: y ?? r.bottom };
@@ -153,8 +167,15 @@ export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
       label="Session"
       className="session-menu"
       style={style}
+      header={
+        agent && (
+          <div role="none" className="session-menu-agent">
+            <AgentBadge agentId={agent} name={agentName(agents.list, agent)} />
+          </div>
+        )
+      }
       items={[
-        { label: "Rename…", run: () => setRenaming(true) },
+        ...(agent ? [] : [{ label: "Rename…", run: () => setRenaming(true) }]),
         toggle("pinned", "Pin", "Unpin"),
         toggle("unread", "Mark as unread", "Mark as read"),
         toggle("archived", "Archive", "Unarchive"),
@@ -179,6 +200,45 @@ export function FilterList({ value, onChange, keep, onClose }: FilterProps) {
           onClose(true);
         },
       }))}
+      onClose={onClose}
+    />
+  );
+}
+
+const reportOf = (r: { supported: boolean; count: number }) =>
+  r.supported
+    ? `${r.count} ${r.count === 1 ? "session" : "sessions"}`
+    : "This agent does not list its sessions";
+
+export function ListMenu({ keep, onReport, onClose }: ListMenuProps) {
+  const [picking, setPicking] = useState(false);
+  const agents = useContext(AgentsContext).list.filter((a) => a.found && a.consented);
+  const refresh = (id: string) => {
+    onClose(true);
+    agentsRefreshHistory(id)
+      .then((r) => onReport(reportOf(r)))
+      .catch((e: unknown) => onReport(e instanceof Error ? e.message : String(e)));
+  };
+  return picking ? (
+    <Menu
+      key="agents"
+      label="Refresh agent sessions"
+      className="group-menu-list"
+      keep={keep}
+      items={
+        agents.length
+          ? agents.map((a) => ({ label: shownAgent(a.name), run: () => refresh(a.id) }))
+          : [{ label: "No agent can list its sessions yet", run: () => onClose(true) }]
+      }
+      onClose={onClose}
+    />
+  ) : (
+    <Menu
+      key="top"
+      label="Session list"
+      className="group-menu-list"
+      keep={keep}
+      items={[{ label: "Refresh agent sessions…", run: () => setPicking(true) }]}
       onClose={onClose}
     />
   );

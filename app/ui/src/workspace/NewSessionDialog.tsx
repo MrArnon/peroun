@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  type AgentInfo,
+  agentsList,
   chooseFolder,
   knownRepos,
   type ProfileOption,
@@ -15,6 +17,7 @@ export type NewSessionValues = {
   repo: string;
   permissionMode: string;
   profileId: string;
+  agentId: string | null;
   worktree: { description: string; ticket: string } | null;
 };
 
@@ -46,6 +49,16 @@ const writeRecent = (list: string[]) => {
   }
 };
 
+const AGENT_KEY = "peroun.agent";
+
+const readAgent = () => {
+  try {
+    return localStorage.getItem(AGENT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+
 const CHOOSE = "\u0000choose";
 const INHERIT: ProfileOption = { id: "inherit", name: "Use my settings" };
 
@@ -59,6 +72,9 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [folder, setFolder] = useState("");
   const [mode, setMode] = useState(() => startMode() ?? "");
   const [profileId, setProfileId] = useState(INHERIT.id);
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [agent, setAgent] = useState("");
+  const agentTouched = useRef(false);
   const [useWorktree, setUseWorktree] = useState(false);
   const [description, setDescription] = useState("");
   const [ticket, setTicket] = useState("");
@@ -98,11 +114,22 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       : "Full path to a folder on this computer.",
     show("folder") && folderMissing ? "Enter a folder path." : null,
   );
-  const modeText = useFieldText(
-    "What the agent may do without asking. Use my settings keeps the mode from your agent's own settings.",
+  const agentText = useFieldText(
+    "The program this session runs. Settings → Agents lists them.",
     null,
   );
-  const profileText = useFieldText("The connection and models this session uses.", null);
+  const modeText = useFieldText(
+    agent
+      ? "This agent offers its own modes in the chat"
+      : "What the agent may do without asking. Use my settings keeps the mode from your agent's own settings.",
+    null,
+  );
+  const profileText = useFieldText(
+    agent
+      ? "Only the default agent uses connection profiles; this agent uses its own configuration"
+      : "The connection and models this session uses.",
+    null,
+  );
   const worktreeText = useFieldText(
     "Starts on a new branch in its own folder, so your checkout stays as it is.",
     null,
@@ -141,6 +168,19 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       (p) => alive && setProfiles(p),
       (e) => alive && report.current(message(e)),
     );
+    // Without the list the dialog still starts the default agent.
+    Promise.resolve()
+      .then(() => agentsList())
+      .then(
+        (l) => {
+          if (!alive || !Array.isArray(l?.agents)) return;
+          setAgents(l.agents);
+          const last = readAgent();
+          if (!agentTouched.current && l.agents.some((a) => a.id === last && a.found))
+            setAgent(last);
+        },
+        () => {},
+      );
     return () => {
       alive = false;
     };
@@ -201,10 +241,16 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
             reveal();
             return;
           }
+          try {
+            localStorage.setItem(AGENT_KEY, agent);
+          } catch {
+            // storage unavailable: the choice still applies to this session
+          }
           onStart({
             repo,
-            permissionMode: mode,
-            profileId,
+            permissionMode: agent ? "" : mode,
+            profileId: agent ? INHERIT.id : profileId,
+            agentId: agent || null,
             worktree: useWorktree ? { description, ticket: needsTicket ? ticket : "" } : null,
           });
         }}
@@ -255,9 +301,40 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           <legend>Session</legend>
           <div className="field">
             <label>
+              Agent
+              <select
+                value={agent}
+                aria-describedby={agentText.describedBy}
+                onChange={(e) => {
+                  agentTouched.current = true;
+                  setAgent(e.target.value);
+                }}
+              >
+                <option value="">Default agent</option>
+                {agents
+                  .filter((a) => a.found || a.custom)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                {agents
+                  .filter((a) => !a.found && !a.custom)
+                  .map((a) => (
+                    <option key={a.id} value={a.id} disabled>
+                      {`${a.command} (not found)`}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {agentText.note}
+          </div>
+          <div className="field">
+            <label>
               Permission mode
               <select
-                value={mode}
+                value={agent ? "" : mode}
+                disabled={!!agent}
                 aria-describedby={modeText.describedBy}
                 onChange={(e) => setMode(e.target.value)}
               >
@@ -275,7 +352,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
             <label>
               Profile
               <select
-                value={profileId}
+                value={agent ? INHERIT.id : profileId}
+                disabled={!!agent}
                 aria-describedby={profileText.describedBy}
                 onChange={(e) => setProfileId(e.target.value)}
               >

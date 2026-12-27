@@ -2,12 +2,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { AgentBadge, AgentsContext, agentName } from "./agents/AgentBadge";
 import {
   listSessions,
   onIndexUpdated,
@@ -16,7 +18,7 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
-import { groupSessions, listedSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
+import { groupSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
 import {
   COLLAPSED_KEY,
   EXPANDED_KEY,
@@ -31,6 +33,7 @@ import { Icon } from "./ui/icons";
 import {
   FILTERS,
   FilterButton,
+  ListMenuButton,
   readLater,
   useSessionMenu,
 } from "./workspace/session-menu/SessionMenuSlot";
@@ -81,6 +84,9 @@ function SessionOption({
   const branchId = `branch-${session.id}`;
   const badgeId = `badge-${session.id}`;
   const unreadId = `unread-${session.id}`;
+  const agentId = `agent-${session.id}`;
+  const { list } = useContext(AgentsContext);
+  const agent = session.agent && session.agent !== "claude-code" ? session.agent : undefined;
   const name = displayName(session.id, session.title);
   const when = session.updatedMs != null ? relativeTime(session.updatedMs) : "";
   const described = [
@@ -88,6 +94,7 @@ function SessionOption({
     when ? timeId : "",
     session.gitBranch ? branchId : "",
     viaChild ? badgeId : "",
+    agent ? agentId : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -100,6 +107,7 @@ function SessionOption({
       tabIndex={tabbable ? 0 : -1}
       className={nested ? "session session-nested" : "session"}
       data-session-id={menuId}
+      data-agent={agent}
       data-unread={unread || undefined}
       onClick={() => onPick(session.id)}
       onFocus={() => onFocusRow(session.id)}
@@ -129,6 +137,11 @@ function SessionOption({
           </span>
         ) : null}
       </span>
+      {agent ? (
+        <span id={agentId}>
+          <AgentBadge agentId={agent} name={agentName(list, agent)} />
+        </span>
+      ) : null}
       {hidden ? <span className="badge">Hidden</span> : null}
       {viaChild ? (
         <span id={badgeId} className="badge">
@@ -249,6 +262,7 @@ function useSessionData() {
 
   return {
     rows,
+    load,
     loaded,
     children,
     toggle,
@@ -289,7 +303,8 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
 }
 
 export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Props) {
-  const { rows, loaded, children, toggle, isExpanded } = useSessionData();
+  const { rows, load, loaded, children, toggle, isExpanded } = useSessionData();
+  const [note, setNote] = useState<string | null>(null);
   const marks = useSessionMarks();
   const menu = useSessionMenu();
   const [filter, setFilter] = useState(storedFilter);
@@ -355,7 +370,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   };
 
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
-  const listed = listedSessions(rows);
+  // Sessions with no prompt stay out, but another agent's listed rows carry no message count.
+  const listed = rows.filter((r) => r.listed || r.userMessages > 0);
   const visible = listed.filter(shows);
   const query = text.trim().toLowerCase();
   // Custom names live only here, so the index cannot find them.
@@ -417,7 +433,16 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
           onChange={(e) => setText(e.target.value)}
         />
         <FilterButton value={filter} onChange={chooseFilter} />
+        <ListMenuButton
+          onReport={(line) => {
+            setNote(line);
+            load();
+          }}
+        />
       </div>
+      <p className="sidebar-note" role="status" hidden={!note}>
+        {note}
+      </p>
       {loaded && listed.length === 0 && !hits && empty}
       {loaded && groups.length === 0 && (filter !== "all" || (visible.length > 0 && !hits)) ? (
         <p className="sidebar-note">
