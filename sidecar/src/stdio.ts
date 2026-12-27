@@ -23,7 +23,7 @@ export interface StdioOptions {
   onServer?: (server: Server) => void;
 }
 
-// Resolves once input has ended, in-flight requests finished, sessions closed and output drained.
+// Resolves once input has ended, sessions closed, in-flight requests finished and output drained.
 export function runStdio(
   input: Input,
   output: Output,
@@ -69,8 +69,10 @@ export function runStdio(
   input.on("data", decode);
   return new Promise((resolve) => {
     input.on("end", async () => {
+      // Sessions and agents stop at once; a request still waiting would only delay them.
+      const closing = server.closeAll();
       while (pending.size > 0) await Promise.all([...pending]);
-      await server.closeAll();
+      await closing;
       output.write("", () => {
         exit(0);
         resolve();

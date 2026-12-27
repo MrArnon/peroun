@@ -187,7 +187,12 @@ function parseResponse(v: unknown): AgentResponse {
   return v as AgentResponse;
 }
 
-export type ServerExtra = { acp?: AgentBackend; tools?: AgentTools };
+export type ServerExtra = {
+  acp?: AgentBackend;
+  tools?: AgentTools;
+  /** Stops agent programs no session holds yet, such as listings, checks and starts. */
+  stopAgents?: () => Promise<void>;
+};
 
 export type Server = {
   handle(line: string): Promise<void>;
@@ -261,6 +266,8 @@ export function createServer(
           entry.session = await chosen.start(p, (e) => {
             if (entry.open) notify(p.sessionKey, e);
           });
+          // The sidecar began quitting while this session started.
+          if (!entry.open) await entry.session.close({ quitting: true }).catch(() => {});
         } catch (e) {
           entry.open = false;
           sessions.delete(p.sessionKey);
@@ -454,11 +461,10 @@ export function createServer(
 
   return {
     async closeAll() {
-      await Promise.allSettled(
-        [...sessions].map(([key, entry]) =>
-          closeSession(key, entry, "sidecar shutting down", { quitting: true }),
-        ),
+      const closing = [...sessions].map(([key, entry]) =>
+        closeSession(key, entry, "sidecar shutting down", { quitting: true }),
       );
+      await Promise.allSettled([...closing, extra.stopAgents?.()]);
     },
     processReport(r) {
       const params = { pid: r.pid, startMs: r.startMs, running: r.running };
