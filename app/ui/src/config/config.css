@@ -89,6 +89,12 @@
   opacity: 0.6;
 }
 
+/* A button alone in a column keeps its own width, as the buttons in rows do. */
+.cfg-tab > .cfg-button,
+.cfg-drill > .cfg-button {
+  align-self: flex-start;
+}
+
 .cfg-view ul {
   margin: 0;
   padding: 0;
