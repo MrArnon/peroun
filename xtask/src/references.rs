@@ -39,8 +39,10 @@ fn address_re() -> &'static Regex {
 fn home_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?:[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)|/Users/|/home/)([A-Za-z0-9._-]*)")
-            .expect("home folder rule")
+        Regex::new(
+            r"(?:(?i:[a-z]:(?:\\\\|\\|/)users(?:\\\\|\\|/))|/Users/|/home/)([A-Za-z0-9._-]*)",
+        )
+        .expect("home folder rule")
     })
 }
 
@@ -63,6 +65,17 @@ fn holds_word(text: &str, words: &[String]) -> bool {
         .any(|w| !w.is_empty() && lower.contains(&w.to_lowercase()))
 }
 
+/// A match is masked when it holds a word or any alphanumeric part of one, so a match that stops
+/// inside a listed word shows none of it.
+fn holds_part(text: &str, words: &[String]) -> bool {
+    let lower = text.to_lowercase();
+    holds_word(text, words)
+        || words
+            .iter()
+            .flat_map(|w| w.split(|c: char| !c.is_alphanumeric()))
+            .any(|part| !part.is_empty() && lower.contains(&part.to_lowercase()))
+}
+
 pub fn scan_text(path: &str, text: &str, words: &[String]) -> Vec<Finding> {
     let file_name = path.rsplit('/').next().unwrap_or(path);
     let addresses = !SKIPPED.contains(&file_name);
@@ -76,7 +89,7 @@ pub fn scan_text(path: &str, text: &str, words: &[String]) -> Vec<Finding> {
                 if allowed_address(&address) {
                     continue;
                 }
-                if holds_word(&address, words) {
+                if holds_part(&address, words) {
                     masked = true;
                     rules.push("address holding a private word".to_string());
                 } else {
@@ -89,7 +102,7 @@ pub fn scan_text(path: &str, text: &str, words: &[String]) -> Vec<Finding> {
             if SYNTHETIC_USERS.contains(&name.as_str()) {
                 continue;
             }
-            if holds_word(&caps[0], words) {
+            if holds_part(&caps[0], words) {
                 masked = true;
                 rules.push("home folder holding a private word".to_string());
             } else {

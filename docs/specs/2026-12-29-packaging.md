@@ -199,21 +199,21 @@ first 8,192 bytes is skipped). Matching uses the `regex` crate (Decision 26).
   lower case.
 - Home folders, in every scanned file, `SKIPPED` included (a lockfile is where a private registry
   mirror or a user folder shows up): every `/Users/<name>`, `/home/<name>` and
-  `<drive>:\Users\<name>` (with `\`, `\\` or `/` as separators), where `<name>` is the run of
-  `[A-Za-z0-9._-]` after the prefix, is a finding unless `<name>`, without case, is in
-  `SYNTHETIC_USERS` (the empty name, `a`, `demo`, `fake-user`, `me`, `runner`, `someone`). Rule
-  text: `home folder <match>`.
+  `<drive>:\Users\<name>` (with `\`, `\\` or `/` as separators, drive and `Users` in any case),
+  where `<name>` is the run of `[A-Za-z0-9._-]` after the prefix, is a finding unless `<name>`,
+  without case, is in `SYNTHETIC_USERS` (the empty name, `a`, `demo`, `fake-user`, `me`, `runner`,
+  `someone`). Rule text: `home folder <match>`.
 - Private words, in every scanned file, `SKIPPED` included, and in every tracked path: when
   `PEROUN_PRIVATE_WORDS` names a file, each of its lines that is not blank and does not start with
   `#`, trimmed, is a word. A line of a scanned file that holds a word, without case, is a finding
   whose rule text is `a private word`, never the word. An address or home-folder match that holds a
-  word is reported as `address holding a private word` or `home folder holding a private word`,
-  without the match, and replaces the line's `a private word` finding: a line gives one `a private
-  word` finding only when none of its masked findings exists, so a line whose only word sits in one
-  address or home folder gives exactly one finding. A tracked path that holds a word gives one
-  finding, line 1, rule `a private word in the path`, and every finding of that file shows the path
-  as `<a path holding a private word>`. So a shared log never shows a word of the list (Decision
-  27).
+  word, or any run of letters and digits of one, is reported as `address holding a private word`
+  or `home folder holding a private word`, without the match, and replaces the line's `a private
+  word` finding: a line gives one `a private word` finding only when none of its masked findings
+  exists, so a line whose only word sits in one address or home folder gives exactly one finding.
+  A tracked path that holds a word gives one finding, line 1, rule `a private word in the path`,
+  and every finding of that file shows the path as `<a path holding a private word>`. So a shared
+  log never shows a word of the list (Decision 27).
 - The variable unset or empty: the other rules run and the step says "private words: not set".
   Set to a file that cannot be read: the step fails with the path. Set and read: it says "private
   words: <n>". The list lives outside the repository, on the owner's machine (Decision 13).
@@ -795,3 +795,8 @@ verification record lists them under "Open: owner".
 - **Workspace lint.** The `unsafe code` step also checks that the root manifest still forbids
   `unsafe_code` (the first bullet of that step), since every crate outside the exceptions relies on
   it and the excepted crate's expected tables follow the workspace's.
+- **Windows home folders without case.** The drive form of the home-folder rule matches the drive
+  letter and `Users` in any case, as Windows reads them (`c:\users\<name>`).
+- **Parts of a word.** An address or home-folder match is masked when it holds any run of letters
+  and digits of a listed word, not only the whole word, so a match that stops inside a multi-part
+  word (`/Users/<first>` against `<first> <last>`) shows no part of it.

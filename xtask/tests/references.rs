@@ -123,6 +123,7 @@ fn synthetic_home_folders_pass() {
         "/home/runner/work",
         r"C:\Users\me",
         "C:/Users/someone",
+        "c:/users/demo",
         r"D:\\Users\\fake-user",
     ]
     .join("\n");
@@ -136,6 +137,9 @@ fn other_home_folders_are_found() {
         format!("/Users/{}", "jdoe"),
         format!("/home/{}", "jdoe"),
         format!("C:\\Users\\{}", "jdoe"),
+        format!("c:\\users\\{}", "jdoe"),
+        format!("c:/users/{}", "jdoe"),
+        format!("C:\\\\USERS\\\\{}", "jdoe"),
     ] {
         let text = format!("cd {folder}/src\n");
         let findings = scan_text("notes.md", &text, &[]);
@@ -150,6 +154,46 @@ fn private_words_are_found_without_showing_them() {
     let findings = scan_text("notes.md", "intro\nthe zorblat team\n", &zorblat());
     assert_eq!(findings, vec![finding("notes.md", 2, "a private word")]);
     assert_hides_word(&findings);
+}
+
+#[test]
+fn a_part_of_a_listed_word_is_not_shown() {
+    let folder = "home folder holding a private word";
+    let address = "address holding a private word";
+    let cases = [
+        (
+            format!("cd /Users/{}/src", "Zorblat Qux"),
+            "Zorblat Qux",
+            folder,
+        ),
+        (
+            format!("cd /home/{}/src", "zorblat"),
+            "zorblat laptop",
+            folder,
+        ),
+        (
+            format!("url = {}@{}:zorblat/platform.git", "git", "git.zorblat.io"),
+            "zorblat/platform",
+            address,
+        ),
+        (
+            format!("mail {}@{}", "x", "zorblat.io"),
+            "Zorblat Corp",
+            address,
+        ),
+    ];
+    for (line, word, rule) in cases {
+        let findings = scan_text("notes.md", &line, &[word.to_string()]);
+        assert_eq!(findings, vec![finding("notes.md", 1, rule)], "{line}");
+        assert_hides_word(&findings);
+    }
+
+    let folder = format!("/Users/{}", "jdoe");
+    let findings = scan_text("notes.md", &folder, &["Zorblat Qux".to_string()]);
+    assert_eq!(
+        findings,
+        vec![finding("notes.md", 1, &format!("home folder {folder}"))]
+    );
 }
 
 #[test]
