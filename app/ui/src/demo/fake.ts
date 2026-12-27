@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
 import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
+import { type AgentsFake, agentsCommand, isAgentsCommand } from "./fakeAgents";
 import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
 import { type EditorFake, isEditorCommand, makeEditorCommand } from "./fakeEditor";
 import { extCommand } from "./fakeExt";
@@ -27,6 +28,8 @@ export type Scene = {
   viewer?: ViewerFake;
   /** The editor, file, search, git and language commands, the viewer's among them. */
   editor?: EditorFake;
+  /** Other agents: their list, listing, sign-in, modes and options. */
+  agents?: AgentsFake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -101,6 +104,8 @@ export function installFake(scene: Scene): void {
             : (scene.notify ?? { outcome: "sent" });
         default: {
           if (editor && isEditorCommand(cmd)) return editor(cmd, args);
+          if (scene.agents && isAgentsCommand(cmd))
+            return agentsCommand(cmd, args, scene.agents, later);
           if (viewer && isViewerCommand(cmd)) return viewer(cmd, args);
           const answer = composerCommand(cmd, args, scene.composer ?? {}, scene.live, later);
           return notHandled(answer) ? extCommand(cmd, args, ext) : answer;
