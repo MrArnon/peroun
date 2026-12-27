@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 
 pub const MASK: &str = "•••";
 pub const FAKE_JWT: &str =
-    "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZS1zaWduYXR1cmUtZmFrZQ";
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlLXN1YmplY3QifQ.ZmFrZS1zaWduYXR1cmUtZmFrZQ";
 pub const PREVIEW_TTL_MS: u64 = 600_000;
 pub const NOT_SAVED: &str = "The file could not be saved";
 pub const START_MS: u64 = 1_700_000_000_000;
