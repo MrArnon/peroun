@@ -14,6 +14,9 @@ use super::consent::{ConsentRequest, scope_phrase};
 use super::core::Ctx;
 use super::errors::{self, ErrorCode, JobError, needs_terminal, shown};
 use super::folders::canonical;
+use crate::config::confirm::{confirm_fits, confirm_text};
+use crate::config::consent::plugin_on_change;
+use crate::config::types::TEXT_CONFIRM_TOO_LONG;
 
 const DESCRIPTION_LIMIT: usize = 2000;
 const ERROR_LIMIT: usize = 500;
@@ -164,6 +167,19 @@ fn switch(
 ) -> Result<Value, JobError> {
     if !installed_here(&folder_rows(ctx, cwd, folder)?, id, scope) {
         return Err(JobError::invalid("This plugin is not installed here"));
+    }
+    if on {
+        let change = plugin_on_change(id, scope);
+        if !confirm_fits(&confirm_text(&[change])) {
+            return Err(JobError::invalid(TEXT_CONFIRM_TOO_LONG));
+        }
+        let request = ConsentRequest::TurnOnPlugin {
+            id: id.to_string(),
+            scope,
+        };
+        if !ctx.consent.confirm(&request) {
+            return Err(JobError::declined());
+        }
     }
     let out = ctx.run_ok(cmd, cwd)?;
     if effective(&folder_rows(ctx, cwd, folder)?, id) != Some(on) {
