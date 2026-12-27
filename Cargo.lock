@@ -3121,9 +3121,11 @@ name = "peroun-config"
 version = "0.10.0"
 dependencies = [
  "peroun-cli",
+ "peroun-edit",
  "peroun-paths",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
 ]
 
