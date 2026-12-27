@@ -13,7 +13,7 @@ use super::types::{
     ConfigDeps, ConfigEntry, ConfigTarget, HookInput, Preview, TEXT_HOOK_CHANGED, TEXT_MANAGED,
     TEXT_MASK_SENT,
 };
-use super::write::{preview_then_with, settings_entry, settings_now};
+use super::write::{preview_then_with, settings_entry, settings_now, then_only_preview};
 
 /// The events whose groups take a matcher.
 const MATCHER_EVENTS: [&str; 9] = [
@@ -224,12 +224,7 @@ pub fn hook_remove_with(deps: &ConfigDeps<'_>, hook_id: &str) -> Result<Preview,
             let edits = edits_of(&value, Some(&hook), HookChange::Remove)?;
             preview_then_with(deps, &target_of(&entry), &edits, hash.as_deref(), None)
         }
-        // A record goes with a save that leaves the file as it is.
-        Named::Off { entry, record } => {
-            let (_, hash) = settings_now(&entry.path)?;
-            let then = Some(Then::DropOff(record.key));
-            preview_then_with(deps, &target_of(&entry), &[], hash.as_deref(), then)
-        }
+        Named::Off { entry, record } => then_only_preview(deps, entry, Then::DropOff(record.key)),
     }
 }
 
@@ -378,4 +373,15 @@ pub fn hook_sample(deps: &ConfigDeps<'_>, hook_id: &str) -> Result<String, Strin
     );
     sample.insert("cwd".to_string(), json!(SCRATCH));
     serde_json::to_string_pretty(&Value::Object(sample)).map_err(|_| TEXT_HOOK_CHANGED.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_core_says_hook_changed_as_the_host_does() {
+        assert_eq!(
+            peroun_config::hooks::TEXT_HOOK_CHANGED,
+            super::TEXT_HOOK_CHANGED
+        );
+    }
 }

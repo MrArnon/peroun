@@ -12,13 +12,15 @@ use super::types::{MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES};
 
 pub const TEXT_OFF_NOT_KEPT: &str =
     "The hook was removed, but Peroun could not keep it; its JSON is in the backups";
+pub const TEXT_ON_NOT_DROPPED: &str = "The hook is on again, but Peroun could not drop its record; \
+remove the record instead of turning it on again";
 const TEXT_TOO_MANY: &str = "Too many hooks are turned off; turn some on or remove them";
 const TEXT_NOT_WRITTEN: &str = "Peroun could not save its record of turned-off hooks";
 const VERSION: u32 = 1;
 const SET_ASIDE_KEPT: usize = 3;
 const MAX_EVENT_CHARS: usize = 200;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OffRecord {
     pub key: String,
@@ -28,6 +30,21 @@ pub struct OffRecord {
     pub matcher: Option<String>,
     pub json: serde_json::Value,
     pub off_ms: u64,
+}
+
+// The JSON holds the hook's command, which can embed a token, so only its size prints.
+impl std::fmt::Debug for OffRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OffRecord")
+            .field("key", &self.key)
+            .field("level", &self.level)
+            .field("folder", &self.folder)
+            .field("event", &self.event)
+            .field("matcher", &self.matcher)
+            .field("json_bytes", &self.json.to_string().len())
+            .field("off_ms", &self.off_ms)
+            .finish()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -235,4 +252,27 @@ fn write_atomic(path: &Path, records: &[OffRecord]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     renamed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::previews::Then;
+    use super::*;
+
+    #[test]
+    fn debug_holds_no_command() {
+        let secret = "fake-token-0123456789";
+        let record = OffRecord {
+            key: "0123456789abcdef".to_string(),
+            level: Level::User,
+            folder: None,
+            event: "Stop".to_string(),
+            matcher: None,
+            json: serde_json::json!({ "type": "command", "command": format!("notify {secret}") }),
+            off_ms: 1,
+        };
+        let printed = format!("{record:?} {:?}", Then::RecordOff(record.clone()));
+        assert!(!printed.contains(secret), "{printed}");
+        assert!(printed.contains("json_bytes"));
+    }
 }

@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use super::confirm::{confirm_fits, confirm_text};
 use super::notice::reach_of;
-use super::off::TEXT_OFF_NOT_KEPT;
+use super::off::{TEXT_OFF_NOT_KEPT, TEXT_ON_NOT_DROPPED};
 use super::previews::{Held, Then};
 use super::types::{
     CodeChange, ConfigDeps, ConfigEntry, ConfigSaved, ConfigTarget, Preview, Reach, SettingsEdit,
@@ -1028,6 +1028,31 @@ fn settings_preview(
     )
 }
 
+/// A save that leaves the settings file as it is and only does `then`.
+pub(crate) fn then_only_preview(
+    deps: &ConfigDeps<'_>,
+    entry: ConfigEntry,
+    then: Then,
+) -> Result<Preview, String> {
+    let bytes = read_capped(&entry.path, MAX_SETTINGS_BYTES)?;
+    let text = match bytes.as_deref() {
+        Some(b) => Some(decode(b).ok_or(UNREADABLE)?),
+        None => None,
+    };
+    let base = bytes.as_deref().map(hash_hex);
+    let new = text.as_deref().zip(bytes);
+    previewed(
+        deps,
+        entry,
+        base,
+        text.as_deref(),
+        new,
+        Some(then),
+        true,
+        Vec::new(),
+    )
+}
+
 /// Why a write stops before anything is written.
 pub(crate) enum Stop {
     Invalid(Vec<Problem>),
@@ -1195,6 +1220,14 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
     if old.as_deref().map(hash_hex) != held.base_hash {
         return Ok(ConfigSaved::Conflict);
     }
+    if held.bytes == old
+        && let Some(Then::DropOff(key)) = &held.then
+    {
+        deps.state.off.drop(key)?;
+        return Ok(ConfigSaved::Saved {
+            item_id: deps.state.ids.issue(entry.clone()),
+        });
+    }
     let old_text = old.as_deref().and_then(decode);
     let new_text = match held.bytes.as_deref().map(decode) {
         Some(None) => {
@@ -1229,10 +1262,11 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
                 return Err(TEXT_OFF_NOT_KEPT.to_string());
             }
         }
-        Some(Then::DropOff(key)) => {
-            let _ = deps.state.off.drop(&key);
+        Some(Then::DropOff(key)) if deps.state.off.drop(&key).is_err() => {
+            announce(deps, entry, review.categories);
+            return Err(TEXT_ON_NOT_DROPPED.to_string());
         }
-        None => {}
+        Some(Then::DropOff(_)) | None => {}
     }
     announce(deps, entry, review.categories);
     Ok(ConfigSaved::Saved {

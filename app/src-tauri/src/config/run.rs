@@ -234,6 +234,27 @@ fn stop(child: &mut Child) -> Option<ExitStatus> {
     child.wait().ok()
 }
 
+// What the shell left running in its group ends with it.
+#[cfg(unix)]
+fn end_group(id: u32) {
+    use nix::sys::signal::{Signal, killpg};
+    use nix::unistd::Pid;
+    let Some(group) = i32::try_from(id).ok().map(Pid::from_raw) else {
+        return;
+    };
+    if killpg(group, Signal::SIGTERM).is_err() {
+        return;
+    }
+    let start = Instant::now();
+    while start.elapsed() < RUN_KILL_GRACE && killpg(group, None).is_ok() {
+        std::thread::sleep(POLL);
+    }
+    let _ = killpg(group, Signal::SIGKILL);
+}
+
+#[cfg(windows)]
+fn end_group(_id: u32) {}
+
 #[cfg(windows)]
 fn stop(child: &mut Child) -> Option<ExitStatus> {
     crate::guard::kill_tree(child.id());
@@ -294,6 +315,28 @@ fn masked(text: &str, values: &[String]) -> String {
         out = out.replace(value.as_str(), MASK);
     }
     mask_words(&out)
+}
+
+// Output that was cut may end inside a value, so a tail that begins one is masked too.
+fn masked_cut(text: &str, values: &[String], cut: bool) -> String {
+    let mut out = masked(text, values);
+    if !cut {
+        return out;
+    }
+    let tail = values
+        .iter()
+        .filter_map(|v| {
+            (1..v.len())
+                .rev()
+                .filter(|&k| v.is_char_boundary(k))
+                .find(|&k| out.ends_with(&v[..k]))
+        })
+        .max();
+    if let Some(k) = tail {
+        out.truncate(out.len() - k);
+        out.push_str(MASK);
+    }
+    out
 }
 
 fn outcome(code: Option<i32>, timed_out: bool, event: &str, stdout: &str) -> RunOutcome {
@@ -392,9 +435,13 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
             });
     }
     let mut timed_out = false;
+    let mut exited = false;
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
+            Ok(Some(status)) => {
+                exited = true;
+                break Some(status);
+            }
             Ok(None) if start.elapsed() >= input.limit => {
                 timed_out = true;
                 break stop(&mut child);
@@ -404,6 +451,9 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
         }
     };
     let ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if exited {
+        end_group(child.id());
+    }
     let drained = Instant::now();
     let done = || lock(&readers.0).done && lock(&readers.1).done;
     while !done() && drained.elapsed() < RUN_KILL_GRACE {
@@ -424,8 +474,8 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
         ms,
         outcome: outcome(code, timed_out, input.event, &out),
         decision: decision(&out, &values),
-        stdout: masked(&out, &values),
-        stderr: masked(&err, &values),
+        stdout: masked_cut(&out, &values, stdout_cut > 0 || still_open),
+        stderr: masked_cut(&err, &values, stderr_cut > 0 || still_open),
         stdout_cut,
         stderr_cut,
         still_open,
@@ -485,4 +535,63 @@ pub fn hook_run_with(
         limit: Duration::from_secs(secs),
     };
     run_with(input).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_output_masks_a_split_value() {
+        let values = mask_values(&["fake-secret-value-0001".to_string()]);
+        assert_eq!(
+            masked_cut("out: fake-sec", &values, true),
+            format!("out: {MASK}")
+        );
+        assert_eq!(masked_cut("out: fake-sec", &values, false), "out: fake-sec");
+        assert_eq!(masked_cut("out: plain", &values, true), "out: plain");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_group_ends_with_the_shell() {
+        let temp = tempfile::tempdir().unwrap();
+        let shell = Shell {
+            program: PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_string()],
+        };
+        let start = Instant::now();
+        let run = run_with(RunInput {
+            command: "sleep 30 & echo $! > ../left.pid; echo started",
+            event: "Stop",
+            sample: "{}",
+            vars: vec![("PATH".to_string(), "/usr/bin:/bin".to_string())],
+            mask: Vec::new(),
+            shell: &shell,
+            temp: temp.path(),
+            limit: Duration::from_secs(20),
+        })
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(!run.still_open && !run.timed_out);
+        assert!(run.stdout.contains("started"));
+        let pid: i32 = std::fs::read_to_string(temp.path().join("left.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let pid = nix::unistd::Pid::from_raw(pid);
+        let gone = Instant::now();
+        while nix::sys::signal::kill(pid, None).is_ok() && gone.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(POLL);
+        }
+        assert!(
+            nix::sys::signal::kill(pid, None).is_err(),
+            "the background child still runs"
+        );
+    }
 }

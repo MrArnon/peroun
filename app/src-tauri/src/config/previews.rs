@@ -27,7 +27,7 @@ impl std::fmt::Debug for Held {
     }
 }
 
-/// What happens after the write.
+/// What happens after the write; `Debug` comes from [`OffRecord`], which hides the command.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Then {
     RecordOff(OffRecord),
