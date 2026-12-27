@@ -52,8 +52,13 @@ fn var_any_case<'a>(env: &'a Env, name: &str) -> Option<&'a str> {
 /// `<config>/projects/<slug>/memory`, the slug being `project` with every character outside
 /// `[A-Za-z0-9-]` replaced by `-`. Callers pass the canonical folder, as the agent resolves links.
 pub fn memory_dir(config: &Path, project: &Path) -> PathBuf {
-    let slug: String = project
-        .to_string_lossy()
+    let text = project.to_string_lossy();
+    // The agent names the folder from the plain form, so a canonical Windows path loses its prefix.
+    let plain = match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_string(),
+    };
+    let slug: String = plain
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' {
@@ -64,4 +69,27 @@ pub fn memory_dir(config: &Path, project: &Path) -> PathBuf {
         })
         .collect();
     config.join("projects").join(slug).join("memory")
+}
+
+#[cfg(test)]
+mod memory_dir_tests {
+    use super::memory_dir;
+    use std::path::Path;
+
+    #[test]
+    fn verbatim_and_plain_forms_share_a_folder() {
+        let config = Path::new("cfg");
+        assert_eq!(
+            memory_dir(config, Path::new(r"\\?\C:\Users\fake\work")),
+            memory_dir(config, Path::new(r"C:\Users\fake\work"))
+        );
+        assert_eq!(
+            memory_dir(config, Path::new(r"\\?\UNC\host\share\work")),
+            memory_dir(config, Path::new(r"\\host\share\work"))
+        );
+        assert!(
+            memory_dir(config, Path::new("/home/someone/work"))
+                .ends_with("-home-someone-work/memory")
+        );
+    }
 }
