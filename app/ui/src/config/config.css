@@ -212,3 +212,59 @@
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+
+.cfg-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cfg-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.cfg-field > span,
+.cfg-choice {
+  color: var(--muted-fg);
+}
+
+.cfg-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cfg-input {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+}
+
+.cfg-code {
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.cfg-view .cfg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.cfg-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.cfg-list-row > .cfg-input {
+  flex: 1;
+}
+
+.cfg-list-row > .cfg-error {
+  flex-basis: 100%;
+}

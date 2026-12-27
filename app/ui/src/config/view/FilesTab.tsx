@@ -32,9 +32,10 @@ export function FilesTab({ overview, open, openEditor }: Props) {
     <div className="cfg-tab">
       {GROUPS.map((g) => {
         const rows = items.filter((i) => i.kind === g.kind);
+        const levels = g.kind === "instructions" ? writable : writable.filter((l) => l !== "local");
         const create = () =>
           open(
-            forLevel(`New ${g.one}`, writable, (level) => ({
+            forLevel(`New ${g.one}`, levels, (level) => ({
               kind: "form",
               title: `New ${g.one} at ${LEVEL_WORDS[level]} level`,
               form: { kind: "new", target: targetOf(overview, level), itemKind: g.kind },
@@ -46,7 +47,7 @@ export function FilesTab({ overview, open, openEditor }: Props) {
               <h3>
                 {g.title} <span className="cfg-count">{rows.length}</span>
               </h3>
-              {writable.length > 0 && (
+              {levels.length > 0 && (
                 <button
                   type="button"
                   className="cfg-button"
