@@ -3,6 +3,7 @@ import { isObject } from "./decode.js";
 import { clean, cut } from "./limits.js";
 import {
   MAX_OPEN_PERMISSIONS,
+  MAX_OPTION_ID_CHARS,
   MAX_PERMISSION_OPTION_NAME_CHARS,
   MAX_PERMISSION_OPTIONS,
   TEXT,
@@ -35,6 +36,8 @@ function decodeOptions(v: unknown): PermissionOption[] {
   const out: PermissionOption[] = [];
   for (const o of v.slice(0, MAX_PERMISSION_OPTIONS)) {
     if (!isObject(o) || typeof o.optionId !== "string" || o.optionId === "") continue;
+    // Sent back whole, so a longer id is left out, never cut.
+    if (o.optionId.length > MAX_OPTION_ID_CHARS) continue;
     if (typeof o.kind !== "string" || !KINDS.has(o.kind)) continue;
     const name =
       typeof o.name === "string" ? clean(cut(o.name, MAX_PERMISSION_OPTION_NAME_CHARS)) : "";

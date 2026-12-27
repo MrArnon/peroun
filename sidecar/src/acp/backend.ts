@@ -94,7 +94,9 @@ function createSession(
   const pipe = createPipe(emit);
   const mapper = createMapper(pipe.push);
   mapper.startPeriod(true);
-  let init: Record<string, unknown> = {};
+  // Only what is decoded from `initialize` is kept, never its answer.
+  let info = decodeAgentInfo(undefined);
+  let authMethods = decodeAuthMethods(undefined);
   let caps = decodeCapabilities(undefined);
   let started = false;
   let ready = false;
@@ -209,7 +211,6 @@ function createSession(
 
   const becomeReady = (result: Record<string, unknown>) => {
     endPeriod(false);
-    const info = decodeAgentInfo(init.agentInfo);
     const { model, mode } = settings.fromAnswer(result);
     const features: Feature[] = [];
     if (caps.images) features.push("images");
@@ -257,7 +258,7 @@ function createSession(
 
   const signIn = createSignIn({
     push: pipe.push,
-    methods: () => decodeAuthMethods(init.authMethods),
+    methods: () => authMethods,
     signIn: (methodId) => conn.request("authenticate", { methodId }, timeouts.authenticate),
     async reopen() {
       const answer = await opening();
@@ -345,7 +346,8 @@ function createSession(
   return {
     api,
     open(result: Record<string, unknown>) {
-      init = result;
+      info = decodeAgentInfo(result.agentInfo);
+      authMethods = decodeAuthMethods(result.authMethods);
       caps = decodeCapabilities(result.agentCapabilities);
       started = true;
       setTimeout(() => {

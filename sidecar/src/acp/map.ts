@@ -250,7 +250,7 @@ type Call = {
   diffs: DiffChoice;
   raw: string | null;
   result: string;
-  status: unknown;
+  status: CallStatus;
   /** What this call adds to the period's open calls' state. */
   bytes: number;
   updates: number;
@@ -258,6 +258,11 @@ type Call = {
 };
 
 type Shape = { name: string; input: Record<string, unknown> };
+
+/** Only whether a call has ended is kept, never the agent's own value. */
+type CallStatus = "completed" | "failed" | "open" | undefined;
+const statusOf = (v: unknown): CallStatus =>
+  v === "completed" || v === "failed" ? v : v === undefined || v === null ? undefined : "open";
 
 const blank = (id: string): Call => ({
   id,
@@ -497,7 +502,7 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
       title: decodeTitle(u.title) ?? "",
       kind: decodeKind(u.kind),
       location: decodeFirstLocation(u.locations) ?? null,
-      status: u.status,
+      status: statusOf(u.status),
     };
     applyState(c, u.content, u.rawInput, "rawInput" in u, isFinal(u.status));
     calls.set(id, c);
@@ -523,7 +528,8 @@ export function createMapper(out: (e: AgentEvent) => void): Mapper {
     if (typeof u.kind === "string") c.kind = decodeKind(u.kind);
     const location = decodeFirstLocation(u.locations);
     if (location !== undefined) c.location = location;
-    if (u.status !== undefined && u.status !== null) c.status = u.status;
+    const status = statusOf(u.status);
+    if (status !== undefined) c.status = status;
     const final = isFinal(c.status);
     applyState(c, u.content, u.rawInput, "rawInput" in u, final);
     const s = shapeOf(c);
