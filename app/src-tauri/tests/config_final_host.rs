@@ -7,6 +7,7 @@ use config_common::*;
 use peroun_config::locations::memory_dir;
 use peroun_config::{ItemKind, Level};
 use peroun_lib::config::types::{TEXT_MASK_SENT, TEXT_SECRET_FILE};
+use peroun_lib::config::write;
 use serde_json::json;
 
 fn project_hooks_off() -> World {
@@ -199,4 +200,62 @@ fn a_duplicated_secret_key_is_masked() {
 
 fn set_model() -> serde_json::Value {
     json!([{ "op": "set", "path": ["model"], "value": "fake-model" }])
+}
+
+fn git() -> Option<std::path::PathBuf> {
+    peroun_git::git_program(&peroun_paths::Env::current().path)
+}
+
+// Git names the line above a hunk in its header; the core's diff does not.
+fn without_function_names(mut diff: serde_json::Value) -> serde_json::Value {
+    for hunk in diff["hunks"].as_array_mut().unwrap() {
+        let header = hunk["header"].as_str().unwrap();
+        let end = header[2..].find("@@").unwrap() + 4;
+        hunk["header"] = json!(header[..end]);
+    }
+    diff
+}
+
+#[test]
+fn the_line_diff_matches_git() {
+    let cases = [
+        ("", "{\n  \"model\": \"fake\"\n}\n"),
+        ("{\n  \"model\": \"fake\"\n}\n", ""),
+        (
+            "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n",
+            "a\nb\nc\nX\ne\nf\ng\nh\ni\nj\nY\nl\n",
+        ),
+        (
+            "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\n",
+            "a\nB\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nM\nn\n",
+        ),
+        ("one\ntwo\n", "one\ntwo\nthree\n"),
+        ("one\ntwo", "one\ntwo\n"),
+        ("same\n", "same\n"),
+    ];
+    let Some(git) = git() else {
+        return;
+    };
+    for (old, new) in cases {
+        let (old, new) = (
+            Some(old).filter(|o| !o.is_empty()),
+            Some(new).filter(|n| !n.is_empty()),
+        );
+        let by_git = write::text_diff(Some(&git), "fake", old, new);
+        let by_core = write::text_diff(None, "fake", old, new);
+        assert_eq!(
+            serde_json::to_value(&by_core).unwrap(),
+            without_function_names(serde_json::to_value(&by_git).unwrap()),
+            "{old:?} -> {new:?}"
+        );
+    }
+}
+
+#[test]
+fn a_huge_change_without_git_is_too_large_to_show() {
+    let old: String = (0..3000).map(|n| format!("old {n}\n")).collect();
+    let new: String = (0..3000).map(|n| format!("new {n}\n")).collect();
+    let diff = write::text_diff(None, "fake", Some(&old), Some(&new));
+    assert!(diff.too_large);
+    assert!(write::line_diff("a\n", "b\n").is_some());
 }
