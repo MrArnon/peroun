@@ -78,12 +78,16 @@ pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>
 }
 
 // `NAME_PATTERN`: a lower-case letter or digit, then up to its count of those or hyphens.
-fn valid_name(name: &str) -> bool {
-    let rest_max = NAME_PATTERN
+fn name_rest_max() -> usize {
+    NAME_PATTERN
         .rsplit_once(',')
         .and_then(|(_, tail)| tail.split_once('}'))
         .and_then(|(n, _)| n.parse::<usize>().ok())
-        .unwrap_or(0);
+        .unwrap_or(0)
+}
+
+fn valid_name(name: &str) -> bool {
+    let rest_max = name_rest_max();
     let mut chars = name.chars();
     let first = chars
         .next()
@@ -106,8 +110,9 @@ fn new_file(
 ) -> Result<(PathBuf, String), String> {
     let config = deps.roots().config;
     let config = fs::canonicalize(&config).unwrap_or(config);
-    let folder = match target.level {
-        Level::User => None,
+    // Memory belongs to a project folder whatever level the target names.
+    let folder = match (target.level, kind) {
+        (Level::User, k) if k != ItemKind::Memory => None,
         _ => Some(known_folder(deps, target.folder.as_deref())?),
     };
     let base = folder
@@ -272,4 +277,24 @@ pub fn pick_folder(app: &AppHandle) -> Option<String> {
     fs::canonicalize(picked)
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_bound_follows_the_pattern() {
+        let rest_max = name_rest_max();
+        assert!(
+            rest_max > 0,
+            "NAME_PATTERN no longer ends in a {{m,n}} bound"
+        );
+        let longest = "a".repeat(rest_max + 1);
+        assert!(valid_name(&longest));
+        assert!(!valid_name(&format!("{longest}a")));
+        assert!(valid_name("a-1"));
+        assert!(!valid_name("-a"));
+        assert!(!valid_name("A"));
+    }
 }

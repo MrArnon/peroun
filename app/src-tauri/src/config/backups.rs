@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use peroun_edit::text::hash_hex;
 
 use super::types::{BACKUPS_PER_FILE, Backup, MAX_BACKUP_BYTES};
+use super::write::canonical_form;
 
 pub struct Backups {
     dir: PathBuf,
@@ -31,7 +32,7 @@ impl Backups {
     }
 
     fn folder(&self, path: &Path) -> PathBuf {
-        let id = hash_hex(path.to_string_lossy().as_bytes());
+        let id = hash_hex(canonical(path).to_string_lossy().as_bytes());
         self.dir.join(&id[..16])
     }
 
@@ -47,7 +48,7 @@ impl Backups {
         private_dir(&folder)?;
         let named = folder.join("path");
         if fs::symlink_metadata(&named).is_err() {
-            write_new(&named, path.to_string_lossy().as_bytes())?;
+            write_new(&named, canonical(path).to_string_lossy().as_bytes())?;
         }
         let existing = found_in(&folder);
         if let Some(newest) = existing.first()
@@ -121,6 +122,11 @@ impl Backups {
     }
 }
 
+// Callers from other lanes may pass a path that is not canonical; key by the canonical one.
+fn canonical(path: &Path) -> PathBuf {
+    canonical_form(path).unwrap_or_else(|| path.to_path_buf())
+}
+
 fn backup_name(ms: u64, n: u64) -> String {
     match n {
         0 => format!("{ms}.bak"),
@@ -188,4 +194,35 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(path);
     }
     written
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_and_its_other_spellings_share_backups() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(tmp.path()).unwrap();
+        let file = real.join("sub").join("settings.json");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"{}\n").unwrap();
+        let backups = Backups::new(real.join("backups"));
+        backups.before(&file, 1).unwrap();
+        let dotted = real
+            .join("sub")
+            .join(".")
+            .join("..")
+            .join("sub")
+            .join("settings.json");
+        assert_eq!(backups.list(&dotted).len(), 1);
+        #[cfg(unix)]
+        {
+            let link = real.join("link");
+            std::os::unix::fs::symlink(real.join("sub"), &link).unwrap();
+            assert_eq!(backups.list(&link.join("settings.json")).len(), 1);
+        }
+        let named = fs::read(backups.folder(&file).join("path")).unwrap();
+        assert_eq!(named, file.to_string_lossy().as_bytes());
+    }
 }

@@ -1262,7 +1262,7 @@ pub fn check_with(
 }
 
 /// An editor save of any config path, whatever the grant's origin, through the config write
-/// rule: its checks, the native questions, a backup, then Plan 5's save.
+/// rule: its checks, the native questions, a backup, then the editor's save.
 pub fn editor_save_config_with(
     deps: &ConfigDeps<'_>,
     viewer_id: &str,
