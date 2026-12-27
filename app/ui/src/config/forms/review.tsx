@@ -2,14 +2,11 @@ import { type ReactNode, useRef, useState } from "react";
 import { ConfigDiffSlot } from "../ConfigDiffSlot";
 import { configSave } from "../configApi";
 import type { ConfigSaved, Level, Preview } from "../types";
-import { errorText, LEVEL_WORDS, Text } from "../view/text";
-
-// ConfigDiff offers "Review again" for this line, and its Save then asks for a new preview.
-const CONFLICT_LINE = "The file changed since it was read; review it again";
+import { CONFLICT_LINE, errorText, LEVEL_WORDS, Text } from "../view/text";
 
 export type Done = (saved: boolean, itemId?: string) => void;
 type Make = () => Promise<Preview>;
-type Open = { make: Make; preview: Preview; busy: boolean; outcome: string | null };
+type Open = { again: Make; preview: Preview; busy: boolean; outcome: string | null };
 
 const outcomeLine = (r: Exclude<ConfigSaved, { kind: "saved" }>) =>
   r.kind === "conflict"
@@ -18,7 +15,7 @@ const outcomeLine = (r: Exclude<ConfigSaved, { kind: "saved" }>) =>
       ? "Not saved"
       : r.problems.map((p) => `${p.path}: ${p.message}`).join("\n");
 
-/** Opens the review dialog on a preview and saves through it. */
+/** Opens the review dialog on a preview and saves through it; `again` remakes it after a conflict. */
 export function useReview(onDone: Done) {
   const [open, setOpen] = useState<Open | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,13 +23,13 @@ export function useReview(onDone: Done) {
   const update = (next: Partial<Open>) => setOpen((o) => o && { ...o, ...next });
   const fail = (e: unknown) => update({ busy: false, outcome: errorText(e) });
 
-  const run = (make: Make) => {
+  const run = (make: Make, again: Make = make) => {
     if (pending.current) return false;
     pending.current = true;
     setError(null);
     make()
       .then(
-        (preview) => setOpen({ make, preview, busy: false, outcome: null }),
+        (preview) => setOpen({ again, preview, busy: false, outcome: null }),
         (e: unknown) => setError(errorText(e)),
       )
       .finally(() => {
@@ -46,7 +43,7 @@ export function useReview(onDone: Done) {
     const id = open.preview.previewId;
     if (open.outcome === CONFLICT_LINE) {
       update({ busy: true });
-      open.make().then((preview) => update({ preview, busy: false, outcome: null }), fail);
+      open.again().then((preview) => update({ preview, busy: false, outcome: null }), fail);
       return;
     }
     if (id === null) return;

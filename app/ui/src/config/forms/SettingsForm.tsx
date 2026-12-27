@@ -1,6 +1,6 @@
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useRef, useState } from "react";
 import { configPreview } from "../configApi";
-import type { ConfigOverview, ConfigTarget, SettingsEdit, SettingsView } from "../types";
+import type { ConfigOverview, ConfigTarget, Level, SettingsEdit, SettingsView } from "../types";
 import { Text, writableLevels } from "../view/text";
 import { ordered } from "./checks";
 import { type Done, LevelSelect, ReviewBar, useReview } from "./review";
@@ -16,12 +16,8 @@ type Props = {
   Body: ComponentType<BodyProps>;
 };
 
-export function SettingsForm({ target, overview, onDone, Body }: Props) {
-  const levels = ordered(writableLevels(overview), target.level);
-  const [level, setLevel] = useState(levels[0]);
-  const review = useReview(onDone);
-  if (level === undefined) return <p className="cfg-line">No level can be written here</p>;
-  const view: SettingsView = overview.settings.find((s) => s.level === level) ?? {
+const viewAt = (overview: ConfigOverview, level: Level): SettingsView =>
+  overview.settings.find((s) => s.level === level) ?? {
     level,
     itemId: null,
     baseHash: null,
@@ -29,25 +25,60 @@ export function SettingsForm({ target, overview, onDone, Body }: Props) {
     problem: null,
     secret: false,
   };
+
+export function SettingsForm(props: Props) {
+  const levels = ordered(writableLevels(props.overview), props.target.level);
+  if (levels.length === 0) return <p className="cfg-line">No level can be written here</p>;
+  return <LevelForm {...props} levels={levels} />;
+}
+
+// The body's edits are made on the view it started from, so they go out with that view's hash;
+// only "Review again" after a conflict moves to the latest one.
+function LevelForm({ target, overview, onDone, Body, levels }: Props & { levels: Level[] }) {
+  const [start, setStart] = useState(() => {
+    const view = viewAt(overview, levels[0]);
+    return { view, hash: view.baseHash };
+  });
+  const level = start.view.level;
+  const live = viewAt(overview, level);
+  const latest = useRef(live);
+  latest.current = live;
+  if (start.view.problem !== null && live.problem === null) {
+    setStart({ view: live, hash: live.baseHash });
+  }
+  const review = useReview(onDone);
   const to: ConfigTarget = { level, folder: target.folder };
   const footer: Footer = (edits, blocked, sent) => (
     <ReviewBar
       review={review}
       disabled={blocked || edits.length === 0}
       onReview={() => {
-        if (review.run(() => configPreview(to, edits, view.baseHash))) sent?.();
+        const again = () => {
+          const hash = latest.current.baseHash;
+          setStart((s) => ({ ...s, hash }));
+          return configPreview(to, edits, hash);
+        };
+        if (review.run(() => configPreview(to, edits, start.hash), again)) sent?.();
       }}
     />
   );
+  const shown = start.view.problem !== null ? live : start.view;
   return (
     <div className="cfg-form">
-      <LevelSelect levels={levels} level={level} onChange={setLevel} />
-      {view.problem !== null ? (
+      <LevelSelect
+        levels={levels}
+        level={level}
+        onChange={(l) => {
+          const view = viewAt(overview, l);
+          setStart({ view, hash: view.baseHash });
+        }}
+      />
+      {shown.problem !== null ? (
         <p className="cfg-warn">
-          <Text text={view.problem} />
+          <Text text={shown.problem} />
         </p>
       ) : (
-        <Body key={level} view={view} overview={overview} footer={footer} />
+        <Body key={level} view={shown} overview={overview} footer={footer} />
       )}
     </div>
   );

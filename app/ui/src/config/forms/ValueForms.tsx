@@ -97,7 +97,7 @@ export function StatusLineForm({ view, footer }: BodyProps) {
   const error = unset
     ? null
     : typed
-      ? checkCommand(text)
+      ? (checkCommand(text) ?? padError)
       : !masked && text === "" && (set || padding !== "")
         ? "Type a command"
         : padError;
@@ -178,6 +178,9 @@ export function StatusLineForm({ view, footer }: BodyProps) {
   );
 }
 
+// A style name never holds a line break, so this option value cannot clash with one.
+const KEEP = "\n";
+
 export function OutputStyleForm({ view, overview, footer }: BodyProps) {
   const value = valueAt(view, ["outputStyle"]);
   const before = textOf(value);
@@ -186,14 +189,18 @@ export function OutputStyleForm({ view, overview, footer }: BodyProps) {
     .filter((i) => i.kind === "outputStyle")
     .map((i) => i.name.replace(/\.md$/i, ""));
   const names = [...new Set([...BUILT_IN_STYLES, ...found, ...(before ? [before] : [])])];
-  const [chosen, setChosen] = useState(before);
+  const masked = value !== undefined && value.kind !== "plain";
+  const start = masked ? KEEP : before;
+  const [chosen, setChosen] = useState(start);
   const edits: SettingsEdit[] =
-    chosen === before
+    chosen === start
       ? []
       : [
           chosen === ""
             ? { op: "remove", path: ["outputStyle"] }
-            : { op: "set", path: ["outputStyle"], value: chosen },
+            : masked
+              ? { op: "replaceHidden", path: ["outputStyle"], value: chosen }
+              : { op: "set", path: ["outputStyle"], value: chosen },
         ];
   return (
     <>
@@ -205,6 +212,7 @@ export function OutputStyleForm({ view, overview, footer }: BodyProps) {
           value={chosen}
           onChange={(e) => setChosen(e.target.value)}
         >
+          {masked && <option value={KEEP}>Keep the current value</option>}
           <option value="">Not set</option>
           {names.map((name) => (
             <option key={name} value={name}>

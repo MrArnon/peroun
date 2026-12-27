@@ -5,9 +5,8 @@ import { useModal } from "../workspace/useModal";
 import type { ConfigDiffProps } from "./ConfigDiffSlot";
 import "./forms/review.css";
 import type { Reach } from "./types";
+import { CONFLICT_LINE } from "./view/text";
 
-// After this outcome the dialog offers "Review again", which calls onSave for a new preview.
-const CONFLICT_LINE = "The file changed since it was read; review it again";
 const CODE_LINE =
   "This change makes the agent run code or skip prompts; you will be asked to confirm it in a system dialog:";
 

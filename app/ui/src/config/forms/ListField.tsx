@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { withMarks } from "../../changes/visible";
 import { configPickFolder } from "../configApi";
 import { MASK } from "../limits";
 import { Code, errorText, Text } from "../view/text";
@@ -68,8 +69,14 @@ export function ListField({ title, path, state, set, check, max, folders }: Prop
     />
   );
   const last = state.items.length - 1;
-  const button = (label: string, onClick: () => void, disabled = false) => (
-    <button type="button" className="cfg-button" disabled={disabled} onClick={onClick}>
+  const button = (label: string, onClick: () => void, disabled = false, name?: string) => (
+    <button
+      type="button"
+      className="cfg-button"
+      disabled={disabled}
+      aria-label={name && `${label}: ${name}`}
+      onClick={onClick}
+    >
       {label}
     </button>
   );
@@ -77,27 +84,41 @@ export function ListField({ title, path, state, set, check, max, folders }: Prop
     <section className="cfg-group" aria-labelledby={heading}>
       <h3 id={heading}>{title}</h3>
       <ul className="cfg-list">
-        {state.items.map((item, i) => (
-          <li key={item.k} className="cfg-list-row">
-            {d?.at === i ? (
-              field
-            ) : item.v === MASK ? (
-              <span className="cfg-hidden">Hidden</span>
-            ) : (
-              <Code text={item.v} />
-            )}
-            <span className="cfg-actions">
-              {!folders &&
-                (masked(item)
-                  ? button("Replace rule", () => draft({ at: i, text: "", replace: true }))
-                  : button("Edit", () => draft({ at: i, text: item.v, replace: false })))}
-              {button("Remove", () => act((s) => removeAt(path, s, i)))}
-              {!folders && button("Move up", () => act((s) => move(path, s, i, i - 1)), i === 0)}
-              {!folders &&
-                button("Move down", () => act((s) => move(path, s, i, i + 1)), i === last)}
-            </span>
-          </li>
-        ))}
+        {state.items.map((item, i) => {
+          const name = item.v === MASK ? `hidden ${word} ${i + 1}` : withMarks(item.v);
+          return (
+            <li key={item.k} className="cfg-list-row">
+              {d?.at === i ? (
+                field
+              ) : item.v === MASK ? (
+                <span className="cfg-hidden">Hidden</span>
+              ) : (
+                <Code text={item.v} />
+              )}
+              <span className="cfg-actions">
+                {!folders &&
+                  (masked(item)
+                    ? button(
+                        "Replace rule",
+                        () => draft({ at: i, text: "", replace: true }),
+                        false,
+                        name,
+                      )
+                    : button(
+                        "Edit",
+                        () => draft({ at: i, text: item.v, replace: false }),
+                        false,
+                        name,
+                      ))}
+                {button("Remove", () => act((s) => removeAt(path, s, i)), false, name)}
+                {!folders &&
+                  button("Move up", () => act((s) => move(path, s, i, i - 1)), i === 0, name)}
+                {!folders &&
+                  button("Move down", () => act((s) => move(path, s, i, i + 1)), i === last, name)}
+              </span>
+            </li>
+          );
+        })}
         {d?.at === null && <li className="cfg-list-row">{field}</li>}
       </ul>
       {error !== null && (

@@ -13,6 +13,8 @@ export const TEXT_SECRET_FILE =
   "This file holds values that look like secrets, so it opens only in the forms";
 export const TEXT_SET_EACH_SESSION =
   "Set for each session: the model, mode and connection you choose when you start one";
+// The save outcome after which the review dialog offers "Review again", which calls onSave.
+export const CONFLICT_LINE = "The file changed since it was read; review it again";
 export const TEXT_OTHER_AGENTS = "Other agents keep their own configuration.";
 
 export function Code({ text }: { text: string }) {

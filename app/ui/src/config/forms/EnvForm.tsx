@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { withMarks } from "../../changes/visible";
 import { MAX_ENV_VARS } from "../limits";
 import type { Masked, SettingsEdit } from "../types";
 import { Code, MaskedValue, Text } from "../view/text";
-import { checkEnvName, checkValue, membersOf } from "./checks";
+import { checkEnvName, checkValue, membersOf, valueAt } from "./checks";
 import type { BodyProps } from "./SettingsForm";
 
 // value: the row as read (null for a new row); replace: write-only text for a masked value
@@ -29,6 +30,15 @@ export function EnvForm({ view, footer }: BodyProps) {
       removed: false,
     })),
   );
+  const whole = valueAt(view, ["env"]);
+  if (whole !== undefined && whole.kind !== "plain") {
+    return (
+      <>
+        <p className="cfg-line">Hidden; replace it outside the forms</p>
+        {footer([], true)}
+      </>
+    );
+  }
   const change = (k: number, next: Partial<Row>) =>
     setRows((all) => all.map((r) => (r.k === k ? { ...r, ...next } : r)));
   const live = rows.filter((r) => !r.removed);
@@ -88,6 +98,7 @@ export function EnvForm({ view, footer }: BodyProps) {
                   <button
                     type="button"
                     className="cfg-button"
+                    aria-label={`Replace value: ${withMarks(r.name)}`}
                     onClick={() => change(r.k, { replace: "" })}
                   >
                     Replace value
@@ -106,6 +117,7 @@ export function EnvForm({ view, footer }: BodyProps) {
               <button
                 type="button"
                 className="cfg-button"
+                aria-label={`Remove: ${withMarks(r.name) || "the new variable"}`}
                 onClick={() => change(r.k, { removed: true })}
               >
                 Remove
