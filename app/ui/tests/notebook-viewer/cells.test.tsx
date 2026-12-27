@@ -135,6 +135,8 @@ test("reload_keeps_the_first_cell", async () => {
   }));
   const { rerender } = await mount(notebook(cells));
   expect(topIndex(list.renders.at(-1)) ?? 0).toBe(0);
+  // The fake list listens for range changes from an effect; let it run first.
+  await act(async () => {});
   act(() => setRange(12, 20));
   await waitFor(() => expect(textHost(document.body, "fake raw cell 12")).not.toBeNull());
   vi.mocked(notebookRead).mockResolvedValue(notebook(cells.map((c) => ({ ...c }))));

@@ -259,7 +259,8 @@ test("bounds_notes", async () => {
   await findItem("a.ts");
   expect(screen.queryByText(/ shown$/)).not.toBeInTheDocument();
   expect(screen.queryByText(/could not be shown/)).not.toBeInTheDocument();
-}, 30_000);
+  // Ten thousand rows take over 30 s under coverage on the hosted macOS runners.
+}, 90_000);
 
 test("names_are_inert", async () => {
   serve({ "": [file("\u202E<img src=x>")] });
