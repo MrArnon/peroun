@@ -8,8 +8,6 @@ use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::Duration;
 
-#[cfg(windows)]
-use peroun_winproc as _;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 const READ_CHUNK: usize = 8192;
@@ -33,6 +31,8 @@ pub struct Pty {
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     pid: Option<u32>,
     exited: Arc<AtomicBool>,
+    #[cfg(windows)]
+    job: Option<peroun_winproc::Job>,
 }
 
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -72,6 +72,18 @@ fn terminate_tree(pid: u32) {
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
+}
+
+#[cfg(windows)]
+fn hold_in_job(pid: u32) -> Option<peroun_winproc::Job> {
+    let job = peroun_winproc::Job::kill_on_close().and_then(|job| job.assign(pid).map(|()| job));
+    match job {
+        Ok(job) => Some(job),
+        Err(e) => {
+            eprintln!("[pty] warning: could not hold the terminal's processes in a job: {e}");
+            None
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -126,6 +138,8 @@ impl Pty {
         let mut child = pair.slave.spawn_command(cmd).map_err(to_io)?;
         drop(pair.slave);
         let pid = child.process_id();
+        #[cfg(windows)]
+        let job = pid.and_then(hold_in_job);
         let exited = Arc::new(AtomicBool::new(false));
         let streams = pair
             .master
@@ -178,6 +192,8 @@ impl Pty {
             killer: Mutex::new(killer),
             pid,
             exited,
+            #[cfg(windows)]
+            job,
         })
     }
 
@@ -199,7 +215,9 @@ impl Pty {
             return Ok(());
         }
         if let Some(pid) = self.pid {
-            terminate_tree(pid);
+            if !self.terminate_job() {
+                terminate_tree(pid);
+            }
             let exited = Arc::clone(&self.exited);
             let _ = thread::Builder::new()
                 .name("peroun-pty-reap".into())
@@ -213,6 +231,16 @@ impl Pty {
         #[cfg(windows)]
         let result = windows_kill::normalise(result, &self.exited);
         result
+    }
+
+    #[cfg(windows)]
+    fn terminate_job(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| job.terminate().is_ok())
+    }
+
+    #[cfg(unix)]
+    fn terminate_job(&self) -> bool {
+        false
     }
 }
 
