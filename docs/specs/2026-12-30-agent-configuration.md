@@ -1006,13 +1006,14 @@ command. The stub tests are split by the lane that fills each stub (Decision 53)
 
 ## Constraints
 
-- Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB, the existing gate. 0.9.0 left 248 B
-  under it by the gate's measure (`docs/verification/plan-6.md`), and Plan 7 releases first, so
-  P8-S1's M1 measures the release Plan 8 starts from and names the parts P8-T02 moves into lazy
-  chunks to free at least 1,024 B; the plan then adds at most 768 B of initial JS: about 450 B in
+- Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB, the existing gate. 0.9.0 leaves
+  479 B under it by the gate's measure (173,601 B; P8-S1's M1), so P8-T02 first moves
+  `PermissionCard` and `MessageActions` into lazy chunks (172,684 B), which leaves 1,210 B after
+  its own planned graph; the plan then adds at most 768 B of initial JS: about 450 B in
   P8-T02 (the activity bar item, its icon, the view's slot and type, the `Config` origin's tab
   wiring) and 300 B in P8-T11 (the live-session restart path in the workspace). As Plans 4 to 6
-  ruled, the shares are guidance; the gate and the plan cap (M1's moved build plus 768 B) bind.
+  ruled, the shares are guidance; the gate and the plan cap, 173,452 B (M1's moved build plus
+  768 B), bind.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ConfigView` 14,
   `ConfigForms` 10, `HookEditor` 6, `ConfigDiff` 4, `configShared` 2 (the lazy-only wrappers in
   `config/configApi.ts`); `SessionMenu` keeps 4, `EditorView` 16 and `ViewerView` 6 (P8-T11's
@@ -1249,8 +1250,9 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
     model; a moment's `lsof` sample misses short connections and child processes. — macOS and
     Windows managed paths rest on the documentation, read but not written.
 34. **The plan's initial JavaScript share is at most 768 B, after P8-T02's moves free at least
-    1,024 B.** — 0.9.0 left 248 B under the gate. — If M1 finds less to move, P8-T02 moves more
-    (the activity bar slot can load the item's label lazily), and the plan cap is restated there.
+    1,024 B.** — 0.9.0 leaves 479 B under the gate; P8-S1's M1 moves `PermissionCard` and
+    `MessageActions` (917 B), and the plan cap is 173,452 B. — Two message parts load a moment
+    after the message, as the question and plan cards already do.
 35. **An ADR, "Peroun writes the agent's configuration files", takes the next free number.** — It
     changes ADR 0014's rule (a second origin that may write, with its own roots). — None known.
 36. **Release 0.11.0.** — Plan 7, designed alongside, releases 0.10.0 first. — If Plan 7 ships a
@@ -1394,7 +1396,15 @@ delegation and the controller's rulings (Decision 14 is the controller's ruling)
 
 ## Amendments from P8-S1
 
-None yet. The probe lists each ruling here with the passages it changes, before P8-T02 starts.
+From `docs/spikes/s9-config-probe.md`; each ruling there names its passages.
+
+- **M1, the room.** 0.9.0's first chunk is 173,601 B by the gate's measure (479 B under it); P8-T02
+  moves `PermissionCard` and `MessageActions` into lazy chunks (172,684 B) and the plan cap is
+  173,452 B. Changed: Constraints (initial JS), Decision 34; the plan's Global Constraints;
+  P8-T02's Files and Behaviour. With the placeholders, `configApi.ts` lands in `ConfigView`'s
+  chunk and `configShared` is not emitted (P8-T02's UI paragraph).
+- **M2, the binary.** `peroun-config`'s skeleton adds 16,544 B and no crate to the lock; nothing
+  changes.
 
 ## Plan 8b
 

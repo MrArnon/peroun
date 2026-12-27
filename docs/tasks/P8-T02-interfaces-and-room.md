@@ -21,8 +21,11 @@ After this task the files the plan's "Frozen after P8-T02" names are frozen.
 
 ## Files
 
-- Modify: the parts M1 names to move into lazy chunks (with any test that must wait for them, as
-  P6-T02 did for `PlanCard`), `sidecar/src/{protocol,server,main,mock-backend}.ts`,
+- Modify: `app/ui/src/chat/MessageList.tsx` (`PermissionCard` and `MessageActions` lazy, M1), the
+  fifteen tests that must wait for them (`app/ui/tests/rewind/message-actions.test.tsx`,
+  `message-actions-pointer.test.tsx`, `message-actions-focus.test.tsx`,
+  `app/ui/tests/chat/chat-robustness.test.tsx`, `app/ui/tests/agents-chat/features.test.tsx`; each
+  finds the moved part with `findBy…`, as P6-T02 did for `PlanCard`), `sidecar/src/{protocol,server,main,mock-backend}.ts`,
   `app/ui/src/api.ts` (the shared types, `LiveSession.model`), `app/ui/src/workspace/{ActivityBar,
   Sidebar}.tsx`, `app/ui/src/ui/icons.tsx` (the 27th icon, `config`, and the exported
   `ICON_NAMES` array), `app/ui/tests/design/icons.test.tsx` (the new name and the cap of 27),
@@ -57,9 +60,9 @@ After this task the files the plan's "Frozen after P8-T02" names are frozen.
   `app/ui/src/config/{ConfigViewSlot,ConfigFormsSlot,HookEditorSlot,ConfigDiffSlot}.tsx`,
   `app/ui/src/config/{ConfigView,ConfigForms,HookEditor,ConfigDiff}.tsx` (placeholders: the view
   says "Not available yet"; the others return `null`), `app/ui/lazy-chunks.d/{ConfigView,
-  ConfigForms,HookEditor,ConfigDiff,configShared}.json` (14, 10, 6, 4, 2) and a file for each part
-  M1 moved, `docs/adr/<n>-agent-configuration-writes.md` (the next free number; status "Proposed",
-  body: P8-T05 writes it)
+  ConfigForms,HookEditor,ConfigDiff,configShared}.json` (14, 10, 6, 4, 2) and
+  `{PermissionCard,MessageActions}.json` (2, 2), `docs/adr/<n>-agent-configuration-writes.md`
+  (the next free number; status "Proposed", body: P8-T05 writes it)
 - Tests, frozen with the task: `crates/peroun-config/tests/{limits,locations,env_guard}.rs`,
   `app/src-tauri/tests/{config_types,config_ids,config_routing,config_confirm}.rs`,
   `sidecar/tests/interfaces-8.test.ts`, `app/ui/tests/interfaces-8/{api-wrappers.test.ts,
@@ -73,9 +76,11 @@ After this task the files the plan's "Frozen after P8-T02" names are frozen.
 
 ## Behaviour
 
-- **Room under the gate.** First the parts M1 names move into lazy chunks, each inside `Suspense`
-  with the one-line fallback M1 records; the commit message records the initial JS before and
-  after. The plan cap is that build plus 768 B.
+- **Room under the gate.** First `MessageList` loads `PermissionCard` through `lazy` inside
+  `Suspense` with the fallback `<div className="card card-collapsed" role="status">Loading
+  request…</div>`, and `MessageActions` through `lazy` inside a `Suspense` without a fallback;
+  the commit message records the initial JS before and after (M1: 173,601 B to 172,684 B). The
+  plan cap is 173,452 B.
 - **`peroun-config`.** `lib.rs` declares `limits`, `locations`, `document`, `check`, `mask`,
   `front`, `scan`, `hooks` and `applies`, and re-exports the types of the spec's Interfaces. Every
   constant of the spec's Limits table that is not marked (host), (sidecar) or (UI) is in
@@ -194,7 +199,9 @@ After this task the files the plan's "Frozen after P8-T02" names are frozen.
   `configCheck`,
   `configNew`, `configDelete`, `configBackups`, `configRestore`, `configForgetBackups`,
   `configPickFolder`, `configHookEdit`, `configHookRemove`, `configHookSetOn`, `configHookSample`,
-  `configHookRun`), imported only by the lazy views, so the bundler splits it into `configShared`.
+  `configHookRun`), imported only by the lazy views, so it stays out of the first chunk (with the
+  placeholders it lands in `ConfigView`'s chunk, P8-S1's M1; `configShared` names it once views
+  share it otherwise).
   `config/limits.ts` mirrors the limits the forms check, `STAMP_POLL_MS` (5,000), the hook events
   with their matcher suggestions (`HOOK_EVENTS`) and the built-in output style names
   (`BUILT_IN_STYLES`), both as P8-S1 ruled, `MASK` (`•••`), and the lines the view shows itself:

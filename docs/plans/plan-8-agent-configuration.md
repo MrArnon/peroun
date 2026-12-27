@@ -37,9 +37,10 @@ its [Decisions](../specs/2026-12-30-agent-configuration.md#decisions),
   `reviewer.md`) and synthetic content made by the tests or committed under `fixtures/config/` by
   P8-S1.
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the bundle budget gate). P8-T02 first
-  moves the parts P8-S1's M1 names into lazy chunks, freeing at least 1,024 B; the plan then adds at
-  most 768 B of initial JS (about 450 B in P8-T02, 300 B in P8-T11); the shares are guidance, the
-  gate and the plan cap (M1's moved build plus 768 B) bind. Every new view is a lazy chunk with a
+  moves `PermissionCard` and `MessageActions` into lazy chunks (P8-S1's M1: 173,601 B to
+  172,684 B); the plan then adds at most 768 B of initial JS (about 450 B in P8-T02, 300 B in
+  P8-T11); the shares are guidance, the gate and the plan cap, 173,452 B (the moved build plus
+  768 B), bind. Every new view is a lazy chunk with a
   file in `app/ui/lazy-chunks.d/`, all added by P8-T02.
 - No network calls or telemetry by the app. No test runs the real agent, reaches a model or reads
   the owner's config directory, home folder or a managed folder: tests build their own `Env` and
