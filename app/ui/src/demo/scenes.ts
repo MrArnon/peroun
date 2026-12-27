@@ -2,6 +2,7 @@ import type { AgentEvent, ModelOption, SlashCommand } from "../agent-types";
 import type { AgentHistoryEntry, Profile, SessionRow } from "../api";
 import { COLLAPSE_DEFAULT_KEY, COLLAPSED_KEY, HIDDEN_KEY } from "../groupPrefs";
 import { EMPTY_LAYOUT, type Layout } from "../workspace/store";
+import { AGENT_STATES, AGENT_TITLES, type AgentScene, agentScene } from "./agents";
 import { COMPOSER_STATES, COMPOSER_TITLES, type ComposerState, composerScene } from "./composer";
 import { EDITOR_STATES, EDITOR_TITLES, type EditorState, editorScene } from "./editors";
 import type { Scene } from "./fake";
@@ -26,7 +27,8 @@ export type DemoState =
   | ManagerState
   | ComposerState
   | ViewerState
-  | EditorState;
+  | EditorState
+  | AgentScene;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -53,6 +55,7 @@ export type ManagerState = (typeof MANAGER_STATES)[number];
 export const CHECK_STATES = ["long-text", "notifications", "modes"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 
+export { AGENT_STATES, type AgentScene } from "./agents";
 export { COMPOSER_STATES, type ComposerState } from "./composer";
 export { EDITOR_STATES, type EditorState } from "./editors";
 export { VIEWER_STATES, type ViewerState } from "./viewers";
@@ -95,6 +98,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...COMPOSER_STATES.map((id) => ({ id, title: COMPOSER_TITLES[id] })),
   ...VIEWER_STATES.map((id) => ({ id, title: VIEWER_TITLES[id] })),
   ...EDITOR_STATES.map((id) => ({ id, title: EDITOR_TITLES[id] })),
+  ...AGENT_STATES.map((id) => ({ id, title: AGENT_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -421,6 +425,9 @@ const isViewerState = (s: DemoState): s is ViewerState =>
 const isEditorState = (s: DemoState): s is EditorState =>
   (EDITOR_STATES as readonly string[]).includes(s);
 
+const isAgentScene = (s: DemoState): s is AgentScene =>
+  (AGENT_STATES as readonly string[]).includes(s);
+
 const twoPanes: Layout = {
   panes: [
     { tabs: [chatTab("alpha")], active: chatTab("alpha") },
@@ -446,6 +453,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isComposerState(state)) return composerScene(state, base, chat);
   if (isViewerState(state)) return viewerScene(state, base);
   if (isEditorState(state)) return editorScene(state, base);
+  if (isAgentScene(state)) return agentScene(state, base, now);
   switch (state) {
     case "empty":
     case "new-session":
