@@ -28,7 +28,7 @@ impl ConfigIds {
     }
 
     /// The id already issued for the entry's path, or a new one; past the cap the oldest
-    /// unpinned id is dropped.
+    /// unpinned id other than the new one is dropped, and with none the cap is exceeded.
     pub fn issue(&self, entry: ConfigEntry) -> String {
         let mut inner = self.lock();
         if let Some(id) = inner.by_path.get(&entry.path).cloned() {
@@ -41,7 +41,11 @@ impl ConfigIds {
         inner.entries.insert(id.clone(), entry);
         inner.order.push_back(id.clone());
         while inner.entries.len() > MAX_CONFIG_IDS as usize {
-            let Some(at) = inner.order.iter().position(|i| !inner.pinned.contains(i)) else {
+            let Some(at) = inner
+                .order
+                .iter()
+                .position(|i| *i != id && !inner.pinned.contains(i))
+            else {
                 break;
             };
             if let Some(old) = inner.order.remove(at)
@@ -63,5 +67,33 @@ impl ConfigIds {
 
     pub fn entry(&self, id: &str) -> Option<ConfigEntry> {
         self.lock().entries.get(id).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::types::ConfigEntry;
+    use peroun_config::{ItemKind, Level};
+
+    fn entry(n: usize) -> ConfigEntry {
+        ConfigEntry {
+            path: PathBuf::from(format!("/fake/work/.claude/agents/fake-{n}.md")),
+            level: Level::Project,
+            kind: ItemKind::Agent,
+            folder: None,
+        }
+    }
+
+    #[test]
+    fn a_new_id_survives_a_full_pinned_set() {
+        let ids = ConfigIds::default();
+        let cap = MAX_CONFIG_IDS as usize;
+        for n in 0..cap {
+            let id = ids.issue(entry(n));
+            ids.pin(&id);
+        }
+        let over = ids.issue(entry(cap));
+        assert!(ids.entry(&over).is_some(), "{over} has no entry");
     }
 }

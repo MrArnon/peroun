@@ -378,9 +378,9 @@ fn with_test_home(root: &Path, c: &mut Command) -> Outcome {
 
 // Tools that find their homes from HOME would look in the test home; they keep the real ones.
 fn keep_tool_homes(c: &mut Command) {
-    let real = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
+    // cargo and rustup take their default home from USERPROFILE on Windows.
+    let real =
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     for (name, under) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         if std::env::var_os(name).is_none()
             && let Some(home) = &real

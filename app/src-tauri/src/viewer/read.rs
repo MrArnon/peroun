@@ -294,7 +294,7 @@ pub fn text_allowed(granted: &Granted, roots: &Roots, known: &[PathBuf]) -> Resu
 
 // The routing roots come from the agent's environment, so they name its config directory.
 fn text_allowed_in(app: &AppHandle, granted: &Granted) -> Result<(), String> {
-    let roots = roots(&crate::config::agent_env(app), None);
+    let roots = roots(&crate::config::agent_env(app)?, None);
     text_allowed(granted, &roots, &known_folders(app))
 }
 

@@ -39,11 +39,10 @@ fn now_ms() -> u64 {
 }
 
 /// The environment the agent starts with: the host's, built on first use.
-pub(crate) fn agent_env(app: &AppHandle) -> Env {
-    match app.try_state::<AgentState>() {
-        Some(agents) => agents.host().agent_env().clone(),
-        None => Env::current(),
-    }
+pub(crate) fn agent_env(app: &AppHandle) -> Result<Env, String> {
+    app.try_state::<AgentState>()
+        .map(|agents| agents.host().agent_env().clone())
+        .ok_or_else(|| NOT_AVAILABLE.to_string())
 }
 
 async fn blocking<T: Send + 'static>(
@@ -63,7 +62,7 @@ pub(crate) fn with_deps<T>(
 ) -> Result<T, String> {
     let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
     let viewer = app.try_state::<ViewerState>().ok_or(NOT_AVAILABLE)?;
-    let env = agent_env(app);
+    let env = agent_env(app)?;
     let known = known_folders(app);
     let live = app
         .try_state::<AgentState>()
@@ -101,7 +100,7 @@ fn with_overview<T>(
     f: impl FnOnce(&overview::OverviewDeps<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
-    let env = agent_env(app);
+    let env = agent_env(app)?;
     let known = known_folders(app);
     let live = app
         .try_state::<AgentState>()

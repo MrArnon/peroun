@@ -338,7 +338,7 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn editor_open(app: AppHandle, id: String) -> Result<EditorText, String> {
     blocking(app, UNREADABLE, move |app, state| {
-        let roots = roots(&crate::config::agent_env(app), None);
+        let roots = roots(&crate::config::agent_env(app)?, None);
         editor_open_routed(state, &id, &known_folders(app), &roots)
     })
     .await
