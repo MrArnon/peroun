@@ -1,8 +1,9 @@
 //! Settings → Agents: the agents found, the programs chosen and the custom agents.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
 use peroun_agents::custom::{
     self, custom_agent, custom_program_refusal, is_runnable, plain_form, program_refusal,
@@ -195,6 +196,14 @@ pub fn ensure_consent(
     let program = canonical(&launch.program)
         .filter(|p| is_runnable(p))
         .ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    // A start that arrives while the dialog for the same program is open takes its answer.
+    let Some(_asking) = Asking::start(&program) else {
+        return if lock(&state.settings).is_consented(&launch.program) {
+            Ok(())
+        } else {
+            Err(NOT_STARTED.to_string())
+        };
+    };
     // The owner's name for a custom agent is never shown as what runs.
     let shown = match row(&launch.agent_id) {
         Some(row) => command(row),
@@ -204,6 +213,38 @@ pub fn ensure_consent(
         return Err(NOT_STARTED.to_string());
     }
     change(state, |s| s.consent(&program))
+}
+
+fn asking() -> &'static (Mutex<HashSet<PathBuf>>, Condvar) {
+    static ASKING: OnceLock<(Mutex<HashSet<PathBuf>>, Condvar)> = OnceLock::new();
+    ASKING.get_or_init(Default::default)
+}
+
+/// The program whose start dialog is open; dropped once its answer is recorded.
+struct Asking(PathBuf);
+
+impl Asking {
+    /// `None` after waiting for another caller's dialog for `program` to close.
+    fn start(program: &Path) -> Option<Asking> {
+        let (open, closed) = asking();
+        let mut open = lock(open);
+        if !open.contains(program) {
+            open.insert(program.to_path_buf());
+            return Some(Asking(program.to_path_buf()));
+        }
+        while open.contains(program) {
+            open = closed.wait(open).unwrap_or_else(|e| e.into_inner());
+        }
+        None
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let (open, closed) = asking();
+        lock(open).remove(&self.0);
+        closed.notify_all();
+    }
 }
 
 pub(crate) fn pathext() -> Option<&'static OsStr> {

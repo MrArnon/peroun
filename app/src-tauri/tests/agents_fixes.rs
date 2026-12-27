@@ -123,3 +123,27 @@ fn picked_links_are_kept_as_picked_and_consent_follows_their_target() {
     let row = launch_of(resolve(&s, "gemini", none, None));
     assert_eq!(row.program, link);
 }
+
+#[test]
+fn starts_arriving_together_share_one_dialog() {
+    let (_tmp, root) = root();
+    let prog = program(&root.join("bin"), "fake-together");
+    let st = state(&root.join("config"));
+    let launch = Launch {
+        agent_id: "custom-1".to_string(),
+        name: "Fake".to_string(),
+        program: prog.clone(),
+        args: vec![],
+    };
+    let mut fake = Fake::new(None);
+    fake.wait = std::time::Duration::from_millis(300);
+    let answers: Vec<Result<(), String>> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..3)
+            .map(|_| scope.spawn(|| cmd::ensure_consent(&st, &launch, &fake)))
+            .collect();
+        runs.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    assert_eq!(answers, vec![Ok(()), Ok(()), Ok(())]);
+    assert_eq!(fake.started().len(), 1);
+    assert!(st.settings.lock().unwrap().is_consented(&prog));
+}
