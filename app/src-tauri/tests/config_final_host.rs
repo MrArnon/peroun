@@ -14,7 +14,7 @@ use peroun_lib::config::overview::{OverviewDeps, overview_with};
 use peroun_lib::config::run::hook_run_with;
 use peroun_lib::config::types::{
     HookRun, MAX_CONFIRM_CHARS, MAX_CONFIRM_LINES, MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES,
-    TEXT_CONFIRM_TOO_LONG, TEXT_MASK_SENT, TEXT_SECRET_FILE,
+    TEXT_CONFIRM_TOO_LONG, TEXT_MASK_SENT, TEXT_REVIEW_EXPIRED, TEXT_SECRET_FILE,
 };
 use peroun_lib::config::write;
 use peroun_lib::config::{TEXT_NOT_EMPTY, private_folder};
@@ -547,4 +547,20 @@ fn project_search_leaves_out_settings_files_with_hidden_values() {
     assert!(paths.contains(&".claude/settings.json"), "{paths:?}");
     assert!(!paths.contains(&".claude/settings.local.json"), "{paths:?}");
     assert_eq!(found.matches, 2);
+}
+
+#[test]
+fn a_cancelled_question_keeps_the_review_to_save_after_all() {
+    let w = World::new();
+    let id = w.preview("user", add_hook("echo fake-hook"));
+    w.consent.refuse_code.store(true, Ordering::SeqCst);
+    assert_eq!(w.save(&id)["kind"], "cancelled");
+    assert!(!w.settings_of("user").exists());
+    w.consent.refuse_code.store(false, Ordering::SeqCst);
+    assert_eq!(w.save(&id)["kind"], "saved");
+    assert_eq!(w.save_raw(&id), Err(TEXT_REVIEW_EXPIRED.to_string()));
+
+    let id = w.preview("user", set_model());
+    w.advance(PREVIEW_TTL_MS);
+    assert_eq!(w.save_raw(&id), Err(TEXT_REVIEW_EXPIRED.to_string()));
 }

@@ -1490,10 +1490,10 @@ fn announce(deps: &ConfigDeps<'_>, entry: &ConfigEntry, categories: Vec<Category
 }
 
 pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved, String> {
-    let held = deps
+    let (held, held_at) = deps
         .state
         .previews
-        .take(preview_id, deps.now_ms)
+        .take_timed(preview_id, deps.now_ms)
         .ok_or(TEXT_REVIEW_EXPIRED)?;
     let _writer = writer(deps);
     let entry = &held.entry;
@@ -1530,7 +1530,11 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
     let review = match gate(deps, entry, old_text.as_deref(), new_text.as_deref())? {
         Ok(review) => review,
         Err(Stop::Invalid(problems)) => return Ok(ConfigSaved::Invalid { problems }),
-        Err(Stop::Cancelled) => return Ok(ConfigSaved::Cancelled),
+        // A question the owner said no to leaves the review as it was, to save after all.
+        Err(Stop::Cancelled) => {
+            deps.state.previews.put_back(preview_id, held, held_at);
+            return Ok(ConfigSaved::Cancelled);
+        }
     };
     if let Some(Then::RecordOff(record)) = &held.then {
         deps.state.off.fits(record)?;
