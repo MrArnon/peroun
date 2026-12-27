@@ -32,14 +32,8 @@ pub fn resolve_with(host: &AgentHost, cwd: &Path) -> Result<ConfigProvenance, St
     let folder = plain_form(folder);
     let folder = folder.to_str().ok_or(TEXT_NOT_KNOWN)?;
     let wait = Duration::from_millis(PROVENANCE_TIMEOUT_MS + WAIT_MARGIN_MS);
-    let answer = ask(host, json!({ "cwd": folder }), wait)?;
+    let answer = host.sidecar_request("config/resolve", json!({ "cwd": folder }), wait)?;
     decode(answer).ok_or_else(|| UNREADABLE.to_string())
-}
-
-// Until the host can ask its sidecar outside a session, provenance falls back.
-fn ask(host: &AgentHost, params: Value, wait: Duration) -> Result<Value, String> {
-    let _ = (host, params, wait);
-    Err(NOT_AVAILABLE.to_string())
 }
 
 pub fn resolve(app: &AppHandle, cwd: &Path) -> Result<ConfigProvenance, String> {
