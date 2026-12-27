@@ -17,6 +17,9 @@ use peroun_lib::config::types::{
     TEXT_CONFIRM_TOO_LONG, TEXT_MASK_SENT, TEXT_SECRET_FILE,
 };
 use peroun_lib::config::write;
+use peroun_lib::config::{TEXT_NOT_EMPTY, private_folder};
+use peroun_lib::{Profile, ProfileKind, ProfileStore};
+use peroun_secrets::SecretStore;
 use serde_json::json;
 
 fn project_hooks_off() -> World {
@@ -437,4 +440,68 @@ fn test_run_is_offered_only_where_it_runs() {
         assert!(refused.contains('`'), "{refused}");
         assert_eq!(hook_rows(&w)[0]["runnable"], false);
     }
+}
+
+struct NoKeychain(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl SecretStore for NoKeychain {
+    fn get(&self, _id: &str) -> Result<Option<String>, String> {
+        self.0.store(true, Ordering::SeqCst);
+        Ok(Some("fake-secret".to_string()))
+    }
+    fn set(&self, _id: &str, _secret: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn delete(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn profile_names_never_read_the_keychain() {
+    let w = World::new();
+    let read = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let store = ProfileStore::new(
+        &w.base.join("profiles.json"),
+        Box::new(NoKeychain(read.clone())),
+    );
+    let fake = Profile {
+        id: "k1".to_string(),
+        name: "Fake key".to_string(),
+        kind: ProfileKind::AnthropicApiKey,
+        models: None,
+        default_model: None,
+        has_secret: false,
+    };
+    store.save(fake, Some("fake-secret".to_string())).unwrap();
+    read.store(false, Ordering::SeqCst);
+    let names = store.names().unwrap();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(names[1], ("k1".to_string(), "Fake key".to_string()));
+    assert!(!read.load(Ordering::SeqCst), "the keychain was read");
+}
+
+#[test]
+fn the_everywhere_folder_is_private_and_empty() {
+    let w = World::new();
+    let folder = w.base.join("cache").join("config-everywhere");
+    fs::create_dir_all(&folder).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let made = private_folder(&folder, true).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&made).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+    put(&made.join("CLAUDE.md"), "fake planted\n");
+    assert_eq!(
+        private_folder(&folder, true),
+        Err(TEXT_NOT_EMPTY.to_string())
+    );
+    assert!(private_folder(&folder, false).is_ok());
 }
