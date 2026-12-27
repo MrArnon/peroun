@@ -524,7 +524,7 @@ fn settings_problems(
         }
     };
     if let Some(key) = doc.duplicate_key() {
-        problems.push(problem(&key, &TEXT_DUPLICATE.replace("{key}", &key)));
+        problems.push(duplicate_problem(&key));
     }
     let value = doc.value().clone();
     problems.extend(settings(&value).0);
@@ -532,6 +532,30 @@ fn settings_problems(
         problems.push(problem(&path, TEXT_NO_BYPASS));
     }
     Some(value)
+}
+
+/// A duplicated key's path with what looks like a secret in it masked: each such name, and from
+/// the last place a secret starts when it holds dots of its own.
+pub(crate) fn shown_key(key: &str) -> String {
+    let mut parts: Vec<String> = key.split('.').map(str::to_string).collect();
+    for part in &mut parts {
+        if is_secret_value(part) {
+            *part = MASK.to_string();
+        }
+    }
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(key.match_indices('.').map(|(i, _)| i + 1))
+        .collect();
+    if let Some(k) = starts.iter().rposition(|&at| is_secret_value(&key[at..])) {
+        parts.truncate(k);
+        parts.push(MASK.to_string());
+    }
+    parts.join(".")
+}
+
+pub(crate) fn duplicate_problem(key: &str) -> Problem {
+    let shown = shown_key(key);
+    problem(&shown, &TEXT_DUPLICATE.replace("{key}", &shown))
 }
 
 // `env` values added or changed whose name or value looks like a secret.
@@ -1038,6 +1062,17 @@ fn masked_at(old: &Value, path: &[String]) -> bool {
     false
 }
 
+fn edit_path(edit: &SettingsEdit) -> &[String] {
+    match edit {
+        SettingsEdit::Set { path, .. }
+        | SettingsEdit::Insert { path, .. }
+        | SettingsEdit::Remove { path }
+        | SettingsEdit::RemoveAt { path, .. }
+        | SettingsEdit::Move { path, .. }
+        | SettingsEdit::ReplaceHidden { path, .. } => path,
+    }
+}
+
 // The webview's edits as the core's, refused where they hold the mask or touch a hidden value
 // other than to remove, move or replace it.
 fn from_webview(edits: &[SettingsEdit], old: Option<&Value>) -> Result<Vec<Edit>, String> {
@@ -1049,7 +1084,7 @@ fn from_webview(edits: &[SettingsEdit], old: Option<&Value>) -> Result<Vec<Edit>
             }
             SettingsEdit::ReplaceHidden { value, .. } => value.contains(MASK),
             _ => false,
-        };
+        } || edit_path(edit).iter().any(|p| p.contains(MASK));
         if sent {
             return Err(TEXT_MASK_SENT.to_string());
         }
@@ -1122,6 +1157,13 @@ fn settings_preview(
     let new = match apply(old.unwrap_or("{}\n"), edits) {
         Ok(text) => text,
         Err(found) => {
+            let duplicate = old
+                .and_then(|t| parse(t).ok())
+                .and_then(|doc| doc.duplicate_key());
+            let found = match duplicate {
+                Some(key) => duplicate_problem(&key),
+                None => found,
+            };
             return previewed(deps, entry, base, old, None, None, false, vec![found]);
         }
     };
@@ -1456,6 +1498,9 @@ pub fn editor_save_config_with(
         None => return Err(CANNOT_SAVE.into()),
     };
     check_target(&entry.path, &deps.roots(), deps.known)?;
+    if let Some(line) = super::files::text_refused(&entry.path, &deps.roots(), deps.known) {
+        return Err(line.to_string());
+    }
     let loaded = match load(&entry.path, TEXT_LIMIT) {
         Ok(loaded) => loaded,
         Err(EditError::TooLarge) => return Ok(SaveOutcome::Conflict { disk: None }),

@@ -499,7 +499,10 @@ impl File {
                 ));
             }
             Ok(doc) => match doc.duplicate_key() {
-                Some(key) => self.problem = Some(TEXT_DUPLICATE.replace("{key}", &key)),
+                Some(key) => {
+                    let shown = super::write::shown_key(&key);
+                    self.problem = Some(TEXT_DUPLICATE.replace("{key}", &shown));
+                }
                 None => {
                     leaves(&mask(doc.value()), "", &mut self.rows);
                     self.value = Some(doc.value().clone());

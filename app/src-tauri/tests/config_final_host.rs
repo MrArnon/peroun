@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use config_common::*;
 use peroun_config::locations::memory_dir;
 use peroun_config::{ItemKind, Level};
+use peroun_lib::config::types::{TEXT_MASK_SENT, TEXT_SECRET_FILE};
 use serde_json::json;
 
 fn project_hooks_off() -> World {
@@ -142,4 +143,60 @@ fn fixed_names_fold_case_where_the_system_does() {
     let local = w.project.join("claude.local.md");
     put(&local, "fake local\n");
     assert_eq!(w.route(&local).unwrap().unwrap().level, Level::Local);
+}
+
+#[test]
+fn an_editor_save_never_replaces_a_file_with_a_hidden_value() {
+    let w = World::new();
+    let user = w.settings_of("user");
+    put_json(&user, &json!({ "env": { "FAKE_TOKEN": FAKE_JWT } }));
+    let id = w.grant_config(&user);
+    let before = read(&user);
+    let saved = w.editor_save(&id, &user, "{}\n");
+    assert_eq!(saved, Err(TEXT_SECRET_FILE.to_string()));
+    assert_eq!(read(&user), before);
+    assert!(w.consent.asked_nothing());
+}
+
+#[test]
+fn a_mask_in_an_edit_path_is_refused() {
+    let w = World::new();
+    let edits = json!([{ "op": "set", "path": ["extraKnownMarketplaces", MASK], "value": 1 }]);
+    assert_eq!(
+        w.preview_raw("user", edits),
+        Err(TEXT_MASK_SENT.to_string())
+    );
+    let edits = json!([{ "op": "remove", "path": ["env", format!("A{MASK}")] }]);
+    assert_eq!(
+        w.preview_raw("user", edits),
+        Err(TEXT_MASK_SENT.to_string())
+    );
+}
+
+#[test]
+fn a_duplicated_secret_key_is_masked() {
+    let w = World::new();
+    let user = w.settings_of("user");
+    let key = format!("https://fake-user:fake-pass@example.invalid/{FAKE_JWT}");
+    put(
+        &user,
+        &format!("{{ \"extraKnownMarketplaces\": {{ \"{key}\": 1, \"{key}\": 2 }} }}\n"),
+    );
+    let shown = w.preview_raw("user", set_model()).unwrap().to_string();
+    assert!(shown.contains("twice"), "{shown}");
+    assert!(!shown.contains("fake-pass"), "{shown}");
+    assert!(!shown.contains(FAKE_JWT), "{shown}");
+
+    let id = w.grant_config(&user);
+    let saved = w.editor_save(
+        &id,
+        &user,
+        &format!("{{ \"a\": {{ \"{key}\": 1, \"{key}\": 2 }} }}\n"),
+    );
+    let shown = format!("{saved:?}");
+    assert!(!shown.contains("fake-pass"), "{shown}");
+}
+
+fn set_model() -> serde_json::Value {
+    json!([{ "op": "set", "path": ["model"], "value": "fake-model" }])
 }
