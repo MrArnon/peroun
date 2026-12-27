@@ -559,7 +559,7 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey> {
     let mut out = Vec::new();
     let body = match crate::front::read_all(text) {
         Ok(Some(block)) => {
-            if block.error.is_some() {
+            if !block.whole() {
                 out.push(key(
                     "The front matter, which Peroun cannot read whole".into(),
                     "front matter",
@@ -646,9 +646,12 @@ pub fn bypass_set(old: Option<&Value>, new: &Value) -> Vec<String> {
 }
 
 pub fn markdown_bypass_set(old: Option<&str>, new: &str) -> bool {
+    use crate::front::{field_text, holds, may_set};
     let key = "permissionMode";
-    crate::front::may_hold(new, key, BYPASS_MODE)
-        && !old.is_some_and(|old| crate::front::holds(old, key, BYPASS_MODE))
+    if old.is_some_and(|old| field_text(old, key) == field_text(new, key)) {
+        return false;
+    }
+    may_set(new, key, BYPASS_MODE) && !old.is_some_and(|old| holds(old, key, BYPASS_MODE))
 }
 
 pub fn guard_keys(value: &Value) -> Vec<CodeKey> {
@@ -749,6 +752,72 @@ mod tests {
         ));
         let unreadable = "---\nname: sample\n\"permissionMode\": bypassPermissions\n---\n";
         assert!(markdown_bypass_set(None, unreadable));
+    }
+
+    #[test]
+    fn bypass_through_escapes_or_aliases_is_set() {
+        for mode in [
+            r#""\x62ypassPermissions""#,
+            r#""bypass\u0050ermissions""#,
+            "\"bypass\\\n  Permissions\"",
+            "*m",
+            "!!str bypassPermissions",
+        ] {
+            let anchor = if mode == "*m" {
+                "name: &m bypassPermissions"
+            } else {
+                "name: sample"
+            };
+            let text = agent(mode).replace("name: sample", anchor);
+            assert!(markdown_bypass_set(None, &text), "{mode:?}");
+            assert!(markdown_bypass_set(Some(&agent("plan")), &text), "{mode:?}");
+        }
+        let escaped = "---\nname: sample\n\"permission\\x4dode\": \"\\x62ypassPermissions\"\n---\n";
+        assert!(markdown_bypass_set(None, escaped));
+        for mode in ["plan", "\"plan\"", "'default' # mode", "acceptEdits"] {
+            assert!(!markdown_bypass_set(None, &agent(mode)), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn an_unchanged_mode_is_never_refused() {
+        for mode in [
+            "plan # not bypassPermissions",
+            "*m",
+            "\"\\x62ypassPermissions\"",
+        ] {
+            let anchor = if mode == "*m" {
+                "name: &m plan"
+            } else {
+                "name: sample"
+            };
+            let text = agent(mode).replace("name: sample", anchor);
+            assert!(!markdown_bypass_set(Some(&text), &text), "{mode:?}");
+            let body = text.replace("Body.", "Other body.");
+            assert!(!markdown_bypass_set(Some(&text), &body), "{mode:?}");
+        }
+        let note = agent("plan # not bypassPermissions");
+        let renamed = note.replace("description: Sample", "description: Other");
+        assert!(!markdown_bypass_set(Some(&note), &renamed));
+        let unreadable = "---\n\"name\": bypassPermissions\n---\nBody.\n";
+        assert!(!markdown_bypass_set(
+            Some(unreadable),
+            &unreadable.replace("Body.", "Other.")
+        ));
+    }
+
+    #[test]
+    fn an_aliased_code_field_changes_with_its_anchor() {
+        let agent = |command: &str| {
+            format!(
+                "---\nname: sample\ndescription: Sample\nx: &h\n  Stop:\n    - hooks:\n        \
+                 - type: command\n          command: {command}\nhooks: *h\n---\nBody.\n"
+            )
+        };
+        let old = markdown_code_keys(ItemKind::Agent, &agent("echo one"));
+        let new = markdown_code_keys(ItemKind::Agent, &agent("echo two"));
+        assert_eq!(new_code(&old, &new).len(), 1);
+        assert!(new_code(&old, &old).is_empty());
     }
 
     #[test]

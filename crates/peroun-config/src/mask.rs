@@ -50,16 +50,14 @@ fn masked(value: &Value, top: bool) -> Value {
     }
 }
 
-/// A key that looks like a secret becomes `MASK`, numbered when that key is taken.
+/// A key that looks like a secret becomes `MASK`; any key is numbered when its name is taken.
 fn masked_key(key: &str, taken: &Map<String, Value>) -> String {
-    if !is_secret_value(key) {
-        return key.to_string();
-    }
+    let base = if is_secret_value(key) { MASK } else { key };
     let mut n = 1;
-    let mut shown = MASK.to_string();
+    let mut shown = base.to_string();
     while taken.contains_key(&shown) {
         n += 1;
-        shown = format!("{MASK} {n}");
+        shown = format!("{base} {n}");
     }
     shown
 }
@@ -222,5 +220,15 @@ mod tests {
             masked.contains(r#""•••": { "on": true }, "plain": 1"#),
             "{masked}"
         );
+    }
+
+    #[test]
+    fn a_plain_key_never_overwrites_a_masked_one() {
+        let text = format!(r#"{{ "{USER_URL}": 1, "•••": 2, "••• 2": 3 }}"#);
+        let value: Value = serde_json::from_str(&text).unwrap();
+        let shown = mask(&value);
+        let values: Vec<&Value> = shown.as_object().unwrap().values().collect();
+        assert_eq!(values, [&json!(1), &json!(2), &json!(3)]);
+        assert!(!shown.to_string().contains("fake-pass-000"));
     }
 }

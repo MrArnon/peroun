@@ -35,6 +35,16 @@ pub(crate) struct Block {
     /// The byte range of the lines between the two `---` lines.
     pub(crate) inner: (usize, usize),
     pub(crate) error: Option<String>,
+    /// A node starts with an anchor, an alias or a tag, so one field's value may live in
+    /// another field's lines.
+    pub(crate) refs: bool,
+}
+
+impl Block {
+    /// Whether each field's lines hold all of its value.
+    pub(crate) fn whole(&self) -> bool {
+        self.error.is_none() && !self.refs
+    }
 }
 
 pub(crate) enum Fault {
@@ -118,6 +128,7 @@ fn scan(text: &str, capped: bool) -> Result<Option<Block>, Fault> {
         body_start,
         inner: (inner_start, inner_end),
         error: None,
+        refs: uses_refs(&inner),
     };
     fill(&mut block, &inner);
     if block.error.is_none() && block.lines.len() > MAX_FRONT_MATTER_FIELDS {
@@ -212,18 +223,142 @@ fn unquote(value: &str) -> &str {
     }
 }
 
-/// Whether the `key` field's raw lines may set `value` in any YAML form; any text in a block
-/// Peroun cannot read whole counts, and so does any text when the block is not closed.
-pub(crate) fn may_hold(text: &str, key: &str, value: &str) -> bool {
+/// Whether a node starts with `&name`, `*name` or `!tag`. Lines inside a scalar that spans
+/// lines are text, not nodes.
+fn uses_refs(lines: &[&str]) -> bool {
+    // Lines indented at least this much continue the scalar above.
+    let mut text_from: Option<usize> = None;
+    let mut flow = 0usize;
+    for line in lines {
+        let content = line.trim_start();
+        let indent = line.len() - content.len();
+        if content.is_empty() {
+            continue;
+        }
+        if let Some(at) = text_from {
+            if indent >= at {
+                continue;
+            }
+            text_from = None;
+        }
+        let code = without_comment(content).trim_end();
+        if flow > 0 {
+            if flow_refs(code, &mut flow) {
+                return true;
+            }
+            continue;
+        }
+        let mut node = code;
+        let mut item = false;
+        while let Some(rest) = node.strip_prefix(['-', '?'])
+            && (rest.is_empty() || rest.starts_with([' ', '\t']))
+        {
+            node = rest.trim_start();
+            item = true;
+        }
+        let column = indent + code.len() - node.len();
+        if is_ref(node) {
+            return true;
+        }
+        let mut from = if item { indent + 1 } else { indent };
+        if let Some(value) = after_key(node) {
+            node = value.trim_start();
+            from = column + 1;
+            if is_ref(node) {
+                return true;
+            }
+        }
+        if node.starts_with(['[', '{']) {
+            if flow_refs(node, &mut flow) {
+                return true;
+            }
+        } else if !node.is_empty() {
+            text_from = Some(from);
+        }
+    }
+    false
+}
+
+fn is_ref(node: &str) -> bool {
+    let mut chars = node.chars();
+    chars.next().is_some_and(|c| matches!(c, '&' | '*' | '!'))
+        && chars.next().is_some_and(|c| !c.is_whitespace())
+}
+
+/// The text after a mapping key's `:`, outside quotes.
+fn after_key(node: &str) -> Option<&str> {
+    let mut quote = None;
+    let mut chars = node.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match (quote, c) {
+            (Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') if i == 0 => quote = Some(c),
+            (None, ':') if chars.peek().is_none_or(|(_, n)| n.is_whitespace()) => {
+                return Some(&node[i + 1..]);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reads one line of a flow collection, `depth` its open brackets; true at a node that starts
+/// with an anchor, an alias or a tag.
+fn flow_refs(line: &str, depth: &mut usize) -> bool {
+    let mut quote = None;
+    let mut prev: Option<char> = None;
+    let mut gap = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if let Some(q) = quote {
+            if q == '"' && c == '\\' {
+                chars.next();
+            } else if c == q {
+                quote = None;
+            }
+            prev = Some(c);
+            gap = false;
+            continue;
+        }
+        if c.is_whitespace() {
+            gap = true;
+            continue;
+        }
+        let starts = match prev {
+            None => true,
+            Some('[' | '{' | ',') => true,
+            Some(':') => gap,
+            _ => false,
+        };
+        match c {
+            '[' | '{' => *depth += 1,
+            ']' | '}' => *depth = depth.saturating_sub(1),
+            '"' | '\'' if starts => quote = Some(c),
+            '&' | '*' | '!' if starts && chars.peek().is_some_and(|n| !n.is_whitespace()) => {
+                return true;
+            }
+            _ => {}
+        }
+        prev = Some(c);
+        gap = false;
+    }
+    false
+}
+
+/// Whether the `key` fields may set `value` in any YAML form: false only when each is a plain
+/// word other than `value`. A block Peroun cannot read whole may; an unclosed one may when
+/// any of its text holds `value`.
+pub(crate) fn may_set(text: &str, key: &str, value: &str) -> bool {
     match read_all(text) {
         Ok(None) => false,
-        Ok(Some(block)) if block.error.is_some() => {
-            text[block.inner.0..block.inner.1].contains(value)
-        }
-        Ok(Some(block)) => block
-            .lines
-            .iter()
-            .any(|(k, raw)| k == key && raw.contains(value)),
+        Ok(Some(block)) if block.whole() => block.lines.iter().any(|(k, raw)| {
+            let word = scalar(raw);
+            k == key && (word == value || !word.chars().all(|c| c.is_ascii_alphabetic()))
+        }),
+        Ok(Some(_)) => true,
         Err(_) => text.contains(value),
     }
 }
@@ -233,12 +368,38 @@ pub(crate) fn holds(text: &str, key: &str, value: &str) -> bool {
     let Ok(Some(block)) = read_all(text) else {
         return false;
     };
-    block
-        .lines
-        .iter()
-        .rev()
-        .find(|(k, _)| k == key)
-        .is_some_and(|(_, raw)| scalar(raw) == value)
+    block.whole()
+        && block
+            .lines
+            .iter()
+            .rev()
+            .find(|(k, _)| k == key)
+            .is_some_and(|(_, raw)| scalar(raw) == value)
+}
+
+/// The text that decides the `key` fields' values: their lines, or the whole block when Peroun
+/// cannot read it whole, or the whole text when the block is not closed.
+#[derive(PartialEq, Eq)]
+pub(crate) enum FieldText<'a> {
+    Lines(Vec<String>),
+    Block(&'a str),
+    Text(&'a str),
+}
+
+pub(crate) fn field_text<'a>(text: &'a str, key: &str) -> FieldText<'a> {
+    match read_all(text) {
+        Ok(None) => FieldText::Lines(Vec::new()),
+        Ok(Some(block)) if block.whole() => FieldText::Lines(
+            block
+                .lines
+                .into_iter()
+                .filter(|(k, _)| k == key)
+                .map(|(_, raw)| raw)
+                .collect(),
+        ),
+        Ok(Some(block)) => FieldText::Block(&text[block.inner.0..block.inner.1]),
+        Err(_) => FieldText::Text(text),
+    }
 }
 
 fn scalar(raw: &str) -> String {
@@ -328,6 +489,39 @@ mod tests {
         assert_eq!(front_matter(&text), Err(UNCLOSED.to_string()));
         let (problems, _) = check_markdown(ItemKind::Command, "sample", &text);
         assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn refs_are_found_only_where_a_node_starts() {
+        let plain = [
+            "allowed-tools: Bash(git add:*), Read",
+            "description: Use * and & freely, even a!b",
+            "description: |\n  **Note** *this*\n  &more",
+            "description: first\n  *continued*",
+            "tools: [Bash(git log *), Read]",
+            "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: echo one",
+            "- \"*quoted\"",
+        ];
+        for text in plain {
+            let lines: Vec<&str> = text.lines().collect();
+            assert!(!uses_refs(&lines), "{text:?}");
+        }
+        let refs = [
+            "x: &h one",
+            "hooks: *h",
+            "mode: !!str plan",
+            "list:\n  - *a",
+            "hooks:\n  *h",
+            "tools: [Read, *a]",
+            "map: {a: *b}",
+            "tools: [\n  Read,\n  *a ]",
+            "hooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: *c",
+            "nested:\n  <<: *base",
+        ];
+        for text in refs {
+            let lines: Vec<&str> = text.lines().collect();
+            assert!(uses_refs(&lines), "{text:?}");
+        }
     }
 
     #[test]
