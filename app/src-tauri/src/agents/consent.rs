@@ -162,3 +162,26 @@ impl<R: Runtime> AgentConsent for NativeConsent<R> {
         dialog.blocking_pick_file()?.into_path().ok()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rfd::MessageDialogResult as R;
+
+    #[test]
+    fn only_the_confirming_label_grants() {
+        assert!(granted(Some(R::Custom("Start".into())), "Start"));
+        for answer in [
+            None,
+            Some(R::Cancel),
+            Some(R::Ok),
+            Some(R::Yes),
+            Some(R::No),
+            Some(R::Custom(CANCEL.into())),
+            Some(R::Custom("Add".into())),
+        ] {
+            assert!(!granted(answer.clone(), "Start"), "{answer:?}");
+        }
+        assert!(!granted(Some(R::Custom(CANCEL.into())), CANCEL));
+    }
+}
