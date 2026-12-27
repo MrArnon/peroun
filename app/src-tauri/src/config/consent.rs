@@ -7,9 +7,9 @@ use std::time::Duration;
 use peroun_cli::command::Scope;
 use tauri::{AppHandle, Manager};
 
-use super::confirm::confirm_text;
+use super::confirm::{confirm_text, run_text};
 use super::types::{
-    CodeChange, Consent, TEXT_CONFIRM_CODE_BUTTON, TEXT_CONFIRM_CODE_TITLE, TEXT_CONFIRM_RUN,
+    CodeChange, Consent, TEXT_CONFIRM_CODE_BUTTON, TEXT_CONFIRM_CODE_TITLE,
     TEXT_CONFIRM_RUN_BUTTON, TEXT_CONFIRM_RUN_TITLE, TEXT_CONFIRM_SECRET,
     TEXT_CONFIRM_SECRET_BUTTON, TEXT_CONFIRM_SECRET_TITLE,
 };
@@ -42,8 +42,7 @@ impl Consent for NativeConsent {
     }
 
     fn confirm_run(&self, command: &str) -> bool {
-        let lines: Vec<String> = command.split('\n').map(shown).collect();
-        let body = format!("{TEXT_CONFIRM_RUN}\n\n{}", lines.join("\n"));
+        let body = run_text(command);
         ask(
             &self.0,
             TEXT_CONFIRM_RUN_TITLE,

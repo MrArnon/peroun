@@ -7,10 +7,14 @@ use config_common::*;
 use peroun_config::hooks::hooks_of;
 use peroun_config::locations::memory_dir;
 use peroun_config::{ItemKind, Level};
+use peroun_lib::config::confirm::{confirm_fits, run_text};
 use peroun_lib::config::hooks::hook_set_on_with;
 use peroun_lib::config::off::{OffRecord, OffRecords};
+use peroun_lib::config::overview::{OverviewDeps, overview_with};
+use peroun_lib::config::run::hook_run_with;
 use peroun_lib::config::types::{
-    MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES, TEXT_MASK_SENT, TEXT_SECRET_FILE,
+    HookRun, MAX_CONFIRM_CHARS, MAX_CONFIRM_LINES, MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES,
+    TEXT_CONFIRM_TOO_LONG, TEXT_MASK_SENT, TEXT_SECRET_FILE,
 };
 use peroun_lib::config::write;
 use serde_json::json;
@@ -346,4 +350,91 @@ fn a_held_turn_off_is_refused_when_the_records_filled_since() {
     fill(&w.state.off, &w.base.join("other"));
     assert_eq!(w.save_raw(&id), Err(TOO_MANY.to_string()));
     assert_eq!(read(&w.settings_of("project")), before);
+}
+
+fn run_hook(w: &World, hook: serde_json::Value) -> Result<Option<HookRun>, String> {
+    put_json(
+        &w.settings_of("project"),
+        &json!({ "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [hook] }] } }),
+    );
+    let temp = w.base.join("runs");
+    fs::create_dir_all(&temp).unwrap();
+    let id = hook_id(w);
+    w.run(|deps| hook_run_with(deps, &temp, &id, "{}"))
+}
+
+fn command_hook(command: &str) -> serde_json::Value {
+    json!({ "type": "command", "command": command })
+}
+
+#[test]
+fn a_test_run_too_long_to_show_is_refused_before_asking() {
+    let room = count(MAX_CONFIRM_CHARS) - run_text("").chars().count();
+    let w = World::new();
+    let long = format!("echo {}", "x".repeat(room - 4));
+    assert_eq!(
+        run_hook(&w, command_hook(&long)).err(),
+        Some(TEXT_CONFIRM_TOO_LONG.to_string())
+    );
+    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 1].join("\n");
+    assert_eq!(
+        run_hook(&w, command_hook(&lines)).err(),
+        Some(TEXT_CONFIRM_TOO_LONG.to_string())
+    );
+    assert!(w.consent.asked_nothing());
+
+    let fits = format!("echo {}", "x".repeat(room - 5));
+    assert!(confirm_fits(&run_text(&fits)));
+    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 2].join("\n");
+    assert!(confirm_fits(&run_text(&lines)));
+    #[cfg(unix)]
+    {
+        assert_eq!(run_hook(&w, command_hook(&fits)), Ok(None));
+        assert_eq!(run_hook(&w, command_hook(&lines)), Ok(None));
+        assert!(!w.consent.asked_nothing());
+    }
+}
+
+fn hook_rows(w: &World) -> Vec<serde_json::Value> {
+    let prov = |_: &std::path::Path| Err("fake: never asked".to_string());
+    let deps = OverviewDeps {
+        env: &w.env,
+        known: &w.known,
+        ids: &w.state.ids,
+        off: &w.state.off,
+        live: &[],
+        profiles: &[],
+        scratch: &w.base,
+        provenance: &prov,
+    };
+    let folder = s(&w.project);
+    let overview = overview_with(&deps, Some(&folder)).unwrap();
+    let overview = serde_json::to_value(&overview).unwrap();
+    overview["hooks"].as_array().unwrap().clone()
+}
+
+#[test]
+fn test_run_is_offered_only_where_it_runs() {
+    let w = World::new();
+    let mut with_message = command_hook("echo fake");
+    with_message["statusMessage"] = json!("fake status");
+    let asked = run_hook(&w, with_message);
+    assert_eq!(hook_rows(&w)[0]["runnable"], true);
+    #[cfg(unix)]
+    assert_eq!(asked, Ok(None));
+    #[cfg(not(unix))]
+    let _ = asked;
+
+    for member in [
+        json!({ "args": ["fake"] }),
+        json!({ "shell": "powershell" }),
+    ] {
+        let mut hook = command_hook("echo fake");
+        for (k, v) in member.as_object().unwrap() {
+            hook[k] = v.clone();
+        }
+        let refused = run_hook(&w, hook).unwrap_err();
+        assert!(refused.contains('`'), "{refused}");
+        assert_eq!(hook_rows(&w)[0]["runnable"], false);
+    }
 }

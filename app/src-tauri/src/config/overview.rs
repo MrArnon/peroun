@@ -412,7 +412,7 @@ impl<'a> View<'a> {
 fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
     let raw = hook.command.clone().unwrap_or_default();
     let command = mask_words(&raw);
-    let runnable = writable && hook.kind == "command" && hook.command.is_some();
+    let runnable = writable && super::run::run_refusal(&hook).is_none();
     HookRow {
         id: format!("{id}/{}", hook.key),
         level,

@@ -8,21 +8,26 @@ use std::time::{Duration, Instant};
 
 use peroun_cli::mcp::{is_secret_name, is_secret_value};
 use peroun_config::Level;
+use peroun_config::hooks::{HOOK_EVENTS, Hook};
 use peroun_config::limits::{MAX_DESCRIPTION_CHARS, MAX_SAMPLE_BYTES};
 use peroun_config::mask::{MASK, mask_words};
 use peroun_paths::{AGENT_ENV_PREFIX, Env, NESTED_SESSION_VARS, SIDECAR_LOADER_VARS};
 use serde_json::Value;
 
+use super::confirm::{confirm_fits, run_text};
 use super::hooks::{SCRATCH, is_off, live_hook, split};
 #[cfg(windows)]
 use super::types::TEXT_NO_WINDOWS_RUN;
 use super::types::{
     ConfigDeps, HookRun, MAX_RUN_OUTPUT_BYTES, MAX_RUN_SECS, MIN_MASKED_VALUE_CHARS, RUN_DROP_VARS,
-    RUN_KILL_GRACE, RunOutcome, TEXT_HOOK_CHANGED, TEXT_NO_SHELL, TEXT_NOT_RUNNABLE, TEXT_RUN_BUSY,
+    RUN_KILL_GRACE, RunOutcome, TEXT_CONFIRM_TOO_LONG, TEXT_HOOK_CHANGED, TEXT_NO_SHELL,
+    TEXT_NOT_RUNNABLE, TEXT_RUN_BUSY,
 };
 use crate::profiles::{CREDENTIAL_ENV, ENDPOINT_ENV, PROVIDER_SWITCHES};
 
 const TEXT_ONLY_COMMAND: &str = "Only command hooks can be test-run";
+const TEXT_RUN_ARGS: &str = "A hook with `args` runs without a shell and cannot be test-run";
+const TEXT_RUN_SHELL: &str = "A hook with its own `shell` cannot be test-run";
 const TEXT_SAMPLE_OBJECT: &str = "The sample input must be a JSON object";
 const TEXT_NOT_STARTED: &str = "The test run could not start";
 const POLL: Duration = Duration::from_millis(10);
@@ -482,6 +487,28 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
     })
 }
 
+/// Why a hook cannot be test-run, if it cannot: Peroun runs a command hook of a known event
+/// through the shell the agent uses by default.
+pub fn run_refusal(hook: &Hook) -> Option<&'static str> {
+    if hook.kind != "command" || hook.command.is_none() {
+        return Some(TEXT_ONLY_COMMAND);
+    }
+    if !HOOK_EVENTS.contains(&hook.event.as_str()) {
+        return Some(TEXT_NOT_RUNNABLE);
+    }
+    if hook.json.get("args").is_some() {
+        return Some(TEXT_RUN_ARGS);
+    }
+    if hook
+        .json
+        .get("shell")
+        .is_some_and(|s| s.as_str() != Some("bash"))
+    {
+        return Some(TEXT_RUN_SHELL);
+    }
+    None
+}
+
 /// `None` when the owner cancelled the confirmation.
 pub fn hook_run_with(
     deps: &ConfigDeps<'_>,
@@ -494,10 +521,13 @@ pub fn hook_run_with(
         return Err(TEXT_NOT_RUNNABLE.to_string());
     }
     let (hook, _, _) = live_hook(&entry, rest)?;
-    if !hook.editable {
-        return Err(TEXT_ONLY_COMMAND.to_string());
+    if let Some(line) = run_refusal(&hook) {
+        return Err(line.to_string());
     }
     let command = hook.command.clone().ok_or(TEXT_HOOK_CHANGED)?;
+    if !confirm_fits(&run_text(&command)) {
+        return Err(TEXT_CONFIRM_TOO_LONG.to_string());
+    }
     if sample.len() > MAX_SAMPLE_BYTES {
         return Err(format!(
             "The sample input is at most {MAX_SAMPLE_BYTES} bytes"
