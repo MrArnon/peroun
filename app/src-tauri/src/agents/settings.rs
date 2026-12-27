@@ -1,7 +1,7 @@
 //! Settings → Agents: the agents found, the programs chosen and the custom agents.
 
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use peroun_agents::custom::{
@@ -46,7 +46,21 @@ pub fn agents_list(state: &AgentsState, path: &OsStr, pathext: Option<&OsStr>) -
     AgentList { agents, notice }
 }
 
-/// Keeps the program the owner picks as a row's choice, in its plain canonical form.
+/// The picked program in the plain form it is kept and launched in; a link stays a link, so
+/// only consent follows it to its target.
+fn picked_program(picked: &Path) -> Result<PathBuf, String> {
+    let picked = plain_form(picked);
+    if let Some(line) = program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
+    if let Some(line) = custom_program_refusal(picked) {
+        return Err(line.to_string());
+    }
+    Ok(picked.to_path_buf())
+}
+
+/// Keeps the program the owner picks as a row's choice, in its plain form.
 pub fn pick_program(
     state: &AgentsState,
     consent: &dyn AgentConsent,
@@ -58,14 +72,7 @@ pub fn pick_program(
     let Some(picked) = consent.pick_program() else {
         return Ok(None);
     };
-    let picked = plain_form(&picked);
-    if let Some(line) = program_refusal(picked) {
-        return Err(line.to_string());
-    }
-    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
-    if let Some(line) = custom_program_refusal(&program) {
-        return Err(line.to_string());
-    }
+    let program = picked_program(&picked)?;
     let kept = program.to_string_lossy().into_owned();
     change(state, |s| {
         s.chosen.insert(id.to_string(), program);
@@ -98,14 +105,7 @@ pub fn add_custom(
     let Some(picked) = consent.pick_program() else {
         return Ok(None);
     };
-    let picked = plain_form(&picked);
-    if let Some(line) = program_refusal(picked) {
-        return Err(line.to_string());
-    }
-    let program = canonical(picked).ok_or_else(|| PROGRAM_MISSING.to_string())?;
-    if let Some(line) = custom_program_refusal(&program) {
-        return Err(line.to_string());
-    }
+    let program = picked_program(&picked)?;
     if !consent.ask_add(&command_line(&program, &args), false, is_secret(&args)) {
         return Ok(None);
     }
