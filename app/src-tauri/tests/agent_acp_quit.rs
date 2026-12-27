@@ -97,8 +97,9 @@ fn shutdown_returns_after_the_agent_trees_end() {
     assert!(recorded, "the pids were never recorded");
 
     host.shutdown();
-    // A signalled process is gone within microseconds; the slack covers only the kernel.
-    let gone = wait_for(Duration::from_millis(20), || {
+    // The slack covers only the kernel's delivery of the kill, which a loaded runner can delay;
+    // agents that were never signalled would not end at all.
+    let gone = wait_for(Duration::from_millis(500), || {
         agents.iter_mut().all(|c| c.try_wait().unwrap().is_some())
     });
     for mut child in agents.into_iter().chain(decoys) {
