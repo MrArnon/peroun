@@ -217,7 +217,8 @@ fn set_model() -> serde_json::Value {
 }
 
 fn git() -> Option<std::path::PathBuf> {
-    peroun_git::git_program(&peroun_paths::Env::current().path)
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    peroun_git::git_program(&std::env::split_paths(&path).collect::<Vec<_>>())
 }
 
 // Git names the line above a hunk in its header; the core's diff does not.
