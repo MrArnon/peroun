@@ -53,7 +53,9 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   turn runs is held, in order; at most `MAX_HELD_PROMPTS` are held, and the next is refused with
   `TEXT.busy`. When `ready` comes, and when a turn ends, the first held prompt is sent. Interrupt
   keeps the held prompts; the session's end drops them. A prompt that would take the held
-  prompts' JSON past `MAX_HELD_PROMPT_BYTES` is refused with `TEXT.busy` too.
+  prompts' JSON past `MAX_HELD_PROMPT_BYTES` is refused with `TEXT.busy` too. A prompt whose JSON
+  with 1,024 B of envelope would pass `MAX_PENDING_WRITE_BYTES` is refused with `promptBlocked` and
+  `TEXT.promptTooLarge`, and the session lives (spec amendment 7).
 - **Budgets.** Every event of the session passes one gate before `emit`, which measures its JSON
   (`Buffer.byteLength(JSON.stringify(event))`) and sorts it by `EVENT_CLASS` (spec Limits). A
   budget period is a prompt turn, the opening (a load's replay included), or the time between two
@@ -120,7 +122,13 @@ Permissions, modes, options and sign-in follow in P6-T05; until then every agent
   new_string }, …]` (`old_string` `""` for a diff without old text). Diffs of other paths are left
   out and the title gains `TEXT.otherFiles(n)`, after any `TEXT.diffTooLarge`. Each note the
   title gains is also in `note`, without its parentheses and joined by "; " when both are
-  ("diff too large to show; and 2 other files"), which the card shows (P6-S1's E3).
+  ("diff too large to show; and 2 other files"), which the card shows (P6-S1's E3). Diff texts are
+  kept byte for byte, while chunk text and result text lose control characters (spec amendment
+  5). Kept diffs must also fit `MAX_EVENT_BYTES` − 262,144 B (`TOOL_EVENT_ROOM`) once escaped, and
+  when a bound on the whole card's escaped size passes `MAX_EVENT_BYTES` − 1,024 B the card is
+  measured as sent and its last kept diffs, then its raw input, are left out until it fits (spec
+  amendment 6). A text run split into several events shrinks each piece from its own size, so a
+  split takes a few measures, not one per 4 KiB.
 - **Tool updates.** `tool_call_update` for a known call merges the new fields and emits
   `toolUpdate` when the mapped `name` or `input` changed, at most `MAX_TOOL_UPDATES_PER_CALL`
   times a call; later changes are merged silently, and the last state is sent as one more

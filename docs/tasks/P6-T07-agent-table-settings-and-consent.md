@@ -41,18 +41,23 @@ start, all decided in the core.
   `row(id)` finds one; `command(row)` is the first program and the arguments joined by spaces
   (`gemini --acp`); `find(row, path, pathext)` is `peroun_paths::find_program(row.programs, …)`.
   On Windows every caller passes `AGENT_PATHEXT` (`.COM;.EXE;.BAT;.CMD`) as `pathext`, never the
-  environment's `PATHEXT`.
+  environment's `PATHEXT`, and the search takes only names with one of those extensions
+  (`peroun_paths::find_program_as`), never a bare name (spec amendment 13).
 - **The settings file.** `AgentSettings::load(folder)` reads `folder/agents.json` only up to
   `MAX_SETTINGS_BYTES` (a larger file is treated as damaged); a missing file is the default with
   no notice; a damaged one (too large, not JSON, wrong shape, more than `MAX_CUSTOM` custom agents
   or `MAX_CONSENTED` consented paths) is renamed to `agents.json.bad` (replacing an older one) and
   answers the default with the notice "Agent settings could not be read; they were kept as
   agents.json.bad and reset". `save(folder)` writes pretty JSON through a temporary file in the
-  same folder and a rename, and leaves no temporary file when it fails.
+  same folder and a rename, and leaves no temporary file when it fails. Loading also checks each
+  custom agent as the dialogs do (`validate_custom`, `program_refusal`), each chosen path's
+  `program_refusal` and unique `custom-<n>` ids; a failure is a damaged file. `save` never
+  replaces a file that could not be read or does not parse (spec amendment 14).
 - **Paths.** `canonical(program)` is `dunce::canonicalize`, so on Windows it answers the plain
   form (no `\\?\`) where one exists; `None` when the program is missing. A program is kept and
-  launched as given (a found path, or a chosen path in its plain canonical form); its canonical
-  form is used only for consent.
+  launched as given (a found path, or a chosen or custom path in the plain form the owner picked,
+  a link kept as a link); its canonical form is used only for consent, so a changed link target
+  asks again (spec amendment 17).
 - **Consent.** `is_consented(program)` compares `canonical(program)` with the kept canonical
   paths; a program that does not exist is never consented. `consent(program)` adds its canonical
   path; past `MAX_CONSENTED` it answers "Too many agent programs are allowed; forget one in
@@ -97,8 +102,8 @@ start, all decided in the core.
     `AGENT_PATHEXT` on Windows (P2-T02), and the settings notice of `AgentsState.notice`, taken,
     so only the first call after a reset carries it.
   - `agents_pick_program(id)` (rows only) opens the file dialog, refuses a path that
-    `program_refusal` refuses with its line before `canonical` touches it, keeps
-    `canonical(path)` as the row's choice, saves, answers it, or `null` when cancelled.
+    `program_refusal` refuses with its line before `canonical` touches it, keeps the path in its
+    plain form as the row's choice, saves, answers it, or `null` when cancelled.
   - `agents_clear_program(id)` drops the choice and saves.
   - `agents_add_custom(name, args)` validates first, then the file dialog, refuses a program
     that `program_refusal` refuses (before `ask_add`, so the dialog never shows a reordered or

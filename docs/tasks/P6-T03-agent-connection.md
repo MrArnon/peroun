@@ -27,6 +27,11 @@ paired, and what the agent may ask. Later tasks build sessions on it; nothing he
 
 ## Behaviour
 
+- **The environment.** The `env` every agent gets (sessions, listings, checks) is the copy of
+  `process.env` `main.ts` takes before any query, so a variable the default agent's library sets
+  never reaches another agent; masking uses the same copy (spec amendment 15). Every agent
+  connection is tracked, and quitting stops them all with the same steps as soon as the input
+  ends; `stdio.ts`'s end handler calls `closeAll` first (spec amendment 10).
 - **Starting.** `openAgent(launch, cwd, env, deps)` first takes a slot with `acquireSlot()`; with
   none it throws `RpcError(-32000, TEXT.tooManyAgents)` and starts nothing. It then starts
   `launch.program` with `launch.args` through `deps.spawn` (default `node:child_process`'s),

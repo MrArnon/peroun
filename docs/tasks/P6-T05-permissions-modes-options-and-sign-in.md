@@ -29,16 +29,20 @@ permission bridge, the agent's modes, its models and other options, and signing 
   it under a new request id (`p-<n>`), at most `MAX_OPEN_PERMISSIONS` open (more are answered
   `cancelled`), and emits `permissionRequest`: `toolName` and `input` from the request's
   `toolCall` mapped as P6-T04 maps a tool call (or the known call's current mapping when only its
-  id is given), `canAllowAlways` when an `allow_always` option is offered. At most
-  `MAX_PERMISSION_OPTIONS` options are read, each name cut to `MAX_PERMISSION_OPTION_NAME_CHARS`.
+  id is given), `canAllowAlways` when an `allow_always` option is offered, and
+  `canAllowOnce: false` when no `allow_once` option is (absent otherwise; spec amendment 1). At
+  most `MAX_PERMISSION_OPTIONS` options are read, each name cut to
+  `MAX_PERMISSION_OPTION_NAME_CHARS`; an option whose id passes `MAX_OPTION_ID_CHARS` is left out
+  (spec amendment 3).
 - **Answers.** `respond(requestId, { kind: "permission", decision })` picks the option by the spec's
   rule (`allowOnce` → first `allow_once`; `allowAlways` → first `allow_always`; `deny` → first
-  `reject_once`, else first `reject_always`) and answers `{ outcome: { outcome: "selected",
-  optionId } }`. A decision whose kind is not offered answers the first option of the other
-  allow kind for an allow decision, never a reject for an allow or an allow for a deny; when none
-  fits, `cancelled`. Any other response kind, or an unknown request id, is ignored. `interrupt()`
-  and the session's end answer every open request `cancelled` and emit `requestCancelled` for
-  each.
+  `reject_once`, else first `reject_always`) and answers `{ outcome: { outcome: "selected", optionId
+  } }`. An `allowAlways` whose kind is not offered answers the first `allow_once`; never a reject
+  for an allow or an allow for a deny; when none fits, `cancelled`. An `allowOnce` is never answered
+  with an `allow_always` option: without an `allow_once`, it answers the first reject option when
+  `allow_always` was offered, else `cancelled`, and emits the notice `TEXT.noAllowOnce` (spec
+  amendment 2). Any other response kind, or an unknown request id, is ignored. `interrupt()` and the
+  session's end answer every open request `cancelled` and emit `requestCancelled` for each.
 - **Modes.** The session's answer's `modes` (`currentModeId`, `availableModes`, at most
   `MAX_MODES`; id 1 to `MAX_MODE_ID_CHARS` characters, else the mode is left out; name cut to
   `MAX_MODE_NAME_CHARS`, description to `MAX_MODE_DESCRIPTION_CHARS` or `null`) emit

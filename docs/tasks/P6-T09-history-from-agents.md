@@ -73,6 +73,8 @@ session of that agent closes.
 - **Forgetting.** `forget_in(index, agent_id)` runs `replace_listed(agent_id, &[])` on its own
   connection; P6-T07's `remove_custom_in` calls it, and its command sends the sidebar's refresh
   event.
+- **At quit.** `after_event_with` returns before the login-shell probe once the host is stopping
+  (`AgentHost::is_stopping`), so no refresh starts while Peroun quits (spec amendment 16).
 - **After a session closes.** `after_event(app, key, event)` does nothing unless `event` is
   `closed`; then, on a background thread, it takes the states from the `AppHandle`, finds the
   session's `LiveSession` and calls `after_event_with(agents, host, index, data, live, event)`,

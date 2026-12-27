@@ -95,7 +95,8 @@ After this task the files the plan's "Frozen after P6-T02" names are frozen.
   server returns a third function, `processReport(r: ProcessReport)`, which writes `{ jsonrpc:
   "2.0", method: "agent/process", params: r }`. `main.ts` passes `createAcpBackend` and the two
   functions of `acp/list.ts`, and calls `setProcessReporter(server.processReport)`; until their
-  lanes replace them, the stubs reject with `NOT_AVAILABLE`. `stdio.ts` does not change.
+  lanes replace them, the stubs reject with `NOT_AVAILABLE`. `stdio.ts` does not change here; the
+  final review later made its end handler call `closeAll` first (spec amendment 10).
 - **`acp/` stubs.** `types.ts` is complete: every capped type the decoders produce, every limit of
   the spec's Limits table as a named, exported constant (below), and every line the sidecar shows in
   `TEXT`. `connection.ts` exports `openAgent` and the `AgentConnection` interface (below), its body

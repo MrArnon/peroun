@@ -43,17 +43,19 @@ reach the sidecar.
   agent: { program, args, name } }`, no `claudePath`, no `settings`, no `env` and no
   `stripAuthEnv`: the sidecar's process environment is already the login shell's (below). The
   16-program line from the sidecar is answered as it comes.
-- **The login environment.** `peroun_paths::shell`'s probe (Unix) also prints every variable,
-  NUL-separated, with `env -0` between markers before what it prints today (P6-S1's E9: a value
-  holding a newline and a `NAME=…` line stays one value), and reads its output up to
-  `MAX_LOGIN_ENV_BYTES` + 65,536 B instead of 65,536 B, since a full environment past the old
-  limit would cut off the `PATH` marker too; `LoginShell.env` keeps them: names
-  matching `[A-Za-z_][A-Za-z0-9_]*`, without `NESTED_SESSION_VARS`, in the shell's order, at most
-  `MAX_LOGIN_VARS` and `MAX_LOGIN_ENV_BYTES` in all, counted as P6-T02 defines it (the sum of
-  `name.len() + 1 + value.len()` over the variables kept; past either, `env` is empty, so nothing
-  half read is used); `agent_vars` and `PATH` are read as before. `sidecar_spec` then sets
-  `SidecarSpec.env` to `LoginShell.env` with `PATH` replaced by the merged `PATH`; with no login
-  shell (Windows, a probe that failed or timed out) it stays the merged `PATH` alone, as today.
+- **The login environment.** `peroun_paths::shell`'s probe (Unix) prints the `PATH` first in its own
+  NUL-framed block, then the agent variables, then every variable, NUL-separated, with `env -0`
+  between markers (P6-S1's E9: a value holding a newline and a `NAME=…` line stays one value), and
+  reads its output up to 3 × `MAX_LOGIN_ENV_BYTES` + 65,536 B, draining the rest so the shell exits
+  normally, so a large environment never loses the `PATH` (spec amendment 11); `LoginShell.env`
+  keeps them: names matching `[A-Za-z_][A-Za-z0-9_]*`, without `NESTED_SESSION_VARS`, in the shell's
+  order, at most `MAX_LOGIN_VARS` and `MAX_LOGIN_ENV_BYTES` in all, counted as P6-T02 defines it
+  (the sum of `name.len() + 1 + value.len()` over the variables kept; past either, `env` is empty,
+  so nothing half read is used); `agent_vars` and `PATH` are read as before. `sidecar_spec` then
+  sets `SidecarSpec.env` to `LoginShell.env` with `PATH` replaced by the merged `PATH` (for a launch
+  from a terminal, only the login variables the app's own environment lacks; spec amendment 12);
+  with no login shell (Windows, a probe that failed or timed out) it stays the merged `PATH` alone,
+  as today.
 - **Loader variables.** `spawn_sidecar` builds the sidecar's environment from the app's own
   variables overlaid with `SidecarSpec.env`, passes it through P6-T02's `peroun_paths::sidecar_env`,
   removes every loader variable and every incoming prefixed name from the child, and sets the
@@ -67,6 +69,9 @@ reach the sidecar.
   `agent/listSessions` `AGENT_LIST_TIMEOUT` (75 s), each scaled by the host's request time-out
   over 30 s, so `AgentHost::with_request_timeout` shortens them in tests in the same ratio.
   `session/authenticate` answers at once (P6-T05), so it keeps the base time-out.
+- **Closed histories.** Closed ACP sessions' histories together keep at most
+  `MAX_CLOSED_ACP_HISTORY_BYTES`; the oldest closed are emptied to their last entry, the `closed`
+  event (spec amendment 16).
 - **History.** An ACP session's kept events are capped at `MAX_ACP_HISTORY_BYTES` of JSON besides
   the count every session has; the oldest go first, as the count cap drops them. The default
   agent's sessions are unchanged.

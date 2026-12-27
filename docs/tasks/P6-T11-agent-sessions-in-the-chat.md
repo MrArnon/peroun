@@ -76,6 +76,8 @@ modes and models, and hides what the session cannot do.
   (it knows only the default agent's tools today); this task maps their icons where one matches
   (`Read`, `Edit`, `Write` and `MultiEdit` as today, `Search` as `Grep`'s, `Run` as `Bash`'s),
   else the default icon.
+- The permission card shows no "Allow once" (and Enter does not allow) when the event carries
+  `canAllowOnce: false` (spec amendment 1).
 - All agent text (plan entries, method and option names, descriptions, mode names, tool titles)
   renders as text nodes, with bidirectional and zero-width characters shown by the existing
   visible-marks helper.

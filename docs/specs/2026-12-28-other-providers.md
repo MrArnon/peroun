@@ -216,7 +216,8 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   relative entries, by the same function as the language table's: P6-T02 moves it from
   `peroun-lsp` to `peroun_paths::find_program(names, path, pathext)`, and the language table calls
   it there. On Windows the agent table passes the fixed list `.COM;.EXE;.BAT;.CMD` as `pathext`,
-  never the environment's `PATHEXT`, so a `.ps1`, `.js` or `.vbs` file is never found.
+  never the environment's `PATHEXT`, so a `.ps1`, `.js` or `.vbs` file is never found, and
+  a name without one of those extensions is never found either (amendment 13).
 - **Settings → Agents.** Per row: the command in code style, the program found and its path, or
   "Not found" with "install it with" and the hint in code style; "Choose program…" opens the
   core's own file dialog and keeps the choice per row until "Use the default"; "Check" runs the
@@ -243,7 +244,9 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   custom agents, the next custom id and the consented programs (at most 256 canonical paths);
   read only up to 1,048,576 B, written atomically through a temporary file in the same folder;
   a file that does not parse is kept as `agents.json.bad` and Peroun starts with none, saying so
-  once.
+  once. On load every entry is checked as the dialogs check it (names, arguments, program paths,
+  unique `custom-<n>` ids); an entry they would refuse makes the file one that does not parse. A
+  save never replaces a file the run could not read or parse (amendment 14).
 
 ### 2. Consent and launching
 
@@ -259,19 +262,22 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   the found one, with the row's arguments; or a custom agent's program and arguments. Nothing from
   the webview, a file or an agent becomes a program or an argument. `agentId` absent means the
   default agent, exactly as today.
-- **The environment.** On Unix the core reads the login shell's whole environment once at start
-  (the same probe that reads its `PATH`, P2-T02, printing `env -0` between markers and read up to
-  `MAX_LOGIN_ENV_BYTES` + 65,536 B, P6-S1's E9), drops Peroun's own session variables
-  (`peroun_paths::NESTED_SESSION_VARS`), and starts the sidecar with it as its own process
-  environment, so no value travels in an IPC payload; at most 2,000 variables, names matching
-  `[A-Za-z_][A-Za-z0-9_]*`, 1,048,576 B in all, else the app's own environment with the merged
-  `PATH`, as before. On Linux one variable longer than 131,072 B makes the probe itself fail (the
-  system refuses to start a program with it), so the app's own environment is used then too (a
-  known limit). On Windows the app's environment is already the owner's. So an agent started
-  from a file manager or a desktop launcher sees the keys, proxy and certificate variables of the
-  owner's shell profile. The default agent's sessions see the same environment, with its profile
-  stripping unchanged (Decision 13). `MAX_LOGIN_ENV_BYTES` counts, over the variables kept, the
-  UTF-8 bytes of `name`, one for `=` and the bytes of `value` (Decision 61).
+- **The environment.** On Unix the core reads the login shell's whole environment once at start (the
+  same probe that reads its `PATH`, P2-T02: it prints the `PATH` first in its own NUL-framed block,
+  then the agent variables, then `env -0` between markers, and is read up to 3 ×
+  `MAX_LOGIN_ENV_BYTES` + 65,536 B with the rest drained, P6-S1's E9 and amendment 11), drops
+  Peroun's own session variables (`peroun_paths::NESTED_SESSION_VARS`), and starts the sidecar with
+  it as its own process environment, so no value travels in an IPC payload; at most 2,000 variables,
+  names matching `[A-Za-z_][A-Za-z0-9_]*`, 1,048,576 B in all, else the app's own environment with
+  the merged `PATH`, as before. When Peroun was started from a terminal, its own environment already
+  holds the owner's values, so the login environment only fills the variables it lacks (the `PATH`
+  is still the merged one; amendment 12). On Linux one variable longer than 131,072 B makes the
+  probe itself fail (the system refuses to start a program with it), so the app's own environment is
+  used then too (a known limit). On Windows the app's environment is already the owner's. So an
+  agent started from a file manager or a desktop launcher sees the keys, proxy and certificate
+  variables of the owner's shell profile. The default agent's sessions see the same environment,
+  with its profile stripping unchanged (Decision 13). `MAX_LOGIN_ENV_BYTES` counts, over the
+  variables kept, the UTF-8 bytes of `name`, one for `=` and the bytes of `value` (Decision 61).
 - **Loader variables.** The core never gives Peroun's own `node` the variables that change how a
   program loads: `SIDECAR_LOADER_VARS` (`NODE_OPTIONS`, `NODE_PATH`, `NODE_REPL_EXTERNAL_MODULE`,
   `NODE_PRESERVE_SYMLINKS`, `NODE_PRESERVE_SYMLINKS_MAIN`, `NODE_ICU_DATA`, `NODE_V8_COVERAGE`,
@@ -283,10 +289,11 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
 - **Debug output.** `SidecarSpec` and `LoginShell` have a hand-written `Debug` that prints
   variable names only, so no value reaches a log, a panic or a failed assertion.
 - **How it starts.** The sidecar starts the program as an argument list with `shell: false`, the
-  session's folder as its working folder, the sidecar's environment without Peroun's own session
-  variables, no connection profile and no secrets, standard input and output as pipes and
-  standard error read into a 262,144 B ring. On Unix it starts `detached`, so it leads its own
-  process group, and every stop ends the group.
+  session's folder as its working folder, the sidecar's environment as it was when the sidecar
+  started (copied before the default agent's library loads, so no variable that library sets reaches
+  another agent; amendment 15) without Peroun's own session variables, no connection profile and no
+  secrets, standard input and output as pipes and standard error read into a 262,144 B ring. On Unix
+  it starts `detached`, so it leads its own process group, and every stop ends the group.
 - **Windows.** A program whose path starts with `\\` (a share, a device or a `\\?\` path) is
   refused. `.exe` and `.com` programs start directly. `node` refuses to start a `.cmd` or `.bat`
   file without a shell, and most programs installed with `npm` are such shims. For those only, the
@@ -313,7 +320,9 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   closes the agent's input, then 1 s later `SIGTERM` to the group (`taskkill /T /F` on Windows),
   then 1 s later `SIGKILL`. At quit the sidecar closes every session with `close({ quitting:
   true })`: every agent skips `session/close` and gets the other steps at the same time, so all
-  stop within 3 s after the core closes the sidecar's input.
+  stop within 3 s after the core closes the sidecar's input. Quitting starts as soon as the input
+  ends, never after in-flight requests, and stops listings, checks and sessions still starting with
+  the same steps; the core's 2 s kill stays the backstop (amendment 10).
 
 ### 3. The connection
 
@@ -338,11 +347,14 @@ events. What differs lives in the sidecar's `acp/` folder, which turns one agent
   answered by Section 5; a notification other than `session/update` is dropped and counted. Every
   message is decoded into Peroun's own capped types (the limits below): lists keep their first N
   entries, strings their first N characters (cut at a character boundary), control characters
-  other than tab and newline are removed, unknown fields are ignored, and a value of the wrong
+  other than tab and newline are removed (diff texts excepted: they are kept byte for byte,
+  amendment 5), unknown fields are ignored, and a value of the wrong
   type makes that one entry absent, never the whole message.
 - **Writing.** Peroun's messages go through one writer; when more than 16,777,216 B wait in the
   pipe (an agent that stopped reading), the agent is stopped with "The agent stopped reading". No
-  caller waits on the pipe.
+  caller waits on the pipe. A prompt whose JSON with 1,024 B of envelope would pass that limit is
+  refused with `promptBlocked` and `TEXT.promptTooLarge`, "The prompt is too large to send to this
+  agent", and the session lives (amendment 7).
 - **Time limits.** `initialize` 30 s, `session/new` 60 s, `session/load` 120 s, `session/resume`
   60 s, `session/set_mode`, `session/set_config_option` and `session/set_model` 10 s,
   `authenticate` 300 s (the owner signs in on the agent's own page), `session/list` 30 s for all
@@ -426,7 +438,7 @@ period's open tool calls are freed when their result is sent or the period ends.
 | A mode's id, name, description | 64, 100, 500 characters | `MAX_MODE_ID_CHARS`, `MAX_MODE_NAME_CHARS`, `MAX_MODE_DESCRIPTION_CHARS` |
 | Configuration options | 50 | `MAX_OPTIONS` |
 | Values of one option (groups flattened) | 200 | `MAX_OPTION_VALUES` |
-| An option's or value's id, value, name, description | 200, 200, 200, 500 characters | `MAX_OPTION_ID_CHARS`, `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`, `MAX_OPTION_DESCRIPTION_CHARS` |
+| An option's or value's id, value, name, description; a permission option's id | 200, 200, 200, 500 characters; 200 characters, a longer one leaves its option out (amendment 3) | `MAX_OPTION_ID_CHARS`, `MAX_OPTION_VALUE_CHARS`, `MAX_OPTION_NAME_CHARS`, `MAX_OPTION_DESCRIPTION_CHARS` |
 | Sign-in methods | 10 | `MAX_AUTH_METHODS` |
 | A sign-in method's id, name, description | 64, 100, 500 characters | `MAX_AUTH_METHOD_ID_CHARS`, `MAX_AUTH_METHOD_NAME_CHARS`, `MAX_AUTH_METHOD_DESCRIPTION_CHARS` |
 | Permission options | 10 | `MAX_PERMISSION_OPTIONS` |
@@ -448,6 +460,7 @@ period's open tool calls are freed when their result is sent or the period ends.
 | A recorded agent process's start time, against the system's | within 2 s | `PID_START_TOLERANCE` (Rust) |
 | The login environment | 2,000 variables; 1,048,576 B of `name`, `=` and `value` | `MAX_LOGIN_VARS`, `MAX_LOGIN_ENV_BYTES` (Rust) |
 | An ACP session's history in the core | 2,000 events (as every session) and 67,108,864 B of JSON, oldest dropped first | `MAX_ACP_HISTORY_BYTES` (Rust) |
+| Closed ACP sessions' histories in the core, together | 67,108,864 B of JSON; the oldest closed are emptied to their last entry, the `closed` event, first (amendment 16) | `MAX_CLOSED_ACP_HISTORY_BYTES` (Rust) |
 | Custom agents; consented program paths; `agents.json` | 32; 256; 1,048,576 B | `MAX_CUSTOM`, `MAX_CONSENTED`, `MAX_SETTINGS_BYTES` (Rust) |
 | Listed sessions kept per agent in the index | 5,000 | `MAX_LISTED_PER_AGENT` (Rust) |
 
@@ -514,7 +527,11 @@ name from diffs wins over the kind's. Diffs of other paths are left out and the 
 " (and 1 other file)" or " (and N other files)"; a diff past `MAX_DIFF_BYTES` or
 `MAX_CALL_DIFF_BYTES` is left out and the title gains " (diff too large to show)" once; each such
 note is also the input's `note`, without its parentheses ("and 1 other file; diff too large to
-show" when both). P6-T04 states each shape exactly. P6-S1's E3 checked every shape in the test DOM:
+show" when both). A diff is also left out the same way when the kept diffs' escaped JSON would
+pass `MAX_EVENT_BYTES` − 262,144 B (`TOOL_EVENT_ROOM`), and when the whole card, measured as it is
+sent, would still pass `MAX_EVENT_BYTES` − 1,024 B, the last kept diffs and then the raw input are
+left out until it fits, so a call's updates and result never reach a card the chat did not get
+(amendment 6). P6-T04 states each shape exactly. P6-S1's E3 checked every shape in the test DOM:
 the card's summary prefers `file_path`, so the notes never showed, and a title-only tool showed
 no summary. P6-T11's card therefore falls back to `title` for the summary, shows `note` in
 parentheses after it, and draws a diff only for an `Edit` whose `old_string` or `new_string` is a
@@ -529,10 +546,16 @@ means all of them. The chat hides an action its session's features leave out.
 
 - **`session/request_permission`** becomes `permissionRequest`: `requestId` Peroun's own,
   `toolName` and `input` from the request's tool call mapped as in Section 4, `canAllowAlways`
-  when an option of kind `allow_always` is offered. The owner's answer picks the option:
+  when an option of kind `allow_always` is offered, and `canAllowOnce: false` when no option of
+  kind `allow_once` is (the field is absent otherwise); the card then shows no "Allow once"
+  (amendment 1). The owner's answer picks the option:
   "Allow once" → the first `allow_once` option, "Allow always" → the first `allow_always`,
   "Deny" → the first `reject_once`, else the first `reject_always`; when the wanted kind is not
-  offered the card offers only what is. A request for a session that is not Peroun's, or with no
+  offered the card offers only what is. An "Allow once" is never answered with an `allow_always`
+  option: when one still arrives without an `allow_once` offered, it is answered with the first
+  reject option if the request offered `allow_always`, else `cancelled`, and the chat gets the
+  notice `TEXT.noAllowOnce`, "This agent offers no one-time approval for this request, so it was
+  not allowed" (amendment 2). A request for a session that is not Peroun's, or with no
   options, is answered `cancelled`. A permission's optional message is not sent (the protocol has
   no field for it).
 - **Everything else** (`fs/*`, `terminal/*`, `elicitation/create`, and any method the protocol
@@ -915,16 +938,17 @@ changes to Decisions 4, 10, 12, 13, 17 and 19, followed the design review of the
     its own configuration; with an agent chosen, the dialog sends neither a profile nor a
     permission mode, and the host refuses both for an agent. — A profile per agent, if the owner
     wants one, is a later change of the profile kinds.
-13. **An agent runs with the login shell's whole environment, captured by the core on Unix and
-    given to the sidecar as its process environment, without Peroun's session variables, profiles
-    or secrets.** — The same environment as the owner's terminal, where the agent's own keys,
-    proxies and certificates live, even when Peroun starts from a file manager or a desktop launcher;
-    for an ACP session no value crosses an IPC payload (the default agent's `session/start` still
-    carries its agent variables in `env`, as since Plan 2). Loader variables go to agents only
-    (Decision 59). — The default agent's sessions then see the shell's
-    variables too, as `claude` in a terminal would (its profile stripping is unchanged), and a
-    variable that misbehaves outside a terminal now applies; an agent configured only through a
-    profile-like setting must be configured in its own files.
+13. **An agent runs with the login shell's whole environment, captured by the core on Unix and given
+    to the sidecar as its process environment, without Peroun's session variables, profiles or
+    secrets.** — The same environment as the owner's terminal, where the agent's own keys, proxies
+    and certificates live, even when Peroun starts from a file manager or a desktop launcher; for an
+    ACP session no value crosses an IPC payload (the default agent's `session/start` still carries
+    its agent variables in `env`, as since Plan 2). Loader variables go to agents only (Decision
+    59). When Peroun starts from a terminal, the login environment fills only the variables the
+    terminal's environment lacks, so the terminal's values win (amendment 12). — The default agent's
+    sessions then see the shell's variables too, as `claude` in a terminal would (its profile
+    stripping is unchanged), and a variable that misbehaves outside a terminal now applies; an agent
+    configured only through a profile-like setting must be configured in its own files.
 14. **On Windows a `.cmd` or `.bat` program runs through `cmd.exe /d /s /c` only when its path and
     arguments hold no shell syntax; anything else is refused.** — `node` cannot start such shims
     without a shell, and a strict character rule is the only safe quoting. — A program installed
@@ -1180,6 +1204,68 @@ P6-S1's rulings (`docs/spikes/s8-acp-probe.md`), each with the passages it chang
 - **Optional fields in the interface.** `SessionRow.agent`, `agentSessionId`, `listed` and
   `LiveSession.agentId` are optional in TypeScript; `undefined` means the default agent and a row
   that is not listed.
+
+## Amendments from the final review
+
+The final review of Plan 6 and its fix wave changed these passages:
+
+1. **`canAllowOnce`** (Section 5). `permissionRequest` gains the optional `canAllowOnce`, `false`
+   when the request offers no `allow_once` option and absent otherwise, in the sidecar's
+   protocol and in the webview's `AgentEvent`. The card then shows no "Allow once", and Enter
+   does not allow.
+2. **No one-time approval** (Section 5). "Allow once" is never answered with an `allow_always`
+   option. When it arrives for a request without `allow_once`, the answer is the first reject
+   option if the request offered `allow_always` (the only case where a card could show an allow),
+   else `cancelled`, and the chat gets `TEXT.noAllowOnce`, "This agent offers no one-time approval
+   for this request, so it was not allowed", which is true for both answers.
+3. **Permission option ids** (Limits). `MAX_OPTION_ID_CHARS` (200) also caps a permission
+   option's id; an option with a longer id is left out, never cut.
+4. **Kept strings are copies.** Every string the sidecar keeps from agent input (cut strings, ids,
+   titles, kinds, option names and ids, the decoded `initialize` answer) is a flat copy, so the
+   message it came from can be freed; open calls keep only whether they ended.
+5. **Diffs stay byte-exact** (Section 3). Agent, thought and user chunk text and tool result
+   text lose control characters other than tab and newline; diff texts are kept byte for byte.
+6. **A tool card fits one event** (Section 4). Kept diffs must also fit `MAX_EVENT_BYTES` −
+   262,144 B (`TOOL_EVENT_ROOM`) once escaped. When a bound on the whole card's escaped size
+   passes `MAX_EVENT_BYTES` − 1,024 B, the card is measured as it is sent, and its last kept
+   diffs, then its raw input, are left out until it fits (the title then says "diff too large to
+   show").
+7. **`TEXT.promptTooLarge`** (Section 3). A prompt whose JSON plus 1,024 B of envelope would pass
+   `MAX_PENDING_WRITE_BYTES` gets `promptBlocked` with "The prompt is too large to send to this
+   agent", and the session lives.
+8. **Current ids are exact.** A current mode id, a select option's `currentValue` and
+   `currentModelId` past their limit are left out (null or `""`), never cut.
+9. **Plan statuses and other agent-keyed lookups.** A plan entry status outside the spec's values,
+   and any agent string used as a lookup key (kinds, modes, option kinds, tool ids), is looked up
+   by own key, in the sidecar and in the webview, and falls back to the default.
+10. **Quitting and `stdio.ts`** (Section 2, Stopping). `stdio.ts`'s end handler calls `closeAll`
+    before it waits for pending requests, a second change to that otherwise frozen file. Every
+    agent connection (sessions, sessions still starting, listings, checks) is tracked and stopped
+    with the same steps; a session that finishes starting after the quit began is closed. The
+    core's 2 s kill stays the backstop.
+11. **The login probe** (Section 2). The probe prints the `PATH` first in its own NUL-framed
+    block, then the agent variables, then `env -0`; the core reads up to 3 ×
+    `MAX_LOGIN_ENV_BYTES` + 65,536 B (3,211,264 B) and drains the rest, so the shell exits
+    normally and a large environment never loses the merged `PATH`. One recently read `PATH`
+    (reused for 30 s) serves Settings, starts, "Check" and refreshes; "Check" and a manual
+    refresh read it again.
+12. **A terminal launch** (Section 2, Decision 13). When the app's own environment already holds
+    a variable, the login environment does not replace it; only the merged `PATH` is always set.
+13. **No bare name on Windows** (Section 1). The agent table finds a program only with one of
+    `AGENT_PATHEXT`'s extensions (`peroun_paths::find_program_as`), never a name without one.
+14. **`agents.json` is checked on load** (Section 1). `parse` checks each custom agent as the
+    dialogs do (name, arguments, program path), each chosen path's `program_refusal`, and unique
+    `custom-<n>` ids; a failure is a file that does not parse (kept as `agents.json.bad`, with the
+    notice). A save never replaces a file the run could not read or parse.
+15. **Other agents' starting environment** (Section 2). Listings, checks and ACP sessions start
+    from a copy of the sidecar's environment taken in `main.ts` before any query, so a variable
+    the default agent's library sets never reaches another agent; masking uses the same copy.
+16. **Closed histories** (Limits). `MAX_CLOSED_ACP_HISTORY_BYTES` (67,108,864 B) bounds the
+    histories of closed ACP sessions together; the oldest closed are emptied to their last entry,
+    the `closed` event. At quit no refresh starts after a session closes.
+17. **Program paths** (Section 1, P6-T07). A chosen or custom program is kept and launched in the
+    plain form the owner picked, not its link target; consent stays keyed on the canonical path,
+    so a changed link target asks again. Two first starts of one program share one dialog.
 
 ## Plan 6b
 
