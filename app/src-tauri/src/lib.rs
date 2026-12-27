@@ -21,9 +21,9 @@ pub mod viewer;
 
 use peroun_edit as _;
 use peroun_lsp as _;
-use tauri::{Emitter, Manager, WebviewWindowBuilder};
 #[cfg(windows)]
-use windows_sys as _;
+use peroun_winproc as _;
+use tauri::{Emitter, Manager, WebviewWindowBuilder};
 
 pub use agent::valid_mcp_name;
 pub use agent::{

@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::Duration;
 
+#[cfg(windows)]
+use peroun_winproc as _;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 const READ_CHUNK: usize = 8192;

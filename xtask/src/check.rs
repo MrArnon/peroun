@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use crate::budget;
 use crate::licenses;
+use crate::references::{self, Finding};
 use crate::tasks::{PROGRESS_END, PROGRESS_START, load_tasks, render_progress, splice_progress};
 
 pub const COVERAGE_FLOOR: f64 = 80.0;
@@ -112,11 +113,40 @@ const STEPS: &[Step] = &[
         run: notices_step,
     },
     Step {
+        name: "references",
+        fast: true,
+        run: references_step,
+    },
+    Step {
+        name: "image pins",
+        fast: true,
+        run: |root| findings_step(crate::pins::scan(root)),
+    },
+    Step {
+        name: "unsafe code",
+        fast: true,
+        run: |root| findings_step(crate::unsafe_code::scan(root)),
+    },
+    Step {
+        name: "brand files",
+        fast: true,
+        run: |root| findings_step(crate::brand::scan(root)),
+    },
+    Step {
         name: "coverage",
         fast: false,
         run: coverage,
     },
 ];
+
+/// The names of the steps a run with this flag runs, in order.
+pub fn step_names(fast: bool) -> Vec<&'static str> {
+    STEPS
+        .iter()
+        .filter(|s| s.fast || !fast)
+        .map(|s| s.name)
+        .collect()
+}
 
 /// Runs the gate; returns the name of the first failing step.
 pub fn run_check(root: &Path, fast: bool) -> Result<(), &'static str> {
@@ -441,6 +471,36 @@ fn notices_step(root: &Path) -> Outcome {
             "{} is stale; run `cargo xtask notices`",
             crate::notices::NOTICES
         )),
+        Err(msg) => Outcome::Fail(msg),
+    }
+}
+
+fn references_step(root: &Path) -> Outcome {
+    let words = std::env::var_os(references::PRIVATE_WORDS_VAR).filter(|v| !v.is_empty());
+    match references::step(root, words.as_deref().map(Path::new)) {
+        Ok(lines) => {
+            for line in &lines {
+                println!("    {line}");
+            }
+            if lines.len() > 1 {
+                Outcome::Fail(format!("{} finding(s)", lines.len() - 1))
+            } else {
+                Outcome::Pass
+            }
+        }
+        Err(msg) => Outcome::Fail(msg),
+    }
+}
+
+fn findings_step(found: Result<Vec<Finding>, String>) -> Outcome {
+    match found {
+        Ok(found) if found.is_empty() => Outcome::Pass,
+        Ok(found) => {
+            for f in &found {
+                eprintln!("{}:{}: {}", f.path, f.line, f.rule);
+            }
+            Outcome::Fail(format!("{} finding(s)", found.len()))
+        }
         Err(msg) => Outcome::Fail(msg),
     }
 }

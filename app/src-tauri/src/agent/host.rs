@@ -94,7 +94,10 @@ pub fn drop_disallowed_mode_updates(value: &mut Value) {
     }
 }
 
-const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
+/// The wait for the sidecar to finish its own stop: three 1 s steps, plus 1 s.
+pub const SIDECAR_STOP_GRACE: Duration = Duration::from_secs(4);
+/// The wait for the agents' ends after the sidecar was killed.
+pub const KILL_GRACE: Duration = Duration::from_secs(2);
 const EXIT_REASON: &str = "agent process exited";
 const NOT_LOCAL: &str = "This folder is not on this computer";
 const SIDECAR_NOT_BUILT: &str = "Agent sidecar not built: run npm run --workspace sidecar build";
@@ -871,7 +874,7 @@ impl AgentHost {
             self.shared.end_all_agents();
             return;
         };
-        let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        let end = std::time::Instant::now() + SIDECAR_STOP_GRACE;
         let mut closed = false;
         while !sidecar.done.load(Ordering::SeqCst) && std::time::Instant::now() < end {
             // A writer stuck on a full pipe holds the lock; skip it and force-kill later.
@@ -892,7 +895,7 @@ impl AgentHost {
         }
         sidecar.force_kill();
         // The process exits after this returns, cutting the reader off mid-way.
-        let end = std::time::Instant::now() + SHUTDOWN_GRACE;
+        let end = std::time::Instant::now() + KILL_GRACE;
         while !sidecar.agents_ended.load(Ordering::SeqCst) && std::time::Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
         }
