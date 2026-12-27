@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const OPENED = "/fake/home/.claude/agents/fake-helper.md";
+const OPENED = "/home/fake/.claude/agents/fake-helper.md";
 
 test("new_files_open_after_creation", async () => {
   api.configNew.mockResolvedValue(

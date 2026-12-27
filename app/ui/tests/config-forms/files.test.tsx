@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { MAX_NEW_DEPTH } from "../../src/config/limits";
+import { MAX_NEW_DEPTH } from "../../src/config/forms/checks";
 import type { FormRequest, ItemKind } from "../../src/config/types";
 import { FOLDER, item, overview } from "./fixtures";
 import {

@@ -60,7 +60,7 @@ const ROOTS: Record<Level, string | null> = {
   commandLine: null,
   local: "/fake/work/.claude",
   project: "/fake/work/.claude",
-  user: "/fake/home/.claude",
+  user: "/home/fake/.claude",
 };
 
 function levelInfo(level: Level, items: ConfigItem[]): LevelInfo {
