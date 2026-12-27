@@ -1,5 +1,6 @@
 import { Component, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { type ViewerFile, viewerClose, viewerOpen, viewerOpenDefault } from "../api";
+import { type Preview, type ViewerFile, viewerClose, viewerOpen, viewerOpenDefault } from "../api";
+import { ConfigDiffSlot } from "../config/ConfigDiffSlot";
 import { isDirty, isParked, subscribeDirty } from "../editor/dirty";
 import type { EditorProps } from "../editor/types";
 import { EDITABLE, EDITOR } from "./editing";
@@ -11,6 +12,18 @@ import { useStamp } from "./useStamp";
 import "./viewer.css";
 
 type Opened = { file: ViewerFile } | { error: string } | null;
+type Review = { preview: Preview; outcome: string | null; answer: (go: boolean) => void };
+
+const failed = (file: ViewerFile): Preview => ({
+  previewId: null,
+  label: file.name,
+  path: file.path,
+  diff: { path: file.path, status: "modified", binary: false, tooLarge: false, hunks: [] },
+  problems: [],
+  warnings: [],
+  commands: [],
+  reach: { sessions: 0, restart: 0, categories: [] },
+});
 
 function Line(props: { text: string; action?: string; onAction?: () => void }) {
   return (
@@ -128,6 +141,28 @@ export function ViewerView(props: ViewerTabProps) {
   );
 
   const again = () => setReopen((n) => n + 1);
+  const [review, setReview] = useState<Review | null>(null);
+  const answering = useRef<((go: boolean) => void) | null>(null);
+  useEffect(() => () => answering.current?.(false), []);
+  // A config tab saves only after the core's check, shown in the review dialog.
+  const gate = (shown: ViewerFile) => (text: string, lineEnds: "lf" | "crlf") =>
+    new Promise<boolean>((resolve) => {
+      const answer = (go: boolean) => {
+        answering.current = null;
+        setReview(null);
+        resolve(go);
+      };
+      answering.current = answer;
+      const show = (preview: Preview, outcome: string | null) =>
+        answering.current === answer && setReview({ preview, outcome, answer });
+      import("../config/configApi")
+        .then((m) => m.configCheck(shown.id, text, lineEnds))
+        .then(
+          // A check has no preview to save: Save hands the text back to the editor.
+          (p) => show(p.problems.length > 0 ? p : { ...p, previewId: p.previewId ?? "" }, null),
+          (e: unknown) => show(failed(shown), messageOf(e)),
+        );
+    });
   const topLine = useRef<number | null>(null);
   const onTopLine = (line: number) => {
     topLine.current = line;
@@ -146,6 +181,7 @@ export function ViewerView(props: ViewerTabProps) {
       openFile: props.openFile,
       onMode: props.onMode ?? (() => {}),
       gone: isGone,
+      beforeSave: props.config && shown ? gate(shown) : undefined,
     };
     return (
       <Guard key={shown?.id ?? path} reloadKey={reloadKey} onReload={bump}>
@@ -220,7 +256,20 @@ export function ViewerView(props: ViewerTabProps) {
           onEdit={onEdit}
         />
       }
-      body={body}
+      body={
+        <>
+          {body}
+          {review && (
+            <ConfigDiffSlot
+              preview={review.preview}
+              busy={false}
+              outcome={review.outcome}
+              onSave={() => review.answer(true)}
+              onCancel={() => review.answer(false)}
+            />
+          )}
+        </>
+      }
     />
   );
 }

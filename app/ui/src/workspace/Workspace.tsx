@@ -69,6 +69,7 @@ import { Pane } from "./Pane";
 import { SettingsSlot } from "./SettingsSlot";
 import { Shell, type ShellHandle } from "./Shell";
 import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
+import { RestartContext } from "./session-menu/restartable";
 import {
   canMoveHere,
   canSplit,
@@ -873,8 +874,27 @@ export function Workspace() {
   };
 
   const openLive = (key: string) => dispatch({ type: "activate", tabId: `chat:${key}` });
-  // The session menu's restart; it does nothing until the menu offers it.
-  const restartLive = (_key: string) => {};
+  // Closes an open session through the core, keeping its tab, and resumes it there.
+  const restartLive = (key: string) => {
+    const paneId = state.panes.find((p) => p.tabs.includes(`chat:${key}`))?.id ?? state.focus;
+    const again = restartFor(key, paneId);
+    if (!again) return;
+    closing.current.add(key);
+    agentClose(key).then(
+      () => {
+        dispatch({ type: "liveState", key, state: "closed" });
+        again();
+      },
+      (e) => {
+        closing.current.delete(key);
+        fail(paneId, e);
+      },
+    );
+  };
+  const restartable = (id: string) => {
+    const l = state.live.find((s) => s.agentSessionId === id && s.state !== "closed" && !s.agentId);
+    return l && { key: l.key, busy: busy.has(l.key) };
+  };
 
   const openTranscript = (session: TranscriptSource & { gitBranch?: string | null }) => {
     if (session.gitBranch) transcriptBranches.current.set(session.id, session.gitBranch);
@@ -1197,20 +1217,22 @@ export function Workspace() {
       }
       sessions={
         <>
-          <LiveSessions
-            sessions={state.live}
-            attention={state.attention}
-            onOpen={openLive}
-            onDismiss={(key) => dispatch({ type: "dismissLive", key })}
-            onRestart={restartLive}
-            onClearClosed={() =>
-              removeLive(
-                state.live
-                  .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
-                  .map((l) => l.key),
-              )
-            }
-          />
+          <RestartContext.Provider value={restartable}>
+            <LiveSessions
+              sessions={state.live}
+              attention={state.attention}
+              onOpen={openLive}
+              onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+              onRestart={restartLive}
+              onClearClosed={() =>
+                removeLive(
+                  state.live
+                    .filter((l) => l.state === "closed" && state.attention[l.key] !== "failed")
+                    .map((l) => l.key),
+                )
+              }
+            />
+          </RestartContext.Provider>
           <SessionSidebar
             onSelectRow={openRow}
             empty={<EmptyState variant="history" />}

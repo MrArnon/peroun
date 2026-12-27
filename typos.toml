@@ -10,8 +10,14 @@ extend-exclude = [
 
 [default]
 # a streamed fragment of "Omega", words split by control characters or an escape in test data,
-# and the output-format switch of the Windows process list
-extend-ignore-re = ['(?:text|visible): "Ome"', 'pic\\u\{8\}ture', '\[31mke', '"/FO"']
+# the output-format switch of the Windows process list, and a word split by a direction mark
+extend-ignore-re = [
+  '(?:text|visible): "Ome"',
+  'pic\\u\{8\}ture',
+  '\[31mke',
+  '"/FO"',
+  'Ba(?:\$\{RLO\}|<U\+202E>)sh',
+]
 
 [default.extend-words]
 # "café" with the accent stripped, in slug test data
