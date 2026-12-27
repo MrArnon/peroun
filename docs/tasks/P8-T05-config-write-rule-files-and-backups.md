@@ -104,6 +104,12 @@ the native confirmations, backups, new files and deletes, and the editor's saves
   changed whose name or value looks secret give the names to confirm; the diff is `peroun_git`'s
   no-index diff of `masked_text` old and new (the editor's compare path, its limits and time-out),
   labelled with the file's name and level.
+- A write that makes a higher level's `disableAllHooks: false` outrank a lower level's `true`
+  (weighed in every known folder for a user file's `true`, in its own folder for a project or
+  local file's) is a lost guard as removing the `true` is: one native confirmation, "All hooks
+  turn back on", with the hooks it reaches, at the preview, the form save and the editor save; a
+  cancel writes nothing. `<config>/settings.local.json` is not read for that list (spec,
+  Amendments from the final review).
 - The answer holds `problems`, `commands`, `reach` from `notice::reach_of(&written, deps.live)`
   (zeros until lane D), and a `previewId` only when there are no problems: the core holds
   `Held { entry, base_hash, bytes, then: None }` in `deps.state.previews` under

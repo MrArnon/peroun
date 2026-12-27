@@ -72,6 +72,12 @@ fast and stays light. Everything stays on your machine.
   program or a web address, check their status and sign in where a server asks. The values a
   server needs stay in the system keychain, and Peroun asks before it installs a plugin,
   adds a program to run or sets a health command.
+- **Agent configuration.** See your agent's settings, hooks, instructions, helper agents,
+  commands, skills and output styles at every level, for yourself everywhere or for one folder,
+  with the level each value comes from. Change them through forms or in the editor: every change
+  shows its diff first, keeps the rest of the file as it was and is backed up, and Peroun asks in
+  a system dialog before a change that makes the agent run code. Turn a hook off and on again,
+  test-run it with a sample input, and see in open sessions when a change needs a restart.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
@@ -133,6 +139,8 @@ agent bridge or the tab, a window program too, such as a browser started when no
   job is outside it and outlives the tab.
 - When Windows does not let Peroun make or join a job, that agent bridge or tab ends its programs
   as 0.9.0 did. Language servers, CLI runs and git runs still end through `taskkill /T`.
+- Hook test-runs in the agent configuration view are not available on Windows yet; the hooks
+  still run in your sessions.
 
 ### Linux
 

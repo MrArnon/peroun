@@ -248,7 +248,7 @@ as a new code key (Decision 50):
 | Input | JSON on standard input: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, and per event the fields of `fixtures/config/hook-inputs/<Event>.json` (P8-S1 E5) |
 | Result | exit 0 continues (its standard output, plain or JSON `additionalContext`, joins the context for `UserPromptSubmit` and `SessionStart`); exit 2 blocks a tool call (standard error to the model) or a prompt (it never reaches the model); any other code continues, a non-blocking error shown to the user |
 | Time limit | the hook's `timeout`; without one the agent waited 75 s for a `PreToolUse` hook and left a `UserPromptSubmit` hook behind at 30 s (P8-S1 E5); Peroun's test-run keeps its own limit |
-| How it runs | through `/bin/sh` on macOS and Linux (`dash` on Debian), Git Bash or else PowerShell on Windows (documented; P8-S1's runner test confirms), `shell: "powershell"` for `pwsh`; with `args`, the program without a shell; `CLAUDE_PROJECT_DIR` is the session's canonical folder |
+| How it runs | through `/bin/sh` on macOS and Linux (`dash` on Debian), Git Bash by default on Windows (the runner test; PowerShell without Git, as documented), `shell: "powershell"` for `pwsh`; with `args`, the program without a shell; `CLAUDE_PROJECT_DIR` is the session's canonical folder |
 | Hook types | `command` (also `args`, `shell`, `timeout`, `if`, `onFailure`, `statusMessage`, `once`, `async`, `asyncRewake`), `prompt`, `agent`, `http`, `mcp_tool`; Peroun edits `command` hooks and lists the others without editing them |
 
 ### When a change reaches a running session (P8-S1 E4)
@@ -330,7 +330,8 @@ sets which key.
   from the profiles list the overview is given); else "Set for each session: the model, mode and
   connection you choose when you start one".
 - **Everywhere.** "Everywhere" has the managed and user levels only. Its provenance is asked at an
-  empty scratch folder Peroun makes (`<temp>/config-everywhere`, `0700`), never the home folder,
+  empty scratch folder Peroun makes (`config-everywhere` in the app's cache folder, `0700` on Unix,
+  refused unless empty), never the home folder,
   and the project and local tiers of that answer are dropped. When a known folder is the home
   folder (or any folder whose `.claude/settings.json` is the user level's file), a tier naming the
   same canonical file as a lower one is shown once, at the user level, and the project level says
@@ -533,13 +534,13 @@ sets which key.
   character shown as its code, so what is shown is what runs), "Cancel" first (the default) and
   "Run". Every test-run asks; nothing is remembered. Neither the dialog nor the run logs the
   command, the sample or the outputs.
-- **How it runs.** One test-run at a time. The core makes a new scratch folder in the app's
-  temporary
-  folder (`hook-run-<16 hex digits>`, `0700` on Unix), writes an empty transcript file in it, and
-  starts the shell P8-S1 found the agent uses (on Unix `/bin/sh -c <command>` as one argument list;
-  on Windows "Test runs are not available on Windows yet" until P8-S1's runner test reports the
-  program, then that one; "Test runs need the shell the agent uses, which was not found" when it
-  is missing), with the scratch folder as its working folder, the sample on its standard input (then
+- **How it runs.** One test-run at a time. The core makes a new scratch folder in `config-runs`
+  in the app's cache folder (`hook-run-<16 hex digits>`, `0700` on Unix), writes an empty
+  transcript file in it, and starts the shell P8-S1 found the agent uses (on Unix `/bin/sh -c
+  <command>` as one argument list; "Test runs need the shell the agent uses, which was not found"
+  when it is missing). On Windows a test-run is refused in 0.11.0 ("Test runs are not available on
+  Windows yet", `TEXT_NO_WINDOWS_RUN`); running it through the shell the agent finds is P8-T13. It
+  runs with the scratch folder as its working folder, the sample on its standard input (then
   closed), and the environment of the sidecar (the login shell's, Plan 6) less Peroun's session
   variables, the loader variables, every variable a connection profile sets, the agent sockets
   (`SSH_AUTH_SOCK`, `SSH_AGENT_PID`, `GPG_AGENT_INFO` and every name ending `_AGENT_SOCK`,
@@ -1481,6 +1482,9 @@ holds.
   held under its id and first time, so Save can be asked again until it expires.
 - **Stamps** (`config_stamps`) read no profile and no keychain item; the overview lists profiles
   by name without the keychain.
+- **Windows test-runs** are refused in 0.11.0 (`TEXT_NO_WINDOWS_RUN`); the runner test's shells
+  (Git Bash by default and for `shell: "bash"`, PowerShell 7 for `shell: "powershell"`) are
+  P8-T13's (E5).
 - **Folders.** "Everywhere" stands on `config-everywhere` in the app's cache folder, not
   `<temp>`, made `0700` on Unix and refused unless empty; test-run scratch folders are made in
   `config-runs` beside it, also `0700`.
@@ -1497,3 +1501,7 @@ What Plan 8 leaves, for a follow-up planned after 0.11.0 from what the owner ask
 - Moving secret-looking environment values into a connection profile's keychain entry.
 - Announcing changes made outside Peroun to open sessions.
 - Test-running a hook with a real session's last input.
+- Test-running a hook on Windows, through Git Bash or PowerShell as the agent finds them (the
+  runner test's facts are in `docs/spikes/s9-config-probe.md`, Hooks).
+- The tag characters (U+E0000 to U+E007F) in `peroun-cli`'s check for hidden characters, which
+  the native confirmations already show as codes.

@@ -107,8 +107,8 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
   line: a managed hook or a turned-off record (`TEXT_NOT_RUNNABLE`), a hook that is not `editable`
   ("Only command hooks can be test-run"), a sample that does not parse as a JSON object or passes
   `MAX_SAMPLE_BYTES`, a second run while `deps.state.running` is held (`TEXT_RUN_BUSY`, by
-  `try_lock`), and on Windows whatever P8-S1's E5 ruled (`TEXT_NO_WINDOWS_RUN` until a runner
-  reports). Then it asks `deps.consent.confirm_run(command)` every time, the command as the file
+  `try_lock`), and on Windows `TEXT_NO_WINDOWS_RUN` (refused in 0.11.0, P8-S1's E5 as amended;
+  P8-T13). Then it asks `deps.consent.confirm_run(command)` every time, the command as the file
   holds it (`TEXT_CONFIRM_RUN` says it is not a sandbox); `false` answers `None`. Then
   `run_with(RunInput { command, event, sample, vars: run_vars(<deps.env.vars>), mask: <every value
   of deps.env.vars>, shell: &hook_shell(deps.env)?, temp, limit })`, the limit the hook's `timeout`
@@ -124,8 +124,8 @@ empty scratch folder, with a cleaned environment, a time limit and output caps.
   `transcript.jsonl`; replaces the sample's `cwd` and `transcript_path` when they start with
   `<scratch>` by the real folder; starts `shell.program` with `shell.args` and the command as the
   last argument (`hook_shell`: on Unix `/bin/sh` with `-c`, as P8-S1's E5 found the agent does on
-  macOS and Linux; on Windows `Err(TEXT_NO_WINDOWS_RUN)` until the runner test the spike names
-  reports a shell, then that one; `TEXT_NO_SHELL` when the program is missing), the scratch folder
+  macOS and Linux; on Windows `Err(TEXT_NO_WINDOWS_RUN)` in 0.11.0, the runner test's shell being
+  P8-T13's; `TEXT_NO_SHELL` when the program is missing), the scratch folder
   as its working folder, `vars` plus `CLAUDE_PROJECT_DIR` (the scratch folder) as its whole
   environment, standard input a pipe that gets the sample and is closed, standard output and
   standard error pipes; on Unix in a new process group.

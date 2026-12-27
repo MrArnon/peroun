@@ -39,6 +39,8 @@ speaks the Agent Client Protocol to other agent programs.
 | `peroun-agents` | The agent table, custom agents, `agents.json` and its consented programs, and resolving an agent id to a launch | 6 |
 | Other agents | Consent dialogs, starts, listings and checks in the core (`app/src-tauri/src/agents/`, `agent/acp.rs`); the agent choice, cards, badges and Settings → Agents in `app/ui/src/agents/` | 6 |
 | `peroun-winproc` | Windows job objects and process start times; the only crate allowed `unsafe` code | 7 |
+| `peroun-config` | The agent's configuration levels and locations, the scan of its files, settings parsed with spans and edited in place, shape and front matter checks, hooks, code and guard keys, and masking | 8 |
+| Configuration view | The config write rule, previews, backups, turned-off hooks, test-runs, native confirmations and restart notices in the core (`app/src-tauri/src/config/`); the view, forms, hook editor and review dialog in `app/ui/src/config/` | 8 |
 
 ## Release bundles
 
@@ -411,6 +413,60 @@ which programs may run, and how, is [ADR 0016](adr/0016-agent-programs.md).
   (the lazy command wrappers) 2 KiB each. The first chunk holds only their slots, the agent choice
   and the badges; the Settings-only styles load with `AgentSettings` and `ListedSession`. To make
   room, the chat's `PlanCard` and `HooksItem` (2 KiB each) left the first chunk.
+
+## Agent configuration
+
+The default agent's own configuration, read and edited in place. The design and its decisions are
+in the [agent configuration spec](specs/2026-12-30-agent-configuration.md); why Peroun writes the
+files itself is [ADR 0018](adr/0018-agent-configuration-writes.md).
+
+- **The view.** "Agent configuration" in the activity bar opens the lazy `ConfigView` for
+  "Everywhere" or one known folder, with the Settings, Hooks and Files tabs. `config_overview`
+  answers the levels (managed, command line, local, project, user), each level's files and items,
+  the masked settings and the hooks; rows carry ids (`cfg-<n>`) the core maps to canonical paths,
+  so the web view never sends a path back. While the view is visible, `config_stamps` compares
+  sizes and modification times every 5 s, opening no file, and the overview is read again only
+  when they changed.
+- **Levels and provenance.** `peroun-config` is pure: roots from the environment the agent host
+  gives the sidecar, the scan within fixed caps, a link out of a level's root listed read-only. For
+  which level sets which key, the core asks the sidecar's `config/resolve`, which calls the agent's
+  own merge engine for the folder (for "Everywhere", the empty `config-everywhere` folder in the
+  app's cache folder, its project and local tiers dropped), so the winners shown are the agent's.
+- **The config write rule.** Every config write (a form or hook save, a switch, a new file, a
+  delete, a restore, an editor save of a config file from anywhere) goes through one writer lock
+  in `config/write.rs`: the canonical path inside the config directory, a known folder's `.claude/`
+  or its top instruction files, never a managed folder or `.git`; the file read again and its
+  hash compared; the checks and the no-bypass rule run again on the bytes; then
+  `peroun_edit::save`. A form edit is a span edit, so the rest of the file keeps its text, order and
+  line ends. A preview holds the checked bytes under an id with the masked diff (git's, or
+  Peroun's own line diff without git); only "Save" with that id writes them.
+- **Code keys and the native confirmation.** The core compares the code keys of the old and new
+  file (hook commands, the status line, loader variables in `env`, allow rules, shell lines in
+  commands and skills) and their guards (deny rules, `disableAllHooks: true`, and a higher
+  `false` outranking a lower `true`). Any new or changed code key and any lost guard asks one
+  native dialog in the core, each change in full as it will be written, "Cancel" first; the web
+  view cannot answer it, and a message over `MAX_CONFIRM_CHARS` or `MAX_CONFIRM_LINES` is refused.
+  Turning a plugin on asks the same dialog. The mode that skips every permission prompt is shown,
+  never written.
+- **Backups.** Before every replace, delete and restore the file's bytes go to
+  `<app data>/config-backups/<id>/` (`0700` and `0600` on Unix): the newest 10 per file, 64 MiB in
+  all, never inside a write root. A restore is a reviewed save with the same checks.
+- **Turned-off hooks.** Turning a hook off removes it in a reviewed save and keeps its exact JSON
+  in `agent-config.json` in Peroun's config folder (at most 1,000 records); turning it on puts it
+  back at the end of its group after the native confirmation.
+- **Test-runs.** `config/run.rs` runs one command hook at a time after a native confirmation every
+  time: `/bin/sh -c` in a new `0700` scratch folder under `config-runs` in the app's cache folder,
+  the sample on standard input, an environment without Peroun's variables, connection settings,
+  agent sockets or secret-looking values, for the hook's timeout or 60 s, 64 KiB of each output
+  kept, the process group ended at the limit. It is not a sandbox. On Windows it is refused for
+  now.
+- **Restart notices.** After a write `config/notice.rs` finds the open default-agent sessions it
+  reaches (every one for the user level, the folder's own for a project file) and sends each one
+  `notice` event through the host: whether the change applies now, to new sessions only, or after
+  "Restart session", which the session menu offers and which resumes the session in the same tab.
+- **Lazy chunks.** `ConfigView` 14 KiB, `ConfigForms` 10 KiB, `HookEditor` 6 KiB, `ConfigDiff`
+  4 KiB, and `ConfigDiffSlot`, `configApi`, `configShared` and `text` 2 KiB each. The first chunk
+  holds their slots; to make room, the chat's `PermissionCard` and `MessageActions` left it.
 
 ## Principles
 
