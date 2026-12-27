@@ -58,7 +58,7 @@ fn is_key(key: &str) -> bool {
 #[test]
 fn hooks_are_listed_with_ids() {
     let hooks = listed(LISTED);
-    let shape: Vec<Place> = hooks
+    let shape: Vec<Place<'_>> = hooks
         .iter()
         .map(|h| {
             let cmd = h.command.as_deref();
