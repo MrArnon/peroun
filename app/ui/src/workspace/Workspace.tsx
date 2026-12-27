@@ -684,7 +684,8 @@ export function Workspace() {
 
   // A tab that already runs the agent's session is focused rather than started again.
   const resumeListed = (row: SessionRow, paneId: number) => {
-    const id = row.agentSessionId ?? row.id;
+    const id = row.agentSessionId;
+    if (!id) return Promise.reject(new Error("This session has no agent session id"));
     const open = state.live.find((l) => l.agentSessionId === id && l.agentId === row.agent);
     return open ? Promise.resolve(openLive(open.key)) : resume(id, row.cwd, paneId, row.agent);
   };

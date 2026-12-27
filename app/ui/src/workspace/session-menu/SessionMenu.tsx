@@ -2,12 +2,13 @@ import {
   type CSSProperties,
   type ReactNode,
   useContext,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { AgentBadge, AgentsContext, agentName, shownAgent } from "../../agents/AgentBadge";
+import { AgentBadge, AgentsContext, agentName, withMarks } from "../../agents/AgentBadge";
 import { agentsRefreshHistory } from "../../api";
 import { type SessionMarks, sessionMarks, setSessionMarks } from "../sessionMeta";
 import { RenameDialog } from "./RenameDialog";
@@ -15,12 +16,19 @@ import { FILTERS, type FilterProps, type ListMenuProps, type MenuProps } from ".
 
 export { markRead } from "../sessionMeta";
 
-type Item = { label: string; run: () => void; checked?: boolean };
+type Item = {
+  label: string;
+  run: () => void;
+  checked?: boolean;
+  submenu?: boolean;
+  code?: boolean;
+};
 
 type ListProps = {
   label: string;
   items: Item[];
   header?: ReactNode;
+  describedBy?: string;
   className: string;
   style?: CSSProperties;
   /** Pointer presses inside it leave the menu open; defaults to the menu itself. */
@@ -28,7 +36,7 @@ type ListProps = {
   onClose: (back: boolean) => void;
 };
 
-function Menu({ label, items, header, className, style, keep, onClose }: ListProps) {
+function Menu({ label, items, header, describedBy, className, style, keep, onClose }: ListProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Some engines blur a focused element as it is removed; that must not close what replaces it.
   const leaving = useRef(false);
@@ -79,6 +87,7 @@ function Menu({ label, items, header, className, style, keep, onClose }: ListPro
       ref={ref}
       role="menu"
       aria-label={label}
+      aria-describedby={describedBy}
       className={className}
       style={style}
       onMouseDown={(e) => e.preventDefault()}
@@ -110,6 +119,7 @@ function Menu({ label, items, header, className, style, keep, onClose }: ListPro
           key={i.label}
           type="button"
           {...(radio ? { role: "menuitemradio", "aria-checked": i.checked } : { role: "menuitem" })}
+          aria-haspopup={i.submenu ? "menu" : undefined}
           tabIndex={-1}
           onClick={() => {
             leaving.current = true;
@@ -117,7 +127,7 @@ function Menu({ label, items, header, className, style, keep, onClose }: ListPro
           }}
         >
           {i.checked ? <span aria-hidden="true">✓ </span> : null}
-          {i.label}
+          {i.code ? <code className="agent-badge">{i.label}</code> : i.label}
         </button>
       ))}
     </div>
@@ -142,6 +152,7 @@ export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
   const agents = useContext(AgentsContext);
   // Another agent's session has no rename.
   const agent = opener.dataset.agent || agents.of(id);
+  const agentHeader = useId();
   const [style] = useState(() => {
     const r = opener.getBoundingClientRect();
     return { left: x ?? r.left, top: y ?? r.bottom };
@@ -167,9 +178,10 @@ export default function SessionMenu({ id, x, y, opener, onClose }: MenuProps) {
       label="Session"
       className="session-menu"
       style={style}
+      describedBy={agent ? agentHeader : undefined}
       header={
         agent && (
-          <div role="none" className="session-menu-agent">
+          <div role="none" id={agentHeader} className="session-menu-agent">
             <AgentBadge agentId={agent} name={agentName(agents.list, agent)} />
           </div>
         )
@@ -210,11 +222,12 @@ const reportOf = (r: { supported: boolean; count: number }) =>
     ? `${r.count} ${r.count === 1 ? "session" : "sessions"}`
     : "This agent does not list its sessions";
 
-export function ListMenu({ keep, onReport, onClose }: ListMenuProps) {
+export function ListMenu({ keep, onReport, onRefreshing, onClose }: ListMenuProps) {
   const [picking, setPicking] = useState(false);
   const agents = useContext(AgentsContext).list.filter((a) => a.found && a.consented);
   const refresh = (id: string) => {
     onClose(true);
+    onRefreshing?.();
     agentsRefreshHistory(id)
       .then((r) => onReport(reportOf(r)))
       .catch((e: unknown) => onReport(e instanceof Error ? e.message : String(e)));
@@ -227,7 +240,7 @@ export function ListMenu({ keep, onReport, onClose }: ListMenuProps) {
       keep={keep}
       items={
         agents.length
-          ? agents.map((a) => ({ label: shownAgent(a.name), run: () => refresh(a.id) }))
+          ? agents.map((a) => ({ label: withMarks(a.name), code: true, run: () => refresh(a.id) }))
           : [{ label: "No agent can list its sessions yet", run: () => onClose(true) }]
       }
       onClose={onClose}
@@ -238,7 +251,7 @@ export function ListMenu({ keep, onReport, onClose }: ListMenuProps) {
       label="Session list"
       className="group-menu-list"
       keep={keep}
-      items={[{ label: "Refresh agent sessions…", run: () => setPicking(true) }]}
+      items={[{ label: "Refresh agent sessions…", submenu: true, run: () => setPicking(true) }]}
       onClose={onClose}
     />
   );

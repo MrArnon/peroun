@@ -1,5 +1,5 @@
 import { Fragment, type KeyboardEvent, type MouseEvent, useContext } from "react";
-import { AgentsContext, agentName, shownAgent } from "../agents/AgentBadge";
+import { AgentsContext, agentName, withMarks } from "../agents/AgentBadge";
 import { Glyph } from "../chat/glyphs";
 import { Icon, type IconName } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
@@ -52,7 +52,7 @@ export function TabStrip(props: Props) {
     if (t.kind === "viewer") return t.path;
     if (t.kind !== "chat") return undefined;
     const agent = agents.of(t.key);
-    return agent ? `${t.cwd} · ${shownAgent(agentName(agents.list, agent) ?? agent)}` : t.cwd;
+    return agent ? `${t.cwd} · ${withMarks(agentName(agents.list, agent) ?? agent)}` : t.cwd;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;

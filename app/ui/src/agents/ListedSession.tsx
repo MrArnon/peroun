@@ -1,13 +1,14 @@
 import { useContext, useState } from "react";
 import type { SessionRow } from "../api";
 import { relativeTime } from "../time";
-import { AgentBadge, AgentsContext, agentName } from "./AgentBadge";
+import { AgentBadge, AgentsContext, agentName, withMarks } from "./AgentBadge";
 
 export default function ListedSession({ row, onResume }: { row: SessionRow; onResume(): void }) {
   const { list } = useContext(AgentsContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const agent = row.agent ?? "";
+  const title = withMarks(row.title);
   const resume = () => {
     setBusy(true);
     setError(null);
@@ -22,8 +23,8 @@ export default function ListedSession({ row, onResume }: { row: SessionRow; onRe
     );
   };
   return (
-    <section className="listed-session" aria-label={row.title}>
-      <h2>{row.title}</h2>
+    <section className="listed-session" aria-label={title}>
+      <h2>{title}</h2>
       <dl>
         <dt>Folder</dt>
         <dd>{row.cwd ?? "—"}</dd>

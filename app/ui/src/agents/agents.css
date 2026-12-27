@@ -19,3 +19,7 @@
   grid-template-columns: max-content 1fr;
   gap: 4px 12px;
 }
+
+.sidebar-status:empty {
+  margin-block: 0;
+}

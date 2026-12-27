@@ -22,6 +22,8 @@ export type MenuProps = {
 export type ListMenuProps = {
   keep: HTMLElement | null;
   onReport: (line: string) => void;
+  /** Called as a refresh starts, before its report. */
+  onRefreshing?: () => void;
   onClose: (back: boolean) => void;
 };
 
@@ -126,12 +128,17 @@ export function FilterButton({ value, onChange }: Omit<FilterProps, "keep" | "on
 }
 
 /** The session list's own menu; refreshing reads the found agents that have consent. */
-export function ListMenuButton({ onReport }: Pick<ListMenuProps, "onReport">) {
+export function ListMenuButton({
+  onReport,
+  onRefreshing,
+}: Pick<ListMenuProps, "onReport" | "onRefreshing">) {
   return (
     <MenuButton
       label="Session list actions"
       text="⋯"
-      menu={(keep, onClose) => <ListMenu keep={keep} onReport={onReport} onClose={onClose} />}
+      menu={(keep, onClose) => (
+        <ListMenu keep={keep} onReport={onReport} onRefreshing={onRefreshing} onClose={onClose} />
+      )}
     />
   );
 }

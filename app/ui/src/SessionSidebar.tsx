@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { AgentBadge, AgentsContext, agentName } from "./agents/AgentBadge";
+import { AgentBadge, AgentsContext, agentName, withMarks } from "./agents/AgentBadge";
 import {
   listSessions,
   onIndexUpdated,
@@ -87,7 +87,8 @@ function SessionOption({
   const agentId = `agent-${session.id}`;
   const { list } = useContext(AgentsContext);
   const agent = session.agent && session.agent !== "claude-code" ? session.agent : undefined;
-  const name = displayName(session.id, session.title);
+  const shown = displayName(session.id, session.title);
+  const name = session.listed || agent ? withMarks(shown) : shown;
   const when = session.updatedMs != null ? relativeTime(session.updatedMs) : "";
   const described = [
     unread ? unreadId : "",
@@ -434,13 +435,15 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
         />
         <FilterButton value={filter} onChange={chooseFilter} />
         <ListMenuButton
+          onRefreshing={() => setNote(null)}
           onReport={(line) => {
             setNote(line);
             load();
           }}
         />
       </div>
-      <p className="sidebar-note" role="status" hidden={!note}>
+      {/* Rendered while empty, so its first message is announced. */}
+      <p className="sidebar-note sidebar-status" role="status">
         {note}
       </p>
       {loaded && listed.length === 0 && !hits && empty}
