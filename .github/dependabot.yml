@@ -24,3 +24,12 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+  - package-ecosystem: docker
+    directory: /xtask/docker
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
 use xtask::{
-    bundle, check, check_commit_msg, docker, hooks, load_tasks, lsp, notices, packages, prereqs,
-    render_progress,
+    apt, bundle, check, check_commit_msg, docker, hooks, load_tasks, lsp, notices, packages,
+    prereqs, render_progress,
 };
 
 const USAGE: &str = "\
@@ -25,6 +25,8 @@ commands:
                                     release bundle
   packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
                                     target/packages
+  apt-repo <version> <folder> <out> [--date D]
+                                    write the apt repository indexes for a release's .deb files
   linux                             run the gate in a Linux container (Docker)
   lsp [--install] <group>…|all      install the pinned language servers, or run their samples
   windows-check                     compile and lint for Windows in a container (Docker)";
@@ -51,6 +53,10 @@ fn main() -> ExitCode {
         ["notices"] => write_notices(&root),
         ["bundle-prep"] => bundle::prepare(&root, None),
         ["bundle-prep", "--target", triple] => bundle::prepare(&root, Some(triple)),
+        ["apt-repo", version, folder, out] => apt_repo(version, folder, out, None),
+        ["apt-repo", version, folder, out, "--date", date] => {
+            apt_repo(version, folder, out, Some(date))
+        }
         ["packages", version, sums] => write_packages(&root, version, Path::new(sums)),
         ["linux"] => docker::linux(&root),
         ["windows-check"] => docker::windows_check(&root),
@@ -70,6 +76,13 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn apt_repo(version: &str, folder: &str, out: &str, date: Option<&str>) -> Result<(), String> {
+    for path in apt::write_repo(version, Path::new(folder), Path::new(out), date)? {
+        println!("{}", path.display());
+    }
+    Ok(())
 }
 
 fn tasks(root: &Path) -> Result<(), String> {
