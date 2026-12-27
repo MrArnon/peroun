@@ -271,14 +271,16 @@ Pane drop target  ────────────────────�
   longer marked. "Accept all" marks every change of the file. Accept writes nothing and does not
   stage (Plan 5b stages).
 - **Reject** puts the change's lines back as the last commit has them, in the working file: the
-  core checks the file still has the hash the view read and the change still has its fingerprint,
+  core checks the file still has the hash the view read (`viewer_text` answers it with the text, the
+  editor's SHA-256 of the same bytes) and the change still has its fingerprint,
   rebuilds the text and saves it through the editor's write rule. The view reloads; the summary
   line says "Change rejected" with "Undo" while the tab lives, which writes the text from before
   the reject back through `editor_save` when the file still has the hash the reject wrote.
 - **When Reject is off**: while an agent turn runs in a session in that folder ("Wait for the
-  agent's turn to end"), while the tab is in edit mode with unsaved text ("Save or discard your
-  edits first"), and for a file the editor opens read-only (the editor's fixed line). A file under
-  a configuration location saves through Plan 8's config rule, with its native confirmations.
+  agent's turn to end") and while the tab is in edit mode with unsaved text ("Save or discard your
+  edits first"). A file the editor opens read-only is refused by the core with the editor's fixed
+  line, which the view shows. A file under a configuration location saves through Plan 8's config
+  rule, with its native confirmations.
 - A change whose fingerprint no longer matches answers "The change moved; look again" and the view
   reloads; a changed hash answers "The file changed; look again".
 
@@ -593,9 +595,10 @@ the binary table, about 1.5 MB (P4-S2, M2).
   type (a document's first page, a video's frame), with "A still preview drawn by the system". A
   type with no handler says "The system has no preview for this file".
 - **Linux.** Where the desktop's file previewer answers on the session bus (the
-  `org.gnome.NautilusPreviewer` name, checked once per run with `gdbus`), the header's "Quick
-  preview" opens the file in it, a window of its own, as `qlmanage`
-  does on macOS. Elsewhere the button stays absent.
+  `org.gnome.NautilusPreviewer` name, checked once per run with `gdbus` on a thread started at
+  launch, never on the path that reads a file), the header's "Quick preview" opens the file in it,
+  a window of its own, as `qlmanage` does on macOS. Elsewhere, and until the check has answered,
+  the button stays absent.
 - macOS is unchanged.
 
 **Security:** on Windows the image is drawn in `peroun-reader` (`--serve`, the request
@@ -784,6 +787,8 @@ type ColumnCondition = { column: number; op: FilterOp; value: string | null;
 type TableFilter = { any: string | null; columns: ColumnCondition[] };
 // TableInfo (Plan 4) gains:
 //   isolated: boolean; filtered: number | null; filtering: boolean
+// TextContent (Plan 4) gains:
+//   hash: string    // hex SHA-256 of the bytes read, as the editor's EditBase.hash
 type QueryTool = { found: boolean; path: string | null; version: string | null;
   usable: boolean; line: string | null; chosen: boolean; spreadsheet: boolean };
 type QueryOutcome =
@@ -896,7 +901,8 @@ Each task file lists its tests by name. In outline:
   runs of a whole-file hunk, as the core and the overlay find them, and their fingerprints; revert
   of the first, middle and last change, a change at the end without a final line end, CRLF and
   UTF-16 files; a moved change and a changed hash refused; a config file through the
-  config rule; a read-only and a lossy file refused; undo by hash.
+  config rule; a read-only and a lossy file refused; the view's text hash equal to the editor's;
+  undo by hash.
 - **Filters:** every operator by column type, AND, any-cell, the bound at N and N + 1, a filter
   over a CSV being counted, sort and find inside a filter, the filter kept across a reload and
   reset by sheet and header.
@@ -1088,8 +1094,36 @@ if wrong.
     A handler that needs another variable shows no preview; the probe's list grows by one.
 51. **Parquet reads in the reader go through one shared handle with positional reads.** — The
     parquet crate's file reader duplicates the descriptor per column chunk, which the seal's
-    open-file limit refuses; positional reads keep the seal and need no new dependency. — A
-    slower read than buffered seeks on some files, measured by the probe.
+    open-file limit refuses; positional reads keep the seal and need no new package (`bytes`,
+    already in the tree through parquet, becomes a direct optional dependency of `peroun-tables`
+    for `ChunkReader::get_bytes`). — A slower read than buffered seeks on some files, measured by
+    the probe's sealed-Parquet row (E1).
+52. **P4-T21 writes every manifest change the lanes compile against: `serde` and `sha2` in
+    `peroun-git` (with `serde_json` for its tests), `bytes` in `peroun-tables` under `parquet`, and
+    `serde` in `peroun-winproc` on Windows.** — Every `Cargo.toml` is frozen after P4-T21, and all
+    four packages are in the lock and on the allowlist, so no lane waits for a change on `main`. —
+    A lane that finds one more need reports it and the orchestrator adds it on `main` (one rebase).
+53. **`peroun_git::{Hunk, DiffLine}` gain no serde derive; the hunk fixtures are the host's JSON,
+    read by hand in the core's test.** — One fixture shape serves the core and the UI, and the
+    library's public types stay as they are. — A few lines of mapping in one test file.
+54. **`viewer_text` answers the hash of the bytes it read, and the Reject sends it.** — The check
+    must compare the disk with the text the owner looked at; asking the editor at Reject time
+    would compare the disk with itself. — One hash per text read (a file of at most the viewer's
+    text limit), which is cheap.
+55. **A read-only file's Reject is refused by the core, not disabled in the UI.** — The view has
+    no source for the editor's read-only rule, and the core already answers it with the editor's
+    fixed line. — The owner presses Reject once to learn the file is read-only.
+56. **`JobLimits` travels as JSON and `current_job_limits` asks `IsProcessInJob` first.** — The
+    tests parse one stated form, and a null-handle query does not describe a process in no job. —
+    None beyond one more system call in a test-only request.
+57. **The Linux previewer check runs once on a thread started at launch.** — The read path never
+    waits up to 15 s for the session bus, and test processes start no login shell. — The quick
+    preview button appears a moment after launch on Linux.
+
+## Open items
+
+None. Every finding of the design reviews is fixed in these documents, the round-2 hygiene item
+included (the branch is merged with `main` at 0.11.0); nothing waits for the owner.
 
 ## Amendments from P4-S2
 

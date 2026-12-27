@@ -196,8 +196,9 @@ through `one_shot`.
 - `a_missing_reader_says_so`: a spec without a program answers `READER_MISSING` from `open` and
   `one_shot`.
 - `pool_readers_run_in_a_limited_job` (`#[cfg(windows)]`, hosted runner): `testEcho`'s `limits`
-  shows the job's process memory limit of `READER_JOB_MAX` and an active-process limit of 1 (the
-  limits themselves are `job_limits_memory_on_windows` and `job_limits_processes_on_windows`, P4-T22).
+  (`JobLimits` JSON) shows the job's process memory limit of `READER_JOB_MAX` and an
+  active-process limit of 1 (the limits themselves are `job_limits_memory_on_windows` and
+  `job_limits_processes_on_windows`, P4-T22).
 
 ## Steps
 

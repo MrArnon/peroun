@@ -39,13 +39,14 @@ first; where they changed a name or a number, this file and the spec say the new
   budgets `app/ui/lazy-chunks.d/{ReviewParts,SqlBar,SlideView,SystemPreview}.json`
 - Modify: `app/src-tauri/src/changes.rs` (the hunk's `changes` field),
   `crates/peroun-tables/{Cargo.toml,src/lib.rs,src/model.rs}` and every `match` on `Format` in the
-  crate (`open.rs`, `sheet.rs`), `crates/peroun-git/src/lib.rs`,
+  crate (`open.rs`, `sheet.rs`), `crates/peroun-git/{Cargo.toml,src/lib.rs}`,
   `crates/peroun-docs/src/{lib.rs,ansi.rs,notebook.rs}` (the new output fields as empty values),
-  `crates/peroun-winproc/{Cargo.toml,src/lib.rs,src/windows.rs}` (the two `Job` stubs, at the end
-  of the file), `app/src-tauri/{Cargo.toml,tauri.conf.json,src/lib.rs}`,
+  `crates/peroun-winproc/{Cargo.toml,src/lib.rs,src/windows.rs}` (the three stubs
+  `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits`, at the end of the
+  file), `app/src-tauri/{Cargo.toml,tauri.conf.json,src/lib.rs}`,
   `app/src-tauri/src/viewer/{mod,tables,read,quicklook,docs}.rs` (routing, stubs called, the
-  `quickLook` source), `app/src-tauri/src/attachments/{mod,store}.rs` (`DropLog::claim` made
-  reachable from the viewer), `app/ui/src/{api.ts,App.css}`,
+  `quickLook` source, `TextContent.hash`), `app/src-tauri/src/attachments/{mod,store}.rs`
+  (`DropLog::claim` made reachable from the viewer), `app/ui/src/{api.ts,App.css}`,
   `app/ui/src/viewer/{types,openFile,viewerApi,ViewerView}.ts(x)`,
   `app/ui/src/viewer/image/ImageView.tsx` (the preview slot in its undecodable state),
   `app/ui/src/workspace/{Workspace,Pane,SettingsView}.tsx`, `app/ui/vite.config.ts` (the map copy),
@@ -143,6 +144,24 @@ gains `numbers` (the file's row numbers of the rows sent); `Hunk` gains `changes
 output types gain their spans and the `widget` kind; `ViewerFile` is unchanged. `cap` is also a
 dev-dependency of `peroun-tables`, for the pre-scan tests' counting allocator.
 
+### Manifests the lanes need (written here, frozen after)
+
+Every `Cargo.toml` is frozen after this task, so it adds what lanes A and C compile against. Each
+package is already in `Cargo.lock` and on the allowlist; no new package enters the tree.
+
+- `crates/peroun-git/Cargo.toml`: `serde = { version = "1", features = ["derive"] }` and
+  `sha2 = "0.10"` (as `peroun-config` and `peroun-edit` have them); `serde_json = "1"` as a
+  dev-dependency. `Change` and `ChangeRef` derive `Serialize` and `Deserialize` in camel case (the
+  host's `Hunk` serializes `Change`; `ChangeRef` is an IPC argument); the fingerprint is `sha2`'s
+  SHA-256 in lower-case hex. `peroun_git::{Hunk, DiffLine}` gain no derive: lane C's fixture test
+  reads the host's JSON shape (P4-S2 E9) by hand through `serde_json::Value`, mapping `op` `" "`,
+  `"-"` and `"+"` to the `char`.
+- `crates/peroun-tables/Cargo.toml`: `bytes = { version = "1", optional = true }`, enabled by the
+  `parquet` feature (`"dep:bytes"`), because lane A's positional `ChunkReader` names
+  `bytes::Bytes` in `get_bytes` and parquet does not re-export it.
+- `crates/peroun-winproc/Cargo.toml`: `serde = { version = "1", features = ["derive"] }` under
+  `[target.'cfg(windows)'.dependencies]`, for `JobLimits`.
+
 ### `peroun-tables` (`api.rs` frozen, `lib.rs` lane B's after this task)
 
 - `api.rs`, re-exported by `lib.rs`: `IsolatedFormat`, the filter types, `TablePage`,
@@ -179,10 +198,15 @@ happens (kind detection gives `other`).
 
 ### `quickLook` (`viewer/read.rs`, `viewer/quicklook.rs`)
 
-`quicklook.rs` gains `linux_gdbus() -> Option<&'static Path>` (Linux only): it runs
-`preview::linux_previewer(login_path, run)` once and caches the answer in a `OnceLock`, with the
-login shell's PATH (`peroun_paths::with_login_path(Env::current(), ..)`, joined) and a `run` that
-starts the given program with the given arguments and waits at most 5 s. `read.rs` sets
+`quicklook.rs` gains, on Linux only, `start_linux_check(login_path: OsString)` and
+`linux_gdbus() -> Option<&'static Path>`. The check never runs on the read path: `lib.rs` setup
+starts one thread that takes the login shell's PATH with the call `lib.rs` already makes for the
+agent (`peroun_paths::with_login_shell(Env::current(), LOGIN_PATH_TIMEOUT)`, its `PATH` joined)
+and calls `start_linux_check`, which runs `preview::linux_previewer(login_path, run)` once, with a
+`run` that starts the given program with the given arguments and waits at most 5 s, and stores the
+answer in a `OnceLock`. `linux_gdbus()` answers the stored value, `None` until the check is done,
+so `file_facts` never waits and a test process that never builds the app starts no login shell.
+`read.rs` sets
 `quick_look: quicklook::available()`: `true` on macOS (as before), on Linux
 `linux_gdbus().is_some()` (lane K's stub answers `None`), `false` elsewhere. On Linux
 `preview_command(path)` answers `linux_gdbus()` and then `preview::linux_command(gdbus, path)`
@@ -199,8 +223,10 @@ unsafe-code table gains `crates/peroun-winproc/src/thumbnail.rs` ("the shell's i
 COM interface no allowlisted crate wraps safely"), and ADR 0017 gains a section for it. `windows.rs`
 gains, at the end of the file, `Job::limit_memory` and `Job::limit_active_processes`, each a stub
 answering `Ok(())`, and `current_job_limits()` (the limits of the job the calling process is in,
-through `QueryInformationJobObject` with a null handle; stub `Ok(JobLimits::default())`); their
-bodies are lane A's one hunk. `JobLimits` derives `Default`, `Serialize` and `Deserialize`.
+through `IsProcessInJob` first, both `None` when the process is in no job, then
+`QueryInformationJobObject` with a null handle; stub `Ok(JobLimits::default())`); their bodies are
+lane A's one hunk. `JobLimits` derives `Default`, `Serialize` and `Deserialize` (camel case), and
+`testEcho`'s `limits` on Windows is `serde_json::to_string(&JobLimits)`.
 
 ### Stubs
 
@@ -253,6 +279,13 @@ The UI's lines (Section 1's
   added: number; fingerprint: string }`, and `ChangeRef` is the spec's.
 - `ReviewSlotProps.guard` registers a check the viewer tab's close awaits, wired into the
   workspace's close path beside Plan 5's unsaved-text check.
+- The Reject's base hash: `TextContent` (`viewer/read.rs`, `api.ts`) gains `hash: string`, filled
+  in `read_text_as` with `peroun_edit::text::hash_hex` of the bytes read, the same function and
+  bytes `editor_open` uses for `EditBase.hash`, so the view sends the hash of the text it shows,
+  never the disk's at Reject time. `ReviewSlotProps` gains `baseHash: string | null` (the
+  `TextContent.hash` of the text shown; `null` before the first read) and `ends: "lf" | "crlf"`
+  (from `TextContent.crlf`), and `CodeView` passes both. A read-only file needs no UI reason: the
+  core answers `refused` with the editor's fixed line (P4-T27 step 1), and the UI shows it.
 
 ### UI
 
@@ -315,7 +348,7 @@ pub enum Op { Open { path: PathBuf, root: PathBuf, format: IsolatedFormat }, Inf
 pub struct Request { pub id: u64, #[serde(flatten)] pub op: Op }
 pub enum Answer { Ok { id: u64, ok: serde_json::Value }, Err { id: u64, err: String } }
 pub struct ReaderEcho { pub env: Vec<(String, String)>, pub args: Vec<String>, pub cwd: PathBuf,
-    pub limits: String }                         // the `testEcho` answer
+    pub limits: String }  // `testEcho`; Windows: `serde_json::to_string(&JobLimits)`
 pub enum LineError { TooLong, NotJson, Io }
 pub fn read_request(input: &mut impl BufRead, max: usize) -> Result<Option<Request>, LineError>;
 pub fn write_answer(output: &mut impl Write, answer: &Answer) -> io::Result<()>;
@@ -387,7 +420,7 @@ derive `Serialize` and `Deserialize` with `rename_all = "camelCase"`; `Row` stay
 ### `peroun-git`, `peroun-docs`, `peroun-winproc`
 
 ```rust
-// peroun_git::hunks
+// peroun_git::hunks; Change and ChangeRef derive Serialize and Deserialize, camel case
 pub enum RevertError { Moved, NewFile, Binary }
 pub struct Change { pub index: u32, pub old_start: u32, pub new_start: u32, pub removed: u32,
     pub added: u32, pub fingerprint: String }               // one run of a hunk; hex SHA-256
@@ -413,7 +446,7 @@ pub fn spans(text: &str) -> Option<Vec<AnsiSpan>>;           // None: no SGR cod
 impl Job { pub fn limit_memory(&self, bytes: u64) -> io::Result<()>;
     pub fn limit_active_processes(&self, count: u32) -> io::Result<()>; }
 pub struct JobLimits { pub process_memory: Option<u64>, pub active_processes: Option<u32> }
-pub fn current_job_limits() -> io::Result<JobLimits>;  // the calling process's job
+pub fn current_job_limits() -> io::Result<JobLimits>;  // the caller's job; in none: both None
 pub mod thumbnail { pub fn shell_image(path: &Path, side: u32) -> io::Result<Vec<u8>>; // PNG
     pub fn is_cloud_placeholder(attributes: u32) -> bool; }
 ```
@@ -456,7 +489,8 @@ impl TableState {
 }
 // viewer/quicklook.rs
 pub fn available() -> bool;
-#[cfg(target_os = "linux")] pub fn linux_gdbus() -> Option<&'static Path>;   // cached once
+#[cfg(target_os = "linux")] pub fn start_linux_check(login_path: OsString);  // lib.rs setup
+#[cfg(target_os = "linux")] pub fn linux_gdbus() -> Option<&'static Path>;   // None until done
 pub fn preview_command(path: &Path) -> Option<(PathBuf, Vec<OsString>)>;     // Linux: lane K's
 // viewer/prefs.rs
 pub struct ViewerPrefs { pub query_tool: Option<PathBuf> }
@@ -551,8 +585,10 @@ export const viewerSystemPreview = (id: string) =>
 export const viewerOpenDropped = (paths: string[]) =>
   invoke<DroppedOpen>("viewer_open_dropped", { paths });
 // slots: props the lanes fill
+// api.ts: TextContent gains `hash: string` (hex SHA-256 of the bytes read, as EditBase.hash)
 type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
   lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
+  baseHash: string | null; ends: "lf" | "crlf";
   sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
   onReload: () => void;
   // the tab's close asks `ask` first when one is set
@@ -604,6 +640,8 @@ and no lane restates a number.
   is sent (no `agentSend` call).
 - `review_sessions_list_folder_sessions_first`: sessions in the folder or an ancestor, the tab's
   own first, then by activity; a session elsewhere is not listed.
+- `viewer_text_hash_matches_the_editor`: on a CRLF file and a UTF-16 file, `viewer_text`'s
+  `hash` equals `editor_open`'s `base.hash`.
 - `table_source_follows_the_header`: `source_of` after `set_header(false)` answers
   `header: false`.
 - `agent_busy_follows_folder_turns`: a running turn in a session of the file's folder or an

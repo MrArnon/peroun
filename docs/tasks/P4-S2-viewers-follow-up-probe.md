@@ -90,6 +90,12 @@ Each line is a row in the results table: check, result per system, evidence.
   sorts, finds and filters; opening a file and a socket both fail; a write to a file ends it.
   Windows (runner test): a job with `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` of 1 stops its process from
   starting a child. Ruling: the seal's order and limits.
+  Sealed Parquet: the probe makes `fixtures/viewers-4b/tables/wide.parquet` (synthetic, 40
+  columns, 4 row groups) and `fixtures/viewers-4b/tables/bomb.parquet` (a dictionary page that
+  inflates past 64 MiB), then seals a scratch reader over `wide.parquet`, first with Plan 4's
+  reader (expected: `EMFILE` on the first page) and then with a positional `ChunkReader` over the
+  one handle (`read_at` / `seek_read`; pages, sorts and filters work). It records both read times
+  of all four row groups, for decision 51's cost.
 - [ ] E2 **Shipping a second program.** With `bundle.externalBin: ["binaries/peroun-reader"]` on a
   scratch branch: whether `tauri-build` requires the file to exist for a plain `cargo build` of the
   app (and so for `cargo xtask check`), and the order xtask must follow; where the bundle puts it
@@ -174,7 +180,12 @@ Each line is a row in the results table: check, result per system, evidence.
   `fixtures/viewers-4b/hunks/*.json` with the expected text after a reject of each change
   alone. Whether `DiffLine.text` holds `\r` and how the missing final line end shows. The UTF-16
   file both with `*.txt working-tree-encoding=UTF-16LE-BOM` in `.gitattributes` (expected: text
-  hunks) and without it (expected: git reports it binary), recorded for P4-T27.
+  hunks) and without it (expected: git reports it binary), recorded for P4-T27. The fixture shape
+  is the host's, named in `fixtures/viewers-4b/README.md`: each file is the JSON of
+  `git_file_diff_full`'s `FileDiff` (`app/src-tauri/src/changes.rs`, `op` as `" "`, `"-"` or
+  `"+"`) with each hunk's `changes`, and a top-level `reverts` list of `{ fingerprint, after }`, one
+  per change (`after`: the file's text after a reject of that change alone). The core test
+  (`peroun_git`, `op: char`) maps `op` by hand; the UI test reads it as `api.ts`'s `FileDiff`.
 - [ ] E11 **Mention ranges.** From the agent's own documentation for its installed version
   (`claude --help` and its docs pages saved under `/tmp`, never a model call): whether a file
   mention takes a line range, in which form (`@path#12-14`, `@path#L12-14`), and how a quoted path

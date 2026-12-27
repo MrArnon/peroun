@@ -128,9 +128,10 @@ type SystemPreviewSlotProps = { file: ViewerFile; reason: "other" | "undecodable
 - `no_previewer_no_button`: `linux_previewer` answers `None` when `run` answers no for both
   calls; the header (UI) shows no "Quick preview" with `quickLook` false.
 - `linux_quick_look_runs_the_command` (`#[cfg(target_os = "linux")]`): `linux_command`'s answer
-  for a fake `gdbus` script in a temporary folder, which writes its arguments to a file there,
-  started through `QuickLookState::start_with`; the file holds the arguments within 10 s; a
-  second start replaces the first.
+  for a fake `gdbus` script in a temporary folder, which writes its arguments to a file named for
+  its own process id there and then sleeps 30 s, started through `QuickLookState::start_with`; the
+  file holds the arguments within 10 s; a second start for another file replaces the first: within
+  10 s the first `pid()` no longer runs and both argument files exist.
 - `preview_button_on_windows_other_files`, `preview_shows_as_an_image` (a `blob:` URL revoked on
   unmount), `undecodable_images_offer_the_preview`, `linux_quick_preview_in_the_header` (UI, with
   the platform mocked).

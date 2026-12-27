@@ -57,11 +57,14 @@ As the spec's Section 1 says, with these exact parts:
   on `Change.fingerprint`. Accepted runs get the class `accepted` (tints at half strength, a check
   in the gutter, hidden text "accepted"); the summary line counts them ("2 of 5 accepted" counts
   runs); "Accept all"; "Undo accept".
-- Reject: `viewerChangeRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash)`; `reverted`
-  reloads and shows "Change rejected" with "Undo" (keeping `before` and `base` for the tab);
-  Undo calls `editorSave(id, before, base.hash, ends)` (Plan 5's wrapper) and reloads; `moved` and
-  `changed` show their lines and reload; `refused` shows its line. Reject is disabled with its
-  reason while `agentBusy`, while `editing` with unsaved text, or for a read-only file.
+- Reject: `viewerChangeRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash)` with the
+  slot's `baseHash` (the `TextContent.hash` of the text the view shows, never fetched at Reject
+  time); `reverted` reloads and shows "Change rejected" with "Undo" (keeping `before` and `base`
+  for the tab); Undo calls `editorSave(id, before, base.hash, ends)` (Plan 5's wrapper) with the
+  slot's `ends` and reloads; `moved` and `changed` show their lines and reload; `refused` shows its
+  line (a read-only or lossy file answers it with the editor's fixed line, so the UI holds no
+  read-only reason of its own). Reject is disabled with its reason while `agentBusy`, while
+  `editing` with unsaved text, or while `baseHash` is `null`.
 - Keys, on a focused line in the gutter: C comment, A accept, R reject (the change at the line);
   F7 and Shift+F7 unchanged. Every key has its button.
 - `ReviewParts` (lazy) holds the box, cards, bar and text; the gutter buttons in `CodeView` load
@@ -77,8 +80,10 @@ reviewSessions(path: string): ReviewSession[];
 type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
 export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, baseHash: string) =>
   invoke<RevertOutcome>("viewer_change_revert", { id, cwd, change, baseHash });
+// api.ts: TextContent gains `hash: string` (hex SHA-256 of the bytes read, as EditBase.hash)
 type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
   lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
+  baseHash: string | null; ends: "lf" | "crlf";
   sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
   onReload: () => void;
   // the tab's close asks `ask` first when one is set
@@ -126,9 +131,12 @@ hunk fixtures:
 - `runs_match_the_core`: for every fixture hunk, `runs()`'s runs (first line index, removed and
   added counts) equal the fixture's recorded `changes`.
 - `reject_calls_the_core_and_reloads`: Reject on the second run sends that run's exact `ChangeRef`
-  and the base hash; the reload; the line.
-- `undo_writes_back_by_hash`: Undo calls `editorSave` with `before` and the answered base.
-- `reject_is_off_during_a_turn_and_with_edits`: each reason as the disabled button's tooltip.
+  and the slot's `baseHash`; the reload; the line.
+- `undo_writes_back_by_hash`: Undo calls `editorSave` with `before`, the answered base and the
+  slot's `ends` (`"crlf"` for a CRLF fixture).
+- `refused_shows_the_core_line`: a `refused` answer (the editor's read-only line) shows that line.
+- `reject_is_off_during_a_turn_and_with_edits`: each reason as the disabled button's tooltip;
+  with `baseHash` `null` Reject is disabled.
 - `moved_and_changed_answers_reload`.
 - `review_keys`: C, A, R on a focused line; none when a text field has focus.
 - `review_controls_are_named`: "Accept change at lines 12 to 14", the form's label, the list.

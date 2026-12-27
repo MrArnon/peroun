@@ -100,7 +100,9 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
    end and a config file (Plan 8's rule) are kept; undo writes by hash (P4-T27
    `reject_rebuilds_only_that_change`, `reject_keeps_line_ends_and_encoding`,
    `moved_changes_are_refused`, `changed_files_are_refused`, `config_files_reject_through_the_config_rule`,
-   `read_only_and_lossy_files_refuse`; P4-T28 `undo_writes_back_by_hash`).
+   `read_only_and_lossy_files_refuse`; P4-T28 `undo_writes_back_by_hash`). The hash the view read
+   is `viewer_text`'s, the editor's hash of the same bytes (P4-T21
+   `viewer_text_hash_matches_the_editor`; P4-T28 `reject_calls_the_core_and_reloads`).
 2. Nothing reaches an agent without the owner: Send only fills a message box (P4-T28
    `send_fills_the_draft_and_sends_nothing`, P4-T21 `send_to_session_appends_and_focuses`).
 3. The reader's memory is capped on every system and its failures stay in the reader: a bomb ends
@@ -211,12 +213,17 @@ Frozen after P4-T21: `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kin
 `crates/peroun-git/src/lib.rs`, `crates/peroun-docs/src/lib.rs`,
 `crates/peroun-reader/src/{lib,main}.rs`, `crates/peroun-reader-protocol/**`,
 `crates/peroun-docs/src/limits.rs`, `crates/peroun-winproc/src/lib.rs`,
-`crates/peroun-winproc/src/windows.rs` (all but the bodies of the two stubs at its end, lane
-A's), `AGENTS.md`, `docs/adr/0017-windows-process-control.md`, `xtask/src/**`,
+`crates/peroun-winproc/src/windows.rs` (all but the bodies of the three stubs at its end,
+`Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits`, lane A's),
+`AGENTS.md`, `docs/adr/0017-windows-process-control.md`, `xtask/src/**`,
 `.github/workflows/{ci,release}.yml`, `fixtures/viewers-4b/**`, every `Cargo.toml`, `Cargo.lock`,
 `app/ui/package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md`,
 `docs/adr/README.md` and every lazy-chunk budget file. A lane that needs a change there reports it,
-and the orchestrator makes it on `main` and rebases the lanes.
+and the orchestrator makes it on `main` and rebases the lanes. P4-T21 writes the manifest
+changes the lanes compile against before the freeze (spec decision 52): `serde` and `sha2` in
+`crates/peroun-git/Cargo.toml` (with `serde_json` for its tests), `bytes` (optional, under
+`parquet`) in `crates/peroun-tables/Cargo.toml`, and `serde` (Windows only) in
+`crates/peroun-winproc/Cargo.toml`.
 
 Cross-lane facts that hold without shared files:
 
@@ -252,7 +259,9 @@ Cross-lane facts that hold without shared files:
   starts the reader, and lane K's `viewer_system_preview` asks the pool for a one-shot reader.
 - `viewer/read.rs` sets `ViewerFile.quickLook` from `quicklook::available()`: true on macOS, and
   on Linux when `preview::linux_previewer` (lane K; P4-T21's stub answers `None`) found the
-  previewer, cached for the run in `quicklook::linux_gdbus`. On Linux `preview_command` answers
+  previewer. The check runs once on a thread `lib.rs` starts at setup
+  (`quicklook::start_linux_check`), never on the read path; `quicklook::linux_gdbus` answers
+  `None` until it is done. On Linux `preview_command` answers
   `preview::linux_command(gdbus, path)` (lane K), so the header's button reaches lane K's argument
   list through Plan 4's `viewer_quick_look` and its one-at-a-time state.
 - `peroun_git::hunks::{changes, revert_text}` are stubs (an empty list; `Err(Moved)`) until
@@ -261,6 +270,9 @@ Cross-lane facts that hold without shared files:
   fixtures P4-S2 makes with it.
 - `OpenFile.sendToSession` and `OpenFile.reviewSessions` are real from P4-T21 (the workspace
   appends to `sessionStore`'s draft and focuses the chat tab); lane J calls them.
+- `viewer_text`'s `TextContent` carries `hash` (the editor's SHA-256 of the bytes read) from
+  P4-T21, and `ReviewSlotProps` carries `baseHash` and `ends`, so lane J's Reject sends the hash of
+  the text shown and its Undo keeps the line ends.
 - `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch, and `ImageView.tsx` in its
   undecodable state (lane K fills it); `ViewerView.tsx` passes
   `agentBusy` and `sendToSession` to `CodeView` (lane J); `Pane.tsx` mounts lane L's
@@ -337,7 +349,7 @@ dependencies and notices. **Tests:** `viewer_follow_up_limits_match_the_spec`,
 `app_tree_has_no_parquet`, `gate_runs_parquet_off_and_parquet_tests`,
 `follow_up_commands_are_registered`, `table_ops_serve_in_process_tables`,
 `results_never_evict_their_source`, `viewer_prefs_round_trip`, `reader_pool_is_managed`,
-`quick_look_follows_the_previewer`,
+`quick_look_follows_the_previewer`, `viewer_text_hash_matches_the_editor`,
 `cmap_names_match_the_copied_files`, `ansi_tokens_meet_contrast`,
 `send_to_session_appends_and_focuses`, `review_sessions_list_folder_sessions_first`,
 `agent_busy_follows_folder_turns`, `table_source_follows_the_header`,
@@ -445,7 +457,7 @@ their refusals and the keys; the lazy `ReviewParts`. **Tests:** `comment_on_a_li
 `no_session_offers_copy`, `changed_lines_are_marked`, `closing_with_comments_asks`,
 `accept_marks_and_counts`, `accept_all`, `accepts_follow_fingerprints`,
 `runs_match_the_core`,
-`reject_calls_the_core_and_reloads`, `undo_writes_back_by_hash`,
+`reject_calls_the_core_and_reloads`, `undo_writes_back_by_hash`, `refused_shows_the_core_line`,
 `reject_is_off_during_a_turn_and_with_edits`, `moved_and_changed_answers_reload`, `review_keys`,
 `review_controls_are_named`, `review_parts_are_lazy`.
 
@@ -537,7 +549,8 @@ claiming the drop log, the cap, folders. **Tests:** `only_dropped_paths_open`,
 - [ ] Gates on merged `main`, with the hosted Windows runner's result for the Windows-only tests;
   the cross-lane tests (`isolated_tables_filter_end_to_end`, `isolated_parquet_queries_end_to_end`,
   `reject_then_undo_end_to_end`, `dropped_file_opens_end_to_end`, `windows_preview_end_to_end`);
-  bundle and binary tables against 0.11.0, with the reader's size per target; the release check
+  bundle and binary tables against 0.11.0 (initial JS 173,191 B; the release app binary on macOS
+  arm64 15,599,984 B), with the reader's size per target; the release check
   that the app's tree holds no Parquet crate.
 - [ ] Demo scenes for each feature; headless checks at three sizes in both themes; no new chunk
   at start; no request outside the app, on load and while interacting; findings fixed in one wave.

@@ -54,8 +54,9 @@ files by `peroun-tables`' grant rules.
   `testAllocate` allocates and touches `bytes`; `testCrash` aborts; `testHang` sleeps without
   answering; `testSlowRows` sleeps `seconds` then answers the next `rows`; `testEcho` answers
   `ReaderEcho` (environment, arguments, working folder, and `limits`: `/proc/self/limits` on
-  Linux, `getrlimit` of `RLIMIT_AS`, `RLIMIT_FSIZE` and `RLIMIT_NOFILE` on macOS, `peroun_winproc::current_job_limits()`
-  on Windows); `testOpen` tries to open `path` for reading and answers whether it could.
+  Linux, `getrlimit` of `RLIMIT_AS`, `RLIMIT_FSIZE` and `RLIMIT_NOFILE` on macOS,
+  `serde_json::to_string(&peroun_winproc::current_job_limits()?)` on Windows); `testOpen` tries
+  to open `path` for reading and answers whether it could.
 - **Errors.** A `TableError` answers its `message()`. A line over `limits.line` or not JSON exits 4
   without answering. A panic is caught per request (`catch_unwind`) and answers "The file could
   not be read"; a failed allocation aborts the process, which is the contract (the host reports
@@ -171,9 +172,11 @@ the spec's table (Interfaces, The reader's protocol).
 - `job_limits_processes_on_windows` (`#[cfg(windows)]`, hosted runner): a child in a job with
   `limit_active_processes(1)` cannot start a program (its start fails); `limit_memory` set after
   it keeps both limits.
-- `job_limits_are_read_back` (`#[cfg(windows)]`, hosted runner): a child in a job with both limits
-  reports them through `current_job_limits` (the reader's `testEcho`); outside a job both are
-  `None`.
+- `job_limits_are_read_back` (`#[cfg(windows)]`, hosted runner, in
+  `crates/peroun-reader/tests/memory.rs`, as it runs `CARGO_BIN_EXE_peroun-reader`): a reader in a
+  job with both limits reports them through `current_job_limits` (`testEcho`'s `limits`, parsed as
+  `JobLimits` JSON); a reader in a job without those limits reports both `None` (the runner's test
+  process may itself be in a job, so "no job" is not a row).
 - `reader_applies_the_grant_rules`: a relative path, `..` out of the root, a link out of the root,
   a FIFO (Unix), a folder and a file swapped for a link after the host's check are refused with
   "The file could not be read"; a granted fixture opens.

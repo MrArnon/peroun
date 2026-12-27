@@ -125,11 +125,11 @@ rows.
   in `queries_stop_at_the_limit` with the fake query tool built as `duckdb.exe`); the gate's two
   test invocations each with their marker test (`parquet_off`, the Parquet tests).
 - Bundle table: initial JS and CSS, and every new and grown chunk (gzip -9), with the change from
-  0.11.0; initial JS within the plan cap (173,703 B, or the moved build's figure P4-T21 recorded);
-  the gate reports no lazy chunk without a budget.
-- Binary table: the release app binary on macOS arm64 against 0.11.0 (file size only; the binary
-  is never run), the character maps' share, `peroun-reader`'s size per target from the release
-  workflow, and the installer sizes; `app_tree_has_no_parquet` on each target.
+  0.11.0 (initial JS 173,191 B); initial JS within the plan cap (173,703 B, or the moved build's
+  figure P4-T21 recorded); the gate reports no lazy chunk without a budget.
+- Binary table: the release app binary on macOS arm64 against 0.11.0's 15,599,984 B (file size
+  only; the binary is never run), the character maps' share, `peroun-reader`'s size per target
+  from the release workflow, and the installer sizes; `app_tree_has_no_parquet` on each target.
 - Product-name sweep, as in P3-T18: no product or brand name in the app's text, the demo or the new
   documents.
 - `docs/verification/plan-4b.md`, in the shape of `plan-8.md`: date, machine, commit range, plan

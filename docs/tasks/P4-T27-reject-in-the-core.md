@@ -50,7 +50,8 @@ hash and the fingerprint are checked again.
 - **The command.** `change_revert_with(deps, id, cwd, change, base_hash, diff)`:
   1. opens the id's text as the editor does (`editor_open_routed`'s rules: a lossy or read-only file
      answers `refused` with the editor's fixed line);
-  2. a text whose hash is not `base_hash` answers `changed`;
+  2. a text whose hash is not `base_hash` (the `TextContent.hash` the view read, the editor's
+     hash of the same bytes) answers `changed`;
   3. `diff(cwd, path)` (the app passes `git_file_diff_full`'s function) gives the hunks; no run
      of `changes` with the fingerprint answers `moved`; a file outside a repository Peroun knows
      answers `refused` "This file is not in a repository Peroun knows";
@@ -85,8 +86,12 @@ pub fn editor_save_routed(deps: &ConfigDeps<'_>, id: &str, text: &str, base_hash
 ```
 
 `Hunk`, `DiffLine`, `FileDiff`, `Change` and `ChangeRef` here are `peroun_git`'s (the last two
-in `peroun_git::hunks`, with serde camelCase); the app passes
-`peroun_git::file_diff_full` with its Plan 4 limits as `diff`.
+in `peroun_git::hunks`, deriving `Serialize` and `Deserialize` in camel case, with `serde`, `sha2`
+and the dev-dependency `serde_json` that P4-T21 adds to `crates/peroun-git/Cargo.toml`); the app
+passes `peroun_git::file_diff_full` with its Plan 4 limits as `diff`. `Hunk` and `DiffLine` have no
+serde derive: the fixture tests read the host's JSON shape (P4-S2 E9: `git_file_diff_full`'s
+`FileDiff` with `changes`, and `reverts`: `{ fingerprint, after }` per change) through
+`serde_json::Value`, mapping `op` `" "`, `"-"` and `"+"` to the `char`.
 
 ## Tests
 
