@@ -29,19 +29,30 @@ export function NewForm({
   const [level, setLevel] = useState(levels[0]);
   const [name, setName] = useState("");
   const review = useReview(onDone);
-  const error = name === "" ? null : checkNewName(itemKind)(name);
+  // Instructions have fixed names, so only the level is asked.
+  const fixed = itemKind === "instructions";
+  const error = fixed || name === "" ? null : checkNewName(itemKind)(name);
   return (
     <div className="cfg-form">
       <LevelSelect levels={levels} level={level} onChange={setLevel} />
-      <label className="cfg-field">
-        <span>Name</span>
-        <input
-          className="cfg-input"
-          aria-label="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
+      {fixed ? (
+        level && (
+          <p className="cfg-line">
+            Creates <Code text={level === "local" ? "CLAUDE.local.md" : "CLAUDE.md"} /> at{" "}
+            {LEVEL_WORDS[level]} level
+          </p>
+        )
+      ) : (
+        <label className="cfg-field">
+          <span>Name</span>
+          <input
+            className="cfg-input"
+            aria-label="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+      )}
       {error !== null && (
         <p className="cfg-error" role="alert">
           <Text text={error} />
@@ -49,8 +60,10 @@ export function NewForm({
       )}
       <ReviewBar
         review={review}
-        disabled={level === undefined || name === "" || error !== null}
-        onReview={() => level && review.run(() => configNew(level, target.folder, itemKind, name))}
+        disabled={level === undefined || (!fixed && name === "") || error !== null}
+        onReview={() =>
+          level && review.run(() => configNew(level, target.folder, itemKind, fixed ? "" : name))
+        }
       />
     </div>
   );
