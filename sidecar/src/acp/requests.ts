@@ -5,6 +5,7 @@ import {
   MAX_OPEN_PERMISSIONS,
   MAX_PERMISSION_OPTION_NAME_CHARS,
   MAX_PERMISSION_OPTIONS,
+  TEXT,
 } from "./types.js";
 
 type Kind = "allow_once" | "allow_always" | "reject_once" | "reject_always";
@@ -20,12 +21,14 @@ const KINDS: ReadonlySet<string> = new Set([
 ]);
 const CANCELLED: Outcome = { outcome: { outcome: "cancelled" } };
 
-/** The kinds a decision may answer, in order; an allow never falls back to a reject. */
-const WANTED: Record<Decision, Kind[]> = {
-  allowOnce: ["allow_once", "allow_always"],
-  allowAlways: ["allow_always", "allow_once"],
-  deny: ["reject_once", "reject_always"],
-};
+const DENY: Kind[] = ["reject_once", "reject_always"];
+
+/** The kinds a decision may answer, in order; a one-time allow never widens to always. */
+const WANTED: ReadonlyMap<Decision, Kind[]> = new Map<Decision, Kind[]>([
+  ["allowOnce", ["allow_once"]],
+  ["allowAlways", ["allow_always", "allow_once"]],
+  ["deny", DENY],
+]);
 
 function decodeOptions(v: unknown): PermissionOption[] {
   if (!Array.isArray(v)) return [];
@@ -40,12 +43,25 @@ function decodeOptions(v: unknown): PermissionOption[] {
   return out;
 }
 
-function pickOption(options: PermissionOption[], decision: Decision): Outcome {
-  for (const kind of WANTED[decision]) {
+function pickKinds(options: PermissionOption[], kinds: Kind[]): Outcome | null {
+  for (const kind of kinds) {
     const found = options.find((o) => o.kind === kind);
     if (found) return { outcome: { outcome: "selected", optionId: found.optionId } };
   }
-  return CANCELLED;
+  return null;
+}
+
+/** The option for `decision`; `refused` when a one-time allow had to be answered as a deny. */
+function pickOption(
+  options: PermissionOption[],
+  decision: Decision,
+): { outcome: Outcome; refused: boolean } {
+  const picked = pickKinds(options, WANTED.get(decision) ?? DENY);
+  if (picked) return { outcome: picked, refused: false };
+  if (decision !== "allowOnce") return { outcome: CANCELLED, refused: false };
+  // A request with no allow at all never showed an allow, so the answer is stale: cancel it.
+  const offeredAllow = options.some((o) => o.kind === "allow_always");
+  return { outcome: (offeredAllow && pickKinds(options, DENY)) || CANCELLED, refused: true };
 }
 
 type Open = { options: PermissionOption[]; answer(o: Outcome): void };
@@ -82,6 +98,7 @@ export function createRequests(
           toolName: name,
           input,
           canAllowAlways: options.some((o) => o.kind === "allow_always"),
+          ...(options.some((o) => o.kind === "allow_once") ? {} : { canAllowOnce: false }),
         });
       });
     },
@@ -90,7 +107,9 @@ export function createRequests(
       const o = open.get(requestId);
       if (!o) return;
       open.delete(requestId);
-      o.answer(pickOption(o.options, r.decision));
+      const { outcome, refused } = pickOption(o.options, r.decision);
+      o.answer(outcome);
+      if (refused) push({ kind: "notice", text: TEXT.noAllowOnce });
     },
     cancelAll() {
       const all = [...open.entries()];

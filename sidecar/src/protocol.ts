@@ -253,6 +253,8 @@ export type AgentEvent =
       toolName: string;
       input: unknown;
       canAllowAlways: boolean;
+      /** `false` when the agent offers no one-time allow; absent means it does. */
+      canAllowOnce?: false;
       reason?: string;
       autoModeUnchecked?: boolean;
     }
