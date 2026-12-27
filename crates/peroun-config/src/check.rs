@@ -529,11 +529,33 @@ fn hook_code(value: &Value, out: &mut Vec<CodeKey>) {
             for hook in hooks.into_iter().flatten() {
                 for field in &fields {
                     if let Some(v) = hook.get(field) {
-                        out.push(key(place.clone(), &name, text_of(v)));
+                        let text = text_of(v) + &hook_rest(hook, field);
+                        out.push(key(place.clone(), &name, text));
                     }
                 }
             }
         }
+    }
+}
+
+// Any other member changes what runs or when, so it is part of the text; the timeout is not.
+fn hook_rest(hook: &Value, field: &str) -> String {
+    let Some(map) = hook.as_object() else {
+        return String::new();
+    };
+    let rest: Map<String, Value> = map
+        .iter()
+        .filter(|(k, v)| {
+            k.as_str() != field
+                && k.as_str() != "timeout"
+                && !(k.as_str() == "type" && v.as_str() == Some("command"))
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if rest.is_empty() {
+        String::new()
+    } else {
+        format!("\n{}", Value::Object(rest))
     }
 }
 
@@ -564,22 +586,16 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey> {
         Ok(None) | Err(_) => 0,
     };
     if shell {
-        let mut fence: Option<&str> = None;
-        for line in text[body..].lines() {
-            let start = line.trim_start();
-            if let Some(mark) = ["```", "~~~"].into_iter().find(|m| start.starts_with(m)) {
-                fence = match fence {
-                    Some(open) if open == mark => None,
-                    None => Some(mark),
-                    open => open,
-                };
-                continue;
-            }
-            let runs = line
+        let body = &text[body..];
+        for found in shell_runs(body) {
+            out.push(key("A shell line in the body".into(), "body", found.into()));
+        }
+        for line in body.lines() {
+            let bare = line
                 .strip_prefix(SHELL_LINE_PREFIX)
                 .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| !c.is_whitespace());
-            if fence.is_none() && runs {
+                .is_some_and(|c| !c.is_whitespace() && c != '`');
+            if bare {
                 out.push(key(
                     "A shell line in the body".into(),
                     "body",
@@ -587,6 +603,32 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey> {
                 ));
             }
         }
+    }
+    out
+}
+
+// Every `!` + backticked text the agent runs, as it matches them: anywhere after a space or at the
+// start, fenced or not.
+fn shell_runs(body: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut after_space = true;
+    let mut at = 0;
+    while let Some(c) = body[at..].chars().next() {
+        if c == '!'
+            && after_space
+            && let Some(len) = body[at + 1..]
+                .strip_prefix('`')
+                .and_then(|inner| inner.find('`'))
+                .filter(|&n| n > 0)
+        {
+            let end = at + 2 + len + 1;
+            out.push(&body[at..end]);
+            at = end;
+            after_space = false;
+            continue;
+        }
+        after_space = c.is_whitespace();
+        at += c.len_utf8();
     }
     out
 }

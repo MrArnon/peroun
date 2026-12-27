@@ -85,6 +85,32 @@ fn json_bytes(json: &Value) -> usize {
     json.to_string().len()
 }
 
+pub const TEXT_RUN_ONLY_COMMAND: &str = "Only command hooks can be test-run";
+pub const TEXT_RUN_NO_COMMAND: &str = "This hook has no command to test-run";
+pub const TEXT_RUN_ARGS: &str = "This hook sets `args`; Peroun test-runs only a command line";
+pub const TEXT_RUN_SHELL: &str = "This hook sets `shell`; Peroun test-runs only the default shell";
+
+impl Hook {
+    /// Why Peroun cannot test-run this hook, or `None` when it can.
+    pub fn run_refusal(&self) -> Option<&'static str> {
+        if self.kind != "command" {
+            Some(TEXT_RUN_ONLY_COMMAND)
+        } else if self.command.is_none() {
+            Some(TEXT_RUN_NO_COMMAND)
+        } else if self.json.get("args").is_some() {
+            Some(TEXT_RUN_ARGS)
+        } else if self.json.get("shell").is_some() {
+            Some(TEXT_RUN_SHELL)
+        } else {
+            None
+        }
+    }
+
+    pub fn runnable(&self) -> bool {
+        self.run_refusal().is_none()
+    }
+}
+
 // A command can embed a token, so only its size prints.
 impl std::fmt::Debug for Hook {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

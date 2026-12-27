@@ -522,10 +522,16 @@ fn code_keys_of_every_class_are_found() {
     .join("\n");
     let found = markdown_code_keys(ItemKind::Command, &command);
     let texts: Vec<&str> = found.iter().map(|k| k.text.as_str()).collect();
-    assert_eq!(found.len(), 1, "{texts:?}");
-    assert!(texts[0].contains("echo sample-run"), "{texts:?}");
+    assert_eq!(found.len(), 3, "{texts:?}");
+    for run in [
+        "echo sample-run",
+        "echo sample-inline",
+        "echo sample-fenced",
+    ] {
+        assert!(texts.iter().any(|t| t.contains(run)), "{texts:?}");
+    }
     let as_skill = markdown_code_keys(ItemKind::Skill, &command);
-    assert_eq!(as_skill.len(), 1);
+    assert_eq!(as_skill.len(), 3);
     assert!(markdown_code_keys(ItemKind::Agent, &command).is_empty());
     let plain = read("front-matter", "command-plain.md");
     assert!(markdown_code_keys(ItemKind::Command, &plain).is_empty());

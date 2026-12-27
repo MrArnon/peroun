@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 peroun-cli = { path = "../peroun-cli" }
-peroun-edit = { path = "../peroun-edit" }
 peroun-paths = { path = "../peroun-paths" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

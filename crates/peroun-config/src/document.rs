@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+use peroun_cli::mcp::{MASK, is_secret_value};
+
 use crate::Problem;
 use crate::limits::{MAX_EDITS, MAX_JSON_DEPTH, MAX_SETTINGS_BYTES};
 
@@ -89,7 +91,8 @@ impl Doc {
         &self.value
     }
 
-    /// The first key the text sets twice in one object, as a key path.
+    /// The first key the text sets twice in one object, as a key path with secret-looking keys
+    /// masked.
     pub fn duplicate_key(&self) -> Option<String> {
         self.duplicate.clone()
     }
@@ -158,9 +161,18 @@ enum Seg {
     Index(usize),
 }
 
+// The path reaches the webview, so a key that looks like a secret shows as the mask.
 fn path_text(path: &[Seg]) -> String {
     let mut out = String::new();
     for seg in path {
+        let shown;
+        let seg = match seg {
+            Seg::Key(k) if is_secret_value(k) => {
+                shown = Seg::Key(MASK.to_string());
+                &shown
+            }
+            other => other,
+        };
         match seg {
             Seg::Key(k) if out.is_empty() => out.push_str(k),
             Seg::Key(k) => {
