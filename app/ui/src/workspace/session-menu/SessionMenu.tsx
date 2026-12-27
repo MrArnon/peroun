@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -9,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AgentBadge, AgentsContext, agentName, withMarks } from "../../agents/AgentBadge";
-import { agentsRefreshHistory } from "../../api";
+import { type AgentInfo, agentsList, agentsRefreshHistory } from "../../api";
 import { type SessionMarks, sessionMarks, setSessionMarks } from "../sessionMeta";
 import { RenameDialog } from "./RenameDialog";
 import { FILTERS, type FilterProps, type ListMenuProps, type MenuProps } from "./SessionMenuSlot";
@@ -222,14 +223,33 @@ const reportOf = (r: { supported: boolean; count: number }) =>
     ? `${r.count} ${r.count === 1 ? "session" : "sessions"}`
     : "This agent does not list its sessions";
 
+// Consent given while starting a session, or a program installed since, is in a fresh list only.
+function useFreshAgents(): readonly AgentInfo[] {
+  const cached = useContext(AgentsContext).list;
+  const [fresh, setFresh] = useState<readonly AgentInfo[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve()
+      .then(agentsList)
+      .then(
+        (l) => alive && Array.isArray(l?.agents) && setFresh(l.agents),
+        () => {},
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return fresh ?? cached;
+}
+
 export function ListMenu({ keep, onReport, onRefreshing, onClose }: ListMenuProps) {
   const [picking, setPicking] = useState(false);
-  const agents = useContext(AgentsContext).list.filter((a) => a.found && a.consented);
-  const refresh = (id: string) => {
+  const agents = useFreshAgents().filter((a) => a.found && a.consented);
+  const refresh = (a: AgentInfo) => {
     onClose(true);
     onRefreshing?.();
-    agentsRefreshHistory(id)
-      .then((r) => onReport(reportOf(r)))
+    agentsRefreshHistory(a.id)
+      .then((r) => onReport(`${withMarks(a.name)}: ${reportOf(r)}`))
       .catch((e: unknown) => onReport(e instanceof Error ? e.message : String(e)));
   };
   return picking ? (
@@ -240,7 +260,7 @@ export function ListMenu({ keep, onReport, onRefreshing, onClose }: ListMenuProp
       keep={keep}
       items={
         agents.length
-          ? agents.map((a) => ({ label: withMarks(a.name), code: true, run: () => refresh(a.id) }))
+          ? agents.map((a) => ({ label: withMarks(a.name), code: true, run: () => refresh(a) }))
           : [{ label: "No agent can list its sessions yet", run: () => onClose(true) }]
       }
       onClose={onClose}
