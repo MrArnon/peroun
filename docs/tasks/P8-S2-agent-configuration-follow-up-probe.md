@@ -39,10 +39,15 @@ from P8-S2", the plan and the task files they touch; the rows that need a real a
    container, the macOS sandbox profile), the installed agent only, the versions recorded.
 2. **No other agent's program runs.** E8 reads documentation pages (recording each address,
    version and date) and the agents' own packages' files as text, never starts a program, and makes
-   its fixtures by hand.
-3. **Windows rows run on the hosted Windows runner only**, from a throwaway `ci/` branch the
+   its fixtures by hand. Those packages are fetched with `npm pack <name>@<version>` into
+   `/tmp/peroun-p8b/packs/` with `--cache /tmp/peroun-p8b/npm-cache` and unpacked there; the owner's
+   installed copies and global folders are never read.
+3. **Nothing installed globally.** E1's `pwsh` on macOS and Linux is the portable archive of a
+   released `pwsh` 7 unpacked under `/tmp/peroun-p8b/pwsh/` (its address, version and SHA-256
+   recorded) and put on the case's own `PATH` only; it is deleted with the case folders.
+4. **Windows rows run on the hosted Windows runner only**, from a throwaway `ci/` branch the
    orchestrator pushes, as P8-S1 did; the test file stays out of `main`.
-4. No app window, no visible browser, no `open -a`, no built app binary run (the owner's rule).
+5. No app window, no visible browser, no `open -a`, no built app binary run (the owner's rule).
 
 ## Checklist
 
@@ -52,15 +57,19 @@ Each line is a row in the results table: check, result per system, evidence.
 
 - [ ] M1 **Room.** The first chunk of 0.14.0 by the gate's measure, and of a scratch build of
   P8-T14's planned graph (the `OtherAgentsTab` slot loading its placeholder through `lazy`, the new
-  wrappers in `config/configApi.ts`): the growth (expected 0 B) and the plan cap (0.14.0 plus
-  128 B); every new non-initial file matched to a budget.
+  wrappers in `config/configApi.ts`, and a stand-in for lane F that imports `view/text.tsx`, the
+  new types and every wrapper from `ConfigView` and `OtherAgentsTab` as P8-T24 and P8-T25 will):
+  the growth (expected 0 B) and the plan cap (0.14.0 plus 128 B); every new non-initial file
+  matched to a budget, `configApi`, `configShared` and `text` with their sizes against their 2 KiB
+  budgets, and any new shared chunk the stand-in makes, so its budget file lands with P8-T14.
 - [ ] M2 **Binary.** A release build with P8-T14's skeleton against 0.14.0 on macOS arm64 (file
   sizes only; never run); `cargo deny check` passes; no crate enters the lock.
 
 ### Checks
 
 - [ ] E1 **Shells.** macOS and Linux: a command hook with `shell: "bash"` and one with
-  `shell: "powershell"` (with and without `pwsh` on `PATH`), each recording `$0`, the parent and the
+  `shell: "powershell"` (with and without Rule 3's portable `pwsh` on the case's `PATH`), each
+  recording `$0`, the parent and the
   arguments: which program runs, or what the agent says. Windows runner: the default hook and
   `shell: "bash"` with `CLAUDE_CODE_GIT_BASH_PATH` set to a copy of `bash.exe`, with `git`'s folders
   on and off `PATH`, and (read from the bundled library, never run outside the runner) the full
@@ -99,8 +108,11 @@ Each line is a row in the results table: check, result per system, evidence.
 - [ ] E8 **Other agents' files.** For each Plan 6 agent (`codex-acp`, `gemini`, `copilot`,
   `opencode`, `qwen`, `vibe-acp`, `kimi`): its maker's current documentation of configuration and
   instruction files (address, version, date), the variables that move them, the files that hold
-  only sign-in data, the notation of each. An agent with no such page is moved out (the spec's Not
-  in this plan). Ruling: `AGENT_FILES` and `SECRET_ONLY_FILES` (P8-T23).
+  only sign-in data, the notation of each. "Any token file" in the spec's table (`copilot`,
+  `kimi`) is resolved to exact file names from the documentation and the packed package's source,
+  or the agent's row lists no file in that folder but the documented ones. An agent with no such
+  page is moved out (the spec's Not in this plan). Ruling: `AGENT_FILES` and `SECRET_ONLY_FILES`
+  (P8-T23).
 - [ ] E9 **Keyboard settings.** From the documentation and a run with a `keybindings.json`: its
   shape, whether any action runs a command, whether a running session reads a change. Ruling: the
   `Keybindings` category's `applies`, and whether a code key is added (P8-T14, P8-T20).

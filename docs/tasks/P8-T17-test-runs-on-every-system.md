@@ -13,15 +13,22 @@ feat_commit: null
 Lane B, branched from lane A's reviewed P8-T15 commit. Plan:
 `docs/plans/plan-8b-agent-configuration-follow-up.md`; spec Section 5 and the Shells table as
 P8-S2's E1 and E5 ruled it. A hook's test-run runs through the shell the agent would use, on
-macOS, Linux and Windows, under Plan 8's rules; 0.11.0's `TEXT_NO_WINDOWS_RUN` goes.
+macOS, Linux and Windows, under Plan 8's rules; 0.11.0's `TEXT_NO_WINDOWS_RUN` goes. `run_with`
+is already compiled and tested on Windows (`config_run_windows.rs` runs it through `cmd.exe`
+since 0.11.0's last fix); only the shell choice, `hook_run_with` on Windows and the job object are
+new.
 
 ## Files
 
-- Modify: `app/src-tauri/src/config/run.rs`
-- Tests: new `app/src-tauri/tests/config_run_shells.rs` (every system),
+- Modify: `app/src-tauri/src/config/run.rs` (and `TEXT_NO_WINDOWS_RUN`, which P8-T14 moved there,
+  removed)
+- Tests: new `app/src-tauri/tests/config_run_shells.rs` (every system); extend
   `app/src-tauri/tests/config_run_windows.rs` (`#![cfg(windows)]`, run on the hosted Windows
-  runner). The test author deletes lane B's stub test, `app/src-tauri/tests/config_stubs_8b_b.rs`,
-  in the `test(P8-T17)` commit
+  runner), keeping its three tests (masking, exit 2 and the limit through `cmd.exe`, with the
+  `label` P8-T14 added). The test author deletes lane B's stub test,
+  `app/src-tauri/tests/config_stubs_8b_b.rs`, and the `#[cfg(windows)]` test of
+  `app/src-tauri/tests/config_run.rs` that expects `TEXT_NO_WINDOWS_RUN` (lane B owns that block
+  from P8-T14 on), in the `test(P8-T17)` commit
 - Changelog: `changelog.d/config-windows-test-runs.added.md` ("Hooks can be test-run on Windows,
   through the shell the agent uses.")
 
@@ -30,7 +37,8 @@ macOS, Linux and Windows, under Plan 8's rules; 0.11.0's `TEXT_NO_WINDOWS_RUN` g
 - **`hook_shell(env, kind)`.** From the agent host's environment `env` (never the process's):
   - macOS and Linux: `Default` is `/bin/sh` with `["-c"]`, label `/bin/sh`; `Bash` and `PowerShell`
     as E1's table rules (a program found on `env`'s `PATH` by `peroun_paths::find_program`, with
-    E1's arguments; the label the program's file name), or `Err(TEXT_SHELL_REFUSED)` where E1 found
+    E1's arguments; the label the program's file name), or `Err(TEXT_SHELL_REFUSED)` ("This
+    system's agent does not run this hook's `shell`") where E1 found
     the agent refuses that shell; `TEXT_NO_SHELL` when the program is not found.
   - Windows: `Bash`, and `Default` when `git`'s `bash.exe` is found: `CLAUDE_CODE_GIT_BASH_PATH`
     when it is an absolute path to an existing file; else, for the first `git.exe` on `PATH` (names
@@ -42,8 +50,9 @@ macOS, Linux and Windows, under Plan 8's rules; 0.11.0's `TEXT_NO_WINDOWS_RUN` g
     E1's arguments (at least `-NoProfile`, `-NonInteractive`, `-Command`); label the file name.
     `TEXT_NO_SHELL` when none is found.
 - **`hook_run_with`** asks `hook.run_shell()` (P8-T15's rule), then `hook_shell(deps.env, kind)`,
-  then `deps.consent.confirm_run(command, &shell.label)`, then runs, and answers
-  `HookRun.shell` = `shell.label`. On Windows the run's environment is `run_vars` with every name
+  then `deps.consent.confirm_run(command, &shell.program.to_string_lossy())` (the full path, so the
+  dialog shows exactly which file runs), then runs, and answers `HookRun.shell` = `shell.label`
+  (the short name). On Windows the run's environment is `run_vars` with every name
   compared without regard to case (`Path` and `PATH` are one).
 - **Windows run.** `spawn` keeps `CREATE_NO_WINDOW`; right after the start the child is assigned to
   a `peroun_winproc::Job::kill_on_close()` job. At the limit `stop` terminates the job, then calls
@@ -92,10 +101,11 @@ reads the process's environment or a real `git` install.
 - `no_shell_found_says_so`: an empty `PATH` answers `TEXT_NO_SHELL` for `Bash`, and
   `hook_run_with` answers it before any confirmation is asked.
 - `run_answers_name_the_shell`: a run's `HookRun.shell` is the label, and the fake `Consent`'s
-  `confirm_run` received the same label.
-- `windows_git_bash_from_the_variable` (`config_run_windows.rs`, the hosted Windows runner): a
-  temporary `bash.exe` (the runner's `git` `bash.exe` copied into a temporary folder) named by
-  `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on `PATH`; a relative or missing value is skipped.
+  `confirm_run` received the program's full path (for `Bash`, the fake `bash`'s absolute path).
+- `windows_git_bash_from_the_variable` (added to `config_run_windows.rs`, the hosted Windows
+  runner): a temporary `bash.exe` (the runner's `git` `bash.exe` copied into a temporary folder)
+  named by `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on `PATH`, and the confirmation receives
+  its full path; a relative or missing value is skipped.
 - `windows_git_bash_from_git_on_path`: with no variable, a temporary `git.exe` in a folder laid
   out as E1 records, on `PATH` (as `Path` in any case), gives its `bash.exe`.
 - `windows_git_bash_from_the_install_folders`: with neither, a `bash.exe` under a temporary
@@ -113,7 +123,10 @@ reads the process's environment or a real `git` install.
 - `windows_runs_stop_at_the_limit`: `timedOut`, no code, the duration under the limit plus 10 s.
 - `windows_runs_use_a_scratch_folder`: the working folder is a new `hook-run-…` folder under the
   given temp folder, removed after, and `CLAUDE_PROJECT_DIR` names it.
-- Test support: the `test(P8-T17)` commit deletes `app/src-tauri/tests/config_stubs_8b_b.rs`.
+- Kept: `a_command_runs_through_the_given_shell`, `exit_two_blocks_and_values_are_masked` and
+  `a_slow_command_is_stopped_at_its_limit`, as 0.11.0 wrote them but for `label`.
+- Test support: the `test(P8-T17)` commit deletes `app/src-tauri/tests/config_stubs_8b_b.rs` and
+  `config_run.rs`'s `TEXT_NO_WINDOWS_RUN` test.
 
 ## Steps
 

@@ -46,9 +46,12 @@ agent loads for a folder, read-only, beside the levels' items.
   only), whose canonical `install_path` lies inside `<config>/plugins/`; a row outside counts in the
   second number. Each becomes a `PluginRoot` with its id, the level of its scope and the folder; at
   most `MAX_PLUGINS`, in the listing's order.
-- **`plugin_items_with(deps, list, folder)`.** Checks `folder` as the overview does
+- **`plugin_items_with(deps, files, list, folder)`.** Checks `folder` as the overview does
   (`check_known`), calls `list(cwd)` (the folder's canonical path, or the "Everywhere" scratch
-  folder), applies `roots_of` and `scan_plugin`, and answers `PluginItems`: one `ConfigItem` per
+  folder; the command's closure already drops other folders' project and local rows through Plan
+  3's `keep_folder`, and `roots_of` checks the folder again), applies `roots_of` and
+  `scan_plugin`, records each item's canonical file with its plugin id in `files` (replacing the
+  folder's earlier entries), and answers `PluginItems`: one `ConfigItem` per
   item with an id from `deps.ids` (its entry's kind the item's kind, its level the plugin's),
   `plugin` the id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id, `shadowedBy` `None`, a command's
   `name` `<plugin name>:<name>` where E3 found the agent offers it so (the plugin name the part of
@@ -57,11 +60,18 @@ agent loads for a folder, read-only, beside the levels' items.
   sets it; `status` one line when anything was left out ("2 plugin folders outside the agent's
   folders were not read", "and N more plugins", the scan's problems joined), or the listing's error
   redacted as Plan 3's errors are ("Plugin items could not be read: …").
-- **Opening.** `open_with` of a plugin item's id grants the file with the `Config` origin and the
-  editor opens it read-only with `TEXT_PLUGIN_READ_ONLY`; `config_route` never names a file under
-  `<config>/plugins/` (Plan 8), so no write path accepts it.
-- **The command** `config_plugin_items` passes Plan 3's `plugins::list(ctx, false, cwd, folder)`
-  as `list`.
+- **Opening.** `open_with` of a plugin item's id grants the file with the `Config` origin.
+  `read_only_line(files, path)` answers `TEXT_PLUGIN_READ_ONLY` with the plugin's id for a file
+  `files` holds, else `None`; P8-T14's `editor_open` passes it through `refused`, so the editor
+  opens the file read-only with that line in place of `CANNOT_SAVE`. `config_route` never names a
+  file under `<config>/plugins/` (Plan 8), so no write path accepts it.
+- **Order.** Plugin rows follow the levels' rows of their group, never shadow a level's item and
+  are never shadowed, as E3 recorded the agent offers both (a level's command and a plugin's of
+  the same name are both listed); if E3 found otherwise, its amendment is followed.
+- **The command** `config_plugin_items` (P8-T14, frozen `config/mod.rs`) passes `list = |cwd|
+  ext.plugin_list_now(cwd, filter).map_err(|e| e.message)`: Plan 3's `plugins::list(ctx, false,
+  cwd, filter)` on the calling thread, `filter` the folder's canonical path or `None`, the error's
+  message already redacted by Plan 3 and cleaned again here.
 
 ## Interfaces
 
@@ -84,9 +94,16 @@ pub struct PluginList { pub installed: Vec<Plugin>, pub available: Vec<Available
     pub dropped: usize }                                                  // peroun_cli (Plan 3)
 pub fn roots_of(list: &PluginList, folder: Option<&Path>, config: &Path)
     -> (Vec<PluginRoot>, usize);
-pub fn plugin_items_with(deps: &OverviewDeps<'_>,
+pub fn plugin_items_with(deps: &OverviewDeps<'_>, files: &PluginFiles,
     list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
     -> Result<PluginItems, String>;
+#[derive(Default)]
+pub struct PluginFiles { /* canonical file → plugin id, for the app run */ }
+pub fn read_only_line(files: &PluginFiles, path: &Path) -> Option<String>;
+pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots,
+    refused: &dyn Fn(&Path) -> Option<String>) -> Result<EditorText, String>;   // P8-T14
+pub fn hook_run_with(deps: &ConfigDeps<'_>, temp: &Path, hook_id: &str, sample: &str)
+    -> Result<Option<HookRun>, String>;                                          // Plan 8
 pub struct PluginItems { pub items: Vec<ConfigItem>, pub hooks: Vec<HookRow>,
     pub status: Option<String> }                                          // config/types.rs
 pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>;  // Plan 8
@@ -125,8 +142,13 @@ pub struct OverviewDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
   more plugins".
 - `failed_listing_is_a_status_line`: a `list` that answers an error with a made-up token in it
   gives no rows and a status line with the token masked.
-- `plugin_items_open_read_only`: `open_with` of a plugin item grants it read-only with the line,
-  and `editor_save_routed` of that id is refused; no file changes.
+- `plugin_items_open_read_only`: `open_with` of a plugin item grants it; `editor_open_routed` with
+  `refused` = `|p| read_only_line(&files, p)` opens it read-only with `TEXT_PLUGIN_READ_ONLY` and
+  the plugin's id; `editor_save_routed` of that id is refused; no file changes.
+- `plugin_hook_ids_do_not_run`: `hook_run_with` of a plugin hook's id answers Plan 8's unknown-hook
+  line before any confirmation, and the fake `Consent` records no call.
+- `plugin_and_level_items_keep_the_agents_order`: a level's command `x` and a plugin's command
+  `x` are both listed, the plugin's after, neither with `shadowedBy`, as E3 recorded.
 - `command_names_carry_the_plugin`: a command `x` of plugin `demo-tools@demo-market` is named as E3
   recorded (`demo-tools:x`).
 - Test support: the `test(P8-T19)` commit deletes `crates/peroun-config/tests/smoke_8b_c.rs` and

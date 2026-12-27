@@ -37,18 +37,29 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   `MAX_PATH_CHARS`. `follow(file, home, read)` reads `file` through `read`, resolves each spec
   (`~/` from `home`, absolute as is, else relative to the file's folder; lexically, links not
   followed here), and recurses breadth first up to `MAX_IMPORT_DEPTH` hops and `MAX_IMPORTS` imports
-  in all; a path already listed is listed again once with `repeat` and not followed; `found` is
-  whether `read` gave text. `depth` is 1 for the file's own imports.
+  in all; a path already listed is listed again once with `repeat` and not followed. `read`
+  answers `Text` (`found`, its specs followed), `Missing` (not `found`) or `Skipped` (`skipped`:
+  listed, never followed, `found` false and not shown). `depth` is 1 for the file's own imports.
 - **Rows** (`overview.rs`). Each skill item gets its files as `ConfigItem`s of kind `SkillFile`,
   `parent` the skill's id, ids from `deps.ids` (entries of kind `SkillFile` at the skill's level and
   folder), `readOnly` Plan 8's links line when `outside`. Each instruction item (and each rules
   file) gets its imports: kind `Instructions`, `parent` the importing item's id (an import's own
   imports name it), `import_spec` the spec, `problem` `TEXT_IMPORT_MISSING` when not found or
   `TEXT_IMPORT_REPEAT` when repeated, `readOnly` `TEXT_IMPORT_OUTSIDE` when its canonical path has
-  no `config_route` entry; such a row has an id whose entry `open_with` refuses with the same line.
-  `read` is `peroun_edit`'s text load bounded by `TEXT_LIMIT`, and `home` the agent host's home.
+  no `config_route` entry; such a row has an id whose entry `open_with` refuses with the same
+  line. `import_spec` is the spec through `mask_words`, so a
+  token written as an import shows `•••`. `home` is the agent host's home. The overview's `read`:
+  - a path outside (no `config_route` entry, not under the known folder) answers `Skipped`
+    without opening it or asking whether it exists, so an instruction file cannot make Peroun read,
+    or report the presence of, a file under the home folder; the row shows only
+    `TEXT_IMPORT_OUTSIDE`;
+  - else `peroun_edit`'s text load bounded by `TEXT_LIMIT`, counted against
+    `MAX_IMPORT_BYTES_TOTAL` for the whole overview: once a read would pass it, that read and every
+    later one answer `Skipped`, and the overview's status gains `TEXT_IMPORT_BUDGET` once ("Imports
+    past 16 MiB were listed, not read").
   `<config>/keybindings.json`, when present, is a user-level item of kind `Keybindings`, name
-  `keybindings.json`.
+  `keybindings.json`; the scan's walker lists it, so Plan 8's `stamp` (the view's 5 s refresh) and
+  P8-T14's `walk_paths` both see it.
 - **Routing** (`write.rs`). `config_route` names any file in a `skills/<name>/` folder of a level
   that is not Markdown as `SkillFile` (Markdown as Plan 8 does), and `<config>/keybindings.json` as
   `Keybindings`. A `SkillFile` save runs the write rule's roots, hash check, writer lock, backup,
@@ -68,9 +79,12 @@ Copied verbatim from P8-T14 and Plan 8:
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }  // scan.rs
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
-    pub found: bool, pub repeat: bool }                                          // imports.rs
+    pub found: bool, pub repeat: bool, pub skipped: bool }                       // imports.rs
+pub enum ImportRead { Text(String), Missing, Skipped }
 pub fn import_specs(text: &str) -> Vec<String>;
-pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> Option<String>) -> Vec<Import>;
+pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> ImportRead) -> Vec<Import>;
+pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // P8-T14
+pub fn mask_words(text: &str) -> String;                                          // Plan 8
 pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
 pub fn config_route(path: &Path, roots: &Roots, known: &[PathBuf])
     -> Option<Result<ConfigEntry, &'static str>>;                                  // Plan 8
@@ -101,11 +115,21 @@ impl Watch { pub fn wrote(&self, path: &Path); }                                
   hop is not followed; `MAX_IMPORTS` and one more imports list `MAX_IMPORTS`.
 - `import_cycles_are_listed_once`: `a → b → a` lists `b` and then `a` with `repeat`, and stops.
 - `missing_imports_are_marked`: a spec to no file is listed with `found: false`.
+- `skipped_imports_are_not_followed`: a `read` that answers `Skipped` for one path lists it with
+  `skipped` and never asks `read` for the paths its text would name.
 - `overview_lists_skill_files_and_imports` (`app/src-tauri/tests/config_imports.rs`): over a
   temporary config directory and project, the overview's items hold the skill's files with
   `parent`, and the project `CLAUDE.md`'s imports with `parent`, `importSpec` and their lines.
 - `outside_imports_do_not_open`: an import of a file outside every root has
   `TEXT_IMPORT_OUTSIDE`, and `open_with` of its id answers the line.
+- `outside_imports_are_not_read`: an outside import whose file imports a second file lists the
+  first with `TEXT_IMPORT_OUTSIDE` and no `problem`, and the second not at all; an outside path
+  that does not exist looks the same as one that does.
+- `import_specs_are_masked`: `@~/sk-fake-0123456789abcdef.md` lists its `importSpec` with `•••`.
+- `import_reads_are_budgeted`: imports totalling `MAX_IMPORT_BYTES_TOTAL` are all read; one byte
+  more leaves the last one `skipped` and the status holds `TEXT_IMPORT_BUDGET` once.
+- `keybindings_reach_the_stamp`: changing `keybindings.json`'s size changes `stamp`, and
+  `walk_paths` lists it as `Keybindings`.
 - `skill_files_route_and_save_with_a_backup` (`app/src-tauri/tests/config_skill_files.rs`):
   `editor_save_routed` of `<config>/skills/demo/scripts/check.sh`, opened from the view and from
   the file tree, writes it and leaves a backup of the old bytes.

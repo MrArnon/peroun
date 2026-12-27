@@ -23,10 +23,13 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
 
 - Modify: `crates/peroun-config/src/{lib,limits,applies,hooks,scan}.rs` (modules declared; new
   kinds, category, limits and lists; `HookShell` and `run_shell` with the stub body below;
-  `SkillFile` and `skill_files` as a stub), `crates/peroun-cli/src/plugins.rs`
-  (`Plugin.install_path`, parsed from `installPath`, its `Debug` printing only its length),
-  `app/src-tauri/src/config/{mod,types,previews,confirm,overview,write,files,hooks,run}.rs` (the
-  commands, types, `Then::MoveKey`, `run_text(command, shell)`, and the wiring below),
+  `SkillFile` and `skill_files` as a stub; `walk_paths`, real), `crates/peroun-cli/src/plugins.rs`
+  (`Plugin.install_path`, parsed from `installPath`, never serialised, its `Debug` printing only its
+  length), `app/src-tauri/src/config/{mod,types,previews,confirm,overview,write,files,hooks,run,
+  backups}.rs` (the commands, types, `Then::MoveKey`, `run_text(command, shell)`,
+  `Backups::replace`, and the wiring below), `app/src-tauri/src/editor/save.rs` (the open's
+  `refused` argument and the two commands' rulings, nothing else; coordinated with Plan 5b),
+  `app/src-tauri/src/extensions/{commands,core}.rs` (`plugin_list_now`, nothing else),
   `app/src-tauri/src/lib.rs` (the commands; `watch::start` in the setup),
   `app/src-tauri/src/state.rs` if `ConfigState` construction moves, `xtask/src/check.rs`
   (`test_home_env` adds `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`,
@@ -34,20 +37,23 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   the new test paths), every `ConfigDeps` construction (`config/mod.rs`, and in tests
   `config_common/mod.rs`, `config_hooks.rs`, `config_routing.rs`, `config_end_to_end.rs`,
   `config_hook_records.rs` and `config_run.rs` under `app/src-tauri/tests/`, the `keys` field
-  `&NoKeys`) and the five fake `Consent`s there (the new `confirm_run` argument),
+  `&NoKeys`) and the five fake `Consent`s there (the new `confirm_run` argument), the `Shell`
+  literal in `app/src-tauri/tests/config_run_windows.rs` (it gains `label`), every caller of
+  `editor_open_routed` (the new `refused` argument, `&|_| None` in tests),
   `app/ui/src/api.ts` (the shared types), `app/ui/src/config/{configApi,limits,types}.ts`,
   `app/ui/src/config/ConfigView.tsx` (the fourth tab rendering `OtherAgentsTabSlot`, nothing else),
-  `app/src-tauri/src/profiles.rs` (`check_base_url` becomes `pub(crate)`, nothing else),
-  `typos.toml` if a new word needs it
+  `app/src-tauri/src/profiles.rs` (`check_base_url` becomes `pub(crate)`, and
+  `ProfileStore::read_secret`, nothing else), `typos.toml` if a new word needs it
 - Create: `crates/peroun-config/src/{plugins,imports,others,stamps}.rs` (stubs with their types),
   `app/src-tauri/src/config/{diff,rulings,deleted,samples,plugin_items,move_key,watch,others}.rs`
   (`diff.rs` holds Plan 8's `line_diff`, `hunks_of` and their helpers moved from `write.rs` byte for
   byte; the rest stubs), `app/ui/src/config/{OtherAgentsTabSlot,OtherAgentsTab}.tsx` (the
   placeholder says "Not available yet"), `app/ui/lazy-chunks.d/OtherAgentsTab.json` (4)
-- Tests, frozen with the task: `crates/peroun-config/tests/limits_8b.rs`,
+- Tests, frozen with the task: `crates/peroun-config/tests/{limits_8b,walk_paths}.rs`,
   `crates/peroun-cli/tests/plugin_install_path.rs`, `app/src-tauri/tests/{config_types_8b,
-  config_commands_8b,config_keys}.rs`, `app/ui/tests/interfaces-8b/{api-wrappers.test.ts,
-  slots.test.tsx,limits.test.ts}`; `xtask/tests/test_home.rs` and
+  config_commands_8b,config_keys,config_wiring_8b}.rs`,
+  `app/ui/tests/interfaces-8b/{api-wrappers.test.ts,slots.test.tsx,limits.test.ts}`;
+  `xtask/tests/test_home.rs` and
   `crates/peroun-config/tests/env_guard.rs` extended
 - Tests of the stubs, one file per lane, each owned by that lane and deleted by its first test
   author: `crates/peroun-config/tests/{smoke_8b_a,smoke_8b_c,smoke_8b_d,smoke_8b_e}.rs`,
@@ -71,8 +77,14 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   new modules are stubs with their full signatures: `scan_plugin` an empty `PluginScan`,
   `skill_files` none, `import_specs` and `follow` none, `other_files` none, `masked_lines` the mask
   for the whole text with count 1, `stamps` none. `others::AGENT_FILES` is empty (lane E fills it).
+  `scan::walk_paths(roots)` is real and frozen inside lane C's `scan.rs`: it runs Plan 8's private
+  `Walker::new(false)` (the walk `stamp` makes, no file opened) and answers each file the walk
+  reaches with its level, kind and metadata, in walk order; lane D's `stamps` filters it, so the
+  two never drift. `stamp` is unchanged.
 - **`peroun-cli`.** `Plugin.install_path` holds `installPath` when the row has one (a string of at
-  most 4,096 characters without control characters, else `None`); nothing else changes.
+  most 4,096 characters without control characters, else `None`), marked
+  `#[serde(skip_serializing)]`, so Plan 3's Plugins view never receives the absolute path;
+  nothing else changes.
 - **The host's types** (`config/types.rs`): the spec's new shared types (`PluginItems`,
   `DeletedFile`, `SampleSession`, `SessionSample`, `OtherLevel`, `OtherFile`, `OtherAgent`,
   `OtherAgents`, `OtherText`), `ConfigItem`'s `plugin`, `parent` and `import_spec` (all `None` in
@@ -82,32 +94,98 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   `TEXT_IMPORT_REPEAT`, `TEXT_OTHER_READ_ONLY`, `TEXT_OTHER_UNDOCUMENTED`, `TEXT_OTHER_UNKNOWN`
   ("Peroun does not know this agent's files yet"), `TEXT_NOT_TEXT`, `TEXT_KEY_NOT_STORED`,
   `TEXT_KEY_IN_BOTH`, `TEXT_KEY_WARNING`, `TEXT_NO_SAMPLE`, `TEXT_SAMPLE_PATTERN`,
-  `TEXT_SAMPLE_TOO_LARGE`, `TEXT_SHELL_REFUSED`, each with the spec's wording; `KeyStore`, `NoKeys`
-  (every call answers `Err("Not available")`), and `ProfileKeys` (over a `ProfileStore` and a
-  `SecretStore`: `save_key` calls `ProfileStore::save(profile, Some(secret))`, `read_key` the
-  store's `get`), the one the app passes; `ConfigDeps.keys`; `ConfigState.rulings`
-  (`rulings::Rulings::default()`), `ConfigState.watch` (`watch::Watch::new()`) and
-  `ConfigState.other_ids` (`others::OtherIds::default()`).
+  `TEXT_SAMPLE_TOO_LARGE`, `TEXT_SHELL_REFUSED` ("This system's agent does not run this hook's
+  `shell`", no name, as the rule answers `&'static str`), `TEXT_IMPORT_BUDGET`,
+  `TEXT_KEY_BACKUPS_LEFT`, each with the spec's wording; `TEXT_NO_WINDOWS_RUN` moves from
+  `types.rs` to lane B's `run.rs` (same text, `pub`; `config_run.rs`'s Windows test imports it
+  from there), where lane B removes it; `KeyStore`, `NoKeys`
+  (every call answers `Err("Not available")`), and `ProfileKeys` (over one `&ProfileStore`:
+  `save_key` calls `ProfileStore::save(profile, Some(secret))`, `read_key` the new
+  `ProfileStore::read_secret(id)`, the same keychain handle the save wrote through), the one the
+  app passes, built from the app's managed `ProfileStore`; `ConfigDeps.keys`;
+  `ConfigState.rulings` (`rulings::Rulings::default()`), `ConfigState.watch`
+  (`watch::Watch::new()`), `ConfigState.other_ids` (`others::OtherIds::default()`) and
+  `ConfigState.plugin_files` (`plugin_items::PluginFiles::default()`: canonical file → plugin id,
+  filled by lane C when it issues plugin item ids).
+- **`profiles.rs`.** `ProfileStore::read_secret(&self, id) -> Result<Option<String>, String>`
+  answers `self.secrets.get(id)` for a profile key id (`is_profile_key_id`), else an error; it is
+  `pub(crate)`, never an IPC command, and its value is never logged.
+- **`backups.rs`.** `Backups::replace(&self, path, id, bytes) -> io::Result<()>` writes `bytes` in
+  place of the backup `id` of `path` (the same id check as `read`, written to a new file in the
+  same folder and renamed over it, folder permissions kept), so lane D can take a moved key out of
+  the backups.
+- **`extensions`.** `ExtState::plugin_list_now(&self, cwd: &Path, folder: Option<&Path>) ->
+  Result<PluginList, JobError>` calls `ExtensionsCore`'s new `plugin_list_now`, which runs Plan 3's
+  `plugins::list(&self.ctx, false, cwd, folder)` on the calling thread (the config commands already
+  run on a blocking thread): the same runner, flag, timeout, `keep_folder` and redaction as the
+  Plugins view's listing, without the job queue's event.
 - **Moves and wiring, real.** `config/diff.rs` takes `line_diff`, `hunks_of`, `shown_line`,
   `CONTEXT` and `MAX_DIFF_CELLS` from `write.rs` unchanged, and `write.rs` calls it; Plan 8's diff
   tests stay green. `previews::Then` gains `MoveKey { name: String, profile: Profile }`.
   `confirm::run_text(command, shell)` adds the line "Shell: `<shell>`" after the question's empty
-  line, before the command; `Consent::confirm_run` gains the argument `shell`, which
-  `NativeConsent` passes to `run_text` and `hook_run_with` fills with `Shell.label` (`Shell` gains
-  `label`, `/bin/sh` on Unix); the five fake `Consent`s under `app/src-tauri/tests/` take the new
-  argument and ignore it. The overview's `runnable` and `hook_run_with` call
-  `hook.run_refusal()` (the crate's) and the host's `run_refusal` is removed. `overview_with` calls
-  `rulings::record(&state.rulings, folder, &rows)` with the levels it marks read-only; every write
-  path (`preview_with`, `preview_then_with`, `save_with`, `check_with`, `editor_save_config_with`,
-  `new_with`, `delete_with`, `restore_with`, the host hook edits) calls `rulings::refusal` first and
-  answers its line; `save_with` calls `move_key::before_write(deps, &held)` for a `Then::MoveKey`
-  preview after the hash check and before the write; every write calls
-  `deps.state.watch.wrote(path)` after it lands; the write commands' wrappers call
-  `rulings::ensure_with` with the provenance closure the overview uses; the app's setup calls
+  line, before the command, with hidden and control characters shown as codes as the command's
+  are; `Consent::confirm_run` gains the argument `shell`, which `NativeConsent` passes to
+  `run_text`. `hook_run_with` fills it with `Shell.program`'s full path (so a
+  `CLAUDE_CODE_GIT_BASH_PATH` naming an unexpected file shows whole) and answers
+  `HookRun.shell = Shell.label`, the short name (`Shell` gains `label`; on Unix `/bin/sh` for
+  both); the five fake `Consent`s under `app/src-tauri/tests/` take the new argument and ignore it.
+  The overview's `runnable` and `hook_run_with` call `hook.run_refusal()` (the crate's) and the
+  host's `run_refusal` is removed. `overview_with` calls `rulings::record(&state.rulings, folder,
+  &rows)` with the levels it marks read-only. Every write path (`preview_with`,
+  `preview_then_with`, `save_with`, `check_with`, `editor_save_config_with`, `new_with`,
+  `delete_with`, `restore_with`, the host hook edits) calls `rulings::refusal` first and answers
+  its line. `save_with`, for a `Then::MoveKey` preview, runs exactly this after the hash check:
+  `move_key::before_write(deps, &held)?` (its `Err` answered, nothing written); then the write;
+  on a write error `e`, `Err(move_key::after_write_failed(deps, &held, e))`; on success
+  `move_key::after_write(deps, &held)`, whose `Option<String>` becomes the answer's new
+  `ConfigSaved::Saved { item_id, warning }` field (`None` on every other save; the UI type
+  gains `warning: string | null`).
+  Every write calls `deps.state.watch.wrote(path)` after it lands. The app's setup calls
   `watch::start(app)`, a stub that does nothing.
-- **Commands.** `config/mod.rs` registers the spec's eight new commands, each a thin wrapper that
-  builds its deps from the app's state and calls one function below; `lib.rs` lists them. Stubs
-  answer `NOT_AVAILABLE` (`config_deleted` and `config_sample_sessions` an empty list).
+- **Rulings before writes and in the editor.** `config/mod.rs` gains `pub(crate) fn
+  ensure_rulings(app, path: Option<&Path>)`: when `path` is given and `config_route` names no
+  config root for it, it does nothing; otherwise it calls `rulings::ensure_with(&state.rulings,
+  &roots, &scratch, &|cwd| provenance::resolve(app, cwd))`, with the overview's "Everywhere"
+  scratch folder. Every write command below and `config_open` call `ensure_rulings(app, None)`
+  before `with_deps`; `editor/save.rs`'s `editor_open` and `editor_save` call it with the id's
+  canonical path, so an ordinary file never waits for the provenance. `editor_open_routed` gains
+  `refused: &dyn Fn(&Path) -> Option<String>`, asked with the canonical path before the route's
+  rule: its line, when `Some`, is the open's read-only reason, and for a `Config`-origin grant
+  that `config_route` does not name it replaces `CANNOT_SAVE`. `editor_open` passes
+  `|p| rulings::refusal(&state.rulings, p).map(str::to_string).or_else(||
+  plugin_items::read_only_line(&state.plugin_files, p))`. `editor_save_routed` needs no change:
+  its config branch is `editor_save_config_with`, which asks `refusal`.
+- **Commands.** `config/mod.rs` registers the spec's eight new commands; `lib.rs` lists them. Each
+  body is exactly this (stubs answer `NOT_AVAILABLE`, `config_deleted` and
+  `config_sample_sessions` an empty list):
+  - `config_plugin_items(folder)`: `with_overview`, then `plugin_items_with(d, &state.plugin_files,
+    &list, folder)` with `list = |cwd| ext.plugin_list_now(cwd, filter).map_err(|e| e.message)`
+    where `ext` is the managed `ExtState` and `filter` is the folder's canonical path (`None` for
+    "Everywhere"); Plan 3's messages are already redacted (`first_stderr_line`), and
+    `plugin_items_with` cleans the line again. Folder and scratch as the overview's.
+  - `config_deleted()`: `ensure_rulings(app, None)`, `with_deps`, `deleted_with(d)`.
+  - `config_restore_deleted(deletedId, backupId)`: `ensure_rulings`, `with_deps`,
+    `restore_deleted_with`.
+  - `config_sample_sessions(hookId)`: `with_deps`, `sample_sessions_with(d, &hook_id)`.
+  - `config_hook_session_sample(hookId, sessionKey)`: `with_deps`, `session_sample_with(d,
+    &history, ...)` with `history = |key| agent.history(key)` over the managed `AgentState`
+    (`AgentState::history`, which is `AgentHost::history`).
+  - `config_move_key(itemId, name, profileName)`: `ensure_rulings`, `with_deps`, `move_key_with`.
+  - `config_other_agents(folder)`: `with_overview`, then `other_agents_with(d,
+    &state.other_ids, &installed, folder)` with `installed = |id|` true when that id's
+    `AgentInfo` in `agents::settings::agents_list(agents_state, &login_path(false), pathext())`,
+    read once per call, has `found` or `chosen` set (Plan 6's own finder:
+    `peroun_agents::table::find` with `AGENT_PATHEXT`, never the environment's `PATHEXT`).
+  - `config_other_text(itemId)`: `other_text_with(&state.other_ids, &item_id)`; no deps.
+  `with_deps` builds `keys` as `ProfileKeys { profiles: &store }` from the managed
+  `ProfileStore`, or `&NoKeys` when it is absent.
+- **Host stubs.** Until their lane: `rulings::refusal` `None`, `record` and `ensure_with` nothing;
+  `deleted_with` an empty list, `restore_deleted_with` `NOT_AVAILABLE`; `hook_shell` Plan 8's
+  shells and on Windows `TEXT_NO_WINDOWS_RUN`; `sample_sessions_with` none,
+  `session_sample_with` `NOT_AVAILABLE`; `plugin_items_with` no rows, `read_only_line` `None`;
+  `move_key_with` `NOT_AVAILABLE`, `before_write` `Ok(())`, `after_write_failed` its `err`,
+  `after_write` `None`; `Watch::poll_with` and `wrote` nothing; `other_agents_with` no agents,
+  `other_text_with` `NOT_AVAILABLE`.
 - **UI.** `app/ui/src/api.ts` holds the new shared types and fields beside Plan 8's, and
   `config/types.ts` re-exports them; `config/limits.ts` the UI rows; `configApi.ts` one wrapper per
   new command (`configPluginItems`, `configDeleted`, `configRestoreDeleted`, `configSampleSessions`,
@@ -118,8 +196,9 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
 ## Interfaces
 
 Each consuming task copies its part verbatim. Plan 8's signatures (P8-T02) hold unchanged except
-`ConfigDeps` (one field), `Shell` (one field), and `run_text` and `Consent::confirm_run` (one
-argument each).
+`ConfigDeps` (one field), `Shell` (one field), `run_text`, `Consent::confirm_run` and
+`editor_open_routed` (one argument each), `ConfigSaved::Saved` (one field, `warning`), and
+`Backups` and `ProfileStore` (one method each).
 
 ```rust
 // peroun-config
@@ -137,10 +216,12 @@ pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problem
 pub fn scan_plugin(root: &PluginRoot) -> PluginScan;
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }  // scan.rs
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);   // (files, cut)
+pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // real
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
-    pub found: bool, pub repeat: bool }                                          // imports.rs
+    pub found: bool, pub repeat: bool, pub skipped: bool }                       // imports.rs
+pub enum ImportRead { Text(String), Missing, Skipped }  // Skipped: not read, not even checked
 pub fn import_specs(text: &str) -> Vec<String>;
-pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> Option<String>) -> Vec<Import>;
+pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> ImportRead) -> Vec<Import>;
 pub enum OtherLevel { System, User, Project }                                     // others.rs
 pub enum Notation { Json, Jsonc, Toml, Markdown }
 pub enum Base { Home(&'static str), Var { name: &'static str, home: &'static str },
@@ -164,14 +245,26 @@ pub trait KeyStore: Send + Sync {
     fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String>;
     fn read_key(&self, profile_id: &str) -> Result<Option<String>, String>; }
 pub struct NoKeys;
-pub struct ProfileKeys<'a> { pub profiles: &'a ProfileStore,
-    pub secrets: &'a (dyn SecretStore + Send + Sync) }
+pub struct ProfileKeys<'a> { pub profiles: &'a ProfileStore }
+impl ProfileStore { pub(crate) fn read_secret(&self, id: &str)
+    -> Result<Option<String>, String>; }                                // profiles.rs
+impl Backups { pub fn replace(&self, path: &Path, id: &str, bytes: &[u8])
+    -> io::Result<()>; }                                                  // config/backups.rs
 pub struct ConfigDeps<'a> { pub env: &'a Env, pub known: &'a [PathBuf],
     pub state: &'a ConfigState, pub viewer: &'a ViewerState, pub consent: &'a dyn Consent,
     pub live: &'a [LiveSession], pub announce: &'a dyn Fn(&Written), pub now_ms: u64,
     pub keys: &'a dyn KeyStore }
 pub struct ConfigState { /* Plan 8's fields */ pub rulings: rulings::Rulings,
-    pub watch: watch::Watch, pub other_ids: others::OtherIds }
+    pub watch: watch::Watch, pub other_ids: others::OtherIds,
+    pub plugin_files: plugin_items::PluginFiles }
+// config/mod.rs
+pub(crate) fn ensure_rulings(app: &AppHandle, path: Option<&Path>);
+// editor/save.rs
+pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots,
+    refused: &dyn Fn(&Path) -> Option<String>) -> Result<EditorText, String>;
+// extensions/commands.rs
+impl ExtState { pub(crate) fn plugin_list_now(&self, cwd: &Path, folder: Option<&Path>)
+    -> Result<PluginList, JobError>; }
 // config/previews.rs
 pub enum Then { RecordOff(OffRecord), DropOff(String), MoveKey { name: String, profile: Profile } }
 pub trait Consent: Send + Sync {
@@ -206,13 +299,18 @@ pub fn session_sample_with(deps: &ConfigDeps<'_>,
 // config/plugin_items.rs (lane C)
 pub fn roots_of(list: &PluginList, folder: Option<&Path>, config: &Path)
     -> (Vec<PluginRoot>, usize);                                  // (loaded, outside the folder)
-pub fn plugin_items_with(deps: &OverviewDeps<'_>,
+pub fn plugin_items_with(deps: &OverviewDeps<'_>, files: &PluginFiles,
     list: &dyn Fn(&Path) -> Result<PluginList, String>, folder: Option<&str>)
     -> Result<PluginItems, String>;
+#[derive(Default)]
+pub struct PluginFiles { /* canonical file → plugin id, for the app run */ }
+pub fn read_only_line(files: &PluginFiles, path: &Path) -> Option<String>; // TEXT_PLUGIN_READ_ONLY
 // config/move_key.rs (lane D)
 pub fn move_key_with(deps: &ConfigDeps<'_>, item_id: &str, name: &str, profile_name: &str)
     -> Result<Preview, String>;
 pub fn before_write(deps: &ConfigDeps<'_>, held: &Held) -> Result<(), String>;
+pub fn after_write_failed(deps: &ConfigDeps<'_>, held: &Held, err: String) -> String;
+pub fn after_write(deps: &ConfigDeps<'_>, held: &Held) -> Option<String>;   // a warning, if any
 // config/watch.rs (lane D)
 pub struct Watch { /* baselines, settling counts */ }
 impl Watch { pub fn new() -> Watch; pub fn wrote(&self, path: &Path);
@@ -253,18 +351,36 @@ export function OtherAgentsTabSlot(props: { folder: string | null }): JSX.Elemen
 - `named_lists_hold_the_ruled_entries`: `SECRET_ONLY_FILES` and `MOVABLE_KEYS` hold the spec's
   entries after P8-S2's rulings.
 - `new_config_types_serialise_in_camel_case`: each new type and field, `ItemKind`'s two kinds as
-  `skillFile` and `keybindings`, `HookRun.shell`.
+  `skillFile` and `keybindings`, `HookRun.shell`, `ConfigSaved::Saved.warning`.
 - `item_kinds_cover_skill_files_and_keybindings`: `applies` of `Category::Keybindings` is E9's;
   Plan 8's `changed` never answers it.
 - `new_commands_are_registered` (`app/src-tauri/tests/config_commands_8b.rs`): each of the eight
   names is in the invoke handler and answers its stub.
 - `config_deps_carry_a_key_store` and `key_store_round_trips_through_profiles`
-  (`app/src-tauri/tests/config_keys.rs`): `ProfileKeys` over a temporary profiles file and
-  `peroun_secrets::MemoryStore` saves a profile with its key and reads it back; `NoKeys` refuses.
+  (`app/src-tauri/tests/config_keys.rs`): one `ProfileStore` over a temporary profiles file and a
+  `peroun_secrets::MemoryStore`, wrapped in `ProfileKeys`, saves a profile with its key and
+  `read_key` answers the same value from that store; `read_secret` of a non-profile id is an error;
+  `NoKeys` refuses.
+- `backups_replace_in_place` (`config_keys.rs`): `replace` of a listed backup changes its bytes
+  and keeps its id and the list's order; an unknown or malformed id is `NotFound` and writes
+  nothing.
 - `plugin_list_carries_install_path` (`crates/peroun-cli/tests/plugin_install_path.rs`): the C1
   fixture's rows carry it, the built-in row does not, a path with a control character is `None`,
-  and `Debug` prints its length only.
-- `run_text_names_the_shell`: the line sits after the question's empty line, the cap counts it.
+  `serde_json::to_value` of a row has no `installPath`, and `Debug` prints its length only.
+- `walk_paths_is_the_stamps_walk` (`crates/peroun-config/tests/walk_paths.rs`): over a synthetic
+  tree with every Plan 8 kind at both levels, the paths equal the scan's item paths and fixed-name
+  files, at their levels and kinds; no file is opened (a file without read permission on Unix is
+  still listed).
+- `run_text_names_the_shell`: the line sits after the question's empty line, shows a full path
+  with a hidden character as a code, and the cap counts it.
+- `config_wiring_8b.rs`, over Plan 8's test rig with a fake `Consent`, `KeyStore` and closures:
+  `move_key_hooks_wrap_the_write` (with the stubs, a `Then::MoveKey` preview made through
+  `preview_then_with` saves and removes the entry, and a write made to fail answers the write's own
+  error, as `after_write_failed` passes it through; lane D's tests cover the hooks' bodies);
+  `editor_open_takes_the_refused_line` (a `refused` line makes a config file read-only with that
+  line, and a `Config` grant with no route shows it in place of `CANNOT_SAVE`);
+  `run_confirmation_gets_the_full_path` (the fake `Consent` receives `Shell.program` and
+  `HookRun.shell` is the label).
 - `new_config_wrappers_invoke_their_commands`, `initial_code_calls_no_new_config_wrapper`,
   `other_agents_tab_slot_is_lazy` (`app/ui/tests/interfaces-8b/`).
 - `config_tests_use_their_own_env` (extended): fails when a new test path reads any of the other

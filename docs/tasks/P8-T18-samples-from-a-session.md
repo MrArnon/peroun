@@ -49,6 +49,11 @@ built from an open session's last tool call, prompt or answer.
   `permission_mode` to `LiveSession.permission_mode` when the event has it, and keeps `cwd` as
   `<scratch>` and `transcript_path` as `<scratch>/transcript.jsonl`. Pretty-printed; past
   `MAX_SAMPLE_BYTES` it answers `Err(TEXT_SAMPLE_TOO_LARGE)`. Nothing is read from any file.
+- **Not masked** (spec Decision 34). The sample carries the session's values as the history holds
+  them, a token in a tool input included: the chat already showed them to the owner in the same
+  webview, and the hook must get the input it would get in a session. It goes no further than the
+  panel and, after the native confirmation, the hook's standard input in the scratch folder; it is
+  never logged.
 
 ## Interfaces
 
@@ -73,8 +78,9 @@ pub struct LiveSession { pub key: String, pub cwd: String, pub resume_id: Option
 impl AgentHost { pub fn history(&self, key: &str) -> Result<Vec<Value>, String>; }  // the command
 ```
 
-The command `config_hook_session_sample` passes `|key| host.history(key)`; tests pass a closure
-over `fixtures/config/history/`.
+The command `config_hook_session_sample` passes `|key| agent.history(key)` over the managed
+`AgentState` (P8-T14 wires it in frozen `config/mod.rs`); tests pass a closure over
+`fixtures/config/history/`.
 
 ## Tests
 
@@ -95,6 +101,8 @@ over `fixtures/config/history/`.
 - `history_read_is_capped`: a match older than the newest `MAX_SAMPLE_HISTORY` entries is not
   found; one at the edge is.
 - `no_matching_entry_says_so`, `unknown_session_is_refused`.
+- `session_samples_keep_the_history_values`: a made-up token in a tool input reaches the sample as
+  the history holds it (not `•••`), and no log line captured during the call holds it.
 
 ## Steps
 

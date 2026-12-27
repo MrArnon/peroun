@@ -47,10 +47,11 @@ with secret-looking values masked. Nothing is written.
   comment). The count is how many values were replaced or masked by any rule.
 - **`other_agents_with(deps, ids, installed, folder)`.** Checks `folder` as the overview does; one
   `OtherAgent` per Plan 6 row (`peroun_agents::rows()`), in that order: `id`, `installed(id)` (the
-  command passes Plan 6's finder), its files as `OtherFile`s with ids from `ids` (`oth-<n>`, each
-  naming the canonical path and notation, at most `MAX_CONFIG_IDS`, oldest dropped first), `note`
-  `TEXT_OTHER_UNDOCUMENTED` for an agent E8 moved out and `TEXT_OTHER_UNKNOWN` for a row
-  `AGENT_FILES` does not know (a later Plan 6 row).
+  command, wired by P8-T14 in frozen `config/mod.rs`, passes true when Plan 6's `agents_list` over
+  the login `PATH` and `AGENT_PATHEXT` has `found` or `chosen` for the id), its files as
+  `OtherFile`s with ids from `ids` (`oth-<n>`, each naming the canonical path and notation, at most
+  `MAX_CONFIG_IDS`, oldest dropped first), `note` `TEXT_OTHER_UNDOCUMENTED` for an agent E8 moved
+  out and `TEXT_OTHER_UNKNOWN` for a row `AGENT_FILES` does not know (a later Plan 6 row).
 - **`other_text_with(ids, item_id)`.** The id must be one `ids` issued (else "Not a file Peroun
   listed"); reads at most `MAX_OTHER_FILE_BYTES` (`cut` when the file is
   larger), decodes UTF-8 with or without a BOM (else `Err(TEXT_NOT_TEXT)`), and answers

@@ -40,7 +40,10 @@ backups are listed and restored through the write rule.
   `keybindings.json` under the config directory, and project memory), else `None`. Every write path
   P8-T14 wired answers it: a preview as a `Problem` with path `""` (Save disabled), a save, a new
   file, a delete, a restore, a key move and an editor save as an `Err` with the line, and the
-  editor's open (`editor_open_routed` through `config_route`) as the read-only line.
+  editor's open as the read-only line, through the `refused` closure P8-T14's `editor_open`
+  passes to `editor_open_routed`. The write commands, `config_open`, `editor_open` and
+  `editor_save` call P8-T14's `ensure_rulings` before anything else (the editor's two only for a
+  config path); lane A writes no wiring.
 - **Deleted files.** `deleted_with(deps)` reads each folder of the backups directory (its `path`
   record, at most `MAX_PATH_CHARS`), keeps a record whose path does not exist and whose
   `config_route` under today's roots and known folders is `Some(Ok(entry))` with no ruling, and
@@ -74,6 +77,8 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
 pub fn hook_set_on_with(deps: &ConfigDeps<'_>, hook_id: &str, on: bool) -> Result<Preview, String>;
 pub fn editor_save_routed(deps: &ConfigDeps, id: &str, text: &str, base_hash: &str,
     ends: WriteEnds) -> Result<SaveOutcome, String>;
+pub fn editor_open_routed(viewer: &ViewerState, id: &str, known: &[PathBuf], roots: &Roots,
+    refused: &dyn Fn(&Path) -> Option<String>) -> Result<EditorText, String>;   // P8-T14
 pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
 impl Backups { pub fn new(dir: PathBuf) -> Backups; pub fn before(&self, path: &Path, now_ms: u64)
     -> io::Result<()>; pub fn list(&self, path: &Path) -> Vec<Backup>;
@@ -103,8 +108,9 @@ known folders and a fake `Consent`, with the provenance as a closure:
   closure once when it answers, and the second write is refused by the ruling the first recorded.
 - `failed_provenance_leaves_the_level_writable`: an `Err` records nothing, and the write lands as
   in 0.11.0.
-- `ruled_files_open_read_only_in_the_editor`: `editor_open_routed` of a ruled file answers it
-  read-only with the line.
+- `ruled_files_open_read_only_in_the_editor`: `editor_open_routed` of a ruled file, with
+  `refused` = `|p| refusal(&rulings, p).map(str::to_string)` as `editor_open` builds it, answers it
+  read-only with the line; `editor_save_routed` of the same id answers the line as an `Err`.
 - `deleted_files_are_listed_from_their_records`: after `delete_with` and its save, and a new
   `ConfigState` over the same backups folder (a restart), `deleted_with` lists the file with its
   backups, newest first; a file that exists again is not listed.

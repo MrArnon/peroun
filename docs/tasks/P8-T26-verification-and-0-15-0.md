@@ -68,8 +68,8 @@ as Plan 8's `config_end_to_end.rs` builds them:
 - `own_save_is_announced_once_only`: an `editor_save_routed` of the same file gives Plan 8's notice
   once, and the polls after it give nothing.
 - `moved_key_reaches_the_profile_then_leaves_the_file`: `move_key_with` then `save_with` leaves the
-  profile with the key in the store, the user settings without it, a backup holding it, and one
-  environment notice.
+  profile with the key in the store, the user settings without it, no file under the backups
+  folder holding the value (the backup the save took included), and one environment notice.
 - `ruled_level_refuses_forms_hooks_and_editor`: with the fake sidecar's provenance naming a user
   settings file outside the config directory, `overview_with` rules the user level, and a form
   preview, `hook_set_on_with` and `editor_save_routed` of a user file are refused with the line.
@@ -136,14 +136,15 @@ restart; P8-S2's E10 rows.
   link; features, tasks, probe facts, gates, bundle, binary, browser checks and findings, cross-lane
   tests, the manual checks added; known limits (at least: other agents' files are read-only text,
   for the agents whose makers document them; plugin items are read-only and their hooks are not
-  test-run; a moved key's old value stays in the settings file's backups, in clear, as Plan 8's
-  backups hold what the file held; only the agent's key moves to a profile; a session sample takes
-  its fields from Peroun's history, keeps the scratch folder as `cwd` and covers tool, prompt and
-  stop events; outside changes are told 5 to 15 s after they settle, only while a default-agent
-  session is open, and never for changes that apply at once or for memory; a read-only ruling can
-  be one overview old; a Windows test-run follows the agent's shell search as P8-S2 read it, and a
-  process that breaks away from the job may outlive the run; imports outside the agent's folders
-  are listed, not opened from the view).
+  test-run; a backup the key move cannot read or rewrite keeps the key, and the save says how many;
+  only the agent's key moves to a profile; a session sample is not masked, as the chat already
+  showed its values, takes its fields from Peroun's history, keeps the scratch folder as `cwd` and
+  covers tool, prompt and stop events; outside changes are told 5 to 15 s after they settle, only
+  while a default-agent session is open, and never for changes that apply at once or for memory; a
+  read-only ruling can be one overview old; a Windows test-run follows the agent's shell search as
+  P8-S2 read it, and a process that breaks away from the job may outlive the run; imports outside
+  the agent's folders and the known folder are listed, neither read nor opened from the view; at
+  most 5,000 files are watched for outside changes).
 - `CONTEXT.md` gains Plugin item, Import (instructions), Other agent's file, Read-only ruling,
   Outside change, Session sample and Key move; `docs/architecture.md` the plugin listing, the
   rulings, the watch and the Windows run; `README.md`'s features the follow-up.

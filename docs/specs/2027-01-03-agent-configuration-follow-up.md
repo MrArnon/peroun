@@ -106,10 +106,14 @@ holds them.
 
 - A write outside Plan 8's roots (the agent's config directory, a known folder's `.claude/` and its
   two instruction files), or any write to another agent's file, a plugin's file or a managed file.
-- A secret shown: other agents' texts, plugin hook commands, imports' paths and session samples go
-  through the same masking as Plan 8's values; a key moved to a profile never crosses the webview,
-  a log, an argument list or the sidecar's pipe; the core reads it from the file and hands it to the
-  keychain.
+- A secret shown: other agents' texts, plugin hook commands and imports' specs go through the same
+  masking as Plan 8's values; a key moved to a profile never crosses the webview, a log, an argument
+  list or the sidecar's pipe; the core reads it from the file and hands it to the keychain, and
+  takes it out of that file's backups. Session samples are the one new place left unmasked
+  (Decision 34): the chat already showed their values in the same webview, and the hook needs the
+  input a session would give it.
+- A file read because an instruction file names it: an import outside the agent's folders and the
+  known folder is listed, never opened, read or checked for existence (Decision 35).
 - A key lost: the keychain entry is written and read back before the settings file changes, and a
   write that fails leaves the entry in the file and the profile saved, saying both.
 - A test-run on Windows presented as safer than on Unix: the same dialog, scratch folder, cleaned
@@ -149,8 +153,9 @@ key-and-value rule that knows the three notations (`"name": value`, `name = valu
 A watcher on the config directory would wake on every transcript line the agent writes under
 `projects/`, and its behaviour on network folders and links differs per system. Plan 8's stamp
 (sizes and modification times, no file opened) cost 12 to 14 ms at the scan's caps (P8-S1's E8);
-polled every 5 s only while a default-agent session is open, and only for the files those sessions
-read at their start, it stays well under 1 % of one core and needs no new code path per system.
+polled every 5 s only while a default-agent session is open, only for the files those sessions
+read at their start and at most `MAX_WATCHED_FILES` of them, it stays under 1 % of one core and
+needs no new code path per system.
 
 ### The Windows shell: the agent's search order in the core (chosen), the agent library at run time, or `pwsh` always
 
@@ -307,7 +312,9 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   (`<plugin>:<name>`, Research). Plugin rows never shadow a level's item and are never shadowed
   (P8-S2 records the agent's own order; the view lists them after the levels' rows).
 - **Opening.** A plugin item opens in an editor tab through `config_open`, read-only with its line:
-  the grant is the file itself, as Plan 8's `Config` grants are, and the editor never saves it.
+  the grant is the file itself, as Plan 8's `Config` grants are; the core keeps each plugin file's
+  id for the run (`ConfigState.plugin_files`), so the editor's open shows "Part of plugin `<id>`"
+  rather than Plan 5's plain "cannot be saved" line, and the editor never saves it.
 - **When.** The Files and Hooks tabs ask `config_plugin_items` when the view opens, when the folder
   changes and on Refresh, never on the 5 s stamp poll; a failed listing gives one status line
   ("Plugin items could not be read: …", redacted as Plan 3's errors are) and no plugin rows.
@@ -327,12 +334,17 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   `@path` imports by the Research rules with `peroun_config::imports::follow`: outside code spans
   and fenced blocks, relative to the importing file, `~/` from the agent host's home, at most
   `MAX_IMPORT_DEPTH` hops and `MAX_IMPORTS` in all per file, each file read once (a cycle is listed
-  once with "Already imported"), each read at most `TEXT_LIMIT`. Each import is a `ConfigItem` of
-  kind `instructions` with `parent` the importing item's id and `importSpec` the `@…` text (cleaned,
-  cut to `MAX_PATH_CHARS`); its `problem` is "Not found; the agent skips it" when the file does not
-  exist; its `readOnly` is "Outside the agent's folders; open it from the file tree" when its path
-  routes to no config root, and such a row does not open from the view (Decision 8). An import
-  inside a root opens and saves as that file's route says.
+  once with "Already imported"), each read at most `TEXT_LIMIT` and all of one overview's reads at
+  most `MAX_IMPORT_BYTES_TOTAL` (past it the rest are listed, not read, and the overview's status
+  says "Imports past 16 MiB were listed, not read", `TEXT_IMPORT_BUDGET`). Each import is a
+  `ConfigItem` of kind `instructions` with `parent` the importing item's id and `importSpec` the
+  `@…` text (cleaned, cut to `MAX_PATH_CHARS`, masked word by word as Plan 8's values); its
+  `problem` is "Not found; the agent skips it" when the file does not exist. An import whose path
+  routes to no config root has the `readOnly` "Outside the agent's folders; open it from the file
+  tree" and does not open from the view (Decision 8); when it also lies outside the known folder it
+  is listed one hop deep and nothing more: Peroun neither reads it, follows its own imports, nor
+  checks that it exists (the agent asks the owner before it loads such a file; Peroun has no one
+  to ask). An import inside a root opens and saves as that file's route says.
 - **Keyboard settings.** `<config>/keybindings.json` is listed at the user level as kind
   `keybindings` in a "Keyboard" group of the Files tab and routes as `keybindings`: its save is
   checked to parse as JSON (Plan 8's parser, `MAX_SETTINGS_BYTES`, no duplicate keys), backed up,
@@ -389,13 +401,15 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
 - **The program.** `config::run::hook_shell(env, kind)` answers the program and its arguments:
   - macOS and Linux: `Default` is `/bin/sh -c`; `Bash` and `PowerShell` as P8-S2's E1 records the
     agent runs them (for example `bash` found on the environment's `PATH`, `-c`), or refused with
-    "This system's agent does not run `shell: "<name>"`" when the agent refuses them.
+    "This system's agent does not run this hook's `shell`" (`TEXT_SHELL_REFUSED`, one fixed line)
+    when the agent refuses them.
   - Windows: `Default` and `Bash` are `git`'s `bash.exe` found in E1's order (the variable
     `CLAUDE_CODE_GIT_BASH_PATH` from the agent host's environment, an existing absolute file; else
     from `git.exe` on its `PATH`; else the default install folders), with the arguments E1 records;
     `Default` without `git`, and `PowerShell`, are `pwsh.exe` from `PATH`, else E1's fallback, with
-    the arguments E1 records (at least `-NoProfile -NonInteractive -Command`). `TEXT_NO_WINDOWS_RUN`
-    goes.
+    the arguments E1 records (at least `-NoProfile -NonInteractive -Command`).
+    `TEXT_NO_WINDOWS_RUN` goes: P8-T14 moves it out of the frozen `types.rs` into lane B's `run.rs`,
+    and lane B deletes it with the Plan 8 test that expects it.
 - **The run on Windows.** The same `run_with` as on Unix: the scratch folder, the sample on standard
   input, the cleaned environment (`run_vars`, with the Windows names matched without regard to
   case), `CLAUDE_PROJECT_DIR`, the output caps and the limit. The shell starts in no new window
@@ -405,8 +419,10 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   ends whatever the shell started before the assignment took hold. Paths in the sample keep Windows
   separators.
 - **What the owner sees.** The native confirmation's text gains one line, "Shell: `<program>`"
-  (`run_text(command, shell)`), and the result names it (`HookRun.shell`), so a `pwsh` run is
-  never mistaken for a bash one. The dialog's cap and Plan 8's other wording stay.
+  (`run_text(command, shell)`) with the program's full path, since `CLAUDE_CODE_GIT_BASH_PATH` can
+  name any absolute file, and the result names it by its short label (`HookRun.shell`, `bash.exe`),
+  so a `pwsh` run is never mistaken for a bash one. The dialog's cap and Plan 8's other wording
+  stay.
 
 ### 6. Samples from a session
 
@@ -427,9 +443,11 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   does not cover, or a session with no matching entry, answers "This session has nothing to sample
   for `<Event>` yet" and the panel keeps the recorded sample.
 - **What it carries.** The sample holds what the session's history holds, which the chat already
-  showed the owner; it is pretty-printed JSON, at most `MAX_SAMPLE_BYTES` ("This sample is too large
-  to run; edit it" past that), editable in the panel like the recorded one, and checked again by
-  `hook_run_with` as any sample is. Nothing is read from the transcript file.
+  showed the owner, unmasked (Decision 34): a token in a tool input stays as it was, so the hook
+  gets the input a session gives it; it is never logged. It is pretty-printed JSON, at most
+  `MAX_SAMPLE_BYTES` ("This sample is too large to run; edit it" past that), editable in the panel
+  like the recorded one, and checked again by `hook_run_with` as any sample is. Nothing is read from
+  the transcript file.
 
 ### 7. Hunk headers
 
@@ -456,6 +474,12 @@ compare the two byte for byte.
   answer the line as a problem (previews) or an error (saves); the editor opens such a file
   read-only with the line. A ruling that clears (the next overview finds the agent reads this
   folder again) lets writes through again.
+- **The editor.** The editor's open and save live in Plan 5's `editor/save.rs`, which P8-T14 edits
+  once, coordinated with Plan 5b, and then freezes: `editor_open_routed` takes a `refused` closure
+  whose line, when any, is the open's read-only reason (the rulings', or a plugin item's
+  `TEXT_PLUGIN_READ_ONLY` in place of `CANNOT_SAVE`), and `editor_open` and `editor_save` ask
+  `ensure_rulings` first for a config path only, so an ordinary file never waits on the
+  provenance call (Decision 37).
 
 ### 9. Moving a key to a profile
 
@@ -478,16 +502,24 @@ compare the two byte for byte.
   "The profile `<name>` holds the key; the settings file still holds it too", so nothing is lost.
   The native confirmation is not asked (removing an entry adds no code), and the reach and notices
   are Plan 8's for an environment change.
+- **The backups.** Plan 8's write rule backs the file up, key included, before it changes, and up
+  to ten earlier backups hold it too. After the file write lands, the core removes the moved entry
+  from every backup of that file whose entry holds the same value (Plan 8's `remove` edit on the
+  backup's text, written back in place), so no copy in clear stays in the data folder. A backup it
+  cannot read, parse or rewrite keeps the key, and the save's warning says how many ("N backups of
+  this file still hold the key; delete them from Backups…", `TEXT_KEY_BACKUPS_LEFT`) (Decision
+  36).
 
 ### 10. Changes made outside Peroun
 
 - **What is watched.** While at least one open default-agent session exists, `config::watch` polls
   every `OUTSIDE_POLL_MS` the stamps (`peroun_config::stamps::stamps`: path, size, modification
-  time; no file opened) of the files those sessions read at their start: the user level's settings,
-  instructions, rules, agents, commands, skills, output styles and keyboard settings, and for each
-  session's folder (at most `MAX_WATCHED_FOLDERS`, the oldest session's first) the project and local
-  files Plan 8's Section 9 says reach it. Memory folders are not watched. With no such session the
-  poll stops, and starts again with the next session.
+  time; no file opened; it filters `scan::walk_paths`, the walk Plan 8's `stamp` makes, so the two
+  never drift) of at most `MAX_WATCHED_FILES` files those sessions read at their start: the user
+  level's settings, instructions, rules, agents, commands, skills, output styles and keyboard
+  settings, and for each session's folder (at most `MAX_WATCHED_FOLDERS`, the oldest session's
+  first) the project and local files Plan 8's Section 9 says reach it. Memory folders are not
+  watched. With no such session the poll stops, and starts again with the next session.
 - **A change.** A file whose stamp differs from its baseline and is the same in
   `OUTSIDE_SETTLE_POLLS` polls in a row is a change; the first poll after the watch starts (or after
   a folder joins) sets the baselines and announces nothing. For a settings file the core then reads
@@ -533,7 +565,7 @@ compare the two byte for byte.
   choosing one fills the sample (the owner may still edit it). The result names the shell. On
   Windows the panel's "not a sandbox" line stays as on Unix.
 - **Environment form.** "Move to a connection profile" on the two key entries (Section 9); the
-  review dialog shows the preview's warning.
+  review dialog shows the preview's warning, and a saved answer's `warning` shows under the form.
 - **Read-only levels.** Forms and switches of a level the overview marks read-only are disabled with
   its line, and an answer refused by the core shows the line.
 - **Text and accessibility.** As Plan 8: no product or brand name (agents by their programs in code
@@ -555,10 +587,12 @@ rows hold unchanged. Every limit has a test at N and N + 1 in the task that enfo
 | A skill's other files | 200, in folders at most 4 deep | `MAX_SKILL_FILES`, `MAX_SKILL_DEPTH` |
 | Imports followed from one instruction file | 5 hops (P8-S2 E4); 100 in all; each spec at most 4,096 characters | `MAX_IMPORT_DEPTH`, `MAX_IMPORTS`, `MAX_PATH_CHARS` (Plan 8) |
 | An imported file read | 10,485,760 B | `peroun_edit::text::TEXT_LIMIT` |
+| Imported files read for one overview | 16,777,216 B in all, the rest listed, not read | `MAX_IMPORT_BYTES_TOTAL` (host) |
 | Other agents' files for one agent | 50 | `MAX_OTHER_FILES` |
 | An other agent's file read | 1,048,576 B, the rest "cut" | `MAX_OTHER_FILE_BYTES` |
 | The outside-change poll | every 5,000 ms while a default-agent session is open; a change after 2 equal polls | `OUTSIDE_POLL_MS`, `OUTSIDE_SETTLE_POLLS` (host) |
 | Folders watched | 64 | `MAX_WATCHED_FOLDERS` (host) |
+| Files watched | 5,000, user level first, then the folders oldest session first | `MAX_WATCHED_FILES` |
 | History read for a session sample | the newest 2,000 entries | `MAX_SAMPLE_HISTORY` (host) |
 | A session sample | 65,536 B | `MAX_SAMPLE_BYTES` (Plan 8) |
 | Function context in a hunk header | 80 bytes (P8-S2 E2) | `MAX_FUNC_CONTEXT_BYTES` (host) |
@@ -620,7 +654,9 @@ type OtherAgent = { id: string; installed: boolean; files: OtherFile[]; note: st
   // note: "This agent does not document its configuration files", or null
 type OtherAgents = { agents: OtherAgent[] };
 type OtherText = { text: string; masked: number; cut: boolean };
-type HookRun = { /* Plan 8's fields */ shell: string };   // the program, for display
+type HookRun = { /* Plan 8's fields */ shell: string };   // the program's short label
+type ConfigSaved = /* Plan 8's other kinds */
+  | { kind: "saved"; itemId: string; warning: string | null };  // warning: a key move's backups
 ```
 
 ### Rust (`peroun-config`, `peroun-cli`, the host)
@@ -638,10 +674,12 @@ pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problem
 pub fn scan_plugin(root: &PluginRoot) -> PluginScan;                               // plugins
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }    // scan
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);      // scan
+pub fn walk_paths(roots: &Roots) -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // scan
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
-    pub found: bool, pub repeat: bool }                                            // imports
+    pub found: bool, pub repeat: bool, pub skipped: bool }                         // imports
+pub enum ImportRead { Text(String), Missing, Skipped }                             // imports
 pub fn import_specs(text: &str) -> Vec<String>;            // imports: outside code spans and blocks
-pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> Option<String>) -> Vec<Import>;
+pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> ImportRead) -> Vec<Import>;
 pub enum OtherLevel { System, User, Project }                                      // others
 pub enum Notation { Json, Jsonc, Toml, Markdown }                                  // others
 pub struct OtherFound { pub agent: &'static str, pub level: OtherLevel, pub label: String,
@@ -653,7 +691,7 @@ pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, 
 pub fn stamps(roots: &Roots, folders: &[PathBuf]) -> Vec<FileStamp>;               // stamps
 
 // peroun-cli
-pub struct Plugin { /* Plan 3's */ pub install_path: Option<String> }   // from `installPath`
+pub struct Plugin { /* Plan 3's */ pub install_path: Option<String> }   // never serialised
 pub fn is_invisible_format(c: char) -> bool;                            // text: tag characters added
 ```
 
@@ -664,22 +702,30 @@ Every host entry point a command, a test or another lane calls is a named `_with
 its dependencies as arguments (Plan 8's Decision 37), declared by P8-T14 with its exact signature
 and copied verbatim by each consuming task:
 
-- `config::types`: `KeyStore` (`save_key`, `read_key`), a new field `keys: &'a dyn KeyStore` in
-  `ConfigDeps` (P8-T14 adds it to every construction, tests included), `ConfigState`'s new
-  `rulings`, `watch` and `other_ids`, the new shared types, constants and lines;
-  `previews::Then::MoveKey`.
+- `config::types`: `KeyStore` (`save_key`, `read_key`) and `ProfileKeys` over one `ProfileStore`,
+  a new field `keys: &'a dyn KeyStore` in `ConfigDeps` (P8-T14 adds it to every construction,
+  tests included), `ConfigState`'s new `rulings`, `watch`, `other_ids` and `plugin_files`, the new
+  shared types, constants and lines; `previews::Then::MoveKey`.
+- Outside `config/`, from P8-T14 and frozen: `ProfileStore::read_secret` (`profiles.rs`),
+  `Backups::replace` (`config/backups.rs`), `ExtState::plugin_list_now` (`extensions/`), and
+  `editor_open_routed`'s `refused` argument with the rulings in `editor_open` and `editor_save`
+  (`editor/save.rs`).
 - `config::diff` (lane A): `line_diff`, `function_context`; `config::rulings` (lane A): `Rulings`,
   `record`, `ensure_with`, `refusal`; `config::deleted` (lane A): `deleted_with`,
   `restore_deleted_with`.
 - `config::run` (lane B): `Shell { program, args, label }`, `hook_shell(env, kind)`;
   `config::samples` (lane B): `sample_sessions_with`, `session_sample_with`.
-- `config::plugin_items` (lane C): `roots_of`, `plugin_items_with`; `config::overview`,
+- `config::plugin_items` (lane C): `roots_of`, `plugin_items_with`, `PluginFiles`,
+  `read_only_line`; `config::overview`,
   `config::write` and `config::files` (lane C) for the new kinds, imports and skill files.
-- `config::move_key` (lane D): `move_key_with`, `before_write`; `config::watch` (lane D): `Watch`
+- `config::move_key` (lane D): `move_key_with`, `before_write`, `after_write_failed`,
+  `after_write`; `config::watch` (lane D): `Watch`
   (`new`, `wrote`, `poll_with`), `start`.
 - `config::others` (lane E): `OtherIds`, `other_agents_with`, `other_text_with`.
-- Wired by P8-T14 and frozen: the commands in `config/mod.rs`; `save_with`'s call of
-  `move_key::before_write` for a `Then::MoveKey` preview; every write path's call of
+- Wired by P8-T14 and frozen: the commands in `config/mod.rs`, each body with its closures (the
+  plugin listing, the session history, Plan 6's finder) as P8-T14 gives them; `ensure_rulings`
+  before every write command; `save_with`'s calls of `move_key::before_write`,
+  `after_write_failed` and `after_write` for a `Then::MoveKey` preview; every write path's call of
   `rulings::refusal`; `overview_with`'s call of `rulings::record`; every write's call of
   `state.watch.wrote`; `confirm::run_text(command, shell)` and `Consent::confirm_run(command,
   shell)`; `watch::start` in the app's setup.
@@ -692,7 +738,10 @@ and copied verbatim by each consuming task:
   The new commands' wrappers live in `config/configApi.ts`, which only lazy views import.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `OtherAgentsTab` 4 (new);
   `ConfigView` 14, `ConfigForms` 10, `HookEditor` 6 and `ConfigDiff` 4 keep their budgets (0.11.0
-  built them at 6.7, 6.3, 4.3 and 1.1 KB).
+  built them at 6.7, 6.3, 4.3 and 1.1 KB); the shared chunks `configApi`, `configShared` and
+  `text` keep 2 KiB each (0.11.0: 487 B, P8-S2's M1 for `configShared`, 686 B; expected after the
+  eight wrappers and the new lines about 0.9, M1 + 0.3 and 1.4 KB). M1's stand-in for lane F's
+  imports shows any new shared chunk before the budget files freeze, and P8-T14 adds its budget.
 - No new dependency in any manifest: `peroun-config` and the host use what the lock holds
   (`peroun-winproc` for the job object on Windows, already the host's). `cargo deny`, the licence
   lists and the notices pass unchanged.
@@ -773,7 +822,8 @@ if wrong. P8-S2 confirms the facts they rest on.
    until P8-S2's amendment.
 8. **An import outside the agent's folders is listed but not opened from the view.** — A `Config`
    grant of any file on disk would let an instruction file decide what Peroun opens. — The owner
-   opens it from the file tree.
+   opens it from the file tree. Decision 35 adds that one outside the known folder too is not
+   read.
 9. **`keybindings.json` is a config path with a parse check and a backup; a command-running action,
    if E9 finds one, becomes a code key.** — It is the agent's file in its config directory. — A
    needless dialog if E9 is wrong the other way.
@@ -799,9 +849,11 @@ if wrong. P8-S2 confirms the facts they rest on.
     every process the shell started; the kill catches a process started before the assignment. — A
     process that leaves the job by breaking away may outlive the run, as one that leaves the group
     can on Unix.
-18. **The confirmation and the result name the shell (`Consent::confirm_run` gains the shell).** —
-    A `pwsh` run reads a command line differently from `bash`. — One more line in the dialog's cap,
-    and five test fakes take the new argument in P8-T14.
+18. **The confirmation names the shell by its full path and the result by its short label
+    (`Consent::confirm_run` gains the shell).** — A `pwsh` run reads a command line differently
+    from `bash`, and `CLAUDE_CODE_GIT_BASH_PATH` can name any absolute file, so the dialog shows
+    which one. — One more line in the dialog's cap, a long path can wrap, and five test fakes take
+    the new argument in P8-T14.
 19. **A session sample takes the event's fields from the session's history and keeps `cwd` and
     `transcript_path` in the scratch folder.** — Plan 8's promise (an empty scratch folder, no real
     transcript) holds, and the history already reached the webview. — A hook that reads `cwd` from
@@ -822,9 +874,11 @@ if wrong. P8-S2 confirms the facts they rest on.
 25. **The moved key's profile is of kind API key, or Gateway when the same file's base URL passes
     the profile rule.** — It keeps the endpoint the file used. — A gateway with an unusual URL gets
     an API-key profile, which the owner changes in Settings.
-26. **`ConfigDeps` gains one field, `keys`, a `KeyStore` the host implements with `ProfileStore`.**
-    — The key move needs the keychain inside `save_with`; tests pass an in-memory store. — Seven
-    constructions change in P8-T14, tests included.
+26. **`ConfigDeps` gains one field, `keys`, a `KeyStore` the host implements over one
+    `ProfileStore`, which gains `read_secret`.** — The key move needs the keychain inside
+    `save_with`, and the read-back must ask the same handle the save wrote through; tests pass one
+    store over an in-memory `SecretStore`. — Seven constructions change in P8-T14, tests included,
+    and `profiles.rs` gains one method.
 27. **Outside changes are found by a stamp poll every 5 s while a default-agent session is open,
     after two equal polls.** — No watcher noise from transcripts, one code path per system. — A
     change is told 5 to 15 s after it settles.
@@ -844,6 +898,34 @@ if wrong. P8-S2 confirms the facts they rest on.
 33. **Release 0.15.0, after Plans 4b, 5b and 6b release 0.12.0 to 0.14.0.** — The order the
     follow-ups were given. — If one of them slips, Plan 8b takes the next free minor and its notes
     say so.
+34. **Session samples are not masked.** — The history already reached the webview in the chat,
+    and a hook given `•••` in place of a token would not run as it does in a session; the sample
+    goes only to the panel and, after the native confirmation, to the hook's standard input, and is
+    never logged. — A token in a tool input shows in the test-run panel as it showed in the chat;
+    the owner edits it out before running if they wish.
+35. **An import outside the agent's folders and the known folder is listed one hop deep, never
+    read, followed or checked for existence; all import reads of one overview share a 16 MiB
+    budget.** — The agent asks the owner before it loads such a file, and Peroun has no one to ask;
+    without the rule a cloned project's instruction file could make Peroun read, and report, files
+    under the home folder. — The view does not show what an outside import itself imports, or
+    whether it exists; the owner opens it from the file tree.
+36. **A moved key is taken out of the settings file's backups too.** — The move exists to take the
+    key out of cleartext files, and Plan 8's backups would keep up to ten copies of it. — A backup
+    rewritten in place no longer restores the key; one that cannot be rewritten keeps it, and the
+    save says how many.
+37. **P8-T14 edits Plan 5's `editor/save.rs` once, with Plan 5b, for the rulings and the read-only
+    line, and freezes it.** — The editor's open and save are write paths Goal 9 names, and no lane
+    may edit a shared file. — A conflict with Plan 5b's changes is resolved at P8-T14's
+    rebase, keeping both.
+38. **The commands' bodies, with their closures, are written by P8-T14 in `config/mod.rs`.** — Lanes
+    must not edit the frozen file, and a stub command that never calls the real source would pass
+    its lane's tests and fail in the app. — P8-T14 is larger; a closure found wrong at a lane's
+    review is changed on `main` by the orchestrator.
+39. **The stamp poll filters the scan's own walk (`walk_paths`) and watches at most 5,000 files.**
+    — One walk means `stamps` and the scan never drift; the cap bounds the poll at 64 folders. — A
+    file past the cap gets no outside notice; the next overview still shows the change.
+40. **`Plugin.install_path` is never serialised.** — Plan 3's Plugins view has no use for an
+    absolute path in the webview. — None; the core reads it.
 
 ## Amendments from P8-S2
 

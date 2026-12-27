@@ -44,8 +44,19 @@ connection profile's keychain entry; the settings file loses it only once the ke
   check read (the file as it is now, which equals the preview's base), calls
   `deps.keys.save_key(profile, value)`, then `deps.keys.read_key(&profile.id)` and compares it with
   the value; any failure or a different answer is `Err(TEXT_KEY_NOT_STORED)`, so `save_with` writes
-  nothing and answers it. When the write after it fails, `save_with` answers `TEXT_KEY_IN_BOTH` with
-  the profile's name (the profile stays). The value is never in an error, a log or a `Debug`.
+  nothing and answers it. The value is never in an error, a log or a `Debug`.
+- **`after_write_failed(deps, held, err)`.** P8-T14's `save_with` calls it when the write after a
+  successful `before_write` fails, and answers what it returns: `TEXT_KEY_IN_BOTH` with the
+  profile's name (the profile stays, the file still holds the key); `err` itself is dropped only
+  when it could hold the value (it never does for Plan 8's write errors, which are fixed lines).
+- **`after_write(deps, held)`.** P8-T14's `save_with` calls it after the write landed. For every
+  backup of that file (`deps.state.backups.list(path)`, the one the write rule took just before
+  this write included), it reads the bytes, and when they parse as settings and hold `env.<name>`
+  equal to the moved value, applies `peroun_config::document::apply(text, &[Edit::Remove(["env",
+  name])])` and writes the result back with `Backups::replace`. A backup it cannot read, parse or
+  rewrite is counted, and the answer is `Some(TEXT_KEY_BACKUPS_LEFT)` with that count ("N backups
+  of this file still hold the key; delete them from Backups…"), which `save_with` answers as
+  `ConfigSaved::Saved.warning`; else `None`. The value is compared in the core and never leaves it.
 - **Reach.** The save is a settings write of category Environment: Plan 8's notices and reach, and
   `watch.wrote`.
 
@@ -57,11 +68,19 @@ Copied verbatim from P8-T14 and Plan 8:
 pub fn move_key_with(deps: &ConfigDeps<'_>, item_id: &str, name: &str, profile_name: &str)
     -> Result<Preview, String>;
 pub fn before_write(deps: &ConfigDeps<'_>, held: &Held) -> Result<(), String>;
+pub fn after_write_failed(deps: &ConfigDeps<'_>, held: &Held, err: String) -> String;
+pub fn after_write(deps: &ConfigDeps<'_>, held: &Held) -> Option<String>;
 pub trait KeyStore: Send + Sync {
     fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String>;
     fn read_key(&self, profile_id: &str) -> Result<Option<String>, String>; }
-pub struct ProfileKeys<'a> { pub profiles: &'a ProfileStore,
-    pub secrets: &'a (dyn SecretStore + Send + Sync) }
+pub struct ProfileKeys<'a> { pub profiles: &'a ProfileStore }   // read_key = read_secret
+impl ProfileStore { pub fn new(path: &Path, secrets: Box<dyn SecretStore + Send + Sync>)
+    -> ProfileStore; pub(crate) fn read_secret(&self, id: &str)
+    -> Result<Option<String>, String>; }                                  // profiles.rs
+impl Backups { pub fn list(&self, path: &Path) -> Vec<Backup>;
+    pub fn read(&self, path: &Path, id: &str) -> io::Result<Vec<u8>>;
+    pub fn replace(&self, path: &Path, id: &str, bytes: &[u8]) -> io::Result<()>; }
+pub fn apply(text: &str, edits: &[Edit]) -> Result<String, Problem>;   // peroun_config::document
 pub enum Then { RecordOff(OffRecord), DropOff(String), MoveKey { name: String, profile: Profile } }
 pub struct Held { pub entry: ConfigEntry, pub base_hash: Option<String>,
     pub bytes: Option<Vec<u8>>, pub then: Option<Then> }                 // config/previews.rs
@@ -79,8 +98,8 @@ pub(crate) fn check_base_url(raw: &str) -> Result<(), String>;      // profiles.
 ## Tests
 
 `app/src-tauri/tests/config_move_key.rs`, over a temporary config directory, a known folder, a
-temporary profiles file, `ProfileKeys` over `peroun_secrets::MemoryStore` (and fakes that fail),
-and made-up keys (`FAKE_KEY_…`):
+temporary profiles file, one `ProfileStore` over `peroun_secrets::MemoryStore` wrapped in
+`ProfileKeys` (and `KeyStore` fakes that fail), and made-up keys (`FAKE_KEY_…`):
 
 - `move_offered_for_the_two_names_only`: `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` give a
   preview; `GITHUB_TOKEN` and `anthropic_api_key` on Linux answer the line (names compare as the
@@ -106,6 +125,10 @@ and made-up keys (`FAKE_KEY_…`):
   more and one with a control character are refused.
 - `moves_reach_sessions_as_environment`: the `announce` closure gets one `Written` with category
   Environment, and `watch.wrote` was called for the file.
+- `moved_key_leaves_no_backup_in_clear`: with two earlier backups holding the key and one not,
+  after the move no file under the backups folder holds the value, the other entries of each
+  backup keep their bytes, and the backup without the key is unchanged; a backup made unreadable
+  (Unix permissions) is left as it is and the answer's warning says 1 backup still holds it.
 - Test support: the `test(P8-T21)` commit deletes `crates/peroun-config/tests/smoke_8b_d.rs` and
   `app/src-tauri/tests/config_stubs_8b_d.rs`.
 

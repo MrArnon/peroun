@@ -72,15 +72,20 @@ Plan 8's Global Constraints hold unchanged, plus:
 
 1. Nothing is written to another agent's file, a plugin folder or an import outside the roots: no
    write path accepts their ids (P8-T23 `other_ids_are_never_written`, P8-T19
-   `plugin_items_open_read_only`, P8-T20 `outside_imports_do_not_open`).
+   `plugin_items_open_read_only`, `plugin_hook_ids_do_not_run`, P8-T20
+   `outside_imports_do_not_open`); an import outside the agent's folders and the known folder is
+   never read (P8-T20 `outside_imports_are_not_read`, `import_reads_are_budgeted`).
 2. A moved key is never lost and never shown: keychain first and read back, then the file; a
    failure on either side loses nothing; the value appears in no preview, answer, log or `Debug`
    (P8-T21 `keychain_first_then_the_file`, `keychain_failure_writes_nothing`,
-   `file_failure_keeps_both`, `the_value_never_leaves_the_core`; P8-T26
+   `file_failure_keeps_both`, `the_value_never_leaves_the_core`; P8-T14
+   `key_store_round_trips_through_profiles`, the read-back through the store that wrote); the key
+   leaves the file's backups too (P8-T21 `moved_key_leaves_no_backup_in_clear`; P8-T26
    `moved_key_reaches_the_profile_then_leaves_the_file`).
 3. A ruled level is refused on every path, forms, switches, new files, deletes, restores, key moves
    and editor saves of any origin (P8-T16 `ruled_user_level_refuses_every_path`,
-   `same_file_project_level_is_refused`, `ensure_asks_once_before_any_overview`; P8-T26
+   `same_file_project_level_is_refused`, `ensure_asks_once_before_any_overview`,
+   `ruled_files_open_read_only_in_the_editor`; P8-T14 `editor_open_takes_the_refused_line`; P8-T26
    `ruled_level_refuses_forms_hooks_and_editor`).
 4. One run rule decides the overview's "Test run" and the run, for every `shell` value (P8-T15
    `run_shell_by_member`, `overview_and_run_share_the_rule`).
@@ -88,19 +93,24 @@ Plan 8's Global Constraints hold unchanged, plus:
    folder, the cleaned environment with names in any case, the limit, the whole tree ended (P8-T17
    `windows_runs_end_their_tree`, `windows_runs_clean_the_environment_in_any_case`,
    `windows_runs_stop_at_the_limit`, `run_answers_name_the_shell`; P8-T14
-   `run_text_names_the_shell`).
+   `run_text_names_the_shell`, `run_confirmation_gets_the_full_path`).
 6. A session sample never passes a real transcript or folder: `cwd` and `transcript_path` stay in
    the scratch folder, the sample is capped and checked again at the run (P8-T18
-   `samples_keep_scratch_paths`, `session_samples_are_capped`).
+   `samples_keep_scratch_paths`, `session_samples_are_capped`); it is deliberately not masked
+   (the spec's Decision 34) and never logged (`session_samples_keep_the_history_values`).
 7. Secrets stay masked in every new place: other agents' texts in every notation, plugin hook
    commands, imports' specs (P8-T23 `masked_json_values`, `masked_toml_and_env_lines`,
-   `other_text_is_masked_and_capped`; P8-T19 `plugin_hooks_are_masked_and_not_runnable`); sign-in
-   files are never listed (P8-T23 `secret_only_files_are_never_listed`).
+   `other_text_is_masked_and_capped`; P8-T19 `plugin_hooks_are_masked_and_not_runnable`; P8-T20
+   `import_specs_are_masked`); sign-in files are never listed (P8-T23
+   `secret_only_files_are_never_listed`); `installPath` never reaches the webview (P8-T14
+   `plugin_list_carries_install_path`).
 8. Outside notices are true and quiet: baselines silent, one notice after a change settles,
    Peroun's own writes never announced, apply-now categories and memory left out, one line per
    session per poll (P8-T22 `baselines_announce_nothing`, `a_settled_change_is_announced_once`,
    `own_writes_are_not_announced`, `apply_now_categories_are_dropped`, `memory_is_not_watched`;
-   P8-T26 `outside_change_reaches_the_right_session_once`, `own_save_is_announced_once_only`).
+   P8-T26 `outside_change_reaches_the_right_session_once`, `own_save_is_announced_once_only`); the
+   poll is bounded and walks as the scan does (P8-T14 `walk_paths_is_the_stamps_walk`; P8-T22
+   `watched_files_are_capped`, `watched_folders_are_capped`).
 9. Hidden characters come from one list: tag characters stripped, refused and shown as codes by
    every caller, the confirmations' output unchanged (P8-T15 `tag_characters_are_invisible_format`,
    `confirmations_show_tags_as_codes_unchanged`).
@@ -141,11 +151,11 @@ within a lane run in the order listed, and `depends_on` records that order.
 | --- | --- | --- |
 | 0 — probe and interfaces | P8-S2 → P8-T14 | `docs/spikes/s<n>-config-follow-up-probe.md` (the next free spike number when P8-S2 starts), `fixtures/config/{diff,plugins,imports,history,others}/**`, `spike/p8b/**` (ignored); then the files P8-T14 lists |
 | A — shared rules | P8-T15 → P8-T16 | `crates/peroun-cli/src/text.rs`, the run rule in `crates/peroun-config/src/hooks.rs`, `hidden` in `app/src-tauri/src/config/confirm.rs`, `shown` in `app/src-tauri/src/config/consent.rs`, `app/src-tauri/src/config/{diff,rulings,deleted}.rs`; tests: new `crates/peroun-cli/tests/tag_characters.rs`, `crates/peroun-config/tests/run_rule.rs`, `app/src-tauri/tests/{config_shared_rules,config_rulings,config_deleted}.rs`; deletes `crates/peroun-config/tests/smoke_8b_a.rs` and `app/src-tauri/tests/config_stubs_8b_a.rs` |
-| B — test-runs (after P8-T15) | P8-T17 → P8-T18 | `app/src-tauri/src/config/{run,samples}.rs`; tests: new `app/src-tauri/tests/{config_run_shells,config_run_windows,config_samples}.rs`; deletes `app/src-tauri/tests/config_stubs_8b_b.rs` |
-| C — what the agent loads | P8-T19 → P8-T20 | `crates/peroun-config/src/{plugins,imports,scan}.rs`, `app/src-tauri/src/config/{plugin_items,overview,write,files}.rs`; tests: new `crates/peroun-config/tests/{plugins,imports,skill_files}.rs`, `app/src-tauri/tests/{config_plugin_items,config_skill_files,config_imports}.rs`; deletes `crates/peroun-config/tests/smoke_8b_c.rs` and `app/src-tauri/tests/config_stubs_8b_c.rs` |
+| B — test-runs (after P8-T15) | P8-T17 → P8-T18 | `app/src-tauri/src/config/{run,samples}.rs`; tests: new `app/src-tauri/tests/{config_run_shells,config_samples}.rs`, extends `app/src-tauri/tests/config_run_windows.rs` (on `main` since 0.11.0's last fix; its three tests stay) and owns the `TEXT_NO_WINDOWS_RUN` test of `config_run.rs`, which it deletes; deletes `app/src-tauri/tests/config_stubs_8b_b.rs` |
+| C — what the agent loads | P8-T19 → P8-T20 | `crates/peroun-config/src/{plugins,imports}.rs`, `crates/peroun-config/src/scan.rs` but `walk_paths`, `app/src-tauri/src/config/{plugin_items,overview,write,files}.rs`; tests: new `crates/peroun-config/tests/{plugins,imports,skill_files}.rs`, `app/src-tauri/tests/{config_plugin_items,config_skill_files,config_imports}.rs`; deletes `crates/peroun-config/tests/smoke_8b_c.rs` and `app/src-tauri/tests/config_stubs_8b_c.rs` |
 | D — keys and outside changes | P8-T21 → P8-T22 | `app/src-tauri/src/config/{move_key,watch}.rs`, `crates/peroun-config/src/stamps.rs`; tests: new `app/src-tauri/tests/{config_move_key,config_watch}.rs`, `crates/peroun-config/tests/stamps.rs`; deletes `crates/peroun-config/tests/smoke_8b_d.rs` and `app/src-tauri/tests/config_stubs_8b_d.rs` |
 | E — other agents | P8-T23 | `crates/peroun-config/src/others.rs`, `app/src-tauri/src/config/others.rs`; tests: new `crates/peroun-config/tests/others.rs`, `app/src-tauri/tests/config_others.rs`; deletes `crates/peroun-config/tests/smoke_8b_e.rs` and `app/src-tauri/tests/config_stubs_8b_e.rs` |
-| F — the view | P8-T24 → P8-T25 | `app/ui/src/config/ConfigView.tsx`, `app/ui/src/config/OtherAgentsTab.tsx`, `app/ui/src/config/{view,others}/**`, `app/ui/src/config/hooks/TestRun.tsx`, `app/ui/src/config/forms/EnvForm.tsx`, `app/ui/src/config/{config,hooks}.css`; tests: new `app/ui/tests/{config-rows,config-others,config-samples}/**` |
+| F — the view | P8-T24 → P8-T25 | `app/ui/src/config/ConfigView.tsx`, `app/ui/src/config/OtherAgentsTab.tsx`, `app/ui/src/config/{view,others}/**`, `app/ui/src/config/hooks/TestRun.tsx`, `app/ui/src/config/forms/{EnvForm,review}.tsx`, `app/ui/src/config/{config,hooks}.css`; tests: new `app/ui/tests/{config-rows,config-others,config-samples}/**` |
 | — (after the lanes) | P8-T26 | `app/src-tauri/tests/config_follow_up_end_to_end.rs`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-8b.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
@@ -159,8 +169,10 @@ A, C, D, E and F start at once; lane B branches from lane A's P8-T15 commit once
 passed and merges after lane A. Each lane merges after its own final `cargo xtask check` on a rebase
 onto `main`. P8-T26 starts after all lanes have merged.
 
-Frozen after P8-T14: `crates/peroun-config/src/{lib,limits,locations,applies}.rs`,
-`crates/peroun-cli/src/plugins.rs`, `app/src-tauri/src/config/{mod,types,ids,previews}.rs`,
+Frozen after P8-T14: `crates/peroun-config/src/{lib,limits,locations,applies}.rs`, `walk_paths` in
+`crates/peroun-config/src/scan.rs`, `crates/peroun-cli/src/plugins.rs`,
+`app/src-tauri/src/config/{mod,types,ids,previews,backups}.rs`, `app/src-tauri/src/editor/save.rs`,
+`app/src-tauri/src/extensions/{commands,core}.rs`, `app/src-tauri/src/profiles.rs`,
 `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/ui/src/api.ts`,
 `app/ui/src/config/{configApi,limits,types}.ts`, `app/ui/src/config/OtherAgentsTabSlot.tsx`,
 `xtask/src/check.rs`, `crates/peroun-config/tests/env_guard.rs`,
@@ -179,20 +191,29 @@ Cross-lane facts that hold without shared files:
   (parsed from `installPath`); the new `ItemKind` and `Category` variants with every `match` arm
   across Plan 8's code; `config::diff::line_diff` moved out of `write.rs` byte for byte (Plan 8's
   diff tests stay green); `confirm::run_text(command, shell)`; `ConfigDeps.keys` and the host's
-  `KeyStore` over `ProfileStore`; `ConfigState.rulings` and `ConfigState.watch` with their types.
+  `KeyStore` over one `ProfileStore` (with `ProfileStore::read_secret`); `ConfigState.rulings`,
+  `watch`, `other_ids` and `plugin_files` with their types; `scan::walk_paths`;
+  `Backups::replace`; `ExtState::plugin_list_now`; `Plugin.install_path` never serialised.
 - P8-T14 wires every call another lane's stub answers, so no lane edits a caller: `overview_with`
   calls `rulings::record`; every write path in `write.rs`, `files.rs` and `hooks.rs` (host) and
-  `editor_save_config_with` calls `rulings::refusal`; `save_with` calls `move_key::before_write` for
-  a `Then::MoveKey` preview; every write calls `state.watch.wrote(path)`; the overview's `runnable`
+  `editor_save_config_with` calls `rulings::refusal`; `save_with` calls `move_key::before_write`,
+  then the write, then `after_write_failed` on a failed write or `after_write` on success, for a
+  `Then::MoveKey` preview; every write calls `state.watch.wrote(path)`; the overview's `runnable`
   and `hook_run_with` call `Hook::run_refusal` (the crate's), and the host's own `run_refusal` goes;
-  the app's setup calls `watch::start`; the write commands' wrappers call `rulings::ensure_with`.
+  `hook_run_with` passes `Shell.program`'s full path to `confirm_run` and answers `Shell.label`;
+  the app's setup calls `watch::start`; every write command, `config_open`, and `editor_open` and
+  `editor_save` for a config path call `ensure_rulings`; `editor_open` passes `refused` (the
+  rulings', then `plugin_items::read_only_line`) to `editor_open_routed`; and the eight commands'
+  bodies pass their real sources (`ExtState::plugin_list_now` for the plugin listing,
+  `AgentState::history`, Plan 6's `agents_list` for `installed`), exactly as P8-T14 gives them.
 - Stubs until their lane: `rulings::refusal` answers `None` and `record`, `ensure_with` do nothing
   (lane A); `deleted_with` answers an empty list (lane A); `hook_shell` answers Plan 8's shells and
-  on Windows `TEXT_NO_WINDOWS_RUN` (lane B); `sample_sessions_with` answers none (lane B);
-  `scan_plugin` finds nothing, `follow` and `import_specs` none, `skill_files` none (lane C);
-  `before_write` answers `Ok(())` and `move_key_with` `NOT_AVAILABLE` (lane D); `Watch::poll_with`
-  does nothing, `wrote` records nothing, `stamps` none (lane D); `other_files` none and
-  `masked_lines` the mask for the whole text (lane E).
+  on Windows `TEXT_NO_WINDOWS_RUN`, which P8-T14 moves into `run.rs` (lane B);
+  `sample_sessions_with` answers none (lane B); `scan_plugin` finds nothing, `follow` and
+  `import_specs` none, `skill_files` none, `read_only_line` `None` (lane C); `before_write` answers
+  `Ok(())`, `after_write_failed` its error, `after_write` `None` and `move_key_with`
+  `NOT_AVAILABLE` (lane D); `Watch::poll_with` does nothing, `wrote` records nothing, `stamps`
+  none (lane D); `other_files` none and `masked_lines` the mask for the whole text (lane E).
 - `Hook::run_shell`'s stub answers 0.11.0's host rule (no `shell` or `"bash"` runs as `Default`,
   any other `shell` is refused), so lane B's branch point is lane A's reviewed rule, not the stub.
 - `fixtures/config/**` (P8-S2: git's headers for synthetic diff pairs, plugin folders and a listing,
@@ -209,12 +230,15 @@ Plans 4b, 5b, 6b and 8b are designed at the same time and release one after anot
   `app/ui/src/api.ts` (the shared types): P8-T14 adds its lines only; a conflict is resolved by
   keeping every plan's lines.
 - `crates/peroun-cli/src/{text,plugins}.rs` (P8-T14, P8-T15), `xtask/src/check.rs` (the test
-  home's variables, P8-T14) and `app/src-tauri/src/profiles.rs` (one visibility change, P8-T14).
+  home's variables, P8-T14), `app/src-tauri/src/profiles.rs` (one visibility change and
+  `read_secret`, P8-T14), `app/src-tauri/src/extensions/{commands,core}.rs` (`plugin_list_now`,
+  P8-T14) and `app/src-tauri/src/editor/save.rs` (Plan 5b's; P8-T14 adds `editor_open_routed`'s
+  `refused` argument and `ensure_rulings` in `editor_open` and `editor_save`, nothing else; config
+  paths keep routing through `config::write::config_route`).
 - Read and called, never edited by Plan 8b: `app/src-tauri/src/agent/host.rs`
   (`AgentHost::history`, `list`, Plan 6b's), `crates/peroun-agents/src/rows.rs` (the agent ids;
   Plan 6b may add rows, which then show "Peroun does not know this agent's files yet"),
-  `app/src-tauri/src/editor/save.rs` (Plan 5b's; config paths keep routing through
-  `config::write::config_route`),
+  `app/src-tauri/src/agents/settings.rs` (`agents_list`, Plan 6's finder),
   `app/src-tauri/src/extensions/plugins.rs`, `app/ui/src/changes/visible.tsx`.
 - The first chunk's room: 0.11.0 left 889 B under the gate for the four follow-ups; Plan 8b plans
   0 B and P8-S2's M1 measures what 0.14.0 leaves.
@@ -243,17 +267,21 @@ applied.
 
 ### P8-T14: Interfaces and room (lane 0, after P8-S2)
 
-Every new type, constant, line, stub, command registration, slot and placeholder; the moves and
-wiring the cross-lane facts list; `Plugin.install_path`; the new kinds and categories; the test
-home and guard extended; the `OtherAgentsTab` slot and budget. **Tests:**
-`config_limits_match_the_spec`, `ui_limits_match_the_core`, `named_lists_hold_the_ruled_entries`,
-`new_config_types_serialise_in_camel_case`, `new_commands_are_registered`,
-`new_config_wrappers_invoke_their_commands`, `initial_code_calls_no_new_config_wrapper`,
-`other_agents_tab_slot_is_lazy`, `plugin_list_carries_install_path`, `run_text_names_the_shell`,
+Every new type, constant, line, stub, command registration with its exact body, slot and
+placeholder; the moves and wiring the cross-lane facts list, in `editor/save.rs` (with Plan 5b),
+`profiles.rs`, `backups.rs` and `extensions/` too; `Plugin.install_path`; `walk_paths`; the new
+kinds and categories; the test home and guard extended; the `OtherAgentsTab` slot and budget.
+**Tests:** `config_limits_match_the_spec`, `ui_limits_match_the_core`,
+`named_lists_hold_the_ruled_entries`, `new_config_types_serialise_in_camel_case`,
+`new_commands_are_registered`, `new_config_wrappers_invoke_their_commands`,
+`initial_code_calls_no_new_config_wrapper`, `other_agents_tab_slot_is_lazy`,
+`plugin_list_carries_install_path`, `run_text_names_the_shell`,
 `item_kinds_cover_skill_files_and_keybindings`, `config_deps_carry_a_key_store`,
-`key_store_round_trips_through_profiles`, `config_tests_use_their_own_env`,
-`tests_run_with_their_own_home`; and the per-lane stub tests (`lane_a_stubs` to `lane_e_stubs`,
-`smoke_8b_a` to `smoke_8b_e`), which their lanes delete.
+`key_store_round_trips_through_profiles`, `backups_replace_in_place`,
+`walk_paths_is_the_stamps_walk`, `move_key_hooks_wrap_the_write`,
+`editor_open_takes_the_refused_line`, `run_confirmation_gets_the_full_path`,
+`config_tests_use_their_own_env`, `tests_run_with_their_own_home`; and the per-lane stub tests
+(`lane_a_stubs` to `lane_e_stubs`, `smoke_8b_a` to `smoke_8b_e`), which their lanes delete.
 
 ### P8-T15: Hidden characters, one run rule and hunk headers (lane A)
 
@@ -279,13 +307,14 @@ backups folder and restored through the write rule. **Tests:**
 
 ### P8-T17: Test-runs on every system (lane B, after P8-T15)
 
-`hook_shell` per system and kind; the job object on Windows; the shell named in the answer.
-**Tests:** `unix_shells_follow_the_probe`, `no_shell_found_says_so`, `run_answers_name_the_shell`,
-and on the hosted Windows runner `windows_git_bash_from_the_variable`,
-`windows_git_bash_from_git_on_path`, `windows_git_bash_from_the_install_folders`,
-`windows_powershell_without_git`, `windows_powershell_arguments`, `windows_runs_end_their_tree`,
+`hook_shell` per system and kind; `hook_run_with` on Windows and the job object (`run_with` already
+runs there); the full path in the confirmation, the label in the answer. **Tests:**
+`unix_shells_follow_the_probe`, `no_shell_found_says_so`, `run_answers_name_the_shell`, and on the
+hosted Windows runner `windows_git_bash_from_the_variable`, `windows_git_bash_from_git_on_path`,
+`windows_git_bash_from_the_install_folders`, `windows_powershell_without_git`,
+`windows_powershell_arguments`, `windows_runs_end_their_tree`,
 `windows_runs_clean_the_environment_in_any_case`, `windows_runs_stop_at_the_limit`,
-`windows_runs_use_a_scratch_folder`.
+`windows_runs_use_a_scratch_folder`, and `config_run_windows.rs`'s three tests kept.
 
 ### P8-T18: Samples from a session (lane B)
 
@@ -294,7 +323,8 @@ The sessions a hook reaches; samples from history per event, the matcher rule, c
 `tool_samples_take_the_newest_matching_call`, `pattern_matchers_take_the_newest_call_and_say_so`,
 `prompt_samples_take_the_newest_prompt`, `stop_samples_take_the_newest_answer`,
 `other_events_keep_the_recorded_sample`, `samples_keep_scratch_paths`, `session_samples_are_capped`,
-`history_read_is_capped`, `no_matching_entry_says_so`, `unknown_session_is_refused`.
+`history_read_is_capped`, `no_matching_entry_says_so`, `unknown_session_is_refused`,
+`session_samples_keep_the_history_values`.
 
 ### P8-T19: Plugin items (lane C)
 
@@ -305,7 +335,8 @@ plugins from Plan 3's listing; read-only rows and masked hooks. **Tests:**
 `loaded_plugins_by_scope_enabled_and_folder`, `install_paths_outside_plugins_are_counted`,
 `plugin_rows_are_read_only_with_their_id`, `plugin_hooks_are_masked_and_not_runnable`,
 `plugins_are_capped`, `failed_listing_is_a_status_line`, `plugin_items_open_read_only`,
-`command_names_carry_the_plugin`.
+`command_names_carry_the_plugin`, `plugin_hook_ids_do_not_run`,
+`plugin_and_level_items_keep_the_agents_order`.
 
 ### P8-T20: Skill files, imports and keyboard settings (lane C)
 
@@ -313,28 +344,33 @@ Skill files listed, routed and saved; imports followed; `keybindings.json` liste
 and created. **Tests:** `skill_files_are_listed_and_capped`, `skill_file_links_out_are_read_only`,
 `import_specs_skip_code`, `imports_follow_relative_home_and_absolute`,
 `import_depth_and_count_caps`, `import_cycles_are_listed_once`, `missing_imports_are_marked`,
-`overview_lists_skill_files_and_imports`, `outside_imports_do_not_open`,
+`skipped_imports_are_not_followed`, `overview_lists_skill_files_and_imports`,
+`outside_imports_do_not_open`, `outside_imports_are_not_read`, `import_specs_are_masked`,
+`import_reads_are_budgeted`, `keybindings_reach_the_stamp`,
 `skill_files_route_and_save_with_a_backup`, `skill_file_saves_ask_nothing`,
 `skill_file_saves_announce_skills`, `keybindings_are_listed_checked_and_backed_up`,
 `keybindings_new_starts_empty`, `ordinary_files_still_save_as_before`.
 
 ### P8-T21: Moving a key into a connection profile (lane D)
 
-`move_key_with` and `before_write`: the preview, the keychain first, the file after, every failure
-said. **Tests:** `move_offered_for_the_two_names_only`, `preview_removes_the_entry_and_warns`,
+`move_key_with`, `before_write`, `after_write_failed` and `after_write`: the preview, the keychain
+first, the file after, the key out of the backups, every failure said. **Tests:**
+`move_offered_for_the_two_names_only`, `preview_removes_the_entry_and_warns`,
 `the_value_never_leaves_the_core`, `keychain_first_then_the_file`,
 `keychain_failure_writes_nothing`, `file_failure_keeps_both`,
 `gateway_profile_when_the_base_url_passes`, `masked_or_missing_values_are_problems`,
-`profile_name_limits_hold`, `moves_reach_sessions_as_environment`.
+`profile_name_limits_hold`, `moves_reach_sessions_as_environment`,
+`moved_key_leaves_no_backup_in_clear`.
 
 ### P8-T22: Changes made outside Peroun (lane D)
 
-`stamps`; the poll, baselines, settling, categories, reach and notices; Peroun's own writes kept
-out. **Tests:** `stamps_cover_what_the_scan_lists`, `baselines_announce_nothing`,
+`stamps` over `walk_paths`; the poll, baselines, settling, categories, reach and notices; Peroun's
+own writes kept out. **Tests:** `stamps_cover_what_the_scan_lists`, `baselines_announce_nothing`,
 `a_settled_change_is_announced_once`, `unsettled_changes_wait`, `own_writes_are_not_announced`,
 `apply_now_categories_are_dropped`, `memory_is_not_watched`, `notices_reach_by_folder`,
 `one_notice_per_session_per_poll`, `new_session_categories_say_so`,
-`deleted_and_new_files_count`, `poll_stops_without_sessions`, `watched_folders_are_capped`.
+`deleted_and_new_files_count`, `poll_stops_without_sessions`, `watched_folders_are_capped`,
+`watched_files_are_capped`.
 
 ### P8-T23: Other agents' files (lane E)
 

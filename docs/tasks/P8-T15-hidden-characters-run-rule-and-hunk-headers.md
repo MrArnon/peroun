@@ -30,8 +30,10 @@ which hooks can be test-run, and git's function context in the previews' own hun
 ## Behaviour
 
 - **Hidden characters.** `is_invisible_format(c)` is also true for U+E0000 to U+E007F.
-  `confirm.rs`'s `hidden` and `consent.rs`'s `shown` test `c.is_control() || is_invisible_format(c)`
-  and nothing else; their output for every character is what 0.11.0 gave.
+  `confirm.rs`'s `hidden(c)` is `is_invisible_format(c)` alone (its caller `shown` keeps its own
+  `is_control` test, which spares `\n` when `line_ends_too` is false); `consent.rs`'s `shown` tests
+  `c.is_control() || is_invisible_format(c)` and nothing else. Their output for every character is
+  what 0.11.0 gave.
 - **The run rule.** `Hook::run_shell` refuses, in this order, with these lines: a type other than
   `command` (`TEXT_RUN_ONLY_COMMAND`), no command (`TEXT_RUN_NO_COMMAND`), an event outside
   `HOOK_EVENTS` (`TEXT_RUN_UNKNOWN_EVENT`, "Peroun does not know this hook's event"), an `args`
@@ -82,8 +84,8 @@ pub const MAX_FUNC_CONTEXT_BYTES: usize;                                  // con
   holding U+E0041, as it refuses a bidirectional control.
 - `confirmations_show_tags_as_codes_unchanged` (`app/src-tauri/tests/config_shared_rules.rs`):
   `confirm_text` and `run_text` show U+E0041 as `<U+E0041>`, a bidirectional control and a control
-  character as before, and plain text unchanged; the output for a fixed set of strings equals
-  0.11.0's, byte for byte.
+  character as before, a `\n` inside a command kept as a line where 0.11.0 kept it, and plain
+  text unchanged; the output for a fixed set of strings equals 0.11.0's, byte for byte.
 - `run_shell_by_member` (`crates/peroun-config/tests/run_rule.rs`): no `shell` is `Default`,
   `"bash"` is `Bash`, `"powershell"` is `PowerShell`.
 - `run_refusal_is_run_shell_err`: for hooks of each refused shape (a `prompt` hook, no command, an

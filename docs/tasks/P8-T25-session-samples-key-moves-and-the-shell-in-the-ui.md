@@ -17,6 +17,7 @@ its result; the Environment form moves the agent's key into a connection profile
 ## Files
 
 - Modify: `app/ui/src/config/hooks/TestRun.tsx`, `app/ui/src/config/forms/EnvForm.tsx`,
+  `app/ui/src/config/forms/review.tsx` (`Done` gains the save's `warning`, nothing else),
   `app/ui/src/config/hooks.css`
 - Tests: new `app/ui/tests/config-samples/**`
 - Changelog: none (the core tasks' fragments describe the features)
@@ -36,8 +37,9 @@ its result; the Environment form moves the agent's key into a connection profile
   connection profile". It opens an inline field "Profile name" (1 to `MAX_PROFILE_NAME_CHARS`
   characters, checked before sending, with the count) and "Review", which calls
   `configMoveKey(itemId, name, profileName)` and opens the review dialog with the preview, its
-  warning shown as Plan 8's dialog shows warnings. The value is never read, shown or sent by the
-  webview: the row's hidden value stays "Hidden".
+  warning shown as Plan 8's dialog shows warnings. After the save, a `ConfigSaved.warning` (backups
+  that still hold the key) shows as a status line under the form. The value is never read, shown
+  or sent by the webview: the row's hidden value stays "Hidden".
 - **Refusals.** Any line the core answers (a ruled level, `TEXT_KEY_NOT_STORED`, `TEXT_KEY_IN_BOTH`,
   a refused shell) is shown as the error of the action that asked.
 
@@ -74,7 +76,7 @@ export const MAX_PROFILE_NAME_CHARS: number;                         // app/ui/s
   read-only level.
 - `move_key_asks_a_name_and_reviews`: an empty name and one past `MAX_PROFILE_NAME_CHARS` disable
   Review; a valid one calls the wrapper with the item id, the name and the profile name, and opens
-  the review dialog with the warning.
+  the review dialog with the warning; a saved answer with a `warning` shows it under the form.
 - `move_key_never_sends_a_value`: no wrapper call carries anything but those three strings, and
   the row still shows "Hidden".
 - `refusals_show_their_line`: a rejected move and a rejected sample each show the core's line.
