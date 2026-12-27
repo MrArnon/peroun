@@ -62,6 +62,8 @@ pub enum EditError {
     InUse,
     Linked,
     Failed,
+    /// A file to be created is already there.
+    Exists,
 }
 
 /// SHA-256 of `bytes` as 64 lower-case hex digits.

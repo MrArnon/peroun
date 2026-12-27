@@ -29,6 +29,8 @@ export type ViewerTab = {
   cwd: string | null;
   /** Bumped by each open of an open tab, so the same line or mode applies again. */
   opened?: number;
+  /** Opened by the configuration view as a config file. */
+  config?: boolean;
 };
 
 export type Pane = { id: number; tabs: string[]; active: string | null; error: string | null };
@@ -106,6 +108,7 @@ export type Action =
       // The workspace places a side open before dispatching; the reducer ignores it.
       side?: boolean;
       cwd?: string;
+      config?: boolean;
       paneId?: number;
       afterTabId?: string;
     }
@@ -759,7 +762,10 @@ function openViewer(
   if (old?.kind === "viewer") {
     const mode: ViewerMode = a.edit || old.mode === "edit" ? "edit" : (a.mode ?? "file");
     const opened = (old.opened ?? 0) + 1;
-    const tabs = state.tabs.map((t) => (t === old ? { ...old, line, column, mode, opened } : t));
+    const config = old.config || a.config ? { config: true } : {};
+    const tabs = state.tabs.map((t) =>
+      t === old ? { ...old, line, column, mode, opened, ...config } : t,
+    );
     return step({ ...state, tabs }, { type: "activate", tabId: id });
   }
   const tab: Tab = {
@@ -771,6 +777,7 @@ function openViewer(
     column,
     mode: a.edit ? "edit" : (a.mode ?? "file"),
     cwd: a.cwd ?? null,
+    ...(a.config ? { config: true } : {}),
   };
   return addTabs(state, [tab], true, a.paneId, a.afterTabId);
 }

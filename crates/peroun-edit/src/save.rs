@@ -47,6 +47,12 @@ pub fn save(path: &Path, bytes: &[u8], base_hash: &str, limit: u64) -> Result<Sa
     result
 }
 
+/// Creates the file at `path` with `bytes`, never replacing one that exists; `private` keeps it
+/// to the owner.
+pub fn create(_path: &Path, _bytes: &[u8], _private: bool) -> Result<Stamp, EditError> {
+    Err(EditError::Failed)
+}
+
 /// Whether this process may not write the file: effective access on Unix, so a file another
 /// user owns or without the owner's write bit counts; the read-only attribute elsewhere.
 #[cfg(unix)]

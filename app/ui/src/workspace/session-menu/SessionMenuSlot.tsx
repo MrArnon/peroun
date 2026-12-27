@@ -17,6 +17,8 @@ export type MenuProps = {
   y?: number;
   opener: HTMLElement;
   onClose: () => void;
+  /** Restarts the live session `key` (closed, then resumed by its id). */
+  onRestart?: (key: string) => void;
 };
 
 export type ListMenuProps = {
@@ -66,7 +68,7 @@ export const readLater = (id: string) => {
     );
 };
 
-export function useSessionMenu() {
+export function useSessionMenu(onRestart?: (key: string) => void) {
   const [at, setAt] = useState<Omit<MenuProps, "onClose"> | null>(null);
   // Rows that have the menu carry their session id.
   const open = (e: MouseEvent | KeyboardEvent) => {
@@ -80,7 +82,12 @@ export function useSessionMenu() {
   };
   const slot = at ? (
     <Suspense>
-      <SessionMenu key={`${at.id}${at.x}${at.y}`} {...at} onClose={() => setAt(null)} />
+      <SessionMenu
+        key={`${at.id}${at.x}${at.y}`}
+        {...at}
+        onClose={() => setAt(null)}
+        onRestart={onRestart}
+      />
     </Suspense>
   ) : null;
   return { open, slot };

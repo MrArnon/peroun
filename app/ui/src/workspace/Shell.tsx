@@ -16,6 +16,7 @@ type Props = {
   sessionActions?: ReactNode;
   settings: ReactNode;
   extensions: ReactNode;
+  config?: ReactNode;
   files: ReactNode;
   search: ReactNode;
   // The shown view, null when the sidebar is closed.
@@ -27,7 +28,7 @@ type Props = {
 };
 
 export function Shell(props: Props) {
-  const { sessions, sessionActions, settings, extensions, files, search } = props;
+  const { sessions, sessionActions, settings, extensions, config, files, search } = props;
   const { problems, status, children, ref, onView } = props;
   const [view, setView] = useState<View>("sessions");
   const [open, setOpen] = useState(true);
@@ -105,7 +106,7 @@ export function Shell(props: Props) {
     if (open && next === view) setOpen(false);
     else show(next);
   };
-  const kept = (name: "files" | "search" | "extensions", node: ReactNode) =>
+  const kept = (name: "files" | "search" | "extensions" | "config", node: ReactNode) =>
     seen.has(name) && (
       <div
         className="sidebar-view"
@@ -136,6 +137,7 @@ export function Shell(props: Props) {
           "extensions",
           <ExtensionsShown value={open && view === "extensions"}>{extensions}</ExtensionsShown>,
         )}
+        {kept("config", config)}
         {view === "settings" && (
           <div
             className="sidebar-view"

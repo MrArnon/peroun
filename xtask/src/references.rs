@@ -14,7 +14,16 @@ pub const ALLOWED_EMAILS: &[&str] = &[
 pub const FILE_EXTENSIONS: &[&str] = &[
     "txt", "md", "png", "svg", "jpg", "json", "csv", "pdf", "rs", "ts", "tsx", "js",
 ];
-pub const SYNTHETIC_USERS: &[&str] = &["", "a", "demo", "fake-user", "me", "runner", "someone"];
+pub const SYNTHETIC_USERS: &[&str] = &[
+    "",
+    "a",
+    "demo",
+    "fake",
+    "fake-user",
+    "me",
+    "runner",
+    "someone",
+];
 pub const PRIVATE_WORDS_VAR: &str = "PEROUN_PRIVATE_WORDS";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

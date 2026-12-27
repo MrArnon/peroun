@@ -247,8 +247,9 @@ export function EditorView(props: EditorProps) {
     saving: false,
     disk: null,
   });
-  const live = useRef({ file, visible, name, onMode });
-  live.current = { file, visible, name, onMode };
+  const { beforeSave } = props;
+  const live = useRef({ file, visible, name, onMode, beforeSave });
+  live.current = { file, visible, name, onMode, beforeSave };
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overlaySeq = useRef(0);
   const lastReload = useRef(props.reloadKey);
@@ -383,6 +384,19 @@ export function EditorView(props: EditorProps) {
     if (!view) return false;
     const doc = view.state.doc;
     const overlay = s.setup.overlay;
+    const gate = live.current.beforeSave;
+    if (gate) {
+      s.saving = true;
+      let go = false;
+      try {
+        go = await gate(doc.toString(), write);
+      } catch (e) {
+        setProblem({ text: message(e), reload: false });
+      } finally {
+        s.saving = false;
+      }
+      if (!go || s.view !== view || !s.base) return false;
+    }
     view.dispatch({ effects: overlay.markSent.of(null) });
     s.saving = true;
     let out: Awaited<ReturnType<typeof editorSave>>;
@@ -410,6 +424,11 @@ export function EditorView(props: EditorProps) {
     if (out.kind === "conflict") {
       s.disk = out.disk;
       setConflict({ disk: out.disk });
+      return false;
+    }
+    if (out.kind === "invalid" || out.kind === "cancelled") {
+      const first = out.kind === "invalid" ? out.problems[0] : undefined;
+      setProblem({ text: first ? `Not saved: ${first.message}` : "Not saved", reload: false });
       return false;
     }
     s.base = out.base;

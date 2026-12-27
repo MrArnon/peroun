@@ -8,6 +8,8 @@ export type OpenFileOptions = {
   edit?: boolean;
   // The next pane, made if needed.
   side?: boolean;
+  // A config file the configuration view opened; its saves are reviewed first.
+  config?: boolean;
 };
 export type OpenFile = (path: string, opts?: OpenFileOptions) => void;
 

@@ -14,6 +14,7 @@ type Props = {
   onOpen: (key: string) => void;
   onDismiss: (key: string) => void;
   onClearClosed: () => void;
+  onRestart?: (key: string) => void;
 };
 
 export function useClosedRemoval(
@@ -42,9 +43,10 @@ export function useClosedRemoval(
   }, [keys, setting, since, remove]);
 }
 
-export function LiveSessions({ sessions, attention, onOpen, onDismiss, onClearClosed }: Props) {
+export function LiveSessions(props: Props) {
+  const { sessions, attention, onOpen, onDismiss, onClearClosed, onRestart } = props;
   useSessionMarks();
-  const menu = useSessionMenu();
+  const menu = useSessionMenu(onRestart);
   const { list } = useContext(AgentsContext);
   return (
     <section

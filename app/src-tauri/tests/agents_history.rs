@@ -203,6 +203,7 @@ fn live(key: &str, agent_id: Option<&str>) -> LiveSession {
         agent_session_id: Some("fake-acp-session".to_string()),
         profile_id: None,
         permission_mode: None,
+        model: None,
         state: "closed".to_string(),
         agent_id: agent_id.map(str::to_string),
     }

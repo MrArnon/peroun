@@ -120,6 +120,8 @@ export type LiveSession = {
   profileId: string | null;
   /** The mode the session was started with; null when the user's settings decide. */
   permissionMode?: string | null;
+  /** The model the start named; null when the owner's settings decide. */
+  model?: string | null;
   state: AgentState;
   /** `null` (or absent, in sessions made in the webview) for the default agent. */
   agentId?: string | null;
@@ -430,7 +432,10 @@ export type EditorText = {
   readOnly: string | null;
 };
 export type SaveOutcome =
-  { kind: "saved"; base: EditBase } | { kind: "conflict"; disk: EditBase | null };
+  | { kind: "saved"; base: EditBase }
+  | { kind: "conflict"; disk: EditBase | null }
+  | { kind: "invalid"; problems: Problem[] }
+  | { kind: "cancelled" };
 export type FolderEntry = { name: string; kind: "file" | "folder" | "link"; inside: boolean };
 export type FolderList = {
   root: string;
@@ -523,3 +528,116 @@ export type LanguageInfo = {
 
 export const editorDirty = (count: number) => invoke<void>("editor_dirty", { count });
 export const editorExit = () => invoke<void>("editor_exit");
+
+// The agent configuration's shared types; the configuration views reach them through
+// `config/types.ts` and call the core only through `config/configApi.ts`.
+export type Level = "managed" | "commandLine" | "local" | "project" | "user";
+export type ItemKind =
+  "settings" | "instructions" | "memory" | "agent" | "command" | "skill" | "outputStyle";
+export type ConfigItem = {
+  id: string;
+  level: Level;
+  kind: ItemKind;
+  name: string;
+  path: string;
+  description: string | null;
+  problem: string | null;
+  readOnly: string | null;
+  shadowedBy: Level | null;
+};
+export type LevelInfo = {
+  level: Level;
+  root: string | null;
+  readOnly: string | null;
+  items: ConfigItem[];
+  truncated: number;
+  unreadable: number;
+};
+// partly: a string with its secret-looking words masked
+export type Masked =
+  { kind: "plain"; value: unknown } | { kind: "hidden" } | { kind: "partly"; text: string };
+export type SettingRow = { path: string; level: Level; value: Masked; overridden: boolean };
+export type SettingsView = {
+  level: Level;
+  itemId: string | null;
+  baseHash: string | null;
+  rows: SettingRow[];
+  problem: string | null;
+  secret: boolean;
+};
+// id: "<settings item id>/<key>", or "<settings item id>/off-<key>" for a hook turned off;
+// command masked word by word
+export type HookRow = {
+  id: string;
+  level: Level;
+  event: string;
+  matcher: string | null;
+  type: string;
+  command: string;
+  commandHidden: boolean;
+  timeout: number | null;
+  on: boolean;
+  editable: boolean;
+  runnable: boolean;
+};
+// allHooksOff: every level whose file sets disableAllHooks: true
+export type ConfigOverview = {
+  folder: string | null;
+  levels: LevelInfo[];
+  settings: SettingsView[];
+  effective: SettingRow[];
+  hooks: HookRow[];
+  allHooksOff: Level[];
+  provenance: string | null;
+  status: string | null;
+  commandLine: { model: string | null; mode: string | null; profile: string | null } | null;
+};
+export type ConfigTarget = { level: Level; folder: string | null };
+// no value may hold the mask; at a masked path only remove, removeAt, move and replaceHidden
+export type SettingsEdit =
+  | { op: "set"; path: string[]; value: unknown }
+  | { op: "remove"; path: string[] }
+  | { op: "insert"; path: string[]; index: number; value: unknown }
+  | { op: "removeAt"; path: string[]; index: number }
+  | { op: "move"; path: string[]; from: number; to: number }
+  | { op: "replaceHidden"; path: string[]; value: string };
+export type Problem = { path: string; message: string };
+export type Reach = { sessions: number; restart: number; categories: string[] };
+// previewId null: there are problems, or the preview is an editor check;
+// commands: each code change as "<place>: <text masked word by word>"
+export type Preview = {
+  previewId: string | null;
+  label: string;
+  path: string;
+  diff: FileDiff;
+  problems: Problem[];
+  warnings: string[];
+  commands: string[];
+  reach: Reach;
+};
+export type ConfigSaved =
+  | { kind: "saved"; itemId: string }
+  | { kind: "conflict" }
+  | { kind: "cancelled" }
+  | { kind: "invalid"; problems: Problem[] };
+export type Backup = { id: string; ms: number; bytes: number };
+// command null: keep the hook's command as the file holds it
+export type HookInput = {
+  event: string;
+  matcher: string | null;
+  command: string | null;
+  timeout: number | null;
+};
+// stillOpen: an output was still held open after the exit; reading stopped
+export type HookRun = {
+  code: number | null;
+  timedOut: boolean;
+  ms: number;
+  stdout: string;
+  stderr: string;
+  stdoutCut: number;
+  stderrCut: number;
+  outcome: "continues" | "context" | "blocks" | "error";
+  decision: string | null;
+  stillOpen: boolean;
+};

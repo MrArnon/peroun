@@ -1,12 +1,13 @@
 import { Icon } from "../ui/icons";
 
-export type View = "sessions" | "files" | "search" | "extensions" | "settings";
+export type View = "sessions" | "files" | "search" | "extensions" | "config" | "settings";
 
 export const VIEW_TITLE: Record<View, string> = {
   sessions: "Sessions",
   files: "Files",
   search: "Search",
   extensions: "Plugins and MCP",
+  config: "Agent configuration",
   settings: "Settings",
 };
 
@@ -50,6 +51,7 @@ export function ActivityBar({ active, onSelect, problems = 0 }: Props) {
       {item("files")}
       {item("search")}
       {item("extensions", problems)}
+      {item("config")}
       <div className="activity-end">{item("settings")}</div>
     </nav>
   );

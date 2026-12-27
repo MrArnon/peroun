@@ -51,8 +51,18 @@ pub struct EditorText {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SaveOutcome {
-    Saved { base: EditBase },
-    Conflict { disk: Option<EditBase> },
+    Saved {
+        base: EditBase,
+    },
+    Conflict {
+        disk: Option<EditBase>,
+    },
+    /// A config file whose new text fails its checks; nothing was written.
+    Invalid {
+        problems: Vec<peroun_config::Problem>,
+    },
+    /// The owner cancelled a native confirmation; nothing was written.
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

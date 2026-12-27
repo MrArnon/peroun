@@ -1,6 +1,8 @@
 use std::io::Read;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
+use peroun_config::Roots;
+use peroun_config::locations::roots;
 use tauri::{AppHandle, Manager};
 
 use super::access::{Granted, ViewerState};
@@ -8,6 +10,7 @@ use super::kind::{
     HEAD_BYTES, TEXT_LIMIT, detect, language_hint, limit_for, media_type, open_regular, utf16_units,
 };
 use super::{FileStamp, RepoPath, TextContent, TextEncoding, ViewKind, ViewerFile};
+use crate::config::files::text_refused;
 use crate::{OpenAction, ResolvedPaths, check_known, entry_facts, known_folders, open_action};
 
 pub const UNREADABLE: &str = "The file could not be read";
@@ -15,11 +18,7 @@ pub const TOO_LARGE: &str = "Too large to show here";
 pub const CHANGED: &str = "The file changed; open it again";
 
 /// What the UI is told about a file it may now read by `id`.
-pub fn file_facts(
-    id: String,
-    granted: &Granted,
-    known: &[std::path::PathBuf],
-) -> Result<ViewerFile, String> {
+pub fn file_facts(id: String, granted: &Granted, known: &[PathBuf]) -> Result<ViewerFile, String> {
     let path = &granted.path;
     let meta = std::fs::metadata(path).map_err(|_| UNREADABLE)?;
     let head = read_head(path)?;
@@ -56,7 +55,7 @@ pub fn display_path(canonical: &Path) -> String {
 }
 
 /// [`display_path`] as a path: links, tabs and the core's own lookups share this one form.
-pub fn plain_path(canonical: std::path::PathBuf) -> std::path::PathBuf {
+pub fn plain_path(canonical: PathBuf) -> PathBuf {
     crate::links::plain_form(canonical)
 }
 
@@ -203,7 +202,7 @@ fn relative_path(path: &Path, root: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
-fn in_repo(root: &Path, known: &[std::path::PathBuf]) -> bool {
+fn in_repo(root: &Path, known: &[PathBuf]) -> bool {
     check_known(&root.to_string_lossy(), known).is_ok()
         && root.ancestors().any(|dir| dir.join(".git").exists())
 }
@@ -231,7 +230,7 @@ async fn blocking<T: Send + 'static>(
 fn facts_for(
     state: &ViewerState,
     (id, granted): (String, Granted),
-    known: &[std::path::PathBuf],
+    known: &[PathBuf],
 ) -> Result<ViewerFile, String> {
     let facts = file_facts(id.clone(), &granted, known).inspect_err(|_| state.close(&id))?;
     state.record_kind(&id, facts.kind.clone());
@@ -263,7 +262,7 @@ pub async fn viewer_pick(app: AppHandle) -> Result<Option<ViewerFile>, String> {
     .await
 }
 
-fn pick_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+fn pick_file(app: &AppHandle) -> Option<PathBuf> {
     use tauri_plugin_dialog::DialogExt;
     let mut dialog = app.dialog().file().set_title("Open File");
     if let Some(window) = app.get_webview_window("main") {
@@ -285,10 +284,25 @@ pub async fn viewer_open_relative(
     .await
 }
 
+/// Refuses, with its line, a config path that may not reach the webview as text.
+pub fn text_allowed(granted: &Granted, roots: &Roots, known: &[PathBuf]) -> Result<(), String> {
+    match text_refused(&granted.path, roots, known) {
+        Some(line) => Err(line.to_string()),
+        None => Ok(()),
+    }
+}
+
+// The routing roots come from the agent's environment, so they name its config directory.
+fn text_allowed_in(app: &AppHandle, granted: &Granted) -> Result<(), String> {
+    let roots = roots(&crate::config::agent_env(app), None);
+    text_allowed(granted, &roots, &known_folders(app))
+}
+
 #[tauri::command]
 pub async fn viewer_text(app: AppHandle, id: String) -> Result<TextContent, String> {
-    blocking(app, move |_, state| {
+    blocking(app, move |app, state| {
         let (granted, opened) = state.granted_as(&id)?;
+        text_allowed_in(app, &granted)?;
         read_text_as(&granted, opened.as_ref())
     })
     .await
@@ -296,8 +310,9 @@ pub async fn viewer_text(app: AppHandle, id: String) -> Result<TextContent, Stri
 
 #[tauri::command]
 pub async fn viewer_bytes(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
-    blocking(app, move |_, state| {
+    blocking(app, move |app, state| {
         let (granted, opened) = state.granted_as(&id)?;
+        text_allowed_in(app, &granted)?;
         read_bytes_as(&granted, opened.as_ref()).map(tauri::ipc::Response::new)
     })
     .await

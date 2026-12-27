@@ -3,6 +3,7 @@ pub mod agents;
 mod attachments;
 mod changes;
 mod commands;
+pub mod config;
 pub mod editor;
 mod extensions;
 pub mod files;
@@ -119,6 +120,8 @@ pub fn run() {
             }));
             extensions::commands::start_ticks(app.handle().clone());
             let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+            let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            app.manage(state::config_state(&app_data, &config_dir));
             app.manage(agents::AgentsState::load(config_dir));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             app.manage(AttachmentState::default());
@@ -289,7 +292,24 @@ pub fn run() {
             agent::acp::agents_describe,
             agent::acp::agent_set_agent_mode,
             agent::acp::agent_set_config,
-            agent::acp::agent_authenticate
+            agent::acp::agent_authenticate,
+            config::config_overview,
+            config::config_stamps,
+            config::config_preview,
+            config::config_save,
+            config::config_open,
+            config::config_check,
+            config::config_new,
+            config::config_delete,
+            config::config_backups,
+            config::config_restore,
+            config::config_forget_backups,
+            config::config_pick_folder,
+            config::config_hook_edit,
+            config::config_hook_remove,
+            config::config_hook_set_on,
+            config::config_hook_sample,
+            config::config_hook_run
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

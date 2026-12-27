@@ -22,3 +22,4 @@ supersedes an earlier one and both say so.
 | [0015](0015-language-servers.md) | Language servers are the owner's programs, run by a bounded client in the core | Accepted |
 | [0016](0016-agent-programs.md) | Other agents' programs | Accepted |
 | [0017](0017-windows-process-control.md) | Windows process control | Accepted |
+| [0018](0018-agent-configuration-writes.md) | Agent configuration writes | Proposed |

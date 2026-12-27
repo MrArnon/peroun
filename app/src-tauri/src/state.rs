@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
+use crate::config::types::ConfigState;
 use crate::pty::PtyHub;
 use anyhow::Result;
 use peroun_index::{Indexer, Store, SyncReport, WatcherHandle, spawn_watcher};
@@ -288,6 +289,15 @@ fn run_index(
         }
         Err(e) => lock(status).last_error = Some(format!("live updates unavailable: {e}")),
     }
+}
+
+/// The configuration view's state: backups in Peroun's data folder, the record of turned-off
+/// hooks in its config folder.
+pub fn config_state(data_dir: &Path, config_dir: &Path) -> ConfigState {
+    ConfigState::new(
+        data_dir.join("config-backups"),
+        config_dir.join("agent-config.json"),
+    )
 }
 
 #[cfg(test)]

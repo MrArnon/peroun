@@ -552,6 +552,7 @@ mod tests {
             agent_session_id: None,
             profile_id: None,
             permission_mode: None,
+            model: None,
             state: "closed".into(),
             agent_id: Some(id),
         };

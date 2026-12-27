@@ -339,8 +339,59 @@ fn machete(root: &Path) -> Outcome {
     run(&mut cmd(root, "cargo", &["machete"]))
 }
 
+/// The variables a test suite gets so no test reads or writes the owner's home: each names
+/// `<root>/target/test-home/<pid>`. The tool homes are left to the parent's environment.
+pub fn test_home_env(root: &Path, pid: u32) -> Vec<(&'static str, PathBuf)> {
+    let folder = root.join("target").join("test-home").join(pid.to_string());
+    [
+        "HOME",
+        "USERPROFILE",
+        "CLAUDE_CONFIG_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_STATE_HOME",
+        "APPDATA",
+        "LOCALAPPDATA",
+    ]
+    .into_iter()
+    .map(|name| (name, folder.clone()))
+    .collect()
+}
+
+/// Runs `c` with the test home: the folder made empty first and removed after.
+fn with_test_home(root: &Path, c: &mut Command) -> Outcome {
+    let vars = test_home_env(root, std::process::id());
+    let Some((_, folder)) = vars.first() else {
+        return run(c);
+    };
+    let _ = fs::remove_dir_all(folder);
+    if let Err(e) = fs::create_dir_all(folder) {
+        return Outcome::Fail(format!("cannot make {}: {e}", folder.display()));
+    }
+    keep_tool_homes(c);
+    c.envs(vars.iter().map(|(name, value)| (*name, value)));
+    let outcome = run(c);
+    let _ = fs::remove_dir_all(folder);
+    outcome
+}
+
+// Tools that find their homes from HOME would look in the test home; they keep the real ones.
+fn keep_tool_homes(c: &mut Command) {
+    let real = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    for (name, under) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
+        if std::env::var_os(name).is_none()
+            && let Some(home) = &real
+        {
+            c.env(name, home.join(under));
+        }
+    }
+}
+
 fn nextest(root: &Path) -> Outcome {
-    run(&mut cmd(
+    let mut c = cmd(
         root,
         "cargo",
         &[
@@ -350,7 +401,8 @@ fn nextest(root: &Path) -> Outcome {
             "--locked",
             "--no-tests=pass",
         ],
-    ))
+    );
+    with_test_home(root, &mut c)
 }
 
 fn vitest(root: &Path) -> Outcome {
@@ -361,11 +413,24 @@ fn vitest(root: &Path) -> Outcome {
         ("app/ui", ui_exists(root)),
         ("sidecar", sidecar_exists(root)),
     ] {
-        if present && let Outcome::Fail(msg) = npm_script(root, "test:run", Some(dir)) {
+        if present && let Outcome::Fail(msg) = npm_test_run(root, dir) {
             return Outcome::Fail(format!("{dir}: {msg}"));
         }
     }
     Outcome::Pass
+}
+
+// `npm run test:run` in one workspace, with the test home.
+fn npm_test_run(root: &Path, dir: &str) -> Outcome {
+    if let Err(o) = npm_ready(root) {
+        return o;
+    }
+    let mut c = cmd(
+        root,
+        "npm",
+        &["run", "--silent", "test:run", "--workspace", dir],
+    );
+    with_test_home(root, &mut c)
 }
 
 fn tsc(root: &Path) -> Outcome {

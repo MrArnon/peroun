@@ -3,6 +3,7 @@ import { createAcpBackend } from "./acp/backend.js";
 import { describe, listSessions } from "./acp/list.js";
 import { setProcessReporter, stopAllAgents } from "./acp/processes.js";
 import { claudeVersion, createClaudeBackend, type QueryFn } from "./claude/backend.js";
+import { resolveConfig } from "./claude/config.js";
 import { readAgentSettings } from "./claude/settings.js";
 import type { AgentLaunch } from "./protocol.js";
 import { runStdio } from "./stdio.js";
@@ -29,6 +30,11 @@ void runStdio(process.stdin, process.stdout, backend, {
     process.stdin.pause();
   },
   log: (message) => console.error(message),
-  extra: { acp: createAcpBackend({ env: startEnv }), tools, stopAgents: stopAllAgents },
+  extra: {
+    acp: createAcpBackend({ env: startEnv }),
+    tools,
+    stopAgents: stopAllAgents,
+    config: { resolve: (cwd: string) => resolveConfig(cwd) },
+  },
   onServer: (server) => setProcessReporter(server.processReport),
 });

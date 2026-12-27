@@ -17,6 +17,7 @@ import {
   type AgentEvent,
   type AgentLaunch,
   type AgentResponse,
+  type ConfigProvenance,
   encode,
   isEffortLevel,
   isPermissionMode,
@@ -190,6 +191,8 @@ function parseResponse(v: unknown): AgentResponse {
 export type ServerExtra = {
   acp?: AgentBackend;
   tools?: AgentTools;
+  /** Asks the agent's own settings merge which source each setting comes from. */
+  config?: { resolve(cwd: string): Promise<ConfigProvenance> };
   /** Stops agent programs no session holds yet, such as listings, checks and starts. */
   stopAgents?: () => Promise<void>;
 };
@@ -446,6 +449,12 @@ export function createServer(
         if (!extra.tools)
           throw new RpcError(METHOD_NOT_FOUND, "this sidecar cannot describe agents");
         return await extra.tools.describe(agent, cwd);
+      }
+      case "config/resolve": {
+        const cwd = absolutePath(objectParams(params).cwd, "cwd");
+        if (!extra.config)
+          throw new RpcError(METHOD_NOT_FOUND, "this sidecar cannot read settings");
+        return await extra.config.resolve(cwd);
       }
       case "session/close": {
         const p = objectParams(params);

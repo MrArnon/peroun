@@ -14,6 +14,8 @@ export type ViewerTabProps = {
   openFile: OpenFile;
   column?: number | null;
   agentBusy?: boolean;
+  // Opened by the configuration view as a config file.
+  config?: boolean;
   // line: where edit mode starts
   onMode?: (mode: ViewerMode, line?: number) => void;
 };

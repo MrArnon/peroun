@@ -44,6 +44,7 @@ import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
+import { ConfigViewSlot } from "../config/ConfigViewSlot";
 import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { QuickOpenSlot } from "../quickopen/QuickOpenSlot";
@@ -872,6 +873,8 @@ export function Workspace() {
   };
 
   const openLive = (key: string) => dispatch({ type: "activate", tabId: `chat:${key}` });
+  // The session menu's restart; it does nothing until the menu offers it.
+  const restartLive = (_key: string) => {};
 
   const openTranscript = (session: TranscriptSource & { gitBranch?: string | null }) => {
     if (session.gitBranch) transcriptBranches.current.set(session.id, session.gitBranch);
@@ -1136,6 +1139,7 @@ export function Workspace() {
             epoch={viewerEpoch(state, t)}
             openFile={openerFor(t.id)}
             agentBusy={busyFolders.some((f) => inside(f, t.path))}
+            config={t.config}
             onMode={modeFor(t.id)}
           />
         );
@@ -1198,6 +1202,7 @@ export function Workspace() {
             attention={state.attention}
             onOpen={openLive}
             onDismiss={(key) => dispatch({ type: "dismissLive", key })}
+            onRestart={restartLive}
             onClearClosed={() =>
               removeLive(
                 state.live
@@ -1214,6 +1219,13 @@ export function Workspace() {
         </>
       }
       settings={<SettingsSlot onProfilesChanged={loadProfileNames} />}
+      config={
+        <ConfigViewSlot
+          folders={folders.map((path) => ({ path, label: lastSegment(path) }))}
+          visible={shownView === "config"}
+          openEditor={(path) => openerFor("config")(path, { edit: true, config: true })}
+        />
+      }
       extensions={
         <ExtensionsSlot
           onOpenTerminal={openCommandTerminal}
