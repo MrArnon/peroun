@@ -11,8 +11,16 @@ function ago(ms: number) {
 
 type Props = { reading: boolean; error: string | null; readAt: number | null; onRefresh(): void };
 
+// A refresh the owner asked for: waiting for its read, reading, then the readAt it ended on.
+type Asked = "waiting" | "reading" | number | null;
+
 export function Status({ reading, error, readAt, onRefresh }: Props) {
   const [now, setNow] = useState(() => Date.now());
+  const [asked, setAsked] = useState<Asked>(null);
+  useEffect(() => {
+    if (reading && asked === "waiting") setAsked("reading");
+    else if (!reading && asked === "reading") setAsked(readAt ?? -1);
+  }, [reading, readAt, asked]);
   useEffect(() => {
     if (readAt === null) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -32,12 +40,25 @@ export function Status({ reading, error, readAt, onRefresh }: Props) {
       : readAt !== null
         ? ago(Math.max(0, now - readAt))
         : "";
+  // Polls re-read and the age ticks, so only errors and asked refreshes are announced.
+  const failed = error !== null && !reading;
+  const announced =
+    failed || asked === "waiting" || asked === "reading" || (asked === readAt && line === ago(0));
+  const tone = failed ? "cfg-error" : undefined;
   return (
     <div className="cfg-status">
-      <span role="status" className={error !== null && !reading ? "cfg-error" : undefined}>
-        {line}
+      <span role="status" className={tone}>
+        {announced ? line : ""}
       </span>
-      <button type="button" className="cfg-button" onClick={onRefresh}>
+      {!announced && <span className={tone}>{line}</span>}
+      <button
+        type="button"
+        className="cfg-button"
+        onClick={() => {
+          setAsked("waiting");
+          onRefresh();
+        }}
+      >
         Refresh
       </button>
     </div>
