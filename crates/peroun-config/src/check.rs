@@ -557,8 +557,15 @@ pub fn markdown_code_keys(kind: ItemKind, text: &str) -> Vec<CodeKey> {
         _ => return Vec::new(),
     };
     let mut out = Vec::new();
-    let body = match crate::front::read(text) {
+    let body = match crate::front::read_all(text) {
         Ok(Some(block)) => {
+            if block.error.is_some() {
+                out.push(key(
+                    "The front matter, which Peroun cannot read whole".into(),
+                    "front matter",
+                    text[block.inner.0..block.inner.1].to_string(),
+                ));
+            }
             for (name, lines) in block.lines {
                 if fields.contains(&name.as_str()) {
                     out.push(key(format!("The front matter's `{name}`"), &name, lines));
@@ -639,9 +646,9 @@ pub fn bypass_set(old: Option<&Value>, new: &Value) -> Vec<String> {
 }
 
 pub fn markdown_bypass_set(old: Option<&str>, new: &str) -> bool {
-    let bypass =
-        |text: &str| crate::front::field(text, "permissionMode").is_some_and(|m| m == BYPASS_MODE);
-    bypass(new) && !old.is_some_and(bypass)
+    let key = "permissionMode";
+    crate::front::may_hold(new, key, BYPASS_MODE)
+        && !old.is_some_and(|old| crate::front::holds(old, key, BYPASS_MODE))
 }
 
 pub fn guard_keys(value: &Value) -> Vec<CodeKey> {
@@ -713,4 +720,57 @@ pub fn lost_guards(old: &[CodeKey], new: &[CodeKey]) -> Vec<CodeKey> {
         })
         .cloned()
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(mode: &str) -> String {
+        format!("---\nname: sample\ndescription: Sample\npermissionMode: {mode}\n---\nBody.\n")
+    }
+
+    #[test]
+    fn bypass_in_any_yaml_form_is_set() {
+        for mode in [
+            "bypassPermissions # skip",
+            "\"bypassPermissions\" # skip",
+            ">-\n  bypassPermissions",
+            "|\n  bypassPermissions\n",
+        ] {
+            assert!(markdown_bypass_set(None, &agent(mode)), "{mode:?}");
+            assert!(markdown_bypass_set(Some(&agent("plan")), &agent(mode)));
+            assert!(!markdown_bypass_set(Some(&agent(mode)), &agent(mode)));
+        }
+        let note = agent("plan # not bypassPermissions");
+        assert!(markdown_bypass_set(
+            Some(&note),
+            &agent("bypassPermissions")
+        ));
+        let unreadable = "---\nname: sample\n\"permissionMode\": bypassPermissions\n---\n";
+        assert!(markdown_bypass_set(None, unreadable));
+    }
+
+    #[test]
+    fn long_front_matter_keeps_its_code_keys() {
+        let pad = "a".repeat(crate::limits::MAX_FRONT_MATTER_BYTES);
+        let skill = format!(
+            "---\ndescription: {pad}\nhooks:\n  Stop: []\npermissionMode: bypassPermissions\n---\n"
+        );
+        let keys: Vec<_> = markdown_code_keys(ItemKind::Skill, &skill)
+            .into_iter()
+            .map(|k| k.key)
+            .collect();
+        assert_eq!(keys, ["hooks", "permissionMode"]);
+        assert!(markdown_bypass_set(None, &skill));
+    }
+
+    #[test]
+    fn unreadable_front_matter_is_one_code_key() {
+        let text = "---\ndescription: Sample\n\"hooks\": {}\n---\nBody.\n";
+        let keys = markdown_code_keys(ItemKind::Agent, text);
+        assert_eq!(keys.len(), 1);
+        assert_eq!(keys[0].text, "description: Sample\n\"hooks\": {}\n");
+        assert!(new_code(&keys, &markdown_code_keys(ItemKind::Agent, text)).is_empty());
+    }
 }

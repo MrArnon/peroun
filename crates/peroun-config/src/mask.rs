@@ -1,6 +1,6 @@
 //! Values that look like secrets, hidden before they reach the webview.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub use peroun_cli::mcp::MASK;
 use peroun_cli::mcp::{is_secret_name, is_secret_value, redact_args};
@@ -8,9 +8,8 @@ use peroun_cli::mcp::{is_secret_name, is_secret_value, redact_args};
 use crate::Doc;
 use crate::document::{Kind, Node};
 
-/// One string's masked form; `env_name` is the name when it is a member of the top-level `env`.
-fn mask_string(text: &str, env_name: Option<&str>) -> String {
-    if env_name.is_some_and(is_secret_name) || is_secret_value(text) {
+fn mask_string(text: &str) -> String {
+    if is_secret_value(text) {
         MASK.to_string()
     } else {
         mask_words(text)
@@ -18,54 +17,59 @@ fn mask_string(text: &str, env_name: Option<&str>) -> String {
 }
 
 pub fn mask(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(key, v)| match (key.as_str(), v) {
-                    ("env", Value::Object(env)) => {
-                        let env = env
-                            .iter()
-                            .map(|(name, v)| (name.clone(), masked(v, Some(name))))
-                            .collect();
-                        (key.clone(), Value::Object(env))
-                    }
-                    _ => (key.clone(), masked(v, None)),
-                })
-                .collect(),
-        ),
-        other => masked(other, None),
-    }
+    masked(value, true)
 }
 
-fn masked(value: &Value, env_name: Option<&str>) -> Value {
+/// `top` is true for the top level, whose `env` members are masked whole by a secret name.
+fn masked(value: &Value, top: bool) -> Value {
     match value {
-        Value::String(text) => Value::String(mask_string(text, env_name)),
-        Value::Array(items) => Value::Array(items.iter().map(|v| masked(v, None)).collect()),
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(k, v)| (k.clone(), masked(v, None)))
-                .collect(),
-        ),
+        Value::String(text) => Value::String(mask_string(text)),
+        Value::Array(items) => Value::Array(items.iter().map(|v| masked(v, false)).collect()),
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                let shown = match v {
+                    Value::Object(env) if top && k == "env" => {
+                        let mut vars = Map::new();
+                        for (name, v) in env {
+                            let v = match is_secret_name(name) {
+                                true => Value::from(MASK),
+                                false => masked(v, false),
+                            };
+                            vars.insert(masked_key(name, &vars), v);
+                        }
+                        Value::Object(vars)
+                    }
+                    _ => masked(v, false),
+                };
+                out.insert(masked_key(k, &out), shown);
+            }
+            Value::Object(out)
+        }
         other => other.clone(),
     }
 }
 
-/// The text with every string value that masking changes written in its masked form.
+/// A key that looks like a secret becomes `MASK`, numbered when that key is taken.
+fn masked_key(key: &str, taken: &Map<String, Value>) -> String {
+    if !is_secret_value(key) {
+        return key.to_string();
+    }
+    let mut n = 1;
+    let mut shown = MASK.to_string();
+    while taken.contains_key(&shown) {
+        n += 1;
+        shown = format!("{MASK} {n}");
+    }
+    shown
+}
+
+/// The text with every string that masking changes, and every secret-named `env` value, written
+/// in its masked form.
 pub fn masked_text(doc: &Doc) -> String {
     let text = doc.text();
     let mut changes = Vec::new();
-    if let Kind::Object(members) = &doc.root().kind {
-        for member in members {
-            match &member.value.kind {
-                Kind::Object(env) if member.key == "env" => {
-                    for var in env {
-                        collect(text, &var.value, Some(&var.key), &mut changes);
-                    }
-                }
-                _ => collect(text, &member.value, None, &mut changes),
-            }
-        }
-    }
+    collect(text, doc.root(), true, &mut changes);
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for (start, end, with) in changes {
@@ -77,30 +81,62 @@ pub fn masked_text(doc: &Doc) -> String {
     out
 }
 
-fn collect(text: &str, node: &Node, env_name: Option<&str>, out: &mut Vec<(usize, usize, String)>) {
+fn collect(text: &str, node: &Node, top: bool, out: &mut Vec<(usize, usize, String)>) {
+    let whole = || Value::from(MASK).to_string();
     match &node.kind {
         Kind::Text => {
             let Ok(value) = serde_json::from_str::<String>(&text[node.start..node.end]) else {
-                out.push((node.start, node.end, Value::from(MASK).to_string()));
+                out.push((node.start, node.end, whole()));
                 return;
             };
-            let shown = mask_string(&value, env_name);
+            let shown = mask_string(&value);
             if shown != value {
                 out.push((node.start, node.end, Value::String(shown).to_string()));
             }
         }
         Kind::Object(members) => {
             for m in members {
-                collect(text, &m.value, None, out);
+                if is_secret_value(&m.key) {
+                    out.push((m.key_start, string_end(text, m.key_start), whole()));
+                }
+                match &m.value.kind {
+                    Kind::Object(env) if top && m.key == "env" => {
+                        for var in env {
+                            if is_secret_value(&var.key) {
+                                out.push((var.key_start, string_end(text, var.key_start), whole()));
+                            }
+                            if is_secret_name(&var.key) {
+                                out.push((var.value.start, var.value.end, whole()));
+                            } else {
+                                collect(text, &var.value, false, out);
+                            }
+                        }
+                    }
+                    _ => collect(text, &m.value, false, out),
+                }
             }
         }
         Kind::List(items) => {
             for item in items {
-                collect(text, item, None, out);
+                collect(text, item, false, out);
             }
         }
         Kind::Other => {}
     }
+}
+
+/// The byte after the JSON string that starts at `start`.
+fn string_end(text: &str, start: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return i + 1,
+            _ => i += 1,
+        }
+    }
+    text.len()
 }
 
 /// Plan 3's word rule over the whitespace-separated words, the whitespace kept as it was.
@@ -141,7 +177,50 @@ pub fn is_masked(value: &Value) -> bool {
     match value {
         Value::String(text) => text.contains(MASK),
         Value::Array(items) => items.iter().any(is_masked),
-        Value::Object(map) => map.values().any(is_masked),
+        Value::Object(map) => map.iter().any(|(k, v)| k.contains(MASK) || is_masked(v)),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    const USER_URL: &str = "https://sample-user:fake-pass-000@example.test/repo";
+
+    #[test]
+    fn secret_named_env_values_of_any_type_are_masked() {
+        let text = r#"{ "env": { "API_TOKEN": 12345, "SECRET_LIST": ["fake-a"], "PATH": 7 } }"#;
+        let value: Value = serde_json::from_str(text).unwrap();
+        let shown = mask(&value);
+        assert_eq!(shown["env"]["API_TOKEN"], json!(MASK));
+        assert_eq!(shown["env"]["SECRET_LIST"], json!(MASK));
+        assert_eq!(shown["env"]["PATH"], json!(7));
+        let doc = crate::document::parse(text).unwrap();
+        let masked = masked_text(&doc);
+        assert!(
+            !masked.contains("12345") && !masked.contains("fake-a"),
+            "{masked}"
+        );
+        assert!(masked.contains("\"PATH\": 7"));
+    }
+
+    #[test]
+    fn secret_looking_keys_are_masked() {
+        let text =
+            format!(r#"{{ "marketplaces": {{ "{USER_URL}": {{ "on": true }}, "plain": 1 }} }}"#);
+        let value: Value = serde_json::from_str(&text).unwrap();
+        let shown = mask(&value);
+        assert!(!shown.to_string().contains("fake-pass-000"));
+        assert!(is_masked(&shown));
+        assert_eq!(shown["marketplaces"]["plain"], json!(1));
+        let masked = masked_text(&crate::document::parse(&text).unwrap());
+        assert!(!masked.contains("fake-pass-000"), "{masked}");
+        assert!(
+            masked.contains(r#""•••": { "on": true }, "plain": 1"#),
+            "{masked}"
+        );
     }
 }
