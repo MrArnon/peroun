@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, test, vi } from "vitest";
 import { createAcpBackend } from "../src/acp/backend.js";
-import { createMapper, createPipe, eventBytes } from "../src/acp/map.js";
+import { createMapper, createPipe, eventBytes, splitText } from "../src/acp/map.js";
 import { decodeConfigOptions } from "../src/acp/options.js";
 import {
   MAX_EVENT_BYTES,
@@ -119,6 +119,19 @@ test("a_card_whose_other_fields_grow_when_escaped_still_fits_one_event", () => {
   expect(card.blocks[0]).toMatchObject({ type: "toolUse", id: "fake-room" });
   expect(JSON.stringify(card)).toContain("diff too large to show");
   expect(events.at(-1)).toMatchObject({ kind: "toolResult", toolUseId: "fake-room" });
+});
+
+test("text_that_grows_when_escaped_splits_in_a_few_steps", () => {
+  const text = '"'.repeat(4 * 1_048_576);
+  let made = 0;
+  const pieces = splitText(text, (piece) => {
+    made++;
+    return { kind: "userMessage", text: piece };
+  });
+  expect(pieces.join("")).toBe(text);
+  for (const p of pieces)
+    expect(eventBytes({ kind: "userMessage", text: p })).toBeLessThanOrEqual(MAX_EVENT_BYTES);
+  expect(made).toBeLessThan(12);
 });
 
 const FAKE = fileURLToPath(new URL("../../fixtures/acp/fake-agent.mjs", import.meta.url));

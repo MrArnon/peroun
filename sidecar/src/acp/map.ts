@@ -172,12 +172,13 @@ export function splitText(text: string, make: (piece: string) => AgentEvent): st
   const pieces: string[] = [];
   let rest = text;
   while (rest !== "") {
-    let budget = MAX_EVENT_BYTES;
-    let piece = cutBytes(rest, budget);
+    let piece = cutBytes(rest, MAX_EVENT_BYTES);
     let size = eventBytes(make(piece));
     while (size > MAX_EVENT_BYTES && piece.length > 1) {
-      budget = Math.max(1, Math.floor((budget * MAX_EVENT_BYTES) / size) - DELTA_ROOM);
-      piece = cutBytes(rest, budget);
+      // Shrink from the piece's own size: the budget can be far above what `rest` holds.
+      const held = Buffer.byteLength(piece);
+      const budget = Math.min(held - 1, Math.floor((held * MAX_EVENT_BYTES) / size) - DELTA_ROOM);
+      piece = cutBytes(rest, Math.max(1, budget));
       size = eventBytes(make(piece));
     }
     if (piece === "") piece = rest.slice(0, 1);
