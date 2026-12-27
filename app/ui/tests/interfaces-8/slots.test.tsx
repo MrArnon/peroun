@@ -121,12 +121,12 @@ test("activity_bar_shows_agent_configuration", async () => {
   const loading = await sidebar().findByText("Loading…");
   expect(loading).toHaveAttribute("role", "status");
   await waitFor(() => expect(state.loads.view).toBe(1));
-  expect(sidebar().queryByText("Not available yet")).not.toBeInTheDocument();
+  expect(sidebar().queryByRole("combobox", { name: "Folder" })).not.toBeInTheDocument();
 
   await act(async () => {
     state.gates.view.open();
   });
-  expect(await sidebar().findByText("Not available yet")).toBeInTheDocument();
+  expect(await sidebar().findByRole("combobox", { name: "Folder" })).toBeInTheDocument();
   expect(sidebar().queryByText("Loading…")).not.toBeInTheDocument();
 });
 
@@ -183,7 +183,7 @@ const renderSlots = async () => {
       openEditor={openEditor}
     />,
   );
-  expect(await screen.findByText("Not available yet")).toBeInTheDocument();
+  expect(await screen.findByRole("combobox", { name: "Folder" })).toBeInTheDocument();
   expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   cleanup();
 
