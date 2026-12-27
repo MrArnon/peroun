@@ -589,15 +589,16 @@ fn network_folders_are_refused() {
 
 #[test]
 fn acp_requests_have_their_own_time_outs() {
+    // Five times the first figures: the base time-out also bounds the sidecar's own start, which
+    // a Windows runner can take over 300 ms for.
     let delays = json!({
-        "session/start": 350,
-        "agent/describe": 350,
-        "agent/listSessions": 650,
-        // Far past the 300 ms base time-out, so a loaded runner cannot answer in time.
-        "session/setAgentMode": 1500,
+        "session/start": 1750,
+        "agent/describe": 1750,
+        "agent/listSessions": 3250,
+        "session/setAgentMode": 7500,
     })
     .to_string();
-    let lab = lab_with(&[("FAKE_DELAYS", &delays)], Duration::from_millis(300));
+    let lab = lab_with(&[("FAKE_DELAYS", &delays)], Duration::from_millis(1500));
     let cwd = lab.work("work");
     let program = lab.program();
 
@@ -843,7 +844,8 @@ fn agent_trees_end_with_the_sidecar() {
     assert!(agent.try_wait().unwrap().is_none());
 
     let _ = lab.host.prompt(&key, "exit");
-    let gone = gone_within(&mut agent, Duration::from_secs(2));
+    // On Windows the pid guard reads start times through PowerShell before the tree ends.
+    let gone = gone_within(&mut agent, Duration::from_secs(10));
     lab.host.shutdown();
     end(agent);
     assert!(gone, "the agent outlived the sidecar");
@@ -869,7 +871,7 @@ fn agent_trees_end_at_quit() {
     assert!(recorded.is_some(), "the pid was never recorded");
 
     lab.host.shutdown();
-    let gone = gone_within(&mut agent, Duration::from_secs(2));
+    let gone = gone_within(&mut agent, Duration::from_secs(10));
     end(agent);
     assert!(gone, "the agent outlived the app");
 }
