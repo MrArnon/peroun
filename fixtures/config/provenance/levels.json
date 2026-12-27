@@ -32,27 +32,27 @@
   "provenance": {
     "env": {
       "source": "local",
-      "path": "/home/alpha/beta-project/.claude/settings.local.json"
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
     },
     "permissions": {
       "source": "project",
-      "path": "/home/alpha/beta-project/.claude/settings.json"
+      "path": "/home/someone/beta-project/.claude/settings.json"
     },
     "model": {
       "source": "project",
-      "path": "/home/alpha/beta-project/.claude/settings.json"
+      "path": "/home/someone/beta-project/.claude/settings.json"
     },
     "hooks": {
       "source": "user",
-      "path": "/home/alpha/.claude/settings.json"
+      "path": "/home/someone/.claude/settings.json"
     },
     "outputStyle": {
       "source": "project",
-      "path": "/home/alpha/beta-project/.claude/settings.json"
+      "path": "/home/someone/beta-project/.claude/settings.json"
     },
     "disableAllHooks": {
       "source": "local",
-      "path": "/home/alpha/beta-project/.claude/settings.local.json"
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
     }
   },
   "sources": [
@@ -81,7 +81,7 @@
           ]
         }
       },
-      "path": "/home/alpha/.claude/settings.json"
+      "path": "/home/someone/.claude/settings.json"
     },
     {
       "source": "project",
@@ -95,7 +95,7 @@
         "model": "m-project",
         "outputStyle": "sample-style"
       },
-      "path": "/home/alpha/beta-project/.claude/settings.json"
+      "path": "/home/someone/beta-project/.claude/settings.json"
     },
     {
       "source": "local",
@@ -106,7 +106,7 @@
         },
         "disableAllHooks": false
       },
-      "path": "/home/alpha/beta-project/.claude/settings.local.json"
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
     }
   ],
   "machinePolicy": {

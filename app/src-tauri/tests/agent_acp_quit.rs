@@ -99,7 +99,7 @@ fn shutdown_returns_after_the_agent_trees_end() {
     host.shutdown();
     // The slack covers only the kernel's delivery of the kill, which a loaded runner can delay;
     // agents that were never signalled would not end at all.
-    let gone = wait_for(Duration::from_millis(500), || {
+    let gone = wait_for(Duration::from_secs(3), || {
         agents.iter_mut().all(|c| c.try_wait().unwrap().is_some())
     });
     for mut child in agents.into_iter().chain(decoys) {

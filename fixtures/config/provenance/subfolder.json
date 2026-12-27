@@ -5,7 +5,7 @@
   "provenance": {
     "model": {
       "source": "user",
-      "path": "/home/alpha/.claude/settings.json"
+      "path": "/home/someone/.claude/settings.json"
     }
   },
   "sources": [
@@ -14,7 +14,7 @@
       "settings": {
         "model": "m-user"
       },
-      "path": "/home/alpha/.claude/settings.json"
+      "path": "/home/someone/.claude/settings.json"
     }
   ],
   "machinePolicy": {

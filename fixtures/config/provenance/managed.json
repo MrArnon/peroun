@@ -17,7 +17,7 @@
   "provenance": {
     "env": {
       "source": "local",
-      "path": "/home/alpha/beta-project/.claude/settings.local.json"
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
     },
     "permissions": {
       "source": "managed",
@@ -42,7 +42,7 @@
         },
         "model": "m-user"
       },
-      "path": "/home/alpha/.claude/settings.json"
+      "path": "/home/someone/.claude/settings.json"
     },
     {
       "source": "project",
@@ -54,7 +54,7 @@
         },
         "model": "m-project"
       },
-      "path": "/home/alpha/beta-project/.claude/settings.json"
+      "path": "/home/someone/beta-project/.claude/settings.json"
     },
     {
       "source": "local",
@@ -63,7 +63,7 @@
           "SAMPLE_VAR": "l"
         }
       },
-      "path": "/home/alpha/beta-project/.claude/settings.local.json"
+      "path": "/home/someone/beta-project/.claude/settings.local.json"
     },
     {
       "source": "managed",

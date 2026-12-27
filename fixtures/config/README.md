@@ -275,9 +275,9 @@ for (let i = 0; i < 63; i++) deep = `{"k${i}": ${deep}}`;
 put("settings/deep-64.json", `${deep}\n`);
 
 // The library's answers (resolveSettings with the user, project and local sources).
-const U = "/home/alpha/.claude/settings.json";
-const P = "/home/alpha/beta-project/.claude/settings.json";
-const L = "/home/alpha/beta-project/.claude/settings.local.json";
+const U = "/home/someone/.claude/settings.json";
+const P = "/home/someone/beta-project/.claude/settings.json";
+const L = "/home/someone/beta-project/.claude/settings.local.json";
 const userS = {
   env: { SAMPLE_VAR: "u" },
   permissions: { allow: ["Bash(echo sample)"] },

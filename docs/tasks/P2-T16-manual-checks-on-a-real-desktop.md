@@ -306,6 +306,26 @@ the owner installed and signed in to on the owner's own accounts; write down whi
   launcher-started environment and two `opencode acp` sessions at once.
 - [ ] About Peroun shows 0.9.0.
 
+Process trees and release files (0.10.0), in a release build. On Windows, with Task Manager's
+Details tab open:
+
+- [ ] Quit Peroun with a terminal tab running `ping -t 127.0.0.1` and an agent session mid-turn:
+  Task Manager shows neither the ping nor any process of the agent left.
+- [ ] A tab whose shell ran `start /b ping -t 127.0.0.1` and then `exit`, then closed: the ping is
+  gone.
+- [ ] An agent that exits by itself and leaves a child running: the child is gone at quit.
+- [ ] A program a tab starts in a window (for example `notepad`) ends with the tab.
+- [ ] In a tab running Git Bash, `git status` and `node -v` work while the tab's job exists.
+- [ ] An agent's shell tool (Git Bash on Windows) runs a command while the sidecar's job exists.
+
+Anywhere:
+
+- [ ] `gh attestation verify <file> --repo MrArnon/peroun` on a downloaded release file names the
+  release workflow run that built it.
+- [ ] The arm64 `.deb` installs on an arm64 Linux machine and Peroun starts.
+- [ ] Once the owner has published the apt repository, its README lines install Peroun on Debian
+  or Ubuntu, and `apt policy peroun` shows the newest version.
+
 Agent configuration probe (P8-S1, before the Plan 8 lanes), in a release build on each system
 unless a row names one. P8-S1 ran the agent headlessly with a temporary home and a fake model
 service (`docs/spikes/s9-config-probe.md`); these rows need the real app, its native dialogs and

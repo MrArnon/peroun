@@ -117,11 +117,26 @@ scoop install peroun
 Or download an installer from the
 [latest release](https://github.com/MrArnon/peroun/releases/latest):
 `Peroun_<version>_x64_en-US.msi` or `Peroun_<version>_x64-setup.exe`. A winget package is
-planned.
+planned. Windows on arm64 runs the x64 build under emulation.
+
+### Windows limits
+
+Peroun holds what an agent or a terminal tab starts in a Windows job object, so it ends with the
+agent bridge or the tab, a window program too, such as a browser started when none was running.
+
+- What an agent left running after it exited by itself ends with the agent bridge (at quit, or
+  when the bridge crashes or restarts), not when its session closes.
+- A program that asks to break away from the job, as some installers do, cannot leave it. Started
+  by an agent's tool, it starts and stays in the job; started by a tab's shell, it fails with its
+  own error and Peroun logs nothing. Start it from outside Peroun.
+- A child that a tab's program starts in the microseconds before Peroun adds that program to the
+  job is outside it and outlives the tab.
+- When Windows does not let Peroun make or join a job, that agent bridge or tab ends its programs
+  as 0.9.0 did. Language servers, CLI runs and git runs still end through `taskkill /T`.
 
 ### Linux
 
-Ubuntu 22.04 or later, or an equivalent distribution, x64.
+Ubuntu 22.04 or later, or an equivalent distribution, x64 or arm64.
 
 Debian and Ubuntu:
 
@@ -141,7 +156,18 @@ AppImage, for any distribution (it needs FUSE 2: the `libfuse2` package on Ubunt
 curl -LO https://github.com/MrArnon/peroun/releases/download/v0.9.0/Peroun_0.9.0_amd64.AppImage && chmod +x Peroun_0.9.0_amd64.AppImage && ./Peroun_0.9.0_amd64.AppImage
 ```
 
-Every release lists the SHA-256 checksum of each file in `SHA256SUMS`.
+On arm64, use `Peroun_<version>_arm64.deb`, `Peroun-<version>-1.aarch64.rpm` or
+`Peroun_<version>_aarch64.AppImage` from the
+[latest release](https://github.com/MrArnon/peroun/releases/latest) in the same commands. An apt
+repository is planned.
+
+### Checking a download
+
+Every release lists the SHA-256 checksum of each file in `SHA256SUMS`: with it beside the files,
+`sha256sum -c SHA256SUMS --ignore-missing` checks them. Each file also has a build provenance
+attestation: `gh attestation verify <file> --repo MrArnon/peroun` shows which run of the release
+workflow built it, from which commit. It is not code signing and says nothing about the code's
+safety.
 
 ### Not signed yet
 
@@ -201,7 +227,8 @@ The builds are not signed yet. See [Not signed yet](#not-signed-yet).
 release page over the old one.
 
 **Which agents are supported?**
-One today; see Prerequisites. Peroun talks to agents through one interface so that others can follow.
+Several: the one under Prerequisites, and any installed agent program that speaks the Agent Client
+Protocol, after you allow it once. Peroun talks to every agent through one interface.
 
 ## Documentation
 

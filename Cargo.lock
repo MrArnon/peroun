@@ -3057,7 +3057,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "peroun"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3074,6 +3074,7 @@ dependencies = [
  "peroun-pty",
  "peroun-secrets",
  "peroun-tables",
+ "peroun-winproc",
  "rfd",
  "rusqlite",
  "serde",
@@ -3087,14 +3088,13 @@ dependencies = [
  "tempfile",
  "url",
  "windows 0.62.2",
- "windows-sys 0.61.2",
  "xattr",
  "zip",
 ]
 
 [[package]]
 name = "peroun-agents"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dunce",
  "peroun-cli",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
@@ -3117,7 +3117,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-docs"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.22.1",
  "quick-xml",
@@ -3129,7 +3129,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-edit"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.30.1",
  "peroun-git",
@@ -3139,7 +3139,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-git"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.32.0",
  "tempfile",
@@ -3147,7 +3147,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-index"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "nix 0.30.1",
@@ -3161,7 +3161,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-lsp"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.32.0",
  "peroun-paths",
@@ -3174,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-paths"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.30.1",
  "tempfile",
@@ -3182,17 +3182,18 @@ dependencies = [
 
 [[package]]
 name = "peroun-pty"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
+ "peroun-winproc",
  "portable-pty",
  "terminal_size",
 ]
 
 [[package]]
 name = "peroun-secrets"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "keyring",
  "serde",
@@ -3202,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-tables"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "calamine",
  "csv",
@@ -3216,6 +3217,13 @@ dependencies = [
  "tempfile",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "peroun-winproc"
+version = "0.10.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5959,7 +5967,9 @@ version = "0.0.0"
 dependencies = [
  "flate2",
  "peroun-lsp",
+ "regex",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "toml",
 ]
