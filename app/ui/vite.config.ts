@@ -96,6 +96,14 @@ export default defineConfig(() => ({
     },
   },
   plugins: [react(), pdfDecoders()],
+  resolve: {
+    alias: [
+      {
+        find: /^@ungap\/structured-clone$/,
+        replacement: fileURLToPath(new URL("src/nativeClone.ts", import.meta.url)),
+      },
+    ],
+  },
 
   // demo.html is for development only: the build and its bundle budget cover index.html alone.
   build: {
