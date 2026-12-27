@@ -12,4 +12,6 @@ pub mod rows;
 pub mod settings;
 pub mod table;
 
+pub use resolve::Launch;
+
 pub const NOT_AVAILABLE: &str = "Not available yet";
