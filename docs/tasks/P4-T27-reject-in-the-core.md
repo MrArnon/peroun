@@ -11,8 +11,9 @@ feat_commit: null
 # P4-T27: Reject in the core
 
 Lane C. Plan: `docs/plans/plan-4b-viewers-follow-up.md`; spec Section 1 (Accept and reject).
-A change's fingerprint, and a reject: the file's text with one change put back as the last commit
-has it, saved through the editor's write rule after the hash and the fingerprint are checked again.
+A change (one run of the whole-file hunk) and its fingerprint, and a reject: the file's text with
+one change put back as the last commit has it, saved through the editor's write rule after the
+hash and the fingerprint are checked again.
 
 ## Files
 
@@ -26,23 +27,33 @@ has it, saved through the editor's write rule after the hash and the fingerprint
 
 ## Behaviour
 
-- **Fingerprint.** `fingerprint(hunk)`: lower-case hex SHA-256 of the old start as decimal, then
-  for each line of the hunk that is removed or added, `\n`, `-` or `+`, and the line's text as
-  `DiffLine.text` holds it (context lines are not part of it), exactly P4-S2 E9's rule and its
-  fixtures.
-- **Reject text.** `revert_text(text, hunk)`: the file's text split into lines keeping each line's
-  end (`\n` or `\r\n`); the hunk's new lines (context and added, from `new_start`) must equal the
-  text's lines there, else `Moved`; they are replaced by the hunk's old lines (context and
-  removed), each removed line taking the line end the file uses (the first line end found, `\n` for
-  a file without one). The missing final line end of either side is kept as git reported it. An
-  added file (old side empty, status added or untracked) is `NewFile`; a binary diff is `Binary`.
-- **The command.** `hunk_revert_with(deps, id, cwd, hunk, base_hash, diff)`:
+- **Changes.** The whole-file diff is one git hunk, so a change is Plan 4's run, not a hunk.
+  `changes(hunk)` walks `hunk.lines` with exactly `runs()`'s rule in
+  `app/ui/src/viewer/code/changes/model.ts`: context lines are skipped; a run starts at a non-context
+  line and holds the `-` lines from there (none or more), then the `+` lines that follow them. For
+  each run: `index` (its first line's index in `hunk.lines`), `removed` and `added` (line counts),
+  `old_start` and `new_start` (one more than the last old or new line number before the run in the
+  hunk, else `hunk.old_start` or `hunk.new_start` when that side has lines and one more than it when
+  that side is empty) and `fingerprint`.
+- **Fingerprint.** Lower-case hex SHA-256 of the run's `old_start` as decimal, then for each of
+  its removed and added lines, `\n`, `-` or `+`, and the line's text as `DiffLine.text` holds it
+  (context lines are not part of it), exactly P4-S2 E9's rule and its fixtures. A reject of one
+  run leaves the old starts, and so the fingerprints, of the others unchanged.
+- **Reject text.** `revert_text(text, hunk, change)`: the run of `hunk` with `change`'s
+  fingerprint, else `Moved`. The file's text split into lines keeping each line's end (`\n` or
+  `\r\n`); the run's added lines must equal the text's lines from `new_start`, else `Moved`;
+  they are replaced by the run's removed lines (inserted before line `new_start` for a run with no
+  added lines), each removed line taking the line end the file uses (the first line end found,
+  `\n` for a file without one). Every other line stays byte for byte. The missing final line end
+  of either side is kept as git reported it. An added file (old side empty, status added or
+  untracked) is `NewFile`; a binary diff is `Binary`.
+- **The command.** `change_revert_with(deps, id, cwd, change, base_hash, diff)`:
   1. opens the id's text as the editor does (`editor_open_routed`'s rules: a lossy or read-only file
      answers `refused` with the editor's fixed line);
   2. a text whose hash is not `base_hash` answers `changed`;
-  3. `diff(cwd, path)` (the app passes `git_file_diff_full`'s function) gives the hunks; none with
-     the fingerprint answers `moved`; a file outside a repository Peroun knows answers `refused`
-     "This file is not in a repository Peroun knows";
+  3. `diff(cwd, path)` (the app passes `git_file_diff_full`'s function) gives the hunks; no run
+     of `changes` with the fingerprint answers `moved`; a file outside a repository Peroun knows
+     answers `refused` "This file is not in a repository Peroun knows";
   4. `revert_text`; `NewFile` answers `refused` with `REVERT_NEW_FILE`;
   5. `editor_save_routed(deps, id, new_text, base_hash, ends)` with the file's line ends; its
      `Saved` answers `reverted` with the new `base` and `before` (the text before), its `Conflict`
@@ -56,13 +67,15 @@ Copied verbatim from P4-T21:
 
 ```rust
 pub enum RevertError { Moved, NewFile, Binary }
-pub fn fingerprint(hunk: &Hunk) -> String;
-pub fn revert_text(text: &str, hunk: &Hunk) -> Result<String, RevertError>;
-pub fn hunk_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, hunk: &HunkRef,
+pub struct Change { pub index: u32, pub old_start: u32, pub new_start: u32, pub removed: u32,
+    pub added: u32, pub fingerprint: String }               // one run of a hunk; hex SHA-256
+pub struct ChangeRef { pub old_start: u32, pub new_start: u32, pub fingerprint: String }
+pub fn changes(hunk: &Hunk) -> Vec<Change>;                 // `runs()`'s rule, P4-S2 E9's
+pub fn revert_text(text: &str, hunk: &Hunk, change: &ChangeRef) -> Result<String, RevertError>;
+pub fn change_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, change: &ChangeRef,
     base_hash: &str,
     diff: &dyn Fn(&str, &str) -> Result<peroun_git::FileDiff, String>)
     -> Result<RevertOutcome, String>;
-pub struct HunkRef { pub old_start: u32, pub new_start: u32, pub fingerprint: String }
 pub enum RevertOutcome { Reverted { base: EditBase, before: String }, Moved, Changed,
     Refused { line: String } }          // JSON `{ kind: "reverted", base, before }` and so on
 pub const REVERT_NEW_FILE: &str = "A new file cannot be rejected here";
@@ -71,22 +84,28 @@ pub fn editor_save_routed(deps: &ConfigDeps<'_>, id: &str, text: &str, base_hash
     ends: WriteEnds) -> Result<SaveOutcome, String>;          // Plan 8, unchanged
 ```
 
-`Hunk`, `DiffLine` and `FileDiff` here are `peroun_git`'s; the app passes
+`Hunk`, `DiffLine`, `FileDiff`, `Change` and `ChangeRef` here are `peroun_git`'s (the last two
+in `peroun_git::hunks`, with serde camelCase); the app passes
 `peroun_git::file_diff_full` with its Plan 4 limits as `diff`.
 
 ## Tests
 
-- `fingerprints_match_the_fixtures`: every hunk of `fixtures/viewers-4b/hunks/*.json` gives its
-  recorded fingerprint.
+- `changes_match_the_fixtures`: every hunk of `fixtures/viewers-4b/hunks/*.json` gives its
+  recorded changes (index, starts, counts, fingerprint), including the file of three changes in
+  one whole-file hunk.
+- `changes_follow_the_ui_rule`: a `+` run followed by a `-` run with no context between, a `-`
+  run alone, a `+` run alone, a run at the first and at the last line.
 - `fingerprints_change_with_the_lines`: one changed character in an added line, a moved old start,
   and a context-only change (fingerprint the same).
-- `revert_first_middle_and_last_hunks`: each fixture's expected text after a reject, byte for byte.
+- `revert_first_middle_and_last_changes`: for each fixture change, the expected text after its
+  reject, byte for byte; the other changes' lines stay.
 - `revert_without_a_final_line_end`: both ways (the commit had it and the file lacks it, and the
   reverse).
 - `new_files_are_refused`, `moved_changes_are_refused` (`revert_text` on a text whose lines at
-  `new_start` differ).
+  `new_start` differ, and a `ChangeRef` whose fingerprint no run has).
 - `reject_rebuilds_only_that_change` (host): a file with three changes in a test repository; a
-  reject of the second leaves the first and third, and git then reports two hunks.
+  reject of the second leaves the first and third, and `changes` of git's new whole-file hunk
+  then gives two, with the first and third's fingerprints unchanged.
 - `reject_keeps_line_ends_and_encoding`: a CRLF file and a UTF-16 LE file with a BOM keep their line
   ends and encoding. The test repository's `.gitattributes` holds
   `*.txt working-tree-encoding=UTF-16LE-BOM` (set before the file is committed), so git stores and

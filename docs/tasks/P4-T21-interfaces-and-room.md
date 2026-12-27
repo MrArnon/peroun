@@ -37,7 +37,7 @@ first; where they changed a name or a number, this file and the spec say the new
   `app/ui/src/viewer/review/ReviewParts.tsx`, `app/ui/src/viewer/slides/SlideView.tsx`,
   `app/ui/src/viewer/table/sql/SqlBar.tsx`, `app/ui/src/viewer/system/SystemPreview.tsx`,
   budgets `app/ui/lazy-chunks.d/{ReviewParts,SqlBar,SlideView,SystemPreview}.json`
-- Modify: `app/src-tauri/src/changes.rs` (the hunk fingerprint field),
+- Modify: `app/src-tauri/src/changes.rs` (the hunk's `changes` field),
   `crates/peroun-tables/{Cargo.toml,src/lib.rs,src/model.rs}` and every `match` on `Format` in the
   crate (`open.rs`, `sheet.rs`), `crates/peroun-git/src/lib.rs`,
   `crates/peroun-docs/src/{lib.rs,ansi.rs,notebook.rs}` (the new output fields as empty values),
@@ -78,8 +78,12 @@ cap, 173,703 B, leaves P4-T36 its 300 B. Record the numbers in the commit messag
 - `peroun-reader-protocol` (library only): dependencies `serde`, `serde_json`, `base64` and
   `peroun-tables` with no features. `limits.rs`: every row of the spec's Limits table whose file
   it is, as a named constant, and `Limits::from_env(var: Option<&str>) -> Limits`, which takes
-  smaller values only from a JSON object (`heap`, `addressSpace`, `open`, `page`, `long`, `line`,
-  `previewBytes`, and `test`, which turns on the test-only requests), and the reader's own lines
+  smaller values only from a JSON object of whole numbers: `heap`, `addressSpace`, `line` and
+  `previewBytes` in bytes; `start`, `open`, `page` and `long` in whole seconds; and `test`
+  (a boolean, which turns on the test-only requests). A key it does not know, a value that is not
+  a whole number, or a value larger than the default is ignored; zero counts as smaller.
+  `READER_WINDOWS_ENV` (the variables the pool passes the reader on Windows, from P4-S2 E8;
+  `["SystemRoot"]` until E8 rules, empty elsewhere). The reader's own lines
   `READER_ONE_FILE` ("This reader serves one file") and `TEST_ONLY` ("Not available"), real.
   `lib.rs`: `Request`,
   `Op`, `Answer`, `CellRef`, `ReaderEcho` and the codec for both directions, real and tested.
@@ -135,7 +139,7 @@ Only `pick_with` and `reset_with` call `save`. The owner's `settings.json` stays
 ### Types that grow
 
 `TableFormat` gains `xls`; `TableInfo` gains `isolated`, `filtered` and `filtering`; `TableRows`
-gains `numbers` (the file's row numbers of the rows sent); `Hunk` gains `fingerprint`; the notebook
+gains `numbers` (the file's row numbers of the rows sent); `Hunk` gains `changes`; the notebook
 output types gain their spans and the `widget` kind; `ViewerFile` is unchanged. `cap` is also a
 dev-dependency of `peroun-tables`, for the pre-scan tests' counting allocator.
 
@@ -164,19 +168,26 @@ commands did (`rows` answers `Table::rows` with `Table::row_numbers`), so every 
 passes unchanged; `rows_with` fills `TableRows.numbers` from it. `CellRef` becomes
 `pub use peroun_reader_protocol::CellRef` (the same JSON). `TableState` holds
 `Box<dyn TableOps>` per table id and a `TableSource` per table (the granted path, its root and the
-format) for SQL; `insert_result(source_id, ops)` closes the source's previous result before it
-inserts the new one, `close_result(source_id)` closes it, Plan 4's `table_close` on a result id
-does the same (Back to the file calls it), and the least-recently-used eviction skips a table with
-a live result. `table_filter` calls
+format) for SQL; `source_of` answers the delimiter and header from the table's current `Info`
+(after any `set_header`), not the values stored at insert; `insert_result(source_id, ops)` closes
+the source's previous result before it inserts the new one, `close_result(source_id)` closes it,
+Plan 4's `table_close` on a result id does the same (Back to the file calls it), and the
+least-recently-used eviction skips a table with a live result. `table_filter` calls
 `TableOps::filter`; `table_open` calls `isolated::open_isolated` (lane A's stub answers "not
 supported") when the id's kind is `table` and its format is isolated, which until lane A never
 happens (kind detection gives `other`).
 
 ### `quickLook` (`viewer/read.rs`, `viewer/quicklook.rs`)
 
-`read.rs` sets `quick_look: quicklook::available()`: `true` on macOS (as before), on Linux
-`preview::linux_previewer(..)` run once and cached in a `OnceLock` (`Some` gives `true`; lane K's
-stub answers `None`), `false` elsewhere.
+`quicklook.rs` gains `linux_gdbus() -> Option<&'static Path>` (Linux only): it runs
+`preview::linux_previewer(login_path, run)` once and caches the answer in a `OnceLock`, with the
+login shell's PATH (`peroun_paths::with_login_path(Env::current(), ..)`, joined) and a `run` that
+starts the given program with the given arguments and waits at most 5 s. `read.rs` sets
+`quick_look: quicklook::available()`: `true` on macOS (as before), on Linux
+`linux_gdbus().is_some()` (lane K's stub answers `None`), `false` elsewhere. On Linux
+`preview_command(path)` answers `linux_gdbus()` and then `preview::linux_command(gdbus, path)`
+(lane K's stub answers `None`), so `viewer_quick_look` keeps Plan 4's `quick_look_with` and its
+one-at-a-time `QuickLookState`, and its `ONLY_MACOS` line stays for a system with no previewer.
 
 ### Windows dependencies, unsafe code and the probe
 
@@ -187,7 +198,9 @@ Before this task writes any manifest, P4-S2's E8 has its result from the hosted 
 unsafe-code table gains `crates/peroun-winproc/src/thumbnail.rs` ("the shell's image factory, a
 COM interface no allowlisted crate wraps safely"), and ADR 0017 gains a section for it. `windows.rs`
 gains, at the end of the file, `Job::limit_memory` and `Job::limit_active_processes`, each a stub
-answering `Ok(())`; their bodies are lane A's one hunk.
+answering `Ok(())`, and `current_job_limits()` (the limits of the job the calling process is in,
+through `QueryInformationJobObject` with a null handle; stub `Ok(JobLimits::default())`); their
+bodies are lane A's one hunk. `JobLimits` derives `Default`, `Serialize` and `Deserialize`.
 
 ### Stubs
 
@@ -196,13 +209,14 @@ Each answers `NOT_AVAILABLE` ("Not available yet") or the empty value named here
 no program, else not available), `peroun_tables::isolated::open` (A, `Unsupported`),
 `query::{query_with, stop_with, tool_with, pick_with, reset_with}` (B, the tool answers
 `found: false`), `Table::filter` and `filter_with_limit` (`Unsupported`), `Table::from_rows` (an
-empty table), `filter::apply`, the pre-scans (pass), `hunks::hunk_revert_with` (C),
-`peroun_git::hunks::{fingerprint, revert_text}` (an empty string; `Err(Moved)`),
+empty table), `filter::apply`, the pre-scans (pass), `hunks::change_revert_with` (C),
+`peroun_git::hunks::{changes, revert_text}` (an empty list; `Err(Moved)`),
 `layout::read_layout` (`Err(Unreadable)`), `docs::{slides_layout_with, slides_media_with}` (D),
 `widgets::resolve` (every widget `shown: false`, reason "Not available yet"), `ansi::spans` (`None`),
-`cmaps::cmap_with` (H), `preview::{system_preview_with, linux_previewer, quick_look_linux}` (K;
-`linux_previewer` answers `None`), `thumbnail::answer` (K, the no-preview line),
-`dropped::open_dropped_with` (L), `Job::limit_memory` and `Job::limit_active_processes` (A,
+`cmaps::cmap_with` (H), `preview::{system_preview_with, linux_previewer, linux_command}` (K;
+`linux_previewer` and `linux_command` answer `None`), `thumbnail::answer` (K, the no-preview line),
+`dropped::open_dropped_with` (L), `Job::limit_memory`, `Job::limit_active_processes` and
+`current_job_limits` (A,
 `Ok(())` doing nothing).
 
 ### Fixed lines and host limits (`app/src-tauri/src/viewer/limits.rs`, real)
@@ -230,29 +244,38 @@ The UI's lines (Section 1's
 
 ### Fingerprints and the close guard
 
-- The host's `Hunk` (`app/src-tauri/src/changes.rs`) gains `fingerprint: String`, filled from
-  `peroun_git::hunks::fingerprint` (lane C's stub answers `""` until then) wherever the host builds
-  hunks (`git_file_diff`, `git_file_diff_full`); `api.ts`'s `Hunk` gains `fingerprint: string`.
+- The whole-file diff is one git hunk, so a change is one run of it (Plan 4's `runs()` rule in
+  `viewer/code/changes/model.ts`). The host's `Hunk` (`app/src-tauri/src/changes.rs`) gains
+  `changes: Vec<Change>`, filled from `peroun_git::hunks::changes` (lane C's stub answers an empty
+  list until then) wherever the host builds hunks (`git_file_diff`, `git_file_diff_full`);
+  `api.ts`'s `Hunk` gains `changes: Change[]` with
+  `type Change = { index: number; oldStart: number; newStart: number; removed: number;
+  added: number; fingerprint: string }`, and `ChangeRef` is the spec's.
 - `ReviewSlotProps.guard` registers a check the viewer tab's close awaits, wired into the
   workspace's close path beside Plan 5's unsaved-text check.
 
 ### UI
 
 - `api.ts` gains only `viewerOpenDropped` (the pane drop calls it from initial code); every other
-  new wrapper lives in `viewer/viewerApi.ts`: `viewerHunkRevert`, `tableFilter`, `tableQuery`,
+  new wrapper lives in `viewer/viewerApi.ts`: `viewerChangeRevert`, `tableFilter`, `tableQuery`,
   `tableQueryStop`, `queryTool`, `queryToolPick`, `queryToolReset`, `slidesLayout`, `slidesMedia`,
   `viewerPdfCmap`, `viewerSystemPreview`.
 - `openFile.ts`: `sendToSession` and `reviewSessions` (Interfaces), real in `Workspace.tsx`:
   `sendToSession` appends with a blank line to the draft through `sessionStore.setDraft`, focuses
   the session's chat tab (opening it in the focused pane if no tab shows it) and sets
   `composerFocus`; `reviewSessions` lists live sessions whose canonical `cwd` is the path's folder
-  or an ancestor, the tab's `cwd` first, then by last activity.
+  or an ancestor, the tab's `cwd` first, then by last activity. `agentBusy(path)` is true while any
+  of those sessions has a turn running (its chat store's `running`, as `sessionStore` keeps it);
+  `ViewerView` reads it with `useSyncExternalStore` over `sessionStore`, so it changes when a turn
+  starts or ends.
 - `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch, and `ImageView.tsx` mounts it
   (`reason: "undecodable"`) in its broken-image state (`failed`); `ViewerView.tsx` passes
   `sendToSession`, `reviewSessions` and `agentBusy` to `CodeView`.
   `Pane.tsx` mounts `PaneDropTarget` (stub: renders nothing). `SettingsView.tsx` gains a
   "Viewers" section mounting `QueryToolSetting` (placeholder: "Query tool").
-- `App.css`: 16 `--ansi-*` tokens per theme from the terminal's palette (`theme.ts`), each 4.5:1 on
+- `App.css`: 16 `--ansi-*` tokens per theme, starting from the terminal tab's 16 colours (the
+  terminal library's defaults, as `theme.ts` sets only background, foreground, cursor and
+  selection), each 4.5:1 on
   `--surface` in both themes (a token that fails is darkened or lightened and the change noted).
 - `vite.config.ts` copies `node_modules/pdfjs-dist/cmaps/*.bcmap` and its licence into
   `assets/pdf-cmaps/`; `cmap_names.rs` lists the names, written from the folder by a script in
@@ -276,6 +299,7 @@ pub struct Limits { pub heap: usize, pub address_space: u64, pub start: Duration
     pub open: Duration, pub page: Duration, pub long: Duration, pub line: usize,
     pub preview_bytes: usize, pub test: bool }
 impl Limits { pub fn default() -> Limits; pub fn from_env(var: Option<&str>) -> Limits; }
+pub const READER_WINDOWS_ENV: &[&str];   // P4-S2 E8's set on Windows, `&[]` elsewhere
 #[serde(rename_all = "camelCase")]
 pub struct CellRef { pub row: u64, pub column: u32 }
 #[serde(tag = "op", rename_all = "camelCase")]
@@ -365,11 +389,19 @@ derive `Serialize` and `Deserialize` with `rename_all = "camelCase"`; `Row` stay
 ```rust
 // peroun_git::hunks
 pub enum RevertError { Moved, NewFile, Binary }
-pub fn fingerprint(hunk: &Hunk) -> String;                   // hex SHA-256, P4-S2 E9's rule
-pub fn revert_text(text: &str, hunk: &Hunk) -> Result<String, RevertError>;
+pub struct Change { pub index: u32, pub old_start: u32, pub new_start: u32, pub removed: u32,
+    pub added: u32, pub fingerprint: String }               // one run of a hunk; hex SHA-256
+pub struct ChangeRef { pub old_start: u32, pub new_start: u32, pub fingerprint: String }
+pub fn changes(hunk: &Hunk) -> Vec<Change>;                 // `runs()`'s rule, P4-S2 E9's
+pub fn revert_text(text: &str, hunk: &Hunk, change: &ChangeRef) -> Result<String, RevertError>;
 // peroun_docs::layout
 pub fn read_layout(file: File) -> Result<LayoutDeck, DeckError>;
 pub fn read_media(file: File, part: &str, deck: &LayoutDeck) -> Result<Vec<u8>, DeckError>;
+// peroun_docs::limits (real): the 16 standard colours as `xterm` defines them, one table for both
+// themes, used only to map 256-colour and true-colour codes to an index 0-15
+pub const ANSI_RGB: [[u8; 3]; 16] = [[0, 0, 0], [205, 0, 0], [0, 205, 0], [205, 205, 0],
+    [0, 0, 238], [205, 0, 205], [0, 205, 205], [229, 229, 229], [127, 127, 127], [255, 0, 0],
+    [0, 255, 0], [255, 255, 0], [92, 92, 255], [255, 0, 255], [0, 255, 255], [255, 255, 255]];
 // peroun_docs::widgets
 pub fn resolve(view: &serde_json::Value, state: Option<&serde_json::Value>,
     budget: &mut ImageBudget) -> Output;                    // Output::Widget { .. }
@@ -380,6 +412,8 @@ pub fn spans(text: &str) -> Option<Vec<AnsiSpan>>;           // None: no SGR cod
 // peroun_winproc (Windows)
 impl Job { pub fn limit_memory(&self, bytes: u64) -> io::Result<()>;
     pub fn limit_active_processes(&self, count: u32) -> io::Result<()>; }
+pub struct JobLimits { pub process_memory: Option<u64>, pub active_processes: Option<u32> }
+pub fn current_job_limits() -> io::Result<JobLimits>;  // the calling process's job
 pub mod thumbnail { pub fn shell_image(path: &Path, side: u32) -> io::Result<Vec<u8>>; // PNG
     pub fn is_cloud_placeholder(attributes: u32) -> bool; }
 ```
@@ -422,12 +456,16 @@ impl TableState {
 }
 // viewer/quicklook.rs
 pub fn available() -> bool;
+#[cfg(target_os = "linux")] pub fn linux_gdbus() -> Option<&'static Path>;   // cached once
+pub fn preview_command(path: &Path) -> Option<(PathBuf, Vec<OsString>)>;     // Linux: lane K's
 // viewer/prefs.rs
 pub struct ViewerPrefs { pub query_tool: Option<PathBuf> }
 pub fn load(config_dir: &Path) -> ViewerPrefs;
 pub fn save(config_dir: &Path, prefs: &ViewerPrefs) -> io::Result<()>;
 // viewer/isolated.rs (lane A)
 pub struct ReaderSpec { pub program: Option<PathBuf>, pub limits_env: Option<String> }
+// The pool's own waits are `Limits::from_env(spec.limits_env.as_deref())`'s start, open, page
+// and long (smaller only), so a test sets `{"test": true, "page": 2}`.
 pub struct ReaderPool { /* .. */ }
 impl ReaderPool {
     pub fn new(spec: ReaderSpec, now: Arc<dyn Fn() -> Instant + Send + Sync>) -> ReaderPool;
@@ -455,7 +493,7 @@ pub fn stop_with(deps: &QueryDeps<'_>, table_id: &str);
 pub fn prelude(source: &TableSource, scratch: &Path, spreadsheet: bool)
     -> Result<String, &'static str>;
 // viewer/hunks.rs (lane C)
-pub fn hunk_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, hunk: &HunkRef,
+pub fn change_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, change: &ChangeRef,
     base_hash: &str,
     diff: &dyn Fn(&str, &str) -> Result<peroun_git::FileDiff, String>)
     -> Result<RevertOutcome, String>;
@@ -469,9 +507,9 @@ pub fn cmap_with(read_asset: &dyn Fn(&str) -> Option<Vec<u8>>, name: &str)
 // viewer/preview.rs (lane K)
 pub fn system_preview_with(state: &ViewerState, pool: &ReaderPool, id: &str)
     -> Result<Vec<u8>, String>;
-pub fn linux_previewer(run: &dyn Fn(&[&str]) -> Option<Output>) -> Option<PathBuf>;
-pub fn quick_look_linux(gdbus: &Path, path: &Path, run: &dyn Fn(&Path, &[OsString]) -> io::Result<()>)
-    -> Result<(), String>;
+pub fn linux_previewer(login_path: &OsStr, run: &dyn Fn(&Path, &[&str]) -> Option<Output>)
+    -> Option<PathBuf>;                                    // the `gdbus` path
+pub fn linux_command(gdbus: &Path, path: &Path) -> Option<(PathBuf, Vec<OsString>)>;
 // viewer/dropped.rs (lane L)
 pub fn open_dropped_with(state: &ViewerState, drops: &DropLog, paths: &[PathBuf], now: Instant)
     -> Result<DroppedOpen, String>;
@@ -487,13 +525,14 @@ unchanged.
 // viewer/openFile.ts (OpenFile gains)
 sendToSession(sessionKey: string, text: string): void;
 reviewSessions(path: string): ReviewSession[];
+agentBusy(path: string): boolean;
 type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
 // viewer/types.ts (KindViewProps gains)
 sendToSession?: (sessionKey: string, text: string) => void;
 reviewSessions?: (path: string) => ReviewSession[];
 // viewer/viewerApi.ts
-export const viewerHunkRevert = (id: string, cwd: string, hunk: HunkRef, baseHash: string) =>
-  invoke<RevertOutcome>("viewer_hunk_revert", { id, cwd, hunk, baseHash });
+export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, baseHash: string) =>
+  invoke<RevertOutcome>("viewer_change_revert", { id, cwd, change, baseHash });
 export const tableFilter = (tableId: string, filter: TableFilter | null) =>
   invoke<TableInfo>("table_filter", { tableId, filter });
 export const tableQuery = (tableId: string, sql: string) =>
@@ -551,10 +590,12 @@ and no lane restates a number.
   over-`VIEWER_PREFS_MAX` file loads the default; `save` leaves no temporary file.
 - `reader_pool_is_managed`: the built app state holds a pool and a query tool state; a pool whose
   spec has no program answers `READER_MISSING`.
-- `quick_look_follows_the_previewer`: `available()` is `true` on macOS and `false` on Linux with the
-  stub (`#[cfg]` per system).
-- `follow_up_commands_are_registered`: each command of the spec's table answers through the mock
-  runtime (the stubs' `NOT_AVAILABLE` or their empty value).
+- `quick_look_follows_the_previewer` (`#[cfg(target_os = "macos")]`): `available()` is `true`.
+  Its Linux row lives in lane K's `stubs_4b_k.rs` (`available()` is `false` with the stub), which
+  lane K deletes and replaces with P4-T35's own tests.
+- `follow_up_commands_are_registered`: each command of the spec's table is registered: through the
+  mock runtime it answers something other than the runtime's unknown-command error (the answer
+  itself is not checked, so lanes filling their commands keep it green).
 - `table_ops_serve_in_process_tables`: Plan 4's table commands through `TableOps` on a CSV and an
   `.xlsx` fixture answer as before.
 - `cmap_names_match_the_copied_files`, `ansi_tokens_meet_contrast` (both themes, 4.5:1).
@@ -563,6 +604,10 @@ and no lane restates a number.
   is sent (no `agentSend` call).
 - `review_sessions_list_folder_sessions_first`: sessions in the folder or an ancestor, the tab's
   own first, then by activity; a session elsewhere is not listed.
+- `table_source_follows_the_header`: `source_of` after `set_header(false)` answers
+  `header: false`.
+- `agent_busy_follows_folder_turns`: a running turn in a session of the file's folder or an
+  ancestor makes `agentBusy` true and its end false; a running turn elsewhere does not.
 - `follow_up_slots_are_lazy`, `follow_up_wrappers_invoke_their_commands`,
   `initial_code_calls_no_follow_up_wrapper` (only `viewerOpenDropped` is initial),
   `follow_up_tests_use_their_own_home`, `query_tool_setting_is_mounted`,
@@ -571,7 +616,8 @@ and no lane restates a number.
   (`crates/peroun-reader/tests/stubs_a.rs`), `lane_b_stubs_answer_not_available`
   (`crates/peroun-tables/tests/stubs_b.rs`, `app/src-tauri/tests/stubs_4b_b.rs`),
   `lane_c_stubs_answer_not_available`, `lane_d_stubs_answer_not_available`,
-  `lane_k_stubs_answer_not_available`, `lane_l_stubs_answer_not_available`.
+  `lane_k_stubs_answer_not_available` (with the Linux `available()` row),
+  `lane_l_stubs_answer_not_available`.
 
 ## Steps
 

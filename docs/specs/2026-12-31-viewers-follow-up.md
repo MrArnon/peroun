@@ -145,7 +145,8 @@ over IPC and works on files of millions of rows. The webview only holds the cond
 `git apply -R` of one hunk writes the working file outside Peroun's write rule, and with a
 config file outside Plan 8's checks. The webview could rebuild the text, but then the core would
 write what the page sent. The core re-reads the file, asks git for the same whole-file diff,
-finds the hunk by its fingerprint, rebuilds the text and saves it with
+finds the change (one run of the whole-file hunk) by its fingerprint, rebuilds the text and saves
+it with
 `editor_save_routed`, so the editor's rule, Plan 8's config rule, the hash check and the file's
 encoding and line ends all apply.
 
@@ -195,7 +196,7 @@ not dropped.
 
 ```text
 Webview                                     Rust core                         Children
-CodeView: comments, Accept/Reject  ──────► viewer_hunk_revert, editor_save  git (as Plan 4)
+CodeView: comments, Accept/Reject  ──────► viewer_change_revert, editor_save  git (as Plan 4)
   Review bar → Send to session (draft)       peroun-git hunks.rs → editor_save_routed
 TableView: filter row, SQL bar  ──────────► table_filter · table_query ───► query tool (`duckdb`)
                                             viewer/tables.rs: in process or isolated
@@ -257,10 +258,12 @@ Pane drop target  ────────────────────�
 
 #### Accept and reject
 
-- **Where.** Each change (a git hunk with whole-file context, as Plan 4's overlay shows it) gets
-  "Accept" and "Reject" at its first line's gutter in the file view, and in the header of the hunk
-  in the inline diff and of the run in the side-by-side diff. F7 and Shift+F7 still step between
-  changes; A and R act on the change at the caret.
+- **Where.** Each change gets "Accept" and "Reject" at its first line's gutter in the file view,
+  and on its first row in the inline and the side-by-side diff. A change is one run, as Plan 4's
+  overlay splits the diff: the whole-file diff is a single git hunk, and a run is a stretch of
+  removed lines then the added lines after them, between unchanged lines. The core finds the runs
+  (`peroun_git::hunks::changes`, with the overlay's exact rule) and sends them with the hunk. F7 and
+  Shift+F7 still step between changes; A and R act on the change at the caret.
 - **Accept** marks the change reviewed: its tints fade, a check shows in the gutter, the summary
   line says "+12 −4 · 2 of 5 accepted", and "Undo accept" brings it back. Marks live in the
   window's memory, keyed by the repository, the file's path and the change's fingerprint (its old
@@ -276,7 +279,7 @@ Pane drop target  ────────────────────�
   agent's turn to end"), while the tab is in edit mode with unsaved text ("Save or discard your
   edits first"), and for a file the editor opens read-only (the editor's fixed line). A file under
   a configuration location saves through Plan 8's config rule, with its native confirmations.
-- A hunk whose fingerprint no longer matches answers "The change moved; look again" and the view
+- A change whose fingerprint no longer matches answers "The change moved; look again" and the view
   reloads; a changed hash answers "The file changed; look again".
 
 **Security:** the core writes only through `editor_save_routed`, so a reject is an editor save:
@@ -424,7 +427,9 @@ the lazy chunk `SqlBar` (at most 3 KiB).
   probe (P4-S2, E1) measures both and may change the numbers.
 - **Sealed after open.** Once the file is open (and before any row is read), the reader seals
   itself: on Unix `RLIMIT_FSIZE` 0 (a write to any file ends it) and `RLIMIT_NOFILE` at its
-  highest open descriptor + 1, so it can open no file and no socket; on Linux also
+  highest open descriptor + 1 (the descriptor the listing itself used left out), so it can open
+  no file and no socket; Parquet reads after the seal go through one shared handle with
+  positional reads, never a duplicated descriptor; on Linux also
   `PR_SET_NO_NEW_PRIVS`. On Windows the host's job allows one active process, so the reader
   starts no program. A reader serves one file: a second `open` is refused. What a parser bug
   could still do (on Windows, write or connect with the owner's rights) is a known limit; an
@@ -434,8 +439,9 @@ the lazy chunk `SqlBar` (at most 3 KiB).
   process elsewhere) and answers the fixed line.
 - **Talking.** One JSON object a line on standard input and output, each line at most 32 MiB; a
   longer answer, or a line that does not parse, ends the reader. Standard error is read and
-  dropped, at most 64 KiB kept for the log. The reader starts with an empty environment, its
-  working folder the app's temporary folder, and no argument but `--serve`.
+  dropped, at most 64 KiB kept for the log. The reader starts with an empty environment (on
+  Windows, only the few system variables the shell's code needs, `READER_WINDOWS_ENV`, which the
+  probe rules), its working folder the app's temporary folder, and no argument but `--serve`.
 - **Files.** The host sends the granted file's canonical path and its root; the reader opens the
   file with `peroun-tables`' grant rules (a regular file, inside the root after links are resolved,
   the handle checked against the path on Unix), so a file swapped after the host's check is
@@ -701,7 +707,7 @@ slots before the lanes start. Names here are binding.
 
 | Command | Arguments | Answer | Task |
 | --- | --- | --- | --- |
-| `viewer_hunk_revert` | `id`, `cwd`, `hunk: HunkRef`, `baseHash` | `RevertOutcome` | P4-T27 |
+| `viewer_change_revert` | `id`, `cwd`, `change: ChangeRef`, `baseHash` | `RevertOutcome` | P4-T27 |
 | `table_filter` | `tableId`, `filter: TableFilter \| null` | `TableInfo` | P4-T24 |
 | `table_query` | `tableId`, `sql` | `QueryOutcome` | P4-T25 |
 | `table_query_stop` | `tableId` | `()` | P4-T25 |
@@ -718,12 +724,12 @@ Changed: `table_open`, `table_status` and the other table commands also serve is
 (P4-T23); `TableFormat` gains `xls` (and `peroun_tables::Format` gains `Xls`, `Xlsb` and `Ods`);
 `TableInfo` gains `isolated`, `filtered` and `filtering`;
 `TableRows` gains `numbers` (the file's row numbers of the rows sent); the Changes view's `Hunk`
-gains `fingerprint` (filled by the core, so the webview never hashes); `notebook_read`'s outputs
-gain spans and widgets (P4-T30); `viewer_quick_look` runs the Linux previewer and
-`ViewerFile.quickLook` is true on Linux when
-the previewer answers (P4-T35); kind
-detection gives `table` for the isolated formats (P4-T23). `editor_save` (Plan 5) is the undo of a
-reject, unchanged.
+gains `changes: Change[]`, its runs with their fingerprints (filled by the core, so the webview
+never hashes); `notebook_read`'s outputs
+gain spans and widgets (P4-T30); `viewer_quick_look` runs the Linux previewer (Plan 4's
+`preview_command` answers lane K's argument list on Linux) and `ViewerFile.quickLook` is true on
+Linux when the previewer answers (P4-T35); kind detection gives `table` for the isolated formats
+(P4-T23). `editor_save` (Plan 5) is the undo of a reject, unchanged.
 
 ### The reader's protocol (`crates/peroun-reader-protocol`)
 
@@ -764,7 +770,10 @@ file".
 ### Shared types (TypeScript; Rust mirrors them with `serde(rename_all = "camelCase")`)
 
 ```ts
-type HunkRef = { oldStart: number; newStart: number; fingerprint: string };  // hex SHA-256
+type Change = { index: number;        // the run's first line in Hunk.lines
+  oldStart: number; newStart: number; removed: number; added: number;
+  fingerprint: string };              // hex SHA-256 of oldStart and the run's -/+ lines
+type ChangeRef = { oldStart: number; newStart: number; fingerprint: string };
 type RevertOutcome =
   | { kind: "reverted"; base: EditBase; before: string }   // before: the text to undo with
   | { kind: "moved" } | { kind: "changed" } | { kind: "refused"; line: string };
@@ -883,9 +892,10 @@ sessions whose working folder holds the path, the tab's own first (P4-T21 declar
 Each task file lists its tests by name. In outline:
 
 - **Review:** comments on lines, ranges and removed lines in each mode; the review text's shape,
-  mentions, quotes and caps; the session list and the draft append; discard on close. Hunk
-  fingerprints; revert of first, middle and last hunks, a hunk at the end without a final line
-  end, CRLF and UTF-16 files; a moved hunk and a changed hash refused; a config file through the
+  mentions, quotes and caps; the session list and the draft append; discard on close. The
+  runs of a whole-file hunk, as the core and the overlay find them, and their fingerprints; revert
+  of the first, middle and last change, a change at the end without a final line end, CRLF and
+  UTF-16 files; a moved change and a changed hash refused; a config file through the
   config rule; a read-only and a lossy file refused; undo by hash.
 - **Filters:** every operator by column type, AND, any-cell, the bound at N and N + 1, a filter
   over a CSV being counted, sort and find inside a filter, the filter kept across a reload and
@@ -1066,6 +1076,20 @@ if wrong.
     Cargo unifies features per invocation, so one run would compile the app's tests with Parquet
     and silently skip Plan 4's `parquet_off` test. — A longer gate (a second compile of
     `peroun-tables`).
+49. **A change is one run of the whole-file hunk, with Plan 4's overlay rule, found once in the core
+    (`peroun_git::hunks::changes`); its fingerprint is its old start and its removed and added
+    lines.** — The whole-file diff is a single git hunk, so a hunk cannot be the unit; one rule in
+    the core keeps the buttons, the counts and the reject on the same runs, and a reject leaves the
+    other runs' fingerprints alone. — If the two rules drift, a button acts on the wrong lines;
+    `runs_match_the_core` and the fixtures catch it.
+50. **On Windows the reader gets a fixed, probed set of system variables (`READER_WINDOWS_ENV`,
+    expected `SystemRoot` alone), copied from the app, and nothing else.** — A process with no
+    `SystemRoot` cannot rely on the shell's and COM's code; a named list keeps every secret out. —
+    A handler that needs another variable shows no preview; the probe's list grows by one.
+51. **Parquet reads in the reader go through one shared handle with positional reads.** — The
+    parquet crate's file reader duplicates the descriptor per column chunk, which the seal's
+    open-file limit refuses; positional reads keep the seal and need no new dependency. — A
+    slower read than buffered seeks on some files, measured by the probe.
 
 ## Amendments from P4-S2
 

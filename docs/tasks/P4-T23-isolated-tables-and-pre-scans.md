@@ -69,8 +69,14 @@ the four isolated formats; the host's reader pool and the table that talks to a 
 
 ### The host's pool (`viewer/isolated.rs`)
 
-- `ReaderPool::open` starts `spec.program --serve` with `env_clear()` (plus `PEROUN_READER_LIMITS`
-  only when `spec.limits_env` is set, which only tests do), its working folder the app's temporary
+- `ReaderPool::new` reads its waits once: `Limits::from_env(spec.limits_env.as_deref())`'s
+  `start`, `open`, `page` and `long`, which are `READER_START`, `READER_OPEN`, `READER_PAGE` and
+  `READER_LONG` unless a test's `limits_env` sets smaller whole seconds (`{"test": true, "page": 2}`).
+  The text below names the constants; the pool uses these values.
+- `ReaderPool::open` starts `spec.program --serve` with `env_clear()`, then the variables named in
+  `READER_WINDOWS_ENV` copied from the app's environment when set (Windows; P4-S2 E8's set, none
+  elsewhere), and `PEROUN_READER_LIMITS` only when `spec.limits_env` is set (which only tests do);
+  its working folder the app's temporary
   folder, stdin and stdout piped, stderr read on a thread and dropped past `READER_STDERR_KEPT`;
   on Windows inside a `Job::kill_on_close()` with `limit_memory(READER_JOB_MAX)` and
   `limit_active_processes(1)`, the reader assigned to the job before its first request. It waits
@@ -124,6 +130,11 @@ pub trait TableOps: Send {
     fn close(&mut self);
 }
 pub struct ReaderSpec { pub program: Option<PathBuf>, pub limits_env: Option<String> }
+impl Limits { pub fn from_env(var: Option<&str>) -> Limits; }   // bytes; whole seconds
+pub struct Limits { pub heap: usize, pub address_space: u64, pub start: Duration,
+    pub open: Duration, pub page: Duration, pub long: Duration, pub line: usize,
+    pub preview_bytes: usize, pub test: bool }
+pub const READER_WINDOWS_ENV: &[&str];
 impl ReaderPool {
     pub fn new(spec: ReaderSpec, now: Arc<dyn Fn() -> Instant + Send + Sync>) -> ReaderPool;
     pub fn open(&self, path: &Path, root: &Path, format: IsolatedFormat)
@@ -171,14 +182,17 @@ through `one_shot`.
   `TableRows.numbers` are the file's rows after a sort.
 - `a_crashed_reader_answers_the_fixed_line` and `the_app_goes_on_after_a_reader_crash`: a reader
   sent `testCrash` answers `READER_FAILED` on the next call; another table opens after.
-- `slow_readers_are_killed_at_the_limit`: `testHang` with an injected `READER_PAGE` of 2 s; the
-  process is gone after. `testSlowRows` of 1 s with the same limit answers.
-- `readers_start_clean`: `testEcho` shows an environment empty but `PEROUN_READER_LIMITS`, the
-  arguments `--serve` only and the app's temporary folder as the working folder.
+- `slow_readers_are_killed_at_the_limit`: `testHang` with `limits_env`
+  `{"test": true, "page": 2}`; `READER_FAILED` within 10 s and the process is gone after.
+  `testSlowRows` of 1 s with the same limit answers.
+- `readers_start_clean`: `testEcho` shows an environment of exactly `PEROUN_READER_LIMITS` and,
+  per system, the `READER_WINDOWS_ENV` names that are set in the test's own environment (none on
+  macOS and Linux), the arguments `--serve` only and the app's temporary folder as the working
+  folder.
 - `pool_holds_at_most_four`, `idle_readers_end` (injected clock), `a_reopened_reader_returns_to_its_place`
   (sheet, header, sort and filter replayed), `closing_the_tab_ends_the_reader`.
 - `one_shot_serves_one_request`: `one_shot(TestEcho)` answers and the reader is gone after; a
-  `testHang` one-shot answers `READER_FAILED` after an injected 2 s timeout.
+  `testHang` one-shot with a `timeout` argument of 2 s answers `READER_FAILED` within 10 s.
 - `a_missing_reader_says_so`: a spec without a program answers `READER_MISSING` from `open` and
   `one_shot`.
 - `pool_readers_run_in_a_limited_job` (`#[cfg(windows)]`, hosted runner): `testEcho`'s `limits`

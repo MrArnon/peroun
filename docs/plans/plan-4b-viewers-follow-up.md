@@ -17,11 +17,11 @@ limits, and on Windows draws the shell's still previews; its protocol and limits
 `peroun-reader-protocol`, the only reader crate the app links, so the app never turns Parquet on;
 the host's `viewer/tables.rs` serves in-process and isolated tables through one `TableOps` trait.
 `peroun-tables` gains filters,
-result tables and the pre-scans; `peroun-git` gains hunk fingerprints and the reject text, saved
-through Plan 5's `editor_save_routed`; `peroun-docs` gains the slide layout model, widget state
-and ANSI spans. The UI adds a review layer to the code viewer, a filter row and a SQL bar to the
-grid, a slide view, widget and colour rendering in notebooks, inlined HTML files, a PDF outline
-panel and map reader, the Windows preview and a pane drop target.
+result tables and the pre-scans; `peroun-git` gains changes (the runs of a hunk) with fingerprints
+and the reject text, saved through Plan 5's `editor_save_routed`; `peroun-docs` gains the slide
+layout model, widget state and ANSI spans. The UI adds a review layer to the code viewer, a filter
+row and a SQL bar to the grid, a slide view, widget and colour rendering in notebooks, inlined HTML
+files, a PDF outline panel and map reader, the Windows preview and a pane drop target.
 
 **Tech stack:** as before; new crates `peroun-reader` (the program), `peroun-reader-protocol` and
 `peroun-test-tools` (test programs, never shipped); `cap` the only new dependency; new features of
@@ -93,7 +93,9 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
 
 ## Review Focus
 
-1. A reject writes only through `editor_save_routed`, only the one change, only when the file still
+1. A change is one run of the whole-file hunk, found by one rule in the core that the overlay's
+   `runs()` matches (P4-T27 `changes_match_the_fixtures`, P4-T28 `runs_match_the_core`). A reject
+   writes only through `editor_save_routed`, only the one change, only when the file still
    has the hash the view read and the change its fingerprint; CRLF, UTF-16, a missing final line
    end and a config file (Plan 8's rule) are kept; undo writes by hash (P4-T27
    `reject_rebuilds_only_that_change`, `reject_keeps_line_ends_and_encoding`,
@@ -167,7 +169,7 @@ same file; tasks within a lane run in the order listed, and `depends_on` records
 | Lane | Tasks, in order | Files the lane owns |
 | --- | --- | --- |
 | 0 — probe and interfaces | P4-S2 → P4-T21 | `docs/spikes/s10-viewers-follow-up-probe.md`, `fixtures/viewers-4b/**`, `spike/p4b/**` (ignored); then the files P4-T21 lists |
-| A — reader process | P4-T22 → P4-T23 | `crates/peroun-reader/src/{serve,memory,open}.rs`, the bodies of `Job::limit_memory` and `Job::limit_active_processes` in `crates/peroun-winproc/src/windows.rs` (one hunk, the two stubs P4-T21 puts at the end of the file; the rest of the file is frozen); tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,tree}.rs`, `crates/peroun-winproc/tests/job_memory.rs`; then `crates/peroun-tables/src/{isolated,sheet,open}.rs`, `crates/peroun-tables/src/{sheet,prescan}/**`, `app/src-tauri/src/viewer/{isolated,kind}.rs`; tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs`, `app/src-tauri/tests/viewer_isolated.rs`, the modified `app/src-tauri/tests/viewer_kinds.rs`; deletes `crates/peroun-reader/tests/stubs_a.rs` |
+| A — reader process | P4-T22 → P4-T23 | `crates/peroun-reader/src/{serve,memory,open}.rs`, `crates/peroun-tables/src/parquet_table.rs` and `crates/peroun-tables/src/parquet_table/**` (the positional chunk reader), the bodies of `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits` in `crates/peroun-winproc/src/windows.rs` (one hunk, the three stubs P4-T21 puts at the end of the file; the rest of the file is frozen); tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,tree}.rs`, `crates/peroun-winproc/tests/job_memory.rs`, `crates/peroun-tables/tests/parquet_handle.rs`; then `crates/peroun-tables/src/{isolated,sheet,open}.rs`, `crates/peroun-tables/src/{sheet,prescan}/**`, `app/src-tauri/src/viewer/{isolated,kind}.rs`; tests: new `crates/peroun-tables/tests/{prescan,isolated}.rs`, `app/src-tauri/tests/viewer_isolated.rs`, the modified `app/src-tauri/tests/viewer_kinds.rs`; deletes `crates/peroun-reader/tests/stubs_a.rs` |
 | B — filters and SQL (core) | P4-T24 → P4-T25 | `crates/peroun-tables/src/{lib,sort,find,filter,memory_table}.rs`, `app/src-tauri/src/viewer/query.rs`; tests: new `crates/peroun-tables/tests/{filter,memory_table}.rs`, `app/src-tauri/tests/{viewer_filter,viewer_query}.rs`, `crates/peroun-test-tools/fakes/fake_query_tool.rs` (the fake query tool; P4-T21's stub replaced); deletes `crates/peroun-tables/tests/stubs_b.rs` and `app/src-tauri/tests/stubs_4b_b.rs` |
 | C — reject in the core | P4-T27 | `crates/peroun-git/src/hunks.rs`, `app/src-tauri/src/viewer/hunks.rs`; tests: new `crates/peroun-git/tests/hunks.rs`, `app/src-tauri/tests/viewer_hunks.rs`; deletes `app/src-tauri/tests/stubs_4b_c.rs` |
 | D — documents core | P4-T29 → P4-T30 | `crates/peroun-docs/src/{layout,widgets,ansi,notebook}.rs`, `app/src-tauri/src/viewer/docs.rs`; tests: new `crates/peroun-docs/tests/{layout,widgets,ansi_spans}.rs`, `app/src-tauri/tests/viewer_layout.rs`; deletes `crates/peroun-docs/tests/stubs_d.rs` |
@@ -250,10 +252,13 @@ Cross-lane facts that hold without shared files:
   starts the reader, and lane K's `viewer_system_preview` asks the pool for a one-shot reader.
 - `viewer/read.rs` sets `ViewerFile.quickLook` from `quicklook::available()`: true on macOS, and
   on Linux when `preview::linux_previewer` (lane K; P4-T21's stub answers `None`) found the
-  previewer, cached for the run.
-- `peroun_git::hunks::{fingerprint, revert_text}` are stubs (an empty string; `Err(Moved)`) until
-  lane C; `fingerprint` is the one function the UI's fingerprints must match, so lane J's mocks
-  take fingerprints from the fixtures P4-S2 makes with it.
+  previewer, cached for the run in `quicklook::linux_gdbus`. On Linux `preview_command` answers
+  `preview::linux_command(gdbus, path)` (lane K), so the header's button reaches lane K's argument
+  list through Plan 4's `viewer_quick_look` and its one-at-a-time state.
+- `peroun_git::hunks::{changes, revert_text}` are stubs (an empty list; `Err(Moved)`) until
+  lane C; a change is one run of the whole-file hunk with Plan 4's `runs()` rule, `changes` is the
+  one function the UI's runs must match, so lane J's mocks take changes and fingerprints from the
+  fixtures P4-S2 makes with it.
 - `OpenFile.sendToSession` and `OpenFile.reviewSessions` are real from P4-T21 (the workspace
   appends to `sessionStore`'s draft and focuses the chat tab); lane J calls them.
 - `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch, and `ImageView.tsx` in its
@@ -311,7 +316,7 @@ folder, no connection (E3); the PDF library's map reader option in `pdfjs-dist` 
 `useWorkerFetch: false`, and the asset resolver's bytes (E4); `DOMParser`'s inertness and the
 reference rewriting in the headless engines (E5); slide layout facts from synthetic decks (E6);
 widget state shapes (E7); the shell's image factory on the hosted Windows runner and the Linux
-previewer's bus call in a container (E8); hunk fingerprints and the reject text from synthetic
+previewer's bus call in a container (E8); changes, fingerprints and the reject text from synthetic
 repositories (E9); the real-app rows to P2-T16 (E10). Done: the spike document,
 `fixtures/viewers-4b/**` with its README, and the rulings applied.
 
@@ -335,6 +340,7 @@ dependencies and notices. **Tests:** `viewer_follow_up_limits_match_the_spec`,
 `quick_look_follows_the_previewer`,
 `cmap_names_match_the_copied_files`, `ansi_tokens_meet_contrast`,
 `send_to_session_appends_and_focuses`, `review_sessions_list_folder_sessions_first`,
+`agent_busy_follows_folder_turns`, `table_source_follows_the_header`,
 `follow_up_slots_are_lazy`, `follow_up_wrappers_invoke_their_commands`,
 `initial_code_calls_no_follow_up_wrapper`, `follow_up_tests_use_their_own_home`,
 `query_tool_setting_is_mounted`, `pane_drop_target_is_mounted`, `system_preview_slot_is_mounted`;
@@ -348,9 +354,11 @@ and the per-lane stub tests (`lane_a_stubs_answer_not_available`,
 The serve loop over the protocol; the memory limits per system (the cap, `RLIMIT_AS`, the job's
 `limit_memory`); the seal after open (`RLIMIT_FSIZE`, `RLIMIT_NOFILE`, no new privileges, one
 active process); the test-only requests; the time and line rules; opening granted files with the
-grant rules; Parquet through `peroun-tables`. **Tests:** `serve_answers_each_request_in_order`,
-`bad_lines_end_the_reader`, `the_reader_is_sealed_after_open`, `one_file_a_reader`,
-`test_requests_need_the_test_flag`, `job_limits_processes_on_windows`,
+grant rules; Parquet through `peroun-tables`, read through one shared handle with positional
+reads so the seal holds. **Tests:** `serve_answers_each_request_in_order`,
+`bad_lines_end_the_reader`, `the_reader_is_sealed_after_open`, `sealed_parquet_reads_every_column`,
+`parquet_reads_never_duplicate_the_handle`, `one_file_a_reader`,
+`test_requests_need_the_test_flag`, `job_limits_processes_on_windows`, `job_limits_are_read_back`,
 `long_lines_end_the_reader`, `stdin_closed_ends_the_reader`, `close_ends_the_reader`,
 `heap_cap_ends_the_reader`, `smaller_limits_come_from_the_environment`, `larger_limits_are_ignored`,
 `address_space_is_limited_on_linux`, `job_limits_memory_on_windows`,
@@ -394,7 +402,8 @@ the caps, the time limit and Stop; results as a result table. **Tests:**
 `standard_input_is_the_locked_prelude`, `parquet_and_xlsx_preludes`,
 `xlsx_needs_the_installed_extension`, `a_failed_prelude_stops_the_run`, `dot_lines_are_refused`,
 `paths_are_quoted_and_checked`, `scratch_paths_are_quoted`,
-`control_characters_in_paths_are_refused`, `results_become_a_table`,
+`control_characters_in_paths_are_refused`, `verbatim_paths_are_plain_for_the_tool`,
+`results_become_a_table`,
 `results_are_cut_at_the_row_limit`, `errors_show_their_first_characters`,
 `output_caps_stop_the_run`, `queries_stop_at_the_limit`, `stop_ends_the_run`,
 `one_query_a_table_two_at_once`, `the_tool_environment_is_clean`, `scratch_folders_are_removed`,
@@ -414,10 +423,11 @@ the isolated tables' status line. **Tests:** `filter_row_fields_per_column`,
 
 ### P4-T27: Reject in the core (lane C)
 
-Hunk fingerprints; the reject text rebuilt from the whole-file diff and the file; refusals (moved,
+Changes (the runs of the whole-file hunk) and their fingerprints; the reject text of one run,
+rebuilt from the whole-file diff and the file; refusals (moved,
 changed, new file, outside a repository); the save through `editor_save_routed` with the
-encoding and line ends kept. **Tests:** `fingerprints_match_the_fixtures`,
-`fingerprints_change_with_the_lines`, `revert_first_middle_and_last_hunks`,
+encoding and line ends kept. **Tests:** `changes_match_the_fixtures`, `changes_follow_the_ui_rule`,
+`fingerprints_change_with_the_lines`, `revert_first_middle_and_last_changes`,
 `revert_without_a_final_line_end`, `new_files_are_refused`, `moved_changes_are_refused`,
 `reject_rebuilds_only_that_change`, `reject_keeps_line_ends_and_encoding`,
 `changed_files_are_refused`, `config_files_reject_through_the_config_rule`,
@@ -434,6 +444,7 @@ their refusals and the keys; the lazy `ReviewParts`. **Tests:** `comment_on_a_li
 `session_menu_lists_folder_sessions`, `send_fills_the_draft_and_sends_nothing`,
 `no_session_offers_copy`, `changed_lines_are_marked`, `closing_with_comments_asks`,
 `accept_marks_and_counts`, `accept_all`, `accepts_follow_fingerprints`,
+`runs_match_the_core`,
 `reject_calls_the_core_and_reloads`, `undo_writes_back_by_hash`,
 `reject_is_off_during_a_turn_and_with_edits`, `moved_and_changed_answers_reload`, `review_keys`,
 `review_controls_are_named`, `review_parts_are_lazy`.
@@ -507,7 +518,8 @@ in the `other` view and for undecodable images; the Linux previewer's check and 
 `viewer_quick_look`. **Tests:** `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`,
 `preview_bounds_hold`,
 `no_handler_says_so`, `system_preview_asks_a_one_shot_reader`, `linux_previewer_arguments`,
-`linux_previewer_is_checked_once`, `no_previewer_no_button`, `one_preview_at_a_time`,
+`linux_previewer_uses_the_login_path`, `no_previewer_no_button`,
+`linux_quick_look_runs_the_command`,
 `preview_button_on_windows_other_files`, `preview_shows_as_an_image`,
 `undecodable_images_offer_the_preview`, `linux_quick_preview_in_the_header`.
 

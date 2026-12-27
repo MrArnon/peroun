@@ -13,7 +13,7 @@ feat_commit: null
 Lane J. Plan: `docs/plans/plan-4b-viewers-follow-up.md`; spec Section 1. Comments on lines in the
 file view and both diffs, the review bar and text, Send into a session's message box, Accept with
 its marks, Reject and Undo. Tested against mocks of `viewer/viewerApi.ts` and `editor_save`, with
-fingerprints from `fixtures/viewers-4b/hunks/`.
+changes and fingerprints from `fixtures/viewers-4b/hunks/`.
 
 ## Files
 
@@ -48,12 +48,16 @@ As the spec's Section 1 says, with these exact parts:
 - Closing a tab with comments: `guard` sets a check the tab's close awaits (P4-T21 wires it into
   the workspace's close path, as Plan 5's unsaved check is), which asks in an in-app dialog
   "Discard N comments?" with "Cancel" first and focused.
-- Accept: `accepts.ts` keeps `Map<repoPath + "\0" + path, Set<fingerprint>>` for the window;
-  `fingerprint` of each hunk comes from the hunk data's `fingerprint` field (P4-T21 adds it to the
-  `Hunk` type the core sends, filled by `peroun_git::hunks::fingerprint`), so the UI never hashes.
-  Accepted hunks get the class `accepted` (tints at half strength, a check in the gutter, hidden
-  text "accepted"); the summary line counts them; "Accept all"; "Undo accept".
-- Reject: `viewerHunkRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash)`; `reverted`
+- A change is one run of the whole-file hunk, not the hunk: `Hunk.changes` (P4-T21 adds it to the
+  type the core sends, filled by `peroun_git::hunks::changes`) lists the runs that `model.ts`'s
+  `runs()` finds, in order, so the UI never hashes. `runs()` is exported for the check below, its
+  rule unchanged. The Accept and Reject buttons sit on each run: at its first line's gutter in the
+  file view, in the run's header row in the inline diff and on the run in the side-by-side diff.
+- Accept: `accepts.ts` keeps `Map<repoPath + "\0" + path, Set<fingerprint>>` for the window, keyed
+  on `Change.fingerprint`. Accepted runs get the class `accepted` (tints at half strength, a check
+  in the gutter, hidden text "accepted"); the summary line counts them ("2 of 5 accepted" counts
+  runs); "Accept all"; "Undo accept".
+- Reject: `viewerChangeRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash)`; `reverted`
   reloads and shows "Change rejected" with "Undo" (keeping `before` and `base` for the tab);
   Undo calls `editorSave(id, before, base.hash, ends)` (Plan 5's wrapper) and reloads; `moved` and
   `changed` show their lines and reload; `refused` shows its line. Reject is disabled with its
@@ -71,8 +75,8 @@ Copied verbatim from P4-T21:
 sendToSession(sessionKey: string, text: string): void;
 reviewSessions(path: string): ReviewSession[];
 type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
-export const viewerHunkRevert = (id: string, cwd: string, hunk: HunkRef, baseHash: string) =>
-  invoke<RevertOutcome>("viewer_hunk_revert", { id, cwd, hunk, baseHash });
+export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, baseHash: string) =>
+  invoke<RevertOutcome>("viewer_change_revert", { id, cwd, change, baseHash });
 type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
   lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
   sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
@@ -81,13 +85,21 @@ type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeMode
   guard: (ask: (() => Promise<boolean>) | null) => void };
 ```
 
-`HunkRef`, `RevertOutcome` and `EditBase` are the spec's and Plan 5's types; `Hunk` gains
-`fingerprint: string` (P4-T21); `COMMENTS_MAX`, `COMMENT_MAX_CHARS`, `QUOTED_LINES_MAX`,
+Lane J's own, for `runs_match_the_core` (the rule unchanged, now exported):
+
+```ts
+// viewer/code/changes/model.ts
+export type Run = { start: number; dels: Marked[]; adds: Marked[]; end: number };
+export function runs(lines: Marked[]): Run[];   // Marked from changes/wordPairs.ts
+```
+
+`ChangeRef`, `RevertOutcome` and `EditBase` are the spec's and Plan 5's types; `Hunk` gains
+`changes: Change[]` (P4-T21); `COMMENTS_MAX`, `COMMENT_MAX_CHARS`, `QUOTED_LINES_MAX`,
 `QUOTED_LINE_MAX` and `REVIEW_TEXT_MAX` are in `viewer/review/limits.ts`.
 
 ## Tests
 
-With mocks of `viewerHunkRevert`, `editorSave`, `sendToSession` and `reviewSessions`, and the
+With mocks of `viewerChangeRevert`, `editorSave`, `sendToSession` and `reviewSessions`, and the
 hunk fixtures:
 
 - `comment_on_a_line_and_a_range`: the gutter button, Shift+click and C; Add and ⌘Enter/Ctrl+Enter;
@@ -108,9 +120,13 @@ hunk fixtures:
 - `no_session_offers_copy`: the line and Copy (clipboard mock).
 - `changed_lines_are_marked`: after a reload with other text at a comment's lines.
 - `closing_with_comments_asks`: the guard's dialog; Cancel keeps the tab, Discard closes.
-- `accept_marks_and_counts`, `accept_all`, `accepts_follow_fingerprints` (a hunk with a new
-  fingerprint after a reload is not accepted).
-- `reject_calls_the_core_and_reloads`: the exact `HunkRef` and base hash; the reload; the line.
+- `accept_marks_and_counts` (the fixture of three changes in one whole-file hunk: accepting the
+  second marks only it, "1 of 3 accepted"), `accept_all`, `accepts_follow_fingerprints` (a change
+  with a new fingerprint after a reload is not accepted; the others stay accepted).
+- `runs_match_the_core`: for every fixture hunk, `runs()`'s runs (first line index, removed and
+  added counts) equal the fixture's recorded `changes`.
+- `reject_calls_the_core_and_reloads`: Reject on the second run sends that run's exact `ChangeRef`
+  and the base hash; the reload; the line.
 - `undo_writes_back_by_hash`: Undo calls `editorSave` with `before` and the answered base.
 - `reject_is_off_during_a_turn_and_with_edits`: each reason as the disabled button's tooltip.
 - `moved_and_changed_answers_reload`.

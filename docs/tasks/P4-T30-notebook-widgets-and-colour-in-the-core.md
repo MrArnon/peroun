@@ -29,7 +29,8 @@ saved widget state into a bounded tree.
   `underline`: 30–37 and 90–97 set `fg` 0–7 and 8–15, 40–47 and 100–107 `bg`, 39 and 49 clear them,
   1/22, 3/23, 4/24 the styles, 0 or an empty list resets; `38;5;n` and `48;5;n` map n 0–15 as is,
   16–231 through the 6×6×6 cube and 232–255 the grey ramp to the nearest of the 16 standard colours
-  (by squared distance over the terminal palette P4-T21 put in `limits.rs` as `ANSI_RGB`);
+  (by squared distance over the standard 16-colour table P4-T21 put in `limits.rs` as `ANSI_RGB`,
+  the first of equal distances winning; each theme's colours come from its `--ansi-*` tokens);
   `38;2;r;g;b` the same way. Every other escape sequence (cursor moves, OSC, private modes) is
   removed, as `strip_ansi` removes it; `\r` keeps Plan 4's handling. Spans with equal styles next
   to each other are merged; past `MAX_SPANS` the answer is `None` and the plain text stays.

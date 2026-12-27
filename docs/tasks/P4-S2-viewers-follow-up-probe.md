@@ -40,8 +40,10 @@ window in `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`.
    at the oldest release the floor is tested against. Its runs have the temporary home; on macOS
    each runs under a deny-network sandbox profile (`sandbox-exec` with `(deny network*)`), so a
    connection attempt fails and is logged, with `lsof -i` polled every 100 ms as a second record;
-   the Linux cases run in a container with `--network none`. The probe's own download is the only network
-   use, and it happens before any case.
+   the Linux cases run in a container with `--network none`. The network is used only for
+   three downloads into `/tmp`, all made before any case runs: the tool's release archives (E3,
+   with its Windows archive for the hosted runner), the tool's spreadsheet extension into E3's
+   temporary home, and the agent's documentation pages for E11. No case reaches the network.
 5. **No window.** Nothing the probe runs opens a window or a visible browser, and no built app
    binary runs (the owner's window rule): browser checks are headless; the Linux previewer runs in
    a container under a virtual display; the Windows rows run as `#[cfg(windows)]` probe tests on
@@ -114,10 +116,12 @@ Each line is a row in the results table: check, result per system, evidence.
   go on (the reason for the flag). The sentinel's output shape. A scratch folder whose path holds
   `'`, quoted by doubling, accepted by `temp_directory`. A spill:
   a query over a CSV larger than `memory_limit` writes only under `temp_directory` and finishes or
-  fails cleanly. `LOAD excel` with the extension absent (fails, no connection) and present (the
-  probe installs it into the temporary home only, then cuts the network). No connection by any
-  run. `--version`'s output shape. Rulings: the version floor, the exact prelude, `.safe_mode` or
-  not, the result parser's shape.
+  fails cleanly. `LOAD excel` with the extension absent (fails, no connection) and present (installed
+  into the temporary home before any case, as rule 4 says). No connection by any
+  run. `--version`'s output shape. Windows (hosted runner, the tool's Windows archive downloaded
+  with the others): `read_csv` with a plain `C:\…` path and with the verbatim `\\?\C:\…` form
+  the viewer's canonical path has, recorded for P4-T25's prefix rule. Rulings: the version floor,
+  the exact prelude, `.safe_mode` or not, the result parser's shape.
 - [ ] E4 **PDF maps.** In `pdfjs-dist` 6.5.438: the option that takes a map reader (its name and the
   shape of what `fetch` must answer), with `useWorkerFetch: false`, `cMapPacked: true`, on a
   synthetic PDF that needs a standard map (made with an embedded-font-free Japanese string through a
@@ -147,7 +151,12 @@ Each line is a row in the results table: check, result per system, evidence.
   SGR codes (16, 256 and true colours, bold, reset, cursor moves).
 - [ ] E8 **System previews.** Windows (runner test): the shell's image factory
   (`IShellItemImageFactory::GetImage`) on a synthetic `.txt`, `.pdf` and `.png` from a child
-  process, through the `windows` crate 0.62 (the plain bindings crate has no COM interfaces):
+  process started exactly as the pool will start the reader (`env_clear()`, in a job with
+  `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` of 1 and kill-on-close), through the `windows` crate 0.62
+  (the plain bindings crate has no COM interfaces). First with an empty environment, then adding
+  `SystemRoot`, `windir`, `TEMP`, `TMP` and `USERPROFILE` one at a time until both the child's
+  start and the image factory answer; ruling: `READER_WINDOWS_ENV`, the smallest set that works
+  (`["SystemRoot"]` until then). Also:
   whether it answers, the bitmap's format, time, the features it needs, and whether a handler runs
   in the calling process or in the system's surrogate (recorded for the known limits). Linux
   (container with a session bus and the
@@ -156,11 +165,14 @@ Each line is a row in the results table: check, result per system, evidence.
   absent. Windows also: a file with `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` or
   `FILE_ATTRIBUTE_OFFLINE` where the runner can set it (else the attribute check by unit), and
   that `GetFileAttributesW` answers them without reading the file; the PNG from the `png` crate.
-- [ ] E9 **Hunks.** Synthetic repositories (CRLF, UTF-16 with a BOM, no final line end, a first and
-  a last hunk, an added file, a hunk next to another): `file_diff_full`'s hunks for each; the
-  fingerprint (SHA-256 over the old start, then each removed and added line with its op, joined
-  by `\n`) of each, written into `fixtures/viewers-4b/hunks/*.json` with the expected text after a
-  reject. Whether `DiffLine.text` holds `\r` and how the missing final line end shows. The UTF-16
+- [ ] E9 **Changes.** Synthetic repositories (CRLF, UTF-16 with a BOM, no final line end, a change
+  at the first and at the last line, an added file, two changes one line apart, and a file of
+  three changes that `file_diff_full` gives as one whole-file hunk): `file_diff_full`'s hunk for
+  each; its changes by Plan 4's `runs()` rule (`model.ts`: each run's first line index, old and
+  new start, removed and added counts) and each change's fingerprint (SHA-256 over the run's old
+  start, then each of its removed and added lines with its op, joined by `\n`), written into
+  `fixtures/viewers-4b/hunks/*.json` with the expected text after a reject of each change
+  alone. Whether `DiffLine.text` holds `\r` and how the missing final line end shows. The UTF-16
   file both with `*.txt working-tree-encoding=UTF-16LE-BOM` in `.gitattributes` (expected: text
   hunks) and without it (expected: git reports it binary), recorded for P4-T27.
 - [ ] E11 **Mention ranges.** From the agent's own documentation for its installed version

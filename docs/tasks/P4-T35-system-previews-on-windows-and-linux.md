@@ -47,8 +47,9 @@ shell, drawn in the reader process; on Linux the desktop's file previewer behind
   folder), then `pool.one_shot(Op::Thumbnail { path, root, side: PREVIEW_SIDE }, PREVIEW_TIMEOUT)`;
   the reader's `ok` is base64 PNG, decoded and answered as raw bytes; a timeout or crash answers
   "The system has no preview for this file".
-- **Linux.** `linux_previewer(run)`: once per run (cached by the caller), finds `gdbus` on the
-  login PATH and asks the session bus whether the previewer's name is owned or activatable
+- **Linux.** `linux_previewer(login_path, run)`: once per run (cached by P4-T21's
+  `quicklook::linux_gdbus`), finds `gdbus` with `peroun_paths::find_program` on `login_path` and,
+  through `run(gdbus, args)`, asks the session bus whether the previewer's name is owned or activatable
   (P4-S2 E8's form, `NameHasOwner` and `ListActivatableNames` on the bus itself); `Some` the
   `gdbus` path when either says yes:
 
@@ -58,9 +59,11 @@ shell, drawn in the reader process; on Linux the desktop's file previewer behind
   ```
 
   The host sets `ViewerFile.quickLook` on Linux from it.
-  `quick_look_linux(gdbus, path, run)` starts the spec's argument list with `file://` and the path
-  percent-encoded (`/` kept), one at a time (a running one is replaced as on macOS), not waited
-  for beyond 5 s; a failure answers "The previewer could not open this file".
+  `linux_command(gdbus, path)` answers `Some((gdbus, args))`: the spec's argument list with
+  `file://` and the absolute path percent-encoded (`/` kept); `None` for a path that is not
+  absolute. P4-T21's `preview_command` returns it on Linux, so Plan 4's `quick_look_with` starts
+  it through `QuickLookState`, one at a time (a running one is replaced as on macOS). A start that
+  fails answers Plan 4's line; the previewer's own failure to open the file shows in its window.
 - **UI.** `SystemPreview` (lazy, through `SystemPreviewSlot`): on Windows only, "Show a preview from
   the system" in the `other` view and in the image view's undecodable state; pressed, it calls
   `viewerSystemPreview(id)` with a busy state, shows the PNG through a `blob:` URL (revoked on
@@ -83,9 +86,11 @@ pub mod thumbnail { pub fn shell_image(path: &Path, side: u32) -> io::Result<Vec
     pub fn is_cloud_placeholder(attributes: u32) -> bool; }   // peroun_winproc, Windows
 pub fn system_preview_with(state: &ViewerState, pool: &ReaderPool, id: &str)
     -> Result<Vec<u8>, String>;
-pub fn linux_previewer(run: &dyn Fn(&[&str]) -> Option<Output>) -> Option<PathBuf>;
-pub fn quick_look_linux(gdbus: &Path, path: &Path,
-    run: &dyn Fn(&Path, &[OsString]) -> io::Result<()>) -> Result<(), String>;
+pub fn linux_previewer(login_path: &OsStr, run: &dyn Fn(&Path, &[&str]) -> Option<Output>)
+    -> Option<PathBuf>;                                    // the `gdbus` path
+pub fn linux_command(gdbus: &Path, path: &Path) -> Option<(PathBuf, Vec<OsString>)>;
+impl QuickLookState { pub fn start_with(&self, program: &Path, args: &[OsString], dir: &Path)
+    -> Result<(), String>; }                               // Plan 4, unchanged
 impl ReaderPool {
     pub fn one_shot(&self, op: Op, timeout: Duration) -> Result<serde_json::Value, String>;
 }
@@ -114,10 +119,18 @@ type SystemPreviewSlotProps = { file: ViewerFile; reason: "other" | "undecodable
   (`PEROUN_READER`): off Windows a granted file answers "The system has no preview for this file"
   and `pool.live()` is 0 after; a folder id is refused before any reader starts; a pool without a
   program answers `READER_MISSING`. (The one-shot timeout is P4-T23's `one_shot_serves_one_request`.)
-- `linux_previewer_arguments` (`#[cfg(target_os = "linux")]`): `quick_look_linux` with a fake `run`
-  gets the spec's arguments and a URI with spaces and `#` percent-encoded.
-- `linux_previewer_is_checked_once`, `no_previewer_no_button` (`quickLook` false when `run`
-  answers no), `one_preview_at_a_time`.
+- `linux_previewer_arguments`: `linux_command` gives the spec's arguments and a URI with spaces
+  and `#` percent-encoded; a relative path answers `None`.
+- `linux_previewer_uses_the_login_path`: with a temporary folder holding a fake `gdbus` as the
+  only `login_path` entry, `run` is called with that program; with an empty `login_path`,
+  `None` and `run` is never called; `run` answering the name absent (P4-S2 E8's answer) gives
+  `None`, owned or activatable gives the path.
+- `no_previewer_no_button`: `linux_previewer` answers `None` when `run` answers no for both
+  calls; the header (UI) shows no "Quick preview" with `quickLook` false.
+- `linux_quick_look_runs_the_command` (`#[cfg(target_os = "linux")]`): `linux_command`'s answer
+  for a fake `gdbus` script in a temporary folder, which writes its arguments to a file there,
+  started through `QuickLookState::start_with`; the file holds the arguments within 10 s; a
+  second start replaces the first.
 - `preview_button_on_windows_other_files`, `preview_shows_as_an_image` (a `blob:` URL revoked on
   unmount), `undecodable_images_offer_the_preview`, `linux_quick_preview_in_the_header` (UI, with
   the platform mocked).

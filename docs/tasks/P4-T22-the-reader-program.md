@@ -17,13 +17,16 @@ files by `peroun-tables`' grant rules.
 ## Files
 
 - Modify: `crates/peroun-reader/src/{serve,memory,open}.rs`, the Parquet branch of
-  `crates/peroun-tables/src/isolated.rs` (P4-T23 adds the others), the bodies of
-  `Job::limit_memory` and `Job::limit_active_processes` at the end of
+  `crates/peroun-tables/src/isolated.rs` (P4-T23 adds the others),
+  `crates/peroun-tables/src/parquet_table.rs` and new `crates/peroun-tables/src/parquet_table/**`
+  (the positional chunk reader), the bodies of
+  `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits` at the end of
   `crates/peroun-winproc/src/windows.rs` (one hunk; the rest of the file is frozen)
 - Tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,tree}.rs` (they run the program
   cargo builds, `env!("CARGO_BIN_EXE_peroun-reader")`, with fixtures from
   `fixtures/viewers-4b/tables/` and Plan 4's `fixtures/viewers/`);
-  `crates/peroun-winproc/tests/job_memory.rs` (`#[cfg(windows)]`). The test author deletes
+  `crates/peroun-winproc/tests/job_memory.rs` (`#[cfg(windows)]`),
+  `crates/peroun-tables/tests/parquet_handle.rs` (Unix). The test author deletes
   `crates/peroun-reader/tests/stubs_a.rs` in the `test(P4-T22)` commit
 - Changelog: none (P4-T23 adds the user-visible line)
 
@@ -42,20 +45,28 @@ files by `peroun-tables`' grant rules.
   limits.preview_bytes)` (lane K) and answers `{ "png": <base64> }`.
 - **Sealed after open.** After the first `open` succeeds and before its answer is written, the
   reader calls `memory::seal()`: on Unix `setrlimit(RLIMIT_FSIZE, 0)` and `RLIMIT_NOFILE` at its
-  highest open descriptor + 1 (read from `/dev/fd` or `/proc/self/fd`), so no file grows and no
-  file or socket opens; on Linux also `prctl(PR_SET_NO_NEW_PRIVS)` (`nix`'s `process` feature).
-  A failed seal exits 3. A second `open` answers "This reader serves one file" and changes
-  nothing; the host never sends one (one reader a file).
+  highest open descriptor + 1 (read from `/dev/fd` or `/proc/self/fd`, leaving out the descriptor
+  the listing itself holds), so no file grows and no file or socket opens; on Linux also
+  `prctl(PR_SET_NO_NEW_PRIVS)` (`nix`'s `process` feature). A failed seal exits 3. A second `open`
+  answers "This reader serves one file" and changes nothing; the host never sends one (one reader a
+  file).
 - **Test-only requests**, answered only when `limits.test` (else "Not available"):
   `testAllocate` allocates and touches `bytes`; `testCrash` aborts; `testHang` sleeps without
   answering; `testSlowRows` sleeps `seconds` then answers the next `rows`; `testEcho` answers
   `ReaderEcho` (environment, arguments, working folder, and `limits`: `/proc/self/limits` on
-  Linux, `getrlimit` of `RLIMIT_AS`, `RLIMIT_FSIZE` and `RLIMIT_NOFILE` on macOS, the job's limits
+  Linux, `getrlimit` of `RLIMIT_AS`, `RLIMIT_FSIZE` and `RLIMIT_NOFILE` on macOS, `peroun_winproc::current_job_limits()`
   on Windows); `testOpen` tries to open `path` for reading and answers whether it could.
 - **Errors.** A `TableError` answers its `message()`. A line over `limits.line` or not JSON exits 4
   without answering. A panic is caught per request (`catch_unwind`) and answers "The file could
   not be read"; a failed allocation aborts the process, which is the contract (the host reports
   it).
+- **Parquet after the seal.** Plan 4's `GroupReader` hands `Arc<File>` to the parquet crate, whose
+  `ChunkReader for File` duplicates the descriptor for every column chunk; under the seal each
+  duplicate fails with `EMFILE`. `parquet_table.rs` instead reads row groups through its own
+  `ChunkReader` over the one shared `File`, with positional reads (`FileExt::read_at` on Unix,
+  `FileExt::seek_read` on Windows, in a `#[cfg]` module) that never duplicate the descriptor and
+  never move a shared cursor. The in-process path (Plan 4's tests) uses the same reader and answers
+  as before.
 - **Time.** The reader does not time itself; the host does (P4-T23). `rows` limits are capped at
   `PAGE_MAX` whatever the request says.
 - **Files.** `open::open(path, root, format)` refuses a relative path, a path not inside `root`
@@ -70,6 +81,10 @@ files by `peroun-tables`' grant rules.
   `ProcessMemoryLimit = bytes`, and `Job::limit_active_processes(count)` sets
   `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` with `ActiveProcessLimit = count`, each keeping the job's
   other limits (`KILL_ON_JOB_CLOSE` included); P4-T23's pool calls both (`READER_JOB_MAX`, 1).
+  `current_job_limits()` reads `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` of the calling process's job
+  (`QueryInformationJobObject` with a null handle): each limit `Some` when its flag is set, both
+  `None` outside a job. `testEcho` answers it as `limits` on Windows, so `peroun-reader` itself
+  stays without `unsafe`.
 
 ## Interfaces
 
@@ -110,6 +125,8 @@ impl Table {
 // peroun_winproc, Windows
 impl Job { pub fn limit_memory(&self, bytes: u64) -> io::Result<()>;
     pub fn limit_active_processes(&self, count: u32) -> io::Result<()>; }
+pub struct JobLimits { pub process_memory: Option<u64>, pub active_processes: Option<u32> }
+pub fn current_job_limits() -> io::Result<JobLimits>;  // the calling process's job
 ```
 
 `Op` is P4-T21's enum (`Open`, `Info`, `SelectSheet`, `SetHeader`, `Rows`, `Sort`, `Find`, `Filter`,
@@ -140,6 +157,13 @@ the spec's table (Interfaces, The reader's protocol).
   and an open-file limit no higher than the reader's descriptors + 1 (Linux also shows
   `NoNewPrivs: 1` in `/proc/self/status`, which `testEcho` appends); the table still pages, sorts,
   finds and filters. Before `open`, `testOpen` answers `opened: true`.
+- `sealed_parquet_reads_every_column` (Unix): after `open` of
+  `fixtures/viewers-4b/tables/wide.parquet` (40 columns, 4 row groups), the sealed reader pages
+  the first and the last row group, sorts on the last column and filters on a text column, each
+  answer equal to the same request on an unsealed in-process table.
+- `parquet_reads_never_duplicate_the_handle` (Unix, new
+  `crates/peroun-tables/tests/parquet_handle.rs`): paging a 40-column Parquet table leaves the
+  process's open-descriptor count where it was after `open`.
 - `one_file_a_reader`: a second `open` answers "This reader serves one file" and the first table
   still answers `rows`.
 - `job_limits_memory_on_windows` (`#[cfg(windows)]`, hosted runner): a child in a job with
@@ -147,6 +171,9 @@ the spec's table (Interfaces, The reader's protocol).
 - `job_limits_processes_on_windows` (`#[cfg(windows)]`, hosted runner): a child in a job with
   `limit_active_processes(1)` cannot start a program (its start fails); `limit_memory` set after
   it keeps both limits.
+- `job_limits_are_read_back` (`#[cfg(windows)]`, hosted runner): a child in a job with both limits
+  reports them through `current_job_limits` (the reader's `testEcho`); outside a job both are
+  `None`.
 - `reader_applies_the_grant_rules`: a relative path, `..` out of the root, a link out of the root,
   a FIFO (Unix), a folder and a file swapped for a link after the host's check are refused with
   "The file could not be read"; a granted fixture opens.

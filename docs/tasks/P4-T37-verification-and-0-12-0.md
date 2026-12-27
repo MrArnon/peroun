@@ -68,8 +68,9 @@ query tool of P4-T25 and a test repository made with git:
   filtered through `TableState::filter` (lane B's filter inside lane A's reader), sorted and found.
 - `isolated_parquet_queries_end_to_end`: a Parquet fixture's `TableSource` gives the
   `read_parquet` prelude to the fake tool, and its result table pages.
-- `reject_then_undo_end_to_end`: `git_file_diff_full`'s fingerprints (lane C's, through the host's
-  hunks) feed `hunk_revert_with`; the file loses one change; `editor_save_with` of `before` restores
+- `reject_then_undo_end_to_end`: a file of three changes; `git_file_diff_full`'s one hunk carries
+  three `changes` (lane C's, through the host's hunks); the second's `ChangeRef` feeds
+  `change_revert_with`; the file loses that change only; `editor_save_with` of `before` restores
   it byte for byte.
 - `dropped_file_opens_end_to_end`: `DropLog::record` as the window event records it, then
   `open_dropped_with`, then `viewer_text` on the answered id.
@@ -88,7 +89,7 @@ impl TableState {
     pub fn source_of(&self, table_id: &str) -> Option<TableSource>;
 }
 pub fn query_with(deps: &QueryDeps<'_>, table_id: &str, sql: &str) -> Result<QueryOutcome, String>;
-pub fn hunk_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, hunk: &HunkRef,
+pub fn change_revert_with(deps: &ConfigDeps<'_>, id: &str, cwd: &str, change: &ChangeRef,
     base_hash: &str,
     diff: &dyn Fn(&str, &str) -> Result<peroun_git::FileDiff, String>)
     -> Result<RevertOutcome, String>;
@@ -117,7 +118,8 @@ rows.
 
 - Gates on merged `main`: `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`,
   each with its result and duration; the hosted Windows runner's result for the Windows-only tests
-  (`job_limits_memory_on_windows`, `job_limits_processes_on_windows`,
+  (`job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`,
+  `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`,
   `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`,
   `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path
   in `queries_stop_at_the_limit` with the fake query tool built as `duckdb.exe`); the gate's two

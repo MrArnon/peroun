@@ -57,8 +57,10 @@ result becomes a result table.
   `read_xlsx('<path>', header = <h>)` only when `spreadsheet` (else `QUERY_NO_READER`); any other
   format (`.xls`, `.xlsb`, `.ods` included) `QUERY_NO_READER`. Every interpolated value (the path,
   the scratch `tmp/` path, the delimiter) goes through `quote`, which doubles `'` and answers
-  `QUERY_BAD_PATH` for a control character, a NUL or a line break. The `.safe_mode` line is there
-  only if P4-S2 found it; the sentinel `SELECT 'peroun-locked' AS l;` is always last.
+  `QUERY_BAD_PATH` for a control character, a NUL or a line break. On Windows a path first loses
+  its verbatim prefix (`\\?\C:\…` becomes `C:\…`, `\\?\UNC\server\share\…` becomes
+  `\\server\share\…`); any other verbatim form answers `QUERY_BAD_PATH`. The `.safe_mode` line
+  is there only if P4-S2 found it; the sentinel `SELECT 'peroun-locked' AS l;` is always last.
 - **Running.** `query_with` checks the SQL (at most `QUERY_MAX_BYTES`; a line whose first
   non-blank character is `.` answers `refused` with `QUERY_DOT_LINE`), takes the table's source
   (`TableState::source_of`), checks the path against its root again, makes a new scratch folder
@@ -149,6 +151,9 @@ All with the fake tool, a temporary home and scratch folder, and synthetic table
 - `paths_are_quoted_and_checked`: a file named `al'pha.csv` gives `'al''pha.csv'`; a file moved out
   of its root after opening answers the viewer's refusal.
 - `control_characters_in_paths_are_refused` (Unix: a name with `\n`).
+- `verbatim_paths_are_plain_for_the_tool` (`#[cfg(windows)]`, hosted runner): a canonical
+  `\\?\C:\…` path gives `read_csv('C:\…')`; a verbatim UNC path gives `\\server\share\…`; a
+  `\\?\GLOBALROOT\…` path answers `QUERY_BAD_PATH`.
 - `scratch_paths_are_quoted`: a scratch folder under a temporary folder named `o'name` gives
   `temp_directory = '<…>o''name<…>/tmp'`; a `'` delimiter gives `delim = ''''`; `quote` refuses a
   NUL, `\r` and `\n`.
