@@ -13,6 +13,7 @@ import {
   RpcError,
   type SpawnFn,
 } from "../src/acp/connection.js";
+import { type ProcessReport, setProcessReporter } from "../src/acp/processes.js";
 import { MAX_MESSAGE_BYTES, MAX_PENDING_WRITE_BYTES, TEXT } from "../src/acp/types.js";
 
 const FAST: ConnectionDeps = { timeouts: { stopStep: 100 } };
@@ -24,6 +25,7 @@ const fakeAgent = join(
 const open: AgentConnection[] = [];
 const dirs: string[] = [];
 afterEach(async () => {
+  setProcessReporter(null);
   await Promise.all(open.splice(0).map((c) => c.stop()));
 });
 afterAll(() => {
@@ -230,6 +232,81 @@ it.runIf(process.platform !== "win32")(
       await waitFor(() => !alive(pid), 3_000);
     } finally {
       if (alive(pid)) process.kill(pid, "SIGKILL");
+    }
+  },
+  15_000,
+);
+
+it("prose_before_a_huge_token_survives_the_mask_bound", async () => {
+  const prose = "The agent could not read the folder. ".repeat(10).slice(0, 400);
+  const { conn, child } = start();
+  const asked = conn.request("x/ask", {}, null).catch((e: unknown) => e);
+  await tick();
+  const message = `${prose} ${"a1".repeat(50_000)}`;
+  child.stdout.write(line({ id: 1, error: { code: 1, message } }));
+  const got = ((await asked) as RpcError).message;
+  expect(got.startsWith(prose)).toBe(true);
+  expect(got).toContain("…");
+  expect(got).not.toContain("a1a1a1a1");
+});
+
+it("an_answer_that_cannot_be_sent_becomes_an_internal_error", async () => {
+  const { conn, child } = start();
+  const sent: string[] = [];
+  const write = child.stdin.write.bind(child.stdin) as (c: unknown) => boolean;
+  (child.stdin as unknown as { write: (c: unknown) => boolean }).write = (c) => {
+    sent.push(String(c));
+    return write(c);
+  };
+  conn.onRequest(async () => 10n);
+  child.stdout.write(line({ id: 9, method: "x/ask", params: {} }));
+  await waitFor(() => sent.length === 1);
+  expect(JSON.parse(sent[0] as string)).toEqual({
+    jsonrpc: "2.0",
+    id: 9,
+    error: { code: -32603, message: "Internal error" },
+  });
+});
+
+it.runIf(process.platform !== "win32")(
+  "an_exit_is_reported_once_its_group_is_gone",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "peroun-acp-hostile-"));
+    dirs.push(dir);
+    const log = join(dir, "fake-agent.log");
+    const path = join(dir, "scenario.json");
+    writeFileSync(path, JSON.stringify({ child: true, exitOn: "initialize", log }));
+    const env = { ...process.env };
+    delete env.NODE_OPTIONS;
+    let childPid: number | undefined;
+    const atExit: boolean[] = [];
+    setProcessReporter((r: ProcessReport) => {
+      if (!r.running && childPid !== undefined) atExit.push(alive(childPid));
+    });
+    const conn = openAgent(
+      { program: process.execPath, args: [fakeAgent, path], name: "fake" },
+      dir,
+      env,
+      { timeouts: { stopStep: 1_000 } },
+    );
+    open.push(conn);
+    await waitFor(() => {
+      try {
+        const found = readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+          .find((l) => typeof l.child === "number");
+        childPid = found?.child;
+      } catch {}
+      return childPid !== undefined;
+    });
+    try {
+      await conn.request("initialize", INITIALIZE_PARAMS("0.9.0"), 10_000).catch(() => {});
+      await conn.stop();
+      expect(atExit).toEqual([false]);
+    } finally {
+      if (childPid !== undefined && alive(childPid)) process.kill(childPid, "SIGKILL");
     }
   },
   15_000,

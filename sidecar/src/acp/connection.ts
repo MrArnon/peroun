@@ -3,6 +3,7 @@ import type { AgentLaunch } from "../protocol.js";
 import { agentEnv, clean, cut, maskSecrets } from "./limits.js";
 import { acquireSlot, reportProcess } from "./processes.js";
 import {
+  MASK,
   MAX_MALFORMED_LINES,
   MAX_MESSAGE_BYTES,
   MAX_PENDING_WRITE_BYTES,
@@ -188,8 +189,8 @@ const TOKEN_MARGIN_CHARS = 4_096;
 
 /**
  * `raw` cleaned, masked and cut to `maxChars`. Only a bounded head is masked, because the token
- * patterns overflow the regexp stack on megabytes; the masked text near that head's end is
- * dropped, so a secret the bound cut in half never shows.
+ * patterns overflow the regexp stack on megabytes. A secret the bound cuts in half masks
+ * differently in a head shorter by `margin`, so only the text both heads agree on is kept.
  */
 function maskedHead(raw: string, env: NodeJS.ProcessEnv, maxChars: number): string {
   let longest = 0;
@@ -198,10 +199,13 @@ function maskedHead(raw: string, env: NodeJS.ProcessEnv, maxChars: number): stri
   const margin = longest + TOKEN_MARGIN_CHARS;
   const bound = maxChars + 2 * margin;
   if (raw.length <= bound) return cut(maskSecrets(clean(raw), env), maxChars);
-  const masked = maskSecrets(clean(raw.slice(0, bound)), env);
-  let end = Math.max(0, masked.length - margin);
-  if (end > 0 && isHigh(masked.charCodeAt(end - 1))) end--;
-  return cut(masked.slice(0, end), maxChars);
+  const short = maskSecrets(clean(raw.slice(0, bound - margin)), env);
+  const long = maskSecrets(clean(raw.slice(0, bound)), env);
+  let end = 0;
+  while (end < short.length && short.charCodeAt(end) === long.charCodeAt(end)) end++;
+  if (end > 0 && isHigh(long.charCodeAt(end - 1))) end--;
+  const kept = long.slice(0, end);
+  return cut(kept.endsWith(MASK) ? kept : kept + MASK, maxChars);
 }
 
 /** Runs `cb`; a throw in a caller's handler must never leave the stream handler. */
@@ -320,10 +324,15 @@ class Connection implements AgentConnection {
   private onChildExit(): void {
     if (this.exited) return;
     this.exited = true;
-    this.release();
-    if (this.pid !== null) reportProcess({ pid: this.pid, startMs: this.startMs, running: false });
+    const pid = this.pid;
+    const gone = () => {
+      this.release();
+      if (pid !== null) reportProcess({ pid, startMs: this.startMs, running: false });
+    };
     // Programs the agent started may still run in its group; while one does, its id is not reused.
-    if (!this.windows) this.groupEnded = this.endGroup();
+    // The exit is reported once they are gone, so the core still ends the group if the sidecar dies.
+    if (this.windows) gone();
+    else this.groupEnded = this.endGroup().then(gone, gone);
     this.wakeExitWaiters();
   }
 
@@ -447,7 +456,14 @@ class Connection implements AgentConnection {
 
   private answer(id: number | string, method: string, params: unknown): void {
     const cb = this.requestCb;
-    const reply = (body: object) => this.write({ jsonrpc: "2.0", id, ...body });
+    // A handler's result that cannot be serialised must not become an unhandled rejection.
+    const reply = (body: object) => {
+      try {
+        this.write({ jsonrpc: "2.0", id, ...body });
+      } catch {
+        guarded(() => this.write({ jsonrpc: "2.0", id, error: INTERNAL_ERROR }));
+      }
+    };
     if (!cb) {
       reply({ error: METHOD_NOT_FOUND });
       return;
