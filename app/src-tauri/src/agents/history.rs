@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use peroun_agents::resolve::{Launch, Resolved, resolve};
 use peroun_agents::settings::AgentSettings;
@@ -27,6 +27,7 @@ const UNREADABLE: &str = "Could not read the agent's sessions";
 const STARTING: &str = "Peroun is still starting";
 const INDEX_EVENT: &str = "index-updated";
 const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+const PATH_REUSE: Duration = Duration::from_secs(30);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,11 +217,42 @@ impl AgentConsent for NoDialog {
     }
 }
 
-/// The login shell's `PATH`, and on Windows the agents' own `PATHEXT`.
-fn search_path() -> (OsString, Option<OsString>) {
-    let (env, _) =
-        peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
-    let path = std::env::join_paths(&env.path).unwrap_or_default();
+/// Keeps the last value for a while; callers arriving together wait for one computation.
+struct Recent<T> {
+    slot: Mutex<Option<(Instant, T)>>,
+    reuse: Duration,
+}
+
+impl<T: Clone> Recent<T> {
+    const fn new(reuse: Duration) -> Self {
+        Recent {
+            slot: Mutex::new(None),
+            reuse,
+        }
+    }
+
+    fn get(&self, fresh: bool, compute: impl FnOnce() -> T) -> T {
+        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, value)) = slot.as_ref().filter(|_| !fresh)
+            && at.elapsed() < self.reuse
+        {
+            return value.clone();
+        }
+        let value = compute();
+        *slot = Some((Instant::now(), value.clone()));
+        value
+    }
+}
+
+/// The login shell's `PATH`, and on Windows the agents' own `PATHEXT`. `fresh` runs the shell
+/// even when it ran a moment ago.
+fn search_path(fresh: bool) -> (OsString, Option<OsString>) {
+    static LOGIN_PATH: Recent<OsString> = Recent::new(PATH_REUSE);
+    let path = LOGIN_PATH.get(fresh, || {
+        let (env, _) =
+            peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
+        std::env::join_paths(&env.path).unwrap_or_default()
+    });
     let pathext = cfg!(windows).then(|| OsString::from(peroun_agents::table::AGENT_PATHEXT));
     (path, pathext)
 }
@@ -268,11 +300,12 @@ pub fn after_event_with(
     if event["kind"].as_str() != Some("closed") {
         return None;
     }
-    // The guard comes before the login shell, so sessions closing together start one shell.
-    let _running = Running::start(live.agent_id.as_deref()?)?;
-    let (path, pathext) = search_path();
+    live.agent_id.as_ref()?;
+    // Sessions closing together share one login shell; the guard waits for consent.
+    let (path, pathext) = search_path(false);
     let pathext = pathext.as_deref();
     let id = should_refresh(live, event, |id| is_consented(agents, id, &path, pathext))?;
+    let _running = Running::start(&id)?;
     Some(refresh_command(
         index,
         || resolve_launch(agents, &NoDialog, &id, &path, pathext),
@@ -314,7 +347,7 @@ pub async fn agents_refresh_history<R: Runtime>(
         let agent = worker.try_state::<AgentState>().ok_or(STARTING)?;
         let index = worker.try_state::<AppState>().ok_or(STARTING)?.index_path();
         let data = data_folder(&worker)?;
-        let (path, pathext) = search_path();
+        let (path, pathext) = search_path(true);
         let consent = consent_of(&worker);
         refresh_agent(
             &agents,
@@ -409,5 +442,36 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err, UNREADABLE);
+    }
+
+    #[test]
+    fn a_recent_value_is_reused_until_it_ages_or_is_asked_fresh() {
+        let recent = Recent::new(Duration::from_secs(60));
+        let runs = std::sync::atomic::AtomicU32::new(0);
+        let compute = || runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        assert_eq!(recent.get(false, compute), 1);
+        assert_eq!(recent.get(false, compute), 1);
+        assert_eq!(recent.get(true, compute), 2);
+        assert_eq!(recent.get(false, compute), 2);
+        let aged = Recent::new(Duration::ZERO);
+        assert_eq!(aged.get(false, compute), 3);
+        assert_eq!(aged.get(false, compute), 4);
+    }
+
+    #[test]
+    fn callers_arriving_together_share_one_computation() {
+        let recent = Recent::new(Duration::from_secs(60));
+        let runs = std::sync::atomic::AtomicU32::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    recent.get(false, || {
+                        std::thread::sleep(Duration::from_millis(50));
+                        runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                    })
+                });
+            }
+        });
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

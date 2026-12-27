@@ -129,7 +129,7 @@ const LISTED_PREFIX: &str = "listed:";
 const UNTITLED: &str = "(untitled)";
 const MAX_LISTED_SESSION_ID_CHARS: usize = 128;
 const MAX_LISTED_TITLE_CHARS: usize = 500;
-const MAX_LISTED_FOLDER_CHARS: usize = 4_096;
+const MAX_PATH_CHARS: usize = 4_096;
 
 fn valid_listed_agent(agent: &str) -> bool {
     !agent.is_empty()
@@ -153,7 +153,7 @@ impl ListedSession {
     /// Whether `replace_listed` keeps this row: a protocol session id and a plain local folder.
     pub fn is_storable(&self) -> bool {
         valid_listed_session_id(&self.session_id)
-            && self.cwd.chars().count() <= MAX_LISTED_FOLDER_CHARS
+            && self.cwd.chars().count() <= MAX_PATH_CHARS
             && is_plain_local_folder(&self.cwd)
     }
 }
@@ -878,20 +878,28 @@ mod tests {
     #[test]
     fn listed_titles_are_cut() {
         let mut store = Store::open_in_memory().unwrap();
-        let long = "é".repeat(MAX_LISTED_TITLE_CHARS + 20);
+        let whole = "é".repeat(MAX_LISTED_TITLE_CHARS);
+        let over = "é".repeat(MAX_LISTED_TITLE_CHARS + 1);
         let n = store
-            .replace_listed("beta-agent", &[listed("s1", "/w", Some(&long))])
+            .replace_listed(
+                "beta-agent",
+                &[
+                    listed("s1", "/w", Some(&whole)),
+                    listed("s2", "/w", Some(&over)),
+                ],
+            )
             .unwrap();
-        assert_eq!(n, 1);
-        let title = store.get("acp:beta-agent:s1").unwrap().unwrap().title;
-        assert_eq!(title.chars().count(), MAX_LISTED_TITLE_CHARS);
+        assert_eq!(n, 2);
+        let title_of = |id: &str| store.get(id).unwrap().unwrap().title;
+        assert_eq!(title_of("acp:beta-agent:s1"), whole);
+        assert_eq!(title_of("acp:beta-agent:s2"), whole);
     }
 
     #[test]
     fn listed_rows_skip_overlong_folders() {
         let mut store = Store::open_in_memory().unwrap();
-        let fits = format!("/{}", "a".repeat(MAX_LISTED_FOLDER_CHARS - 1));
-        let over = format!("/{}", "a".repeat(MAX_LISTED_FOLDER_CHARS));
+        let fits = format!("/{}", "a".repeat(MAX_PATH_CHARS - 1));
+        let over = format!("/{}", "a".repeat(MAX_PATH_CHARS));
         assert!(listed("s1", &fits, None).is_storable());
         assert!(!listed("s2", &over, None).is_storable());
         let n = store
