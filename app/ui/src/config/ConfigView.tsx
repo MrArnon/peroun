@@ -139,6 +139,8 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
           role="tabpanel"
           id={`${base}-panel`}
           aria-labelledby={`${base}-tab-${tab}`}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the panel's first control can sit far below the tabs
+          tabIndex={0}
           className="cfg-panel"
         >
           {props && tab === "settings" && <SettingsTab {...props} />}

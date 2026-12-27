@@ -37,24 +37,23 @@ export function useOverview(folder: string | null, visible: boolean): OverviewSt
     busy.current = true;
     setReading(true);
     const stamps = configStamps(folder).catch(() => null);
-    Promise.all([stamps, configOverview(folder)])
-      .then(
-        ([s, next]) => {
-          if (at !== seq.current) return;
-          stamp.current = s;
-          setOverview(next);
-          setError(null);
-          setReadAt(Date.now());
-        },
-        (e: unknown) => {
-          if (at === seq.current) setError(errorText(e));
-        },
-      )
-      .finally(() => {
-        if (at !== seq.current) return;
-        busy.current = false;
-        setReading(false);
-      });
+    const answer = configOverview(folder).then(
+      (value) => ({ value, error: null }),
+      (e: unknown) => ({ value: null, error: errorText(e) }),
+    );
+    Promise.all([stamps, answer]).then(([s, { value, error: failed }]) => {
+      if (at !== seq.current) return;
+      stamp.current = s;
+      if (value === null) {
+        setError(failed);
+      } else {
+        setOverview(value);
+        setError(null);
+        setReadAt(Date.now());
+      }
+      busy.current = false;
+      setReading(false);
+    });
   }, [folder]);
 
   useEffect(() => {

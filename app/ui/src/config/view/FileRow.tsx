@@ -13,6 +13,7 @@ type Props = {
 export function FileRow({ item, error, onSelect, open }: Props) {
   const ask = (kind: "delete" | "backups", title: string) =>
     open({ kind: "form", title, form: { kind, itemId: item.id } });
+  const which = `${withMarks(item.name)}, ${LEVEL_WORDS[item.level]}`;
   return (
     <li className="cfg-file">
       <button
@@ -49,10 +50,20 @@ export function FileRow({ item, error, onSelect, open }: Props) {
       )}
       {item.readOnly === null && (
         <div className="cfg-actions">
-          <button type="button" className="cfg-button" onClick={() => ask("delete", "Delete file")}>
+          <button
+            type="button"
+            className="cfg-button"
+            aria-label={`Delete ${which}`}
+            onClick={() => ask("delete", "Delete file")}
+          >
             Delete
           </button>
-          <button type="button" className="cfg-button" onClick={() => ask("backups", "Backups")}>
+          <button
+            type="button"
+            className="cfg-button"
+            aria-label={`Backups… of ${which}`}
+            onClick={() => ask("backups", "Backups")}
+          >
             Backups…
           </button>
         </div>
