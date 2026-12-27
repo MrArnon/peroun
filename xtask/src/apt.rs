@@ -173,7 +173,7 @@ pub fn release(
     date: &str,
 ) -> String {
     format!(
-        "Origin: Peroun\nLabel: Peroun\nDate: {date}\nArchitectures: {}\n\
+        "Origin: Peroun\nLabel: Peroun\nSuite: apt/\nDate: {date}\nArchitectures: {}\n\
          Description: Peroun releases\nSHA256:\n {} {} Packages\n {} {} Packages.gz\n",
         architectures.join(" "),
         sha256_hex(packages),

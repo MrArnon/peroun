@@ -88,9 +88,9 @@ on arm64 Linux and the apt repository once published.
 | Step | Result |
 | --- | --- |
 | Dry run on `release-dry/0.10.0` (run 52088763377) | Pass: every build row green, publishing skipped. Files: arm64 deb 11,852,934 B, aarch64 AppImage 87,521,800 B, aarch64 rpm 11,856,232 B; x64 dmg 10,038,345 B, aarch64 dmg 9,389,081 B; amd64 deb 12,234,798 B, amd64 AppImage 89,844,216 B, x86_64 rpm 12,238,643 B; msi 10,960,896 B, setup.exe 7,613,534 B, portable zip 11,008,325 B. The arm64 AppImage built, so no row changed |
-| Release workflow publishes "Peroun 0.10.0" | pending |
-| Attestations for each `SHA256SUMS` line | pending |
-| apt layout in a container | pending |
+| Release workflow publishes "Peroun 0.10.0" | Published with 12 files after one rerun (the first run's macOS build was cancelled for want of a runner; the tag was pushed again on the same commit): aarch64 dmg 9,389,068 B, x64 dmg 10,038,283 B, setup.exe 7,613,239 B, msi 10,956,800 B, portable zip 11,010,028 B, amd64 deb 12,234,794 B, arm64 deb 11,852,914 B, x86_64 rpm 12,238,642 B, aarch64 rpm 11,856,251 B, amd64 AppImage 89,844,216 B, aarch64 AppImage 87,521,800 B, `SHA256SUMS`; the tap and the bucket point at 0.10.0 |
+| Attestations for each `SHA256SUMS` line | Pass: the public attestations endpoint answers 200 with an attestation for all 11 files and for `SHA256SUMS` itself |
+| apt layout in a container | Pass: `apt-get install peroun` from the flat layout in `debian:bookworm-slim` (arm64) installs `Version: 0.10.0`. The layout lived under `target/peroun-apt/`, not `/tmp`, because the container VM shares only the home folder. apt warned that `Release` named no distribution; `apt-repo` now writes `Suite: apt/`, after which `apt-get update` gives no warning |
 
 ## Open: maintainer
 
