@@ -44,11 +44,24 @@ pub fn exceptions(agents_md: &str) -> Result<Vec<Exception>, String> {
     if lines.next().is_none() {
         return Err(format!("AGENTS.md has no \"{SECTION}\" section"));
     }
-    let rows: Vec<Vec<String>> = lines
-        .take_while(|l| !l.starts_with("# ") && !l.starts_with("## "))
-        .filter(|l| l.trim_start().starts_with('|'))
-        .map(cells)
-        .collect();
+    let mut fenced = false;
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for line in lines {
+        let start = line.trim_start();
+        if start.starts_with("```") || start.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        if line.starts_with("# ") || line.starts_with("## ") {
+            break;
+        }
+        if start.starts_with('|') {
+            rows.push(cells(line));
+        }
+    }
     let Some((header, body)) = rows.split_first() else {
         return Ok(Vec::new());
     };
@@ -239,7 +252,13 @@ pub fn members(root: &Path) -> Result<Vec<String>, String> {
         .into_iter()
         .flat_map(|g| expand(root, g))
         .filter(|m| !m.is_empty() && root.join(m).join("Cargo.toml").is_file())
-        .filter(|m| !excluded.contains(m))
+        .filter(|m| {
+            !excluded.iter().any(|e| {
+                m == e
+                    || m.strip_prefix(e.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+        })
         .collect();
     found.sort();
     found.dedup();
@@ -295,4 +314,33 @@ pub fn scan(root: &Path) -> Result<Vec<Finding>, String> {
         });
     }
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_heading_inside_a_code_block_does_not_end_the_section() {
+        let md = "## Unsafe code\n\n```sh\n# a shell comment\n| not | a | row |\n```\n\n\
+                  | Crate | Files | Reason |\n| --- | --- | --- |\n| `w` | `w/src/a.rs` | why |\n\n\
+                  ## Next\n\n| `x` | `x.rs` | no |\n";
+        let found = exceptions(md).expect("exceptions");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].krate, "w");
+    }
+
+    #[test]
+    fn excluded_paths_drop_the_members_under_them() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let manifest = "[workspace]\nmembers = [\"crates/*\", \"crates/old/*\"]\n\
+                        exclude = [\"crates/old\", \"crates/b\"]\n";
+        std::fs::write(root.join("Cargo.toml"), manifest).expect("write");
+        for member in ["crates/a", "crates/b", "crates/bc", "crates/old/x"] {
+            std::fs::create_dir_all(root.join(member)).expect("mkdir");
+            std::fs::write(root.join(member).join("Cargo.toml"), "").expect("write");
+        }
+        assert_eq!(members(root).expect("members"), ["crates/a", "crates/bc"]);
+    }
 }
