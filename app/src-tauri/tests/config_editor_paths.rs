@@ -10,7 +10,6 @@ use peroun_lib::ResolvedPaths;
 use peroun_lib::config::types::{TEXT_SECRET_FILE, TEXT_UNPLACED};
 use peroun_lib::editor::WriteEnds;
 use peroun_lib::editor::save::{editor_open_routed, editor_save_routed};
-use peroun_lib::viewer::ViewKind;
 use peroun_lib::viewer::access::Origin;
 use peroun_lib::viewer::read::text_allowed;
 use serde_json::{Value, json};
@@ -28,7 +27,7 @@ fn grant_in(w: &World, path: &Path, folder: &Path) -> String {
         .viewer
         .admit(&s(path), &ResolvedPaths::new(8), &[folder.to_path_buf()])
         .unwrap_or_else(|e| panic!("admit refused: {e}"));
-    let _ = w.viewer.record_kind(&id, ViewKind::Code);
+    w.viewer.record_kind(&id, view_kind(path));
     id
 }
 
@@ -135,6 +134,16 @@ fn file_tree_saves_of_config_files_are_checked() {
     );
 }
 
+type NestedCase<'a> = (
+    PathBuf,
+    &'a str,
+    String,
+    &'a str,
+    Level,
+    ItemKind,
+    Option<PathBuf>,
+);
+
 #[test]
 fn file_tree_saves_of_nested_claude_files_are_checked() {
     let w = World::new();
@@ -150,15 +159,7 @@ fn file_tree_saves_of_nested_claude_files_are_checked() {
         "---\nname: fake-skill\ndescription: Fake\n---\n\n",
     );
     let command = "---\ndescription: Fake deep\n---\n\nDeep.\n";
-    let cases: [(
-        PathBuf,
-        &str,
-        String,
-        &str,
-        Level,
-        ItemKind,
-        Option<PathBuf>,
-    ); 4] = [
+    let cases: [NestedCase<'_>; 4] = [
         (
             k.join("sub").join(".claude").join("settings.json"),
             "{}\n",

@@ -155,8 +155,8 @@ impl World {
     pub fn run_known<R>(&self, known: &[PathBuf], f: impl FnOnce(&ConfigDeps<'_>) -> R) -> R {
         let announce = |w: &Written| {
             let notice = json!({
-                "level": serde_json::to_value(&w.level).unwrap(),
-                "kind": serde_json::to_value(&w.kind).unwrap(),
+                "level": serde_json::to_value(w.level).unwrap(),
+                "kind": serde_json::to_value(w.kind).unwrap(),
                 "folder": w.folder.as_deref().map(s),
             });
             self.notices.lock().unwrap().push(notice);
@@ -175,7 +175,7 @@ impl World {
     }
 
     pub fn roots(&self) -> Roots {
-        peroun_config::roots(&self.env, None)
+        peroun_config::locations::roots(&self.env, None)
     }
 
     pub fn advance(&self, ms: u64) {
@@ -276,7 +276,7 @@ impl World {
             .viewer
             .admit_config(path)
             .unwrap_or_else(|e| panic!("admit_config refused: {e}"));
-        let _ = self.viewer.record_kind(&id, ViewKind::Code);
+        self.viewer.record_kind(&id, view_kind(path));
         id
     }
 
@@ -285,7 +285,7 @@ impl World {
             .viewer
             .admit(&s(path), &ResolvedPaths::new(8), &self.known)
             .unwrap_or_else(|e| panic!("admit refused: {e}"));
-        let _ = self.viewer.record_kind(&id, ViewKind::Code);
+        self.viewer.record_kind(&id, view_kind(path));
         (id, granted)
     }
 
@@ -296,7 +296,7 @@ impl World {
             .viewer
             .admit(&s(path), &links, &[])
             .unwrap_or_else(|e| panic!("link admit refused: {e}"));
-        let _ = self.viewer.record_kind(&id, ViewKind::Code);
+        self.viewer.record_kind(&id, view_kind(path));
         id
     }
 
@@ -336,6 +336,14 @@ impl World {
 
     pub fn route(&self, path: &Path) -> Option<Result<ConfigEntry, &'static str>> {
         write::config_route(path, &self.roots(), &self.known)
+    }
+}
+
+// The kind the viewer finds for the file, as it records it when the file is opened.
+pub fn view_kind(path: &Path) -> ViewKind {
+    match path.extension().is_some_and(|e| e == "md") {
+        true => ViewKind::Markdown,
+        false => ViewKind::Code,
     }
 }
 
