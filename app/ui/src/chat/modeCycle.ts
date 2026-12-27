@@ -7,9 +7,15 @@ try {
   cycles = localStorage.getItem(SHIFT_TAB_KEY) !== "false";
 } catch {}
 
-// Unknown modes give -1, so they and the last main mode all lead to the first.
+// Unknown values give -1, so they and the last one all lead to the first.
+export const nextIn = (values: string[], current: string | null): string =>
+  values[(values.indexOf(current as string) + 1) % values.length];
+
 export const nextMode = (mode: string | null): string =>
-  MAIN_MODES[(MAIN_MODES.findIndex((m) => m.value === mode) + 1) % MAIN_MODES.length].value;
+  nextIn(
+    MAIN_MODES.map((m) => m.value),
+    mode,
+  );
 
 export const shiftTabCycles = (): boolean => cycles;
 

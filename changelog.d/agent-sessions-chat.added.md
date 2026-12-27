@@ -1,0 +1,1 @@
+- Other agents' plans, sign-in, modes, models and options show in the chat.

@@ -148,7 +148,7 @@ const ItemView = memo(function ItemView({
     case "blocked":
       return <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={onEdit} />;
     case "notice":
-      return <div className="msg msg-notice">{item.text}</div>;
+      return <Notice text={item.text} output={item.output} />;
     case "hooks":
       return (
         <Suspense
@@ -167,6 +167,24 @@ const ItemView = memo(function ItemView({
       return <SignInSlot methods={item.methods} onSignIn={onSignIn} onRetry={onRetry} />;
   }
 });
+
+function Notice({ text, output }: { text: string; output?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="msg msg-notice">
+      {text}
+      {output !== undefined && (
+        <>
+          {" "}
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Show output
+          </button>
+          {open && <pre className="card-input">{output}</pre>}
+        </>
+      )}
+    </div>
+  );
+}
 
 function Thinking({ text, streaming, live }: { text: string; streaming: boolean; live: boolean }) {
   const [open, setOpen] = useState(false);
@@ -211,6 +229,8 @@ function itemKey(item: ChatItem, n: number): string {
       return `t:${item.toolUseId}`;
     case "request":
       return `r:${item.requestId}`;
+    case "signIn":
+      return `s:${item.n}`;
     default:
       return `${item.kind}:${n}`;
   }

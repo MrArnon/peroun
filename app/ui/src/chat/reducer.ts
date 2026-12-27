@@ -1,7 +1,10 @@
 import type {
   AgentEvent,
+  AgentMode,
   AgentResponse,
   AuthMethod,
+  ConfigOption,
+  Feature,
   ModelOption,
   PlanEntry,
   SentImage,
@@ -55,10 +58,11 @@ export type ChatItem =
       summary: string | null;
     }
   | { kind: "blocked"; reason: string; prompt: string | null }
-  | { kind: "notice"; text: string }
+  | { kind: "notice"; text: string; output?: string }
   | { kind: "hooks"; entries: HookEntry[]; more: number }
   | { kind: "plan"; entries: PlanEntry[] }
-  | { kind: "signIn"; methods: AuthMethod[] };
+  /** `n` differs from any earlier sign-in item's, so a repeated request shows as a new card. */
+  | { kind: "signIn"; methods: AuthMethod[]; n: number };
 
 export type ChatState = {
   items: ChatItem[];
@@ -71,6 +75,8 @@ export type ChatState = {
   modeNote?: string;
   /** Counts the agent's mode refusals, so one that repeats the last note still shows as new. */
   modeRefusals?: number;
+  /** Counts sign-in requests, so a repeated one gets a new card. */
+  signIns?: number;
   /** The mode the session was started with; null when the user's settings decide. */
   requestedMode?: string | null;
   slashCommands: string[];
@@ -85,6 +91,11 @@ export type ChatState = {
   context?: { usedTokens: number; windowTokens: number | null };
   tasks?: Record<string, TaskInfo>;
   lastTurn?: "ok" | "error";
+  agentModes: { current: string | null; modes: AgentMode[]; configId: string | null } | null;
+  options: ConfigOption[];
+  /** What the session can do; null means everything. */
+  features: Feature[] | null;
+  agent: { name: string; version: string } | null;
 };
 
 export type ChatAction =
@@ -111,7 +122,17 @@ export function summarizeResponse(r: AgentResponse): string {
 export const closedNotice = (reason: string) => `Session closed: ${reason}`;
 
 export function initialChatState(): ChatState {
-  return { items: [], running: false, closed: false, mode: null, slashCommands: [] };
+  return {
+    items: [],
+    running: false,
+    closed: false,
+    mode: null,
+    slashCommands: [],
+    agentModes: null,
+    options: [],
+    features: null,
+    agent: null,
+  };
 }
 
 function findAssistant(items: ChatItem[], messageId: string): number {
@@ -172,6 +193,9 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         ...state,
         mode: action.permissionMode || null,
         slashCommands: action.slashCommands,
+        features: action.features ?? null,
+        agent: action.agent ?? null,
+        items: state.items.filter((i) => i.kind !== "signIn"),
       };
     case "commands":
       return { ...state, commands: action.commands };
@@ -385,7 +409,49 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "notice":
       return { ...state, items: [...state.items, { kind: "notice", text: action.text }] };
     case "error":
-      return { ...state, items: [...state.items, { kind: "notice", text: action.message }] };
+      return {
+        ...state,
+        items: [...state.items, { kind: "notice", text: action.message, output: action.output }],
+      };
+    case "toolUpdate":
+      return {
+        ...state,
+        items: state.items.map((i) =>
+          i.kind === "tool" && i.toolUseId === action.toolUseId
+            ? { ...i, name: action.name, input: action.input }
+            : i,
+        ),
+      };
+    case "plan": {
+      // One plan per turn: a later one replaces it, an empty one removes it.
+      const items = state.items.slice();
+      const kinds = items.map((i) => i.kind);
+      const at = kinds.lastIndexOf("plan");
+      const turn = at > kinds.lastIndexOf("user");
+      const plan: ChatItem[] = action.entries.length
+        ? [{ kind: "plan", entries: action.entries }]
+        : [];
+      if (turn) items.splice(at, 1, ...plan);
+      else items.push(...plan);
+      return { ...state, items };
+    }
+    case "authRequired": {
+      const signIns = (state.signIns ?? 0) + 1;
+      return {
+        ...state,
+        signIns,
+        items: [
+          ...state.items.filter((i) => i.kind !== "signIn"),
+          { kind: "signIn", methods: action.methods, n: signIns },
+        ],
+      };
+    }
+    case "agentModes": {
+      const { kind: _kind, ...agentModes } = action;
+      return { ...state, agentModes };
+    }
+    case "configOptions":
+      return { ...state, options: action.options };
     case "task":
       return { ...state, tasks: { ...state.tasks, [action.task.taskId]: action.task } };
     case "clearFinishedTasks":
