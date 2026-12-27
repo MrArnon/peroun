@@ -535,7 +535,10 @@ mod unix {
     #[test]
     fn a_held_output_never_holds_the_run() {
         let rig = Rig::new(&[]);
-        let held = "set -m; (sleep 30) & echo $! > ../held.pid; echo started";
+        // A child in its own group keeps the output open after the hook's own group ends; `set -m`
+        // cannot make one without a terminal, and the hook waits until the child has left its group.
+        let held = "perl -e 'setpgrp(0,0); open(my $f, q(>), q(../held.pid)); print $f $$; close $f; \
+                    exec @ARGV' sleep 30 & while [ ! -s ../held.pid ]; do sleep 0.01; done; echo started";
         let limit = 10u64;
         let hooks = json!({ "PreToolUse": [{ "matcher": "Bash", "hooks": [
             { "type": "command", "command": held, "timeout": limit },
