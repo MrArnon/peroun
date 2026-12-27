@@ -5601,7 +5601,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus 6.8.0
+#### zbus 6.9.0
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -5631,7 +5631,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus_macros 6.8.0
+#### zbus_macros 6.9.0
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
