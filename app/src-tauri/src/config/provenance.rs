@@ -19,6 +19,7 @@ const MAX_TIER_KEYS: usize = 5_000;
 const MAX_KEY_PATH_CHARS: usize = 512;
 const MAX_TIERS: usize = 8;
 const MAX_SOURCE_CHARS: usize = 32;
+const MAX_ERROR_CHARS: usize = 200;
 const WAIT_MARGIN_MS: u64 = 2_000;
 const UNREADABLE: &str = "The agent's settings answer could not be read";
 
@@ -82,9 +83,33 @@ fn decode(answer: Value) -> Option<ConfigProvenance> {
     if found
         .error
         .as_deref()
-        .is_some_and(|e| !plain_text(e, MAX_KEY_PATH_CHARS))
+        .is_some_and(|e| !plain_text(e, MAX_ERROR_CHARS))
     {
         return None;
     }
     Some(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(error: &str) -> Value {
+        json!({
+            "tiers": [],
+            "effective": {
+                "model": null, "envModel": null, "defaultMode": null, "outputStyle": null,
+                "disableAllHooks": false, "managedHooksOnly": false, "managedRulesOnly": false
+            },
+            "error": error
+        })
+    }
+
+    #[test]
+    fn error_text_has_its_own_cap() {
+        let fits = "e".repeat(MAX_ERROR_CHARS);
+        assert!(decode(answer(&fits)).is_some());
+        assert!(decode(answer(&format!("{fits}e"))).is_none());
+        assert!(decode(answer("bad\u{7}text")).is_none());
+    }
 }
