@@ -102,6 +102,7 @@ pub fn stage_sidecar(root: &Path, out: &Path) -> Result<usize, String> {
     })?;
     let manifest = serde_json::json!({
         "name": "peroun-sidecar",
+        "version": sidecar_version(root)?,
         "private": true,
         "type": "module",
     });
@@ -114,6 +115,17 @@ pub fn stage_sidecar(root: &Path, out: &Path) -> Result<usize, String> {
         .ok_or_else(|| format!("{SDK} is not installed; run `npm ci`"))?;
     count += copy_tree(&sdk, &out.join("node_modules").join(SDK), &|_| true)?;
     Ok(count)
+}
+
+fn sidecar_version(root: &Path) -> Result<String, String> {
+    let path = root.join("sidecar/package.json");
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    manifest["version"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("{} has no version", path.display()))
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
