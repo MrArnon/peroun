@@ -1,0 +1,130 @@
+---
+id: P8-T12
+title: "Verification and 0.11.0"
+plan: plan-8-agent-configuration
+status: planned
+depends_on: [P8-T03, P8-T04, P8-T05, P8-T06, P8-T07, P8-T08, P8-T09, P8-T10, P8-T11]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T12: Verification and 0.11.0
+
+Runs on `main` after every lane of Plan 8 has merged. The browser demo with the test browser driver,
+headless, is used for the visual check, as for 0.9.0. Tag and push without asking, as the owner said
+for each release.
+
+## Files
+
+- Create: `docs/verification/plan-8.md`, `app/src-tauri/tests/config_end_to_end.rs` (below)
+- Modify: `app/ui/src/demo/**` (new scenes and a mocked core for the config commands),
+  `app/ui/tests/demo/**` (their keys), `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
+  `CONTEXT.md`, `docs/architecture.md`, `README.md` (features, and the version in the Linux
+  commands), `CHANGELOG.md`, `changelog.d/**` (fragments removed), `docs/tasks/*.md` front matter
+- Version 0.11.0 (or the minor after the release Plan 8 started from, spec Decision 36) in the files
+  the previous release changed, plus `crates/peroun-config/Cargo.toml`
+- Screenshots stay outside the repository (for example `/tmp/peroun-8-shots/`).
+
+## Behaviour
+
+### Demo scenes
+
+New states in `app/ui/src/demo/scenes.ts`, synthetic names (`alpha/`, `beta-project/`,
+`reviewer.md`) served by the demo's mocked core, each reachable as `demo.html?state=<id>`:
+
+| State | Shows |
+| --- | --- |
+| `config-settings` | The Settings tab for a project: five levels, a model overridden, permission rules at two levels, a hidden environment value |
+| `config-hooks` | The Hooks tab with hooks at two levels, one off, a managed hook, the all-hooks line |
+| `config-files` | The Files tab with every group, a shadowed agent and a front matter problem |
+| `config-form` | The Permissions form open on the project level |
+| `config-review` | The review dialog with a diff, a command to confirm and "Reaches 2 open sessions; 1 needs a restart" |
+| `config-run` | A test-run result that blocks, with both outputs and a cut line |
+| `config-editor` | A `CLAUDE.md` in an editor tab with the review dialog open before a save |
+| `config-notice` | A chat with the restart notice and the session menu's "Restart session" |
+
+### Browser checks
+
+On the demo build with the test browser driver, headless: every new scene plus `chat`, `settings` and
+`editor`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page-scroll assertions of
+P3-T18 at each size; in `config-form`, `config-review` and `config-run` no element sticks out of its
+box; the network log of a fresh load shows none of `ConfigView`, `ConfigForms`, `HookEditor`,
+`ConfigDiff` or `configShared`; with each new scene open the log shows no request outside the app's
+origin, and neither does it while the check interacts: switching tabs and folders in the view,
+"Review" in `config-form`, "Save" and "Cancel" in `config-review`, "Run" in `config-run`, ⌘S in
+`config-editor`. Findings are fixed in one wave and shot again.
+
+### Cross-lane tests
+
+Before the release, `app/src-tauri/tests/config_end_to_end.rs` checks what no single lane could, with
+a temporary config directory and project, a fake `Consent`, the fake sidecar of the host tests (which
+answers `config/resolve` from `fixtures/config/provenance/`) and an `AgentHost` on it with two open
+default-agent sessions. Each test calls the function the command itself calls:
+
+- `editor_save_of_a_config_file_is_backed_up_and_announced`: `editor_save_with` of a `Config` id for
+  a project settings file that adds a hook asks the fake once; on "Save" the file is written, a
+  backup exists, and the session in the project gets the restart notice while the other does not.
+- `hook_off_and_on_end_to_end`: `config_hook_set_on` false then `config_save`, then the overview
+  lists the hook as off from its record; on again, saved, and the file holds the hook as before byte
+  for byte.
+- `overview_uses_the_agent_s_order`: `overview_with` with the real provenance call names the
+  winners the fixture's tiers give.
+- `overview_lists_hooks_and_off_records`: hooks from every level and the off records, with their ids.
+
+### Manual checks added to P2-T16
+
+An "Agent configuration (0.11.0)" list, on macOS, Windows and Linux: the view on a real project with
+the owner's real configuration (read-only checks first: levels, winners, hidden values); one form
+change reviewed and saved, then restored from its backup; a hook added (the native confirmation's
+wording, focus and keyboard), turned off and on, test-run with its sample, and a run that hits the
+time limit; a `CLAUDE.md` edited in the editor with the review; a restart notice in an open session
+and "Restart session"; a settings file kept in a dotfiles folder by a link (read-only); P8-S1's E9
+rows.
+
+### Release
+
+- Gates on merged `main`: `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`,
+  each with its result and duration; the hosted Windows runner's result for the Windows-only tests.
+- Bundle table: initial JS and CSS, and every new chunk (gzip -9), with the change from the release
+  Plan 8 started from; initial JS within the plan cap (P8-T02's moved build plus 768 B); the gate
+  reports no lazy chunk without a budget.
+- Binary table: the release app binary on macOS arm64 against the previous release (file size only;
+  the binary is never run), with the share of `peroun-config`; the installer sizes from the release
+  workflow.
+- Product-name sweep, as in P3-T18: no product or brand name in the app's text, the demo or the new
+  documents.
+- `docs/verification/plan-8.md`, in the shape of `plan-6.md`: date, machine, commit range, plan link;
+  features, tasks, probe facts, gates, bundle, binary, browser checks and findings; the manual checks
+  added; known limits (at least: changes made outside Peroun are not announced and show in the view
+  up to 5 s late while it is visible; a settings file holding a secret-looking value is edited only
+  through the forms; a value wrongly taken for a secret can only be replaced; backups of a settings
+  file hold its secret values in clear in Peroun's data folder; a file linked outside its level is
+  read-only; a test-run runs without the owner's folder and secrets, so a hook that needs them
+  behaves differently; a command a hook starts in a new process group of its own may outlive the
+  time limit on Unix; on Windows test-runs follow P8-S1's ruling; the managed level is read-only and
+  its hooks are not test-run; macOS and Windows managed paths rest on the documentation; other
+  agents' configuration, plugin items, a skill's other files and imports wait for Plan 8b; the
+  window between the last hash check and the rename, as in Plan 5).
+- `CONTEXT.md` gains Config level, Config write rule, Preview (config), Turned-off hook, Test-run
+  and Config backup; `docs/architecture.md` the configuration view, the write rule and the
+  provenance call; `README.md`'s features agent configuration.
+- `cargo xtask changelog 0.11.0`; delete the fragments it lists; the version; `cargo xtask tasks`;
+  P8-S1, P8-T02 to P8-T12 and the umbrella P8-T01 done.
+- Commits: `test(P8-T12): cross-lane configuration tests`, `docs(P8-T12): Plan 8 verification and
+  manual checks`, then `chore(P8-T12): release 0.11.0`.
+- Push `main`, then `git tag v0.11.0 && git push origin v0.11.0`; watch the release workflow until it
+  publishes "Peroun 0.11.0"; then the tap and bucket as `docs/publishing.md` says, and the README's
+  download links in a `docs:` commit, pushed.
+
+## Tests
+
+The demo scene keys and the cross-lane tests above; the rest is the checklist.
+
+## Steps
+
+- [ ] Gates on merged `main`; bundle and binary tables.
+- [ ] Demo scenes and keys; browser checks with the interactions; one wave of fixes; shots again.
+- [ ] The cross-lane tests, green.
+- [ ] Verification document, P2-T16 list, `CONTEXT.md`, architecture, README.
+- [ ] Changelog and version; task statuses; the three commits.
+- [ ] Push, tag, release workflow, tap, bucket, README links.

@@ -1,0 +1,129 @@
+---
+id: P8-T04
+title: "Scan and overview"
+plan: plan-8-agent-configuration
+status: planned
+depends_on: [P8-T03]
+test_commit: null
+feat_commit: null
+---
+
+# P8-T04: Scan and overview
+
+Lane C, branched from lane A's reviewed P8-T03 commit. Plan:
+`docs/plans/plan-8-agent-configuration.md`; spec Sections 1 to 3. It finds every level's files and
+answers the view's one read: levels, items with ids, masked settings, effective values with their
+level, and the command line level.
+
+## Files
+
+- Modify: `crates/peroun-config/src/scan.rs`, `app/src-tauri/src/config/overview.rs` (the stubs'
+  bodies, and the `config_overview` command's body there)
+- Tests: new `crates/peroun-config/tests/scan.rs`, `app/src-tauri/tests/config_overview.rs`; both
+  build their trees under a temporary folder with a synthetic `Env`
+- Changelog: none (the view shows it from P8-T08)
+
+## Behaviour
+
+- **What is scanned.** `scan(roots)` finds, per level, the files of the spec's Locations table as
+  P8-S1 confirmed them: managed (`managed-settings.json` and `CLAUDE.md` in the first managed folder
+  that exists), user (`<config>/settings.json`, `<config>/CLAUDE.md`, `agents/*.md`,
+  `commands/**/*.md`, `skills/<name>/SKILL.md`, `output-styles/*.md`), project
+  (`<project>/.claude/settings.json`, `<project>/CLAUDE.md`, `<project>/.claude/CLAUDE.md`, the same
+  four folders under `<project>/.claude/`, and the files of `memory_dir(config, project)` as kind
+  `Memory` at level `Project`) and local (`.claude/settings.local.json`, `CLAUDE.local.md`); rules
+  folders only if P8-S1's E1 ruled them in (`rules_folders_follow_the_probe`). Only regular files
+  with the names above count; `CLAUDE.md.bak` and a skill folder without `SKILL.md` do not.
+- **Names.** An agent's, output style's or memory file's name is its file name without `.md`; a
+  skill's its folder name; a command's its path under `commands/` without `.md`, folders joined
+  with `:` (`review:deep`), at most `MAX_LIST_DEPTH` folders deep. Settings and instruction files
+  are named by their file name. Names are kept as the system gives them; a name that is not valid
+  Unicode is shown lossily and the item is read-only.
+- **Descriptions and problems.** The first `MAX_FRONT_MATTER_BYTES` of each Markdown item go through
+  `front_matter`: `description` is cut to `MAX_DESCRIPTION_CHARS`, with control and hidden
+  formatting characters removed (`peroun_cli::text::clean` rules), or `None`; a front matter error
+  becomes the item's `problem`.
+- **Caps.** At most `MAX_ITEMS_PER_KIND` items of one kind at one level (the rest counted in
+  `truncated`), `MAX_SCAN_ENTRIES` folder entries read per level (then reading stops and the rest is
+  counted as truncated), `MAX_MEMORY_FILES` memory files. An entry that cannot be read is counted in
+  `unreadable`, never an error.
+- **Links.** Entries are read with `symlink_metadata`. A file that is a link whose canonical target
+  lies outside the level's root (the config directory, or `<project>/` for project and local
+  levels) is listed with `outside: true`; a folder that is such a link is not read and counts as
+  unreadable. A link inside the root is followed once.
+- **Order and shadowing.** Items sort by kind, then name (case-insensitive, then bytes).
+  `shadowed(items)` marks each agent, command, skill or output style whose kind and name also exist
+  at a level that wins by P8-S1's E2 (project over user unless the probe ruled otherwise) with that
+  level.
+- **The overview.** `overview_with(env, folder, known, ids, live, off, provenance)`:
+  - a folder must pass `check_known` (`TEXT_NOT_KNOWN` otherwise); `None` is "Everywhere", which
+    has the managed and user levels only;
+  - each item gets an id from `ids.issue`, and its `readOnly`: `TEXT_MANAGED` for managed items,
+    `TEXT_LINKS_OUT` for `outside` ones, `None` otherwise;
+  - each level's settings file is read up to `MAX_SETTINGS_BYTES` and parsed; its `SettingsView`
+    holds `baseHash` (the SHA-256 of its bytes, `None` when absent), one `SettingRow` per leaf key
+    path (an object's members recursively; a list as one row; each `env` variable a row) with the
+    value masked by `mask`, `secret` true when any value was masked, and `problem` for a file that
+    is too large, does not parse or sets a key twice (then no rows); a writable level whose file is
+    absent still answers a `SettingsView` with no rows and `itemId: None`;
+  - the provenance comes from `provenance(cwd)` (the folder, else the home folder of `env`); each
+    tier maps to a level (`user`, `project`, `local`; `flag` to command line; `managed` and `policy`
+    to managed; others are left out); a key path's winner is the highest level whose tier sets it or
+    a prefix of it, in the order managed, command line, local, project, user; a row is `overridden`
+    when its value is one value (not a list, not under `hooks`) and its level is not the winner;
+    `effective` holds one row per key path set anywhere, the winner's (masked); when `provenance`
+    answers an error, the winner comes from the files in the same order and `provenance` is
+    `TEXT_FALLBACK`, else `null`;
+  - `allHooksOff` lists the levels whose file sets `disableAllHooks: true`; `hooks` comes from
+    `peroun_config::hooks::hooks_of` per level and the records of `off` (lane B's; until it merges
+    they are empty, and P8-T12 checks the composition);
+  - `commandLine` is the newest open session of the default agent (`agentId` absent) whose folder
+    is the chosen folder or inside it: its model, permission mode and connection profile's name,
+    else `None`.
+- **The command.** `config_overview(folder)` runs `overview_with` off the main thread with
+  `Env::current()`, `known_folders`, the state's ids and records, the host's live sessions and
+  `provenance::resolve`.
+
+## Interfaces
+
+As P8-T02 placed them: `scan`, `shadowed`, `Found`, `Scan`, `Roots`, `roots`, `memory_dir`;
+`overview_with` and the shared types `ConfigOverview`, `LevelInfo`, `ConfigItem`, `SettingsView`,
+`SettingRow`, `Masked`; `ConfigIds`; `OffRecords`; `ConfigProvenance`; the `TEXT_*` lines.
+
+## Tests
+
+- `items_of_every_kind_and_level`: a synthetic tree with every file of the Behaviour list at every
+  level gives each item once, with its level, kind and name; decoys are not listed.
+- `commands_carry_their_namespace`: `commands/review/deep.md` is `review:deep`; a file five folders
+  deep is not listed.
+- `skills_are_folders_with_skill_md`: a folder with `SKILL.md`, one without, and a `SKILL.md` at the
+  top of `skills/`.
+- `memory_files_are_listed_per_project`: files under the project's memory folder only, at level
+  `Project`.
+- `scan_caps_hold`: `MAX_ITEMS_PER_KIND`, `MAX_SCAN_ENTRIES` and `MAX_MEMORY_FILES` at N and N + 1,
+  with the counts.
+- `unreadable_entries_are_counted` (Unix): a folder without read permission.
+- `links_outside_a_root_are_read_only` (Unix; a Windows variant when links can be made): a file
+  linking out is `outside`, a folder linking out is not read, a link inside is followed.
+- `descriptions_are_cleaned_and_cut`: a description with U+202E and a control character, and one
+  past `MAX_DESCRIPTION_CHARS`; a broken front matter gives the problem.
+- `shadowed_items_name_the_winner`: an agent at user and project level.
+- `rules_folders_follow_the_probe`: rules files are listed exactly when P8-S1 ruled them in.
+- `overview_shapes`: the overview of a two-level tree in JSON matches the spec's types.
+- `overview_masks_settings`: a settings fixture with secret names and values gives `Hidden` rows and
+  `secret: true`.
+- `overview_needs_a_known_folder`: an unknown folder and a relative path answer `TEXT_NOT_KNOWN`.
+- `effective_rows_name_their_level`: a fake provenance where project sets `model` and user sets it
+  too gives the project row as effective and the user row overridden; lists are never overridden.
+- `provenance_missing_falls_back_to_the_documented_order`: a provenance error gives the same winners
+  from the files and `TEXT_FALLBACK`.
+- `command_line_level_from_the_live_session`: a default-agent session in the folder gives its model,
+  mode and profile name; an ACP session or a session elsewhere gives `None`.
+- `overview_never_answers_a_secret`: the overview's JSON for the secret fixtures holds none of their
+  values.
+
+## Steps
+
+- [ ] Test author (blind): the tests above, from this file and the spec.
+- [ ] Implement `scan.rs` and `overview.rs` until green; `cargo xtask check`.
+- [ ] Commits `test(P8-T04): …` and `feat(P8-T04): …`; review; set this task `done`.

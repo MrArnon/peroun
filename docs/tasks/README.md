@@ -175,7 +175,20 @@ files, not the table.
 | [P7-T02](P7-T02-first-public-release.md) | First public release (0.4.1) | plan-7-packaging-and-release | done | P2-T35 |
 | [P7-T03](P7-T03-windows-runtime-on-hosted-runners.md) | Windows runtime on hosted runners | plan-7-packaging-and-release | done | P7-T02 |
 | [P7-T04](P7-T04-manual-windows-terminal-check.md) | Manual Windows terminal check | plan-7-packaging-and-release | todo | P7-T03 |
-| [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01 |
+| [P8-S1](P8-S1-agent-configuration-probe.md) | Agent configuration probe | plan-8-agent-configuration | planned | P7-T01 |
+| [P8-T01](P8-T01-agent-configuration-across-sessions.md) | Agent configuration across sessions | plan-8-agent-configuration | planned | P3-T01, P5-T01, P8-T12 |
+| [P8-T02](P8-T02-interfaces-and-room.md) | Interfaces and room | plan-8-agent-configuration | planned | P8-S1 |
+| [P8-T03](P8-T03-settings-documents-checks-and-masking.md) | Settings documents, checks and masking | plan-8-agent-configuration | planned | P8-T02 |
+| [P8-T04](P8-T04-scan-and-overview.md) | Scan and overview | plan-8-agent-configuration | planned | P8-T03 |
+| [P8-T05](P8-T05-config-write-rule-files-and-backups.md) | Config write rule, files and backups | plan-8-agent-configuration | planned | P8-T03 |
+| [P8-T06](P8-T06-hooks-and-test-runs.md) | Hooks and test-runs | plan-8-agent-configuration | planned | P8-T05 |
+| [P8-T07](P8-T07-provenance-and-notices.md) | Provenance and notices | plan-8-agent-configuration | planned | P8-T02 |
+| [P8-T08](P8-T08-the-configuration-view.md) | The configuration view | plan-8-agent-configuration | planned | P8-T02 |
+| [P8-T09](P8-T09-forms-and-the-review-dialog.md) | Forms and the review dialog | plan-8-agent-configuration | planned | P8-T08 |
+| [P8-T10](P8-T10-hooks-panel-and-test-runs.md) | Hooks panel and test-runs | plan-8-agent-configuration | planned | P8-T09 |
+| [P8-T11](P8-T11-config-files-in-the-editor-and-restart.md) | Config files in the editor and restart | plan-8-agent-configuration | planned | P8-T10 |
+| [P8-T12](P8-T12-verification-and-0-11-0.md) | Verification and 0.11.0 | plan-8-agent-configuration | planned | P8-T03, P8-T04, P8-T05, P8-T06, P8-T07, P8-T08, P8-T09, P8-T10, P8-T11 |
+| [P8-T13](P8-T13-agent-configuration-follow-up.md) | Agent configuration follow-up (Plan 8b) | plan-8b-agent-configuration-follow-up | planned | P8-T12 |
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
@@ -184,5 +197,5 @@ files, not the table.
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
 - Plan 7: 2/4 done
-- Plan 8: 0/1 done
+- Plan 8: 0/14 done
 <!-- progress:end -->
