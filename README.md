@@ -23,6 +23,12 @@ fast and stays light. Everything stays on your machine.
 - **Chat with live sessions.** Replies stream in; permission requests, questions and plans are
   answered from cards in the chat. Pick the model, effort and mode from the message box, and
   slash commands are suggested as you type.
+- **Other agents.** Run any installed agent program that speaks the Agent Client Protocol in the
+  same chat. Pick it in the new session dialog: one of the seven Peroun finds by their command,
+  listed in Settings → Agents with the tool that installs each, or one you add with its own
+  arguments. Peroun asks once before a program first runs. Its replies, tool calls with diffs,
+  plans, permission requests, sign-in, modes, models and options show in the chat, and its own
+  session list appears in the sidebar, ready to resume.
 - **Images, files and mentions.** Attach images, files and folders by dropping them on the
   message box, pasting a screenshot or picking them; type `@` to mention any file or folder of the
   session's folder. Images can be previewed before you send.
@@ -79,7 +85,7 @@ fast and stays light. Everything stays on your machine.
   use.
 - **A supported AI agent command-line tool**, installed and signed in on this machine. Peroun
   starts it for you and never stores your login; if it finds none, it tells you where it looked.
-  More agents are planned.
+  Other agent programs that speak the Agent Client Protocol run too, each after you allow it once.
 
 ## Install
 

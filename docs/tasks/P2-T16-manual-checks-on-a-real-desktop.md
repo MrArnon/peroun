@@ -272,3 +272,36 @@ the real app, its native dialogs and the owner's accounts:
   agent sees it.
 - [ ] Two sessions of `opencode acp` at once (P6-S1 saw it listen on `127.0.0.1:4096`): write down
   whether the second opens and runs.
+
+Other agents (0.9.0), on macOS, Windows and Linux, in a release build, with the table programs
+the owner installed and signed in to on the owner's own accounts; write down which programs ran:
+
+- [ ] Each installed table program's first start shows the consent dialog with its command, the
+  "Program:" line and, for a chosen program, "Started as:"; "Cancel" starts nothing and says "The
+  agent was not started"; "Start" starts it, and a second start of the same program asks nothing.
+- [ ] A session of each: a prompt streams its reply and thoughts, the status strip and the tab's
+  tooltip name the agent's command, and the sidebar row carries its badge.
+- [ ] A tool call with a diff shows its file link and diff; a plan shows its entries with their
+  statuses as text.
+- [ ] A permission answered with "Allow once", "Allow always" and "Deny", each in its own turn,
+  does what it says; a request without a one-time option shows no "Allow once".
+- [ ] Interrupt a running turn: the turn ends as stopped; an agent that does not stop within 10 s
+  is ended with "The agent did not stop; it was ended".
+- [ ] Change the mode from the composer (and with Shift+Tab) and the model or another option from
+  the options menu: the next turn uses them and the menus show the agent's current values.
+- [ ] Close the tab: no process of the agent is left (the system's process list: `ps`, or Task
+  Manager on Windows; the agent's command and any `node` it started).
+- [ ] An agent that asks to sign in: through "Sign in" on the sign-in card, the agent's own page
+  opens and the session goes on after it; for a method that runs in a terminal, run the agent's
+  own command in a terminal, then "Try again".
+- [ ] Settings → Agents → "Read sessions" for an agent that lists them: its sessions appear in the
+  sidebar under their folders with its badge and are found by title; "Resume" on one starts the
+  agent and replays it into the chat; "Resume" again focuses that tab.
+- [ ] "Add agent…" with an argument that holds a space: the dialog shows it in double quotes, the
+  agent starts with it as one argument, and Edit then Save keeps it; write down what Edit makes of
+  an argument that holds a double quote (the known limit: it is rebuilt from the shown line).
+- [ ] Two agents running in two tabs, then quit Peroun: no process of either is left.
+- [ ] Every row of "Other providers probe (P6-S1)" above, again on 0.9.0: the consent dialog's
+  wording, focus and keys, the custom agent and file dialogs, the `.cmd` agent on Windows, the
+  launcher-started environment and two `opencode acp` sessions at once.
+- [ ] About Peroun shows 0.9.0.
