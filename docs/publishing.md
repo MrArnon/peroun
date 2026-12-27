@@ -219,7 +219,7 @@ cask="$PWD/target/packages/homebrew-tap/Casks/peroun.rb"
 export HOMEBREW_NO_INSTALL_FROM_API=1
 brew tap --force homebrew/cask
 cd "$(brew --repository homebrew/cask)"
-gh repo fork Homebrew/homebrew-cask --remote --remote-name fork
+gh repo fork --remote --remote-name fork
 git switch -c peroun
 mkdir -p Casks/p
 cp "$cask" Casks/p/peroun.rb
