@@ -682,6 +682,16 @@ fn lists_installs_and_uninstalls_from_a_local_marketplace() {
         let rows = x.installed(&format!("list after {check}"), false);
         assert_eq!(effective(&rows, TOOLS), Some(enabled), "{rows:?}");
     }
+    let turn_on = ConsentRequest::TurnOnPlugin {
+        id: TOOLS.to_string(),
+        scope: Some(Scope::User),
+    };
+    assert_eq!(
+        x.consents().iter().filter(|c| **c == turn_on).count(),
+        1,
+        "{:?}",
+        x.consents()
+    );
 
     x.done(
         "uninstall",
@@ -923,6 +933,13 @@ fn enable_and_disable_relisted() {
         x.plugin(PluginAction::Enable, EXTRA, Some(Scope::User), false),
     );
     assert_eq!(error.message, NOT_INSTALLED);
+    assert!(
+        !x.consents()
+            .iter()
+            .any(|c| matches!(c, ConsentRequest::TurnOnPlugin { id, .. } if id == EXTRA)),
+        "{:?}",
+        x.consents()
+    );
     let rows = x.installed("list after the refused enable", false);
     assert!(at(&rows, EXTRA, "user").is_none(), "{rows:?}");
 }
