@@ -40,6 +40,12 @@ Use these terms consistently in code, docs, commit messages and the UI.
 | Spike | A throwaway experiment that answers a question; its result goes in `docs/spikes/` |
 | Quality gate | `cargo xtask check`: every formatter, linter, test and policy check |
 | Blind test | A test written from the task description by someone who has not seen the implementation |
+| Private word list | A file outside the repository, named by `PEROUN_PRIVATE_WORDS`, of names that must never appear in the repository. The gate's `references` step reports each file and line holding one, never the word |
+| Job object | A Windows object that holds a process tree. Peroun gives each sidecar and each terminal tab one that permits no breakaway and ends every process in it when it is terminated or its last handle closes, at the latest when the app exits. `peroun-winproc`, the only crate allowed `unsafe` code, wraps it |
+| Release dry run | A push to a `release-dry/**` branch: the release workflow builds every row and checks each file's name and size, and publishes and uploads nothing |
+| Provenance attestation | The release workflow's signed statement, for each release file and `SHA256SUMS`, of the run and the commit that built it; `gh attestation verify` checks it. It is not code signing |
+| apt repository | Peroun's flat apt repository: `Packages`, `Packages.gz` and a `Release` that `cargo xtask apt-repo` writes, signed by hand and kept as assets of the release tagged `apt`. Each entry points at the `.deb` on its version's own release; only the newest version is listed |
+| Owner-run step | A release step that needs the owner's own account, key, certificate or token (winget, apt signing, code signing, `gh attestation verify`). `docs/publishing.md` gives its commands; no agent runs it |
 | Plugin | A package of skills, helper agents, commands, hooks and MCP servers that an agent loads. Peroun lists, installs, turns on and off, updates and uninstalls plugins through the agent's own command-line tool |
 | Marketplace | A list of plugins, from a git repository, a folder, a file or a web address, that plugins are installed from |
 | MCP server | A program or web service that gives an agent extra tools over the Model Context Protocol, run as a local program or reached at an address |

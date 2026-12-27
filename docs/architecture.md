@@ -38,6 +38,7 @@ speaks the Agent Client Protocol to other agent programs.
 | Editor | The viewer tab's edit mode on a lazy editor library, the file tree, quick open, search in files, the staged view, and language features (`app/src-tauri/src/editor/`, `app/ui/src/editor/`) | 5 |
 | `peroun-agents` | The agent table, custom agents, `agents.json` and its consented programs, and resolving an agent id to a launch | 6 |
 | Other agents | Consent dialogs, starts, listings and checks in the core (`app/src-tauri/src/agents/`, `agent/acp.rs`); the agent choice, cards, badges and Settings → Agents in `app/ui/src/agents/` | 6 |
+| `peroun-winproc` | Windows job objects and process start times; the only crate allowed `unsafe` code | 7 |
 
 ## Release bundles
 
@@ -50,6 +51,15 @@ to the app binary, and the license files. At start the app runs `sidecar/main.js
 resources when it is there, and the development build in the source tree otherwise. Node.js is not
 bundled: the app looks for `node` on `PATH`, the login shell's `PATH` and the usual
 version-manager folders.
+
+The release workflow (`.github/workflows/release.yml`, steps in
+[publishing.md](publishing.md)) builds macOS on both architectures, Windows x64 and Linux x64 and
+arm64 from a `v*` tag. Each row checks its files against its `files` list; the publishing job
+writes `SHA256SUMS`, attests every file and the checksums with a build provenance attestation,
+and only then creates the release. A push to a `release-dry/**` branch is a dry run: every row
+builds and checks its files, and nothing is uploaded or published. `cargo xtask apt-repo` writes
+the flat apt repository's indexes from the two `.deb` files; signing them and the other
+outward-facing steps (winget, code signing, token-only checks) are the owner's.
 
 ## Data flow for the session list
 
@@ -110,8 +120,31 @@ Events (Rust to UI):
 attached is buffered (up to 1 MiB) and released on the first resize. A terminal's environment is
 the app's own, minus `CLAUDECODE` and `CLAUDE_CODE_*` variables, so an agent started from a
 Peroun launched inside an agent session does not think it is nested. Closing a terminal ends its
-whole process tree (process group on Unix, `taskkill /T` on Windows); on exit all terminals are
-closed in parallel.
+whole process tree (see [Process trees](#process-trees)); on exit all terminals are closed in
+parallel.
+
+## Process trees
+
+What Peroun starts ends with whatever owns it.
+
+- **Unix: process groups.** A terminal's shell, the sidecar, each agent program and each CLI run
+  lead a process group of their own, and ending one signals the whole group. A child that starts
+  a new group of its own may outlive it.
+- **Windows: job objects.** Peroun puts each sidecar and each terminal's process in a job
+  object as soon as it starts, before the sidecar gets its first request. The job permits no
+  breakaway and ends every process in it when it is terminated or its last handle closes, so a
+  tree ends even when its root has already exited, and the app's exit or crash ends it too. A
+  program under `node`'s own job that breaks away climbs to Peroun's job and stays there. When
+  the sidecar ends, the core runs its stop and the recorded agents' ends, then terminates the
+  job; closing a tab terminates its job and dropping it ends what the shell left. Without a job
+  (one that could not be made or joined, logged once), and for language servers, CLI runs and git
+  runs, `taskkill /T` ends the tree by its root's pid. Start times that guard a recorded pid come
+  from a system call.
+- **The one `unsafe` crate.** `peroun-winproc` wraps those calls over `windows-sys` in one file,
+  `src/windows.rs`, with one system call and a `// SAFETY:` comment per `unsafe` block and every
+  handle owned by a type that closes it on drop. Every other crate keeps the workspace's
+  `forbid(unsafe_code)`; the gate's `unsafe code` step holds the exception to AGENTS.md's table
+  ([ADR 0017](adr/0017-windows-process-control.md)).
 
 ## Plugins and MCP manager
 
@@ -326,7 +359,8 @@ which programs may run, and how, is [ADR 0016](adr/0016-agent-programs.md).
   and 100 of them ending the session. One writer feeds the agent and stops it when more than
   16 MiB wait; standard error stays in a 256 KiB ring in the connection and is never logged.
   Stopping is `session/close` when offered, the end of input, then `SIGTERM` and `SIGKILL` to the
-  group a second apart (`taskkill /T /F` on Windows); at quit every agent gets the steps at once.
+  group a second apart (`taskkill /T /F` on Windows, inside the sidecar's job); at quit every
+  agent gets the steps at once.
   `decode.ts` turns each message into Peroun's own capped types, `map.ts` turns `session/update`
   into the chat's events under per-period budgets that never hold control events, coalesce state
   events and drop bulk ones with a visible notice, and `requests.ts`, `signin.ts` and `options.ts`
