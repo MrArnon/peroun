@@ -967,11 +967,14 @@ fn stamps_change_only_with_files() {
     assert_eq!(first, stamps());
     assert_eq!(
         first,
-        peroun_config::stamp(&peroun_config::roots(&env, Some(w.project.as_path())))
+        peroun_config::scan::stamp(&peroun_config::locations::roots(
+            &env,
+            Some(w.project.as_path())
+        ))
     );
     assert_eq!(
         stamps_with(&deps, None).unwrap(),
-        peroun_config::stamp(&peroun_config::roots(&env, None))
+        peroun_config::scan::stamp(&peroun_config::locations::roots(&env, None))
     );
     put(&w.root.join("elsewhere/x.md"), AGENT);
     assert_eq!(stamps(), first);

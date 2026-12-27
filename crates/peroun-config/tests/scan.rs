@@ -6,7 +6,9 @@ use std::time::{Duration, SystemTime};
 use peroun_config::limits::{
     MAX_DESCRIPTION_CHARS, MAX_ITEMS_PER_KIND, MAX_LIST_DEPTH, MAX_MEMORY_FILES, MAX_SCAN_ENTRIES,
 };
-use peroun_config::{Found, ItemKind, Level, Roots, Scan, memory_dir, scan, shadowed, stamp};
+use peroun_config::locations::memory_dir;
+use peroun_config::scan::{scan, shadowed, stamp};
+use peroun_config::{Found, ItemKind, Level, Roots, Scan};
 
 struct Tree {
     root: PathBuf,
