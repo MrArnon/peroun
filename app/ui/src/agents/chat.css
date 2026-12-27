@@ -77,6 +77,12 @@
   color: var(--error-fg);
 }
 
+/* An agent may send many options; the menu scrolls rather than leave the window. */
+.agent-options {
+  max-height: min(24em, 60vh);
+  overflow-y: auto;
+}
+
 .agent-options [role="group"] {
   display: flex;
   flex-direction: column;

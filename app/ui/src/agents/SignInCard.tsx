@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { AuthMethod } from "../agent-types";
 import { visibleText } from "../changes/visible";
 import "./chat.css";
@@ -15,8 +15,11 @@ export default function SignInCard({
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const status = useRef<HTMLParagraphElement>(null);
   // The handler may return the call's promise; busy lasts until this card is replaced.
   const run = (call: () => void) => {
+    // The clicked button turns disabled, so focus waits on the status line instead of the page.
+    status.current?.focus();
     setBusy(true);
     setError("");
     Promise.resolve(call()).catch((e: unknown) => {
@@ -51,7 +54,9 @@ export default function SignInCard({
       <button type="button" disabled={busy} onClick={() => run(onRetry)}>
         Try again
       </button>
-      <p role="status">{busy ? "Signing in…" : ""}</p>
+      <p role="status" tabIndex={-1} ref={status}>
+        {busy ? "Signing in…" : ""}
+      </p>
       {error && <p role="alert">{error}</p>}
     </section>
   );

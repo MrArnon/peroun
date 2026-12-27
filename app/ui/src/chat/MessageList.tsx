@@ -148,11 +148,7 @@ const ItemView = memo(function ItemView({
     case "blocked":
       return <BlockedPrompt prompt={item.prompt ?? ""} reason={item.reason} onEdit={onEdit} />;
     case "notice":
-      return item.output === undefined ? (
-        <div className="msg msg-notice">{item.text}</div>
-      ) : (
-        <Output text={item.text} output={item.output} />
-      );
+      return <Notice text={item.text} output={item.output} />;
     case "hooks":
       return (
         <Suspense
@@ -172,15 +168,20 @@ const ItemView = memo(function ItemView({
   }
 });
 
-function Output({ text, output }: { text: string; output: string }) {
+function Notice({ text, output }: { text: string; output?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="msg msg-notice">
-      {text}{" "}
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Show output
-      </button>
-      {open && <pre className="card-input">{output}</pre>}
+      {text}
+      {output !== undefined && (
+        <>
+          {" "}
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Show output
+          </button>
+          {open && <pre className="card-input">{output}</pre>}
+        </>
+      )}
     </div>
   );
 }

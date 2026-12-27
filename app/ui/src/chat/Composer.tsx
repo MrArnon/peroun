@@ -2,6 +2,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -121,7 +122,7 @@ const menuItems = (list: RefObject<HTMLElement | null>, role = '[role^="menuitem
  * A pill and its menu: opening focuses the checked item, else the first; outside clicks and blur
  * close it; arrows walk its items in order.
  */
-function useMenu(disabled: boolean, onHide?: () => void) {
+export function useMenu(disabled: boolean, onHide?: () => void) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
@@ -250,11 +251,22 @@ export function Composer({
   }, [mode, modeNote, modeRefusals, agentModes]);
   const [mod, setMod] = useState(attaching);
   // The call starts at once, while the code that files its result loads.
-  const adding = (call: Promise<Attachment | Attachment[]>) => {
+  const adding = (got: Promise<Attachment | Attachment[]>) => {
     const since = clearCount(sessionKey);
+    let refused = "";
+    const call = takes("images")
+      ? got
+      : got.then((g) =>
+          [g].flat().filter((a) => {
+            if (a.kind !== "image") return true;
+            refused = NO_IMAGES;
+            attachmentRemove(sessionKey, a.id).catch(() => {});
+            return false;
+          }),
+        );
     call.catch(() => {});
     loadAttaching().then(
-      (m) => m.add(sessionKey, call, setStatus, since),
+      (m) => m.add(sessionKey, call, (s) => setStatus(s || refused), since),
       () => {
         setStatus(NOT_ATTACHED);
         call.then(
@@ -581,6 +593,33 @@ const MODE_ICON: Record<string, IconName> = {
   acceptEdits: "check",
 };
 
+function radioItem(
+  value: string,
+  current: string | null,
+  close: (refocus: boolean) => void,
+  onSelect: (value: string) => void,
+  body: ReactNode,
+  more?: object,
+) {
+  return (
+    <button
+      key={value}
+      type="button"
+      role="menuitemradio"
+      aria-checked={value === current}
+      tabIndex={-1}
+      {...more}
+      onClick={() => {
+        close(true);
+        if (value !== current) onSelect(value);
+      }}
+    >
+      <Icon name="check" />
+      {body}
+    </button>
+  );
+}
+
 type ModeMenuProps = {
   mode: string;
   fromSettings: boolean;
@@ -606,22 +645,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
     if (more) menuItems(list, '[role="menuitemradio"]')[MAIN_MODES.length]?.focus();
   }, [more, list]);
 
-  const radio = (m: ModeOption) => (
-    <button
-      key={m.value}
-      type="button"
-      role="menuitemradio"
-      aria-checked={m.value === mode}
-      tabIndex={-1}
-      onClick={() => {
-        close(true);
-        if (m.value !== mode) onSelect(m.value);
-      }}
-    >
-      <Icon name="check" />
-      {m.label}
-    </button>
-  );
+  const radio = (m: ModeOption) => radioItem(m.value, mode, close, onSelect, m.label);
 
   return (
     <div className="mode-menu" ref={root}>
@@ -719,32 +743,27 @@ function ChoiceMenu({
       </button>
       {shown && (
         <div {...listProps} role="menu" aria-label={label}>
-          {choices.map((c, n) => (
-            <button
-              key={c.value}
-              type="button"
-              role="menuitemradio"
-              aria-checked={c.value === value}
-              aria-label={c.label}
-              aria-describedby={c.detail ? `${listProps.id}-${n}` : undefined}
-              title={c.tip ?? undefined}
-              tabIndex={-1}
-              onClick={() => {
-                close(true);
-                if (c.value !== value) onSelect(c.value);
-              }}
-            >
-              <Icon name="check" />
+          {choices.map((c, n) =>
+            radioItem(
+              c.value,
+              value,
+              close,
+              onSelect,
               <span className="choice-text">
                 <span>{visibleText(c.label)}</span>
                 {c.detail && (
                   <span id={`${listProps.id}-${n}`} className="choice-detail">
-                    {c.detail}
+                    {visibleText(c.detail)}
                   </span>
                 )}
-              </span>
-            </button>
-          ))}
+              </span>,
+              {
+                "aria-label": c.label,
+                "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
+                title: c.tip ?? undefined,
+              },
+            ),
+          )}
         </div>
       )}
     </div>

@@ -119,6 +119,8 @@ export function summarizeResponse(r: AgentResponse): string {
 
 export const closedNotice = (reason: string) => `Session closed: ${reason}`;
 
+let signIns = 0;
+
 export function initialChatState(): ChatState {
   return {
     items: [],
@@ -438,7 +440,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         ...state,
         items: [
           ...state.items.filter((i) => i.kind !== "signIn"),
-          { kind: "signIn", methods: action.methods, n: state.items.length },
+          { kind: "signIn", methods: action.methods, n: ++signIns },
         ],
       };
     case "agentModes": {
