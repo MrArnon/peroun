@@ -99,7 +99,7 @@
 
 .review-card-note {
   margin: 0;
-  color: var(--warn-fg);
+  color: var(--diag-warning);
 }
 
 .review-card-actions,

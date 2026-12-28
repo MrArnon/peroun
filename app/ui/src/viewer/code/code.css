@@ -169,7 +169,7 @@
 .code-selected,
 .code-selected.code-line > .code-gutter,
 .code-selected.code-side-cell > .code-gutter {
-  background: var(--accent-bg);
+  background: var(--editor-selection);
 }
 
 .code-view .code-note-button,
