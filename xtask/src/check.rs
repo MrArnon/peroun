@@ -421,7 +421,7 @@ fn nextest(root: &Path) -> Outcome {
         Ok(p) => p,
         Err(o) => return o,
     };
-    let runs = match checked_invocations(root) {
+    let runs = match checked_invocations(root, nextest_invocations()) {
         Ok(r) => r,
         Err(o) => return o,
     };
@@ -435,11 +435,33 @@ fn nextest(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
+/// `text` without its terminal colour codes (`ESC [ … final`), which CI asks tools for.
+pub fn without_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.clone().next() == Some('[') {
+                chars.next();
+                for code in chars.by_ref() {
+                    if ('@'..='~').contains(&code) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 // The `peroun-tables` test binaries a `cargo nextest list` names, by the part after the crate.
-fn listed_binaries(list: &str) -> impl Iterator<Item = &str> {
+fn listed_binaries(list: &str) -> impl Iterator<Item = String> {
     list.lines().filter_map(|line| {
+        let line = without_ansi(line);
         let id = line.split_whitespace().next()?.trim_end_matches(':');
-        id.strip_prefix("peroun-tables::")
+        id.strip_prefix("peroun-tables::").map(str::to_string)
     })
 }
 
@@ -453,10 +475,10 @@ pub fn check_markers(first_list: &str, second_list: &str) -> Result<(), String> 
     if !listed_binaries(first_list).any(|b| b == "parquet_off") {
         return Err("the first test run lists no parquet_off test".into());
     }
-    if listed_binaries(first_list).any(is_parquet_binary) {
+    if listed_binaries(first_list).any(|b| is_parquet_binary(&b)) {
         return Err("the first test run builds peroun-tables with parquet".into());
     }
-    if !listed_binaries(second_list).any(is_parquet_binary) {
+    if !listed_binaries(second_list).any(|b| is_parquet_binary(&b)) {
         return Err("the second test run lists no parquet test".into());
     }
     if listed_binaries(second_list).any(|b| b == "parquet_off") {
@@ -514,6 +536,7 @@ pub fn list_invocation<'a>(args: &[&'a str]) -> Vec<&'a str> {
 fn listed(root: &Path, args: &[&str]) -> Result<String, String> {
     let list = list_invocation(args);
     let out = cmd(root, "cargo", &list)
+        .env("CARGO_TERM_COLOR", "never")
         .stderr(Stdio::inherit())
         .output()
         .map_err(|e| format!("could not list the tests: {e}"))?;
@@ -528,8 +551,10 @@ fn listed(root: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// Lists both runs' tests and checks their markers.
-fn checked_invocations(root: &Path) -> Result<[Vec<&'static str>; 2], Outcome> {
-    let runs = nextest_invocations();
+fn checked_invocations(
+    root: &Path,
+    runs: [Vec<&'static str>; 2],
+) -> Result<[Vec<&'static str>; 2], Outcome> {
     let first = listed(root, &runs[0]).map_err(Outcome::Fail)?;
     let second = listed(root, &runs[1]).map_err(Outcome::Fail)?;
     check_markers(&first, &second).map_err(Outcome::Fail)?;
@@ -721,6 +746,25 @@ fn coverage(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
+/// The gate's test runs under coverage, the second without the reader: a reader that has sealed
+/// itself cannot write its profile, and its tests ran in the nextest step.
+pub fn coverage_runs() -> [Vec<&'static str>; 2] {
+    let [first, _] = nextest_invocations();
+    [
+        first,
+        vec![
+            "nextest",
+            "run",
+            "-p",
+            "peroun-tables",
+            "--features",
+            "peroun-tables/reader",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    ]
+}
+
 /// The coverage runs before the report: `--no-report` keeps old profiles, so they are cleaned
 /// first.
 pub fn coverage_invocations<'a>(runs: &[Vec<&'a str>]) -> Vec<Vec<&'a str>> {
@@ -749,7 +793,7 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         Ok(p) => p,
         Err(o) => return o,
     };
-    let runs = match checked_invocations(root) {
+    let runs = match checked_invocations(root, coverage_runs()) {
         Ok(r) => r,
         Err(o) => return o,
     };
@@ -830,8 +874,8 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     }
 }
 
-/// Test fakes, never shipped.
-const UNGATED_CRATES: [&str; 1] = ["crates/peroun-test-tools"];
+/// Test fakes, never shipped; and the reader, whose sealed child writes no profile.
+const UNGATED_CRATES: [&str; 2] = ["crates/peroun-test-tools", "crates/peroun-reader"];
 
 /// Entry points that only wire Tauri together and cannot run without a window.
 const UNGATED_FILES: [&str; 2] = ["app/src-tauri/src/ipc.rs", "app/src-tauri/src/lib.rs"];
@@ -926,6 +970,43 @@ mod step_tests {
         let both = format!("{off}{on}");
         assert!(check_markers(off, &both).is_err());
         assert!(check_markers(&both, on).is_err());
+    }
+
+    #[test]
+    fn markers_read_a_coloured_list() {
+        let off = "\x1b[35;1mperoun-tables::parquet_off\x1b[0m \x1b[36mfake_off\x1b[0m\n";
+        let on = "\x1b[35;1mperoun-tables::parquet\x1b[0m \x1b[36mfake_schema\x1b[0m\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        assert!(
+            check_markers(on, on).is_err(),
+            "a coloured first run with parquet"
+        );
+    }
+
+    #[test]
+    fn colour_codes_are_stripped() {
+        assert_eq!(
+            without_ansi("\x1b[2m│   └── \x1b[0mparquet v1"),
+            "│   └── parquet v1"
+        );
+        assert_eq!(without_ansi("plain \x1b[1;31mred\x1b[m"), "plain red");
+        assert_eq!(without_ansi("cut \x1b["), "cut ");
+    }
+
+    #[test]
+    fn coverage_leaves_the_sealed_reader_out() {
+        let runs = coverage_runs();
+        assert_eq!(runs[0], nextest_invocations()[0]);
+        let second = &runs[1];
+        assert!(!second.contains(&"peroun-reader"), "{second:?}");
+        assert!(
+            second
+                .windows(2)
+                .any(|w| w == ["--features", "peroun-tables/reader"]),
+            "{second:?}"
+        );
+        assert!(second.windows(2).any(|w| w == ["-p", "peroun-tables"]));
+        assert!(UNGATED_CRATES.contains(&"crates/peroun-reader"));
     }
 
     #[test]
