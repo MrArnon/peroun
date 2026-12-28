@@ -29,12 +29,24 @@ jobs:
         with:
           persist-credentials: false
 
-      # The coverage build is a second target folder; the hosted Linux runner's disk cannot hold both.
+      # The gate builds the tests twice (Parquet off and on), twice more for coverage, and the
+      # reader: more than the hosted Linux runner's root disk holds. target/ is bind-mounted from
+      # the larger second disk, not set through CARGO_TARGET_DIR, so rust-cache still finds it.
       - name: Free disk space on Linux
         if: runner.os == 'Linux'
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
+          df -h / /mnt || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /usr/share/swift /usr/local/share/boost \
+            /usr/local/share/powershell
+          if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail / | tail -1)" ]; then
+            sudo mkdir -p /mnt/peroun-target
+            sudo chown "$(id -u):$(id -g)" /mnt/peroun-target
+            mkdir -p target
+            sudo mount --bind /mnt/peroun-target target
+          fi
+          df -h / target
 
       - name: Install Linux system packages
         if: runner.os == 'Linux'
@@ -86,6 +98,10 @@ jobs:
             perl -pe 's/\e\[[0-9;]*[A-Za-z]//g; s/\r$//' "${RUNNER_TEMP}/gate.log" | grep -vE '^ *(!|i |::warning)|PASS \[|✓' | grep -E '^==>|FAIL|failed|panicked|error(\[|:)|Error:|assertion failed|assertion .left|left:|right:|Expected|Received|expected .* to |Unable to find|❯ .*:[0-9]+:[0-9]+|timed out|TIMEOUT|SIGSEGV|exit code|No space left' | tail -80 | awk '{ gsub(/%/, "%25"); gsub(/\r/, "%0D"); printf "%s%%0A", $0 }' | sed 's/^/::error title=Quality gate::/'; echo
             exit 1
           fi
+
+      - name: Disk use on Linux
+        if: always() && runner.os == 'Linux'
+        run: df -h / target
 
   lsp:
     name: language servers

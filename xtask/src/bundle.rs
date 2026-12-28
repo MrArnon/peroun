@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::check::{Outcome, cmd, run, without_ansi};
+use crate::check::{Outcome, cmd, run, target_dir, without_ansi};
 
 /// Where `tauri.release.conf.json` picks the staged files up.
 pub const STAGE_DIR: &str = "target/bundle-prep";
@@ -94,8 +94,14 @@ fn build_reader(root: &Path, triple: &str, release: bool) -> Result<PathBuf, Str
         args.push("--release");
     }
     step(run(&mut cmd(root, "cargo", &args)))?;
-    let profile = if release { "release" } else { "debug" };
-    Ok(root.join("target").join(triple).join(profile))
+    Ok(built_dir(&target_dir(root), triple, release))
+}
+
+/// Where cargo puts a `--target` build under the build folder `target`.
+fn built_dir(target: &Path, triple: &str, release: bool) -> PathBuf {
+    target
+        .join(triple)
+        .join(if release { "release" } else { "debug" })
 }
 
 fn step(outcome: Outcome) -> Result<(), String> {
@@ -131,8 +137,7 @@ fn build_helpers(root: &Path, triple: &str, release: bool) -> Result<PathBuf, St
         args.push("--release");
     }
     step(run(&mut cmd(root, "cargo", &args)))?;
-    let profile = if release { "release" } else { "debug" };
-    Ok(root.join("target").join(triple).join(profile))
+    Ok(built_dir(&target_dir(root), triple, release))
 }
 
 /// Copies the compiled sidecar and the SDK package into `out`, replacing what was there.
@@ -231,6 +236,19 @@ pub fn output(root: &Path, program: &str, args: &[&str]) -> Result<String, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_programs_come_from_the_build_folder() {
+        let target = Path::new("/mnt/peroun-target");
+        assert_eq!(
+            built_dir(target, "x86_64-unknown-linux-gnu", true),
+            target.join("x86_64-unknown-linux-gnu").join("release")
+        );
+        assert_eq!(
+            built_dir(target, "aarch64-apple-darwin", false),
+            target.join("aarch64-apple-darwin").join("debug")
+        );
+    }
 
     #[test]
     fn a_coloured_tree_is_read() {
