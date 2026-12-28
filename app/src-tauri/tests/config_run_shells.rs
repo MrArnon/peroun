@@ -216,7 +216,7 @@ fn unix_shells_follow_the_probe() {
         ("SHELL", fake_bash.clone()),
         ("CLAUDE_CODE_SHELL", fake_bash),
     ];
-    rig.env = env_of(&rig.home, &[fake.clone()], &vars);
+    rig.env = env_of(&rig.home, std::slice::from_ref(&fake), &vars);
     for kind in [HookShell::Default, HookShell::Bash] {
         let shell = hook_shell(&rig.env, kind).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
         assert_eq!(shell.program, Path::new("/bin/sh"), "{kind:?}");
@@ -243,7 +243,7 @@ fn unix_shells_follow_the_probe() {
     script(&both.join("powershell"), &mark);
     script(&only.join("powershell"), "exit 0");
     let shell = hook_shell(
-        &env_of(&rig.home, &[only.clone()], &[]),
+        &env_of(&rig.home, std::slice::from_ref(&only), &[]),
         HookShell::PowerShell,
     )
     .unwrap_or_else(|e| panic!("powershell only: {e}"));
@@ -251,7 +251,7 @@ fn unix_shells_follow_the_probe() {
     assert_eq!(shell.args, PS_ARGS);
     assert_eq!(shell.label, "powershell");
 
-    rig.env = env_of(&rig.home, &[both.clone()], &[]);
+    rig.env = env_of(&rig.home, std::slice::from_ref(&both), &[]);
     let shell = hook_shell(&rig.env, HookShell::PowerShell).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(shell.program, both.join("pwsh"));
     assert_eq!(shell.args, PS_ARGS);
@@ -310,7 +310,7 @@ fn run_answers_name_the_shell() {
     let mut rig = Rig::new();
     let ps = rig.base.join("ps");
     script(&ps.join("pwsh"), "echo fake-pwsh-ran");
-    rig.env = env_of(&rig.home, &[ps.clone()], &[]);
+    rig.env = env_of(&rig.home, std::slice::from_ref(&ps), &[]);
     let bash = "echo fake-sh-ran";
     let default = "echo fake-default-ran";
     let pwsh = "Write-Output fake-ps";
@@ -321,17 +321,26 @@ fn run_answers_name_the_shell() {
     ]);
     let run = rig.ran(bash);
     assert_eq!(
-        (run.shell.as_str(), run.stdout.as_str()),
+        (
+            run.shell.as_deref().unwrap_or_default(),
+            run.stdout.as_str()
+        ),
         ("/bin/sh", "fake-sh-ran\n")
     );
     let run = rig.ran(default);
     assert_eq!(
-        (run.shell.as_str(), run.stdout.as_str()),
+        (
+            run.shell.as_deref().unwrap_or_default(),
+            run.stdout.as_str()
+        ),
         ("/bin/sh", "fake-default-ran\n")
     );
     let run = rig.ran(pwsh);
     assert_eq!(
-        (run.shell.as_str(), run.stdout.as_str()),
+        (
+            run.shell.as_deref().unwrap_or_default(),
+            run.stdout.as_str()
+        ),
         ("pwsh", "fake-pwsh-ran\n")
     );
     let expected = vec![
@@ -370,15 +379,15 @@ fn run_answers_name_the_shell() {
         ("APPDATA", s(&local)),
         ("LOCALAPPDATA", s(&local)),
     ];
-    rig.env = env_of(&rig.home, &[pwsh_dir.clone()], &vars);
+    rig.env = env_of(&rig.home, std::slice::from_ref(&pwsh_dir), &vars);
     let sh = "echo fake-sh-ran";
     let pwsh = "Write-Output fake-ps";
     rig.write(&[(sh, Some("bash")), (pwsh, Some("powershell"))]);
     let run = rig.ran(sh);
-    assert_eq!(run.shell, "bash.exe", "{run:?}");
+    assert_eq!(run.shell.as_deref(), Some("bash.exe"), "{run:?}");
     assert!(run.stdout.contains("fake-sh-ran"), "{run:?}");
     let run = rig.ran(pwsh);
-    assert_eq!(run.shell, "pwsh.exe", "{run:?}");
+    assert_eq!(run.shell.as_deref(), Some("pwsh.exe"), "{run:?}");
     assert!(run.stdout.contains("fake-ps"), "{run:?}");
     let asked = rig.asked();
     assert_eq!(asked.len(), 2, "{asked:?}");

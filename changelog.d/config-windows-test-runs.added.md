@@ -1,0 +1,1 @@
+- Hooks can be test-run on Windows, through the shell the agent uses.

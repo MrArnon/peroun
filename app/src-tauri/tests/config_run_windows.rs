@@ -36,12 +36,7 @@ fn vars() -> Vec<(String, String)> {
     run_vars(&source)
 }
 
-fn run(
-    command: &str,
-    event: &str,
-    mask: Vec<String>,
-    limit: Duration,
-) -> peroun_lib::config::types::HookRun {
+fn run(command: &str, event: &str, mask: Vec<String>, limit: Duration) -> HookRun {
     let temp = tempfile::tempdir().unwrap();
     let shell = cmd();
     run_with(RunInput {
@@ -382,7 +377,7 @@ fn windows_git_bash_from_the_variable() {
     let run = rig.ran("exit 2");
     assert_eq!(run.code, Some(2), "{run:?}");
     assert_eq!(run.outcome, RunOutcome::Blocks, "{run:?}");
-    assert_eq!(run.shell, "bash.exe");
+    assert_eq!(run.shell.as_deref(), Some("bash.exe"));
     let asked = rig.asked();
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(asked[0].0, "exit 2");
@@ -438,7 +433,7 @@ fn windows_git_bash_from_the_install_folders() {
     let ps = base.join("ps");
     touch(&ps.join("pwsh.exe"));
     let vars = [("ProgramFiles", s(&pf)), ("ProgramFiles(x86)", s(&pf86))];
-    let env = env_with(&home, "Path", &[ps.clone()], &vars);
+    let env = env_with(&home, "Path", std::slice::from_ref(&ps), &vars);
 
     assert_eq!(hook_shell(&env, HookShell::Bash).err(), Some(TEXT_NO_SHELL));
     let pwsh = ps.join("pwsh.exe");
@@ -464,7 +459,7 @@ fn windows_powershell_without_git() {
     let ps = base.join("ps");
     let on_path = ps.join("pwsh.exe");
     touch(&on_path);
-    let env = env_with(&home, "Path", &[ps.clone()], &[]);
+    let env = env_with(&home, "Path", std::slice::from_ref(&ps), &[]);
     for kind in [HookShell::Default, HookShell::PowerShell] {
         assert_shell(&env, kind, &on_path, &PS_ARGS, "pwsh.exe");
     }
@@ -513,7 +508,12 @@ fn windows_powershell_arguments() {
     let tmp = scratch();
     let ps = tmp.path().join("ps");
     touch(&ps.join("pwsh.exe"));
-    let env = env_with(&tmp.path().join("home"), "Path", &[ps.clone()], &[]);
+    let env = env_with(
+        &tmp.path().join("home"),
+        "Path",
+        std::slice::from_ref(&ps),
+        &[],
+    );
     assert_eq!(chosen(&env, HookShell::PowerShell).args, PS_ARGS);
 
     let rig = Rig::new(&[runner_pwsh_dir()], &[]);
@@ -525,7 +525,7 @@ fn windows_powershell_arguments() {
     let run = rig.ran("exit 2");
     assert_eq!(run.code, Some(2), "{run:?}");
     assert_eq!(run.outcome, RunOutcome::Blocks, "{run:?}");
-    assert_eq!(run.shell, "pwsh.exe");
+    assert_eq!(run.shell.as_deref(), Some("pwsh.exe"));
     let run = rig.ran(said);
     assert_eq!(run.code, Some(0), "{run:?}");
     assert!(run.stdout.contains("fake-pwsh-ran"), "{run:?}");
