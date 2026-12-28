@@ -62,6 +62,11 @@
   margin-inline-start: auto;
 }
 
+.tv-actions .toolbar-button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
 .tv-switch + .tv-actions {
   margin-inline-start: 0;
 }

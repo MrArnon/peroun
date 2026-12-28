@@ -7,6 +7,7 @@ import { COMPOSER_STATES, COMPOSER_TITLES, type ComposerState, composerScene } f
 import { CONFIG_STATES, CONFIG_TITLES, type ConfigState, configScene } from "./configs";
 import { EDITOR_STATES, EDITOR_TITLES, type EditorState, editorScene } from "./editors";
 import type { Scene } from "./fake";
+import { FOLLOW_UP_STATES, FOLLOW_UP_TITLES, type FollowUpState, followUpScene } from "./followUp";
 import { longManagerScene, managerScene } from "./manager";
 import { chatTab, dir, HOUR, history, live, ready } from "./parts";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
@@ -28,6 +29,7 @@ export type DemoState =
   | ManagerState
   | ComposerState
   | ViewerState
+  | FollowUpState
   | EditorState
   | AgentScene
   | ConfigState;
@@ -61,6 +63,7 @@ export { AGENT_STATES, type AgentScene } from "./agents";
 export { COMPOSER_STATES, type ComposerState } from "./composer";
 export { CONFIG_STATES, type ConfigState } from "./configs";
 export { EDITOR_STATES, type EditorState } from "./editors";
+export { FOLLOW_UP_STATES, type FollowUpState } from "./followUp";
 export { VIEWER_STATES, type ViewerState } from "./viewers";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
@@ -100,6 +103,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "modes", title: "Mode colours beside Needs you and Failed" },
   ...COMPOSER_STATES.map((id) => ({ id, title: COMPOSER_TITLES[id] })),
   ...VIEWER_STATES.map((id) => ({ id, title: VIEWER_TITLES[id] })),
+  ...FOLLOW_UP_STATES.map((id) => ({ id, title: FOLLOW_UP_TITLES[id] })),
   ...EDITOR_STATES.map((id) => ({ id, title: EDITOR_TITLES[id] })),
   ...AGENT_STATES.map((id) => ({ id, title: AGENT_TITLES[id] })),
   ...CONFIG_STATES.map((id) => ({ id, title: CONFIG_TITLES[id] })),
@@ -426,6 +430,9 @@ const isComposerState = (s: DemoState): s is ComposerState =>
 const isViewerState = (s: DemoState): s is ViewerState =>
   (VIEWER_STATES as readonly string[]).includes(s);
 
+const isFollowUpState = (s: DemoState): s is FollowUpState =>
+  (FOLLOW_UP_STATES as readonly string[]).includes(s);
+
 const isEditorState = (s: DemoState): s is EditorState =>
   (EDITOR_STATES as readonly string[]).includes(s);
 
@@ -459,6 +466,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   };
   if (isComposerState(state)) return composerScene(state, base, chat);
   if (isViewerState(state)) return viewerScene(state, base);
+  if (isFollowUpState(state)) return followUpScene(state, base);
   if (isEditorState(state)) return editorScene(state, base);
   if (isAgentScene(state)) return agentScene(state, base, now);
   if (isConfigState(state)) return configScene(state, base);
