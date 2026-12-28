@@ -15,8 +15,11 @@
   padding: 0 var(--space-2);
 }
 
-.search input {
+.search-head input {
   flex: 1 1 auto;
+}
+
+.search input {
   min-width: 0;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-strong);
@@ -27,6 +30,7 @@
 }
 
 .search-include-field {
+  flex: none;
   margin: 0 var(--space-2);
 }
 

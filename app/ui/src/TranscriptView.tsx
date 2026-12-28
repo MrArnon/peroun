@@ -106,6 +106,7 @@ export function TranscriptView({
     <div className="transcript-header">
       <button
         type="button"
+        className="toolbar-button"
         disabled={isSubagent}
         title={isSubagent ? "Resume the parent session" : undefined}
         onClick={() => onOpenTerminal?.(sessionId)}
@@ -115,6 +116,7 @@ export function TranscriptView({
       {onContinue && (
         <button
           type="button"
+          className="toolbar-button"
           disabled={isSubagent}
           title={isSubagent ? "Resume the parent session" : undefined}
           onClick={() => onContinue(sessionId)}

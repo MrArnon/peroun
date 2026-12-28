@@ -86,7 +86,7 @@ export function SearchPanel({ folder, openFile }: SearchProps) {
         id={`${uid}i`}
         type="text"
         className="search-include-field"
-        placeholder="src/**/*.ts"
+        placeholder="e.g. src/**/*.ts"
         autoComplete="off"
         spellCheck={false}
         value={include}

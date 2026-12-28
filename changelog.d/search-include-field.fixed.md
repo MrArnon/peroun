@@ -1,0 +1,1 @@
+- The Search panel's "Files to include" field is one line again, with an example as its placeholder.
