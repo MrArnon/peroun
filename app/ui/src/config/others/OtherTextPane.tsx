@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { visibleLines } from "../../changes/visible";
+import { visibleLines, withMarks } from "../../changes/visible";
 import { configOtherText } from "../configApi";
 import type { OtherFile, OtherText } from "../types";
 import { Code, errorText, Text } from "../view/text";
 import { OTHER_LEVEL_WORDS, TEXT_OTHERS_READ_ONLY } from "./words";
 
 const hiddenLine = (n: number) => (n === 1 ? "1 value hidden" : `${n} values hidden`);
+
+const TextBlock = ({ label, text }: { label: string; text: string }) => (
+  // biome-ignore lint/a11y/useSemanticElements: the region is the scroll container, and a pre keeps the spacing
+  <pre
+    className="cfg-other-text"
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: the webview gives a scroll container no focus, so keys could not scroll it
+    tabIndex={0}
+    role="region"
+    aria-label={`Text of ${withMarks(label)}`}
+  >
+    {visibleLines(text)}
+  </pre>
+);
 
 /** An other agent's file as masked text, read-only, with hidden characters shown as marks. */
 export function OtherTextPane({ file, onBack }: { file: OtherFile; onBack(): void }) {
@@ -53,9 +66,7 @@ export function OtherTextPane({ file, onBack }: { file: OtherFile; onBack(): voi
                 Cut at 1 MiB
               </p>
             ),
-            <pre key="text" className="cfg-other-text">
-              {visibleLines(text.text)}
-            </pre>,
+            <TextBlock key="text" label={file.label} text={text.text} />,
           ]}
     </div>
   );
