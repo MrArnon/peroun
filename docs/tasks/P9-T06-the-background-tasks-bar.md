@@ -2,10 +2,10 @@
 id: P9-T06
 title: "The background tasks bar"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T05]
-test_commit: null
-feat_commit: null
+test_commit: 6777617ca8d2cac3fc007a9552fb78c1009bb23e
+feat_commit: 095c64862e74f1fb1e07726dd7fdc4f4e3c5c8ab
 ---
 
 # P9-T06: The background tasks bar
@@ -108,6 +108,6 @@ whether they were observed or documented; the `subagent_type` of a subagent come
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T06)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T06)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the `TasksPanel` budget.
+- [x] Test author: the tests above; commit `test(P9-T06)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T06)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the `TasksPanel` budget.

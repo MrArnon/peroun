@@ -2,10 +2,10 @@
 id: P9-T12
 title: "Nested repositories in the tree"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T11]
-test_commit: null
-feat_commit: null
+test_commit: 30787db35436dec59e6ac1eaea216a7ee76004f3
+feat_commit: 85ed26e78219693b46a0ddc326ffe28ee2ad038b
 ---
 
 # P9-T12: Nested repositories in the tree
@@ -70,6 +70,6 @@ export const NESTED_REPOS_MAX = 16;
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T12)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T12)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the `ExplorerPanel` budget.
+- [x] Test author: the tests above; commit `test(P9-T12)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T12)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the `ExplorerPanel` budget.

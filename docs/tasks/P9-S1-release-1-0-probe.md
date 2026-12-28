@@ -5,7 +5,7 @@ plan: plan-9-release-1-0
 status: done
 depends_on: [P4-T36, P8-T26]
 test_commit: a5d21f675f9fc5d824382d17be1c09931f5b2d25
-feat_commit: 526c99e7
+feat_commit: 526c99e79a87766c28629fc1fcc8cdff23aab798
 ---
 
 # P9-S1: Release 1.0 probe

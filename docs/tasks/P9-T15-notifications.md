@@ -2,10 +2,10 @@
 id: P9-T15
 title: "Notifications"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: 730aa5480c3fbcdeaa6328a2def26346728da1b6
+feat_commit: c2d75708d03a0cb50c55c9c29e02cf1c1d313fb6
 ---
 
 # P9-T15: Notifications
@@ -131,7 +131,7 @@ Tests mock `windowIsFocused` and `notifySend`; nothing reaches the system.
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T15)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T15)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the `notify`, `NoticeSlot` and
+- [x] Test author: the tests above; commit `test(P9-T15)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T15)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the `notify`, `NoticeSlot` and
   `SettingsView` budgets.

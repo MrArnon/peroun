@@ -47,7 +47,8 @@ The Global Constraints of Plans 1 to 8b hold unchanged, plus:
   measure; P9-S1 M1): Plan 9 ends at or under it. P9-T02 makes the room (the window module out,
   3,204 B by the gate's measure) and P9-S1 M1 measured a scratch build with P9-T02's stubs and wires
   in place at 170,883 B, 2,727 B under the cap; the lanes spend
-  at most their allowance on top of P9-T02's own measure: A 900 B, B 150 B, C 50 B, D 250 B
+  at most their allowance on top of P9-T02's own measure: A 1,000 B, B 450 B (both raised from
+  900 B and 150 B by the controller, out of the unallocated room), C 50 B, D 250 B
   (`paneColumns`, the store's weights, the tree press loader), E 250 B, F 100 B. A lane that needs
   more reports it; the orchestrator moves the next candidate (the Markdown syntax extensions) on the
   integration branch.
