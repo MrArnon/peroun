@@ -360,6 +360,10 @@ impl Walk<'_> {
         }
     }
 
+    fn inside(&self, path: &Path) -> bool {
+        fs::canonicalize(path).is_ok_and(|real| self.real_root.is_some_and(|r| real.starts_with(r)))
+    }
+
     fn rel_of(&self, path: &Path) -> String {
         let rel = path.strip_prefix(self.start).unwrap_or(path);
         rel.components()
@@ -371,6 +375,10 @@ impl Walk<'_> {
     /// A folder's entries by name, each a file or a folder once a link inside the base is
     /// followed.
     fn list(&mut self, dir: &Path) -> Vec<(String, PathBuf, bool)> {
+        // A linked ancestor, the walk's own start included, would lead every entry out.
+        if !self.inside(dir) {
+            return Vec::new();
+        }
         let Ok(reader) = fs::read_dir(dir) else {
             return Vec::new();
         };
@@ -390,10 +398,8 @@ impl Walk<'_> {
                 continue;
             };
             if meta.file_type().is_symlink() {
-                let inside = fs::canonicalize(&path)
-                    .is_ok_and(|real| self.real_root.is_some_and(|r| real.starts_with(r)));
                 match fs::metadata(&path) {
-                    Ok(target) if inside => meta = target,
+                    Ok(target) if self.inside(&path) => meta = target,
                     _ => continue,
                 }
             }
@@ -405,6 +411,8 @@ impl Walk<'_> {
         out
     }
 }
+
+/// The folder system-wide configuration lives under.
 pub fn system_root(env: &Env) -> PathBuf {
     match env.os {
         Os::Windows => PathBuf::from(
@@ -444,7 +452,7 @@ pub fn masked_lines(text: &str, notation: Notation) -> (String, usize) {
     let count = out
         .matches(MASK)
         .count()
-        .saturating_sub(text.matches(MASK).count());
+        .saturating_sub(text.matches(MASK).count() + state.continued);
     (out, count)
 }
 
@@ -458,7 +466,12 @@ fn without_comments(text: &str) -> String {
             b'"' => i = string_end(text, i, b'"'),
             b'/' if b.get(i + 1) == Some(&b'/') => {
                 out.push_str(text[from..i].trim_end_matches([' ', '\t']));
-                i = text[i..].find('\n').map_or(b.len(), |n| i + n);
+                let end = text[i..].find('\n').map_or(b.len(), |n| i + n);
+                i = if text[..end].ends_with('\r') {
+                    end - 1
+                } else {
+                    end
+                };
                 from = i;
             }
             b'/' if b.get(i + 1) == Some(&b'*') => {
@@ -500,6 +513,8 @@ struct Lines {
     arrays: Vec<bool>,
     /// The array's last string named a secret, so the next one is masked.
     after_flag: bool,
+    /// Masks on the later lines of a multi-line string, which are not values of their own.
+    continued: usize,
 }
 
 const QUOTED_MASK: &str = "\"•••\"";
@@ -555,11 +570,13 @@ impl Lines {
                 Some(end) => {
                     i = end + delim.len();
                     cuts.push((start.min(end), i, MASK.to_string()));
+                    self.continued += 1;
                     self.multi = None;
                 }
                 None => {
                     if start < b.len() {
                         cuts.push((start, b.len(), MASK.to_string()));
+                        self.continued += 1;
                     }
                     return splice(line, cuts);
                 }
@@ -707,5 +724,94 @@ impl Lines {
                 end
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env_at(home: PathBuf, vars: &[(&str, &str)]) -> Env {
+        Env {
+            os: if cfg!(target_os = "macos") {
+                Os::Macos
+            } else if cfg!(windows) {
+                Os::Windows
+            } else {
+                Os::Linux
+            },
+            home,
+            vars: vars
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            path: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn system_root_is_the_systems_folder() {
+        let fake = if cfg!(windows) {
+            "C:\\FakeProgramData"
+        } else {
+            "/fake/program-data"
+        };
+        let env = env_at(PathBuf::from("/fake/home"), &[("PROGRAMDATA", fake)]);
+        let want = if cfg!(windows) {
+            PathBuf::from(fake)
+        } else if cfg!(target_os = "macos") {
+            PathBuf::from("/Library/Application Support")
+        } else {
+            PathBuf::from("/etc")
+        };
+        assert_eq!(system_root(&env), want);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_start_folder_is_not_walked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let (home, project, outside) = (base.join("home"), base.join("p"), base.join("out"));
+        for dir in [
+            &home,
+            &project,
+            &outside.join("commands"),
+            &outside.join("agent"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(outside.join("commands/leak.toml"), "x = 1\n").unwrap();
+        fs::write(outside.join("agent/leak.md"), "fake\n").unwrap();
+        fs::write(outside.join("settings.json"), "{}\n").unwrap();
+        for name in [".gemini", ".opencode", ".github"] {
+            std::os::unix::fs::symlink(&outside, project.join(name)).unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, home.join(".copilot")).unwrap();
+        let found = other_files(&env_at(home, &[]), &base.join("sys"), Some(&project));
+        let leaked: Vec<_> = found
+            .iter()
+            .filter(|f| {
+                f.exists && fs::canonicalize(&f.path).is_ok_and(|r| r.starts_with(&outside))
+            })
+            .collect();
+        assert!(leaked.is_empty(), "{leaked:?}");
+    }
+
+    #[test]
+    fn a_multi_line_string_counts_once() {
+        let (shown, count) = masked_lines("key = '''\nFAKE_1\nFAKE_2'''\nx = 1\n", Toml);
+        assert_eq!(count, 1, "{shown}");
+        assert!(!shown.contains("FAKE"), "{shown}");
+        let (_, count) = masked_lines("api_key = \"\"\"\nFAKE_1\n\"\"\"\n", Toml);
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn crlf_comment_lines_keep_their_line_end() {
+        let text = "{\r\n  // a note\r\n  \"a\": 1\r\n}\r\n";
+        assert_eq!(without_comments(text), "{\r\n\r\n  \"a\": 1\r\n}\r\n");
+        let (shown, _) = masked_lines(text, Jsonc);
+        assert_eq!(shown.matches("\r\n").count(), 4, "{shown:?}");
     }
 }

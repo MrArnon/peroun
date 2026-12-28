@@ -19,7 +19,7 @@ use crate::known_folder::check_known;
 const NOT_LISTED: &str = "Not a file Peroun listed";
 const UNREADABLE: &str = "The file could not be read";
 const BOM: &[u8] = b"\xEF\xBB\xBF";
-/// Plan 6 agents whose makers document no configuration files; none today.
+/// Agents whose makers document no configuration files; none today.
 const UNDOCUMENTED: &[&str] = &[];
 
 /// The `oth-<n>` ids issued for the app's run, each naming a path and its notation.
@@ -151,12 +151,16 @@ pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, Strin
     // The listed path is canonical, so a link put in its way since then changes it.
     let unchanged = fs::canonicalize(&path).is_ok_and(|now| now == path);
     let file = fs::File::open(&path).ok().filter(|_| unchanged);
-    let file = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file()));
+    let file = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file()) && same_file(f, &path));
     let mut bytes = Vec::new();
     file.ok_or(UNREADABLE)?
         .take(MAX_OTHER_FILE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
+    // A link swapped in and out around the open is caught by one of the two checks.
+    if !fs::canonicalize(&path).is_ok_and(|now| now == path) {
+        return Err(UNREADABLE.to_string());
+    }
     let cut = bytes.len() > MAX_OTHER_FILE_BYTES;
     bytes.truncate(MAX_OTHER_FILE_BYTES);
     let body = bytes.strip_prefix(BOM).unwrap_or(&bytes);
@@ -170,4 +174,19 @@ pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, Strin
     };
     let (text, masked) = core::masked_lines(text, notation);
     Ok(OtherText { text, masked, cut })
+}
+
+/// Whether the open file is the one the canonical path names now.
+#[cfg(unix)]
+fn same_file(file: &fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), fs::metadata(path)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_file(_: &fs::File, _: &Path) -> bool {
+    true
 }
