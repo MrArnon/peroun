@@ -1,7 +1,37 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const HOME_VARS: [&str; 3] = ["HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR"];
+const HOME_VARS: [&str; 14] = [
+    "HOME",
+    "USERPROFILE",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "VIBE_HOME",
+    "OPENCODE_CONFIG",
+    "GEMINI_CLI_HOME",
+    "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+    "GEMINI_CLI_SYSTEM_DEFAULTS_PATH",
+    "QWEN_HOME",
+    "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+    "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+    "KIMI_CODE_HOME",
+];
+
+// The other agents' variables, which the follow-up's tests read from no process either.
+const OTHER_AGENT_VARS: [&str; 11] = [
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "VIBE_HOME",
+    "OPENCODE_CONFIG",
+    "GEMINI_CLI_HOME",
+    "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+    "GEMINI_CLI_SYSTEM_DEFAULTS_PATH",
+    "QWEN_HOME",
+    "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+    "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+    "KIMI_CODE_HOME",
+];
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -50,6 +80,16 @@ fn plan_test_files(root: &Path) -> Vec<PathBuf> {
             }
         }
     }
+    let cli = |p: &Path| {
+        let n = name_of(p);
+        n.starts_with("plugin_install") && n.ends_with(".rs")
+    };
+    under(&root.join("crates/peroun-cli/tests"), &cli, &mut out);
+    under(
+        &root.join("app/ui/tests/interfaces-8b"),
+        &|_| true,
+        &mut out,
+    );
     let sidecar = |p: &Path| {
         let n = name_of(p);
         n.starts_with("config-") && n.ends_with(".test.ts")
@@ -286,6 +326,60 @@ fn config_tests_use_their_own_env() {
     assert_eq!(
         found.len(),
         planted.len(),
+        "nothing else is flagged: {found:#?}"
+    );
+
+    let places = [
+        "crates/peroun-cli/tests/plugin_install_fake.rs",
+        "app/ui/tests/interfaces-8b/fake.test.ts",
+        "app/src-tauri/tests/config_fake_8b.rs",
+        "crates/peroun-config/tests/fake_8b.rs",
+        "app/ui/tests/config-fake-8b/deep/fake.test.tsx",
+    ];
+    let tmp = tempfile::tempdir().unwrap();
+    let mut want = Vec::new();
+    for (i, var) in OTHER_AGENT_VARS.iter().enumerate() {
+        let rel = places[i % places.len()];
+        let (text, kind) = if rel.ends_with(".rs") {
+            let read = ["std::env::var", "env::var_os"][i % 2];
+            (format!("{read}(\"{var}\")"), "env::var of a home variable")
+        } else {
+            let read = [
+                format!("process.env.{var}"),
+                format!("process.env[\"{var}\"]"),
+            ];
+            (read[i % 2].clone(), "process.env of a home variable")
+        };
+        let rel = rel.replace("fake", &format!("fake{i}"));
+        plant(tmp.path(), &rel, &text);
+        want.push((rel, kind));
+    }
+    for var in OTHER_AGENT_VARS {
+        assert!(HOME_VARS.contains(&var), "{var}");
+    }
+    plant(
+        tmp.path(),
+        "crates/peroun-cli/tests/other.rs",
+        "std::env::var(\"CODEX_HOME\")",
+    );
+    plant(
+        tmp.path(),
+        "app/ui/tests/interfaces-8b/fine.test.ts",
+        "process.env.CODEX_HOMEWORK; process.env.KIMI_CODE_HOME_FAKE; \
+         std::env::var(\"QWEN_HOMES\")",
+    );
+    let found = scan(tmp.path(), None);
+    for (rel, kind) in &want {
+        let hits: Vec<&'static str> = found
+            .iter()
+            .filter(|(p, _)| p.ends_with(rel))
+            .map(|(_, k)| *k)
+            .collect();
+        assert_eq!(hits, vec![*kind], "{rel}");
+    }
+    assert_eq!(
+        found.len(),
+        want.len(),
         "nothing else is flagged: {found:#?}"
     );
 }

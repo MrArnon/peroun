@@ -16,6 +16,21 @@ const NINE: [&str; 9] = [
     "LOCALAPPDATA",
 ];
 
+// The other agents' homes, system files and config file, each inside the test home.
+const OTHERS: [&str; 11] = [
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "VIBE_HOME",
+    "OPENCODE_CONFIG",
+    "GEMINI_CLI_HOME",
+    "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+    "GEMINI_CLI_SYSTEM_DEFAULTS_PATH",
+    "QWEN_HOME",
+    "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+    "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+    "KIMI_CODE_HOME",
+];
+
 const KEPT: [&str; 3] = ["CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 
 // The lines of `text` within `reach` lines of a line holding `marker`.
@@ -38,11 +53,19 @@ fn tests_run_with_their_own_home() {
     let root = Path::new("/fake-root/peroun");
     let vars = test_home_env(root, 4242);
     let names: BTreeSet<&str> = vars.iter().map(|(n, _)| *n).collect();
-    assert_eq!(names, BTreeSet::from(NINE), "{vars:?}");
-    assert_eq!(vars.len(), NINE.len(), "each variable once: {vars:?}");
+    let want: BTreeSet<&str> = NINE.iter().chain(OTHERS.iter()).copied().collect();
+    assert_eq!(names, want, "{vars:?}");
+    assert_eq!(vars.len(), want.len(), "each variable once: {vars:?}");
     let folder: PathBuf = root.join("target").join("test-home").join("4242");
     for (name, value) in &vars {
-        assert_eq!(value, &folder, "{name}");
+        if NINE.contains(name) {
+            assert_eq!(value, &folder, "{name}");
+        } else {
+            assert!(
+                value.starts_with(&folder),
+                "{name} points into the test home: {value:?}"
+            );
+        }
     }
     for name in KEPT {
         assert!(!names.contains(name), "{name} is inherited unchanged");
@@ -51,8 +74,18 @@ fn tests_run_with_their_own_home() {
     let one = test_home_env(root, 1);
     let two = test_home_env(root, 2);
     assert_ne!(one[0].1, two[0].1, "each process has its own folder");
-    assert!(one.iter().all(|(_, v)| v.ends_with("test-home/1")));
-    assert!(two.iter().all(|(_, v)| v.ends_with("test-home/2")));
+    let home = |vars: &[(&str, PathBuf)], n: &str| -> bool {
+        let folder = root.join("target").join("test-home").join(n);
+        vars.iter().all(|(name, v)| {
+            if NINE.contains(name) {
+                v.ends_with(format!("test-home/{n}"))
+            } else {
+                v.starts_with(&folder)
+            }
+        })
+    };
+    assert!(home(&one, "1"), "{one:?}");
+    assert!(home(&two, "2"), "{two:?}");
 
     let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/check.rs"))
         .expect("xtask/src/check.rs reads");
