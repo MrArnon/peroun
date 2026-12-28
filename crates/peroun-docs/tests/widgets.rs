@@ -127,7 +127,7 @@ fn walk(outputs: &[&Output]) -> Vec<Seen> {
             widget: Some(node), ..
         } = output
         {
-            stack.push((node, 1usize));
+            stack.push((&**node, 1usize));
         }
     }
     let mut seen = Vec::new();
@@ -146,7 +146,7 @@ fn walk(outputs: &[&Output]) -> Vec<Seen> {
                 ..
             } = output
             {
-                stack.push((inner, depth + 1));
+                stack.push((&**inner, depth + 1));
             }
         }
     }

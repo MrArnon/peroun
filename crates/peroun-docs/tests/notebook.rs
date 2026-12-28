@@ -286,7 +286,24 @@ fn ansi_is_removed() {
             name: "FakeError".to_string(),
             value: "fake value".to_string(),
             traceback: vec!["fake line one".to_string(), "fake line two".to_string()],
-            traceback_spans: None,
+            traceback_spans: Some(vec![
+                vec![peroun_docs::ansi::AnsiSpan {
+                    text: "fake line one".to_string(),
+                    fg: Some(2),
+                    bg: None,
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                }],
+                vec![peroun_docs::ansi::AnsiSpan {
+                    text: "fake line two".to_string(),
+                    fg: None,
+                    bg: None,
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                }],
+            ]),
         }
     );
 }
