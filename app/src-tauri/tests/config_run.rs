@@ -1,3 +1,6 @@
+// The helpers below serve the Unix tests; the Windows ones live in their own files.
+#![cfg_attr(windows, allow(dead_code))]
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -731,51 +734,5 @@ mod unix {
         assert!(out.contains(&seven), "{run}");
         assert_eq!(out.matches("•••").count(), 2, "{run}");
         assert!(err.contains("•••"), "{run}");
-    }
-}
-
-#[cfg(windows)]
-mod windows {
-    use std::time::Duration;
-
-    use peroun_config::hooks::HookShell;
-    use peroun_lib::config::run::TEXT_NO_WINDOWS_RUN;
-    use peroun_lib::config::run::{RunInput, hook_shell, run_with};
-
-    use super::*;
-
-    #[test]
-    fn windows_runs_use_the_probed_shell() {
-        let rig = Rig::new(&[]);
-        rig.write(one("PreToolUse", Some("Bash"), "echo sample", None));
-        let id = rig.id("echo sample");
-        let sample = r#"{"hook_event_name":"PreToolUse","cwd":"<scratch>"}"#;
-        match hook_shell(&rig.env, HookShell::Default) {
-            Err(line) => {
-                assert_eq!(line, TEXT_NO_WINDOWS_RUN);
-                assert_eq!(rig.refused(&id, sample), TEXT_NO_WINDOWS_RUN);
-                assert!(rig.asked().is_empty());
-            }
-            Ok(shell) => {
-                let input = RunInput {
-                    command: "echo sample",
-                    event: "PreToolUse",
-                    sample,
-                    vars: rig.env.vars.clone().into_iter().collect(),
-                    mask: Vec::new(),
-                    shell: &shell,
-                    temp: &rig.temp,
-                    limit: Duration::from_secs(30),
-                };
-                let run = serde_json::to_value(run_with(input).unwrap()).unwrap();
-                assert_eq!(run["code"], 0, "{run}");
-                assert!(run["stdout"].as_str().unwrap().contains("sample"), "{run}");
-                let again = serde_json::to_value(rig.run(&id, sample).unwrap().unwrap()).unwrap();
-                assert!(
-                    again["stdout"].as_str().unwrap().contains("sample"),
-                    "{again}"
-                );
-            }
-        }
     }
 }
