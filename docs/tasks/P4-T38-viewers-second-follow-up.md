@@ -37,3 +37,14 @@ condition that brings it back:
 - An operating-system sandbox for the reader process (a system-call or file-access filter on
   Linux, a sandbox profile on macOS, a low-rights container on Windows): when a parser bug in a
   reader dependency is reported, or Plan 4c takes it up.
+
+Moved here while Plan 4b's lanes were merged, each with its condition:
+
+- Open File… grants the picked file as its own root, as a dropped file is
+  (`ViewerState::admit_dropped`), instead of its folder: when Plan 4c starts, with the frozen test
+  that pins the shipped folder grant (`picked_files_are_admitted`) changed in the same task; a
+  picked Markdown file's images then stop loading, as a dropped one's do (Plan 4b spec,
+  final-review amendment 1).
+- Isolated tables routed by their detected bytes instead of their extension, so a misnamed
+  Parquet, `.xls`, `.xlsb` or `.ods` file opens in the reader instead of answering "not
+  supported": when the owner meets a misnamed table, or when Plan 4c touches the table routing.
