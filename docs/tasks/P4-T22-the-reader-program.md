@@ -37,7 +37,9 @@ files by `peroun-tables`' grant rules.
   `setrlimit(RLIMIT_AS, address_space)`; elsewhere nothing more, as macOS refuses any finite
   `RLIMIT_AS` with `EINVAL` and the allocator is the bound there, P4-S2 E1), then `serve` on
   locked stdin and stdout. A failure to apply the limits exits 3 before any request.
-  `READER_JOB_MAX` stays 1.5 GiB until the hosted runner's report (P4-S2 E8).
+  `READER_JOB_MAX` stays 1.5 GiB: the hosted runner's report found the job's memory limit holds
+  (a child committing 512 MiB under 256 MiB ended after 240 MiB) and `READER_WINDOWS_ENV`
+  `["SystemRoot"]` enough for the shell (P4-S2, the runner's results).
 - **Loop.** One request a line (`read_request`), answered in order, one answer a line
   (`write_answer`), flushed. `open` opens one table; `info`, `selectSheet`, `setHeader`, `rows`,
   `sort`, `find`, `filter` act on it as the `Table` methods do, answering the spec's `ok` values

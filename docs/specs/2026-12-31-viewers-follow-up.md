@@ -1168,8 +1168,12 @@ included (the branch is merged with `main` at 0.11.0); nothing waits for the own
 
 Made on 2026-12-28 from the probe's results
 ([spike S10](../spikes/s10-viewers-follow-up-probe.md)), under the owner's delegation; each is
-decision — why — cost if wrong, and names the passages it changed. The Windows rows wait for the
-hosted-runner file; until it reports, the Windows defaults below stand.
+decision — why — cost if wrong, and names the passages it changed. The hosted runner's report
+(the spike's [results](../spikes/s10-viewers-follow-up-probe.md#the-runners-results)) kept every
+Windows default below: `READER_WINDOWS_ENV` `["SystemRoot"]`, the job's memory limit (a child
+committing 512 MiB under 256 MiB ended after 240 MiB), `READER_JOB_MAX`, the active-process
+limit 1, and the cloud-placeholder check, of which only the offline attribute can be set in a
+test.
 
 1. **The plan cap is 173,920 B: 0.11.0's measure by the gate's own encoder (173,408 B) plus
    512 B; no room move first.** (Constraints; Decision 36's numbers: 672 B, not 889 B, remained
