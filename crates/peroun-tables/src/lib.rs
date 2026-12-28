@@ -483,7 +483,14 @@ impl Table {
         });
         self.stop_pass();
         self.order = None;
-        self.pass = Some(Pass::start(&self.reader, filter, matcher, by, max_rows));
+        self.pass = Some(Pass::start(
+            &self.reader,
+            filter,
+            matcher,
+            by,
+            max_rows,
+            self.isolated,
+        ));
         Ok(())
     }
 

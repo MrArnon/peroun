@@ -233,7 +233,7 @@ impl Found {
 /// How a pass orders what it found: the column, its type and the direction.
 pub(crate) type SortBy = (usize, ColumnType, bool);
 
-/// A filter's pass over the table on a worker thread.
+/// A filter's pass over the table, on a worker thread unless `inline` or none can start.
 pub(crate) struct Pass {
     pub(crate) filter: TableFilter,
     pub(crate) max_rows: u64,
@@ -249,6 +249,7 @@ impl Pass {
         matcher: Matcher,
         sort: Option<SortBy>,
         max_rows: u64,
+        inline: bool,
     ) -> Self {
         let found = Arc::new(Mutex::new(Found::default()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -260,16 +261,11 @@ impl Pass {
             sort,
             max_rows,
         };
-        let worker = match std::thread::Builder::new()
-            .name("table-filter".into())
-            .spawn(move || job.run())
-        {
-            Ok(worker) => Some(worker),
-            Err(_) => {
-                lock(&found).failed = Some(TableError::Unreadable);
-                lock(&found).done = true;
-                None
-            }
+        let worker = if inline {
+            job.run();
+            None
+        } else {
+            spawn(job)
         };
         Self {
             filter,
@@ -305,6 +301,30 @@ impl Pass {
 impl Drop for Pass {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Runs `job` on a worker thread, or here when the thread cannot start.
+fn spawn(job: Job) -> Option<JoinHandle<()>> {
+    let slot = Arc::new(Mutex::new(Some(job)));
+    let theirs = slot.clone();
+    let spawned = std::thread::Builder::new()
+        .name("table-filter".into())
+        .spawn(move || {
+            let job = lock(&theirs).take();
+            if let Some(job) = job {
+                job.run();
+            }
+        });
+    match spawned {
+        Ok(worker) => Some(worker),
+        Err(_) => {
+            let job = lock(&slot).take();
+            if let Some(job) = job {
+                job.run();
+            }
+            None
+        }
     }
 }
 
