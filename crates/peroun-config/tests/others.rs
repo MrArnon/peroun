@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use peroun_cli::mcp::MASK;
 use peroun_config::limits::{MAX_OTHER_FILES, SECRET_ONLY_FILES};
-use peroun_config::mask::mask_words;
 use peroun_config::others::{
     AGENT_FILES, Notation, OtherFound, OtherLevel, masked_lines, other_files,
 };
@@ -775,7 +774,7 @@ fn masked_toml_and_env_lines() {
 fn masks_follow_the_word_rule() {
     let line = "command = \"sample-tool --token FAKE_VALUE_0008 -v\"";
     let (shown, count) = one_line(line, Notation::Toml);
-    assert_eq!(shown, mask_words(line));
+    // The word rule runs on the quoted text only, so the closing quote stays.
     assert_eq!(
         shown,
         format!("command = \"sample-tool --token {MASK} -v\"")
