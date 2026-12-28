@@ -1,0 +1,482 @@
+[
+  {
+    "case": "nohooks",
+    "startHook": "none",
+    "toolServer": "none",
+    "steps": "calls",
+    "answeredMs": {
+      "supportedModels": {
+        "askedMs": 4,
+        "answeredMs": 290,
+        "ok": true
+      },
+      "supportedCommands": {
+        "askedMs": 4,
+        "answeredMs": 291,
+        "ok": true
+      },
+      "getSettings": {
+        "askedMs": 4,
+        "answeredMs": 294,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 4,
+        "answeredMs": 299,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 291,
+        "answeredMs": 319,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 319,
+        "answeredMs": 334,
+        "ok": true
+      }
+    },
+    "promptMs": 835,
+    "initMs": 876,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 953,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "status"
+    ]
+  },
+  {
+    "case": "hang",
+    "startHook": "none",
+    "toolServer": "never answers",
+    "steps": "calls",
+    "answeredMs": {
+      "supportedModels": {
+        "askedMs": 5,
+        "answeredMs": 75,
+        "ok": true
+      },
+      "supportedCommands": {
+        "askedMs": 5,
+        "answeredMs": 75,
+        "ok": true
+      },
+      "getSettings": {
+        "askedMs": 5,
+        "answeredMs": 80,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 5,
+        "answeredMs": 81,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 75,
+        "answeredMs": 81,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 81,
+        "answeredMs": 86,
+        "ok": true
+      }
+    },
+    "promptMs": 587,
+    "initMs": 30085,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 30144,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "status"
+    ]
+  },
+  {
+    "case": "hook6",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "calls",
+    "answeredMs": {
+      "supportedModels": {
+        "askedMs": 5,
+        "answeredMs": 6123,
+        "ok": true
+      },
+      "supportedCommands": {
+        "askedMs": 5,
+        "answeredMs": 6124,
+        "ok": true
+      },
+      "getSettings": {
+        "askedMs": 5,
+        "answeredMs": 6124,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 5,
+        "answeredMs": 6124,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 6124,
+        "answeredMs": 6125,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 6125,
+        "answeredMs": 6127,
+        "ok": true
+      }
+    },
+    "hookEndMs": 6106,
+    "promptMs": 6628,
+    "initMs": 6643,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 6681,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started",
+      "status"
+    ]
+  },
+  {
+    "case": "hook6hang",
+    "startHook": "sleeps 6 s",
+    "toolServer": "never answers",
+    "steps": "calls",
+    "answeredMs": {
+      "supportedModels": {
+        "askedMs": 7,
+        "answeredMs": 6098,
+        "ok": true
+      },
+      "supportedCommands": {
+        "askedMs": 7,
+        "answeredMs": 6099,
+        "ok": true
+      },
+      "getSettings": {
+        "askedMs": 7,
+        "answeredMs": 6102,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 7,
+        "answeredMs": 6102,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 6099,
+        "answeredMs": 6103,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 6103,
+        "answeredMs": 6106,
+        "ok": true
+      }
+    },
+    "hookEndMs": 6089,
+    "promptMs": 6607,
+    "initMs": 30098,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 30166,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started",
+      "status"
+    ]
+  },
+  {
+    "case": "hook40",
+    "startHook": "sleeps 40 s",
+    "toolServer": "none",
+    "steps": "calls",
+    "answeredMs": {
+      "supportedModels": {
+        "askedMs": 5,
+        "answeredMs": 40099,
+        "ok": true
+      },
+      "supportedCommands": {
+        "askedMs": 5,
+        "answeredMs": 40100,
+        "ok": true
+      },
+      "getSettings": {
+        "askedMs": 5,
+        "answeredMs": 40101,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 5,
+        "answeredMs": 40101,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 40100,
+        "answeredMs": 40102,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 40102,
+        "answeredMs": 40106,
+        "ok": true
+      }
+    },
+    "hookEndMs": 40085,
+    "promptMs": 40607,
+    "initMs": 40620,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 40671,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started",
+      "status"
+    ]
+  },
+  {
+    "case": "racy",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "mode asked at 1 s, prompt right after, mode not awaited",
+    "answeredMs": {
+      "setPermissionMode": {
+        "askedMs": 1005,
+        "answeredMs": 6096,
+        "ok": true
+      }
+    },
+    "promptMs": 1006,
+    "hookEndMs": 6086,
+    "initMs": 6112,
+    "initMode": "plan",
+    "initModel": "sample-model-a",
+    "resultMs": 6170,
+    "firstRequest": {
+      "model": "sample-model-a",
+      "effort": "medium"
+    },
+    "framesBeforePrompt": [
+      "hook_started"
+    ]
+  },
+  {
+    "case": "ordered",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "mode asked at 1 s, prompt after the mode answered",
+    "answeredMs": {
+      "setPermissionMode": {
+        "askedMs": 1005,
+        "answeredMs": 6103,
+        "ok": true
+      }
+    },
+    "hookEndMs": 6093,
+    "promptMs": 6103,
+    "initMs": 6120,
+    "initMode": "plan",
+    "initModel": "sample-model-a",
+    "resultMs": 6172,
+    "firstRequest": {
+      "model": "sample-model-a",
+      "effort": "medium"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started"
+    ]
+  },
+  {
+    "case": "racyall",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "model, effort and mode asked at 1 s, prompt right after, none awaited",
+    "answeredMs": {
+      "applyFlagSettings": {
+        "askedMs": 1005,
+        "answeredMs": 6278,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 1005,
+        "answeredMs": 6283,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 1005,
+        "answeredMs": 6284,
+        "ok": true
+      }
+    },
+    "promptMs": 1005,
+    "hookEndMs": 6242,
+    "initMs": 6303,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 6358,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_started"
+    ]
+  },
+  {
+    "case": "racyallinit",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "as racyall, with settings delivered at initialize",
+    "answeredMs": {
+      "applyFlagSettings": {
+        "askedMs": 1007,
+        "answeredMs": 6095,
+        "ok": true
+      },
+      "setPermissionMode": {
+        "askedMs": 1007,
+        "answeredMs": 6095,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 1007,
+        "answeredMs": 6096,
+        "ok": true
+      }
+    },
+    "promptMs": 1007,
+    "hookEndMs": 6082,
+    "initMs": 6110,
+    "initMode": "plan",
+    "initModel": "sample-model-b",
+    "resultMs": 6154,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_started"
+    ]
+  },
+  {
+    "case": "racyrev",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "prompt at 1 s, mode asked 50 ms later",
+    "answeredMs": {
+      "setPermissionMode": {
+        "askedMs": 1057,
+        "answeredMs": 6088,
+        "ok": true
+      }
+    },
+    "promptMs": 1006,
+    "hookEndMs": 6076,
+    "initMs": 6098,
+    "initMode": "plan",
+    "initModel": "sample-model-a",
+    "resultMs": 6144,
+    "firstRequest": {
+      "model": "sample-model-a",
+      "effort": "medium"
+    },
+    "framesBeforePrompt": [
+      "hook_started"
+    ]
+  },
+  {
+    "case": "effmodel",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "effort then model asked at 1 s, prompt after both answered",
+    "answeredMs": {
+      "applyFlagSettings": {
+        "askedMs": 1006,
+        "answeredMs": 6076,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 1006,
+        "answeredMs": 6076,
+        "ok": true
+      }
+    },
+    "hookEndMs": 6064,
+    "promptMs": 6076,
+    "initMs": 6092,
+    "initMode": "default",
+    "initModel": "sample-model-b",
+    "resultMs": 6117,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "low"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started"
+    ]
+  },
+  {
+    "case": "modemodel",
+    "startHook": "sleeps 6 s",
+    "toolServer": "none",
+    "steps": "mode, model model-c and effort high asked at 1 s, prompt after all answered",
+    "answeredMs": {
+      "setPermissionMode": {
+        "askedMs": 1005,
+        "answeredMs": 6084,
+        "ok": true
+      },
+      "applyFlagSettings": {
+        "askedMs": 1006,
+        "answeredMs": 6088,
+        "ok": true
+      },
+      "setModel": {
+        "askedMs": 1006,
+        "answeredMs": 6088,
+        "ok": true
+      }
+    },
+    "hookEndMs": 6075,
+    "promptMs": 6089,
+    "initMs": 6105,
+    "initMode": "plan",
+    "initModel": "sample-model-c",
+    "resultMs": 6152,
+    "firstRequest": {
+      "model": "sample-model-b",
+      "effort": "high"
+    },
+    "framesBeforePrompt": [
+      "hook_response",
+      "hook_started",
+      "status"
+    ]
+  }
+]

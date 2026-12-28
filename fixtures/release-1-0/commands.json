@@ -1,0 +1,165 @@
+[
+  {
+    "name": "compact",
+    "description": "Sample built-in command 1.",
+    "argumentHint": "<optional sample instructions>",
+    "builtin": true,
+    "hostLineRunsOwn": true
+  },
+  {
+    "name": "demo-tools:draft-notes",
+    "description": "(demo-tools) Draft sample notes.",
+    "argumentHint": ""
+  },
+  {
+    "name": "demo-tools:tidy",
+    "description": "(demo-tools) Tidy a sample list.",
+    "argumentHint": "",
+    "aliases": [
+      "tidy"
+    ]
+  },
+  {
+    "name": "clear",
+    "description": "Sample built-in command 4.",
+    "argumentHint": "[name]",
+    "aliases": [
+      "reset",
+      "new"
+    ],
+    "builtin": true
+  },
+  {
+    "name": "goal",
+    "description": "Sample built-in command 5.",
+    "argumentHint": "",
+    "builtin": true
+  },
+  {
+    "name": "usage",
+    "description": "Sample built-in command 6.",
+    "argumentHint": "",
+    "aliases": [
+      "cost",
+      "stats"
+    ],
+    "builtin": true
+  },
+  {
+    "name": "code-review",
+    "description": "Sample built-in command 7.",
+    "argumentHint": "[<target>]",
+    "aliases": [
+      "review"
+    ],
+    "builtin": true,
+    "menuDescription": "Sample menu line 7."
+  },
+  {
+    "name": "context",
+    "description": "Sample built-in command 8.",
+    "argumentHint": "",
+    "builtin": true
+  },
+  {
+    "name": "loop",
+    "description": "Sample built-in command 9.",
+    "argumentHint": "[interval] [prompt]",
+    "aliases": [
+      "proactive"
+    ],
+    "builtin": true,
+    "menuDescription": "Sample menu line 9."
+  },
+  {
+    "name": "simplify",
+    "description": "Sample built-in command 10.",
+    "argumentHint": "[<target>]",
+    "builtin": true,
+    "menuDescription": "Sample menu line 10."
+  },
+  {
+    "name": "batch",
+    "description": "Sample built-in command 11.",
+    "argumentHint": "<instruction>",
+    "builtin": true,
+    "menuDescription": "Sample menu line 11."
+  },
+  {
+    "name": "doctor",
+    "description": "Sample built-in command 12.",
+    "argumentHint": "[<sample>]",
+    "aliases": [
+      "checkup"
+    ],
+    "builtin": true,
+    "menuDescription": "Sample menu line 12."
+  },
+  {
+    "name": "run",
+    "description": "Sample built-in command 13.",
+    "argumentHint": "",
+    "builtin": true,
+    "menuDescription": "Sample menu line 13."
+  },
+  {
+    "name": "config",
+    "description": "Sample built-in command 14.",
+    "argumentHint": "key=value",
+    "aliases": [
+      "settings"
+    ],
+    "builtin": true
+  },
+  {
+    "name": "effort",
+    "description": "Sample built-in command 15.",
+    "argumentHint": "<low|medium|high|xhigh|max>",
+    "builtin": true
+  },
+  {
+    "name": "init",
+    "description": "Sample built-in command 16.",
+    "argumentHint": "",
+    "builtin": true
+  },
+  {
+    "name": "mcp",
+    "description": "Sample built-in command 17.",
+    "argumentHint": "[reconnect|enable|disable [<server>|all]]",
+    "builtin": true
+  },
+  {
+    "name": "model",
+    "description": "Sample built-in command 18.",
+    "argumentHint": "<model>",
+    "builtin": true
+  },
+  {
+    "name": "__remote-workflow",
+    "description": "Sample built-in command 19.",
+    "argumentHint": "",
+    "builtin": true
+  },
+  {
+    "name": "rename",
+    "description": "Sample built-in command 20.",
+    "argumentHint": "[name]",
+    "aliases": [
+      "name"
+    ],
+    "builtin": true
+  },
+  {
+    "name": "security-review",
+    "description": "Sample built-in command 21.",
+    "argumentHint": "",
+    "builtin": true
+  },
+  {
+    "name": "recap",
+    "description": "Sample built-in command 22.",
+    "argumentHint": "",
+    "builtin": true
+  }
+]
