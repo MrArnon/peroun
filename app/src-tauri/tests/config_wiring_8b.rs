@@ -21,9 +21,11 @@ use peroun_lib::config::previews::Then;
 use peroun_lib::config::rulings::Rulings;
 #[cfg(unix)]
 use peroun_lib::config::run::{hook_run_with, hook_shell};
+#[cfg(unix)]
+use peroun_lib::config::types::TEXT_KEY_IN_BOTH;
 use peroun_lib::config::types::{
-    CodeChange, ConfigDeps, ConfigTarget, Consent, KeyStore, MAX_CONFIRM_CHARS, TEXT_KEY_IN_BOTH,
-    TEXT_LINKS_OUT, Written,
+    CodeChange, ConfigDeps, ConfigTarget, Consent, KeyStore, MAX_CONFIRM_CHARS, TEXT_LINKS_OUT,
+    Written,
 };
 use peroun_lib::config::write::{check_target, preview_then_with, save_with};
 use peroun_lib::editor::save::{CANNOT_SAVE, editor_open_routed};

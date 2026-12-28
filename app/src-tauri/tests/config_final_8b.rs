@@ -38,6 +38,7 @@ fn rows(o: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[cfg(unix)]
 fn row_named(o: &Value, name: &str) -> Value {
     rows(o)
         .into_iter()
@@ -208,6 +209,7 @@ fn a_new_file_in_a_linked_claude_folder_is_refused() {
     assert!(!w.config.join("agents").exists());
 }
 
+#[cfg(unix)]
 fn others_of(w: &World, ids: &peroun_lib::config::others::OtherIds, folder: Option<&str>) -> Value {
     use peroun_lib::config::others::other_agents_with;
     let scratch = w.base.join("scratch");
@@ -231,6 +233,7 @@ fn others_of(w: &World, ids: &peroun_lib::config::others::OtherIds, folder: Opti
     serde_json::to_value(listed).unwrap()
 }
 
+#[cfg(unix)]
 fn other_file(v: &Value, label: &str, level: &str) -> Value {
     v["agents"]
         .as_array()
