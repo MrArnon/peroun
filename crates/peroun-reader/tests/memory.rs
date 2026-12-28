@@ -2,7 +2,7 @@ mod reader_common;
 
 use std::time::Duration;
 
-use peroun_reader_protocol::Limits;
+use peroun_reader_protocol::limits::Limits;
 use reader_common::*;
 use serde_json::json;
 
