@@ -6,7 +6,7 @@
     {
       "number": 1,
       "hidden": false,
-      "background": { "colour": "#FFFFFF" },
+      "background": { "colour": "#ffffff" },
       "notes": null,
       "shapes": [
         {
@@ -147,7 +147,7 @@
           "flipV": false,
           "kind": "box",
           "geometry": "roundRect",
-          "fill": "#D99694",
+          "fill": "#d99694",
           "line": null,
           "text": null
         }

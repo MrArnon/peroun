@@ -7,7 +7,7 @@
       "number": 1,
       "hidden": false,
       "background": {
-        "colour": "#FFFFFF"
+        "colour": "#ffffff"
       },
       "notes": null,
       "shapes": [
@@ -31,7 +31,7 @@
               "flipV": false,
               "kind": "box",
               "geometry": "rect",
-              "fill": "#FF0000",
+              "fill": "#ff0000",
               "line": null,
               "text": null
             },
@@ -45,7 +45,7 @@
               "flipV": false,
               "kind": "box",
               "geometry": "ellipse",
-              "fill": "#00B050",
+              "fill": "#00b050",
               "line": null,
               "text": null
             }
@@ -188,7 +188,7 @@
                       }
                     ]
                   },
-                  "fill": "#FFF2CC",
+                  "fill": "#fff2cc",
                   "span": 1,
                   "rowSpan": 1
                 },
@@ -322,7 +322,7 @@
       "number": 3,
       "hidden": true,
       "background": {
-        "colour": "#1F2937"
+        "colour": "#1f2937"
       },
       "notes": null,
       "shapes": [
@@ -336,9 +336,9 @@
           "flipV": false,
           "kind": "box",
           "geometry": "rect",
-          "fill": "#F59E0B",
+          "fill": "#f59e0b",
           "line": {
-            "colour": "#FFFFFF",
+            "colour": "#ffffff",
             "width": 25400
           },
           "text": null
