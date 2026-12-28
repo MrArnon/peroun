@@ -53,7 +53,7 @@ test("requested_mode_shows_at_once", () => {
 test("settings_mode_shows_from_settings", () => {
   mount();
   send({ kind: "modeRequested", mode: null });
-  expect(screen.queryByRole("button", { name: /^Mode: / })).toBeNull();
+  expect(screen.getByRole("button", { name: "Mode: Default" })).toBeEnabled();
 
   send({ kind: "settingsMode", mode: "plan" });
   expect(screen.getByRole("button", { name: "Mode: Plan (from your settings)" })).toBeEnabled();

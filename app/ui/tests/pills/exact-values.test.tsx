@@ -164,7 +164,7 @@ test("unknown_values_say_not_reported", () => {
   const effort = screen.getByRole("button", { name: "Effort: not reported" });
   expect(visibleText(effort)).toBe("Effort");
   expect(effort).toHaveAttribute("title", "The agent has not reported its effort level yet");
-  expect(screen.queryByRole("button", { name: /Default/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^(Model|Effort): .*Default/ })).toBeNull();
 });
 
 test("mode_pill_shows_only_the_mode", async () => {

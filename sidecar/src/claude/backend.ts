@@ -14,6 +14,7 @@ import { forkBefore, type SessionEntry, type SessionFns, toRewindResult } from "
 import { userContent } from "./content.js";
 import { createDeltaBuffer } from "./deltas.js";
 import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
+import { PENDING_APPLY_MAX_MS, SETTINGS_LATE_MS } from "./limits.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
 import { mcpMethods, SESSION_CLOSED } from "./mcp.js";
 import { createRequestBridge } from "./requests.js";
@@ -154,6 +155,29 @@ const applied = (answer: unknown): Dict => {
 };
 
 const noSettings: ReadSettings = async () => UNKNOWN_SETTINGS;
+
+type OptionKind = "model" | "effort" | "mode";
+
+type HeldPrompt = { message: unknown; uuid: string | undefined; text: string };
+
+/** Rejects with "the agent did not answer" when `call` has not settled within `ms`. */
+function timed(call: () => Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("the agent did not answer")), ms);
+    timer.unref?.();
+    const settle =
+      <T>(fn: (v: T) => void) =>
+      (v: T) => {
+        clearTimeout(timer);
+        fn(v);
+      };
+    try {
+      call().then(settle(resolve), settle(reject));
+    } catch (err) {
+      settle(reject)(err);
+    }
+  });
+}
 
 type Report = { level: string | null; model: string; at: number };
 
@@ -348,6 +372,7 @@ export function createClaudeBackend(
       // The model shown when the agent's settings were asked for, kept until it answers.
       let askedModel: string | undefined;
       let settingsPending = false;
+      let settingsAskedMs = 0;
       let agentModel: string | null | undefined;
       let snapshot: SettingsSnapshot = UNKNOWN_SETTINGS;
       const settings = isDict(p.settings) ? p.settings : {};
@@ -411,6 +436,116 @@ export function createClaudeBackend(
         effort = level;
         emitModels();
       };
+      // Until the agent answers (its model list or an init frame), picks are kept here and a
+      // message sent behind them is held, so the first turn runs with what the owner chose.
+      let waiting = typeof q.supportedModels === "function";
+      let answered = false;
+      let modePicked = false;
+      let pending: Partial<Record<OptionKind, string>> = {};
+      let held: HeldPrompt[] = [];
+      const outbox: [OptionKind, string][] = [];
+      let sending = false;
+      let modeFailure: string | null = null;
+      const calls: Record<OptionKind, (value: string) => Promise<void>> = {
+        model: (model) => (q.setModel as (m: string) => Promise<void>)(model),
+        effort: (level) =>
+          (q.applyFlagSettings as (s: { effortLevel: string }) => Promise<void>)({
+            effortLevel: level,
+          }),
+        mode: (mode) => q.setPermissionMode(mode as PermissionMode),
+      };
+      const effects: Record<OptionKind, (value: string) => void> = {
+        model: (model) => {
+          const asking = settingsPending && Date.now() - settingsAskedMs <= SETTINGS_LATE_MS;
+          if (asking && askedModel === undefined && current) askedModel = current;
+          for (const e of forgetWindow(state)) emit(e);
+          reportedModel = model || null;
+          updateModels(true);
+        },
+        effort: (level) => {
+          picked = { level, at: ++clock };
+          updateModels(true);
+        },
+        mode: (mode) => {
+          state.mode = mode;
+          emit({ kind: "modeChanged", mode });
+        },
+      };
+      const returnHeld = (): boolean => {
+        const prompts = held.map(({ uuid, text }) =>
+          uuid === undefined ? { text } : { uuid, text },
+        );
+        held = [];
+        if (prompts.length > 0) emit({ kind: "promptsReturned", prompts });
+        return prompts.length > 0;
+      };
+      const settleHeld = () => {
+        const failure = modeFailure;
+        modeFailure = null;
+        if (failure === null) {
+          for (const h of held.splice(0)) input.push(h.message);
+          return;
+        }
+        const returned = returnHeld();
+        const tail = returned ? "; your message was not sent" : "";
+        emit({ kind: "notice", text: `Could not set the mode: ${failure}${tail}` });
+      };
+      const sendOne = async (kind: OptionKind, value: string): Promise<string | null> => {
+        try {
+          await timed(() => calls[kind](value), PENDING_APPLY_MAX_MS);
+          if (!closed) effects[kind](value);
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : String(err);
+        }
+      };
+      const pump = async () => {
+        if (sending) return;
+        sending = true;
+        for (let next = outbox.shift(); next && !closed; next = outbox.shift()) {
+          const [kind, value] = next;
+          const reason = await sendOne(kind, value);
+          if (closed || reason === null) continue;
+          if (kind === "mode") modeFailure = reason;
+          else emit({ kind: "notice", text: `Could not set the ${kind}: ${reason}` });
+        }
+        sending = false;
+        if (!closed) settleHeld();
+      };
+      const send = (kind: OptionKind, value: string) => {
+        const at = outbox.findIndex(([k]) => k === kind);
+        if (at >= 0) outbox[at] = [kind, value];
+        else outbox.push([kind, value]);
+        void pump();
+      };
+      const endWaiting = () => {
+        if (!waiting || closed) return;
+        waiting = false;
+        const order: OptionKind[] = ["model", "effort", "mode"];
+        const picks = pending;
+        pending = {};
+        for (const kind of order) {
+          const value = picks[kind];
+          if (value !== undefined) outbox.push([kind, value]);
+        }
+        if (outbox.length > 0) void pump();
+        else settleHeld();
+      };
+      const pick = async (kind: OptionKind, value: string): Promise<{ queued: boolean }> => {
+        if (waiting) {
+          pending[kind] = value;
+          emit({ kind: "optionsQueued", ...pending });
+          return { queued: true };
+        }
+        // Without the agent's answer the library holds the call until the agent can take it.
+        if (!answered || sending) {
+          send(kind, value);
+          return { queued: false };
+        }
+        await calls[kind](value);
+        effects[kind](value);
+        return { queued: false };
+      };
       // Asked when the session opens, so a model can be chosen for the first prompt. The SDK
       // answers from the agent's initialize reply, which it receives anyway; the model is not
       // called.
@@ -418,10 +553,12 @@ export function createClaudeBackend(
         if (typeof q.supportedModels !== "function") return;
         try {
           rows = modelRows(await q.supportedModels());
+          answered = true;
           updateModels(true);
         } catch {
           rows = null;
         }
+        endWaiting();
       };
       void announceModels();
       // Init frames carry the session's current model and effort; the newest one wins.
@@ -439,7 +576,7 @@ export function createClaudeBackend(
       let readyArrived = false;
       let settingsModeSent = false;
       const announceSettingsMode = (mode: string | null) => {
-        if (!mode || settingsModeSent || requested || closed || readyArrived) return;
+        if (!mode || settingsModeSent || requested || closed || readyArrived || modePicked) return;
         settingsModeSent = true;
         emit({ kind: "settingsMode", mode });
       };
@@ -458,11 +595,19 @@ export function createClaudeBackend(
         // The answer describes the session as it was when asked: it ranks below anything newer
         // (an init frame's effort, a pick) and belongs to the model of that moment.
         const askedAt = ++clock;
+        settingsAskedMs = Date.now();
         askedModel = current ?? undefined;
         settingsPending = true;
-        void within(getSettings, SETTINGS_READ_TIMEOUT_MS, null).then((answer) => {
+        // The display does not wait for it; an answer up to SETTINGS_LATE_MS after the ask counts.
+        void new Promise<unknown>((resolve) => {
+          try {
+            getSettings().then(resolve, () => resolve(null));
+          } catch {
+            resolve(null);
+          }
+        }).then((answer) => {
           settingsPending = false;
-          if (closed) return;
+          if (closed || Date.now() - settingsAskedMs > SETTINGS_LATE_MS) return;
           const agent = applied(answer);
           agentModel = modelOverride(agent.model);
           const model = agentModel ?? askedModel ?? reportedModel ?? current;
@@ -484,6 +629,8 @@ export function createClaudeBackend(
               emit(e);
               if (e.kind !== "ready") continue;
               agentSessionId = e.agentSessionId || agentSessionId;
+              answered = true;
+              endWaiting();
               void announceCommands();
               onReady(e.model, m);
               if (modeChecked) continue;
@@ -510,35 +657,34 @@ export function createClaudeBackend(
       return {
         async prompt(text, extra) {
           assertOpen();
-          input.push({
+          const message = {
             type: "user",
             message: { role: "user", content: userContent(text, extra?.images ?? []) },
             parent_tool_use_id: null,
             origin: { kind: "human" },
             ...(extra?.uuid === undefined ? {} : { uuid: extra.uuid }),
-          });
+          };
+          const behind = (waiting && Object.keys(pending).length > 0) || sending || held.length > 0;
+          if (behind) held.push({ message, text, uuid: extra?.uuid });
+          else input.push(message);
         },
         async interrupt() {
           assertOpen();
           bridge.cancelAll();
+          returnHeld();
           await q.interrupt();
         },
         async setMode(mode) {
           const allowed = checkMode(mode);
           assertOpen();
           modeChecked = true;
-          await q.setPermissionMode(allowed);
-          state.mode = allowed;
-          emit({ kind: "modeChanged", mode: allowed });
+          modePicked = true;
+          return pick("mode", allowed);
         },
         async setModel(model) {
           assertOpen();
           if (typeof q.setModel !== "function") throw new Error("The agent cannot change models");
-          await q.setModel(model);
-          if (settingsPending && askedModel === undefined && current) askedModel = current;
-          for (const e of forgetWindow(state)) emit(e);
-          reportedModel = model || null;
-          updateModels(true);
+          return pick("model", model);
         },
         async setEffort(level) {
           if (!isEffortLevel(level)) throw new Error(`Effort level not allowed: ${String(level)}`);
@@ -546,9 +692,7 @@ export function createClaudeBackend(
           if (typeof q.applyFlagSettings !== "function") {
             throw new Error("The agent cannot change the effort level");
           }
-          await q.applyFlagSettings({ effortLevel: level });
-          picked = { level, at: ++clock };
-          updateModels(true);
+          return pick("effort", level);
         },
         ...mcpMethods(q, assertOpen),
         ...(rewind

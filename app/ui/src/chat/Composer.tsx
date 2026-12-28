@@ -60,7 +60,7 @@ type Props = {
   onChange?: (text: string) => void;
   running?: boolean;
   onInterrupt?: () => void;
-  /** The mode the agent reports; the pill stays hidden until it is known. */
+  /** The mode the agent reports, null while unknown; absent hides the permission modes. */
   mode?: string | null;
   modeFromSettings?: boolean;
   modeNote?: string;
@@ -71,6 +71,12 @@ type Props = {
   effort?: string | null;
   onSetModel?: (model: string) => void;
   onSetEffort?: (level: string) => void;
+  /** Where `models` comes from: the agent, the last list kept for it, or nothing yet. */
+  modelsKnown?: "agent" | "last" | "none";
+  /** Picks the agent has not taken yet. */
+  pendingOptions?: Partial<Record<"mode" | "model" | "effort", true>>;
+  /** The agent has not answered for a while since the session opened. */
+  starting?: boolean;
   /** Another agent's own options, shown in its options menu. */
   agentOptions?: ConfigOption[];
   onSetOption?: (configId: string, value: string | boolean) => void;
@@ -88,6 +94,9 @@ const MAX_ROWS = 12;
 const EDGE = 8;
 
 const NOT_ATTACHED = "Could not attach that.";
+const WAITS = "Applies when the agent is ready";
+// The agent's own default mode, shown until a mode is known.
+const DEFAULT_MODE_LABEL = "Default";
 const NO_IMAGES = "This agent does not take images";
 
 // Shown until the attaching chunk is in, and for good if it cannot load: what will be sent
@@ -225,6 +234,9 @@ export function Composer({
   effort = null,
   onSetModel,
   onSetEffort,
+  modelsKnown = "agent",
+  pendingOptions,
+  starting = false,
   agentOptions = [],
   onSetOption,
   agentModes,
@@ -303,13 +315,13 @@ export function Composer({
     },
   });
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
-  const options =
+  const { shown: options, more } =
     word === null || closed === "/"
-      ? []
+      ? { shown: [], more: 0 }
       : slashMatches(
           slashCommands.map((c) => (typeof c === "string" ? { name: c } : c)),
           word,
-        ).shown;
+        );
   const open = options.length > 0;
   const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
   const token = !open && caret?.text === value ? mentionAt(value, caret.at) : null;
@@ -321,7 +333,17 @@ export function Composer({
   const optionId = (n: number) => `${listId}-opt-${n}`;
   const rows = Math.min(MAX_ROWS, value.split("\n").length);
   const currentModel = models.find((m) => m.value === model);
-  const efforts = currentModel?.effortLevels ?? [];
+  // From a kept list with no model known yet, every level the list offers.
+  const efforts =
+    currentModel?.effortLevels ??
+    (modelsKnown === "last" && model === null
+      ? [...new Set(models.flatMap((m) => m.effortLevels))]
+      : []);
+  const permissionModes = mode !== undefined && !!onSetMode;
+  const waitSaid =
+    permissionModes && pendingOptions?.mode
+      ? `Mode: ${mode === null ? DEFAULT_MODE_LABEL : modeLabel(mode)}, applies when the agent is ready`
+      : "";
   const shownModel = modelName(models, model);
 
   // `rows` does not count wrapped lines, so the box also follows its content height.
@@ -374,7 +396,13 @@ export function Composer({
   return (
     <div className="composer" data-mode={mode || undefined}>
       {open && (
-        <div role="listbox" id={listId} aria-label="Slash commands" className="slash-list">
+        <div
+          role="listbox"
+          id={listId}
+          aria-label="Slash commands"
+          className="slash-list"
+          onMouseDown={keepFocus}
+        >
           {options.map((c, n) => (
             <div
               key={c.name}
@@ -393,6 +421,7 @@ export function Composer({
               {c.description && <span className="slash-detail"> {c.description}</span>}
             </div>
           ))}
+          {more > 0 && <div className="slash-more">{`and ${more} more`}</div>}
         </div>
       )}
       {mentioning && (
@@ -506,72 +535,85 @@ export function Composer({
           >
             {glyph && <glyph.Paperclip />}
           </button>
-          {agentList ? (
-            <ChoiceMenu
-              label="Mode"
-              value={agentMode}
-              valueLabel={agentName(agentMode)}
-              title="Mode"
-              choices={agentList.map((m) => ({
-                value: m.id,
-                label: m.name,
-                tip: m.description,
-              }))}
-              disabled={disabled}
-              onSelect={onSetAgentMode as (id: string) => void}
-            />
-          ) : (
-            mode &&
-            onSetMode && (
-              <ModeMenu
-                mode={mode}
-                fromSettings={modeFromSettings}
-                note={modeNote}
+          <div className="composer-pills">
+            {agentList ? (
+              <ChoiceMenu
+                label="Mode"
+                value={agentMode}
+                valueLabel={agentName(agentMode)}
+                title="Mode"
+                choices={agentList.map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                  tip: m.description,
+                }))}
                 disabled={disabled}
-                onSelect={onSetMode}
+                onSelect={onSetAgentMode as (id: string) => void}
               />
-            )
-          )}
-          {models.length > 0 && onSetModel && (
-            <ChoiceMenu
-              label="Model"
-              value={model}
-              valueLabel={shownModel}
-              title={
-                shownModel === null
-                  ? "The agent has not reported its model yet"
-                  : model === DEFAULT_ROW
-                    ? "Model, your agent's default"
-                    : "Model"
-              }
-              choices={models.map((m) =>
-                m.value === DEFAULT_ROW
-                  ? {
-                      value: m.value,
-                      label: modelName(models, DEFAULT_ROW) ?? m.displayName,
-                      detail: ["Your agent's default", m.description].filter(Boolean).join(" · "),
-                    }
-                  : { value: m.value, label: m.displayName, detail: m.description },
-              )}
-              disabled={disabled}
-              onSelect={onSetModel}
-            />
-          )}
-          {efforts.length > 0 && onSetEffort && takes("effort") && (
-            <ChoiceMenu
-              label="Effort"
-              value={effort}
-              valueLabel={effort ? effortName(effort) : null}
-              title={effort ? "Effort" : "The agent has not reported its effort level yet"}
-              suffix="effort"
-              choices={efforts.map((level) => ({ value: level, label: effortName(level) }))}
-              disabled={disabled}
-              onSelect={onSetEffort}
-            />
-          )}
-          {agentOptions.length > 0 && onSetOption && (
-            <AgentOptionsSlot options={agentOptions} onChange={onSetOption} disabled={disabled} />
-          )}
+            ) : (
+              permissionModes && (
+                <ModeMenu
+                  mode={mode ?? null}
+                  fromSettings={modeFromSettings}
+                  note={modeNote}
+                  pending={pendingOptions?.mode === true}
+                  disabled={disabled}
+                  onSelect={onSetMode}
+                />
+              )
+            )}
+            {(models.length > 0 || modelsKnown === "none") && onSetModel && (
+              <ChoiceMenu
+                label="Model"
+                value={model}
+                valueLabel={shownModel}
+                title={
+                  pendingOptions?.model
+                    ? WAITS
+                    : modelsKnown === "last"
+                      ? "Model (last known list)"
+                      : shownModel === null
+                        ? "The agent has not reported its model yet"
+                        : model === DEFAULT_ROW
+                          ? "Model, your agent's default"
+                          : "Model"
+                }
+                empty="The agent has not listed its models yet"
+                choices={models.map((m) =>
+                  m.value === DEFAULT_ROW
+                    ? {
+                        value: m.value,
+                        label: modelName(models, DEFAULT_ROW) ?? m.displayName,
+                        detail: ["Your agent's default", m.description].filter(Boolean).join(" · "),
+                      }
+                    : { value: m.value, label: m.displayName, detail: m.description },
+                )}
+                disabled={disabled}
+                onSelect={onSetModel}
+              />
+            )}
+            {efforts.length > 0 && onSetEffort && takes("effort") && (
+              <ChoiceMenu
+                label="Effort"
+                value={effort}
+                valueLabel={effort ? effortName(effort) : null}
+                title={
+                  pendingOptions?.effort
+                    ? WAITS
+                    : effort
+                      ? "Effort"
+                      : "The agent has not reported its effort level yet"
+                }
+                suffix="effort"
+                choices={efforts.map((level) => ({ value: level, label: effortName(level) }))}
+                disabled={disabled}
+                onSelect={onSetEffort}
+              />
+            )}
+            {agentOptions.length > 0 && onSetOption && (
+              <AgentOptionsSlot options={agentOptions} onChange={onSetOption} disabled={disabled} />
+            )}
+          </div>
           {running && (
             <button
               type="button"
@@ -596,10 +638,10 @@ export function Composer({
         </div>
       </div>
       <p className="composer-status" role="status">
-        {status}
+        {status || (starting ? "Starting the agent…" : "")}
       </p>
       <p className="visually-hidden" role="status">
-        {modeSaid}
+        {waitSaid || modeSaid}
       </p>
       {context && typeof context.windowTokens === "number" && context.windowTokens > 0 && (
         <ContextBar usedTokens={context.usedTokens} windowTokens={context.windowTokens} />
@@ -643,14 +685,25 @@ function radioItem(
 }
 
 type ModeMenuProps = {
-  mode: string;
+  mode: string | null;
   fromSettings: boolean;
   note?: string;
+  pending: boolean;
   disabled: boolean;
   onSelect: (mode: string) => void;
 };
 
-function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProps) {
+function ModeMenu({
+  mode: known,
+  fromSettings: settings,
+  note,
+  pending,
+  disabled,
+  onSelect,
+}: ModeMenuProps) {
+  const mode = known ?? "default";
+  const fromSettings = settings && known !== null;
+  const name = known === null ? DEFAULT_MODE_LABEL : modeLabel(mode);
   const [more, setMore] = useState(false);
   const { root, list, shown, close, pillProps, listProps } = useMenu(disabled, () =>
     setMore(false),
@@ -660,7 +713,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
   const inMore = MORE_MODES.some((m) => m.value === mode);
   const moreShown = more || inMore;
   const icon = Object.hasOwn(MODE_ICON, mode) ? MODE_ICON[mode] : null;
-  const label = `Mode: ${modeLabel(mode)}${fromSettings ? " (from your settings)" : ""}`;
+  const label = `Mode: ${name}${fromSettings ? " (from your settings)" : ""}`;
 
   // Opening "More" moves focus to its first mode.
   useEffect(() => {
@@ -678,7 +731,10 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
         aria-label={label}
         aria-describedby={note ? noteId : fromSettings ? sourceId : undefined}
         title={
-          note ?? (fromSettings ? "Permission mode, from your agent settings" : "Permission mode")
+          pending
+            ? WAITS
+            : (note ??
+              (fromSettings ? "Permission mode, from your agent settings" : "Permission mode"))
         }
       >
         {note && <Icon name="info" />}
@@ -687,7 +743,7 @@ function ModeMenu({ mode, fromSettings, note, disabled, onSelect }: ModeMenuProp
             <Icon name={icon} />
           </span>
         )}
-        <span>{modeLabel(mode)}</span>
+        <span className="choice-value">{name}</span>
         <Icon name="chevron-down" />
       </button>
       {note && (
@@ -734,6 +790,8 @@ type ChoiceMenuProps = {
   /** Shown after the value only, so the pill reads on its own; the name already has the label. */
   suffix?: string;
   choices: Choice[];
+  /** The menu's one disabled line when there are no choices. */
+  empty?: string;
   disabled: boolean;
   onSelect: (value: string) => void;
 };
@@ -745,6 +803,7 @@ function ChoiceMenu({
   title,
   suffix,
   choices,
+  empty,
   disabled,
   onSelect,
 }: ChoiceMenuProps) {
@@ -765,6 +824,11 @@ function ChoiceMenu({
       </button>
       {shown && (
         <div {...listProps} role="menu" aria-label={label}>
+          {choices.length === 0 && empty && (
+            <button type="button" role="menuitem" aria-disabled="true" tabIndex={-1}>
+              {empty}
+            </button>
+          )}
           {choices.map((c, n) =>
             radioItem(
               c.value,

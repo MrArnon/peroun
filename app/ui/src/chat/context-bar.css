@@ -23,7 +23,7 @@
   background-color: var(--warn-bg);
 }
 
-.context-note {
+.context-label {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -31,6 +31,10 @@
   color: var(--muted-fg);
   font-size: var(--text-caption);
   white-space: nowrap;
+}
+
+.context-label svg {
+  color: var(--warn-bg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
