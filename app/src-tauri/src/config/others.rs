@@ -157,7 +157,7 @@ pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, Strin
         .take(MAX_OTHER_FILE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
-    // A link swapped in and out around the open is caught by one of the two checks.
+    // Narrows, without closing, the window for a link swapped in around the open.
     if !fs::canonicalize(&path).is_ok_and(|now| now == path) {
         return Err(UNREADABLE.to_string());
     }
