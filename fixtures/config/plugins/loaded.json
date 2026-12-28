@@ -1,0 +1,40 @@
+{
+  "offered": {
+    "agents": [
+      "p-local:clash-agent",
+      "p-proj:pp-agent",
+      "p-user:pu-agent"
+    ],
+    "commands": [
+      "p-user:nested:pu-deep",
+      "p-user:pu-cmd",
+      "p-proj:pp-cmd",
+      "p-local:clash-cmd"
+    ],
+    "skills": [
+      "p-user:pu-skill",
+      "p-proj:pp-skill",
+      "p-local:clash-skill"
+    ]
+  },
+  "levelItemsKept": [
+    "clash-agent",
+    "clash-cmd",
+    "clash-skill"
+  ],
+  "hooksRan": [
+    "sample-user",
+    "sample-default-file",
+    "sample-local",
+    "sample-inline",
+    "sample-named-file",
+    "sample-noman"
+  ],
+  "notLoaded": {
+    "p-off": "disabled",
+    "p-escape": "not installed: the manifest's commands path leaves the plugin folder",
+    "p-proj commands/ and agents/": "the manifest names other folders",
+    "p-proj inline hooks wrapped in hooks": "not run",
+    "p-user CLAUDE.md": "not read"
+  }
+}

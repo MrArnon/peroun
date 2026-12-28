@@ -1,0 +1,6 @@
+{
+  "name": "p-hookpath",
+  "version": "0.0.1",
+  "description": "Sample p-hookpath",
+  "hooks": "./extra/hooks.json"
+}

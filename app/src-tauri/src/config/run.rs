@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use peroun_cli::mcp::{is_secret_name, is_secret_value};
 use peroun_config::Level;
-use peroun_config::hooks::{HOOK_EVENTS, Hook};
+use peroun_config::hooks::HookShell;
 use peroun_config::limits::{MAX_DESCRIPTION_CHARS, MAX_SAMPLE_BYTES};
 use peroun_config::mask::{MASK, mask_words};
 use peroun_paths::{AGENT_ENV_PREFIX, Env, NESTED_SESSION_VARS, SIDECAR_LOADER_VARS};
@@ -16,8 +16,6 @@ use serde_json::Value;
 
 use super::confirm::{confirm_fits, run_text};
 use super::hooks::{SCRATCH, is_off, live_hook, split};
-#[cfg(windows)]
-use super::types::TEXT_NO_WINDOWS_RUN;
 use super::types::{
     ConfigDeps, HookRun, MAX_RUN_OUTPUT_BYTES, MAX_RUN_SECS, MIN_MASKED_VALUE_CHARS, RUN_DROP_VARS,
     RUN_KILL_GRACE, RunOutcome, TEXT_CONFIRM_TOO_LONG, TEXT_HOOK_CHANGED, TEXT_NO_SHELL,
@@ -25,9 +23,6 @@ use super::types::{
 };
 use crate::profiles::{CREDENTIAL_ENV, ENDPOINT_ENV, PROVIDER_SWITCHES};
 
-const TEXT_ONLY_COMMAND: &str = "Only command hooks can be test-run";
-const TEXT_RUN_ARGS: &str = "A hook with `args` runs without a shell and cannot be test-run";
-const TEXT_RUN_SHELL: &str = "A hook with its own `shell` cannot be test-run";
 const TEXT_SAMPLE_OBJECT: &str = "The sample input must be a JSON object";
 const TEXT_NOT_STARTED: &str = "The test run could not start";
 const POLL: Duration = Duration::from_millis(10);
@@ -35,20 +30,113 @@ const LEFTOVER_AGE: Duration = Duration::from_secs(3_600);
 const SCRATCH_PREFIX: &str = "hook-run-";
 const TRANSCRIPT: &str = "transcript.jsonl";
 
-/// The shell the agent runs hooks with; the command goes last.
+/// The shell the agent runs hooks with; the command goes last. `label` is its short name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shell {
     pub program: PathBuf,
     pub args: Vec<String>,
+    pub label: String,
 }
 
-pub fn hook_shell(_env: &Env) -> Result<Shell, &'static str> {
+const PS_ARGS: [&str; 5] = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-Command",
+];
+// The agent's own suffix, so an `exit 2` blocks as it does in a session.
+const PS_SUFFIX: &str = "\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }";
+
+fn powershell(program: PathBuf) -> Shell {
+    let label = program
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Shell {
+        program,
+        args: PS_ARGS.iter().map(|a| (*a).to_string()).collect(),
+        label,
+    }
+}
+
+fn path_of(env: &Env) -> std::ffi::OsString {
+    std::env::join_paths(&env.path).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn var<'a>(env: &'a Env, name: &str) -> Option<&'a str> {
+    env.vars
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
+
+#[cfg(windows)]
+fn under(env: &Env, folder: &str, rest: &str) -> Option<PathBuf> {
+    let base = PathBuf::from(var(env, folder)?);
+    let file = base.join(rest);
+    (base.is_absolute() && file.is_file()).then_some(file)
+}
+
+#[cfg(windows)]
+fn on_path(env: &Env, name: &str) -> Option<PathBuf> {
+    peroun_paths::find_program_as(&[name], &path_of(env), &[".exe".to_string()])
+}
+
+#[cfg(windows)]
+fn git_bash(env: &Env) -> Option<PathBuf> {
+    var(env, "CLAUDE_CODE_GIT_BASH_PATH")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_file())
+        .or_else(|| {
+            let git = on_path(env, "git")?;
+            let bash = git.parent()?.parent()?.join("bin").join("bash.exe");
+            bash.is_file().then_some(bash)
+        })
+        .or_else(|| under(env, "ProgramFiles", r"Git\bin\bash.exe"))
+        .or_else(|| under(env, "ProgramFiles(x86)", r"Git\bin\bash.exe"))
+}
+
+#[cfg(windows)]
+fn windows_shell(env: &Env, kind: HookShell) -> Result<Shell, &'static str> {
+    if kind != HookShell::PowerShell
+        && let Some(program) = git_bash(env)
+    {
+        return Ok(Shell {
+            program,
+            args: vec!["-c".to_string()],
+            label: "bash.exe".to_string(),
+        });
+    }
+    if kind == HookShell::Bash {
+        return Err(TEXT_NO_SHELL);
+    }
+    on_path(env, "pwsh")
+        .or_else(|| under(env, "ProgramFiles", r"PowerShell\7\pwsh.exe"))
+        .or_else(|| under(env, "ProgramFiles", r"PowerShell\7-preview\pwsh.exe"))
+        .or_else(|| {
+            under(
+                env,
+                "SystemRoot",
+                r"System32\WindowsPowerShell\v1.0\powershell.exe",
+            )
+        })
+        .map(powershell)
+        .ok_or(TEXT_NO_SHELL)
+}
+
+pub fn hook_shell(env: &Env, kind: HookShell) -> Result<Shell, &'static str> {
     #[cfg(windows)]
     {
-        Err(TEXT_NO_WINDOWS_RUN)
+        windows_shell(env, kind)
     }
     #[cfg(not(windows))]
     {
+        if kind == HookShell::PowerShell {
+            return peroun_paths::find_program(&["pwsh", "powershell"], &path_of(env), None)
+                .map(powershell)
+                .ok_or(TEXT_NO_SHELL);
+        }
         let program = PathBuf::from("/bin/sh");
         if !program.is_file() {
             return Err(TEXT_NO_SHELL);
@@ -56,6 +144,7 @@ pub fn hook_shell(_env: &Env) -> Result<Shell, &'static str> {
         Ok(Shell {
             program,
             args: vec!["-c".to_string()],
+            label: "/bin/sh".to_string(),
         })
     }
 }
@@ -158,7 +247,9 @@ fn scratch(temp: &Path) -> Result<PathBuf, String> {
         match builder.create(&dir) {
             Ok(()) => {
                 let made = std::fs::File::create(dir.join(TRANSCRIPT))
-                    .and_then(|_| std::fs::canonicalize(&dir));
+                    .and_then(|_| std::fs::canonicalize(&dir))
+                    // A shell cannot start in a `\\?\` folder on Windows.
+                    .map(|d| peroun_agents::custom::plain_form(&d).to_path_buf());
                 if made.is_err() {
                     let _ = std::fs::remove_dir_all(&dir);
                 }
@@ -220,9 +311,30 @@ fn reader(mut from: impl Read + Send + 'static) -> Result<Arc<Mutex<Captured>>, 
     Ok(out)
 }
 
+// What ends the shell's tree: its process group on Unix, a job object on Windows.
+#[derive(Default)]
+struct Group {
+    #[cfg(windows)]
+    job: Option<peroun_winproc::Job>,
+}
+
+// Without a job, `kill_tree` alone ends the tree at the limit.
+#[cfg(windows)]
+fn group(child: &Child) -> Group {
+    let job = peroun_winproc::Job::kill_on_close()
+        .and_then(|job| job.assign(child.id()).map(|()| job))
+        .ok();
+    Group { job }
+}
+
+#[cfg(unix)]
+fn group(_child: &Child) -> Group {
+    Group::default()
+}
+
 // The group gets a terminate, then a kill once the grace has passed.
 #[cfg(unix)]
-fn stop(child: &mut Child) -> Option<ExitStatus> {
+fn stop(child: &mut Child, _group: &Group) -> Option<ExitStatus> {
     use nix::sys::signal::{Signal, killpg};
     use nix::unistd::Pid;
     let group = i32::try_from(child.id()).ok().map(Pid::from_raw);
@@ -241,7 +353,7 @@ fn stop(child: &mut Child) -> Option<ExitStatus> {
 
 // What the shell left running in its group ends with it.
 #[cfg(unix)]
-fn end_group(id: u32) {
+fn end_group(id: u32, _group: &Group) {
     use nix::sys::signal::{Signal, killpg};
     use nix::unistd::Pid;
     let Some(group) = i32::try_from(id).ok().map(Pid::from_raw) else {
@@ -257,11 +369,24 @@ fn end_group(id: u32) {
     let _ = killpg(group, Signal::SIGKILL);
 }
 
+// The job's processes end asynchronously; one still holding the scratch folder keeps it.
 #[cfg(windows)]
-fn end_group(_id: u32) {}
+fn end_group(_id: u32, group: &Group) {
+    let Some(job) = &group.job else {
+        return;
+    };
+    if job.terminate().is_err() {
+        return;
+    }
+    let start = Instant::now();
+    while start.elapsed() < RUN_KILL_GRACE && job.process_ids().is_ok_and(|ids| !ids.is_empty()) {
+        std::thread::sleep(POLL);
+    }
+}
 
 #[cfg(windows)]
-fn stop(child: &mut Child) -> Option<ExitStatus> {
+fn stop(child: &mut Child, group: &Group) -> Option<ExitStatus> {
+    end_group(child.id(), group);
     crate::guard::kill_tree(child.id());
     child.wait().ok()
 }
@@ -385,9 +510,14 @@ fn decision(stdout: &str, values: &[String]) -> Option<String> {
 
 fn spawn(input: &RunInput<'_>, dir: &Path) -> Result<Child, String> {
     let mut command = Command::new(&input.shell.program);
+    let line = if input.shell.args == PS_ARGS {
+        format!("{}{PS_SUFFIX}", input.command)
+    } else {
+        input.command.to_string()
+    };
     command
         .args(&input.shell.args)
-        .arg(input.command)
+        .arg(line)
         .current_dir(dir)
         .env_clear()
         .envs(input.vars.iter().map(|(k, v)| (k, v)))
@@ -423,11 +553,12 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
     let sample = placed(input.sample, &dir.to_string_lossy());
     let start = Instant::now();
     let mut child = spawn(input, dir)?;
+    let group = group(&child);
     let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let readers = match (stdout.map(reader), stderr.map(reader)) {
         (Some(Ok(out)), Some(Ok(err))) => (out, err),
         _ => {
-            let _ = stop(&mut child);
+            let _ = stop(&mut child, &group);
             return Err(TEXT_NOT_STARTED.to_string());
         }
     };
@@ -449,15 +580,15 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
             }
             Ok(None) if start.elapsed() >= input.limit => {
                 timed_out = true;
-                break stop(&mut child);
+                break stop(&mut child, &group);
             }
             Ok(None) => std::thread::sleep(POLL),
-            Err(_) => break stop(&mut child),
+            Err(_) => break stop(&mut child, &group),
         }
     };
     let ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     if exited {
-        end_group(child.id());
+        end_group(child.id(), &group);
     }
     let drained = Instant::now();
     let done = || lock(&readers.0).done && lock(&readers.1).done;
@@ -484,29 +615,8 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
         stdout_cut,
         stderr_cut,
         still_open,
+        shell: Some(input.shell.label.clone()),
     })
-}
-
-/// Why a hook cannot be test-run, if it cannot: Peroun runs a command hook of a known event
-/// through the shell the agent uses by default.
-pub fn run_refusal(hook: &Hook) -> Option<&'static str> {
-    if hook.kind != "command" || hook.command.is_none() {
-        return Some(TEXT_ONLY_COMMAND);
-    }
-    if !HOOK_EVENTS.contains(&hook.event.as_str()) {
-        return Some(TEXT_NOT_RUNNABLE);
-    }
-    if hook.json.get("args").is_some() {
-        return Some(TEXT_RUN_ARGS);
-    }
-    if hook
-        .json
-        .get("shell")
-        .is_some_and(|s| s.as_str() != Some("bash"))
-    {
-        return Some(TEXT_RUN_SHELL);
-    }
-    None
 }
 
 /// `None` when the owner cancelled the confirmation.
@@ -521,11 +631,14 @@ pub fn hook_run_with(
         return Err(TEXT_NOT_RUNNABLE.to_string());
     }
     let (hook, _, _) = live_hook(&entry, rest)?;
-    if let Some(line) = run_refusal(&hook) {
-        return Err(line.to_string());
-    }
+    let kind = hook.run_shell()?;
     let command = hook.command.clone().ok_or(TEXT_HOOK_CHANGED)?;
-    if !confirm_fits(&run_text(&command)) {
+    let shell = hook_shell(deps.env, kind);
+    let program = shell
+        .as_ref()
+        .map(|s| s.program.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !confirm_fits(&run_text(&command, &program)) {
         return Err(TEXT_CONFIRM_TOO_LONG.to_string());
     }
     if sample.len() > MAX_SAMPLE_BYTES {
@@ -541,8 +654,8 @@ pub fn hook_run_with(
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
         Err(TryLockError::WouldBlock) => return Err(TEXT_RUN_BUSY.to_string()),
     };
-    let shell = hook_shell(deps.env)?;
-    if !deps.consent.confirm_run(&command) {
+    let shell = shell?;
+    if !deps.consent.confirm_run(&command, &program) {
         return Ok(None);
     }
     let source: Vec<(String, String)> = deps
@@ -589,6 +702,7 @@ mod tests {
         let shell = Shell {
             program: PathBuf::from("/bin/sh"),
             args: vec!["-c".to_string()],
+            label: "/bin/sh".to_string(),
         };
         let start = Instant::now();
         let run = run_with(RunInput {

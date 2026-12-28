@@ -114,6 +114,25 @@ impl Backups {
         }
     }
 
+    /// Writes `bytes` in place of the backup `id`: a new file in the same folder, renamed over it.
+    pub fn replace(&self, path: &Path, id: &str, bytes: &[u8]) -> io::Result<()> {
+        if parse_id(id).is_none() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let folder = self.folder(path);
+        let file = folder.join(format!("{id}.bak"));
+        match fs::symlink_metadata(&file) {
+            Ok(meta) if meta.is_file() => {}
+            _ => return Err(io::ErrorKind::NotFound.into()),
+        }
+        let next = folder.join(format!(".{id}.next"));
+        let _ = fs::remove_file(&next);
+        write_new(&next, bytes)?;
+        fs::rename(&next, &file).inspect_err(|_| {
+            let _ = fs::remove_file(&next);
+        })
+    }
+
     pub fn forget(&self, path: &Path) -> io::Result<()> {
         match fs::remove_dir_all(self.folder(path)) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -173,7 +192,9 @@ fn private_dir(dir: &Path) -> io::Result<()> {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
         builder.mode(0o700);
         builder.create(dir)?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+        // Closed to others; an owner who took away their own write keeps it taken.
+        let mode = fs::metadata(dir)?.permissions().mode() & 0o700;
+        fs::set_permissions(dir, fs::Permissions::from_mode(mode))
     }
     #[cfg(not(unix))]
     builder.create(dir)

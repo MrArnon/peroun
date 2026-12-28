@@ -29,6 +29,8 @@ export const api = {
   configHookSetOn: vi.fn(),
   configHookSample: vi.fn(),
   configHookRun: vi.fn(),
+  configSampleSessions: vi.fn(),
+  configSessionSample: vi.fn(),
 };
 
 export const configApiMock = () => ({ ...api });

@@ -1,0 +1,6 @@
+{
+  "name": "p-escape",
+  "version": "0.0.1",
+  "description": "Sample p-escape",
+  "commands": "../../outside-cmds/"
+}

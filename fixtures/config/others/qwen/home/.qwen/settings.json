@@ -1,0 +1,10 @@
+{
+  "model": {
+    "name": "sample-model"
+  },
+  "security": {
+    "auth": {
+      "apiKey": "FAKE_TOKEN_0000000000000000"
+    }
+  }
+}

@@ -3,8 +3,11 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard};
 
+use peroun_config::Level;
+
 use super::off::OffRecord;
 use super::types::{ConfigEntry, MAX_PREVIEWS, PREVIEW_TTL};
+use crate::profiles::Profile;
 
 /// `bytes` `None` deletes the file.
 #[derive(Clone, PartialEq)]
@@ -32,15 +35,24 @@ impl std::fmt::Debug for Held {
 pub enum Then {
     RecordOff(OffRecord),
     DropOff(String),
+    /// Moves `env.<name>` into the new profile's key.
+    MoveKey {
+        name: String,
+        profile: Profile,
+    },
 }
+
+// Each preview with when it was held and the level its refusal is checked at, which is the
+// level the owner chose when the file routes to another.
+type Slot = (String, u64, Held, Level);
 
 #[derive(Default)]
 pub struct Previews {
-    held: Mutex<VecDeque<(String, u64, Held)>>,
+    held: Mutex<VecDeque<Slot>>,
 }
 
 impl Previews {
-    fn lock(&self) -> MutexGuard<'_, VecDeque<(String, u64, Held)>> {
+    fn lock(&self) -> MutexGuard<'_, VecDeque<Slot>> {
         self.held
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -50,8 +62,9 @@ impl Previews {
     pub fn hold(&self, held: Held, now_ms: u64) -> String {
         let id = format!("prv-{}", &peroun_edit::text::hash_hex(&seed())[..16]);
         let mut all = self.lock();
-        all.retain(|(_, at, _)| !expired(*at, now_ms));
-        all.push_back((id.clone(), now_ms, held));
+        all.retain(|(_, at, _, _)| !expired(*at, now_ms));
+        let level = held.entry.level;
+        all.push_back((id.clone(), now_ms, held, level));
         while all.len() > MAX_PREVIEWS {
             all.pop_front();
         }
@@ -60,21 +73,28 @@ impl Previews {
 
     /// The held preview, once; `None` when it is unknown, taken or expired.
     pub fn take(&self, id: &str, now_ms: u64) -> Option<Held> {
-        self.take_timed(id, now_ms).map(|(held, _)| held)
+        self.take_timed(id, now_ms).map(|(held, _, _)| held)
     }
 
-    /// The held preview and when it was held, once.
-    pub(crate) fn take_timed(&self, id: &str, now_ms: u64) -> Option<(Held, u64)> {
+    /// Checks the held preview's refusal at `level` from now on.
+    pub(crate) fn rule_at(&self, id: &str, level: Level) {
+        if let Some(slot) = self.lock().iter_mut().find(|slot| slot.0 == id) {
+            slot.3 = level;
+        }
+    }
+
+    /// The held preview, when it was held and its refusal's level, once.
+    pub(crate) fn take_timed(&self, id: &str, now_ms: u64) -> Option<(Held, u64, Level)> {
         let mut all = self.lock();
-        let at = all.iter().position(|(held_id, _, _)| held_id == id)?;
-        let (_, held_at, held) = all.remove(at)?;
-        (!expired(held_at, now_ms)).then_some((held, held_at))
+        let at = all.iter().position(|slot| slot.0 == id)?;
+        let (_, held_at, held, level) = all.remove(at)?;
+        (!expired(held_at, now_ms)).then_some((held, held_at, level))
     }
 
     /// Holds a taken preview again under its id and first time, as if it was never taken.
-    pub(crate) fn put_back(&self, id: &str, held: Held, held_at: u64) {
+    pub(crate) fn put_back(&self, id: &str, held: Held, held_at: u64, level: Level) {
         let mut all = self.lock();
-        all.push_back((id.to_string(), held_at, held));
+        all.push_back((id.to_string(), held_at, held, level));
         while all.len() > MAX_PREVIEWS {
             all.pop_front();
         }

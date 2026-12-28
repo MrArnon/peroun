@@ -12,16 +12,21 @@ use peroun_edit::text::{TEXT_LIMIT, hash_hex};
 use tauri::{AppHandle, Manager};
 
 use super::consent::off_main_thread;
+use super::plugin_items::plugins_folder;
 use super::types::{
-    Backup, ConfigDeps, ConfigEntry, ConfigTarget, Preview, TEXT_EXISTS, TEXT_LOCAL_KINDS,
-    TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_SECRET_FILE,
+    Backup, ConfigDeps, ConfigEntry, ConfigTarget, Preview, TEXT_EXISTS, TEXT_IMPORT_OUTSIDE,
+    TEXT_LOCAL_KINDS, TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_SECRET_FILE,
 };
 use super::write::{
     check_target, config_route, decode, entry_at, known_folder, previewed, problem, read_capped,
+    ruled, ruled_at,
 };
+use crate::NOT_AVAILABLE;
 use crate::editor::save::NOT_SAVED;
 use crate::viewer::access::GONE;
 use crate::viewer::read::UNREADABLE;
+
+const TEXT_KEYS_USER_ONLY: &str = "Keyboard settings live at the user level only";
 
 const TEXT_BAD_NAME: &str =
     "A name is lower-case letters, digits and hyphens, starting with a letter or a digit";
@@ -58,13 +63,19 @@ fn entry_of(deps: &ConfigDeps<'_>, item_id: &str) -> Result<ConfigEntry, String>
 
 fn limit_of(kind: ItemKind) -> usize {
     match kind {
-        ItemKind::Settings => MAX_SETTINGS_BYTES,
+        ItemKind::Settings | ItemKind::Keybindings => MAX_SETTINGS_BYTES,
         _ => usize::try_from(TEXT_LIMIT).unwrap_or(usize::MAX),
     }
 }
 
 /// Grants the item's file to the viewer with the `Config` origin; answers its canonical path.
 pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String> {
+    if item_id.starts_with("plg-") {
+        return open_plugin_file(deps, item_id);
+    }
+    if item_id.starts_with("imp-") {
+        return Err(TEXT_IMPORT_OUTSIDE.to_string());
+    }
     let entry = entry_of(deps, item_id)?;
     let roots = deps.roots();
     match check_target(&entry.path, &roots, deps.known) {
@@ -76,6 +87,19 @@ pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>
     }
     let (_, granted) = deps.viewer.admit_config(&entry.path)?;
     deps.state.ids.pin(item_id);
+    Ok(granted.path.to_string_lossy().into_owned())
+}
+
+// A plugin's file opens read-only; it is in no `ConfigIds`, so nothing writes it.
+fn open_plugin_file(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String> {
+    let (path, _plugin) = deps.state.plugin_files.file(item_id).ok_or(GONE)?;
+    let real = fs::canonicalize(&path).map_err(|_| GONE)?;
+    let inside = plugins_folder(&deps.roots().config)
+        .is_some_and(|dir| real.starts_with(&dir) && real != dir);
+    if !inside {
+        return Err(TEXT_OUTSIDE.to_string());
+    }
+    let (_, granted) = deps.viewer.admit_config(&real)?;
     Ok(granted.path.to_string_lossy().into_owned())
 }
 
@@ -180,6 +204,8 @@ fn new_file(
                 String::new(),
             )
         }
+        ItemKind::Keybindings => (config.join("keybindings.json"), "{}\n".to_string()),
+        ItemKind::SkillFile => return Err(NOT_AVAILABLE.to_string()),
     })
 }
 
@@ -190,6 +216,8 @@ pub fn new_with(
     name: &str,
 ) -> Result<Preview, String> {
     match (target.level, kind) {
+        (Level::User, ItemKind::Keybindings) => {}
+        (_, ItemKind::Keybindings) => return Err(TEXT_KEYS_USER_ONLY.to_string()),
         (Level::Managed | Level::CommandLine, _) => return Err(TEXT_MANAGED.to_string()),
         (Level::Local, ItemKind::Settings | ItemKind::Instructions) => {}
         (Level::Local, _) => return Err(TEXT_LOCAL_KINDS.to_string()),
@@ -198,6 +226,8 @@ pub fn new_with(
     let (path, text) = new_file(deps, target, kind, name)?;
     check_target(&path, &deps.roots(), deps.known)?;
     let entry = entry_at(deps, &path)?;
+    ruled(deps, &entry.path, entry.level)?;
+    ruled(deps, &entry.path, target.level)?;
     if fs::symlink_metadata(&entry.path).is_ok() {
         let exists = vec![problem("", TEXT_EXISTS)];
         return previewed(deps, entry, None, None, None, None, false, exists);
@@ -213,10 +243,12 @@ pub fn new_with(
         true,
         Vec::new(),
     )
+    .map(|p| ruled_at(deps, p, target.level))
 }
 
 pub fn delete_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Preview, String> {
     let entry = entry_of(deps, item_id)?;
+    ruled(deps, &entry.path, entry.level)?;
     check_target(&entry.path, &deps.roots(), deps.known)?;
     let bytes = read_capped(&entry.path, limit_of(entry.kind))?.ok_or(GONE)?;
     let old = decode(&bytes).ok_or(UNREADABLE)?;
@@ -235,6 +267,7 @@ pub fn restore_with(
     backup_id: &str,
 ) -> Result<Preview, String> {
     let entry = entry_of(deps, item_id)?;
+    ruled(deps, &entry.path, entry.level)?;
     check_target(&entry.path, &deps.roots(), deps.known)?;
     let bytes = deps
         .state

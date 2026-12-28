@@ -1,0 +1,413 @@
+{
+  "history": [
+    {
+      "seq": 1,
+      "event": {
+        "kind": "userPrompt",
+        "text": "run sample"
+      }
+    },
+    {
+      "seq": 2,
+      "event": {
+        "kind": "commands",
+        "commands": [
+          {
+            "name": "compact",
+            "description": "Sample",
+            "argumentHint": ""
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "event": {
+        "kind": "models",
+        "models": [
+          {
+            "value": "default",
+            "displayName": "Default",
+            "description": "Sample",
+            "effortLevels": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "resolvedModel": "sample-model"
+          }
+        ],
+        "current": "default",
+        "effort": null
+      }
+    },
+    {
+      "seq": 4,
+      "event": {
+        "kind": "models",
+        "models": [
+          {
+            "value": "default",
+            "displayName": "Default",
+            "description": "Sample",
+            "effortLevels": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "resolvedModel": "sample-model"
+          }
+        ],
+        "current": "default",
+        "effort": "medium"
+      }
+    },
+    {
+      "seq": 5,
+      "event": {
+        "kind": "ready",
+        "agentSessionId": "00000000-0000-4000-8000-000000000000",
+        "model": "sample-model",
+        "permissionMode": "default",
+        "cwd": "/home/someone/beta-project",
+        "mcpServers": [],
+        "slashCommands": [
+          "compact",
+          "clear"
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "event": {
+        "kind": "commands",
+        "commands": [
+          {
+            "name": "compact",
+            "description": "Sample",
+            "argumentHint": ""
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 8,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0001",
+        "blocks": [
+          {
+            "type": "toolUse",
+            "id": "toolu_sample_0001",
+            "name": "Bash",
+            "input": {
+              "command": "echo sample",
+              "description": "Run echo sample"
+            }
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 9,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": null
+      }
+    },
+    {
+      "seq": 10,
+      "event": {
+        "kind": "toolResult",
+        "toolUseId": "toolu_sample_0001",
+        "text": "sample",
+        "isError": false
+      }
+    },
+    {
+      "seq": 11,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 12,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0002",
+        "blocks": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 13,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": null
+      }
+    },
+    {
+      "seq": 14,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 15,
+      "event": {
+        "kind": "turnEnd",
+        "isError": false,
+        "durationMs": 100,
+        "costUsd": 0.0001,
+        "text": "ok"
+      }
+    },
+    {
+      "seq": 16,
+      "event": {
+        "kind": "userPrompt",
+        "text": "fail sample"
+      }
+    },
+    {
+      "seq": 17,
+      "event": {
+        "kind": "ready",
+        "agentSessionId": "00000000-0000-4000-8000-000000000000",
+        "model": "sample-model",
+        "permissionMode": "default",
+        "cwd": "/home/someone/beta-project",
+        "mcpServers": [],
+        "slashCommands": [
+          "compact",
+          "clear"
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 19,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0003",
+        "blocks": [
+          {
+            "type": "toolUse",
+            "id": "toolu_sample_0002",
+            "name": "Bash",
+            "input": {
+              "command": "exit 3",
+              "description": "Run exit 3"
+            }
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 20,
+      "event": {
+        "kind": "permissionRequest",
+        "requestId": "req-1",
+        "toolName": "Bash",
+        "input": {
+          "command": "exit 3",
+          "description": "Run exit 3"
+        },
+        "canAllowAlways": true,
+        "reason": "This command requires approval"
+      }
+    },
+    {
+      "seq": 21,
+      "event": {
+        "kind": "responded",
+        "requestId": "req-1",
+        "response": {
+          "kind": "permission",
+          "decision": "allowOnce"
+        }
+      }
+    },
+    {
+      "seq": 22,
+      "event": {
+        "kind": "toolResult",
+        "toolUseId": "toolu_sample_0002",
+        "text": "Exit code 3",
+        "isError": true
+      }
+    },
+    {
+      "seq": 23,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 24,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0004",
+        "blocks": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 25,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 26,
+      "event": {
+        "kind": "turnEnd",
+        "isError": false,
+        "durationMs": 100,
+        "costUsd": 0.0001,
+        "text": "ok"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000002",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "fail sample"
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000002",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "PreToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "exit 3",
+        "description": "Run exit 3"
+      },
+      "tool_use_id": "toolu_sample_0002"
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000002",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "exit 3",
+        "description": "Run exit 3"
+      },
+      "permission_suggestions": [
+        {
+          "type": "addRules",
+          "rules": [
+            {
+              "toolName": "Bash",
+              "ruleContent": "exit 3"
+            }
+          ],
+          "behavior": "allow",
+          "destination": "localSettings"
+        }
+      ]
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000002",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "PostToolUseFailure",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "exit 3",
+        "description": "Run exit 3"
+      },
+      "tool_use_id": "toolu_sample_0002",
+      "error": "Exit code 3",
+      "is_interrupt": false,
+      "duration_ms": 11
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000002",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "ok",
+      "background_tasks": [],
+      "session_crons": []
+    }
+  ]
+}

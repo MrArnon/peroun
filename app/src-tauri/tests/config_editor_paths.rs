@@ -32,7 +32,7 @@ fn grant_in(w: &World, path: &Path, folder: &Path) -> String {
 }
 
 fn opened(w: &World, id: &str) -> Result<Value, String> {
-    editor_open_routed(&w.viewer, id, &w.known, &w.roots())
+    editor_open_routed(&w.viewer, id, &w.known, &w.roots(), &|_| None)
         .map(|text| serde_json::to_value(text).unwrap())
 }
 

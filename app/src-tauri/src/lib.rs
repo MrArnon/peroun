@@ -142,6 +142,7 @@ pub fn run() {
             let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
             let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
             app.manage(state::config_state(&app_data, &config_dir));
+            config::watch::start(app.handle());
             app.manage(agents::AgentsState::load(config_dir.clone()));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             app.manage(AttachmentState::default());
@@ -352,7 +353,15 @@ pub fn run() {
             config::config_hook_remove,
             config::config_hook_set_on,
             config::config_hook_sample,
-            config::config_hook_run
+            config::config_hook_run,
+            config::config_plugin_items,
+            config::config_deleted,
+            config::config_restore_deleted,
+            config::config_sample_sessions,
+            config::config_hook_session_sample,
+            config::config_move_key,
+            config::config_other_agents,
+            config::config_other_text
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

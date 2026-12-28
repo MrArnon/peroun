@@ -123,6 +123,7 @@ fn overview_live(
         profiles,
         scratch: &w.scratch,
         provenance,
+        rulings: None,
     };
     let folder = folder.map(|f| f.to_string_lossy().into_owned());
     overview_with(&deps, folder.as_deref()).map(|o| serde_json::to_value(&o).unwrap())
@@ -252,6 +253,9 @@ fn overview_shapes() {
         "problem",
         "readOnly",
         "shadowedBy",
+        "plugin",
+        "parent",
+        "importSpec",
     ]);
     let kinds = [
         "settings",
@@ -513,6 +517,7 @@ fn overview_needs_a_known_folder() {
         profiles: &[],
         scratch: &w.scratch,
         provenance: &prov,
+        rulings: None,
     };
     let unknown = unknown.to_string_lossy().into_owned();
     for folder in [unknown.as_str(), "work/fake-project", "fake-relative"] {
@@ -959,6 +964,7 @@ fn stamps_change_only_with_files() {
         profiles: &[],
         scratch: &w.scratch,
         provenance: &prov,
+        rulings: None,
     };
     let folder = w.project.to_string_lossy().into_owned();
     let stamps = || stamps_with(&deps, Some(folder.as_str())).unwrap();

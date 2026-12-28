@@ -41,8 +41,8 @@ impl Consent for NativeConsent {
         )
     }
 
-    fn confirm_run(&self, command: &str) -> bool {
-        let body = run_text(command);
+    fn confirm_run(&self, command: &str, shell: &str) -> bool {
+        let body = run_text(command, shell);
         ask(
             &self.0,
             TEXT_CONFIRM_RUN_TITLE,
@@ -56,9 +56,7 @@ impl Consent for NativeConsent {
 fn shown(s: &str) -> String {
     s.chars()
         .map(|c| {
-            let hidden = c.is_control()
-                || peroun_cli::text::is_invisible_format(c)
-                || ('\u{e0000}'..='\u{e007f}').contains(&c);
+            let hidden = c.is_control() || peroun_cli::text::is_invisible_format(c);
             match hidden {
                 true => format!("<U+{:04X}>", u32::from(c)),
                 false => c.to_string(),

@@ -25,15 +25,17 @@ pub fn clean_line(s: &str, max_bytes: usize) -> String {
     cut(line, max_bytes)
 }
 
-/// Bidi controls and zero-width characters that can hide or reorder text.
+/// Bidi controls, zero-width and tag characters that can hide or reorder text.
 pub fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
-        '\u{200b}'..='\u{200f}'
+        '\u{61c}'
+            | '\u{200b}'..='\u{200f}'
             | '\u{202a}'..='\u{202e}'
             | '\u{2060}'..='\u{2064}'
             | '\u{2066}'..='\u{2069}'
             | '\u{feff}'
+            | '\u{e0000}'..='\u{e007f}'
     )
 }
 
@@ -45,7 +47,6 @@ fn strip(s: &str) -> String {
             ESC => skip_escape(&mut chars),
             '\n' | '\t' => out.push(c),
             c if c < ' ' || ('\u{7f}'..='\u{9f}').contains(&c) => {}
-            '\u{61c}' => {}
             c if is_invisible_format(c) => {}
             c => out.push(c),
         }

@@ -417,16 +417,17 @@ which programs may run, and how, is [ADR 0016](adr/0016-agent-programs.md).
 ## Agent configuration
 
 The default agent's own configuration, read and edited in place. The design and its decisions are
-in the [agent configuration spec](specs/2026-12-30-agent-configuration.md); why Peroun writes the
-files itself is [ADR 0018](adr/0018-agent-configuration-writes.md).
+in the [agent configuration spec](specs/2026-12-30-agent-configuration.md) and its
+[follow-up](specs/2027-01-03-agent-configuration-follow-up.md); why Peroun writes the files itself
+is [ADR 0018](adr/0018-agent-configuration-writes.md).
 
 - **The view.** "Agent configuration" in the activity bar opens the lazy `ConfigView` for
-  "Everywhere" or one known folder, with the Settings, Hooks and Files tabs. `config_overview`
-  answers the levels (managed, command line, local, project, user), each level's files and items,
-  the masked settings and the hooks; rows carry ids (`cfg-<n>`) the core maps to canonical paths,
-  so the web view never sends a path back. While the view is visible, `config_stamps` compares
-  sizes and modification times every 5 s, opening no file, and the overview is read again only
-  when they changed.
+  "Everywhere" or one known folder, with the Settings, Hooks, Files and Other agents tabs.
+  `config_overview` answers the levels (managed, command line, local, project, user), each level's
+  files and items, the masked settings and the hooks; rows carry ids (`cfg-<n>`) the core maps to
+  canonical paths, so the web view never sends a path back. While the view is visible,
+  `config_stamps` compares sizes and modification times every 5 s, opening no file, and the overview
+  is read again only when they changed.
 - **Levels and provenance.** `peroun-config` is pure: roots from the environment the agent host
   gives the sidecar, the scan within fixed caps, a link out of a level's root listed read-only. For
   which level sets which key, the core asks the sidecar's `config/resolve`, which calls the agent's
@@ -455,18 +456,103 @@ files itself is [ADR 0018](adr/0018-agent-configuration-writes.md).
   in `agent-config.json` in Peroun's config folder (at most 1,000 records); turning it on puts it
   back at the end of its group after the native confirmation.
 - **Test-runs.** `config/run.rs` runs one command hook at a time after a native confirmation every
-  time: `/bin/sh -c` in a new `0700` scratch folder under `config-runs` in the app's cache folder,
-  the sample on standard input, an environment without Peroun's variables, connection settings,
-  agent sockets or secret-looking values, for the hook's timeout or 60 s, 64 KiB of each output
-  kept, the process group ended at the limit. It is not a sandbox. On Windows it is refused for
-  now.
+  time, which names the shell by its full path: in a new `0700` scratch folder under `config-runs`
+  in the app's cache folder, the sample on standard input, an environment without Peroun's
+  variables, connection settings, agent sockets or secret-looking values, for the hook's timeout or
+  60 s, 64 KiB of each output kept, the whole tree ended at the limit. It is not a sandbox. Which
+  hooks can run, and through which shell, is one rule in the crate,
+  `peroun_config::hooks::Hook::run_shell`, that the overview's "Test run" and the run both call: a
+  command hook of a known event with no `args` runs with no `shell` (the default), `"bash"` or
+  `"powershell"`; any other `shell`, and every other hook, is refused with its line. `hook_shell`
+  answers the program: on macOS and Linux `/bin/sh -c` for the default and `bash` (the agent runs
+  both that way), and `pwsh`, else `powershell`, on the environment's `PATH` with `-NoProfile
+  -NonInteractive -ExecutionPolicy Bypass -Command` and the agent's exit-2 suffix. Whether the
+  program exists is decided at the run (`TEXT_NO_SHELL`), so a row can offer "Test run" on a machine
+  that lacks it. The result names the shell by its short label (`HookRun.shell`).
+- **The Windows run.** The same `run_with` as on Unix, the variables compared without regard to
+  case. The default and `bash` run through `git`'s `bash.exe` with `-c`, searched in the agent's
+  order (P8-S2's E1): `CLAUDE_CODE_GIT_BASH_PATH` when it names an absolute file, then
+  `bin\bash.exe` of the install whose `git.exe` is on `PATH`, then `Git\bin\bash.exe` under
+  `ProgramFiles` and `ProgramFiles(x86)`; `bash` without `git` answers `TEXT_NO_SHELL`.
+  `"powershell"`, and the default without `git`, run through `pwsh.exe` on `PATH`, then
+  `PowerShell\7\pwsh.exe` and `PowerShell\7-preview\pwsh.exe` under `ProgramFiles`, then
+  `System32\WindowsPowerShell\v1.0\powershell.exe` under `SystemRoot`, with the Unix arguments. The
+  shell starts with no window and is assigned at once to a job object that kills its tree on close
+  (`peroun_winproc::Job::kill_on_close`); after the shell exits or at the limit the job is
+  terminated, and at the limit `guard::kill_tree` (`taskkill /T /F`) also ends what started before
+  the assignment took hold. A process that breaks away from the job can outlive the run.
 - **Restart notices.** After a write `config/notice.rs` finds the open default-agent sessions it
   reaches (every one for the user level, the folder's own for a project file) and sends each one
   `notice` event through the host: whether the change applies now, to new sessions only, or after
   "Restart session", which the session menu offers and which resumes the session in the same tab.
+- **The plugin listing.** `config/plugin_items.rs` answers `config_plugin_items` apart from the
+  overview, when the view opens, its folder changes and on Refresh, never on the stamp poll. It
+  runs Plan 3's `plugin list --json` through the same job runner, timeout and flag as the Plugins
+  view (no scheduler slot), with the folder's canonical path as `cwd` (for "Everywhere" the
+  scratch folder, so only user and managed rows load), and keeps the rows that read
+  `enabled: true` and whose canonical `installPath` lies inside `<config>/plugins/`; the others
+  are counted in a status line, at most 100 plugins are read. `peroun_config::plugins` scans each
+  folder by the documented layout (the manifest's `agents`, `commands` and `skills` paths in place
+  of the default folders, its `hooks` beside `hooks/hooks.json`) with Plan 8's scanner rules.
+  Items are named as the agent offers them (`<plugin>:<name>`), sit after the levels' rows and
+  never shadow them; hook commands are masked word by word. Their ids, `plg-<n>`, live in
+  `ConfigState.plugin_files`, apart from `ConfigIds`, so every write path answers them as unknown;
+  `config_open` opens one read-only with "Part of plugin `<id>`". `installPath` never reaches the
+  web view.
+- **Skill files, imports and keyboard settings.** The scan lists a skill folder's other files
+  (`skillFile`, at most 200, 4 folders deep), saved through the write rule with a backup and no
+  native dialog; `peroun_config::imports::follow` follows an instruction file's `@path` imports as
+  the agent does (4 hops, 100 per file, each file once, Markdown only, 16 MiB of reads per
+  overview). An import outside every config root gets an `imp-<n>` id no path resolves; outside
+  the known folder too, it is decided lexically before any file-system call and is never read or
+  checked for existence. `keybindings.json` is a user-level `keybindings` item, parsed before a
+  save; it applies at once, so no notice names it.
+- **The rulings.** `config/rulings.rs` keeps, for the app run, the read-only lines the overview
+  gave: the user level when the agent reads its user settings from another folder
+  (`TEXT_OTHER_CONFIG_DIR`, for every file of the config folder), and a folder's project level
+  when its settings file is the user's own (`TEXT_SAME_FILE`, for that folder's own project files
+  and its `.claude` folder wherever it leads, not for projects below it; `Local` stays writable).
+  `config_overview` records them through `OverviewDeps.rulings`; every overview replaces the
+  user entries and its folder's own, and one whose provenance fails clears the user entry. A write
+  before any overview asks the provenance once (`ensure_with`); a failed call leaves the level
+  writable. Every write path calls `refusal` first, at the routed file's level and at the level a
+  held preview aimed at: previews (forms, hook switches, key moves) answer the line as a problem;
+  saves, new files, deletes, restores of a live or a deleted file and the off-record switch as an
+  error; the editor opens a ruled file read-only and refuses its save. A ruling can be one
+  overview old.
+- **The key move.** `config/move_key.rs` answers a preview that removes an `ANTHROPIC_API_KEY` or
+  `ANTHROPIC_AUTH_TOKEN` entry, with a new profile (`key-<12 hex digits>`, API key, or Gateway
+  when the file's base URL passes the profile rule). `save_with` runs the hash check and Plan 8's
+  checks first, then reads the value from the checked bytes, saves it through `KeyStore` (the
+  keychain) and reads it back, and only then backs up and writes the file; afterwards it removes
+  the entry from every backup of the file that holds the same value, and the answer says how many
+  it could not rewrite. A keychain failure removes the profile again; a failure after it keeps the
+  key in both places and says so. The value never crosses the web view, a log or the sidecar's
+  pipe.
+- **The watch.** `config/watch.rs` polls on a thread of its own every 5 s while an open
+  default-agent session exists, and forgets its baselines when none is. `peroun_config::stamps`
+  filters the scan's own walk (`walk_paths`): the managed and user levels once per poll, then the
+  folders of the open sessions (at most 64, the oldest session's first), stopping at 5,000 files,
+  memory left out; no file is opened. The first poll after a folder joins sets its baselines. A
+  stamp that differs and then holds for two polls is a change; a settings file is read and
+  compared by `applies::changed` with every `SERVER_KEYS` key removed first, so Plan 3's plugin
+  and marketplace commands are never announced. Categories that apply now are dropped; each
+  session the rest reach gets one line per poll (`TEXT_NOTICE_OUTSIDE`, or
+  `TEXT_NOTICE_OUTSIDE_NEW` when only new sessions need it). Every config write calls
+  `watch.wrote(path)` after it lands, so Peroun's own writes keep Plan 8's notice only.
+- **Deleted files.** `config/deleted.rs` lists, from the backups folder, files whose `path` record
+  no longer exists and that still route to a writable root (at most 1,000, newest first), and
+  restores one as a reviewed new file through the write rule, whenever the app was started.
+- **Other agents.** `peroun_config::others::AGENT_FILES` lists, per Plan 6 agent, the files its
+  makers document at the system, user and project levels; `config_other_agents` answers them with
+  ids of their own (`oth-<n>`) that no write path and no `config_open` knows, and
+  `config_other_text` reads one (1 MiB at most) only while its canonical path stays inside its
+  base with no sign-in name, masked by `masked_lines` for JSON, JSON with comments, TOML and
+  Markdown. `SECRET_ONLY_FILES` are never listed or entered.
 - **Lazy chunks.** `ConfigView` 14 KiB, `ConfigForms` 10 KiB, `HookEditor` 6 KiB, `ConfigDiff`
-  4 KiB, and `ConfigDiffSlot`, `configApi`, `configShared` and `text` 2 KiB each. The first chunk
-  holds their slots; to make room, the chat's `PermissionCard` and `MessageActions` left it.
+  4 KiB, `OtherAgentsTab` 4 KiB, and `ConfigDiffSlot`, `configApi`, `configShared` and `text`
+  2 KiB each. The first chunk holds their slots; to make room, the chat's `PermissionCard` and
+  `MessageActions` left it.
 
 ## Principles
 

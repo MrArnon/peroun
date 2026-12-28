@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { resetApi } from "../workspace/helpers";
 import { overview, TEXT_FALLBACK, TEXT_OTHER_AGENTS } from "./fixtures";
 import { configMocks, resetConfigApi } from "./mocks";
-import { follows, innermost, levelsList, openTab, renderView, section, waitRead } from "./render";
+import { follows, openTab, renderView, section, waitRead } from "./render";
 
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
 vi.mock("../../src/config/configApi", async () => (await import("./mocks")).createConfigApiMock());
@@ -39,8 +39,6 @@ test("other_agents_line", async () => {
   await renderView();
   await waitRead();
   await openTab("Settings");
-  const lines = screen.getAllByText(TEXT_OTHER_AGENTS);
-  expect(lines).toHaveLength(1);
-  const lastLevel = innermost(levelsList(), "/home/fake/.agent");
-  expect(follows(lastLevel, lines[0] as HTMLElement)).toBe(true);
+  // The Other agents tab replaced this line.
+  expect(screen.queryAllByText(TEXT_OTHER_AGENTS)).toHaveLength(0);
 });

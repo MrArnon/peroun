@@ -119,3 +119,37 @@ pub const CODE_FIELDS: [&str; 4] = ["hooks", "allowed-tools", "permissionMode", 
 
 /// Starts a command's or skill's shell line, `` !`…` ``.
 pub const SHELL_LINE_PREFIX: &str = "!";
+
+pub const MAX_PLUGINS: usize = 100;
+pub const MAX_SKILL_FILES: usize = 200;
+pub const MAX_SKILL_DEPTH: usize = 4;
+pub const MAX_IMPORT_DEPTH: usize = 4;
+pub const MAX_IMPORTS: usize = 100;
+pub const MAX_OTHER_FILES: usize = 50;
+pub const MAX_OTHER_FILE_BYTES: usize = 1_048_576;
+pub const MAX_WATCHED_FILES: usize = 5_000;
+
+/// Other agents' files never listed, as they hold sign-in data; compared in any case.
+pub const SECRET_ONLY_FILES: [&str; 18] = [
+    "auth.json",
+    ".env",
+    "oauth_creds.json",
+    "google_accounts.json",
+    "gemini-credentials.json",
+    "mcp-oauth-tokens.json",
+    "subscription_credentials.json",
+    "installation_id",
+    "config.json",
+    "providers.json",
+    "mcp-oauth-config",
+    "mcp-secrets",
+    "oidc_tokens.json",
+    "oidc_tokens.sealed.json",
+    "mcp_oauth_tokens.json",
+    "auth_mechanism.json",
+    "credentials",
+    "device_id",
+];
+
+/// Environment keys a settings file may hold that can move into a connection profile's key.
+pub const MOVABLE_KEYS: [&str; 2] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];

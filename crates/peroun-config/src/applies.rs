@@ -19,6 +19,7 @@ pub enum Category {
     Skills,
     OutputStyles,
     Other,
+    Keybindings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,9 +32,11 @@ pub enum Applies {
 
 pub fn applies(c: Category) -> Applies {
     match c {
-        Category::Permissions | Category::Environment | Category::Hooks | Category::OutputStyle => {
-            Applies::Now
-        }
+        Category::Permissions
+        | Category::Environment
+        | Category::Hooks
+        | Category::OutputStyle
+        | Category::Keybindings => Applies::Now,
         Category::Model | Category::Agents => Applies::NewSession,
         Category::Instructions
         | Category::Memory

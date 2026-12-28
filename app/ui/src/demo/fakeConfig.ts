@@ -6,11 +6,16 @@ import type {
   Level,
   LevelInfo,
   Masked,
+  OtherAgents,
+  OtherText,
+  PluginItems,
   Reach,
+  SessionSample,
   SettingRow,
   SettingsView,
 } from "../config/types";
-import { type DemoItem, FAKE_TOKEN, type OffHook } from "./configData";
+import { type DemoItem, FAKE_KEY, FAKE_TOKEN, type OffHook } from "./configData";
+import type { DemoDeleted } from "./configExtras";
 
 /** The configuration commands' answers: the files, the hooks turned off and a test-run's result. */
 export type ConfigFake = {
@@ -21,7 +26,15 @@ export type ConfigFake = {
   reach?: Reach;
   /** The item an editor's check is about: the demo opens one config file in the editor. */
   check?: string;
+  plugins: PluginItems;
+  others: OtherAgents;
+  otherTexts: Record<string, OtherText>;
+  deleted?: DemoDeleted[];
+  /** The test-run sample each open session gives, by session key. */
+  sessionSamples?: Record<string, SessionSample>;
 };
+
+export const NOT_HERE = "The demo does not change this file";
 
 type Json = Record<string, unknown>;
 
@@ -38,7 +51,8 @@ export const parse = (text: string): Json => {
   const v: unknown = text.trim() === "" ? {} : JSON.parse(text);
   return isObject(v) ? v : {};
 };
-export const masked = (text: string) => text.replaceAll(FAKE_TOKEN, MASK);
+export const masked = (text: string) =>
+  text.replaceAll(FAKE_TOKEN, MASK).replaceAll(FAKE_KEY, MASK);
 
 function leaves(value: Json, prefix: string[] = []): [string[], unknown][] {
   return Object.entries(value).flatMap(([k, v]): [string[], unknown][] =>

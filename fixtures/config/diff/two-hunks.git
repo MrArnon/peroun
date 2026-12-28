@@ -1,0 +1,22 @@
+diff --git a/two-hunks.old b/two-hunks.new
+index 73e4ed82..f95bac11 100644
+--- a/two-hunks.old
++++ b/two-hunks.new
+@@ -4,7 +4,7 @@ first context
+   filler 3
+   filler 4
+   filler 5
+-  change one old
++  change one new
+   filler 1
+   filler 2
+   filler 3
+@@ -21,7 +21,7 @@ second context
+   filler 3
+   filler 4
+   filler 5
+-  change two old
++  change two new
+   filler 1
+   filler 2
+   filler 3

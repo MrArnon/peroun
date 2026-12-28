@@ -11,7 +11,9 @@ use super::limits::{REVERT_NEW_FILE, REVERT_OUTSIDE};
 use crate::changes::{git_error_message, with_git};
 use crate::check_known;
 use crate::config::types::ConfigDeps;
-use crate::editor::save::{CANNOT_SAVE, NOT_SAVED, editor_open_routed, editor_save_routed};
+use crate::editor::save::{
+    CANNOT_SAVE, NOT_SAVED, config_refusal, editor_open_routed, editor_save_routed,
+};
 use crate::editor::{EditBase, LineEnds, SaveOutcome, WriteEnds};
 use crate::viewer::access::watch_page_loads;
 
@@ -52,7 +54,9 @@ pub fn change_revert_with(
     base_hash: &str,
     diff: &dyn Fn(&str, &str) -> Result<FileDiff, String>,
 ) -> Result<RevertOutcome, String> {
-    let opened = match editor_open_routed(deps.viewer, id, deps.known, &deps.roots()) {
+    let roots = deps.roots();
+    let ruled = |p: &Path| config_refusal(deps.state, &roots, deps.known, p);
+    let opened = match editor_open_routed(deps.viewer, id, deps.known, &roots, &ruled) {
         Ok(opened) => opened,
         Err(line) => return refused(line),
     };

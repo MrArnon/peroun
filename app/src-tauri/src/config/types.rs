@@ -10,9 +10,10 @@ use peroun_paths::Env;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{backups, ids, off, previews};
+use super::{backups, ids, off, others, plugin_items, previews, rulings, watch};
 use crate::LiveSession;
 use crate::changes::FileDiff;
+use crate::profiles::{Profile, ProfileStore};
 use crate::viewer::access::ViewerState;
 
 pub const MAX_OFF_HOOKS: usize = 1_000;
@@ -28,6 +29,14 @@ pub const MAX_BACKUP_BYTES: u64 = 67_108_864;
 pub const MIN_MASKED_VALUE_CHARS: usize = 8;
 pub const MAX_CONFIRM_CHARS: u32 = 4_000;
 pub const MAX_CONFIRM_LINES: u32 = 40;
+pub const MAX_IMPORT_BYTES_TOTAL: u64 = 16_777_216;
+pub const OUTSIDE_POLL_MS: u64 = 5_000;
+pub const OUTSIDE_SETTLE_POLLS: u32 = 2;
+pub const MAX_WATCHED_FOLDERS: usize = 64;
+pub const MAX_SAMPLE_HISTORY: usize = 2_000;
+pub const MAX_FUNC_CONTEXT_BYTES: usize = 80;
+pub const MAX_DELETED_LISTED: usize = 1_000;
+pub const MAX_PROFILE_NAME_CHARS: usize = 64;
 
 /// Variables a test-run's child never gets: agent sockets that would hand it the owner's keys.
 /// An entry starting with `_` matches as a suffix.
@@ -52,7 +61,6 @@ pub const TEXT_DUPLICATE: &str = "This file sets `{key}` twice; edit it as text"
 pub const TEXT_EXISTS: &str = "A file of that name exists";
 pub const TEXT_SKILL_FILES: &str = "This skill has other files; delete it in your file manager";
 pub const TEXT_NO_SHELL: &str = "Test runs need the shell the agent uses, which was not found";
-pub const TEXT_NO_WINDOWS_RUN: &str = "Test runs are not available on Windows yet";
 pub const TEXT_FALLBACK: &str =
     "The agent's own order could not be read; this is the documented order";
 /// `{list}` is the changed categories, joined.
@@ -79,6 +87,45 @@ pub const TEXT_UNPLACED: &str =
     "Peroun cannot tell how the agent reads this file; edit it outside Peroun";
 pub const TEXT_CONFIRM_TOO_LONG: &str =
     "This change is too long to confirm here; save it in smaller parts";
+
+/// `{list}` is the changed categories, joined.
+pub const TEXT_NOTICE_OUTSIDE: &str = "Agent configuration changed outside Peroun ({list}). \
+                                       Restart the session to use it: Session menu, Restart \
+                                       session.";
+pub const TEXT_NOTICE_OUTSIDE_NEW: &str = "Agent configuration changed outside Peroun ({list}). \
+                                           New sessions use it; this one keeps what it started \
+                                           with.";
+/// `{id}` is the plugin's id.
+pub const TEXT_PLUGIN_READ_ONLY: &str = "Part of plugin `{id}`; change it through the plugin";
+pub const TEXT_IMPORT_MISSING: &str = "Not found; the agent skips it";
+pub const TEXT_IMPORT_OUTSIDE: &str = "Outside the agent's folders; open it from the file tree";
+pub const TEXT_IMPORT_REPEAT: &str = "Already imported";
+pub const TEXT_OTHER_READ_ONLY: &str =
+    "Read-only. Peroun shows these files; each agent reads them itself.";
+pub const TEXT_OTHER_UNDOCUMENTED: &str = "This agent does not document its configuration files";
+pub const TEXT_OTHER_UNKNOWN: &str = "Peroun does not know this agent's files yet";
+pub const TEXT_NOT_TEXT: &str = "This file is not text";
+pub const TEXT_KEY_NOT_STORED: &str =
+    "The key could not be stored in the system keychain; nothing changed";
+/// `{name}` is the profile's name.
+pub const TEXT_KEY_IN_BOTH: &str =
+    "The profile `{name}` holds the key; the settings file still holds it too";
+/// `{name}` is the profile's name.
+pub const TEXT_KEY_WARNING: &str = "Sessions that use your own settings no longer get this key; \
+                                    start them with the profile `{name}` instead.";
+/// `{event}` is the hook's event.
+pub const TEXT_NO_SAMPLE: &str = "This session has nothing to sample for `{event}` yet";
+pub const TEXT_SAMPLE_PATTERN: &str = "This matcher is a pattern; the newest call was taken";
+pub const TEXT_SAMPLE_TOO_LARGE: &str = "This sample is too large to run; edit it";
+pub const TEXT_SHELL_REFUSED: &str = "This system's agent does not run this hook's `shell`";
+pub const TEXT_IMPORT_BUDGET: &str = "Imports past 16 MiB were listed, not read";
+/// `{count}` is how many backups still hold the key.
+pub const TEXT_KEY_BACKUPS_LEFT: &str =
+    "{count} backups of this file still hold the key; delete them from Backups";
+/// `{name}` is the profile's name.
+pub const TEXT_KEY_PROFILE_LEFT: &str = "The key could not be stored in the system keychain, and \
+                                         the new profile `{name}` could not be removed; delete it \
+                                         in Connection profiles";
 
 pub const TEXT_CONFIRM_CODE_TITLE: &str = "Save a code change?";
 pub const TEXT_CONFIRM_CODE: &str = "Save a change the agent acts on at its next start? It can \
@@ -112,6 +159,7 @@ pub const CATEGORY_WORDS: &[(Category, &str)] = &[
     (Category::Commands, "commands"),
     (Category::Skills, "skills"),
     (Category::OutputStyles, "output styles"),
+    (Category::Keybindings, "keyboard settings"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,6 +174,12 @@ pub struct ConfigItem {
     pub problem: Option<String>,
     pub read_only: Option<String>,
     pub shadowed_by: Option<Level>,
+    /// The plugin's id, for an item a plugin brings.
+    pub plugin: Option<String>,
+    /// The item id of the skill or the importing file.
+    pub parent: Option<String>,
+    /// The `@…` text of an import.
+    pub import_spec: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -189,6 +243,7 @@ pub struct HookRow {
     pub on: bool,
     pub editable: bool,
     pub runnable: bool,
+    pub plugin: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -334,10 +389,16 @@ pub struct Preview {
     rename_all_fields = "camelCase"
 )]
 pub enum ConfigSaved {
-    Saved { item_id: String },
+    Saved {
+        item_id: String,
+        /// A key move's warning.
+        warning: Option<String>,
+    },
     Conflict,
     Cancelled,
-    Invalid { problems: Vec<Problem> },
+    Invalid {
+        problems: Vec<Problem>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -395,6 +456,8 @@ pub struct HookRun {
     pub decision: Option<String>,
     /// An output was still held open after the exit; reading stopped.
     pub still_open: bool,
+    /// The shell's short label.
+    pub shell: Option<String>,
 }
 
 /// One source the agent's merge read, as the sidecar answers it.
@@ -426,6 +489,93 @@ pub struct ConfigProvenance {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginItems {
+    pub items: Vec<ConfigItem>,
+    pub hooks: Vec<HookRow>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedFile {
+    pub id: String,
+    pub level: Level,
+    pub kind: ItemKind,
+    pub label: String,
+    pub path: String,
+    pub backups: Vec<Backup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleSession {
+    pub key: String,
+    pub label: String,
+}
+
+/// `note` is the pattern line, when the matcher was a pattern.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSample {
+    pub sample: String,
+    pub note: Option<String>,
+}
+
+// The sample carries a session's values unmasked, so only its size prints.
+impl std::fmt::Debug for SessionSample {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionSample")
+            .field("sample_bytes", &self.sample.len())
+            .field("note", &self.note)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OtherLevel {
+    System,
+    User,
+    Project,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherFile {
+    pub id: String,
+    pub level: OtherLevel,
+    pub label: String,
+    pub path: String,
+    pub exists: bool,
+    pub bytes: Option<u64>,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherAgent {
+    pub id: String,
+    pub installed: bool,
+    pub files: Vec<OtherFile>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherAgents {
+    pub agents: Vec<OtherAgent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherText {
+    pub text: String,
+    pub masked: usize,
+    pub cut: bool,
+}
+
 /// What the configuration commands share for the app's run.
 pub struct ConfigState {
     pub ids: ids::ConfigIds,
@@ -436,6 +586,10 @@ pub struct ConfigState {
     pub running: Mutex<()>,
     pub off: off::OffRecords,
     pub backups: backups::Backups,
+    pub rulings: rulings::Rulings,
+    pub watch: watch::Watch,
+    pub other_ids: others::OtherIds,
+    pub plugin_files: plugin_items::PluginFiles,
 }
 
 impl ConfigState {
@@ -447,6 +601,10 @@ impl ConfigState {
             running: Mutex::new(()),
             off: off::OffRecords::open(records),
             backups: backups::Backups::new(backups_dir),
+            rulings: rulings::Rulings::default(),
+            watch: watch::Watch::new(),
+            other_ids: others::OtherIds::default(),
+            plugin_files: plugin_items::PluginFiles::default(),
         }
     }
 }
@@ -489,7 +647,7 @@ impl std::fmt::Debug for CodeChange {
 pub trait Consent: Send + Sync {
     fn confirm_code(&self, changes: &[CodeChange]) -> bool;
     fn confirm_secret(&self, names: &[String]) -> bool;
-    fn confirm_run(&self, command: &str) -> bool;
+    fn confirm_run(&self, command: &str, shell: &str) -> bool;
 }
 
 /// What a config write needs, taken as arguments so it runs without the app.
@@ -502,6 +660,48 @@ pub struct ConfigDeps<'a> {
     pub live: &'a [LiveSession],
     pub announce: &'a dyn Fn(&Written),
     pub now_ms: u64,
+    pub keys: &'a dyn KeyStore,
+}
+
+/// Where a moved key goes: a connection profile and its keychain entry.
+pub trait KeyStore: Send + Sync {
+    fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String>;
+    fn read_key(&self, profile_id: &str) -> Result<Option<String>, String>;
+    fn forget(&self, profile_id: &str) -> Result<(), String>;
+}
+
+const NOT_AVAILABLE_KEYS: &str = "Not available";
+
+/// Refuses every call, for a run without the profile store.
+pub struct NoKeys;
+
+impl KeyStore for NoKeys {
+    fn save_key(&self, _profile: Profile, _secret: &str) -> Result<(), String> {
+        Err(NOT_AVAILABLE_KEYS.to_string())
+    }
+    fn read_key(&self, _profile_id: &str) -> Result<Option<String>, String> {
+        Err(NOT_AVAILABLE_KEYS.to_string())
+    }
+    fn forget(&self, _profile_id: &str) -> Result<(), String> {
+        Err(NOT_AVAILABLE_KEYS.to_string())
+    }
+}
+
+/// The app's profiles, their keys in the keychain handle the store writes through.
+pub struct ProfileKeys<'a> {
+    pub profiles: &'a ProfileStore,
+}
+
+impl KeyStore for ProfileKeys<'_> {
+    fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String> {
+        self.profiles.save(profile, Some(secret.to_string()))
+    }
+    fn read_key(&self, profile_id: &str) -> Result<Option<String>, String> {
+        self.profiles.read_secret(profile_id)
+    }
+    fn forget(&self, profile_id: &str) -> Result<(), String> {
+        self.profiles.delete(profile_id)
+    }
 }
 
 impl ConfigDeps<'_> {

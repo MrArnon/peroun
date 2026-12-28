@@ -705,7 +705,15 @@ export const editorExit = () => invoke<void>("editor_exit");
 // `config/types.ts` and call the core only through `config/configApi.ts`.
 export type Level = "managed" | "commandLine" | "local" | "project" | "user";
 export type ItemKind =
-  "settings" | "instructions" | "memory" | "agent" | "command" | "skill" | "outputStyle";
+  | "settings"
+  | "instructions"
+  | "memory"
+  | "agent"
+  | "command"
+  | "skill"
+  | "outputStyle"
+  | "skillFile"
+  | "keybindings";
 export type ConfigItem = {
   id: string;
   level: Level;
@@ -716,6 +724,12 @@ export type ConfigItem = {
   problem: string | null;
   readOnly: string | null;
   shadowedBy: Level | null;
+  // the plugin's id for an item a plugin brings
+  plugin?: string | null;
+  // the skill's or importing file's item id
+  parent?: string | null;
+  // the `@…` text of an import
+  importSpec?: string | null;
 };
 export type LevelInfo = {
   level: Level;
@@ -751,6 +765,7 @@ export type HookRow = {
   on: boolean;
   editable: boolean;
   runnable: boolean;
+  plugin?: string | null;
 };
 // allHooksOff: every level whose file sets disableAllHooks: true
 export type ConfigOverview = {
@@ -788,7 +803,8 @@ export type Preview = {
   reach: Reach;
 };
 export type ConfigSaved =
-  | { kind: "saved"; itemId: string }
+  // warning: a key move's warning
+  | { kind: "saved"; itemId: string; warning?: string | null }
   | { kind: "conflict" }
   | { kind: "cancelled" }
   | { kind: "invalid"; problems: Problem[] };
@@ -812,4 +828,37 @@ export type HookRun = {
   outcome: "continues" | "context" | "blocks" | "error";
   decision: string | null;
   stillOpen: boolean;
+  // the shell's short label
+  shell?: string | null;
 };
+export type PluginItems = { items: ConfigItem[]; hooks: HookRow[]; status: string | null };
+export type DeletedFile = {
+  id: string;
+  level: Level;
+  kind: ItemKind;
+  label: string;
+  path: string;
+  backups: Backup[];
+};
+export type SampleSession = { key: string; label: string };
+// note: the pattern line
+export type SessionSample = { sample: string; note: string | null };
+export type OtherLevel = "system" | "user" | "project";
+export type OtherFile = {
+  id: string;
+  level: OtherLevel;
+  label: string;
+  path: string;
+  exists: boolean;
+  bytes: number | null;
+  problem: string | null;
+};
+// note: the agent documents no configuration files, or null
+export type OtherAgent = {
+  id: string;
+  installed: boolean;
+  files: OtherFile[];
+  note: string | null;
+};
+export type OtherAgents = { agents: OtherAgent[] };
+export type OtherText = { text: string; masked: number; cut: boolean };

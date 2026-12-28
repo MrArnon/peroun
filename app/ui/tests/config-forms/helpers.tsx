@@ -28,6 +28,7 @@ export const api = {
   configHookSetOn: vi.fn(),
   configHookSample: vi.fn(),
   configHookRun: vi.fn(),
+  configPluginItems: vi.fn(),
 };
 
 export const configApiMock = () => api;
@@ -44,6 +45,7 @@ export function resetApi() {
   api.configBackups.mockResolvedValue([]);
   api.configForgetBackups.mockResolvedValue(undefined);
   api.configPickFolder.mockResolvedValue(null);
+  api.configPluginItems.mockResolvedValue({ items: [], hooks: [], status: null });
 }
 
 export function fresh() {

@@ -1,0 +1,9 @@
+diff --git a/first-line.old b/first-line.new
+index 0b8e326d..955342f1 100644
+--- a/first-line.old
++++ b/first-line.new
+@@ -1,3 +1,3 @@
+-old first
++new first
+ second
+ third

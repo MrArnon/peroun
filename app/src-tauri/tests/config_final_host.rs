@@ -4,14 +4,14 @@ use std::fs;
 use std::sync::atomic::Ordering;
 
 use config_common::*;
-use peroun_config::hooks::hooks_of;
+use peroun_config::hooks::{HookShell, hooks_of};
 use peroun_config::locations::memory_dir;
 use peroun_config::{ItemKind, Level};
 use peroun_lib::config::confirm::{confirm_fits, run_text};
 use peroun_lib::config::hooks::hook_set_on_with;
 use peroun_lib::config::off::{OffRecord, OffRecords};
 use peroun_lib::config::overview::{OverviewDeps, overview_with};
-use peroun_lib::config::run::hook_run_with;
+use peroun_lib::config::run::{hook_run_with, hook_shell};
 use peroun_lib::config::types::{
     HookRun, MAX_CONFIRM_CHARS, MAX_CONFIRM_LINES, MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES,
     TEXT_CONFIRM_TOO_LONG, TEXT_MASK_SENT, TEXT_REVIEW_EXPIRED, TEXT_SECRET_FILE,
@@ -221,16 +221,6 @@ fn git() -> Option<std::path::PathBuf> {
     peroun_git::git_program(&std::env::split_paths(&path).collect::<Vec<_>>())
 }
 
-// Git names the line above a hunk in its header; the core's diff does not.
-fn without_function_names(mut diff: serde_json::Value) -> serde_json::Value {
-    for hunk in diff["hunks"].as_array_mut().unwrap() {
-        let header = hunk["header"].as_str().unwrap();
-        let end = header[2..].find("@@").unwrap() + 4;
-        hunk["header"] = json!(header[..end]);
-    }
-    diff
-}
-
 #[test]
 fn the_line_diff_matches_git() {
     let cases = [
@@ -260,7 +250,7 @@ fn the_line_diff_matches_git() {
         let by_core = write::text_diff(None, "fake", old, new);
         assert_eq!(
             serde_json::to_value(&by_core).unwrap(),
-            without_function_names(serde_json::to_value(&by_git).unwrap()),
+            serde_json::to_value(&by_git).unwrap(),
             "{old:?} -> {new:?}"
         );
     }
@@ -375,14 +365,17 @@ fn command_hook(command: &str) -> serde_json::Value {
 
 #[test]
 fn a_test_run_too_long_to_show_is_refused_before_asking() {
-    let room = count(MAX_CONFIRM_CHARS) - run_text("").chars().count();
+    let shell = hook_shell(&World::new().env, HookShell::Default)
+        .map(|s| s.program.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let room = count(MAX_CONFIRM_CHARS) - run_text("", &shell).chars().count();
     let w = World::new();
     let long = format!("echo {}", "x".repeat(room - 4));
     assert_eq!(
         run_hook(&w, command_hook(&long)).err(),
         Some(TEXT_CONFIRM_TOO_LONG.to_string())
     );
-    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 1].join("\n");
+    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 2].join("\n");
     assert_eq!(
         run_hook(&w, command_hook(&lines)).err(),
         Some(TEXT_CONFIRM_TOO_LONG.to_string())
@@ -390,9 +383,9 @@ fn a_test_run_too_long_to_show_is_refused_before_asking() {
     assert!(w.consent.asked_nothing());
 
     let fits = format!("echo {}", "x".repeat(room - 5));
-    assert!(confirm_fits(&run_text(&fits)));
-    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 2].join("\n");
-    assert!(confirm_fits(&run_text(&lines)));
+    assert!(confirm_fits(&run_text(&fits, &shell)));
+    let lines = vec!["echo fake"; count(MAX_CONFIRM_LINES) - 3].join("\n");
+    assert!(confirm_fits(&run_text(&lines, &shell)));
     #[cfg(unix)]
     {
         assert_eq!(run_hook(&w, command_hook(&fits)), Ok(None));
@@ -412,6 +405,7 @@ fn hook_rows(w: &World) -> Vec<serde_json::Value> {
         profiles: &[],
         scratch: &w.base,
         provenance: &prov,
+        rulings: None,
     };
     let folder = s(&w.project);
     let overview = overview_with(&deps, Some(&folder)).unwrap();
@@ -431,10 +425,7 @@ fn test_run_is_offered_only_where_it_runs() {
     #[cfg(not(unix))]
     let _ = asked;
 
-    for member in [
-        json!({ "args": ["fake"] }),
-        json!({ "shell": "powershell" }),
-    ] {
+    for member in [json!({ "args": ["fake"] }), json!({ "shell": "zsh" })] {
         let mut hook = command_hook("echo fake");
         for (k, v) in member.as_object().unwrap() {
             hook[k] = v.clone();

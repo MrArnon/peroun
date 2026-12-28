@@ -1,0 +1,10 @@
+{
+  "model": "sample/model",
+  "provider": {
+    "sample": {
+      "options": {
+        "apiKey": "FAKE_TOKEN_0000000000000000"
+      }
+    }
+  }
+}

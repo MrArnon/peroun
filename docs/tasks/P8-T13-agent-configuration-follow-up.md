@@ -2,49 +2,58 @@
 id: P8-T13
 title: "Agent configuration follow-up (Plan 8b)"
 plan: plan-8b-agent-configuration-follow-up
-status: planned
-depends_on: [P8-T12]
+status: done
+depends_on: [P8-T12, P8-T26]
 test_commit: null
-feat_commit: null
+feat_commit: 41acff05aaf1ba5d6ad3f62b1050253798c833bf
 ---
 
 # P8-T13: Agent configuration follow-up (Plan 8b)
 
-Placeholder for Plan 8b. It is detailed into a spec, a plan and tasks with the writing-plans skill
-after 0.11.0 ships, from what the owner asks for after using the configuration view.
+The umbrella for Plan 8b. It is done when P8-T26 is.
+
+- Spec (decided under the owner's delegation):
+  `docs/specs/2027-01-03-agent-configuration-follow-up.md`
+- Plan, lanes, shared files and review focus: `docs/plans/plan-8b-agent-configuration-follow-up.md`
+- Tasks:
+  - [P8-S2](P8-S2-agent-configuration-follow-up-probe.md) Agent configuration follow-up probe
+  - [P8-T14](P8-T14-follow-up-interfaces-and-room.md) Follow-up interfaces and room
+  - [P8-T15](P8-T15-hidden-characters-run-rule-and-hunk-headers.md) Hidden characters, one run
+    rule and hunk headers
+  - [P8-T16](P8-T16-read-only-levels-and-deleted-files.md) Read-only levels and deleted files
+  - [P8-T17](P8-T17-test-runs-on-every-system.md) Test-runs on every system
+  - [P8-T18](P8-T18-samples-from-a-session.md) Samples from a session
+  - [P8-T19](P8-T19-plugin-items.md) Plugin items
+  - [P8-T20](P8-T20-skill-files-imports-and-keyboard-settings.md) Skill files, imports and keyboard
+    settings
+  - [P8-T21](P8-T21-moving-a-key-into-a-connection-profile.md) Moving a key into a connection
+    profile
+  - [P8-T22](P8-T22-changes-made-outside-peroun.md) Changes made outside Peroun
+  - [P8-T23](P8-T23-other-agents-files.md) Other agents' files
+  - [P8-T24](P8-T24-the-views-new-rows-and-the-other-agents-tab.md) The view's new rows and the
+    other agents tab
+  - [P8-T25](P8-T25-session-samples-key-moves-and-the-shell-in-the-ui.md) Session samples, key moves
+    and the shell in the UI
+  - [P8-T26](P8-T26-verification-and-0-15-0.md) Verification and 0.15.0
+- Follow-up: [P8-T27](P8-T27-agent-configuration-later.md) what Plan 8b moves out or leaves,
+  planned.
 
 ## Scope
 
 What Plan 8 leaves, from its spec's [Plan 8b](../specs/2026-12-30-agent-configuration.md#plan-8b)
-section:
+section and the final review of Plan 8, as Plan 8b's spec takes each item in (its Goals) or moves
+it out with its reason (its Not in this plan):
 
-- Other agents' configuration files (the agents Plan 6 added), read-only first, where their makers
-  document the format; the protocol carries none of it (spec Decision 24).
-- Items that plugins bring (hooks, agents, commands, skills), shown read-only with their plugin.
-- A skill's other files (scripts and resources), and imports inside instruction files followed and
-  listed.
-- Moving secret-looking environment values into a connection profile's keychain entry.
-- Announcing changes made outside Peroun to open sessions.
-- Test-running a hook with a real session's last input.
-
-From the final review of Plan 8:
-
-- Test-running a hook on Windows, through Git Bash or PowerShell as the agent finds them. 0.11.0
-  refuses it with `TEXT_NO_WINDOWS_RUN`. The Windows runner test
-  (`docs/spikes/s9-config-probe.md`, Hooks) found the agent runs a command hook with
-  Git Bash (`/usr/bin/bash` 5.3) by default, also with Git's folders taken off `PATH` (the agent
-  finds it elsewhere); `shell: "bash"` runs Git Bash and `shell: "powershell"` runs `pwsh` 7.6;
-  the hook sees `CLAUDE_PROJECT_DIR`. A machine without Git could not be observed on the runner,
-  so the fallback to PowerShell stays as documented. The test-run would find the shell the way
-  the agent does and keep the run's other rules (scratch folder, clean environment, limits).
-- Widening `peroun-cli`'s `is_invisible_format` to the tag characters (U+E0000 to U+E007F) that
-  the native confirmations already show as codes on their own, so one list serves every place
-  that shows hidden characters.
-- One rule for which hooks can be test-run: the crate's `Hook::run_refusal` refuses any `shell`
-  member, while the host's (which decides in 0.11.0) allows `shell: "bash"`; wire the overview and
-  the run to one of them, refusing only a shell Peroun does not run.
-- The in-process line diff that previews use without git writes hunk headers without git's
-  function context (the text after the second `@@`).
-- Writes to a level the view shows as read-only: when the agent reads its user settings from
-  another folder, the forms and hook switches still write the user file Peroun knows; refuse them
-  as the view does.
+- Other agents' configuration files, read-only, where their makers document them: Goal 4.
+- Items that plugins bring, read-only with their plugin: Goal 1.
+- A skill's other files and imports inside instruction files: Goal 2; keyboard settings: Goal 3.
+- Moving secret-looking environment values into a connection profile: Goal 10 for the agent's key;
+  other values moved out to P8-T27.
+- Announcing changes made outside Peroun: Goal 11.
+- Test-running a hook with a real session's last input: Goal 7.
+- Test-running a hook on Windows: Goal 6.
+- The tag characters in `is_invisible_format`: Goal 5.
+- One rule for which hooks can be test-run: Goal 6.
+- `git`'s function context in the in-process diff's hunk headers: Goal 8.
+- No write to a level the view shows read-only: Goal 9.
+- Backups of deleted files (Plan 8's Section 8 known limit): Goal 12.
