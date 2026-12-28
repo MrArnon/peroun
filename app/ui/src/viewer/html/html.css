@@ -25,6 +25,17 @@
   cursor: help;
 }
 
+.html-count-group .html-count:focus-visible + .visually-hidden {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0 0 0 var(--space-1);
+  clip-path: none;
+  white-space: normal;
+  color: var(--muted-fg);
+  font-size: var(--text-ui);
+}
+
 .html-toolbar button {
   padding: 2px var(--space-2);
   border: 1px solid var(--border);

@@ -3,6 +3,8 @@ export type CssRef = {
   end: number;
   value: string;
   kind: "import" | "url" | "string";
+  // The media list after an @import's URL, as written.
+  media?: string;
 };
 type Tok = { t: string; v: string; s: number; e: number };
 
@@ -107,8 +109,7 @@ function url(s: string, i: number): [string | null, number] {
 const NUMBER = /[+-]?(?:\d*\.\d+|\d+)(?:[eE][+-]?\d+)?/y;
 
 // The tokens of CSS Syntax 3 that matter here; whitespace and comments are dropped.
-function tokens(s: string): Tok[] {
-  const out: Tok[] = [];
+function* tokens(s: string): Generator<Tok> {
   let i = 0;
   while (i < s.length) {
     const start = i;
@@ -151,37 +152,61 @@ function tokens(s: string): Tok[] {
         }
       }
     } else i += c.length;
-    out.push({ t, v, s: start, e: i });
+    yield { t, v, s: start, e: i };
   }
-  return out;
 }
 
 const IMAGE_SETS = ["image-set", "-webkit-image-set"];
 
 /** References in CSS: url(), the strings of image-set(), and @import before any block. */
 export function cssRefs(css: string, imports = true): CssRef[] {
-  const ts = tokens(css);
+  const stream = tokens(css);
+  const ahead: Tok[] = [];
+  const peek = (n: number): Tok | undefined => {
+    while (ahead.length <= n) {
+      const r = stream.next();
+      if (r.done) return undefined;
+      ahead.push(r.value);
+    }
+    return ahead[n];
+  };
+  const next = (): Tok | undefined => ahead.shift() ?? stream.next().value;
   const refs: CssRef[] = [];
   const stack: { name: string; s: number; v?: string }[] = [];
   let blocks = 0;
-  for (let k = 0; k < ts.length; k++) {
-    const t = ts[k];
+  for (let t = next(); t; t = next()) {
     const top = stack.at(-1);
     if (top?.name === "url" && t.t !== ")" && !(t.t === "s" && top.v === undefined)) top.name = "";
     if (t.t === "{") blocks++;
     if (t.t === "@" && t.v === "import" && imports && blocks === 0 && stack.length === 0) {
-      let m = k + 1;
+      const n = peek(0);
       let value: string | undefined;
-      const n = ts[m];
-      if (n?.t === "s" || n?.t === "u") value = n.v;
-      else if (n?.t === "f" && n.v === "url" && ts[m + 1]?.t === "s" && ts[m + 2]?.t === ")") {
-        value = ts[m + 1].v;
-        m += 2;
+      let used = 0;
+      if (n?.t === "s" || n?.t === "u") [value, used] = [n.v, 1];
+      else if (n?.t === "f" && n.v === "url" && peek(1)?.t === "s" && peek(2)?.t === ")") {
+        [value, used] = [peek(1)?.v, 3];
       }
       if (value !== undefined) {
-        while (m < ts.length && ts[m].t !== ";") m++;
-        refs.push({ start: t.s, end: m < ts.length ? ts[m].e : css.length, value, kind: "import" });
-        k = m;
+        const valueEnd = (peek(used - 1) as Tok).e;
+        const first = peek(used);
+        // A layer or supports condition cannot be kept around inlined text; leave it as written.
+        const held =
+          (first?.t === "i" && first.v === "layer") ||
+          (first?.t === "f" && (first.v === "layer" || first.v === "supports"));
+        let end = css.length;
+        let mediaEnd = css.length;
+        for (let x = next(); x; x = next()) {
+          if (x.t === ";") {
+            [end, mediaEnd] = [x.e, x.s];
+            break;
+          }
+        }
+        if (!held) {
+          const media = first && first.t !== ";" ? css.slice(valueEnd, mediaEnd).trim() : "";
+          const ref: CssRef = { start: t.s, end, value, kind: "import" };
+          if (media) ref.media = media;
+          refs.push(ref);
+        }
         continue;
       }
     }

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
 import { SandboxFrame } from "../frame/SandboxFrame";
 import { VIEWS } from "../kinds";
 import type { KindViewProps } from "../types";
@@ -15,6 +15,12 @@ const REASONS: [Skip, string][] = [
   ["large", "too large"],
   ["missing", "not found"],
 ];
+const NONE: Inlined = {
+  html: null,
+  loaded: 0,
+  skipped: { outside: [], large: [], missing: [] },
+  tooLarge: false,
+};
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 function readError(e: unknown): string {
@@ -23,6 +29,7 @@ function readError(e: unknown): string {
 }
 
 function Counts({ result }: { result: Inlined }) {
+  const id = useId();
   return (
     <>
       {result.loaded > 0 && <span className="html-count">{files(result.loaded)} loaded</span>}
@@ -30,8 +37,19 @@ function Counts({ result }: { result: Inlined }) {
         const names = result.skipped[why];
         if (names.length === 0) return null;
         return (
-          <span key={why} className="html-count" title={names.join("\n")}>
-            {files(names.length)} not loaded ({label})
+          <span key={why} className="html-count-group">
+            <span
+              className="html-count"
+              title={names.join("\n")}
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: focus shows the names to the keyboard
+              tabIndex={0}
+              aria-describedby={`${id}-${why}`}
+            >
+              {files(names.length)} not loaded ({label})
+            </span>
+            <span id={`${id}-${why}`} className="visually-hidden">
+              {names.join(", ")}
+            </span>
           </span>
         );
       })}
@@ -46,7 +64,7 @@ export function HtmlView(props: KindViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState(false);
   const [withFiles, setWithFiles] = useState(withFilesNow);
-  const [result, setResult] = useState<Inlined | null>(null);
+  const [result, setResult] = useState<{ of: { text: string }; inlined: Inlined } | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new reloadKey reads the file again
   useEffect(() => {
@@ -69,25 +87,29 @@ export function HtmlView(props: KindViewProps) {
     if (!withFiles) setResult(null);
     if (!withFiles || page === null) return;
     let live = true;
-    inlinePage(page.text, file.id).then(
-      (r) => live && setResult(r),
-      () => live && setResult(null),
+    inlinePage(page.text, file.id, file.relative).then(
+      (r) => live && setResult({ of: page, inlined: r }),
+      () => live && setResult({ of: page, inlined: NONE }),
     );
     return () => {
       live = false;
     };
-  }, [page, withFiles, file.id]);
+  }, [page, withFiles, file.id, file.relative]);
 
   const toggle = () => {
     withFilesNow = !withFiles;
     setWithFiles(withFilesNow);
   };
   const Code = VIEWS.code;
-  const html = withFiles && result?.html ? result.html : page?.text;
+  const html = withFiles && result?.inlined.html ? result.inlined.html : page?.text;
+  const current = result !== null && result.of === page;
   return (
     <div className="html-view">
       <div className="html-toolbar">
-        {!source && withFiles && result && <Counts result={result} />}
+        {!source && withFiles && result && current && <Counts result={result.inlined} />}
+        {!source && withFiles && page && !current && (
+          <span className="html-count">Loading files…</span>
+        )}
         {!source && (
           <button type="button" onClick={toggle}>
             {withFiles ? WITHOUT_FILES : WITH_FILES}

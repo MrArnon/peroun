@@ -1,7 +1,7 @@
 import { type ViewerFile, viewerClose } from "../../api";
 import { withCsp } from "../frame/srcdoc";
 import { viewerBytes, viewerOpenRelative, viewerText } from "../viewerApi";
-import { cssRefs } from "./cssUrls";
+import { type CssRef, cssRefs } from "./cssUrls";
 import {
   HTML_CSS_MAX,
   HTML_FILE_MAX,
@@ -22,6 +22,7 @@ export type Inlined = {
 type Mode = "css" | "image" | "font";
 
 const REFUSED = "cannot open this file here";
+const TOO_LARGE = new Error("too large to show with its files");
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const FONTS: Record<string, string> = {
   woff2: "font/woff2",
@@ -31,6 +32,9 @@ const FONTS: Record<string, string> = {
 };
 const ext = (path: string) => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const modeOf = (path: string): Mode => (FONTS[ext(path)] ? "font" : "image");
+// Opens past this many are skipped unread, so a page of unreadable names cannot ask without end.
+const probesMax = () => HTML_FILES_MAX * 4;
 
 /** The path a reference names, or null when it is not a file beside the page. */
 export function target(raw: string): string | null {
@@ -74,22 +78,59 @@ class Loader {
   loaded = new Set<string>();
   skipped: Record<Skip, Set<string>> = { outside: new Set(), large: new Set(), missing: new Set() };
   private cache = new Map<string, Promise<string | null>>();
+  private done = new Map<string, string | null>();
   private waiting: (() => void)[] = [];
   private active = 0;
   private count = 0;
   private total = 0;
+  private probes = 0;
+  private work = 0;
+  private placed = 0;
   private order: Promise<void> = Promise.resolve();
 
-  constructor(private root: string) {}
+  // relative: the page's path from the root, which tells a missing file from one outside it.
+  constructor(
+    private root: string,
+    private relative: string | null,
+  ) {}
 
   load(path: string, mode: Mode): Promise<string | null> {
     const key = `${mode === "css" ? "t" : "b"}:${path}`;
     let found = this.cache.get(key);
     if (!found) {
-      found = this.read(path, mode).catch(() => null);
+      found = this.read(path, mode)
+        .catch(() => null)
+        .then((value) => {
+          this.done.set(key, value);
+          return value;
+        });
       this.cache.set(key, found);
     }
     return found;
+  }
+
+  /** What a finished load gave. */
+  value(path: string, mode: Mode): string | null {
+    return this.done.get(`${mode === "css" ? "t" : "b"}:${path}`) ?? null;
+  }
+
+  // Text composed from inlined parts: a nested part is counted once per level it passes, so past
+  // this many levels of the srcdoc cap the page is surely over it.
+  spend(n: number) {
+    this.work += n;
+    if (this.work > HTML_SRCDOC_MAX * (HTML_IMPORT_DEPTH + 1)) throw TOO_LARGE;
+  }
+
+  // Text put into the page, all of which the srcdoc holds.
+  place(n: number) {
+    this.placed += n;
+    if (this.placed > HTML_SRCDOC_MAX) throw TOO_LARGE;
+  }
+
+  private outside(path: string): boolean {
+    if (this.relative === null || path.startsWith("/")) return true;
+    const full = join(dirOf(this.relative), path);
+    return full === ".." || full.startsWith("../") || /^[^/]*:/.test(full);
   }
 
   private async slot() {
@@ -106,6 +147,9 @@ class Loader {
 
   // Caps are reserved in the order of the calls, whatever order the opens answer in.
   private async read(path: string, mode: Mode): Promise<string | null> {
+    // The count only grows, so a file past the cap now is past it once the earlier reads settle.
+    if (this.count >= HTML_FILES_MAX || this.probes >= probesMax()) return this.skip("large", path);
+    this.probes++;
     const before = this.order;
     let reserved = () => {};
     const mine = new Promise<void>((r) => {
@@ -118,7 +162,8 @@ class Loader {
       try {
         probe = await viewerOpenRelative(this.root, path);
       } catch (e) {
-        this.skip(String(e).includes(REFUSED) ? "outside" : "missing", path);
+        const refused = String(e).includes(REFUSED) && this.outside(path);
+        this.skip(refused ? "outside" : "missing", path);
         return null;
       }
       if (!probe?.id) return this.skip("missing", path);
@@ -164,57 +209,108 @@ class Loader {
   }
 }
 
-async function sheet(
-  files: Loader,
-  css: string,
-  dir: string,
-  depth: number,
-  seen: string[],
-  imports = true,
-): Promise<string> {
-  const refs = cssRefs(css, imports);
-  const parts = await Promise.all(
-    refs.map(async (r) => {
+// Stylesheets load first, every file once; then they are written out without waiting, in order.
+class Sheets {
+  private refs = new Map<string, CssRef[]>();
+  private depths = new Map<string, number>();
+  private written = new Map<string, string>();
+
+  constructor(private files: Loader) {}
+
+  refsOf(path: string, css: string): CssRef[] {
+    let found = this.refs.get(path);
+    if (!found) {
+      found = cssRefs(css);
+      this.refs.set(path, found);
+    }
+    return found;
+  }
+
+  /** Loads a linked or imported sheet at `depth` and what it names. */
+  async open(path: string, depth: number): Promise<void> {
+    const css = await this.files.load(path, "css");
+    const at = this.depths.get(path);
+    if (css === null || (at !== undefined && at <= depth)) return;
+    this.depths.set(path, depth);
+    await this.gather(this.refsOf(path, css), dirOf(path), depth);
+  }
+
+  /** Loads the images, fonts and imports that CSS names. */
+  async gather(refs: CssRef[], dir: string, depth: number): Promise<void> {
+    const jobs: Promise<unknown>[] = [];
+    for (const r of refs) {
       const ref = target(r.value);
-      if (ref === null) return null;
+      if (ref === null) continue;
       const path = join(dir, ref);
-      if (r.kind === "import") {
-        if (depth >= HTML_IMPORT_DEPTH || seen.includes(path)) return null;
-        const text = await files.load(path, "css");
-        return text === null ? null : sheet(files, text, dirOf(path), depth + 1, [...seen, path]);
-      }
-      const data = await files.load(path, FONTS[ext(path)] ? "font" : "image");
+      if (r.kind !== "import") jobs.push(this.files.load(path, modeOf(path)));
+      else if (depth < HTML_IMPORT_DEPTH) jobs.push(this.open(path, depth + 1));
+    }
+    await Promise.all(jobs);
+  }
+
+  /** The CSS with what it names inlined; `seen` is the chain of sheets that led here. */
+  write(css: string, refs: CssRef[], dir: string, depth: number, seen: string[]): string {
+    let out = "";
+    let at = 0;
+    for (const r of refs) {
+      const part = this.part(r, dir, depth, seen);
+      if (part === null) continue;
+      this.files.spend(part.length);
+      out += css.slice(at, r.start) + part;
+      at = r.end;
+    }
+    return out + css.slice(at);
+  }
+
+  private part(r: CssRef, dir: string, depth: number, seen: string[]): string | null {
+    const ref = target(r.value);
+    if (ref === null) return null;
+    const path = join(dir, ref);
+    if (r.kind !== "import") {
+      const data = this.files.value(path, modeOf(path));
       if (data === null) return null;
       return r.kind === "url" ? `url(${data})` : `"${data}"`;
-    }),
-  );
-  let out = "";
-  let at = 0;
-  refs.forEach((r, i) => {
-    const part = parts[i];
-    if (part === null) return;
-    out += css.slice(at, r.start) + part;
-    at = r.end;
-  });
-  return out + css.slice(at);
+    }
+    if (depth >= HTML_IMPORT_DEPTH || seen.includes(path)) return null;
+    const css = this.files.value(path, "css");
+    if (css === null) return null;
+    // Each sheet is written once per depth, however often it is imported.
+    const key = `${depth + 1}:${path}`;
+    let text = this.written.get(key);
+    if (text === undefined) {
+      text = this.write(css, this.refsOf(path, css), dirOf(path), depth + 1, [...seen, path]);
+      this.written.set(key, text);
+    }
+    return r.media === undefined ? text : `@media ${r.media} {\n${text}\n}`;
+  }
 }
 
 /** The page with its stylesheets, images and fonts inlined, from an inert parse. */
-export async function inlinePage(text: string, root: string): Promise<Inlined> {
-  const files = new Loader(root);
+export async function inlinePage(
+  text: string,
+  root: string,
+  relative: string | null = null,
+): Promise<Inlined> {
+  const files = new Loader(root, relative);
+  const sheets = new Sheets(files);
   const doc = new DOMParser().parseFromString(text, "text/html");
   for (const b of doc.querySelectorAll("base")) b.remove();
   const jobs: Promise<unknown>[] = [];
+  const writes: (() => void)[] = [];
   const image = (el: Element, attr: string, at = 0, length?: number) => {
     const value = el.getAttribute(attr) ?? "";
     const end = length === undefined ? value.length : at + length;
     const ref = target(value.slice(at, end));
     if (ref === null) return;
-    jobs.push(
-      files.load(join("", ref), "image").then((data) => {
-        if (data !== null) el.setAttribute(attr, value.slice(0, at) + data + value.slice(end));
-      }),
-    );
+    const path = join("", ref);
+    jobs.push(files.load(path, "image"));
+    writes.push(() => {
+      const data = files.value(path, "image");
+      if (data === null) return;
+      const next = value.slice(0, at) + data + value.slice(end);
+      files.place(next.length);
+      el.setAttribute(attr, next);
+    });
   };
   const srcset = (el: Element) => {
     const m = /^[\t\n\f\r ,]*([^\t\n\f\r ]*)/.exec(el.getAttribute("srcset") ?? "") ?? ["", ""];
@@ -224,21 +320,31 @@ export async function inlinePage(text: string, root: string): Promise<Inlined> {
     const ref = target(el.getAttribute("href") ?? "");
     if (ref === null) return;
     const path = join("", ref);
-    jobs.push(
-      files.load(path, "css").then(async (css) => {
-        if (css === null) return;
-        const style = doc.createElement("style");
-        const media = el.getAttribute("media");
-        if (media) style.setAttribute("media", media);
-        style.textContent = escapeStyle(await sheet(files, css, dirOf(path), 0, [path]));
-        el.replaceWith(style);
-      }),
-    );
+    jobs.push(sheets.open(path, 0));
+    writes.push(() => {
+      const css = files.value(path, "css");
+      if (css === null) return;
+      const out = escapeStyle(sheets.write(css, sheets.refsOf(path, css), dirOf(path), 0, [path]));
+      files.place(out.length);
+      const style = doc.createElement("style");
+      const media = el.getAttribute("media");
+      if (media) style.setAttribute("media", media);
+      style.textContent = out;
+      el.replaceWith(style);
+    });
   };
-  const rewrite = (css: string, imports: boolean, put: (css: string) => void) =>
-    jobs.push(sheet(files, css, "", 0, [], imports).then((out) => out !== css && put(out)));
+  const rewrite = (css: string, imports: boolean, put: (css: string) => void) => {
+    const refs = cssRefs(css, imports);
+    jobs.push(sheets.gather(refs, "", 0));
+    writes.push(() => {
+      const out = sheets.write(css, refs, "", 0, []);
+      if (out === css) return;
+      files.place(out.length);
+      put(out);
+    });
+  };
   const rules: [string, (el: Element) => void][] = [
-    ["link[rel~=stylesheet i][href]", stylesheet],
+    ["link[rel~=stylesheet i][href]:not([rel~=alternate i])", stylesheet],
     [
       "style",
       (el) => rewrite(el.textContent ?? "", true, (c) => (el.textContent = escapeStyle(c))),
@@ -257,14 +363,20 @@ export async function inlinePage(text: string, root: string): Promise<Inlined> {
     for (const [s, run] of rules) if (el.matches(s)) run(el);
   }
   await Promise.all(jobs);
-  const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) : "";
-  const html = doctype + doc.documentElement.outerHTML;
-  const tooLarge = files.loaded.size > 0 && withCsp(html).length > HTML_SRCDOC_MAX;
   const list = (why: Skip) => [...files.skipped[why]];
-  return {
-    html: files.loaded.size > 0 && !tooLarge ? html : null,
+  const counts = {
     loaded: files.loaded.size,
     skipped: { outside: list("outside"), large: list("large"), missing: list("missing") },
-    tooLarge,
   };
+  if (files.loaded.size === 0) return { html: null, ...counts, tooLarge: false };
+  try {
+    for (const write of writes) write();
+  } catch (e) {
+    if (e !== TOO_LARGE) throw e;
+    return { html: null, ...counts, tooLarge: true };
+  }
+  const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) : "";
+  const html = doctype + doc.documentElement.outerHTML;
+  const tooLarge = withCsp(html).length > HTML_SRCDOC_MAX;
+  return { html: tooLarge ? null : html, ...counts, tooLarge };
 }
