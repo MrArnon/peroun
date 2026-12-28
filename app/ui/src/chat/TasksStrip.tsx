@@ -7,9 +7,10 @@ import { isActive } from "./tasks/active";
 // No prototype, so a key such as "constructor" does not read as open.
 export const openStrips: Record<string, boolean> = Object.create(null);
 
-/** The strip's text, such as "3 tasks running" or "1 task finished". */
+/** The strip's text, such as "3 tasks running" or "1 task finished"; ambient tasks do not count. */
 export function stripLabel(tasks: TaskInfo[]): string {
-  const active = tasks.filter((t) => isActive(t.status)).length;
-  const n = active || tasks.length;
-  return `${n} task${n > 1 ? "s" : ""} ${active ? "running" : "finished"}`;
+  const counted = tasks.filter((t) => !t.ambient);
+  const active = counted.filter((t) => isActive(t.status)).length;
+  const n = active || counted.length;
+  return n ? `${n} task${n > 1 ? "s" : ""} ${active ? "running" : "finished"}` : "Tasks";
 }
