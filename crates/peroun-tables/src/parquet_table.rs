@@ -18,7 +18,10 @@ use crate::model::{Column, ColumnType, FILE_TOO_LARGE, Row, TableError};
 mod delta;
 mod guard;
 mod inflate;
+mod positional;
 mod value;
+
+use positional::Positional;
 
 use value::Hint;
 
@@ -70,7 +73,7 @@ impl Stamp {
 
 /// One row group of the file, read with the metadata decoded at open.
 struct GroupReader {
-    file: Arc<File>,
+    file: Arc<Positional>,
     metadata: ParquetMetaData,
     props: ReaderPropertiesPtr,
 }
@@ -267,7 +270,7 @@ impl ParquetTable {
             .clone();
         let file_metadata = self.metadata.file_metadata().clone();
         let reader = GroupReader {
-            file: Arc::clone(&self.file),
+            file: Arc::new(Positional::new(Arc::clone(&self.file), self.stamp.len)),
             metadata: ParquetMetaData::new(file_metadata, vec![row_group]),
             // Without the fallback to an LZ4 frame, which is read to its end whatever the page
             // declares.
@@ -299,7 +302,7 @@ impl ParquetTable {
 
     /// The page checks of one row group, before its first read.
     fn check_group(&self, group: usize, reader: &GroupReader) -> Result<(), TableError> {
-        let mut file = reader.file.as_ref();
+        let mut file = self.file.as_ref();
         let mut delta = Vec::new();
         let (mut held, mut repeated) = (0_u64, 0_u64);
         let columns = reader.metadata.row_group(0).columns();

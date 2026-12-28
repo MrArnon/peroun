@@ -1,18 +1,66 @@
 //! The one file this reader serves, checked against its granted folder.
 
-use std::fs::File;
-use std::path::Path;
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
 
-use peroun_tables::{IsolatedFormat, Table};
+use peroun_tables::{IsolatedFormat, Table, TableError};
 
-use crate::NOT_AVAILABLE;
-
-pub fn check(_path: &Path, _root: &Path) -> Result<File, String> {
-    Err(NOT_AVAILABLE.to_string())
+fn unreadable() -> String {
+    TableError::Unreadable.message().to_string()
 }
 
-pub fn open(_path: &Path, _root: &Path, _format: IsolatedFormat) -> Result<Table, String> {
-    Err(NOT_AVAILABLE.to_string())
+fn inside(path: &Path, root: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() || !root.is_absolute() {
+        return None;
+    }
+    let root = root.canonicalize().ok()?;
+    let real = path.canonicalize().ok()?;
+    real.starts_with(&root).then_some(root)
+}
+
+fn open_regular(path: &Path) -> Option<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NONBLOCK);
+    }
+    let file = options.open(path).ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
+/// The handle is the entry at `path` itself, not a file a link there points to.
+#[cfg(unix)]
+fn same_entry(file: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), std::fs::symlink_metadata(path)) {
+        (Ok(held), Ok(named)) => held.dev() == named.dev() && held.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_entry(_: &File, _: &Path) -> bool {
+    true
+}
+
+/// `path` opened for reading when it is absolute, inside `root` once both are canonical, a
+/// regular file, and the entry the path names.
+pub fn check(path: &Path, root: &Path) -> Result<File, String> {
+    inside(path, root).ok_or_else(unreadable)?;
+    let file = open_regular(path).ok_or_else(unreadable)?;
+    if inside(path, root).is_some() && same_entry(&file, path) {
+        Ok(file)
+    } else {
+        Err(unreadable())
+    }
+}
+
+pub fn open(path: &Path, root: &Path, format: IsolatedFormat) -> Result<Table, String> {
+    drop(check(path, root)?);
+    let root = inside(path, root).ok_or_else(unreadable)?;
+    Table::open_isolated(path, &root, format).map_err(|e| e.message().to_string())
 }
 
 #[cfg(test)]
@@ -20,12 +68,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_stubs_open_nothing() {
-        let (path, root) = (Path::new("/fake/a.xls"), Path::new("/fake"));
-        assert_eq!(check(path, root).err().as_deref(), Some(NOT_AVAILABLE));
+    fn a_relative_path_is_refused() {
+        let root = std::env::temp_dir();
         assert_eq!(
-            open(path, root, IsolatedFormat::Xls).err().as_deref(),
-            Some(NOT_AVAILABLE)
+            check(Path::new("a.parquet"), &root).err(),
+            Some(unreadable())
+        );
+        assert_eq!(
+            open(Path::new("a.parquet"), &root, IsolatedFormat::Parquet).err(),
+            Some(unreadable())
         );
     }
 }
