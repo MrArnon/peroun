@@ -21,10 +21,26 @@ export function canOpenWith(): boolean {
   return currentPlatform() === "mac" || /Win/.test(navigator.platform || navigator.userAgent);
 }
 
+let floating: HTMLElement | undefined;
+
+// For a caller with no notice of its own, such as the tree's menu.
+function floatNotice(text: string) {
+  floating?.remove();
+  const el = document.createElement("p");
+  el.setAttribute("role", "alert");
+  el.className = "open-with-notice";
+  el.style.cssText =
+    "position:fixed;z-index:5;right:var(--space-3);bottom:var(--space-3);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-card);background:var(--surface-1-bg);color:var(--surface-1-fg)";
+  el.textContent = text;
+  document.body.append(el);
+  floating = el;
+  setTimeout(() => el.remove(), NOTICE_MS);
+}
+
 /** `id()` opens a viewer id for this pick alone; it is closed once the pick answers. */
 export function openWithChoices(
   id: () => Promise<string>,
-  notice: (text: string) => void = () => {},
+  notice: (text: string) => void = floatNotice,
 ): MenuChoice[] {
   if (!canOpenWith()) return [];
   const run = async () => {
@@ -116,6 +132,6 @@ function LinkMenu({ at, path, line, openFile, onClose }: LinkMenuProps) {
     { className: "file-menu" },
     open &&
       createPortal(h(ContextMenu, { label: "File", at, choices, onClose: close }), document.body),
-    notice !== null && h("span", { role: "alert", className: "file-notice" }, notice),
+    notice !== null && h("span", { role: "status", className: "explorer-notice" }, notice),
   );
 }
