@@ -173,7 +173,7 @@ fn numbered_device(stem: &str) -> bool {
     let name: String = chars.by_ref().take(3).collect();
     let digit = chars
         .next()
-        .is_some_and(|c| matches!(c, '1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'));
+        .is_some_and(|c| matches!(c, '0'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'));
     digit
         && chars.next().is_none()
         && (name.eq_ignore_ascii_case("COM") || name.eq_ignore_ascii_case("LPT"))
@@ -260,6 +260,8 @@ mod tests {
             r"\\?\C:\fake\conout$.txt",
             r"\\?\C:\fake\COM¹.txt",
             r"\\?\C:\fake\LPT³",
+            r"\\?\C:\fake\COM0",
+            r"\\?\C:\fake\lpt0.log",
         ] {
             assert_eq!(plain(kept), None, "{kept}");
         }
