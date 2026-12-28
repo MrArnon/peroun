@@ -9,7 +9,7 @@ box, each change accepted or rejected; filters on every table and SQL through th
 installed query tool; Parquet, `.xls`, `.xlsb` and `.ods` read in a separate reader process with a
 memory cap, behind Peroun's own pre-scans; HTML with the files beside it; slides drawn with their
 layout; notebook widgets from saved state and coloured tracebacks; PDF outlines and character
-maps; a system preview on Windows and Linux; files dropped on a pane opened. Release 0.12.0.
+maps; a system preview on Windows and Linux; files dropped on a pane opened. Release 0.13.0.
 
 **Architecture:** a new program, `peroun-reader` (its own crate, shipped as the bundler's external
 binary), reads the hostile table formats behind a counting allocator and the system's memory
@@ -40,11 +40,13 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
   `duckdb` in code style. Tests use synthetic names (`alpha.csv`, `src/beta.ts`, `gamma.pptx`) and
   synthetic content made by the tests or committed under `fixtures/viewers-4b/` by P4-S2.
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the bundle budget gate). The plan
-  adds at most 512 B of initial JS over 0.11.0's 173,408 B (the gate's own measure; P4-S2 M1):
-  the plan cap is 173,920 B. P4-S2 measured 251 B for `sendToSession`, `reviewSessions` and
-  their context (P4-T21), which leaves P4-T36 about 260 B for the pane drop target; the shares
-  are guidance, the gate and the cap bind. No room move comes first. Every new view
-  and every grown one has its budget file in `app/ui/lazy-chunks.d/`, all written by P4-T21.
+  adds at most 512 B of initial JS over its base by the gate's own measure: 0.11.0's 173,408 B
+  (P4-S2 M1) during the lanes, so the lanes' cap is 173,920 B, and 0.12.0's measure on `main` at
+  the merge for P4-T37 (the spec's final-review amendment 2). P4-S2 measured 251 B for
+  `sendToSession`, `reviewSessions` and their context (P4-T21), which leaves P4-T36 about 260 B
+  for the pane drop target; the shares are guidance, the gate and the cap bind. No room move
+  comes first. Every new view and every grown one has its budget file in
+  `app/ui/lazy-chunks.d/`, all written by P4-T21.
 - No network calls or telemetry by the app or by a program it starts. The reader has no network
   crate in its tree; the query tool runs with extension downloads off and file access off after
   its load. No test reaches the network.
@@ -548,18 +550,18 @@ claiming the drop log, the cap, folders. **Tests:** `only_dropped_paths_open`,
 `message_box_drops_win`, `dropped_files_open_in_that_pane`, `more_than_ten_say_so`,
 `folders_say_where_they_open`.
 
-### P4-T37: Verification and 0.12.0 (after the lanes)
+### P4-T37: Verification and 0.13.0 (after the lanes)
 
 - [ ] Gates on merged `main`, with the hosted Windows runner's result for the Windows-only tests;
   the cross-lane tests (`isolated_tables_filter_end_to_end`, `isolated_parquet_queries_end_to_end`,
   `reject_then_undo_end_to_end`, `dropped_file_opens_end_to_end`, `windows_preview_end_to_end`);
-  bundle and binary tables against 0.11.0 (initial JS 173,408 B; the release app binary on macOS
-  arm64 15,599,984 B), with the reader's size per target; the release check
+  bundle and binary tables against 0.12.0 (initial JS and the release app binary on macOS arm64,
+  measured on `main` before the merge), with the reader's size per target; the release check
   that the app's tree holds no Parquet crate.
 - [ ] Demo scenes for each feature; headless checks at three sizes in both themes; no new chunk
   at start; no request outside the app, on load and while interacting; findings fixed in one wave.
 - [ ] `docs/verification/plan-4b.md`; P2-T16 manual checks; `CONTEXT.md`, architecture, README.
-- [ ] Changelog; version 0.12.0; push, tag `v0.12.0`, release workflow, tap, bucket, README links.
+- [ ] Changelog; version 0.13.0; push, tag `v0.13.0`, release workflow, tap, bucket, README links.
 
 ## Deferred
 

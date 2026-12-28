@@ -1,6 +1,6 @@
 ---
 id: P4-T37
-title: "Verification and 0.12.0"
+title: "Verification and 0.13.0"
 plan: plan-4b-viewers-follow-up
 status: todo
 depends_on: [P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36]
@@ -8,11 +8,13 @@ test_commit: null
 feat_commit: null
 ---
 
-# P4-T37: Verification and 0.12.0
+# P4-T37: Verification and 0.13.0
 
-Runs on `main` after every lane of Plan 4b has merged. The browser demo with the test browser
-driver, headless, is used for the visual check, as for 0.11.0. Tag and push without asking, as the
-owner said for each release.
+Runs on `main` after every lane of Plan 4b has merged. Plan 8b released 0.12.0 first, so Plan 4b
+releases as 0.13.0 on top of it (the spec's final-review amendment 2): `main` at 0.12.0 is merged
+into the Plan 4b branch first, and the plan cap is re-measured from it. The browser demo with the
+test browser driver, headless, is used for the visual check, as for 0.11.0. Tag and push without
+asking, as the owner said for each release.
 
 ## Files
 
@@ -21,7 +23,7 @@ owner said for each release.
   `app/ui/tests/demo/**` (their keys), `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
   `CONTEXT.md`, `docs/architecture.md`, `README.md` (features, and the version in the Linux
   commands), `CHANGELOG.md`, `changelog.d/**` (fragments removed), `docs/tasks/*.md` front matter
-- Version 0.12.0 in the files the previous release changed, plus
+- Version 0.13.0 in the files the previous release changed, plus
   `crates/{peroun-reader,peroun-reader-protocol,peroun-test-tools}/Cargo.toml`
 - Screenshots stay outside the repository (for example `/tmp/peroun-4b-shots/`).
 
@@ -104,7 +106,7 @@ impl DropLog { pub fn record(&self, paths: Vec<PathBuf>, at: Instant); }   // Pl
 
 ### Manual checks added to P2-T16
 
-A "Viewers follow-up (0.12.0)" list, on macOS, Windows and Linux: comments sent from a real diff
+A "Viewers follow-up (0.13.0)" list, on macOS, Windows and Linux: comments sent from a real diff
 into a real session's message box, then sent by hand; a reject and its undo on a file the agent
 just wrote; a filter and a query on a large CSV with the owner's installed query tool (and the
 "no query tool" state on a machine without it); a Parquet, an `.xls`, an `.xlsb` and an `.ods`
@@ -125,10 +127,11 @@ rows.
   in `queries_stop_at_the_limit` with the fake query tool built as `duckdb.exe`); the gate's two
   test invocations each with their marker test (`parquet_off`, the Parquet tests).
 - Bundle table: initial JS and CSS, and every new and grown chunk (gzip -9), with the change from
-  0.11.0 (initial JS 173,408 B by the gate's measure, P4-S2 M1); initial JS within the plan cap
-  (173,920 B, or the moved build's figure P4-T21 recorded); the gate reports no lazy chunk without
-  a budget.
-- Binary table: the release app binary on macOS arm64 against 0.11.0's 15,599,984 B (file size
+  0.12.0 (initial JS by the gate's measure on `main` at the merge; 173,198 B at the final review);
+  initial JS within the plan cap, 0.12.0's measure plus 512 B (the spec's final-review amendment
+  2); the gate reports no lazy chunk without a budget.
+- Binary table: the release app binary on macOS arm64 against 0.12.0's, measured the same way on
+  `main` before the merge (file size
   only; the binary is never run), the character maps' share (P4-S2 M2 measured +957,696 B),
   `peroun-reader`'s size per target from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64,
   3,347,536 B Linux aarch64), staged by `cargo xtask bundle-prep` and named in
@@ -159,12 +162,12 @@ rows.
 - `CONTEXT.md` gains Reader process, Isolated table, Review comment, Accept mark, Reject, Query
   tool and Result table; `docs/architecture.md` the reader process, the table routing and the
   review path; `README.md`'s features the follow-up's.
-- `cargo xtask changelog 0.12.0`; delete the fragments it lists; the version; `cargo xtask tasks`;
+- `cargo xtask changelog 0.13.0`; delete the fragments it lists; the version; `cargo xtask tasks`;
   P4-S2, P4-T21 to P4-T37 and the umbrella P4-T20 done.
 - Commits: `test(P4-T37): cross-lane viewer follow-up tests`, `docs(P4-T37): Plan 4b verification
-  and manual checks`, then `chore(P4-T37): release 0.12.0`.
-- Push `main`, then `git tag v0.12.0 && git push origin v0.12.0`; watch the release workflow until
-  it publishes "Peroun 0.12.0" with `peroun-reader` inside each installer (and as
+  and manual checks`, then `chore(P4-T37): release 0.13.0`.
+- Push `main`, then `git tag v0.13.0 && git push origin v0.13.0`; watch the release workflow until
+  it publishes "Peroun 0.13.0" with `peroun-reader` inside each installer (and as
   `peroun-reader.exe` in the portable Windows archive); then the tap and bucket as
   `docs/publishing.md` says, and the README's download links in a `docs:` commit, pushed.
 

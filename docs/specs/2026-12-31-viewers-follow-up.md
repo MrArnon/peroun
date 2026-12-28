@@ -870,8 +870,9 @@ beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/
 
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the existing gate); the plan adds at
   most 512 B of initial JS over 0.11.0's measure by the gate's own encoder (173,408 B; P4-S2 M1),
-  so the plan cap is 173,920 B. P4-S2 measured the planned initial graph at 345 B, so no room move
-  comes first. The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
+  so the lanes' cap is 173,920 B; P4-T37 measures against 0.12.0 instead (final-review
+  amendment 2). P4-S2 measured the planned initial graph at 345 B, so no room move comes first.
+  The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ReviewParts` 6, `SqlBar` 3,
   `SlideView` 8, `SystemPreview` 3; the grown budgets `CodeView` 18, `TableView` 13, `HtmlView` 6,
   `PptxView` 5, `NotebookView` 10, `PdfView` 11, and for the views that gain mounts
@@ -1075,7 +1076,8 @@ if wrong.
 37. **A probe (P4-S2) runs first.** — The query tool's lockdown, the reader's limits per system,
     the bundler's external binary, the PDF map reader and the shell's image factory are not
     documented well enough to write blind tests from. — A day before the lanes.
-38. **Version 0.12.0 after verification.** — New features; no change to stored data. — None.
+38. **Version 0.13.0 after verification** (final-review amendment 2). — New features; no change
+    to stored data. — None.
 39. **`peroun-tables`' frozen surface is a new `api.rs` (constants, the filter and page types,
     `IsolatedFormat`, `PrescanLimits`, `open_isolated`), re-exported by `lib.rs`; lane B owns
     `lib.rs`, `sort.rs` and `find.rs`, lane A owns `sheet.rs`, `sheet/**` and `open.rs`.** —
@@ -1242,6 +1244,11 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    no longer "as the core's dialog grants a picked file".) — A frozen test pins Open File's shipped
    grant, and a drop is the new, riskier path. — Open File keeps letting the viewer read the
    picked file's neighbours, as it has since its release.
+2. **Plan 4b releases as 0.13.0, on top of `main` at 0.12.0, and its initial JS cap is 0.12.0's
+   measure by the gate's own encoder plus 512 B, measured on `main` when it is merged into this
+   plan's branch before P4-T37.** (Decision 38; Constraints' 0.11.0 base, which bound the lanes.)
+   — Plan 8b released 0.12.0 first, and versions follow the order in which plans finish; 0.12.0's
+   measure was 173,198 B at the final review. — None; the cap keeps the plan's 512 B share.
 
 ## Plan 4c
 

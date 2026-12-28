@@ -11,7 +11,7 @@ feat_commit: null
 # P4-T38: Viewers second follow-up (Plan 4c)
 
 Placeholder for Plan 4c. It is detailed into a spec, a plan and tasks with the writing-plans skill
-after 0.12.0 ships, from what the owner asks for after using Plan 4b's viewers.
+after 0.13.0 ships, from what the owner asks for after using Plan 4b's viewers.
 
 ## Scope
 
