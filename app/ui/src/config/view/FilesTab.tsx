@@ -1,10 +1,18 @@
-import { useState } from "react";
-import { withMarks } from "../../changes/visible";
+import { useId, useState } from "react";
 import { configNew, configOpen } from "../configApi";
 import type { ConfigItem, ConfigOverview, ItemKind } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
 import { FileRow, type Rows } from "./FileRow";
-import { Code, errorText, LEVEL_WORDS, ruledOut, rulings, targetOf, writableLevels } from "./text";
+import {
+  Code,
+  errorText,
+  LEVEL_WORDS,
+  ruledOut,
+  rulings,
+  Text,
+  targetOf,
+  writableLevels,
+} from "./text";
 
 type Props = {
   overview: ConfigOverview;
@@ -70,6 +78,7 @@ export function FilesTab({ overview, open, openEditor, plugins }: Props) {
       make: () => configNew("user", overview.folder, "keybindings", ""),
     });
 
+  const lines = useId();
   return (
     <div className="cfg-tab">
       {GROUPS.map((g) => {
@@ -100,13 +109,18 @@ export function FilesTab({ overview, open, openEditor, plugins }: Props) {
                   className="cfg-button"
                   aria-label={`New ${g.one}`}
                   disabled={why !== undefined}
-                  title={why === undefined ? undefined : withMarks(why)}
+                  aria-describedby={why === undefined ? undefined : `${lines}-${g.kind}`}
                   onClick={keys ? newKeys : newIn(g)}
                 >
                   New…
                 </button>
               )}
             </div>
+            {offered && why !== undefined && (
+              <p className="cfg-line" id={`${lines}-${g.kind}`}>
+                <Text text={why} />
+              </p>
+            )}
             {shown.length > 0 && (
               <ul className="cfg-files">
                 {shown.map((item) => (
