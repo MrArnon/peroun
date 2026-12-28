@@ -789,9 +789,7 @@ mod tests {
             }],
         };
         table.filter(Some(filter)).unwrap();
-        while table.info().filtering {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        settle(&table);
         let page = table.rows(0, 100).unwrap();
         assert_eq!(page.len(), 10);
         table.pass.as_ref().unwrap().found().rows.reverse();
