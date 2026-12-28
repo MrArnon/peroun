@@ -230,6 +230,12 @@ mod echo {
         files: Option<linux::Proc>,
     }
 
+    /// CoreFoundation sets this in every macOS process that links it, before `main`; the
+    /// parent never passed it.
+    fn set_by_the_system(name: &std::ffi::OsStr) -> bool {
+        cfg!(target_os = "macos") && name == "__CF_USER_TEXT_ENCODING"
+    }
+
     impl Echo {
         pub(super) fn new(test: bool) -> Self {
             Self {
@@ -243,6 +249,7 @@ mod echo {
             let lossy = |s: std::ffi::OsString| s.to_string_lossy().into_owned();
             let echo = ReaderEcho {
                 env: std::env::vars_os()
+                    .filter(|(k, _)| !set_by_the_system(k))
                     .map(|(k, v)| (lossy(k), lossy(v)))
                     .collect(),
                 args: std::env::args_os().map(lossy).collect(),

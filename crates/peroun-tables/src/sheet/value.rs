@@ -98,6 +98,22 @@ pub(crate) fn text_of_ref<'a>(value: &'a DataRef<'_>) -> Option<Cow<'a, str>> {
     non_empty(text)
 }
 
+#[cfg(feature = "reader")]
+pub(crate) fn text_of(value: &calamine::Data) -> Option<Cow<'_, str>> {
+    let text = match value {
+        calamine::Data::Empty => return None,
+        calamine::Data::Int(n) => Cow::Owned(n.to_string()),
+        calamine::Data::Float(f) => Cow::Owned(float(*f)),
+        calamine::Data::String(s) => Cow::Borrowed(s.as_str()),
+        calamine::Data::Bool(b) => Cow::Borrowed(if *b { "TRUE" } else { "FALSE" }),
+        calamine::Data::DateTime(d) => Cow::Owned(date_time(d)),
+        calamine::Data::DateTimeIso(s) => Cow::Owned(iso_date(s)),
+        calamine::Data::DurationIso(s) => Cow::Owned(iso_duration(s)),
+        calamine::Data::Error(e) => Cow::Owned(e.to_string()),
+    };
+    non_empty(text)
+}
+
 #[cfg(test)]
 mod tests {
     use calamine::{ExcelDateTime, ExcelDateTimeType};
