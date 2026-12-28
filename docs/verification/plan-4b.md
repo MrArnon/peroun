@@ -1,17 +1,18 @@
 # Plan 4b verification (0.13.0 viewers follow-up)
 
-Draft: every **TBD** is filled in from the release run on merged `main`.
+The gates and measurements are filled in from merged `main`; the rows marked **pending** wait for
+the release run.
 
 - Date: 2026-12-28
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on
   the hosted runner; the Windows build through `cargo xtask windows-check`, and the Windows-only
   tests on the hosted Windows runner; the demo build in the test browser driver's headless engine,
   with no visible browser and no app window
-- Commit range: `v0.11.0..`**TBD** (the plan's own commits are `git log v0.12.0..`**TBD**), from
+- Commit range: `v0.11.0..7f82f3f` (the plan's own commits are `git log v0.12.0..7f82f3f`), from
   the design (`00be14a`, on `lane/p4b-design`) through the probe (`lane/p4b-s2`), the interfaces
   (`lane/p4b-0`), lanes A to L, the integration fixes, the final-review fix wave, `main` at 0.12.0
-  merged in (`e117f87`) and the verification lanes, merged at `lane/p4b-int` **TBD**, then into
-  `main` (**TBD**)
+  merged in (`e117f87`) and the verification lanes, merged at `lane/p4b-int` (`c50f6d7`,
+  `ab5ca6a`, `68ea5ee`, then `6b4d72e`), then into `main` (`7f82f3f`)
 - Plan: [plan-4b-viewers-follow-up.md](../plans/plan-4b-viewers-follow-up.md); spec:
   [viewers follow-up](../specs/2026-12-31-viewers-follow-up.md); tasks P4-S2 and P4-T21 to
   P4-T37 under the umbrella [P4-T20](../tasks/P4-T20-viewers-follow-up.md), with
@@ -145,35 +146,37 @@ rulings, in short:
 
 | Check | Commit | Result |
 | --- | --- | --- |
-| `cargo xtask check` (macOS) | **TBD** | **TBD**: duration, nextest and Vitest counts, coverage floors |
-| The gate's two test invocations | **TBD** | **TBD**: `--workspace --exclude peroun-reader` lists its marker `parquet_off`; `-p peroun-reader -p peroun-tables` lists the Parquet tests (`parquet`, `parquet_bombs`, `parquet_group_bounds`, `parquet_handle`, `parquet_hostile`); the second coverage run instruments `-p peroun-tables --features peroun-tables/reader` only |
-| `cargo xtask linux` | **TBD** | **TBD** |
-| `cargo xtask windows-check` | **TBD** | **TBD** |
-| Hosted CI, Windows-only tests | **TBD** | **TBD**: `job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`, `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`, `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path in `queries_stop_at_the_limit` with the fake tool built as `duckdb.exe` |
-| Hosted CI, Linux, Windows and macOS | **TBD** | **TBD** |
-| Private-word `references` | **TBD** | **TBD** |
-| Product-name sweep of lines added since 0.12.0 | **TBD** | **TBD** |
+| `cargo xtask check` (macOS) | `6b4d72e` | Pass in 587.2 s (load 9 to 12 from other work): nextest 2,049 passed, 53 skipped, then 166 passed; Vitest 518 files, 1,833 tests; sidecar 452 passed, 6 skipped; coverage floors met (`app/src-tauri` 82.4 %, `peroun-tables` 89.6 %, `peroun-reader-protocol` 96.2 %; `peroun-reader` has no coverage data and is not gated, `peroun-test-tools` is reported, not gated) |
+| The gate's two test invocations | `6b4d72e` | Pass: `--workspace --exclude peroun-reader` runs its marker `parquet_off` (2 tests) among its 2,049; `-p peroun-reader -p peroun-tables` runs 166, with the Parquet tests (`parquet` 5, `parquet_bombs` 12, `parquet_group_bounds` 4, `parquet_handle` 1, `parquet_hostile` 6) and 30 of the reader's own; the second coverage run instruments `-p peroun-tables --features peroun-tables/reader` only |
+| `cargo xtask linux` | `6b4d72e` | Not passed. Run 1 (2,340 s, cold): nextest 2,047 passed, 53 skipped, then 167 passed; Vitest and the sidecar tests passed; Rust coverage floors met (`app/src-tauri` 82.5 %, `peroun-tables` 89.6 %); the sidecar's coverage run failed `stop_closes_input_then_terms_then_kills` (the SIGKILL step measured 1,747 ms, floor 1,900). Run 2 (734 s): nextest passed again; the sidecar's test run failed the same test (the SIGTERM step 781 ms, floor 900). Alone in the container it fails 1 run in 5 (1,797 ms) and passes 3 of 3 on macOS. The container's wall clock is being corrected: over a 1 s timer `Date.now()` fell behind the monotonic clock by up to 224.9 ms, and the test measures with `Date.now()` while the stop steps wait on timers. The sidecar is unchanged since 0.12.0, whose Linux run passed; no code was changed |
+| `cargo xtask windows-check` | `6b4d72e` | Pass, 3 s (warm) |
+| Hosted CI, Windows-only tests | **pending** | **pending**: `job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`, `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`, `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path in `queries_stop_at_the_limit` with the fake tool built as `duckdb.exe` |
+| Hosted CI, Linux, Windows and macOS | **pending** | **pending** |
+| Private-word `references` | `6b4d72e` | The gate's `references` step passed (addresses and home folders); the private-word part is **pending**, as `PEROUN_PRIVATE_WORDS` was not set for the run |
+| Product-name sweep of lines added since 0.12.0 | `6b4d72e` | Pass: the hits in app text, the demo and the new documents are identifiers in code style (the query tool's program and extension names, the desktop previewer's bus names, the character maps' collection names, media types, the window events' names) |
 
 ## Bundle and binary
 
 | Part | Budget | 0.12.0 | 0.13.0 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gzip -9 | plan cap: 0.12.0's measure on `main` at the merge plus 512 B | **TBD** (173,198 B at the final review) | **TBD** |
-| Initial CSS, gzip -9 | none | **TBD** | **TBD** |
-| `ReviewParts` / `SqlBar` / `SlideView` / `SystemPreview` | 6 / 3 / 8 / 3 KiB (new) | — | **TBD** |
-| `webview` (the drop target's) / `tabDrag` | 2 / 2 KiB (new) | — | **TBD** |
-| `CodeView` / `TableView` / `HtmlView` / `PptxView` | 18 / 13 / 6 / 5 KiB (from 14 / 10 / 2 / 4) | **TBD** | **TBD** |
-| `NotebookView` / `PdfView` / `ViewerView` / `SettingsView` / `ImageView` | 10 / 11 / 7 / 4 / 5 KiB (from 6 / 8 / 6 / 3 / 4) | **TBD** | **TBD** |
-| Other changed or new chunks | their budgets | **TBD** | **TBD** |
-| `target/release/peroun` (macOS arm64) | none | **TBD**, measured on `main` before the merge | **TBD**, of which the character maps about 957,696 B (P4-S2 M2) |
-| `peroun-reader`, per target from the release workflow | none | — | **TBD** (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
-| Installers, per target | none | **TBD** | **TBD** |
-| `app_tree_has_no_parquet`, per target | — | — | **TBD** |
+| Initial JavaScript, gzip -9 | plan cap: 0.12.0's measure on `main` at the merge plus 512 B | 173,198 B (cap 173,710 B) | 173,416 B (+218 B, within the cap) |
+| Initial CSS, gzip -9 | none | 9,597 B | 9,964 B (+367 B) |
+| `ReviewParts` / `SqlBar` / `SlideView` / `SystemPreview` | 6 / 3 / 8 / 3 KiB (new) | — | 3,645 / 914 / 3,000 / 858 B; their CSS 631 / — / 630 / 242 B |
+| `webview` (the drop target's) / `tabDrag` | 2 / 2 KiB (new) | — | 1,167 / 1,421 B |
+| `CodeView` / `TableView` / `HtmlView` / `PptxView` | 18 / 13 / 6 / 5 KiB (from 14 / 10 / 2 / 4) | 5,367 / 4,847 / 599 / 1,294 B | 8,967 / 7,993 / 5,014 / 1,841 B; CSS of the first three 1,433 / 782 / 323 B → 1,726 / 1,193 / 458 B |
+| `NotebookView` / `PdfView` / `ViewerView` / `SettingsView` / `ImageView` | 10 / 11 / 7 / 4 / 5 KiB (from 6 / 8 / 6 / 3 / 4) | 1,581 / 4,295 / 4,709 / 2,907 / 2,134 B | 3,211 / 6,097 / 4,876 / 3,256 / 2,150 B; CSS of the first two 541 / 931 B → 1,027 / 1,262 B |
+| Other changed or new chunks | their budgets | `library` 898 B, `editorShared` 1,074 + 546 B, `dropping` 1,431 B | `library` 1,133 B (of 2 KiB), `editorShared` 1,361 + 543 B (of 6 KiB), a new 509 B `viewerShared` part (of 8 KiB), `dropping` 463 B (its gestures moved to `tabDrag`); every other chunk within 16 B, the chunk-name hashes it holds |
+| `target/release/peroun` (macOS arm64) | none | 16,030,032 B, built from 0.12.0's release commit (`eb5e0c0`) | 17,715,456 B (+1,685,424 B, +10.5 %) on `7f82f3f`; the 168 character maps are 1,167,747 B raw and 951,138 B as brotli -q 9 per file, matching P4-S2's 951,011 B packed and 957,696 B app growth |
+| `peroun-reader`, per target from the release workflow | none | — | 2,785,536 B macOS arm64, `cargo build --release -p peroun-reader` on `7f82f3f`; the other targets **pending** from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
+| Installers, per target | none | **pending** | **pending** |
+| `app_tree_has_no_parquet`, per target | — | — | Holds on `7f82f3f` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --target <triple>`: no `parquet`, no `peroun-reader`, no `peroun-tables` feature `parquet` or `reader`); the gate's `app_tree_has_no_parquet` test passed; the release workflow's own check is **pending** |
 
-The bundle sizes are gzip -9 of the files `vite build` writes, the initial chunk by the gate's own
-measure; the binary is built with `cargo build --release -p peroun --features
-tauri/custom-protocol` after the UI build, and only its file size is read. **TBD**: whether the
-gate reports any lazy chunk without a budget.
+The bundle sizes are gzip -9 of the files `vite build app/ui` writes when run from the repository
+root, as the gate runs it (0.12.0 on `e0c840e`, 0.13.0 on `7f82f3f`, the same bytes as the gate's
+build on `6b4d72e`); the gate's own encoder prints the initial chunk as 169.5 KB of 170 KB. The
+binary is built with `cargo build --release -p peroun --features tauri/custom-protocol` after the
+UI build (161 s with the reader), and only its file size is read. The gate reports no lazy chunk
+without a budget.
 
 ## Browser checks
 
@@ -183,20 +186,32 @@ scenes (`review-comments`, `review-diff`, `table-filters`, `table-sql`, `table-i
 plus `chat`, `settings` and `editor`, light and dark, at 1280×800, 900×700 and 1280×1200, with
 synthetic names served by the demo's mocked core.
 
-- **TBD** of **TBD** loads pass: no page scroll, nothing past its box (in `review-comments`,
+- 84 of 84 loads pass, before the fixes and after them: no page scroll, nothing past its box (in `review-comments`,
   `table-filters` and `slides-layout` too), no text cut, no console errors.
-- Fresh loads fetch none of `ReviewParts`, `SqlBar`, `SlideView` or `SystemPreview`: **TBD**.
+- Fresh loads fetch none of `ReviewParts`, `SqlBar`, `SlideView` or `SystemPreview`: true for
+  `empty`, `chat`, `settings` and `editor` (12, 20, 28 and 32 requests, the `webview` slot the only
+  new chunk); each part loads once its scene opens it.
 - No request leaves the app's origin with each new scene open, nor while Add comment, Send to
   session, Accept and Reject in `review-comments`, typing a filter in `table-filters`, Run in
   `table-sql`, "Without its files" in `html-files`, Outline items in `pdf-outline`, and Slides and
-  Outline in `slides-layout`: **TBD**.
-- Fixed in one wave and shot again: **TBD**.
+  Outline in `slides-layout`: none, in the scenes' loads and the 10 interactions; no console errors.
+  The 15 refusals logged are the HTML page's three missing stylesheets and images refused by the
+  preview frame's policy, so no request is made.
+- Fixed in one wave and shot again (`lane/p4b-v-demo`): row buttons in a wrapped side-by-side row
+  no longer stretch to the row's height, and the table's Filter and SQL toggles show when they are
+  on (`0a85e12`, with a test of both); the `pdf-outline` scene opens a synthetic three-page
+  handbook with text, a nested outline item, a named destination and a fake link (`7acb22d`); the
+  demo tables' rows vary without repeats, unsigned (`d3904cd`, with a test); the `review-diff`
+  scene scrolls back to the change it rejects, so it ends in a short window too (`4af9362`; 0 of
+  26 probe loads failed after it).
 
 ## Cross-lane tests
 
 `app/src-tauri/tests/follow_up_end_to_end.rs` checks what no single lane could, with temporary
 folders, the real `peroun-reader` through `PEROUN_READER` (built by `cargo xtask check`), the fake
-query tool of `peroun-test-tools` and a test repository made with git. Results: **TBD**.
+query tool of `peroun-test-tools` and a test repository made with git. Results: the four that run
+off Windows pass in the gate on macOS (`6b4d72e`) and Linux; `windows_preview_end_to_end`
+compiles for Windows and runs only on the hosted runner (**pending**).
 
 - `isolated_tables_filter_end_to_end`: an `.ods` fixture opened through `table_open`'s function,
   filtered through `TableState::filter` (lane B's filter inside lane A's reader), sorted and
@@ -250,8 +265,9 @@ at 0.12.0 (`e117f87`) and fixed the gate test that reads the coverage step (`df9
 - Left as Minor, noted in the re-reviews: a busy preview button does not look disabled; the table's
   live status repeats the format line on each filter; no runner test shows that a type with a
   thumbnail handler still draws; saved searches and other shell-folder types are not refused by
-  name (links among them are refused by their attribute); the plan's shared-files paragraph and
-  the spec's Constraints still describe the sibling plans as releasing after this one.
+  name (links among them are refused by their attribute). The plan's shared-files paragraph and
+  the spec's Constraints, which still described the sibling plans as releasing after this one, were
+  corrected at `6b4d72e`.
 
 ## Rulings
 
@@ -361,10 +377,10 @@ E10 rows and the two rows carried from the merge are part of this list, not repe
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/0.13.0` | **TBD** |
-| Release workflow publishes "Peroun 0.13.0", with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | **TBD** |
-| Attestations | **TBD** |
-| The tap, the bucket and the README's download links | **TBD** |
+| Dry run on `release-dry/0.13.0` | **pending** |
+| Release workflow publishes "Peroun 0.13.0", with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | **pending** |
+| Attestations | **pending** |
+| The tap, the bucket and the README's download links | **pending** |
 
 ## Open: maintainer
 

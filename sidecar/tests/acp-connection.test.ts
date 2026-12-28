@@ -333,11 +333,11 @@ it("agent_requests_get_method_not_found_by_default", async () => {
 it("requests_time_out", async () => {
   const { conn } = startFake({ delayMs: { "session/new": 500 } });
   await initialize(conn);
-  const started = Date.now();
+  const started = performance.now();
   await expect(
     conn.request("session/new", { cwd: "/tmp/alpha", mcpServers: [] }, 100),
   ).rejects.toThrow(TEXT.notInTime("session/new"));
-  expect(Date.now() - started).toBeLessThan(450);
+  expect(performance.now() - started).toBeLessThan(450);
   await sleep(700);
   expect(conn.counts.unknownIds).toBe(1);
   await expect(initialize(conn)).resolves.toMatchObject({ protocolVersion: 1 });
@@ -353,9 +353,9 @@ it("a_full_pipe_stops_the_agent", async () => {
   conn.onExit(() => {
     over = true;
   });
-  const started = Date.now();
+  const started = performance.now();
   for (let n = 0; n < 24 && !over; n++) pending.push(conn.request("x/fill", { chunk }, null));
-  expect(Date.now() - started).toBeLessThan(2_000);
+  expect(performance.now() - started).toBeLessThan(2_000);
   await expect(ended).resolves.toBe(TEXT.stoppedReading);
   const results = await Promise.allSettled(pending);
   expect(results.every((r) => r.status === "rejected")).toBe(true);
@@ -457,9 +457,9 @@ it.runIf(unix)(
     const stopped = async (value: object) => {
       const { conn, ended } = startFake(value, baseEnv(), {});
       await initialize(conn);
-      const started = Date.now();
+      const started = performance.now();
       await conn.stop();
-      return { reason: await ended, ms: Date.now() - started };
+      return { reason: await ended, ms: performance.now() - started };
     };
     const [atEof, atTerm, atKill] = await Promise.all([
       stopped({}),
