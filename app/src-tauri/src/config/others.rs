@@ -28,11 +28,13 @@ pub struct OtherIds {
     inner: Mutex<Inner>,
 }
 
+/// listing key, canonical path, the base's canonical folder, notation, readable
+type Entry = (String, PathBuf, Option<PathBuf>, Notation, bool);
+
 #[derive(Default)]
 struct Inner {
     next: u64,
-    /// id → (listing key, canonical path, notation, readable)
-    entries: HashMap<String, (String, PathBuf, Notation, bool)>,
+    entries: HashMap<String, Entry>,
     by_key: HashMap<String, String>,
     order: VecDeque<String>,
 }
@@ -43,9 +45,16 @@ impl OtherIds {
     }
 
     /// The id already issued for the listing's key, or a new one; past the cap the oldest goes.
-    fn issue(&self, key: String, path: PathBuf, notation: Notation, readable: bool) -> String {
+    fn issue(
+        &self,
+        key: String,
+        path: PathBuf,
+        root: Option<PathBuf>,
+        notation: Notation,
+        readable: bool,
+    ) -> String {
         let mut inner = self.lock();
-        let entry = (key.clone(), path, notation, readable);
+        let entry = (key.clone(), path, root, notation, readable);
         if let Some(id) = inner.by_key.get(&key).cloned() {
             inner.entries.insert(id.clone(), entry);
             return id;
@@ -66,12 +75,12 @@ impl OtherIds {
         id
     }
 
-    fn entry(&self, id: &str) -> Option<(PathBuf, Notation, bool)> {
+    fn entry(&self, id: &str) -> Option<(PathBuf, Option<PathBuf>, Notation, bool)> {
         let inner = self.lock();
         inner
             .entries
             .get(id)
-            .map(|(_, p, n, r)| (p.clone(), *n, *r))
+            .map(|(_, p, b, n, r)| (p.clone(), b.clone(), *n, *r))
     }
 }
 
@@ -128,9 +137,9 @@ fn listed(ids: &OtherIds, f: &OtherFound) -> OtherFile {
     let key = format!("{}\0{level:?}\0{}", f.agent, f.path.display());
     // A file missing when listed was never checked against its base, and a link may lead a
     // listed name to a sign-in file; neither is read until a listing finds it in place.
-    let readable = f.exists && !sign_in_file(&path);
+    let readable = f.exists && !sign_in_file(&path) && inside(&path, f.root.as_deref());
     OtherFile {
-        id: ids.issue(key, path.clone(), f.notation, readable),
+        id: ids.issue(key, path.clone(), f.root.clone(), f.notation, readable),
         level,
         label: f.label.clone(),
         path: path.to_string_lossy().into_owned(),
@@ -159,13 +168,20 @@ fn sign_in_file(path: &Path) -> bool {
         .is_some_and(|n| SECRET_ONLY_FILES.iter().any(|s| s.eq_ignore_ascii_case(n)))
 }
 
+/// Whether a canonical path is still in its base, with no sign-in name below it.
+fn inside(path: &Path, root: Option<&Path>) -> bool {
+    root.is_some_and(|r| core::in_base(path, r))
+}
+
 pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, String> {
-    let (path, notation, readable) = ids.entry(item_id).ok_or(NOT_LISTED)?;
-    if !readable || sign_in_file(&path) {
+    let (path, root, notation, readable) = ids.entry(item_id).ok_or(NOT_LISTED)?;
+    if !readable || sign_in_file(&path) || !inside(&path, root.as_deref()) {
         return Err(UNREADABLE.to_string());
     }
     // The listed path is canonical, so a link put in its way since then changes it.
-    let unchanged = fs::canonicalize(&path).is_ok_and(|now| now == path);
+    let in_place =
+        || fs::canonicalize(&path).is_ok_and(|now| now == path && inside(&now, root.as_deref()));
+    let unchanged = in_place();
     let file = fs::File::open(&path).ok().filter(|_| unchanged);
     let file = file.filter(|f| f.metadata().is_ok_and(|m| m.is_file()) && same_file(f, &path));
     let mut bytes = Vec::new();
@@ -174,7 +190,7 @@ pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, Strin
         .read_to_end(&mut bytes)
         .map_err(|_| UNREADABLE)?;
     // Narrows, without closing, the window for a link swapped in around the open.
-    if !fs::canonicalize(&path).is_ok_and(|now| now == path) {
+    if !in_place() {
         return Err(UNREADABLE.to_string());
     }
     let cut = bytes.len() > MAX_OTHER_FILE_BYTES;
@@ -205,4 +221,55 @@ fn same_file(file: &fs::File, path: &Path) -> bool {
 #[cfg(not(unix))]
 fn same_file(_: &fs::File, _: &Path) -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A listing can race a link swap between the walk's check and the canonical path it keeps.
+    #[test]
+    fn a_file_outside_its_base_is_not_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+        let base = dir.join("base");
+        let outside = dir.join("outside");
+        fs::create_dir_all(&base).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let file = outside.join("AGENTS.md");
+        fs::write(&file, "fake outside\n").unwrap();
+        let inner = base.join("AGENTS.md");
+        fs::write(&inner, "fake inside\n").unwrap();
+        let ids = OtherIds::default();
+        let out = ids.issue(
+            "a".into(),
+            file,
+            Some(base.clone()),
+            Notation::Markdown,
+            true,
+        );
+        let ok = ids.issue(
+            "b".into(),
+            inner,
+            Some(base.clone()),
+            Notation::Markdown,
+            true,
+        );
+        let none = ids.issue(
+            "c".into(),
+            base.join("AGENTS.md"),
+            None,
+            Notation::Markdown,
+            true,
+        );
+        assert_eq!(
+            other_text_with(&ids, &out).map(|t| t.text),
+            Err(UNREADABLE.to_string())
+        );
+        assert_eq!(
+            other_text_with(&ids, &none).map(|t| t.text),
+            Err(UNREADABLE.to_string())
+        );
+        assert_eq!(other_text_with(&ids, &ok).unwrap().text, "fake inside\n");
+    }
 }

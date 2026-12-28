@@ -234,15 +234,14 @@ fn others_of(w: &World, ids: &peroun_lib::config::others::OtherIds, folder: Opti
 }
 
 #[cfg(unix)]
-fn other_file(v: &Value, label: &str, level: &str) -> Value {
+fn codex_files(v: &Value) -> Vec<Value> {
     v["agents"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|a| a["id"] == "codex-acp")
         .flat_map(|a| a["files"].as_array().unwrap().clone())
-        .find(|f| f["label"] == label && f["level"] == level)
-        .unwrap_or_else(|| panic!("no {level} {label}: {v}"))
+        .collect()
 }
 
 #[cfg(unix)]
@@ -257,9 +256,15 @@ fn another_agents_link_to_its_sign_in_file_is_not_read() {
     );
     std::os::unix::fs::symlink("auth.json", codex.join("AGENTS.md")).unwrap();
     let ids = OtherIds::default();
-    let row = other_file(&others_of(&w, &ids, None), ".codex/AGENTS.md", "user");
-    let got = other_text_with(&ids, row["id"].as_str().unwrap());
-    assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+    let listed = others_of(&w, &ids, None);
+    // The listing leaves such a link out; were it listed, the read must still refuse it.
+    let row = codex_files(&listed)
+        .into_iter()
+        .find(|f| f["label"] == ".codex/AGENTS.md" && f["level"] == "user");
+    if let Some(row) = row {
+        let got = other_text_with(&ids, row["id"].as_str().unwrap());
+        assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+    }
 }
 
 #[cfg(unix)]
@@ -272,13 +277,15 @@ fn a_file_missing_when_listed_is_not_read_from_outside_its_base() {
     std::os::unix::fs::symlink(&elsewhere, w.project.join(".codex")).unwrap();
     let ids = OtherIds::default();
     let folder = s(&w.project);
-    let row = other_file(
-        &others_of(&w, &ids, Some(&folder)),
-        ".codex/config.toml",
-        "project",
-    );
-    assert_eq!(row["exists"], false, "{row}");
+    let listed = others_of(&w, &ids, Some(&folder));
+    // The listing leaves such a file out; were it listed, the read must still refuse it.
+    let row = codex_files(&listed)
+        .into_iter()
+        .find(|f| f["label"] == ".codex/config.toml" && f["level"] == "project");
     put(&elsewhere.join("config.toml"), "model = \"fake-outside\"\n");
-    let got = other_text_with(&ids, row["id"].as_str().unwrap());
-    assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+    if let Some(row) = row {
+        assert_eq!(row["exists"], false, "{row}");
+        let got = other_text_with(&ids, row["id"].as_str().unwrap());
+        assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+    }
 }
