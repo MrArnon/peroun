@@ -421,7 +421,12 @@ export function Composer({
               {c.description && <span className="slash-detail"> {c.description}</span>}
             </div>
           ))}
-          {more > 0 && <div className="slash-more">{`and ${more} more`}</div>}
+          {more > 0 && (
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset is not valid inside a listbox
+            <div role="group" aria-label={`and ${more} more`} className="slash-more">
+              {`and ${more} more`}
+            </div>
+          )}
         </div>
       )}
       {mentioning && (
@@ -568,15 +573,19 @@ export function Composer({
                 value={model}
                 valueLabel={shownModel}
                 title={
-                  pendingOptions?.model
-                    ? WAITS
-                    : modelsKnown === "last"
-                      ? "Model (last known list)"
-                      : shownModel === null
-                        ? "The agent has not reported its model yet"
-                        : model === DEFAULT_ROW
-                          ? "Model, your agent's default"
-                          : "Model"
+                  shownModel === null
+                    ? pendingOptions?.model
+                      ? WAITS
+                      : modelsKnown === "last"
+                        ? "Model (last known list)"
+                        : "The agent has not reported its model yet"
+                    : `${modelsKnown === "last" ? "Model (last known list)" : "Model"}: ${visibleText(shownModel)}${
+                        pendingOptions?.model
+                          ? `. ${WAITS}`
+                          : model === DEFAULT_ROW
+                            ? ", your agent's default"
+                            : ""
+                      }`
                 }
                 empty="The agent has not listed its models yet"
                 choices={models.map((m) =>
@@ -598,10 +607,10 @@ export function Composer({
                 value={effort}
                 valueLabel={effort ? effortName(effort) : null}
                 title={
-                  pendingOptions?.effort
-                    ? WAITS
-                    : effort
-                      ? "Effort"
+                  effort
+                    ? `Effort: ${visibleText(effortName(effort))}${pendingOptions?.effort ? `. ${WAITS}` : ""}`
+                    : pendingOptions?.effort
+                      ? WAITS
                       : "The agent has not reported its effort level yet"
                 }
                 suffix="effort"
@@ -816,7 +825,9 @@ function ChoiceMenu({
         type="button"
         className="mode-pill"
         aria-label={`${label}: ${withMarks(valueLabel ?? NOT_REPORTED)}`}
-        title={title}
+        title={
+          title === label && valueLabel !== null ? `${label}: ${visibleText(valueLabel)}` : title
+        }
       >
         <span className="choice-value">{visibleText(valueLabel ?? label)}</span>
         {suffix && valueLabel !== null && <span className="mode-source">{suffix}</span>}

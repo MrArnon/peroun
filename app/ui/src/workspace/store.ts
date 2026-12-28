@@ -309,6 +309,7 @@ export function stateFromEvent(event: AgentEvent): AgentState | null {
   switch (event.kind) {
     case "ready":
     case "turnEnd":
+    case "promptsReturned":
       return "ready";
     case "userMessage":
     case "textDelta":

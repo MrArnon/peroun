@@ -29,20 +29,24 @@ export function startOutsideOpen(deps: {
   // One batch at a time, so files open in the order the system gave them.
   let queue: Promise<void> = Promise.resolve();
 
+  // A pane shows one notice at a time, so a batch's lines go out together.
   const open = async (batch: OutsideFiles) => {
+    const lines: string[] = [];
     for (const path of batch.paths.slice(0, OUTSIDE_FILES_MAX)) {
       if (!alive) return;
       try {
         const file = await viewerOpenOutside(path);
         if (alive) deps.show(file);
       } catch (e) {
-        if (alive) deps.notice(refusal(e));
+        lines.push(refusal(e));
       }
     }
     if (!alive) return;
     const rest = batch.paths.length - OUTSIDE_FILES_MAX;
-    if (rest > 0) deps.notice(moreLine(rest));
-    if (batch.foldersSkipped > 0) deps.notice(FOLDER_FROM_OUTSIDE);
+    if (rest > 0) lines.push(moreLine(rest));
+    if (batch.foldersSkipped > 0) lines.push(FOLDER_FROM_OUTSIDE);
+    if (lines.length > 0)
+      deps.notice(lines.reduce((all, l) => `${all}${/[.!?]$/.test(all) ? " " : ". "}${l}`));
   };
 
   const take = () => {

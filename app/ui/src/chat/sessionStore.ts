@@ -80,6 +80,8 @@ export function createChatStore(): ChatStore {
         state = reduce(state, h.event);
         last = h.seq;
       }
+      // Returned texts in the history were already handed to a message box.
+      state = { ...state, returnedTexts: undefined };
       // Without its prompt the history was cut short, so the host's word on running counts.
       if (!sorted.some((h) => h.event.kind === "userPrompt"))
         state = withHostState(state, hostState);
