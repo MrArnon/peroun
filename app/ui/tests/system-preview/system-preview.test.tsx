@@ -67,6 +67,8 @@ async function load(os: Os) {
   vi.resetModules();
   const api = await import("../../src/api");
   const viewerApi = await import("../../src/viewer/viewerApi");
+  // Automocked modules keep their mock functions across resetModules; start each load clean.
+  vi.mocked(viewerApi.viewerSystemPreview).mockClear();
   vi.mocked(api.viewerOpen).mockResolvedValue(otherFile());
   vi.mocked(api.viewerClose).mockResolvedValue(undefined);
   vi.mocked(api.viewerOpenDefault).mockResolvedValue(undefined);
