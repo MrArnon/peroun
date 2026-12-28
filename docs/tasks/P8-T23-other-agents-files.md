@@ -49,8 +49,10 @@ with secret-looking values masked. Nothing is written.
   Without a project, the `Project` specs are skipped. The home folder is `env`'s (`HOME`, or
   `USERPROFILE` on Windows), never the process's. `label` is the path below its base with `/`.
 - **`masked_lines(text, notation)`.** For `Json` and `Jsonc` text that Plan 8's parser reads
-  (comments removed first for `Jsonc`, line ends kept), Plan 8's `masked_text`; then, for every
-  notation, each line through `mask_words`, and on each line every `"<name>": <value>`,
+  (comments removed first for `Jsonc`, line ends kept), Plan 8's `masked_text`; then `mask_words`
+  on each line: a Markdown line or one with no quote whole, any other line on the text inside each
+  quoted string that is not a name and on a trailing `#` or `//` comment, so a closing quote
+  stays; and on each line every `"<name>": <value>`,
   `<name> = <value>` and `<NAME>=<value>` whose name `is_secret_name` accepts has its value replaced
   by `•••` (a quoted value to its closing quote, an unquoted one to the line's end or a `#`
   comment). A value that goes on past its line is masked to its end: a TOML `"""` or `'''`
@@ -64,12 +66,17 @@ with secret-looking values masked. Nothing is written.
   `OtherAgent` per Plan 6 row (`peroun_agents::rows()`), in that order: `id`, `installed(id)` (the
   command, wired by P8-T14 in frozen `config/mod.rs`, passes true when Plan 6's `agents_infos` over
   the login `PATH` and `AGENT_PATHEXT` has `found` or `chosen` for the id), its files as
-  `OtherFile`s with ids from `ids` (`oth-<n>`, each naming the canonical path and notation, at most
+  `OtherFile`s with ids from `ids` (`oth-<n>`, each naming the canonical path, the base's canonical
+  folder and the notation, at most
   `MAX_CONFIG_IDS`, oldest dropped first), `note` `TEXT_OTHER_UNDOCUMENTED` for an agent E8 moved
   out and `TEXT_OTHER_UNKNOWN` for a row `AGENT_FILES` does not know (a later Plan 6 row).
 - **`other_text_with(ids, item_id)`.** The id must be one `ids` issued (else "Not a file Peroun
-  listed"); reads at most `MAX_OTHER_FILE_BYTES` (`cut` when the file is
-  larger), decodes UTF-8 with or without a BOM (else `Err(TEXT_NOT_TEXT)`), and answers
+  listed"); the file is read only when the listing found it in place, its canonical name is not on
+  `SECRET_ONLY_FILES`, and its canonical path, before and after the read, is the listed one and
+  lies in its base's canonical folder with no sign-in name below it (`others::in_base`; spec
+  amendment 4 of the final review), else "The file could not be read"; reads at most
+  `MAX_OTHER_FILE_BYTES` (`cut` when the file is larger), decodes UTF-8 with or without a BOM
+  (else `Err(TEXT_NOT_TEXT)`), and answers
   `masked_lines`' text and count. No path or value leaves unmasked; the read follows no link out of
   the file's base.
 - **Never written.** The `oth-` ids live apart from Plan 8's `ConfigIds`, so no write path,
@@ -137,8 +144,8 @@ pub fn rows() -> &'static [AgentRow];                                       // p
   not parse with `"token":` and its value on the next line has that line masked; `args =
   ["--api-key", "FAKE…"]` in TOML and `"args": ["--token", "FAKE…"]` in JSON show `•••` for the
   value and keep the flag.
-- `masks_follow_the_word_rule`: a command line with `--token FAKE…` in TOML is masked as Plan 3's
-  word rule masks it.
+- `masks_follow_the_word_rule`: a command line with `--token FAKE…` in TOML has the token masked
+  by Plan 3's word rule inside its quotes, and its closing quote stays.
 - `other_files_are_capped`: `MAX_OTHER_FILES` and one more commands list `MAX_OTHER_FILES`.
 - `other_agents_list_for_a_folder` (`app/src-tauri/tests/config_others.rs`): one entry per Plan 6
   row in order, `installed` from the closure, files for the known folder; a folder Peroun does not

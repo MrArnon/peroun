@@ -44,10 +44,13 @@ backups are listed and restored through the write rule.
     level that lies under the canonical config directory (the user level's other files:
     `CLAUDE.md`, agents, commands, skills, output styles, rules and `keybindings.json`, and project
     memory under `projects/`);
-  - for a `TEXT_SAME_FILE` entry, the line for a `Project` target under the folder that recorded
-    the entry (the project root, so `<project>/CLAUDE.md` too), as Plan 8's `level_read_only`
-    marks every `Project` item read-only; a `Local` target and a `User` target of the same file
-    stay writable, as Plan 8's view shows them (Decision 49);
+  - for a `TEXT_SAME_FILE` entry, the line for a `Project` target that is the recorded file, one
+    of the recording folder's own files (`<project>/CLAUDE.md` too) or a path in its `.claude`
+    folder, tested as given and canonical, so a `.claude` folder that links to the config folder
+    is refused too, as Plan 8's `level_read_only` marks every `Project` item read-only; projects
+    below the recording folder keep their own files writable, and a `Local` target and a `User`
+    target of the same file stay writable, as Plan 8's view shows them (Decision 49, spec
+    amendment 1 of the final review);
   - else `None`. Every write path
   P8-T14 wired answers it: a preview as a `Problem` with path `""` (Save disabled), a save, a new
   file, a delete, a restore, a key move and an editor save as an `Err` with the line, and the

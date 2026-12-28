@@ -3,7 +3,8 @@
 Status: decided on 2026-12-27 by the coordinator under the owner's delegation ("choose the
 recommended option every time"). Every call is listed as decision — why — cost if wrong in
 [Decisions](#decisions); the owner reviews them later. The probe P8-S2 may amend passages; its
-rulings go under [Amendments from P8-S2](#amendments-from-p8-s2). Parent:
+rulings go under [Amendments from P8-S2](#amendments-from-p8-s2), and the final review's under
+[Amendments from the final review](#amendments-from-the-final-review). Parent:
 [agent configuration](2026-12-30-agent-configuration.md) (Plan 8, 0.11.0), whose rules hold here
 unless a line below changes them.
 
@@ -1189,10 +1190,17 @@ the passages and task files it changes.
    reaches; the row's title must not show what the name hides; the cycle row must show under the
    row it repeats, and sibling ids must stay unique. — A repeated row no longer opens; the row it
    repeats does. Changes: P8-T20 (Rows).
-4. **Another agent's file is read only when the listing found it in place and its canonical name
-   is not a sign-in file.** — A file missing when listed was never checked against its base, and
-   a listed name may link to a sign-in file. — A file that appears after the listing reads after
-   the next listing. Changes: P8-T23 (the text read).
+4. **Another agent's file is read only when the listing found it in place, its canonical name is
+   not a sign-in file, and its canonical path stays in its base's canonical folder with no sign-in
+   name below it, before and after the read.** — A file missing when listed was never checked
+   against its base, a listed name may link to a sign-in file, and a link swapped in between the
+   listing's check and the path it keeps could lead out of the base. — A file that appears after
+   the listing reads after the next listing. Changes: P8-T23 (the text read, `oth-` ids).
+5. **`masked_lines` runs the word rule on a quoted string's text, not on the whole line, wherever
+   a line holds a quote outside Markdown.** — The shared word rule masks a closing quote with the
+   token before it; masking inside the quotes keeps the line's syntax. — On such a line a token
+   outside every quote, other than in a comment, is masked only by the name rules. Changes:
+   P8-T23 (`masked_lines`, `masks_follow_the_word_rule`).
 
 ## What is left
 

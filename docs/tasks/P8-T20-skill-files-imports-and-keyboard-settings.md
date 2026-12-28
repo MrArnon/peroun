@@ -44,16 +44,20 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   listed, never followed, `found` false and not shown). `depth` is 1 for the file's own imports.
 - **Rows** (`overview.rs`). Each skill item gets its files as `ConfigItem`s of kind `SkillFile`,
   `parent` the skill's id, ids from `deps.ids` (entries of kind `SkillFile` at the skill's level and
-  folder), `readOnly` Plan 8's links line when `outside`. Each instruction item (and each rules
-  file) gets its imports: kind `Instructions`, `parent` the importing item's id (an import's own
-  imports name it), `import_spec` the spec, `problem` `TEXT_IMPORT_MISSING` when not found or
-  `TEXT_IMPORT_REPEAT` when repeated. A routed import (its path has a `config_route` entry) gets
-  its id from `deps.ids` as any config file. Any other import has `readOnly` `TEXT_IMPORT_OUTSIDE`
-  and the id `imp-<n>` (numbered in the overview's order, stored nowhere), never a `deps.ids` id:
-  `open_with` answers `TEXT_IMPORT_OUTSIDE` for any `imp-` id, and every id-based write path
-  answers its unknown-item line (P8-T14). `import_spec` is the spec through `mask_words`, so a
-  token written as an import shows `•••`. `home` is the agent host's home. The overview's `read`
-  decides in two steps:
+  folder, or, when a file's link reaches another kind of file inside the level, the entry its
+  canonical path routes to, with that kind and level), `readOnly` Plan 8's links line when
+  `outside`. Each instruction item (and each rules file) gets its imports: kind `Instructions`,
+  `parent` the importing item's id (an import's own imports name it), `import_spec` the spec,
+  `problem` `TEXT_IMPORT_MISSING` when not found or
+  `TEXT_IMPORT_REPEAT` when repeated, and `path` through `masked_path` as its name is. A routed
+  import (its path has a `config_route` entry) gets its id from `deps.ids` as any config file,
+  unless it is repeated: a repeated import gets a fresh `imp-<n>` id with no `readOnly`, and the
+  view offers it no Open and no imports (spec amendment 3 of the final review). Any other import
+  has `readOnly` `TEXT_IMPORT_OUTSIDE` and the id `imp-<n>` (numbered in the overview's order,
+  stored nowhere), never a `deps.ids` id: `open_with` answers `TEXT_IMPORT_OUTSIDE` for any
+  `imp-` id, and every id-based write path answers its unknown-item line (P8-T14). `import_spec`
+  is the spec through `mask_words`, so a token written as an import shows `•••`. `home` is the
+  agent host's home. The overview's `read` decides in two steps:
   - lexically first, with no file-system call: the path with `.` and `..` folded is inside when it
     lies under a config root of the overview's `Roots` or the known folder, each compared twice,
     as `Roots` gives it (from the agent host's environment, not resolved) and in canonical form,
