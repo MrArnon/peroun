@@ -192,9 +192,9 @@ pub struct Table {
     /// The whole file's shown order while sorted and not filtered; a filter holds its own.
     order: Option<Order>,
     pass: Option<Pass>,
-    /// The offset, limit and row numbers of the filtered page `rows` served last, so
+    /// The offset and row numbers of the filtered page `rows` served last, so
     /// `row_numbers` pairs with it while the pass reorders its list.
-    served: Option<(u64, usize, Vec<u64>)>,
+    served: Option<(u64, Vec<u64>)>,
     isolated: bool,
 }
 
@@ -408,7 +408,7 @@ impl Table {
             let mut indices = pass.slice(offset, limit);
             let rows = lock(&self.reader).rows_at(&indices)?;
             indices.truncate(rows.len());
-            self.served = Some((offset, limit, indices));
+            self.served = Some((offset, indices));
             return Ok(rows);
         }
         let reader = &mut *lock(&self.reader);
@@ -419,12 +419,14 @@ impl Table {
     }
 
     /// The file's row number of each shown row from `offset`, as `rows` answers them.
+    /// While filtered, a call right after `rows` at the same offset answers that page's numbers.
     pub fn row_numbers(&mut self, offset: u64, limit: usize) -> Result<Vec<u64>, TableError> {
         self.take_failure()?;
         let limit = limit.min(PAGE_MAX);
         if let Some(pass) = &self.pass {
             return Ok(match self.served.take() {
-                Some((at, served_limit, numbers)) if at == offset && served_limit == limit => {
+                Some((at, mut numbers)) if at == offset && limit <= numbers.len() => {
+                    numbers.truncate(limit);
                     numbers
                 }
                 _ => pass.slice(offset, limit),
@@ -790,13 +792,64 @@ mod tests {
         while table.info().filtering {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        let page = table.rows(2, 3).unwrap();
+        let page = table.rows(0, 100).unwrap();
+        assert_eq!(page.len(), 10);
         table.pass.as_ref().unwrap().found().rows.reverse();
         let shown: Vec<u64> = page
             .iter()
             .map(|r| r[0].as_deref().unwrap().parse().unwrap())
             .collect();
-        assert_eq!(table.row_numbers(2, 3).unwrap(), shown);
-        assert_eq!(table.row_numbers(2, 3).unwrap(), vec![7, 6, 5]);
+        assert_eq!(table.row_numbers(0, page.len()).unwrap(), shown);
+        assert_eq!(table.row_numbers(0, 3).unwrap(), vec![9, 8, 7]);
+    }
+
+    fn under_ten_of_twenty() -> Table {
+        let columns = vec![Column {
+            name: "n".to_string(),
+            kind: ColumnType::Number,
+        }];
+        let rows = (0..20_u64).map(|i| vec![Some(i.to_string())]).collect();
+        let mut table = Table::from_rows(columns, rows, None);
+        let filter = TableFilter {
+            any: None,
+            columns: vec![ColumnCondition {
+                column: 0,
+                op: FilterOp::Lt,
+                value: Some("10".to_string()),
+                value2: None,
+            }],
+        };
+        table.filter(Some(filter)).unwrap();
+        settle(&table);
+        table
+    }
+
+    fn settle(table: &Table) {
+        let started = std::time::Instant::now();
+        while table.info().filtering {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(60),
+                "the filter did not end"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn clearing_a_sort_ignores_the_sort_limit() {
+        let mut table = under_ten_of_twenty();
+        table.sort_with_limit(Some(0), true, 100).unwrap();
+        table.sort_with_limit(None, false, 0).unwrap();
+        assert_eq!(table.info().sort, None);
+        assert_eq!(table.row_numbers(0, 3).unwrap(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_refused_sheet_keeps_the_filter() {
+        let mut table = under_ten_of_twenty();
+        assert!(table.select_sheet(1).is_err());
+        settle(&table);
+        assert_eq!(table.info().filtered, Some(10));
+        assert_eq!(table.rows(0, 50).unwrap().len(), 10);
     }
 }
