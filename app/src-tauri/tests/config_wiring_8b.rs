@@ -221,7 +221,7 @@ fn move_key_hooks_wrap_the_write() {
         mode(&w.config, 0o755);
         mode(&user, 0o644);
         if !skip {
-            let line = result.err().expect("a failed write is an error");
+            let line = result.expect_err("a failed write is an error");
             assert!(!line.is_empty());
             assert_eq!(read(&user), before, "the file is unchanged");
         }

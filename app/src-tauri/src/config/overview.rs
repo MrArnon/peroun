@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::ids::ConfigIds;
 use super::off::{OffRecord, OffRecords};
+use super::rulings::{Rulings, record};
 use super::types::{
     CommandLine, ConfigEntry, ConfigItem, ConfigOverview, ConfigProvenance, Effective, HookRow,
     LevelInfo, Masked, SettingRow, SettingsView, TEXT_DUPLICATE, TEXT_FALLBACK, TEXT_LINKS_OUT,
@@ -36,6 +37,7 @@ pub struct OverviewDeps<'a> {
     /// The empty folder that stands for "everywhere".
     pub scratch: &'a Path,
     pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String>,
+    pub rulings: Option<&'a Rulings>,
 }
 
 const UNREADABLE: &str = "The file could not be read";
@@ -72,6 +74,9 @@ pub fn overview_with(
     rules.unread = view.other_config.then_some(Level::User);
     let settings = files.iter().map(|f| f.view(&rules)).collect();
     let effective = rules.effective(&files, tiers.as_ref().map(|t| &t.effective));
+    if let Some(rulings) = deps.rulings {
+        record(rulings, project.as_deref(), &view.ruled());
+    }
     Ok(ConfigOverview {
         folder: project.as_ref().map(|p| p.to_string_lossy().into_owned()),
         levels: view.levels(&counts),
@@ -290,6 +295,19 @@ impl<'a> View<'a> {
         Some(text.to_string())
     }
 
+    /// Each level marked read-only by the agent's own order, with its canonical settings file.
+    fn ruled(&self) -> Vec<(PathBuf, Level, &'static str)> {
+        let marks = [
+            (Level::Project, self.same_file, TEXT_SAME_FILE),
+            (Level::User, self.other_config, TEXT_OTHER_CONFIG_DIR),
+        ];
+        marks
+            .into_iter()
+            .filter(|(level, marked, _)| *marked && self.levels.contains(level))
+            .filter_map(|(level, _, line)| Some((real(&self.settings_path(level)?), level, line)))
+            .collect()
+    }
+
     fn writable(&self, level: Level) -> bool {
         !matches!(level, Level::Managed | Level::CommandLine)
             && self.level_read_only(level).is_none()
@@ -324,6 +342,9 @@ impl<'a> View<'a> {
             problem: f.problem.clone(),
             read_only: read_only.map(str::to_string),
             shadowed_by,
+            plugin: None,
+            parent: None,
+            import_spec: None,
         }
     }
 
@@ -412,7 +433,7 @@ impl<'a> View<'a> {
 fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
     let raw = hook.command.clone().unwrap_or_default();
     let command = mask_words(&raw);
-    let runnable = writable && super::run::run_refusal(&hook).is_none();
+    let runnable = writable && hook.run_refusal().is_none();
     HookRow {
         id: format!("{id}/{}", hook.key),
         level,
@@ -425,6 +446,7 @@ fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
         on: true,
         editable: hook.editable && writable,
         runnable,
+        plugin: None,
     }
 }
 
@@ -448,6 +470,7 @@ fn off_row(id: &str, level: Level, record: &OffRecord, writable: bool) -> HookRo
         on: false,
         editable: writable,
         runnable: false,
+        plugin: None,
     }
 }
 

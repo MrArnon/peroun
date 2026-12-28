@@ -71,6 +71,7 @@ impl World {
             profiles: &[],
             scratch: &self.scratch,
             provenance,
+            rulings: None,
         };
         let folder = folder.map(|f| f.to_string_lossy().into_owned());
         serde_json::to_value(overview_with(&deps, folder.as_deref()).unwrap()).unwrap()

@@ -12,7 +12,7 @@ use peroun_config::{ItemKind, Level, Roots};
 use peroun_edit::text::hash_hex;
 use peroun_lib::ResolvedPaths;
 use peroun_lib::config::types::{
-    CodeChange, ConfigDeps, ConfigEntry, ConfigState, Consent, Written,
+    CodeChange, ConfigDeps, ConfigEntry, ConfigState, Consent, NoKeys, Written,
 };
 use peroun_lib::config::{files, write};
 use peroun_lib::editor::WriteEnds;
@@ -54,7 +54,7 @@ impl Consent for Fake {
         !self.refuse_secret.load(Ordering::SeqCst)
     }
 
-    fn confirm_run(&self, command: &str) -> bool {
+    fn confirm_run(&self, command: &str, _shell: &str) -> bool {
         self.runs.lock().unwrap().push(command.to_string());
         false
     }
@@ -170,6 +170,7 @@ impl World {
             live: &[],
             announce: &announce,
             now_ms: self.now.load(Ordering::SeqCst),
+            keys: &NoKeys,
         };
         f(&deps)
     }

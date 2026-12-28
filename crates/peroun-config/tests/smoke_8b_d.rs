@@ -18,6 +18,6 @@ fn lane_d_stubs() {
         managed: Vec::new(),
         project: None,
     };
-    assert!(stamps(&roots, &[project.clone()]).is_empty());
+    assert!(stamps(&roots, std::slice::from_ref(&project)).is_empty());
     assert!(stamps(&roots, &[]).is_empty());
 }

@@ -46,6 +46,15 @@ pub fn agents_list(state: &AgentsState, path: &OsStr, pathext: Option<&OsStr>) -
     AgentList { agents, notice }
 }
 
+/// `agents_list`'s list, its one-time notice left for the Settings view.
+pub(crate) fn agents_infos(
+    state: &AgentsState,
+    path: &OsStr,
+    pathext: Option<&OsStr>,
+) -> Vec<AgentInfo> {
+    infos(&lock(&state.settings), path, pathext)
+}
+
 /// The picked program in the plain form it is kept and launched in; a link stays a link, so
 /// only consent follows it to its target.
 fn picked_program(picked: &Path) -> Result<PathBuf, String> {

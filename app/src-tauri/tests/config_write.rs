@@ -1257,7 +1257,7 @@ fn config_open_grants_config_origin() {
         project: None,
     };
     let id = w.grant_config(&file);
-    let text = editor_open_routed(&w.viewer, &id, &w.known, &roots)
+    let text = editor_open_routed(&w.viewer, &id, &w.known, &roots, &|_| None)
         .map(|t| serde_json::to_value(t).unwrap())
         .unwrap_or_else(|e| panic!("open refused: {e}"));
     assert_eq!(text["writable"], false, "{text}");

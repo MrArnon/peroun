@@ -41,8 +41,8 @@ impl Consent for NativeConsent {
         )
     }
 
-    fn confirm_run(&self, command: &str) -> bool {
-        let body = run_text(command);
+    fn confirm_run(&self, command: &str, shell: &str) -> bool {
+        let body = run_text(command, shell);
         ask(
             &self.0,
             TEXT_CONFIRM_RUN_TITLE,

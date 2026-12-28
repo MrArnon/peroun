@@ -11,6 +11,7 @@ fn cmd() -> Shell {
     Shell {
         program: PathBuf::from(root).join(r"System32\cmd.exe"),
         args: vec!["/D".to_string(), "/C".to_string()],
+        label: "cmd.exe".to_string(),
     }
 }
 

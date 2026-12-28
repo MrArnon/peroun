@@ -356,8 +356,29 @@ pub fn test_home_env(root: &Path, pid: u32) -> Vec<(&'static str, PathBuf)> {
     ]
     .into_iter()
     .map(|name| (name, folder.clone()))
+    .chain(
+        OTHER_AGENT_VARS
+            .into_iter()
+            .map(|name| (name, folder.join("other-agents").join(name))),
+    )
     .collect()
 }
+
+// Other agents read their homes, system files and config file from these; a test never sees the
+// real ones.
+const OTHER_AGENT_VARS: [&str; 11] = [
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "VIBE_HOME",
+    "OPENCODE_CONFIG",
+    "GEMINI_CLI_HOME",
+    "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
+    "GEMINI_CLI_SYSTEM_DEFAULTS_PATH",
+    "QWEN_HOME",
+    "QWEN_CODE_SYSTEM_SETTINGS_PATH",
+    "QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+    "KIMI_CODE_HOME",
+];
 
 /// Runs `c` with the test home: the folder made empty first and removed after.
 fn with_test_home(root: &Path, c: &mut Command) -> Outcome {

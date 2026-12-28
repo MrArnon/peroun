@@ -18,7 +18,9 @@ use super::types::{
 };
 use super::write::{
     check_target, config_route, decode, entry_at, known_folder, previewed, problem, read_capped,
+    ruled,
 };
+use crate::NOT_AVAILABLE;
 use crate::editor::save::NOT_SAVED;
 use crate::viewer::access::GONE;
 use crate::viewer::read::UNREADABLE;
@@ -180,6 +182,7 @@ fn new_file(
                 String::new(),
             )
         }
+        ItemKind::SkillFile | ItemKind::Keybindings => return Err(NOT_AVAILABLE.to_string()),
     })
 }
 
@@ -198,6 +201,7 @@ pub fn new_with(
     let (path, text) = new_file(deps, target, kind, name)?;
     check_target(&path, &deps.roots(), deps.known)?;
     let entry = entry_at(deps, &path)?;
+    ruled(deps, &entry.path, entry.level)?;
     if fs::symlink_metadata(&entry.path).is_ok() {
         let exists = vec![problem("", TEXT_EXISTS)];
         return previewed(deps, entry, None, None, None, None, false, exists);
@@ -217,6 +221,7 @@ pub fn new_with(
 
 pub fn delete_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Preview, String> {
     let entry = entry_of(deps, item_id)?;
+    ruled(deps, &entry.path, entry.level)?;
     check_target(&entry.path, &deps.roots(), deps.known)?;
     let bytes = read_capped(&entry.path, limit_of(entry.kind))?.ok_or(GONE)?;
     let old = decode(&bytes).ok_or(UNREADABLE)?;
@@ -235,6 +240,7 @@ pub fn restore_with(
     backup_id: &str,
 ) -> Result<Preview, String> {
     let entry = entry_of(deps, item_id)?;
+    ruled(deps, &entry.path, entry.level)?;
     check_target(&entry.path, &deps.roots(), deps.known)?;
     let bytes = deps
         .state

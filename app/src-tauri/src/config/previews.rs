@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use super::off::OffRecord;
 use super::types::{ConfigEntry, MAX_PREVIEWS, PREVIEW_TTL};
+use crate::profiles::Profile;
 
 /// `bytes` `None` deletes the file.
 #[derive(Clone, PartialEq)]
@@ -32,6 +33,11 @@ impl std::fmt::Debug for Held {
 pub enum Then {
     RecordOff(OffRecord),
     DropOff(String),
+    /// Moves `env.<name>` into the new profile's key.
+    MoveKey {
+        name: String,
+        profile: Profile,
+    },
 }
 
 #[derive(Default)]

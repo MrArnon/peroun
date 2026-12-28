@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use peroun_cli::mcp::{is_secret_name, is_secret_value};
 use peroun_config::Level;
-use peroun_config::hooks::{HOOK_EVENTS, Hook};
+use peroun_config::hooks::HookShell;
 use peroun_config::limits::{MAX_DESCRIPTION_CHARS, MAX_SAMPLE_BYTES};
 use peroun_config::mask::{MASK, mask_words};
 use peroun_paths::{AGENT_ENV_PREFIX, Env, NESTED_SESSION_VARS, SIDECAR_LOADER_VARS};
@@ -16,8 +16,8 @@ use serde_json::Value;
 
 use super::confirm::{confirm_fits, run_text};
 use super::hooks::{SCRATCH, is_off, live_hook, split};
-#[cfg(windows)]
-use super::types::TEXT_NO_WINDOWS_RUN;
+#[cfg(not(windows))]
+use super::types::TEXT_SHELL_REFUSED;
 use super::types::{
     ConfigDeps, HookRun, MAX_RUN_OUTPUT_BYTES, MAX_RUN_SECS, MIN_MASKED_VALUE_CHARS, RUN_DROP_VARS,
     RUN_KILL_GRACE, RunOutcome, TEXT_CONFIRM_TOO_LONG, TEXT_HOOK_CHANGED, TEXT_NO_SHELL,
@@ -25,9 +25,6 @@ use super::types::{
 };
 use crate::profiles::{CREDENTIAL_ENV, ENDPOINT_ENV, PROVIDER_SWITCHES};
 
-const TEXT_ONLY_COMMAND: &str = "Only command hooks can be test-run";
-const TEXT_RUN_ARGS: &str = "A hook with `args` runs without a shell and cannot be test-run";
-const TEXT_RUN_SHELL: &str = "A hook with its own `shell` cannot be test-run";
 const TEXT_SAMPLE_OBJECT: &str = "The sample input must be a JSON object";
 const TEXT_NOT_STARTED: &str = "The test run could not start";
 const POLL: Duration = Duration::from_millis(10);
@@ -35,20 +32,27 @@ const LEFTOVER_AGE: Duration = Duration::from_secs(3_600);
 const SCRATCH_PREFIX: &str = "hook-run-";
 const TRANSCRIPT: &str = "transcript.jsonl";
 
-/// The shell the agent runs hooks with; the command goes last.
+pub const TEXT_NO_WINDOWS_RUN: &str = "Test runs are not available on Windows yet";
+
+/// The shell the agent runs hooks with; the command goes last. `label` is its short name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shell {
     pub program: PathBuf,
     pub args: Vec<String>,
+    pub label: String,
 }
 
-pub fn hook_shell(_env: &Env) -> Result<Shell, &'static str> {
+pub fn hook_shell(_env: &Env, kind: HookShell) -> Result<Shell, &'static str> {
     #[cfg(windows)]
     {
+        let _ = kind;
         Err(TEXT_NO_WINDOWS_RUN)
     }
     #[cfg(not(windows))]
     {
+        if kind == HookShell::PowerShell {
+            return Err(TEXT_SHELL_REFUSED);
+        }
         let program = PathBuf::from("/bin/sh");
         if !program.is_file() {
             return Err(TEXT_NO_SHELL);
@@ -56,6 +60,7 @@ pub fn hook_shell(_env: &Env) -> Result<Shell, &'static str> {
         Ok(Shell {
             program,
             args: vec!["-c".to_string()],
+            label: "/bin/sh".to_string(),
         })
     }
 }
@@ -484,29 +489,8 @@ fn run_in(input: &RunInput<'_>, dir: &Path) -> Result<HookRun, String> {
         stdout_cut,
         stderr_cut,
         still_open,
+        shell: Some(input.shell.label.clone()),
     })
-}
-
-/// Why a hook cannot be test-run, if it cannot: Peroun runs a command hook of a known event
-/// through the shell the agent uses by default.
-pub fn run_refusal(hook: &Hook) -> Option<&'static str> {
-    if hook.kind != "command" || hook.command.is_none() {
-        return Some(TEXT_ONLY_COMMAND);
-    }
-    if !HOOK_EVENTS.contains(&hook.event.as_str()) {
-        return Some(TEXT_NOT_RUNNABLE);
-    }
-    if hook.json.get("args").is_some() {
-        return Some(TEXT_RUN_ARGS);
-    }
-    if hook
-        .json
-        .get("shell")
-        .is_some_and(|s| s.as_str() != Some("bash"))
-    {
-        return Some(TEXT_RUN_SHELL);
-    }
-    None
 }
 
 /// `None` when the owner cancelled the confirmation.
@@ -521,11 +505,14 @@ pub fn hook_run_with(
         return Err(TEXT_NOT_RUNNABLE.to_string());
     }
     let (hook, _, _) = live_hook(&entry, rest)?;
-    if let Some(line) = run_refusal(&hook) {
-        return Err(line.to_string());
-    }
+    let kind = hook.run_shell()?;
     let command = hook.command.clone().ok_or(TEXT_HOOK_CHANGED)?;
-    if !confirm_fits(&run_text(&command)) {
+    let shell = hook_shell(deps.env, kind);
+    let program = shell
+        .as_ref()
+        .map(|s| s.program.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if !confirm_fits(&run_text(&command, &program)) {
         return Err(TEXT_CONFIRM_TOO_LONG.to_string());
     }
     if sample.len() > MAX_SAMPLE_BYTES {
@@ -541,8 +528,8 @@ pub fn hook_run_with(
         Err(TryLockError::Poisoned(p)) => p.into_inner(),
         Err(TryLockError::WouldBlock) => return Err(TEXT_RUN_BUSY.to_string()),
     };
-    let shell = hook_shell(deps.env)?;
-    if !deps.consent.confirm_run(&command) {
+    let shell = shell?;
+    if !deps.consent.confirm_run(&command, &program) {
         return Ok(None);
     }
     let source: Vec<(String, String)> = deps
@@ -589,6 +576,7 @@ mod tests {
         let shell = Shell {
             program: PathBuf::from("/bin/sh"),
             args: vec!["-c".to_string()],
+            label: "/bin/sh".to_string(),
         };
         let start = Instant::now();
         let run = run_with(RunInput {

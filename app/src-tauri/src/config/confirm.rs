@@ -17,10 +17,14 @@ pub fn confirm_text(changes: &[CodeChange]) -> String {
     lines.join("\n")
 }
 
-/// The test-run question: its line, an empty line, then the command's lines.
-pub fn run_text(command: &str) -> String {
+/// The test-run question: its line, an empty line, the shell's line, then the command's lines.
+pub fn run_text(command: &str, shell: &str) -> String {
     let lines: Vec<String> = command.split('\n').map(|l| shown(l, true)).collect();
-    format!("{TEXT_CONFIRM_RUN}\n\n{}", lines.join("\n"))
+    format!(
+        "{TEXT_CONFIRM_RUN}\n\nShell: `{}`\n{}",
+        shown(shell, true),
+        lines.join("\n")
+    )
 }
 
 /// Whether the system dialog shows the text whole.

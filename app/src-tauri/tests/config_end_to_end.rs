@@ -11,8 +11,8 @@ use peroun_lib::config::notice::announce_with;
 use peroun_lib::config::overview::{OverviewDeps, overview_with};
 use peroun_lib::config::provenance::resolve_with;
 use peroun_lib::config::types::{
-    ConfigDeps, ConfigProvenance, Preview, TEXT_FALLBACK, TEXT_NOTICE_NOW, TEXT_OTHER_CONFIG_DIR,
-    Written,
+    ConfigDeps, ConfigProvenance, NoKeys, Preview, TEXT_FALLBACK, TEXT_NOTICE_NOW,
+    TEXT_OTHER_CONFIG_DIR, Written,
 };
 use peroun_lib::config::write::save_with;
 use peroun_lib::editor::WriteEnds;
@@ -131,6 +131,7 @@ impl Rig {
             live: &live,
             announce: &announce,
             now_ms: self.w.now.load(Ordering::SeqCst),
+            keys: &NoKeys,
         };
         f(&deps)
     }
@@ -150,6 +151,7 @@ impl Rig {
             profiles: &[],
             scratch: &self.scratch,
             provenance,
+            rulings: None,
         };
         let folder = folder.map(s);
         let o = overview_with(&deps, folder.as_deref()).unwrap_or_else(|e| panic!("{e}"));
