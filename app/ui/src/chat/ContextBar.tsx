@@ -23,7 +23,7 @@ export function ContextBar({
   return (
     <div
       className="context-bar"
-      title={`Context: ${tokens} (${percent}%)`}
+      title={`Context window: ${tokens} used (${percent}%)`}
       data-near={near ? "" : undefined}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: a native meter cannot be styled the same in all three webviews */}
@@ -38,12 +38,10 @@ export function ContextBar({
       >
         <div className="context-fill" style={{ width: `${shown}%` }} />
       </div>
-      {near && (
-        <span className="context-note">
-          <Icon name="warning" />
-          <span>{`${percent}% context`}</span>
-        </span>
-      )}
+      <span className="context-label">
+        {near && <Icon name="warning" />}
+        <span>{`Context ${percent}%`}</span>
+      </span>
     </div>
   );
 }

@@ -103,7 +103,7 @@ test("fill_contrast_in_both_themes", () => {
     /background(?:-color)?\s*:\s*var\(--warn-bg\)/,
   );
 
-  const note = rules(still, ".context-note");
+  const note = rules(still, ".context-label");
   expect(note).toMatch(/(?:^|[;\s])color\s*:\s*var\(--muted-fg\)/);
   expect(note).toMatch(/font-size\s*:\s*var\(--text-caption\)/);
 

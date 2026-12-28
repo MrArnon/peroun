@@ -83,7 +83,7 @@ test("meter_value_and_tooltip", () => {
 
   const wrapper = bar.closest(".context-bar");
   expect(wrapper).not.toBeNull();
-  expect(wrapper).toHaveAttribute("title", "Context: 84,213 of 200,000 tokens (42%)");
+  expect(wrapper).toHaveAttribute("title", "Context window: 84,213 of 200,000 tokens used (42%)");
   expect(wrapper).not.toHaveAttribute("data-near");
   expect(wrapper?.closest(".composer")).not.toBeNull();
 
@@ -91,8 +91,8 @@ test("meter_value_and_tooltip", () => {
   expect(fill).not.toBeNull();
   expect(fill?.style.width).toBe("42%");
 
-  expect(document.querySelector(".context-note")).toBeNull();
-  expect(screen.queryByText(/% context/)).toBeNull();
+  expect(screen.getByText("Context 42%")).toBeVisible();
+  expect(wrapper?.querySelector(".context-label svg")).toBeNull();
 });
 
 test("gold_and_visible_percentage_near_the_limit", () => {
@@ -106,13 +106,13 @@ test("gold_and_visible_percentage_near_the_limit", () => {
   const bar = screen.getByRole("meter", { name: "Context window" });
   const wrapper = bar.closest(".context-bar");
   expect(wrapper).toHaveAttribute("data-near");
-  expect(wrapper).toHaveAttribute("title", "Context: 170,000 of 200,000 tokens (85%)");
+  expect(wrapper).toHaveAttribute("title", "Context window: 170,000 of 200,000 tokens used (85%)");
   expect(bar).toHaveAttribute("aria-valuenow", "85");
   expect(bar).toHaveAttribute("aria-valuetext", "85% used, 170,000 of 200,000 tokens, nearly full");
   expect(bar.querySelector<HTMLElement>(".context-fill")?.style.width).toBe("85%");
-  const text = screen.getByText("85% context");
+  const text = screen.getByText("Context 85%");
   expect(text).toBeVisible();
-  const note = text.closest(".context-note");
+  const note = text.closest(".context-label");
   expect(note).not.toBeNull();
   expect(note?.querySelector("svg")).not.toBeNull();
   near.unmount();
@@ -126,24 +126,25 @@ test("gold_and_visible_percentage_near_the_limit", () => {
   );
   expect(full.closest(".context-bar")).toHaveAttribute(
     "title",
-    "Context: 250,000 of 200,000 tokens (125%)",
+    "Context window: 250,000 of 200,000 tokens used (125%)",
   );
   expect(full.querySelector<HTMLElement>(".context-fill")?.style.width).toBe("100%");
-  expect(screen.getByText("125% context")).toBeVisible();
+  expect(screen.getByText("Context 125%")).toBeVisible();
   over.unmount();
 
   const edge = render(<ContextBar usedTokens={159000} windowTokens={200000} />);
   expect(
     screen.getByRole("meter", { name: "Context window" }).closest(".context-bar"),
   ).toHaveAttribute("data-near");
-  expect(screen.getByText("80% context")).toBeVisible();
+  expect(screen.getByText("Context 80%")).toBeVisible();
   edge.unmount();
 
   render(<ContextBar usedTokens={157000} windowTokens={200000} />);
   const below = screen.getByRole("meter", { name: "Context window" });
   expect(below.closest(".context-bar")).not.toHaveAttribute("data-near");
   expect(below).toHaveAttribute("aria-valuetext", "79% used, 157,000 of 200,000 tokens");
-  expect(screen.queryByText(/% context/)).toBeNull();
+  expect(screen.getByText("Context 79%")).toBeVisible();
+  expect(below.closest(".context-bar")?.querySelector(".context-label svg")).toBeNull();
 });
 
 test("restart_starts_without_old_usage", async () => {
