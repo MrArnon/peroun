@@ -190,6 +190,8 @@
   left: 0;
   z-index: 1;
   flex: none;
+  /* A wrapped row is taller than one line; the controls keep their own height at its top. */
+  align-self: flex-start;
 }
 
 .code-speech {
@@ -210,6 +212,7 @@
 .code-run-actions {
   display: inline-flex;
   flex: none;
+  align-self: flex-start;
   gap: var(--space-1);
   margin: 0 var(--space-1);
 }
