@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type MouseEvent, memo, useEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  memo,
+  type PointerEvent,
+  useEffect,
+  useRef,
+} from "react";
 import { hiddenCharacters, visibleText } from "../changes/visible";
 import { WORDS } from "./marks";
 import type { Item, Row } from "./rows";
@@ -86,10 +93,14 @@ type Props = {
   onOpen: (it: Item) => void;
   onMenu: (it: Item, at: { x: number; y: number }) => void;
   onRetry: (rel: string) => void;
+  // `held` stays true until the press is released or cancelled.
+  onPress?: (it: Item, press: globalThis.PointerEvent, held: () => boolean) => void;
 };
 
-export function Tree({ rows, selected, onSelect, onToggle, onOpen, onMenu, onRetry }: Props) {
+export function Tree(props: Props) {
+  const { rows, selected, onSelect, onToggle, onOpen, onMenu, onRetry, onPress } = props;
   const list = useRef<HTMLDivElement>(null);
+  const press = useRef(0);
   const focusSelected = useRef(false);
   const typed = useRef({ text: "", at: 0 });
   const items = rows.filter((r): r is Item => r.type === "item");
@@ -158,7 +169,7 @@ export function Tree({ rows, selected, onSelect, onToggle, onOpen, onMenu, onRet
   };
 
   let index = -1;
-  const itemOf = (e: MouseEvent) => {
+  const itemOf = (e: MouseEvent | PointerEvent) => {
     const el = (e.target as Element).closest<HTMLElement>("[data-index]");
     return el ? items[Number(el.dataset.index)] : undefined;
   };
@@ -170,6 +181,22 @@ export function Tree({ rows, selected, onSelect, onToggle, onOpen, onMenu, onRet
       aria-label="Files"
       className="explorer-tree"
       onKeyDown={onKeyDown}
+      onPointerDown={(e) => {
+        const it = itemOf(e);
+        if (e.button !== 0 || !it || !onPress) return;
+        const n = ++press.current;
+        // Capture on the pressed element keeps the click's target, so the twisty still toggles.
+        try {
+          (e.target as Element).setPointerCapture(e.pointerId);
+        } catch {}
+        onPress(it, e.nativeEvent, () => press.current === n);
+      }}
+      onPointerUp={() => {
+        press.current += 1;
+      }}
+      onPointerCancel={() => {
+        press.current += 1;
+      }}
       onClick={(e) => {
         const it = itemOf(e);
         if (!it) return;
