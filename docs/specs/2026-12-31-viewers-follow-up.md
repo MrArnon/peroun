@@ -1295,6 +1295,9 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    (Constraints' new dependencies; ADR 0017's image factory amendment.) — Amendment 5's link
    refusal reads `IShellItem::GetAttributes` for `SFGAO_LINK`, which that feature declares. —
    None; same crate, same licence, Windows only.
+9. **The drop target's `webview` chunk has a 2 KiB budget.** `PaneDrop` loads the app
+   framework's webview module on demand, so it builds as its own lazy chunk (about 1.1 KiB gzip),
+   fetched only when a pane takes a drop.
 
 ## Plan 4c
 
