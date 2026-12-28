@@ -73,7 +73,7 @@ fn every_hook_member_but_the_timeout_is_part_of_its_code() {
 fn test_runs_need_a_plain_command_line() {
     use peroun_config::Level;
     use peroun_config::hooks::{
-        TEXT_RUN_ARGS, TEXT_RUN_NO_COMMAND, TEXT_RUN_ONLY_COMMAND, TEXT_RUN_SHELL, hooks_of,
+        TEXT_RUN_ARGS, TEXT_RUN_NO_COMMAND, TEXT_RUN_ONLY_COMMAND, TEXT_RUN_UNKNOWN_SHELL, hooks_of,
     };
     let refusal = |hook: Value| {
         let hooks = hooks_of(Level::User, None, &pre(hook));
@@ -86,6 +86,7 @@ fn test_runs_need_a_plain_command_line() {
         json!({ "type": "command", "command": "echo sample", "timeout": 5 }),
         json!({ "type": "command", "command": "echo sample", "statusMessage": "Fake" }),
         json!({ "type": "command", "command": "echo sample", "if": "Bash(git *)", "once": true }),
+        json!({ "type": "command", "command": "echo sample", "shell": "powershell" }),
     ] {
         assert_eq!(refusal(runs.clone()), None, "{runs}");
     }
@@ -100,8 +101,8 @@ fn test_runs_need_a_plain_command_line() {
             TEXT_RUN_ARGS,
         ),
         (
-            json!({ "type": "command", "command": "echo sample", "shell": "powershell" }),
-            TEXT_RUN_SHELL,
+            json!({ "type": "command", "command": "echo sample", "shell": "zsh" }),
+            TEXT_RUN_UNKNOWN_SHELL,
         ),
     ];
     for (hook, text) in cases {
