@@ -90,7 +90,8 @@ function TestNotification() {
     try {
       const answer = await sendTestNotification({ signal: abort.signal, onTick: setLeft });
       setResult(testText(answer));
-    } catch {
+    } catch (e) {
+      if (!abort.signal.aborted) throw e;
     } finally {
       if (countdown.current === abort) countdown.current = null;
       setLeft(0);

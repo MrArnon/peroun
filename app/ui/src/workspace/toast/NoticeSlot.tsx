@@ -4,8 +4,14 @@ import { addNotices, noticeTitle, STATE_WORD } from "./notices";
 import type { ShownAsk } from "./signal";
 import "./toast.css";
 
-function Notice(props: { ask: ShownAsk; onShow: (key: string) => void; onClose: () => void }) {
+function Notice(props: {
+  ask: ShownAsk;
+  onShow: (key: string) => void;
+  onClose: (el?: HTMLElement | null) => void;
+}) {
   const { ask } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const title = noticeTitle(ask.title);
   const close = useRef(props.onClose);
   close.current = props.onClose;
   const left = useRef(NOTICE_MS);
@@ -24,6 +30,7 @@ function Notice(props: { ask: ShownAsk; onShow: (key: string) => void; onClose: 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover or focus anywhere on the notice holds it
     <div
+      ref={root}
       className="notice"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -33,21 +40,27 @@ function Notice(props: { ask: ShownAsk; onShow: (key: string) => void; onClose: 
       }}
     >
       <p className="notice-text">
-        <strong>{noticeTitle(ask.title)}</strong> {STATE_WORD[ask.state]}
+        <strong>{title}</strong> {STATE_WORD[ask.state]}
       </p>
       {ask.sessionKey !== "" && (
         <button
           type="button"
           className="dialog-button"
+          aria-label={`Show ${title}`}
           onClick={() => {
             props.onShow(ask.sessionKey);
-            props.onClose();
+            props.onClose(root.current);
           }}
         >
           Show
         </button>
       )}
-      <button type="button" className="notice-close" aria-label="Dismiss" onClick={props.onClose}>
+      <button
+        type="button"
+        className="notice-close"
+        aria-label={`Dismiss ${title}`}
+        onClick={() => props.onClose(root.current)}
+      >
         ×
       </button>
     </div>
@@ -60,6 +73,14 @@ export default function NoticeSlot(props: {
 }): JSX.Element | null {
   const [list, setList] = useState<ShownAsk[]>([]);
   const lastSeq = useRef(0);
+  const before = useRef<HTMLElement | null>(null);
+  const close = (seq: number, el?: HTMLElement | null) => {
+    if (el?.contains(document.activeElement)) {
+      const next = (el.nextElementSibling ?? el.previousElementSibling)?.querySelector("button");
+      (next ?? before.current)?.focus();
+    }
+    setList((l) => l.filter((n) => n.seq !== seq));
+  };
   useEffect(() => {
     const fresh = props.asks.filter((a) => a.seq > lastSeq.current);
     if (fresh.length === 0) return;
@@ -67,14 +88,16 @@ export default function NoticeSlot(props: {
     setList((l) => addNotices(l, fresh));
   }, [props.asks]);
   return (
-    <div className="notices" role="status">
+    <div
+      className="notices"
+      role="status"
+      onFocus={(e) => {
+        const from = e.relatedTarget;
+        if (from instanceof HTMLElement && !e.currentTarget.contains(from)) before.current = from;
+      }}
+    >
       {list.map((a) => (
-        <Notice
-          key={a.seq}
-          ask={a}
-          onShow={props.onShow}
-          onClose={() => setList((l) => l.filter((n) => n.seq !== a.seq))}
-        />
+        <Notice key={a.seq} ask={a} onShow={props.onShow} onClose={(el) => close(a.seq, el)} />
       ))}
     </div>
   );
