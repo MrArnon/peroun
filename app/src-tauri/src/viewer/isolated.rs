@@ -5,12 +5,12 @@ use std::io::{BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use peroun_reader_protocol::limits::{
-    Limits, READER_IDLE, READER_LIMITS_ENV, READER_STDERR_KEPT, READER_WINDOWS_ENV, READERS_MAX,
+    Limits, READER_IDLE, READER_LIMITS_ENV, READER_WINDOWS_ENV, READERS_MAX,
 };
 use peroun_reader_protocol::{Answer, CellRef, LineError, Op, Request, read_answer, write_request};
 use peroun_tables::{Info, IsolatedFormat, TableFilter, TablePage};
@@ -77,14 +77,10 @@ fn contain(child: &Child) -> std::io::Result<peroun_winproc::Job> {
     Ok(job)
 }
 
-/// Reads standard error so the reader never blocks on it, keeping only its start.
+/// Reads standard error so the reader never blocks on it; nothing is kept.
 fn drain(mut stderr: impl Read) {
-    let mut kept = Vec::new();
     let mut buf = [0u8; 4096];
-    while let Ok(n @ 1..) = stderr.read(&mut buf) {
-        let room = READER_STDERR_KEPT.saturating_sub(kept.len());
-        kept.extend_from_slice(&buf[..n.min(room)]);
-    }
+    while let Ok(1..) = stderr.read(&mut buf) {}
 }
 
 impl Process {
@@ -108,7 +104,8 @@ impl Process {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000);
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = command.spawn().map_err(|e| match e.kind() {
             ErrorKind::NotFound => READER_MISSING.to_string(),
@@ -257,6 +254,15 @@ struct Shared {
     limits: Limits,
     now: Arc<dyn Fn() -> Instant + Send + Sync>,
     slots: Mutex<Slots>,
+    /// Signalled when a place may have come free or a reader became evictable.
+    room: Condvar,
+}
+
+/// What a failed call finds of its table's reader.
+enum Taken {
+    Live(Arc<Mutex<Process>>),
+    Evicted,
+    Gone,
 }
 
 /// A place counted toward `READERS_MAX` until its reader is admitted or given up.
@@ -279,6 +285,8 @@ impl Reservation<'_> {
             used,
         };
         slots.live.insert(id, live);
+        drop(slots);
+        self.shared.room.notify_all();
         (id, process)
     }
 }
@@ -287,6 +295,7 @@ impl Drop for Reservation<'_> {
     fn drop(&mut self) {
         if self.held {
             lock(&self.shared.slots).pending -= 1;
+            self.shared.room.notify_all();
         }
     }
 }
@@ -310,24 +319,30 @@ impl Shared {
         Process::start(self.program()?, limits_env, self.limits.line)
     }
 
-    /// Counts a reader about to start, ending the least recently used ones past `READERS_MAX`.
+    /// Counts a reader about to start, ending the least recently used ones past `READERS_MAX`
+    /// and waiting while only starting readers fill the places.
     fn reserve(&self) -> Reservation<'_> {
         let mut evicted = Vec::new();
         {
             let mut slots = lock(&self.slots);
             while slots.live.len() + slots.pending >= READERS_MAX {
-                let Some(oldest) = slots
+                let oldest = slots
                     .live
                     .iter()
                     .min_by_key(|(_, l)| l.used)
-                    .map(|(&id, _)| id)
-                else {
-                    break;
-                };
-                if let Some(live) = slots.live.remove(&oldest) {
-                    evicted.push(live.process);
+                    .map(|(&id, _)| id);
+                match oldest.and_then(|id| slots.live.remove(&id).map(|live| (id, live))) {
+                    Some((id, live)) => {
+                        evicted.push(live.process);
+                        slots.ended.insert(id, Ended::Evicted);
+                    }
+                    None => {
+                        slots = self
+                            .room
+                            .wait(slots)
+                            .unwrap_or_else(PoisonError::into_inner);
+                    }
                 }
-                slots.ended.insert(oldest, Ended::Evicted);
             }
             slots.pending += 1;
         }
@@ -361,7 +376,24 @@ impl Shared {
     fn remove(&self, id: u64) -> Option<Arc<Mutex<Process>>> {
         let mut slots = lock(&self.slots);
         slots.ended.remove(&id);
-        slots.live.remove(&id).map(|live| live.process)
+        let process = slots.live.remove(&id).map(|live| live.process);
+        drop(slots);
+        self.room.notify_all();
+        process
+    }
+
+    /// `remove` for a failed call, telling a reader evicted meanwhile from one that broke.
+    fn take_failed(&self, id: u64) -> Taken {
+        let mut slots = lock(&self.slots);
+        let ended = slots.ended.remove(&id);
+        let taken = match (slots.live.remove(&id), ended) {
+            (Some(live), _) => Taken::Live(live.process),
+            (None, Some(Ended::Evicted)) => Taken::Evicted,
+            (None, _) => Taken::Gone,
+        };
+        drop(slots);
+        self.room.notify_all();
+        taken
     }
 
     /// A reader started for `path`, with the file open: its `open` answer.
@@ -498,10 +530,13 @@ impl ReaderTable {
             Ok(None) => true,
             Err(Failure::Broken) => false,
         };
-        if let Some(process) = self.shared.remove(self.id)
-            && unkilled
-        {
-            lock(&process).kill();
+        match self.shared.take_failed(self.id) {
+            Taken::Live(process) if unkilled => lock(&process).kill(),
+            Taken::Evicted => {
+                self.state = State::Evicted;
+                return Err(READER_EVICTED.to_string());
+            }
+            Taken::Live(_) | Taken::Gone => {}
         }
         self.state = State::Failed;
         Err(failed())
@@ -597,6 +632,7 @@ impl ReaderPool {
             limits,
             now,
             slots: Mutex::new(Slots::default()),
+            room: Condvar::new(),
         };
         ReaderPool {
             shared: Arc::new(shared),
@@ -658,6 +694,7 @@ impl ReaderPool {
                 slots.ended.insert(id, Ended::Idle);
             }
         }
+        self.shared.room.notify_all();
         end_all(idle);
     }
 }
@@ -679,4 +716,45 @@ pub fn open_isolated(
     };
     let id = tables.insert(ops, Some(source));
     Ok(table_info(&id, info))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared() -> Shared {
+        Shared {
+            spec: ReaderSpec::default(),
+            limits: Limits::from_env(None),
+            now: Arc::new(Instant::now),
+            slots: Mutex::new(Slots::default()),
+            room: Condvar::new(),
+        }
+    }
+
+    #[test]
+    fn starting_readers_wait_for_a_place() {
+        let shared = shared();
+        let mut held: Vec<_> = (0..READERS_MAX).map(|_| shared.reserve()).collect();
+        thread::scope(|scope| {
+            let (send, got) = mpsc::channel();
+            let waiting = &shared;
+            scope.spawn(move || {
+                let _place = waiting.reserve();
+                send.send(lock(&waiting.slots).pending).unwrap();
+            });
+            assert!(got.recv_timeout(Duration::from_millis(500)).is_err());
+            drop(held.pop());
+            let pending = got.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(pending, READERS_MAX);
+        });
+    }
+
+    #[test]
+    fn a_reader_evicted_during_a_call_says_so() {
+        let shared = shared();
+        lock(&shared.slots).ended.insert(7, Ended::Evicted);
+        assert!(matches!(shared.take_failed(7), Taken::Evicted));
+        assert!(matches!(shared.take_failed(7), Taken::Gone));
+    }
 }

@@ -188,6 +188,16 @@ struct Entry {
     name: String,
 }
 
+/// Version 3 files (512-byte sectors) keep only the low 32 bits of the size.
+fn declared_size(raw: &[u8; ENTRY as usize], sector_size: u64) -> u64 {
+    let low = u64::from(u32_at(raw, 120));
+    if sector_size == 512 {
+        low
+    } else {
+        low | u64::from(u32_at(raw, 124)) << 32
+    }
+}
+
 fn entry(c: &mut Compound<'_>, dir: &[u32], id: u32) -> Result<Entry, TableError> {
     let per = c.size / ENTRY;
     let sector = *dir
@@ -209,7 +219,7 @@ fn entry(c: &mut Compound<'_>, dir: &[u32], id: u32) -> Result<Entry, TableError
         right: u32_at(&raw, 72),
         child: u32_at(&raw, 76),
         start: u32_at(&raw, 116),
-        size: u64::from_le_bytes(raw[120..128].try_into().map_err(|_| unreadable())?),
+        size: declared_size(&raw, c.size),
         name: String::from_utf16_lossy(&units),
     })
 }
@@ -330,4 +340,18 @@ fn mini_runs(
         at = u32::from_le_bytes(word);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_3_sizes_ignore_the_high_word() {
+        let mut raw = [0u8; ENTRY as usize];
+        raw[120..124].copy_from_slice(&4096u32.to_le_bytes());
+        raw[124..128].copy_from_slice(&0xDEAD_BEEFu32.to_le_bytes());
+        assert_eq!(declared_size(&raw, 512), 4096);
+        assert_eq!(declared_size(&raw, 4096), 0xDEAD_BEEF_0000_1000);
+    }
 }

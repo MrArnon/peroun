@@ -1,5 +1,6 @@
 //! A binary workbook's parts: variable-length records, each sheet's box and the string count.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek};
 
@@ -36,7 +37,7 @@ fn normalized(name: &str) -> String {
 
 pub(super) fn check(file: &mut File, limits: &PrescanLimits) -> Result<(), TableError> {
     let mut archive = super::archive(file)?;
-    let mut wanted: Vec<String> = PARTS.iter().map(|p| normalized(p)).collect();
+    let mut wanted: HashSet<String> = PARTS.iter().map(|p| normalized(p)).collect();
     wanted.extend(sheet_parts(&mut archive)?);
     let indices: Vec<usize> = (0..archive.len())
         .filter(|&i| {
@@ -149,10 +150,36 @@ fn records(mut input: impl Read, limits: &PrescanLimits) -> Result<(), TableErro
             if to < from { 0 } else { to - from + 1 }
         };
         match kind {
-            WS_DIM if side(0) * side(8) > limits.sheet_cells => return Err(too_large()),
+            WS_DIM if side(0).saturating_mul(side(8)) > limits.sheet_cells => {
+                return Err(too_large());
+            }
             BEGIN_SST if u32_at(&body, 4) > limits.shared_strings => return Err(too_large()),
             _ => {}
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(kind: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![kind | 0x80, 0x01, u8::try_from(body.len()).unwrap()];
+        out.extend_from_slice(body);
+        out
+    }
+
+    #[test]
+    fn a_full_range_box_does_not_wrap() {
+        let mut body = Vec::new();
+        for value in [0u32, u32::MAX, 0, u32::MAX] {
+            body.extend_from_slice(&value.to_le_bytes());
+        }
+        let part = record(0x14, &body);
+        assert!(matches!(
+            records(&part[..], &PrescanLimits::DEFAULT),
+            Err(TableError::TooLarge(_))
+        ));
+    }
 }
