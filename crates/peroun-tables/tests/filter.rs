@@ -153,7 +153,10 @@ fn every_operator_by_column_type() {
         matches(&mut t, one(0, F::NotEquals, Some("ALPHA"))),
         [1, 2, 3, 4, 5]
     );
-    assert_eq!(matches(&mut t, one(0, F::StartsWith, Some("gam"))), [2]);
+    assert_eq!(
+        matches(&mut t, one(0, F::StartsWith, Some(&"gamma"[..3]))),
+        [2]
+    );
     assert_eq!(matches(&mut t, one(0, F::StartsWith, Some("ray"))), NONE);
     assert_eq!(matches(&mut t, one(0, F::Empty, None)), [3]);
     assert_eq!(matches(&mut t, one(0, F::NotEmpty, None)), [0, 1, 2, 4, 5]);
