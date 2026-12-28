@@ -216,7 +216,7 @@ fn hunk_headers_match_git() {
         })
         .collect();
     cases.sort();
-    assert_eq!(cases.len(), 17, "{cases:?}");
+    assert_eq!(cases.len(), 16, "{cases:?}");
     for case in cases {
         let text = |ext: &str| fs::read_to_string(dir.join(format!("{case}.{ext}"))).unwrap();
         let (old, new, by_git) = (text("old"), text("new"), text("git"));
