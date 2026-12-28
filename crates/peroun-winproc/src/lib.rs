@@ -21,6 +21,8 @@ pub fn open_error_means_gone(code: u32) -> bool {
     code == ERROR_INVALID_PARAMETER
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+mod shell;
 #[cfg(windows)]
 pub mod thumbnail;
 #[cfg(windows)]

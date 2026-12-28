@@ -14,6 +14,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Two test builds and two coverage builds with full debug info fill a hosted runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
   ACTIONLINT_VERSION: v1.7.12
 
 jobs:
@@ -40,13 +43,18 @@ jobs:
             /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
             /opt/hostedtoolcache/Ruby /usr/share/swift /usr/local/share/boost \
             /usr/local/share/powershell
-          if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail / | tail -1)" ]; then
+          mkdir -p target
+          root_free=$(df --output=avail / | tail -1)
+          mnt_free=$(df --output=avail /mnt 2>/dev/null | tail -1 || echo 0)
+          if [ -d /mnt ] && [ "${mnt_free:-0}" -gt "${root_free:-0}" ]; then
             sudo mkdir -p /mnt/peroun-target
             sudo chown "$(id -u):$(id -g)" /mnt/peroun-target
-            mkdir -p target
             sudo mount --bind /mnt/peroun-target target
+            echo "::notice title=Linux disk::building on /mnt (${mnt_free} KiB free there, ${root_free} KiB on /)"
+          else
+            echo "::notice title=Linux disk::building on / (${root_free} KiB free; /mnt ${mnt_free:-absent} KiB)"
           fi
-          df -h / target
+          df -h / target || true
 
       - name: Install Linux system packages
         if: runner.os == 'Linux'
@@ -101,7 +109,9 @@ jobs:
 
       - name: Disk use on Linux
         if: always() && runner.os == 'Linux'
-        run: df -h / target
+        run: |
+          df -h / target || true
+          echo "::notice title=Linux disk after the gate::$(df --output=avail,pcent target 2>/dev/null | tail -1 || echo unknown)"
 
   lsp:
     name: language servers

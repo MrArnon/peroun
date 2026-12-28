@@ -2,7 +2,6 @@
 //! The shell's still image of a file, as a PNG.
 
 use std::io;
-use std::iter;
 use std::marker::PhantomData;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
@@ -22,6 +21,8 @@ use ::windows::Win32::UI::Shell::{
     SIIGBF_THUMBNAILONLY,
 };
 use ::windows::core::{Interface, PCWSTR};
+
+use crate::shell;
 
 const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
 const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -53,26 +54,8 @@ pub fn is_cloud_placeholder(attributes: u32) -> bool {
         != 0
 }
 
-// The shell parses drive and share paths, not the verbatim `\\?\` form canonicalizing gives.
 fn wide(path: &Path) -> Option<Vec<u16>> {
-    let text: Vec<u16> = path.as_os_str().encode_wide().collect();
-    let utf16 = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    let (unc, verbatim) = (utf16(r"\\?\UNC\"), utf16(r"\\?\"));
-    let plain = if let Some(rest) = text.strip_prefix(unc.as_slice()) {
-        utf16(r"\\")
-            .into_iter()
-            .chain(rest.iter().copied())
-            .collect()
-    } else if text.starts_with(&verbatim) && text.get(verbatim.len() + 1) == Some(&u16::from(b':'))
-    {
-        text[verbatim.len()..].to_vec()
-    } else {
-        text
-    };
-    if plain.is_empty() || plain.contains(&0) {
-        return None;
-    }
-    Some(plain.into_iter().chain(iter::once(0)).collect())
+    shell::shell_path(path.as_os_str().encode_wide().collect())
 }
 
 /// COM for this thread, ended when dropped where this value began it.
@@ -132,10 +115,7 @@ impl Drop for MemoryDc {
 }
 
 fn draw(path: &[u16], side: u32) -> io::Result<Vec<u8>> {
-    let edge = i32::try_from(side).map_err(|_| unsupported())?;
-    if edge == 0 {
-        return Err(unsupported());
-    }
+    let edge = shell::edge(side).ok_or_else(unsupported)?;
     let bitmap = {
         let name = PCWSTR(path.as_ptr());
         // SAFETY: `name` points into `path`, a NUL-terminated UTF-16 string that outlives the
@@ -163,11 +143,10 @@ fn draw(path: &[u16], side: u32) -> io::Result<Vec<u8>> {
     // SAFETY: `bitmap` owns a live bitmap; the pointer is to `info`, a live `BITMAP` of the size
     // passed, which the call only writes.
     let written = unsafe { GetObjectW(bitmap.0.into(), wanted, Some((&raw mut info).cast())) };
-    let width = u32::try_from(info.bmWidth).unwrap_or(0);
-    let height = info.bmHeight.unsigned_abs();
-    if written != wanted || width == 0 || height == 0 || width.max(height) > side {
+    if written != wanted {
         return Err(unsupported());
     }
+    let (width, height) = shell::fits(info.bmWidth, info.bmHeight, side).ok_or_else(unsupported)?;
 
     // SAFETY: a null device context asks for a memory context like the screen's; the call takes
     // nothing else, and a failure answers a null handle, checked below.
@@ -208,27 +187,7 @@ fn draw(path: &[u16], side: u32) -> io::Result<Vec<u8>> {
     }
     drop(dc);
     drop(bitmap);
-    encode(&rgba(pixels), width, height)
-}
-
-/// BGRA rows as straight RGBA. The shell's bitmaps carry premultiplied alpha, or none at all.
-fn rgba(mut pixels: Vec<u8>) -> Vec<u8> {
-    let no_alpha = pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
-    for p in pixels.as_chunks_mut::<4>().0 {
-        p.swap(0, 2);
-        match p[3] {
-            _ if no_alpha => p[3] = 255,
-            0 | 255 => {}
-            alpha => {
-                let alpha = u16::from(alpha);
-                for c in &mut p[..3] {
-                    *c = u8::try_from(((u16::from(*c) * 255 + alpha / 2) / alpha).min(255))
-                        .unwrap_or(u8::MAX);
-                }
-            }
-        }
-    }
-    pixels
+    encode(&shell::rgba(pixels), width, height)
 }
 
 fn encode(pixels: &[u8], width: u32, height: u32) -> io::Result<Vec<u8>> {
