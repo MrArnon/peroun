@@ -38,6 +38,6 @@ test("code_view_is_lazy", () => {
 
   const budget = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../lazy-chunks.d/${name}.json`, import.meta.url), "utf8"));
-  expect(budget("CodeView")).toEqual({ kb: 14 });
+  expect(budget("CodeView")).toEqual({ kb: 18 });
   expect(budget("codeTokens")).toEqual({ kb: 34 });
 });

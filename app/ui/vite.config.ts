@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 
 // @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 // @ts-expect-error type error without @types/node package
 import { createRequire } from "node:module";
 // @ts-expect-error type error without @types/node package
@@ -41,6 +41,27 @@ function pdfDecoders(): Plugin {
           type: "asset",
           fileName: `${DECODER_DIR}/${name}`,
           source: decoderSource(name),
+        });
+      }
+    },
+  };
+}
+
+// The PDF library's packed character maps and their licence, read by the core by name.
+const CMAP_DIR = "assets/pdf-cmaps";
+
+function pdfCmaps(): Plugin {
+  return {
+    name: "pdf-cmaps",
+    generateBundle() {
+      const require = createRequire(import.meta.url);
+      const dir = require.resolve("pdfjs-dist/package.json").replace(/package\.json$/, "cmaps/");
+      for (const name of readdirSync(dir) as string[]) {
+        if (!name.endsWith(".bcmap") && name !== "LICENSE") continue;
+        this.emitFile({
+          type: "asset",
+          fileName: `${CMAP_DIR}/${name}`,
+          source: readFileSync(`${dir}${name}`),
         });
       }
     },
@@ -111,7 +132,7 @@ export default defineConfig(() => ({
       thresholds: { lines: 80 },
     },
   },
-  plugins: [react(), pdfDecoders(), fileUrlsInTests()],
+  plugins: [react(), pdfDecoders(), pdfCmaps(), fileUrlsInTests()],
   resolve: {
     alias: [
       {

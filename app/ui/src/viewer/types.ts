@@ -1,5 +1,5 @@
 import type { ViewerFile } from "../api";
-import type { OpenFile } from "./openFile";
+import type { OpenFile, ReviewSession } from "./openFile";
 
 export type ViewerMode = "file" | "diff" | "edit";
 
@@ -31,6 +31,8 @@ export type KindViewProps = {
   openFile: OpenFile;
   column?: number | null;
   agentBusy?: boolean;
+  sendToSession?: (sessionKey: string, text: string) => void;
+  reviewSessions?: (path: string) => ReviewSession[];
   onMode?: (mode: ViewerMode, line?: number) => void;
   // 1-based first shown line
   onTopLine?: (line: number) => void;

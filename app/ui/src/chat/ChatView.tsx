@@ -102,6 +102,10 @@ function ChatSession({
     [store, sessionKey],
   );
   const [draft, setShownDraft] = useState(() => store.draft(sessionKey));
+  useEffect(
+    () => store.subscribe(sessionKey, () => setShownDraft(store.draft(sessionKey))),
+    [store, sessionKey],
+  );
   const setDraft = useCallback(
     (text: string) => {
       store.setDraft(sessionKey, text);

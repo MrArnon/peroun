@@ -257,7 +257,25 @@ export type Hunk = {
   newLines: number;
   header: string;
   lines: DiffLine[];
+  // the core always sends it; optional for values written before it
+  changes?: Change[];
 };
+// One run of a hunk. oldStart: the old line of the first removed line, or with none the old
+// lines before the run; fingerprint: hex SHA-256 of oldStart and the run's -/+ lines.
+export type Change = {
+  index: number;
+  oldStart: number;
+  newStart: number;
+  removed: number;
+  added: number;
+  fingerprint: string;
+};
+export type ChangeRef = { oldStart: number; newStart: number; fingerprint: string };
+export type RevertOutcome =
+  | { kind: "reverted"; base: EditBase; before: string }
+  | { kind: "moved" }
+  | { kind: "changed" }
+  | { kind: "refused"; line: string };
 export type FileDiff = {
   path: string;
   status: ChangeStatus;
@@ -365,10 +383,12 @@ export type TextContent = {
   text: string;
   encoding: "utf-8" | "utf-8-bom" | "utf-16le" | "utf-16be" | "lossy";
   crlf: boolean;
+  // hex SHA-256 of the bytes read, as EditBase.hash; the core always sends it
+  hash?: string;
 };
 export type FileStamp = { bytes: number; modifiedMs: number };
 export type ColumnType = "text" | "number" | "date" | "bool" | "mixed";
-export type TableFormat = "csv" | "tsv" | "xlsx" | "xlsm" | "xlsb" | "ods" | "parquet";
+export type TableFormat = "csv" | "tsv" | "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" | "parquet";
 export type TableInfo = {
   tableId: string;
   format: TableFormat;
@@ -382,20 +402,99 @@ export type TableInfo = {
   encoding: string | null;
   sort: { column: number; descending: boolean } | null;
   note: string | null;
+  // the core always sends these three
+  isolated?: boolean;
+  filtered?: number | null;
+  filtering?: boolean;
 };
-export type TableRows = { offset: number; rows: (string | null)[][] };
+// numbers: each row's row in the file
+export type TableRows = { offset: number; rows: (string | null)[][]; numbers?: number[] };
+export type FilterOp =
+  | "contains"
+  | "notContains"
+  | "equals"
+  | "notEquals"
+  | "startsWith"
+  | "empty"
+  | "notEmpty"
+  | "eq"
+  | "ne"
+  | "lt"
+  | "le"
+  | "gt"
+  | "ge"
+  | "between";
+export type ColumnCondition = {
+  column: number;
+  op: FilterOp;
+  value: string | null;
+  value2: string | null;
+};
+export type TableFilter = { any: string | null; columns: ColumnCondition[] };
+export type QueryTool = {
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  usable: boolean;
+  line: string | null;
+  chosen: boolean;
+  spreadsheet: boolean;
+};
+export type QueryOutcome =
+  | { kind: "result"; table: TableInfo; cut: boolean }
+  | { kind: "error"; text: string }
+  | { kind: "stopped" }
+  | { kind: "refused"; line: string };
 export type CellRef = { row: number; column: number };
 export type NotebookImage = {
   mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/svg+xml";
   dataBase64: string;
 };
+// fg, bg: 0-15
+export type AnsiSpan = {
+  text: string;
+  fg: number | null;
+  bg: number | null;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+};
 export type NotebookOutput =
-  | { kind: "text"; stream: "stdout" | "stderr" | null; text: string }
+  | {
+      kind: "text";
+      stream: "stdout" | "stderr" | null;
+      text: string;
+      spans?: AnsiSpan[] | null;
+    }
   | ({ kind: "image" } & NotebookImage)
   | { kind: "html"; html: string }
   | { kind: "markdown"; text: string }
-  | { kind: "error"; name: string; value: string; traceback: string[] }
-  | { kind: "omitted"; mediaTypes: string[] };
+  | {
+      kind: "error";
+      name: string;
+      value: string;
+      traceback: string[];
+      tracebackSpans?: AnsiSpan[][] | null;
+    }
+  | { kind: "omitted"; mediaTypes: string[] }
+  | { kind: "widget"; widget: WidgetNode | null; reason: string | null };
+// shown false: "Widget not shown: model"
+export type WidgetNode = {
+  model: string;
+  label: string | null;
+  value: string | number | boolean | null;
+  min: number | null;
+  max: number | null;
+  options: string[];
+  selected: number[];
+  orientation: "horizontal" | "vertical" | null;
+  titles: string[];
+  image: NotebookImage | null;
+  html: string | null;
+  outputs: NotebookOutput[];
+  children: WidgetNode[];
+  shown: boolean;
+};
 export type NotebookCell =
   | { kind: "markdown"; source: string; attachments: Record<string, NotebookImage> }
   | { kind: "code"; source: string; executionCount: number | null; outputs: NotebookOutput[] }
@@ -413,11 +512,84 @@ export type Slide = {
   notes: string | null;
 };
 export type SlideDeck = { slides: Slide[]; thumbnail: NotebookImage | null; truncated: boolean };
+// 914,400 a inch
+export type Emu = number;
+// "#rrggbb", checked by the core
+export type Colour = string;
+// size in points
+export type SlideRun = {
+  text: string;
+  size: number | null;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  colour: Colour | null;
+  font: string | null;
+};
+export type SlideLayoutParagraph = {
+  align: "left" | "center" | "right" | "justify";
+  level: number;
+  indent: Emu;
+  bullet: string | null;
+  runs: SlideRun[];
+};
+export type SlideText = {
+  insets: [Emu, Emu, Emu, Emu];
+  anchor: "top" | "middle" | "bottom";
+  fontScale: number;
+  paragraphs: SlideLayoutParagraph[];
+};
+// rotation in degrees, slide EMUs; one table cell a grid column, a covered one with span and
+// rowSpan 0
+export type SlideShape = {
+  x: Emu;
+  y: Emu;
+  w: Emu;
+  h: Emu;
+  rotation: number;
+  flipH: boolean;
+  flipV: boolean;
+} & (
+  | {
+      kind: "box";
+      geometry: "rect" | "roundRect" | "ellipse" | "line" | "other";
+      fill: Colour | null;
+      line: { colour: Colour; width: Emu } | null;
+      text: SlideText | null;
+    }
+  | { kind: "picture"; part: string; crop: [number, number, number, number] }
+  | {
+      kind: "table";
+      columns: Emu[];
+      rows: {
+        height: Emu;
+        cells: { text: SlideText | null; fill: Colour | null; span: number; rowSpan: number }[];
+      }[];
+    }
+  | { kind: "group"; shapes: SlideShape[] }
+  | { kind: "missing"; label: string }
+);
+export type SlideLayout = {
+  number: number;
+  hidden: boolean;
+  background: { colour: Colour } | { part: string } | null;
+  shapes: SlideShape[];
+  notes: string | null;
+};
+export type SlideLayoutDeck = {
+  width: Emu;
+  height: Emu;
+  slides: SlideLayout[];
+  truncated: boolean;
+};
+export type DroppedOpen = { opened: ViewerFile[]; folders: number; refused: number; more: number };
 
 export const viewerOpen = (path: string) => invoke<ViewerFile>("viewer_open", { path });
 export const viewerPick = () => invoke<ViewerFile | null>("viewer_pick");
 export const viewerClose = (id: string) => invoke<void>("viewer_close", { id });
 export const viewerOpenDefault = (id: string) => invoke<void>("viewer_open_default", { id });
+export const viewerOpenDropped = (paths: string[]) =>
+  invoke<DroppedOpen>("viewer_open_dropped", { paths });
 
 export type LineEnds = "lf" | "crlf" | "mixed" | "none";
 // hash: SHA-256, hex

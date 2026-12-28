@@ -88,6 +88,26 @@
   --diag-error: #b23b2b;
   --diag-warning: #8a6100;
   --diag-info: #2f6f80;
+  /* Output colours: the terminal's 16, each 4.5:1 on --surface. Darkened from the terminal's:
+     green #4e9a06, yellow #c4a000, cyan #06989a, white #d3d7cf and every bright colour but
+     bright black. */
+  --surface: var(--surface-1-bg);
+  --ansi-black: #2e3436;
+  --ansi-red: #cc0000;
+  --ansi-green: #407e05;
+  --ansi-yellow: #856d00;
+  --ansi-blue: #3465a4;
+  --ansi-magenta: #75507b;
+  --ansi-cyan: #057d7e;
+  --ansi-white: #6e706c;
+  --ansi-bright-black: #555753;
+  --ansi-bright-red: #dc2626;
+  --ansi-bright-green: #4d7f1d;
+  --ansi-bright-yellow: #797026;
+  --ansi-bright-blue: #527295;
+  --ansi-bright-magenta: #8a6686;
+  --ansi-bright-cyan: #1c7a7a;
+  --ansi-bright-white: #727271;
 }
 
 :root[data-theme="dark"] {
@@ -158,6 +178,24 @@
   --diag-error: #ee7f68;
   --diag-warning: #e2b257;
   --diag-info: #5fb3c4;
+  /* Lightened from the terminal's: black #2e3436, red #cc0000, blue #3465a4, magenta #75507b,
+     bright black #555753 and bright red #ef2929. */
+  --ansi-black: #828586;
+  --ansi-red: #dd5757;
+  --ansi-green: #4e9a06;
+  --ansi-yellow: #c4a000;
+  --ansi-blue: #6187b8;
+  --ansi-magenta: #997e9d;
+  --ansi-cyan: #06989a;
+  --ansi-white: #d3d7cf;
+  --ansi-bright-black: #858683;
+  --ansi-bright-red: #f14343;
+  --ansi-bright-green: #8ae234;
+  --ansi-bright-yellow: #fce94f;
+  --ansi-bright-blue: #729fcf;
+  --ansi-bright-magenta: #ad7fa8;
+  --ansi-bright-cyan: #34e2e2;
+  --ansi-bright-white: #eeeeec;
 }
 
 /* The theme script names the theme; a dark system reads the dark tokens. */

@@ -1,4 +1,12 @@
-import { Component, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Preview, type ViewerFile, viewerClose, viewerOpen, viewerOpenDefault } from "../api";
 import { ConfigDiffSlot } from "../config/ConfigDiffSlot";
 import { isDirty, isParked, subscribeDirty } from "../editor/dirty";
@@ -7,6 +15,8 @@ import { EDITABLE, EDITOR } from "./editing";
 import { Header } from "./header/Header";
 import { messageOf, useNotice } from "./header/useNotice";
 import { VIEWS } from "./kinds";
+import { SessionLinksContext } from "./openFile";
+import { SystemPreviewSlot } from "./system/SystemPreviewSlot";
 import type { ViewerTabProps } from "./types";
 import { useStamp } from "./useStamp";
 import "./viewer.css";
@@ -82,6 +92,7 @@ export function ViewerView(props: ViewerTabProps) {
   const { path, epoch, visible } = props;
   const [opened, setOpened] = useState<Opened>(null);
   const [reopen, setReopen] = useState(0);
+  const links = useContext(SessionLinksContext);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a reopen opens the path again
   useEffect(() => {
@@ -217,7 +228,12 @@ export function ViewerView(props: ViewerTabProps) {
   } else if (file.tooLarge) {
     body = <DefaultApp id={file.id} text="Too large to show here" />;
   } else if (file.kind === "other") {
-    body = <DefaultApp id={file.id} text="This file is not shown here" />;
+    body = (
+      <>
+        <DefaultApp id={file.id} text="This file is not shown here" />
+        <SystemPreviewSlot file={file} reason="other" />
+      </>
+    );
   } else {
     const View = VIEWS[file.kind];
     body = (
@@ -234,6 +250,8 @@ export function ViewerView(props: ViewerTabProps) {
             openFile={props.openFile}
             column={props.column ?? null}
             agentBusy={props.agentBusy ?? false}
+            sendToSession={links?.sendToSession}
+            reviewSessions={links?.reviewSessions}
             onMode={props.onMode}
             onTopLine={onTopLine}
           />

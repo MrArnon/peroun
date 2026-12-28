@@ -11,6 +11,7 @@ import {
 import { viewerOpenDefault } from "../../api";
 import { currentPlatform } from "../../keyboard";
 import { useNotice } from "../header/useNotice";
+import { SystemPreviewSlot } from "../system/SystemPreviewSlot";
 import type { KindViewProps } from "../types";
 import { viewerBytes } from "../viewerApi";
 import { fitScale, nextZoom, percent } from "./zoom";
@@ -192,6 +193,7 @@ export function ImageView({ file, reloadKey }: KindViewProps) {
       <p className="viewer-notice" role="status">
         {notice}
       </p>
+      <SystemPreviewSlot file={file} reason="undecodable" />
     </div>
   ) : null;
 

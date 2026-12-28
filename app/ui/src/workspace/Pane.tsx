@@ -1,6 +1,8 @@
 import type { MouseEvent, ReactNode } from "react";
+import type { ViewerFile } from "../api";
 import { Icon } from "../ui/icons";
 import type { Attention } from "./attention";
+import { PaneDropTarget } from "./drop/PaneDrop";
 import { domId, type Pane as PaneState, type Tab } from "./store";
 import { TabStrip } from "./TabStrip";
 import type { DropTarget } from "./tabDrag";
@@ -28,6 +30,7 @@ type Props = {
   dropTop?: number;
   onTabMouseDown?: (tabId: string, e: MouseEvent) => void;
   onMoveTab?: (tabId: string, by: -1 | 1) => void;
+  onOpenDropped?: (files: ViewerFile[], paneId: string) => void;
 };
 
 function BodyMarker({ drop, top }: { drop: DropTarget; top: number }) {
@@ -109,6 +112,7 @@ export function Pane(props: Props) {
         </div>
       ))}
       {drop && drop.kind !== "tab" && <BodyMarker drop={drop} top={props.dropTop ?? 0} />}
+      <PaneDropTarget paneId={`${pane.id}`} onOpen={props.onOpenDropped ?? (() => {})} />
     </section>
   );
 }
