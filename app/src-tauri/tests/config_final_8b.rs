@@ -131,3 +131,23 @@ fn import_rows_mask_their_path_and_repeats_get_their_own_ids() {
         assert!(w.run(|d| files::open_with(d, id)).is_err(), "{row}");
     }
 }
+
+#[test]
+fn a_masked_key_is_not_moved() {
+    use peroun_config::mask::MASK;
+    use peroun_lib::config::move_key::move_key_with;
+    for value in [MASK.to_string(), format!("FAKE_KEY_{MASK}")] {
+        let w = World::new();
+        put_json(
+            &w.settings_of("user"),
+            &json!({ "env": { "ANTHROPIC_API_KEY": value } }),
+        );
+        let item = w.user_settings_id();
+        let got = w.run(|d| move_key_with(d, &item, "ANTHROPIC_API_KEY", "Fake moved key"));
+        assert_eq!(
+            got.err().as_deref(),
+            Some("This entry has no value to move"),
+            "{value}"
+        );
+    }
+}
