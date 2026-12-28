@@ -12,6 +12,7 @@ import {
   COMMENTS_MAX,
   FILE_CHANGED,
   REVIEW_TEXT_MAX,
+  REVIEW_TOO_LONG,
 } from "./limits";
 import { ReviewBar } from "./ReviewBar";
 import type { ReviewSlotProps } from "./ReviewSlot";
@@ -22,6 +23,8 @@ import "./review.css";
 type Asked = { count: number; answer: (yes: boolean) => void };
 
 let serial = 0;
+const COPY_FAILED = "Could not copy the review";
+const tooBig = (text: string) => new TextEncoder().encode(text).length > REVIEW_TEXT_MAX;
 const span = (from: number, to: number) =>
   from === to ? `line ${from}` : `lines ${from} to ${to}`;
 const placeOf = (c: { side: string; to: number }) => `${c.side[0]}${c.to}`;
@@ -104,6 +107,7 @@ export function ReviewParts(props: ReviewSlotProps) {
     if (!change) return;
     updateReview(id, { reject: null });
     if (props.baseHash) reject(change, props.baseHash);
+    else updateReview(id, { pending: null });
   }, [state.reject]);
 
   function reject(change: Change, baseHash: string) {
@@ -111,18 +115,22 @@ export function ReviewParts(props: ReviewSlotProps) {
     const cwd = file.repo?.cwd ?? props.cwd ?? "";
     viewerChangeRevert(id, cwd, { oldStart, newStart, fingerprint }, baseHash).then(
       (outcome) => {
-        setUndo(
-          outcome.kind === "reverted" ? { before: outcome.before, base: outcome.base } : null,
-        );
+        // Only a new reject replaces the Undo of an earlier one.
+        if (outcome.kind === "reverted") setUndo({ before: outcome.before, base: outcome.base });
         if (outcome.kind === "refused") {
+          updateReview(id, { pending: null });
           setStatus(outcome.line);
           return;
         }
         const said = { reverted: CHANGE_REJECTED, moved: CHANGE_MOVED, changed: FILE_CHANGED };
+        updateReview(id, { pending: outcome.kind === "moved" ? null : "reload" });
         setStatus(said[outcome.kind]);
         onReload();
       },
-      (e: unknown) => setStatus(String(e)),
+      (e: unknown) => {
+        updateReview(id, { pending: null });
+        setStatus(String(e));
+      },
     );
   }
   const undoReject = () => {
@@ -131,7 +139,11 @@ export function ReviewParts(props: ReviewSlotProps) {
     setStatus(null);
     editorSave(id, undo.before, undo.base.hash, props.ends).then(
       (outcome) => {
-        if (outcome.kind !== "saved") setStatus(FILE_CHANGED);
+        if (outcome.kind === "conflict") setStatus(FILE_CHANGED);
+        else if (outcome.kind !== "saved") {
+          const first = outcome.kind === "invalid" ? outcome.problems[0] : undefined;
+          setStatus(first ? `Not saved: ${first.message}` : "Not saved");
+        }
         onReload();
       },
       (e: unknown) => setStatus(String(e)),
@@ -196,7 +208,7 @@ export function ReviewParts(props: ReviewSlotProps) {
   }
 
   const copyText = () => reviewText(file.path, props.cwd ?? file.repo?.cwd ?? null, comments);
-  const tooLong = some && new TextEncoder().encode(copyText()).length > REVIEW_TEXT_MAX;
+  const tooLong = some && tooBig(copyText());
   return (
     <>
       {some ? (
@@ -205,10 +217,17 @@ export function ReviewParts(props: ReviewSlotProps) {
           tooLong={tooLong}
           sessions={() => props.reviewSessions(file.path)}
           onSend={(s) => {
-            props.sendToSession(s.key, reviewText(file.path, s.cwd, comments));
+            // Paths from the session's folder can make the text longer than the copy.
+            const text = reviewText(file.path, s.cwd, comments);
+            if (tooBig(text)) return setStatus(REVIEW_TOO_LONG);
+            props.sendToSession(s.key, text);
             clear();
           }}
-          onCopy={() => navigator.clipboard?.writeText(copyText()).catch(() => {})}
+          onCopy={() => {
+            const done = navigator.clipboard?.writeText(copyText());
+            if (!done) setStatus(COPY_FAILED);
+            else done.catch(() => setStatus(COPY_FAILED));
+          }}
           onClear={clear}
         />
       ) : null}

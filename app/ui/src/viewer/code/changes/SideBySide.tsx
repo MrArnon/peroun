@@ -29,7 +29,11 @@ function Cell({ line, old, run, head, tools, bare }: CellProps) {
   const kind = KIND[line.op];
   const attrs = tools.attrs(key, run);
   return (
-    <div {...attrs} className={`code-side-cell diff-${kind}${attrs.className}`}>
+    <div
+      {...attrs}
+      tabIndex={bare ? -1 : attrs.tabIndex}
+      className={`code-side-cell diff-${kind}${attrs.className}`}
+    >
       <span className="code-gutter" aria-hidden="true">
         {old ? line.oldNo : line.newNo}
       </span>

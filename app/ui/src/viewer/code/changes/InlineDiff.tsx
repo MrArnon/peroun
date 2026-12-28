@@ -9,11 +9,18 @@ import { type RunRef, tagRuns } from "./model";
 const KIND = { " ": "ctx", "-": "del", "+": "add" } as const;
 const CHANGE = ".diff-add, .diff-del";
 
+// Comments drawn between a run's rows do not split it.
+const rowBefore = (el: Element) => {
+  let at = el.previousElementSibling;
+  while (at?.matches(".code-review-place")) at = at.previousElementSibling;
+  return at;
+};
+
 /** The first row of each run of changed rows, in order. */
 export function inlineStarts(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return [...root.querySelectorAll<HTMLElement>(CHANGE)].filter(
-    (el) => !el.previousElementSibling?.matches(CHANGE),
+    (el) => !rowBefore(el)?.matches(CHANGE),
   );
 }
 

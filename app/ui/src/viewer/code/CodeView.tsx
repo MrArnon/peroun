@@ -12,7 +12,7 @@ import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import type { TextContent } from "../../api";
 import { isDirty, subscribeDirty } from "../../editor/dirty";
 import { currentPlatform } from "../../keyboard";
-import { setReviewAsk } from "../review/guards";
+import { reviewAsk, setReviewAsk } from "../review/guards";
 import { REJECT_AGENT_BUSY, REJECT_UNSAVED } from "../review/limits";
 import { ReviewSlot } from "../review/ReviewSlot";
 import { reviewState } from "../review/store";
@@ -87,6 +87,16 @@ const isLetter = (e: KeyboardEvent, letter: string) =>
 
 const NO_SESSIONS = () => [];
 const nothing = () => {};
+const lineKey = (l: { op: string; oldNo?: number | null; newNo?: number | null }) =>
+  l.op === "-" ? `o${l.oldNo}` : `n${l.newNo}`;
+
+// The row a reveal scrolled to is drawn a little later in a long list.
+function focusRow(root: HTMLElement | null, key: string, tries = 10) {
+  const el = root?.querySelector<HTMLElement>(`[data-rv="${key}"]`);
+  if (el) el.focus({ preventScroll: true });
+  else if (tries > 0) requestAnimationFrame(() => focusRow(root, key, tries - 1));
+  else root?.focus({ preventScroll: true });
+}
 
 export function CodeView(props: KindViewProps) {
   const { file, line, mode, opened, onTopLine } = props;
@@ -263,7 +273,8 @@ export function CodeView(props: KindViewProps) {
   const goTo = (index: number) => {
     setTarget(index);
     list.current?.scrollToIndex({ index, align: "center" });
-    closeGoTo();
+    setGoToOpen(false);
+    focusRow(root.current, `n${index + 1}`);
   };
   const openFind = () => {
     if (findOpen) {
@@ -302,19 +313,29 @@ export function CodeView(props: KindViewProps) {
     let reveal: (k: number) => void = () => {};
     if (!diffMode && model) {
       count = model.blocks.length;
-      reveal = (k) =>
-        list.current?.scrollToIndex({ index: model.blocks[k], align: "start", offset: third() });
+      reveal = (k) => {
+        const index = model.blocks[k];
+        list.current?.scrollToIndex({ index, align: "start", offset: third() });
+        const removed = hideRemoved ? undefined : model.removedAt.get(index)?.[0];
+        const n = Math.min(index + 1, doc?.lines.length ?? 1);
+        focusRow(root.current, removed ? `o${removed.oldNo}` : `n${n}`);
+      };
     } else if (diffMode && rows) {
       const starts = sideBlocks(rows);
       count = starts.length;
-      reveal = (k) =>
+      reveal = (k) => {
         side.current?.scrollToIndex({ index: starts[k], align: "start", offset: third() });
+        const row = rows[starts[k]];
+        const at = row?.kind === "pair" ? (row.right ?? row.left) : null;
+        if (at) focusRow(root.current, lineKey(at));
+      };
     } else if (diffMode) {
       const starts = inlineStarts(inline.current);
       count = starts.length;
       reveal = (k) => {
         const box = starts[k].closest("figure");
         if (box) box.scrollTop = starts[k].offsetTop - box.clientHeight / 3;
+        starts[k].focus({ preventScroll: true });
       };
     }
     const next = cursor.current + by;
@@ -360,10 +381,29 @@ export function CodeView(props: KindViewProps) {
     }
     return out;
   }, [model, hideRemoved]);
+  // Tab lands on the target line, else the first change, else the first line.
+  const first = useMemo(() => {
+    if (diffMode && rows) {
+      const pairs = rows.filter((r) => r.kind === "pair");
+      const at = pairs.find((r) => r.ref) ?? pairs[0];
+      const l = at?.right ?? at?.left;
+      return l ? lineKey(l) : null;
+    }
+    if (diffMode) {
+      const all = hunks?.flatMap((h) => h.lines) ?? [];
+      const l = all.find((x) => x.op !== " ") ?? all[0];
+      return l ? lineKey(l) : null;
+    }
+    if (target != null) return `n${target + 1}`;
+    return [...heads.keys()].find((k) => k[0] !== "e") ?? "n1";
+  }, [diffMode, rows, hunks, target, heads]);
   const review = useReviewRows({
     id: file.id,
     repo: file.repo,
     refs,
+    first,
+    doc,
+    mode: diffMode ? layout : "file",
     rejectOff: props.agentBusy
       ? REJECT_AGENT_BUSY
       : unsaved
@@ -374,8 +414,13 @@ export function CodeView(props: KindViewProps) {
     onActive: () => setReviewing(true),
   });
   const tools = review.tools;
+  // Another tab on the same file may hold the check; this one clears only its own.
+  const asked = useRef<(() => Promise<boolean>) | null>(null);
   const guard = useCallback(
-    (ask: (() => Promise<boolean>) | null) => setReviewAsk(file.path, ask),
+    (ask: (() => Promise<boolean>) | null) => {
+      if (ask || reviewAsk(file.path) === asked.current) setReviewAsk(file.path, ask);
+      asked.current = ask;
+    },
     [file.path],
   );
 
