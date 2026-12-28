@@ -407,11 +407,13 @@ fn install_paths_outside_plugins_are_counted() {
     put(&far.join("commands/far.md"), COMMAND);
     let beside = r.w.config.join("not-plugins").join("p-beside");
     put(&beside.join("commands/beside.md"), COMMAND);
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut rows = vec![
         row("p-in@demo-market", "user", true, Some(&inside), None),
         row("p-far@demo-market", "user", true, Some(&far), None),
         row("p-beside@demo-market", "user", true, Some(&beside), None),
     ];
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut outside = 2;
     #[cfg(unix)]
     {
