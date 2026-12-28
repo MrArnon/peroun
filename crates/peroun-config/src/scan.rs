@@ -113,6 +113,39 @@ pub fn stamp(roots: &Roots) -> String {
         .collect()
 }
 
+/// One of a skill's other files: its path below the skill's folder, and whether it links out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillFile {
+    pub name: String,
+    pub path: PathBuf,
+    pub outside: bool,
+}
+
+/// A skill's other files, and how many were cut.
+pub fn skill_files(_skill_dir: &Path, _root: &Path) -> (Vec<SkillFile>, usize) {
+    (Vec::new(), 0)
+}
+
+/// Each file [`stamp`]'s walk reaches, in walk order, without opening one; `shared` false walks
+/// only the project's levels. The walk stops once `limit` files are answered.
+pub fn walk_paths(
+    roots: &Roots,
+    shared: bool,
+    limit: usize,
+) -> Vec<(PathBuf, Level, ItemKind, Metadata)> {
+    let mut walker = Walker::new(false);
+    walker.paths = Some(Vec::new());
+    walker.limit = limit;
+    walker.full = limit == 0;
+    if shared {
+        walker.walk(roots);
+    } else if let Some(project) = &roots.project {
+        walker.begin(Level::Project);
+        walker.project(&roots.config, project);
+    }
+    walker.paths.unwrap_or_default()
+}
+
 fn kind_rank(kind: ItemKind) -> u8 {
     match kind {
         ItemKind::Settings => 0,
@@ -122,6 +155,8 @@ fn kind_rank(kind: ItemKind) -> u8 {
         ItemKind::Command => 4,
         ItemKind::Skill => 5,
         ItemKind::OutputStyle => 6,
+        ItemKind::SkillFile => 7,
+        ItemKind::Keybindings => 8,
     }
 }
 
@@ -242,6 +277,10 @@ struct Walker {
     level: Level,
     entries: usize,
     stopped: bool,
+    paths: Option<Vec<(PathBuf, Level, ItemKind, Metadata)>>,
+    limit: usize,
+    /// `limit` files were answered; nothing more is listed.
+    full: bool,
 }
 
 impl Walker {
@@ -255,6 +294,9 @@ impl Walker {
             level: Level::Managed,
             entries: 0,
             stopped: false,
+            paths: None,
+            limit: usize::MAX,
+            full: false,
         }
     }
 
@@ -582,7 +624,7 @@ impl Walker {
 
     /// Takes one entry from the level's budget; once it is spent reading stops, counted once.
     fn spend(&mut self) -> bool {
-        if self.stopped {
+        if self.stopped || self.full {
             return false;
         }
         if self.entries >= MAX_SCAN_ENTRIES {
@@ -598,7 +640,7 @@ impl Walker {
     /// A folder's entries by name, each with its `symlink_metadata`.
     fn list(&mut self, dir: &Path) -> Vec<Entry> {
         let mut out = Vec::new();
-        if self.stopped {
+        if self.stopped || self.full {
             return out;
         }
         let reader = match fs::read_dir(dir) {
@@ -640,6 +682,9 @@ impl Walker {
         meta: &Metadata,
         outside: bool,
     ) {
+        if self.full {
+            return;
+        }
         let cap = match kind {
             ItemKind::Memory => MAX_MEMORY_FILES.min(MAX_ITEMS_PER_KIND),
             _ => MAX_ITEMS_PER_KIND,
@@ -650,6 +695,11 @@ impl Walker {
             return;
         }
         *taken += 1;
+        if let Some(paths) = &mut self.paths {
+            paths.push((entry.path.clone(), level, kind, meta.clone()));
+            self.full = paths.len() >= self.limit;
+            return;
+        }
         if !self.read {
             let bytes = entry.path.as_os_str().as_encoded_bytes();
             self.hash.update((bytes.len() as u64).to_le_bytes());

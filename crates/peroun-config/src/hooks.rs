@@ -90,24 +90,44 @@ pub const TEXT_RUN_NO_COMMAND: &str = "This hook has no command to test-run";
 pub const TEXT_RUN_ARGS: &str = "This hook sets `args`; Peroun test-runs only a command line";
 pub const TEXT_RUN_SHELL: &str = "This hook sets `shell`; Peroun test-runs only the default shell";
 
+pub const TEXT_RUN_UNKNOWN_SHELL: &str = "This hook sets a `shell` Peroun does not run";
+pub const TEXT_RUN_UNKNOWN_EVENT: &str = "Peroun does not know this hook's event";
+
+/// The shell a test-run uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookShell {
+    Default,
+    Bash,
+    PowerShell,
+}
+
 impl Hook {
-    /// Why Peroun cannot test-run this hook, or `None` when it can.
-    pub fn run_refusal(&self) -> Option<&'static str> {
+    /// The shell Peroun test-runs this hook in, or why it cannot.
+    pub fn run_shell(&self) -> Result<HookShell, &'static str> {
         if self.kind != "command" {
-            Some(TEXT_RUN_ONLY_COMMAND)
+            Err(TEXT_RUN_ONLY_COMMAND)
         } else if self.command.is_none() {
-            Some(TEXT_RUN_NO_COMMAND)
+            Err(TEXT_RUN_NO_COMMAND)
+        } else if !HOOK_EVENTS.contains(&self.event.as_str()) {
+            Err(TEXT_RUN_UNKNOWN_EVENT)
         } else if self.json.get("args").is_some() {
-            Some(TEXT_RUN_ARGS)
-        } else if self.json.get("shell").is_some() {
-            Some(TEXT_RUN_SHELL)
+            Err(TEXT_RUN_ARGS)
         } else {
-            None
+            match self.json.get("shell") {
+                None => Ok(HookShell::Default),
+                Some(Value::String(s)) if s == "bash" => Ok(HookShell::Default),
+                Some(_) => Err(TEXT_RUN_SHELL),
+            }
         }
     }
 
+    /// Why Peroun cannot test-run this hook, or `None` when it can.
+    pub fn run_refusal(&self) -> Option<&'static str> {
+        self.run_shell().err()
+    }
+
     pub fn runnable(&self) -> bool {
-        self.run_refusal().is_none()
+        self.run_shell().is_ok()
     }
 }
 

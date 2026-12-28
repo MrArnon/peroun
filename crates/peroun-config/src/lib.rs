@@ -10,18 +10,26 @@ pub mod check;
 pub mod document;
 pub mod front;
 pub mod hooks;
+pub mod imports;
 pub mod limits;
 pub mod locations;
 pub mod mask;
+pub mod others;
+pub mod plugins;
 pub mod scan;
+pub mod stamps;
 
 pub use applies::{Applies, Category};
 pub use check::CodeKey;
 pub use document::{Doc, Edit, ParseError};
 pub use front::FrontMatter;
-pub use hooks::{Hook, HookChange};
+pub use hooks::{Hook, HookChange, HookShell};
+pub use imports::{Import, ImportRead};
 pub use locations::Roots;
-pub use scan::{Found, Scan};
+pub use others::{Base, Notation, OtherFound, OtherLevel, OtherSpec};
+pub use plugins::{PluginRoot, PluginScan};
+pub use scan::{Found, Scan, SkillFile};
+pub use stamps::FileStamp;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +51,8 @@ pub enum ItemKind {
     Command,
     Skill,
     OutputStyle,
+    SkillFile,
+    Keybindings,
 }
 
 /// A check's finding: the key path it is about (empty for the whole file) and its line.
