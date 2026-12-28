@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
-use xtask::bundle::app_tree_has_no_parquet;
+use xtask::bundle::app_tree_has_no_parquet as tree_check;
 use xtask::check::{check_markers, nextest_invocations};
 
 fn root() -> PathBuf {
@@ -30,7 +30,7 @@ peroun v0.12.0 (/fake/app/src-tauri)
 
 #[test]
 fn app_tree_has_no_parquet() {
-    assert_eq!(app_tree_has_no_parquet(CLEAN_TREE), Ok(()));
+    assert_eq!(tree_check(CLEAN_TREE), Ok(()));
     let tainted = [
         "│   └── peroun-reader v0.12.0 (/fake/crates/peroun-reader)\n",
         "│       ├── parquet v57.3.3\n",
@@ -40,7 +40,7 @@ fn app_tree_has_no_parquet() {
     ];
     for line in tainted {
         let tree = format!("{CLEAN_TREE}{line}");
-        assert!(app_tree_has_no_parquet(&tree).is_err(), "{line}");
+        assert!(tree_check(&tree).is_err(), "{line}");
     }
 
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -59,7 +59,7 @@ fn app_tree_has_no_parquet() {
         tree.contains("peroun-reader-protocol v"),
         "the app uses the protocol crate"
     );
-    assert_eq!(app_tree_has_no_parquet(&tree), Ok(()), "{tree}");
+    assert_eq!(tree_check(&tree), Ok(()), "{tree}");
 
     let release: Value =
         serde_json::from_str(&read("app/src-tauri/tauri.release.conf.json")).unwrap();
