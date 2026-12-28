@@ -663,8 +663,9 @@ opened. Neither path reads or runs anything else.
 
 **Security:** the page sends the dropped paths to `viewer_open_dropped`, which claims them from
 the attachments' drop log (each path once, within 60 s of the native drop, all or nothing) and
-grants them as the core's dialog grants a picked file: the file is its own root. A path the system
-did not drop is refused with "Drop the file again".
+grants each file as its own root (`ViewerState::admit_dropped`); Open File… keeps its folder grant
+in this plan (final-review amendment 1). A path the system did not drop is refused with "Drop the
+file again".
 
 **Budget:** the plan's whole initial JS share is 512 B: the pane's drop target, its routing and
 the open call, and the workspace's `sendToSession` handler that the review bar calls (Section 1).
