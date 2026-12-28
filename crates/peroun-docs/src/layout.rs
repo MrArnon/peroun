@@ -189,6 +189,7 @@ pub fn read_layout(file: File) -> Result<LayoutDeck, DeckError> {
     DeckReader {
         package: Package::from_file(file)?,
         budget: Budget::default(),
+        xml: XmlBudget::default(),
         parts: HashMap::new(),
     }
     .deck()
@@ -237,16 +238,34 @@ fn is_image(bytes: &[u8]) -> bool {
         || (at(0, b"BM") && at(6, &[0, 0, 0, 0]))
 }
 
+/// Elements and attributes the parts in memory may hold at once, so the tree of a deck's 64 MB
+/// stays near a hundred MB however its bytes are spent.
+const MAX_XML_ITEMS: usize = 2_000_000;
+
+/// A range of a doc's string buffer.
+type Span = (u32, u32);
+
+fn index(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 // A part's elements by local name, in one arena so no walk or drop recurses over the file.
+// Names and attribute values share one buffer, so an element costs a few words.
 struct Node {
-    name: Box<str>,
-    attrs: Vec<(Box<str>, Box<str>)>,
-    kids: Vec<usize>,
-    text: String,
+    name: Span,
+    attrs: Span,
+    /// First child and next sibling; 0 is none, as the root is nobody's child.
+    first: u32,
+    next: u32,
+    /// One past its place in `texts`; 0 is none.
+    text: u32,
 }
 
 struct Doc {
     nodes: Vec<Node>,
+    attrs: Vec<(Span, Span)>,
+    strings: String,
+    texts: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -259,6 +278,35 @@ impl Doc {
     fn root(&self) -> El<'_> {
         El { doc: self, at: 0 }
     }
+
+    fn str(&self, (from, to): Span) -> &str {
+        &self.strings[from as usize..to as usize]
+    }
+
+    fn items(&self) -> usize {
+        self.nodes.len() + self.attrs.len()
+    }
+}
+
+/// What the parts in memory may still hold; past it the read stops.
+struct XmlBudget {
+    left: usize,
+    out: bool,
+}
+
+impl Default for XmlBudget {
+    fn default() -> Self {
+        Self {
+            left: MAX_XML_ITEMS,
+            out: false,
+        }
+    }
+}
+
+impl XmlBudget {
+    fn give_back(&mut self, doc: &Doc) {
+        self.left += doc.items();
+    }
 }
 
 impl<'a> El<'a> {
@@ -267,7 +315,7 @@ impl<'a> El<'a> {
     }
 
     fn name(self) -> &'a str {
-        &self.node().name
+        self.doc.str(self.node().name)
     }
 
     fn is(self, name: &str) -> bool {
@@ -275,21 +323,22 @@ impl<'a> El<'a> {
     }
 
     fn attr(self, key: &str) -> Option<&'a str> {
-        let attrs = &self.node().attrs;
-        attrs.iter().find(|(k, _)| &**k == key).map(|(_, v)| &**v)
+        self.attrs().find(|&(k, _)| k == key).map(|(_, v)| v)
     }
 
     /// An attribute in a namespace, such as `r:embed`, whatever its prefix.
     fn prefixed(self, local: &str) -> Option<&'a str> {
-        let attrs = &self.node().attrs;
-        attrs
-            .iter()
+        self.attrs()
             .find(|(k, _)| k.split_once(':').is_some_and(|(_, name)| name == local))
-            .map(|(_, v)| &**v)
+            .map(|(_, v)| v)
     }
 
     fn attrs(self) -> impl Iterator<Item = (&'a str, &'a str)> {
-        self.node().attrs.iter().map(|(k, v)| (&**k, &**v))
+        let doc = self.doc;
+        let (from, to) = self.node().attrs;
+        doc.attrs[from as usize..to as usize]
+            .iter()
+            .map(move |&(k, v)| (doc.str(k), doc.str(v)))
     }
 
     fn int(self, key: &str) -> Option<i64> {
@@ -306,7 +355,14 @@ impl<'a> El<'a> {
 
     fn kids(self) -> impl Iterator<Item = El<'a>> + 'a {
         let doc = self.doc;
-        self.node().kids.iter().map(move |&at| El { doc, at })
+        let some = |at: u32| (at != 0).then_some(at);
+        std::iter::successors(some(self.node().first), move |&at| {
+            some(doc.nodes[at as usize].next)
+        })
+        .map(move |at| El {
+            doc,
+            at: at as usize,
+        })
     }
 
     fn child(self, name: &str) -> Option<El<'a>> {
@@ -318,40 +374,84 @@ impl<'a> El<'a> {
     }
 
     fn text(self) -> &'a str {
-        &self.node().text
+        match self.node().text {
+            0 => "",
+            at => &self.doc.texts[at as usize - 1],
+        }
     }
 }
 
-#[derive(Default)]
 struct Builder {
-    nodes: Vec<Node>,
-    stack: Vec<usize>,
+    doc: Doc,
+    /// Open elements, each with its last child so far.
+    stack: Vec<(usize, u32)>,
     skipped: usize,
+    left: usize,
 }
 
 impl Builder {
-    fn open(&mut self, start: &BytesStart<'_>) {
-        let second_root = self.stack.is_empty() && !self.nodes.is_empty();
+    fn new(left: usize) -> Self {
+        Self {
+            doc: Doc {
+                nodes: Vec::new(),
+                attrs: Vec::new(),
+                strings: String::new(),
+                texts: Vec::new(),
+            },
+            stack: Vec::new(),
+            skipped: 0,
+            left,
+        }
+    }
+
+    fn push_str(&mut self, text: &str) -> Span {
+        let from = index(self.doc.strings.len());
+        self.doc.strings.push_str(text);
+        (from, index(self.doc.strings.len()))
+    }
+
+    fn room(&self) -> Result<(), DeckError> {
+        if self.doc.items() < self.left {
+            Ok(())
+        } else {
+            Err(DeckError::TooLarge)
+        }
+    }
+
+    fn open(&mut self, start: &BytesStart<'_>) -> Result<(), DeckError> {
+        let second_root = self.stack.is_empty() && !self.doc.nodes.is_empty();
         if self.skipped > 0 || second_root || self.stack.len() >= MAX_XML_DEPTH {
             self.skipped += 1;
-            return;
+            return Ok(());
         }
-        let attrs = start
-            .attributes()
-            .flatten()
-            .map(|a| (Box::from(a.key.as_ref()), unescape(&a.value).into()))
-            .collect();
-        let at = self.nodes.len();
-        self.nodes.push(Node {
-            name: Box::from(start.local_name().as_ref()),
+        self.room()?;
+        let from = index(self.doc.attrs.len());
+        for a in start.attributes().flatten() {
+            self.room()?;
+            let key = self.push_str(a.key.as_ref());
+            let value = self.push_str(&unescape(&a.value));
+            self.doc.attrs.push((key, value));
+        }
+        let attrs = (from, index(self.doc.attrs.len()));
+        let name = self.push_str(start.local_name().as_ref());
+        let at = self.doc.nodes.len();
+        self.doc.nodes.push(Node {
+            name,
             attrs,
-            kids: Vec::new(),
-            text: String::new(),
+            first: 0,
+            next: 0,
+            text: 0,
         });
-        if let Some(&parent) = self.stack.last() {
-            self.nodes[parent].kids.push(at);
+        if let Some((parent, last)) = self.stack.last_mut() {
+            if *last == 0 {
+                self.doc.nodes[*parent].first = index(at);
+            } else {
+                self.doc.nodes[*last as usize].next = index(at);
+            }
+            *last = index(at);
         }
-        self.stack.push(at);
+        self.stack.push((at, 0));
+        Ok(())
     }
 
     fn close(&mut self) {
@@ -367,26 +467,43 @@ impl Builder {
         if self.skipped > 0 {
             return;
         }
-        if let Some(&at) = self.stack.last()
-            && &*self.nodes[at].name == "t"
-        {
-            self.nodes[at].text.push_str(text);
+        let Some(&(at, _)) = self.stack.last() else {
+            return;
+        };
+        if self.doc.str(self.doc.nodes[at].name) != "t" {
+            return;
+        }
+        match self.doc.nodes[at].text {
+            0 => {
+                self.doc.texts.push(text.to_owned());
+                self.doc.nodes[at].text = index(self.doc.texts.len());
+            }
+            slot => self.doc.texts[slot as usize - 1].push_str(text),
         }
     }
 }
 
 /// A part's tree; a DOCTYPE is refused and only the predefined entities and character
-/// references are expanded, as the outline reader does.
-fn parse(bytes: &[u8]) -> Result<Doc, DeckError> {
+/// references are expanded, as the outline reader does. Its elements and attributes are
+/// taken from `budget`.
+fn parse(bytes: &[u8], budget: &mut XmlBudget) -> Result<Doc, DeckError> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).map_err(|_| DeckError::Unreadable)?;
+    let built = build(text, budget.left);
+    budget.out |= matches!(built, Err(DeckError::TooLarge));
+    let doc = built?;
+    budget.left -= doc.items();
+    Ok(doc)
+}
+
+fn build(text: &str, left: usize) -> Result<Doc, DeckError> {
     let mut reader = Reader::from_str(text);
-    let mut tree = Builder::default();
+    let mut tree = Builder::new(left);
     loop {
         match reader.read_event()? {
-            Event::Start(start) => tree.open(&start),
+            Event::Start(start) => tree.open(&start)?,
             Event::Empty(start) => {
-                tree.open(&start);
+                tree.open(&start)?;
                 tree.close();
             }
             Event::End(_) => tree.close(),
@@ -398,10 +515,14 @@ fn parse(bytes: &[u8]) -> Result<Doc, DeckError> {
             _ => {}
         }
     }
-    if tree.nodes.is_empty() {
+    let mut doc = tree.doc;
+    if doc.nodes.is_empty() {
         return Err(DeckError::Unreadable);
     }
-    Ok(Doc { nodes: tree.nodes })
+    doc.nodes.shrink_to_fit();
+    doc.attrs.shrink_to_fit();
+    doc.strings.shrink_to_fit();
+    Ok(doc)
 }
 
 fn unescape(raw: &str) -> String {
@@ -521,12 +642,13 @@ impl Part {
     }
 }
 
-fn load(package: &mut Package, name: &str) -> Result<Part, DeckError> {
-    let doc = parse(&package.read(name)?)?;
+fn load(package: &mut Package, xml: &mut XmlBudget, name: &str) -> Result<Part, DeckError> {
+    let doc = parse(&package.read(name)?, xml)?;
     let mut rels = BTreeMap::new();
     let rels_part = rels_name(name);
     if package.has(&rels_part) {
-        let list = parse(&package.read(&rels_part)?)?;
+        let list = parse(&package.read(&rels_part)?, xml)?;
+        xml.give_back(&list);
         let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
         for rel in list.root().kids().filter(|el| el.is("Relationship")) {
             let external = rel
@@ -641,6 +763,16 @@ impl Budget {
         true
     }
 
+    /// Notes count against the deck's text too; past it they are left out and the deck is cut.
+    fn notes(&mut self, text: &str) -> bool {
+        if self.text + text.len() > MAX_LAYOUT_TEXT {
+            self.cut_deck();
+            return false;
+        }
+        self.text += text.len();
+        true
+    }
+
     fn next_slide(&mut self) {
         self.slide_cut = false;
         self.slide_shapes = 0;
@@ -650,6 +782,7 @@ impl Budget {
 struct DeckReader {
     package: Package,
     budget: Budget,
+    xml: XmlBudget,
     /// Layouts, masters and themes, read once each.
     parts: HashMap<String, Rc<Part>>,
 }
@@ -783,7 +916,7 @@ impl DeckReader {
         if let Some(part) = self.parts.get(name) {
             return Ok(Rc::clone(part));
         }
-        let part = Rc::new(load(&mut self.package, name)?);
+        let part = Rc::new(load(&mut self.package, &mut self.xml, name)?);
         self.parts.insert(name.to_owned(), Rc::clone(&part));
         Ok(part)
     }
@@ -797,7 +930,7 @@ impl DeckReader {
     }
 
     fn deck(&mut self) -> Result<LayoutDeck, DeckError> {
-        let presentation = load(&mut self.package, PRESENTATION)?;
+        let presentation = load(&mut self.package, &mut self.xml, PRESENTATION)?;
         let root = presentation.root();
         let size = root.child("sldSz");
         let width = size.and_then(|s| s.int("cx")).unwrap_or(9_144_000);
@@ -824,7 +957,14 @@ impl DeckReader {
                 break;
             }
             self.budget.next_slide();
-            slides.push(self.slide(target, number, defaults)?);
+            match self.slide(target, number, defaults) {
+                Ok(slide) => slides.push(slide),
+                Err(_) if self.xml.out => {
+                    self.budget.cut_deck();
+                    break;
+                }
+                Err(error) => return Err(error),
+            }
         }
         Ok(LayoutDeck {
             width,
@@ -840,31 +980,42 @@ impl DeckReader {
         number: u32,
         defaults: Option<El<'_>>,
     ) -> Result<LayoutSlide, DeckError> {
-        let slide = load(&mut self.package, name)?;
-        let layout = self.linked(Some(&slide), "/slideLayout")?;
+        let slide = load(&mut self.package, &mut self.xml, name)?;
+        let read = self.read_slide(&slide, number, defaults);
+        self.xml.give_back(&slide.doc);
+        read
+    }
+
+    fn read_slide(
+        &mut self,
+        slide: &Part,
+        number: u32,
+        defaults: Option<El<'_>>,
+    ) -> Result<LayoutSlide, DeckError> {
+        let layout = self.linked(Some(slide), "/slideLayout")?;
         let master = self.linked(layout.as_deref(), "/slideMaster")?;
         let theme = self.linked(master.as_deref(), "/theme")?;
         let (layout, master) = (layout.as_deref(), master.as_deref());
-        let cx = Ctx::new(&slide, layout, master, theme.as_deref(), defaults);
+        let cx = Ctx::new(slide, layout, master, theme.as_deref(), defaults);
         let root = slide.root();
         let shown =
             |part: Option<&Part>| part.is_none_or(|p| p.root().flag("showMasterSp") != Some(false));
         let mut shapes = Vec::new();
-        if shown(Some(&slide)) {
+        if shown(Some(slide)) {
             if shown(layout) {
                 self.shapes_of(&cx, master, &mut shapes);
             }
             self.shapes_of(&cx, layout, &mut shapes);
         }
-        if let Some(tree) = sp_tree(&slide) {
-            self.tree(&cx, &slide, tree, Map::ID, 0, true, &mut shapes);
+        if let Some(tree) = sp_tree(slide) {
+            self.tree(&cx, slide, tree, Map::ID, 0, true, &mut shapes);
         }
         Ok(LayoutSlide {
             number,
             hidden: root.flag("show") == Some(false),
-            background: self.background(&cx, [Some(&slide), layout, master]),
+            background: self.background(&cx, [Some(slide), layout, master]),
             shapes,
-            notes: self.notes(&slide)?,
+            notes: self.notes(slide)?,
         })
     }
 
@@ -876,10 +1027,12 @@ impl DeckReader {
         if !self.package.has(name) {
             return Ok(None);
         }
-        let notes = parse(&self.package.read(name)?)?;
+        let notes = parse(&self.package.read(name)?, &mut self.xml)?;
         let mut lines = Vec::new();
         note_lines(notes.root(), &mut lines);
-        Ok((!lines.is_empty()).then(|| lines.join("\n")))
+        self.xml.give_back(&notes);
+        let text = lines.join("\n");
+        Ok((!lines.is_empty() && self.budget.notes(&text)).then_some(text))
     }
 
     /// A layout's or master's own shapes; its placeholders are drawn only through the slide's.
@@ -1365,24 +1518,32 @@ impl DeckReader {
             let Some(bg) = part.root().path(&["cSld", "bg"]) else {
                 continue;
             };
-            if let Some(pr) = bg.child("bgPr") {
-                return pr.kids().find_map(|el| self.paint(cx, part, el, None))?;
-            }
-            if let Some(reference) = bg.child("bgRef") {
-                let ph = colour_in(cx, reference, None);
-                let idx = reference.int("idx").unwrap_or(0);
-                let (list, n) = if idx >= 1001 {
-                    ("bgFillStyleLst", idx - 1001)
-                } else {
-                    ("fillStyleLst", idx - 1)
-                };
-                let theme = cx.theme?;
-                let styles = theme.root().path(&["themeElements", "fmtScheme", list])?;
-                let entry = styles.kids().nth(usize::try_from(n).ok()?)?;
-                return self.paint(cx, theme, entry, ph)?;
+            let found = if let Some(pr) = bg.child("bgPr") {
+                pr.kids().find_map(|el| self.paint(cx, part, el, None))
+            } else {
+                bg.child("bgRef")
+                    .and_then(|reference| self.referenced(cx, reference))
+            };
+            if let Some(background) = found {
+                return background;
             }
         }
         None
+    }
+
+    /// A `bgRef`'s entry in the theme's fill styles, its `phClr` the reference's colour.
+    fn referenced<'a>(&self, cx: &Ctx<'a>, reference: El<'a>) -> Option<Option<Background>> {
+        let ph = colour_in(cx, reference, None);
+        let idx = reference.int("idx").unwrap_or(0);
+        let (list, n) = if idx >= 1001 {
+            ("bgFillStyleLst", idx - 1001)
+        } else {
+            ("fillStyleLst", idx - 1)
+        };
+        let theme = cx.theme?;
+        let styles = theme.root().path(&["themeElements", "fmtScheme", list])?;
+        let entry = styles.kids().nth(usize::try_from(n).ok()?)?;
+        self.paint(cx, theme, entry, ph)
     }
 
     fn paint<'a>(
@@ -1839,3 +2000,212 @@ const NAMED_COLOURS: [(&str, u32); 147] = [
     ("yellow", 0xffff00),
     ("yellowgreen", 0x9acd32),
 ];
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use zip::write::{SimpleFileOptions, ZipWriter};
+
+    use super::*;
+    use crate::MAX_PART_BYTES;
+
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    struct Fake {
+        slide: String,
+        layout: String,
+        notes: Option<String>,
+    }
+
+    fn fake(slide: &str, layout: &str) -> Fake {
+        Fake {
+            slide: slide.to_owned(),
+            layout: layout.to_owned(),
+            notes: None,
+        }
+    }
+
+    fn rels(list: &[(&str, &str)]) -> String {
+        let items: String = list
+            .iter()
+            .enumerate()
+            .map(|(n, (kind, target))| {
+                format!(r#"<Relationship Id="rId{n}" Type="{REL}/{kind}" Target="{target}"/>"#)
+            })
+            .collect();
+        format!(r#"<Relationships xmlns="p">{items}</Relationships>"#)
+    }
+
+    fn read(slides: &[Fake]) -> Result<LayoutDeck, DeckError> {
+        let file = tempfile::tempfile().unwrap();
+        let mut zip = ZipWriter::new(file);
+        let options = SimpleFileOptions::default();
+        let mut put = |name: &str, body: &str| {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        };
+        let ids: String = (0..slides.len())
+            .map(|n| format!(r#"<p:sldId id="{}" r:id="rId{n}"/>"#, 256 + n))
+            .collect();
+        put(
+            PRESENTATION,
+            &format!(
+                r#"<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>"#
+            ),
+        );
+        let targets: Vec<String> = (1..=slides.len())
+            .map(|n| format!("slides/slide{n}.xml"))
+            .collect();
+        let list: Vec<(&str, &str)> = targets.iter().map(|t| ("slide", t.as_str())).collect();
+        put("ppt/_rels/presentation.xml.rels", &rels(&list));
+        for (n, slide) in (1..).zip(slides) {
+            let layout = format!("../slideLayouts/slideLayout{n}.xml");
+            let notes = format!("../notesSlides/notesSlide{n}.xml");
+            let mut links = vec![("slideLayout", layout.as_str())];
+            if let Some(body) = &slide.notes {
+                links.push(("notesSlide", notes.as_str()));
+                put(&format!("ppt/notesSlides/notesSlide{n}.xml"), body);
+            }
+            put(&format!("ppt/slides/slide{n}.xml"), &slide.slide);
+            put(
+                &format!("ppt/slides/_rels/slide{n}.xml.rels"),
+                &rels(&links),
+            );
+            put(
+                &format!("ppt/slideLayouts/slideLayout{n}.xml"),
+                &slide.layout,
+            );
+        }
+        let mut file = zip.finish().unwrap();
+        std::io::Seek::rewind(&mut file).unwrap();
+        read_layout(file)
+    }
+
+    fn part(root: &str, inner: &str) -> String {
+        format!(
+            r#"<p:{root} xmlns:p="p" xmlns:a="a"><p:cSld>{inner}<p:spTree/></p:cSld></p:{root}>"#
+        )
+    }
+
+    /// A part padded with `count` empty elements, the cheapest bytes an element costs.
+    fn padded(root: &str, count: usize) -> String {
+        part(root, &"<a/>".repeat(count))
+    }
+
+    #[test]
+    fn elements_and_attributes_are_taken_from_the_budget_and_given_back() {
+        let mut budget = XmlBudget::default();
+        let doc = parse(br#"<r a="1" b="2"><t>x</t><t/></r>"#, &mut budget).unwrap();
+        assert_eq!(doc.items(), 5);
+        assert_eq!(budget.left, MAX_XML_ITEMS - 5);
+        let kids: Vec<_> = doc.root().kids().map(|kid| kid.text()).collect();
+        assert_eq!(kids, ["x", ""]);
+        assert_eq!(doc.root().attr("b"), Some("2"));
+        budget.give_back(&doc);
+        assert_eq!(budget.left, MAX_XML_ITEMS);
+
+        let mut small = XmlBudget {
+            left: 4,
+            out: false,
+        };
+        let refused = parse(br#"<r a="1" b="2"><t>x</t><t/></r>"#, &mut small);
+        assert_eq!(refused.err(), Some(DeckError::TooLarge));
+        assert!(small.out);
+        assert_eq!(small.left, 4);
+    }
+
+    #[test]
+    fn a_layout_of_empty_elements_cuts_the_deck() {
+        let filler = padded("sldLayout", 2_050_000);
+        assert!(filler.len() < MAX_PART_BYTES as usize);
+        let deck = read(&[fake(&part("sld", ""), &filler)]).unwrap();
+        assert_eq!((deck.slides.len(), deck.truncated), (0, true));
+    }
+
+    #[test]
+    fn layouts_kept_for_the_deck_share_one_budget() {
+        let layout = padded("sldLayout", 800_000);
+        let slide = part("sld", "");
+        let deck = read(&[
+            fake(&slide, &layout),
+            fake(&slide, &layout),
+            fake(&slide, &layout),
+        ])
+        .unwrap();
+        assert_eq!((deck.slides.len(), deck.truncated), (2, true));
+    }
+
+    #[test]
+    fn slides_give_their_elements_back() {
+        let slide = padded("sld", 800_000);
+        let layout = part("sldLayout", "");
+        let deck = read(&[
+            fake(&slide, &layout),
+            fake(&slide, &layout),
+            fake(&slide, &layout),
+        ])
+        .unwrap();
+        assert_eq!((deck.slides.len(), deck.truncated), (3, false));
+    }
+
+    #[test]
+    fn an_unread_background_falls_back_to_the_layout() {
+        let solid =
+            r#"<p:bg><p:bgPr><a:solidFill><a:srgbClr val="ABCDEF"/></a:solidFill></p:bgPr></p:bg>"#;
+        let effects = r#"<p:bg><p:bgPr><a:effectLst/></p:bgPr></p:bg>"#;
+        let unknown_ref = r#"<p:bg><p:bgRef idx="1001"><a:srgbClr val="000000"/></p:bgRef></p:bg>"#;
+        let layout = part("sldLayout", solid);
+        let deck = read(&[
+            fake(&part("sld", effects), &layout),
+            fake(&part("sld", unknown_ref), &layout),
+        ])
+        .unwrap();
+        let expected = Some(Background::Colour {
+            colour: "#abcdef".into(),
+        });
+        assert_eq!(deck.slides[0].background, expected);
+        assert_eq!(deck.slides[1].background, expected);
+    }
+
+    #[test]
+    fn notes_count_against_the_deck_text() {
+        let note = |text: &str| {
+            format!(
+                r#"<p:notes xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"#
+            )
+        };
+        let (slide, layout) = (part("sld", ""), part("sldLayout", ""));
+        let quarter = "n".repeat(MAX_LAYOUT_TEXT / 4);
+        let with = |text: &str| Fake {
+            notes: Some(note(text)),
+            ..fake(&slide, &layout)
+        };
+        let mut slides: Vec<Fake> = (0..4).map(|_| with(&quarter)).collect();
+        slides.extend([with("over"), with("later")]);
+        let deck = read(&slides).unwrap();
+        let notes: Vec<_> = deck.slides.iter().map(|s| s.notes.as_deref()).collect();
+        let q = Some(quarter.as_str());
+        assert_eq!(notes, [q, q, q, q, None]);
+        assert!(deck.truncated);
+    }
+
+    fn colour(modifiers: &str, base: [u8; 3]) -> [u8; 3] {
+        let xml = format!("<c>{modifiers}</c>");
+        let doc = parse(xml.as_bytes(), &mut XmlBudget::default()).unwrap();
+        modified(base, doc.root())
+    }
+
+    #[test]
+    fn tint_and_shade_move_luminance_in_their_order() {
+        assert_eq!(colour(r#"<tint val="50000"/>"#, [0, 0, 0]), [128, 128, 128]);
+        assert_eq!(
+            colour(r#"<shade val="50000"/>"#, [255, 255, 255]),
+            [128, 128, 128]
+        );
+        let both = r#"<lumMod val="50000"/><tint val="50000"/>"#;
+        assert_eq!(colour(both, [255, 255, 255]), [191, 191, 191]);
+        let reversed = r#"<tint val="50000"/><lumMod val="50000"/>"#;
+        assert_eq!(colour(reversed, [255, 255, 255]), [128, 128, 128]);
+    }
+}
