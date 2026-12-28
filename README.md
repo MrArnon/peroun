@@ -78,6 +78,12 @@ fast and stays light. Everything stays on your machine.
   shows its diff first, keeps the rest of the file as it was and is backed up, and Peroun asks in
   a system dialog before a change that makes the agent run code. Turn a hook off and on again,
   test-run it with a sample input, and see in open sessions when a change needs a restart.
+- **Everything your agent reads.** The same view shows the agents, commands, skills and hooks your
+  plugins bring, a skill's other files, the files your instructions import and the keyboard
+  settings, and other agents' configuration files, read-only with secrets hidden. Test-run hooks
+  on Windows too, or with a live session's last input; move a key out of a settings file into a
+  connection profile in the system keychain; bring back a deleted file; and see in open sessions
+  when a change made outside Peroun needs a restart.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.

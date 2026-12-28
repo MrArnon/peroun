@@ -237,6 +237,7 @@ fn unknown_fields_ignored() {
         "enabled": false,
         "errors": ["Hook load failed"],
         "projectPath": "/home/demo/work/a",
+        "installPath": "/home/demo/cache/demo-a",
         "folderVersion": "1.1.0"
     });
     let available = json!({

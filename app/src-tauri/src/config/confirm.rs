@@ -17,10 +17,14 @@ pub fn confirm_text(changes: &[CodeChange]) -> String {
     lines.join("\n")
 }
 
-/// The test-run question: its line, an empty line, then the command's lines.
-pub fn run_text(command: &str) -> String {
+/// The test-run question: its line, an empty line, the shell's line, then the command's lines.
+pub fn run_text(command: &str, shell: &str) -> String {
     let lines: Vec<String> = command.split('\n').map(|l| shown(l, true)).collect();
-    format!("{TEXT_CONFIRM_RUN}\n\n{}", lines.join("\n"))
+    format!(
+        "{TEXT_CONFIRM_RUN}\n\nShell: `{}`\n{}",
+        shown(shell, true),
+        lines.join("\n")
+    )
 }
 
 /// Whether the system dialog shows the text whole.
@@ -29,9 +33,8 @@ pub fn confirm_fits(text: &str) -> bool {
         && text.matches('\n').count() < MAX_CONFIRM_LINES as usize
 }
 
-// Tag characters spell hidden text a dialog does not draw.
 fn hidden(c: char) -> bool {
-    is_invisible_format(c) || ('\u{e0000}'..='\u{e007f}').contains(&c)
+    is_invisible_format(c)
 }
 
 // Hidden and control characters as their codes, so what is shown is what is written.

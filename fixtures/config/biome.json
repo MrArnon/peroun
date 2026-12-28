@@ -2,6 +2,18 @@
   "root": false,
   "extends": "//",
   "files": {
-    "includes": ["**", "!**/*.md", "!settings", "!hook-inputs", "!provenance", "!front-matter"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!settings",
+      "!hook-inputs",
+      "!provenance",
+      "!front-matter",
+      "!diff",
+      "!plugins",
+      "!imports",
+      "!history",
+      "!others"
+    ]
   }
 }

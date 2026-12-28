@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::front::front_matter;
 use crate::limits::{
     MAX_DESCRIPTION_CHARS, MAX_FRONT_MATTER_BYTES, MAX_ITEMS_PER_KIND, MAX_LIST_DEPTH,
-    MAX_MEMORY_FILES, MAX_SCAN_ENTRIES,
+    MAX_MEMORY_FILES, MAX_SCAN_ENTRIES, MAX_SKILL_DEPTH, MAX_SKILL_FILES,
 };
 use crate::locations::memory_dir;
 use crate::{ItemKind, Level, Roots};
@@ -113,6 +113,151 @@ pub fn stamp(roots: &Roots) -> String {
         .collect()
 }
 
+/// One of a skill's other files: its path below the skill's folder, and whether it links out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillFile {
+    pub name: String,
+    pub path: PathBuf,
+    pub outside: bool,
+}
+
+/// A skill's other files, and how many were cut.
+pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize) {
+    let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let mut walk = SkillWalk {
+        root,
+        files: Vec::new(),
+        entries: 0,
+        seen: HashSet::new(),
+    };
+    walk.dir(skill_dir, &mut Vec::new());
+    let mut files = walk.files;
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    let cut = files.len().saturating_sub(MAX_SKILL_FILES);
+    files.truncate(MAX_SKILL_FILES);
+    let files = files
+        .into_iter()
+        .map(|(parts, path, outside)| SkillFile {
+            name: parts.join("/"),
+            path,
+            outside,
+        })
+        .collect();
+    (files, cut)
+}
+
+struct SkillWalk {
+    root: PathBuf,
+    files: Vec<(Vec<String>, PathBuf, bool)>,
+    entries: usize,
+    seen: HashSet<PathBuf>,
+}
+
+impl SkillWalk {
+    fn dir(&mut self, dir: &Path, parts: &mut Vec<String>) {
+        if let Ok(real) = fs::canonicalize(dir)
+            && !self.seen.insert(real)
+        {
+            return;
+        }
+        let Ok(reader) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<(OsString, PathBuf)> = Vec::new();
+        for item in reader.flatten() {
+            if self.entries >= MAX_SCAN_ENTRIES {
+                break;
+            }
+            self.entries += 1;
+            entries.push((item.file_name(), item.path()));
+        }
+        entries.sort();
+        for (name, path) in entries {
+            let shown = name.to_string_lossy().into_owned();
+            if parts.is_empty() && same_name(&shown, "SKILL.md") {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            let (target, outside) = if meta.file_type().is_symlink() {
+                match fs::canonicalize(&path).and_then(|r| fs::metadata(&r).map(|m| (r, m))) {
+                    Ok((real, target)) => (target, !real.starts_with(&self.root)),
+                    Err(_) => continue,
+                }
+            } else {
+                (meta, false)
+            };
+            let is_dir = target.is_dir();
+            if !is_dir && !target.is_file() {
+                continue;
+            }
+            if is_dir && same_name(&shown, ".git") {
+                continue;
+            }
+            parts.push(shown);
+            if is_dir && !outside {
+                if parts.len() <= MAX_SKILL_DEPTH {
+                    self.dir(&path, parts);
+                }
+            } else {
+                self.files.push((parts.clone(), path, outside));
+            }
+            parts.pop();
+        }
+    }
+}
+
+/// Each file [`stamp`]'s walk reaches, in walk order, without opening one; `shared` false walks
+/// only the project's levels. The walk stops once `limit` files are answered.
+pub fn walk_paths(
+    roots: &Roots,
+    shared: bool,
+    limit: usize,
+) -> Vec<(PathBuf, Level, ItemKind, Metadata)> {
+    let mut walker = Walker::new(false);
+    walker.paths = Some(Vec::new());
+    walker.limit = limit;
+    walker.full = limit == 0;
+    if shared {
+        walker.walk(roots);
+    } else if let Some(project) = &roots.project {
+        walker.begin(Level::Project);
+        walker.project(&roots.config, project);
+    }
+    walker.paths.unwrap_or_default()
+}
+
+/// The items `paths` names in a plugin's canonical `folder`, per kind, read as a level's folders
+/// are, with how many the caps left out. Each path is a folder of that kind or one item's file.
+pub(crate) fn scan_plugin_paths(
+    folder: &Path,
+    level: Level,
+    paths: &[(ItemKind, Vec<PathBuf>)],
+) -> (Vec<Found>, usize) {
+    let mut walker = Walker::new(true);
+    walker.begin(level);
+    let root = Root::Folder(folder);
+    for (kind, list) in paths {
+        let mut seen = HashSet::new();
+        for path in list {
+            walker.plugin_path(path, root, level, *kind, &mut seen);
+        }
+    }
+    let mut items = std::mem::take(&mut walker.items);
+    items.sort_by_cached_key(|f| {
+        (
+            kind_rank(f.kind),
+            f.name.to_lowercase(),
+            f.name.clone(),
+            f.path.clone(),
+        )
+    });
+    items.dedup_by(|a, b| a.kind == b.kind && a.path == b.path);
+    let truncated = walker.counts.values().map(|c| c.truncated).sum();
+    (items, truncated)
+}
+
 fn kind_rank(kind: ItemKind) -> u8 {
     match kind {
         ItemKind::Settings => 0,
@@ -122,6 +267,8 @@ fn kind_rank(kind: ItemKind) -> u8 {
         ItemKind::Command => 4,
         ItemKind::Skill => 5,
         ItemKind::OutputStyle => 6,
+        ItemKind::SkillFile => 7,
+        ItemKind::Keybindings => 8,
     }
 }
 
@@ -242,6 +389,10 @@ struct Walker {
     level: Level,
     entries: usize,
     stopped: bool,
+    paths: Option<Vec<(PathBuf, Level, ItemKind, Metadata)>>,
+    limit: usize,
+    /// `limit` files were answered; nothing more is listed.
+    full: bool,
 }
 
 impl Walker {
@@ -255,6 +406,9 @@ impl Walker {
             level: Level::Managed,
             entries: 0,
             stopped: false,
+            paths: None,
+            limit: usize::MAX,
+            full: false,
         }
     }
 
@@ -318,6 +472,8 @@ impl Walker {
         let level = Level::User;
         self.file(&entries, "settings.json", root, level, ItemKind::Settings);
         self.file(&entries, "CLAUDE.md", root, level, ItemKind::Instructions);
+        let keys = ItemKind::Keybindings;
+        self.file(&entries, "keybindings.json", root, level, keys);
         self.folders(&entries, root, level);
     }
 
@@ -538,6 +694,64 @@ impl Walker {
         }
     }
 
+    fn plugin_path(
+        &mut self,
+        path: &Path,
+        root: Root<'_>,
+        level: Level,
+        kind: ItemKind,
+        seen: &mut HashSet<PathBuf>,
+    ) {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return;
+        };
+        let Some(name) = path.file_name().map(OsString::from) else {
+            return;
+        };
+        let entry = Entry {
+            name,
+            path: path.to_path_buf(),
+            meta,
+        };
+        match self.target(&entry, root) {
+            Some(Target::Dir) if kind == ItemKind::Command => {
+                self.tree(path, root, (level, kind, ":"), &mut Vec::new(), seen);
+            }
+            Some(Target::Dir) => {
+                if let Ok(real) = fs::canonicalize(path)
+                    && !seen.insert(real)
+                {
+                    return;
+                }
+                if kind == ItemKind::Skill {
+                    self.skills(path, root, level);
+                } else {
+                    let inner = self.list(path);
+                    self.md_files(&inner, root, level, kind);
+                }
+            }
+            Some(Target::File { meta, outside }) => {
+                let shown = entry.name.to_string_lossy().into_owned();
+                let name = if kind == ItemKind::Skill {
+                    let parent = path.parent().and_then(Path::file_name);
+                    match parent {
+                        Some(p) if same_name(&shown, "SKILL.md") => {
+                            p.to_string_lossy().into_owned()
+                        }
+                        _ => return,
+                    }
+                } else {
+                    match md_stem(&shown) {
+                        Some(stem) => stem.to_string(),
+                        None => return,
+                    }
+                };
+                self.add(level, kind, name, &entry, &meta, outside);
+            }
+            None => {}
+        }
+    }
+
     /// What an entry is once a link is followed; a link out of `root` to a folder, or one that
     /// cannot be followed, is counted as unreadable.
     fn target(&mut self, entry: &Entry, root: Root<'_>) -> Option<Target> {
@@ -582,7 +796,7 @@ impl Walker {
 
     /// Takes one entry from the level's budget; once it is spent reading stops, counted once.
     fn spend(&mut self) -> bool {
-        if self.stopped {
+        if self.stopped || self.full {
             return false;
         }
         if self.entries >= MAX_SCAN_ENTRIES {
@@ -598,7 +812,7 @@ impl Walker {
     /// A folder's entries by name, each with its `symlink_metadata`.
     fn list(&mut self, dir: &Path) -> Vec<Entry> {
         let mut out = Vec::new();
-        if self.stopped {
+        if self.stopped || self.full {
             return out;
         }
         let reader = match fs::read_dir(dir) {
@@ -640,6 +854,9 @@ impl Walker {
         meta: &Metadata,
         outside: bool,
     ) {
+        if self.full {
+            return;
+        }
         let cap = match kind {
             ItemKind::Memory => MAX_MEMORY_FILES.min(MAX_ITEMS_PER_KIND),
             _ => MAX_ITEMS_PER_KIND,
@@ -650,6 +867,11 @@ impl Walker {
             return;
         }
         *taken += 1;
+        if let Some(paths) = &mut self.paths {
+            paths.push((entry.path.clone(), level, kind, meta.clone()));
+            self.full = paths.len() >= self.limit;
+            return;
+        }
         if !self.read {
             let bytes = entry.path.as_os_str().as_encoded_bytes();
             self.hash.update((bytes.len() as u64).to_le_bytes());
@@ -659,7 +881,7 @@ impl Walker {
             return;
         }
         let (description, problem) = match kind {
-            ItemKind::Settings => (None, None),
+            ItemKind::Settings | ItemKind::Keybindings => (None, None),
             _ => match read_head(&entry.path) {
                 Ok(text) => describe(&text),
                 Err(_) => {

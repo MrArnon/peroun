@@ -1,11 +1,25 @@
-import { useState } from "react";
-import { configOpen } from "../configApi";
+import { useId, useState } from "react";
+import { configNew, configOpen } from "../configApi";
 import type { ConfigItem, ConfigOverview, ItemKind } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
-import { FileRow } from "./FileRow";
-import { errorText, LEVEL_WORDS, targetOf, writableLevels } from "./text";
+import { FileRow, type Rows } from "./FileRow";
+import {
+  Code,
+  errorText,
+  LEVEL_WORDS,
+  ruledOut,
+  rulings,
+  Text,
+  targetOf,
+  writableLevels,
+} from "./text";
 
-type Props = { overview: ConfigOverview; open: OpenDrill; openEditor(path: string): void };
+type Props = {
+  overview: ConfigOverview;
+  open: OpenDrill;
+  openEditor(path: string): void;
+  plugins: ConfigItem[];
+};
 
 const GROUPS: { kind: ItemKind; title: string; one: string }[] = [
   { kind: "instructions", title: "Instructions", one: "instructions file" },
@@ -14,65 +28,108 @@ const GROUPS: { kind: ItemKind; title: string; one: string }[] = [
   { kind: "command", title: "Commands", one: "command" },
   { kind: "skill", title: "Skills", one: "skill" },
   { kind: "outputStyle", title: "Output styles", one: "output style" },
+  { kind: "keybindings", title: "Keyboard", one: "keyboard settings file" },
 ];
 
-export function FilesTab({ overview, open, openEditor }: Props) {
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const items = overview.levels.flatMap((l) => l.items);
-  const writable = writableLevels(overview);
+const KEYS_FILE = "keybindings.json";
 
-  const select = (item: ConfigItem) => {
-    setErrors(({ [item.id]: _, ...rest }) => rest);
-    configOpen(item.id).then(openEditor, (e: unknown) =>
-      setErrors((all) => ({ ...all, [item.id]: errorText(e) })),
-    );
+export function FilesTab({ overview, open, openEditor, plugins }: Props) {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const own = overview.levels.flatMap((l) => l.items);
+  const all = [...own, ...plugins];
+  const writable = writableLevels(overview);
+  const ruled = rulings(overview);
+
+  const rows: Rows = {
+    onSelect: (item) => {
+      setErrors(({ [item.id]: _, ...rest }) => rest);
+      configOpen(item.id).then(openEditor, (e: unknown) =>
+        setErrors((errs) => ({ ...errs, [item.id]: errorText(e) })),
+      );
+    },
+    errorOf: (id) => errors[id],
+    childrenOf: (id) => all.filter((i) => i.parent === id),
   };
 
+  const levelsFor = (kind: ItemKind) =>
+    kind === "instructions"
+      ? writable
+      : kind === "memory" && overview.folder === null
+        ? []
+        : writable.filter((l) => l !== "local");
+  const newIn = (g: (typeof GROUPS)[number]) => () =>
+    open(
+      forLevel(`New ${g.one}`, levelsFor(g.kind), (level) => ({
+        kind: "form",
+        title: `New ${g.one} at ${LEVEL_WORDS[level]} level`,
+        form: { kind: "new", target: targetOf(overview, level), itemKind: g.kind },
+      })),
+    );
+  // The keyboard settings live at the user level only, in one file with a fixed name.
+  const newKeys = () =>
+    open({
+      kind: "review",
+      title: "New keyboard settings file",
+      what: (
+        <>
+          Creates <Code text={KEYS_FILE} /> at User level
+        </>
+      ),
+      make: () => configNew("user", overview.folder, "keybindings", ""),
+    });
+
+  const lines = useId();
   return (
     <div className="cfg-tab">
       {GROUPS.map((g) => {
-        const rows = items.filter((i) => i.kind === g.kind);
-        // Memory belongs to a project folder, so Everywhere has nowhere to put it.
-        const levels =
-          g.kind === "instructions"
-            ? writable
-            : g.kind === "memory" && overview.folder === null
-              ? []
-              : writable.filter((l) => l !== "local");
-        const create = () =>
-          open(
-            forLevel(`New ${g.one}`, levels, (level) => ({
-              kind: "form",
-              title: `New ${g.one} at ${LEVEL_WORDS[level]} level`,
-              form: { kind: "new", target: targetOf(overview, level), itemKind: g.kind },
-            })),
-          );
+        const of = (items: ConfigItem[]) => items.filter((i) => i.kind === g.kind && !i.parent);
+        const shown = [...of(own), ...of(plugins)];
+        const keys = g.kind === "keybindings";
+        const memoryEverywhere = g.kind === "memory" && overview.folder === null;
+        const blocked = memoryEverywhere
+          ? null
+          : ruledOut(
+              overview,
+              levelsFor(g.kind),
+              g.kind === "instructions" ? undefined : ["project", "user"],
+            );
+        const offered = keys
+          ? overview.levels.some((l) => l.level === "user") && of(own).length === 0
+          : levelsFor(g.kind).length > 0 || blocked !== null;
+        const why = keys ? ruled.user : (blocked ?? undefined);
         return (
           <section key={g.kind} className="cfg-group">
             <div className="cfg-section-head">
               <h3>
-                {g.title} <span className="cfg-count">{rows.length}</span>
+                {g.title} <span className="cfg-count">{shown.length}</span>
               </h3>
-              {levels.length > 0 && (
+              {offered && (
                 <button
                   type="button"
                   className="cfg-button"
                   aria-label={`New ${g.one}`}
-                  onClick={create}
+                  disabled={why !== undefined}
+                  aria-describedby={why === undefined ? undefined : `${lines}-${g.kind}`}
+                  onClick={keys ? newKeys : newIn(g)}
                 >
                   New…
                 </button>
               )}
             </div>
-            {rows.length > 0 && (
+            {offered && why !== undefined && (
+              <p className="cfg-line" id={`${lines}-${g.kind}`}>
+                <Text text={why} />
+              </p>
+            )}
+            {shown.length > 0 && (
               <ul className="cfg-files">
-                {rows.map((item) => (
+                {shown.map((item) => (
                   <FileRow
                     key={item.id}
                     item={item}
-                    error={errors[item.id]}
-                    onSelect={select}
+                    rows={rows}
                     open={open}
+                    ruled={item.plugin ? null : (ruled[item.level] ?? null)}
                   />
                 ))}
               </ul>
@@ -80,6 +137,13 @@ export function FilesTab({ overview, open, openEditor }: Props) {
           </section>
         );
       })}
+      <button
+        type="button"
+        className="cfg-button"
+        onClick={() => open({ kind: "deleted", title: "Deleted files" })}
+      >
+        Deleted files…
+      </button>
     </div>
   );
 }

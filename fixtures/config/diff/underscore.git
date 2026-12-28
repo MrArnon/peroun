@@ -1,0 +1,13 @@
+diff --git a/underscore.old b/underscore.new
+index b0679df2..0c4a3eb5 100644
+--- a/underscore.old
++++ b/underscore.new
+@@ -5,7 +5,7 @@ _sample_private = 1
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

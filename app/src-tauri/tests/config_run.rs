@@ -1,3 +1,6 @@
+// The helpers below serve the Unix tests; the Windows ones live in their own files.
+#![cfg_attr(windows, allow(dead_code))]
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,7 +12,7 @@ use peroun_config::{ItemKind, Level};
 use peroun_lib::config::hooks::hook_sample;
 use peroun_lib::config::run::hook_run_with;
 use peroun_lib::config::types::{
-    CodeChange, ConfigDeps, ConfigEntry, ConfigState, Consent, HookRun, Written,
+    CodeChange, ConfigDeps, ConfigEntry, ConfigState, Consent, HookRun, NoKeys, Written,
 };
 use peroun_lib::viewer::access::ViewerState;
 use peroun_paths::{Env, Os};
@@ -42,7 +45,7 @@ impl Consent for Fake {
     fn confirm_secret(&self, _names: &[String]) -> bool {
         true
     }
-    fn confirm_run(&self, command: &str) -> bool {
+    fn confirm_run(&self, command: &str, _shell: &str) -> bool {
         self.runs.lock().unwrap().push(command.to_string());
         !self.refuse_run.load(Ordering::SeqCst)
     }
@@ -111,6 +114,7 @@ impl Rig {
             live: &[],
             announce: &quiet,
             now_ms: NOW,
+            keys: &NoKeys,
         }
     }
 
@@ -242,6 +246,7 @@ mod unix {
     use std::process::Command;
     use std::time::{Duration, Instant};
 
+    use peroun_config::hooks::HookShell;
     use peroun_config::limits::MAX_SAMPLE_BYTES;
     use peroun_lib::config::hooks::hook_set_on_with;
     use peroun_lib::config::run::{RunInput, hook_shell, run_vars, run_with};
@@ -277,12 +282,15 @@ mod unix {
     }
 
     fn direct(temp: &Path, command: &str, event: &str, limit: Duration) -> Value {
-        let shell = hook_shell(&Env {
-            os: host_os(),
-            home: temp.to_path_buf(),
-            vars: HashMap::new(),
-            path: Vec::new(),
-        })
+        let shell = hook_shell(
+            &Env {
+                os: host_os(),
+                home: temp.to_path_buf(),
+                vars: HashMap::new(),
+                path: Vec::new(),
+            },
+            HookShell::Default,
+        )
         .unwrap();
         let input = RunInput {
             command,
@@ -360,7 +368,7 @@ mod unix {
             printf '%s' \"$CLAUDE_PROJECT_DIR\" > ../dir.txt; ls -A > ../ls.txt; \
             wc -c < transcript.jsonl | tr -d ' \\n' > ../size.txt";
         let sample = r#"{"cwd":"<scratch>","transcript_path":"<scratch>/transcript.jsonl"}"#;
-        let shell = hook_shell(&rig.env).unwrap();
+        let shell = hook_shell(&rig.env, HookShell::Default).unwrap();
         assert_eq!(shell.program, Path::new("/bin/sh"));
         assert_eq!(shell.args, vec!["-c".to_string()]);
         let input = RunInput {
@@ -726,50 +734,5 @@ mod unix {
         assert!(out.contains(&seven), "{run}");
         assert_eq!(out.matches("•••").count(), 2, "{run}");
         assert!(err.contains("•••"), "{run}");
-    }
-}
-
-#[cfg(windows)]
-mod windows {
-    use std::time::Duration;
-
-    use peroun_lib::config::run::{RunInput, hook_shell, run_with};
-    use peroun_lib::config::types::TEXT_NO_WINDOWS_RUN;
-
-    use super::*;
-
-    #[test]
-    fn windows_runs_use_the_probed_shell() {
-        let rig = Rig::new(&[]);
-        rig.write(one("PreToolUse", Some("Bash"), "echo sample", None));
-        let id = rig.id("echo sample");
-        let sample = r#"{"hook_event_name":"PreToolUse","cwd":"<scratch>"}"#;
-        match hook_shell(&rig.env) {
-            Err(line) => {
-                assert_eq!(line, TEXT_NO_WINDOWS_RUN);
-                assert_eq!(rig.refused(&id, sample), TEXT_NO_WINDOWS_RUN);
-                assert!(rig.asked().is_empty());
-            }
-            Ok(shell) => {
-                let input = RunInput {
-                    command: "echo sample",
-                    event: "PreToolUse",
-                    sample,
-                    vars: rig.env.vars.clone().into_iter().collect(),
-                    mask: Vec::new(),
-                    shell: &shell,
-                    temp: &rig.temp,
-                    limit: Duration::from_secs(30),
-                };
-                let run = serde_json::to_value(run_with(input).unwrap()).unwrap();
-                assert_eq!(run["code"], 0, "{run}");
-                assert!(run["stdout"].as_str().unwrap().contains("sample"), "{run}");
-                let again = serde_json::to_value(rig.run(&id, sample).unwrap().unwrap()).unwrap();
-                assert!(
-                    again["stdout"].as_str().unwrap().contains("sample"),
-                    "{again}"
-                );
-            }
-        }
     }
 }

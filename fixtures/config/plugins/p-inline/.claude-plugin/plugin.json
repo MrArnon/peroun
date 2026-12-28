@@ -1,0 +1,17 @@
+{
+  "name": "p-inline",
+  "version": "0.0.1",
+  "description": "Sample p-inline",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo sample-inline \"${CLAUDE_PLUGIN_ROOT}\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -38,6 +38,15 @@ impl ExtState {
         self.built.get_or_init(|| (self.make)())
     }
 
+    /// The plugin listing for a config command, already on a blocking thread.
+    pub(crate) fn plugin_list_now(
+        &self,
+        cwd: &std::path::Path,
+        folder: Option<&std::path::Path>,
+    ) -> Result<peroun_cli::PluginList, JobError> {
+        self.get().plugin_list_now(cwd, folder)
+    }
+
     /// Timed checks need a watched folder, which only a built core can have.
     pub fn tick(&self) {
         if let Some(core) = self.built.get() {

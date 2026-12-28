@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use peroun_config::Roots;
 use peroun_config::locations::roots;
 use peroun_edit::text::hash_hex;
-use peroun_lib::config::types::{CodeChange, ConfigDeps, ConfigState, Consent, Written};
+use peroun_lib::config::types::{CodeChange, ConfigDeps, ConfigState, Consent, NoKeys, Written};
 use peroun_lib::editor::WriteEnds;
 use peroun_lib::editor::save::{
     CANNOT_SAVE, editor_open_routed, editor_open_with, editor_save_routed, editor_save_with,
@@ -34,7 +34,7 @@ impl Consent for Asked {
         self.0.fetch_add(1, Ordering::SeqCst);
         false
     }
-    fn confirm_run(&self, _command: &str) -> bool {
+    fn confirm_run(&self, _command: &str, _shell: &str) -> bool {
         self.0.fetch_add(1, Ordering::SeqCst);
         false
     }
@@ -141,7 +141,13 @@ fn editor_and_viewer_are_routed() {
 
     let routed = twin(&k, "a.txt", &known);
     let plain = twin(&k, "b.txt", &known);
-    let opened = json_of(editor_open_routed(&routed.viewer, &routed.id, &known, &r));
+    let opened = json_of(editor_open_routed(
+        &routed.viewer,
+        &routed.id,
+        &known,
+        &r,
+        &|_| None,
+    ));
     assert_eq!(
         opened,
         json_of(editor_open_with(&plain.viewer, &plain.id, &known))
@@ -219,6 +225,7 @@ fn deps<'a>(
         live: &[],
         announce,
         now_ms: 1_000,
+        keys: &NoKeys,
     }
 }
 

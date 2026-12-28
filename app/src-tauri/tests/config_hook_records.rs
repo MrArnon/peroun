@@ -6,7 +6,8 @@ use peroun_config::hooks::hooks_of;
 use peroun_config::{ItemKind, Level};
 use peroun_lib::config::hooks::{hook_remove_with, hook_set_on_with};
 use peroun_lib::config::types::{
-    CodeChange, ConfigDeps, ConfigEntry, ConfigSaved, ConfigState, Consent, Preview, Written,
+    CodeChange, ConfigDeps, ConfigEntry, ConfigSaved, ConfigState, Consent, NoKeys, Preview,
+    Written,
 };
 use peroun_lib::config::write::save_with;
 use peroun_lib::viewer::access::ViewerState;
@@ -40,7 +41,7 @@ impl Consent for Yes {
     fn confirm_secret(&self, _names: &[String]) -> bool {
         true
     }
-    fn confirm_run(&self, _command: &str) -> bool {
+    fn confirm_run(&self, _command: &str, _shell: &str) -> bool {
         false
     }
 }
@@ -91,6 +92,7 @@ impl Rig {
             live: &[],
             announce: &quiet,
             now_ms: 1_800_000_000_000,
+            keys: &NoKeys,
         }
     }
 

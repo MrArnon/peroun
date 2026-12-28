@@ -1,0 +1,13 @@
+diff --git a/leading-tab.old b/leading-tab.new
+index c620e954..b0bbda91 100644
+--- a/leading-tab.old
++++ b/leading-tab.new
+@@ -6,7 +6,7 @@ letter line first
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

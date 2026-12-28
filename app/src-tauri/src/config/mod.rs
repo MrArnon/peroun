@@ -5,30 +5,42 @@
 pub mod backups;
 pub mod confirm;
 pub mod consent;
+pub mod deleted;
+pub mod diff;
 pub mod files;
 pub mod hooks;
 pub mod ids;
+pub mod move_key;
 pub mod notice;
 pub mod off;
+pub mod others;
 pub mod overview;
+pub mod plugin_items;
 pub mod previews;
 pub mod provenance;
+pub mod rulings;
 pub mod run;
+pub mod samples;
 pub mod types;
+pub mod watch;
 pub mod write;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use peroun_config::{ItemKind, Level};
 use peroun_paths::Env;
 use tauri::{AppHandle, Manager};
 
 use self::types::{
-    Backup, ConfigDeps, ConfigOverview, ConfigSaved, ConfigState, ConfigTarget, HookInput, HookRun,
-    Preview, SettingsEdit,
+    Backup, ConfigDeps, ConfigOverview, ConfigSaved, ConfigState, ConfigTarget, DeletedFile,
+    HookInput, HookRun, KeyStore, NoKeys, OtherAgents, OtherText, PluginItems, Preview,
+    ProfileKeys, SampleSession, SessionSample, SettingsEdit,
 };
 use crate::agent::AgentState;
+use crate::agents::AgentsState;
+use crate::agents::settings::{agents_infos, login_path, pathext};
 use crate::editor::WriteEnds;
+use crate::extensions::commands::ExtState;
 use crate::viewer::access::{ViewerState, watch_page_loads};
 use crate::{NOT_AVAILABLE, ProfileStore, known_folders};
 
@@ -70,6 +82,12 @@ pub(crate) fn with_deps<T>(
         .unwrap_or_default();
     let consent = consent::NativeConsent(app.clone());
     let announce = |written: &types::Written| notice::announce(app, written);
+    let store = app.try_state::<ProfileStore>();
+    let profile_keys = store.as_deref().map(|profiles| ProfileKeys { profiles });
+    let keys: &dyn KeyStore = match &profile_keys {
+        Some(keys) => keys,
+        None => &NoKeys,
+    };
     let deps = ConfigDeps {
         env: &env,
         known: &known,
@@ -79,8 +97,31 @@ pub(crate) fn with_deps<T>(
         live: &live,
         announce: &announce,
         now_ms: now_ms(),
+        keys,
     };
     f(&deps)
+}
+
+/// Makes sure the agent's order has been read for the levels it rules out; a path that is no
+/// config path never waits for it.
+pub(crate) fn ensure_rulings(app: &AppHandle, path: Option<&Path>) {
+    let Some(state) = app.try_state::<ConfigState>() else {
+        return;
+    };
+    let Ok(env) = agent_env(app) else {
+        return;
+    };
+    let roots = peroun_config::locations::roots(&env, None);
+    if let Some(path) = path
+        && write::config_route(path, &roots, &known_folders(app)).is_none()
+    {
+        return;
+    }
+    let Ok(scratch) = cache_folder(app, "config-everywhere", true) else {
+        return;
+    };
+    let provenance = |cwd: &Path| provenance::resolve(app, cwd);
+    rulings::ensure_with(&state.rulings, &roots, &scratch, &provenance);
 }
 
 pub const TEXT_NOT_EMPTY: &str = "The folder that stands for everywhere is not empty";
@@ -97,7 +138,7 @@ fn cache_folder(app: &AppHandle, name: &str, empty: bool) -> Result<PathBuf, Str
 
 /// `folder` made if missing, open to its owner alone on Unix, canonical; with `empty`, refused
 /// when it holds anything.
-pub fn private_folder(folder: &std::path::Path, empty: bool) -> Result<PathBuf, String> {
+pub fn private_folder(folder: &Path, empty: bool) -> Result<PathBuf, String> {
     std::fs::create_dir_all(folder).map_err(|_| NOT_AVAILABLE.to_string())?;
     let real = std::fs::canonicalize(folder).map_err(|_| NOT_AVAILABLE.to_string())?;
     #[cfg(unix)]
@@ -132,7 +173,7 @@ fn with_overview<T>(
         .and_then(|s| s.names().ok())
         .unwrap_or_default();
     let scratch = cache_folder(app, "config-everywhere", true)?;
-    let provenance = |cwd: &std::path::Path| provenance::resolve(app, cwd);
+    let provenance = |cwd: &Path| provenance::resolve(app, cwd);
     let deps = overview::OverviewDeps {
         env: &env,
         known: &known,
@@ -142,6 +183,7 @@ fn with_overview<T>(
         profiles: &profiles,
         scratch: &scratch,
         provenance: &provenance,
+        rulings: Some(&state.rulings),
     };
     f(&deps)
 }
@@ -164,7 +206,7 @@ pub async fn config_stamps(app: AppHandle, folder: Option<String>) -> Result<Str
         let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
         let env = agent_env(app)?;
         let known = known_folders(app);
-        let never = |_: &std::path::Path| Err(NOT_AVAILABLE.to_string());
+        let never = |_: &Path| Err(NOT_AVAILABLE.to_string());
         let deps = overview::OverviewDeps {
             env: &env,
             known: &known,
@@ -172,8 +214,9 @@ pub async fn config_stamps(app: AppHandle, folder: Option<String>) -> Result<Str
             off: &state.off,
             live: &[],
             profiles: &[],
-            scratch: std::path::Path::new(""),
+            scratch: Path::new(""),
             provenance: &never,
+            rulings: None,
         };
         overview::stamps_with(&deps, folder.as_deref())
     })
@@ -188,6 +231,7 @@ pub async fn config_preview(
     base_hash: Option<String>,
 ) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| {
             write::preview_with(d, &target, &edits, base_hash.as_deref())
         })
@@ -198,6 +242,7 @@ pub async fn config_preview(
 #[tauri::command]
 pub async fn config_save(app: AppHandle, preview_id: String) -> Result<ConfigSaved, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| write::save_with(d, &preview_id))
     })
     .await
@@ -206,6 +251,7 @@ pub async fn config_save(app: AppHandle, preview_id: String) -> Result<ConfigSav
 #[tauri::command]
 pub async fn config_open(app: AppHandle, item_id: String) -> Result<String, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| files::open_with(d, &item_id))
     })
     .await
@@ -219,6 +265,7 @@ pub async fn config_check(
     line_ends: WriteEnds,
 ) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| write::check_with(d, &id, &text, line_ends))
     })
     .await
@@ -234,6 +281,7 @@ pub async fn config_new(
 ) -> Result<Preview, String> {
     let target = ConfigTarget { level, folder };
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| files::new_with(d, &target, kind, &name))
     })
     .await
@@ -242,6 +290,7 @@ pub async fn config_new(
 #[tauri::command]
 pub async fn config_delete(app: AppHandle, item_id: String) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| files::delete_with(d, &item_id))
     })
     .await
@@ -262,6 +311,7 @@ pub async fn config_restore(
     backup_id: String,
 ) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| files::restore_with(d, &item_id, &backup_id))
     })
     .await
@@ -288,6 +338,7 @@ pub async fn config_hook_edit(
     hook_id: Option<String>,
 ) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| {
             hooks::hook_edit_with(d, &target, &hook, hook_id.as_deref())
         })
@@ -298,6 +349,7 @@ pub async fn config_hook_edit(
 #[tauri::command]
 pub async fn config_hook_remove(app: AppHandle, hook_id: String) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| hooks::hook_remove_with(d, &hook_id))
     })
     .await
@@ -310,6 +362,7 @@ pub async fn config_hook_set_on(
     on: bool,
 ) -> Result<Preview, String> {
     blocking(app, move |app| {
+        ensure_rulings(app, None);
         with_deps(app, |d| hooks::hook_set_on_with(d, &hook_id, on))
     })
     .await
@@ -332,6 +385,131 @@ pub async fn config_hook_run(
     blocking(app, move |app| {
         let temp = cache_folder(app, "config-runs", false)?;
         with_deps(app, |d| run::hook_run_with(d, &temp, &hook_id, &sample))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_plugin_items(
+    app: AppHandle,
+    folder: Option<String>,
+) -> Result<PluginItems, String> {
+    blocking(app, move |app| {
+        let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
+        let ext = app.try_state::<ExtState>();
+        let filter = folder
+            .as_deref()
+            .and_then(|f| std::fs::canonicalize(f).ok());
+        let list = |cwd: &Path| match ext.as_deref() {
+            Some(ext) => ext
+                .plugin_list_now(cwd, filter.as_deref())
+                .map_err(|e| e.message),
+            None => Err(NOT_AVAILABLE.to_string()),
+        };
+        with_overview(app, |d| {
+            plugin_items::plugin_items_with(d, &state.plugin_files, &list, folder.as_deref())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_deleted(app: AppHandle) -> Result<Vec<DeletedFile>, String> {
+    blocking(app, move |app| {
+        ensure_rulings(app, None);
+        with_deps(app, deleted::deleted_with)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_restore_deleted(
+    app: AppHandle,
+    deleted_id: String,
+    backup_id: String,
+) -> Result<Preview, String> {
+    blocking(app, move |app| {
+        ensure_rulings(app, None);
+        with_deps(app, |d| {
+            deleted::restore_deleted_with(d, &deleted_id, &backup_id)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_sample_sessions(
+    app: AppHandle,
+    hook_id: String,
+) -> Result<Vec<SampleSession>, String> {
+    blocking(app, move |app| {
+        with_deps(app, |d| samples::sample_sessions_with(d, &hook_id))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_hook_session_sample(
+    app: AppHandle,
+    hook_id: String,
+    session_key: String,
+) -> Result<SessionSample, String> {
+    blocking(app, move |app| {
+        let agent = app.try_state::<AgentState>().ok_or(NOT_AVAILABLE)?;
+        let history = |key: &str| agent.history(key);
+        with_deps(app, |d| {
+            samples::session_sample_with(d, &history, &hook_id, &session_key)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_move_key(
+    app: AppHandle,
+    item_id: String,
+    name: String,
+    profile_name: String,
+) -> Result<Preview, String> {
+    blocking(app, move |app| {
+        ensure_rulings(app, None);
+        with_deps(app, |d| {
+            move_key::move_key_with(d, &item_id, &name, &profile_name)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_other_agents(
+    app: AppHandle,
+    folder: Option<String>,
+) -> Result<OtherAgents, String> {
+    blocking(app, move |app| {
+        let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
+        let infos = app
+            .try_state::<AgentsState>()
+            .map(|a| agents_infos(&a, &login_path(false), pathext()))
+            .unwrap_or_default();
+        let installed = |id: &str| {
+            infos
+                .iter()
+                .any(|i| i.id == id && (i.found.is_some() || i.chosen.is_some()))
+        };
+        with_overview(app, |d| {
+            let system = peroun_config::others::system_root(d.env);
+            let ids = &state.other_ids;
+            others::other_agents_with(d, ids, &system, &installed, folder.as_deref())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn config_other_text(app: AppHandle, item_id: String) -> Result<OtherText, String> {
+    blocking(app, move |app| {
+        let state = app.try_state::<ConfigState>().ok_or(NOT_AVAILABLE)?;
+        others::other_text_with(&state.other_ids, &item_id)
     })
     .await
 }

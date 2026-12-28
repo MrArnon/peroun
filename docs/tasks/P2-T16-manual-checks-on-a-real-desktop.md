@@ -349,6 +349,26 @@ the owner's own configuration:
 - [ ] A settings file kept in a dotfiles folder and linked into the config directory: it shows
   read-only with the line that it links outside the agent's folders.
 
+Agent configuration follow-up probe (P8-S2, before the Plan 8b lanes), in a release build of
+0.12.0 on each system unless a row names one. P8-S2 ran the agent headlessly with a temporary home
+and the fake model service (`docs/spikes/s11-config-follow-up-probe.md`); these rows need the real
+app, its native dialogs and real programs:
+
+- [ ] Windows: a test-run of a hook with no `shell` (Git's `bash.exe`) and of one with `shell:
+  "powershell"` (`pwsh.exe`): the native confirmation's "Shell:" line names each program by its
+  full path, the result names it by its label, and `exit 2` answers that the agent would block.
+- [ ] macOS or Linux with a real `pwsh` installed by the owner: a `shell: "powershell"` hook's
+  test-run runs `pwsh` with `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command`; without
+  `pwsh` or `powershell` the panel says the shell was not found.
+- [ ] "Move to a connection profile" on an `ANTHROPIC_API_KEY` entry: the profile appears in
+  Connection profiles, a session started with it works, the settings file and its backups no
+  longer hold the key.
+- [ ] With a session open in a project, `CLAUDE.md` edited in another editor: within about 15 s
+  the session's chat shows the outside-change notice naming instructions; a `keybindings.json`
+  change shows none (it applies at once).
+- [ ] The "Other agents" tab on a machine where some of those agents are installed and configured:
+  their files listed with sizes, a selected file's text masked, sign-in files never listed.
+
 Agent configuration (0.11.0), in a release build on macOS, Windows and Linux, on a real project
 with the owner's own configuration. The read-only rows come first; every change is undone before
 the next system:
@@ -380,3 +400,46 @@ the next system:
   read-only, its forms and hooks offer no change.
 - [ ] Every row of "Agent configuration probe (P8-S1)" above, again on 0.11.0.
 - [ ] About Peroun shows 0.11.0.
+
+Agent configuration follow-up (0.12.0), in a release build on macOS, Windows and Linux, on a real
+project with the owner's own configuration and plugins. The read-only rows come first; every
+change is undone before the next system:
+
+- [ ] Plugin rows with the owner's real plugins, read-only checks first: the Files tab lists each
+  loaded plugin's agents, commands and skills after the levels' rows, marked "From plugin `<id>`"
+  under the names the agent offers (`<plugin>:<name>`), with no Delete or Backups; the Hooks tab
+  lists its hooks in their events with no switch, Edit, Remove or Test run; a plugin item opens in
+  the editor read-only with "Part of plugin `<id>`"; a plugin turned off in the Plugins view
+  leaves the tab after Refresh. Write down any plugin whose items are missing or named otherwise
+  than the agent offers them.
+- [ ] A skill with other files: its row expands to them, a script opens in the editor, and a saved
+  change shows the review, writes with a backup and asks no native confirmation.
+- [ ] An instruction file with imports: its row expands to them with their `@…` specs; a missing
+  one says "Not found; the agent skips it", a repeated one "Already imported", and one outside the
+  agent's folders says "Outside the agent's folders; open it from the file tree" and does not open
+  from the view.
+- [ ] The Other agents tab on a machine where some of those agents are installed and configured:
+  each agent by its program, its files with sizes or "Not present", a selected file's text with
+  its secret-looking values hidden, no sign-in file listed; afterwards every listed file has the
+  size and modification time it had before (nothing written).
+- [ ] Windows: a hook's test-run through `bash.exe` and one with `shell: "powershell"` through
+  `pwsh.exe`: the native confirmation's "Shell:" line names each program by its full path, the
+  result names it by its label, `exit 2` answers that the agent would block, and no scratch
+  folder is left under the app's cache folder.
+- [ ] A session sample from a real session: with a session open in the project that has run a
+  tool, the test-run panel's "Sample" offers it beside "Recorded"; choosing it fills the sample
+  with that call's input, `cwd` and `transcript_path` still in the scratch folder, and the run
+  answers as the hook did in the session.
+- [ ] A key moved to a profile: "Move to a connection profile" on an `ANTHROPIC_API_KEY` entry at
+  the user level, a profile name, "Review" with the warning, "Save": the profile appears in
+  Connection profiles, a session started with that profile works, and neither the settings file
+  nor its backups hold the key.
+- [ ] An outside edit: with a session open in the project, `CLAUDE.md` changed and saved in another
+  editor: within about 15 s the session's chat shows one outside-change notice naming
+  instructions, and a session open in another folder shows none; a change saved from Peroun shows
+  only its own notice.
+- [ ] A deleted file restored after a restart: a project command deleted from the Files tab, Peroun
+  quit and started again, "Deleted files…" lists it with its backup, and "Review restore" then
+  "Save" brings it back.
+- [ ] Every row of "Agent configuration follow-up probe (P8-S2)" above, again on 0.12.0.
+- [ ] About Peroun shows 0.12.0.

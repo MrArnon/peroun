@@ -13,8 +13,8 @@ use peroun_lib::config::hooks::{hook_edit_with, hook_remove_with, hook_set_on_wi
 use peroun_lib::config::off::OffRecords;
 use peroun_lib::config::types::{
     CodeChange, ConfigDeps, ConfigEntry, ConfigSaved, ConfigState, ConfigTarget, Consent,
-    HookInput, MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES, Preview, SettingsEdit, TEXT_MASK_SENT,
-    Written,
+    HookInput, MAX_OFF_HOOKS, MAX_PEROUN_CONFIG_BYTES, NoKeys, Preview, SettingsEdit,
+    TEXT_MASK_SENT, Written,
 };
 use peroun_lib::config::write::{preview_with, save_with};
 use peroun_lib::viewer::access::ViewerState;
@@ -67,7 +67,7 @@ impl Consent for Fake {
     fn confirm_secret(&self, _names: &[String]) -> bool {
         true
     }
-    fn confirm_run(&self, _command: &str) -> bool {
+    fn confirm_run(&self, _command: &str, _shell: &str) -> bool {
         false
     }
 }
@@ -122,6 +122,7 @@ impl Rig {
             live: &[],
             announce: &quiet,
             now_ms: NOW,
+            keys: &NoKeys,
         }
     }
 

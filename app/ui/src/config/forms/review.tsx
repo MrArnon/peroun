@@ -1,10 +1,15 @@
-import { type ReactNode, useRef, useState } from "react";
-import { ConfigDiffSlot } from "../ConfigDiffSlot";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { configSave } from "../configApi";
 import type { ConfigSaved, Level, Preview } from "../types";
 import { CONFLICT_LINE, errorText, LEVEL_WORDS, Text } from "../view/text";
 
-export type Done = (saved: boolean, itemId?: string) => void;
+// Loaded on first use, so the view, which also reviews through this hook, keeps its start-up deps.
+const ConfigDiffSlot = lazy(() =>
+  import("../ConfigDiffSlot").then((m) => ({ default: m.ConfigDiffSlot })),
+);
+
+// warning: the save's warning, such as backups that still hold a moved key
+export type Done = (saved: boolean, itemId?: string, warning?: string | null) => void;
 type Make = () => Promise<Preview>;
 // spent: the core has used up this preview, so the next click reviews again.
 type Open = {
@@ -61,19 +66,21 @@ export function useReview(onDone: Done) {
       if (r.kind !== "saved")
         return update({ busy: false, outcome: outcomeLine(r), spent: r.kind !== "cancelled" });
       setOpen(null);
-      onDone(true, r.itemId);
+      onDone(true, r.itemId, r.warning ?? null);
     }, fail);
   };
 
   const node = open && (
-    <ConfigDiffSlot
-      preview={open.preview}
-      busy={open.busy}
-      outcome={open.outcome}
-      again={open.spent}
-      onSave={save}
-      onCancel={() => setOpen(null)}
-    />
+    <Suspense fallback={null}>
+      <ConfigDiffSlot
+        preview={open.preview}
+        busy={open.busy}
+        outcome={open.outcome}
+        again={open.spent}
+        onSave={save}
+        onCancel={() => setOpen(null)}
+      />
+    </Suspense>
   );
   return { run, node, error };
 }

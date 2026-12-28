@@ -18,6 +18,7 @@ const MAX_COMPONENT_NAME: usize = 200;
 const MAX_COMPONENTS: usize = 1000;
 const MAX_PROJECT_PATH: usize = 4096;
 const MAX_ITEMS: usize = 10_000;
+const MAX_INSTALL_PATH: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +43,9 @@ pub struct Plugin {
     pub update: Option<String>,
     /// The folder a project or local install belongs to, as the agent prints it.
     pub project_path: Option<String>,
+    /// The plugin's folder; never sent to the webview.
+    #[serde(skip_serializing)]
+    pub install_path: Option<String>,
 }
 
 // Free text and paths from the agent stay out of Debug output; only their size shows.
@@ -59,6 +63,10 @@ impl fmt::Debug for Plugin {
             )
             .field("errors", &self.errors.len())
             .field("project_path", &self.project_path.is_some())
+            .field(
+                "install_path_len",
+                &self.install_path.as_ref().map(|p| p.chars().count()),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -261,7 +269,13 @@ fn installed_item(item: &Value) -> Option<Plugin> {
         errors,
         update,
         project_path: string(map, "projectPath").and_then(project_path),
+        install_path: string(map, "installPath").and_then(install_path),
     })
+}
+
+fn install_path(raw: &str) -> Option<String> {
+    let fits = raw.chars().count() <= MAX_INSTALL_PATH && !raw.chars().any(char::is_control);
+    (fits && !raw.is_empty()).then(|| raw.to_string())
 }
 
 // Spaces stay as printed: the host compares this with a real folder.

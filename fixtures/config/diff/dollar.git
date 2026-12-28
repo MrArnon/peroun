@@ -1,0 +1,13 @@
+diff --git a/dollar.old b/dollar.new
+index 680e66f9..f5e1cbb6 100644
+--- a/dollar.old
++++ b/dollar.new
+@@ -5,7 +5,7 @@ $sample = 1
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

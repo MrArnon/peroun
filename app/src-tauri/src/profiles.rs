@@ -83,7 +83,7 @@ fn check_id(id: &str) -> Result<(), String> {
     }
 }
 
-fn check_base_url(raw: &str) -> Result<(), String> {
+pub(crate) fn check_base_url(raw: &str) -> Result<(), String> {
     let bad = || {
         "The gateway URL must be https:// (http only for localhost) with no credentials, query or fragment".to_string()
     };
@@ -456,6 +456,14 @@ impl ProfileStore {
             _ if !keyed => self.secrets.delete(&id),
             _ => Ok(()),
         }
+    }
+
+    /// The key a profile keeps in the keychain; never sent over IPC or logged.
+    pub(crate) fn read_secret(&self, id: &str) -> Result<Option<String>, String> {
+        if !is_profile_key_id(id) {
+            return Err("Not a profile key".to_string());
+        }
+        self.secrets.get(id)
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {

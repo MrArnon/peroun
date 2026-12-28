@@ -1,0 +1,11 @@
+diff --git a/crlf-context.old b/crlf-context.new
+index b847b737..6892efc4 100644
+--- a/crlf-context.old
++++ b/crlf-context.new
+@@ -3,5 +3,5 @@ sample crlf context
+   b
+   c
+   d
+-  old
++  new
+   e

@@ -1,0 +1,545 @@
+{
+  "history": [
+    {
+      "seq": 1,
+      "event": {
+        "kind": "userPrompt",
+        "text": "run sample"
+      }
+    },
+    {
+      "seq": 2,
+      "event": {
+        "kind": "commands",
+        "commands": [
+          {
+            "name": "compact",
+            "description": "Sample",
+            "argumentHint": ""
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "event": {
+        "kind": "models",
+        "models": [
+          {
+            "value": "default",
+            "displayName": "Default",
+            "description": "Sample",
+            "effortLevels": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "resolvedModel": "sample-model"
+          }
+        ],
+        "current": "default",
+        "effort": null
+      }
+    },
+    {
+      "seq": 4,
+      "event": {
+        "kind": "models",
+        "models": [
+          {
+            "value": "default",
+            "displayName": "Default",
+            "description": "Sample",
+            "effortLevels": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "resolvedModel": "sample-model"
+          }
+        ],
+        "current": "default",
+        "effort": "medium"
+      }
+    },
+    {
+      "seq": 5,
+      "event": {
+        "kind": "ready",
+        "agentSessionId": "00000000-0000-4000-8000-000000000000",
+        "model": "sample-model",
+        "permissionMode": "default",
+        "cwd": "/home/someone/beta-project",
+        "mcpServers": [],
+        "slashCommands": [
+          "compact",
+          "clear"
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "event": {
+        "kind": "commands",
+        "commands": [
+          {
+            "name": "compact",
+            "description": "Sample",
+            "argumentHint": ""
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 8,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0001",
+        "blocks": [
+          {
+            "type": "toolUse",
+            "id": "toolu_sample_0001",
+            "name": "Bash",
+            "input": {
+              "command": "echo sample",
+              "description": "Run echo sample"
+            }
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 9,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": null
+      }
+    },
+    {
+      "seq": 10,
+      "event": {
+        "kind": "toolResult",
+        "toolUseId": "toolu_sample_0001",
+        "text": "sample",
+        "isError": false
+      }
+    },
+    {
+      "seq": 11,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 12,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0002",
+        "blocks": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 13,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": null
+      }
+    },
+    {
+      "seq": 14,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 15,
+      "event": {
+        "kind": "turnEnd",
+        "isError": false,
+        "durationMs": 100,
+        "costUsd": 0.0001,
+        "text": "ok"
+      }
+    },
+    {
+      "seq": 16,
+      "event": {
+        "kind": "userPrompt",
+        "text": "fail sample"
+      }
+    },
+    {
+      "seq": 17,
+      "event": {
+        "kind": "ready",
+        "agentSessionId": "00000000-0000-4000-8000-000000000000",
+        "model": "sample-model",
+        "permissionMode": "default",
+        "cwd": "/home/someone/beta-project",
+        "mcpServers": [],
+        "slashCommands": [
+          "compact",
+          "clear"
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 19,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0003",
+        "blocks": [
+          {
+            "type": "toolUse",
+            "id": "toolu_sample_0002",
+            "name": "Bash",
+            "input": {
+              "command": "exit 3",
+              "description": "Run exit 3"
+            }
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 20,
+      "event": {
+        "kind": "permissionRequest",
+        "requestId": "req-1",
+        "toolName": "Bash",
+        "input": {
+          "command": "exit 3",
+          "description": "Run exit 3"
+        },
+        "canAllowAlways": true,
+        "reason": "This command requires approval"
+      }
+    },
+    {
+      "seq": 21,
+      "event": {
+        "kind": "responded",
+        "requestId": "req-1",
+        "response": {
+          "kind": "permission",
+          "decision": "allowOnce"
+        }
+      }
+    },
+    {
+      "seq": 22,
+      "event": {
+        "kind": "toolResult",
+        "toolUseId": "toolu_sample_0002",
+        "text": "Exit code 3",
+        "isError": true
+      }
+    },
+    {
+      "seq": 23,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 24,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0004",
+        "blocks": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 25,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 26,
+      "event": {
+        "kind": "turnEnd",
+        "isError": false,
+        "durationMs": 100,
+        "costUsd": 0.0001,
+        "text": "ok"
+      }
+    },
+    {
+      "seq": 27,
+      "event": {
+        "kind": "userPrompt",
+        "text": "sub sample"
+      }
+    },
+    {
+      "seq": 28,
+      "event": {
+        "kind": "ready",
+        "agentSessionId": "00000000-0000-4000-8000-000000000000",
+        "model": "sample-model",
+        "permissionMode": "default",
+        "cwd": "/home/someone/beta-project",
+        "mcpServers": [],
+        "slashCommands": [
+          "compact",
+          "clear"
+        ]
+      }
+    },
+    {
+      "seq": 29,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 30,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0005",
+        "blocks": [
+          {
+            "type": "toolUse",
+            "id": "toolu_sample_0003",
+            "name": "Agent",
+            "input": {
+              "description": "Sample subagent",
+              "prompt": "say sample",
+              "subagent_type": "general-purpose",
+              "run_in_background": false
+            }
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 31,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 32,
+      "event": {
+        "kind": "task",
+        "task": {
+          "taskId": "a0000000000000001",
+          "status": "completed",
+          "description": "Sample subagent",
+          "kind": "subagent",
+          "subagentType": "general-purpose",
+          "toolUseId": "toolu_sample_0003",
+          "backgrounded": false,
+          "lastToolName": null,
+          "summary": "ok",
+          "tokens": 15,
+          "toolUses": 0,
+          "durationMs": 32
+        }
+      }
+    },
+    {
+      "seq": 33,
+      "event": {
+        "kind": "toolResult",
+        "toolUseId": "toolu_sample_0003",
+        "text": "[Subagent hand-back] The report follows:\n  ok",
+        "isError": false
+      }
+    },
+    {
+      "seq": 34,
+      "event": {
+        "kind": "other",
+        "type": "system/status"
+      }
+    },
+    {
+      "seq": 35,
+      "event": {
+        "kind": "assistantMessage",
+        "messageId": "msg_sample_0006",
+        "blocks": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "nextIndex": 1
+      }
+    },
+    {
+      "seq": 36,
+      "event": {
+        "kind": "contextUsage",
+        "usedTokens": 11,
+        "windowTokens": 1000000
+      }
+    },
+    {
+      "seq": 37,
+      "event": {
+        "kind": "turnEnd",
+        "isError": false,
+        "durationMs": 100,
+        "costUsd": 0.0001,
+        "text": "ok"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "sub sample"
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "PreToolUse",
+      "tool_name": "Agent",
+      "tool_input": {
+        "description": "Sample subagent",
+        "prompt": "say sample",
+        "subagent_type": "general-purpose",
+        "run_in_background": false
+      },
+      "tool_use_id": "toolu_sample_0003"
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "agent_id": "a0000000000000001",
+      "agent_type": "general-purpose",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000/subagents/agent-a0000000000000001.jsonl",
+      "last_assistant_message": "ok",
+      "background_tasks": [],
+      "session_crons": []
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "Agent",
+      "tool_input": {
+        "description": "Sample subagent",
+        "prompt": "say sample",
+        "subagent_type": "general-purpose",
+        "run_in_background": false
+      },
+      "tool_response": {
+        "status": "completed",
+        "prompt": "say sample",
+        "agentId": "a0000000000000001",
+        "agentType": "general-purpose",
+        "content": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "totalDurationMs": 33,
+        "totalTokens": 15,
+        "totalToolUseCount": 0
+      },
+      "tool_use_id": "toolu_sample_0003",
+      "duration_ms": 40
+    },
+    {
+      "session_id": "00000000-0000-4000-8000-000000000000",
+      "transcript_path": "/home/someone/.claude/projects/-home-someone-beta-project/00000000-0000-4000-8000-000000000000.jsonl",
+      "cwd": "/home/someone/beta-project",
+      "prompt_id": "00000000-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "sample-model",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "ok",
+      "background_tasks": [],
+      "session_crons": []
+    }
+  ]
+}

@@ -378,6 +378,15 @@ impl ExtensionsCore {
         })
     }
 
+    /// The Plugins view's listing, run on the calling thread without a job.
+    pub fn plugin_list_now(
+        &self,
+        cwd: &Path,
+        folder: Option<&Path>,
+    ) -> Result<peroun_cli::PluginList, JobError> {
+        plugins::list(&self.ctx, false, cwd, folder)
+    }
+
     pub fn plugin_details(&self, id: &str, folder: Option<&str>) -> Result<String, JobError> {
         let id = PluginId::parse(id)?;
         let cwd = self.ctx.resolve(folder, None)?;

@@ -6,6 +6,8 @@ extend-exclude = [
   "app/src-tauri/icons/",
   # generated from dependency metadata
   "THIRD_PARTY_NOTICES.md",
+  # git's output, with object ids
+  "fixtures/config/diff/*.git",
 ]
 
 [default]

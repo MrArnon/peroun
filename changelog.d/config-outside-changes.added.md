@@ -1,0 +1,1 @@
+- Open sessions say when the agent's configuration was changed outside Peroun and needs a restart.

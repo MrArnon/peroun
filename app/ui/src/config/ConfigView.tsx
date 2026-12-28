@@ -3,6 +3,7 @@ import { withMarks } from "../changes/visible";
 import "./config.css";
 import type { ConfigViewProps } from "./ConfigViewSlot";
 import { configOpen } from "./configApi";
+import { OtherAgentsTabSlot } from "./OtherAgentsTabSlot";
 import { DrillView } from "./view/DrillView";
 import type { Drill } from "./view/drill";
 import { FilesTab } from "./view/FilesTab";
@@ -12,6 +13,7 @@ import { SettingsTab } from "./view/SettingsTab";
 import { Status } from "./view/Status";
 import { errorText, Text } from "./view/text";
 import { useOverview } from "./view/useOverview";
+import { usePluginItems } from "./view/usePluginItems";
 
 const FOLDER_KEY = "peroun.config.folder";
 const TAB_KEY = "peroun.config.tab";
@@ -19,6 +21,7 @@ const TABS = [
   { id: "settings", label: "Settings" },
   { id: "hooks", label: "Hooks" },
   { id: "files", label: "Files" },
+  { id: "other", label: "Other agents" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -59,6 +62,14 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
   const folder = choice !== null && folders.some((f) => f.path === choice) ? choice : null;
   const { overview, reading, error, readAt, read } = useOverview(folder, visible);
+  const { plugins, readPlugins } = usePluginItems(folder);
+  // Bumped by Refresh, so the Other agents tab reads its files again.
+  const [refreshes, setRefreshes] = useState(0);
+  const refresh = () => {
+    read();
+    readPlugins();
+    setRefreshes((n) => n + 1);
+  };
   const [openError, setOpenError] = useState<string | null>(null);
   const openItem = useCallback(
     (itemId: string) => {
@@ -137,6 +148,7 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
             open={open}
             onBack={() => setDrill(null)}
             onDone={done}
+            reread={read}
           />
         )}
         <div className="cfg-main" hidden={drill !== null}>
@@ -181,7 +193,13 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
               </button>
             ))}
           </div>
-          <Status reading={reading} error={error} readAt={readAt} onRefresh={read} />
+          <Status
+            reading={reading}
+            error={error}
+            readAt={readAt}
+            note={plugins.status}
+            onRefresh={refresh}
+          />
           {openError !== null && (
             <p className="cfg-error" role="alert">
               <Text text={openError} />
@@ -197,8 +215,9 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
             className="cfg-panel"
           >
             {props && tab === "settings" && <SettingsTab {...props} />}
-            {props && tab === "hooks" && <HooksTab {...props} />}
-            {props && tab === "files" && <FilesTab {...props} />}
+            {props && tab === "hooks" && <HooksTab {...props} plugins={plugins.hooks} />}
+            {props && tab === "files" && <FilesTab {...props} plugins={plugins.items} />}
+            {tab === "other" && <OtherAgentsTabSlot key={refreshes} folder={folder} />}
           </div>
         </div>
       </div>

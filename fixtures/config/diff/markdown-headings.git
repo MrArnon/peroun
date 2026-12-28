@@ -1,0 +1,11 @@
+diff --git a/markdown-headings.old b/markdown-headings.new
+index 47836514..e3a7efdc 100644
+--- a/markdown-headings.old
++++ b/markdown-headings.new
+@@ -9,5 +9,5 @@ Intro prose line.
+ - item three
+ - item four
+ 
+-Old closing words.
++New closing words.
+ 

@@ -1,8 +1,9 @@
+import { useId } from "react";
 import { HOOK_EVENTS } from "../limits";
 import type { ConfigOverview, HookRow, Level, SettingRow } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
 import { HookRowView } from "./HookRowView";
-import { joinWords, LEVEL_WORDS, Text, targetOf, writableLevels } from "./text";
+import { joinWords, LEVEL_WORDS, ruledOut, rulings, Text, targetOf, writableLevels } from "./text";
 
 type Props = { overview: ConfigOverview; open: OpenDrill };
 
@@ -84,8 +85,13 @@ function AllHooks({ overview, open }: Props) {
   );
 }
 
-export function HooksTab({ overview, open }: Props) {
+// Plugin hooks come after the levels' hooks of their event.
+export function HooksTab({ overview, open, plugins }: Props & { plugins: HookRow[] }) {
   const writable = writableLevels(overview);
+  const ruled = rulings(overview);
+  const addRuled = ruledOut(overview, writable);
+  const addLine = useId();
+  const hooks = [...overview.hooks, ...plugins];
   const add = () =>
     open(
       forLevel("Add hook", writable, (level) => ({
@@ -113,20 +119,36 @@ export function HooksTab({ overview, open }: Props) {
           <Text text={overview.status} />
         </p>
       )}
-      {writable.length > 0 && (
-        <button type="button" className="cfg-button" onClick={add}>
+      {(writable.length > 0 || addRuled !== null) && (
+        <button
+          type="button"
+          className="cfg-button"
+          disabled={addRuled !== null}
+          aria-describedby={addRuled === null ? undefined : addLine}
+          onClick={add}
+        >
           Add hook
         </button>
       )}
-      {overview.hooks.length === 0 && <p className="cfg-line">No hooks</p>}
-      {byEvent(overview.hooks).map(([event, rows]) => (
+      {addRuled !== null && (
+        <p className="cfg-line" id={addLine}>
+          <Text text={addRuled} />
+        </p>
+      )}
+      {hooks.length === 0 && <p className="cfg-line">No hooks</p>}
+      {byEvent(hooks).map(([event, rows]) => (
         <section key={event} className="cfg-group">
           <h3>
             <Text text={event} />
           </h3>
           <ul className="cfg-hooks">
             {rows.map((h) => (
-              <HookRowView key={h.id} hook={h} open={open} />
+              <HookRowView
+                key={h.id}
+                hook={h}
+                open={open}
+                ruled={h.plugin ? null : (ruled[h.level] ?? null)}
+              />
             ))}
           </ul>
         </section>

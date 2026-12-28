@@ -195,7 +195,22 @@ files, not the table.
 | [P8-T10](P8-T10-hooks-panel-and-test-runs.md) | Hooks panel and test-runs | plan-8-agent-configuration | done | P8-T09 |
 | [P8-T11](P8-T11-config-files-in-the-editor-and-restart.md) | Config files in the editor and restart | plan-8-agent-configuration | done | P8-T10 |
 | [P8-T12](P8-T12-verification-and-0-11-0.md) | Verification and 0.11.0 | plan-8-agent-configuration | done | P8-T03, P8-T04, P8-T05, P8-T06, P8-T07, P8-T08, P8-T09, P8-T10, P8-T11 |
-| [P8-T13](P8-T13-agent-configuration-follow-up.md) | Agent configuration follow-up (Plan 8b) | plan-8b-agent-configuration-follow-up | planned | P8-T12 |
+| [P8-S2](P8-S2-agent-configuration-follow-up-probe.md) | Agent configuration follow-up probe | plan-8b-agent-configuration-follow-up | done | P8-T12, P6-T14 |
+| [P8-T13](P8-T13-agent-configuration-follow-up.md) | Agent configuration follow-up (Plan 8b) | plan-8b-agent-configuration-follow-up | todo | P8-T12, P8-T26 |
+| [P8-T14](P8-T14-follow-up-interfaces-and-room.md) | Follow-up interfaces and room | plan-8b-agent-configuration-follow-up | todo | P8-S2 |
+| [P8-T15](P8-T15-hidden-characters-run-rule-and-hunk-headers.md) | Hidden characters, one run rule and hunk headers | plan-8b-agent-configuration-follow-up | todo | P8-T14 |
+| [P8-T16](P8-T16-read-only-levels-and-deleted-files.md) | Read-only levels and deleted files | plan-8b-agent-configuration-follow-up | todo | P8-T15 |
+| [P8-T17](P8-T17-test-runs-on-every-system.md) | Test-runs on every system | plan-8b-agent-configuration-follow-up | todo | P8-T15 |
+| [P8-T18](P8-T18-samples-from-a-session.md) | Samples from a session | plan-8b-agent-configuration-follow-up | todo | P8-T17 |
+| [P8-T19](P8-T19-plugin-items.md) | Plugin items | plan-8b-agent-configuration-follow-up | todo | P8-T14 |
+| [P8-T20](P8-T20-skill-files-imports-and-keyboard-settings.md) | Skill files, imports and keyboard settings | plan-8b-agent-configuration-follow-up | todo | P8-T19 |
+| [P8-T21](P8-T21-moving-a-key-into-a-connection-profile.md) | Moving a key into a connection profile | plan-8b-agent-configuration-follow-up | todo | P8-T14 |
+| [P8-T22](P8-T22-changes-made-outside-peroun.md) | Changes made outside Peroun | plan-8b-agent-configuration-follow-up | todo | P8-T21 |
+| [P8-T23](P8-T23-other-agents-files.md) | Other agents' files | plan-8b-agent-configuration-follow-up | todo | P8-T14 |
+| [P8-T24](P8-T24-the-views-new-rows-and-the-other-agents-tab.md) | The view's new rows and the other agents tab | plan-8b-agent-configuration-follow-up | todo | P8-T14 |
+| [P8-T25](P8-T25-session-samples-key-moves-and-the-shell-in-the-ui.md) | Session samples, key moves and the shell in the UI | plan-8b-agent-configuration-follow-up | todo | P8-T24 |
+| [P8-T26](P8-T26-verification-and-0-15-0.md) | Verification and 0.15.0 | plan-8b-agent-configuration-follow-up | todo | P8-T16, P8-T18, P8-T20, P8-T22, P8-T23, P8-T25 |
+| [P8-T27](P8-T27-agent-configuration-later.md) | Agent configuration, later | plan-8c-agent-configuration-later | planned | P8-T13 |
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
@@ -204,5 +219,5 @@ files, not the table.
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done
-- Plan 8: 13/14 done
+- Plan 8: 14/29 done
 <!-- progress:end -->

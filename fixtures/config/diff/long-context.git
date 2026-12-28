@@ -1,0 +1,13 @@
+diff --git a/long-context.old b/long-context.new
+index 5875ba4c..647b8ed1 100644
+--- a/long-context.old
++++ b/long-context.new
+@@ -5,7 +5,7 @@ alpha-sample-sample-sample-sample-sample-sample-sample-sample-sample-sample-samp
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

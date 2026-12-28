@@ -12,8 +12,9 @@ use peroun_config::locations::roots;
 use super::{EditBase, EditorText, LineEnds, SaveOutcome, WriteEnds};
 use crate::changes::{FileDiff, git_error_message, with_git};
 use crate::config::files::text_refused;
-use crate::config::types::ConfigDeps;
+use crate::config::types::{ConfigDeps, ConfigState};
 use crate::config::write::{config_route, editor_save_config_with};
+use crate::config::{plugin_items, rulings};
 use crate::viewer::access::{GONE, Granted, Origin, ViewerState, watch_page_loads};
 use crate::viewer::read::{CHANGED, TOO_LARGE, UNREADABLE, file_facts};
 use crate::viewer::{TextEncoding, ViewKind};
@@ -37,32 +38,45 @@ pub fn editor_open_with(
     id: &str,
     known: &[PathBuf],
 ) -> Result<EditorText, String> {
-    open_under(state, id, &|granted| writable(state, id, granted, known))
+    open_under(
+        state,
+        id,
+        &|granted| writable(state, id, granted, known),
+        None,
+    )
 }
 
 /// Opens the id's file by its canonical path: a config path by the config write rule, with its
-/// route's read-only line, any other by [`editor_open_with`].
+/// route's read-only line, any other by [`editor_open_with`]. A `refused` line, asked with the
+/// canonical path, is the read-only reason in place of the route's rule.
 pub fn editor_open_routed(
     viewer: &ViewerState,
     id: &str,
     known: &[PathBuf],
     roots: &Roots,
+    refused: &dyn Fn(&Path) -> Option<String>,
 ) -> Result<EditorText, String> {
-    let Some((path, _)) = viewer.path_of(id) else {
+    let Some((path, origin)) = viewer.path_of(id) else {
         return editor_open_with(viewer, id, known);
     };
     match config_route(&path, roots, known) {
+        None if origin == Origin::Config => {
+            let line = refused(&path);
+            let rule = |granted: &Granted| writable(viewer, id, granted, known);
+            open_under(viewer, id, &rule, line)
+        }
         None => editor_open_with(viewer, id, known),
         Some(route) => {
             if let Some(line) = text_refused(&path, roots, known) {
                 return Err(line.to_string());
             }
+            let line = refused(&path);
             let rule = |granted: &Granted| match &route {
                 Ok(_) if in_git(&granted.path) => Err(IN_GIT),
                 Ok(_) => Ok(()),
                 Err(line) => Err(*line),
             };
-            open_under(viewer, id, &rule)
+            open_under(viewer, id, &rule, line)
         }
     }
 }
@@ -87,11 +101,13 @@ pub fn editor_save_routed(
     }
 }
 
-// The open, with `rule` naming why the file may not be written, if it may not.
+// The open, with `rule` naming why the file may not be written, if it may not; a `refused`
+// line goes before the rule.
 fn open_under(
     state: &ViewerState,
     id: &str,
     rule: &dyn Fn(&Granted) -> Result<(), &'static str>,
+    refused: Option<String>,
 ) -> Result<EditorText, String> {
     let (granted, still_text) = opened_as_text(state, id)?;
     let loaded = load(&granted.path, TEXT_LIMIT).map_err(|e| match e {
@@ -99,14 +115,17 @@ fn open_under(
         _ => UNREADABLE,
     })?;
     let read_only = if loaded.lossy {
-        Some(LOSSY)
+        Some(LOSSY.to_string())
     } else if !still_text {
-        Some(CANNOT_SAVE)
+        Some(CANNOT_SAVE.to_string())
+    } else if refused.is_some() {
+        refused
     } else {
         rule(&granted)
             .err()
             .or_else(|| linked(&granted.path).then_some(LINKED))
             .or_else(|| read_only(&granted.path).then_some(READ_ONLY))
+            .map(str::to_string)
     };
     Ok(EditorText {
         encoding: text_encoding(&loaded),
@@ -114,7 +133,7 @@ fn open_under(
         text: loaded.text,
         base: edit_base(loaded.stamp),
         writable: read_only.is_none(),
-        read_only: read_only.map(str::to_string),
+        read_only,
     })
 }
 
@@ -338,8 +357,21 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn editor_open(app: AppHandle, id: String) -> Result<EditorText, String> {
     blocking(app, UNREADABLE, move |app, state| {
+        if let Some((path, _)) = state.path_of(&id) {
+            crate::config::ensure_rulings(app, Some(&path));
+        }
         let roots = roots(&crate::config::agent_env(app)?, None);
-        editor_open_routed(state, &id, &known_folders(app), &roots)
+        let known = known_folders(app);
+        let config = app.try_state::<ConfigState>();
+        let refused = |p: &Path| {
+            let config = config.as_deref()?;
+            config_route(p, &roots, &known)
+                .and_then(Result::ok)
+                .and_then(|e| rulings::refusal(&config.rulings, p, e.level))
+                .map(str::to_string)
+                .or_else(|| plugin_items::read_only_line(&config.plugin_files, p))
+        };
+        editor_open_routed(state, &id, &known, &roots, &refused)
     })
     .await
 }
@@ -352,7 +384,10 @@ pub async fn editor_save(
     base_hash: String,
     line_ends: WriteEnds,
 ) -> Result<SaveOutcome, String> {
-    blocking(app, NOT_SAVED, move |app, _| {
+    blocking(app, NOT_SAVED, move |app, state| {
+        if let Some((path, _)) = state.path_of(&id) {
+            crate::config::ensure_rulings(app, Some(&path));
+        }
         crate::config::with_deps(app, |deps| {
             editor_save_routed(deps, &id, &text, &base_hash, line_ends)
         })

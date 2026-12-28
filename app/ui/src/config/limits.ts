@@ -17,6 +17,7 @@ export const MAX_HOOKS_PER_GROUP = 50;
 export const MAX_MATCHER_CHARS = 1_024;
 export const MAX_HOOK_TIMEOUT_S = 3_600;
 export const MAX_SAMPLE_BYTES = 65_536;
+export const MAX_PROFILE_NAME_CHARS = 64;
 
 export const STAMP_POLL_MS = 5_000;
 export const MASK = "\u2022\u2022\u2022";

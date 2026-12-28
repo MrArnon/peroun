@@ -1,0 +1,13 @@
+diff --git a/non-ascii-letter.old b/non-ascii-letter.new
+index 3a0d8380..108c7b06 100644
+--- a/non-ascii-letter.old
++++ b/non-ascii-letter.new
+@@ -6,7 +6,7 @@ letter line first
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

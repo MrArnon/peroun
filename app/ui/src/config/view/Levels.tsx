@@ -1,5 +1,5 @@
 import type { ConfigOverview, LevelInfo } from "../types";
-import { Code, LEVEL_WORDS, TEXT_OTHER_AGENTS, TEXT_SET_EACH_SESSION, Text } from "./text";
+import { Code, LEVEL_WORDS, TEXT_SET_EACH_SESSION, Text } from "./text";
 
 const SETTINGS_NAME: Partial<Record<LevelInfo["level"], string>> = {
   local: "settings.local.json",
@@ -29,7 +29,9 @@ function CommandLine({ line }: { line: ConfigOverview["commandLine"] }) {
 }
 
 function LevelRow({ info, overview }: { info: LevelInfo; overview: ConfigOverview }) {
-  const files = info.items.filter((i) => i.kind === "settings" || i.kind === "instructions");
+  const files = info.items.filter(
+    (i) => (i.kind === "settings" || i.kind === "instructions") && !i.parent,
+  );
   const settingsName = SETTINGS_NAME[info.level];
   const settingsMissing = settingsName && !info.items.some((i) => i.kind === "settings");
   const problem = overview.settings.find((s) => s.level === info.level)?.problem ?? null;
@@ -70,13 +72,10 @@ function LevelRow({ info, overview }: { info: LevelInfo; overview: ConfigOvervie
 
 export function Levels({ overview }: { overview: ConfigOverview }) {
   return (
-    <>
-      <ul className="cfg-levels" aria-label="Levels">
-        {overview.levels.map((info) => (
-          <LevelRow key={info.level} info={info} overview={overview} />
-        ))}
-      </ul>
-      <p className="cfg-line">{TEXT_OTHER_AGENTS}</p>
-    </>
+    <ul className="cfg-levels" aria-label="Levels">
+      {overview.levels.map((info) => (
+        <LevelRow key={info.level} info={info} overview={overview} />
+      ))}
+    </ul>
   );
 }

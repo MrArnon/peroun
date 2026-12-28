@@ -53,7 +53,40 @@ const KEY: Record<ConfigState, Key> = {
     options: { name: "Restart session" },
     text: /Restart the session to use it/,
   },
+  "config-plugin-items": {
+    role: "button",
+    options: { name: "demo-tools:linter" },
+    text: /change it through the plugin/,
+  },
+  "config-imports": {
+    role: "button",
+    options: { name: "Imports of INSTRUCTIONS.md", expanded: true },
+    text: "Not found; the agent skips it",
+  },
+  "config-other-agents": {
+    role: "region",
+    options: { name: "Text of config.toml" },
+    text: "1 value hidden",
+  },
+  "config-run-session": {
+    role: "combobox",
+    options: { name: "Sample" },
+    text: "bash.exe",
+  },
+  "config-move-key": {
+    role: "dialog",
+    options: { name: "Review changes to settings.json" },
+    text: /no longer get this key/,
+  },
+  "config-deleted": {
+    role: "list",
+    options: { name: "Deleted files" },
+    text: "deploy-notes.md (Project)",
+  },
 };
+
+// The key move is offered for the agent's own variable names only; shown as identifiers.
+const IDENTIFIERS = /\bANTHROPIC_(API_KEY|AUTH_TOKEN)\b/g;
 
 const BRAND = /claude|anthropic|openai|codex|gemini|copilot|cursor/i;
 
@@ -84,7 +117,7 @@ const STATES: Partial<Record<ConfigState, () => void>> = {
   },
   "config-files": () => {
     const counts = texts(".cfg-group h3 .cfg-count").map(Number);
-    expect(counts).toHaveLength(6);
+    expect(counts).toHaveLength(7);
     for (const n of counts) expect(n).toBeGreaterThan(0);
     expect(screen.getByText("Overridden by Project", { exact: false })).toBeInTheDocument();
   },
@@ -111,6 +144,46 @@ const STATES: Partial<Record<ConfigState, () => void>> = {
   "config-notice": () => {
     const item = screen.getByRole("menuitem", { name: "Restart session" });
     expect(item).not.toHaveAttribute("aria-disabled", "true");
+  },
+  "config-plugin-items": () => {
+    expect(screen.getByRole("button", { name: "demo-tools:tidy" })).toBeInTheDocument();
+    expect(screen.getAllByText("From plugin", { exact: false })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Delete demo-tools/ })).toBeNull();
+  },
+  "config-imports": () => {
+    const [imports, files] = [...document.querySelectorAll(".cfg-children")];
+    expect(imports?.querySelectorAll(":scope > li")).toHaveLength(3);
+    expect(imports?.textContent).toContain("Outside the agent's folders");
+    expect(within(imports as HTMLElement).queryByRole("button", { name: "notes.md" })).toBeNull();
+    expect(files?.textContent).toContain("collect.sh");
+  },
+  "config-other-agents": () => {
+    const text = screen.getByRole("region", { name: "Text of config.toml" });
+    expect(text.textContent).toContain('api_key = "\u2022\u2022\u2022"');
+    expect(text.textContent).not.toContain("demo-not-a-real");
+    expect(screen.getByRole("heading", { name: "config.toml" })).toBeInTheDocument();
+  },
+  "config-run-session": () => {
+    expect(screen.getByRole("combobox", { name: "Sample" })).toHaveValue("demo-alpha");
+    const input = screen.getByRole("textbox", { name: "Sample input" }) as HTMLTextAreaElement;
+    expect(input.value).toContain("npm run lint -- --fix");
+    expect(screen.getByText("Continues")).toBeInTheDocument();
+  },
+  "config-move-key": () => {
+    expect(screen.getByRole("textbox", { name: "Profile name" })).toHaveValue("Demo key profile");
+    const dialog = screen.getByRole("dialog", { name: "Review changes to settings.json" });
+    expect(dialog.textContent).toContain("Demo key profile");
+    expect(dialog.textContent).not.toContain("demo-not-a-real");
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
+  },
+  "config-deleted": () => {
+    expect(
+      screen.getByRole("list", { name: "Backups of deploy-notes.md (Project)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("old-reviewer.md (User)")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Review restore of the backup/ })).toHaveLength(
+      3,
+    );
   },
 };
 
@@ -155,7 +228,14 @@ test.each([...CONFIG_STATES])(
     expect(await screen.findByRole(role, options, { timeout: 3000 })).toBeInTheDocument();
     if (text) expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
     await waitFor(() => STATES[state]?.());
-    expect(within(document.body).queryAllByText(BRAND)).toHaveLength(0);
+    const branded = within(document.body).queryAllByText((_, el) =>
+      [...(el?.childNodes ?? [])].some(
+        (n) =>
+          n.nodeType === Node.TEXT_NODE &&
+          BRAND.test((n.textContent ?? "").replace(IDENTIFIERS, "")),
+      ),
+    );
+    expect(branded).toHaveLength(0);
   },
   20_000,
 );

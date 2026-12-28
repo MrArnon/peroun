@@ -1,27 +1,33 @@
 //! The configuration view's overview and its stamp.
 
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use peroun_config::document::parse;
 use peroun_config::hooks::{Hook, hooks_of};
+use peroun_config::imports::{Import, ImportRead, fold, follow};
 use peroun_config::limits::MAX_SETTINGS_BYTES;
 use peroun_config::locations::roots;
 use peroun_config::mask::{MASK, is_masked, mask, mask_words};
-use peroun_config::scan::{Counts, scan_counted, shadowed, stamp};
+use peroun_config::scan::{Counts, scan_counted, shadowed, skill_files, stamp};
 use peroun_config::{Found, ItemKind, Level, Roots};
+use peroun_edit::text::{EditError, TEXT_LIMIT, load};
 use peroun_paths::Env;
 use serde_json::Value;
 
 use super::ids::ConfigIds;
 use super::off::{OffRecord, OffRecords};
+use super::rulings::{Rulings, record};
 use super::types::{
     CommandLine, ConfigEntry, ConfigItem, ConfigOverview, ConfigProvenance, Effective, HookRow,
-    LevelInfo, Masked, SettingRow, SettingsView, TEXT_DUPLICATE, TEXT_FALLBACK, TEXT_LINKS_OUT,
-    TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OTHER_CONFIG_DIR, TEXT_SAME_FILE, TEXT_TOO_LARGE,
-    TEXT_UNPLACED,
+    LevelInfo, MAX_IMPORT_BYTES_TOTAL, Masked, SettingRow, SettingsView, TEXT_DUPLICATE,
+    TEXT_FALLBACK, TEXT_IMPORT_BUDGET, TEXT_IMPORT_MISSING, TEXT_IMPORT_OUTSIDE,
+    TEXT_IMPORT_REPEAT, TEXT_LINKS_OUT, TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OTHER_CONFIG_DIR,
+    TEXT_SAME_FILE, TEXT_TOO_LARGE, TEXT_UNPLACED,
 };
+use super::write::{canonical_form, config_route, same_name};
 use crate::LiveSession;
 use crate::known_folder::check_known;
 
@@ -36,6 +42,7 @@ pub struct OverviewDeps<'a> {
     /// The empty folder that stands for "everywhere".
     pub scratch: &'a Path,
     pub provenance: &'a dyn Fn(&Path) -> Result<ConfigProvenance, String>,
+    pub rulings: Option<&'a Rulings>,
 }
 
 const UNREADABLE: &str = "The file could not be read";
@@ -72,9 +79,18 @@ pub fn overview_with(
     rules.unread = view.other_config.then_some(Level::User);
     let settings = files.iter().map(|f| f.view(&rules)).collect();
     let effective = rules.effective(&files, tiers.as_ref().map(|t| &t.effective));
+    if let Some(rulings) = deps.rulings {
+        record(rulings, project.as_deref(), &view.ruled());
+    }
+    let shown = view.levels(&counts);
+    let budget = view.budget_spent().then(|| TEXT_IMPORT_BUDGET.to_string());
+    let status = match (deps.off.status(), budget) {
+        (Some(off), Some(budget)) => Some(format!("{off}\n{budget}")),
+        (off, budget) => off.or(budget),
+    };
     Ok(ConfigOverview {
         folder: project.as_ref().map(|p| p.to_string_lossy().into_owned()),
-        levels: view.levels(&counts),
+        levels: shown,
         settings,
         effective,
         hooks: view.hooks(&files),
@@ -88,7 +104,7 @@ pub fn overview_with(
             .map(|f| f.level)
             .collect(),
         provenance: tiers.is_none().then(|| TEXT_FALLBACK.to_string()),
-        status: deps.off.status(),
+        status,
         command_line: project.as_deref().and_then(|p| command_line(deps, p)),
     })
 }
@@ -99,7 +115,10 @@ pub fn stamps_with(deps: &OverviewDeps<'_>, folder: Option<&str>) -> Result<Stri
     Ok(stamp(&roots(deps.env, project.as_deref())))
 }
 
-fn checked(deps: &OverviewDeps<'_>, folder: Option<&str>) -> Result<Option<PathBuf>, String> {
+pub(crate) fn checked(
+    deps: &OverviewDeps<'_>,
+    folder: Option<&str>,
+) -> Result<Option<PathBuf>, String> {
     let Some(folder) = folder else {
         return Ok(None);
     };
@@ -190,6 +209,17 @@ struct View<'a> {
     items: Vec<(Found, PathBuf)>,
     same_file: bool,
     other_config: bool,
+    /// The folders an import may be read from, as given and canonical.
+    inside: Vec<PathBuf>,
+    imports: RefCell<Budget>,
+}
+
+/// The overview's import reads so far, and the `imp-` ids it has issued.
+#[derive(Default)]
+struct Budget {
+    bytes: u64,
+    spent: bool,
+    next: u64,
 }
 
 impl<'a> View<'a> {
@@ -239,6 +269,16 @@ impl<'a> View<'a> {
                     && tier.path.as_ref().is_some_and(|p| !p.starts_with(&config))
             })
         });
+        let mut inside = Vec::new();
+        let given = roots
+            .managed
+            .iter()
+            .chain(&roots.project)
+            .chain([&roots.config]);
+        for root in given {
+            inside.push(fold(root));
+            inside.extend(std::fs::canonicalize(root));
+        }
         View {
             deps,
             roots,
@@ -246,6 +286,8 @@ impl<'a> View<'a> {
             items,
             same_file,
             other_config,
+            inside,
+            imports: RefCell::new(Budget::default()),
         }
     }
 
@@ -290,6 +332,19 @@ impl<'a> View<'a> {
         Some(text.to_string())
     }
 
+    /// Each level marked read-only by the agent's own order, with its canonical settings file.
+    fn ruled(&self) -> Vec<(PathBuf, Level, &'static str)> {
+        let marks = [
+            (Level::Project, self.same_file, TEXT_SAME_FILE),
+            (Level::User, self.other_config, TEXT_OTHER_CONFIG_DIR),
+        ];
+        marks
+            .into_iter()
+            .filter(|(level, marked, _)| *marked && self.levels.contains(level))
+            .filter_map(|(level, _, line)| Some((real(&self.settings_path(level)?), level, line)))
+            .collect()
+    }
+
     fn writable(&self, level: Level) -> bool {
         !matches!(level, Level::Managed | Level::CommandLine)
             && self.level_read_only(level).is_none()
@@ -324,6 +379,9 @@ impl<'a> View<'a> {
             problem: f.problem.clone(),
             read_only: read_only.map(str::to_string),
             shadowed_by,
+            plugin: None,
+            parent: None,
+            import_spec: None,
         }
     }
 
@@ -334,13 +392,20 @@ impl<'a> View<'a> {
         self.levels
             .iter()
             .map(|&level| {
-                let items = self
-                    .items
-                    .iter()
-                    .zip(&marks)
-                    .filter(|((f, _), _)| f.level == level)
-                    .map(|((f, r), mark)| self.item(f, r, *mark))
-                    .collect();
+                let mut items = Vec::new();
+                for ((f, r), mark) in self.items.iter().zip(&marks) {
+                    if f.level != level {
+                        continue;
+                    }
+                    let item = self.item(f, r, *mark);
+                    let id = item.id.clone();
+                    items.push(item);
+                    match f.kind {
+                        ItemKind::Skill => items.extend(self.skill_rows(f, &id)),
+                        ItemKind::Instructions => items.extend(self.import_rows(f, &id)),
+                        _ => {}
+                    }
+                }
                 let c = counts.get(&level).copied().unwrap_or_default();
                 LevelInfo {
                     level,
@@ -409,10 +474,243 @@ impl<'a> View<'a> {
     }
 }
 
-fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
+impl View<'_> {
+    /// The level's own folder, below which a skill's links may point.
+    fn config_folder(&self, level: Level) -> Option<PathBuf> {
+        match level {
+            Level::User => Some(self.roots.config.clone()),
+            Level::Local | Level::Project => self.roots.project.as_ref().map(|p| p.join(".claude")),
+            Level::Managed | Level::CommandLine => None,
+        }
+    }
+
+    fn skill_rows(&self, skill: &Found, parent: &str) -> Vec<ConfigItem> {
+        let (Some(dir), Some(root)) = (skill.path.parent(), self.config_folder(skill.level)) else {
+            return Vec::new();
+        };
+        let (files, _cut) = skill_files(dir, &root);
+        files
+            .into_iter()
+            .map(|file| {
+                let read_only = if skill.level == Level::Managed {
+                    Some(TEXT_MANAGED)
+                } else if file.outside {
+                    Some(TEXT_LINKS_OUT)
+                } else if file.path.to_str().is_none() {
+                    Some(TEXT_UNPLACED)
+                } else {
+                    None
+                };
+                ConfigItem {
+                    id: self.skill_file_id(&file.path, skill.level),
+                    level: skill.level,
+                    kind: ItemKind::SkillFile,
+                    name: file.name,
+                    path: file.path.to_string_lossy().into_owned(),
+                    description: None,
+                    problem: None,
+                    read_only: read_only.map(str::to_string),
+                    shadowed_by: None,
+                    plugin: None,
+                    parent: Some(parent.to_string()),
+                    import_spec: None,
+                }
+            })
+            .collect()
+    }
+
+    // A link that reaches another kind of file inside the level carries that file's kind, so its
+    // writes are reviewed as that file's are.
+    fn skill_file_id(&self, path: &Path, level: Level) -> String {
+        let real = real(path);
+        match config_route(path, self.roots, self.deps.known) {
+            Some(Ok(entry)) if !skill_content(&entry) => self.deps.ids.issue(entry),
+            _ => self.issue(&real, level, ItemKind::SkillFile),
+        }
+    }
+
+    fn import_rows(&self, file: &Found, parent: &str) -> Vec<ConfigItem> {
+        let root = &file.path;
+        let read = |path: &Path| match path == root.as_path() {
+            true if file.outside => ImportRead::Skipped,
+            true => match load(root, TEXT_LIMIT) {
+                Ok(loaded) => ImportRead::Text(loaded.text),
+                Err(_) => ImportRead::Missing,
+            },
+            false => self.read_import(path),
+        };
+        let imports = follow(root, &self.deps.env.home, &read);
+        let mut ids: HashMap<PathBuf, String> = HashMap::from([(root.clone(), parent.to_string())]);
+        let mut out = Vec::new();
+        for import in imports {
+            let Some(parent) = ids.get(&import.from).cloned() else {
+                continue;
+            };
+            let (row, listed) = self.import_row(file.level, &import, parent);
+            // A file the view lists itself shows its own imports once, under its own row.
+            if !import.repeat && !listed {
+                ids.insert(import.path.clone(), row.id.clone());
+            }
+            out.push(row);
+        }
+        out
+    }
+
+    fn import_row(&self, level: Level, import: &Import, parent: String) -> (ConfigItem, bool) {
+        let routed = match self.lexically_inside(&import.path) {
+            true => config_route(&import.path, self.roots, self.deps.known).and_then(Result::ok),
+            false => None,
+        };
+        let listed = routed.as_ref().is_some_and(|entry| {
+            self.items
+                .iter()
+                .any(|(f, r)| f.kind == ItemKind::Instructions && *r == entry.path)
+        });
+        let fresh = || {
+            let mut budget = self.imports.borrow_mut();
+            budget.next += 1;
+            format!("imp-{}", budget.next)
+        };
+        // A repeat names a file already listed, so it carries an id of its own that never opens.
+        let (id, read_only) = match routed {
+            Some(_) if import.repeat => (fresh(), None),
+            Some(entry) => (self.deps.ids.issue(entry), None),
+            None => (fresh(), Some(TEXT_IMPORT_OUTSIDE)),
+        };
+        let problem = if import.repeat {
+            Some(TEXT_IMPORT_REPEAT)
+        } else if !import.found && !import.skipped {
+            Some(TEXT_IMPORT_MISSING)
+        } else {
+            None
+        };
+        let name = import
+            .path
+            .file_name()
+            .map(|n| masked_path(&n.to_string_lossy()))
+            .unwrap_or_default();
+        let spec = peroun_cli::text::clean(&import.spec, usize::MAX);
+        let row = ConfigItem {
+            id,
+            level,
+            kind: ItemKind::Instructions,
+            name,
+            path: masked_path(&import.path.to_string_lossy()),
+            description: None,
+            problem: problem.map(str::to_string),
+            read_only: read_only.map(str::to_string),
+            shadowed_by: None,
+            plugin: None,
+            parent: Some(parent),
+            import_spec: Some(format!("@{}", masked_path(&spec))),
+        };
+        (row, listed)
+    }
+
+    /// Whether `path`, folded, lies under a root as given or canonical, with no file-system call.
+    fn lexically_inside(&self, path: &Path) -> bool {
+        let path = fold(path);
+        self.inside.iter().any(|root| under(&path, root))
+    }
+
+    // Only a Markdown file inside the roots is read, within the overview's budget.
+    fn read_import(&self, path: &Path) -> ImportRead {
+        if !self.lexically_inside(path) {
+            return ImportRead::Skipped;
+        }
+        let markdown = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"));
+        if !markdown {
+            return ImportRead::Skipped;
+        }
+        let Some(real) = canonical_form(path) else {
+            return ImportRead::Skipped;
+        };
+        if !self.inside.iter().any(|root| under(&real, root)) {
+            return ImportRead::Skipped;
+        }
+        let Ok(meta) = std::fs::metadata(&real) else {
+            return ImportRead::Missing;
+        };
+        if !meta.is_file() {
+            return ImportRead::Missing;
+        }
+        let mut budget = self.imports.borrow_mut();
+        if budget.spent {
+            return ImportRead::Skipped;
+        }
+        let total = budget.bytes.saturating_add(meta.len());
+        if total > MAX_IMPORT_BYTES_TOTAL {
+            budget.spent = true;
+            return ImportRead::Skipped;
+        }
+        match load(&real, TEXT_LIMIT) {
+            Ok(loaded) => {
+                budget.bytes = total;
+                ImportRead::Text(loaded.text)
+            }
+            Err(EditError::TooLarge) => ImportRead::Skipped,
+            Err(_) => ImportRead::Missing,
+        }
+    }
+
+    fn budget_spent(&self) -> bool {
+        self.imports.borrow().spent
+    }
+}
+
+// The word rule over a path, and over each of its names, so a token in a file name is masked.
+fn skill_content(entry: &ConfigEntry) -> bool {
+    let skill_md = entry
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| same_name(n, "SKILL.md"));
+    match entry.kind {
+        ItemKind::SkillFile => true,
+        ItemKind::Skill => !skill_md,
+        _ => false,
+    }
+}
+
+fn masked_path(text: &str) -> String {
+    let whole = mask_words(text);
+    if whole != text {
+        return whole;
+    }
+    text.split_inclusive(['/', '\\', '.'])
+        .map(|part| {
+            let body = part.trim_end_matches(['/', '\\', '.']);
+            format!("{}{}", mask_words(body), &part[body.len()..])
+        })
+        .collect()
+}
+
+// Component-wise containment, the Windows verbatim prefix removed and case ignored there.
+fn under(path: &Path, root: &Path) -> bool {
+    comparable(path).starts_with(comparable(root))
+}
+
+#[cfg(windows)]
+fn comparable(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    let plain = match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest,
+        _ => &text,
+    };
+    PathBuf::from(plain.to_lowercase())
+}
+
+#[cfg(not(windows))]
+fn comparable(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+pub(crate) fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
     let raw = hook.command.clone().unwrap_or_default();
     let command = mask_words(&raw);
-    let runnable = writable && super::run::run_refusal(&hook).is_none();
+    let runnable = writable && hook.run_refusal().is_none();
     HookRow {
         id: format!("{id}/{}", hook.key),
         level,
@@ -425,6 +723,7 @@ fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
         on: true,
         editable: hook.editable && writable,
         runnable,
+        plugin: None,
     }
 }
 
@@ -448,6 +747,7 @@ fn off_row(id: &str, level: Level, record: &OffRecord, writable: bool) -> HookRo
         on: false,
         editable: writable,
         runnable: false,
+        plugin: None,
     }
 }
 

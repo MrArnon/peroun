@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "sample": {
+      "command": "echo",
+      "env": {
+        "SAMPLE_TOKEN": "FAKE_TOKEN_0000000000000000"
+      }
+    }
+  }
+}

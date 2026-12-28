@@ -242,6 +242,9 @@ fn item() -> ConfigItem {
         problem: None,
         read_only: None,
         shadowed_by: Some(Level::Project),
+        plugin: None,
+        parent: None,
+        import_spec: None,
     }
 }
 
@@ -281,8 +284,12 @@ fn config_types_serialise_in_camel_case() {
         "problem",
         "readOnly",
         "shadowedBy",
+        "plugin",
+        "parent",
+        "importSpec",
     ];
     assert_eq!(keys(&v), set(&want), "{v}");
+    assert!(v["plugin"].is_null() && v["parent"].is_null() && v["importSpec"].is_null());
     assert_eq!(v["level"], "commandLine");
     assert_eq!(v["kind"], "outputStyle");
     assert_eq!(v["shadowedBy"], "project");
@@ -418,9 +425,10 @@ fn config_types_serialise_in_camel_case() {
 
     assert_eq!(
         to(ConfigSaved::Saved {
-            item_id: "cfg-3".into()
+            item_id: "cfg-3".into(),
+            warning: None,
         }),
-        json!({ "kind": "saved", "itemId": "cfg-3" })
+        json!({ "kind": "saved", "itemId": "cfg-3", "warning": null })
     );
     assert_eq!(to(ConfigSaved::Conflict), json!({ "kind": "conflict" }));
     assert_eq!(to(ConfigSaved::Cancelled), json!({ "kind": "cancelled" }));

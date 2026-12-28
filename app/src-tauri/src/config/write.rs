@@ -22,6 +22,7 @@ use peroun_git::GitError;
 use serde_json::Value;
 
 use super::confirm::{confirm_fits, confirm_text};
+pub use super::diff::line_diff;
 use super::notice::reach_of;
 use super::off::{TEXT_OFF_NOT_KEPT, TEXT_ON_NOT_DROPPED};
 use super::previews::{Held, Then};
@@ -31,7 +32,8 @@ use super::types::{
     TEXT_MASK_SENT, TEXT_NO_BYPASS, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_REVIEW_EXPIRED,
     TEXT_SKILL_FILES, TEXT_TOO_LARGE, TEXT_UNPLACED, Written,
 };
-use crate::changes::{ChangeStatus, DiffLine, DiffOp, FileDiff, Hunk};
+use super::{move_key, rulings};
+use crate::changes::{ChangeStatus, FileDiff};
 use crate::editor::save::{CANNOT_SAVE, IN_USE, LINKED, NOT_SAVED, READ_ONLY, SAVE_TOO_LARGE};
 use crate::editor::{EditBase, SaveOutcome, WriteEnds};
 use crate::viewer::ViewKind;
@@ -290,12 +292,18 @@ fn config_shape(
         return match first.as_str() {
             _ if settings => user(ItemKind::Settings),
             name if is_instructions_name(name) => user(ItemKind::Instructions),
+            name if same_name(name, "keybindings.json") => user(ItemKind::Keybindings),
             _ if md => Some(Err(())),
             _ => None,
         };
     }
     if !settings && !md {
-        return None;
+        let skill_file = same_name(first, "skills") && rest.len() >= 2;
+        return if skill_file {
+            user(ItemKind::SkillFile)
+        } else {
+            None
+        };
     }
     let dir = [
         "agents",
@@ -347,10 +355,11 @@ fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<S
     if settings {
         return Some(Ok((level, ItemKind::Settings, folder)));
     }
-    if !md {
-        return None;
-    }
     let inner = &parts[i + 1..];
+    if !md {
+        let skill_file = matches!(inner, [dir, _, _, ..] if same_name(dir, "skills"));
+        return skill_file.then_some(Ok((level, ItemKind::SkillFile, folder)));
+    }
     let kind = match inner {
         [name] if is_instructions_name(name) => ItemKind::Instructions,
         [dir, _] if same_name(dir, "agents") => ItemKind::Agent,
@@ -441,6 +450,14 @@ pub(crate) fn review(
             keys.push((was, true));
         }
         (keys, secrets, categories)
+    } else if matches!(entry.kind, ItemKind::SkillFile | ItemKind::Keybindings) {
+        if entry.kind == ItemKind::Keybindings
+            && let Some(text) = new
+        {
+            keybindings_problems(text, &mut problems);
+        }
+        let categories = kind_category(entry.kind).into_iter().collect();
+        (Vec::new(), Vec::new(), categories)
     } else {
         if let Some(text) = new {
             let (found, warned) = check_markdown(entry.kind, &item_name(entry), text);
@@ -534,6 +551,21 @@ fn settings_problems(
     Some(value)
 }
 
+// Keyboard settings hold no code key: they are only checked to be JSON Peroun can read.
+fn keybindings_problems(text: &str, problems: &mut Vec<Problem>) {
+    if text.len() > MAX_SETTINGS_BYTES {
+        problems.push(problem("", TEXT_TOO_LARGE));
+        return;
+    }
+    match parse(text) {
+        Ok(doc) => problems.extend(doc.duplicate_key().map(|key| duplicate_problem(&key))),
+        Err(e) => {
+            let line = format!("Line {}, column {}: {}", e.line, e.column, e.message);
+            problems.push(problem("", &line));
+        }
+    }
+}
+
 /// A duplicated key's path with what looks like a secret in it masked: each such name, and from
 /// the last place a secret starts when it holds dots of its own.
 pub(crate) fn shown_key(key: &str) -> String {
@@ -608,8 +640,9 @@ fn kind_category(kind: ItemKind) -> Option<Category> {
         ItemKind::Memory => Some(Category::Memory),
         ItemKind::Agent => Some(Category::Agents),
         ItemKind::Command => Some(Category::Commands),
-        ItemKind::Skill => Some(Category::Skills),
+        ItemKind::Skill | ItemKind::SkillFile => Some(Category::Skills),
         ItemKind::OutputStyle => Some(Category::OutputStyles),
+        ItemKind::Keybindings => Some(Category::Keybindings),
     }
 }
 
@@ -750,7 +783,7 @@ fn list_hooks(changes: &mut [CodeChange], at: usize, hooks: &[String]) {
 // The text with what looks like a secret masked: by value for a settings file that parses,
 // word by word for the rest.
 fn masked_any(kind: ItemKind, text: &str) -> String {
-    if kind == ItemKind::Settings
+    if matches!(kind, ItemKind::Settings | ItemKind::Keybindings)
         && let Ok(doc) = parse(text)
     {
         return masked_text(&doc);
@@ -871,121 +904,6 @@ fn git_diff(git: &Path, old: Option<&str>, new: Option<&str>) -> Option<FileDiff
     result
 }
 
-// Lines of context around each change, as git shows them.
-const CONTEXT: usize = 3;
-// The most cells the line table may take before the diff is shown as too large.
-const MAX_DIFF_CELLS: usize = 4_000_000;
-
-// A line as shown: without its line end, so a last line without one still differs.
-fn shown_line(line: &str) -> String {
-    let line = line.strip_suffix('\n').unwrap_or(line);
-    line.strip_suffix('\r').unwrap_or(line).to_string()
-}
-
-/// The hunks between two texts by their longest common lines, with git's context and headers;
-/// `None` when the changed middle is too large to compare.
-pub fn line_diff(old: &str, new: &str) -> Option<Vec<Hunk>> {
-    let a: Vec<&str> = old.split_inclusive('\n').collect();
-    let b: Vec<&str> = new.split_inclusive('\n').collect();
-    let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let tail = a[head..]
-        .iter()
-        .rev()
-        .zip(b[head..].iter().rev())
-        .take_while(|(x, y)| x == y)
-        .count();
-    let (mid_a, mid_b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
-    let cells = (mid_a.len() + 1).checked_mul(mid_b.len() + 1)?;
-    if cells > MAX_DIFF_CELLS {
-        return None;
-    }
-    let width = mid_b.len() + 1;
-    let mut table = vec![0u32; cells];
-    for i in (0..mid_a.len()).rev() {
-        for j in (0..mid_b.len()).rev() {
-            table[i * width + j] = if mid_a[i] == mid_b[j] {
-                table[(i + 1) * width + j + 1] + 1
-            } else {
-                table[(i + 1) * width + j].max(table[i * width + j + 1])
-            };
-        }
-    }
-    let mut ops: Vec<(DiffOp, &str)> = a[..head].iter().map(|l| (DiffOp::Context, *l)).collect();
-    let (mut i, mut j) = (0, 0);
-    while i < mid_a.len() || j < mid_b.len() {
-        if i < mid_a.len() && j < mid_b.len() && mid_a[i] == mid_b[j] {
-            ops.push((DiffOp::Context, mid_a[i]));
-            (i, j) = (i + 1, j + 1);
-        } else if j == mid_b.len()
-            || (i < mid_a.len() && table[(i + 1) * width + j] >= table[i * width + j + 1])
-        {
-            ops.push((DiffOp::Removed, mid_a[i]));
-            i += 1;
-        } else {
-            ops.push((DiffOp::Added, mid_b[j]));
-            j += 1;
-        }
-    }
-    ops.extend(a[a.len() - tail..].iter().map(|l| (DiffOp::Context, *l)));
-    Some(hunks_of(&ops))
-}
-
-fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
-    let changed: Vec<usize> = (0..ops.len())
-        .filter(|&k| ops[k].0 != DiffOp::Context)
-        .collect();
-    let mut spans: Vec<(usize, usize)> = Vec::new();
-    for k in changed {
-        let (from, to) = (k.saturating_sub(CONTEXT), (k + CONTEXT + 1).min(ops.len()));
-        match spans.last_mut() {
-            Some(last) if from <= last.1 => last.1 = to,
-            _ => spans.push((from, to)),
-        }
-    }
-    let (mut old_no, mut new_no, mut at) = (1u32, 1u32, 0usize);
-    let mut out = Vec::new();
-    for (from, to) in spans {
-        for (op, _) in &ops[at..from] {
-            old_no += u32::from(*op != DiffOp::Added);
-            new_no += u32::from(*op != DiffOp::Removed);
-        }
-        let (old_start, new_start) = (old_no, new_no);
-        let mut lines = Vec::new();
-        for (op, text) in &ops[from..to] {
-            let old = (*op != DiffOp::Added).then_some(old_no);
-            let new = (*op != DiffOp::Removed).then_some(new_no);
-            old_no += u32::from(old.is_some());
-            new_no += u32::from(new.is_some());
-            lines.push(DiffLine {
-                op: *op,
-                text: shown_line(text),
-                old_no: old,
-                new_no: new,
-            });
-        }
-        let (old_lines, new_lines) = (old_no - old_start, new_no - new_start);
-        let start = |s: u32, n: u32| if n == 0 { s - 1 } else { s };
-        let range = |s: u32, n: u32| match n {
-            1 => format!("{s}"),
-            _ => format!("{},{n}", start(s, n)),
-        };
-        out.push(Hunk {
-            old_start: start(old_start, old_lines),
-            old_lines,
-            new_start: start(new_start, new_lines),
-            new_lines,
-            header: format!(
-                "@@ -{} +{} @@",
-                range(old_start, old_lines),
-                range(new_start, new_lines)
-            ),
-            lines,
-        });
-        at = to;
-    }
-    out
-}
-
 fn scratch_dir() -> Option<PathBuf> {
     let seed = format!(
         "{:?}{:?}",
@@ -1065,6 +983,11 @@ pub(crate) fn previewed(
 }
 
 fn conflict_preview(entry: &ConfigEntry) -> Preview {
+    refused_preview(entry, TEXT_CONFLICT)
+}
+
+// A preview that holds no review, its line a problem of the whole file.
+fn refused_preview(entry: &ConfigEntry, line: &str) -> Preview {
     let label = label_of(entry);
     Preview {
         preview_id: None,
@@ -1077,7 +1000,7 @@ fn conflict_preview(entry: &ConfigEntry) -> Preview {
         },
         label,
         path: display_path(&entry.path),
-        problems: vec![problem("", TEXT_CONFLICT)],
+        problems: vec![problem("", line)],
         warnings: Vec::new(),
         commands: Vec::new(),
         reach: Reach::default(),
@@ -1097,6 +1020,14 @@ pub(crate) fn known_folder(deps: &ConfigDeps<'_>, folder: Option<&str>) -> Resul
 }
 
 /// The entry of `path` when a write may land there.
+/// The line a write to a level the agent's order rules out is refused with.
+pub(crate) fn ruled(deps: &ConfigDeps<'_>, path: &Path, level: Level) -> Result<(), String> {
+    match rulings::refusal(&deps.state.rulings, path, level) {
+        Some(line) => Err(line.to_string()),
+        None => Ok(()),
+    }
+}
+
 pub(crate) fn entry_at(deps: &ConfigDeps<'_>, path: &Path) -> Result<ConfigEntry, String> {
     match config_route(path, &deps.roots(), deps.known) {
         Some(Ok(entry)) => Ok(entry),
@@ -1257,10 +1188,14 @@ pub fn preview_with(
     base_hash: Option<&str>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
+    if let Some(refused) = refused_at(deps, &entry, target.level) {
+        return Ok(refused);
+    }
     let current = current_settings(&entry.path)?;
     let old = parsed(current.as_ref().map(|c| c.text.as_str()));
     let edits = from_webview(edits, old.as_ref())?;
     settings_preview(deps, entry, current, &edits, base_hash, None)
+        .map(|p| ruled_at(deps, p, target.level))
 }
 
 /// A preview of edits the core made itself, with what to do after the write.
@@ -1272,8 +1207,30 @@ pub fn preview_then_with(
     then: Option<Then>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
+    if let Some(refused) = refused_at(deps, &entry, target.level) {
+        return Ok(refused);
+    }
     let current = current_settings(&entry.path)?;
     settings_preview(deps, entry, current, edits, base_hash, then)
+        .map(|p| ruled_at(deps, p, target.level))
+}
+
+// The refusal of a write the owner aimed at `level`, labelled with that level.
+fn refused_at(deps: &ConfigDeps<'_>, entry: &ConfigEntry, level: Level) -> Option<Preview> {
+    let line = rulings::refusal(&deps.state.rulings, &entry.path, level)?;
+    let shown = ConfigEntry {
+        level,
+        ..entry.clone()
+    };
+    Some(refused_preview(&shown, line))
+}
+
+/// Has the save of a held preview check its refusal at `level`, the level the owner aimed at.
+pub(crate) fn ruled_at(deps: &ConfigDeps<'_>, preview: Preview, level: Level) -> Preview {
+    if let Some(id) = &preview.preview_id {
+        deps.state.previews.rule_at(id, level);
+    }
+    preview
 }
 
 fn settings_preview(
@@ -1324,6 +1281,7 @@ pub(crate) fn then_only_preview(
     entry: ConfigEntry,
     then: Then,
 ) -> Result<Preview, String> {
+    ruled(deps, &entry.path, entry.level)?;
     let bytes = read_capped(&entry.path, MAX_SETTINGS_BYTES)?;
     let text = match bytes.as_deref() {
         Some(b) => Some(decode(b).ok_or(UNREADABLE)?),
@@ -1490,13 +1448,15 @@ fn announce(deps: &ConfigDeps<'_>, entry: &ConfigEntry, categories: Vec<Category
 }
 
 pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved, String> {
-    let (held, held_at) = deps
+    let (held, held_at, aimed) = deps
         .state
         .previews
         .take_timed(preview_id, deps.now_ms)
         .ok_or(TEXT_REVIEW_EXPIRED)?;
-    let _writer = writer(deps);
     let entry = &held.entry;
+    ruled(deps, &entry.path, entry.level)?;
+    ruled(deps, &entry.path, aimed)?;
+    let _writer = writer(deps);
     let root = check_target(&entry.path, &deps.roots(), deps.known)?;
     let limit = match entry.kind {
         ItemKind::Settings => MAX_SETTINGS_BYTES,
@@ -1516,6 +1476,7 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
         deps.state.off.drop(key)?;
         return Ok(ConfigSaved::Saved {
             item_id: deps.state.ids.issue(entry.clone()),
+            warning: None,
         });
     }
     let old_text = old.as_deref().and_then(decode);
@@ -1532,42 +1493,58 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
         Err(Stop::Invalid(problems)) => return Ok(ConfigSaved::Invalid { problems }),
         // A question the owner said no to leaves the review as it was, to save after all.
         Err(Stop::Cancelled) => {
-            deps.state.previews.put_back(preview_id, held, held_at);
+            deps.state
+                .previews
+                .put_back(preview_id, held, held_at, aimed);
             return Ok(ConfigSaved::Cancelled);
         }
     };
     if let Some(Then::RecordOff(record)) = &held.then {
         deps.state.off.fits(record)?;
     }
-    deps.state
-        .backups
-        .before(&entry.path, deps.now_ms)
-        .map_err(|_| NOT_SAVED)?;
-    if !write_held(
+    let moves_key = matches!(held.then, Some(Then::MoveKey { .. }));
+    if moves_key {
+        move_key::before_write(deps, &held, old.as_deref())?;
+    }
+    let failed = |err: &str| match moves_key {
+        true => move_key::after_write_failed(deps, &held, err.to_string()),
+        false => err.to_string(),
+    };
+    if deps.state.backups.before(&entry.path, deps.now_ms).is_err() {
+        return Err(failed(NOT_SAVED));
+    }
+    let wrote = write_held(
         deps,
         &root,
         entry,
         held.base_hash.as_deref(),
         held.bytes.as_deref(),
-    )? {
-        return Ok(ConfigSaved::Conflict);
+    );
+    match wrote {
+        Ok(true) => deps.state.watch.wrote(&entry.path),
+        Ok(false) if moves_key => return Err(failed(NOT_SAVED)),
+        Ok(false) => return Ok(ConfigSaved::Conflict),
+        Err(e) => return Err(failed(e)),
     }
-    match held.then {
+    let mut warning = None;
+    match &held.then {
         Some(Then::RecordOff(record)) => {
-            if deps.state.off.add(record).is_err() {
+            if deps.state.off.add(record.clone()).is_err() {
                 announce(deps, entry, review.categories);
                 return Err(TEXT_OFF_NOT_KEPT.to_string());
             }
         }
-        Some(Then::DropOff(key)) if deps.state.off.drop(&key).is_err() => {
+        Some(Then::DropOff(key)) if deps.state.off.drop(key).is_err() => {
             announce(deps, entry, review.categories);
             return Err(TEXT_ON_NOT_DROPPED.to_string());
         }
+        Some(Then::MoveKey { .. }) => warning = move_key::after_write(deps, &held),
         Some(Then::DropOff(_)) | None => {}
     }
     announce(deps, entry, review.categories);
     Ok(ConfigSaved::Saved {
         item_id: deps.state.ids.issue(entry.clone()),
+        warning,
     })
 }
 
@@ -1594,6 +1571,7 @@ pub fn check_with(
 ) -> Result<Preview, String> {
     let (path, _) = deps.viewer.path_of(viewer_id).ok_or(GONE)?;
     let entry = entry_at(deps, &path)?;
+    ruled(deps, &entry.path, entry.level)?;
     let loaded = load(&entry.path, TEXT_LIMIT).map_err(|_| UNREADABLE)?;
     let bytes = encode(text, loaded.encoding, write_ends(ends));
     let new = decode(&bytes).ok_or(UNREADABLE)?;
@@ -1642,6 +1620,7 @@ pub fn editor_save_config_with(
         Some(found) => found?,
         None => return Err(CANNOT_SAVE.into()),
     };
+    ruled(deps, &entry.path, entry.level)?;
     check_target(&entry.path, &deps.roots(), deps.known)?;
     if let Some(line) = super::files::text_refused(&entry.path, &deps.roots(), deps.known) {
         return Err(line.to_string());
@@ -1675,6 +1654,7 @@ pub fn editor_save_config_with(
         .map_err(|_| NOT_SAVED)?;
     match save(&entry.path, &bytes, base_hash, TEXT_LIMIT) {
         Ok(Saved::Written(stamp)) => {
+            deps.state.watch.wrote(&entry.path);
             announce(deps, &entry, review.categories);
             Ok(SaveOutcome::Saved {
                 base: edit_base(stamp),
