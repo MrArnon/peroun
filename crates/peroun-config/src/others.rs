@@ -178,6 +178,8 @@ pub struct OtherFound {
     pub notation: Notation,
     pub exists: bool,
     pub bytes: Option<u64>,
+    /// The base's canonical folder, which a later read checks the file against with `in_base`.
+    pub root: Option<PathBuf>,
 }
 
 pub fn other_files(env: &Env, system: &Path, project: Option<&Path>) -> Vec<OtherFound> {
@@ -236,6 +238,7 @@ pub fn other_files(env: &Env, system: &Path, project: Option<&Path>) -> Vec<Othe
                     notation: spec.notation,
                     exists,
                     bytes,
+                    root: real_root.clone(),
                 }),
         );
     }
@@ -293,15 +296,25 @@ fn is_secret_only(name: &str) -> bool {
 }
 
 /// A fixed name's size when it is a file, `Some(None)` when it is not there, and `None` when a
-/// link leads it out of its base.
+/// link leads it out of its base or to a sign-in name.
 fn fixed(path: &Path, real_root: Option<&Path>) -> Option<Option<u64>> {
     if fs::symlink_metadata(path).is_err() {
-        return Some(None);
+        // Where the nearest folder there leads is where the file would be read from.
+        let near = path
+            .ancestors()
+            .skip(1)
+            .find(|a| fs::symlink_metadata(a).is_ok());
+        let led_out = match (real_root, near.map(fs::canonicalize)) {
+            (Some(root), Some(Ok(real))) => !in_base(&real, root),
+            (Some(_), _) => true,
+            (None, _) => false,
+        };
+        return (!led_out).then_some(None);
     }
     let Ok(real) = fs::canonicalize(path) else {
         return Some(None);
     };
-    if !real_root.is_some_and(|r| real.starts_with(r)) {
+    if !real_root.is_some_and(|r| in_base(&real, r)) {
         return None;
     }
     Some(
@@ -310,6 +323,14 @@ fn fixed(path: &Path, real_root: Option<&Path>) -> Option<Option<u64>> {
             .filter(|m| m.is_file())
             .map(|m| m.len()),
     )
+}
+
+/// Whether a canonical path lies in a base's canonical folder with no sign-in name on the way.
+pub fn in_base(real: &Path, real_root: &Path) -> bool {
+    real.strip_prefix(real_root).is_ok_and(|rel| {
+        !rel.components()
+            .any(|c| is_secret_only(&c.as_os_str().to_string_lossy()))
+    })
 }
 
 fn wild(seg: &str, name: &str) -> bool {
@@ -361,7 +382,7 @@ impl Walk<'_> {
     }
 
     fn inside(&self, path: &Path) -> bool {
-        fs::canonicalize(path).is_ok_and(|real| self.real_root.is_some_and(|r| real.starts_with(r)))
+        fs::canonicalize(path).is_ok_and(|real| self.real_root.is_some_and(|r| in_base(&real, r)))
     }
 
     fn rel_of(&self, path: &Path) -> String {
@@ -796,6 +817,70 @@ mod tests {
             })
             .collect();
         assert!(leaked.is_empty(), "{leaked:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_sign_in_file_inside_the_base_is_not_listed() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let (home, project) = (base.join("home"), base.join("p"));
+        let secrets = project.join(".gemini/mcp-secrets");
+        for dir in [
+            &home.join(".codex"),
+            &secrets,
+            &project.join(".opencode/agent"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(home.join(".codex/auth.json"), "{\"token\": \"fake\"}\n").unwrap();
+        symlink(home.join(".codex/auth.json"), home.join(".codex/AGENTS.md")).unwrap();
+        fs::write(secrets.join("leak.toml"), "x = 1\n").unwrap();
+        fs::create_dir_all(project.join(".gemini/commands")).unwrap();
+        symlink(&secrets, project.join(".gemini/commands/s")).unwrap();
+        fs::write(project.join(".env"), "FAKE=1\n").unwrap();
+        symlink(project.join(".env"), project.join(".opencode/agent/x.md")).unwrap();
+        let found = other_files(&env_at(home, &[]), &base.join("sys"), Some(&project));
+        let leaked: Vec<_> = found
+            .iter()
+            .filter(|f| {
+                fs::canonicalize(&f.path).is_ok_and(|r| {
+                    r.components()
+                        .any(|c| is_secret_only(&c.as_os_str().to_string_lossy()))
+                })
+            })
+            .collect();
+        assert!(leaked.is_empty(), "{leaked:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_file_under_a_linked_folder_is_not_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let (home, project, outside) = (base.join("home"), base.join("p"), base.join("out"));
+        for dir in [&home, &project, &outside] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, project.join(".codex")).unwrap();
+        let found = other_files(&env_at(home, &[]), &base.join("sys"), Some(&project));
+        let below: Vec<_> = found
+            .iter()
+            .filter(|f| f.path.starts_with(project.join(".codex")))
+            .collect();
+        assert!(below.is_empty(), "{below:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn in_base_refuses_paths_out_of_the_base_or_below_a_sign_in_name() {
+        let root = Path::new("/fake/home");
+        assert!(in_base(&root.join(".codex/AGENTS.md"), root));
+        assert!(in_base(root, root));
+        assert!(!in_base(&root.join(".codex/auth.json"), root));
+        assert!(!in_base(&root.join("mcp-secrets/a.toml"), root));
+        assert!(!in_base(Path::new("/fake/other/AGENTS.md"), root));
     }
 
     #[test]
