@@ -881,7 +881,7 @@ beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/
   most 512 B of initial JS over 0.11.0's measure by the gate's own encoder (173,408 B; P4-S2 M1),
   so the lanes' cap is 173,920 B; P4-T37 measures against 0.12.0 instead (final-review
   amendment 2). P4-S2 measured the planned initial graph at 345 B, so no room move comes first.
-  The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
+  Plan 8b released 0.12.0 first; Plans 5b and 6b start from what this plan leaves (0.13.0).
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ReviewParts` 6, `SqlBar` 3,
   `SlideView` 8, `SystemPreview` 3; the grown budgets `CodeView` 18, `TableView` 13, `HtmlView` 6,
   `PptxView` 5, `NotebookView` 10, `PdfView` 11, and for the views that gain mounts

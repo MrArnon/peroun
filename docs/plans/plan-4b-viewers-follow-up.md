@@ -292,9 +292,9 @@ Cross-lane facts that hold without shared files:
 
 ### Shared files
 
-Plans 5b, 6b and 8b are designed at the same time and release after this one (0.13.0, 0.14.0,
-0.15.0). These files are edited here and may be edited there; this plan's edits land first, and a
-later plan rebases onto 0.12.0 and keeps them:
+Plans 5b, 6b and 8b were designed at the same time. Plan 8b released first (0.12.0); this plan
+releases 0.13.0 after merging `main` at 0.12.0; Plans 5b and 6b release later. These files are
+edited here and may be edited there; a later plan rebases onto 0.13.0 and keeps both plans' edits:
 
 - Every plan's interfaces and release tasks: `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`
   (if a plan adds state), `app/ui/src/api.ts`, every `Cargo.toml`, `Cargo.lock`,
