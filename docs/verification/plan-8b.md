@@ -313,9 +313,9 @@ Other agents tab) were already in the file and are not repeated.
 | Step | Result |
 | --- | --- |
 | Dry run on `release-dry/0.12.0` | Linux x64, Linux arm64 and Windows builds pass (twice); the hosted macOS runner was not acquired either time, so the full macOS gate on the same commit stands in (534 s) |
-| Release workflow publishes "Peroun 0.12.0" | pending |
-| Attestations | pending |
-| The tap, the bucket and the README's download links | pending |
+| Release workflow publishes "Peroun 0.12.0" | Pass: tag `v0.12.0` on `e4c3682`, run 52272874478, all five build jobs and the publish job green, 12 assets |
+| Attestations | 11 of 11 assets in `SHA256SUMS` carry a build attestation |
+| The tap, the bucket and the README's download links | Tap `b6c4561`, bucket `48ca084`; the README's Linux lines point at 0.12.0 |
 
 ## Open: maintainer
 
