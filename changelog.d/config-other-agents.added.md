@@ -1,0 +1,1 @@
+- The configuration view shows other agents' configuration files, read-only, with secret values hidden.
