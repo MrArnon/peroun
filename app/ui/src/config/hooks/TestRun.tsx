@@ -110,12 +110,14 @@ function useSample(hookId: string) {
   const [sample, setSample] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SampleSession[]>([]);
   const [source, setSource] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef(0);
   useEffect(() => {
     let live = true;
+    setPending(null);
     configHookSample(hookId).then(
       (s) => {
         if (!live) return;
@@ -140,6 +142,7 @@ function useSample(hookId: string) {
   const choose = (key: string) => {
     const ask = ++asked.current;
     setSourceError(null);
+    setPending(key === "" ? null : key);
     if (key === "") {
       setSource("");
       setNote(null);
@@ -149,11 +152,16 @@ function useSample(hookId: string) {
     configSessionSample(hookId, key).then(
       (got) => {
         if (ask !== asked.current) return;
+        setPending(null);
         setSource(key);
         setSample(got.sample);
         setNote(got.note);
       },
-      (e: unknown) => ask === asked.current && setSourceError(errorText(e)),
+      (e: unknown) => {
+        if (ask !== asked.current) return;
+        setPending(null);
+        setSourceError(errorText(e));
+      },
     );
   };
   return {
@@ -162,6 +170,7 @@ function useSample(hookId: string) {
     setSample,
     sessions,
     source,
+    pending,
     choose,
     note,
     sourceError,
@@ -178,6 +187,7 @@ function Runner({ hookId }: { hookId: string }) {
     setSample,
     sessions,
     source,
+    pending,
     choose,
     note,
     sourceError,
@@ -187,7 +197,7 @@ function Runner({ hookId }: { hookId: string }) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<HookRun | null | undefined>(undefined);
   const invalid = sample === null ? null : sampleError(sample);
-  const blocked = sample === null || invalid !== null || running;
+  const blocked = sample === null || invalid !== null || running || pending !== null;
   const run = () => {
     if (blocked) return;
     setRunning(true);
@@ -206,7 +216,7 @@ function Runner({ hookId }: { hookId: string }) {
           <label htmlFor={`${id}-source`}>Sample</label>
           <select
             id={`${id}-source`}
-            value={source}
+            value={pending ?? source}
             aria-invalid={sourceError !== null}
             aria-describedby={sourceError !== null ? `${id}-source-error` : undefined}
             onChange={(e) => choose(e.target.value)}
@@ -220,6 +230,11 @@ function Runner({ hookId }: { hookId: string }) {
               </option>
             ))}
           </select>
+          {pending !== null && (
+            <span className="cfg-line" role="status">
+              Reading the session…
+            </span>
+          )}
           {sourceError !== null && (
             <span id={`${id}-source-error`} className="cfg-error" role="alert">
               <Text text={sourceError} />
