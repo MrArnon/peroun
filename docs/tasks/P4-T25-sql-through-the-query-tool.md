@@ -61,7 +61,9 @@ result becomes a result table.
   the scratch `tmp/` path, the delimiter) goes through `quote`, which doubles `'` and answers
   `QUERY_BAD_PATH` for a control character, a NUL or a line break. On Windows a path first goes
   through `read::plain_path` (Plan 4's `links::plain_form`, which drops the verbatim prefix of a
-  drive and a UNC path); a path that still starts with `\\?\` answers `QUERY_BAD_PATH`. The
+  drive and a UNC path); a path that still starts with `\\?\` answers `QUERY_BAD_PATH`. A
+  source path holding `*`, `?` or `[` also answers `QUERY_BAD_PATH` (review ruling): the tool's
+  readers take them as a pattern and could load files beside the granted one. The
   order is the spec's and the only one that runs on 1.2–1.4 and on 1.5 and later (P4-S2 E3): the
   explicit `SET` lines, then `.safe_mode`, then the sentinel `SELECT 'peroun-locked' AS l;`, always
   last.
