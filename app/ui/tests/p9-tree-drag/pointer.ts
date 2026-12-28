@@ -14,8 +14,8 @@ export class FakePointerEvent extends MouseEvent {
   }
 }
 
-export const capture = vi.fn();
-export const release = vi.fn();
+export const capture = vi.fn<(this: Element, pointerId: number) => void>();
+export const release = vi.fn<(this: Element, pointerId: number) => void>();
 
 type Hit = (x: number, y: number) => Element | null;
 let hit: Hit = () => document.body;

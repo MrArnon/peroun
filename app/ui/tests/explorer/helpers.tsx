@@ -120,7 +120,8 @@ export function nameOf(el: HTMLElement): string {
   return found;
 }
 
-const hasToken = (name: string, label: string) => name.split(/[\s,;()]+/).includes(label);
+const hasToken = (name: string, label: string) =>
+  name === label || name.startsWith(`${label}, `) || name.split(/[\s,;()]+/).includes(label);
 
 export function queryItem(label: string): HTMLElement | null {
   const found = screen
