@@ -120,7 +120,8 @@ pub fn refusal(rulings: &Rulings, path: &Path, level: Level) -> Option<&'static 
 }
 
 // A user ruling covers every file of the config folder; a same-file ruling the project files of
-// the folder that recorded it, not those of projects below it.
+// the folder that recorded it and of its .claude folder wherever that leads, not those of
+// projects below it.
 fn refuses(entry: &Entry, path: &Path, level: Level) -> bool {
     if entry.line == TEXT_OTHER_CONFIG_DIR {
         level == Level::User
@@ -129,7 +130,11 @@ fn refuses(entry: &Entry, path: &Path, level: Level) -> bool {
                 .as_deref()
                 .is_some_and(|dir| below(path, dir).is_some())
     } else if entry.line == TEXT_SAME_FILE {
-        level == Level::Project && entry.folder.as_deref().is_some_and(|f| own_file(path, f))
+        level == Level::Project
+            && (path == entry.file
+                || entry.folder.as_deref().is_some_and(|f| {
+                    own_file(path, f) || below(path, &real(&f.join(".claude"))).is_some()
+                }))
     } else {
         level == entry.level && path == entry.file
     }
@@ -221,6 +226,38 @@ mod tests {
         record(&r, Some(&home), &[(file, Level::Project, TEXT_SAME_FILE)]);
         let other = home.join(".CLAUDE/commands/new.md");
         assert_eq!(refusal(&r, &other, Level::Project), Some(TEXT_SAME_FILE));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_file_ruling_holds_through_a_linked_claude_folder() {
+        let (_t, home) = home();
+        let alpha = home.join("work/alpha");
+        fs_dirs(&alpha);
+        std::os::unix::fs::symlink(home.join(".claude"), alpha.join(".claude")).unwrap();
+        let file = real(&alpha.join(".claude/settings.json"));
+        let r = Rulings::default();
+        record(&r, Some(&alpha), &[(file, Level::Project, TEXT_SAME_FILE)]);
+        for path in [
+            alpha.join(".claude/settings.json"),
+            home.join(".claude/settings.json"),
+            home.join(".claude/agents/new.md"),
+            alpha.join(".claude/agents/new.md"),
+            alpha.join("CLAUDE.md"),
+        ] {
+            assert_eq!(
+                refusal(&r, &path, Level::Project),
+                Some(TEXT_SAME_FILE),
+                "{}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            refusal(&r, &home.join(".claude/settings.json"), Level::User),
+            None
+        );
+        let beta = home.join("work/beta/.claude/settings.json");
+        assert_eq!(refusal(&r, &beta, Level::Project), None);
     }
 
     #[cfg(unix)]

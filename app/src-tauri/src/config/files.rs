@@ -19,7 +19,7 @@ use super::types::{
 };
 use super::write::{
     check_target, config_route, decode, entry_at, known_folder, previewed, problem, read_capped,
-    ruled,
+    ruled, ruled_at,
 };
 use crate::NOT_AVAILABLE;
 use crate::editor::save::NOT_SAVED;
@@ -227,6 +227,7 @@ pub fn new_with(
     check_target(&path, &deps.roots(), deps.known)?;
     let entry = entry_at(deps, &path)?;
     ruled(deps, &entry.path, entry.level)?;
+    ruled(deps, &entry.path, target.level)?;
     if fs::symlink_metadata(&entry.path).is_ok() {
         let exists = vec![problem("", TEXT_EXISTS)];
         return previewed(deps, entry, None, None, None, None, false, exists);
@@ -242,6 +243,7 @@ pub fn new_with(
         true,
         Vec::new(),
     )
+    .map(|p| ruled_at(deps, p, target.level))
 }
 
 pub fn delete_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<Preview, String> {

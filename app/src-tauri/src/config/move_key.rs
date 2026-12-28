@@ -4,6 +4,7 @@ use std::path::Path;
 
 use peroun_config::document::{apply, parse};
 use peroun_config::limits::{MAX_ENV_VALUE_CHARS, MOVABLE_KEYS};
+use peroun_config::mask::MASK;
 use peroun_config::{Edit, ItemKind, Level};
 use peroun_edit::text::{Encoding, WriteEnds, encode, hash_hex};
 use serde_json::Value;
@@ -42,8 +43,7 @@ fn checked_name(raw: &str) -> Result<String, String> {
 
 fn key_in<'v>(settings: &'v Value, name: &str) -> Option<&'v str> {
     let value = settings.get("env")?.get(name)?.as_str()?;
-    (1..=MAX_ENV_VALUE_CHARS)
-        .contains(&value.chars().count())
+    ((1..=MAX_ENV_VALUE_CHARS).contains(&value.chars().count()) && !value.contains(MASK))
         .then_some(value)
 }
 
