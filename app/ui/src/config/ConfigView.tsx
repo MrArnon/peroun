@@ -3,6 +3,7 @@ import { withMarks } from "../changes/visible";
 import "./config.css";
 import type { ConfigViewProps } from "./ConfigViewSlot";
 import { configOpen } from "./configApi";
+import { OtherAgentsTabSlot } from "./OtherAgentsTabSlot";
 import { DrillView } from "./view/DrillView";
 import type { Drill } from "./view/drill";
 import { FilesTab } from "./view/FilesTab";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "settings", label: "Settings" },
   { id: "hooks", label: "Hooks" },
   { id: "files", label: "Files" },
+  { id: "other", label: "Other agents" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -199,6 +201,7 @@ export function ConfigView({ folders, visible, openEditor }: ConfigViewProps) {
             {props && tab === "settings" && <SettingsTab {...props} />}
             {props && tab === "hooks" && <HooksTab {...props} />}
             {props && tab === "files" && <FilesTab {...props} />}
+            {tab === "other" && <OtherAgentsTabSlot folder={folder} />}
           </div>
         </div>
       </div>

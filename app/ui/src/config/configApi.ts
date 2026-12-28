@@ -4,11 +4,17 @@ import type {
   ConfigOverview,
   ConfigSaved,
   ConfigTarget,
+  DeletedFile,
   HookInput,
   HookRun,
   ItemKind,
   Level,
+  OtherAgents,
+  OtherText,
+  PluginItems,
   Preview,
+  SampleSession,
+  SessionSample,
   SettingsEdit,
 } from "./types";
 
@@ -45,3 +51,18 @@ export const configHookSample = (hookId: string) =>
 // null: the owner cancelled the confirmation
 export const configHookRun = (hookId: string, sample: string) =>
   invoke<HookRun | null>("config_hook_run", { hookId, sample });
+export const configPluginItems = (folder: string | null) =>
+  invoke<PluginItems>("config_plugin_items", { folder });
+export const configDeleted = () => invoke<DeletedFile[]>("config_deleted");
+export const configRestoreDeleted = (deletedId: string, backupId: string) =>
+  invoke<Preview>("config_restore_deleted", { deletedId, backupId });
+export const configSampleSessions = (hookId: string) =>
+  invoke<SampleSession[]>("config_sample_sessions", { hookId });
+export const configSessionSample = (hookId: string, sessionKey: string) =>
+  invoke<SessionSample>("config_hook_session_sample", { hookId, sessionKey });
+export const configMoveKey = (itemId: string, name: string, profileName: string) =>
+  invoke<Preview>("config_move_key", { itemId, name, profileName });
+export const configOtherAgents = (folder: string | null) =>
+  invoke<OtherAgents>("config_other_agents", { folder });
+export const configOtherText = (itemId: string) =>
+  invoke<OtherText>("config_other_text", { itemId });
