@@ -22,8 +22,8 @@ files by `peroun-tables`' grant rules.
   (the positional chunk reader), the bodies of
   `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits` at the end of
   `crates/peroun-winproc/src/windows.rs` (one hunk; the rest of the file is frozen)
-- Tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,tree}.rs` (they run the program
-  cargo builds, `env!("CARGO_BIN_EXE_peroun-reader")`, with fixtures from
+- Tests: new `crates/peroun-reader/tests/{serve,memory,grant,seal,seal_limit,tree}.rs` (they run
+  the program cargo builds, `env!("CARGO_BIN_EXE_peroun-reader")`, with fixtures from
   `fixtures/viewers-4b/tables/` and Plan 4's `fixtures/viewers/`);
   `crates/peroun-winproc/tests/job_memory.rs` (`#[cfg(windows)]`),
   `crates/peroun-tables/tests/parquet_handle.rs` (Unix). The test author deletes
@@ -176,6 +176,10 @@ the spec's table (Interfaces, The reader's protocol).
 - `the_seal_fills_holes` (Unix, in `seal.rs`, in-process: nextest runs each test in its own
   process): with a descriptor closed below an open one, after `memory::seal()` opening a file and
   a socket both fail (P4-S2 E1's hole case).
+- `the_open_file_limit_leaves_out_the_listing` (Unix, in-process, its own binary
+  `seal_limit.rs`, added by the implementer): with every descriptor below the next one filled,
+  after `memory::seal()` the open-file limit is the highest open descriptor + 1, so the
+  descriptor that listed them is not counted, and opening a file fails.
 - `sealed_parquet_reads_every_column` (Unix): after `open` of
   `fixtures/viewers-4b/tables/wide.parquet` (40 columns, 4 row groups), the sealed reader pages
   the first and the last row group, sorts on the last column and filters on a text column, each
