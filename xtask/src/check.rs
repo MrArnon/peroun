@@ -435,14 +435,32 @@ fn nextest(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
-/// Neither run's tests are compiled out: the first lists a `parquet_off` test, the second a
-/// `parquet` one.
+// The test binaries a `cargo nextest list` names, by the part after their crate.
+fn listed_binaries(list: &str) -> impl Iterator<Item = &str> {
+    list.lines().filter_map(|line| {
+        let id = line.split_whitespace().next()?.trim_end_matches(':');
+        id.split_once("::").map(|(_, binary)| binary)
+    })
+}
+
+fn is_parquet_binary(binary: &str) -> bool {
+    binary.starts_with("parquet") && binary != "parquet_off"
+}
+
+/// Neither run's tests are compiled out: the first lists a `parquet_off` test and no Parquet
+/// one, the second a Parquet test and no `parquet_off` one.
 pub fn check_markers(first_list: &str, second_list: &str) -> Result<(), String> {
-    if !first_list.contains("parquet_off") {
+    if !listed_binaries(first_list).any(|b| b == "parquet_off") {
         return Err("the first test run lists no parquet_off test".into());
     }
-    if !second_list.contains("parquet") {
+    if listed_binaries(first_list).any(is_parquet_binary) {
+        return Err("the first test run builds peroun-tables with parquet".into());
+    }
+    if !listed_binaries(second_list).any(is_parquet_binary) {
         return Err("the second test run lists no parquet test".into());
+    }
+    if listed_binaries(second_list).any(|b| b == "parquet_off") {
+        return Err("the second test run builds peroun-tables without parquet".into());
     }
     Ok(())
 }
@@ -484,11 +502,17 @@ fn test_programs(root: &Path) -> Result<Vec<(&'static str, PathBuf)>, Outcome> {
     ])
 }
 
+/// A run's arguments as the `cargo nextest list` of the same tests; `list` takes no
+/// `--no-tests`.
+pub fn list_invocation<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    args.iter()
+        .filter(|a| !a.starts_with("--no-tests"))
+        .map(|a| if *a == "run" { "list" } else { *a })
+        .collect()
+}
+
 fn listed(root: &Path, args: &[&str]) -> Result<String, String> {
-    let list: Vec<&str> = args
-        .iter()
-        .map(|a| if *a == "run" { "list" } else { a })
-        .collect();
+    let list = list_invocation(args);
     let out = cmd(root, "cargo", &list)
         .stderr(Stdio::inherit())
         .output()
@@ -697,6 +721,22 @@ fn coverage(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
+/// The coverage runs before the report: `--no-report` keeps old profiles, so they are cleaned
+/// first.
+pub fn coverage_invocations<'a>(runs: &[Vec<&'a str>]) -> Vec<Vec<&'a str>> {
+    let mut out = vec![vec!["llvm-cov", "clean", "--workspace"]];
+    for run_args in runs {
+        let mut args = vec!["llvm-cov", "nextest", "--no-report"];
+        args.extend(
+            run_args
+                .iter()
+                .filter(|a| !matches!(**a, "nextest" | "run")),
+        );
+        out.push(args);
+    }
+    out
+}
+
 fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     let out = root.join("target/llvm-cov/summary.json");
     if let Some(dir) = out.parent()
@@ -713,13 +753,7 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         Ok(r) => r,
         Err(o) => return o,
     };
-    for run_args in &runs {
-        let mut args = vec!["llvm-cov", "nextest", "--no-report"];
-        args.extend(
-            run_args
-                .iter()
-                .filter(|a| !matches!(**a, "nextest" | "run")),
-        );
+    for args in coverage_invocations(&runs) {
         let mut c = cmd(root, "cargo", &args);
         c.envs(programs.iter().map(|(k, v)| (*k, v)));
         c.stdout(Stdio::null());
@@ -844,6 +878,50 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
 #[cfg(test)]
 mod step_tests {
     use super::*;
+
+    #[test]
+    fn the_test_lists_take_no_no_tests_flag() {
+        for args in nextest_invocations() {
+            let list = list_invocation(&args);
+            assert_eq!(&list[..2], ["nextest", "list"], "{list:?}");
+            assert!(
+                !list.iter().any(|a| a.starts_with("--no-tests")),
+                "{list:?}"
+            );
+            assert_eq!(list.len(), args.len() - 1, "{list:?}");
+        }
+    }
+
+    #[test]
+    fn coverage_cleans_before_its_runs() {
+        let runs = nextest_invocations();
+        let all = coverage_invocations(&runs);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0], ["llvm-cov", "clean", "--workspace"]);
+        for args in &all[1..] {
+            assert_eq!(&args[..3], ["llvm-cov", "nextest", "--no-report"]);
+            assert!(!args.contains(&"run"), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn markers_read_the_binaries_of_a_real_list() {
+        let off = "peroun-tables csv_table::tests::fake\n\
+            peroun-tables::find_order find_over_sorted_parquet_and_csv\n\
+            peroun-tables::parquet_off parquet_is_refused_by_its_magic_or_its_name\n";
+        let on = "peroun-tables::find_order find_over_sorted_parquet_and_csv\n\
+            peroun-tables::parquet parquet_schema_and_rows\n\
+            peroun-reader::bin/peroun-reader serve::tests::fake\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        assert!(
+            check_markers(off, off).is_err(),
+            "a second run without parquet"
+        );
+        assert!(check_markers(on, on).is_err(), "a first run with parquet");
+        let both = format!("{off}{on}");
+        assert!(check_markers(off, &both).is_err());
+        assert!(check_markers(&both, on).is_err());
+    }
 
     #[test]
     fn markdownlint_runs_in_fast_mode() {
