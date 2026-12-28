@@ -132,6 +132,11 @@ test("edit_tool_shows_diff", async () => {
       },
     ],
   });
+  const rows = screen
+    .getAllByRole("button", { expanded: false })
+    .filter((b) => b.closest(".tool-card") !== null);
+  expect(rows).toHaveLength(1);
+  fireEvent.click(rows[0]);
   await screen.findByRole("figure", { name: "Diff" });
   const diff = screen.getByRole("figure", { name: "Diff" });
   // Lines may wrap changed words in marks, so match each line's whole text.
