@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Offers Peroun in the system's Open with list; never makes it a type's default. -->
+<!-- Offers Peroun in the system's Open with list; never makes it a type's default.
+     The command names the binary as [!Path], as the bundler's own associations do: this component
+     sits outside the binary's feature, where a [#Path] reference fails validation. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <DirectoryRef Id="INSTALLDIR">
       <Component Id="PerounOpenWith" Guid="4F373BE8-BF6C-4B66-867D-811F4B661E71">
         <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document" Name="FriendlyTypeName" Type="string" Value="Peroun document" KeyPath="yes" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document\shell\open\command" Type="string" Value="&quot;[#Path]&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document\shell\open\command" Type="string" Value="&quot;[!Path]&quot; &quot;%1&quot;" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.pdf\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.csv\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
         <RegistryValue Root="HKLM" Key="Software\Classes\.tsv\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />

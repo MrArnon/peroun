@@ -427,12 +427,14 @@ fn windows_fragment_writes_open_with_only() {
     );
     let command = row(&format!(r"{class}\shell\open\command"), None)
         .expect("no default value for the class's open command");
+    // `[!Path]`, as the bundler's own associations write it: validation refuses a `[#Path]`
+    // reference from a component outside the binary's feature.
     assert_eq!(
         command.get("Value").map(String::as_str),
-        Some(r#""[#Path]" "%1""#)
+        Some(r#""[!Path]" "%1""#)
     );
 
-    // WiX fragments are not templated, so the MSI cannot name the binary.
+    // The bundler compiles a WiX fragment as written, so the MSI cannot name the binary.
     assert!(
         !wxs.contains("SupportedTypes"),
         "the WiX fragment writes SupportedTypes"
