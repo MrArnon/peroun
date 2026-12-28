@@ -124,6 +124,17 @@ impl ViewerState {
         self.open(granted, true, Origin::Picked)
     }
 
+    /// A file the system dropped, granted as a picked file but with itself as root.
+    pub fn admit_dropped(&self, path: &Path) -> Result<(String, Granted), String> {
+        let real = regular_file(path).ok_or(REFUSED)?;
+        let granted = Granted {
+            root: real.clone(),
+            path: real,
+        };
+        self.grant(&granted, Origin::Picked);
+        self.open(granted, true, Origin::Picked)
+    }
+
     /// A config file, granted with itself as root, so nothing beside it opens from its tab.
     pub fn admit_config(&self, path: &Path) -> Result<(String, Granted), String> {
         let real = regular_file(path).ok_or(REFUSED)?;

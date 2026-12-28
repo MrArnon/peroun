@@ -82,7 +82,7 @@ pub fn open_dropped_with(
     let mut failed = None;
     for path in files {
         match state
-            .admit_picked(path)
+            .admit_dropped(path)
             .and_then(|admitted| facts(state, admitted))
         {
             Ok(file) => opened.push(file),

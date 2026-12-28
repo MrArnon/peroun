@@ -1233,7 +1233,15 @@ hosted-runner file; until it reports, the Windows defaults below stand.
 
 ## Amendments from the final review
 
-None yet.
+Made on 2026-12-28 while merging the lanes, under the owner's delegation; each is decision — why
+— cost if wrong, and names the passages it changed.
+
+1. **In this plan only a drop narrows the grant to the file itself; Open File… keeps its shipped
+   grant, the picked file's folder, and narrowing it moves to P4-T38.** (Decision 35's "Open
+   File… behaves the same way"; Section 11's Security, where a dropped file is its own root and
+   no longer "as the core's dialog grants a picked file".) — A frozen test pins Open File's shipped
+   grant, and a drop is the new, riskier path. — Open File keeps letting the viewer read the
+   picked file's neighbours, as it has since its release.
 
 ## Plan 4c
 
@@ -1242,4 +1250,5 @@ A follow-up plan (`plan-4c-viewers-second-follow-up`, task P4-T38, planned) hold
 (only with a sandbox the owner approves), the slide shapes left out, the PDF standard fonts, an
 interactive preview pane on Windows, an in-pane preview on Linux, SQL on `.xlsx` without the
 tool's extension, SQL on `.xls`, `.xlsb` and `.ods`, and an operating-system sandbox for the
-reader.
+reader. It also narrows Open File… to the picked file as its own root (amendment 1 of the final
+review).
