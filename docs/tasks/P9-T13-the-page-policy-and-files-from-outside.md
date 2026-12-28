@@ -2,10 +2,10 @@
 id: P9-T13
 title: "The page policy, declared types and files from outside"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: 7a75ae2cb43e2c6565d11a5571411e3d091e212d
+feat_commit: 8a559affbcfd6546d077a267ad1728fadbd61cdb
 ---
 
 # P9-T13: The page policy, declared types and files from outside
@@ -89,7 +89,8 @@ equals the app's config but for that key, its relative paths aside), and the app
   `NSIS_HOOK_POSTINSTALL` and `NSIS_HOOK_PREUNINSTALL` macros) and the WiX fragment
   (`open-with.wxs`) write, for the same extension list, only:
   `Software\Classes\.<ext>\OpenWithProgids` value `Peroun.Document` (empty data);
-  `Software\Classes\Applications\<main binary>.exe\SupportedTypes` value `.<ext>`;
+  `Software\Classes\Applications\<main binary>.exe\SupportedTypes` value `.<ext>` (the NSIS hook
+  only; the WiX fragment holds no `SupportedTypes` key, spec Design 12);
   `Software\Classes\Peroun.Document\shell\open\command` default
   `"<install dir>\<main binary>.exe" "%1"` and its `FriendlyTypeName`; all removed on uninstall. The
   NSIS hook writes under `SHCTX`, so it follows the installer's `installMode`, and names the binary
@@ -104,9 +105,11 @@ equals the app's config but for that key, its relative paths aside), and the app
   `WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".<ext>"
   ""`, the class's `FriendlyTypeName`, and on uninstall `DeleteRegValue` of the `OpenWithProgids`
   value and `DeleteRegKey` of the application's and the class's keys; the WiX component
-  `PerounOpenWith` with the same rows under `Root="HKLM"`, the command through `[#Path]`, named in
-  `componentRefs`. Whether WiX takes an empty `Value` is checked by the hosted runner's build; if
-  it is refused, the class name is the data (Windows reads only the value's name).
+  `PerounOpenWith` with the `OpenWithProgids` and class rows under `Root="HKLM"` and no
+  `SupportedTypes` key, the command through `[!Path]` (a `[#Path]` reference from outside the
+  binary's feature fails validation), named in `componentRefs`. Whether WiX takes an empty
+  `Value` is checked by the hosted runner's build; if it is refused, the class name is the data
+  (Windows reads only the value's name).
 - Linux: the committed template `linux/peroun.desktop` (the bundler's default fields, with its
   `{{exec}}`, `{{icon}}` and `{{name}}` placeholders as P9-S1 E6 reads them) has no `MimeType` line,
   and its `Exec` line ends in `%F`, so "Open with other application" passes the files. P9-S1 E6:
@@ -197,9 +200,10 @@ type OutsideFiles = { paths: string[]; foldersSkipped: number };
 - `mac_types_are_viewer_alternate`: every listed extension is declared once in the macOS config,
   role `Viewer`, rank `Alternate`, with a MIME type; the text and source-code content types are
   declared with rank `Alternate`; the base and the other platforms' configs declare none.
-- `windows_hooks_never_write_a_default`: the NSIS hook and the WiX fragment, read as text, write
-  only `OpenWithProgids`, `SupportedTypes` and the document class for every listed extension, and
-  remove them on uninstall; no line writes the default value of `Software\Classes\.<ext>` or a
+- `windows_hooks_never_write_a_default`: the NSIS hook writes only `OpenWithProgids`,
+  `SupportedTypes` and the document class for every listed extension, and the WiX fragment only
+  `OpenWithProgids` and the document class, with no `SupportedTypes` key; both remove them on
+  uninstall; no line writes the default value of `Software\Classes\.<ext>` or a
   `UserChoice` key.
 - `linux_desktop_file_has_no_mime_types`: the committed `linux/peroun.desktop` has no `MimeType`
   line and an `Exec` line with `%F`, and the Linux config names it as both the deb's and the rpm's
@@ -237,6 +241,6 @@ type OutsideFiles = { paths: string[]; foldersSkipped: number };
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T13)`.
-- [ ] Implementer until green; `cargo xtask check` and `cargo xtask windows-check`; `feat(P9-T13)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the Windows run.
+- [x] Test author: the tests above; commit `test(P9-T13)`.
+- [x] Implementer until green; `cargo xtask check` and `cargo xtask windows-check`; `feat(P9-T13)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the Windows run.

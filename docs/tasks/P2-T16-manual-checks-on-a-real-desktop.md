@@ -554,7 +554,8 @@ P9-S1 E9, `docs/spikes/s12-release-1-0-probe.md`):
   running; `open -a Peroun <file>` with Peroun closed (cold launch) and running (warm: the system
   sends an open event, no second launch); several files at once; a name with a space and a
   non-ASCII letter. Each opens in the focused pane as its own root; a folder gives the notice.
-  Write down any launch argument that starts with `-psn_`.
+  With Peroun running and minimized, the window comes forward with the file open. Write down any
+  launch argument that starts with `-psn_`.
 - [ ] Windows and Linux: a second launch with a file argument (`Peroun.exe <file>`, the desktop
   file's "Open with"), with Peroun running: the file opens in the running window.
 - [ ] After installing on Windows (both installers) and Linux (deb, rpm, AppImage): a `.json` and a

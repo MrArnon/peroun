@@ -2,10 +2,10 @@
 id: P9-T04
 title: "The message box's row, slash commands and the context line"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T03]
-test_commit: null
-feat_commit: null
+test_commit: 99bec89582defc908b0c4bd162663c4c59d18d69
+feat_commit: eab185146567ad01f830e73dc2badec006cd4ffe
 ---
 
 # P9-T04: The message box's row, slash commands and the context line
@@ -104,6 +104,6 @@ a plugin item by its own name, and the accepted command keeps its full name.
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T04)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T04)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the lane's first-chunk allowance.
+- [x] Test author: the tests above; commit `test(P9-T04)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T04)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the lane's first-chunk allowance.

@@ -479,6 +479,9 @@ fn page_policy_run(root: &Path) -> Outcome {
             "peroun",
             "--features",
             "tauri/custom-protocol",
+            // The filter picks tests at run time only; this builds just the one binary.
+            "--test",
+            "page_policy",
             "-E",
             "binary(page_policy)",
             "--locked",

@@ -44,8 +44,8 @@ const textOf = (m: Dict): string => {
     .join("");
 };
 
-// The agent as P9-S1 E1 saw it: it answers nothing until its start hooks end, and sends its
-// init frame only once the hooks have ended and it has read the first prompt.
+// The agent as the release probe saw it: it answers nothing until its start hooks end, and sends
+// its init frame only once the hooks have ended and it has read the first prompt.
 const makeAgent = (
   o: { models?: "held" | "absent"; behave?: Partial<Record<Control, Behave>> } = {},
 ) => {

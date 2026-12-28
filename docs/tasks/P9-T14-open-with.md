@@ -2,10 +2,10 @@
 id: P9-T14
 title: "Open with"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T13]
-test_commit: null
-feat_commit: null
+test_commit: cfaeaced652f324b1a67a71cdad3162fd396582c
+feat_commit: 290b5f53fab95fa5bfeb152d721326f9305c43b8
 ---
 
 # P9-T14: Open with
@@ -161,7 +161,7 @@ or start an application.
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T14)`.
-- [ ] Implementer until green; `cargo xtask check` and `cargo xtask windows-check`; `feat(P9-T14)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the Windows run, the `openWith`
+- [x] Test author: the tests above; commit `test(P9-T14)`.
+- [x] Implementer until green; `cargo xtask check` and `cargo xtask windows-check`; `feat(P9-T14)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the Windows run, the `openWith`
   budget.

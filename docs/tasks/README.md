@@ -233,19 +233,19 @@ files, not the table.
 | [P9-S1](P9-S1-release-1-0-probe.md) | Release 1.0 probe | plan-9-release-1-0 | done | P4-T36, P8-T26 |
 | [P9-T01](P9-T01-release-1-0.md) | Release 1.0 (Plan 9) | plan-9-release-1-0 | todo | P9-T16 |
 | [P9-T02](P9-T02-interfaces-and-room.md) | Interfaces and room | plan-9-release-1-0 | done | P9-S1 |
-| [P9-T03](P9-T03-the-agent-s-options-before-the-first-turn.md) | The agent's options before the first turn | plan-9-release-1-0 | todo | P9-T02 |
-| [P9-T04](P9-T04-the-message-box-row-slash-commands-and-the-context-line.md) | The message box's row, slash commands and the context line | plan-9-release-1-0 | todo | P9-T03 |
-| [P9-T05](P9-T05-tool-details-folded.md) | Tool details folded | plan-9-release-1-0 | todo | P9-T02 |
-| [P9-T06](P9-T06-the-background-tasks-bar.md) | The background tasks bar | plan-9-release-1-0 | todo | P9-T05 |
-| [P9-T07](P9-T07-the-editor-s-find-bar.md) | The editor's find bar | plan-9-release-1-0 | todo | P9-T02 |
-| [P9-T08](P9-T08-the-search-field-controls-and-the-transcript-buttons.md) | The search field, controls and the transcript buttons | plan-9-release-1-0 | todo | P9-T07 |
-| [P9-T09](P9-T09-a-file-s-own-repository-and-new-files.md) | A file's own repository and new files | plan-9-release-1-0 | todo | P9-T08 |
-| [P9-T10](P9-T10-resizable-panes.md) | Resizable panes | plan-9-release-1-0 | todo | P9-T02 |
-| [P9-T11](P9-T11-drag-from-the-file-tree.md) | Drag from the file tree | plan-9-release-1-0 | todo | P9-T10 |
-| [P9-T12](P9-T12-nested-repositories-in-the-tree.md) | Nested repositories in the tree | plan-9-release-1-0 | todo | P9-T11 |
-| [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) | The page policy, declared types and files from outside | plan-9-release-1-0 | todo | P9-T02 |
-| [P9-T14](P9-T14-open-with.md) | Open with | plan-9-release-1-0 | todo | P9-T13 |
-| [P9-T15](P9-T15-notifications.md) | Notifications | plan-9-release-1-0 | todo | P9-T02 |
+| [P9-T03](P9-T03-the-agent-s-options-before-the-first-turn.md) | The agent's options before the first turn | plan-9-release-1-0 | done | P9-T02 |
+| [P9-T04](P9-T04-the-message-box-row-slash-commands-and-the-context-line.md) | The message box's row, slash commands and the context line | plan-9-release-1-0 | done | P9-T03 |
+| [P9-T05](P9-T05-tool-details-folded.md) | Tool details folded | plan-9-release-1-0 | done | P9-T02 |
+| [P9-T06](P9-T06-the-background-tasks-bar.md) | The background tasks bar | plan-9-release-1-0 | done | P9-T05 |
+| [P9-T07](P9-T07-the-editor-s-find-bar.md) | The editor's find bar | plan-9-release-1-0 | done | P9-T02 |
+| [P9-T08](P9-T08-the-search-field-controls-and-the-transcript-buttons.md) | The search field, controls and the transcript buttons | plan-9-release-1-0 | done | P9-T07 |
+| [P9-T09](P9-T09-a-file-s-own-repository-and-new-files.md) | A file's own repository and new files | plan-9-release-1-0 | done | P9-T08 |
+| [P9-T10](P9-T10-resizable-panes.md) | Resizable panes | plan-9-release-1-0 | done | P9-T02 |
+| [P9-T11](P9-T11-drag-from-the-file-tree.md) | Drag from the file tree | plan-9-release-1-0 | done | P9-T10 |
+| [P9-T12](P9-T12-nested-repositories-in-the-tree.md) | Nested repositories in the tree | plan-9-release-1-0 | done | P9-T11 |
+| [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) | The page policy, declared types and files from outside | plan-9-release-1-0 | done | P9-T02 |
+| [P9-T14](P9-T14-open-with.md) | Open with | plan-9-release-1-0 | done | P9-T13 |
+| [P9-T15](P9-T15-notifications.md) | Notifications | plan-9-release-1-0 | done | P9-T02 |
 | [P9-T16](P9-T16-verification-and-1-0-0.md) | Verification and 1.0.0 | plan-9-release-1-0 | todo | P9-T04, P9-T06, P9-T09, P9-T12, P9-T14, P9-T15 |
 | [P9-T17](P9-T17-after-1-0.md) | After 1.0.0 | plan-9b-after-1-0 | planned | P9-T16 |
 
@@ -257,5 +257,5 @@ files, not the table.
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
-- Plan 9: 2/18 done
+- Plan 9: 15/18 done
 <!-- progress:end -->

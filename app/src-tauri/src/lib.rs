@@ -102,12 +102,22 @@ fn start_viewer_threads(app: tauri::AppHandle) {
 }
 
 /// Keeps paths opened from outside; once the window exists the page is told to take them.
-fn record_outside(app: &tauri::AppHandle, found: outside::Found) {
+fn record_outside(app: &tauri::AppHandle, found: outside::Found) -> bool {
     let Some(log) = app.try_state::<outside::OutsideLog>() else {
-        return;
+        return false;
     };
-    if log.record(found) > 0 && app.get_webview_window("main").is_some() {
+    let kept = log.record(found) > 0;
+    if kept && app.get_webview_window("main").is_some() {
         let _ = app.emit("outside-files", ());
+    }
+    kept
+}
+
+fn bring_forward(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -123,11 +133,7 @@ pub fn run() {
                 app,
                 outside::paths_from_args(&args, std::path::Path::new(&cwd)),
             );
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            bring_forward(app);
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -399,7 +405,9 @@ pub fn run() {
             // On a cold launch this can come before setup; only the builder's log exists then.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
-                record_outside(app, outside::paths_from_urls(&urls));
+                if record_outside(app, outside::paths_from_urls(&urls)) {
+                    bring_forward(app);
+                }
             }
             tauri::RunEvent::Exit => {
                 if let Some(state) = app.try_state::<AppState>() {

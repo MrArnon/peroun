@@ -2,10 +2,10 @@
 id: P9-T09
 title: "A file's own repository and new files"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T08]
-test_commit: null
-feat_commit: null
+test_commit: d0d176bc1c85c0d06338798d06290590b3742213
+feat_commit: 7cc0f92f800a271b1157f9b87683089ce975787f
 ---
 
 # P9-T09: A file's own repository and new files
@@ -76,6 +76,6 @@ existing viewer tests do, never in the owner's folders.
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T09)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T09)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate.
+- [x] Test author: the tests above; commit `test(P9-T09)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T09)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate.

@@ -4,8 +4,8 @@ title: "Interfaces and room"
 plan: plan-9-release-1-0
 status: done
 depends_on: [P9-S1]
-test_commit: 56127706
-feat_commit: b9e7e174
+test_commit: 561277067ed60010f1b8aaee694778f9f7ba4467
+feat_commit: b9e7e174a1e2c3a61b7122978e8c3cd52f408d50
 ---
 
 # P9-T02: Interfaces and room
@@ -214,4 +214,4 @@ tauri::Builder::default().manage(outside::OutsideLog::default()) /* … */ .setu
 - [x] Window calls and the signal; measure the first chunk; record it here.
 - [x] CSS moves; the style comparison.
 - [x] Types, constants, commands, stubs, wires, budgets; stub tests.
-- [ ] `cargo xtask check`; commit `test(P9-T02)` then `feat(P9-T02)`.
+- [x] `cargo xtask check`; commit `test(P9-T02)` then `feat(P9-T02)`.

@@ -2,10 +2,10 @@
 id: P9-T11
 title: "Drag from the file tree"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T10]
-test_commit: null
-feat_commit: null
+test_commit: 99641a2f5da4b4e064cdb2809d9a90c83cee4cc0
+feat_commit: 472982343b2314eb6ed6cd136cb4b1f9b66cd3e9
 ---
 
 # P9-T11: Drag from the file tree
@@ -129,7 +129,7 @@ Rust tests use temporary folders as known folders; UI tests drive pointer events
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T11)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T11)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the `treeDrag` and `ExplorerPanel`
+- [x] Test author: the tests above; commit `test(P9-T11)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T11)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the `treeDrag` and `ExplorerPanel`
   budgets.

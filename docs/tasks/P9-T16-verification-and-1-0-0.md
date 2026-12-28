@@ -199,9 +199,12 @@ row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carr
   publishes as before. So a tag on `release/1.0.0` is never the latest, not even for a moment.
 - **The Windows installer takes no default.** A step in the build job after the build, Windows rows
   only (so the `release-dry/` dry run runs it too), reads every generated `installer.nsi` under
-  `target/<target>/release/nsis/` and fails with `::error::` when one holds `APP_ASSOCIATE` or
-  writes the default value of `Software\Classes\.<ext>` (a `WriteRegStr` to such a key with an
-  empty value name); it fails too when it finds no `installer.nsi`.
+  `target/<target>/release/nsis/` and `windows/open-with.nsh` (which `installer.nsi` includes by
+  absolute path) and fails with `::error::` when one holds `!insertmacro APP_ASSOCIATE` (the
+  `FileAssociation.nsh` beside it defines the macro, so the folder is not searched as a whole) or
+  writes the default value of a `Software\Classes\.<ext>` key (a `WriteRegStr` to such a key with
+  an empty value name; the class's `shell\open\command` default is expected); it fails too when it
+  finds no `installer.nsi`.
 - `release_workflow_marks_off_main_tags_prerelease` (in `xtask/tests/release_workflow.rs`, beside
   `release_workflow_shape`): the publish job's checkout has `fetch-depth: 0`, a step fetches
   `main` before the create step, the create step runs `merge-base --is-ancestor` and passes

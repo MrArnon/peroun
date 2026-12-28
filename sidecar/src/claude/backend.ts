@@ -422,8 +422,10 @@ export function createClaudeBackend(
           picked?.level ?? guessedEffort() ?? reported?.level ?? appliedEffort?.level ?? null;
         return clampEffort(wanted, row?.effortLevels ?? []);
       };
+      // The first list waits for a queued model or effort pick, so it shows the applied value.
+      let listDue = false;
       const emitModels = () => {
-        if (!rows || closed) return;
+        if (!rows || closed || listDue) return;
         const models = rows.map((r) => ({ ...r }));
         emit({ kind: "models", models, current, effort });
       };
@@ -446,6 +448,8 @@ export function createClaudeBackend(
       const outbox: [OptionKind, string][] = [];
       let sending = false;
       let modeFailure: string | null = null;
+      // The mode the settings files name, once read.
+      let filesMode: string | null = null;
       const calls: Record<OptionKind, (value: string) => Promise<void>> = {
         model: (model) => (q.setModel as (m: string) => Promise<void>)(model),
         effort: (level) =>
@@ -489,6 +493,12 @@ export function createClaudeBackend(
         const returned = returnHeld();
         const tail = returned ? "; your message was not sent" : "";
         emit({ kind: "notice", text: `Could not set the mode: ${failure}${tail}` });
+        modePicked = false;
+        const known = state.mode ?? requested ?? filesMode;
+        if (known) {
+          settingsModeSent = true;
+          emit({ kind: "modeChanged", mode: known });
+        } else emit({ kind: "optionsQueued" });
       };
       const sendOne = async (kind: OptionKind, value: string): Promise<string | null> => {
         try {
@@ -505,9 +515,15 @@ export function createClaudeBackend(
         for (let next = outbox.shift(); next && !closed; next = outbox.shift()) {
           const [kind, value] = next;
           const reason = await sendOne(kind, value);
-          if (closed || reason === null) continue;
+          if (closed) continue;
           if (kind === "mode") modeFailure = reason;
-          else emit({ kind: "notice", text: `Could not set the ${kind}: ${reason}` });
+          else if (reason !== null) {
+            emit({ kind: "notice", text: `Could not set the ${kind}: ${reason}` });
+          }
+          if (listDue && !outbox.some(([k]) => k === "model" || k === "effort")) {
+            listDue = false;
+            updateModels(true);
+          }
         }
         sending = false;
         if (!closed) settleHeld();
@@ -554,11 +570,12 @@ export function createClaudeBackend(
         try {
           rows = modelRows(await q.supportedModels());
           answered = true;
-          updateModels(true);
         } catch {
           rows = null;
         }
+        listDue = rows !== null && (pending.model !== undefined || pending.effort !== undefined);
         endWaiting();
+        if (!listDue) updateModels(true);
       };
       void announceModels();
       // Init frames carry the session's current model and effort; the newest one wins.
@@ -581,11 +598,13 @@ export function createClaudeBackend(
         emit({ kind: "settingsMode", mode });
       };
       const fromProfile = profileMode(p.settings);
+      filesMode = fromProfile;
       if (fromProfile) queueMicrotask(() => announceSettingsMode(fromProfile));
       void within(() => readSettings(p.cwd), SETTINGS_READ_TIMEOUT_MS, UNKNOWN_SETTINGS).then(
         (read) => {
           if (closed) return;
           snapshot = read;
+          filesMode = fromProfile ?? read.mode;
           if (!fromProfile) announceSettingsMode(read.mode);
           updateModels();
         },

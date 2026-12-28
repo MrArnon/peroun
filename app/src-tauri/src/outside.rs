@@ -75,15 +75,24 @@ impl OutsideLog {
     }
 
     pub fn claim(&self, path: &Path) -> bool {
+        self.claim_where(|g| g == path).is_some()
+    }
+
+    // The page holds each path as text, so a name that is not UTF-8 comes back in its lossy form.
+    fn claim_text(&self, text: &str) -> Option<PathBuf> {
+        self.claim_where(|g| g == Path::new(text))
+            .or_else(|| self.claim_where(|g| g.to_str().is_none() && g.to_string_lossy() == text))
+    }
+
+    fn claim_where(&self, matches: impl Fn(&Path) -> bool) -> Option<PathBuf> {
         let mut guard = self.lock();
         let p = &mut *guard;
         for list in [&mut p.given, &mut p.recorded] {
-            if let Some(at) = list.iter().position(|g| g == path) {
-                list.remove(at);
-                return true;
+            if let Some(at) = list.iter().position(|g| matches(g)) {
+                return Some(list.remove(at));
             }
         }
-        false
+        None
     }
 }
 
@@ -96,7 +105,10 @@ pub fn paths_from_args(args: &[OsString], cwd: &Path) -> Found {
         }
         // Drops `.` parts and repeated separators, which a long argument may hold.
         let given: PathBuf = Path::new(arg).components().collect();
-        add(&mut found, &cwd.join(given));
+        let path = cwd.join(given);
+        if path.as_os_str().as_encoded_bytes().len() <= OUTSIDE_PATH_MAX {
+            add(&mut found, &path);
+        }
     }
     found
 }
@@ -189,14 +201,18 @@ pub fn open_outside_with(
     log: &OutsideLog,
     path: &str,
 ) -> Result<ViewerFile, String> {
-    let given = Path::new(path);
-    if path.is_empty() || !log.claim(given) {
+    let claimed = if path.is_empty() {
+        None
+    } else {
+        log.claim_text(path)
+    };
+    let Some(given) = claimed else {
         return Err(NOT_FROM_OUTSIDE.into());
-    }
-    if std::fs::metadata(given).is_ok_and(|m| m.is_dir()) {
+    };
+    if std::fs::metadata(&given).is_ok_and(|m| m.is_dir()) {
         return Err(FOLDER_FROM_OUTSIDE.into());
     }
-    let (id, granted) = state.admit_dropped(given)?;
+    let (id, granted) = state.admit_dropped(&given)?;
     let file = file_facts(id.clone(), &granted, &[]).inspect_err(|_| state.close(&id))?;
     state.record_kind(&id, file.kind.clone());
     Ok(file)

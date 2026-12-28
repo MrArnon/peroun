@@ -2,10 +2,10 @@
 id: P9-T10
 title: "Resizable panes"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: 715a4c5bc154aa09d58fdc73b02a20779dc44fa7
+feat_commit: a543b06dc77f6f94ca623e4f8ae958838956257b
 ---
 
 # P9-T10: Resizable panes
@@ -97,7 +97,7 @@ Tests give `root` a fake bounding box (jsdom has no layout).
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T10)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T10)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the lane's first-chunk allowance
+- [x] Test author: the tests above; commit `test(P9-T10)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T10)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the lane's first-chunk allowance
   and the `PaneDividers` budget.

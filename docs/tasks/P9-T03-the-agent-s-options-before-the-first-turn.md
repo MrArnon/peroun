@@ -2,10 +2,10 @@
 id: P9-T03
 title: "The agent's options before the first turn"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: aea6caf2d6aef5ff90e79a94417e995fadd01734
+feat_commit: 8d23f96cd3b6e3926d18b7d1672660d8aea3294f
 ---
 
 # P9-T03: The agent's options before the first turn
@@ -187,6 +187,6 @@ asked.
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T03)`.
-- [ ] Implementer: sidecar, then UI, until green; `cargo xtask check`; `feat(P9-T03)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate.
+- [x] Test author: the tests above; commit `test(P9-T03)`.
+- [x] Implementer: sidecar, then UI, until green; `cargo xtask check`; `feat(P9-T03)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate.

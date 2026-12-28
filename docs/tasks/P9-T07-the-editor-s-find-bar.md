@@ -2,10 +2,10 @@
 id: P9-T07
 title: "The editor's find bar"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: 6089a86008688e10c8bad08a4f12a4f997beb8fd
+feat_commit: 9dfba150d741ab0f248ec2543e9ff336e5f86be4
 ---
 
 # P9-T07: The editor's find bar
@@ -83,6 +83,6 @@ export function matchCount(state: EditorState, query: SearchQuery, cap?: number)
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T07)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T07)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the `EditorView` budget.
+- [x] Test author: the tests above; commit `test(P9-T07)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T07)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the `EditorView` budget.

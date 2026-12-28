@@ -58,6 +58,10 @@ function prompt(id, key, params) {
     setTimeout(() => event(key, turnEnd()), 300);
     return;
   }
+  if (text === "returned") {
+    event(key, { kind: "promptsReturned", prompts: [{ uuid: params.uuid, text }] });
+    return;
+  }
   if (text === "tasks") {
     for (const [taskId, status] of [
       ["t1", "pending"],

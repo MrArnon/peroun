@@ -2,10 +2,10 @@
 id: P9-T08
 title: "The search field, controls and the transcript buttons"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T07]
-test_commit: null
-feat_commit: null
+test_commit: fe9d162f4bdafb9d557e1f6c9ef3ec1a451261a5
+feat_commit: 34cf80ef4311561a0083b336b45a04cd9067a4c4
 ---
 
 # P9-T08: The search field, controls and the transcript buttons
@@ -73,6 +73,6 @@ export function bareControls(root: ParentNode, style: (el: Element) => CSSStyleD
 
 ## Steps
 
-- [ ] Test author: the tests above; commit `test(P9-T08)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T08)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate, the initial CSS within its budget.
+- [x] Test author: the tests above; commit `test(P9-T08)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T08)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate, the initial CSS within its budget.

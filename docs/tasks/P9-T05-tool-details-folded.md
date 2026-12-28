@@ -2,10 +2,10 @@
 id: P9-T05
 title: "Tool details folded"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T02]
-test_commit: null
-feat_commit: null
+test_commit: 8e00ed067236ff3cfe6acae4c0e35872166a5922
+feat_commit: 521b944cce0687f6b0d97a0bd5b154d8dac623f6
 ---
 
 # P9-T05: Tool details folded
@@ -65,6 +65,6 @@ text's line count and `added`, `removed` are 0.
 
 ## Steps
 
-- [ ] Test author: the tests above and the changed expectations; commit `test(P9-T05)`.
-- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T05)`.
-- [ ] Reviewer: spec compliance, the test diff empty, the gate.
+- [x] Test author: the tests above and the changed expectations; commit `test(P9-T05)`.
+- [x] Implementer until green; `cargo xtask check`; `feat(P9-T05)`.
+- [x] Reviewer: spec compliance, the test diff empty, the gate.
