@@ -508,8 +508,17 @@ pub fn check_markers(first_list: &str, second_list: &str) -> Result<(), String> 
     Ok(())
 }
 
-fn target_dir(root: &Path) -> PathBuf {
-    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from)
+/// Cargo's build folder: `CARGO_TARGET_DIR` when set, else `<root>/target`.
+pub fn target_dir(root: &Path) -> PathBuf {
+    target_dir_from(root, std::env::var_os("CARGO_TARGET_DIR"))
+}
+
+/// A relative `CARGO_TARGET_DIR` is under the root, where the gate starts cargo.
+pub fn target_dir_from(root: &Path, set: Option<std::ffi::OsString>) -> PathBuf {
+    match set {
+        Some(dir) if !dir.is_empty() => root.join(dir),
+        _ => root.join("target"),
+    }
 }
 
 fn debug_program(root: &Path, name: &str) -> PathBuf {
@@ -960,6 +969,22 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
 #[cfg(test)]
 mod step_tests {
     use super::*;
+
+    #[test]
+    fn the_build_folder_follows_cargo_target_dir() {
+        let root = Path::new("/work/peroun");
+        assert_eq!(target_dir_from(root, None), root.join("target"));
+        assert_eq!(target_dir_from(root, Some("".into())), root.join("target"));
+        assert_eq!(
+            target_dir_from(root, Some("build/out".into())),
+            root.join("build/out")
+        );
+        let elsewhere = std::env::temp_dir().join("peroun-target");
+        assert_eq!(
+            target_dir_from(root, Some(elsewhere.clone().into_os_string())),
+            elsewhere
+        );
+    }
 
     #[test]
     fn the_test_lists_take_no_no_tests_flag() {
