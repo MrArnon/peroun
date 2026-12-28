@@ -112,6 +112,7 @@ test("transcript_in_front_keeps_the_finish_read", async () => {
       expect.stringContaining("alpha"),
       "finished",
       false,
+      expect.any(String),
     ),
   );
   await settle();
@@ -124,7 +125,12 @@ test("notification_uses_the_custom_name", async () => {
 
   push("k1", turnEnd);
   await waitFor(() =>
-    expect(notify.notifyAttention).toHaveBeenCalledWith("Alpha work", "finished", false),
+    expect(notify.notifyAttention).toHaveBeenCalledWith(
+      "Alpha work",
+      "finished",
+      false,
+      expect.any(String),
+    ),
   );
 });
 

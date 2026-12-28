@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { windowSetTheme } from "./ui/windowCalls";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type Resolved = "light" | "dark";
@@ -57,7 +57,7 @@ function unwatchIfIdle(): void {
 
 function syncWindow(choice: ThemeChoice): void {
   try {
-    const p = getCurrentWindow().setTheme(choice === "system" ? null : choice);
+    const p = windowSetTheme(choice === "system" ? null : choice);
     Promise.resolve(p).catch(() => {});
   } catch {
     // outside a Tauri window there is no chrome to sync

@@ -4,8 +4,10 @@ const tauri = vi.hoisted(() => ({ setTheme: vi.fn() }));
 
 export { tauri };
 
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({ setTheme: tauri.setTheme }),
+vi.mock("../../src/ui/windowCalls", () => ({
+  windowSetTheme: tauri.setTheme,
+  windowIsFocused: () => Promise.resolve(false),
+  windowSetBadge: () => Promise.resolve(),
 }));
 
 type Listener = (e: { matches: boolean }) => void;

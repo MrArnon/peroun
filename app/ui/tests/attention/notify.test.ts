@@ -7,12 +7,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/api", () => ({ notifySend: mocks.notifySend }));
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({
-    isFocused: mocks.isFocused,
-    setBadgeCount: mocks.setBadgeCount,
-    setTheme: vi.fn(),
-  }),
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (command: string, args: { value?: number }) =>
+    command === "plugin:window|is_focused"
+      ? mocks.isFocused()
+      : command === "plugin:window|set_badge_count"
+        ? mocks.setBadgeCount(args.value)
+        : Promise.resolve(undefined),
 }));
 
 const SETTING = "peroun.notifications";
@@ -32,21 +33,21 @@ test("sends_when_unfocused_or_hidden", async () => {
   const { notifyAttention } = await load();
 
   mocks.isFocused.mockResolvedValue(true);
-  await notifyAttention("alpha", "needsYou", false);
+  await notifyAttention("alpha", "needsYou", false, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("needsYou", "alpha");
 
   mocks.isFocused.mockResolvedValue(false);
-  await notifyAttention("alpha", "finished", true);
+  await notifyAttention("alpha", "finished", true, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(2);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("finished", "alpha");
 
-  await notifyAttention("alpha", "failed", false);
+  await notifyAttention("alpha", "failed", false, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(3);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
 
   mocks.isFocused.mockResolvedValue(true);
-  await notifyAttention("alpha", "finished", true);
+  await notifyAttention("alpha", "finished", true, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(3);
 });
 
@@ -56,9 +57,9 @@ test("setting_off_sends_nothing", async () => {
   for (const focused of [true, false]) {
     mocks.isFocused.mockResolvedValue(focused);
     for (const visible of [true, false]) {
-      await notifyAttention("alpha", "needsYou", visible);
-      await notifyAttention("alpha", "finished", visible);
-      await notifyAttention("alpha", "failed", visible);
+      await notifyAttention("alpha", "needsYou", visible, "k-fake");
+      await notifyAttention("alpha", "finished", visible, "k-fake");
+      await notifyAttention("alpha", "failed", visible, "k-fake");
     }
   }
   expect(mocks.notifySend).not.toHaveBeenCalled();
@@ -67,7 +68,7 @@ test("setting_off_sends_nothing", async () => {
 test("focus_check_failure_counts_as_not_focused", async () => {
   const { notifyAttention } = await load();
   mocks.isFocused.mockRejectedValue(new Error("no window"));
-  await expect(notifyAttention("alpha", "failed", true)).resolves.toBeUndefined();
+  await expect(notifyAttention("alpha", "failed", true, "k-fake")).resolves.toBeUndefined();
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
 });
@@ -79,7 +80,7 @@ test("failure_is_recorded_not_thrown", async () => {
   const stop = onNotifyProblem(listener);
 
   mocks.notifySend.mockResolvedValue({ outcome: "failed", reason: "noService" });
-  await expect(notifyAttention("alpha", "needsYou", false)).resolves.toBeUndefined();
+  await expect(notifyAttention("alpha", "needsYou", false, "k-fake")).resolves.toBeUndefined();
   const first = lastNotifyProblem();
   expect(first).toEqual({ outcome: "failed", reason: "noService", at: expect.any(Number) });
   expect(Number.isFinite(first?.at)).toBe(true);
@@ -88,7 +89,7 @@ test("failure_is_recorded_not_thrown", async () => {
   );
 
   mocks.notifySend.mockRejectedValue(new Error("ipc down"));
-  await expect(notifyAttention("alpha", "finished", false)).resolves.toBeUndefined();
+  await expect(notifyAttention("alpha", "finished", false, "k-fake")).resolves.toBeUndefined();
   expect(lastNotifyProblem()).toEqual({
     outcome: "failed",
     reason: "unavailable",
@@ -100,21 +101,21 @@ test("failure_is_recorded_not_thrown", async () => {
   expect(JSON.stringify(lastNotifyProblem())).not.toContain("ipc down");
 
   mocks.notifySend.mockResolvedValue({ outcome: "sent" });
-  await notifyAttention("alpha", "finished", false);
+  await notifyAttention("alpha", "finished", false, "k-fake");
   expect(lastNotifyProblem()).toBeNull();
   expect(listener).toHaveBeenLastCalledWith(null);
 
   stop();
   const calls = listener.mock.calls.length;
   mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
-  await notifyAttention("alpha", "failed", false);
+  await notifyAttention("alpha", "failed", false, "k-fake");
   expect(listener).toHaveBeenCalledTimes(calls);
 });
 
 test("blocked_is_recorded", async () => {
   const { notifyAttention, lastNotifyProblem } = await load();
   mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
-  await expect(notifyAttention("alpha", "needsYou", false)).resolves.toBeUndefined();
+  await expect(notifyAttention("alpha", "needsYou", false, "k-fake")).resolves.toBeUndefined();
   expect(lastNotifyProblem()).toMatchObject({ outcome: "blocked", at: expect.any(Number) });
 });
 
@@ -123,7 +124,7 @@ test("test_notification_ignores_setting_and_focus", async () => {
     await load();
 
   mocks.notifySend.mockResolvedValue({ outcome: "blocked" });
-  await notifyAttention("alpha", "needsYou", false);
+  await notifyAttention("alpha", "needsYou", false, "k-fake");
   const problem = lastNotifyProblem();
   expect(problem).toMatchObject({ outcome: "blocked" });
 

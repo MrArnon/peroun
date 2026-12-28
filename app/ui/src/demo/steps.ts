@@ -158,7 +158,7 @@ const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
     (await until(() => document.querySelector<HTMLButtonElement>(".tool-toggle"))).click();
   },
   notifications: async () => {
-    await notifyAttention("alpha", "needsYou", false);
+    await notifyAttention("alpha", "needsYou", false, "demo-alpha");
     await click("Settings");
     await click("Send a test notification");
   },

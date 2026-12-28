@@ -1,5 +1,5 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type NotifyFailure, type NotifyKind, type NotifyOutcome, notifySend } from "./api";
+import { windowIsFocused, windowSetBadge } from "./ui/windowCalls";
 import { type Attention, notificationsEnabled } from "./workspace/attention";
 
 export type NotifyProblem =
@@ -40,22 +40,15 @@ async function send(kind: NotifyKind, title: string): Promise<TestResult> {
   }
 }
 
-async function focused(): Promise<boolean> {
-  try {
-    return await getCurrentWindow().isFocused();
-  } catch {
-    return false;
-  }
-}
-
 /** Sends while the session is out of view; a failure is recorded, never thrown. */
 export async function notifyAttention(
   title: string,
   state: Attention,
   visible: boolean,
+  _sessionKey: string,
 ): Promise<void> {
   if (!notificationsEnabled()) return;
-  if (visible && (await focused())) return;
+  if (visible && (await windowIsFocused())) return;
   record(await send(state, title));
 }
 
@@ -77,6 +70,6 @@ export function onNotifyProblem(listener: (p: NotifyProblem | null) => void): ()
 /** Zero clears the badge; platforms without a badge ignore it. */
 export async function setBadge(count: number): Promise<void> {
   try {
-    await getCurrentWindow().setBadgeCount(count > 0 ? count : undefined);
+    await windowSetBadge(count > 0 ? count : undefined);
   } catch {}
 }

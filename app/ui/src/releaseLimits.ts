@@ -1,0 +1,15 @@
+export const AGENT_START_NOTE_MS = 1_000;
+export const MODEL_CACHE_KEYS_MAX = 16;
+export const MODEL_CACHE_ROWS_MAX = 64;
+export const MODEL_CACHE_BYTES_MAX = 32_768;
+export const SLASH_ROWS_MAX = 50;
+export const COMPOSER_NARROW_PX = 420;
+export const NESTED_REPOS_MAX = 16;
+export const PANE_MIN_PX = 280;
+export const PANE_KEY_STEP_PCT = 2;
+export const PANE_KEY_BIG_STEP_PCT = 10;
+export const TREE_DRAG_START_PX = 6;
+export const TASK_CHIPS_MAX = 3;
+export const NOTICE_MS = 8_000;
+export const NOTICES_MAX = 3;
+export const TEST_NOTIFY_DELAY_S = 5;

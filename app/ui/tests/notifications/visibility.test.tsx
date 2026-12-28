@@ -83,6 +83,7 @@ test("notifies_when_the_tab_is_hidden_in_a_focused_window", async () => {
       expect.stringContaining("beta"),
       "needsYou",
       false,
+      expect.any(String),
     ),
   );
   expect(betaCalls()).toHaveLength(1);
@@ -102,6 +103,7 @@ test("visible_in_another_pane_is_passed_as_visible", async () => {
       expect.stringContaining("beta"),
       "finished",
       true,
+      expect.any(String),
     ),
   );
   for (const call of betaCalls()) expect(call[2]).toBe(true);
@@ -112,6 +114,7 @@ const pane = (id: number, tabs: string[], active: string | null = tabs[0] ?? nul
   tabs,
   active,
   error: null,
+  size: 1,
 });
 
 const session = (key: string): LiveSession => ({

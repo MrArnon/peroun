@@ -160,6 +160,7 @@ test("notification_fires_for_hidden_session_with_title_and_state", async () => {
       expect.stringContaining("beta"),
       "needsYou",
       false,
+      "k2",
     ),
   );
   push("k2", { kind: "answered", requestId: "r1", summary: "Allowed once" });
@@ -169,6 +170,7 @@ test("notification_fires_for_hidden_session_with_title_and_state", async () => {
       expect.stringContaining("beta"),
       "finished",
       false,
+      "k2",
     ),
   );
 });
@@ -199,6 +201,7 @@ test("notification_body_has_no_agent_text", async () => {
       expect.stringContaining("beta"),
       "finished",
       false,
+      "k2",
     ),
   );
   expect(notify.notifyAttention.mock.calls.length).toBeGreaterThan(0);
