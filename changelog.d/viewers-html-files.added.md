@@ -1,0 +1,1 @@
+- HTML files show with the stylesheets, images and fonts beside them.
