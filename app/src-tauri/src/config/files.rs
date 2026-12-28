@@ -12,9 +12,10 @@ use peroun_edit::text::{TEXT_LIMIT, hash_hex};
 use tauri::{AppHandle, Manager};
 
 use super::consent::off_main_thread;
+use super::plugin_items::plugins_folder;
 use super::types::{
     Backup, ConfigDeps, ConfigEntry, ConfigTarget, Preview, TEXT_EXISTS, TEXT_LOCAL_KINDS,
-    TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_SECRET_FILE,
+    TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_SECRET_FILE,
 };
 use super::write::{
     check_target, config_route, decode, entry_at, known_folder, previewed, problem, read_capped,
@@ -67,6 +68,9 @@ fn limit_of(kind: ItemKind) -> usize {
 
 /// Grants the item's file to the viewer with the `Config` origin; answers its canonical path.
 pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String> {
+    if item_id.starts_with("plg-") {
+        return open_plugin_file(deps, item_id);
+    }
     let entry = entry_of(deps, item_id)?;
     let roots = deps.roots();
     match check_target(&entry.path, &roots, deps.known) {
@@ -78,6 +82,19 @@ pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String>
     }
     let (_, granted) = deps.viewer.admit_config(&entry.path)?;
     deps.state.ids.pin(item_id);
+    Ok(granted.path.to_string_lossy().into_owned())
+}
+
+// A plugin's file opens read-only; it is in no `ConfigIds`, so nothing writes it.
+fn open_plugin_file(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String> {
+    let (path, _plugin) = deps.state.plugin_files.file(item_id).ok_or(GONE)?;
+    let real = fs::canonicalize(&path).map_err(|_| GONE)?;
+    let inside = plugins_folder(&deps.roots().config)
+        .is_some_and(|dir| real.starts_with(&dir) && real != dir);
+    if !inside {
+        return Err(TEXT_OUTSIDE.to_string());
+    }
+    let (_, granted) = deps.viewer.admit_config(&real)?;
     Ok(granted.path.to_string_lossy().into_owned())
 }
 

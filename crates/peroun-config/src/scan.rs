@@ -146,6 +146,36 @@ pub fn walk_paths(
     walker.paths.unwrap_or_default()
 }
 
+/// The items `paths` names in a plugin's canonical `folder`, per kind, read as a level's folders
+/// are, with how many the caps left out. Each path is a folder of that kind or one item's file.
+pub(crate) fn scan_plugin_paths(
+    folder: &Path,
+    level: Level,
+    paths: &[(ItemKind, Vec<PathBuf>)],
+) -> (Vec<Found>, usize) {
+    let mut walker = Walker::new(true);
+    walker.begin(level);
+    let root = Root::Folder(folder);
+    for (kind, list) in paths {
+        let mut seen = HashSet::new();
+        for path in list {
+            walker.plugin_path(path, root, level, *kind, &mut seen);
+        }
+    }
+    let mut items = std::mem::take(&mut walker.items);
+    items.sort_by_cached_key(|f| {
+        (
+            kind_rank(f.kind),
+            f.name.to_lowercase(),
+            f.name.clone(),
+            f.path.clone(),
+        )
+    });
+    items.dedup_by(|a, b| a.kind == b.kind && a.path == b.path);
+    let truncated = walker.counts.values().map(|c| c.truncated).sum();
+    (items, truncated)
+}
+
 fn kind_rank(kind: ItemKind) -> u8 {
     match kind {
         ItemKind::Settings => 0,
@@ -577,6 +607,64 @@ impl Walker {
                 self.unreadable();
                 None
             }
+        }
+    }
+
+    fn plugin_path(
+        &mut self,
+        path: &Path,
+        root: Root<'_>,
+        level: Level,
+        kind: ItemKind,
+        seen: &mut HashSet<PathBuf>,
+    ) {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return;
+        };
+        let Some(name) = path.file_name().map(OsString::from) else {
+            return;
+        };
+        let entry = Entry {
+            name,
+            path: path.to_path_buf(),
+            meta,
+        };
+        match self.target(&entry, root) {
+            Some(Target::Dir) if kind == ItemKind::Command => {
+                self.tree(path, root, (level, kind, ":"), &mut Vec::new(), seen);
+            }
+            Some(Target::Dir) => {
+                if let Ok(real) = fs::canonicalize(path)
+                    && !seen.insert(real)
+                {
+                    return;
+                }
+                if kind == ItemKind::Skill {
+                    self.skills(path, root, level);
+                } else {
+                    let inner = self.list(path);
+                    self.md_files(&inner, root, level, kind);
+                }
+            }
+            Some(Target::File { meta, outside }) => {
+                let shown = entry.name.to_string_lossy().into_owned();
+                let name = if kind == ItemKind::Skill {
+                    let parent = path.parent().and_then(Path::file_name);
+                    match parent {
+                        Some(p) if same_name(&shown, "SKILL.md") => {
+                            p.to_string_lossy().into_owned()
+                        }
+                        _ => return,
+                    }
+                } else {
+                    match md_stem(&shown) {
+                        Some(stem) => stem.to_string(),
+                        None => return,
+                    }
+                };
+                self.add(level, kind, name, &entry, &meta, outside);
+            }
+            None => {}
         }
     }
 

@@ -104,7 +104,10 @@ pub fn stamps_with(deps: &OverviewDeps<'_>, folder: Option<&str>) -> Result<Stri
     Ok(stamp(&roots(deps.env, project.as_deref())))
 }
 
-fn checked(deps: &OverviewDeps<'_>, folder: Option<&str>) -> Result<Option<PathBuf>, String> {
+pub(crate) fn checked(
+    deps: &OverviewDeps<'_>,
+    folder: Option<&str>,
+) -> Result<Option<PathBuf>, String> {
     let Some(folder) = folder else {
         return Ok(None);
     };
@@ -430,7 +433,7 @@ impl<'a> View<'a> {
     }
 }
 
-fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
+pub(crate) fn hook_row(id: &str, level: Level, hook: Hook, writable: bool) -> HookRow {
     let raw = hook.command.clone().unwrap_or_default();
     let command = mask_words(&raw);
     let runnable = writable && hook.run_refusal().is_none();
