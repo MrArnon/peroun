@@ -1307,6 +1307,10 @@ impl Shared {
                 }
             }
             Some("turnEnd") if live.state != "closed" => live.state = "ready".to_string(),
+            // Held messages come back only when no turn of theirs started.
+            Some("promptsReturned") if live.state == "running" => {
+                live.state = "ready".to_string();
+            }
             Some("permissionRequest" | "questionRequest" | "planRequest")
                 if live.state != "closed" =>
             {
