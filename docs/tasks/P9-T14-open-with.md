@@ -78,13 +78,16 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
   open fails), calls `openWithPick`, then closes the id with `viewerClose` whatever the pick
   answered, and gives a notice for an error; a cancel says nothing. An `id()` that rejects gives
   its notice and no close (spec, Amendments from P9-T02, 1).
+- Every caller (the tree, the link menu, the viewer header) passes a fresh id for the pick,
+  `() => viewerOpen(path).then((f) => f.id)`, never a tab's id such as the header's `file.id`: the
+  close would end the open viewer's access to its file.
 - A right-click on a chat file link, or the context-menu key or Shift+F10 on it, opens
   `explorer/ContextMenu` with: "Open in Peroun", "Open in the default app", the choices of
   `openWithChoices`, "Show in folder", "Copy path". "Open in the default app" and "Open with…" reach
   the file through a viewer id, as the tree does. The menu is labelled "File" and takes the arrows,
   Escape and Tab as the tree's menu does. The link's click and ⌘/Ctrl-click are unchanged.
-- The viewer header gains "Open with…" beside "Open in default app" when `canOpenWith`, with its
-  own viewer id.
+- The viewer header gains "Open with…" beside "Open in default app" when `canOpenWith`; it opens
+  a fresh viewer id for its file's path, and the tab's `file.id` stays open.
 - The tree's menu gets "Open with…" through the wire P9-T02 made.
 - The link menu's code loads in the `openWith` chunk on the first right-click; `ExplorerPanel`
   imports `ui/openWith.ts` too, so `explorer/ContextMenu` joins that chunk and no shared chunk
@@ -148,6 +151,9 @@ or start an application.
 - `link_menu_keys`: Shift+F10 opens it; arrows move; Escape closes and returns focus to the link.
 - `tree_and_header_offer_open_with`: the tree's menu and the viewer header show "Open with…" where
   `canOpenWith`.
+- `header_open_with_keeps_the_tab_id`: the header's "Open with…" calls `viewerOpen` with the
+  file's path and `openWithPick` and `viewerClose` with that new id; `viewerClose` is never called
+  with the tab's `file.id`.
 - `open_with_hidden_where_unsupported`: on Linux neither shows it.
 - `open_with_dialog_gets_the_parent_and_plain_path` (`#[cfg(windows)]`, hosted runner):
   `open_with_info(0x1234, \\?\C:\…)` answers the parent, the plain path and the two flags; the

@@ -30,7 +30,8 @@ does not change: every stub answers what the app does today.
   `NoticeSlot`, `openWith`, `outside`; P9-S1 M2 found no shared chunk); tests below
 - Modify: `app/ui/src/{theme,notify}.ts` (the window calls), `app/ui/src/App.css` (rules moved
   out), `app/ui/src/App.tsx` (imports `workspace/panes.css` ahead of `App.css`, so the focus ring
-  keeps winning; spec, Amendments from P9-T02, 3), `app/ui/src/chat/{Composer.tsx,ChatView.tsx,composer-extras.css,ToolCard.tsx}`,
+  keeps winning; spec, Amendments from P9-T02, 3),
+  `app/ui/src/chat/{Composer.tsx,ChatView.tsx,composer-extras.css,ToolCard.tsx}`,
   `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/explorer/ExplorerPanel.tsx`,
   `app/ui/src/viewer/{openFile.ts,ViewerView.tsx}`, `app/ui/src/viewer/header/Header.tsx` (takes
   the file), `app/ui/src/{api,agent-types}.ts`, `app/ui/src/main.tsx` (imports `ui/controls.css`),
@@ -117,7 +118,7 @@ lane A).
 | `workspace/panes/paneColumns.ts` | today's equal columns | `Workspace.tsx` sets the grid's columns from `paneColumns(sizes)` |
 | `workspace/panes/PaneDividers.tsx` (lazy) | renders nothing | `Workspace.tsx` renders it with two panes or more, `onResize` dispatching `resizePanes` |
 | `workspace/outside.ts` (lazy) | `startOutsideOpen` does nothing and returns a no-op | `Workspace.tsx` loads and starts it when idle after the first paint with `show(file)` (opens a `ViewerFile` in the focused pane as `showFile` does) and `notice(text)` (the focused pane's notice) |
-| `ui/openWith.ts` | `openWithChoices` answers `[]`, `canOpenWith` `false` | `ExplorerPanel.tsx` appends `openWithChoices(() => <the row's viewer id through throughViewer>)` after "Open in default app" |
+| `ui/openWith.ts` | `openWithChoices` answers `[]`, `canOpenWith` `false` | `ExplorerPanel.tsx` appends `openWithChoices(() => viewerOpen(<the row's path>).then((f) => f.id))` after "Open in default app": a fresh id, never a tab's, that `ui/openWith.ts` closes after the pick (spec, Amendments from P9-T02, 1) |
 | `workspace/toast/NoticeSlot.tsx` (lazy) | renders nothing | `Workspace.tsx` sets `onNoticeAsked` and keeps the last `NOTICES_MAX` asks, each as a `ShownAsk` with a rising `seq` it gives; on the first ask it loads `NoticeSlot` and renders it with those asks and `onShow(sessionKey)` focusing the session's chat tab |
 | `notify.ts` | — | the workspace's call passes the session's key: `notifyAttention(title, mark, visible, key)` |
 | `viewer/header/Header.tsx` | — | `ViewerView.tsx` passes the open file, so lane E adds its button inside the header |

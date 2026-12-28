@@ -65,9 +65,10 @@ assets, which a plain test build skips (no `custom-protocol` feature, a `devUrl`
 resolver serves no policy at all. So `page_policy.rs` runs only in the gate's own run P9-T02 adds
 (`--features tauri/custom-protocol`, `TAURI_CONFIG` naming only `app/ui/index.html` as
 `frontendDist`), which starts only once a file of exactly that name exists (until then the gate
-prints "page policy: no test yet"; spec, Amendments from P9-T02, 2). It builds two mock apps, `mock_builder().build(tauri::generate_context!("…",
-test = true))` (the macro reads the `tauri.conf.json` of the folder it is given; `test = true`
-lets two contexts share a binary): the control folder `tests/page-policy-control/`, whose
+prints "page policy: no test yet"; spec, Amendments from P9-T02, 2). It builds two mock apps,
+`mock_builder().build(tauri::generate_context!("…", test = true))` (the macro reads the
+`tauri.conf.json` of the folder it is given; `test = true` lets two contexts share a binary): the
+control folder `tests/page-policy-control/`, whose
 `tauri.conf.json` is the app's without `dangerousDisableAssetCspModification` (a test checks it
 equals the app's config but for that key, its relative paths aside), and the app's own
 `tauri.conf.json`. For each it reads `app.asset_resolver().get("index.html".into())`'s

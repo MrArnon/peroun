@@ -194,9 +194,10 @@ Cross-lane facts that hold without shared files:
 - The served page policy is tested in a gate run of its own (P9-S1 E4): P9-T02 adds to
   `xtask/src/check.rs` the run `cargo nextest run -p peroun --features tauri/custom-protocol -E
   'binary(page_policy)' --no-tests=pass` with `TAURI_CONFIG` naming only `app/ui/index.html` as
-  `frontendDist`, outside the coverage runs; it passes with no tests until lane E writes
-  `app/src-tauri/tests/page_policy.rs`, which writes the served header to
-  `target/served-policy.txt` for P9-T16's headless server.
+  `frontendDist`, outside the coverage runs; it starts only once lane E writes
+  `app/src-tauri/tests/page_policy.rs` by that exact name (until then the gate prints "page
+  policy: no test yet"; spec, Amendments from P9-T02, 2), and that test writes the served header
+  to `target/served-policy.txt` for P9-T16's headless server.
 
 - Every new IPC command exists from P9-T02, registered in `lib.rs`, and answers `NOT_AVAILABLE`
   until its lane replaces the stub (`attachment_add_tree_paths` lane D; `outside_files_take`,
@@ -212,8 +213,10 @@ Cross-lane facts that hold without shared files:
     `notice(text)` (lane E); listens through `onNoticeAsked` and renders the lazy `NoticeSlot`
     with the asks and `onShow(sessionKey)` focusing the session's tab (lane F); passes the session
     key to `notifyAttention`; honours `OpenFileOptions.pane`;
-  - `explorer/ExplorerPanel.tsx`'s menu appends `openWithChoices(() => throughViewer(...))` after
-    "Open in default app" (lane D keeps the call; lane E fills `ui/openWith.ts`);
+  - `explorer/ExplorerPanel.tsx`'s menu appends
+    `openWithChoices(() => viewerOpen(path).then((f) => f.id))` after "Open in default app", a
+    fresh id that `ui/openWith.ts` closes after the pick (lane D keeps the call; lane E fills
+    `ui/openWith.ts`; spec, Amendments from P9-T02, 1);
   - `ViewerView.tsx` passes the viewer's file to `viewer/header/Header.tsx`, which lane E owns;
   - `theme.ts` and `notify.ts` call `ui/windowCalls.ts` (real in P9-T02);
   - `lib.rs` manages an `OutsideLog` on the builder before `setup`; records the first launch's
@@ -376,9 +379,10 @@ from the last known list, "Starting the agent…". **Tests:**
 
 **Tests:** `open_with_goes_by_viewer_id`, `open_with_refuses_programs_and_aliases` (also on the
 hosted Windows runner), `windows_program_extensions`, `open_with_refuses_folders`,
-`mac_open_args_are_separate_and_absolute`, `cancelled_pick_opens_nothing`,
-`linux_answers_unsupported`, `link_menu_offers_the_choices`, `link_menu_keys`,
-`tree_and_header_offer_open_with`, `open_with_hidden_where_unsupported`; on the hosted Windows
+`mac_open_args_are_separate_and_absolute`, `open_with_closes_its_viewer_id`,
+`cancelled_pick_opens_nothing`, `linux_answers_unsupported`, `link_menu_offers_the_choices`,
+`link_menu_keys`, `tree_and_header_offer_open_with`, `header_open_with_keeps_the_tab_id`,
+`open_with_hidden_where_unsupported`; on the hosted Windows
 runner `open_with_dialog_gets_the_parent_and_plain_path`.
 
 ### P9-T15: Notifications (lane F)
