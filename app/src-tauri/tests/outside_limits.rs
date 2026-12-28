@@ -1,8 +1,11 @@
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use peroun_lib::outside::{OutsideLog, open_outside_with, paths_from_args};
+use peroun_lib::outside::paths_from_args;
+#[cfg(unix)]
+use peroun_lib::outside::{OutsideLog, open_outside_with};
+#[cfg(unix)]
 use peroun_lib::viewer::access::ViewerState;
 
 fn base() -> (tempfile::TempDir, PathBuf) {
@@ -14,7 +17,7 @@ fn base() -> (tempfile::TempDir, PathBuf) {
 }
 
 #[cfg(unix)]
-fn record(log: &OutsideLog, args: &[OsString], cwd: &Path) -> Vec<PathBuf> {
+fn record(log: &OutsideLog, args: &[OsString], cwd: &std::path::Path) -> Vec<PathBuf> {
     log.record(paths_from_args(args, cwd));
     log.take().0
 }
