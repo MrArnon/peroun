@@ -148,16 +148,13 @@ fn strip_verbatim(text: &str) -> Option<String> {
         }
         (rest.to_owned(), rest.get(2..)?)
     };
-    let short = plain.encode_utf16().count() <= 260;
+    let short = plain.encode_utf16().count() < 260;
     (short && parts.split('\\').filter(|p| !p.is_empty()).all(plain_part)).then_some(plain)
 }
 
 #[cfg(any(windows, test))]
 fn plain_part(part: &str) -> bool {
-    const RESERVED: [&str; 22] = [
-        "AUX", "NUL", "PRN", "CON", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    ];
+    const RESERVED: [&str; 6] = ["AUX", "NUL", "PRN", "CON", "CONIN$", "CONOUT$"];
     let stem = part.split('.').next().unwrap_or("").trim_end();
     !part.ends_with(['.', ' '])
         && !part.bytes().any(|c| {
@@ -167,6 +164,19 @@ fn plain_part(part: &str) -> bool {
             )
         })
         && !RESERVED.iter().any(|r| stem.eq_ignore_ascii_case(r))
+        && !numbered_device(stem)
+}
+
+#[cfg(any(windows, test))]
+fn numbered_device(stem: &str) -> bool {
+    let mut chars = stem.chars();
+    let name: String = chars.by_ref().take(3).collect();
+    let digit = chars
+        .next()
+        .is_some_and(|c| matches!(c, '1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'));
+    digit
+        && chars.next().is_none()
+        && (name.eq_ignore_ascii_case("COM") || name.eq_ignore_ascii_case("LPT"))
 }
 
 #[cfg(not(windows))]
@@ -246,12 +256,16 @@ mod tests {
             r"\\?\C:\fake\a?b.txt",
             r"\\?\UNC\fakehost\share\aux",
             r"\\?\Volume{fake}\notes.txt",
+            r"\\?\C:\fake\CONIN$",
+            r"\\?\C:\fake\conout$.txt",
+            r"\\?\C:\fake\COM¹.txt",
+            r"\\?\C:\fake\LPT³",
         ] {
             assert_eq!(plain(kept), None, "{kept}");
         }
-        let long = format!(r"\\?\C:\{}", "a".repeat(258));
+        let long = format!(r"\\?\C:\{}", "a".repeat(257));
         assert_eq!(plain(&long), None);
-        assert!(plain(&format!(r"\\?\C:\{}", "a".repeat(257))).is_some());
+        assert!(plain(&format!(r"\\?\C:\{}", "a".repeat(256))).is_some());
         assert!(plain(r"\\?\C:\fake\console.txt").is_some());
     }
 }
