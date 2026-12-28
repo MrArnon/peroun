@@ -34,6 +34,8 @@ export type Scene = {
   agents?: AgentsFake;
   /** The agent configuration: its files, turned-off hooks and a test-run's result. */
   config?: ConfigFake;
+  /** What `navigator.platform` reads, for a scene that shows another system's look. */
+  platform?: string;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -52,6 +54,10 @@ export function installFake(scene: Scene): void {
     // A scene that ends first has taken the fake host down with it.
     setTimeout(() => sendAgentEvent(key, event, n).catch(() => {}), 30 + (n - 1000) * 10);
   };
+  if (scene.platform) {
+    const platform = scene.platform;
+    Object.defineProperty(navigator, "platform", { configurable: true, get: () => platform });
+  }
   mockWindows("main");
   mockIPC(
     (cmd, payload) => {

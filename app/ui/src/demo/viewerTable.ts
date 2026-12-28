@@ -1,4 +1,4 @@
-import type { CellRef, ColumnType, TableInfo, TableRows } from "../api";
+import type { CellRef, ColumnType, TableFilter, TableInfo, TableRows } from "../api";
 
 type Cell = string | null;
 type Sheet = { name: string; columns: { name: string; type: ColumnType }[]; rows: Cell[][] };
@@ -8,7 +8,12 @@ export type FakeTable = {
   info: Omit<TableInfo, "tableId">;
   sheets?: Sheet[];
   draw?: (row: number, sorted: boolean) => Cell[];
+  /** A filter keeps every `step`th row from `first`, as many as its conditions allow. */
+  filterable?: { step: number; first: number };
 };
+
+// The rows a filter of this many conditions keeps, out of the scene's 12,345.
+const KEPT = [0, 4_321, 1_234, 321, 42];
 
 const REGIONS = ["north", "south", "east", "west", "central"];
 const STATUSES = ["paid", "open", "refunded"];
@@ -124,13 +129,27 @@ export function tableCommand(cmd: string, args: Record<string, unknown>, t: Fake
       };
       return info();
     }
+    case "table_filter": {
+      const f = args.filter as TableFilter | null;
+      const n = f ? (f.any ? 1 : 0) + f.columns.length : 0;
+      t.info = { ...t.info, filtered: n > 0 ? KEPT[Math.min(n, KEPT.length - 1)] : null };
+      return info();
+    }
     case "table_rows": {
       const offset = Number(args.offset);
-      const end = Math.min(t.info.rows, offset + Number(args.limit));
+      const held = t.info.filtered;
+      const keep = t.filterable;
+      const fileRow = (r: number) =>
+        held != null && keep ? keep.first + r * Math.floor((keep.step * 1_234) / held) : r;
+      const end = Math.min(held ?? t.info.rows, offset + Number(args.limit));
       const rows: Cell[][] = [];
-      for (let r = offset; r < end; r++)
-        rows.push(sheet ? sheet.rows[r] : (t.draw?.(r, t.info.sort !== null) ?? []));
-      return { offset, rows } satisfies TableRows;
+      const numbers: number[] = [];
+      for (let r = offset; r < end; r++) {
+        const at = fileRow(r);
+        numbers.push(at);
+        rows.push(sheet ? sheet.rows[at] : (t.draw?.(at, t.info.sort !== null) ?? []));
+      }
+      return { offset, rows, numbers } satisfies TableRows;
     }
     case "table_find":
       return null as CellRef | null;
