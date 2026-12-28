@@ -106,7 +106,7 @@ const FILES: DemoFile[] = [
     path: at("docs/handbook.pdf"),
     kind: "pdf",
     mediaType: "application/pdf",
-    source: { fixture: "pdf/pi-outline.pdf" },
+    source: { asset: "handbook.pdf" },
   },
   {
     path: at("media/demo-clip.mkv"),

@@ -15,6 +15,11 @@ import type { FakeTable } from "./viewerTable";
 
 type Cell = string | null;
 
+// A spread of a row number, so neighbouring rows differ.
+const mixed = (row: number) => {
+  const h = Math.imul(row ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  return (h ^ (h >>> 13)) % 1_000_003;
+};
 const day = (n: number) =>
   new Date(Date.UTC(2026, 0, 1) + (n % 365) * 86_400_000).toISOString().slice(0, 10);
 const DEPOTS = ["south-yard", "east-dock", "west-dock", "central", "north-yard"];
@@ -22,7 +27,7 @@ const STATES = ["delivered", "in transit", "held"];
 
 // Every tenth row from the eighth is a heavy north-yard load, so the scene's filter finds 1,234.
 function shipmentRow(row: number): Cell[] {
-  const mix = (row * 2_654_435_761) % 1_000_003;
+  const mix = mixed(row);
   const heavy = row % 10 === 7;
   const depot = heavy ? "north-yard" : DEPOTS[mix % DEPOTS.length];
   const weight = heavy ? 20.5 + (mix % 300) / 10 : 1 + (mix % 190) / 10;
@@ -65,7 +70,7 @@ export const SHIPMENTS: FakeTable = {
 const SENSORS = ["demo-sensor-a", "demo-sensor-b", "demo-sensor-c", "demo-sensor-d"];
 
 function readingRow(row: number): Cell[] {
-  const mix = (row * 40_503) % 65_537;
+  const mix = mixed(row) % 65_537;
   return [
     SENSORS[row % SENSORS.length],
     `${day(Math.floor(row / 96))} ${String(Math.floor((row % 96) / 4)).padStart(2, "0")}:${String((row % 4) * 15).padStart(2, "0")}:00`,

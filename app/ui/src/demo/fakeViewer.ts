@@ -60,15 +60,12 @@ const REFUSED = "Peroun cannot open this file here";
 const STAMP = Date.UTC(2026, 11, 24, 9, 30);
 
 const FIXTURES = import.meta.glob<string>(
-  [
-    "../../../../fixtures/viewers/*.{png,jpg,heic,pdf,docx,pptx,xlsx,html,ipynb}",
-    "../../../../fixtures/viewers-4b/pdf/*.pdf",
-  ],
+  ["../../../../fixtures/viewers/*.{png,jpg,heic,pdf,docx,pptx,xlsx,html,ipynb}"],
   { query: "?url&inline", import: "default" },
 );
-// demo-marks.ttf: made with a font builder; A to E are a square, a circle, a triangle, a diamond
-// and a bar.
-const ASSETS = import.meta.glob<string>("./assets/*.ttf", {
+// Made for the demo: demo-marks.ttf draws A to E as a square, a circle, a triangle, a diamond
+// and a bar; handbook.pdf is three pages of text with an outline.
+const ASSETS = import.meta.glob<string>("./assets/*.{ttf,pdf}", {
   query: "?url&inline",
   import: "default",
 });
@@ -80,10 +77,8 @@ const bytesOfUrl = (url: string): Uint8Array => {
   return Uint8Array.from(atob(url.slice(comma + 1)), (c) => c.charCodeAt(0));
 };
 
-// A name with a folder is one of the follow-up's fixtures.
 async function fixture(name: string): Promise<Uint8Array> {
-  const folder = name.includes("/") ? "viewers-4b" : "viewers";
-  const load = FIXTURES[`../../../../fixtures/${folder}/${name}`];
+  const load = FIXTURES[`../../../../fixtures/viewers/${name}`];
   if (!load) throw new Error(`demo: no fixture ${name}`);
   return bytesOfUrl(await load());
 }
