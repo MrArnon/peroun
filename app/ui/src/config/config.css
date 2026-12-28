@@ -166,12 +166,16 @@
   color: var(--muted-fg);
 }
 
+/* The -fg tokens of warn and error are for text on their -bg; these lines sit on the panel. */
 .cfg-warn {
-  color: var(--warn-fg);
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--warn-bg);
 }
 
 .cfg-error {
-  color: var(--error-fg);
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--danger-bg);
+  color: var(--alert-fg);
 }
 
 .cfg-section,
