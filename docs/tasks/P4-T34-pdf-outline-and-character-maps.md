@@ -2,10 +2,10 @@
 id: P4-T34
 title: "PDF outline and character maps"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 8269a9255e6f5044dacc45c03a60c260a0f93894
+feat_commit: c8319dcafd2006ab08fc33b26817da31149d2098
 ---
 
 # P4-T34: PDF outline and character maps

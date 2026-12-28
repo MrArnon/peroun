@@ -34,7 +34,7 @@ The umbrella for Plan 4b. It is done when P4-T37 is.
   - [P4-T34](P4-T34-pdf-outline-and-character-maps.md) PDF outline and character maps
   - [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) System previews on Windows and Linux
   - [P4-T36](P4-T36-drop-to-open.md) Drop to open
-  - [P4-T37](P4-T37-verification-and-0-12-0.md) Verification and 0.12.0
+  - [P4-T37](P4-T37-verification-and-0-13-0.md) Verification and 0.13.0
 - Follow-up: [P4-T38](P4-T38-viewers-second-follow-up.md) Plan 4c, planned.
 
 ## Scope

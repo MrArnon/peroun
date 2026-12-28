@@ -400,3 +400,24 @@ row names. P4-S2 ran its checks headlessly, in containers and on the hosted runn
 - [ ] macOS, Windows and Linux: choose the query tool's program in Settings with the system's file
   dialog: the dialog lets an executable be picked (and on macOS a program inside a folder such as
   `/opt/homebrew/bin`), and write down the path it answers.
+
+Viewers follow-up, carried from the merge (Plan 4b, before 0.13.0), in the repository and a release
+build on the system each row names:
+
+- [ ] macOS: the query tool's lockdown with the real program, which P4-T25 could not run. Put the
+  tool's 2.0.1 release (`duckdb-cli-osx-arm64.tar.gz`) in `/tmp/peroun-t25-tool/bin/` and check its
+  SHA-256 against the [spike's downloads](../spikes/s10-viewers-follow-up-probe.md#downloads);
+  build the test with `cargo test -p peroun --test viewer_query --no-run`, which prints the test
+  program's path; then run, with that path in place of `<test program>`:
+
+  ```sh
+  mkdir -p /tmp/peroun-t25-home
+  env -i PATH=/usr/bin:/bin HOME=/tmp/peroun-t25-home TMPDIR=/tmp/peroun-t25-home \
+    PEROUN_QUERY_TOOL=/tmp/peroun-t25-tool/bin/duckdb \
+    <test program> --ignored --exact real_query_tool_lockdown
+  ```
+
+  It passes; write down its output.
+- [ ] macOS, Windows and Linux: drag a tab to another pane at once after launch, before the
+  first drag's code has loaded: the drag is ignored and nothing breaks, and the next drag moves the
+  tab.

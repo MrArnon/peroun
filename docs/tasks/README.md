@@ -136,23 +136,23 @@ files, not the table.
 | [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | done | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
 | [P4-S2](P4-S2-viewers-follow-up-probe.md) | Viewers follow-up probe | plan-4b-viewers-follow-up | done | P8-T12 |
 | [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | todo | P4-T19, P4-T37 |
-| [P4-T21](P4-T21-interfaces-and-room.md) | Interfaces and room | plan-4b-viewers-follow-up | todo | P4-S2 |
-| [P4-T22](P4-T22-the-reader-program.md) | The reader program | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T23](P4-T23-isolated-tables-and-pre-scans.md) | Isolated tables in the host, and pre-scans | plan-4b-viewers-follow-up | todo | P4-T22 |
-| [P4-T24](P4-T24-filters-in-the-core.md) | Filters in the core | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T25](P4-T25-sql-through-the-query-tool.md) | SQL through the query tool | plan-4b-viewers-follow-up | todo | P4-T24 |
-| [P4-T26](P4-T26-filters-and-sql-in-the-grid.md) | Filters and SQL in the grid | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T27](P4-T27-reject-in-the-core.md) | Reject in the core | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T28](P4-T28-comments-accept-and-reject.md) | Comments, accept and reject in the code viewer | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T29](P4-T29-slide-layout-in-the-core.md) | Slide layout in the core | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T30](P4-T30-notebook-widgets-and-colour-in-the-core.md) | Notebook widgets and coloured output in the core | plan-4b-viewers-follow-up | todo | P4-T29 |
-| [P4-T31](P4-T31-slides-with-layout.md) | Slides with layout | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T32](P4-T32-notebook-widgets-and-coloured-tracebacks.md) | Notebook widgets and coloured tracebacks | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T33](P4-T33-html-with-its-files.md) | HTML with its files | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T34](P4-T34-pdf-outline-and-character-maps.md) | PDF outline and character maps | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) | System previews on Windows and Linux | plan-4b-viewers-follow-up | todo | P4-T23 |
-| [P4-T36](P4-T36-drop-to-open.md) | Drop to open | plan-4b-viewers-follow-up | todo | P4-T21 |
-| [P4-T37](P4-T37-verification-and-0-12-0.md) | Verification and 0.12.0 | plan-4b-viewers-follow-up | todo | P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36 |
+| [P4-T21](P4-T21-interfaces-and-room.md) | Interfaces and room | plan-4b-viewers-follow-up | done | P4-S2 |
+| [P4-T22](P4-T22-the-reader-program.md) | The reader program | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T23](P4-T23-isolated-tables-and-pre-scans.md) | Isolated tables in the host, and pre-scans | plan-4b-viewers-follow-up | done | P4-T22 |
+| [P4-T24](P4-T24-filters-in-the-core.md) | Filters in the core | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T25](P4-T25-sql-through-the-query-tool.md) | SQL through the query tool | plan-4b-viewers-follow-up | done | P4-T24 |
+| [P4-T26](P4-T26-filters-and-sql-in-the-grid.md) | Filters and SQL in the grid | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T27](P4-T27-reject-in-the-core.md) | Reject in the core | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T28](P4-T28-comments-accept-and-reject.md) | Comments, accept and reject in the code viewer | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T29](P4-T29-slide-layout-in-the-core.md) | Slide layout in the core | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T30](P4-T30-notebook-widgets-and-colour-in-the-core.md) | Notebook widgets and coloured output in the core | plan-4b-viewers-follow-up | done | P4-T29 |
+| [P4-T31](P4-T31-slides-with-layout.md) | Slides with layout | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T32](P4-T32-notebook-widgets-and-coloured-tracebacks.md) | Notebook widgets and coloured tracebacks | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T33](P4-T33-html-with-its-files.md) | HTML with its files | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T34](P4-T34-pdf-outline-and-character-maps.md) | PDF outline and character maps | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) | System previews on Windows and Linux | plan-4b-viewers-follow-up | done | P4-T23 |
+| [P4-T36](P4-T36-drop-to-open.md) | Drop to open | plan-4b-viewers-follow-up | done | P4-T21 |
+| [P4-T37](P4-T37-verification-and-0-13-0.md) | Verification and 0.13.0 | plan-4b-viewers-follow-up | todo | P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36 |
 | [P4-T38](P4-T38-viewers-second-follow-up.md) | Viewers second follow-up (Plan 4c) | plan-4c-viewers-second-follow-up | planned | P4-T37 |
 | [P5-S1](P5-S1-editor-probe.md) | Editor probe | plan-5-editor | done | P4-T19 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | done | P2-T14, P5-T19 |
@@ -219,7 +219,7 @@ files, not the table.
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
-- Plan 4: 21/40 done
+- Plan 4: 37/40 done
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done

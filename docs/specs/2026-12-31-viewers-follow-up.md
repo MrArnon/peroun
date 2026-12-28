@@ -313,7 +313,9 @@ lazy chunk `ReviewParts` (at most 6 KiB), loaded on the first Comment or Accept.
 - **Large files.** A filter runs on a worker thread over the whole file; until it ends, the grid
   shows the rows found so far ("Filtering… 40,000 rows read"), and the filter can be changed or
   cleared at once (the running one stops). Filtering works up to 5,000,000 rows, as sorting does;
-  past that "Too many rows to filter". A CSV still being counted filters as it is counted.
+  past that "Too many rows to filter". A CSV still being counted filters as it is counted. A table
+  read in the reader process filters inline and answers when the filter is complete, so it shows
+  no progress line (final-review amendment 3).
 - Filters reset when the sheet changes or "First row is header" is switched; a reload keeps them.
 
 **Security and bounds:** at most 16 conditions, each value at most 1,024 bytes; the filtered rows
@@ -629,8 +631,13 @@ its memory cap and a 20 s limit; the answer is PNG bytes of at most 16 MiB, show
 URL like any image. A file the system keeps in the cloud (its attributes hold
 `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN` or `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`)
 is refused with the no-preview line before the shell is asked, so a preview never makes the sync
-program download it. A third-party handler is the system's code, run as the shell runs it; one that
-reaches the network, or runs outside the reader through the system's surrogate, is a known limit.
+program download it. A shell link or shortcut (the `.lnk`, `.url`, `.library-ms` and
+`.searchConnector-ms` types, refused by name before the shell is asked, and any item the shell
+marks as a link) gets the no-preview line too, so a preview never draws a target outside the grant
+or connects to a share the file names; the shell is asked for a thumbnail only, never a type's icon
+(final-review amendment 5). A third-party handler is the system's code, run as the shell runs it;
+one that reaches the network, or runs outside the reader through the system's surrogate, is a
+known limit.
 The shell's image factory is a COM interface, reached through the `windows` crate (0.62); the
 bitmap is encoded with the `png` crate (0.18); both are in the lock already. On Linux the previewer
 is started as an argument list, one at a time, with the
@@ -663,8 +670,9 @@ opened. Neither path reads or runs anything else.
 
 **Security:** the page sends the dropped paths to `viewer_open_dropped`, which claims them from
 the attachments' drop log (each path once, within 60 s of the native drop, all or nothing) and
-grants them as the core's dialog grants a picked file: the file is its own root. A path the system
-did not drop is refused with "Drop the file again".
+grants each file as its own root (`ViewerState::admit_dropped`); Open File… keeps its folder grant
+in this plan (final-review amendment 1). A path the system did not drop is refused with "Drop the
+file again".
 
 **Budget:** the plan's whole initial JS share is 512 B: the pane's drop target, its routing and
 the open call, and the workspace's `sendToSession` handler that the review bar calls (Section 1).
@@ -870,8 +878,9 @@ beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/
 
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the existing gate); the plan adds at
   most 512 B of initial JS over 0.11.0's measure by the gate's own encoder (173,408 B; P4-S2 M1),
-  so the plan cap is 173,920 B. P4-S2 measured the planned initial graph at 345 B, so no room move
-  comes first. The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
+  so the lanes' cap is 173,920 B; P4-T37 measures against 0.12.0 instead (final-review
+  amendment 2). P4-S2 measured the planned initial graph at 345 B, so no room move comes first.
+  The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ReviewParts` 6, `SqlBar` 3,
   `SlideView` 8, `SystemPreview` 3; the grown budgets `CodeView` 18, `TableView` 13, `HtmlView` 6,
   `PptxView` 5, `NotebookView` 10, `PdfView` 11, and for the views that gain mounts
@@ -1075,7 +1084,8 @@ if wrong.
 37. **A probe (P4-S2) runs first.** — The query tool's lockdown, the reader's limits per system,
     the bundler's external binary, the PDF map reader and the shell's image factory are not
     documented well enough to write blind tests from. — A day before the lanes.
-38. **Version 0.12.0 after verification.** — New features; no change to stored data. — None.
+38. **Version 0.13.0 after verification** (final-review amendment 2). — New features; no change
+    to stored data. — None.
 39. **`peroun-tables`' frozen surface is a new `api.rs` (constants, the filter and page types,
     `IsolatedFormat`, `PrescanLimits`, `open_isolated`), re-exported by `lib.rs`; lane B owns
     `lib.rs`, `sort.rs` and `find.rs`, lane A owns `sheet.rs`, `sheet/**` and `open.rs`.** —
@@ -1163,8 +1173,12 @@ included (the branch is merged with `main` at 0.11.0); nothing waits for the own
 
 Made on 2026-12-28 from the probe's results
 ([spike S10](../spikes/s10-viewers-follow-up-probe.md)), under the owner's delegation; each is
-decision — why — cost if wrong, and names the passages it changed. The Windows rows wait for the
-hosted-runner file; until it reports, the Windows defaults below stand.
+decision — why — cost if wrong, and names the passages it changed. The hosted runner's report
+(the spike's [results](../spikes/s10-viewers-follow-up-probe.md#the-runners-results)) kept every
+Windows default below: `READER_WINDOWS_ENV` `["SystemRoot"]`, the job's memory limit (a child
+committing 512 MiB under 256 MiB ended after 240 MiB), `READER_JOB_MAX`, the active-process
+limit 1, and the cloud-placeholder check, of which only the offline attribute can be set in a
+test.
 
 1. **The plan cap is 173,920 B: 0.11.0's measure by the gate's own encoder (173,408 B) plus
    512 B; no room move first.** (Constraints; Decision 36's numbers: 672 B, not 889 B, remained
@@ -1242,6 +1256,27 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    no longer "as the core's dialog grants a picked file".) — A frozen test pins Open File's shipped
    grant, and a drop is the new, riskier path. — Open File keeps letting the viewer read the
    picked file's neighbours, as it has since its release.
+2. **Plan 4b releases as 0.13.0, on top of `main` at 0.12.0, and its initial JS cap is 0.12.0's
+   measure by the gate's own encoder plus 512 B, measured on `main` when it is merged into this
+   plan's branch before P4-T37.** (Decision 38; Constraints' 0.11.0 base, which bound the lanes.)
+   — Plan 8b released 0.12.0 first, and versions follow the order in which plans finish; 0.12.0's
+   measure was 173,198 B at the final review. — None; the cap keeps the plan's 512 B share.
+3. **A filter on a table opened in the sealed reader (`open_isolated`) runs to completion inline,
+   on the calling thread, before the call returns; anywhere a filter worker thread cannot start,
+   the filter runs inline too, as the CSV index already does; the app's in-process tables keep
+   the worker.** (Section 2's Large files.) — The seal's `RLIMIT_NPROC` 0 stops thread creation
+   on Linux, and the seal harness treats a returned filter as complete. — A long filter delays that
+   reader's other answers; the reader is its own process, so the UI stays responsive, and an
+   isolated table shows no "Filtering…" progress line.
+4. **`crates/peroun-test-tools` is exempt from the gate's coverage floor.** (Constraints' gate.)
+   — It holds test fakes only (the fake query tool), which the tests run as programs, never as
+   code a test covers. — A fake's own bug is found only through the tests that use it.
+5. **The Windows preview asks the shell for a thumbnail only (`SIIGBF_RESIZETOFIT |
+   SIIGBF_THUMBNAILONLY`) and refuses shell links and shortcuts.** (Section 10's Behaviour and
+   Security.) — With `SIIGBF_RESIZETOFIT` alone the shell falls back to the type's icon, so a file
+   with no handler showed an icon as "A still preview drawn by the system"; a granted `.lnk` or
+   `.url` makes the shell draw its target, outside the grant, or reach a share it names, which
+   sends the owner's credential hash to that host. — Links and shortcuts show no preview.
 
 ## Plan 4c
 

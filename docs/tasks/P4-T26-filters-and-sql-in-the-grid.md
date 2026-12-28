@@ -2,10 +2,10 @@
 id: P4-T26
 title: "Filters and SQL in the grid"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: c795c3cf65f8882fa6a67a2e7953cc9b831dec7b
+feat_commit: c48514b2d9ae8c9ecd6ae996a232686cec08c8ec
 ---
 
 # P4-T26: Filters and SQL in the grid

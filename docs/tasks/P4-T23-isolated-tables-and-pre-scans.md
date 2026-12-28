@@ -2,10 +2,10 @@
 id: P4-T23
 title: "Isolated tables in the host, and pre-scans"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T22]
-test_commit: null
-feat_commit: null
+test_commit: cd6c17ae951478534491f29be345c93f78bb7007
+feat_commit: ffa808cfd115e641febefd3355d582fe93ff8fc3
 ---
 
 # P4-T23: Isolated tables in the host, and pre-scans

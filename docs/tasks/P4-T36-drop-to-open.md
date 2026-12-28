@@ -2,10 +2,10 @@
 id: P4-T36
 title: "Drop to open"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: e3ce7c0abea9b7f83fe687e076c91bc719c4eb02
+feat_commit: 343609d413a112323d970d6e54ce6eef9a7d34e7
 ---
 
 # P4-T36: Drop to open
@@ -24,14 +24,15 @@ outside a message box, open in viewer tabs there; the core opens only paths the 
 
 ## Behaviour
 
-- **Core.** `open_dropped_with(state, drops, paths, now)` takes any number of paths. The first
-  `DROP_OPEN_MAX` regular files and every folder among them are claimed together with
-  `drops.claim(&those, now)` (all or nothing; `NotDropped` answers `DROP_AGAIN`); folders are
-  counted in `folders`, not opened; anything else (devices, missing paths) is counted in
-  `refused`; the files past the cap are counted in `more` and not claimed. Each claimed file is
-  granted as the core's dialog grants a picked file
-  (its own root, origin picked), giving one `ViewerFile` each, in order. The drop log's 60 s window
-  is the attachments' (`DROP_TTL`).
+- **Core.** `open_dropped_with(state, drops, paths, now)` takes any number of paths. The whole
+  drop is claimed with `drops.claim(paths, now)` before any path is read (all or nothing;
+  `NotDropped` answers `DROP_AGAIN`), so a path the system did not drop refuses the drop
+  untouched. Folders are counted in `folders`, not opened; anything else (devices, missing paths)
+  is counted in `refused`; the files past the first `DROP_OPEN_MAX` are counted in `more` and go
+  back to the drop log as a new drop, with a new 60 s window, so a later drop of them still opens.
+  Each of the first `DROP_OPEN_MAX` files is granted as its own root
+  (`ViewerState::admit_dropped`: the file itself, origin picked, regular files only), giving one
+  `ViewerFile` each, in order. The drop log's 60 s window is the attachments' (`DROP_TTL`).
 - **UI.** `PaneDropTarget` registers one native drag-and-drop listener per pane (through the same
   `getCurrentWebview().onDragDropEvent` the message box uses, positions in physical pixels divided
   by the device pixel ratio), keyed by the pane's box. While a drag is over the pane and not over

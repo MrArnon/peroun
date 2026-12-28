@@ -69,8 +69,9 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
 5. **E1: the memory numbers stand.** 1 GiB leaves the honest fixtures room (each reads under
    16 MiB) and ends every bomb in under 0.2 s; Linux enforces `RLIMIT_AS` at 4 GiB; macOS refuses
    `RLIMIT_AS` (`EINVAL` at any finite value), so `memory::apply` sets it on Linux only and the
-   allocator is the bound there, as Decision 21 says. `READER_JOB_MAX` stays 1.5 GiB until the
-   runner file reports. No change but a sentence in P4-T22.
+   allocator is the bound there, as Decision 21 says. `READER_JOB_MAX` stays 1.5 GiB; the runner
+   file confirmed that the job's memory limit holds ([its results](#the-runners-results)). No
+   change but a sentence in P4-T22.
 6. **E1: the seal fills holes first, and Linux also caps processes.** In order, on Unix: list the
    open descriptors, open `/dev/null` read-only into every hole below the highest, set
    `RLIMIT_FSIZE` to 0 and `RLIMIT_NOFILE` to the highest + 1 (soft and hard); on Linux then
@@ -149,8 +150,8 @@ Each ruling names the documents it changes; the spec lists them under "Amendment
     previewer, which would open it. `ShowFile`'s arguments stand, with the file URI percent-encoded
     from the canonical path (`url::Url::from_file_path`); its `()` answer does not say whether the
     file opened. Windows: `READER_WINDOWS_ENV` stays `["SystemRoot"]`, and the `windows` 0.62 and
-    `png` 0.18 features stand, until the runner file reports; P4-T21 writes no Windows manifest
-    before then (task rule 5). Changes the spec (Section 10) and P4-T35.
+    `png` 0.18 features stand; the runner file confirmed both
+    ([its results](#the-runners-results)). Changes the spec (Section 10) and P4-T35.
 15. **E9: a run's start lines, and the fixtures' shape.** `oldStart` is the old line number of the
     run's first removed line, or, with none removed, the number of old lines before it (git's
     convention; `newStart` the same on the new side); the fingerprint is as written. `DiffLine.text`
@@ -219,7 +220,7 @@ the four new chunks are the four new budgets, and the slots inline into their im
 | --- | --- | --- |
 | Scratch `peroun-reader`, macOS arm64 (`cap`, `peroun-tables/parquet`, `calamine`, the seal and a serve loop) | 3,200,816 B (3.05 MiB) | `cargo build --release -p peroun-reader` with the workspace's release profile (`lto`, one codegen unit, `strip = true`) |
 | The same, Linux aarch64 (the container) | 3,347,536 B (3.19 MiB) | the same, in `peroun-linux` |
-| Linux x64 and Windows x64 | not built here | the virtual machine is arm64; the runner probe reports both (E1's runner file) |
+| Linux x64 and Windows x64 | Linux x64: reader 2,884,840 B, a plain release program 294,984 B; Windows x64: not in the runner's annotations | the virtual machine is arm64; the runner probe built them ([its results](#the-runners-results)) |
 | `pdfjs-dist/cmaps/` | 168 `.bcmap` files and `LICENSE`, 1,167,747 B raw; 951,011 B packed | brotli quality 9 per file, the bundler's release setting (`tauri-codegen` 2.8.1, `brotli` 9.1.6) |
 | The app with the maps in its frontend files | 15,599,984 B → 16,557,680 B (+957,696 B, +6.1 %) | `cargo build --release -p peroun --features tauri/custom-protocol` (what `tauri build` adds), the maps copied into `assets/pdf-cmaps/`; the base is 0.11.0's size to the byte |
 | `windows` 0.62 and `png` 0.18 in `peroun-winproc` | from the runner's build log | the runner probe file prints the reader's size with and without them (E8) |
@@ -241,8 +242,8 @@ A scratch reader (`cap::Cap<System>` behind its own global allocator, `peroun-ta
 | Plan 4's `.ods` repeat bomb | `peroun-tables`: refused ("not supported"); `calamine` alone: "Cell limit exceeded (10000000000 cells requested, max 100000000)" | the same | — |
 | Plan 4's shared-strings `.xlsx` bomb (300 MiB in 307 KB) | `peroun-tables`: "too large"; `calamine` alone: ended (86) in 0.1 s | the same; 186 ms | — |
 | Honest fixtures (Plan 4's Parquet in each codec, `gamma.xlsx`, `wide.parquet`) | all read, sort and page under a 16 MiB cap | the same | — |
-| Job memory limit 256 MiB, child commits 512 MiB | — | — | runner file, line "job memory 256 MiB" |
-| Job active-process limit 1, child starts `cmd` | — | — | runner file, line "job active processes 1" |
+| Job memory limit 256 MiB, child commits 512 MiB | — | — | the child ends after its 240 MiB allocation, in 2.3 s (`0xc0000409` with the default allocator; the reader's `alloc::Bounded` exits 86 first) |
+| Job active-process limit 1, child starts `cmd` | — | — | the limit is set and the child assigned without error; the reader starts no child |
 
 No case came near 60 s; the longest end was 0.19 s.
 
@@ -493,8 +494,28 @@ query tool). Its two tests always fail on purpose, so the gate's annotation carr
 - `windows reader release`, `windows plain release`, `windows thumb release (windows + png)`, and
   on Linux `linux reader release` and `linux plain release`: release sizes in bytes.
 
-The controller reads them from the annotations and the results go into this document; until then
-the rulings above keep the spec's Windows defaults.
+The controller read them from the annotations; the results follow.
+
+### The runner's results
+
+From the hosted runner's annotations of `ci/p4b-probe`, read by the controller on 2026-12-28:
+
+- **Environment.** The shell's image factory draws the `.txt` thumbnail (256×256, 32 bits a
+  pixel, a PNG of about 1.4 KB, under 0.2 s) in a job with every variable set tried, with
+  `SystemRoot` alone, with an empty environment and with the full environment outside a job.
+  `READER_WINDOWS_ENV` stays `["SystemRoot"]`, as system libraries read it.
+- **Memory.** Under a 256 MiB job limit, a child committing 512 MiB ends after its 240 MiB
+  allocation (`0xc0000409` with the default allocator; the reader's `alloc::Bounded` exits 86
+  first). `READER_JOB_MAX` (1.5 GiB) and the job's memory limit stay as the spec says.
+- **Processes.** The active-process limit 1 is set and the child assigned to the job without
+  error; the reader starts no child.
+- **Cloud placeholders.** `FILE_ATTRIBUTE_OFFLINE` (`0x1000`) is set and read back on NTFS;
+  `FILE_ATTRIBUTE_RECALL_ON_OPEN` (`0x40000`) and `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`
+  (`0x400000`) do not hold without a cloud filter, so tests use the offline attribute and the code
+  checks all three.
+- **Query tool.** The 2.0.1 archive's SHA-256 matches; after the prelude the tool refuses file
+  system operations (the probe's own write of `out.csv` was refused, as intended).
+- **Sizes.** Linux x64 release: the reader 2,884,840 B, a plain release program 294,984 B.
 
 ## Downloads
 
