@@ -22,7 +22,7 @@ fn to_value<T: serde::Serialize>(v: T) -> Value {
 }
 
 fn deleted_known(w: &World, known: &[PathBuf]) -> Vec<Value> {
-    w.run_known(known, |deps| deleted_with(deps))
+    w.run_known(known, deleted_with)
         .unwrap_or_else(|e| panic!("deleted refused: {e}"))
         .into_iter()
         .map(to_value)

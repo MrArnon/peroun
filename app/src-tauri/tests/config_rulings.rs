@@ -316,7 +316,7 @@ fn same_file_leaves_the_user_level_writable() {
     w.state.backups.before(&gone, START_MS).unwrap();
     fs::remove_file(&gone).unwrap();
     let listed: Vec<Value> = w
-        .run(|deps| deleted_with(deps))
+        .run(deleted_with)
         .unwrap_or_else(|e| panic!("{e}"))
         .into_iter()
         .map(to_value)
