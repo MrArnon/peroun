@@ -25,8 +25,15 @@
   position: relative;
   overflow: hidden;
   margin: 0 auto;
+  /* The document's own defaults, not the app theme: a slide draws the same in light and dark. */
+  --slide-canvas-paper: #ffffff;
+  --slide-canvas-ink: #000000;
+  --slide-canvas-missing-line: #808080;
+  --slide-canvas-missing-ink: #595959;
+  --slide-canvas-cell-line: #a6a6a6;
   box-shadow: 0 0 0 1px var(--border);
-  color: #000000;
+  background-color: var(--slide-canvas-paper);
+  color: var(--slide-canvas-ink);
   font-family: sans-serif;
   line-height: 1.2;
 }
@@ -61,8 +68,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed #808080;
-  color: #595959;
+  border: 1px dashed var(--slide-canvas-missing-line);
+  color: var(--slide-canvas-missing-ink);
   font-size: var(--text-ui);
   text-align: center;
 }
@@ -101,6 +108,6 @@
 
 .slide-table-shape td {
   padding: 0;
-  border: 1px solid #a6a6a6;
+  border: 1px solid var(--slide-canvas-cell-line);
   overflow: hidden;
 }

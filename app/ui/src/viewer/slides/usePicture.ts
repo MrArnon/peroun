@@ -5,22 +5,26 @@ import { MEDIA_AT_ONCE, MEDIA_MAX } from "./limits";
 // Asks for a part's bytes; answers null on a failure or past the deck's cap. Returns a cancel.
 export type MediaRequest = (part: string, done: (bytes: ArrayBuffer | null) => void) => () => void;
 
-export function mediaQueue(id: string): MediaRequest {
-  let running = 0;
-  let started = 0;
-  const waiting: (() => void)[] = [];
+// The calls in flight; one view keeps it across reloads so a new deck waits for the old calls.
+export type MediaGate = { running: number; waiting: (() => void)[] };
+
+export const mediaGate = (): MediaGate => ({ running: 0, waiting: [] });
+
+export function mediaQueue(id: string, gate: MediaGate = mediaGate()): MediaRequest {
+  const started = new Set<string>();
+  const { waiting } = gate;
   const pump = () => {
-    while (running < MEDIA_AT_ONCE && waiting.length > 0) (waiting.shift() as () => void)();
+    while (gate.running < MEDIA_AT_ONCE && waiting.length > 0) (waiting.shift() as () => void)();
   };
   return (part, done) => {
     let live = true;
     const go = () => {
-      if (started >= MEDIA_MAX) {
+      if (!started.has(part) && started.size >= MEDIA_MAX) {
         done(null);
         return;
       }
-      started += 1;
-      running += 1;
+      started.add(part);
+      gate.running += 1;
       Promise.resolve()
         .then(() => slidesMedia(id, part))
         .then(
@@ -28,7 +32,7 @@ export function mediaQueue(id: string): MediaRequest {
           () => live && done(null),
         )
         .finally(() => {
-          running -= 1;
+          gate.running -= 1;
           pump();
         });
     };

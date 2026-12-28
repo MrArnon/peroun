@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { SlideCard } from "./SlideCard";
 import type { SlideViewSlotProps } from "./SlideViewSlot";
-import { mediaQueue } from "./usePicture";
+import { mediaGate, mediaQueue } from "./usePicture";
 import "./slides.css";
 
 type Fit = "width" | "slide";
@@ -12,16 +12,20 @@ export function SlideView({ file, deck }: SlideViewSlotProps) {
   const root = useRef<HTMLDivElement>(null);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [gate] = useState(mediaGate);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each reload starts the deck's picture count again
-  const request = useMemo(() => mediaQueue(file.id), [file.id, deck]);
+  const request = useMemo(() => mediaQueue(file.id, gate), [file.id, deck, gate]);
 
   useLayoutEffect(() => {
     const el = scroller ?? root.current;
     if (!el) return;
-    setSize({ w: el.clientWidth, h: el.clientHeight });
+    if (el.clientWidth > 0) setSize({ w: el.clientWidth, h: el.clientHeight });
     if (typeof ResizeObserver === "undefined") return;
+    // A hidden tab measures 0 wide; keeping the last size keeps the cards and the offset.
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setSize({ w: entry.contentRect.width, h: entry.contentRect.height });
+      if (entry && entry.contentRect.width > 0) {
+        setSize({ w: entry.contentRect.width, h: entry.contentRect.height });
+      }
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -46,6 +50,8 @@ export function SlideView({ file, deck }: SlideViewSlotProps) {
       )}
       <Virtuoso
         className="slide-list-view"
+        aria-label={file.name}
+        tabIndex={0}
         totalCount={deck.slides.length}
         scrollerRef={(el) => setScroller(el instanceof HTMLElement ? el : null)}
         increaseViewportBy={Math.max(size.h, 1)}

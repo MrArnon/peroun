@@ -28,7 +28,7 @@ export function SlideCard({ slide, deck, k, request }: Props) {
         style={{
           width: num(deck.width) * k,
           height: num(deck.height) * k,
-          backgroundColor: (bg && "colour" in bg && colour(bg.colour)) || "#ffffff",
+          backgroundColor: (bg && "colour" in bg && colour(bg.colour)) || undefined,
         }}
       >
         {bg && "part" in bg && <Background part={bg.part} request={request} />}
