@@ -88,8 +88,6 @@ fn json_bytes(json: &Value) -> usize {
 pub const TEXT_RUN_ONLY_COMMAND: &str = "Only command hooks can be test-run";
 pub const TEXT_RUN_NO_COMMAND: &str = "This hook has no command to test-run";
 pub const TEXT_RUN_ARGS: &str = "This hook sets `args`; Peroun test-runs only a command line";
-pub const TEXT_RUN_SHELL: &str = "This hook sets `shell`; Peroun test-runs only the default shell";
-
 pub const TEXT_RUN_UNKNOWN_SHELL: &str = "This hook sets a `shell` Peroun does not run";
 pub const TEXT_RUN_UNKNOWN_EVENT: &str = "Peroun does not know this hook's event";
 
@@ -115,8 +113,9 @@ impl Hook {
         } else {
             match self.json.get("shell") {
                 None => Ok(HookShell::Default),
-                Some(Value::String(s)) if s == "bash" => Ok(HookShell::Default),
-                Some(_) => Err(TEXT_RUN_SHELL),
+                Some(Value::String(s)) if s == "bash" => Ok(HookShell::Bash),
+                Some(Value::String(s)) if s == "powershell" => Ok(HookShell::PowerShell),
+                Some(_) => Err(TEXT_RUN_UNKNOWN_SHELL),
             }
         }
     }

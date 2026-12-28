@@ -33,9 +33,8 @@ pub fn confirm_fits(text: &str) -> bool {
         && text.matches('\n').count() < MAX_CONFIRM_LINES as usize
 }
 
-// Tag characters spell hidden text a dialog does not draw.
 fn hidden(c: char) -> bool {
-    is_invisible_format(c) || ('\u{e0000}'..='\u{e007f}').contains(&c)
+    is_invisible_format(c)
 }
 
 // Hidden and control characters as their codes, so what is shown is what is written.
