@@ -18,7 +18,7 @@ type Cell = string | null;
 // A spread of a row number, so neighbouring rows differ.
 const mixed = (row: number) => {
   const h = Math.imul(row ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-  return (h ^ (h >>> 13)) % 1_000_003;
+  return ((h ^ (h >>> 13)) >>> 0) % 1_000_003;
 };
 const day = (n: number) =>
   new Date(Date.UTC(2026, 0, 1) + (n % 365) * 86_400_000).toISOString().slice(0, 10);
