@@ -16,6 +16,7 @@ use crate::editor::save::{
 };
 use crate::editor::{EditBase, LineEnds, SaveOutcome, WriteEnds};
 use crate::viewer::access::watch_page_loads;
+use crate::viewer::read::compared_in;
 
 pub const REVERT_BINARY: &str = "A binary file cannot be rejected here";
 pub const REVERT_MIXED: &str = "This file mixes line ends; save it with one kind first";
@@ -119,7 +120,7 @@ pub fn change_revert_with(
 }
 
 // The file's path below `cwd`, with `/` between parts, when `cwd` is a known folder that holds
-// the file and the file sits in a git repository.
+// the file and is the folder its viewer facts compare it in.
 fn in_repository(path: &Path, cwd: &str, known: &[PathBuf]) -> Option<String> {
     let folder = check_known(cwd, known).ok()?;
     let path = std::fs::canonicalize(path).ok()?;
@@ -131,10 +132,7 @@ fn in_repository(path: &Path, cwd: &str, known: &[PathBuf]) -> Option<String> {
             _ => None,
         })
         .collect::<Option<_>>()?;
-    let repository = path
-        .ancestors()
-        .skip(1)
-        .any(|dir| std::fs::symlink_metadata(dir.join(".git")).is_ok());
+    let repository = compared_in(&path, &folder).is_some_and(|dir| dir == folder);
     (!parts.is_empty() && repository).then(|| parts.join("/"))
 }
 

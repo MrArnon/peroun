@@ -44,6 +44,7 @@ export {
   SearchQuery,
   search,
   searchKeymap,
+  selectMatches,
   setSearchQuery,
 } from "@codemirror/search";
 export {

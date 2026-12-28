@@ -4,13 +4,21 @@ type Props = {
   // changes accepted of all
   accepted?: [number, number];
   onShowDiff: (() => void) | null;
+  untracked?: boolean;
 };
 
-export function SummaryLine({ reason, counts, accepted, onShowDiff }: Props) {
+export function SummaryLine({ reason, counts, accepted, onShowDiff, untracked }: Props) {
   if (reason) {
     return (
       <div className="code-summary">
         <span>{reason}</span>
+      </div>
+    );
+  }
+  if (untracked) {
+    return (
+      <div className="code-summary">
+        <span>Not committed yet</span>
       </div>
     );
   }

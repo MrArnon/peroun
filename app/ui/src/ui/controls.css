@@ -1,0 +1,37 @@
+:where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  font: inherit;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  padding: 2px var(--space-2);
+}
+
+:where(
+  button,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea
+):where(:hover) {
+  border-color: var(--accent-bg);
+}
+
+:where(
+  button,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea
+):where(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+:where(
+  button,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea
+):where(:disabled, [aria-disabled="true"]) {
+  border-color: var(--border-strong);
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
