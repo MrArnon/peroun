@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import { ConfigFormsSlot } from "../ConfigFormsSlot";
 import { HookEditorSlot } from "../HookEditorSlot";
 import type { ConfigOverview } from "../types";
+import { DeletedFiles } from "./DeletedFiles";
 import type { Drill, OpenDrill } from "./drill";
+import { ReviewDrill } from "./ReviewDrill";
 import { LEVEL_WORDS } from "./text";
 
 type Props = {
@@ -11,9 +13,11 @@ type Props = {
   open: OpenDrill;
   onBack(): void;
   onDone(saved: boolean): void;
+  // reads the overview again without leaving the drill-down
+  reread(): void;
 };
 
-export function DrillView({ drill, overview, open, onBack, onDone }: Props) {
+export function DrillView({ drill, overview, open, onBack, onDone, reread }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (drill) heading.current?.focus();
@@ -50,6 +54,10 @@ export function DrillView({ drill, overview, open, onBack, onDone }: Props) {
       {drill.kind === "hook" && (
         <HookEditorSlot request={drill.request} overview={overview} onDone={onDone} />
       )}
+      {drill.kind === "review" && (
+        <ReviewDrill what={drill.what} make={drill.make} onDone={onDone} />
+      )}
+      {drill.kind === "deleted" && <DeletedFiles onSaved={reread} />}
     </div>
   );
 }

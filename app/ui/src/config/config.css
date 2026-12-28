@@ -17,7 +17,8 @@
   gap: var(--space-2);
 }
 
-.cfg-main[hidden] {
+.cfg-main[hidden],
+.cfg-tab[hidden] {
   display: none;
 }
 
@@ -142,6 +143,9 @@
 .cfg-level > p,
 .cfg-file > p,
 .cfg-file > .cfg-actions,
+.cfg-file > ul,
+.cfg-hook > p,
+.cfg-hook > .cfg-actions,
 .cfg-setting > ul {
   flex-basis: 100%;
 }
@@ -179,12 +183,8 @@
   border-top: 1px solid var(--border);
 }
 
-.cfg-hook-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
-  flex-basis: 100%;
+.cfg-view .cfg-children {
+  padding-left: var(--space-3);
 }
 
 .cfg-file-open {
@@ -273,4 +273,29 @@
 
 .cfg-list-row > .cfg-error {
   flex-basis: 100%;
+}
+
+.cfg-move {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.cfg-move > .cfg-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.cfg-other-text {
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

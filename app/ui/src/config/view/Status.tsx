@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Text } from "./text";
 
 const MINUTE = 60_000;
 
@@ -9,12 +10,19 @@ function ago(ms: number) {
   return `Read ${Math.floor(min / 60)} h ago`;
 }
 
-type Props = { reading: boolean; error: string | null; readAt: number | null; onRefresh(): void };
+type Props = {
+  reading: boolean;
+  error: string | null;
+  readAt: number | null;
+  // a line of the plugin items' answer, shown beside the read state
+  note: string | null;
+  onRefresh(): void;
+};
 
 // A refresh the owner asked for: waiting for its read, reading, then the readAt it ended on.
 type Asked = "waiting" | "reading" | number | null;
 
-export function Status({ reading, error, readAt, onRefresh }: Props) {
+export function Status({ reading, error, readAt, note, onRefresh }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const [asked, setAsked] = useState<Asked>(null);
   useEffect(() => {
@@ -61,6 +69,11 @@ export function Status({ reading, error, readAt, onRefresh }: Props) {
       >
         Refresh
       </button>
+      {note !== null && (
+        <span className="cfg-line">
+          <Text text={note} />
+        </span>
+      )}
     </div>
   );
 }
