@@ -49,21 +49,34 @@ change held for later must hold that message too.
   effort, mode), one after the other, each as today's call does with its usual events (`models`
   through `updateModels(true)`, `modeChanged`). A call that fails emits
   `{ kind: "notice", text: "Could not set the <model | effort | mode>: <reason>" }` and the rest go
-  on. Nothing that was not asked is sent.
+  on. A call that has not settled `PENDING_APPLY_MAX_MS` (30,000 ms) after it was sent counts as
+  failed with the reason "the agent did not answer"; an answer that comes later is ignored. Nothing
+  that was not asked is sent.
 - **A prompt sent while any option is pending** answers as today, but its user message is pushed
   into the agent's input only after every pending option has been sent and has answered or failed.
   Messages keep their order. With nothing pending, a prompt is pushed at once, as today.
+- **A held message never goes out in a mode the owner did not pick.** When the pending mode fails
+  or times out, no held message is pushed: the sidecar emits
+  `{ kind: "promptsReturned", prompts: [{ uuid?, text }] }` with every held message in order and
+  the notice "Could not set the mode: <reason>; your message was not sent" (in place of the plain
+  mode notice). A failed or timed-out model or effort still releases the held messages, with its
+  own notice. A message sent after waiting ends goes as today.
 - After waiting ends every call goes straight through and answers `{ queued: false }`.
 - The applied settings (`getSettings`) are still asked at the start; the display waits at most
   `SETTINGS_READ_TIMEOUT_MS` as today, but an answer that arrives later, up to `SETTINGS_LATE_MS`
   (120,000 ms) after the ask, is applied under today's ranking (an answer is older than any pick
   made after its ask). An answer past that limit is dropped.
 - Once a mode is pending, `settingsMode` is not emitted.
-- A closed session drops its pending values and any held message, as a closed session drops input
-  today.
+- Stop (`interrupt`) while messages are held drops them and emits `promptsReturned` for them; the
+  pending options still go. A closed session drops its pending values and any held message, as a
+  closed session drops input today.
 
 ### UI
 
+- The reducer handles `promptsReturned`: the user messages with those `uuid`s leave the
+  transcript, and `ChatView` hands the texts to the composer, which puts them back in the message
+  box in order, one blank line apart, before any text typed since (their images are not kept). The
+  notice shows as other notices do.
 - The reducer handles `optionsQueued`: the pending values show at once in the state's `mode`,
   `model` and `effort`, and `pendingOptions` keeps which are pending until the agent's own `models`
   or `modeChanged` event for that kind. A `settingsMode` that arrives while a mode is pending is
@@ -94,6 +107,7 @@ setEffort(level: string): Promise<{ queued: boolean }>;
 prompt(text: string, extra?: PromptExtra): Promise<void>;   // unchanged signature
 // sidecar/src/claude/limits.ts
 export const SETTINGS_LATE_MS = 120_000;
+export const PENDING_APPLY_MAX_MS = 30_000;
 // app/ui/src/releaseLimits.ts
 export const AGENT_START_NOTE_MS = 1_000;
 export const MODEL_CACHE_KEYS_MAX = 16;
@@ -102,13 +116,15 @@ export const MODEL_CACHE_BYTES_MAX = 32_768;
 // app/ui/src/chat/modelCache.ts
 export function rememberModels(key: string, rows: ModelOption[]): void;
 export function lastModels(key: string): ModelOption[] | null;
-// event
+// events
 { kind: "optionsQueued"; mode?: string; model?: string; effort?: string }
+{ kind: "promptsReturned"; prompts: { uuid?: string; text: string }[] }
 ```
 
 The sidecar's tests use the existing fake `queryFn` of `sidecar/tests/` with a `supportedModels`
-that resolves (or rejects) when the test says, a log of every control call and of every user
-message the fake reads from the input stream, and an injected clock for the late answer.
+that resolves (or rejects) when the test says, control calls that answer, reject or never settle
+as the test says, a log of every control call and of every user message the fake reads from the
+input stream, and an injected clock for the late answer and the apply limit.
 
 ## Tests
 
@@ -129,6 +145,17 @@ message the fake reads from the input stream, and an injected clock for the late
   sends the pending options at once, then the held message.
 - `a_failed_pending_option_is_a_notice`: a pending model the fake refuses gives the notice, and the
   pending mode and the held message still go.
+- `a_failed_pending_mode_holds_back_the_message`: `setMode("plan")` and two prompts while waiting,
+  the fake refusing `setPermissionMode`: the fake reads no user message, the sidecar emits
+  `promptsReturned` with both in order and the "your message was not sent" notice; in the UI the
+  two messages leave the transcript and their texts are back in the message box, before a draft
+  typed since.
+- `a_pending_option_that_never_answers_times_out`: a pending mode whose call never settles counts
+  as failed at `PENDING_APPLY_MAX_MS`, not at `PENDING_APPLY_MAX_MS - 1` (injected clock), and the
+  held message comes back as above; a pending model that never settles times out too, and the held
+  message then goes.
+- `stop_returns_held_messages`: Stop while a message is held drops it and emits `promptsReturned`;
+  closing the session drops it with no event.
 - `after_the_answer_calls_go_straight_through`: after the answer a pick calls the agent at once and
   answers `{ queued: false }`.
 - `a_late_settings_answer_counts`: `getSettings` answering at 5 s (injected clock) sets the effort;

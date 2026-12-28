@@ -26,6 +26,8 @@ merges; P9-T16 does not push main or update them.
 
 - Create: `docs/verification/plan-9.md`, `app/src-tauri/tests/release_end_to_end.rs`,
   `app/ui/tests/p9-release/**` (below)
+- Modify: `.github/workflows/release.yml` (the publish job's pre-release rule and the Windows
+  build job's installer check, below), `xtask/tests/release_workflow.rs` (their tests)
 - Modify: `docs/verification/plan-4b.md` (its gates are recorded on `main`; its version line becomes
   "released in 1.0.0, not 0.13.0", and its release rows record this round's tag and workflow),
   `app/ui/src/demo/**` (Plan 9's scenes and the mocked core's answers for the new commands),
@@ -123,7 +125,7 @@ row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carr
 - Gates on `lane/p9-int`: `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`,
   each with its result and duration; the hosted Windows runner's result for the Windows-only tests
   (P4-T37's list, then `windows_args_with_drive_and_unc_paths`,
-  `windows_installer_never_sets_a_default`, `open_with_dialog_gets_the_parent_and_plain_path` and
+  `open_with_refuses_programs_and_aliases`, `open_with_dialog_gets_the_parent_and_plain_path` and
   `windows_outside_args_end_to_end`); the gate's two test invocations each with their marker test,
   as P4-T37 says.
 - Bundle table: initial JS and CSS and every new and grown chunk (gzip -9), with the change from
@@ -145,18 +147,20 @@ row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carr
   `plan-8.md`: date, machine, commit range, plan link; features, tasks, probe facts, gates, bundle,
   binary, browser checks and findings, cross-lane tests, the manual checks added; the bugs with
   their causes and fixes; known limits (at least: a pick before the agent answers applies a few
-  seconds later, a message sent meanwhile waits for it, and a refused pick arrives as a notice; the
-  last known models can be a release old; slash matching ignores descriptions; tool rows start
+  seconds later, a message sent meanwhile waits for it, and a refused pick arrives as a notice; a
+  message held behind a mode that fails or does not answer comes back unsent, without its images;
+  the last known models can be a release old; slash matching ignores descriptions; tool rows start
   folded with no setting; ambient tasks show only in the panel; nested repositories past 16 per tree
   show no marks; files from outside are their own root, at most 20 at once, folders refused; on
   Linux Peroun is listed only under "Open with other application"; "Open with…" is macOS and Windows
-  only, the macOS picker lists applications as files, and programs and aliases are refused; on macOS
-  no banner shows while Peroun is in front, the in-window notice does; the page allows inline
-  styles, as its policy always said); and **the owner's steps after the merge**: merge
-  `release/1.0.0` into `main` and push it; mark the GitHub release v1.0.0 as the latest and not a
-  pre-release (`gh release edit v1.0.0 --prerelease=false --latest`); update the tap and the bucket
-  as `docs/publishing.md` says; update the README's download links and install commands to 1.0.0 in
-  a `docs:` commit.
+  only, the macOS picker lists applications as files, and programs and aliases are refused: on macOS
+  and Linux by the executable bit, alias and bundle only, so a script without the executable bit
+  opened with a terminal still runs, and on Windows by extension; on macOS no banner shows while
+  Peroun is in front, the in-window notice does; the page allows inline styles, as its policy always
+  said); and **the owner's steps after the merge**: merge `release/1.0.0` into `main` and push it;
+  mark the GitHub release v1.0.0 as the latest and not a pre-release, from the release page's Edit
+  (or `gh` on their own machine); update the tap and the bucket as `docs/publishing.md` says; update
+  the README's download links and install commands to 1.0.0 in a `docs:` commit.
 - `CONTEXT.md` gains Pending option, Tasks bar, Nested repository, File from outside, Tree attach,
   In-window notice; `docs/architecture.md` the outside log, the page policy, the tree attach command
   and the pending options.
@@ -175,13 +179,38 @@ row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carr
   lane/p9-int:refs/heads/release/1.0.0`; `git tag v1.0.0` on that commit and `git push origin
   v1.0.0`; watch the release workflow until it publishes "Peroun 1.0.0" with `peroun-reader` inside
   each installer (and as `peroun-reader.exe` in the portable Windows archive), the document types in
-  the macOS bundle and the "Open with" hook in the Windows installers; then at once `gh release edit
-  v1.0.0 --prerelease --latest=false`, so `releases/latest` and the README's links stay on 0.12.0.
-  No push of `main` (local or remote), no tap or bucket update, no README link change.
+  the macOS bundle and the "Open with" hook in the Windows installers, published as a pre-release
+  and not the latest by the workflow itself (below), so `releases/latest` and the README's links
+  stay on 0.12.0. Every run is watched through the GitHub REST API with `curl`, as
+  `docs/publishing.md` says (`actions/runs?branch=…`, the run's `jobs_url`, each job's
+  annotations); no step uses `gh` on this machine. The release's `prerelease` and the latest
+  release (`curl …/releases/latest` still answers v0.12.0) are read the same way. No push of `main`
+  (local or remote), no tap or bucket update, no README link change.
+
+### The release workflow
+
+- **Off-main tags publish as a pre-release.** The publish job checks out with `fetch-depth: 0`, runs
+  `git fetch --no-tags origin main`, and when
+  `git merge-base --is-ancestor "$GITHUB_SHA" origin/main` fails passes
+  `--prerelease --latest=false` to `gh release create` (on GitHub's runner); a tag on `main`
+  publishes as before. So a tag on `release/1.0.0` is never the latest, not even for a moment.
+- **The Windows installer takes no default.** A step in the build job after the build, Windows rows
+  only (so the `release-dry/` dry run runs it too), reads every generated `installer.nsi` under
+  `target/<target>/release/nsis/` and fails with `::error::` when one holds `APP_ASSOCIATE` or
+  writes the default value of `Software\Classes\.<ext>` (a `WriteRegStr` to such a key with an
+  empty value name); it fails too when it finds no `installer.nsi`.
+- `release_workflow_marks_off_main_tags_prerelease` (in `xtask/tests/release_workflow.rs`, beside
+  `release_workflow_shape`): the publish job's checkout has `fetch-depth: 0`, a step fetches
+  `main` before the create step, the create step runs `merge-base --is-ancestor` and passes
+  `--prerelease` and `--latest=false` on its failing branch.
+- `release_workflow_checks_the_windows_installer`: the build job has the installer step, gated on
+  the Windows runner and not on a tag, naming `APP_ASSOCIATE` and `Software\Classes\.`, after the
+  build step.
 
 ## Tests
 
-The demo scene keys and the cross-lane tests above; the rest is the checklist.
+The demo scene keys, the cross-lane tests and the two release workflow tests above; the rest is the
+checklist.
 
 ## Steps
 
@@ -192,5 +221,7 @@ The demo scene keys and the cross-lane tests above; the rest is the checklist.
 - [ ] README with its screenshots (links untouched); verification documents with the owner's steps;
   P2-T16 lists; `CONTEXT.md`, architecture.
 - [ ] Changelog and version; task statuses; the three commits.
-- [ ] Dry run, `release/1.0.0`, tag, release workflow, pre-release mark. Report the branch, the tag,
-  the release page and the installers to the owner.
+- [ ] The two workflow tests and the workflow changes, in the `test(P9-T16)` and `chore(P9-T16)`
+  commits; the dry run's Windows installer check green.
+- [ ] Dry run, `release/1.0.0`, tag, release workflow, pre-release read back. Report the branch, the
+  tag, the release page and the installers to the owner.

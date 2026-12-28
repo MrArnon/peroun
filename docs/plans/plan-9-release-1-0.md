@@ -103,16 +103,18 @@ The Global Constraints of Plans 1 to 8b hold unchanged, plus:
    `cancelled_pick_opens_nothing`; Windows `open_with_dialog_gets_the_parent_and_plain_path`).
 4. A pending option is the owner's last pick and nothing else, and it reaches the agent before any
    message sent after it: one per kind, `bypassPermissions` refused before it is kept, no level sent
-   unasked, a message held behind pending options (P9-T03 `the_last_pick_wins`,
-   `bypass_is_refused_before_queueing`, `nothing_is_sent_unasked`,
-   `a_prompt_while_waiting_follows_the_pending_options`,
-   `waiting_ends_when_supported_models_fails`).
+   unasked, a message held behind pending options and never sent when the pending mode fails or
+   does not answer (P9-T03 `the_last_pick_wins`, `bypass_is_refused_before_queueing`,
+   `nothing_is_sent_unasked`, `a_prompt_while_waiting_follows_the_pending_options`,
+   `waiting_ends_when_supported_models_fails`, `a_failed_pending_mode_holds_back_the_message`,
+   `a_pending_option_that_never_answers_times_out`).
 5. A tree attach admits only paths inside a known folder, never a link out (P9-T11
    `tree_attach_refuses_paths_outside_the_folder`, `tree_attach_refuses_links_out`,
    `tree_attach_takes_a_folder`; P9-T16 `tree_drop_attaches_end_to_end`).
 6. Peroun takes no type's default (P9-T13 `mac_types_are_viewer_alternate`,
-   `windows_hooks_never_write_a_default`, `linux_desktop_file_has_no_mime_types`; on the runner
-   `windows_installer_never_sets_a_default`).
+   `windows_hooks_never_write_a_default`, `windows_config_has_no_file_associations`,
+   `linux_desktop_file_has_no_mime_types`; the release workflow's Windows build step that fails on
+   `APP_ASSOCIATE` or a default value in the generated installer script, run by the dry run).
 7. The script policy is unchanged (P9-T13 `script_policy_is_unchanged`).
 8. Tool details are folded for every tool name, permission cards excepted (P9-T05
    `every_tool_starts_folded`, `permission_cards_keep_their_diff`).
@@ -131,7 +133,8 @@ The Global Constraints of Plans 1 to 8b hold unchanged, plus:
 14. Plan 4b's own Review Focus holds in the release round (its plan's list, checked again by
     P9-T16).
 15. The release follows the owner's rule: nothing reaches remote `main`, the tap, the bucket or the
-    README's download links (P9-T16's steps).
+    README's download links, and the release is never the latest while its tag is off `main`
+    (P9-T16's steps, `release_workflow_marks_off_main_tags_prerelease`).
 
 ## Owner decisions
 
@@ -155,9 +158,9 @@ lane run in the order listed, and `depends_on` records that order.
 | B — tool rows and tasks | P9-T05 → P9-T06 | `app/ui/src/chat/{ToolCard,ToolGroup,TasksSlot,TasksStrip}.tsx`, `chat/tool-card.css`, `chat/tasks/**`, `sidecar/src/claude/tasks.ts`; tests: new `app/ui/tests/{p9-tools,p9-tasks}/**`, `sidecar/tests/task-kinds.test.ts`; deletes `app/ui/tests/interfaces-9/lane-b.test.ts` |
 | C — editor, search, controls and a file's repository | P9-T07 → P9-T08 → P9-T09 | `app/ui/src/editor/**`, `app/ui/src/search/**`, `app/ui/src/ui/controls.css`, `app/ui/src/TranscriptView.tsx`, `app/ui/src/viewer/code/{CodeView.tsx,changes/**}`, `app/src-tauri/src/viewer/{read,hunks}.rs`; tests: new `app/ui/tests/{p9-find,p9-controls,p9-new-files}/**`, `app/src-tauri/tests/own_repository.rs`; deletes `app/ui/tests/interfaces-9/lane-c.test.ts` |
 | D — panes, tree drag and nested repositories | P9-T10 → P9-T11 → P9-T12 | `app/ui/src/workspace/{store.ts,panes.css}`, `app/ui/src/workspace/panes/**`, `app/ui/src/workspace/treeDrag/**`, `app/ui/src/chat/treeDrop.ts`, `app/ui/src/explorer/**`, `app/src-tauri/src/editor/tree.rs`, `app/src-tauri/src/attachments/tree.rs`; tests: new `app/ui/tests/{p9-panes,p9-tree-drag,p9-nested}/**`, `app/src-tauri/tests/{tree_repositories,tree_attach}.rs`; deletes `app/ui/tests/interfaces-9/lane-d.test.ts` and `app/src-tauri/tests/stubs_9_d.rs` |
-| E — the page policy, files from outside and Open with | P9-T13 → P9-T14 | `app/src-tauri/tauri.conf.json` (its `security` key), `app/src-tauri/tauri.{macos,windows,linux}.conf.json`, `app/src-tauri/windows/**` (the installer hook and the WiX fragment), `app/src-tauri/linux/**` (a desktop template, if E6 needs one), `app/src-tauri/src/{outside,open_with}.rs`, `crates/peroun-winproc/src/open_with.rs`, `app/ui/src/workspace/outside.ts`, `app/ui/src/ui/openWith.ts`, `app/ui/src/chat/FileLink.tsx`, `app/ui/src/viewer/header/**`; tests: new `app/src-tauri/tests/{page_policy,outside_files,declared_types,open_with}.rs`, `crates/peroun-winproc/tests/open_with.rs`, `app/ui/tests/{p9-outside,p9-open-with}/**`; deletes `app/src-tauri/tests/stubs_9_e.rs` and `app/ui/tests/interfaces-9/lane-e.test.ts` |
+| E — the page policy, files from outside and Open with | P9-T13 → P9-T14 | `app/src-tauri/tauri.conf.json` (its `security` key), `app/src-tauri/tauri.{macos,windows,linux}.conf.json`, `app/src-tauri/windows/**` (the installer hook and the WiX fragment), `app/src-tauri/linux/**` (the desktop template), `app/src-tauri/src/{outside,open_with}.rs`, `crates/peroun-winproc/src/open_with.rs`, `app/ui/src/workspace/outside.ts`, `app/ui/src/ui/openWith.ts`, `app/ui/src/chat/FileLink.tsx`, `app/ui/src/viewer/header/**`; tests: new `app/src-tauri/tests/{page_policy,outside_files,declared_types,open_with}.rs`, `crates/peroun-winproc/tests/open_with.rs`, `app/ui/tests/{p9-outside,p9-open-with}/**`; deletes `app/src-tauri/tests/stubs_9_e.rs` and `app/ui/tests/interfaces-9/lane-e.test.ts` |
 | F — notifications | P9-T15 | `app/ui/src/notify.ts`, `app/ui/src/workspace/{attention.ts,SettingsView.tsx}`, `app/ui/src/workspace/toast/**` but `signal.ts`; tests: new `app/ui/tests/p9-notify/**`; deletes `app/ui/tests/interfaces-9/lane-f.test.ts` |
-| — (after the lanes) | P9-T16 | `app/src-tauri/tests/release_end_to_end.rs`, `app/ui/tests/p9-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/{plan-4b,plan-9}.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
+| — (after the lanes) | P9-T16 | `.github/workflows/release.yml`, `xtask/tests/release_workflow.rs`, `app/src-tauri/tests/release_end_to_end.rs`, `app/ui/tests/p9-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/{plan-4b,plan-9}.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
 
@@ -216,11 +219,11 @@ Cross-lane facts that hold without shared files:
   card rules into `chat/tool-card.css` (lane B), the `.panes` and `.pane` rules into
   `workspace/panes.css` (lane D); the computed styles of the `chat` and `empty` scenes are equal
   before and after.
-- P9-T02 makes real and tested: `ui/windowCalls.ts`; `workspace/toast/signal.ts`;
-  `FolderEntry.repo` (always `false` until lane D); `Pane.size` and `Layout` sizes with equal
-  weights (lane D adds split, close and clamp rules); `TaskInfo`'s new fields with their defaults
-  in `tasks.ts`'s blank task (lane B maps them); the `optionsQueued` event type (lane A handles
-  it); `releaseLimits.ts`, `sidecar/src/claude/limits.ts` and the Rust constants.
+- P9-T02 makes real and tested: `ui/windowCalls.ts`; `workspace/toast/signal.ts`; `FolderEntry.repo`
+  (always `false` until lane D); `Pane.size` and `Layout` sizes with equal weights (lane D adds
+  split, close and clamp rules); `TaskInfo`'s new fields with their defaults in `tasks.ts`'s blank
+  task (lane B maps them); the `optionsQueued` and `promptsReturned` event types (lane A handles
+  them); `releaseLimits.ts`, `sidecar/src/claude/limits.ts` and the Rust constants.
 - `fixtures/release-1-0/**` (P9-S1: the agent's command list for a synthetic plugin, task frames of
   every type, the start timings) is read-only for every lane; a fixture a lane needs and lacks is
   reported, and the orchestrator adds it.
@@ -246,7 +249,8 @@ build with the window calls replaced and P9-T02's stubs and wires in place (M1);
 Budgets table names, and the shared chunks the planned imports make (M2). Then, with the installed
 agent run only with a temporary home and config folder, a made-up key and the fake model service:
 the agent's answers before the first turn with no hooks, a 6 s and a 40 s start hook, and a prompt
-sent during the hook after a mode pick (E1); the command names for a synthetic plugin's command and
+sent during the hook after a mode pick, and whether `setPermissionMode` settles while no prompt has
+been pushed (E1); the command names for a synthetic plugin's command and
 skill (E2); task frames for a background shell, a background and a foreground subagent, a workflow
 and a monitor (E3). Then reads: the framework's served page policy, through a test (E4); the macOS
 notification library's send path (E5); the open-file inputs and their order against `setup`, the
@@ -274,7 +278,9 @@ from the last known list, "Starting the agent…". **Tests:**
 `bypass_is_refused_before_queueing`, `nothing_is_sent_unasked`,
 `a_prompt_while_waiting_follows_the_pending_options`,
 `a_prompt_without_pending_options_goes_at_once`, `waiting_ends_when_supported_models_fails`,
-`a_failed_pending_option_is_a_notice`, `after_the_answer_calls_go_straight_through`,
+`a_failed_pending_option_is_a_notice`, `a_failed_pending_mode_holds_back_the_message`,
+`a_pending_option_that_never_answers_times_out`, `stop_returns_held_messages`,
+`after_the_answer_calls_go_straight_through`,
 `a_late_settings_answer_counts`, `an_answer_past_the_late_limit_is_dropped`,
 `a_pending_mode_wins_over_the_settings_mode`, `pills_show_before_the_agent_answers`,
 `last_known_models_are_kept_per_agent_and_profile`, `model_cache_caps`,
@@ -353,17 +359,18 @@ from the last known list, "Starting the agent…". **Tests:**
 `urls_keep_file_urls_only`, `outside_log_is_capped`, `unclaimed_taken_paths_count_toward_the_cap`,
 `a_claimed_path_frees_its_place`, `unrecorded_paths_are_refused`, `a_path_is_claimed_once`,
 `outside_files_are_their_own_root`, `a_folder_argument_gives_the_notice`,
-`batches_open_twenty_and_name_the_rest`, `take_drains_the_log`, `log_exists_before_setup`; on the
-hosted Windows runner `windows_args_with_drive_and_unc_paths`,
-`windows_installer_never_sets_a_default`.
+`batches_open_twenty_and_name_the_rest`, `take_drains_the_log`, `log_exists_before_setup`,
+`windows_config_has_no_file_associations`; on the hosted Windows runner
+`windows_args_with_drive_and_unc_paths`.
 
 ### P9-T14: Open with (lane E)
 
-**Tests:** `open_with_goes_by_viewer_id`, `open_with_refuses_programs_and_aliases`,
-`open_with_refuses_folders`, `mac_open_args_are_separate_and_absolute`,
-`cancelled_pick_opens_nothing`, `linux_answers_unsupported`, `link_menu_offers_the_choices`,
-`link_menu_keys`, `tree_and_header_offer_open_with`, `open_with_hidden_where_unsupported`; on the
-hosted Windows runner `open_with_dialog_gets_the_parent_and_plain_path`.
+**Tests:** `open_with_goes_by_viewer_id`, `open_with_refuses_programs_and_aliases` (also on the
+hosted Windows runner), `windows_program_extensions`, `open_with_refuses_folders`,
+`mac_open_args_are_separate_and_absolute`, `cancelled_pick_opens_nothing`,
+`linux_answers_unsupported`, `link_menu_offers_the_choices`, `link_menu_keys`,
+`tree_and_header_offer_open_with`, `open_with_hidden_where_unsupported`; on the hosted Windows
+runner `open_with_dialog_gets_the_parent_and_plain_path`.
 
 ### P9-T15: Notifications (lane F)
 
@@ -387,7 +394,9 @@ hosted Windows runner `open_with_dialog_gets_the_parent_and_plain_path`.
   `docs/verification/plan-9.md` with the owner's steps after the merge; P2-T16 lists for both
   plans; `CONTEXT.md`, architecture.
 - [ ] Changelog `[1.0.0]`; version 1.0.0; push `release/1.0.0`, the dry run, tag v1.0.0 on it,
-  the release workflow, the release marked a pre-release; remote `main`, the tap, the bucket and
+  the release workflow (changed first: off-main tags publish as a pre-release, the Windows build
+  checks its installer script; P9-T16's two workflow tests), watched with `curl` through the REST
+  API, never `gh`; remote `main`, the tap, the bucket and
   the README's download links left on 0.12.0. P4-T37 and its umbrella P4-T20 done with Plan 9's
   tasks.
 
