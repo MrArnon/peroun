@@ -2,10 +2,10 @@
 id: P9-S1
 title: "Release 1.0 probe"
 plan: plan-9-release-1-0
-status: in-progress
+status: done
 depends_on: [P4-T36, P8-T26]
 test_commit: a5d21f675f9fc5d824382d17be1c09931f5b2d25
-feat_commit: null
+feat_commit: 526c99e7
 ---
 
 # P9-S1: Release 1.0 probe

@@ -230,7 +230,7 @@ files, not the table.
 | [P8-T25](P8-T25-session-samples-key-moves-and-the-shell-in-the-ui.md) | Session samples, key moves and the shell in the UI | plan-8b-agent-configuration-follow-up | done | P8-T24 |
 | [P8-T26](P8-T26-verification-and-0-15-0.md) | Verification and 0.15.0 | plan-8b-agent-configuration-follow-up | done | P8-T16, P8-T18, P8-T20, P8-T22, P8-T23, P8-T25 |
 | [P8-T27](P8-T27-agent-configuration-later.md) | Agent configuration, later | plan-8c-agent-configuration-later | planned | P8-T13 |
-| [P9-S1](P9-S1-release-1-0-probe.md) | Release 1.0 probe | plan-9-release-1-0 | in-progress | P4-T36, P8-T26 |
+| [P9-S1](P9-S1-release-1-0-probe.md) | Release 1.0 probe | plan-9-release-1-0 | done | P4-T36, P8-T26 |
 | [P9-T01](P9-T01-release-1-0.md) | Release 1.0 (Plan 9) | plan-9-release-1-0 | todo | P9-T16 |
 | [P9-T02](P9-T02-interfaces-and-room.md) | Interfaces and room | plan-9-release-1-0 | todo | P9-S1 |
 | [P9-T03](P9-T03-the-agent-s-options-before-the-first-turn.md) | The agent's options before the first turn | plan-9-release-1-0 | todo | P9-T02 |
@@ -257,5 +257,5 @@ files, not the table.
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
-- Plan 9: 0/18 done
+- Plan 9: 1/18 done
 <!-- progress:end -->
