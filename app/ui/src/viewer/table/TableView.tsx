@@ -784,8 +784,10 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
       </p>
       <p className="tv-status">
         {/* One element throughout, so it is already in the tree when it turns live. */}
-        <span role={filterRow || held ? "status" : undefined}>{rowsPart(info)}</span>
-        {rest && ` · ${rest}`}
+        <span role={filterRow || held ? "status" : undefined}>
+          {rowsPart(info)}
+          {rest && ` · ${rest}`}
+        </span>
         {held && (
           <>
             {" "}
