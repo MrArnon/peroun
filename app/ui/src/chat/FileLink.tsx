@@ -52,6 +52,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
   const { path, line } = parsePathRef(text);
   const abs = useResolved(cwd, path, epoch);
   const [menu, setMenu] = useState<ReactNode>();
+  const keyAt = useRef(-1e9);
   if (!abs || !cwd) return text;
   const stale = () => forgetPath(cwd, path);
   // ⌘ on macOS, Ctrl elsewhere, keeps the default app.
@@ -67,9 +68,17 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
     const point = "clientX" in e ? e : null;
     import("../ui/openWith").then((m) => setMenu(m.linkMenu(at, point, abs, line, openFile)));
   };
+  // A webview may follow the menu key with its own contextmenu event; that one is the same ask.
+  const onContextMenu = (e: MouseEvent) => {
+    if (performance.now() - keyAt.current > 500) return showMenu(e);
+    keyAt.current = -1e9;
+    e.preventDefault();
+  };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) showMenu(e);
-    else if (e.key === "Enter") {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      keyAt.current = performance.now();
+      showMenu(e);
+    } else if (e.key === "Enter") {
       e.preventDefault();
       open(e);
     }
@@ -85,7 +94,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
         data-line={line ?? undefined}
         onClick={open}
         onKeyDown={onKey}
-        onContextMenu={showMenu}
+        onContextMenu={onContextMenu}
       >
         {text}
       </span>
