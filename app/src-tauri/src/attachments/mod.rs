@@ -1,5 +1,6 @@
 mod sniff;
 mod store;
+pub mod tree;
 
 use std::fmt;
 use std::path::{Component, Path, PathBuf};

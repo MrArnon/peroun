@@ -79,6 +79,7 @@ pub struct FolderEntry {
     pub name: String,
     pub kind: EntryKind,
     pub inside: bool,
+    pub repo: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

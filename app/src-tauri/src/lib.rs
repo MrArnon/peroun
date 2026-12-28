@@ -1,6 +1,6 @@
 pub mod agent;
 pub mod agents;
-mod attachments;
+pub mod attachments;
 mod changes;
 mod commands;
 pub mod config;
@@ -13,6 +13,8 @@ pub mod known_folder;
 mod links;
 mod menu;
 mod notify;
+pub mod open_with;
+pub mod outside;
 mod profiles;
 mod pty;
 mod settings;
@@ -99,10 +101,28 @@ fn start_viewer_threads(app: tauri::AppHandle) {
     });
 }
 
+/// Keeps paths opened from outside; once the window exists the page is told to take them.
+fn record_outside(app: &tauri::AppHandle, found: outside::Found) {
+    let Some(log) = app.try_state::<outside::OutsideLog>() else {
+        return;
+    };
+    if log.record(found) > 0 && app.get_webview_window("main").is_some() {
+        let _ = app.emit("outside-files", ());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .manage(outside::OutsideLog::default())
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            // The second launch's arguments come lossy, its program first.
+            let args: Vec<std::ffi::OsString> =
+                args.iter().skip(1).map(std::ffi::OsString::from).collect();
+            record_outside(
+                app,
+                outside::paths_from_args(&args, std::path::Path::new(&cwd)),
+            );
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -196,6 +216,9 @@ pub fn run() {
             for config in app.config().app.windows.clone() {
                 WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
             }
+            let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            record_outside(app.handle(), outside::paths_from_args(&args, &cwd));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -242,6 +265,10 @@ pub fn run() {
             attachments::attachment_add_paths,
             attachments::attachment_pick,
             attachments::attachment_remove,
+            attachments::tree::attachment_add_tree_paths,
+            outside::outside_files_take,
+            outside::viewer_open_outside,
+            open_with::open_with_pick,
             files::workspace_files,
             changes::git_changes,
             changes::git_file_diff,
@@ -368,6 +395,11 @@ pub fn run() {
         .run(|app, event| match event {
             tauri::RunEvent::ExitRequested { api, .. } => {
                 editor::guard::on_exit_requested(app, &api);
+            }
+            // On a cold launch this can come before setup; only the builder's log exists then.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                record_outside(app, outside::paths_from_urls(&urls));
             }
             tauri::RunEvent::Exit => {
                 if let Some(state) = app.try_state::<AppState>() {

@@ -21,6 +21,7 @@ pub fn open_error_means_gone(code: u32) -> bool {
     code == ERROR_INVALID_PARAMETER
 }
 
+pub mod open_with;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod shell;
 #[cfg(windows)]

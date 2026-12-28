@@ -75,7 +75,13 @@ pub fn list_folder_with(folder: &Path, rel: &str) -> Result<FolderList, String> 
                 EntryKind::Folder => (true, true),
                 EntryKind::File => (true, false),
             };
-            (FolderEntry { name, kind, inside }, folder)
+            let entry = FolderEntry {
+                name,
+                kind,
+                inside,
+                repo: false,
+            };
+            (entry, folder)
         })
         .collect();
     // Folders and links to folders first; by name without regard to case, then the exact name.

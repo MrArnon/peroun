@@ -76,6 +76,7 @@ fn editor_types_serialise_in_camel_case() {
             name: "src".into(),
             kind: EntryKind::Folder,
             inside: true,
+            repo: false,
         }],
         total: 1,
         unreadable: 0,
@@ -84,7 +85,7 @@ fn editor_types_serialise_in_camel_case() {
         to_value(&list).unwrap(),
         json!({
             "root": "/fake/repo",
-            "entries": [{ "name": "src", "kind": "folder", "inside": true }],
+            "entries": [{ "name": "src", "kind": "folder", "inside": true, "repo": false }],
             "total": 1, "unreadable": 0
         })
     );
