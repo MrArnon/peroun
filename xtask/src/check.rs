@@ -435,11 +435,11 @@ fn nextest(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
-// The test binaries a `cargo nextest list` names, by the part after their crate.
+// The `peroun-tables` test binaries a `cargo nextest list` names, by the part after the crate.
 fn listed_binaries(list: &str) -> impl Iterator<Item = &str> {
     list.lines().filter_map(|line| {
         let id = line.split_whitespace().next()?.trim_end_matches(':');
-        id.split_once("::").map(|(_, binary)| binary)
+        id.strip_prefix("peroun-tables::")
     })
 }
 
@@ -757,7 +757,12 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         let mut c = cmd(root, "cargo", &args);
         c.envs(programs.iter().map(|(k, v)| (*k, v)));
         c.stdout(Stdio::null());
-        if let Outcome::Fail(msg) = run(&mut c) {
+        let outcome = if args.contains(&"--no-report") {
+            with_test_home(root, &mut c)
+        } else {
+            run(&mut c)
+        };
+        if let Outcome::Fail(msg) = outcome {
             return Outcome::Fail(msg);
         }
     }
@@ -921,6 +926,19 @@ mod step_tests {
         let both = format!("{off}{on}");
         assert!(check_markers(off, &both).is_err());
         assert!(check_markers(&both, on).is_err());
+    }
+
+    #[test]
+    fn markers_read_only_the_tables_crate() {
+        let off = "peroun-tables::parquet_off parquet_is_refused_by_its_magic_or_its_name\n\
+            peroun::parquet_note fake_note_is_shown\n";
+        let on = "peroun-tables::parquet parquet_schema_and_rows\n\
+            peroun-reader::parquet_off fake_reader_test\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        let elsewhere = "peroun-tables::csv fake_csv\nperoun-reader::parquet fake_reader\n";
+        assert!(check_markers(off, elsewhere).is_err());
+        let off_elsewhere = "peroun-docs::parquet_off fake\nperoun-tables::csv fake_csv\n";
+        assert!(check_markers(off_elsewhere, on).is_err());
     }
 
     #[test]
