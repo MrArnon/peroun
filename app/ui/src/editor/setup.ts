@@ -2,6 +2,7 @@ import type { Extension, StateEffectType } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { languageFor } from "../viewer/tokens/languages";
 import { COMMENT_MARKS } from "./comments";
+import { findPanel } from "./findPanel";
 import { guessIndent } from "./indent";
 import { visibleMarks } from "./marks";
 import { type OverlayKit, overlayKit } from "./overlay";
@@ -84,7 +85,10 @@ export function buildSetup(lib: Lib): Setup {
       lib.history(),
       lib.closeBrackets(),
       lib.bracketMatching(),
-      lib.search({ top: true }),
+      lib.search({
+        top: true,
+        createPanel: (view) => findPanel(lib, { editable: () => !view.state.readOnly })(view),
+      }),
       visibleMarks(lib),
       lib.indentUnit.of(guessIndent(opts.text)),
       EditorState.tabSize.of(4),
