@@ -11,7 +11,7 @@ Every session from every project sits in one window, searchable and resumable. E
 run in its own git worktree, and Peroun tells you when one needs you. It is written in Rust, starts
 fast and stays light. Everything stays on your machine.
 
-![Two chat sessions side by side, light theme](docs/images/chat-light.png)
+![Two chat sessions side by side with the file tree and a background task running, light theme](docs/images/chat-light.png)
 
 ## Features
 
@@ -97,7 +97,9 @@ fast and stays light. Everything stays on your machine.
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
 
-![The model picker in the message box, light theme](docs/images/model-menu-light.png)
+![The model menu open in the message box, light theme](docs/images/model-menu-light.png)
+
+![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 
 ## Prerequisites
 
@@ -225,7 +227,7 @@ Signed builds are possible future work.
 Contributors also run `cargo xtask hooks` and the full quality gate, `cargo xtask check`; see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-![Two chat sessions side by side, dark theme](docs/images/chat-dark.png)
+![Two chat sessions side by side with the file tree and a background task running, dark theme](docs/images/chat-dark.png)
 
 ## FAQ
 
