@@ -1,0 +1,65 @@
+.tool-toggle {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.tool-card {
+  padding: 2px 0;
+  font-size: var(--text-ui);
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.tool-toggle svg {
+  flex: none;
+  color: var(--muted-fg);
+}
+
+.tool-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.tool-status {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--muted-fg);
+}
+
+.tool-done {
+  color: var(--ok-bg);
+}
+
+.tool-failed {
+  color: var(--danger-bg);
+}
+
+.tool-detail {
+  min-width: 0;
+  margin: var(--space-1) 0 var(--space-2) var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.tool-label {
+  margin: var(--space-1) 0 2px;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.tool-group-items {
+  margin-left: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+}

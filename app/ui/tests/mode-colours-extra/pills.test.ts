@@ -3,10 +3,16 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-const css: string = readFileSync(new URL("../../src/App.css", import.meta.url), "utf8").replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+// App.css and the files its rules moved to.
+const css: string = [
+  "workspace/panes.css",
+  "App.css",
+  "chat/composer-extras.css",
+  "chat/tool-card.css",
+]
+  .map((f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8"))
+  .join("\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
 
 function rules(text: string): { selector: string; body: string }[] {
   const out: { selector: string; body: string }[] = [];

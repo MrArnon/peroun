@@ -3,7 +3,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-const css: string = readFileSync(new URL("../../src/App.css", import.meta.url), "utf8");
+// App.css and the files its rules moved to.
+const css: string = [
+  "workspace/panes.css",
+  "App.css",
+  "chat/composer-extras.css",
+  "chat/tool-card.css",
+]
+  .map((f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8"))
+  .join("\n");
 
 const body = (selector: string): string => {
   const at = css.indexOf(`${selector} {`);

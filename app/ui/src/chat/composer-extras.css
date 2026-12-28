@@ -154,3 +154,168 @@ button.attachment-name {
   font-family: var(--font-ui);
   font-size: var(--text-small);
 }
+
+.composer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+  font-size: var(--text-small);
+}
+
+.mode-menu {
+  position: relative;
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mode-pill:disabled {
+  cursor: default;
+}
+
+.mode-pill:hover:not(:disabled) {
+  border-color: var(--accent-bg);
+}
+
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .mode-pill.permission-pill {
+  border-color: var(--mode-color);
+  background: linear-gradient(var(--mode-tint), var(--mode-tint)) var(--surface-1-bg);
+}
+
+.composer:is(
+    [data-mode="plan"],
+    [data-mode="acceptEdits"],
+    [data-mode="auto"],
+    [data-mode="bypassPermissions"]
+  )
+  .mode-pill.permission-pill:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--mode-color);
+}
+
+.mode-pill.permission-pill .mode-icon {
+  display: inline-flex;
+  color: var(--mode-color);
+}
+
+.mode-list {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 18ch;
+  max-width: min(44ch, calc(100cqw - 2 * var(--space-3)));
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 4px 16px var(--overlay);
+}
+
+.mode-list [role="menuitemradio"],
+.mode-list .mode-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.mode-list [role="menuitemradio"] svg {
+  visibility: hidden;
+}
+
+.mode-list [aria-checked="true"] svg {
+  visibility: visible;
+}
+
+.mode-list [role="menuitemradio"]:hover,
+.mode-list [role="menuitemradio"]:focus-visible,
+.mode-list .mode-more:hover,
+.mode-list .mode-more:focus-visible {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.mode-list [role="menuitemradio"]:focus-visible,
+.mode-list .mode-more:focus-visible {
+  outline-offset: -2px;
+}
+
+.mode-list .choice-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mode-list .choice-detail {
+  max-width: 40ch;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.mode-list [role="menuitemradio"]:hover .choice-detail,
+.mode-list [role="menuitemradio"]:focus-visible .choice-detail {
+  color: inherit;
+}
+
+.composer-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--accent-bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.composer-send:disabled {
+  border-color: var(--border);
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: default;
+}
+
+.composer-stop {
+  border-color: var(--danger-bg);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.composer-send:focus-visible {
+  outline-offset: 2px;
+}

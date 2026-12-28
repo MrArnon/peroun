@@ -3,6 +3,7 @@ import { visibleText } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
+import "./tool-card.css";
 
 const DiffView = lazy(() => import("./DiffView").then((m) => ({ default: m.DiffView })));
 

@@ -5,8 +5,16 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 // Vitest turns imported CSS into an empty module, so the file is read as text.
-const cssUrl = import.meta.url.replace(/tests\/layout\/card-text-css\.test\.ts$/, "src/App.css");
-const css: string = readFileSync(fileURLToPath(cssUrl), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+// App.css and the files its rules moved to.
+const css: string = [
+  "workspace/panes.css",
+  "App.css",
+  "chat/composer-extras.css",
+  "chat/tool-card.css",
+]
+  .map((f) => readFileSync(fileURLToPath(new URL(`../../src/${f}`, import.meta.url)), "utf8"))
+  .join("\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
 
 type Rule = { selector: string; body: string; nested: boolean };
 
