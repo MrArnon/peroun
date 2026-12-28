@@ -1163,6 +1163,37 @@ cost if wrong, with the passages, plan lines and task files it changes.
 M2 (80.8 KiB, no crate), E2 (the hunk-header rule and 80 bytes, with git's headers in
 `fixtures/config/diff/`) and E5 (the job object; the runner test reports) change nothing.
 
+## Amendments from the final review
+
+From Plan 8b's final review (P8-T26, 2026-12-28); each is decision — why — cost if wrong, with
+the passages and task files it changes.
+
+1. **A same-file ruling covers the recording folder's own files and its `.claude` folder, followed
+   through a link; a user ruling covers the config folder as named.** — Projects below the
+   recorded folder have their own settings files, so they stay writable; a `.claude` folder that
+   links to the config folder holds the user's own files, so its `Project` writes are refused as
+   the view shows them; a link inside the config folder that leads elsewhere does not carry the
+   ruling with it. — A project-level file reached some other way through a link is not refused,
+   though the view shows the level read-only. Changes: Section 8 ("Every path"), Decision 49;
+   P8-T16 (Refusal).
+2. **A held preview's save is ruled at the level the owner aimed at as well as the routed
+   file's, and a refused preview names the aimed level; new files, deletes, restores, deleted-file
+   restores and the off-record switch answer a ruled line as an error, not a problem.** — A
+   `Project` target whose file routes to the user level must stay refused when the ruling is
+   recorded between preview and save; the error form is what those paths' tests read and what
+   the view already shows as the action's line. — The two forms show the same line in different
+   places. Changes: Section 8 ("Every path").
+3. **A skill file whose link reaches another kind of file inside the level carries that file's
+   kind and level; an import row's `path` is masked as its name is; a repeated import gets its own
+   `imp-<n>` id.** — A write through the skill file's id must be reviewed as a write to the file it
+   reaches; the row's title must not show what the name hides; the cycle row must show under the
+   row it repeats, and sibling ids must stay unique. — A repeated row no longer opens; the row it
+   repeats does. Changes: P8-T20 (Rows).
+4. **Another agent's file is read only when the listing found it in place and its canonical name
+   is not a sign-in file.** — A file missing when listed was never checked against its base, and
+   a listed name may link to a sign-in file. — A file that appears after the listing reads after
+   the next listing. Changes: P8-T23 (the text read).
+
 ## What is left
 
 For a later plan (`docs/tasks/P8-T27-agent-configuration-later.md`, planned), from what the owner
