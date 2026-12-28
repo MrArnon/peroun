@@ -27,7 +27,7 @@ use super::types::{
     TEXT_IMPORT_REPEAT, TEXT_LINKS_OUT, TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OTHER_CONFIG_DIR,
     TEXT_SAME_FILE, TEXT_TOO_LARGE, TEXT_UNPLACED,
 };
-use super::write::{canonical_form, config_route};
+use super::write::{canonical_form, config_route, same_name};
 use crate::LiveSession;
 use crate::known_folder::check_known;
 
@@ -502,7 +502,7 @@ impl View<'_> {
                     None
                 };
                 ConfigItem {
-                    id: self.issue(&real(&file.path), skill.level, ItemKind::SkillFile),
+                    id: self.skill_file_id(&file.path, skill.level),
                     level: skill.level,
                     kind: ItemKind::SkillFile,
                     name: file.name,
@@ -517,6 +517,16 @@ impl View<'_> {
                 }
             })
             .collect()
+    }
+
+    // A link that reaches another kind of file inside the level carries that file's kind, so its
+    // writes are reviewed as that file's are.
+    fn skill_file_id(&self, path: &Path, level: Level) -> String {
+        let real = real(path);
+        match config_route(path, self.roots, self.deps.known) {
+            Some(Ok(entry)) if !skill_content(&entry) => self.deps.ids.issue(entry),
+            _ => self.issue(&real, level, ItemKind::SkillFile),
+        }
     }
 
     fn import_rows(&self, file: &Found, parent: &str) -> Vec<ConfigItem> {
@@ -556,13 +566,16 @@ impl View<'_> {
                 .iter()
                 .any(|(f, r)| f.kind == ItemKind::Instructions && *r == entry.path)
         });
+        let fresh = || {
+            let mut budget = self.imports.borrow_mut();
+            budget.next += 1;
+            format!("imp-{}", budget.next)
+        };
+        // A repeat names a file already listed, so it carries an id of its own that never opens.
         let (id, read_only) = match routed {
+            Some(_) if import.repeat => (fresh(), None),
             Some(entry) => (self.deps.ids.issue(entry), None),
-            None => {
-                let mut budget = self.imports.borrow_mut();
-                budget.next += 1;
-                (format!("imp-{}", budget.next), Some(TEXT_IMPORT_OUTSIDE))
-            }
+            None => (fresh(), Some(TEXT_IMPORT_OUTSIDE)),
         };
         let problem = if import.repeat {
             Some(TEXT_IMPORT_REPEAT)
@@ -582,7 +595,7 @@ impl View<'_> {
             level,
             kind: ItemKind::Instructions,
             name,
-            path: import.path.to_string_lossy().into_owned(),
+            path: masked_path(&import.path.to_string_lossy()),
             description: None,
             problem: problem.map(str::to_string),
             read_only: read_only.map(str::to_string),
@@ -648,6 +661,19 @@ impl View<'_> {
 }
 
 // The word rule over a path, and over each of its names, so a token in a file name is masked.
+fn skill_content(entry: &ConfigEntry) -> bool {
+    let skill_md = entry
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| same_name(n, "SKILL.md"));
+    match entry.kind {
+        ItemKind::SkillFile => true,
+        ItemKind::Skill => !skill_md,
+        _ => false,
+    }
+}
+
 fn masked_path(text: &str) -> String {
     let whole = mask_words(text);
     if whole != text {
