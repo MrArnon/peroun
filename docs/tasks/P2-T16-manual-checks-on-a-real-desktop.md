@@ -349,6 +349,26 @@ the owner's own configuration:
 - [ ] A settings file kept in a dotfiles folder and linked into the config directory: it shows
   read-only with the line that it links outside the agent's folders.
 
+Agent configuration follow-up probe (P8-S2, before the Plan 8b lanes), in a release build of
+0.15.0 on each system unless a row names one. P8-S2 ran the agent headlessly with a temporary home
+and the fake model service (`docs/spikes/s11-config-follow-up-probe.md`); these rows need the real
+app, its native dialogs and real programs:
+
+- [ ] Windows: a test-run of a hook with no `shell` (Git's `bash.exe`) and of one with `shell:
+  "powershell"` (`pwsh.exe`): the native confirmation's "Shell:" line names each program by its
+  full path, the result names it by its label, and `exit 2` answers that the agent would block.
+- [ ] macOS or Linux with a real `pwsh` installed by the owner: a `shell: "powershell"` hook's
+  test-run runs `pwsh` with `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command`; without
+  `pwsh` or `powershell` the panel says the shell was not found.
+- [ ] "Move to a connection profile" on an `ANTHROPIC_API_KEY` entry: the profile appears in
+  Connection profiles, a session started with it works, the settings file and its backups no
+  longer hold the key.
+- [ ] With a session open in a project, `CLAUDE.md` edited in another editor: within about 15 s
+  the session's chat shows the outside-change notice naming instructions; a `keybindings.json`
+  change shows none (it applies at once).
+- [ ] The "Other agents" tab on a machine where some of those agents are installed and configured:
+  their files listed with sizes, a selected file's text masked, sign-in files never listed.
+
 Agent configuration (0.11.0), in a release build on macOS, Windows and Linux, on a real project
 with the owner's own configuration. The read-only rows come first; every change is undone before
 the next system:

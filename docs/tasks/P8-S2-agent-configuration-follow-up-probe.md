@@ -18,8 +18,8 @@ are followed, which hook input fields a session's history holds, which config fi
 writes itself, and where each Plan 6 agent's makers document its files. It measures first, checks
 each fact in isolation, makes the synthetic fixtures the lanes share, and applies its rulings.
 
-**Files:** `docs/spikes/s<n>-config-follow-up-probe.md` (the next free spike number when this task
-starts, every reference to it updated); `fixtures/config/{diff,plugins,imports,history,others}/**`,
+**Files:** `docs/spikes/s11-config-follow-up-probe.md` (S11, the next free spike number after
+4b's S10, every reference to it updated); `fixtures/config/{diff,plugins,imports,history,others}/**`,
 each folder described in `fixtures/config/README.md` with the script that made it:
 `diff/<case>.{old,new,git}` (pairs and git's output), `plugins/` (a listing as `plugin list --json`
 printed it with paths made synthetic, and plugin folders of each layout), `imports/` (instruction

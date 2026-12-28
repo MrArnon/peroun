@@ -194,20 +194,20 @@ is amended here. `<config>` is the agent's config directory and `<project>` a kn
 | Fact | As read |
 | --- | --- |
 | Which plugins | `plugin list --json` (Plan 3's C1): one row per plugin per scope, with `id`, `scope` (`user`, `project`, `local`, `managed`), `enabled`, `installPath` and, for project and local rows, `projectPath`; built-in rows (`<name>@builtin`) have no `installPath` |
-| Loaded for a folder | a row whose scope reaches the folder (user and managed always; project and local when `projectPath` is the folder's canonical path) and that reads `enabled: true` |
-| Layout | `<installPath>/.claude-plugin/plugin.json` (the manifest: `name`, `version`, `description`, and optional `agents`, `commands`, `skills`, `hooks` naming paths relative to the folder, or for `hooks` an inline object); without those members `agents/*.md`, `commands/**/*.md`, `skills/<name>/SKILL.md` and `hooks/hooks.json` |
-| Hooks file | `{ "hooks": { "<Event>": [ { "matcher": "…", "hooks": [ … ] } ] } }`, the settings file's `hooks` shape one level down; commands may use `${CLAUDE_PLUGIN_ROOT}` |
-| Names | a plugin's command `x` is offered as `/<plugin>:x`; its agents and skills keep their names (P8-S2 records the prefixes the agent shows) |
+| Loaded for a folder | a row that reads `enabled: true` in the listing run with the folder as `cwd` (P8-S2 E3: the listing answers per folder; run elsewhere, a project or local row reads `false`) |
+| Layout | `<installPath>/.claude-plugin/plugin.json` (the manifest: `name`, `version`, `description`, and optional `agents`, `commands`, `skills`, `hooks` naming paths relative to the folder, or for `hooks` an inline event map); a manifest's `agents`, `commands` or `skills` replace the default folder `agents/*.md`, `commands/**/*.md` or `skills/<name>/SKILL.md`; its `hooks` add to `hooks/hooks.json`, which is always read; a plugin may have no manifest; a path leaving the folder fails the install; the plugin's `CLAUDE.md` is not read (P8-S2 E3) |
+| Hooks file | `{ "hooks": { "<Event>": [ { "matcher": "…", "hooks": [ … ] } ] } }`, the settings file's `hooks` shape one level down; the manifest's inline object is the event map itself (`{ "<Event>": [ … ] }`; one wrapped in `hooks` runs nothing); commands may use `${CLAUDE_PLUGIN_ROOT}` |
+| Names | every item a plugin brings is offered as `<plugin>:<name>`: agents, skills and commands, a command in a subfolder with its folders joined by `:` (`<plugin>:nested:x`); a level's item of the same name is offered beside it (P8-S2 E3) |
 | Where | `installPath` lies under `<config>/plugins/` (Plan 3's C1 fixture); Peroun reads a plugin folder only there |
 
 ### Imports and a skill's files (P8-S2 E4)
 
 | Fact | As read |
 | --- | --- |
-| Syntax | `@path` in an instruction file (`CLAUDE.md`, `CLAUDE.local.md`, a rules file), the path relative to the importing file's folder, `~/` the home folder, or absolute |
-| Depth | imports are followed up to 5 hops from the file the agent loaded |
-| Not followed | an `@` inside a code span or a fenced code block; a path that does not exist is skipped without a message |
-| Outside the project | the agent asks once per project before it loads an import from outside it (P8-S2 records the prompt and what headless runs do) |
+| Syntax | `@path` in an instruction file (`CLAUDE.md`, `CLAUDE.local.md`, a rules file), at the start of a line or after a space anywhere in it; the path relative to the importing file's folder, `~/` the home folder, or absolute; it ends at an unescaped space, and a backslash before a space keeps it (`@sub\ dir/x.md`, P8-S2 E4) |
+| Depth | imports are followed up to 4 hops from the file the agent loaded (P8-S2 E4; the documentation's "5" counts that file) |
+| Not followed | an `@` inside a code span or a fenced code block; a path that does not exist is skipped without a message; a file that is not text (any text file loads: `.md`, `.txt`, `.json`, `.sh`, no extension); `@` lines in a `SKILL.md` |
+| Outside the project | from a project file, an import outside the project (`~/` included) waits for the owner's answer and is not loaded in a headless run; from a user-level file it is loaded (P8-S2 E4) |
 | A skill's files | only `SKILL.md` is read at the start; other files of the folder are read or run when the skill's text asks for them, under the permission rules |
 
 ### Keyboard settings (P8-S2 E9)
@@ -215,35 +215,36 @@ is amended here. `<config>` is the agent's config directory and `<project>` a kn
 | Fact | As read |
 | --- | --- |
 | Where | `<config>/keybindings.json`, user level only |
-| Shape | JSON: bindings of key chords to the agent's actions; P8-S2 records whether any action runs a command |
-| When it applies | P8-S2 measures (now, or at the next start) |
+| Shape | `{ "bindings": [ { "context": "Chat", "bindings": { "<chord>": "<action>" or null } } ] }`; the action `command:<name>` runs the slash command `/<name>` as if typed; no action runs a shell command (P8-S2 E9) |
+| When it applies | now: a running session takes a change within seconds (P8-S2 E9) |
 
 ### Shells (P8-S2 E1)
 
 | System | The default | `shell: "bash"` | `shell: "powershell"` |
 | --- | --- | --- | --- |
-| macOS, Linux | `/bin/sh -c <command>` (P8-S1 E5) | P8-S2 records the program (`bash` on `PATH`, or `/bin/bash`) | P8-S2 records whether the agent runs `pwsh` from `PATH` or refuses |
-| Windows | `git`'s `bash.exe`: `CLAUDE_CODE_GIT_BASH_PATH` when set, else found from `git.exe` on `PATH`, else the default install folders (P8-S2 reads the order from the bundled library and checks it on the runner); without `git`, `pwsh` as documented | `git`'s `bash.exe` the same way | `pwsh.exe` 7 from `PATH` (the runner test); P8-S2 records the fallback to `powershell.exe` 5.1 and the arguments the agent passes |
+| macOS, Linux | `/bin/sh -c <command>` (P8-S1 E5) | `/bin/sh -c <command>` too: `bash` on `PATH`, `SHELL` and `CLAUDE_CODE_SHELL` change nothing (P8-S2 E1) | `pwsh`, else `powershell`, found on `PATH`, with `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command` and the command followed by a line end and `; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }`; neither: the hook fails and the session goes on (P8-S2 E1) |
+| Windows | `git`'s `bash.exe`: `CLAUDE_CODE_GIT_BASH_PATH` when it names a fixed absolute path to a bash or sh program (else the agent falls back), else found from `git.exe` on `PATH` (the pattern `^(.+?)([\\/]usr)?[\\/]bin[\\/]bash\.exe$`), else `C:\Program Files\Git\bin\bash.exe`, then `C:\Program Files (x86)\Git\bin\bash.exe` (P8-S2 read the folders from the bundled library; the runner test confirms the order); without `git`, PowerShell | `git`'s `bash.exe` the same way | `pwsh.exe` from `PATH`, else `C:\Program Files\PowerShell\7\pwsh.exe`, `C:\Program Files\PowerShell\7-preview\pwsh.exe`, `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`, with the Unix arguments (the runner test confirms) |
 
 ### Hunk headers (P8-S2 E2)
 
 | Fact | As read from git's documentation (`gitattributes`, "Defining a custom hunk-header") |
 | --- | --- |
 | Rule without a diff driver | the text after the second `@@` is the nearest line before the hunk's first line, in the old text, that begins with a letter, `_` or `$` |
-| Length | cut to git's buffer (80 bytes, P8-S2 confirms on the installed git), trailing whitespace dropped |
+| Length | at most 80 bytes, a UTF-8 character that would be cut dropped whole; trailing whitespace, a CRLF line's CR included, dropped (P8-S2 E2: git 2.54.0 and 2.39.5 agree) |
 | Which git | `git diff --no-index` as Plan 8's previews run it, no attributes |
 
 ### A session's last input (P8-S2 E6)
 
 | Event | From the session's history (`AgentHost::history`) | Fields the agent adds that history lacks |
 | --- | --- | --- |
-| `PreToolUse`, `PermissionRequest` | the newest tool call whose tool the matcher names: `tool_name`, `tool_input`, `tool_use_id` | `permission_mode` (from `LiveSession`), `prompt_id`, `effort`, `model`, `context_window` (P8-S2 records which history holds) |
-| `PostToolUse`, `PostToolUseFailure` | the same call and its result (`tool_response`, or `error`) | `duration_ms`, `is_interrupt` |
+| `PreToolUse`, `PermissionRequest` | the newest tool call whose tool the matcher names: `tool_name`, `tool_input`, `tool_use_id` (the `toolUse` block's `id`; `PermissionRequest` has none); `model` (the newest `ready`), `permission_mode` (the newest `ready` or `modeChanged`, or `LiveSession`'s), `effort` (`{ "level": <the newest models event's effort> }`), `context_window` (`{ "context_window_size": <the newest contextUsage.windowTokens> }`) | `prompt_id`, `permission_suggestions` |
+| `PostToolUse`, `PostToolUseFailure` | the same call and its result: `tool_response` (for `Bash` `{ "stdout": <text>, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false }`, for other tools the result's text), or `error` (the text of a result with `isError`) | `duration_ms`, `is_interrupt` |
 | `UserPromptSubmit` | the newest prompt the owner sent: `prompt` | `prompt_id`, `permission_mode` |
-| `Stop`, `SubagentStop` | the newest finished answer: `last_assistant_message` | `stop_hook_active` (`false`), `background_tasks`, `session_crons` (empty) |
+| `Stop`, `SubagentStop` | `Stop`: the newest `turnEnd.text` as `last_assistant_message`; `SubagentStop`: the newest completed subagent task's `taskId`, `subagentType` and `summary` as `agent_id`, `agent_type`, `last_assistant_message` | `stop_hook_active` (`false`), `background_tasks`, `session_crons` (empty); `agent_transcript_path` (`<scratch>/subagents/agent-<agent_id>.jsonl`) |
 | any other event | — (the recorded sample stays) | — |
 
-`session_id` is the session's own id; `cwd` and `transcript_path` stay in the scratch folder.
+`session_id` is the agent's session id, the `ready` event's `agentSessionId`; `cwd` and
+`transcript_path` stay in the scratch folder (P8-S2 E6).
 
 ### Files the agent writes itself (P8-S2 E7)
 
@@ -251,26 +252,29 @@ is amended here. `<config>` is the agent's config directory and `<project>` a kn
 | --- | --- | --- |
 | `<project>/.claude/settings.local.json` (`permissions.allow`) | the owner answers "Always allow" | none: permissions apply at once |
 | `<config>/projects/<slug>/memory/*` | the agent saves a memory | none: memory is left out |
-| `<config>/settings.json` | some interactive commands (P8-S2 lists those a headless session uses) | by category |
-| `<config>/.claude.json`, `<config>/projects/**/*.jsonl`, `<config>/todos/**` | state and transcripts | none: not config files |
-| the scope's `settings.json` (`enabledPlugins`, `extraKnownMarketplaces`) | Plan 3's Plugins view runs `plugin enable`, `disable`, `install`, `uninstall` or `marketplace add`, `remove` | none: `SERVER_KEYS` are left out of the comparison |
+| `<project>/.claude/settings.local.json` (`outputStyle`) | the session's `/output-style` (P8-S2 E7; the other commands a headless session takes, and Peroun's mode, model and effort controls, write no settings file) | none: it applies now |
+| `<config>/.claude.json`, `<config>/projects/**`, `<config>/sessions/**`, `<config>/shell-snapshots/**`, `<config>/backups/**`, `<config>/plugins/**`, `<config>/todos/**` | state, transcripts and plugin caches | none: not config files |
+| the scope's `settings.json` or `settings.local.json` (`enabledPlugins`, `extraKnownMarketplaces`) | Plan 3's Plugins view runs `plugin enable`, `disable`, `install`, `uninstall` or `marketplace add`, `remove`; a failed install rewrites `<config>/settings.json` with the same bytes (P8-S2 E7) | none: `SERVER_KEYS` are left out of the comparison, and an equal value is no change |
 
 ### Other agents' files (P8-S2 E8)
 
-As their makers documented them when this spec was written; P8-S2 reads each current page, records
-its address, version and date in the spike, and amends a row or moves an agent out (Not in this
-plan). `<home>` is the home folder from the agent host's environment; a variable names the
-override the maker documents. Level `system` is read-only system policy.
+As P8-S2 read them on 2026-12-28 from the makers' pages and the packages' own sources
+(`docs/spikes/s11-config-follow-up-probe.md`, E8); no agent moved out. `<home>` is the home folder
+from the agent host's environment; a variable names the override the maker documents, read when it
+is an absolute path; project paths are below `<project>`; system files lie below the system root,
+with the folder name macOS uses and the one the other systems use. Level `system` is read-only
+system policy. The last column's names are `SECRET_ONLY_FILES`; a folder of that name is never
+entered.
 
-| Agent (Plan 6 id) | User level | Project level | Instructions | Never listed |
+| Agent (Plan 6 id) | User level | Project level | System level | Never listed |
 | --- | --- | --- | --- | --- |
-| `codex-acp` | `$CODEX_HOME/config.toml` (`<home>/.codex`) | `<project>/.codex/config.toml` | `$CODEX_HOME/AGENTS.md`, `<project>/AGENTS.md` | `auth.json` |
-| `gemini` | `<home>/.gemini/settings.json`; system `GEMINI_CLI_SYSTEM_SETTINGS_PATH` or the per-system folder | `<project>/.gemini/settings.json` | `<home>/.gemini/GEMINI.md`, `<project>/GEMINI.md`; commands `.gemini/commands/**/*.toml` at both levels | `.env`, `oauth_creds.json`, `google_accounts.json` |
-| `qwen` | `<home>/.qwen/settings.json` | `<project>/.qwen/settings.json` | `<home>/.qwen/QWEN.md`, `<project>/QWEN.md` | `.env`, `oauth_creds.json` |
-| `opencode` | `OPENCODE_CONFIG`, else `<home>/.config/opencode/opencode.json` or `opencode.jsonc` | `<project>/opencode.json` or `opencode.jsonc`; `<project>/.opencode/agent/*.md`, `command/*.md` | `<project>/AGENTS.md`, `<home>/.config/opencode/AGENTS.md` | `auth.json` (in its data folder) |
-| `copilot` | `COPILOT_HOME`, else `<home>/.copilot/config.json` and `mcp-config.json` | — | `<project>/.github/copilot-instructions.md`, `<project>/AGENTS.md` | any token file |
-| `vibe-acp` | `VIBE_HOME`, else `<home>/.vibe/config.toml` | `<project>/.vibe/config.toml` | P8-S2 reads | `.env` |
-| `kimi` | P8-S2 reads (`<home>/.kimi/` as first read) | P8-S2 reads | `<project>/AGENTS.md` | any token file |
+| `codex-acp` | `CODEX_HOME`, else `<home>/.codex`: `config.toml` (TOML), `AGENTS.md` | `.codex/config.toml`, `AGENTS.md` | — | `auth.json` |
+| `gemini` | `GEMINI_CLI_HOME`, else `<home>`: `.gemini/settings.json` (JSON), `.gemini/GEMINI.md`, `.gemini/commands/**/*.toml` | `.gemini/settings.json` (JSON with comments), `GEMINI.md`, `.gemini/commands/**/*.toml` | `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, else `GeminiCli/settings.json` (macOS) or `gemini-cli/settings.json`; `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`, else `system-defaults.json` in the same folder | `.env`, `oauth_creds.json`, `google_accounts.json`, `gemini-credentials.json`, `mcp-oauth-tokens.json` |
+| `qwen` | `QWEN_HOME`, else `<home>/.qwen`: `settings.json`, `QWEN.md` | `.qwen/settings.json`, `QWEN.md` | `QWEN_CODE_SYSTEM_SETTINGS_PATH`, else `QwenCode/settings.json` (macOS) or `qwen-code/settings.json`; `QWEN_CODE_SYSTEM_DEFAULTS_PATH`, else `system-defaults.json` in the same folder | `.env`, `oauth_creds.json`, `mcp-oauth-tokens.json`, `subscription_credentials.json`, `installation_id` |
+| `opencode` | `OPENCODE_CONFIG` (a file), else `<home>/.config/opencode/`: `opencode.json`, `opencode.jsonc` (JSONC), `AGENTS.md` | `opencode.json`, `opencode.jsonc`, `.opencode/opencode.json`, `.opencode/opencode.jsonc`, `AGENTS.md`, `.opencode/agent/*.md`, `.opencode/command/*.md` | `opencode/opencode.json`, `opencode/opencode.jsonc` | `auth.json` |
+| `copilot` | `COPILOT_HOME`, else `<home>/.copilot`: `settings.json`, `mcp-config.json`, `lsp-config.json` (JSON), `copilot-instructions.md`, `instructions/*.instructions.md`, `agents/*.agent.md`, `skills/*/SKILL.md` | `.github/copilot-instructions.md`, `AGENTS.md`, `.github/copilot/settings.json`, `.github/copilot/settings.local.json`, `.github/mcp.json` | — | `config.json` (sign-in data), `providers.json`, `mcp-oauth-config`, `mcp-secrets` |
+| `vibe-acp` | `VIBE_HOME`, else `<home>/.vibe`: `config.toml`, `AGENTS.md` | `.vibe/config.toml`, `AGENTS.md` | — | `.env`, `oidc_tokens.json`, `oidc_tokens.sealed.json`, `mcp_oauth_tokens.json`, `auth_mechanism.json` |
+| `kimi` | `KIMI_CODE_HOME`, else `<home>/.kimi-code`: `config.toml`, `mcp.json`, `AGENTS.md`; `<home>/.agents/AGENTS.md` | `.kimi-code/AGENTS.md`, `.kimi-code/mcp.json`, `AGENTS.md`, `agents.md` | — | `credentials`, `device_id` |
 
 ## Design
 
@@ -296,23 +300,28 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
 
 - **Which plugins.** `config_plugin_items(folder)` runs Plan 3's plugin listing (the same job
   runner, timeout and flag as the Plugins view, with the folder's canonical path as `cwd`) and keeps
-  the installed rows that the agent loads for the folder (Research): `enabled: true`, a scope that
-  reaches it, and an `installPath` whose canonical form lies inside `<config>/plugins/`; a row
+  the installed rows that the agent loads for the folder (Research): `enabled: true` in that
+  listing (which already answers for the `cwd`; for "Everywhere" an empty scratch folder is the
+  `cwd`, so only user and managed rows read `true`, P8-S2 E3), and an `installPath` whose
+  canonical form lies inside `<config>/plugins/`; a row
   outside that folder is left out and counted ("1 plugin folder outside the agent's folders was not
   read"). At most `MAX_PLUGINS` plugins, in the listing's order.
 - **What each brings.** `peroun_config::plugins::scan_plugin(root)` reads the manifest (at most
-  `MAX_SETTINGS_BYTES`, JSON), takes its `agents`, `commands`, `skills` and `hooks` members when
-  they name paths inside the plugin folder (a path that leaves it is a problem, not followed), else
-  the default folders, and lists agents, commands, skills and hooks with Plan 8's scanner rules:
-  names, descriptions cleaned and cut, caps, links out of the plugin folder read-only, front matter
-  problems. Hooks come from the manifest's inline object or the hooks file, by Plan 8's `hooks_of`
-  rule one level down.
+  `MAX_SETTINGS_BYTES`, JSON; a folder without one is read by its default folders), takes its
+  `agents`, `commands` and `skills` members when they name paths inside the plugin folder (a path
+  that leaves it is a problem, not followed) in place of the default folder, else the default
+  folders, and lists agents, commands, skills and hooks with Plan 8's scanner rules: names,
+  descriptions cleaned and cut, caps, links out of the plugin folder read-only, front matter
+  problems. Hooks come from `hooks/hooks.json` by Plan 8's `hooks_of` rule one level down, and
+  also from the manifest's `hooks`: a path inside the folder (the same rule) or an inline event
+  map (`hooks_of` on the object itself; a member named `hooks` inside it is not an event).
 - **Rows.** Each item is a `ConfigItem` with `plugin` set to the plugin's id and `readOnly` "Part of
   plugin `<id>`; change it through the plugin" and the level of its install's scope (`user`,
   `project`, `local`, `managed`); each hook a `HookRow` with `plugin`, `editable: false`,
-  `runnable: false`, its command masked word by word. Command rows show the name the agent offers
-  (`<plugin>:<name>`, Research). Plugin rows never shadow a level's item and are never shadowed
-  (P8-S2 records the agent's own order; the view lists them after the levels' rows).
+  `runnable: false`, its command masked word by word. Agent, command and skill rows show the name
+  the agent offers (`<plugin>:<name>`, a command's subfolders joined by `:`, Research). Plugin
+  rows never shadow a level's item and are never shadowed, as the agent offers both (P8-S2 E3);
+  the view lists them after the levels' rows.
 - **Ids.** A plugin's item and hooks file get ids of their own, `plg-<n>`, kept for the run in
   `ConfigState.plugin_files` apart from Plan 8's `ConfigIds` (which never holds a plugin file or an
   unrouted import, Decision 41), as other agents' `oth-` ids are; a plugin hook row is
@@ -341,33 +350,34 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   act). A file that is not text opens as the viewer opens any file, read-only.
 - **Imports.** For each instruction file the scan lists (and each rules file), the core follows its
   `@path` imports by the Research rules with `peroun_config::imports::follow`: outside code spans
-  and fenced blocks, relative to the importing file, `~/` from the agent host's home, at most
-  `MAX_IMPORT_DEPTH` hops and `MAX_IMPORTS` in all per file, each file read once (a cycle is listed
-  once with "Already imported"), each read at most `TEXT_LIMIT` and all of one overview's reads at
-  most `MAX_IMPORT_BYTES_TOTAL` (past it the rest are listed, not read, and the overview's status
-  says "Imports past 16 MiB were listed, not read", `TEXT_IMPORT_BUDGET`). Each import is a
-  `ConfigItem` of kind `instructions` with `parent` the importing item's id and `importSpec` the
-  `@…` text (cleaned, cut to `MAX_PATH_CHARS`, masked word by word as Plan 8's values); its
-  `problem` is "Not found; the agent skips it" when the file does not exist. An import whose path
-  routes to no config root has the `readOnly` "Outside the agent's folders; open it from the file
-  tree", an id `imp-<n>` that resolves nowhere (never a `ConfigIds` id), and does not open from the
-  view (Decisions 8 and 41); when it also lies outside the known folder it is listed one hop deep
-  and nothing more: Peroun neither reads it, follows its own imports, nor checks that it exists
-  (the agent asks the owner before it loads such a file; Peroun has no one to ask). "Outside" is
-  decided lexically first, with `.` and `..` folded and no file-system call, against each root both
-  as the environment names it and in canonical form (component-wise, the Windows `\\?\` prefix
-  removed and case ignored there), so a config directory reached through a link or a temporary
-  home under `/var` still counts as inside; only a path lexically inside is canonicalised, and one
-  whose link leads out is treated as outside and not read. Only Markdown imports (`.md`, or the
-  kinds P8-S2's E4 shows the agent loads) are read and followed; any other inside file is listed
-  and opens by its route, unread. An import inside a root opens and saves as that file's route
-  says.
+  and fenced blocks, at a line's start or after whitespace, ending at an unescaped space (a
+  backslash before a space keeps it), relative to the importing file, `~/` from the agent host's
+  home, at most `MAX_IMPORT_DEPTH` hops and `MAX_IMPORTS` in all per file, each file read once (a
+  cycle is listed once with "Already imported"), each read at most `TEXT_LIMIT` and all of one
+  overview's reads at most `MAX_IMPORT_BYTES_TOTAL` (past it the rest are listed, not read, and the
+  overview's status says "Imports past 16 MiB were listed, not read", `TEXT_IMPORT_BUDGET`). Each
+  import is a `ConfigItem` of kind `instructions` with `parent` the importing item's id and
+  `importSpec` the `@…` text (cleaned, cut to `MAX_PATH_CHARS`, masked word by word as Plan 8's
+  values); its `problem` is "Not found; the agent skips it" when the file does not exist. An import
+  whose path routes to no config root has the `readOnly` "Outside the agent's folders; open it from
+  the file tree", an id `imp-<n>` that resolves nowhere (never a `ConfigIds` id), and does not open
+  from the view (Decisions 8 and 41); when it also lies outside the known folder it is listed one
+  hop deep and nothing more: Peroun neither reads it, follows its own imports, nor checks that it
+  exists (the agent asks the owner before it loads such a file; Peroun has no one to ask). "Outside"
+  is decided lexically first, with `.` and `..` folded and no file-system call, against each root
+  both as the environment names it and in canonical form (component-wise, the Windows `\\?\` prefix
+  removed and case ignored there), so a config directory reached through a link or a temporary home
+  under `/var` still counts as inside; only a path lexically inside is canonicalised, and one whose
+  link leads out is treated as outside and not read. Only Markdown imports (`.md`) are read and
+  followed, though the agent loads any text file (P8-S2 E4); any other inside file is listed and
+  opens by its route, unread. An import inside a root opens and saves as that file's route says.
 - **Keyboard settings.** `<config>/keybindings.json` is listed at the user level as kind
   `keybindings` in a "Keyboard" group of the Files tab and routes as `keybindings`: its save is
   checked to parse as JSON (Plan 8's parser, `MAX_SETTINGS_BYTES`, no duplicate keys), backed up,
-  written by the write rule and announced as "keyboard settings" with the answer P8-S2's E9 gives.
-  Its "New…" creates `{}` plus a final line end. If E9 finds an action that runs a command, that
-  member is a code key and asks the native confirmation (an amendment names it).
+  written by the write rule. It applies now (P8-S2 E9), so a save adds no restart notice and the
+  outside-change poll never announces it. Its "New…" creates `{}` plus a final line end. No member
+  is a code key: the one action that runs something, `command:<name>`, runs a slash command the
+  owner could type, so no native confirmation is asked.
 
 ### 3. Other agents
 
@@ -421,15 +431,20 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   exists is decided at the run, with its line (`TEXT_NO_SHELL`), so a row can say "Test run" on a
   machine that later lacks the program.
 - **The program.** `config::run::hook_shell(env, kind)` answers the program and its arguments:
-  - macOS and Linux: `Default` is `/bin/sh -c`; `Bash` and `PowerShell` as P8-S2's E1 records the
-    agent runs them (for example `bash` found on the environment's `PATH`, `-c`), or refused with
-    "This system's agent does not run this hook's `shell`" (`TEXT_SHELL_REFUSED`, one fixed line)
-    when the agent refuses them.
+  - macOS and Linux (P8-S2 E1): `Default` and `Bash` are `/bin/sh -c`, as the agent runs both;
+    `PowerShell` is `pwsh`, else `powershell`, found on the environment's `PATH`, with
+    `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command` and the command followed by a
+    line end and `; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }`; `TEXT_NO_SHELL` when
+    neither is found. The agent refuses no `shell` the rule lets through, so `TEXT_SHELL_REFUSED`
+    is the stub's answer only, until lane B.
   - Windows: `Default` and `Bash` are `git`'s `bash.exe` found in E1's order (the variable
     `CLAUDE_CODE_GIT_BASH_PATH` from the agent host's environment, an existing absolute file; else
-    from `git.exe` on its `PATH`; else the default install folders), with the arguments E1 records;
-    `Default` without `git`, and `PowerShell`, are `pwsh.exe` from `PATH`, else E1's fallback, with
-    the arguments E1 records (at least `-NoProfile -NonInteractive -Command`).
+    from `git.exe` on its `PATH`; else `Git\bin\bash.exe` under `ProgramFiles`, then under
+    `ProgramFiles(x86)`), with `-c`; `Default` without `git`, and `PowerShell`, are `pwsh.exe` from
+    `PATH`, else `PowerShell\7\pwsh.exe` and `PowerShell\7-preview\pwsh.exe` under
+    `ProgramFiles`, else `System32\WindowsPowerShell\v1.0\powershell.exe` under `SystemRoot`, with
+    the Unix arguments (P8-S2 E1 read the folders from the bundled library; the runner test
+    confirms the order and the arguments, and a different answer is amended before P8-T17).
     `TEXT_NO_WINDOWS_RUN` goes: P8-T14 moves it out of the frozen `types.rs` into lane B's `run.rs`,
     and lane B deletes it with the Plan 8 test that expects it.
 - **The run on Windows.** The same `run_with` as on Unix: the scratch folder, the sample on standard
@@ -456,8 +471,9 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   managed hook, a turned-off record and a plugin hook list none, as they are not runnable.
 - **The sample.** `config_hook_session_sample(hookId, sessionKey)` reads that session's history
   (`AgentHost::history`, its newest `MAX_SAMPLE_HISTORY` entries) and builds the event's input by
-  the Research table: the newest matching entry's fields, the session's id as `session_id`, its
-  permission mode, and every field the history lacks as the recorded sample has it; `cwd` and
+  the Research table: the newest matching entry's fields, the agent's session id (the `ready`
+  event's `agentSessionId`) as `session_id`, its permission mode, model, effort and context window
+  as the table says, and every field the history lacks as the recorded sample has it; `cwd` and
   `transcript_path` stay `<scratch>` and `<scratch>/transcript.jsonl`, so the run's promise (an
   empty scratch folder, no real transcript) holds. For the tool events the newest call whose tool
   name the matcher names: a plain name or names joined by `|` match exactly, an absent, empty or `*`
@@ -551,7 +567,9 @@ compare the two byte for byte.
 - **What is watched.** While at least one open default-agent session exists, `config::watch` polls
   every `OUTSIDE_POLL_MS` the stamps (`peroun_config::stamps::stamps`: path, size, modification
   time; no file opened; it filters `scan::walk_paths`, the walk Plan 8's `stamp` makes, so the two
-  never drift; the managed and user levels are walked once per poll, each folder's levels once) of
+  never drift; the managed and user levels are walked once per poll, each folder's levels once,
+  and each walk is given what is left of `MAX_WATCHED_FILES` and stops there, so a poll never walks
+  more than that many files, P8-S2's M3) of
   at most `MAX_WATCHED_FILES` files those sessions read at their start: the user
   level's settings, instructions, rules, agents, commands, skills, output styles and keyboard
   settings (these once lane C's walker lists them, Decision 48), and for each session's folder (at
@@ -627,14 +645,14 @@ rows hold unchanged. Every limit has a test at N and N + 1 in the task that enfo
 | A plugin's manifest or hooks file | 1,048,576 B | `MAX_SETTINGS_BYTES` (Plan 8) |
 | A plugin's items of one kind | 1,000 | `MAX_ITEMS_PER_KIND` (Plan 8) |
 | A skill's other files | 200, in folders at most 4 deep | `MAX_SKILL_FILES`, `MAX_SKILL_DEPTH` |
-| Imports followed from one instruction file | 5 hops (P8-S2 E4); 100 in all; each spec at most 4,096 characters | `MAX_IMPORT_DEPTH`, `MAX_IMPORTS`, `MAX_PATH_CHARS` (Plan 8) |
+| Imports followed from one instruction file | 4 hops (P8-S2 E4); 100 in all; each spec at most 4,096 characters | `MAX_IMPORT_DEPTH`, `MAX_IMPORTS`, `MAX_PATH_CHARS` (Plan 8) |
 | An imported file read | 10,485,760 B | `peroun_edit::text::TEXT_LIMIT` |
 | Imported files read for one overview | 16,777,216 B in all, the rest listed, not read | `MAX_IMPORT_BYTES_TOTAL` (host) |
 | Other agents' files for one agent | 50 | `MAX_OTHER_FILES` |
 | An other agent's file read | 1,048,576 B, the rest "cut" | `MAX_OTHER_FILE_BYTES` |
 | The outside-change poll | every 5,000 ms while a default-agent session is open; a change after 2 equal polls | `OUTSIDE_POLL_MS`, `OUTSIDE_SETTLE_POLLS` (host) |
 | Folders watched | 64 | `MAX_WATCHED_FOLDERS` (host) |
-| Files watched | 5,000, user level first, then the folders oldest session first | `MAX_WATCHED_FILES` |
+| Files watched | 5,000, user level first, then the folders oldest session first; the walk stops there (P8-S2 M3: a poll of 64 folders then costs at most about 44 ms) | `MAX_WATCHED_FILES` |
 | History read for a session sample | the newest 2,000 entries | `MAX_SAMPLE_HISTORY` (host) |
 | A session sample | 65,536 B | `MAX_SAMPLE_BYTES` (Plan 8) |
 | Function context in a hunk header | 80 bytes (P8-S2 E2) | `MAX_FUNC_CONTEXT_BYTES` (host) |
@@ -710,7 +728,7 @@ type ConfigSaved = /* Plan 8's other kinds */
 ```rust
 // peroun-config
 pub enum ItemKind { /* Plan 8's */ SkillFile, Keybindings }
-pub enum Category { /* Plan 8's */ Keybindings }        // "keyboard settings"; applies by E9
+pub enum Category { /* Plan 8's */ Keybindings }        // "keyboard settings"; applies Now (E9)
 pub enum HookShell { Default, Bash, PowerShell }                                    // hooks
 impl Hook { pub fn run_shell(&self) -> Result<HookShell, &'static str>;
     pub fn run_refusal(&self) -> Option<&'static str>; }       // = run_shell().err()
@@ -720,8 +738,8 @@ pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problem
 pub fn scan_plugin(root: &PluginRoot) -> PluginScan;                               // plugins
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }    // scan
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);      // scan
-pub fn walk_paths(roots: &Roots, shared: bool)            // scan; shared: managed and user too
-    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;
+pub fn walk_paths(roots: &Roots, shared: bool, limit: usize) // scan; shared: managed and user too;
+    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>; // stops after `limit` files
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
     pub found: bool, pub repeat: bool, pub skipped: bool }                         // imports
 pub enum ImportRead { Text(String), Missing, Skipped }                             // imports
@@ -791,22 +809,27 @@ and copied verbatim by each consuming task:
 ## Constraints
 
 - Plan 8's Constraints hold, with these changes.
-- Initial JS: the plan adds 0 B. The cap is the first chunk of the release Plan 8b starts from
-  (0.14.0, measured by P8-S2's M1 by the gate's measure) plus 128 B, under the gate (174,080 B).
+- Initial JS: the plan adds 0 B (P8-S2's M1: P8-T14's graph is −20 B on 0.11.0's 173,178 B). The
+  cap is the first chunk of the release Plan 8b starts from (0.14.0, which the orchestrator
+  measures by the gate's measure before P8-T14, as 0.14.0 was not out when P8-S2 ran) plus 128 B,
+  under the gate (174,080 B).
   The new commands' wrappers live in `config/configApi.ts`, which only lazy views import.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `OtherAgentsTab` 4 (new);
   `ConfigView` 14, `ConfigForms` 10, `HookEditor` 6 and `ConfigDiff` 4 keep their budgets (0.11.0
   built them at 6.7, 6.3, 4.3 and 1.1 KB); the shared chunks `configApi`, `configShared` and
-  `text` keep 2 KiB each (0.11.0: 487 B, P8-S2's M1 for `configShared`, 686 B; expected after the
-  eight wrappers and the new lines about 0.9, M1 + 0.3 and 1.4 KB). M1's stand-in for lane F's
-  imports shows any new shared chunk before the budget files freeze, and P8-T14 adds its budget.
+  `text` keep 2 KiB each (P8-S2's M1 on 0.11.0: 463 B, not emitted and 669 B; with the eight
+  wrappers 622 B and `text` 671 B before lane F's lines; `OtherAgentsTab`'s placeholder 270 B).
+  M1's stand-in for lane F's imports made no new shared chunk, so `OtherAgentsTab.json` is the only
+  new budget file.
 - No new dependency in any manifest: `peroun-config` and the host use what the lock holds
   (`peroun-winproc` for the job object on Windows, already the host's). `cargo deny`, the licence
   lists and the notices pass unchanged.
 - The sidecar does not change; the CSP does not change; the app opens no connection.
 - Tests never read the owner's home, config directory, keychain or another agent's files: Plan 8's
   guard (`config_tests_use_their_own_env`) covers the new test files, extended to `CODEX_HOME`,
-  `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG` and `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, and
+  `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`, `GEMINI_CLI_HOME`,
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`, `QWEN_HOME`,
+  `QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH` and `KIMI_CODE_HOME`, and
   `xtask::check::test_home_env` sets each of them into the test home. Keychain tests use Plan 2's
   in-memory `SecretStore`.
 - Windows-only tests (`#[cfg(windows)]`) run on the hosted Windows runner, and `cargo xtask
@@ -877,16 +900,18 @@ if wrong. P8-S2 confirms the facts they rest on.
    dialog.** — They are files of a config root, so backups and the writer lock apply; editing a
    script the agent runs is the owner's act, as Plan 8 ruled for a hook's script. — A malicious
    edit by another program is not caught here; it never was.
-7. **Imports are followed by the agent's documented rule, up to 5 hops and 100 per file.** — The
-   owner sees what the agent loads. — If the agent's rule differs, the list is wrong in that case
-   until P8-S2's amendment.
+7. **Imports are followed by the agent's rule as P8-S2 measured it, up to 4 hops and 100 per
+   file.** — The owner sees what the agent loads. — If the agent's rule changes, the list is wrong
+   in that case until an amendment.
 8. **An import outside the agent's folders is listed but not opened from the view.** — A `Config`
    grant of any file on disk would let an instruction file decide what Peroun opens. — The owner
    opens it from the file tree. Decision 35 adds that one outside the known folder too is not
    read, and Decision 41 that its id is one no write path resolves.
-9. **`keybindings.json` is a config path with a parse check and a backup; a command-running action,
-   if E9 finds one, becomes a code key.** — It is the agent's file in its config directory. — A
-   needless dialog if E9 is wrong the other way.
+9. **`keybindings.json` is a config path with a parse check and a backup; no binding is a code
+   key, and a change applies now.** — It is the agent's file in its config directory; P8-S2's E9
+   found its only running action, `command:<name>`, runs a slash command as if typed, and a
+   running session takes a change at once. — A binding written by another program can make a key
+   run a command the owner did not choose, under the same permission rules as typing it.
 10. **Other agents' files are shown as masked text, read-only, in the view.** — No parser per
     format, no secret in the webview. — The owner cannot edit or search them from Peroun yet.
 11. **Other agents' files are an allowlist from their makers' documentation; sign-in files are never
@@ -899,9 +924,11 @@ if wrong. P8-S2 confirms the facts they rest on.
     stripped from command-line output, which the agent never prints.
 14. **One run rule in the crate, `Hook::run_shell`, used by the overview and the run.** — Two rules
     drifted in 0.11.0. — None; the host's copy goes.
-15. **On Unix, `shell: "bash"` and `shell: "powershell"` run as the agent runs them (E1), else are
-    refused.** — 0.11.0 ran a `bash` hook through `/bin/sh`, which is `dash` on some Linux systems.
-    — A hook some machine cannot run is refused with the reason.
+15. **On Unix, `shell: "bash"` runs through `/bin/sh -c` and `shell: "powershell"` through `pwsh`,
+    else `powershell`, from `PATH`, as the agent runs them (P8-S2 E1).** — A test-run must behave
+    as a session does, and the agent itself runs a `bash` hook through `/bin/sh` (`dash` on
+    Debian). — A hook written for bash fails its test-run on such a system as it fails in a
+    session; a machine without PowerShell answers `TEXT_NO_SHELL`.
 16. **On Windows the core repeats the agent's search for `git`'s `bash.exe` and its `pwsh`
     fallback.** — The run stays in the core with its job object, environment and limits. — If the
     agent changes its order, a test-run may use another shell than a session until an amendment.
@@ -994,8 +1021,9 @@ if wrong. P8-S2 confirms the facts they rest on.
     review is changed on `main` by the orchestrator.
 39. **The stamp poll filters the scan's own walk (`walk_paths`), walks the managed and user levels
     once per poll, and watches at most 5,000 files.** — One walk means `stamps` and the scan never
-    drift; walking the shared levels once and the cap bound the poll at 64 folders, which P8-S2's
-    M3 measures. — `walk_paths` takes a `shared` flag; a file past the cap gets no outside notice,
+    drift; walking the shared levels once and stopping each walk at what is left of the cap bound
+    the poll at 64 folders near 44 ms (P8-S2's M3; without the stop, 1.9 s at the scan's caps). —
+    `walk_paths` takes a `shared` flag and a `limit`; a file past the cap gets no outside notice,
     and the next overview still shows the change.
 40. **`Plugin.install_path` is never serialised.** — Plan 3's Plugins view has no use for an
     absolute path in the webview. — None; the core reads it.
@@ -1060,8 +1088,77 @@ still amend them (below).
 
 ## Amendments from P8-S2
 
-None yet. P8-S2 lists each ruling here with the passages, the plan lines and the task files it
-changes, as P8-S1 did for Plan 8.
+From `docs/spikes/s11-config-follow-up-probe.md` (P8-S2, 2026-12-28); each is decision — why —
+cost if wrong, with the passages, plan lines and task files it changes.
+
+1. **The plan's first-chunk share is 0 B and its cap is measured on 0.14.0 before P8-T14 (M1).** —
+   On 0.11.0 P8-T14's graph with lane F's stand-in is −20 B (173,158 of 173,178 B), no new shared
+   chunk appears, and 0.14.0 was not released when the probe ran. — If 0.14.0 moved bytes into
+   the first chunk the cap rises with it; a lane that adds initial bytes still fails the gate.
+   Changes: Constraints (sizes); P8-T14 (the cap's number from the orchestrator's measure).
+2. **The poll's walk stops at `MAX_WATCHED_FILES`: `walk_paths(roots, shared, limit)` (M3).** —
+   Plan 8's walker over 64 folders at the scan's caps takes 1.9 s on macOS; with the walk stopped
+   at 5,000 files a poll is at most about 44 ms, under the 50 ms the ruling allows, so
+   `OUTSIDE_POLL_MS` and `MAX_WATCHED_FILES` stand. — Files past the cap get no outside notice (as
+   Decision 39 already accepts); the next overview shows them. Changes: Section 10, Limits
+   ("Files watched"), Interfaces (`walk_paths`), Decision 39; the plan's cross-lane facts; P8-T14
+   (`walk_paths`, `walk_paths_is_the_stamps_walk`), P8-T22 (`stamps`, a test of the stop).
+3. **On macOS and Linux `Bash` runs through `/bin/sh -c` and `PowerShell` through `pwsh`, else
+   `powershell`, from `PATH`, with the agent's arguments; nothing is refused (E1).** — The agent
+   runs a `bash` hook through `/bin/sh` whatever `PATH`, `SHELL` or `CLAUDE_CODE_SHELL` say, and
+   runs PowerShell with `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command` and its exit-2
+   suffix; a test-run must match a session. — A hook that needs bash fails its test-run under
+   `dash`, as it fails in a session; `TEXT_SHELL_REFUSED` stays only as P8-T14's stub answer.
+   Changes: Research (Shells), Section 5, Decision 15; P8-T17.
+4. **On Windows the core searches `CLAUDE_CODE_GIT_BASH_PATH`, `git.exe` on `PATH`, then
+   `Git\bin\bash.exe` under `ProgramFiles` and `ProgramFiles(x86)`, and for PowerShell `pwsh.exe`
+   on `PATH`, then the two `PowerShell\7` folders, then Windows PowerShell 5.1 (E1, from the
+   library's strings).** — Those are the folders and candidates the bundled library names; the
+   order between them is compiled, so the runner test confirms it. — If the runner finds another
+   order, a test-run may use another shell than a session until the amendment the orchestrator
+   makes before P8-T17's tests. Changes: Research (Shells), Section 5; P8-T17 (no `LOCALAPPDATA`
+   folder).
+5. **Plugin items are named `<plugin>:<name>` for agents, commands and skills alike; a row loads
+   when the listing run with the folder as `cwd` says `enabled: true`; manifest paths replace the
+   default folders and manifest hooks add to `hooks/hooks.json` (E3).** — That is what a session
+   was offered and ran; the listing already resolves the folder. — If a later agent changes the
+   naming, rows show names the agent does not offer until an amendment. Changes: Research
+   (Plugins), Section 1; P8-T19.
+6. **`MAX_IMPORT_DEPTH` is 4; an `@` counts at a line's start or after whitespace, a backslash keeps
+   a space; Peroun still reads Markdown imports only (E4).** — The agent loads four hops below the
+   importing file and any text file; Decision 35's reason for reading Markdown only stands. — An
+   imported `.txt` or `.json` the agent loads shows unread in the view. Changes: Research (Imports),
+   Section 2, Limits, Decision 7; P8-T14 (the constant), P8-T20.
+7. **A session sample takes `model`, `effort`, `context_window`, `permission_mode` and the agent's
+   session id from history, `tool_response` for `Bash` in the agent's object shape, and
+   `SubagentStop` from the completed subagent task (E6).** — The history holds them field for
+   field (`fixtures/config/history/`); only `prompt_id`, `duration_ms`, `is_interrupt` and
+   `permission_suggestions` are missing. — Another tool's `tool_response` is its text, not the
+   agent's object; the owner edits the sample. Changes: Research (A session's last input),
+   Section 6; P8-T18.
+8. **`SERVER_KEYS` stays the poll's only filter (E7).** — Plan 3's commands write only
+   `enabledPlugins` and `extraKnownMarketplaces`; the session's own `outputStyle` write applies
+   now and is never announced. — None found. Changes: Research (Files the agent writes itself).
+9. **`AGENT_FILES` and `SECRET_ONLY_FILES` as the Other agents table now reads; the guard and the
+   test home add `GEMINI_CLI_HOME`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`, `QWEN_HOME`,
+   `QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH` and `KIMI_CODE_HOME` (E8).**
+   — The makers' pages and the packages' sources name these files and variables; `copilot`'s
+   `config.json` holds sign-in data and `kimi` is `~/.kimi-code`; a system folder named differently
+   on macOS is one row per system under `#[cfg]`, as P8-T23 already says. — A file a maker adds
+   later is missing from the tab; a renamed sign-in file could be listed until the list grows.
+   Changes: Research (Other agents' files), Constraints; the plan's Global Constraints; P8-T14
+   (guard, test home, `SECRET_ONLY_FILES`), P8-T23.
+10. **Keyboard settings apply now and no binding is a code key (E9).** — A running session took a
+    change within 4 s, and `command:<name>` runs a slash command as if typed. — A binding written
+    by another program can make a key run a command the owner did not choose. Changes: Research
+    (Keyboard settings), Section 2, Interfaces, Decision 9; P8-T14 (`Category::Keybindings`
+    `Now`), P8-T20, P8-T22.
+11. **The rows that need a real app go to P2-T16, with a real `pwsh` on macOS or Linux (E10, E0).**
+    — The probe runs headless, and the session's permission check refused the portable `pwsh`. —
+    None. Changes: P2-T16.
+
+M2 (80.8 KiB, no crate), E2 (the hunk-header rule and 80 bytes, with git's headers in
+`fixtures/config/diff/`) and E5 (the job object; the runner test reports) change nothing.
 
 ## What is left
 

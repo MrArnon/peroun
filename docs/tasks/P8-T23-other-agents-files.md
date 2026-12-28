@@ -42,7 +42,9 @@ with secret-looking values masked. Nothing is written.
 - **`other_files(env, system, project)`.** For every spec of every agent: the files it names (a
   folder
   pattern walks with Plan 8's rules: no link followed out of its base, `MAX_SCAN_ENTRIES`), never a
-  file whose name is on `SECRET_ONLY_FILES` (compared without regard to case), at most
+  file whose name is on `SECRET_ONLY_FILES` (compared without regard to case), and never a folder
+  of such a name entered (`kimi`'s `credentials`, `copilot`'s `mcp-oauth-config` and
+  `mcp-secrets`), at most
   `MAX_OTHER_FILES` per agent; a fixed name that does not exist is listed with `exists: false`.
   Without a project, the `Project` specs are skipped. The home folder is `env`'s (`HOME`, or
   `USERPROFILE` on Windows), never the process's. `label` is the path below its base with `/`.
@@ -112,11 +114,15 @@ pub fn rows() -> &'static [AgentRow];                                       // p
 ## Tests
 
 - `agent_files_from_a_synthetic_home` (`crates/peroun-config/tests/others.rs`): with an `Env` whose
-  home is a temporary copy of `fixtures/config/others/home` and a project copy, every row of
+  home is a temporary copy of every `fixtures/config/others/<agent>/home` (merged; the agents'
+  names do not clash there) and, one agent at a time, a copy of its `project`, every row of
   `AGENT_FILES` is found where E8 says, with its notation and label; missing fixed names are listed
   `exists: false`.
-- `overrides_by_variable`: `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME` and `OPENCODE_CONFIG` set to
-  temporary paths move their files; a relative value is ignored.
+- `overrides_by_variable`: `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`,
+  `GEMINI_CLI_HOME`, `QWEN_HOME` and `KIMI_CODE_HOME` set to temporary paths move their files; a
+  relative value is ignored.
+- `secret_only_files_are_never_listed`: over the fixtures, no listed path's name is on
+  `SECRET_ONLY_FILES` and nothing below `credentials`, `mcp-oauth-config` or `mcp-secrets` is.
 - `system_files_below_the_given_root`: with a temporary `system` folder holding E8's system file,
   `gemini`'s system row is found there; `GEMINI_CLI_SYSTEM_SETTINGS_PATH` set to a temporary file
   wins over it, and a relative value falls back to the root; no path outside the temporary folders

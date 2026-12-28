@@ -35,7 +35,9 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   `app/src-tauri/src/lib.rs` (the commands; `watch::start` in the setup),
   `app/src-tauri/src/state.rs` if `ConfigState` construction moves, `xtask/src/check.rs`
   (`test_home_env` adds `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`,
-  `GEMINI_CLI_SYSTEM_SETTINGS_PATH`), `crates/peroun-config/tests/env_guard.rs` (the same names, and
+  `GEMINI_CLI_HOME`, `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`,
+  `QWEN_HOME`, `QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH`,
+  `KIMI_CODE_HOME`), `crates/peroun-config/tests/env_guard.rs` (the same names, and
   the new test paths), every `ConfigDeps` construction (`config/mod.rs`, and in tests
   `config_common/mod.rs`, `config_hooks.rs`, `config_routing.rs`, `config_end_to_end.rs`,
   `config_hook_records.rs` and `config_run.rs` under `app/src-tauri/tests/`, the `keys` field
@@ -76,7 +78,7 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   their types. `ItemKind` gains `SkillFile` and `Keybindings`, and every `match` on it in Plan 8's
   code gets an arm: a `SkillFile` is never a settings file, has no front matter rules and its
   notices name "skills"; `Keybindings` is checked as JSON and named "keyboard settings". `Category`
-  gains `Keybindings`, whose `applies` is P8-S2's E9 answer (`Restart` if E9 settled nothing), and
+  gains `Keybindings`, whose `applies` is `Now` (P8-S2's E9: a running session takes a change), and
   `changed` never answers it for a settings file. `limits.rs` holds every row of the spec's Limits
   table not marked (host) or (UI) and the lists `SECRET_ONLY_FILES` and `MOVABLE_KEYS`, as P8-S2
   ruled them. `hooks.rs` gains `HookShell`, `TEXT_RUN_UNKNOWN_SHELL`, `TEXT_RUN_UNKNOWN_EVENT` and
@@ -92,9 +94,11 @@ After this task the files the plan's "Frozen after P8-T14" names are frozen.
   `others::system_root(env)` is real: `PROGRAMDATA` from `env` on Windows, `/Library/Application
   Support` on macOS, `/etc` on Linux; `other_files` takes it as an argument (the command passes
   it, tests a temporary folder), so no test stats the machine's system folders.
-  `scan::walk_paths(roots, shared)` is real and frozen inside lane C's `scan.rs`: it runs Plan 8's
-  private `Walker::new(false)` (the walk `stamp` makes, no file opened) and answers each file the
-  walk reaches with its level, kind and metadata, in walk order; with `shared` false it skips the
+  `scan::walk_paths(roots, shared, limit)` is real and frozen inside lane C's `scan.rs`: it runs
+  Plan 8's private `Walker::new(false)` (the walk `stamp` makes, no file opened) and answers each
+  file the walk reaches with its level, kind and metadata, in walk order, and stops walking once it
+  has answered `limit` files (P8-S2's M3: a poll of 64 folders at the scan's caps costs 1.9 s
+  without the stop; Plan 8's `stamp` is unaffected); with `shared` false it skips the
   managed and user levels and walks only `roots.project`'s, so lane D's `stamps` walks the shared
   levels once per poll and each folder once (P8-T22). `stamps` filters it, so the two never drift.
   `stamp` is unchanged.
@@ -282,8 +286,8 @@ pub struct PluginScan { pub items: Vec<Found>, pub hooks: Vec<Hook>, pub problem
 pub fn scan_plugin(root: &PluginRoot) -> PluginScan;
 pub struct SkillFile { pub name: String, pub path: PathBuf, pub outside: bool }  // scan.rs
 pub fn skill_files(skill_dir: &Path, root: &Path) -> (Vec<SkillFile>, usize);   // (files, cut)
-pub fn walk_paths(roots: &Roots, shared: bool)
-    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;  // real; shared: managed and user too
+pub fn walk_paths(roots: &Roots, shared: bool, limit: usize)  // real; shared: managed and user
+    -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;    // too; at most `limit` files
 pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub depth: usize,
     pub found: bool, pub repeat: bool, pub skipped: bool }                       // imports.rs
 pub enum ImportRead { Text(String), Missing, Skipped }  // Skipped: not read, not even checked
@@ -453,7 +457,10 @@ export function OtherAgentsTabSlot(props: { folder: string | null }): JSX.Elemen
   tree with every Plan 8 kind at both levels, the paths equal the scan's item paths and fixed-name
   files, at their levels and kinds; no file is opened (a file without read permission on Unix is
   still listed); with `shared` false the same tree with a project lists only its project and
-  local paths, no managed or user one.
+  local paths, no managed or user one (`limit` `usize::MAX` in each).
+- `walk_paths_stops_at_the_limit` (`walk_paths.rs`): over the same tree, `limit` N answers the
+  first N of the unlimited walk's files in the same order, and `limit` 0 none; a tree whose first
+  level holds more than N files answers no file of a later level.
 - `run_text_names_the_shell`: the line sits after the question's empty line, shows a full path
   with a hidden character as a code, and the cap counts it.
 - `config_wiring_8b.rs`, over Plan 8's test rig with a fake `Consent`, `KeyStore` and closures:
@@ -489,5 +496,6 @@ export function OtherAgentsTabSlot(props: { folder: string | null }): JSX.Elemen
 - [ ] Test author (blind, sparse tree): the frozen tests and the stub tests, from this file, the
   spec and P8-S2's fixtures.
 - [ ] Implement: the types, constants, lines, stubs, moves, wiring, commands, slot and budget;
-  `cargo xtask check`; the first chunk measured against M1's cap.
+  `cargo xtask check`; the first chunk measured against the cap: 0.14.0's first chunk (the
+  orchestrator's measure before this task, as P8-S2 measured 0.11.0) plus 128 B.
 - [ ] Commits `test(P8-T14): …` and `feat(P8-T14): …`; review; set this task `done`.

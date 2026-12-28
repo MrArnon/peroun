@@ -31,7 +31,9 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   target lies outside `root` is `outside`; `.git` folders are skipped. `name` is the path below the
   skill folder with `/` separators.
 - **Imports** (`imports.rs`). `import_specs(text)` answers, in order, each `@` that starts a word
-  (at the line's start or after whitespace) and is followed by a path (to the next whitespace),
+  (at the line's start or after whitespace) and is followed by a path (to the next whitespace not
+  escaped by a backslash; a backslash before a space keeps the space in the path and is dropped,
+  P8-S2's E4),
   outside inline code spans (backtick runs of matching length) and fenced blocks (``` or `~~~`,
   three or more), with trailing `.`, `,`, `;`, `:` and `)` dropped; the spec without `@`, cut to
   `MAX_PATH_CHARS`. `follow(file, home, read)` reads `file` through `read`, resolves each spec
@@ -62,8 +64,8 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
     asking whether it exists or resolving a link in it, so an instruction file cannot make Peroun
     read, or report the presence of, a file under the home folder; the row shows only
     `TEXT_IMPORT_OUTSIDE`;
-  - an inside path that is not Markdown (its extension other than `.md`, case ignored, unless
-    P8-S2's E4 shows the agent loads other text files as instructions, then the E4 list) answers
+  - an inside path that is not Markdown (its extension other than `.md`, case ignored; P8-S2's E4
+    found the agent loads any text file, and Decision 35 keeps Peroun to Markdown) answers
     `Skipped` too, without being read: it is listed, opens as its route says, and is never followed,
     so an `@` spec cannot make Peroun read `<config>/.credentials.json`, a transcript or a binary;
   - only a lexically inside path is canonicalised; when the canonical path leaves the roots and the
@@ -76,13 +78,14 @@ files and an instruction file's imports are listed, and `keybindings.json` joins
   `<config>/keybindings.json`, when present, is a user-level item of kind `Keybindings`, name
   `keybindings.json`; the scan's walker lists it (this task's change; P8-T14 leaves the walker
   as Plan 8 has it), so Plan 8's `stamp` (the view's 5 s refresh), P8-T14's `walk_paths` and lane
-  D's `stamps` all see it once both lanes merge (P8-T26's `outside_keybindings_change_is_announced`).
+  D's `stamps` all see it once both lanes merge (P8-T26's `outside_keybindings_change_is_not_announced`).
 - **Routing** (`write.rs`). `config_route` names any file in a `skills/<name>/` folder of a level
   that is not Markdown as `SkillFile` (Markdown as Plan 8 does), and `<config>/keybindings.json` as
   `Keybindings`. A `SkillFile` save runs the write rule's roots, hash check, writer lock, backup,
   `watch.wrote` and notices (category `Skills`), and no code-key, guard or front-matter check, so no
   native dialog. A `Keybindings` save checks the text parses (Plan 8's parser, size, depth,
-  duplicate keys) and, if P8-S2's E9 named a command-running action, that member as a code key.
+  duplicate keys); no member is a code key (P8-S2's E9: `command:<name>` runs a slash command as
+  if typed), and its category applies now, so the save adds no restart notice.
   Ordinary files (no route) save as before.
 - **New** (`files.rs`). `new_with` for kind `Keybindings` at the user level creates
   `keybindings.json` with `{}\n` (refused when it exists); at any other level it answers "Keyboard
@@ -100,7 +103,7 @@ pub struct Import { pub spec: String, pub path: PathBuf, pub from: PathBuf, pub 
 pub enum ImportRead { Text(String), Missing, Skipped }
 pub fn import_specs(text: &str) -> Vec<String>;
 pub fn follow(file: &Path, home: &Path, read: &dyn Fn(&Path) -> ImportRead) -> Vec<Import>;
-pub fn walk_paths(roots: &Roots, shared: bool)
+pub fn walk_paths(roots: &Roots, shared: bool, limit: usize)
     -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;                 // P8-T14
 pub fn mask_words(text: &str) -> String;                                          // Plan 8
 pub fn overview_with(deps: &OverviewDeps, folder: Option<&str>) -> Result<ConfigOverview, String>;
@@ -131,7 +134,8 @@ impl Watch { pub fn wrote(&self, path: &Path); }                                
 - `skill_file_links_out_are_read_only`: a link to a file outside the root is `outside`.
 - `import_specs_skip_code` (`crates/peroun-config/tests/imports.rs`): `@a.md` in prose is found; in
   `` `@b.md` ``, in a ``` block and a `~~~` block it is not; a word with `@` inside it, as in an
-  address, is not; `@c.md.` drops the dot.
+  address, is not; `@c.md.` drops the dot; `@sub\ dir/d.md` is the one spec `sub dir/d.md` and
+  `@sub dir/d.md` the spec `sub`.
 - `imports_follow_relative_home_and_absolute`: from the fixture tree, `@rel.md`, `@~/home.md` and
   an absolute path resolve against the importing file's folder, the given home and as is.
 - `import_depth_and_count_caps`: a chain of `MAX_IMPORT_DEPTH` hops lists every file and one more

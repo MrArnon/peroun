@@ -131,13 +131,12 @@ decision — why — cost if wrong.
     keeps its settings in `settings.json` and its sign-in data in `config.json` (never listed);
     `kimi` (the npm program since Plan 6's ruling) lives in `KIMI_CODE_HOME`, else
     `<home>/.kimi-code`; `gemini` and `qwen` take `GEMINI_CLI_HOME` and `QWEN_HOME`. System files
-    lie below folders whose names differ per system (`GeminiCli` on macOS, `gemini-cli`
-    elsewhere), so `Base::System` and `Base::VarOrSystem` carry one name for macOS and one for the
-    others. The tests' guard and test home add `GEMINI_CLI_HOME`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`,
+    lie below folders whose names differ per system (`GeminiCli` on macOS, `gemini-cli` elsewhere),
+    which P8-T23 already writes as one row per system under `#[cfg]`; `Base` is unchanged. The
+    tests' guard and test home add `GEMINI_CLI_HOME`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`,
     `QWEN_HOME`, `QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH` and
-    `KIMI_CODE_HOME`. Changes the spec's Other agents table, Section 3, Constraints, Limits and
-    Interfaces, the plan's Global Constraints, P8-T14 (`Base`, the guard, the test home) and
-    P8-T23.
+    `KIMI_CODE_HOME`. Changes the spec's Other agents table and Constraints, the plan's Global
+    Constraints, P8-T14 (the guard, the test home) and P8-T23.
 12. **E9: keyboard settings apply now, and no binding is a code key.** A running session took a
     changed `keybindings.json` within 4 s (the same key ran the newly bound command). The one
     action that runs something, `command:<name>`, runs the slash command `/<name>` as if typed, so

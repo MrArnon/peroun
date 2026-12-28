@@ -33,21 +33,33 @@ built from an open session's last tool call, prompt or answer.
 - **`session_sample_with(deps, history, hook_id, session_key)`.** The session must be in that list
   (else "This session is not open for this hook"). `history(session_key)` gives its entries; only
   the newest `MAX_SAMPLE_HISTORY` are read. By event, as E6's fixtures map it:
-  - `PreToolUse`, `PermissionRequest`: the newest tool call entry whose tool name the matcher names
-    gives `tool_name`, `tool_input` and `tool_use_id` (not for `PermissionRequest`);
-  - `PostToolUse`: the newest such call with a successful result adds `tool_response`;
-    `PostToolUseFailure`: the newest with an error adds `error` and `is_interrupt: false`;
-  - `UserPromptSubmit`: the newest prompt the owner sent gives `prompt`;
-  - `Stop`, `SubagentStop`: the newest finished answer's text gives `last_assistant_message`, with
+  - `PreToolUse`, `PermissionRequest`: the newest `toolUse` block of an `assistantMessage` whose
+    tool name the matcher names gives `tool_name`, `tool_input` and `tool_use_id` (its `id`; not
+    for `PermissionRequest`);
+  - `PostToolUse`: the newest such call with a `toolResult` without `isError` adds
+    `tool_response`: for `Bash` `{ "stdout": <the result's text>, "stderr": "", "interrupted":
+    false, "isImage": false, "noOutputExpected": false }`, for any other tool the text;
+    `PostToolUseFailure`: the newest with `isError` adds `error` (the text) and `is_interrupt:
+    false`;
+  - `UserPromptSubmit`: the newest `userPrompt` gives `prompt`;
+  - `Stop`: the newest `turnEnd`'s `text` gives `last_assistant_message`; `SubagentStop`: the
+    newest `task` of kind `subagent` and status `completed` gives `agent_id` (`taskId`),
+    `agent_type` (`subagentType`) and `last_assistant_message` (`summary`), and
+    `agent_transcript_path` is `<scratch>/subagents/agent-<agent_id>.jsonl`; both with
     `stop_hook_active: false`;
+  - for the tool and stop events, `model` from the newest `ready`, `effort` as `{ "level": … }`
+    from the newest `models` event's `effort` when it is a string, and `context_window` as
+    `{ "context_window_size": … }` from the newest `contextUsage.windowTokens` when it is a
+    number (P8-S2's E6; each kept from the recorded sample when history lacks it);
   - any other event: `Err(TEXT_NO_SAMPLE)` with the event's name.
   The matcher: absent, empty or `*` matches every call; text of letters, digits, `_` and `-`, or
   such names joined by `|`, matches those names exactly; anything else matches every call and the
   answer's `note` is `TEXT_SAMPLE_PATTERN` (else `None`). No matching entry answers
   `Err(TEXT_NO_SAMPLE)`.
 - **The sample.** Starts from the recorded sample for the event (Plan 8's `hook_sample`), then sets
-  the fields above, `session_id` to the session's agent session id (else its key),
-  `permission_mode` to `LiveSession.permission_mode` when the event has it, and keeps `cwd` as
+  the fields above, `session_id` to the session's agent session id (the newest `ready` event's
+  `agentSessionId`, else its key), `permission_mode` to the newest `ready` or `modeChanged` mode,
+  else `LiveSession.permission_mode`, when the event has it, and keeps `cwd` as
   `<scratch>` and `transcript_path` as `<scratch>/transcript.jsonl`. Pretty-printed; past
   `MAX_SAMPLE_BYTES` it answers `Err(TEXT_SAMPLE_TOO_LARGE)`. Nothing is read from any file.
 - **Not masked** (spec Decision 34). The sample carries the session's values as the history holds
@@ -94,6 +106,11 @@ The command `config_hook_session_sample` passes `|key| agent.history(key)` over 
 - `pattern_matchers_take_the_newest_call_and_say_so`: `Bash(.*)` takes the newest call and its
   `note` is `TEXT_SAMPLE_PATTERN`; a plain matcher's is `None`.
 - `prompt_samples_take_the_newest_prompt`, `stop_samples_take_the_newest_answer`.
+- `fixture_turns_give_the_agents_inputs`: for each `fixtures/config/history/<case>.json`, the
+  sample built from its `history` for each event of its `inputs` equals that input in every field
+  but `cwd`, `transcript_path`, `agent_transcript_path` and the four the history lacks
+  (`prompt_id`, `duration_ms`, `is_interrupt`, `permission_suggestions`), and an `Agent` call's
+  `tool_response`, which is the result's text.
 - `other_events_keep_the_recorded_sample`: `PreCompact` answers `TEXT_NO_SAMPLE`.
 - `samples_keep_scratch_paths`: `cwd` and `transcript_path` name `<scratch>` whatever the session's
   folder.

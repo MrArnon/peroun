@@ -24,20 +24,21 @@ start gives it one notice when a restart or a new session is needed.
 
 ## Behaviour
 
-- **`stamps(roots, folders)`.** Without opening any file, by filtering P8-T14's
-  `scan::walk_paths` (Plan 8's walk, its rules and caps; lane D never walks a folder itself): every
-  user-level entry of one `walk_paths(roots, true)` with no project (`settings.json`, `CLAUDE.md`
-  and the files under `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`), the only
-  walk of the managed and user levels per call; `keybindings.json` joins by itself once lane C's
-  walker lists it (P8-T20), so lane D's tests never name it and P8-T26 covers it; for each folder
-  in `folders` (canonical, known), the project and local entries of `walk_paths(roots_with_project,
-  false)`, which walks that folder's levels only (`.claude/settings.json`,
+- **`stamps(roots, folders)`.** Without opening any file, by filtering P8-T14's `scan::walk_paths`
+  (Plan 8's walk, its rules and caps; lane D never walks a folder itself): every user-level entry of
+  one `walk_paths(roots, true, MAX_WATCHED_FILES)` with no project (`settings.json`, `CLAUDE.md` and
+  the files under `agents/`, `commands/`, `skills/`, `output-styles/` and `rules/`), the only walk
+  of the managed and user levels per call; `keybindings.json` joins by itself once lane C's walker
+  lists it (P8-T20), so lane D's tests never name it and P8-T26 covers it; for each folder in
+  `folders` (canonical, known), the project and local entries of `walk_paths(roots_with_project,
+  false, left)`, `left` being what remains of `MAX_WATCHED_FILES`, which walks that folder's levels
+  only, and no walk at all once nothing remains (P8-S2's M3) (`.claude/settings.json`,
   `.claude/settings.local.json`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md` and the item
   folders under `.claude/`). Memory entries, `projects/`, plugin folders and every other path are
-  dropped. Each kept entry is a `FileStamp` (its level and kind as the walk names them, its size
-  and modification time in ms from the metadata); a missing file is not listed. Sorted by path,
-  user level first, then the folders in the order given; at most `MAX_WATCHED_FILES` in all, the
-  rest left out (the poll never says more, since nothing would read it).
+  dropped. Each kept entry is a `FileStamp` (its level and kind as the walk names them, its size and
+  modification time in ms from the metadata); a missing file is not listed. Sorted by path, user
+  level first, then the folders in the order given; at most `MAX_WATCHED_FILES` in all, the rest
+  left out (the poll never says more, since nothing would read it).
 - **`Watch`.** Behind a mutex: per path its baseline (stamp, and for a settings file its parsed
   value up to `MAX_SETTINGS_BYTES`, else `None`), the stamp seen at the last poll and how many polls
   in a row it has been the same, and the folders being watched.
@@ -75,7 +76,7 @@ Copied verbatim from P8-T14 and Plan 8:
 pub struct FileStamp { pub path: PathBuf, pub level: Level, pub kind: ItemKind, pub bytes: u64,
     pub modified_ms: u64 }                                                        // stamps.rs
 pub fn stamps(roots: &Roots, folders: &[PathBuf]) -> Vec<FileStamp>;
-pub fn walk_paths(roots: &Roots, shared: bool)
+pub fn walk_paths(roots: &Roots, shared: bool, limit: usize)
     -> Vec<(PathBuf, Level, ItemKind, std::fs::Metadata)>;                 // P8-T14
 pub fn scan(roots: &Roots) -> Scan;                                               // Plan 8
 pub struct Watch { /* baselines, settling counts */ }
@@ -127,6 +128,10 @@ that records calls:
   user level and several folders (each kind under Plan 8's per-kind cap) totalling
   `MAX_WATCHED_FILES` are all stamped; one more file stamps `MAX_WATCHED_FILES`, the last folder's
   last path left out.
+- `the_walk_stops_at_the_cap` (`stamps.rs`): with a user level of `MAX_WATCHED_FILES` files and
+  two folders, `stamps` answers the user files only, the same list `walk_paths(roots, true,
+  MAX_WATCHED_FILES)` gives, and with one user file fewer it answers that list plus the first
+  folder's first file only.
 - `the_user_level_is_walked_once` (`stamps.rs`): `stamps` over `MAX_WATCHED_FOLDERS` folders lists
   each user-level path exactly once, before every folder's paths.
 

@@ -35,23 +35,27 @@ new.
 ## Behaviour
 
 - **`hook_shell(env, kind)`.** From the agent host's environment `env` (never the process's):
-  - macOS and Linux: `Default` is `/bin/sh` with `["-c"]`, label `/bin/sh`; `Bash` and `PowerShell`
-    as E1's table rules (a program found on `env`'s `PATH` by `peroun_paths::find_program`, with
-    E1's arguments; the label the program's file name), or `Err(TEXT_SHELL_REFUSED)` ("This
-    system's agent does not run this hook's `shell`") where E1 found
-    the agent refuses that shell; `TEXT_NO_SHELL` when the program is not found.
+  - macOS and Linux (P8-S2's E1): `Default` and `Bash` are `/bin/sh` with `["-c"]`, label
+    `/bin/sh`, as the agent runs both; `PowerShell` is `pwsh`, else `powershell`, found on `env`'s
+    `PATH` by `peroun_paths::find_program`, with `["-NoProfile", "-NonInteractive",
+    "-ExecutionPolicy", "Bypass", "-Command"]` and the command followed by `"\n; if (-not $?) { if
+    ($LASTEXITCODE -eq 2) { exit 2 } }"` as the last argument, label the program's file name;
+    `TEXT_NO_SHELL` when neither is found. No kind is refused, so this task removes the stub's
+    `TEXT_SHELL_REFUSED` answer and the constant's last use.
   - Windows: `Bash`, and `Default` when `git`'s `bash.exe` is found: `CLAUDE_CODE_GIT_BASH_PATH`
     when it is an absolute path to an existing file; else, for the first `git.exe` on `PATH`
     (`peroun_paths::find_program_as(&["git"], path, &[".exe".into()])`, folder and file names
     matched without regard to case, never `PATHEXT`), the `bash.exe` E1 found the agent derives from
     it
-    (for example `<git>\..\..\bin\bash.exe`); else each default install folder E1 lists, in its
-    order, under `ProgramFiles`, `ProgramFiles(x86)` and `LOCALAPPDATA` from `env`; with E1's
-    arguments (for example `["-c"]`); label `bash.exe`. `PowerShell`, and `Default` without `git`:
+    (for example `<git>\..\..\bin\bash.exe`); else `Git\bin\bash.exe` under `ProgramFiles`, then
+    under `ProgramFiles(x86)`, from `env` (the two folders the bundled library names); with
+    `["-c"]`; label `bash.exe`. `PowerShell`, and `Default` without `git`:
     `pwsh.exe` on `PATH` (`peroun_paths::find_program_as(&["pwsh"], path, &[".exe".into()])`,
-    absolute `PATH` folders only, never `PATHEXT`), else E1's fallback (for example `powershell.exe`
-    under `SystemRoot`), with
-    E1's arguments (at least `-NoProfile`, `-NonInteractive`, `-Command`); label the file name.
+    absolute `PATH` folders only, never `PATHEXT`), else `PowerShell\7\pwsh.exe`, then
+    `PowerShell\7-preview\pwsh.exe` under `ProgramFiles`, then
+    `System32\WindowsPowerShell\v1.0\powershell.exe` under `SystemRoot`, with the Unix arguments
+    and suffix; label the file name. The hosted runner's P8-S2 test confirms this order and these
+    arguments; a different answer is amended here before this task's tests are written.
     `TEXT_NO_SHELL` when none is found.
 - **`hook_run_with`** asks `hook.run_shell()` (P8-T15's rule), then `hook_shell(deps.env, kind)`,
   then `deps.consent.confirm_run(command, &shell.program.to_string_lossy())` (the full path, so the
@@ -104,13 +108,14 @@ test's `Env` (a copied `bash.exe` cannot start without the runtime files beside 
 only tests that read a real `git` install, and only on the runner.
 
 - `unix_shells_follow_the_probe` (`config_run_shells.rs`, `#[cfg(unix)]`): `Default` is `/bin/sh
-  -c`; `Bash` with a fake `bash` script on the test `PATH` answers it with E1's arguments, and runs
-  a hook that prints `$0` through it; `PowerShell` answers as E1 ruled (a fake `pwsh` found, or
-  `TEXT_SHELL_REFUSED`).
+  -c`; `Bash` with a fake `bash` script first on the test `PATH` is still `/bin/sh -c` and a hook
+  that prints `$0` prints `/bin/sh`; `PowerShell` with a fake `pwsh` and a fake `powershell` on the
+  `PATH` is the `pwsh` one with the arguments and suffix above, with only `powershell` that one.
 - `no_shell_found_says_so`: an empty `PATH` answers `TEXT_NO_SHELL` for `Bash`, and
   `hook_run_with` answers it before any confirmation is asked.
 - `run_answers_name_the_shell`: a run's `HookRun.shell` is the label, and the fake `Consent`'s
-  `confirm_run` received the program's full path (for `Bash`, the fake `bash`'s absolute path).
+  `confirm_run` received the program's full path (for `Bash`, `/bin/sh`; for `PowerShell`, the
+  fake `pwsh`'s absolute path).
 - `windows_git_bash_from_the_variable` (added to `config_run_windows.rs`, the hosted Windows
   runner): a placeholder `bash.exe` named by `CLAUDE_CODE_GIT_BASH_PATH` is chosen over one on
   `PATH`; a relative or missing value is skipped. With the variable naming the runner's

@@ -65,9 +65,9 @@ as Plan 8's `config_end_to_end.rs` builds them:
 - `outside_change_reaches_the_right_session_once`: a project `CLAUDE.md` written by the test (not
   through Peroun), then `OUTSIDE_SETTLE_POLLS` polls of the real `Watch` with `host.post_notice`,
   gives the session in the project one restart notice in its history and the other none.
-- `outside_keybindings_change_is_announced`: with lane C's walker and lane D's `stamps` merged, a
-  user `keybindings.json` written by the test gives each open session one notice naming the
-  keyboard settings (by `Category::Keybindings`'s `applies`), or none when E9 ruled it `Now`.
+- `outside_keybindings_change_is_not_announced`: with lane C's walker and lane D's `stamps`
+  merged, `stamps` lists the user `keybindings.json`, and a change the test writes to it gives no
+  open session a notice, as `Category::Keybindings` applies now (P8-S2's E9).
 - `own_save_is_announced_once_only`: an `editor_save_routed` of the same file gives Plan 8's notice
   once, and the polls after it give nothing.
 - `moved_key_reaches_the_profile_then_leaves_the_file`: `move_key_with` then `save_with` leaves the

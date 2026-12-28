@@ -36,11 +36,15 @@ agent loads for a folder, read-only, beside the levels' items.
   default folder (`agents/`, `commands/`, `skills/`) is read. Each folder is scanned with Plan 8's
   rules for its kind (names, namespaces, descriptions cleaned and cut, `MAX_ITEMS_PER_KIND`,
   `MAX_SCAN_ENTRIES`, `MAX_LIST_DEPTH`, links out of the plugin folder marked `outside`, front
-  matter problems), each `Found` at `root.level`. `hooks`: an object is the hooks themselves; a
-  string names a JSON file inside the folder; without it `hooks/hooks.json`; the file's top `hooks`
-  member (or the inline object) goes through Plan 8's `hooks_of(root.level, None, &json!({"hooks":
-  …}))`. `truncated` counts items left out by the caps.
-- **`roots_of(list, folder, config)`.** Keeps installed rows with `enabled: true`, an
+  matter problems), each `Found` at `root.level`. A folder with no manifest is read by its
+  default folders. Hooks (P8-S2's E3): `hooks/hooks.json` always, and the manifest's `hooks` as
+  well: an object is the event map itself (`{ "<Event>": [ … ] }`; a member `hooks` inside it is
+  not an event and adds nothing); a string names a JSON file inside the folder (the path rule
+  above); each file's top `hooks` member, and the inline object, go through Plan 8's
+  `hooks_of(root.level, None, &json!({"hooks": …}))`, the file's hooks first. `truncated` counts
+  items left out by the caps.
+- **`roots_of(list, folder, config)`.** Keeps installed rows with `enabled: true` (which the
+  listing already answers for its `cwd`, P8-S2's E3), an
   `install_path`, and a scope that reaches the folder (user and managed always; project and local
   when `project_path`, canonical, equals the folder; for "Everywhere" (`None`) user and managed
   only), whose canonical `install_path` lies inside `<config>/plugins/`; a row outside counts in the
@@ -48,17 +52,17 @@ agent loads for a folder, read-only, beside the levels' items.
   most `MAX_PLUGINS`, in the listing's order.
 - **`plugin_items_with(deps, files, list, folder)`.** Checks `folder` as the overview does
   (`check_known`), calls `list(cwd)` (the folder's canonical path, or the "Everywhere" scratch
-  folder; the command's closure already drops other folders' project and local rows through Plan
-  3's `keep_folder`, and `roots_of` checks the folder again), applies `roots_of` and
-  `scan_plugin`, issues each item's canonical file, and each plugin's hooks file, a `plg-<n>` id
-  from `files` with its plugin id (the id already issued for that file, or a new one; at most
-  `MAX_CONFIG_IDS`, oldest dropped first; never an id from `deps.ids`, whose `ConfigIds` holds only
-  routed files), and answers `PluginItems`: one `ConfigItem` per item with its `plg-` id, its
-  level the plugin's, `plugin` the plugin's id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id,
-  `shadowedBy` `None`, a command's
-  `name` `<plugin name>:<name>` where E3 found the agent offers it so (the plugin name the part of
-  the id before `@`); one `HookRow` per hook with `plugin`, the id `<hooks file's plg- id>/<hook
-  key>`, which Plan 8's `hooks::split` never resolves (it asks `ConfigIds`),
+  folder; the command's closure already drops other folders' project and local rows through Plan 3's
+  `keep_folder`, and `roots_of` checks the folder again), applies `roots_of` and `scan_plugin`,
+  issues each item's canonical file, and each plugin's hooks file, a `plg-<n>` id from `files` with
+  its plugin id (the id already issued for that file, or a new one; at most `MAX_CONFIG_IDS`, oldest
+  dropped first; never an id from `deps.ids`, whose `ConfigIds` holds only routed files), and
+  answers `PluginItems`: one `ConfigItem` per item with its `plg-` id, its level the plugin's,
+  `plugin` the plugin's id, `readOnly` `TEXT_PLUGIN_READ_ONLY` with the id, `shadowedBy` `None`, and
+  `name` `<plugin name>:<name>` for agents, commands and skills alike, a command's subfolders joined
+  by `:` as in Plan 8 (`<plugin name>:nested:x`), as P8-S2's E3 found the agent offers them (the
+  plugin name the part of the id before `@`); one `HookRow` per hook with `plugin`, the id `<hooks
+  file's plg- id>/<hook key>`, which Plan 8's `hooks::split` never resolves (it asks `ConfigIds`),
   `editable` and `runnable` false, its command masked by `mask_words` and `commandHidden` as Plan 8
   sets it; `status` one line when anything was left out ("2 plugin folders outside the agent's
   folders were not read", "and N more plugins", the scan's problems joined), or the listing's error
@@ -74,8 +78,8 @@ agent loads for a folder, read-only, beside the levels' items.
   reads a file; `config_route` never names a file under `<config>/plugins/` (Plan 8), so an editor
   save of a plugin file is refused too (P8-T14).
 - **Order.** Plugin rows follow the levels' rows of their group, never shadow a level's item and
-  are never shadowed, as E3 recorded the agent offers both (a level's command and a plugin's of
-  the same name are both listed); if E3 found otherwise, its amendment is followed.
+  are never shadowed, as E3 recorded the agent offers both (a level's item `x` and a plugin's
+  `<plugin>:x` are both listed).
 - **The command** `config_plugin_items` (P8-T14, frozen `config/mod.rs`) passes `list = |cwd|
   ext.plugin_list_now(cwd, filter).map_err(|e| e.message)`: Plan 3's `plugins::list(ctx, false,
   cwd, filter)` on the calling thread, `filter` the folder's canonical path or `None`, the error's
@@ -140,9 +144,12 @@ pub fn hook_edit_with(deps: &ConfigDeps<'_>, target: &ConfigTarget, hook: &HookI
   commands; a list of two paths lists both.
 - `paths_out_of_the_plugin_are_problems`: `"../x"`, an absolute path and a link leaving the folder
   are problems and not read.
-- `plugin_hooks_from_file_and_inline`: `hooks/hooks.json`, a named file and an inline object each
-  give their hooks with events, matchers and commands; a hooks file that does not parse is a
-  problem.
+- `plugin_hooks_from_file_and_inline`: `hooks/hooks.json`, a named file and an inline event map
+  each give their hooks with events, matchers and commands; a manifest naming a file or an inline
+  map adds to `hooks/hooks.json`, both listed (`fixtures/config/plugins/p-hookpath`); an inline
+  object wrapped in `hooks` (`p-proj`) adds none; a hooks file that does not parse is a problem.
+- `plugin_without_a_manifest_reads_its_folders`: `fixtures/config/plugins/p-noman` lists its
+  command and hook.
 - `plugin_caps_hold`: `MAX_ITEMS_PER_KIND` items list and one more is counted in `truncated`; a
   manifest of `MAX_SETTINGS_BYTES` parses and one byte more is a problem.
 - `links_out_of_a_plugin_are_read_only`: a command file linking outside is listed `outside`.
@@ -173,8 +180,9 @@ pub fn hook_edit_with(deps: &ConfigDeps<'_>, target: &ConfigTarget, hook: &HookI
   temporary `<config>/plugins/` and no backup changes, and the fake `Consent` records no call.
 - `plugin_and_level_items_keep_the_agents_order`: a level's command `x` and a plugin's command
   `x` are both listed, the plugin's after, neither with `shadowedBy`, as E3 recorded.
-- `command_names_carry_the_plugin`: a command `x` of plugin `demo-tools@demo-market` is named as E3
-  recorded (`demo-tools:x`).
+- `command_names_carry_the_plugin`: an agent, a command and a skill `x` of plugin
+  `demo-tools@demo-market` are named `demo-tools:x`, and a command in `commands/nested/`
+  `demo-tools:nested:x`, as E3 recorded.
 - Test support: the `test(P8-T19)` commit deletes `crates/peroun-config/tests/smoke_8b_c.rs` and
   `app/src-tauri/tests/config_stubs_8b_c.rs`.
 

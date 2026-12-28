@@ -54,7 +54,10 @@ Plan 8's Global Constraints hold unchanged, plus:
   the shell), the scratch folder, the cleaned environment, the limits, the whole tree ended.
 - No test reads the owner's home, config directory, keychain or another agent's files: Plan 8's
   guard and test home cover every new test path and the other agents' variables (`CODEX_HOME`,
-  `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`, `GEMINI_CLI_SYSTEM_SETTINGS_PATH`). Only P8-S2
+  `COPILOT_HOME`, `VIBE_HOME`, `OPENCODE_CONFIG`, `GEMINI_CLI_HOME`,
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, `GEMINI_CLI_SYSTEM_DEFAULTS_PATH`, `QWEN_HOME`,
+  `QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH`, `KIMI_CODE_HOME`; P8-S2's
+  E8). Only P8-S2
   runs the real agent, with a temporary home and config directory and the fake model service; it
   never runs another agent's program.
 - Windows-only tests are `#[cfg(windows)]`, built by `cargo xtask windows-check` on the Mac and run
@@ -121,8 +124,9 @@ Plan 8's Global Constraints hold unchanged, plus:
    `own_writes_are_not_announced`, `plugin_manager_writes_are_not_outside`,
    `apply_now_categories_are_dropped`, `memory_is_not_watched`;
    P8-T26 `outside_change_reaches_the_right_session_once`, `own_save_is_announced_once_only`); the
-   poll is bounded, walks as the scan does and walks the user level once (P8-S2's M3; P8-T14
-   `walk_paths_is_the_stamps_walk`; P8-T22 `watched_files_are_capped`,
+   poll is bounded, walks as the scan does, walks the user level once and stops its walk at
+   `MAX_WATCHED_FILES` (P8-S2's M3; P8-T14 `walk_paths_is_the_stamps_walk`,
+   `walk_paths_stops_at_the_limit`; P8-T22 `watched_files_are_capped`, `the_walk_stops_at_the_cap`,
    `watched_folders_are_capped`, `the_user_level_is_walked_once`).
 9. Hidden characters come from one list: tag characters stripped, refused and shown as codes by
    every caller, the confirmations' output unchanged (P8-T15 `tag_characters_are_invisible_format`,
@@ -162,7 +166,7 @@ within a lane run in the order listed, and `depends_on` records that order.
 
 | Lane | Tasks, in order | Files the lane owns |
 | --- | --- | --- |
-| 0 — probe and interfaces | P8-S2 → P8-T14 | `docs/spikes/s<n>-config-follow-up-probe.md` (the next free spike number when P8-S2 starts), `fixtures/config/{diff,plugins,imports,history,others}/**`, `spike/p8b/**` (ignored); then the files P8-T14 lists |
+| 0 — probe and interfaces | P8-S2 → P8-T14 | `docs/spikes/s11-config-follow-up-probe.md`, `fixtures/config/{diff,plugins,imports,history,others}/**`, `spike/p8b/**` (ignored); then the files P8-T14 lists |
 | A — shared rules | P8-T15 → P8-T16 | `crates/peroun-cli/src/text.rs`, the run rule in `crates/peroun-config/src/hooks.rs`, `hidden` in `app/src-tauri/src/config/confirm.rs`, `shown` in `app/src-tauri/src/config/consent.rs`, `app/src-tauri/src/config/{diff,rulings,deleted}.rs`; tests: new `crates/peroun-cli/tests/tag_characters.rs`, `crates/peroun-config/tests/run_rule.rs`, `app/src-tauri/tests/{config_shared_rules,config_rulings,config_deleted}.rs`, and Plan 8's `crates/peroun-config/tests/code_identity.rs` and `app/src-tauri/tests/config_final_host.rs` for the run rule's `shell` cases only; deletes `crates/peroun-config/tests/smoke_8b_a.rs` and `app/src-tauri/tests/config_stubs_8b_a.rs` |
 | B — test-runs (after P8-T15) | P8-T17 → P8-T18 | `app/src-tauri/src/config/{run,samples}.rs`; tests: new `app/src-tauri/tests/{config_run_shells,config_samples}.rs`, extends `app/src-tauri/tests/config_run_windows.rs` (on `main` since 0.11.0's last fix; its three tests stay) and owns the `TEXT_NO_WINDOWS_RUN` test of `config_run.rs`, which it deletes; deletes `app/src-tauri/tests/config_stubs_8b_b.rs` |
 | C — what the agent loads | P8-T19 → P8-T20 | `crates/peroun-config/src/{plugins,imports}.rs`, `crates/peroun-config/src/scan.rs` but `walk_paths`, `app/src-tauri/src/config/{plugin_items,overview,write,files}.rs`; tests: new `crates/peroun-config/tests/{plugins,imports,skill_files}.rs`, `app/src-tauri/tests/{config_plugin_items,config_skill_files,config_imports}.rs`; deletes `crates/peroun-config/tests/smoke_8b_c.rs` and `app/src-tauri/tests/config_stubs_8b_c.rs` |
@@ -177,7 +181,8 @@ P8-T14 creates one stub test file per lane that fills stubs (`smoke_8b_{a,c,d,e}
 `config_stubs_8b_{a,b,c,d,e}.rs`). Each belongs to its lane: the lane's first test author deletes it
 in the `test(<id>)` commit, before any stub is filled (Plan 8's Decision 53).
 
-Order: P8-S2 starts on `main` after 0.14.0 (Plan 6b) is released; P8-T14 after P8-S2. Then lanes
+Order: P8-S2 started on `main` at 0.11.0 (the spike is S11; 0.14.0 was not out, so the
+orchestrator measures 0.14.0's first chunk before P8-T14); P8-T14 after P8-S2. Then lanes
 A, C, D, E and F start at once; lane B branches from lane A's P8-T15 commit once its review has
 passed and merges after lane A. Each lane merges after its own final `cargo xtask check` on a rebase
 onto `main`. P8-T26 starts after all lanes have merged.
@@ -210,7 +215,8 @@ Cross-lane facts that hold without shared files:
   diff tests stay green); `confirm::run_text(command, shell)`; `ConfigDeps.keys` and the host's
   `KeyStore` over one `ProfileStore` (`save_key`, `read_key` through `ProfileStore::read_secret`,
   `forget` through `ProfileStore::delete`); `others::system_root`; `ConfigState.rulings`,
-  `watch`, `other_ids` and `plugin_files` with their types; `scan::walk_paths`;
+  `watch`, `other_ids` and `plugin_files` with their types; `scan::walk_paths` (with its `limit`,
+  P8-S2's M3);
   `Backups::replace`; `ExtState::plugin_list_now`; `Plugin.install_path` never serialised.
 - P8-T14 wires every call another lane's stub answers, so no lane edits a caller: `overview_with`
   calls `rulings::record` through `OverviewDeps.rulings` (`Some` in `config_overview`, `None` in
@@ -273,7 +279,7 @@ Plans 4b, 5b, 6b and 8b are designed at the same time and release one after anot
   `docs/architecture.md`, `docs/tasks/README.md` (the progress table `cargo xtask tasks` writes),
   `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `app/ui/src/demo/**` and
   `app/ui/tests/demo/**` (new scene ids only, prefixed `config-`), `typos.toml`, and the spike
-  number (`docs/spikes/s<n>-…`, the next free one when P8-S2 starts).
+  number (`docs/spikes/s11-config-follow-up-probe.md`, P8-S2's; 4b's probe holds S10).
 
 ---
 
@@ -437,7 +443,7 @@ The test-run panel's sample source and the shell in its result; the Environment 
 ### P8-T26: Verification and 0.15.0 (after the lanes)
 
 - [ ] Gates on merged `main`; the cross-lane tests (`outside_change_reaches_the_right_session_once`,
-  `outside_keybindings_change_is_announced`, `own_save_is_announced_once_only`,
+  `outside_keybindings_change_is_not_announced`, `own_save_is_announced_once_only`,
   `moved_key_reaches_the_profile_then_leaves_the_file`,
   `ruled_level_refuses_forms_hooks_and_editor`, `plugin_items_from_the_fake_listing`, and on the
   hosted Windows runner `windows_test_run_end_to_end`); bundle and binary tables against 0.14.0.
