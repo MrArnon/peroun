@@ -7,15 +7,19 @@ use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use config_common::*;
+use peroun_config::Edit;
+#[cfg(unix)]
 use peroun_config::hooks::{HookShell, hooks_of};
 use peroun_config::locations::roots;
-use peroun_config::{Edit, ItemKind, Level};
+#[cfg(unix)]
+use peroun_config::{ItemKind, Level};
 use peroun_lib::config::confirm::{confirm_fits, run_text};
 use peroun_lib::config::files::{backups_with, delete_with, forget_backups_with, restore_with};
 use peroun_lib::config::hooks::{hook_remove_with, hook_set_on_with};
 use peroun_lib::config::overview::{OverviewDeps, overview_with};
 use peroun_lib::config::previews::Then;
 use peroun_lib::config::rulings::Rulings;
+#[cfg(unix)]
 use peroun_lib::config::run::{hook_run_with, hook_shell};
 use peroun_lib::config::types::{
     CodeChange, ConfigDeps, ConfigTarget, Consent, KeyStore, MAX_CONFIRM_CHARS, TEXT_LINKS_OUT,
