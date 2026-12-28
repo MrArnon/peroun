@@ -97,6 +97,7 @@ export function PptxView({ file, reloadKey, visible }: KindViewProps) {
       )}
       {layout === false && <p className="office-cut">{SLIDES_NOT_DRAWN}</p>}
       {error !== null && <p role="alert">{error}</p>}
+      {layout === null && mode === "slides" && error === null && <p role="status">Loading…</p>}
       {slides ? (
         <SlideViewSlot file={file} deck={slides} visible={visible} />
       ) : (
