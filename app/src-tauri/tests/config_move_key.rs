@@ -168,6 +168,14 @@ impl Rig {
     fn stored(&self, profile_id: &str) -> Option<String> {
         self.keys().read_key(profile_id).unwrap()
     }
+
+    // The store's list without the default profile it always starts with.
+    fn added(&self) -> Vec<Profile> {
+        let all = self.profiles.list().unwrap();
+        all.into_iter()
+            .filter(|p| !matches!(p.kind, ProfileKind::Inherit))
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -529,7 +537,7 @@ fn keychain_failure_writes_nothing() {
             .filter(|c| c.starts_with("forget "))
             .collect();
         assert_eq!(forgets, [format!("forget {}", profile.id)]);
-        assert!(r.profiles.list().unwrap().is_empty());
+        assert!(r.added().is_empty());
         assert!(r.written.lock().unwrap().is_empty());
     }
 }
@@ -606,7 +614,7 @@ fn file_failure_keeps_both() {
     assert_eq!(r.save_raw(&keys, &id), Ok(json!({ "kind": "conflict" })));
     assert!(keys.calls().is_empty(), "{:?}", keys.calls());
     assert_eq!(read(&r.user()), changed);
-    assert!(r.profiles.list().unwrap().is_empty());
+    assert!(r.added().is_empty());
 
     let r = Rig::new();
     put(&r.user(), &text);
@@ -702,12 +710,12 @@ fn cancelled_or_invalid_saves_touch_no_keychain() {
     assert_eq!(saved, json!({ "kind": "cancelled" }));
     assert!(keys.calls().is_empty(), "{:?}", keys.calls());
     assert_eq!(read(&r.user()), text);
-    assert!(r.profiles.list().unwrap().is_empty());
+    assert!(r.added().is_empty());
 
     r.w.consent.refuse_code.store(false, Ordering::SeqCst);
     let saved = r.save_raw(&keys, &id).unwrap();
     assert_eq!(saved["kind"], "saved", "{saved}");
-    let listed = r.profiles.list().unwrap();
+    let listed = r.added();
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert_eq!(listed[0].id, direct_profile().id);
     let saves = keys
