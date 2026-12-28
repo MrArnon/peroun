@@ -45,7 +45,9 @@ thread; sort and find inside the filter; in-memory result tables for SQL.
   `TablePage` and sends as `TableRows.numbers`. A new filter or a clear sets a stop flag the pass
   checks every 4,096 rows; the old pass ends before the new
   one starts. A CSV still counting is filtered up to the counted rows, and the pass continues as
-  counting goes on.
+  counting goes on. A table opened in the sealed reader (`open_isolated`) filters inline instead:
+  `filter` returns when the pass is complete, so it shows no progress line; and wherever a worker
+  thread cannot start, the pass also runs inline (the spec's final-review amendment 3).
 - **Bounds.** Past `FILTER_MAX_ROWS` rows in the file, `filter` answers
   `TableError::TooLarge("Too many rows to filter")`. The list holds `u64` row numbers.
 - **Sort and find.** A sort orders the filtered rows (its keys read only for them); find searches

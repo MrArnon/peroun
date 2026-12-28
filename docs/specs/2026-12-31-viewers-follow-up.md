@@ -313,7 +313,9 @@ lazy chunk `ReviewParts` (at most 6 KiB), loaded on the first Comment or Accept.
 - **Large files.** A filter runs on a worker thread over the whole file; until it ends, the grid
   shows the rows found so far ("Filtering… 40,000 rows read"), and the filter can be changed or
   cleared at once (the running one stops). Filtering works up to 5,000,000 rows, as sorting does;
-  past that "Too many rows to filter". A CSV still being counted filters as it is counted.
+  past that "Too many rows to filter". A CSV still being counted filters as it is counted. A table
+  read in the reader process filters inline and answers when the filter is complete, so it shows
+  no progress line (final-review amendment 3).
 - Filters reset when the sheet changes or "First row is header" is switched; a reload keeps them.
 
 **Security and bounds:** at most 16 conditions, each value at most 1,024 bytes; the filtered rows
@@ -1250,6 +1252,13 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    plan's branch before P4-T37.** (Decision 38; Constraints' 0.11.0 base, which bound the lanes.)
    — Plan 8b released 0.12.0 first, and versions follow the order in which plans finish; 0.12.0's
    measure was 173,198 B at the final review. — None; the cap keeps the plan's 512 B share.
+3. **A filter on a table opened in the sealed reader (`open_isolated`) runs to completion inline,
+   on the calling thread, before the call returns; anywhere a filter worker thread cannot start,
+   the filter runs inline too, as the CSV index already does; the app's in-process tables keep
+   the worker.** (Section 2's Large files.) — The seal's `RLIMIT_NPROC` 0 stops thread creation
+   on Linux, and the seal harness treats a returned filter as complete. — A long filter delays that
+   reader's other answers; the reader is its own process, so the UI stays responsive, and an
+   isolated table shows no "Filtering…" progress line.
 
 ## Plan 4c
 
