@@ -830,6 +830,8 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
             return Outcome::Fail(msg);
         }
     }
+    // Not `cargo llvm-cov report --json --summary-only`: it names every object on one command
+    // line, too long on Windows; llvm_cov exports the same summary through a response file.
     let per_dir = match crate::llvm_cov::export_summary(root)
         .and_then(|json| {
             fs::write(&out, &json).map_err(|e| format!("{}: {e}", out.display()))?;
