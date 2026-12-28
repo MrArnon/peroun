@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offers Peroun in the system's Open with list; never makes it a type's default. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="PerounOpenWith" Guid="4F373BE8-BF6C-4B66-867D-811F4B661E71">
+        <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document" Name="FriendlyTypeName" Type="string" Value="Peroun document" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document\DefaultIcon" Type="string" Value="&quot;[#Path]&quot;,0" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Peroun.Document\shell\open\command" Type="string" Value="&quot;[#Path]&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.pdf\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.csv\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tsv\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.xlsx\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.xlsm\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.xls\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.xlsb\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.ods\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.parquet\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.docx\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.pptx\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.ipynb\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.md\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.markdown\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.html\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.htm\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.json\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.yaml\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.yml\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.toml\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.txt\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.log\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.png\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.jpg\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.jpeg\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.gif\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.webp\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.svg\OpenWithProgids" Name="Peroun.Document" Type="string" Value="Peroun.Document" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".pdf" Type="string" Value=".pdf" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".csv" Type="string" Value=".csv" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".tsv" Type="string" Value=".tsv" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".xlsx" Type="string" Value=".xlsx" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".xlsm" Type="string" Value=".xlsm" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".xls" Type="string" Value=".xls" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".xlsb" Type="string" Value=".xlsb" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".ods" Type="string" Value=".ods" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".parquet" Type="string" Value=".parquet" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".docx" Type="string" Value=".docx" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".pptx" Type="string" Value=".pptx" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".ipynb" Type="string" Value=".ipynb" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".md" Type="string" Value=".md" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".markdown" Type="string" Value=".markdown" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".html" Type="string" Value=".html" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".htm" Type="string" Value=".htm" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".json" Type="string" Value=".json" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".yaml" Type="string" Value=".yaml" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".yml" Type="string" Value=".yml" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".toml" Type="string" Value=".toml" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".txt" Type="string" Value=".txt" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".log" Type="string" Value=".log" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".png" Type="string" Value=".png" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".jpg" Type="string" Value=".jpg" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".jpeg" Type="string" Value=".jpeg" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".gif" Type="string" Value=".gif" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".webp" Type="string" Value=".webp" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes" Name=".svg" Type="string" Value=".svg" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

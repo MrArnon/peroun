@@ -1,0 +1,182 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["pdf"],
+        "mimeType": "application/pdf",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["csv"],
+        "mimeType": "text/csv",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["tsv"],
+        "mimeType": "text/tab-separated-values",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["xlsx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["xlsm"],
+        "mimeType": "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["xls"],
+        "mimeType": "application/vnd.ms-excel",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["xlsb"],
+        "mimeType": "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["ods"],
+        "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["parquet"],
+        "mimeType": "application/vnd.apache.parquet",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["docx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["pptx"],
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["ipynb"],
+        "mimeType": "application/x-ipynb+json",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["md"],
+        "mimeType": "text/markdown",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["markdown"],
+        "mimeType": "text/markdown",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["html"],
+        "mimeType": "text/html",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["htm"],
+        "mimeType": "text/html",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["json"],
+        "mimeType": "application/json",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["yaml"],
+        "mimeType": "application/yaml",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["yml"],
+        "mimeType": "application/yaml",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["toml"],
+        "mimeType": "application/toml",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["txt"],
+        "mimeType": "text/plain",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["log"],
+        "mimeType": "text/plain",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["png"],
+        "mimeType": "image/png",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["jpg"],
+        "mimeType": "image/jpeg",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["jpeg"],
+        "mimeType": "image/jpeg",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["gif"],
+        "mimeType": "image/gif",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["webp"],
+        "mimeType": "image/webp",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["svg"],
+        "mimeType": "image/svg+xml",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [],
+        "name": "Text",
+        "contentTypes": ["public.text", "public.source-code"],
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}
