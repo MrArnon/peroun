@@ -256,10 +256,9 @@ fn allowed_key(key: &str) -> bool {
     }
     key == class
         || key.starts_with(&format!(r"{class}\"))
-        || key.strip_prefix(app).is_some_and(|rest| {
-            rest.starts_with("${MAINBINARYNAME}.exe")
-                || rest.starts_with("{{main_binary_name}}.exe")
-        })
+        || key
+            .strip_prefix(app)
+            .is_some_and(|rest| rest.starts_with("${MAINBINARYNAME}.exe"))
 }
 
 #[test]
@@ -433,7 +432,11 @@ fn windows_fragment_writes_open_with_only() {
         Some(r#""[#Path]" "%1""#)
     );
 
-    let app = r"Software\Classes\Applications\{{main_binary_name}}.exe\SupportedTypes";
+    // WiX fragments are not templated, so the MSI cannot name the binary.
+    assert!(
+        !wxs.contains("SupportedTypes"),
+        "the WiX fragment writes SupportedTypes"
+    );
     for ext in EXTENSIONS {
         let progids = row(
             &format!(r"Software\Classes\.{ext}\OpenWithProgids"),
@@ -442,10 +445,6 @@ fn windows_fragment_writes_open_with_only() {
         .unwrap_or_else(|| panic!("{ext}: no OpenWithProgids row"));
         let data = progids.get("Value").map(String::as_str).unwrap_or("");
         assert!(data.is_empty() || data == CLASS, "{ext}: {data}");
-        assert!(
-            row(app, Some(&format!(".{ext}"))).is_some(),
-            "{ext}: not in SupportedTypes"
-        );
     }
 
     for r in &rows {
