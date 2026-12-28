@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::alloc::Bounded;
 
-const OUTPUT_GONE_EXIT: i32 = 1;
+const PIPE_EXIT: i32 = 1;
 const LIMITS_EXIT: i32 = 3;
 const BAD_LINE_EXIT: i32 = 4;
 const CRASH_EXIT: i32 = 101;
@@ -40,7 +40,7 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write, limits: &Limits) -
             Ok(None) => return 0,
             Ok(Some(request)) => request,
             Err(LineError::TooLong | LineError::NotJson) => return BAD_LINE_EXIT,
-            Err(LineError::Io) => return OUTPUT_GONE_EXIT,
+            Err(LineError::Io) => return PIPE_EXIT,
         };
         let step = panic::catch_unwind(AssertUnwindSafe(|| state.handle(request.op)))
             .unwrap_or_else(|_| Step::Answer(Err(unreadable())));
@@ -57,7 +57,7 @@ pub fn serve(mut input: impl BufRead, mut output: impl Write, limits: &Limits) -
             },
         };
         if write_answer(&mut output, &answer).is_err() {
-            return OUTPUT_GONE_EXIT;
+            return PIPE_EXIT;
         }
         if let Some(code) = then {
             return code;

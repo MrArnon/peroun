@@ -48,18 +48,20 @@ fn same_entry(_: &File, _: &Path) -> bool {
 /// `path` opened for reading when it is absolute, inside `root` once both are canonical, a
 /// regular file, and the entry the path names.
 pub fn check(path: &Path, root: &Path) -> Result<File, String> {
+    checked(path, root).map(|(file, _)| file)
+}
+
+fn checked(path: &Path, root: &Path) -> Result<(File, PathBuf), String> {
     inside(path, root).ok_or_else(unreadable)?;
     let file = open_regular(path).ok_or_else(unreadable)?;
-    if inside(path, root).is_some() && same_entry(&file, path) {
-        Ok(file)
-    } else {
-        Err(unreadable())
+    match inside(path, root) {
+        Some(root) if same_entry(&file, path) => Ok((file, root)),
+        _ => Err(unreadable()),
     }
 }
 
 pub fn open(path: &Path, root: &Path, format: IsolatedFormat) -> Result<Table, String> {
-    drop(check(path, root)?);
-    let root = inside(path, root).ok_or_else(unreadable)?;
+    let (_, root) = checked(path, root)?;
     Table::open_isolated(path, &root, format).map_err(|e| e.message().to_string())
 }
 
