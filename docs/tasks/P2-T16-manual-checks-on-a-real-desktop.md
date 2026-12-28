@@ -444,34 +444,45 @@ change is undone before the next system:
 - [ ] Every row of "Agent configuration follow-up probe (P8-S2)" above, again on 0.12.0.
 - [ ] About Peroun shows 0.12.0.
 
-Viewers follow-up probe (P4-S2, before the Plan 4b lanes), in a release build on the system each
-row names. P4-S2 ran its checks headlessly, in containers and on the hosted runners
-(`docs/spikes/s10-viewers-follow-up-probe.md`); these rows need a real desktop and window:
+Viewers follow-up (0.13.0), in a release build on macOS, Windows and Linux unless a row names one
+system, on a real project with the owner's own files and sessions. P4-S2 ran its checks headlessly
+(`docs/spikes/s10-viewers-follow-up-probe.md`) and the lanes with synthetic files; these rows need
+a real desktop and window. Read-only rows come first; every change is undone before the next
+system:
 
-- [ ] Linux, on a GNOME desktop with the file manager's previewer installed: the bus lists
-  `org.gnome.NautilusPreviewer` (`gdbus call --session --dest org.freedesktop.DBus --object-path
-  /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames`), and its `ShowFile`
-  with a percent-encoded file URI opens a preview of a file whose name holds a space and `#`;
-  write down whether the window comes to the front and whether a second call replaces it.
-- [ ] Windows, with the system's own preview handlers and an office suite installed: the shell's
-  thumbnail of a `.docx`, a `.pptx` and a `.pdf` through Explorer's large icons, and whether each
-  needs the network or a cloud file's download (write down which show and which stay a blank
-  icon).
-- [ ] macOS, Windows and Linux: drag one file, three files and a folder from the system's file
-  manager onto a pane, and onto each pane of a split: write down what the webview reports for
-  each drop (paths, position) and whether a folder arrives as a path.
-- [ ] macOS, Windows and Linux: choose the query tool's program in Settings with the system's file
-  dialog: the dialog lets an executable be picked (and on macOS a program inside a folder such as
-  `/opt/homebrew/bin`), and write down the path it answers.
-
-Viewers follow-up, carried from the merge (Plan 4b, before 0.13.0), in the repository and a release
-build on the system each row names:
-
-- [ ] macOS: the query tool's lockdown with the real program, which P4-T25 could not run. Put the
-  tool's 2.0.1 release (`duckdb-cli-osx-arm64.tar.gz`) in `/tmp/peroun-t25-tool/bin/` and check its
-  SHA-256 against the [spike's downloads](../spikes/s10-viewers-follow-up-probe.md#downloads);
-  build the test with `cargo test -p peroun --test viewer_query --no-run`, which prints the test
-  program's path; then run, with that path in place of `<test program>`:
+- [ ] Comments from a real diff: in a code file an agent just changed, a comment on one line, one
+  on a range (Shift+click in the gutter) and one on removed lines, in the file view, the inline
+  diff and the side-by-side diff. "Send to session ▾" lists the open sessions working in that
+  folder, the tab's own first; choosing one puts the review text into its message box (after a
+  blank line when it holds text) and focuses it, and nothing is sent. Send it by hand: the agent
+  reads the `@path#L12-14` ranges and the quoted lines. With no session in the folder the menu
+  says "No open session works in this folder" and Copy puts the same text on the clipboard;
+  closing a tab with comments asks "Discard 3 comments?" with Cancel focused.
+- [ ] A reject and its undo on a file the agent just wrote, with three changes or more: Accept on
+  one shows "2 of 5 accepted" (or its counts) and "Undo accept"; Reject on the middle one takes
+  only that change back to the last commit (`git diff` shows the others unchanged), keeps the
+  file's encoding and line ends, and the view reloads with "Change rejected"; Undo brings the
+  file back byte for byte. Reject is off with its line while an agent turn runs in that folder
+  and while the tab has unsaved edits; a reject in a configuration file asks the configuration
+  view's native confirmation when the change needs one.
+- [ ] A filter and a query on a large CSV (a million rows or more) with the owner's installed
+  query tool: "Filter" opens the filter row, two conditions show "1,234 of 12,345 rows" (with the
+  file's counts), sort and find work inside the filtered rows, and the row numbers are the file's.
+  Settings → Viewers names the tool, its version and its path; "SQL" opens the bar with "Runs
+  your query tool, `duckdb`, on this file", Run shows the result and "cut at 10,000" past that,
+  Stop ends a long query, a line starting with a dot is refused, and "Back to the file" brings the
+  grid back. On a machine without the tool, Settings says "No query tool found" and the table has
+  no SQL bar.
+- [ ] Choosing the query tool in Settings with the system's file dialog (P4-S2 E10): the dialog
+  lets an executable be picked (and on macOS a program inside a folder such as
+  `/opt/homebrew/bin`); write down the path it answers; "Use found" goes back to the tool on the
+  login shell's `PATH`.
+- [ ] macOS: the query tool's lockdown with the real program, which P4-T25 could not run (carried
+  from the merge). Put the tool's 2.0.1 release (`duckdb-cli-osx-arm64.tar.gz`) in
+  `/tmp/peroun-t25-tool/bin/` and check its SHA-256 against the
+  [spike's downloads](../spikes/s10-viewers-follow-up-probe.md#downloads); build the test with
+  `cargo test -p peroun --test viewer_query --no-run`, which prints the test program's path; then
+  run, with that path in place of `<test program>`:
 
   ```sh
   mkdir -p /tmp/peroun-t25-home
@@ -481,6 +492,42 @@ build on the system each row names:
   ```
 
   It passes; write down its output.
-- [ ] macOS, Windows and Linux: drag a tab to another pane at once after launch, before the
-  first drag's code has loaded: the drag is ignored and nothing breaks, and the next drag moves the
+- [ ] A Parquet, an `.xls`, an `.xlsb` and an `.ods` file of the owner's: each opens as a table
+  with "Read in a separate process", its sheets switch, sort, find and the filter row work, and
+  the Parquet file takes SQL. The system's process list shows one `peroun-reader` per open file
+  and none five minutes after the tabs close; a fifth such file open at once closes the oldest
+  reader, whose tab says "Closed to make room; Reload".
+- [ ] An HTML page with its stylesheet, images and a font beside it: it shows with them and "N
+  files loaded"; "Without its files" shows it as 0.12.0 did and "With its files" turns them back
+  on; a reference outside the folder is listed as not loaded in the tooltip, and no script runs.
+- [ ] A real deck as slides: each slide drawn to scale with its text, pictures, tables and
+  background, compared with the deck in its own program; "Slides" and "Outline" switch, "Fit
+  slide" shows one whole, and a chart shows as "Chart not shown".
+- [ ] A notebook with widgets and a coloured traceback: the widgets as still controls with "Saved
+  state; not interactive", and the traceback's and stream output's colours readable in light and
+  dark.
+- [ ] A PDF with an outline and one with Japanese text: "Outline" opens the tree, a click or Enter
+  moves to the item's page, and an item that links outside the document is inert with its address
+  as a tooltip; the Japanese text renders.
+- [ ] Windows, with the system's own preview handlers and an office suite installed: "Show a
+  preview from the system" on a word-processor document, a deck, a PDF and a video draws a still
+  image with "A still preview drawn by the system"; a type with no thumbnail handler and a `.lnk`
+  shortcut say "The system has no preview for this file". Write down which show, which stay
+  without a preview, and whether any needs the network or a cloud file's download; a file kept
+  only in the cloud gets no preview and is not downloaded.
+- [ ] Linux, on a desktop with the file manager's previewer installed: the bus lists
+  `org.gnome.NautilusPreviewer` (`gdbus call --session --dest org.freedesktop.DBus --object-path
+  /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames`), and the header's
+  "Quick preview" opens a file whose name holds a space and `#`; write down whether the window
+  comes to the front and whether a second preview replaces it. On a desktop without the previewer
+  the button is absent.
+- [ ] Dropping files from the system's file manager: one file, three files, eleven files and a
+  folder onto a pane, and onto each pane of a split: the pane shows "Drop to open", each file opens
+  in a tab of that pane, eleven show "10 of 11 files opened", and a folder says "Folders open from
+  the sidebar"; the same files dropped on a message box attach as before. A dropped HTML file shows
+  without the files beside it (a dropped file is its own root). Write down what the webview
+  reports for each drop (paths, position) and whether a folder arrives as a path.
+- [ ] Drag a tab to another pane at once after launch, before the first drag's code has loaded
+  (carried from the merge): the drag is ignored and nothing breaks, and the next drag moves the
   tab.
+- [ ] About Peroun shows 0.13.0.
