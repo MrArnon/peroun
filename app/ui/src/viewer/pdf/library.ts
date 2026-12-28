@@ -9,6 +9,8 @@ export type PdfPage = {
   render(canvas: HTMLCanvasElement, scale: number): { promise: Promise<void>; cancel(): void };
   text(): Promise<string>;
   textLayer(container: HTMLElement, scale: number): Promise<void>;
+  // Where a point in page units shows below the page's top at scale 1, rotation and box applied.
+  yOf?(x: number, y: number): number;
 };
 
 // The outline members carry the library's names; a document without them has no outline.
@@ -94,6 +96,7 @@ function wrapPage(lib: Lib, page: PDFPageProxy): PdfPage {
       });
       await layer.render();
     },
+    yOf: (x, y) => base.convertToViewportPoint(x, y)[1],
   };
 }
 

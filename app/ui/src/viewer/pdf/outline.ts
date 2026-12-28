@@ -21,7 +21,7 @@ export type OutlineItem = {
 
 export type Outline = { items: OutlineItem[]; cut: boolean };
 
-export type Place = { page: number; top: number | null };
+export type Place = { page: number; left: number; top: number | null };
 
 function cutTitle(title: unknown): string {
   const chars = Array.from(typeof title === "string" ? title : "");
@@ -66,15 +66,19 @@ export function walkOutline(raw: RawOutline[] | null | undefined): Outline {
 
 const isRef = (r: unknown): r is object => typeof r === "object" && r !== null;
 
-// The one-based page and, for an XYZ destination with a top, that top in page units.
+// The one-based page and, for an XYZ destination with a top, that place in page units.
 export async function placeOf(doc: PdfDoc, dest: OutlineItem["dest"]): Promise<Place | null> {
   const explicit = typeof dest === "string" ? await doc.getDestination?.(dest) : dest;
   if (!Array.isArray(explicit)) return null;
-  const [target, mode, , top] = explicit;
+  const [target, mode, left, top] = explicit;
   let index: number | null = null;
   if (Number.isInteger(target)) index = target as number;
   else if (isRef(target) && doc.getPageIndex) index = await doc.getPageIndex(target);
   if (index === null || index < 0 || index >= doc.pages) return null;
   const xyz = isRef(mode) && (mode as { name?: unknown }).name === "XYZ";
-  return { page: index + 1, top: xyz && typeof top === "number" ? top : null };
+  return {
+    page: index + 1,
+    left: xyz && typeof left === "number" ? left : 0,
+    top: xyz && typeof top === "number" ? top : null,
+  };
 }

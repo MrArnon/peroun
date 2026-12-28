@@ -153,6 +153,9 @@ export function Outline({ id, outline, onGo, onLeave }: Props) {
         id={domId(it)}
         role="treeitem"
         aria-level={it.level}
+        aria-labelledby={`${domId(it)}-t`}
+        aria-description={it.address === null ? undefined : `External link ${it.address}`}
+        title={it.address ?? undefined}
         aria-expanded={has ? isOpen : undefined}
         aria-selected={it === at}
         tabIndex={it === at ? 0 : -1}
@@ -166,7 +169,6 @@ export function Outline({ id, outline, onGo, onLeave }: Props) {
         <div
           className="pdf-outline-row"
           style={{ paddingInlineStart: `${(it.level - 1) * 12 + 4}px` }}
-          title={it.address ?? undefined}
           data-inert={it.dest === null || undefined}
         >
           <span
@@ -180,7 +182,14 @@ export function Outline({ id, outline, onGo, onLeave }: Props) {
               fold(it, !isOpen);
             }}
           />
-          <span className="pdf-outline-title">{it.title}</span>
+          <span id={`${domId(it)}-t`} className="pdf-outline-title">
+            {it.title}
+          </span>
+          {it.address === null ? null : (
+            <span className="pdf-outline-link" aria-hidden="true">
+              ↗
+            </span>
+          )}
         </div>
         {/* biome-ignore lint/a11y/useSemanticElements: a tree's nested items sit in a group */}
         {isOpen ? <div role="group">{it.children.map(item)}</div> : null}

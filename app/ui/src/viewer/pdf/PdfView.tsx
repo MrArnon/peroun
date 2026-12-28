@@ -16,7 +16,7 @@ import type { KindViewProps } from "../types";
 import { viewerBytes } from "../viewerApi";
 import { findPage, type TextCache } from "./find";
 import type { PdfDoc } from "./library";
-// Outline.tsx and outline.ts differ only in case, so both imports name their extension.
+// The stems Outline and outline differ only in case, so both imports name their extension.
 import { Outline } from "./Outline.tsx";
 import { type Outline as OutlineData, type OutlineItem, placeOf, walkOutline } from "./outline.ts";
 import { makeWatcher, Page } from "./Page";
@@ -255,8 +255,8 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
 
   useEffect(() => setDraft(String(page)), [page]);
 
-  // A top, in page units from the page's bottom, scrolls to that place inside the page.
-  const goTo = (n: number, top: number | null = null) => {
+  // A depth, in page units below the page's top, scrolls to that place inside the page.
+  const goTo = (n: number, depth = 0) => {
     if (!doc) return;
     const target = Math.max(1, Math.min(doc.pages, Math.round(n)));
     setPage(target);
@@ -264,7 +264,7 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     const el = scroller.current;
     if (!el) return;
     const own = odd.current.get(target) ?? geo.current.baseH;
-    const inside = top === null ? 0 : Math.max(0, Math.min(own, own - top)) * geo.current.scale;
+    const inside = Math.max(0, Math.min(own, depth)) * geo.current.scale;
     el.scrollTop = reach(target) + inside;
     setView({ top: el.scrollTop, height: el.clientHeight });
   };
@@ -273,7 +273,15 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     if (!doc || it.dest === null) return;
     const gen = generation.current;
     const at = await placeOf(doc, it.dest).catch(() => null);
-    if (at && gen === generation.current) goTo(at.page, at.top);
+    if (!at || gen !== generation.current) return;
+    let depth = 0;
+    if (at.top !== null) {
+      const top = at.top;
+      const p = await doc.page(at.page).catch(() => null);
+      if (gen !== generation.current) return;
+      depth = p?.yOf ? p.yOf(at.left, top) : (p?.height ?? 0) - top;
+    }
+    goTo(at.page, depth);
   };
 
   const zoomTo = (next: number | null) => {
