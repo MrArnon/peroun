@@ -105,11 +105,11 @@ fn files_of<'a>(v: &'a Value, id: &str) -> &'a Vec<Value> {
 }
 
 // Case-insensitive file systems may answer a canonical path in the case found on disk.
-fn same_path(shown: &str, path: &Path) -> bool {
-    let path = path.to_string_lossy();
+fn same_path(listed: &str, path: &Path) -> bool {
+    let path = shown(path);
     match cfg!(any(target_os = "macos", windows)) {
-        true => shown.eq_ignore_ascii_case(&path),
-        false => shown == path,
+        true => listed.eq_ignore_ascii_case(&path),
+        false => listed == path,
     }
 }
 

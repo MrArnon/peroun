@@ -15,6 +15,7 @@ use super::types::{
     TEXT_NOT_TEXT, TEXT_OTHER_UNDOCUMENTED, TEXT_OTHER_UNKNOWN,
 };
 use crate::known_folder::check_known;
+use crate::viewer::read::display_path;
 
 const NOT_LISTED: &str = "Not a file Peroun listed";
 const UNREADABLE: &str = "The file could not be read";
@@ -142,7 +143,7 @@ fn listed(ids: &OtherIds, f: &OtherFound) -> OtherFile {
         id: ids.issue(key, path.clone(), f.root.clone(), f.notation, readable),
         level,
         label: f.label.clone(),
-        path: path.to_string_lossy().into_owned(),
+        path: display_path(&path),
         exists: f.exists,
         bytes: f.bytes,
         problem: None,
