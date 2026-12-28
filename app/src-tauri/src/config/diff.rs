@@ -139,5 +139,18 @@ pub fn function_context(old_lines: &[&str], first: usize) -> Option<String> {
     while !line.is_char_boundary(end) {
         end -= 1;
     }
+    // git cuts first and trims again, so a cut can expose more trailing whitespace.
     Some(line[..trim(&line[..end])].to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_ending_in_whitespace_is_trimmed_again() {
+        let line = format!("f{} tail", "x".repeat(MAX_FUNC_CONTEXT_BYTES - 2));
+        let got = function_context(&[line.as_str(), "body"], 1).unwrap();
+        assert_eq!(got, line[..MAX_FUNC_CONTEXT_BYTES - 1]);
+    }
 }
