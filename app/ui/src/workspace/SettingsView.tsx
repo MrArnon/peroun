@@ -10,6 +10,7 @@ import {
   useCollapseByDefault,
   useGroupList,
 } from "../groupPrefs";
+import { currentPlatform } from "../keyboard";
 import {
   lastNotifyProblem,
   type NotifyProblem,
@@ -22,13 +23,26 @@ import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { linksOpenInViewer, setLinksOpenInViewer } from "../viewer/openFile";
 import { QueryToolSetting } from "../viewer/table/QueryToolSetting";
-import { notificationsEnabled, setNotificationsEnabled } from "./attention";
+import {
+  notificationsEnabled,
+  notifyInFront,
+  setNotificationsEnabled,
+  setNotifyInFront,
+} from "./attention";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
-function testText(result: TestResult): string {
+const ALLOW = "allow notifications for Peroun in your system's notification settings";
+
+function testText(result: TestResult & { inFront: boolean }): string {
   switch (result.outcome) {
-    case "sent":
-      return "Sent. If nothing appeared, allow notifications for Peroun in your system's notification settings and check that do-not-disturb is off.";
+    case "sent": {
+      if (currentPlatform() !== "mac")
+        return `Sent. If nothing appeared, ${ALLOW} and check that do-not-disturb is off.`;
+      const held = result.inFront
+        ? " Peroun was in front, so macOS may have put it in the notification list without a banner."
+        : "";
+      return `Handed to the system.${held} If nothing appeared, ${ALLOW} and check that do-not-disturb is off.`;
+    }
     case "blocked":
       return "Blocked by the system. Allow notifications for Peroun in your system's notification settings, then try again.";
     case "failed":
@@ -51,9 +65,16 @@ function ProblemLine({ problem }: { problem: NotifyProblem }) {
 
 function TestNotification() {
   const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState(0);
   const [result, setResult] = useState("");
   const button = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const countdown = useRef<AbortController | null>(null);
+  useEffect(() => () => countdown.current?.abort(), []);
+  useEffect(() => {
+    if (left > 0 && refocus.current) cancelButton.current?.focus();
+  }, [left]);
   useEffect(() => {
     if (busy || !refocus.current) return;
     refocus.current = false;
@@ -62,11 +83,20 @@ function TestNotification() {
   }, [busy]);
   const send = async () => {
     refocus.current = document.activeElement === button.current;
+    const abort = new AbortController();
+    countdown.current = abort;
     setBusy(true);
     setResult("");
-    const answer = await sendTestNotification();
-    setResult(testText(answer));
-    setBusy(false);
+    try {
+      const answer = await sendTestNotification({ signal: abort.signal, onTick: setLeft });
+      setResult(testText(answer));
+    } catch (e) {
+      if (!abort.signal.aborted) throw e;
+    } finally {
+      if (countdown.current === abort) countdown.current = null;
+      setLeft(0);
+      setBusy(false);
+    }
   };
   return (
     <>
@@ -78,8 +108,18 @@ function TestNotification() {
         aria-busy={busy || undefined}
         onClick={() => void send()}
       >
-        Send a test notification
+        {left > 0 ? `Sending in ${left}…` : "Send a test notification"}
       </button>
+      {left > 0 && (
+        <button
+          ref={cancelButton}
+          type="button"
+          className="dialog-button"
+          onClick={() => countdown.current?.abort()}
+        >
+          Cancel
+        </button>
+      )}
       <p role="status" className="settings-hint">
         {result}
       </p>
@@ -91,6 +131,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const themeId = useId();
   const notifyHint = useId();
   const [notify, setNotify] = useState(notificationsEnabled);
+  const inFrontHint = useId();
+  const [inFront, setInFront] = useState(notifyInFront);
   const [problem, setProblem] = useState(lastNotifyProblem);
   useEffect(() => onNotifyProblem(setProblem), []);
   const modeId = useId();
@@ -264,8 +306,24 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           Notify me when a session needs me or finishes
         </label>
         <p id={notifyHint} className="settings-hint">
-          When a session is out of view: Peroun is in the background, or the session's tab is not
-          showing. A notification shows the session name and its state, never what was said.
+          A notification shows the session name and its state, never what was said.
+        </p>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={inFront}
+            disabled={!notify}
+            aria-describedby={inFrontHint}
+            onChange={(e) => {
+              setInFront(e.target.checked);
+              setNotifyInFront(e.target.checked);
+            }}
+          />
+          Also notify while Peroun is in front
+        </label>
+        <p id={inFrontHint} className="settings-hint">
+          By default you are notified only while Peroun is in the background. On macOS, banners show
+          only then; while Peroun is in front, notices show inside its window.
         </p>
         {problem && <ProblemLine problem={problem} />}
         <TestNotification />

@@ -27,8 +27,7 @@ await import("../../src/api");
 
 const BUTTON = "Send a test notification";
 const CHECKBOX = "Notify me when a session needs me or finishes";
-const HINT =
-  "When a session is out of view: Peroun is in the background, or the session's tab is not showing. A notification shows the session name and its state, never what was said.";
+const HINT = "A notification shows the session name and its state, never what was said.";
 const BLOCKED =
   "Blocked by the system. Allow notifications for Peroun in your system's notification settings, then try again.";
 const PHRASES = {

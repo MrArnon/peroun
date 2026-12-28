@@ -4,11 +4,15 @@ const tauri = vi.hoisted(() => ({ setTheme: vi.fn() }));
 
 export { tauri };
 
-vi.mock("../../src/ui/windowCalls", () => ({
-  windowSetTheme: tauri.setTheme,
-  windowIsFocused: () => Promise.resolve(false),
-  windowSetBadge: () => Promise.resolve(),
-}));
+// A test that mocks the window calls itself keeps its own mock.
+const own = await import("../../src/ui/windowCalls");
+if (!vi.isMockFunction(own.windowIsFocused)) {
+  vi.doMock("../../src/ui/windowCalls", () => ({
+    windowSetTheme: tauri.setTheme,
+    windowIsFocused: () => Promise.resolve(false),
+    windowSetBadge: () => Promise.resolve(),
+  }));
+}
 
 type Listener = (e: { matches: boolean }) => void;
 
