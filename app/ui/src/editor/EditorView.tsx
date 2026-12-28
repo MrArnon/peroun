@@ -169,6 +169,7 @@ type Summary = {
   reason: string | null;
   counts: { added: number; removed: number } | null;
   blocks: number;
+  untracked?: boolean;
 };
 type Cursor = { line: number; column: number; selected: number };
 type Problem = { text: string; reload: boolean };
@@ -322,13 +323,16 @@ export function EditorView(props: EditorProps) {
     }
     const view = s.view;
     if (seq !== overlaySeq.current || !view || !s.setup) return;
+    const untracked = diff?.status === "untracked" && !reason;
     const model =
-      diff && !reason ? buildModel(diff, viewerLineCount(s.setup.overlay.saved(view.state))) : null;
+      diff && !reason && !untracked
+        ? buildModel(diff, viewerLineCount(s.setup.overlay.saved(view.state)))
+        : null;
     view.dispatch({ effects: s.setup.overlay.setModel.of(model) });
     setSummary(
       model
         ? { reason: null, counts: model, blocks: model.blocks.length }
-        : { ...NO_SUMMARY, reason },
+        : { ...NO_SUMMARY, reason, untracked },
     );
   };
 
@@ -966,7 +970,12 @@ export function EditorView(props: EditorProps) {
         </button>
       </div>
       {showKeys ? <p className="editor-line editor-keys-line">{keys}</p> : null}
-      <SummaryLine reason={summary.reason} counts={summary.counts} onShowDiff={null} />
+      <SummaryLine
+        reason={summary.reason}
+        counts={summary.counts}
+        onShowDiff={null}
+        untracked={summary.untracked}
+      />
       {readOnlyLine && !goneNow ? (
         <p className="editor-line" role="alert">
           {readOnlyLine}

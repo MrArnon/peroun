@@ -179,7 +179,9 @@ export function CodeView(props: KindViewProps) {
   }, [doc, large, language]);
 
   const { full, short } = useChanges(file, reloadKey, view === "diff" && !whole);
-  const overlay = full?.diff && !full.reason ? full.diff : null;
+  // A new file is shown as itself: nothing to compare it with.
+  const untracked = full?.diff?.status === "untracked" && !full.reason;
+  const overlay = full?.diff && !full.reason && !untracked ? full.diff : null;
   const model = useMemo(
     () => (overlay && doc ? buildModel(overlay, doc.lines.length) : null),
     [overlay, doc],
@@ -573,6 +575,7 @@ export function CodeView(props: KindViewProps) {
         counts={model}
         accepted={[review.count, refs.size]}
         onShowDiff={changed && !diffMode ? showDiff : null}
+        untracked={untracked}
       />
       {reviewing ? (
         <ReviewSlot

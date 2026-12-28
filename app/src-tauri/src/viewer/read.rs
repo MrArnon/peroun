@@ -24,10 +24,13 @@ pub fn file_facts(id: String, granted: &Granted, known: &[PathBuf]) -> Result<Vi
     let head = read_head(path)?;
     let kind = detect(path, &head);
     let relative = relative_path(path, &granted.root);
-    let repo = in_repo(&granted.root, known).then(|| RepoPath {
-        cwd: display_path(&granted.root),
-        path: relative.clone().unwrap_or_default(),
-    });
+    let repo = check_known(&granted.root.to_string_lossy(), known)
+        .ok()
+        .and_then(|_| compared_in(path, &granted.root))
+        .map(|dir| RepoPath {
+            cwd: display_path(&dir),
+            path: relative_path(path, &dir).unwrap_or_default(),
+        });
     Ok(ViewerFile {
         id,
         path: display_path(path),
@@ -203,9 +206,26 @@ fn relative_path(path: &Path, root: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
-fn in_repo(root: &Path, known: &[PathBuf]) -> bool {
-    check_known(&root.to_string_lossy(), known).is_ok()
-        && root.ancestors().any(|dir| dir.join(".git").exists())
+/// The nearest folder from the file's folder up to `root`, both included, that holds `.git`.
+pub fn own_repository(file: &Path, root: &Path) -> Option<PathBuf> {
+    file.parent()?
+        .ancestors()
+        .take_while(|dir| dir.starts_with(root))
+        .find(|dir| {
+            std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
+        })
+        .map(Path::to_path_buf)
+}
+
+/// The folder the file is compared in: its own repository inside `root`, else `root` when a
+/// folder above it holds `.git`.
+pub(crate) fn compared_in(file: &Path, root: &Path) -> Option<PathBuf> {
+    own_repository(file, root).or_else(|| {
+        root.ancestors()
+            .skip(1)
+            .any(|dir| dir.join(".git").exists())
+            .then(|| root.to_path_buf())
+    })
 }
 
 fn modified_ms(meta: &std::fs::Metadata) -> u64 {
