@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
-use crate::viewer::ViewerFile;
 use crate::viewer::access::ViewerState;
 use crate::viewer::read::file_facts;
+use crate::viewer::{NOT_AVAILABLE, ViewerFile};
 
 pub const OUTSIDE_PENDING_MAX: usize = 64;
 pub const OUTSIDE_FILES_MAX: usize = 20;
@@ -130,18 +130,43 @@ fn add(found: &mut Found, path: &Path) {
 
 #[cfg(windows)]
 fn plain(path: PathBuf) -> PathBuf {
-    let Some(text) = path.to_str() else {
-        return path;
+    match path.to_str().and_then(strip_verbatim) {
+        Some(text) => PathBuf::from(text),
+        None => path,
+    }
+}
+
+/// The plain form of a verbatim path, only where it names the same file.
+#[cfg(any(windows, test))]
+fn strip_verbatim(text: &str) -> Option<String> {
+    let (plain, parts) = if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        (format!(r"\\{rest}"), rest)
+    } else {
+        let rest = text.strip_prefix(r"\\?\")?;
+        if rest.as_bytes().get(1) != Some(&b':') {
+            return None;
+        }
+        (rest.to_owned(), rest.get(2..)?)
     };
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        return PathBuf::from(format!(r"\\{rest}"));
-    }
-    if let Some(rest) = text.strip_prefix(r"\\?\")
-        && rest.as_bytes().get(1) == Some(&b':')
-    {
-        return PathBuf::from(rest);
-    }
-    path
+    let short = plain.encode_utf16().count() <= 260;
+    (short && parts.split('\\').filter(|p| !p.is_empty()).all(plain_part)).then_some(plain)
+}
+
+#[cfg(any(windows, test))]
+fn plain_part(part: &str) -> bool {
+    const RESERVED: [&str; 22] = [
+        "AUX", "NUL", "PRN", "CON", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    let stem = part.split('.').next().unwrap_or("").trim_end();
+    !part.ends_with(['.', ' '])
+        && !part.bytes().any(|c| {
+            matches!(
+                c,
+                0..=31 | b'<' | b'>' | b':' | b'"' | b'/' | b'|' | b'?' | b'*'
+            )
+        })
+        && !RESERVED.iter().any(|r| stem.eq_ignore_ascii_case(r))
 }
 
 #[cfg(not(windows))]
@@ -187,10 +212,46 @@ pub fn outside_files_take(log: State<'_, OutsideLog>) -> OutsideFiles {
 }
 
 #[tauri::command]
-pub fn viewer_open_outside(
-    viewer: State<'_, ViewerState>,
-    log: State<'_, OutsideLog>,
-    path: String,
-) -> Result<ViewerFile, String> {
-    open_outside_with(&viewer, &log, &path)
+pub async fn viewer_open_outside(app: AppHandle, path: String) -> Result<ViewerFile, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let viewer = app.try_state::<ViewerState>().ok_or(NOT_AVAILABLE)?;
+        let log = app.try_state::<OutsideLog>().ok_or(NOT_AVAILABLE)?;
+        open_outside_with(&viewer, &log, &path)
+    })
+    .await
+    .map_err(|_| NOT_AVAILABLE.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_verbatim;
+
+    #[test]
+    fn verbatim_paths_turn_plain_when_they_name_the_same_file() {
+        let plain = strip_verbatim;
+        assert_eq!(
+            plain(r"\\?\C:\fake\notes.txt").as_deref(),
+            Some(r"C:\fake\notes.txt")
+        );
+        assert_eq!(
+            plain(r"\\?\UNC\fakehost\share\a b.txt").as_deref(),
+            Some(r"\\fakehost\share\a b.txt")
+        );
+        for kept in [
+            r"\\?\C:\fake\notes.",
+            r"\\?\C:\fake \notes.txt",
+            r"\\?\C:\fake\nul.txt",
+            r"\\?\C:\fake\Com1",
+            r"\\?\C:\fake\..\notes.txt",
+            r"\\?\C:\fake\a?b.txt",
+            r"\\?\UNC\fakehost\share\aux",
+            r"\\?\Volume{fake}\notes.txt",
+        ] {
+            assert_eq!(plain(kept), None, "{kept}");
+        }
+        let long = format!(r"\\?\C:\{}", "a".repeat(258));
+        assert_eq!(plain(&long), None);
+        assert!(plain(&format!(r"\\?\C:\{}", "a".repeat(257))).is_some());
+        assert!(plain(r"\\?\C:\fake\console.txt").is_some());
+    }
 }

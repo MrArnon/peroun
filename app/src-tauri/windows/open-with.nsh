@@ -2,7 +2,6 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr SHCTX "Software\Classes\Peroun.Document" "FriendlyTypeName" "${PRODUCTNAME} document"
-  WriteRegStr SHCTX "Software\Classes\Peroun.Document\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
   WriteRegStr SHCTX "Software\Classes\Peroun.Document\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
   WriteRegStr SHCTX "Software\Classes\.pdf\OpenWithProgids" "Peroun.Document" ""
   WriteRegStr SHCTX "Software\Classes\.csv\OpenWithProgids" "Peroun.Document" ""
