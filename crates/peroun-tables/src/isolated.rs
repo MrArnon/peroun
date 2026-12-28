@@ -12,9 +12,5 @@ pub(crate) fn open(path: &Path, root: &Path, format: IsolatedFormat) -> Result<T
             return Err(TableError::Unsupported);
         }
     };
-    Ok(Table {
-        reader,
-        order: None,
-        isolated: false,
-    })
+    Ok(Table::from_reader(reader))
 }
