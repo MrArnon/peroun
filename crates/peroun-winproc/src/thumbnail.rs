@@ -16,10 +16,12 @@ use ::windows::Win32::Storage::FileSystem::{GetFileAttributesW, INVALID_FILE_ATT
 use ::windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize, IBindCtx,
 };
+use ::windows::Win32::System::SystemServices::SFGAO_LINK;
 use ::windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_RESIZETOFIT,
+    IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_RESIZETOFIT,
+    SIIGBF_THUMBNAILONLY,
 };
-use ::windows::core::PCWSTR;
+use ::windows::core::{Interface, PCWSTR};
 
 const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
 const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -139,10 +141,20 @@ fn draw(path: &[u16], side: u32) -> io::Result<Vec<u8>> {
         // SAFETY: `name` points into `path`, a NUL-terminated UTF-16 string that outlives the
         // call, which only reads it; no bind context is passed.
         let item = unsafe { SHCreateItemFromParsingName(name, None::<&IBindCtx>) };
-        let factory: IShellItemImageFactory = item.map_err(|_| unsupported())?;
+        let item: IShellItem = item.map_err(|_| unsupported())?;
+        // A shell link would be drawn from its target, outside the grant, or fetch its icon from
+        // a share the file names.
+        // SAFETY: `item` is a live interface this scope owns; the mask goes by value.
+        let attributes = unsafe { item.GetAttributes(SFGAO_LINK) }.map_err(|_| unsupported())?;
+        if attributes.0 & SFGAO_LINK.0 != 0 {
+            return Err(unsupported());
+        }
+        let factory: IShellItemImageFactory = item.cast().map_err(|_| unsupported())?;
         let size = SIZE { cx: edge, cy: edge };
+        // Thumbnail handlers only: no icon stands in for a file the system cannot draw.
+        let flags = SIIGBF_RESIZETOFIT | SIIGBF_THUMBNAILONLY;
         // SAFETY: `factory` is a live interface this scope owns; the size and flags go by value.
-        let image = unsafe { factory.GetImage(size, SIIGBF_RESIZETOFIT) };
+        let image = unsafe { factory.GetImage(size, flags) };
         Bitmap(image.map_err(|_| unsupported())?)
     };
 

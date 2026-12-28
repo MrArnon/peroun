@@ -73,6 +73,7 @@ fn contain(child: &Child) -> std::io::Result<peroun_winproc::Job> {
     let job = peroun_winproc::Job::kill_on_close()?;
     job.limit_memory(READER_JOB_MAX)?;
     job.limit_active_processes(1)?;
+    job.die_on_unhandled_exception()?;
     job.assign(child.id())?;
     Ok(job)
 }

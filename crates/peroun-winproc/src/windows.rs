@@ -218,7 +218,8 @@ pub struct JobLimits {
 }
 
 use windows_sys::Win32::System::JobObjects::{
-    IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    IsProcessInJob, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
+    JOB_OBJECT_LIMIT_PROCESS_MEMORY,
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
@@ -284,6 +285,21 @@ impl Job {
             limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
             limits.BasicLimitInformation.ActiveProcessLimit = count;
         })
+    }
+
+    /// A process in the job that crashes ends at once, with no error report or dump of its
+    /// memory.
+    pub fn die_on_unhandled_exception(&self) -> io::Result<()> {
+        self.change_limits(|limits| {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+        })
+    }
+
+    /// The job's limit flags (`JOB_OBJECT_LIMIT_*`), as the system reports them.
+    pub fn limit_flags(&self) -> io::Result<u32> {
+        Ok(job_limits(self.handle.raw())?
+            .BasicLimitInformation
+            .LimitFlags)
     }
 }
 
