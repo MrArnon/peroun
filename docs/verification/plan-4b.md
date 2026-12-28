@@ -1,7 +1,9 @@
-# Plan 4b verification (0.13.0 viewers follow-up)
+# Plan 4b verification (viewers follow-up, released in 1.0.0)
 
-The gates and measurements are filled in from merged `main`; the rows marked **pending** wait for
-the release run.
+Released in 1.0.0, not 0.13.0: 0.13.0 was never tagged, and Plan 4b ships with Plan 9 in one
+release ([plan-9.md](plan-9.md)), whose verification round runs this plan's checks unchanged. The
+gates and measurements are filled in from merged `main`; the rows marked **TBD** wait for the
+1.0.0 release run.
 
 - Date: 2026-12-28
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on
@@ -17,10 +19,17 @@ the release run.
   [viewers follow-up](../specs/2026-12-31-viewers-follow-up.md); tasks P4-S2 and P4-T21 to
   P4-T37 under the umbrella [P4-T20](../tasks/P4-T20-viewers-follow-up.md), with
   [P4-T38](../tasks/P4-T38-viewers-second-follow-up.md) (Plan 4c) holding what is left
-- Version: the spec planned 0.12.0, on top of 0.11.0. Plan 8b released 0.12.0 first, and versions
-  follow the order in which plans finish, so Plan 4b releases 0.13.0 on top of `main` at 0.12.0
-  (the spec's final-review amendment 2). The lanes were bound by 0.11.0's cap (173,920 B); the
-  release is measured against 0.12.0's first chunk plus 512 B.
+- Version: released in 1.0.0, not 0.13.0. The spec planned 0.12.0, on top of 0.11.0; Plan 8b
+  released 0.12.0 first, so Plan 4b was to release 0.13.0 on top of `main` at 0.12.0 (the spec's
+  final-review amendment 2). The owner then chose one 1.0.0 release with one test round, so
+  0.13.0 was never tagged and P9-T16 superseded this plan's release task P4-T37 (Plan 9's
+  Decision 1). The lanes were bound by 0.11.0's cap (173,920 B); the merge was measured against
+  0.12.0's first chunk plus 512 B, and 1.0.0 against Plan 9's cap.
+- Carried into 1.0.0 from this plan's merge (P4-T37's Steps): the owner's
+  `real_query_tool_lockdown` run and the early tab drag, as P2-T16 rows; the coverage floor's
+  exemptions of `peroun-test-tools` and `peroun-reader`; the `windows` feature
+  `Win32_System_SystemServices` in `peroun-winproc`; and the reader's standard error read and
+  dropped, never copied to the app's (the final review's amendment 6).
 - The owner's rule held throughout: the active window stays where it is. No app binary was run,
   no browser window opened and no `open -a` used; checks that need a real window are rows of
   [P2-T16](../tasks/P2-T16-manual-checks-on-a-real-desktop.md). The real query tool ran only in
@@ -74,7 +83,7 @@ against them. Each lane's first test author retired its lane's stub tests.
 | P4-T34 PDF outline and character maps | H | `8269a92` | `dbf56da`, `c8319dc` | `6653a7e` |
 | P4-T35 System previews on Windows and Linux | K | `b6ec7d5` | `98e0b7e`, `5d55d0b` | — |
 | P4-T36 Drop to open | L | `e3ce7c0` | `343609d` | `446127d`, `3dabeee` |
-| P4-T37 Verification and 0.13.0 | — | the cross-lane tests and the scene keys | the integration fixes, the final-review fix wave, the scenes and visual fixes, this record | — |
+| P4-T37 Verification and 0.13.0 (superseded by P9-T16) | — | the cross-lane tests and the scene keys | the integration fixes, the final-review fix wave, the scenes and visual fixes, this record | — |
 
 The lanes merged into `lane/p4b-int`: A `2a35cef` (P4-T22) and `d7aa527` (P4-T23), B `b1f1083`
 (P4-T24) and `4920975` (P4-T25), C `aa6def3`, D `f4549ce`, E `8fb1168`, F `ebd27f3`,
@@ -135,7 +144,7 @@ rulings, in short:
 16. E11: the review text writes ranges as `@path#L12-14` and `@path#L30`, as the agent's
     documentation does.
 17. E10: four rows needed a real window and went to P2-T16; they are now part of its one
-    "Viewers follow-up (0.13.0)" list.
+    "Viewers follow-up (1.0.0)" list.
 18. The hosted runner: the shell draws a thumbnail with `SystemRoot` alone and with an empty
     environment; under a 256 MiB job limit a child committing 512 MiB ends after about 240 MiB;
     the active-process limit 1 is set without error; of the three cloud-placeholder attributes
@@ -150,14 +159,14 @@ rulings, in short:
 | The gate's two test invocations | `6b4d72e` | Pass: `--workspace --exclude peroun-reader` runs its marker `parquet_off` (2 tests) among its 2,049; `-p peroun-reader -p peroun-tables` runs 166, with the Parquet tests (`parquet` 5, `parquet_bombs` 12, `parquet_group_bounds` 4, `parquet_handle` 1, `parquet_hostile` 6) and 30 of the reader's own; the second coverage run instruments `-p peroun-tables --features peroun-tables/reader` only |
 | `cargo xtask linux` | `6b4d72e` | Not passed. Run 1 (2,340 s, cold): nextest 2,047 passed, 53 skipped, then 167 passed; Vitest and the sidecar tests passed; Rust coverage floors met (`app/src-tauri` 82.5 %, `peroun-tables` 89.6 %); the sidecar's coverage run failed `stop_closes_input_then_terms_then_kills` (the SIGKILL step measured 1,747 ms, floor 1,900). Run 2 (734 s): nextest passed again; the sidecar's test run failed the same test (the SIGTERM step 781 ms, floor 900). Alone in the container it fails 1 run in 5 (1,797 ms) and passes 3 of 3 on macOS. The container's wall clock is being corrected: over a 1 s timer `Date.now()` fell behind the monotonic clock by up to 224.9 ms, and the test measures with `Date.now()` while the stop steps wait on timers. The sidecar is unchanged since 0.12.0, whose Linux run passed; no code was changed |
 | `cargo xtask windows-check` | `6b4d72e` | Pass, 3 s (warm) |
-| Hosted CI, Windows-only tests | **pending** | **pending**: `job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`, `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`, `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path in `queries_stop_at_the_limit` with the fake tool built as `duckdb.exe` |
-| Hosted CI, Linux, Windows and macOS | **pending** | **pending** |
-| Private-word `references` | `6b4d72e` | The gate's `references` step passed (addresses and home folders); the private-word part is **pending**, as `PEROUN_PRIVATE_WORDS` was not set for the run |
+| Hosted CI, Windows-only tests | **TBD** | **TBD**: `job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`, `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`, `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`, `windows_preview_end_to_end`, and the query tool's Windows kill path in `queries_stop_at_the_limit` with the fake tool built as `duckdb.exe` |
+| Hosted CI, Linux, Windows and macOS | **TBD** | **TBD** |
+| Private-word `references` | `6b4d72e` | The gate's `references` step passed (addresses and home folders); the private-word part is **TBD**, as `PEROUN_PRIVATE_WORDS` was not set for the run |
 | Product-name sweep of lines added since 0.12.0 | `6b4d72e` | Pass: the hits in app text, the demo and the new documents are identifiers in code style (the query tool's program and extension names, the desktop previewer's bus names, the character maps' collection names, media types, the window events' names) |
 
 ## Bundle and binary
 
-| Part | Budget | 0.12.0 | 0.13.0 |
+| Part | Budget | 0.12.0 | Plan 4b on `main` (`7f82f3f`) |
 | --- | --- | --- | --- |
 | Initial JavaScript, gzip -9 | plan cap: 0.12.0's measure on `main` at the merge plus 512 B | 173,198 B (cap 173,710 B) | 173,416 B (+218 B, within the cap) |
 | Initial CSS, gzip -9 | none | 9,597 B | 9,964 B (+367 B) |
@@ -167,12 +176,12 @@ rulings, in short:
 | `NotebookView` / `PdfView` / `ViewerView` / `SettingsView` / `ImageView` | 10 / 11 / 7 / 4 / 5 KiB (from 6 / 8 / 6 / 3 / 4) | 1,581 / 4,295 / 4,709 / 2,907 / 2,134 B | 3,211 / 6,097 / 4,876 / 3,256 / 2,150 B; CSS of the first two 541 / 931 B → 1,027 / 1,262 B |
 | Other changed or new chunks | their budgets | `library` 898 B, `editorShared` 1,074 + 546 B, `dropping` 1,431 B | `library` 1,133 B (of 2 KiB), `editorShared` 1,361 + 543 B (of 6 KiB), a new 509 B `viewerShared` part (of 8 KiB), `dropping` 463 B (its gestures moved to `tabDrag`); every other chunk within 16 B, the chunk-name hashes it holds |
 | `target/release/peroun` (macOS arm64) | none | 16,030,032 B, built from 0.12.0's release commit (`eb5e0c0`) | 17,715,456 B (+1,685,424 B, +10.5 %) on `7f82f3f`; the 168 character maps are 1,167,747 B raw and 951,138 B as brotli -q 9 per file, matching P4-S2's 951,011 B packed and 957,696 B app growth |
-| `peroun-reader`, per target from the release workflow | none | — | 2,785,536 B macOS arm64, `cargo build --release -p peroun-reader` on `7f82f3f`; the other targets **pending** from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
-| Installers, per target | none | **pending** | **pending** |
-| `app_tree_has_no_parquet`, per target | — | — | Holds on `7f82f3f` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --target <triple>`: no `parquet`, no `peroun-reader`, no `peroun-tables` feature `parquet` or `reader`); the gate's `app_tree_has_no_parquet` test passed; the release workflow's own check is **pending** |
+| `peroun-reader`, per target from the release workflow | none | — | 2,785,536 B macOS arm64, `cargo build --release -p peroun-reader` on `7f82f3f`; the other targets **TBD** from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
+| Installers, per target | none | **TBD** | **TBD** |
+| `app_tree_has_no_parquet`, per target | — | — | Holds on `7f82f3f` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --target <triple>`: no `parquet`, no `peroun-reader`, no `peroun-tables` feature `parquet` or `reader`); the gate's `app_tree_has_no_parquet` test passed; the release workflow's own check is **TBD** |
 
 The bundle sizes are gzip -9 of the files `vite build app/ui` writes when run from the repository
-root, as the gate runs it (0.12.0 on `e0c840e`, 0.13.0 on `7f82f3f`, the same bytes as the gate's
+root, as the gate runs it (0.12.0 on `e0c840e`, Plan 4b on `7f82f3f`, the same bytes as the gate's
 build on `6b4d72e`); the gate's own encoder prints the initial chunk as 169.5 KB of 170 KB. The
 binary is built with `cargo build --release -p peroun --features tauri/custom-protocol` after the
 UI build (161 s with the reader), and only its file size is read. The gate reports no lazy chunk
@@ -211,7 +220,7 @@ synthetic names served by the demo's mocked core.
 folders, the real `peroun-reader` through `PEROUN_READER` (built by `cargo xtask check`), the fake
 query tool of `peroun-test-tools` and a test repository made with git. Results: the four that run
 off Windows pass in the gate on macOS (`6b4d72e`) and Linux; `windows_preview_end_to_end`
-compiles for Windows and runs only on the hosted runner (**pending**).
+compiles for Windows and runs only on the hosted runner (**TBD**).
 
 - `isolated_tables_filter_end_to_end`: an `.ods` fixture opened through `table_open`'s function,
   filtered through `TableState::filter` (lane B's filter inside lane A's reader), sorted and
@@ -249,7 +258,8 @@ at 0.12.0 (`e117f87`) and fixed the gate test that reads the coverage step (`df9
   check nothing in release builds; the sealed reader is kept out of the instrumented coverage
   run, where it was killed writing its profile; the dark theme's "The lines changed" note, the
   selected line range and the ANSI colours on the error background reach their contrast; the
-  `SystemPreview` chunk loads only on Windows; the release is 0.13.0; P4-T38's Scope gains the
+  `SystemPreview` chunk loads only on Windows; the release was then to be 0.13.0 (it became
+  1.0.0); P4-T38's Scope gains the
   items the merge moved; the carried owner checks are P2-T16 rows.
 - Minor, fixed: the host refuses a preview past 16 MiB; `PEROUN_READER` is read only in debug
   builds; the reader's job ends it on an unhandled exception; a one-shot preview has its own place
@@ -294,17 +304,18 @@ ones:
   blocked, and was not worked around: it is an owner row with its exact command. Isolated
   formats are routed by extension, and routing by detected bytes moves to P4-T38; a lane edit of
   `zip_guard.rs` with no behaviour change stands.
-- After the final review: 0.13.0 on top of 0.12.0 (amendment 2); every Important and the small
-  Minors fixed in one wave, the larger ones moved to P4-T38; `peroun-reader` exempt from the
-  coverage floor, its tests still run in nextest (amendment 7); `Win32_System_SystemServices` for
-  the link check (amendment 8); the spec's "The system has no preview for this file" wins over the
-  task's thumbnail flag (amendment 5); the reader's standard error read and dropped
-  (amendment 6); the slots test sets the platform first; the drop target's `webview` chunk gets
-  2 KiB (amendment 9); the gate test reads `check.rs` and `llvm_cov.rs` together.
+- After the final review: 0.13.0 on top of 0.12.0 (amendment 2), later folded into 1.0.0; every
+  Important and the small Minors fixed in one wave, the larger ones moved to P4-T38; `peroun-reader`
+  exempt from the coverage floor, its tests still run in nextest (amendment 7);
+  `Win32_System_SystemServices` for the link check (amendment 8); the spec's "The system has no
+  preview for this file" wins over the task's thumbnail flag (amendment 5); the reader's standard
+  error read and dropped (amendment 6); the slots test sets the platform first; the drop target's
+  `webview` chunk gets 2 KiB (amendment 9); the gate test reads `check.rs` and `llvm_cov.rs`
+  together.
 
 ## Manual checks added
 
-One "Viewers follow-up (0.13.0)" list for
+One "Viewers follow-up (1.0.0)" list, the first part of the "Release 1.0 (1.0.0)" list in
 [P2-T16](../tasks/P2-T16-manual-checks-on-a-real-desktop.md), in that file's form, for macOS,
 Windows and Linux in a release build with the owner's own files and sessions, read-only rows
 first: comments from a real diff sent into a real session's message box, then sent by hand; a
@@ -316,8 +327,9 @@ owner's; an HTML page with its stylesheet and images; a real deck as slides; a n
 widgets and a coloured traceback; a PDF with an outline and one with Japanese text; the Windows
 still preview of a word-processor document, a deck, a PDF and a video; the Linux previewer on a
 desktop that has it; dropping files from the system's file manager on a pane and on a message
-box; an early tab drag (carried from the merge); and About Peroun shows 0.13.0. P4-S2's four
-E10 rows and the two rows carried from the merge are part of this list, not repeated beside it.
+box; an early tab drag (carried from the merge); and About Peroun shows 1.0.0, once at the end
+of the combined list. P4-S2's four E10 rows and the two rows carried from the merge are part of
+this list, not repeated beside it.
 
 ## Known limits
 
@@ -377,17 +389,17 @@ E10 rows and the two rows carried from the merge are part of this list, not repe
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/0.13.0` | **pending** |
-| Release workflow publishes "Peroun 0.13.0", with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | **pending** |
-| Attestations | **pending** |
-| The tap, the bucket and the README's download links | **pending** |
+| Dry run on `release-dry/1.0.0` | **TBD** |
+| Release workflow publishes "Peroun 1.0.0" on `release/1.0.0` (tag `v1.0.0`), as a pre-release and not the latest, with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | **TBD** |
+| Attestations | **TBD** |
+| The tap, the bucket and the README's download links | Stay on 0.12.0 until the owner merges `release/1.0.0` (the release rule); the owner's steps are in [plan-9.md](plan-9.md#the-owners-steps-after-the-merge) |
 
 ## Open: maintainer
 
-- The P2-T16 "Viewers follow-up (0.13.0)" rows on a real desktop, on each system, the real query
+- The P2-T16 "Viewers follow-up (1.0.0)" rows on a real desktop, on each system, the real query
   tool's lockdown run among them.
 - The crash report the probe's first macOS case left under `~/Library/Logs/DiagnosticReports/`
   (`peroun-reader-2026-12-28-011105.ips`), to delete.
 - What is left (P4-T38, Plan 4c): the rows above, Open File… narrowed to the picked file, routing
   isolated tables by their bytes and the sheet parse moved after the seal, as the owner asks after
-  using 0.13.0.
+  using 1.0.0.

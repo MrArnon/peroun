@@ -42,9 +42,10 @@ speaks the Agent Client Protocol to other agent programs.
 | Editor | The viewer tab's edit mode on a lazy editor library, the file tree, quick open, search in files, the staged view, and language features (`app/src-tauri/src/editor/`, `app/ui/src/editor/`) | 5 |
 | `peroun-agents` | The agent table, custom agents, `agents.json` and its consented programs, and resolving an agent id to a launch | 6 |
 | Other agents | Consent dialogs, starts, listings and checks in the core (`app/src-tauri/src/agents/`, `agent/acp.rs`); the agent choice, cards, badges and Settings → Agents in `app/ui/src/agents/` | 6 |
-| `peroun-winproc` | Windows job objects and process start times, and the shell's image factory for still previews; with `peroun-reader`'s allocator, the only `unsafe` code | 7, 4b |
+| `peroun-winproc` | Windows job objects and process start times, the shell's image factory for still previews and its "Open with" dialog; with `peroun-reader`'s allocator, the only `unsafe` code | 7, 4b, 9 |
 | `peroun-config` | The agent's configuration levels and locations, the scan of its files, settings parsed with spans and edited in place, shape and front matter checks, hooks, code and guard keys, and masking | 8 |
 | Configuration view | The config write rule, previews, backups, turned-off hooks, test-runs, native confirmations and restart notices in the core (`app/src-tauri/src/config/`); the view, forms, hook editor and review dialog in `app/ui/src/config/` | 8 |
+| Release 1.0 parts | Files from outside (`outside.rs`), "Open with…" (`open_with.rs`) and tree attaches (`attachments/tree.rs`) in the core; the pending options in the sidecar; the tasks bar, pane dividers, tree drags, the open-with menu and in-window notices in `app/ui` | 9 |
 
 ## Release bundles
 
@@ -66,7 +67,15 @@ The release workflow (`.github/workflows/release.yml`, steps in
 [publishing.md](publishing.md)) builds macOS on both architectures, Windows x64 and Linux x64 and
 arm64 from a `v*` tag. Each row checks its files against its `files` list; the publishing job
 writes `SHA256SUMS`, attests every file and the checksums with a build provenance attestation,
-and only then creates the release. A push to a `release-dry/**` branch is a dry run: every row
+and only then creates the release.
+
+The bundles declare the viewer's file types without ever taking a type's default: on macOS
+`tauri.macos.conf.json` lists them with role `Viewer` and rank `Alternate`, plus text and source
+code; on Windows there are no stock associations, and an NSIS hook (`windows/open-with.nsh`) and a
+WiX fragment (`windows/open-with.wxs`) write only each extension's `OpenWithProgids` entry and the
+`Peroun.Document` class's open command (the NSIS hook also the app's `SupportedTypes`), removed on
+uninstall; on Linux the committed desktop template's `Exec` line takes files (`%F`) and has no
+`MimeType` line. A push to a `release-dry/**` branch is a dry run: every row
 builds and checks its files, and nothing is uploaded or published. `cargo xtask apt-repo` writes
 the flat apt repository's indexes from the two `.deb` files; signing them and the other
 outward-facing steps (winget, code signing, token-only checks) are the owner's.
@@ -86,7 +95,7 @@ outward-facing steps (winget, code signing, token-only checks) are the owner's.
 
 | Thread | Owns | Does |
 | --- | --- | --- |
-| Main (Tauri) | The window and the event loop | Builds `AppState` in `setup`, registers it, and only then creates the window, so the UI's first requests always find it |
+| Main (Tauri) | The window and the event loop | Builds `AppState` in `setup`, registers it, and only then creates the window, so the UI's first requests always find it. The outside log is managed on the builder before `setup`, so a file named by macOS's open event at a cold launch is kept |
 | `peroun-index` | The writer connection to `index.db`, through the `Indexer` | Waits for the projects directory if it is missing (checking every 5 s), runs the first full sync, starts the watcher, then re-syncs the paths the watcher reports |
 | `peroun-watch` | The file watcher | Debounces changes under the projects directory and calls the index thread's sync |
 | Tauri's blocking pool | Nothing; it borrows `AppState` | Runs every command that reads SQLite, files or starts and stops terminals, so the async runtime never blocks |
@@ -204,7 +213,8 @@ marks. The design and its decisions are in the
   hands the web view only an id, the name, the type, the size and, for images, a small preview.
   It reads a file only when the user chose it: from its own file dialog (`attachment_pick`) or
   from a native drop it saw itself in the last 60 s, each drop used once
-  (`attachment_add_paths`); pasted image bytes come from the user's paste
+  (`attachment_add_paths`), or from a tree attach (`attachment_add_tree_paths`, see
+  [Release 1.0](#release-10)); pasted image bytes come from the user's paste
   (`attachment_add_image`). Image types are read from the bytes and the size from the header,
   without decoding; SVG and names with control or bidirectional characters are refused. On send
   (`agent_prompt` with the attachment ids) images become image blocks before the text, and
@@ -224,8 +234,12 @@ marks. The design and its decisions are in the
   session is open and idle. A fork starts a new session from before the message, with the
   restart's folder, profile and mode.
 - **Background tasks.** The sidecar maps the agent's task frames to `task` events, cleaned and
-  bounded; `agent_stop_task` and `agent_background_tasks` stop a task or move a running command
-  to the background. The tasks panel is a lazy chunk.
+  bounded: `local_bash` is a shell, or a monitor when its `tool_use_id` names a `Monitor` call;
+  `local_agent` a subagent; `local_workflow` a workflow with its `workflow_name`; `mcp_task` a
+  monitor; any other type `other` with its type word; `ambient` and `parentTaskId` are kept.
+  `agent_stop_task` and `agent_background_tasks` stop a task or move a running command to the
+  background. `TasksSlot` shows a one-line strip until a task that is not ambient exists, then
+  loads the lazy `TasksPanel` chunk, which holds the tasks bar and the panel.
 - **The git readers.** `git_changes` and `git_file_diff` in `peroun-git` run git as an argument
   list with `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false`,
   `--no-ext-diff`, `--no-textconv` and a 10 s limit, so a repository's configuration cannot run
@@ -253,7 +267,9 @@ Read-only tabs for the files sessions touch. The design and its decisions are in
   the system dropped on a pane (`viewer_open_dropped` claims it from the attachments' drop log,
   each path once within 60 s, and `ViewerState::admit_dropped` makes the file its own root, so
   its neighbours do not load; Open File… keeps the picked file's folder as its root); then its
-  canonical form must be a regular file inside that root. Links and the viewer share one lexical
+  canonical form must be a regular file inside that root. A file from outside is admitted the
+  same way, claimed once from the outside log by `viewer_open_outside` (see
+  [Release 1.0](#release-10)). Links and the viewer share one lexical
   check. The answer is an opaque viewer id that keeps its root; every later read names the id,
   never a path, and checks the root again. At most 256 ids are open; an id a tab reads is never
   evicted, and every id is forgotten when the page loads again.
@@ -265,7 +281,11 @@ Read-only tabs for the files sessions touch. The design and its decisions are in
   size and modification time the open tab polls every 2 s while visible.
   `viewer_open_relative` resolves a Markdown image or link inside the id's root.
 - **Changes.** `git_file_diff_full` in `peroun-git` gives a file's hunks against the last commit
-  with whole-file context, under the same hardening as the Changes view's readers.
+  with whole-file context, under the same hardening as the Changes view's readers. `file_facts`
+  names the file's own repository, the nearest folder holding `.git` (a folder or a file) between
+  the file's folder and the granted root (`own_repository`), else the root when a folder above it
+  holds one, so a file of a nested repository is compared with that repository. A file git does
+  not track (`FileDiff.status` `untracked`) shows with no marks and "Not committed yet".
 - **`peroun-tables`.** Streams CSV and TSV and reads `.xlsx` sheets behind a ZIP guard (entries,
   declared and counted unpacked sizes, the packing ratio), a bound on shared strings and on the
   sheet's box, and page and sample budgets. The table commands (`table_open`, `_rows`, `_status`,
@@ -399,7 +419,9 @@ Editing, finding files and language features. The design and its decisions are i
   guards cannot load, closes and quits that would drop text are refused with a line naming the
   files.
 - **Files, search and git status.** `files_list` (`editor/tree.rs`) lists one folder level of a
-  known folder, never `.git`, never following a link, at most 10,000 entries. `files_search`
+  known folder, never `.git`, never following a link, at most 10,000 entries; a folder holding
+  `.git` is flagged `repo`, and the tree asks `git_status` of such a nested repository, once
+  expanded, for its files' marks (at most 16 per tree). `files_search`
   (`editor/search.rs`) runs `git grep` with the Changes view's hardening, `--threads=1`, `-e`
   before the query and literal pathspecs, reads its output through a bounded channel and stops
   it at 2,000 matches, 32 MiB of output or 10 s. `git_status` and `git_file_diff_side`
@@ -426,13 +448,14 @@ Editing, finding files and language features. The design and its decisions are i
   A file a definition names outside every known folder becomes a read-only grant: its own root,
   a list of its own of at most 512, opened but never saved.
 - **Lazy chunks.** The first chunk holds only the slots. Each new chunk has a budget in
-  `app/ui/lazy-chunks.d/`: `editorLibrary` (the editor library's modules) 118 KiB, `EditorView`
-  16 KiB, `editorLanguage` (the language glue, loaded only for a file with a server) 7 KiB,
-  `editorShared` (the change model and line parts shared with `CodeView`, and the lazy wrappers)
-  6 KiB, `ExplorerPanel` 6 KiB, `SearchPanel` 5 KiB, `QuickOpen` and `LanguageSettings` 3 KiB,
-  `UnsavedDialog` 2 KiB, and `edits`, `dirty`, `notify` (notices and the dock badge) and
-  `useModal` 1 KiB each. To make room, the chat's `QueueList`, `QuestionCard` and `DiffView`
-  (2, 2 and 3 KiB, with `wordDiff` 2 KiB) left the first chunk.
+  `app/ui/lazy-chunks.d/`: `editorLibrary` (the editor library's modules) 119 KiB, `EditorView`
+  16 KiB (with the find and replace panel Peroun builds), `editorLanguage` (the language glue,
+  loaded only for a file with a server) 7 KiB, `editorShared` (the change model and line parts
+  shared with `CodeView`, and the lazy wrappers) 6 KiB, `ExplorerPanel` 7 KiB, `SearchPanel`
+  5 KiB, `QuickOpen` and `LanguageSettings` 3 KiB, `notify` (notices and the dock badge) and
+  `UnsavedDialog` 2 KiB, and `edits`, `dirty` and `useModal` 1 KiB each. To make room, the
+  chat's `QueueList`, `QuestionCard` and `DiffView` (2, 2 and 3 KiB, with `wordDiff` 2 KiB) left
+  the first chunk.
 
 ## Other agents
 
@@ -639,6 +662,83 @@ is [ADR 0018](adr/0018-agent-configuration-writes.md).
   4 KiB, `OtherAgentsTab` 4 KiB, and `ConfigDiffSlot`, `configApi`, `configShared` and `text`
   2 KiB each. The first chunk holds their slots; to make room, the chat's `PermissionCard` and
   `MessageActions` left it.
+
+## Release 1.0
+
+What Plan 9 added for 1.0.0. The design and its decisions are in the
+[release 1.0 spec](specs/2027-01-04-release-1-0.md); the probe's facts are in
+[spike S12](spikes/s12-release-1-0-probe.md).
+
+- **Pending options.** Until the agent answers (its `supportedModels` resolving or an init frame
+  arriving, or at once when `supportedModels` is not offered or rejects), the sidecar's
+  `setMode`, `setModel` and `setEffort` check their value as before, keep it as the pending pick
+  of its kind (the last one wins), answer `{ queued: true }` and emit `optionsQueued` with every
+  pending value. When the agent answers they are sent in the order model, effort, mode, each
+  counting as failed after `PENDING_APPLY_MAX_MS` (30 s) with a notice; a later call goes straight
+  through (`{ queued: false }`). `prompt()` holds a message sent while options are pending and
+  pushes it into the agent's input only once they have answered or failed. When the mode fails,
+  the held messages are not sent: `promptsReturned` gives their texts back to the message box,
+  then `modeChanged` names the agent's real mode (from the init frame, the start or the settings
+  files) or an empty `optionsQueued` clears the pick; the host marks the session ready. A pending
+  mode keeps the settings' mode off the pill, and the late settings answer is applied up to
+  `SETTINGS_LATE_MS` (120 s) after the ask. The UI shows the pills at once: "Default" for the
+  mode, and the agent's last model list for the agent and profile, kept in the webview's storage
+  by `chat/modelCache.ts` (names and levels only, 16 keys, 64 rows each, 32 KiB in all), until the
+  agent's own list arrives.
+- **The page policy.** `tauri.conf.json` sets `dangerousDisableAssetCspModification:
+  ["style-src"]`, so the framework adds its nonces to `script-src` only and the page's
+  `style-src 'self' 'unsafe-inline'` holds as written: style elements that libraries make at run
+  time (the editor and its find panel, the tasks panel, the DOCX view, the terminal) apply, while
+  `script-src` keeps `'self'` and the framework's hashes. HTML previews and notebook outputs keep
+  their frame policy and empty sandbox. `tests/page_policy.rs` reads the policy the framework
+  serves from a context built in production form, in a gate run of its own
+  (`--features tauri/custom-protocol --test page_policy`, with `TAURI_CONFIG` naming only
+  `app/ui/index.html`): a control config must show a nonce and the app's must not, and the app's
+  header goes to `target/served-policy.txt`, which the release round's headless server sends.
+- **The outside log.** `outside.rs` takes file arguments from the first launch (`args_os` in
+  `setup`), from a second launch (the single-instance callback's arguments, program first, with
+  its folder) and, on macOS, the system's open-file event (`RunEvent::Opened`, `file:` URLs only).
+  `paths_from_args` keeps arguments that do not start with `-` and resolve, against the launch's
+  folder, to existing regular files within 4,096 bytes, and counts the folders it skips.
+  `OutsideLog`, managed before `setup`, holds at most 64 paths recorded or taken and not yet
+  claimed, and each `take` drops what the one before gave and was never claimed. Once the window
+  exists the core emits `outside-files`, and a second launch or an open event that kept a path
+  brings the window forward (shown, unminimized, focused); the lazy `outside` chunk
+  calls `outside_files_take` at start and on each event, opens at most 20 a batch in the focused
+  pane through `viewer_open_outside`, which claims each path once and grants it as its own root
+  (`ViewerState::admit_dropped`), and shows one notice for the rest and for skipped folders.
+- **Open with.** `open_with_pick(id)` takes a viewer id, never a path or an application: a
+  folder, a file marked executable, an alias, and on Windows a file whose extension is in
+  `PATHEXT` or `WINDOWS_PROGRAM_EXTENSIONS`, are refused. On macOS the core shows the system's
+  file picker in `/Applications` for applications, off the main thread with the main window as its
+  parent, then runs `/usr/bin/open -a <app> <file>` as an argument list; on Windows
+  `peroun-winproc` shows the shell's "Open with" dialog with the main window as its parent, on a
+  thread of its own in a single-threaded apartment; on Linux it answers `unsupported` and the
+  item is hidden. The link menu, the tree and the viewer header open a fresh viewer id for each
+  pick, which `ui/openWith.ts` closes after it.
+- **Tree attaches.** A tree drag is pointer-driven (the window's native drop handler takes the
+  webview's own drag events) and lives in the lazy `treeDrag` chunk, loaded at the press.
+  Dropped on a message box, it calls `attachment_add_tree_paths(key, paths)`, which admits only
+  paths whose canonical form lies inside a known folder (`check_known`, then `resolve_inside`, so
+  a link that leads out is refused), at most `TREE_ATTACH_MAX` (20) a call, and hands them to the
+  attachment store under its usual rules; with Shift held the drop inserts a mention at the caret
+  instead. Dropped on a pane, a file opens there through the open-file context.
+- **Panes.** Each pane carries a weight saved with the layout; the grid's columns are
+  `minmax(0, <w>fr)` per pane with a 4 px divider column between, each pane placed in its own
+  column, so the row never overflows. The dividers are the lazy `PaneDividers` chunk, shown with
+  two panes or more; a pane keeps at least 280 px, or the row's width over the pane count when
+  that is less.
+- **Notifications.** `notifyAttention` sends while Peroun's window is not focused; while it is
+  focused, only with "Also notify while Peroun is in front" on and the session out of view, and
+  then it asks for an in-window notice through `workspace/toast/signal.ts` in the first chunk. The
+  workspace keeps the last 3 asks with rising sequence numbers and renders the lazy `NoticeSlot`,
+  which shows each once for 8 s. The window calls (focus, badge, theme) go through
+  `ui/windowCalls.ts` and `invoke`, which took the framework's window module out of the first
+  chunk.
+- **Lazy chunks.** `PaneDividers` 2 KiB, `treeDrag` 3 KiB, `NoticeSlot` 2 KiB, `openWith` 2 KiB
+  (with the tree's `ContextMenu`), `outside` 1 KiB; `webview` grew to 4 KiB with the window
+  module, `notify` to 2 KiB, `SettingsView` to 5 KiB. The first chunk's cap for the plan was
+  173,610 B, with no net growth.
 
 ## Principles
 

@@ -18,11 +18,14 @@ fast and stays light. Everything stays on your machine.
 - **Every session in one place.** All your agent sessions from all your projects, grouped by
   project, with subagent sessions nested under their parent. Full-text search covers titles,
   prompts and file names.
-- **Readable transcripts.** Tool calls fold into one-line rows, edits show as diffs, and file paths
-  are links to the files.
+- **Readable transcripts.** Every tool call starts as one folded row that opens to its details; in
+  the chat a file change shows its line counts ("+12 −3") and opens to its diff. File paths are
+  links to the files.
 - **Chat with live sessions.** Replies stream in; permission requests, questions and plans are
-  answered from cards in the chat. Pick the model, effort and mode from the message box, and
-  slash commands are suggested as you type.
+  answered from cards in the chat. Pick the model, effort and mode from the message box, even
+  before the agent has started: your picks apply as soon as it is ready, before your first
+  message. Slash commands are suggested as you type, matched by any part of their names, and a
+  context line shows how full the context window is.
 - **Other agents.** Run any installed agent program that speaks the Agent Client Protocol in the
   same chat. Pick it in the new session dialog: one of the seven Peroun finds by their command,
   listed in Settings → Agents with the tool that installs each, or one you add with its own
@@ -30,24 +33,34 @@ fast and stays light. Everything stays on your machine.
   plans, permission requests, sign-in, modes, models and options show in the chat, and its own
   session list appears in the sidebar, ready to resume.
 - **Images, files and mentions.** Attach images, files and folders by dropping them on the
-  message box, pasting a screenshot or picking them; type `@` to mention any file or folder of the
-  session's folder. Images can be previewed before you send.
+  message box, dragging them from the file tree, pasting a screenshot or picking them; type `@`,
+  or hold Shift while you drag from the tree, to mention any file or folder of the session's
+  folder. Images can be previewed before you send.
 - **Queue, rewind and fork.** Keep writing while the agent works: messages queue up, can be
   edited or removed, and go out when the turn ends. From any message you sent, rewind the files to
   how they were before it, or fork the conversation into a new tab and send the message again
   differently.
 - **Change review.** A Changes tab lists the files a session touched, or every change in its
   folder, with a diff against the last commit. Hidden and right-to-left characters show as visible
-  marks. Background commands and helper agents show in a tasks panel, where you can stop them.
-- **File viewers.** Open a file from a chat link at its line, from the Changes view, with
-  File → Open File… or by dropping it on a pane, in a read-only tab: code with syntax colours,
-  find and its changes against the last commit, inline or side by side; CSV, TSV, `.xlsx`,
-  Parquet, `.xls`, `.xlsb` and `.ods` tables in a grid you can sort and search, even with
-  millions of rows; images, and PDF files with zoom, page jump, find and their outline; rendered
-  Markdown, and HTML with the stylesheets, images and fonts beside it; notebooks with their
-  outputs, widgets and terminal colours; DOCX pages and PPTX slides drawn with their layout.
-  Nothing in a file runs or loads from outside. The system's quick preview is one key away on
-  macOS, and on Linux where the desktop has one; Windows draws a still preview of other files.
+  marks.
+- **Background tasks at a glance.** A bar above the message box shows each running helper agent,
+  shell command, workflow and monitor with a live time, and how many finished; a click opens the
+  tasks panel at that task, where you can stop it.
+- **File viewers.** Open a file from a chat link at its line, from the file tree or the Changes
+  view, with File → Open File…, by dropping it on a pane or from another app, in a read-only tab:
+  code with syntax colours, find and its changes against the last commit, inline or side by side
+  (a new file shows as itself); CSV, TSV, `.xlsx`, Parquet, `.xls`, `.xlsb` and `.ods` tables in a
+  grid you can sort and search, even with millions of rows; images, and PDF files with zoom, page
+  jump, find and their outline; rendered Markdown, and HTML with the stylesheets, images and fonts
+  beside it; notebooks with their outputs, widgets and terminal colours; DOCX pages and PPTX
+  slides drawn with their layout. Nothing in a file runs or loads from outside. The system's quick
+  preview is one key away on macOS, and on Linux where the desktop has one; Windows draws a still
+  preview of other files.
+- **Open in Peroun, or elsewhere.** Files open in Peroun first, and the ones it cannot show open in
+  their own app. Right-click a chat link, or use the tree's menu or the viewer header, to open a
+  file in its default app or, on macOS and Windows, with an app you choose, or to show it in its
+  folder. Your file manager's "Open with" and the command line open files in Peroun too, and
+  Peroun never makes itself a type's default app.
 - **Review in the viewer.** Comment on any line or range of a file or its diff and send the
   comments, with the lines they name, into a session's message box for you to send. Accept each
   change as reviewed, or reject it back to the last commit, with an undo.
@@ -61,19 +74,24 @@ fast and stays light. Everything stays on your machine.
   file at once, in its own encoding and line ends, and never over a change made on disk since you
   opened it: the editor shows what changed and lets you choose. Peroun asks before it closes or
   quits with unsaved text.
-- **Find and understand code.** A file tree with git marks, quick open by name (⌘P or Ctrl+P),
-  and search in files with match case, whole word and regular expressions. The Changes view shows
-  staged and not staged changes apart. Diagnostics, hover, go to definition and completion come
-  from the language servers you installed, for Python, HTML, CSS, JavaScript, TypeScript, JSON,
-  C#, Rust, C and C++, and start only in folders you turn them on for.
+- **Find and understand code.** A file tree with git marks, where a repository nested in the folder
+  is marked from its own history; quick open by name (⌘P or Ctrl+P), and search in files with
+  match case, whole word and regular expressions. The Changes view shows staged and not staged
+  changes apart. Diagnostics, hover, go to definition and completion come from the language
+  servers you installed, for Python, HTML, CSS, JavaScript, TypeScript, JSON, C#, Rust, C and
+  C++, and start only in folders you turn them on for.
 - **Sessions and keys.** Rename, pin, archive and mark sessions unread, and filter the list by
   what needs you, what runs, unread, pinned or archived. Open a terminal in a session's folder,
   cycle the mode with Shift+Tab, move between sessions with Ctrl+Tab and reopen a closed tab.
-- **Side by side.** Up to four panes, each with its own tabs. A session can run in its own git
-  worktree, with branch names from your own rules.
+- **Side by side.** Up to four panes, each with its own tabs; drag the line between two panes, or
+  use the arrow keys, to resize them, and the sizes stay with the layout. Drop a file from the tree
+  on a pane to open it there. A session can run in its own git worktree, with branch names from
+  your own rules.
 - **Resume anything.** Continue a past session in chat, or in a built-in terminal.
 - **Knows when you are needed.** Each session shows whether it needs you, has finished or has
-  failed, and a system notification tells you while Peroun is in the background.
+  failed, and a system notification tells you while Peroun is in the background. Turn on "Also
+  notify while Peroun is in front" to hear about sessions out of view, with a notice inside the
+  window too.
 - **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
   key, a gateway or a cloud provider. Keys live in the system keychain.
 - **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
