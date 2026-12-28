@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::previews::{Held, Then};
 use super::types::{
-    ConfigDeps, ConfigTarget, MAX_PROFILE_NAME_CHARS, Preview, TEXT_KEY_BACKUPS_LEFT,
+    Backup, ConfigDeps, ConfigTarget, MAX_PROFILE_NAME_CHARS, Preview, TEXT_KEY_BACKUPS_LEFT,
     TEXT_KEY_IN_BOTH, TEXT_KEY_NOT_STORED, TEXT_KEY_PROFILE_LEFT, TEXT_KEY_WARNING, TEXT_MANAGED,
 };
 use super::write::{decode, preview_then_with, settings_entry, settings_now};
@@ -183,10 +183,12 @@ fn clean_backup(
 ) -> Result<(), ()> {
     let bytes = deps.state.backups.read(path, id).map_err(|_| ())?;
     let text = decode(&bytes).ok_or(())?;
+    // An escaped spelling of the value would hide from a text search, so only a blank text is clean.
     let Some(settings) = parsed(&text) else {
-        return match value {
-            Some(v) if !text.contains(v) => Ok(()),
-            _ => Err(()),
+        return if text.trim().is_empty() {
+            Ok(())
+        } else {
+            Err(())
         };
     };
     let found = settings
@@ -209,10 +211,13 @@ pub fn after_write(deps: &ConfigDeps<'_>, held: &Held) -> Option<String> {
     let (name, _) = moved(held)?;
     let path = &held.entry.path;
     let backups = deps.state.backups.list(path);
-    // The newest backup is the one the write rule took of the bytes the key was read from.
+    // The value comes from the backup of the bytes the key was read from; newest when none matches.
+    let bytes_of = |b: &Backup| deps.state.backups.read(path, &b.id).ok();
     let value = backups
-        .first()
-        .and_then(|b| deps.state.backups.read(path, &b.id).ok())
+        .iter()
+        .filter_map(bytes_of)
+        .find(|bytes| held.base_hash.as_deref() == Some(hash_hex(bytes).as_str()))
+        .or_else(|| backups.first().and_then(bytes_of))
         .and_then(|bytes| decode(&bytes))
         .and_then(|text| parsed(&text))
         .and_then(|s| key_in(&s, name).map(str::to_string));
