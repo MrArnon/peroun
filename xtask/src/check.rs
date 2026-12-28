@@ -618,7 +618,6 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     {
         return Outcome::Fail(format!("{}: {e}", dir.display()));
     }
-    let out_str = out.to_string_lossy().into_owned();
     let mut c = cmd(
         root,
         "cargo",
@@ -628,18 +627,18 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
             "--workspace",
             "--locked",
             "--no-tests=pass",
-            "--json",
-            "--summary-only",
-            "--output-path",
-            &out_str,
+            "--no-report",
         ],
     );
     c.stdout(Stdio::null());
     if let Outcome::Fail(msg) = run(&mut c) {
         return Outcome::Fail(msg);
     }
-    let per_dir = match fs::read_to_string(&out)
-        .map_err(|e| format!("{}: {e}", out.display()))
+    let per_dir = match crate::llvm_cov::export_summary(root)
+        .and_then(|json| {
+            fs::write(&out, &json).map_err(|e| format!("{}: {e}", out.display()))?;
+            Ok(json)
+        })
         .and_then(|json| lines_by_dir(&json, root))
     {
         Ok(m) => m,
@@ -688,6 +687,30 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
 /// Entry points that only wire Tauri together and cannot run without a window.
 const UNGATED_FILES: [&str; 2] = ["app/src-tauri/src/ipc.rs", "app/src-tauri/src/lib.rs"];
 
+/// Test code that cargo-llvm-cov leaves out of its reports by default: anything under a
+/// `tests`, `examples` or `benches` directory, and `tests.rs` or `*_tests.rs` files.
+fn is_test_source(rel: &Path) -> bool {
+    let parts: Vec<_> = rel.components().map(|c| c.as_os_str()).collect();
+    let Some((file, dirs)) = parts.split_last() else {
+        return false;
+    };
+    if dirs
+        .iter()
+        .any(|d| *d == "tests" || *d == "examples" || *d == "benches")
+    {
+        return true;
+    }
+    let file = file.to_string_lossy();
+    file.strip_suffix("tests.rs").is_some_and(|head| {
+        head.is_empty()
+            || (head.len() > 1
+                && (head.ends_with('_') || head.ends_with('-'))
+                && head
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    })
+}
+
 /// Sums llvm-cov line counts per member directory (`crates/<name>`, `xtask`, `app/src-tauri`).
 fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>, String> {
     let v: serde_json::Value =
@@ -711,7 +734,7 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
         else {
             continue;
         };
-        if UNGATED_FILES.iter().any(|f| rel == Path::new(f)) {
+        if UNGATED_FILES.iter().any(|f| rel == Path::new(f)) || is_test_source(rel) {
             continue;
         }
         let parts: Vec<_> = rel.components().collect();
@@ -759,10 +782,42 @@ mod coverage_tests {
             file("app/src-tauri/src/ipc.rs", 0, 100),
             file("app/src-tauri/src/lib.rs", 0, 50),
             file("app/src-tauri/src/state.rs", 9, 10),
-            file("app/src-tauri/tests/lib.rs", 1, 1),
+            file("app/src-tauri/src/agent/lib.rs", 1, 1),
         ]}]})
         .to_string();
         let out = lines_by_dir(&json, Path::new("/repo")).unwrap();
         assert_eq!(out[Path::new("app/src-tauri")], (10, 11));
+    }
+
+    #[test]
+    fn test_sources_are_left_out_as_cargo_llvm_cov_leaves_them_out() {
+        for rel in [
+            "crates/a/tests/run.rs",
+            "crates/a/tests/support/mod.rs",
+            "crates/a/examples/demo.rs",
+            "crates/a/benches/b.rs",
+            "crates/a/src/tests.rs",
+            "crates/a/src/git_tests.rs",
+            "crates/a/src/git-tests.rs",
+        ] {
+            assert!(is_test_source(Path::new(rel)), "{rel}");
+        }
+        for rel in [
+            "crates/a/src/lib.rs",
+            "crates/a/src/contests.rs",
+            "crates/a/src/_tests.rs",
+            "crates/tests",
+        ] {
+            assert!(!is_test_source(Path::new(rel)), "{rel}");
+        }
+        let json = serde_json::json!({"data": [{"files": [
+            {"filename": "/repo/crates/a/src/lib.rs", "summary": {"lines": {"covered": 8, "count": 10}}},
+            {"filename": "/repo/crates/a/tests/run.rs", "summary": {"lines": {"covered": 5, "count": 5}}},
+            {"filename": "/elsewhere/src/lib.rs", "summary": {"lines": {"covered": 0, "count": 9}}},
+        ]}]})
+        .to_string();
+        let out = lines_by_dir(&json, Path::new("/repo")).unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[Path::new("crates/a")], (8, 10));
     }
 }

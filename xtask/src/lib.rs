@@ -9,6 +9,7 @@ pub mod check;
 pub mod docker;
 pub mod hooks;
 pub mod licenses;
+pub mod llvm_cov;
 pub mod lsp;
 pub mod notices;
 pub mod packages;
