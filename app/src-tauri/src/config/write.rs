@@ -1188,13 +1188,14 @@ pub fn preview_with(
     base_hash: Option<&str>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
-    if let Some(line) = rulings::refusal(&deps.state.rulings, &entry.path, target.level) {
-        return Ok(refused_preview(&entry, line));
+    if let Some(refused) = refused_at(deps, &entry, target.level) {
+        return Ok(refused);
     }
     let current = current_settings(&entry.path)?;
     let old = parsed(current.as_ref().map(|c| c.text.as_str()));
     let edits = from_webview(edits, old.as_ref())?;
     settings_preview(deps, entry, current, &edits, base_hash, None)
+        .map(|p| ruled_at(deps, p, target.level))
 }
 
 /// A preview of edits the core made itself, with what to do after the write.
@@ -1206,11 +1207,30 @@ pub fn preview_then_with(
     then: Option<Then>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
-    if let Some(line) = rulings::refusal(&deps.state.rulings, &entry.path, target.level) {
-        return Ok(refused_preview(&entry, line));
+    if let Some(refused) = refused_at(deps, &entry, target.level) {
+        return Ok(refused);
     }
     let current = current_settings(&entry.path)?;
     settings_preview(deps, entry, current, edits, base_hash, then)
+        .map(|p| ruled_at(deps, p, target.level))
+}
+
+// The refusal of a write the owner aimed at `level`, labelled with that level.
+fn refused_at(deps: &ConfigDeps<'_>, entry: &ConfigEntry, level: Level) -> Option<Preview> {
+    let line = rulings::refusal(&deps.state.rulings, &entry.path, level)?;
+    let shown = ConfigEntry {
+        level,
+        ..entry.clone()
+    };
+    Some(refused_preview(&shown, line))
+}
+
+/// Has the save of a held preview check its refusal at `level`, the level the owner aimed at.
+pub(crate) fn ruled_at(deps: &ConfigDeps<'_>, preview: Preview, level: Level) -> Preview {
+    if let Some(id) = &preview.preview_id {
+        deps.state.previews.rule_at(id, level);
+    }
+    preview
 }
 
 fn settings_preview(
@@ -1428,13 +1448,14 @@ fn announce(deps: &ConfigDeps<'_>, entry: &ConfigEntry, categories: Vec<Category
 }
 
 pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved, String> {
-    let (held, held_at) = deps
+    let (held, held_at, aimed) = deps
         .state
         .previews
         .take_timed(preview_id, deps.now_ms)
         .ok_or(TEXT_REVIEW_EXPIRED)?;
     let entry = &held.entry;
     ruled(deps, &entry.path, entry.level)?;
+    ruled(deps, &entry.path, aimed)?;
     let _writer = writer(deps);
     let root = check_target(&entry.path, &deps.roots(), deps.known)?;
     let limit = match entry.kind {
@@ -1472,7 +1493,9 @@ pub fn save_with(deps: &ConfigDeps<'_>, preview_id: &str) -> Result<ConfigSaved,
         Err(Stop::Invalid(problems)) => return Ok(ConfigSaved::Invalid { problems }),
         // A question the owner said no to leaves the review as it was, to save after all.
         Err(Stop::Cancelled) => {
-            deps.state.previews.put_back(preview_id, held, held_at);
+            deps.state
+                .previews
+                .put_back(preview_id, held, held_at, aimed);
             return Ok(ConfigSaved::Cancelled);
         }
     };

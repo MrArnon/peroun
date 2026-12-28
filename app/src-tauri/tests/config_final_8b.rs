@@ -151,3 +151,59 @@ fn a_masked_key_is_not_moved() {
         );
     }
 }
+
+// The known folder is the home folder, so its project settings file is the user's own.
+fn home_world() -> World {
+    let mut w = World::new();
+    w.env.vars.remove("CLAUDE_CONFIG_DIR");
+    w.config = w.home.join(".claude");
+    w.project = w.home.clone();
+    w.known = vec![w.home.clone()];
+    fs::create_dir_all(&w.config).unwrap();
+    w
+}
+
+fn rule_same_file(w: &World) {
+    use peroun_config::Level;
+    use peroun_lib::config::rulings::record;
+    use peroun_lib::config::types::TEXT_SAME_FILE;
+    let file = fs::canonicalize(w.settings_of("project")).unwrap();
+    record(
+        &w.state.rulings,
+        Some(&w.project),
+        &[(file, Level::Project, TEXT_SAME_FILE)],
+    );
+}
+
+#[test]
+fn a_project_save_is_ruled_at_the_level_it_was_previewed_at() {
+    use peroun_lib::config::types::TEXT_SAME_FILE;
+    let w = home_world();
+    let settings = w.settings_of("project");
+    put_json(&settings, &json!({ "model": "fake-before" }));
+    let edits = json!([{ "op": "set", "path": ["model"], "value": "fake-project" }]);
+    let early = w.preview("project", edits.clone());
+    rule_same_file(&w);
+
+    let refused = w.preview_raw("project", edits).unwrap();
+    assert!(refused["previewId"].is_null(), "{refused}");
+    assert_eq!(refused["label"], "settings.json (Project)", "{refused}");
+    assert_eq!(w.save_raw(&early), Err(TEXT_SAME_FILE.to_string()));
+    assert!(read(&settings).contains("fake-before"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_new_file_in_a_linked_claude_folder_is_refused() {
+    use peroun_config::ItemKind;
+    use peroun_lib::config::types::TEXT_SAME_FILE;
+    let w = World::new();
+    fs::create_dir_all(&w.config).unwrap();
+    put_json(&w.settings_of("user"), &json!({ "model": "fake-user" }));
+    std::os::unix::fs::symlink(&w.config, w.project.join(".claude")).unwrap();
+    rule_same_file(&w);
+    let target = serde_json::from_value(w.target("project")).unwrap();
+    let got = w.run(|d| files::new_with(d, &target, ItemKind::Agent, "fake-new"));
+    assert_eq!(got.err().as_deref(), Some(TEXT_SAME_FILE));
+    assert!(!w.config.join("agents").exists());
+}
