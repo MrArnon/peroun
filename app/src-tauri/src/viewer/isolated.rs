@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use peroun_reader_protocol::limits::{
-    Limits, READER_IDLE, READER_LIMITS_ENV, READER_STDERR_KEPT, READER_WINDOWS_ENV, READERS_MAX,
+    Limits, READER_IDLE, READER_LIMITS_ENV, READER_WINDOWS_ENV, READERS_MAX,
 };
 use peroun_reader_protocol::{Answer, CellRef, LineError, Op, Request, read_answer, write_request};
 use peroun_tables::{Info, IsolatedFormat, TableFilter, TablePage};
@@ -64,7 +64,6 @@ struct Process {
     answers: Receiver<Result<Answer, LineError>>,
     next: u64,
     ended: bool,
-    stderr: Option<thread::JoinHandle<Vec<u8>>>,
     #[cfg(windows)]
     job: peroun_winproc::Job,
 }
@@ -80,16 +79,11 @@ fn contain(child: &Child) -> std::io::Result<peroun_winproc::Job> {
     Ok(job)
 }
 
-/// Reads standard error to its end so the reader never blocks on it, keeping the first `keep`
-/// bytes for the log.
-fn drain(mut stderr: impl Read, keep: usize) -> Vec<u8> {
-    let mut kept = Vec::new();
+/// Reads standard error to its end so the reader never blocks on it; nothing is kept, since it
+/// may quote document text.
+fn drain(mut stderr: impl Read) {
     let mut buf = [0u8; 4096];
-    while let Ok(n @ 1..) = stderr.read(&mut buf) {
-        let room = keep.saturating_sub(kept.len());
-        kept.extend_from_slice(&buf[..n.min(room)]);
-    }
-    kept
+    while let Ok(1..) = stderr.read(&mut buf) {}
 }
 
 impl Process {
@@ -151,8 +145,8 @@ impl Process {
             });
         let draining = thread::Builder::new()
             .name("reader-stderr".into())
-            .spawn(move || drain(stderr, READER_STDERR_KEPT));
-        let (Ok(_), Ok(draining)) = (reading, draining) else {
+            .spawn(move || drain(stderr));
+        let (Ok(_), Ok(_)) = (reading, draining) else {
             return Err(end(&mut child));
         };
         Ok(Process {
@@ -161,7 +155,6 @@ impl Process {
             answers,
             next: 1,
             ended: false,
-            stderr: Some(draining),
             #[cfg(windows)]
             job,
         })
@@ -202,13 +195,6 @@ impl Process {
             let mut child = lock(&self.child);
             let _ = child.kill();
             let _ = child.wait();
-        }
-        let kept = self.stderr.take().and_then(|t| t.join().ok());
-        if let Some(kept) = kept.filter(|k| !k.is_empty()) {
-            eprintln!(
-                "[reader] ended; its standard error: {}",
-                String::from_utf8_lossy(&kept).trim_end()
-            );
         }
     }
 
@@ -906,16 +892,11 @@ mod tests {
     }
 
     #[test]
-    fn standard_error_is_read_to_its_end_and_its_start_kept() {
+    fn standard_error_is_read_to_its_end() {
         let text: Vec<u8> = (0..100_000u32).map(|i| b'a' + (i % 26) as u8).collect();
-        let mut input = std::io::Cursor::new(text.clone());
-        let kept = drain(&mut input, 65_536);
-        assert_eq!(kept, text[..65_536]);
+        let mut input = std::io::Cursor::new(text);
+        drain(&mut input);
         assert_eq!(input.position(), 100_000, "the rest was not read");
-        assert_eq!(
-            drain(std::io::Cursor::new(b"fake".to_vec()), 65_536),
-            b"fake"
-        );
     }
 
     #[cfg(unix)]

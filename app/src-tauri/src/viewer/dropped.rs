@@ -51,8 +51,8 @@ fn facts(state: &ViewerState, (id, granted): (String, Granted)) -> Result<Viewer
     Ok(file)
 }
 
-/// Opens the dropped files the drop log still holds, the first [`DROP_OPEN_MAX`] of them, each as
-/// granted as a picked file; folders and anything else are counted. The whole drop is claimed before
+/// Opens the dropped files the drop log still holds, the first [`DROP_OPEN_MAX`] of them, each
+/// granted as its own root (`ViewerState::admit_dropped`); folders and anything else are counted. The whole drop is claimed before
 /// any path is read, so a path the system did not drop refuses it untouched; the files past the cap
 /// go back to the log as a new drop, with a new window.
 pub fn open_dropped_with(
