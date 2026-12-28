@@ -201,5 +201,6 @@ All with the fake tool, a temporary home and scratch folder, and synthetic table
 - [ ] Test author (blind): the tests above and the fake tool, in the `test(P4-T25)` commit.
 - [ ] Implementer: green without editing tests; `cargo xtask check`; the Windows kill path on the
   hosted runner; `real_query_tool_lockdown` run once by hand with the probe's tool in `/tmp`, its
-  result in the commit message.
+  result in the commit message. Not run here: running the downloaded tool was refused in this environment,
+  so the run moved to the owner as a P2-T16 row with the exact command.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.

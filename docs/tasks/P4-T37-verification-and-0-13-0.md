@@ -181,5 +181,9 @@ The demo scene keys and the cross-lane tests above; the rest is the checklist.
 - [ ] Demo scenes and keys; browser checks with the interactions; one wave of fixes; shots again.
 - [ ] The cross-lane tests, green.
 - [ ] Verification document, P2-T16 list, `CONTEXT.md`, architecture, README.
+- [ ] Carried from the merge, each named in the verification document: the owner's
+  `real_query_tool_lockdown` run and the early tab drag (the P2-T16 rows "carried from the
+  merge"), and the coverage floor's exemption of `peroun-test-tools` (the spec's final-review
+  amendment 4).
 - [ ] Changelog and version; task statuses; the three commits.
 - [ ] Push, tag, release workflow, tap, bucket, README links.

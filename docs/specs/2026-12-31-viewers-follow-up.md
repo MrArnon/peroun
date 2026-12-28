@@ -1263,6 +1263,9 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    on Linux, and the seal harness treats a returned filter as complete. — A long filter delays that
    reader's other answers; the reader is its own process, so the UI stays responsive, and an
    isolated table shows no "Filtering…" progress line.
+4. **`crates/peroun-test-tools` is exempt from the gate's coverage floor.** (Constraints' gate.)
+   — It holds test fakes only (the fake query tool), which the tests run as programs, never as
+   code a test covers. — A fake's own bug is found only through the tests that use it.
 
 ## Plan 4c
 
