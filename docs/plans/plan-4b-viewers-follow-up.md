@@ -552,6 +552,10 @@ claiming the drop log, the cap, folders. **Tests:** `only_dropped_paths_open`,
 
 ### P4-T37: Verification and 0.13.0 (after the lanes)
 
+Superseded by Plan 9's P9-T16 (`docs/plans/plan-9-release-1-0.md`): Plan 4b releases with Plan 9
+as 1.0.0 after one test round, and 0.13.0 is never tagged. The list below is what P9-T16 runs for
+Plan 4b.
+
 - [ ] Gates on merged `main`, with the hosted Windows runner's result for the Windows-only tests;
   the cross-lane tests (`isolated_tables_filter_end_to_end`, `isolated_parquet_queries_end_to_end`,
   `reject_then_undo_end_to_end`, `dropped_file_opens_end_to_end`, `windows_preview_end_to_end`);

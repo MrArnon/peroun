@@ -1,0 +1,75 @@
+---
+id: P9-T08
+title: "The search field, controls and the transcript buttons"
+plan: plan-9-release-1-0
+status: todo
+depends_on: [P9-T07]
+test_commit: null
+feat_commit: null
+---
+
+# P9-T08: The search field, controls and the transcript buttons
+
+Lane C, after P9-T07. Spec: Goals 4 and 7, Research R4, Design 4 and 8, Decisions 32 and 33. Fixes
+two of the owner's bugs: the Search panel's "Files to include" fills the whole panel with a
+value-like placeholder, and the transcript view's buttons are in the browser's own look. Takes in
+the leftover disabled look for `aria-disabled`.
+
+## Causes
+
+- `.search input { flex: 1 1 auto }` (`search.css:18`) also matches the include field, a direct
+  child of the full-height column `.search`, so it grows to the panel's height; its placeholder
+  `src/**/*.ts`, centred in the tall box, reads as a value.
+- `TranscriptView.tsx:107` and `:116` render buttons without a class, and no rule styles a bare
+  button beyond its colours (`App.css:288`).
+
+## Files
+
+- Modify: `app/ui/src/search/{SearchPanel.tsx,search.css}`, `app/ui/src/ui/controls.css`,
+  `app/ui/src/TranscriptView.tsx`
+- Create tests: `app/ui/tests/p9-controls/**`
+- Changelog: `changelog.d/search-include-field.fixed.md`, `changelog.d/controls-look.fixed.md`
+
+## Behaviour
+
+- The grow rule is `.search-head input`; the include field is one line, the search box's height
+  and padding, with the placeholder "e.g. src/**/*.ts" and its visible label above, as today. Its
+  value starts empty.
+- `ui/controls.css` (imported by `main.tsx`, so part of the first CSS) gives
+  `:where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea)`
+  the app's control look: `font: inherit`, 1 px `--border-strong` border, `--radius-control`,
+  padding 2 px `--space-2`, `--surface-1-bg` and `--surface-1-fg`; hover border `--accent-bg`;
+  `:focus-visible` the app's focus ring; `:disabled` and `[aria-disabled="true"]` in
+  `--disabled-bg` and `--disabled-fg` with the default cursor. Zero specificity, so every existing
+  rule wins.
+- The transcript header's two buttons take `toolbar-button`.
+- A sweep: every component's bare buttons and fields, as rendered in the demo's scenes, show the
+  app's look; any that still show the browser's (found by the check below) get a class or a rule.
+
+## Interfaces
+
+```ts
+// app/ui/tests/p9-controls/bareControls.ts (a helper the release round's headless check reuses)
+export function bareControls(root: ParentNode, style: (el: Element) => CSSStyleDeclaration):
+  Element[];   // visible controls whose border style is outset or inset, or whose border is the
+               // browser's default button border (2 px with the system's ButtonFace background)
+```
+
+## Tests
+
+- `include_field_is_one_line_and_empty`: the include field is an `input type="text"` with an empty
+  value whose stylesheet rule gives it no growth (`flex` none or not matched by the grow rule).
+- `include_placeholder_is_an_example`: its placeholder is "e.g. src/**/*.ts" and its label "Files to
+  include".
+- `no_bare_control_keeps_the_browser_look`: `controls.css` styles `button`, text inputs, `select`
+  and `textarea` with the tokens above at zero specificity; and in the demo's `chat`, `settings`,
+  `editor` and transcript scenes rendered in jsdom with the app's CSS, `bareControls` finds none
+  (the release round repeats it headless in every scene).
+- `aria_disabled_looks_disabled`: a button with `aria-disabled="true"` gets the disabled tokens.
+- `transcript_buttons_use_the_app_style`: both header buttons carry `toolbar-button`.
+
+## Steps
+
+- [ ] Test author: the tests above; commit `test(P9-T08)`.
+- [ ] Implementer until green; `cargo xtask check`; `feat(P9-T08)`.
+- [ ] Reviewer: spec compliance, the test diff empty, the gate, the initial CSS within its budget.

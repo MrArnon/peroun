@@ -10,7 +10,8 @@ feat_commit: null
 
 # P4-T20: Viewers follow-up (Plan 4b)
 
-The umbrella for Plan 4b. It is done when P4-T37 is.
+The umbrella for Plan 4b. It is done when P4-T37 is. Plan 4b releases with Plan 9 as 1.0.0:
+P4-T37 is superseded by [P9-T16](P9-T16-verification-and-1-0-0.md), which marks both done.
 
 - Spec (decided under the owner's delegation): `docs/specs/2026-12-31-viewers-follow-up.md`
 - Plan, lanes, shared files and review focus: `docs/plans/plan-4b-viewers-follow-up.md`
@@ -34,7 +35,7 @@ The umbrella for Plan 4b. It is done when P4-T37 is.
   - [P4-T34](P4-T34-pdf-outline-and-character-maps.md) PDF outline and character maps
   - [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) System previews on Windows and Linux
   - [P4-T36](P4-T36-drop-to-open.md) Drop to open
-  - [P4-T37](P4-T37-verification-and-0-13-0.md) Verification and 0.13.0
+  - [P4-T37](P4-T37-verification-and-0-13-0.md) Verification and 0.13.0, superseded by P9-T16
 - Follow-up: [P4-T38](P4-T38-viewers-second-follow-up.md) Plan 4c, planned.
 
 ## Scope

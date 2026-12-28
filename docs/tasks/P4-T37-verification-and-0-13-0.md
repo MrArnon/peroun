@@ -1,14 +1,20 @@
 ---
 id: P4-T37
-title: "Verification and 0.13.0"
+title: "Verification and 0.13.0 (superseded by P9-T16)"
 plan: plan-4b-viewers-follow-up
 status: todo
-depends_on: [P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36]
+depends_on: [P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36, P9-T16]
 test_commit: null
 feat_commit: null
 ---
 
 # P4-T37: Verification and 0.13.0
+
+> **Superseded by [P9-T16](P9-T16-verification-and-1-0-0.md).** The owner decided on 2026-12-28
+> that Plan 4b releases together with Plan 9 as 1.0.0, after one test round. 0.13.0 is never
+> tagged. This task's demo scenes, browser checks, cross-lane tests and carried items are done on
+> the branch or run unchanged in P9-T16, which also fills in `docs/verification/plan-4b.md`; its
+> release steps below (0.13.0, its tag and its version) are not run. P9-T16 marks this task done.
 
 Runs on `main` after every lane of Plan 4b has merged. Plan 8b released 0.12.0 first, so Plan 4b
 releases as 0.13.0 on top of it (the spec's final-review amendment 2): `main` at 0.12.0 is merged
