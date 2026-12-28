@@ -22,7 +22,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-/// What a stub of the viewers follow-up answers until its task fills it.
+/// The answer when the app's state for the viewers is missing.
 pub use crate::NOT_AVAILABLE;
 
 const READER_NAME: &str = if cfg!(windows) {
@@ -31,9 +31,12 @@ const READER_NAME: &str = if cfg!(windows) {
     "peroun-reader"
 };
 
-/// `PEROUN_READER` when set (tests), else the reader beside the app's executable.
+/// In debug builds `PEROUN_READER` when set (the tests'), else the reader beside the app's
+/// executable; a release build never lets its environment choose the program.
 pub fn reader_program() -> Option<PathBuf> {
-    if let Some(program) = std::env::var_os("PEROUN_READER") {
+    if cfg!(debug_assertions)
+        && let Some(program) = std::env::var_os("PEROUN_READER")
+    {
         return Some(PathBuf::from(program));
     }
     let beside = std::env::current_exe().ok()?.parent()?.join(READER_NAME);
