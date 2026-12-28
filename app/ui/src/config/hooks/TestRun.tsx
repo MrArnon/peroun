@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { visibleLines } from "../../changes/visible";
+import { visibleLines, withMarks } from "../../changes/visible";
 import {
   configHookRun,
   configHookSample,
@@ -105,7 +105,8 @@ export function TestRun({ hookId, overview }: { hookId: string; overview: Config
 
 // source: "" for the recorded sample, else the session's key
 function useSample(hookId: string) {
-  const [recorded, setRecorded] = useState<string | null>(null);
+  // recorded: undefined while asked, null when it could not be read
+  const [recorded, setRecorded] = useState<string | null | undefined>(undefined);
   const [sample, setSample] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SampleSession[]>([]);
   const [source, setSource] = useState("");
@@ -121,7 +122,11 @@ function useSample(hookId: string) {
         setRecorded(s);
         setSample(s);
       },
-      (e: unknown) => live && setError(errorText(e)),
+      (e: unknown) => {
+        if (!live) return;
+        setRecorded(null);
+        setError(errorText(e));
+      },
     );
     configSampleSessions(hookId).then(
       (list) => live && setSessions(list),
@@ -138,7 +143,7 @@ function useSample(hookId: string) {
     if (key === "") {
       setSource("");
       setNote(null);
-      if (recorded !== null) setSample(recorded);
+      if (typeof recorded === "string") setSample(recorded);
       return;
     }
     configSessionSample(hookId, key).then(
@@ -151,13 +156,34 @@ function useSample(hookId: string) {
       (e: unknown) => ask === asked.current && setSourceError(errorText(e)),
     );
   };
-  return { sample, setSample, sessions, source, choose, note, sourceError, error, setError };
+  return {
+    recorded,
+    sample,
+    setSample,
+    sessions,
+    source,
+    choose,
+    note,
+    sourceError,
+    error,
+    setError,
+  };
 }
 
 function Runner({ hookId }: { hookId: string }) {
   const id = useId();
-  const { sample, setSample, sessions, source, choose, note, sourceError, error, setError } =
-    useSample(hookId);
+  const {
+    recorded,
+    sample,
+    setSample,
+    sessions,
+    source,
+    choose,
+    note,
+    sourceError,
+    error,
+    setError,
+  } = useSample(hookId);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<HookRun | null | undefined>(undefined);
   const invalid = sample === null ? null : sampleError(sample);
@@ -175,54 +201,60 @@ function Runner({ hookId }: { hookId: string }) {
     <>
       <p>{RUN_LINE}</p>
       <p className="cfg-warn">{NOT_SANDBOX_LINE}</p>
+      {recorded !== undefined && (sample !== null || sessions.length > 0) && (
+        <div className="cfg-field">
+          <label htmlFor={`${id}-source`}>Sample</label>
+          <select
+            id={`${id}-source`}
+            value={source}
+            aria-invalid={sourceError !== null}
+            aria-describedby={sourceError !== null ? `${id}-source-error` : undefined}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="" disabled={recorded === null}>
+              Recorded
+            </option>
+            {sessions.map((s) => (
+              <option key={s.key} value={s.key}>
+                {withMarks(s.label)}
+              </option>
+            ))}
+          </select>
+          {sourceError !== null && (
+            <span id={`${id}-source-error`} className="cfg-error" role="alert">
+              <Text text={sourceError} />
+            </span>
+          )}
+        </div>
+      )}
       {sample !== null && (
-        <>
-          <div className="cfg-field">
-            <label htmlFor={`${id}-source`}>Sample</label>
-            <select
-              id={`${id}-source`}
-              value={source}
-              aria-invalid={sourceError !== null}
-              aria-describedby={sourceError !== null ? `${id}-source-error` : undefined}
-              onChange={(e) => choose(e.target.value)}
-            >
-              <option value="">Recorded</option>
-              {sessions.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            {sourceError !== null && (
-              <span id={`${id}-source-error`} className="cfg-error">
-                <Text text={sourceError} />
-              </span>
-            )}
-          </div>
-          <div className="cfg-field">
-            <label htmlFor={id}>Sample input</label>
-            <textarea
-              id={id}
-              className="cfg-code-field"
-              rows={12}
-              value={sample}
-              spellCheck={false}
-              aria-invalid={invalid !== null}
-              aria-describedby={invalid !== null ? `${id}-error` : undefined}
-              onChange={(e) => setSample(e.target.value)}
-            />
-            {note !== null && (
-              <span className="cfg-line">
-                <Text text={note} />
-              </span>
-            )}
-            {invalid !== null && (
-              <span id={`${id}-error`} className="cfg-error">
-                {invalid}
-              </span>
-            )}
-          </div>
-        </>
+        <div className="cfg-field">
+          <label htmlFor={id}>Sample input</label>
+          <textarea
+            id={id}
+            className="cfg-code-field"
+            rows={12}
+            value={sample}
+            spellCheck={false}
+            aria-invalid={invalid !== null}
+            aria-describedby={
+              [note !== null && `${id}-note`, invalid !== null && `${id}-error`]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            onChange={(e) => setSample(e.target.value)}
+          />
+          {note !== null && (
+            <span id={`${id}-note`} className="cfg-line">
+              <Text text={note} />
+            </span>
+          )}
+          {invalid !== null && (
+            <span id={`${id}-error`} className="cfg-error">
+              {invalid}
+            </span>
+          )}
+        </div>
       )}
       <div className="cfg-actions">
         <button type="button" className="cfg-button" disabled={blocked} onClick={run}>
