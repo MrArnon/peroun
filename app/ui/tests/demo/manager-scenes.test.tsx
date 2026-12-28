@@ -153,7 +153,7 @@ const STATES: Partial<Record<State, () => void>> = {
   },
   notifications: () => {
     expect(document.body.textContent).toContain(
-      "was not shown: no notification service is running.",
+      "By default you are notified only while Peroun is in the background.",
     );
   },
   modes: () => {
