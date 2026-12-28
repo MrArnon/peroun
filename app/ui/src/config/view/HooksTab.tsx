@@ -1,4 +1,4 @@
-import { withMarks } from "../../changes/visible";
+import { useId } from "react";
 import { HOOK_EVENTS } from "../limits";
 import type { ConfigOverview, HookRow, Level, SettingRow } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
@@ -90,6 +90,7 @@ export function HooksTab({ overview, open, plugins }: Props & { plugins: HookRow
   const writable = writableLevels(overview);
   const ruled = rulings(overview);
   const addRuled = ruledOut(overview, writable);
+  const addLine = useId();
   const hooks = [...overview.hooks, ...plugins];
   const add = () =>
     open(
@@ -123,11 +124,16 @@ export function HooksTab({ overview, open, plugins }: Props & { plugins: HookRow
           type="button"
           className="cfg-button"
           disabled={addRuled !== null}
-          title={addRuled === null ? undefined : withMarks(addRuled)}
+          aria-describedby={addRuled === null ? undefined : addLine}
           onClick={add}
         >
           Add hook
         </button>
+      )}
+      {addRuled !== null && (
+        <p className="cfg-line" id={addLine}>
+          <Text text={addRuled} />
+        </p>
       )}
       {hooks.length === 0 && <p className="cfg-line">No hooks</p>}
       {byEvent(hooks).map(([event, rows]) => (

@@ -6,7 +6,15 @@ import { OTHER_LEVEL_WORDS } from "./words";
 type Props = { agents: OtherAgent[]; onChoose(file: OtherFile, from: HTMLElement): void };
 
 // The path stays in the title here: the text pane shows it in full.
-function FileLine({ file, onChoose }: { file: OtherFile; onChoose: Props["onChoose"] }) {
+function FileLine({
+  agent,
+  file,
+  onChoose,
+}: {
+  agent: string;
+  file: OtherFile;
+  onChoose: Props["onChoose"];
+}) {
   const present = file.exists && file.bytes !== null;
   return (
     <li className="cfg-file">
@@ -15,6 +23,7 @@ function FileLine({ file, onChoose }: { file: OtherFile; onChoose: Props["onChoo
           type="button"
           className="cfg-file-open"
           title={withMarks(file.path)}
+          aria-label={`${withMarks(file.label)}, ${OTHER_LEVEL_WORDS[file.level]}, ${withMarks(agent)}`}
           onClick={(e) => onChoose(file, e.currentTarget)}
         >
           <Text text={file.label} />
@@ -55,7 +64,7 @@ export function AgentList({ agents, onChoose }: Props) {
           {a.files.length > 0 && (
             <ul className="cfg-files">
               {a.files.map((f) => (
-                <FileLine key={f.id} file={f} onChoose={onChoose} />
+                <FileLine key={f.id} agent={a.id} file={f} onChoose={onChoose} />
               ))}
             </ul>
           )}

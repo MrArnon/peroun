@@ -1,5 +1,4 @@
 import { useId } from "react";
-import { withMarks } from "../../changes/visible";
 import { NO_BYPASS_LINE } from "../limits";
 import type { ConfigOverview, FormKind } from "../types";
 import { forLevel, type OpenDrill } from "./drill";
@@ -23,6 +22,7 @@ function Section({ id, title, ...props }: Props & { id: SectionId; title: string
   const won = (path: string) => paths.some((p) => p.path === path && !p.list && p.winner);
   const levels = writableLevels(overview);
   const ruled = ruledOut(overview, levels);
+  const ruledLine = useId();
   const edit = () =>
     open(
       forLevel(`Edit ${title}`, levels, (level) => ({
@@ -40,13 +40,18 @@ function Section({ id, title, ...props }: Props & { id: SectionId; title: string
             type="button"
             className="cfg-button"
             disabled={ruled !== null}
-            title={ruled === null ? undefined : withMarks(ruled)}
+            aria-describedby={ruled === null ? undefined : ruledLine}
             onClick={edit}
           >
             Edit
           </button>
         )}
       </div>
+      {id !== "other" && ruled !== null && (
+        <p className="cfg-line" id={ruledLine}>
+          <Text text={ruled} />
+        </p>
+      )}
       {paths.length === 0 ? (
         <p className="cfg-line">Not set</p>
       ) : (
