@@ -183,7 +183,7 @@ fn run_for_check(program: &Path, args: &[&str]) -> Option<std::process::Output> 
 
 /// Runs `program args…` for its standard output, read while it runs so a long list never
 /// blocks it; past `wait` it is ended.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(unix, test)))]
 fn run_within(program: &Path, args: &[&str], wait: Duration) -> Option<std::process::Output> {
     use std::io::Read;
     let mut child = Command::new(program)
