@@ -1,0 +1,37 @@
+.pane-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.pane-drop[data-over] {
+  /* The theme names its focus colour --focus. */
+  --focus-ring: var(--focus);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.pane-drop > span {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.pane-drop-notice {
+  position: absolute;
+  bottom: 12px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+  white-space: pre-line;
+}
+
+.pane-drop-notice:empty {
+  padding: 0;
+}
