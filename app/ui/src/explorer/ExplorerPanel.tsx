@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { viewerClose, viewerOpen, viewerOpenDefault } from "../api";
 import { visibleText } from "../changes/visible";
+import { treeBoxes } from "../chat/treeDrop";
 import { openWithChoices } from "../ui/openWith";
 import { viewerReveal } from "../viewer/viewerApi";
+import type { DropTarget } from "../workspace/treeDrag/treeDrag";
 import { ContextMenu, type MenuChoice } from "./ContextMenu";
 import type { ExplorerProps } from "./ExplorerSlot";
 import "./explorer.css";
@@ -12,6 +14,43 @@ import { fullPath, messageOf, useFolders } from "./useFolders";
 
 type At = { x: number; y: number };
 type Menu = { kind: "folders"; at: At } | { kind: "item"; item: Item; at: At };
+
+const HINT_KEY = "peroun.treeDragHintSeen";
+
+function hintSeen(): boolean {
+  try {
+    return localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function dropTargets(done: () => void): DropTarget[] {
+  const then =
+    <A,>(f: (a: A) => void) =>
+    (a: A) => {
+      done();
+      f(a);
+    };
+  const boxes = [...treeBoxes].flatMap(([box, t]): DropTarget[] =>
+    box.current
+      ? [
+          {
+            ...t.current,
+            el: box.current,
+            kind: "box",
+            onAttach: then(t.current.onAttach),
+            onInsert: then(t.current.onInsert),
+          },
+        ]
+      : [],
+  );
+  const panes = Array.from(
+    document.querySelectorAll<HTMLElement>(".pane[data-pane-id]"),
+    (el): DropTarget => ({ el, kind: "pane", paneId: Number(el.dataset.paneId) }),
+  );
+  return [...boxes, ...panes];
+}
 
 const baseName = (path: string) =>
   path
@@ -26,6 +65,7 @@ export function ExplorerPanel(props: ExplorerProps) {
   const selected = picked?.folder === folder ? picked.rel : null;
   const [menu, setMenu] = useState<Menu | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [hint, setHint] = useState(() => !hintSeen());
   const panel = useRef<HTMLElement>(null);
   const chooser = useRef<HTMLButtonElement>(null);
 
@@ -61,6 +101,32 @@ export function ExplorerPanel(props: ExplorerProps) {
         await viewerClose(file.id).catch(() => {});
       }
     });
+
+  const dropped = () => {
+    setHint(false);
+    try {
+      localStorage.setItem(HINT_KEY, "1");
+    } catch {}
+  };
+
+  const press = (it: Item, e: PointerEvent, held: () => boolean) => {
+    if (it.ghost || (it.kind === "link" && !it.inside)) return;
+    const dragged = {
+      path: pathOf(it),
+      kind: it.open === null ? ("file" as const) : ("folder" as const),
+      name: it.name,
+    };
+    void import("../workspace/treeDrag/treeDrag").then((m) => {
+      if (!held()) return;
+      m.startTreeDrag(e, dragged, {
+        openFile: (path, opts) => {
+          dropped();
+          openFile(path, opts);
+        },
+        targets: () => dropTargets(dropped),
+      });
+    });
+  };
 
   const copy = (text: string) => attempt(() => navigator.clipboard.writeText(text));
 
@@ -118,6 +184,11 @@ export function ExplorerPanel(props: ExplorerProps) {
           Refresh
         </button>
       </div>
+      {hint && (
+        <p className="explorer-hint">
+          Drag a file to a message box to attach it, with Shift to mention it.
+        </p>
+      )}
       {notice && (
         <p role="alert" className="explorer-notice">
           {notice}
@@ -131,6 +202,7 @@ export function ExplorerPanel(props: ExplorerProps) {
         onOpen={(it) => openFile(pathOf(it), { edit: true })}
         onMenu={(item, at) => setMenu({ kind: "item", item, at })}
         onRetry={(rel) => void retry(rel)}
+        onPress={press}
       />
       {menu && (
         <ContextMenu

@@ -49,7 +49,8 @@
 }
 
 .explorer-empty,
-.explorer-notice {
+.explorer-notice,
+.explorer-hint {
   margin: var(--space-2);
   color: var(--muted-fg);
 }
@@ -71,6 +72,7 @@
   padding-inline-end: var(--space-2);
   white-space: nowrap;
   cursor: default;
+  user-select: none;
   content-visibility: auto;
   contain-intrinsic-size: auto 1.5em;
 }
@@ -105,6 +107,23 @@
 
 .explorer-struck {
   text-decoration: line-through;
+}
+
+.explorer-repo {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted-fg);
+}
+
+.explorer-repo svg {
+  width: 1em;
+  height: 1em;
+}
+
+.explorer-repo-note {
+  flex: none;
+  color: var(--muted-fg);
+  font-size: 0.85em;
 }
 
 .explorer-letter {
