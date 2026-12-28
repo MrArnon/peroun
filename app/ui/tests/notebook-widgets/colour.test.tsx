@@ -109,7 +109,7 @@ function ownLine(entries: string[][], cell: Element) {
 }
 
 test("tracebacks_are_coloured", async () => {
-  const first = [span("fake-tb-a1 ", { fg: 1 }), span("fake-tb-a2", { fg: 3, bold: true })];
+  const first = [span("fake-tb-a1", { fg: 1 }), span("fake-tb-a2", { fg: 3, bold: true })];
   const second = [span("fake-tb-b1", { fg: 4, underline: true })];
   const { articles } = await mount(
     notebook([
@@ -118,7 +118,7 @@ test("tracebacks_are_coloured", async () => {
           kind: "error",
           name: "FakeError",
           value: "fake value",
-          traceback: ["fake-tb-a1 fake-tb-a2", "fake-tb-b1"],
+          traceback: ["fake-tb-a1fake-tb-a2", "fake-tb-b1"],
           tracebackSpans: [first, second],
         },
       ]),
