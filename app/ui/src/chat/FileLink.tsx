@@ -2,6 +2,7 @@ import {
   createContext,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   useContext,
   useEffect,
   useRef,
@@ -50,6 +51,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
   const openFile = useContext(OpenFileContext);
   const { path, line } = parsePathRef(text);
   const abs = useResolved(cwd, path, epoch);
+  const [menu, setMenu] = useState<ReactNode>();
   if (!abs || !cwd) return text;
   const stale = () => forgetPath(cwd, path);
   // ⌘ on macOS, Ctrl elsewhere, keeps the default app.
@@ -58,8 +60,16 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
     if (openFile && !held && linksOpenInViewer()) openFile(abs, line === null ? {} : { line });
     else openPath(abs).catch(stale);
   };
+  // The menu's code loads on its first use.
+  const showMenu = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault();
+    const at = e.currentTarget as HTMLElement;
+    const point = "clientX" in e ? e : null;
+    import("../ui/openWith").then((m) => setMenu(m.linkMenu(at, point, abs, line, openFile)));
+  };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) showMenu(e);
+    else if (e.key === "Enter") {
       e.preventDefault();
       open(e);
     }
@@ -75,6 +85,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
         data-line={line ?? undefined}
         onClick={open}
         onKeyDown={onKey}
+        onContextMenu={showMenu}
       >
         {text}
       </span>
@@ -89,6 +100,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
       >
         <Icon name="folder" />
       </button>
+      {menu}
     </span>
   );
 }
