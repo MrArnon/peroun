@@ -222,7 +222,6 @@ pub fn own_repository(file: &Path, root: &Path) -> Option<PathBuf> {
 pub(crate) fn compared_in(file: &Path, root: &Path) -> Option<PathBuf> {
     own_repository(file, root).or_else(|| {
         root.ancestors()
-            .skip(1)
             .any(|dir| dir.join(".git").exists())
             .then(|| root.to_path_buf())
     })
@@ -448,6 +447,22 @@ mod tests {
             assert_ne!(detect(&path, head), ViewKind::Docx);
             assert_eq!(read(&state), Err(CHANGED.to_string()));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_root_whose_git_is_a_link_keeps_its_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let store = base.join("store.git");
+        let root = base.join("root");
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::create_dir_all(root.join("plain")).unwrap();
+        std::os::unix::fs::symlink(&store, root.join(".git")).unwrap();
+        let file = root.join("plain/fake.txt");
+        std::fs::write(&file, "fake\n").unwrap();
+        assert_eq!(own_repository(&file, &root), None);
+        assert_eq!(compared_in(&file, &root), Some(root.clone()));
     }
 
     #[cfg(unix)]

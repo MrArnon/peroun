@@ -954,7 +954,7 @@ export function EditorView(props: EditorProps) {
             </button>
           </>
         ) : null}
-        {file?.repo ? (
+        {file?.repo && !summary.untracked ? (
           <button type="button" onClick={() => onMode("diff")}>
             Show diff
           </button>
