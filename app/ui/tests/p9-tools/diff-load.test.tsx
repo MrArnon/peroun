@@ -21,7 +21,7 @@ test("opening_a_file_change_loads_its_diff", async () => {
     "Edit",
     {
       file_path: "/fake/work/fake-load.txt",
-      old_string: "fake keep\nfake old",
+      old_string: "fake keep",
       new_string: "fake keep\nfake new",
     },
     "t-fake-load",
