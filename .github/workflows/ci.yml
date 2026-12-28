@@ -98,6 +98,10 @@ jobs:
       - name: Install npm packages
         run: npm ci --no-audit --no-fund
 
+      # The reader's tree check reads every target's packages offline.
+      - name: Fetch crates for every target
+        run: cargo fetch --locked
+
       - name: Quality gate
         shell: bash
         run: |
