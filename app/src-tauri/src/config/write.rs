@@ -983,6 +983,11 @@ pub(crate) fn previewed(
 }
 
 fn conflict_preview(entry: &ConfigEntry) -> Preview {
+    refused_preview(entry, TEXT_CONFLICT)
+}
+
+// A preview that holds no review, its line a problem of the whole file.
+fn refused_preview(entry: &ConfigEntry, line: &str) -> Preview {
     let label = label_of(entry);
     Preview {
         preview_id: None,
@@ -995,7 +1000,7 @@ fn conflict_preview(entry: &ConfigEntry) -> Preview {
         },
         label,
         path: display_path(&entry.path),
-        problems: vec![problem("", TEXT_CONFLICT)],
+        problems: vec![problem("", line)],
         warnings: Vec::new(),
         commands: Vec::new(),
         reach: Reach::default(),
@@ -1183,7 +1188,9 @@ pub fn preview_with(
     base_hash: Option<&str>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
-    ruled(deps, &entry.path, entry.level)?;
+    if let Some(line) = rulings::refusal(&deps.state.rulings, &entry.path, target.level) {
+        return Ok(refused_preview(&entry, line));
+    }
     let current = current_settings(&entry.path)?;
     let old = parsed(current.as_ref().map(|c| c.text.as_str()));
     let edits = from_webview(edits, old.as_ref())?;
@@ -1199,7 +1206,9 @@ pub fn preview_then_with(
     then: Option<Then>,
 ) -> Result<Preview, String> {
     let entry = settings_entry(deps, target)?;
-    ruled(deps, &entry.path, entry.level)?;
+    if let Some(line) = rulings::refusal(&deps.state.rulings, &entry.path, target.level) {
+        return Ok(refused_preview(&entry, line));
+    }
     let current = current_settings(&entry.path)?;
     settings_preview(deps, entry, current, edits, base_hash, then)
 }

@@ -1,3 +1,8 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 4 }
+
+# The cap test builds 1,001 backups through the real prune first.
+[[profile.default.overrides]]
+filter = 'test(deleted_list_is_capped)'
+slow-timeout = { period = "60s", terminate-after = 10 }
