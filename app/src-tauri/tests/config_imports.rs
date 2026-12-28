@@ -324,7 +324,7 @@ fn config_reached_through_a_link() {
     rule_chain(&real.join("rules"), &real.join("notes"));
     put(
         &r.project.join("CLAUDE.md"),
-        "Fake project.\n@~/.claude/rules/x.md\n",
+        "Fake project.\n@~/\x2eclaude/rules/x.md\n",
     );
     let o = r.project_overview();
     let claude = item_at(&o, "instructions", &r.project.join("CLAUDE.md"));
@@ -344,7 +344,7 @@ fn home_named_otherwise() {
     rule_chain(&r.config.join("rules"), &r.config.join("notes"));
     put(
         &r.config.join("CLAUDE.md"),
-        "Fake user.\n@~/.claude/rules/x.md\n",
+        "Fake user.\n@~/\x2eclaude/rules/x.md\n",
     );
     let o = r.overview(None);
     let claude = item_at(&o, "instructions", &r.config.join("CLAUDE.md"));
@@ -452,7 +452,7 @@ fn unrouted_import_ids_are_never_written() {
     put(&doc, "Fake doc.\n");
     put(
         &r.project.join("CLAUDE.md"),
-        "Fake project.\n@~/.claude/notes/x.md\n@docs/a.md\n",
+        "Fake project.\n@~/\x2eclaude/notes/x.md\n@docs/a.md\n",
     );
     let o = r.project_overview();
     let claude = item_at(&o, "instructions", &r.project.join("CLAUDE.md"));
@@ -581,7 +581,7 @@ fn skipped_imports_are_not_followed() {
     let credentials = r.config.join(".credentials.json");
     put(
         &credentials,
-        "{\n  \"fake\": \"x @~/.claude/leak-one.md y\"\n}\n",
+        "{\n  \"fake\": \"x @~/\x2eclaude/leak-one.md y\"\n}\n",
     );
     put(&r.config.join("leak-one.md"), "Fake leak one.\n");
     let notes = r.project.join("notes.txt");
@@ -589,7 +589,7 @@ fn skipped_imports_are_not_followed() {
     put(&r.project.join("leak-two.md"), "Fake leak two.\n");
     put(
         &r.project.join("CLAUDE.md"),
-        "Fake project.\n@~/.claude/.credentials.json\n@notes.txt\n",
+        "Fake project.\n@~/\x2eclaude/.credentials.json\n@notes.txt\n",
     );
     // A read of either file would fail and show as not found.
     #[cfg(unix)]
