@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 /// What a stub of the viewers follow-up answers until its task fills it.
-pub const NOT_AVAILABLE: &str = "Not available yet";
+pub use crate::NOT_AVAILABLE;
 
 const READER_NAME: &str = if cfg!(windows) {
     "peroun-reader.exe"

@@ -624,11 +624,10 @@ export function Workspace() {
   links.current.review = (tabId, path) => {
     const tab = tabsById.get(tabId);
     const own = tab && "cwd" in tab ? tab.cwd : null;
-    const holds = (cwd: string) => /[/\\]/.test(path[cwd.length] ?? "") && path.startsWith(cwd);
     const rank = (cwd: string, key: string) =>
       cwd === own ? Number.MAX_SAFE_INTEGER : (acted.current.get(key) ?? 0);
     return state.live
-      .filter((l) => l.state !== "closed" && holds(l.cwd))
+      .filter((l) => l.state !== "closed" && inside(l.cwd, path))
       .sort((a, b) => rank(b.cwd, b.key) - rank(a.cwd, a.key))
       .map((l) => ({
         key: l.key,
