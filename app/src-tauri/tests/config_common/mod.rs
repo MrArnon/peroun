@@ -352,6 +352,22 @@ pub fn s(p: &Path) -> String {
     p.to_str().unwrap().to_string()
 }
 
+/// A path as the core shows it: on Windows without the verbatim prefix canonicalizing gives.
+pub fn shown(p: &Path) -> String {
+    let text = s(p);
+    if cfg!(windows) {
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}");
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\")
+            && rest.as_bytes().get(1) == Some(&b':')
+        {
+            return rest.to_string();
+        }
+    }
+    text
+}
+
 pub fn hash_of(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| hash_hex(&bytes))
 }

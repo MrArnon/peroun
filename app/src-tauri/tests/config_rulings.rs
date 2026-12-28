@@ -321,7 +321,7 @@ fn same_file_leaves_the_user_level_writable() {
         .into_iter()
         .map(to_value)
         .collect();
-    let found = listed.iter().find(|d| d["path"] == s(&gone));
+    let found = listed.iter().find(|d| d["path"] == shown(&gone));
     let found = found.unwrap_or_else(|| panic!("{} not in {listed:?}", gone.display()));
     assert_eq!(found["level"], "user", "{found}");
 }

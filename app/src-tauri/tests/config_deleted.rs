@@ -41,7 +41,7 @@ fn paths(list: &[Value]) -> Vec<String> {
 
 fn entry_for<'a>(list: &'a [Value], path: &Path) -> &'a Value {
     list.iter()
-        .find(|d| d["path"] == s(path))
+        .find(|d| d["path"] == shown(path))
         .unwrap_or_else(|| panic!("{} not in {list:?}", path.display()))
 }
 
@@ -102,7 +102,7 @@ fn deleted_files_are_listed_from_their_records() {
     let list = deleted(&w);
     assert_eq!(
         paths(&list),
-        vec![s(&user), s(&agent)],
+        vec![shown(&user), shown(&agent)],
         "newest backup first"
     );
     let first = &list[0];
@@ -130,7 +130,7 @@ fn deleted_files_are_listed_from_their_records() {
     assert_eq!(list[1]["backups"].as_array().unwrap().len(), 1);
 
     put(&user, "{}\n");
-    assert_eq!(paths(&deleted(&w)), vec![s(&agent)]);
+    assert_eq!(paths(&deleted(&w)), vec![shown(&agent)]);
 }
 
 #[test]
@@ -144,9 +144,9 @@ fn deleted_list_is_capped() {
     }
     let list = deleted(&w);
     assert_eq!(list.len(), n);
-    assert_eq!(list[0]["path"], s(&name(n)));
+    assert_eq!(list[0]["path"], shown(&name(n)));
     assert!(
-        list.iter().all(|d| d["path"] != s(&name(0))),
+        list.iter().all(|d| d["path"] != shown(&name(0))),
         "the oldest was listed"
     );
 }
@@ -168,14 +168,14 @@ fn files_outside_the_roots_are_not_listed() {
     fs::create_dir_all(dir.join("fake-no-record")).unwrap();
     put(&dir.join("fake-stray-file"), "fake\n");
 
-    assert_eq!(paths(&deleted(&w)), vec![s(&user), s(&project)]);
-    assert_eq!(paths(&deleted_known(&w, &[])), vec![s(&user)]);
+    assert_eq!(paths(&deleted(&w)), vec![shown(&user), shown(&project)]);
+    assert_eq!(paths(&deleted_known(&w, &[])), vec![shown(&user)]);
     record(
         &w.state.rulings,
         None,
         &[(w.settings_of("user"), Level::User, TEXT_OTHER_CONFIG_DIR)],
     );
-    assert_eq!(paths(&deleted(&w)), vec![s(&project)]);
+    assert_eq!(paths(&deleted(&w)), vec![shown(&project)]);
 }
 
 #[test]
