@@ -69,7 +69,8 @@ decision — why — cost if wrong.
    is an amendment the orchestrator makes first. Changes the spec's Shells table, Section 5 and
    Decision 15, and P8-T17.
 5. **E2: the hunk-header rule and `MAX_FUNC_CONTEXT_BYTES` (80) stand.** git 2.54.0 and 2.39.5 give
-   the same headers for all 17 pairs: the nearest line before the hunk's first line, in the old
+   the same headers for all 16 pairs (17 headers): the nearest line before the hunk's first line,
+   in the old
    text, starting with an ASCII letter, `_` or `$`; a Markdown heading (`#`), a digit, a space, a
    tab or a non-ASCII letter never; trailing spaces, tabs and the CR of a CRLF line dropped; at
    most 80 bytes, a UTF-8 character that would be cut dropped whole (79 bytes in
@@ -220,7 +221,7 @@ files over 64 folders (about 44 ms on macOS): ruling 3.
 | --- | --- | --- | --- |
 | E0 isolation | every run under `sandbox-exec` with `probe.sb.in`; the fake service took every request | `--network none` | `run-case.sh`, `run-case-linux.sh`; ruling 14 |
 | E1 shells | `/bin/sh` for no `shell` and `"bash"`; `pwsh`, else `powershell`, from `PATH` | the same, `/bin/sh` is `dash` | `e1/`; ruling 4; Windows: the runner test |
-| E2 hunk headers | 17 pairs, git 2.54.0 | the same headers, git 2.39.5 | `fixtures/config/diff/`; ruling 5 |
+| E2 hunk headers | 16 pairs (17 headers), git 2.54.0 | the same headers, git 2.39.5 | `fixtures/config/diff/`; ruling 5 |
 | E3 plugins | the plugins tables below | the same | `e3/e3.sh`, `e3/e3b.sh`; ruling 6; `fixtures/config/plugins/` |
 | E4 imports | the imports table below | the same | `e4/`; ruling 7; `fixtures/config/imports/` |
 | E5 the Windows tree | — | — | the runner test; ruling 8 |

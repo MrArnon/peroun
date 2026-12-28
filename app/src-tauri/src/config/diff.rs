@@ -1,5 +1,6 @@
 //! Line diffs of two texts with git's context and hunk headers.
 
+use super::types::MAX_FUNC_CONTEXT_BYTES;
 use crate::changes::{DiffLine, DiffOp, Hunk};
 
 // Lines of context around each change, as git shows them.
@@ -58,10 +59,10 @@ pub fn line_diff(old: &str, new: &str) -> Option<Vec<Hunk>> {
         }
     }
     ops.extend(a[a.len() - tail..].iter().map(|l| (DiffOp::Context, *l)));
-    Some(hunks_of(&ops))
+    Some(hunks_of(&ops, &a))
 }
 
-fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
+fn hunks_of(ops: &[(DiffOp, &str)], old_text: &[&str]) -> Vec<Hunk> {
     let changed: Vec<usize> = (0..ops.len())
         .filter(|&k| ops[k].0 != DiffOp::Context)
         .collect();
@@ -100,16 +101,21 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
             1 => format!("{s}"),
             _ => format!("{},{n}", start(s, n)),
         };
+        let mut header = format!(
+            "@@ -{} +{} @@",
+            range(old_start, old_lines),
+            range(new_start, new_lines)
+        );
+        if let Some(context) = function_context(old_text, old_start as usize - 1) {
+            header.push(' ');
+            header.push_str(&context);
+        }
         out.push(Hunk {
             old_start: start(old_start, old_lines),
             old_lines,
             new_start: start(new_start, new_lines),
             new_lines,
-            header: format!(
-                "@@ -{} +{} @@",
-                range(old_start, old_lines),
-                range(new_start, new_lines)
-            ),
+            header,
             lines,
         });
         at = to;
@@ -118,6 +124,33 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
 }
 
 /// The hunk header's function context for a hunk starting at `first`, as git finds it.
-pub fn function_context(_old_lines: &[&str], _first: usize) -> Option<String> {
-    None
+pub fn function_context(old_lines: &[&str], first: usize) -> Option<String> {
+    let heading = |l: &&&str| {
+        l.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$')
+    };
+    let line = old_lines.get(..first)?.iter().rev().find(heading)?;
+    let trim = |s: &str| {
+        s.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c'])
+            .len()
+    };
+    let mut end = trim(line).min(MAX_FUNC_CONTEXT_BYTES);
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    // git cuts first and trims again, so a cut can expose more trailing whitespace.
+    Some(line[..trim(&line[..end])].to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_ending_in_whitespace_is_trimmed_again() {
+        let line = format!("f{} tail", "x".repeat(MAX_FUNC_CONTEXT_BYTES - 2));
+        let got = function_context(&[line.as_str(), "body"], 1).unwrap();
+        assert_eq!(got, line[..MAX_FUNC_CONTEXT_BYTES - 1]);
+    }
 }

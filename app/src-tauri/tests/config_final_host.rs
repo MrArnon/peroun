@@ -221,16 +221,6 @@ fn git() -> Option<std::path::PathBuf> {
     peroun_git::git_program(&std::env::split_paths(&path).collect::<Vec<_>>())
 }
 
-// Git names the line above a hunk in its header; the core's diff does not.
-fn without_function_names(mut diff: serde_json::Value) -> serde_json::Value {
-    for hunk in diff["hunks"].as_array_mut().unwrap() {
-        let header = hunk["header"].as_str().unwrap();
-        let end = header[2..].find("@@").unwrap() + 4;
-        hunk["header"] = json!(header[..end]);
-    }
-    diff
-}
-
 #[test]
 fn the_line_diff_matches_git() {
     let cases = [
@@ -260,7 +250,7 @@ fn the_line_diff_matches_git() {
         let by_core = write::text_diff(None, "fake", old, new);
         assert_eq!(
             serde_json::to_value(&by_core).unwrap(),
-            without_function_names(serde_json::to_value(&by_git).unwrap()),
+            serde_json::to_value(&by_git).unwrap(),
             "{old:?} -> {new:?}"
         );
     }
@@ -435,10 +425,7 @@ fn test_run_is_offered_only_where_it_runs() {
     #[cfg(not(unix))]
     let _ = asked;
 
-    for member in [
-        json!({ "args": ["fake"] }),
-        json!({ "shell": "powershell" }),
-    ] {
+    for member in [json!({ "args": ["fake"] }), json!({ "shell": "zsh" })] {
         let mut hook = command_hook("echo fake");
         for (k, v) in member.as_object().unwrap() {
             hook[k] = v.clone();

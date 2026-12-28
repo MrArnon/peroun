@@ -414,7 +414,10 @@ Nothing new crosses the sidecar's pipe and the protocol does not change.
   strips (`clean`, `clean_line`), refuses (`peroun-agents`' program check, `mcp_spec`) or shows them
   as codes (the native confirmations) by the one list. `config/confirm.rs` and `config/consent.rs`
   drop their own range and call it alone, and their output is unchanged for every character
-  (`<U+E0041>` for a tag letter).
+  (`<U+E0041>` for a tag letter) but one: U+061C (the Arabic letter mark, a direction control)
+  joins the shared list, so the confirmations show it as `<U+061C>` instead of raw, and the
+  program check, server names and command sources refuse or strip it like the other direction
+  controls (amendment from the lane A review).
 - The UI keeps its own wider list (`changes/visible.tsx`, U+E0000 to U+E0FFF), which already holds
   these.
 
