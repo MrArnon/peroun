@@ -4,9 +4,11 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess};
 
-use crate::ansi::{AnsiSpan, strip_ansi};
+use crate::ansi::{AnsiSpan, cut_spans, split, strip_ansi};
 use crate::lenient::{Field, Lenient, Pick, Str, Text, U64, skip_map, skip_seq};
-use crate::widgets::WidgetNode;
+use crate::limits::MAX_SPANS;
+use crate::limits::MAX_WIDGET_STATE;
+use crate::widgets::{self, Capped, Host, STATE, Saved, VIEW, WidgetNode, Widgets};
 
 pub const MAX_CELLS: usize = 2_000;
 pub const MAX_OUTPUT_TEXT: usize = 1_000_000;
@@ -120,10 +122,23 @@ impl NotebookError {
 
 /// Reads an nbformat 4 notebook into the bounded model.
 pub fn read_notebook(bytes: &[u8]) -> Result<Notebook, NotebookError> {
+    let (notebook, reader) = read_with(bytes, None)?;
+    if !reader.early_view || reader.widgets.saved.is_missing() {
+        return Ok(notebook);
+    }
+    drop(notebook);
+    read_with(bytes, Some(reader.widgets.saved)).map(|(notebook, _)| notebook)
+}
+
+/// One pass; widget views met before the saved state ask for a second pass with it known.
+fn read_with(bytes: &[u8], saved: Option<Saved>) -> Result<(Notebook, Reader), NotebookError> {
     let mut reader = Reader {
         images: ImageBudget::default(),
         items: MAX_ITEMS,
         truncated: false,
+        state_known: saved.is_some(),
+        early_view: false,
+        widgets: Widgets::new(saved.unwrap_or_default()),
     };
     let mut json = serde_json::Deserializer::from_slice(bytes);
     let root = Lenient(Root(&mut reader))
@@ -138,17 +153,38 @@ pub fn read_notebook(bytes: &[u8]) -> Result<Notebook, NotebookError> {
         Some(4) => {}
         _ => return Err(NotebookError::Unreadable),
     }
-    Ok(Notebook {
+    let notebook = Notebook {
         language: root.language,
         cells: root.cells.ok_or(NotebookError::Unreadable)?,
         truncated: reader.truncated,
-    })
+    };
+    Ok((notebook, reader))
+}
+
+/// The widget the model `id` gives, from `saved`, spending `budget`.
+pub(crate) fn resolve_view(id: &str, saved: Saved, budget: &mut ImageBudget) -> Output {
+    let mut reader = Reader {
+        images: *budget,
+        items: MAX_ITEMS,
+        truncated: false,
+        state_known: true,
+        early_view: false,
+        widgets: Widgets::new(saved),
+    };
+    let output = widgets::view(&mut reader, id);
+    *budget = reader.images;
+    output
 }
 
 struct Reader {
     images: ImageBudget,
     items: usize,
     truncated: bool,
+    /// The saved widget state has been read, or was given.
+    state_known: bool,
+    /// A widget view came before the saved widget state.
+    early_view: bool,
+    widgets: Widgets,
 }
 
 #[derive(Default)]
@@ -179,6 +215,8 @@ struct RawBundle {
     known: u8,
     unknown: Vec<String>,
     unknown_cut: bool,
+    /// The model a widget view names.
+    model_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -202,7 +240,10 @@ impl<'de> Pick<'de> for Root<'_> {
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "nbformat" => root.nbformat = map.next_value_seed(Lenient(U64))?,
-                "metadata" => root.language = map.next_value_seed(Lenient(Metadata))?,
+                "metadata" => {
+                    root.language = map.next_value_seed(Lenient(Metadata(&mut *self.0)))?;
+                    self.0.state_known = true;
+                }
                 "cells" => root.cells = map.next_value_seed(Lenient(Cells(&mut *self.0)))?,
                 _ => {
                     map.next_value::<IgnoredAny>()?;
@@ -213,9 +254,9 @@ impl<'de> Pick<'de> for Root<'_> {
     }
 }
 
-struct Metadata;
+struct Metadata<'r>(&'r mut Reader);
 
-impl<'de> Pick<'de> for Metadata {
+impl<'de> Pick<'de> for Metadata<'_> {
     type Out = Option<String>;
 
     fn map<A: MapAccess<'de>>(self, mut map: A) -> Result<Option<String>, A::Error> {
@@ -224,6 +265,9 @@ impl<'de> Pick<'de> for Metadata {
             match key.as_str() {
                 "kernelspec" => kernel = map.next_value_seed(Lenient(Field("language")))?,
                 "language_info" => info = map.next_value_seed(Lenient(Field("name")))?,
+                "widgets" if !self.0.state_known => {
+                    self.0.widgets.saved = map.next_value_seed(Lenient(WidgetMetadata))?;
+                }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -234,6 +278,46 @@ impl<'de> Pick<'de> for Metadata {
             .flatten()
             .find(|name| !name.is_empty())
             .map(|name| name.to_lowercase()))
+    }
+}
+
+/// `metadata.widgets`: the saved state of schema version 2, at most `MAX_WIDGET_STATE` bytes.
+struct WidgetMetadata;
+
+impl<'de> Pick<'de> for WidgetMetadata {
+    type Out = Saved;
+
+    fn map<A: MapAccess<'de>>(self, mut map: A) -> Result<Saved, A::Error> {
+        let mut saved = Saved::Missing;
+        while let Some(key) = map.next_key::<String>()? {
+            if key == STATE {
+                saved = map.next_value_seed(Lenient(WidgetState))?;
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(saved)
+    }
+}
+
+struct WidgetState;
+
+impl<'de> Pick<'de> for WidgetState {
+    type Out = Saved;
+
+    fn map<A: MapAccess<'de>>(self, mut map: A) -> Result<Saved, A::Error> {
+        let (mut version, mut state) = (None, Some(None));
+        let mut left = MAX_WIDGET_STATE;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "version_major" => version = map.next_value_seed(Lenient(U64))?,
+                "state" => state = map.next_value_seed(Capped(&mut left))?.map(Some),
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(Saved::of(version, state))
     }
 }
 
@@ -381,7 +465,14 @@ impl<'de> Pick<'de> for Bundle<'_> {
                 bundle.known |= 1 << index;
                 continue;
             }
-            map.next_value::<IgnoredAny>()?;
+            if key == VIEW {
+                bundle.model_id = map.next_value_seed(Lenient(Field("model_id")))?;
+                if bundle.model_id.is_some() {
+                    continue;
+                }
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
             if self.0.items == 0 {
                 bundle.unknown_cut = true;
             } else {
@@ -460,10 +551,11 @@ impl Reader {
                     Some("stderr") => Some(Stream::Stderr),
                     _ => None,
                 };
+                let (text, spans) = self.coloured(&output.text.unwrap_or_default());
                 Output::Text {
                     stream,
-                    text: self.bounded(output.text.unwrap_or_default()),
-                    spans: None,
+                    text,
+                    spans,
                 }
             }
             Some("error") => self.error(output),
@@ -476,24 +568,36 @@ impl Reader {
         let value = self.bounded(strip_ansi(&output.evalue.unwrap_or_default()));
         let mut budget = MAX_OUTPUT_TEXT;
         let mut traceback = Vec::new();
+        let mut lines = Vec::new();
+        let (mut styled, mut count) = (false, 0usize);
         for line in output.traceback {
             if budget == 0 {
                 self.truncated = true;
                 break;
             }
-            let line = self.bounded_to(strip_ansi(&line), budget);
-            budget -= line.len();
-            traceback.push(line);
+            let (text, spans) = split(&line, false);
+            let text = self.bounded_to(text, budget);
+            budget -= text.len();
+            styled |= spans.is_some();
+            let mut spans = spans.unwrap_or_else(|| plain_spans(&text));
+            cut_spans(&mut spans, text.len());
+            count += spans.len();
+            traceback.push(text);
+            lines.push(spans);
         }
         Output::Error {
             name,
             value,
             traceback,
-            traceback_spans: None,
+            traceback_spans: (styled && count <= MAX_SPANS).then_some(lines),
         }
     }
 
     fn bundle(&mut self, mut bundle: RawBundle) -> Output {
+        if let Some(id) = bundle.model_id.take() {
+            self.early_view |= !self.state_known;
+            return widgets::view(self, &id);
+        }
         if let Some((media_type, value)) = bundle.best_image() {
             return match self.image(media_type, value) {
                 Ok(image) => Output::Image(image),
@@ -509,10 +613,11 @@ impl Reader {
             return Output::Markdown(self.bounded(markdown));
         }
         if let Some(text) = bundle.take(IMAGES + 2) {
+            let (text, spans) = self.coloured(&text);
             return Output::Text {
                 stream: None,
-                text: self.bounded(text),
-                spans: None,
+                text,
+                spans,
             };
         }
         self.truncated |= bundle.unknown_cut;
@@ -550,6 +655,16 @@ impl Reader {
         })
     }
 
+    /// Stream or plain text without escape sequences, with its colour spans when it has any.
+    fn coloured(&mut self, raw: &str) -> (String, Option<Vec<AnsiSpan>>) {
+        let (text, mut spans) = split(raw, true);
+        let text = self.bounded(text);
+        if let Some(spans) = &mut spans {
+            cut_spans(spans, text.len());
+        }
+        (text, spans)
+    }
+
     fn bounded(&mut self, text: String) -> String {
         self.bounded_to(text, MAX_OUTPUT_TEXT)
     }
@@ -568,6 +683,35 @@ impl Reader {
     }
 }
 
+impl Host for Reader {
+    fn widgets(&mut self) -> &mut Widgets {
+        &mut self.widgets
+    }
+
+    fn image(&mut self, media_type: &'static str, data: &str) -> Option<Image> {
+        Reader::image(self, media_type, data.to_string()).ok()
+    }
+
+    fn outputs(&mut self, outputs: &[serde_json::Value]) -> Vec<Output> {
+        let mut read = Vec::new();
+        for output in outputs {
+            if self.items == 0 {
+                self.truncated = true;
+                break;
+            }
+            self.items -= 1;
+            if let Ok(raw) = Lenient(OutputPick(&mut *self)).deserialize(output) {
+                read.push(self.output(raw));
+            }
+        }
+        read
+    }
+
+    fn cut(&mut self) {
+        self.truncated = true;
+    }
+}
+
 impl RawBundle {
     fn take(&mut self, index: usize) -> Option<String> {
         let at = self.values.iter().position(|(known, _)| *known == index)?;
@@ -577,6 +721,21 @@ impl RawBundle {
     fn best_image(&mut self) -> Option<(&'static str, String)> {
         (0..IMAGES).find_map(|index| Some((KNOWN[index], self.take(index)?)))
     }
+}
+
+/// Text as one span without colour or style, or no span when it is empty.
+fn plain_spans(text: &str) -> Vec<AnsiSpan> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    vec![AnsiSpan {
+        text: text.to_string(),
+        fg: None,
+        bg: None,
+        bold: false,
+        italic: false,
+        underline: false,
+    }]
 }
 
 fn base64_chars(value: &str) -> impl Iterator<Item = u8> + '_ {

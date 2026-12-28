@@ -1,0 +1,1 @@
+- Notebooks show widgets from their saved state and keep the colours of tracebacks and output.
