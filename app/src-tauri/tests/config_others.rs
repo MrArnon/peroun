@@ -380,13 +380,11 @@ fn installed_follows_plan_6() {
     let ids = OtherIds::default();
     let rows = peroun_agents::rows::rows();
     let odd: Vec<&str> = rows.iter().skip(1).step_by(2).map(|row| row.id).collect();
+    #[allow(clippy::type_complexity)]
     let cases: [(&str, Box<dyn Fn(&str) -> bool>); 3] = [
         ("none", Box::new(|_: &str| false)),
         ("all", Box::new(|_: &str| true)),
-        (
-            "odd",
-            Box::new(move |id: &str| odd.iter().any(|o| *o == id)),
-        ),
+        ("odd", Box::new(move |id: &str| odd.contains(&id))),
     ];
     for (name, answer) in &cases {
         let asked = RefCell::new(Vec::new());
