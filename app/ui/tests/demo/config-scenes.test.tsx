@@ -84,8 +84,9 @@ const STATES: Partial<Record<ConfigState, () => void>> = {
   },
   "config-files": () => {
     const counts = texts(".cfg-group h3 .cfg-count").map(Number);
-    expect(counts).toHaveLength(6);
-    for (const n of counts) expect(n).toBeGreaterThan(0);
+    expect(counts).toHaveLength(7);
+    // The demo has no keyboard settings file until its own scenes are added.
+    for (const n of counts.slice(0, 6)) expect(n).toBeGreaterThan(0);
     expect(screen.getByText("Overridden by Project", { exact: false })).toBeInTheDocument();
   },
   "config-form": () => {
