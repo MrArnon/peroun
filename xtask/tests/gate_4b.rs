@@ -123,13 +123,13 @@ fn gate_runs_parquet_off_and_parquet_tests() {
     );
     assert!(check_markers("", "").is_err());
 
-    let check = read("xtask/src/check.rs");
+    let check = read("xtask/src/check.rs") + &read("xtask/src/llvm_cov.rs");
     for needle in [
         "nextest_invocations",
         "check_markers",
         "\"list\"",
         "--no-report",
-        "--summary-only",
+        "summary-only",
         "PEROUN_READER",
         "PEROUN_FAKE_QUERY_TOOL",
         "fake-query-tool",
