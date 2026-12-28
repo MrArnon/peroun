@@ -14,6 +14,7 @@ pub(crate) const VIEW: &str = "application/vnd.jupyter.widget-view+json";
 pub(crate) const STATE: &str = "application/vnd.jupyter.widget-state+json";
 const REFERENCE: &str = "IPY_MODEL_";
 const NO_STATE: &str = "no saved state";
+const UNKNOWN_MODEL: &str = "unknown model";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WidgetValue {
@@ -233,8 +234,9 @@ fn node(host: &mut impl Host, map: &Map<String, Value>, id: &str) -> Option<Widg
         .get("model_name")
         .or_else(|| state.get("_model_name"))
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    let name = name.strip_suffix("Model").unwrap_or(name);
+        .map(|name| name.strip_suffix("Model").unwrap_or(name))
+        .filter(|name| !name.is_empty())
+        .unwrap_or(UNKNOWN_MODEL);
     let mut node = WidgetNode::hidden(text(host, name).unwrap_or_default());
     let Some(model) = DRAWN.iter().find(|drawn| **drawn == name) else {
         return Some(node);
@@ -478,19 +480,43 @@ fn string_len(text: &str) -> usize {
         .sum::<usize>()
 }
 
-/// A JSON value kept while its compact length fits in `left`; `None`, with the rest skipped
-/// unstored, once it does not.
-pub(crate) struct Capped<'a>(pub(crate) &'a mut usize);
+/// Values the saved state may hold, so its parsed tree stays near its byte bound in memory.
+const MAX_STATE_VALUES: usize = 250_000;
+
+/// What the saved state may still spend: compact JSON bytes and parsed values.
+pub(crate) struct StateLeft {
+    bytes: usize,
+    values: usize,
+}
+
+impl StateLeft {
+    pub(crate) fn full() -> Self {
+        Self {
+            bytes: MAX_WIDGET_STATE,
+            values: MAX_STATE_VALUES,
+        }
+    }
+}
+
+/// A JSON value kept while its compact length and value count fit in `left`; `None`, with the
+/// rest skipped unstored, once they do not.
+pub(crate) struct Capped<'a>(pub(crate) &'a mut StateLeft);
 
 impl Capped<'_> {
-    fn spend(&mut self, bytes: usize) -> bool {
-        let fits = bytes <= *self.0;
-        *self.0 = if fits { *self.0 - bytes } else { 0 };
+    fn spend(&mut self, bytes: usize, values: usize) -> bool {
+        let left = &mut *self.0;
+        let fits = bytes <= left.bytes && values <= left.values;
+        if fits {
+            left.bytes -= bytes;
+            left.values -= values;
+        } else {
+            (left.bytes, left.values) = (0, 0);
+        }
         fits
     }
 
     fn keep(mut self, value: Value) -> Option<Value> {
-        self.spend(json_len(&value)).then_some(value)
+        self.spend(json_len(&value), 1).then_some(value)
     }
 }
 
@@ -527,7 +553,7 @@ impl<'de> Visitor<'de> for Capped<'_> {
 
     fn visit_str<E>(mut self, text: &str) -> Result<Option<Value>, E> {
         Ok(self
-            .spend(string_len(text))
+            .spend(string_len(text), 1)
             .then(|| Value::String(text.to_string())))
     }
 
@@ -537,12 +563,12 @@ impl<'de> Visitor<'de> for Capped<'_> {
 
     fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Option<Value>, A::Error> {
         let mut items = Vec::new();
-        if !self.spend(2) {
+        if !self.spend(2, 1) {
             skip_seq(seq)?;
             return Ok(None);
         }
         while let Some(item) = seq.next_element_seed(Capped(&mut *self.0))? {
-            let Some(item) = item.filter(|_| items.is_empty() || self.spend(1)) else {
+            let Some(item) = item.filter(|_| items.is_empty() || self.spend(1, 0)) else {
                 skip_seq(seq)?;
                 return Ok(None);
             };
@@ -553,13 +579,13 @@ impl<'de> Visitor<'de> for Capped<'_> {
 
     fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Option<Value>, A::Error> {
         let mut entries = Map::new();
-        if !self.spend(2) {
+        if !self.spend(2, 1) {
             skip_map(map)?;
             return Ok(None);
         }
         while let Some(key) = map.next_key::<String>()? {
             let separators = if entries.is_empty() { 1 } else { 2 };
-            if !self.spend(string_len(&key) + separators) {
+            if !self.spend(string_len(&key) + separators, 0) {
                 map.next_value::<serde::de::IgnoredAny>()?;
                 skip_map(map)?;
                 return Ok(None);

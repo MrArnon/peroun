@@ -100,12 +100,19 @@ pub struct AnsiSpan {
 
 /// The text as coloured spans; `None` when it holds no colour or style code.
 pub fn spans(text: &str) -> Option<Vec<AnsiSpan>> {
-    split(text, true).1
+    split(text, true).spans
+}
+
+pub(crate) struct Split {
+    pub(crate) text: String,
+    pub(crate) spans: Option<Vec<AnsiSpan>>,
+    /// The text set colours or styles but passed `MAX_SPANS` spans.
+    pub(crate) over: bool,
 }
 
 /// The text without escape sequences and, when it sets colours or styles, its spans; `\r` is
 /// kept with `keep_cr`, as stream text keeps it.
-pub(crate) fn split(text: &str, keep_cr: bool) -> (String, Option<Vec<AnsiSpan>>) {
+pub(crate) fn split(text: &str, keep_cr: bool) -> Split {
     let mut plain = String::with_capacity(text.len());
     let mut spans: Vec<AnsiSpan> = Vec::new();
     let (mut style, mut styled, mut over) = (Style::default(), false, false);
@@ -130,8 +137,11 @@ pub(crate) fn split(text: &str, keep_cr: bool) -> (String, Option<Vec<AnsiSpan>>
         }
         Piece::Char(_) => {}
     });
-    let spans = (styled && !over).then_some(spans);
-    (plain, spans)
+    Split {
+        text: plain,
+        spans: (styled && !over).then_some(spans),
+        over,
+    }
 }
 
 /// The spans cut to their first `len` bytes of text, which end at a character boundary.

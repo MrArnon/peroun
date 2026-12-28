@@ -4,11 +4,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess};
 
-use crate::ansi::{AnsiSpan, cut_spans, split, strip_ansi};
+use crate::ansi::{AnsiSpan, Split, cut_spans, split, strip_ansi};
 use crate::lenient::{Field, Lenient, Pick, Str, Text, U64, skip_map, skip_seq};
 use crate::limits::MAX_SPANS;
-use crate::limits::MAX_WIDGET_STATE;
-use crate::widgets::{self, Capped, Host, STATE, Saved, VIEW, WidgetNode, Widgets};
+use crate::widgets::{self, Capped, Host, STATE, Saved, StateLeft, VIEW, WidgetNode, Widgets};
 
 pub const MAX_CELLS: usize = 2_000;
 pub const MAX_OUTPUT_TEXT: usize = 1_000_000;
@@ -281,7 +280,7 @@ impl<'de> Pick<'de> for Metadata<'_> {
     }
 }
 
-/// `metadata.widgets`: the saved state of schema version 2, at most `MAX_WIDGET_STATE` bytes.
+/// `metadata.widgets`: the saved state of schema version 2, within `StateLeft::full()`.
 struct WidgetMetadata;
 
 impl<'de> Pick<'de> for WidgetMetadata {
@@ -307,7 +306,7 @@ impl<'de> Pick<'de> for WidgetState {
 
     fn map<A: MapAccess<'de>>(self, mut map: A) -> Result<Saved, A::Error> {
         let (mut version, mut state) = (None, Some(None));
-        let mut left = MAX_WIDGET_STATE;
+        let mut left = StateLeft::full();
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
                 "version_major" => version = map.next_value_seed(Lenient(U64))?,
@@ -569,16 +568,17 @@ impl Reader {
         let mut budget = MAX_OUTPUT_TEXT;
         let mut traceback = Vec::new();
         let mut lines = Vec::new();
-        let (mut styled, mut count) = (false, 0usize);
+        let (mut styled, mut over, mut count) = (false, false, 0usize);
         for line in output.traceback {
             if budget == 0 {
                 self.truncated = true;
                 break;
             }
-            let (text, spans) = split(&line, false);
-            let text = self.bounded_to(text, budget);
+            let line = split(&line, false);
+            let (text, spans) = (self.bounded_to(line.text, budget), line.spans);
             budget -= text.len();
             styled |= spans.is_some();
+            over |= line.over;
             let mut spans = spans.unwrap_or_else(|| plain_spans(&text));
             cut_spans(&mut spans, text.len());
             count += spans.len();
@@ -589,7 +589,7 @@ impl Reader {
             name,
             value,
             traceback,
-            traceback_spans: (styled && count <= MAX_SPANS).then_some(lines),
+            traceback_spans: (styled && !over && count <= MAX_SPANS).then_some(lines),
         }
     }
 
@@ -657,7 +657,9 @@ impl Reader {
 
     /// Stream or plain text without escape sequences, with its colour spans when it has any.
     fn coloured(&mut self, raw: &str) -> (String, Option<Vec<AnsiSpan>>) {
-        let (text, mut spans) = split(raw, true);
+        let Split {
+            text, mut spans, ..
+        } = split(raw, true);
         let text = self.bounded(text);
         if let Some(spans) = &mut spans {
             cut_spans(spans, text.len());
