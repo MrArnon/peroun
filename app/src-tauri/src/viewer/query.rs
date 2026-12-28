@@ -35,7 +35,7 @@ const VERSION_MAX: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(10);
 const NESTING_MAX: usize = 128;
 const RESULT_NOTE: &str = "Query result";
-const SCRATCH_FOLDER: &str = "peroun-queries";
+const SCRATCH_FOLDER: &str = "queries";
 const NO_VERSION: &str = "This query tool's version could not be read";
 const NOT_SAVED: &str = "The choice could not be saved";
 const SQL_TOO_LONG: &str = "This query is too long to run here";
@@ -406,6 +406,11 @@ pub fn prelude(
         TableFormat::Xlsx | TableFormat::Xlsm if spreadsheet => Load::Spreadsheet,
         _ => return Err(QUERY_NO_READER),
     };
+    // The tool's readers expand these as a pattern, which could load files outside the grant.
+    let plain = super::read::plain_path(source.path.clone());
+    if plain.to_string_lossy().contains(['*', '?', '[']) {
+        return Err(QUERY_BAD_PATH);
+    }
     let path = tool_path(&source.path)?;
     let temp = tool_path(&scratch.join("tmp"))?;
     let header = source.header;
@@ -505,16 +510,51 @@ impl Drop for Busy<'_> {
 struct Scratch(PathBuf);
 
 impl Scratch {
-    fn create(path: &Path) -> io::Result<Scratch> {
+    fn create(parent: &Path, run: &Path) -> io::Result<Scratch> {
+        make_dir(parent, true)?;
+        make_dir(run, false)?;
+        let scratch = Scratch(run.to_path_buf());
+        let init = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(run.join("init.sql"))?;
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
-            .create(path)?;
-        #[cfg(not(unix))]
-        std::fs::create_dir(path)?;
-        let scratch = Scratch(path.to_path_buf());
-        std::fs::write(path.join("init.sql"), b"")?;
-        std::fs::create_dir(path.join("tmp"))?;
+        only_ours(parent, run, &init)?;
+        drop(init);
+        std::fs::create_dir(run.join("tmp"))?;
         Ok(scratch)
+    }
+}
+
+fn make_dir(path: &Path, recursive: bool) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(recursive);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// No one else can swap the run's folder or its `init.sql`: the parent is a real folder of the
+/// owner's that only the owner may change.
+#[cfg(unix)]
+fn only_ours(parent: &Path, run: &Path, init: &std::fs::File) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let uid = init.metadata()?.uid();
+    let refuse = || io::Error::other("the scratch folder is not private");
+    let folder = std::fs::symlink_metadata(parent)?;
+    if !folder.is_dir() || folder.uid() != uid {
+        return Err(refuse());
+    }
+    if folder.mode() & 0o022 != 0 {
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
+    }
+    let made = std::fs::symlink_metadata(run)?;
+    let file = std::fs::symlink_metadata(run.join("init.sql"))?;
+    if made.is_dir() && made.uid() == uid && file.is_file() && file.uid() == uid && file.len() == 0
+    {
+        Ok(())
+    } else {
+        Err(refuse())
     }
 }
 
@@ -563,9 +603,7 @@ pub fn query_with(deps: &QueryDeps<'_>, table_id: &str, sql: &str) -> Result<Que
         Ok(busy) => busy,
         Err(line) => return Ok(refused(line)),
     };
-    let scratch = std::fs::create_dir_all(deps.scratch)
-        .and_then(|()| Scratch::create(&run))
-        .map_err(|_| NOT_STARTED.to_string())?;
+    let scratch = Scratch::create(deps.scratch, &run).map_err(|_| NOT_STARTED.to_string())?;
     let mut command = Command::new(&program);
     command
         .arg("-init")
@@ -644,29 +682,27 @@ struct Tree {
     #[cfg(unix)]
     group: u32,
     #[cfg(windows)]
-    job: Option<peroun_winproc::Job>,
+    job: peroun_winproc::Job,
 }
 
 impl Tree {
     #[cfg(unix)]
-    fn hold(child: &Child) -> Tree {
-        Tree { group: child.id() }
+    fn hold(child: &Child) -> io::Result<Tree> {
+        Ok(Tree { group: child.id() })
     }
 
     #[cfg(windows)]
-    fn hold(child: &Child) -> Tree {
-        let job = peroun_winproc::Job::kill_on_close()
-            .and_then(|job| job.assign(child.id()).map(|()| job));
-        Tree { job: job.ok() }
+    fn hold(child: &Child) -> io::Result<Tree> {
+        let job = peroun_winproc::Job::kill_on_close()?;
+        job.assign(child.id())?;
+        Ok(Tree { job })
     }
 
     fn end(&self) {
         #[cfg(unix)]
         crate::guard::kill_tree(self.group);
         #[cfg(windows)]
-        if let Some(job) = &self.job {
-            let _ = job.terminate();
-        }
+        let _ = self.job.terminate();
     }
 }
 
@@ -761,7 +797,12 @@ fn run_program(
     own_group(&mut command);
     let start = Instant::now();
     let mut child = command.spawn().map_err(|_| NOT_STARTED.to_string())?;
-    let tree = Tree::hold(&child);
+    // Without its tree held, what the tool starts could outlive a stop.
+    let Ok(tree) = Tree::hold(&child) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(NOT_STARTED.to_string());
+    };
     let over = Arc::new(AtomicBool::new(false));
     let pipes = match pipes(&mut child, input, limits, &over) {
         Ok(pipes) => pipes,
@@ -1140,6 +1181,10 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn pick_dialog(app: &AppHandle) -> Option<PathBuf> {
     use tauri_plugin_dialog::DialogExt;
     let mut dialog = app.dialog().file().set_title("Choose a query tool");
+    #[cfg(windows)]
+    {
+        dialog = dialog.add_filter("Programs", &["exe"]);
+    }
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
     }
@@ -1167,7 +1212,11 @@ fn with_deps<T>(
     let login = crate::agents::settings::login_path(false);
     tool_with(tool, &login, tool.chosen().as_deref(), &home());
     let env = login_env(&login);
-    let scratch = std::env::temp_dir().join(SCRATCH_FOLDER);
+    let scratch = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join(SCRATCH_FOLDER);
     let deps = QueryDeps {
         tables: &tables,
         tool,
@@ -1233,4 +1282,80 @@ pub async fn query_tool_reset(app: AppHandle) -> Result<QueryTool, String> {
         Ok(reset_with(state, &config_dir(app)?, &login, &home()))
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn csv_at(path: &str) -> TableSource {
+        TableSource {
+            path: PathBuf::from(path),
+            root: PathBuf::from("/granted"),
+            format: TableFormat::Csv,
+            delimiter: None,
+            header: true,
+        }
+    }
+
+    #[test]
+    fn pattern_characters_in_a_path_are_refused() {
+        let scratch = Path::new("/scratch/run");
+        for bad in [
+            "/granted/data*/a.csv",
+            "/granted/a?.csv",
+            "/granted/[ab].csv",
+        ] {
+            assert_eq!(
+                prelude(&csv_at(bad), scratch, false),
+                Err(QUERY_BAD_PATH),
+                "{bad}"
+            );
+        }
+        assert!(prelude(&csv_at("/granted/plain (1).csv"), scratch, false).is_ok());
+    }
+
+    #[test]
+    fn a_run_folder_starts_empty_and_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("queries");
+        let run = parent.join("run-1");
+        let scratch = Scratch::create(&parent, &run).unwrap();
+        assert_eq!(std::fs::read(run.join("init.sql")).unwrap(), b"");
+        assert!(run.join("tmp").is_dir());
+        drop(scratch);
+        assert!(!run.exists());
+    }
+
+    #[test]
+    fn a_run_folder_already_there_is_not_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path().join("run-1");
+        std::fs::create_dir(&run).unwrap();
+        std::fs::write(run.join("init.sql"), ".shell x").unwrap();
+        assert!(Scratch::create(dir.path(), &run).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_scratch_folder_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("queries");
+        std::fs::create_dir(&parent).unwrap();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let run = parent.join("run-1");
+        let scratch = Scratch::create(&parent, &run).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&parent), 0o700);
+        assert_eq!(mode(&run), 0o700);
+        drop(scratch);
+
+        let real = dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(Scratch::create(&link, &link.join("run-2")).is_err());
+        assert!(std::fs::read_dir(&real).unwrap().next().is_none());
+    }
 }
