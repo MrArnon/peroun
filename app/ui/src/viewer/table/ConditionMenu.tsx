@@ -28,11 +28,20 @@ export function ConditionMenu({ column, type, op, disabled, onPick }: Props) {
       if (t && (items?.contains(t) || button.current?.contains(t))) return;
       setAt(null);
     };
+    // The menu is placed once, so a scroll under it would leave it away from its column.
+    const scrolled = (e: Event) => {
+      const t = e.target as Node | null;
+      if (t && items?.contains(t)) return;
+      setAt(null);
+      button.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("focusin", outside);
     document.addEventListener("pointerdown", outside);
+    document.addEventListener("scroll", scrolled, true);
     return () => {
       document.removeEventListener("focusin", outside);
       document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("scroll", scrolled, true);
     };
   }, [at]);
 

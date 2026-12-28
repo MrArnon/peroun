@@ -69,6 +69,7 @@ const READER_LINES = new Set([
   "This file is too large or too damaged to read here",
   "Closed to make room; Reload",
 ]);
+const ends = (e: unknown) => problemText(e) === CLOSED || READER_LINES.has(problemText(e));
 const NO_TOOL: QueryTool = {
   found: false,
   path: null,
@@ -143,6 +144,8 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
   const liveId = useRef<string | null>(null);
   const pollProblem = useRef<string | null>(null);
   const gridId = useId();
+  const whyId = useId();
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
   const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sized = useRef({ key: "", loaded: false, widths: [] as number[] });
   const [filterRow, setFilterRow] = useState(false);
@@ -292,7 +295,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
         },
         (e) => {
           if (!live) return;
-          if (problemText(e) === CLOSED) return fail(e);
+          if (ends(e)) return fail(e);
           pollProblem.current = problemText(e);
           setProblem(pollProblem.current);
           setPoll((n) => n + 1);
@@ -532,11 +535,19 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
     e.preventDefault();
   };
 
+  const toggleFilterRow = () => {
+    const at = document.activeElement;
+    // Focus in the row would fall to the page when the row unmounts.
+    if (filterRow && at instanceof HTMLElement && at.closest(".tv-filter, .tv-any"))
+      filterButtonRef.current?.focus();
+    setFilterRow(!filterRow);
+  };
+
   const openFind = () => setFind((f) => ({ focusKey: (f?.focusKey ?? 0) + 1, message: null }));
 
   const onRootKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (command(e, "f")) openFind();
-    else if (command(e, "l") && e.shiftKey) setFilterRow((on) => !on);
+    else if (command(e, "l") && e.shiftKey) toggleFilterRow();
     else return;
     e.preventDefault();
   };
@@ -588,7 +599,7 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
         fill(hit.row, hit.row);
       },
       (e) => {
-        if (problemText(e) === CLOSED) fail(e);
+        if (ends(e)) fail(e);
         else note(problemText(e));
       },
     );
@@ -661,8 +672,9 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
           <button
             type="button"
             className="toolbar-button"
+            ref={filterButtonRef}
             aria-pressed={filterRow}
-            onClick={() => setFilterRow((on) => !on)}
+            onClick={toggleFilterRow}
           >
             Filter
           </button>
@@ -672,10 +684,16 @@ export function TableView({ file, visible, reloadKey }: KindViewProps) {
               className="toolbar-button"
               aria-pressed={sqlOpen && why === null}
               disabled={why !== null}
+              aria-describedby={why ? whyId : undefined}
               onClick={() => setSqlOpen((on) => !on)}
             >
               SQL
             </button>
+            {why && (
+              <span id={whyId} className="visually-hidden">
+                {why}
+              </span>
+            )}
           </span>
           {base && (
             <button type="button" className="toolbar-button" onClick={() => leaveResult(true)}>

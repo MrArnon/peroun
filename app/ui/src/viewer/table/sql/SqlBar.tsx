@@ -6,6 +6,8 @@ import { sqlDrafts } from "./drafts";
 import type { SqlBarSlotProps } from "./SqlBarSlot";
 
 const FIRST_SQL = "SELECT * FROM t LIMIT 100";
+// The core keeps at most this many rows of a result; the byte cap can cut it sooner.
+const QUERY_MAX_ROWS = 10_000;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const text = (e: unknown) =>
   typeof e === "string" ? e : e instanceof Error ? e.message : "The query could not run";
@@ -39,7 +41,7 @@ export function SqlBar({ info, onResult }: SqlBarSlotProps) {
           setLine(
             out.kind === "result"
               ? out.cut
-                ? `${rows} rows (cut at ${rows})`
+                ? `${rows} rows (cut at ${fmt(QUERY_MAX_ROWS)})`
                 : ""
               : out.kind === "error"
                 ? out.text

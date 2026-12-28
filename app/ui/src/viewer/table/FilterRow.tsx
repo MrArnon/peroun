@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useId } from "react";
 import type { TableInfo } from "../../api";
 import { ConditionMenu } from "./ConditionMenu";
 import { type Cond, fits, noValue, TOO_MANY } from "./filters";
@@ -13,6 +13,7 @@ type Props = {
 
 export function FilterField({ column, cond, locked, onChange }: Props) {
   const label = `Filter ${column.name}`;
+  const hintId = useId();
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") onChange(cond, true);
     else if (e.key === "Escape" && (cond.value || cond.value2))
@@ -27,6 +28,7 @@ export function FilterField({ column, cond, locked, onChange }: Props) {
       value={cond[which]}
       disabled={locked}
       title={locked ? TOO_MANY : undefined}
+      aria-describedby={locked ? hintId : undefined}
       spellCheck={false}
       onChange={(e) => {
         if (fits(e.target.value)) onChange({ ...cond, [which]: e.target.value }, false);
@@ -45,6 +47,11 @@ export function FilterField({ column, cond, locked, onChange }: Props) {
       />
       {!noValue(cond.op) && field("value", label)}
       {cond.op === "between" && field("value2", `${label}, up to`)}
+      {locked && (
+        <span id={hintId} className="visually-hidden">
+          {TOO_MANY}
+        </span>
+      )}
     </div>
   );
 }
