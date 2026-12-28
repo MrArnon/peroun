@@ -133,6 +133,11 @@ fn dto_shapes() {
                     { "op": "-", "text": "old", "oldNo": 2, "newNo": null },
                     { "op": "+", "text": "new", "oldNo": null, "newNo": 2 },
                 ],
+                "changes": [{
+                    "index": 1, "oldStart": 2, "newStart": 2, "removed": 1, "added": 1,
+                    "fingerprint":
+                        "2094220c8bb082e95e4fb8b48cf17c6a0f76e28a9359b721ef944353945aacb0",
+                }],
             }],
         })
     );

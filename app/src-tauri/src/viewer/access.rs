@@ -124,6 +124,17 @@ impl ViewerState {
         self.open(granted, true, Origin::Picked)
     }
 
+    /// A file the system dropped, granted as a picked file but with itself as root.
+    pub fn admit_dropped(&self, path: &Path) -> Result<(String, Granted), String> {
+        let real = regular_file(path).ok_or(REFUSED)?;
+        let granted = Granted {
+            root: real.clone(),
+            path: real,
+        };
+        self.grant(&granted, Origin::Picked);
+        self.open(granted, true, Origin::Picked)
+    }
+
     /// A config file, granted with itself as root, so nothing beside it opens from its tab.
     pub fn admit_config(&self, path: &Path) -> Result<(String, Granted), String> {
         let real = regular_file(path).ok_or(REFUSED)?;
@@ -224,10 +235,14 @@ impl ViewerState {
         self.lock().ids.clear();
     }
 
-    /// Remembers the kind found when the id's file was opened.
-    pub fn record_kind(&self, id: &str, kind: ViewKind) {
-        if let Some(slot) = self.lock().ids.get_mut(id) {
-            slot.kind = Some(kind);
+    /// Remembers the kind found when the id's file was opened; `false` for an id not open.
+    pub fn record_kind(&self, id: &str, kind: ViewKind) -> bool {
+        match self.lock().ids.get_mut(id) {
+            Some(slot) => {
+                slot.kind = Some(kind);
+                true
+            }
+            None => false,
         }
     }
 

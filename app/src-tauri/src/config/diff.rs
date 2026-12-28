@@ -1,7 +1,7 @@
 //! Line diffs of two texts with git's context and hunk headers.
 
 use super::types::MAX_FUNC_CONTEXT_BYTES;
-use crate::changes::{DiffLine, DiffOp, Hunk};
+use crate::changes::{DiffOp, Hunk};
 
 // Lines of context around each change, as git shows them.
 const CONTEXT: usize = 3;
@@ -88,8 +88,12 @@ fn hunks_of(ops: &[(DiffOp, &str)], old_text: &[&str]) -> Vec<Hunk> {
             let new = (*op != DiffOp::Removed).then_some(new_no);
             old_no += u32::from(old.is_some());
             new_no += u32::from(new.is_some());
-            lines.push(DiffLine {
-                op: *op,
+            lines.push(peroun_git::DiffLine {
+                op: match op {
+                    DiffOp::Context => ' ',
+                    DiffOp::Removed => '-',
+                    DiffOp::Added => '+',
+                },
                 text: shown_line(text),
                 old_no: old,
                 new_no: new,
@@ -110,14 +114,14 @@ fn hunks_of(ops: &[(DiffOp, &str)], old_text: &[&str]) -> Vec<Hunk> {
             header.push(' ');
             header.push_str(&context);
         }
-        out.push(Hunk {
+        out.push(Hunk::from(peroun_git::Hunk {
             old_start: start(old_start, old_lines),
             old_lines,
             new_start: start(new_start, new_lines),
             new_lines,
             header,
             lines,
-        });
+        }));
         at = to;
     }
     out

@@ -1,0 +1,51 @@
+{
+  "path": "added.txt",
+  "status": "untracked",
+  "binary": false,
+  "tooLarge": false,
+  "hunks": [
+    {
+      "oldStart": 0,
+      "oldLines": 0,
+      "newStart": 1,
+      "newLines": 3,
+      "header": "@@ -0,0 +1,3 @@",
+      "lines": [
+        {
+          "op": "+",
+          "text": "new one",
+          "oldNo": null,
+          "newNo": 1
+        },
+        {
+          "op": "+",
+          "text": "new two",
+          "oldNo": null,
+          "newNo": 2
+        },
+        {
+          "op": "+",
+          "text": "new three",
+          "oldNo": null,
+          "newNo": 3
+        }
+      ],
+      "changes": [
+        {
+          "index": 0,
+          "oldStart": 0,
+          "newStart": 1,
+          "removed": 0,
+          "added": 3,
+          "fingerprint": "9d7c13198a01463fdfa81b5edee228493efb87d5a4a6214dd36909dd8161c2ae"
+        }
+      ]
+    }
+  ],
+  "reverts": [
+    {
+      "fingerprint": "9d7c13198a01463fdfa81b5edee228493efb87d5a4a6214dd36909dd8161c2ae",
+      "after": ""
+    }
+  ]
+}

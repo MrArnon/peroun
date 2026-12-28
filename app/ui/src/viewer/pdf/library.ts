@@ -1,5 +1,7 @@
 import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { viewerPdfCmap } from "../viewerApi";
+import type { RawOutline } from "./outline.ts";
 
 export type PdfPage = {
   width: number;
@@ -7,11 +9,32 @@ export type PdfPage = {
   render(canvas: HTMLCanvasElement, scale: number): { promise: Promise<void>; cancel(): void };
   text(): Promise<string>;
   textLayer(container: HTMLElement, scale: number): Promise<void>;
+  // Where a point in page units shows below the page's top at scale 1, rotation and box applied.
+  yOf?(x: number, y: number): number;
 };
 
-export type PdfDoc = { pages: number; page(n: number): Promise<PdfPage>; destroy(): void };
+// The outline members carry the library's names; a document without them has no outline.
+export type PdfDoc = {
+  pages: number;
+  page(n: number): Promise<PdfPage>;
+  destroy(): void;
+  getOutline?(): Promise<RawOutline[] | null>;
+  getDestination?(name: string): Promise<unknown[] | null>;
+  getPageIndex?(ref: object): Promise<number>;
+};
 
 export class PdfPasswordError extends Error {}
+
+const MAP_FILE = /^([A-Za-z0-9_.+-]{1,64})\.bcmap$/;
+
+// The library asks this for its binary files; only the character maps are answered, by the core.
+class MapReader {
+  async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+    const name = kind === "cMapUrl" ? MAP_FILE.exec(filename)?.[1] : undefined;
+    if (!name) throw new Error(`Not an app file: ${kind} ${filename}`);
+    return new Uint8Array(await viewerPdfCmap(name));
+  }
+}
 
 // The decoders are app files; the worker loads them by name from this folder, only when needed.
 export const PDF_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
@@ -22,7 +45,9 @@ export const PDF_OPTIONS: Readonly<Record<string, unknown>> = Object.freeze({
   useWasm: false,
   wasmUrl: new URL(`${import.meta.env.BASE_URL}assets/pdf-decoders/`, window.location.href).href,
   iccUrl: null,
-  useWorkerFetch: true,
+  useWorkerFetch: false,
+  cMapPacked: true,
+  BinaryDataFactory: MapReader,
 });
 
 type Lib = typeof import("pdfjs-dist");
@@ -71,6 +96,7 @@ function wrapPage(lib: Lib, page: PDFPageProxy): PdfPage {
       });
       await layer.render();
     },
+    yOf: (x, y) => base.convertToViewportPoint(x, y)[1],
   };
 }
 
@@ -100,5 +126,8 @@ export async function openPdf(bytes: ArrayBuffer): Promise<PdfDoc> {
     destroy() {
       void task.destroy();
     },
+    getOutline: () => doc.getOutline() as Promise<RawOutline[] | null>,
+    getDestination: (name) => doc.getDestination(name),
+    getPageIndex: (ref) => doc.getPageIndex(ref as Parameters<typeof doc.getPageIndex>[0]),
   };
 }

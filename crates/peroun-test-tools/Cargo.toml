@@ -1,0 +1,18 @@
+[package]
+name = "peroun-test-tools"
+version = "0.11.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# Fakes the tests start in place of the owner's programs; never shipped.
+[[bin]]
+name = "fake-query-tool"
+path = "fakes/fake_query_tool.rs"
+
+[dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

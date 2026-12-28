@@ -1,0 +1,349 @@
+{
+  "width": 9144000,
+  "height": 6858000,
+  "truncated": false,
+  "slides": [
+    {
+      "number": 1,
+      "hidden": false,
+      "background": {
+        "colour": "#ffffff"
+      },
+      "notes": null,
+      "shapes": [
+        {
+          "x": 1828800,
+          "y": 1371600,
+          "w": 3657600,
+          "h": 1828800,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "group",
+          "shapes": [
+            {
+              "x": 1828800,
+              "y": 1371600,
+              "w": 1828800,
+              "h": 914400,
+              "rotation": 0,
+              "flipH": false,
+              "flipV": false,
+              "kind": "box",
+              "geometry": "rect",
+              "fill": "#ff0000",
+              "line": null,
+              "text": null
+            },
+            {
+              "x": 3657600,
+              "y": 2286000,
+              "w": 1828800,
+              "h": 914400,
+              "rotation": 0,
+              "flipH": false,
+              "flipV": false,
+              "kind": "box",
+              "geometry": "ellipse",
+              "fill": "#00b050",
+              "line": null,
+              "text": null
+            }
+          ]
+        },
+        {
+          "x": 1828800,
+          "y": 3886200,
+          "w": 5486400,
+          "h": 1371600,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "table",
+          "columns": [1828800, 1828800, 1828800],
+          "rows": [
+            {
+              "height": 457200,
+              "cells": [
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "Merged across",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 2,
+                  "rowSpan": 1
+                },
+                {
+                  "text": null,
+                  "fill": null,
+                  "span": 0,
+                  "rowSpan": 0
+                },
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "C",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 1,
+                  "rowSpan": 1
+                }
+              ]
+            },
+            {
+              "height": 457200,
+              "cells": [
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "Merged down",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 1,
+                  "rowSpan": 2
+                },
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "B2",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": "#fff2cc",
+                  "span": 1,
+                  "rowSpan": 1
+                },
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "C2",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 1,
+                  "rowSpan": 1
+                }
+              ]
+            },
+            {
+              "height": 457200,
+              "cells": [
+                {
+                  "text": null,
+                  "fill": null,
+                  "span": 0,
+                  "rowSpan": 0
+                },
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "B3",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 1,
+                  "rowSpan": 1
+                },
+                {
+                  "text": {
+                    "insets": [91440, 45720, 91440, 45720],
+                    "anchor": "top",
+                    "fontScale": 1,
+                    "paragraphs": [
+                      {
+                        "align": "left",
+                        "level": 0,
+                        "indent": 0,
+                        "bullet": null,
+                        "runs": [
+                          {
+                            "text": "C3",
+                            "size": 18,
+                            "bold": false,
+                            "italic": false,
+                            "underline": false,
+                            "colour": "#000000",
+                            "font": "Calibri"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "fill": null,
+                  "span": 1,
+                  "rowSpan": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "hidden": false,
+      "background": {
+        "part": "ppt/media/image2.png"
+      },
+      "notes": null,
+      "shapes": [
+        {
+          "x": 914400,
+          "y": 914400,
+          "w": 3657600,
+          "h": 1828800,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "picture",
+          "part": "ppt/media/image1.png",
+          "crop": [0.1, 0.2, 0.25, 0]
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "hidden": true,
+      "background": {
+        "colour": "#1f2937"
+      },
+      "notes": null,
+      "shapes": [
+        {
+          "x": 2743200,
+          "y": 2286000,
+          "w": 3657600,
+          "h": 1828800,
+          "rotation": 90,
+          "flipH": true,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "rect",
+          "fill": "#f59e0b",
+          "line": {
+            "colour": "#ffffff",
+            "width": 25400
+          },
+          "text": null
+        }
+      ]
+    }
+  ]
+}

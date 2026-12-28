@@ -8,9 +8,12 @@ publish.workspace = true
 
 [features]
 # Off in 0.7.0: the reader library builds rows without a bound Peroun can set.
-parquet = ["dep:parquet", "dep:flate2", "dep:serde_json", "dep:zstd"]
+parquet = ["dep:parquet", "dep:flate2", "dep:serde_json", "dep:zstd", "dep:bytes"]
+# Only the reader program enables this: the hostile formats and their pre-scans.
+reader = ["parquet"]
 
 [dependencies]
+bytes = { version = "1", optional = true }
 calamine = { version = "0.41", features = ["dates"] }
 csv = "1"
 encoding_rs = "0.8"
@@ -24,6 +27,7 @@ parquet = { version = "=57.3.3", optional = true, default-features = false, feat
   "lz4",
 ] }
 quick-xml = "0.42"
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", optional = true }
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 zstd = { version = "0.13.6", optional = true, default-features = false }
@@ -32,6 +36,7 @@ zstd = { version = "0.13.6", optional = true, default-features = false }
 nix = { version = "0.30", default-features = false, features = ["fs"] }
 
 [dev-dependencies]
+cap = "0.1"
 rust_xlsxwriter = { version = "0.107", default-features = false }
 tempfile = "3"
 

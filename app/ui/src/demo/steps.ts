@@ -5,6 +5,7 @@ import { CONFIG_STEPS } from "./configSteps";
 import { button, byLabel, click, frames, typeInto, until } from "./drive";
 import { EDITOR_STEPS } from "./editorSteps";
 import { sendAgentEvent } from "./fake";
+import { FOLLOW_UP_STEPS } from "./followUpSteps";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
 import { VIEWER_STEPS } from "./viewerSteps";
 
@@ -174,6 +175,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...CHECK_STEPS,
   ...COMPOSER_STEPS,
   ...VIEWER_STEPS,
+  ...FOLLOW_UP_STEPS,
   ...EDITOR_STEPS,
   ...AGENT_STEPS,
   ...CONFIG_STEPS,

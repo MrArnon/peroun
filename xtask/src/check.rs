@@ -411,19 +411,184 @@ fn keep_tool_homes(c: &mut Command) {
     }
 }
 
+/// The gate's two test runs: the workspace without the reader, so the app's tests build
+/// `peroun-tables` without Parquet, then the reader and the tables crate with it.
+pub fn nextest_invocations() -> [Vec<&'static str>; 2] {
+    [
+        vec![
+            "nextest",
+            "run",
+            "--workspace",
+            "--exclude",
+            "peroun-reader",
+            "--locked",
+            "--no-tests=pass",
+        ],
+        vec![
+            "nextest",
+            "run",
+            "-p",
+            "peroun-reader",
+            "-p",
+            "peroun-tables",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    ]
+}
+
 fn nextest(root: &Path) -> Outcome {
+    let programs = match test_programs(root) {
+        Ok(p) => p,
+        Err(o) => return o,
+    };
+    let runs = match checked_invocations(root, nextest_invocations()) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    for args in &runs {
+        let mut c = cmd(root, "cargo", args);
+        c.envs(programs.iter().map(|(k, v)| (*k, v)));
+        if let Outcome::Fail(msg) = with_test_home(root, &mut c) {
+            return Outcome::Fail(msg);
+        }
+    }
+    Outcome::Pass
+}
+
+/// `text` without its terminal colour codes (`ESC [ … final`), which CI asks tools for.
+pub fn without_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.clone().next() == Some('[') {
+                chars.next();
+                for code in chars.by_ref() {
+                    if ('@'..='~').contains(&code) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+// The `peroun-tables` test binaries a `cargo nextest list` names, by the part after the crate.
+fn listed_binaries(list: &str) -> impl Iterator<Item = String> {
+    list.lines().filter_map(|line| {
+        let line = without_ansi(line);
+        let id = line.split_whitespace().next()?.trim_end_matches(':');
+        id.strip_prefix("peroun-tables::").map(str::to_string)
+    })
+}
+
+fn is_parquet_binary(binary: &str) -> bool {
+    binary.starts_with("parquet") && binary != "parquet_off"
+}
+
+/// Neither run's tests are compiled out: the first lists a `parquet_off` test and no Parquet
+/// one, the second a Parquet test and no `parquet_off` one.
+pub fn check_markers(first_list: &str, second_list: &str) -> Result<(), String> {
+    if !listed_binaries(first_list).any(|b| b == "parquet_off") {
+        return Err("the first test run lists no parquet_off test".into());
+    }
+    if listed_binaries(first_list).any(|b| is_parquet_binary(&b)) {
+        return Err("the first test run builds peroun-tables with parquet".into());
+    }
+    if !listed_binaries(second_list).any(|b| is_parquet_binary(&b)) {
+        return Err("the second test run lists no parquet test".into());
+    }
+    if listed_binaries(second_list).any(|b| b == "parquet_off") {
+        return Err("the second test run builds peroun-tables without parquet".into());
+    }
+    Ok(())
+}
+
+/// Cargo's build folder: `CARGO_TARGET_DIR` when set, else `<root>/target`.
+pub fn target_dir(root: &Path) -> PathBuf {
+    target_dir_from(root, std::env::var_os("CARGO_TARGET_DIR"))
+}
+
+/// A relative `CARGO_TARGET_DIR` is under the root, where the gate starts cargo.
+pub fn target_dir_from(root: &Path, set: Option<std::ffi::OsString>) -> PathBuf {
+    match set {
+        Some(dir) if !dir.is_empty() => root.join(dir),
+        _ => root.join("target"),
+    }
+}
+
+fn debug_program(root: &Path, name: &str) -> PathBuf {
+    target_dir(root)
+        .join("debug")
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// The reader and the fakes the tests start, built before the test runs; never copied into
+/// the app's folders.
+fn test_programs(root: &Path) -> Result<Vec<(&'static str, PathBuf)>, Outcome> {
     let mut c = cmd(
         root,
         "cargo",
         &[
-            "nextest",
-            "run",
-            "--workspace",
+            "build",
             "--locked",
-            "--no-tests=pass",
+            "-p",
+            "peroun-reader",
+            "-p",
+            "peroun-test-tools",
         ],
     );
-    with_test_home(root, &mut c)
+    if let Outcome::Fail(msg) = run(&mut c) {
+        return Err(Outcome::Fail(msg));
+    }
+    Ok(vec![
+        ("PEROUN_READER", debug_program(root, "peroun-reader")),
+        (
+            "PEROUN_FAKE_QUERY_TOOL",
+            debug_program(root, "fake-query-tool"),
+        ),
+    ])
+}
+
+/// A run's arguments as the `cargo nextest list` of the same tests; `list` takes no
+/// `--no-tests`.
+pub fn list_invocation<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    args.iter()
+        .filter(|a| !a.starts_with("--no-tests"))
+        .map(|a| if *a == "run" { "list" } else { *a })
+        .collect()
+}
+
+fn listed(root: &Path, args: &[&str]) -> Result<String, String> {
+    let list = list_invocation(args);
+    let out = cmd(root, "cargo", &list)
+        .env("CARGO_TERM_COLOR", "never")
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("could not list the tests: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`cargo {}` exited with {}",
+            list.join(" "),
+            out.status
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Lists both runs' tests and checks their markers.
+fn checked_invocations(
+    root: &Path,
+    runs: [Vec<&'static str>; 2],
+) -> Result<[Vec<&'static str>; 2], Outcome> {
+    let first = listed(root, &runs[0]).map_err(Outcome::Fail)?;
+    let second = listed(root, &runs[1]).map_err(Outcome::Fail)?;
+    check_markers(&first, &second).map_err(Outcome::Fail)?;
+    Ok(runs)
 }
 
 fn vitest(root: &Path) -> Outcome {
@@ -611,6 +776,41 @@ fn coverage(root: &Path) -> Outcome {
     Outcome::Pass
 }
 
+/// The gate's test runs under coverage, the second without the reader: a reader that has sealed
+/// itself cannot write its profile, and its tests ran in the nextest step.
+pub fn coverage_runs() -> [Vec<&'static str>; 2] {
+    let [first, _] = nextest_invocations();
+    [
+        first,
+        vec![
+            "nextest",
+            "run",
+            "-p",
+            "peroun-tables",
+            "--features",
+            "peroun-tables/reader",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    ]
+}
+
+/// The coverage runs before the report: `--no-report` keeps old profiles, so they are cleaned
+/// first.
+pub fn coverage_invocations<'a>(runs: &[Vec<&'a str>]) -> Vec<Vec<&'a str>> {
+    let mut out = vec![vec!["llvm-cov", "clean", "--workspace"]];
+    for run_args in runs {
+        let mut args = vec!["llvm-cov", "nextest", "--no-report"];
+        args.extend(
+            run_args
+                .iter()
+                .filter(|a| !matches!(**a, "nextest" | "run")),
+        );
+        out.push(args);
+    }
+    out
+}
+
 fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     let out = root.join("target/llvm-cov/summary.json");
     if let Some(dir) = out.parent()
@@ -618,22 +818,29 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     {
         return Outcome::Fail(format!("{}: {e}", dir.display()));
     }
-    let mut c = cmd(
-        root,
-        "cargo",
-        &[
-            "llvm-cov",
-            "nextest",
-            "--workspace",
-            "--locked",
-            "--no-tests=pass",
-            "--no-report",
-        ],
-    );
-    c.stdout(Stdio::null());
-    if let Outcome::Fail(msg) = run(&mut c) {
-        return Outcome::Fail(msg);
+    let programs = match test_programs(root) {
+        Ok(p) => p,
+        Err(o) => return o,
+    };
+    let runs = match checked_invocations(root, coverage_runs()) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    for args in coverage_invocations(&runs) {
+        let mut c = cmd(root, "cargo", &args);
+        c.envs(programs.iter().map(|(k, v)| (*k, v)));
+        c.stdout(Stdio::null());
+        let outcome = if args.contains(&"--no-report") {
+            with_test_home(root, &mut c)
+        } else {
+            run(&mut c)
+        };
+        if let Outcome::Fail(msg) = outcome {
+            return Outcome::Fail(msg);
+        }
     }
+    // Not `cargo llvm-cov report --json --summary-only`: it names every object on one command
+    // line, too long on Windows; llvm_cov exports the same summary through a response file.
     let per_dir = match crate::llvm_cov::export_summary(root)
         .and_then(|json| {
             fs::write(&out, &json).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -670,7 +877,8 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     }
     for dir in crates {
         let rel = dir.strip_prefix(root).unwrap_or(dir);
-        report(&rel.to_string_lossy(), rel, true);
+        let gated = !UNGATED_CRATES.iter().any(|c| rel == Path::new(c));
+        report(&rel.to_string_lossy(), rel, gated);
     }
     report("xtask", Path::new("xtask"), false);
     report("app/src-tauri", Path::new("app/src-tauri"), true);
@@ -683,6 +891,9 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         ))
     }
 }
+
+/// Test fakes, never shipped; and the reader, whose sealed child writes no profile.
+const UNGATED_CRATES: [&str; 2] = ["crates/peroun-test-tools", "crates/peroun-reader"];
 
 /// Entry points that only wire Tauri together and cannot run without a window.
 const UNGATED_FILES: [&str; 2] = ["app/src-tauri/src/ipc.rs", "app/src-tauri/src/lib.rs"];
@@ -758,6 +969,116 @@ fn lines_by_dir(json: &str, root: &Path) -> Result<BTreeMap<PathBuf, (u64, u64)>
 #[cfg(test)]
 mod step_tests {
     use super::*;
+
+    #[test]
+    fn the_build_folder_follows_cargo_target_dir() {
+        let root = Path::new("/work/peroun");
+        assert_eq!(target_dir_from(root, None), root.join("target"));
+        assert_eq!(target_dir_from(root, Some("".into())), root.join("target"));
+        assert_eq!(
+            target_dir_from(root, Some("build/out".into())),
+            root.join("build/out")
+        );
+        let elsewhere = std::env::temp_dir().join("peroun-target");
+        assert_eq!(
+            target_dir_from(root, Some(elsewhere.clone().into_os_string())),
+            elsewhere
+        );
+    }
+
+    #[test]
+    fn the_test_lists_take_no_no_tests_flag() {
+        for args in nextest_invocations() {
+            let list = list_invocation(&args);
+            assert_eq!(&list[..2], ["nextest", "list"], "{list:?}");
+            assert!(
+                !list.iter().any(|a| a.starts_with("--no-tests")),
+                "{list:?}"
+            );
+            assert_eq!(list.len(), args.len() - 1, "{list:?}");
+        }
+    }
+
+    #[test]
+    fn coverage_cleans_before_its_runs() {
+        let runs = nextest_invocations();
+        let all = coverage_invocations(&runs);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0], ["llvm-cov", "clean", "--workspace"]);
+        for args in &all[1..] {
+            assert_eq!(&args[..3], ["llvm-cov", "nextest", "--no-report"]);
+            assert!(!args.contains(&"run"), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn markers_read_the_binaries_of_a_real_list() {
+        let off = "peroun-tables csv_table::tests::fake\n\
+            peroun-tables::find_order find_over_sorted_parquet_and_csv\n\
+            peroun-tables::parquet_off parquet_is_refused_by_its_magic_or_its_name\n";
+        let on = "peroun-tables::find_order find_over_sorted_parquet_and_csv\n\
+            peroun-tables::parquet parquet_schema_and_rows\n\
+            peroun-reader::bin/peroun-reader serve::tests::fake\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        assert!(
+            check_markers(off, off).is_err(),
+            "a second run without parquet"
+        );
+        assert!(check_markers(on, on).is_err(), "a first run with parquet");
+        let both = format!("{off}{on}");
+        assert!(check_markers(off, &both).is_err());
+        assert!(check_markers(&both, on).is_err());
+    }
+
+    #[test]
+    fn markers_read_a_coloured_list() {
+        let off = "\x1b[35;1mperoun-tables::parquet_off\x1b[0m \x1b[36mfake_off\x1b[0m\n";
+        let on = "\x1b[35;1mperoun-tables::parquet\x1b[0m \x1b[36mfake_schema\x1b[0m\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        assert!(
+            check_markers(on, on).is_err(),
+            "a coloured first run with parquet"
+        );
+    }
+
+    #[test]
+    fn colour_codes_are_stripped() {
+        assert_eq!(
+            without_ansi("\x1b[2m│   └── \x1b[0mparquet v1"),
+            "│   └── parquet v1"
+        );
+        assert_eq!(without_ansi("plain \x1b[1;31mred\x1b[m"), "plain red");
+        assert_eq!(without_ansi("cut \x1b["), "cut ");
+    }
+
+    #[test]
+    fn coverage_leaves_the_sealed_reader_out() {
+        let runs = coverage_runs();
+        assert_eq!(runs[0], nextest_invocations()[0]);
+        let second = &runs[1];
+        assert!(!second.contains(&"peroun-reader"), "{second:?}");
+        assert!(
+            second
+                .windows(2)
+                .any(|w| w == ["--features", "peroun-tables/reader"]),
+            "{second:?}"
+        );
+        assert!(second.windows(2).any(|w| w == ["-p", "peroun-tables"]));
+        assert!(UNGATED_CRATES.contains(&"crates/peroun-reader"));
+    }
+
+    #[test]
+    fn markers_read_only_the_tables_crate() {
+        let off = "peroun-tables::parquet_off parquet_is_refused_by_its_magic_or_its_name\n\
+            peroun::parquet_note fake_note_is_shown\n";
+        let on = "peroun-tables::parquet parquet_schema_and_rows\n\
+            peroun-reader::parquet_off fake_reader_test\n";
+        assert_eq!(check_markers(off, on), Ok(()));
+        let elsewhere = "peroun-tables::csv fake_csv\nperoun-reader::parquet fake_reader\n";
+        assert!(check_markers(off, elsewhere).is_err());
+        let off_elsewhere = "peroun-docs::parquet_off fake\nperoun-tables::csv fake_csv\n";
+        assert!(check_markers(off_elsewhere, on).is_err());
+    }
 
     #[test]
     fn markdownlint_runs_in_fast_mode() {

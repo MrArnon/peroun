@@ -6,6 +6,7 @@ pub mod budget;
 pub mod bundle;
 pub mod changelog;
 pub mod check;
+pub mod cmaps;
 pub mod docker;
 pub mod hooks;
 pub mod licenses;

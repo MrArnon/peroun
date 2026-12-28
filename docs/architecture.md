@@ -15,6 +15,7 @@ speaks the Agent Client Protocol to other agent programs.
 │ (SQLite FTS5)     │ │  └ acp: other agents (Plan 6) │ │   and `claude mcp` (Plan 3)  │
 │                   │ │                               │ │ peroun-tables, peroun-docs   │
 │                   │ │                               │ │ peroun-edit, peroun-lsp      │
+│                   │ │                               │ │ peroun-reader (a process)    │
 └───────────────────┘ └───────────────────────────────┘ └──────────────────────────────┘
 ```
 
@@ -30,15 +31,18 @@ speaks the Agent Client Protocol to other agent programs.
 | Agent sidecar | `AgentBackend` implementations: the default agent's SDK, and `acp/` for other agent programs | 2, 6 |
 | `peroun-cli` | Drives the agent's own CLI for plugins, marketplaces and MCP servers | 3 |
 | `peroun-secrets` | OS keychain entries for connection profiles and MCP server values; the key helpers | 2, 3 |
-| `peroun-tables` | Streams CSV and TSV and reads `.xlsx` sheets for the table viewer, within memory bounds; sort and find | 4 |
+| `peroun-tables` | Streams CSV and TSV and reads `.xlsx` sheets for the table viewer, within memory bounds; sort, find and filters; result tables; behind its `reader` feature, Parquet, `.xls`, `.xlsb` and `.ods` with their pre-scans, for the reader process only | 4, 4b |
+| `peroun-reader` | The reader process: a program of its own that reads one isolated table file, or draws one Windows preview, under a memory cap and a seal | 4b |
+| `peroun-reader-protocol` | The reader's requests and answers, its line codec and every reader and preview limit; the app depends on it, never on `peroun-reader` | 4b |
+| `peroun-test-tools` | Test programs only, such as the fake query tool; never shipped | 4b |
 | `peroun-docs` | Reads notebooks and slide decks into bounded models; checks a DOCX archive before the web view unpacks it | 4 |
-| Viewers | The core's access rule, kinds and reads (`app/src-tauri/src/viewer/`), and a lazy view per kind in `app/ui` | 4 |
+| Viewers | The core's access rule, kinds and reads, the reader pool, the query tool, reject and drops (`app/src-tauri/src/viewer/`), and a lazy view per kind in `app/ui`, with review, filters, SQL and slides | 4, 4b |
 | `peroun-edit` | Hashes, encodes and atomically replaces an edited file; compares unsaved text with the file on disk | 5 |
 | `peroun-lsp` | The bounded language-server client: the language table, message framing, capped decoders, documents and server processes | 5 |
 | Editor | The viewer tab's edit mode on a lazy editor library, the file tree, quick open, search in files, the staged view, and language features (`app/src-tauri/src/editor/`, `app/ui/src/editor/`) | 5 |
 | `peroun-agents` | The agent table, custom agents, `agents.json` and its consented programs, and resolving an agent id to a launch | 6 |
 | Other agents | Consent dialogs, starts, listings and checks in the core (`app/src-tauri/src/agents/`, `agent/acp.rs`); the agent choice, cards, badges and Settings → Agents in `app/ui/src/agents/` | 6 |
-| `peroun-winproc` | Windows job objects and process start times; the only crate allowed `unsafe` code | 7 |
+| `peroun-winproc` | Windows job objects and process start times, and the shell's image factory for still previews; with `peroun-reader`'s allocator, the only `unsafe` code | 7, 4b |
 | `peroun-config` | The agent's configuration levels and locations, the scan of its files, settings parsed with spans and edited in place, shape and front matter checks, hooks, code and guard keys, and masking | 8 |
 | Configuration view | The config write rule, previews, backups, turned-off hooks, test-runs, native confirmations and restart notices in the core (`app/src-tauri/src/config/`); the view, forms, hook editor and review dialog in `app/ui/src/config/` | 8 |
 
@@ -48,8 +52,12 @@ speaks the Agent Client Protocol to other agent programs.
 first. It builds the interface and the sidecar, stages the compiled sidecar with the one runtime
 package it imports (the agent SDK, without its per-platform CLI packages, since the app runs the
 user's own `claude`) and builds the two key helpers, `peroun-key` and `peroun-mcp-env`, for the
-target. The bundle ships the sidecar under `sidecar/` in the app's resources, the key helpers next
-to the app binary, and the license files. At start the app runs `sidecar/main.js` from its
+target, and builds the reader, `peroun-reader`, in a cargo invocation of its own, so the app's
+build never turns on the Parquet code. The bundle ships the sidecar under `sidecar/` in the app's
+resources, the key helpers and the reader next to the app binary (named in
+`tauri.release.conf.json`; the portable Windows archive holds `peroun-reader.exe`), and the
+license files. The release check `app_tree_has_no_parquet` reads the app's dependency tree for
+each target. At start the app runs `sidecar/main.js` from its
 resources when it is there, and the development build in the source tree otherwise. Node.js is not
 bundled: the app looks for `node` on `PATH`, the login shell's `PATH` and the usual
 version-manager folders.
@@ -133,7 +141,8 @@ What Peroun starts ends with whatever owns it.
   lead a process group of their own, and ending one signals the whole group. A child that starts
   a new group of its own may outlive it.
 - **Windows: job objects.** Peroun puts each sidecar and each terminal's process in a job
-  object as soon as it starts, before the sidecar gets its first request. The job permits no
+  object as soon as it starts (a reader process and a query tool run get one too; see
+  [The reader process](#viewers)), before the sidecar gets its first request. The job permits no
   breakaway and ends every process in it when it is terminated or its last handle closes, so a
   tree ends even when its root has already exited, and the app's exit or crash ends it too. A
   program under `node`'s own job that breaks away climbs to Peroun's job and stays there. When
@@ -142,10 +151,13 @@ What Peroun starts ends with whatever owns it.
   (one that could not be made or joined, logged once), and for language servers, CLI runs and git
   runs, `taskkill /T` ends the tree by its root's pid. Start times that guard a recorded pid come
   from a system call.
-- **The one `unsafe` crate.** `peroun-winproc` wraps those calls over `windows-sys` in one file,
-  `src/windows.rs`, with one system call and a `// SAFETY:` comment per `unsafe` block and every
-  handle owned by a type that closes it on drop. Every other crate keeps the workspace's
-  `forbid(unsafe_code)`; the gate's `unsafe code` step holds the exception to AGENTS.md's table
+- **`unsafe` code.** `peroun-winproc` wraps those calls over `windows-sys` in `src/windows.rs`,
+  and the shell's image factory, a COM interface reached through the `windows` crate, in
+  `src/thumbnail.rs`, with a `// SAFETY:` comment per `unsafe` block and every handle owned by a
+  type that closes it on drop. `peroun-reader`'s `src/alloc.rs` holds one `unsafe impl
+  GlobalAlloc` around its capped allocator, so a refused allocation exits instead of aborting.
+  Every other crate keeps the workspace's `forbid(unsafe_code)`; the gate's `unsafe code` step
+  holds the exceptions to AGENTS.md's table
   ([ADR 0017](adr/0017-windows-process-control.md)).
 
 ## Plugins and MCP manager
@@ -237,7 +249,10 @@ Read-only tabs for the files sessions touch. The design and its decisions are in
 - **The access rule.** `viewer_open` admits a path only when, before it is resolved, it is
   absolute, holds no `..` and lies under a known folder (known repositories and open session
   folders), is a file the core resolved for a chat link, or a file the core granted in this run
-  (its own Open File… dialog, `viewer_pick`, or a relative open from a granted file); then its
+  (its own Open File… dialog, `viewer_pick`, or a relative open from a granted file), or a file
+  the system dropped on a pane (`viewer_open_dropped` claims it from the attachments' drop log,
+  each path once within 60 s, and `ViewerState::admit_dropped` makes the file its own root, so
+  its neighbours do not load; Open File… keeps the picked file's folder as its root); then its
   canonical form must be a regular file inside that root. Links and the viewer share one lexical
   check. The answer is an opaque viewer id that keeps its root; every later read names the id,
   never a path, and checks the root again. At most 256 ids are open; an id a tab reads is never
@@ -254,19 +269,90 @@ Read-only tabs for the files sessions touch. The design and its decisions are in
 - **`peroun-tables`.** Streams CSV and TSV and reads `.xlsx` sheets behind a ZIP guard (entries,
   declared and counted unpacked sizes, the packing ratio), a bound on shared strings and on the
   sheet's box, and page and sample budgets. The table commands (`table_open`, `_rows`, `_status`,
-  `_sort`, `_find`, `_select_sheet`, `_set_header`, `_close`) run off the IPC thread; at most 16
-  tables are open. Legacy `.xls`, `.xlsb`, `.ods` and Parquet are `other`; a Parquet reader stays
-  behind the off-by-default `parquet` feature until a separate reader process can bound it.
+  `_sort`, `_find`, `_filter`, `_select_sheet`, `_set_header`, `_close`) run off the IPC thread;
+  at most 16 tables are open, result tables included. Filters (`filter.rs`) hold column
+  conditions and an any-cell text, all of which must hold, and keep a list of the matching rows'
+  numbers up to 5,000,000 rows; sort and find then work inside it. An in-process table filters
+  on a worker thread and shows the rows found so far.
+- **Table routing.** `TableState` keeps a `Box<dyn TableOps>` per table id, so a table read in
+  the app, a table read in a reader process (`ReaderTable`) and a result table share every table
+  command. `table_open` sends a file to the reader pool when its kind is `table` (from its bytes)
+  and its extension is `.parquet`, `.xls`, `.xlsb` or `.ods`; everything else opens in process.
+  The app is built without `peroun-tables`' `parquet` and `reader` features, so a misnamed file
+  of those formats answers "not supported" in process, and no hostile parser runs in the app.
+- **The reader process.** `viewer/isolated.rs`'s `ReaderPool` is the only code that starts
+  `peroun-reader`: one per isolated table, at most 4 (the least recently used ends first, its view
+  saying "Closed to make room; Reload"), plus one Windows preview at a time outside that count; a
+  reader idle for 300 s ends and the next request starts it again at the view's place. It starts
+  as an argument list with `--serve`, an empty environment (on Windows only `SystemRoot`) and the
+  app's temporary folder; requests and answers are one JSON line each (`peroun-reader-protocol`,
+  at most 32 MiB). Its standard error is read to its end and dropped, as it may quote document
+  text. The reader's global allocator caps its heap at 1 GiB and exits with status 86 when it
+  refuses; on Linux it also sets a 4 GiB address-space limit, and on Windows the host puts it in a
+  job with a 1.5 GiB memory limit, one active process, kill on close, and an unhandled exception
+  ending it at once. It opens the file with `peroun-tables`' grant rules, then seals itself before
+  it reads a row: on Unix every descriptor hole filled with `/dev/null`, no file write
+  (`RLIMIT_FSIZE` 0) and no new descriptor, on Linux also no new process (`RLIMIT_NPROC` 0) and no
+  new privileges; on Windows the job's one-process limit stands for the seal. An `.xls`, `.xlsb`
+  or `.ods` workbook is still parsed before the seal, which Plan 4c moves after it. Each step has
+  a time limit (start 10 s, open 60 s, a page 30 s, sort, filter and find 120 s); past it, or on a
+  crash or a broken line, the host ends the reader and the view offers the default app. A filter
+  in a sealed reader runs inline, since a sealed Linux reader cannot start a thread. `.xls`,
+  `.xlsb` and `.ods` are pre-scanned first by Peroun's own compound-file, record and streaming XML
+  readers, which refuse a forged size before the sheet library allocates for it. The seal stops a
+  parser's logic bugs, not code run through a memory-safety bug; it is not an operating-system
+  sandbox.
+- **SQL.** `viewer/query.rs` finds the query tool (`duckdb`, 1.2.0 or later) on the login
+  shell's `PATH` at start, or takes the one picked in the core's own dialog (`viewers.json`,
+  written only by Choose… and Use found). `table_query` takes the table's `TableSource` (path,
+  delimiter, header), starts the tool as an argument list in a new private scratch folder with
+  `config::run::run_vars`' environment, and writes a prelude to its standard input: the
+  settings that turn off extension loading, the load of the one file as `t`, then external
+  access off, the configuration locked, `.safe_mode` and a sentinel row, before the owner's SQL.
+  Only the result after the sentinel's is read, so a run that stopped before the lock shows the
+  tool's error. Output is capped (16 MiB, 64 KiB of errors), a run lasts at most 60 s and two
+  run at once; the scratch folder is removed after. The result becomes a result table
+  (`memory_table.rs`) under a table id of its own.
 - **`peroun-docs`.** `notebook_read` streams a notebook into a bounded model (cells, outputs,
   images, ANSI removed) and `slides_read` reads a deck into an outline with notes. Before
   `viewer_bytes` hands a DOCX to the web view, `check_docx_package` bounds its archive and its
   XML and refuses an archive that another reader would list differently.
 - **The quick preview.** On macOS `viewer_quick_look` runs `/usr/bin/qlmanage -p` as an argument
-  list off the main thread, replaces an open preview and stops it when Peroun quits.
+  list off the main thread, replaces an open preview and stops it when Peroun quits. On Linux a
+  thread started at launch lists the session bus's names with `gdbus` (only when
+  `DBUS_SESSION_BUS_ADDRESS` is set, starting nothing), and where the desktop's previewer is
+  found, the same command calls its `ShowFile` with the file's percent-encoded URI.
+- **System previews on Windows.** `viewer_system_preview` asks the reader pool for a one-shot
+  reader that draws a still image (at most 1,024 px, 16 MiB, 20 s) through the shell's image
+  factory, thumbnails only, never a type's icon; shell links and shortcuts and files kept in the
+  cloud are refused before the shell is asked. The answer is PNG bytes, shown like any image.
+- **Documents.** `slides_layout` reads a deck's shapes, text, pictures, tables and backgrounds
+  into a bounded layout model (`peroun-docs`' `layout.rs`), and `slides_media` answers only the
+  pictures it names. `notebook_read` adds ANSI spans and widget trees read from the notebook's
+  saved state. `viewer_pdf_cmap` answers a standard character map by name from the frontend
+  files the app embeds, so the PDF library never fetches a URL. An HTML file's relative
+  stylesheets, images and fonts are inlined by the view, which parses the file with `DOMParser`
+  (nothing loads or runs) and reads each file through `viewer_open_relative` and `viewer_bytes`.
+- **The review path.** The core sends each hunk of `git_file_diff_full` with its `changes`
+  (`peroun_git::hunks::changes`: the runs of the whole-file hunk, each with a fingerprint, a
+  SHA-256 of its old start and its lines), so the view never hashes. Comments and accept marks
+  live in the webview: comments in the tab's review store, marks in the window's memory by
+  repository, path and fingerprint. "Send to session" goes through `SessionLinksContext`, which
+  the workspace provides beside the open-file context: `reviewSessions` lists the open sessions
+  whose folder holds the file and `sendToSession` appends the review text to that session's
+  draft, which only the owner sends. Reject calls `viewer_change_revert` with the change's
+  reference and the hash `viewer_text` answered: `change_revert_with` re-reads the file, checks
+  the hash, asks git for the same diff, finds the change by its fingerprint, rebuilds the text
+  and saves it through `editor_save_routed`, so the editor's write rule, or Plan 8's config write
+  rule with its confirmations, applies. Its answer holds the text from before, which Undo writes
+  back through `editor_save` while the file still has the hash the reject wrote.
 - **Lazy views.** The first chunk holds only the viewer slot and the open-file context.
   `ViewerView` (header, router, errors, the stamp poll) and one view per kind (`CodeView`,
   `TableView`, `ImageView`, `PdfView`, `MarkdownView`, `HtmlView`, `NotebookView`, `DocxView`,
-  `PptxView`) are lazy chunks; their shared parts are `viewerShared`. Code is tokenized in a
+  `PptxView`) are lazy chunks; their shared parts are `viewerShared`. The review parts
+  (`ReviewParts`), the SQL bar (`SqlBar`), the slides (`SlideView`) and the system preview
+  (`SystemPreview`, loaded only on Windows) are lazy chunks of their own, as is the app
+  framework's webview module a pane loads on its first drop. Code is tokenized in a
   lazy worker; the PDF library, its worker and two image decoders, and the DOCX library, load
   only with their views. Each has a budget in `app/ui/lazy-chunks.d/`, and the gate fails a lazy
   chunk without one.

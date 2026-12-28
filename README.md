@@ -39,13 +39,22 @@ fast and stays light. Everything stays on your machine.
 - **Change review.** A Changes tab lists the files a session touched, or every change in its
   folder, with a diff against the last commit. Hidden and right-to-left characters show as visible
   marks. Background commands and helper agents show in a tasks panel, where you can stop them.
-- **File viewers.** Open a file from a chat link at its line, from the Changes view or with
-  File → Open File…, in a read-only tab: code with syntax colours, find and its changes against
-  the last commit, inline or side by side; CSV, TSV and `.xlsx` tables in a grid you can sort and
-  search, even with millions of rows; images and PDF files with zoom, page jump and find;
-  rendered Markdown and HTML; notebooks with their outputs; DOCX pages and a PPTX slide outline.
-  Nothing in a file runs or loads from outside. On macOS, the system's quick preview is one key
-  away. Parquet, `.xls`, `.xlsb` and `.ods` files open in your default app for now.
+- **File viewers.** Open a file from a chat link at its line, from the Changes view, with
+  File → Open File… or by dropping it on a pane, in a read-only tab: code with syntax colours,
+  find and its changes against the last commit, inline or side by side; CSV, TSV, `.xlsx`,
+  Parquet, `.xls`, `.xlsb` and `.ods` tables in a grid you can sort and search, even with
+  millions of rows; images, and PDF files with zoom, page jump, find and their outline; rendered
+  Markdown, and HTML with the stylesheets, images and fonts beside it; notebooks with their
+  outputs, widgets and terminal colours; DOCX pages and PPTX slides drawn with their layout.
+  Nothing in a file runs or loads from outside. The system's quick preview is one key away on
+  macOS, and on Linux where the desktop has one; Windows draws a still preview of other files.
+- **Review in the viewer.** Comment on any line or range of a file or its diff and send the
+  comments, with the lines they name, into a session's message box for you to send. Accept each
+  change as reviewed, or reject it back to the last commit, with an undo.
+- **Filter and query tables.** Filter any table by column and by any cell's text, and run SQL on
+  a file through your own installed query tool, locked to that one file. Formats that are hard to
+  read safely open in a separate process whose memory is capped, so a broken file never takes
+  the app down.
 - **Edit in place.** Press Edit in a code, Markdown or HTML tab, or open a file from the file
   tree, quick open or a search result, and change it with multiple cursors, find and replace, the
   viewer's syntax colours and its changes against the last commit. ⌘S or Ctrl+S saves the whole

@@ -119,6 +119,75 @@ fn ole_header() -> Vec<u8> {
     bytes
 }
 
+const FREE: u32 = 0xFFFF_FFFF;
+const END: u32 = 0xFFFF_FFFE;
+
+fn put(out: &mut [u8], at: usize, value: u32) {
+    out[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn cfb_entry(name: &str, kind: u8, right: u32, child: u32, start: u32, size: u32) -> Vec<u8> {
+    let mut entry = vec![0u8; 128];
+    let units: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    entry[..units.len()].copy_from_slice(&units);
+    let len = if name.is_empty() {
+        0
+    } else {
+        units.len() as u16 + 2
+    };
+    entry[64..66].copy_from_slice(&len.to_le_bytes());
+    entry[66] = kind;
+    entry[67] = 1;
+    put(&mut entry, 68, FREE);
+    put(&mut entry, 72, right);
+    put(&mut entry, 76, child);
+    put(&mut entry, 116, start);
+    put(&mut entry, 120, size);
+    entry
+}
+
+// A version 3 compound file: one FAT sector, one directory sector, then a 4,096-byte stream
+// for each name.
+fn compound(names: &[&str]) -> Vec<u8> {
+    assert!(names.len() <= 3);
+    let mut out = vec![0u8; 512];
+    out[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+    for (at, v) in [(24, 0x003Eu16), (26, 3), (28, 0xFFFE), (30, 9), (32, 6)] {
+        out[at..at + 2].copy_from_slice(&v.to_le_bytes());
+    }
+    for (at, v) in [(44, 1), (48, 1), (56, 4096), (60, END), (68, END)] {
+        put(&mut out, at, v);
+    }
+    put(&mut out, 76, 0);
+    for i in 1..109 {
+        put(&mut out, 76 + i * 4, FREE);
+    }
+    let mut fat = vec![FREE; 128];
+    fat[0] = 0xFFFF_FFFD;
+    fat[1] = END;
+    for (i, slot) in fat.iter_mut().enumerate().skip(2).take(8 * names.len()) {
+        *slot = if (i - 2) % 8 == 7 { END } else { i as u32 + 1 };
+    }
+    out.extend(fat.iter().flat_map(|v| v.to_le_bytes()));
+    let child = if names.is_empty() { FREE } else { 1 };
+    out.extend(cfb_entry("Root Entry", 5, FREE, child, END, 0));
+    for (i, name) in names.iter().enumerate() {
+        let right = if i + 1 < names.len() {
+            i as u32 + 2
+        } else {
+            FREE
+        };
+        out.extend(cfb_entry(name, 2, right, FREE, 2 + 8 * i as u32, 4096));
+    }
+    for _ in names.len()..3 {
+        out.extend(cfb_entry("", 0, FREE, FREE, 0, 0));
+    }
+    for _ in names {
+        out.extend(b"fake".repeat(1024));
+    }
+    out
+}
+
 #[test]
 fn kinds_come_from_bytes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -127,9 +196,9 @@ fn kinds_come_from_bytes() {
         ("alpha.csv", "table"),
         ("beta.tsv", "table"),
         ("gamma.xlsx", "table"),
-        ("delta.ods", "other"),
-        ("epsilon-gzip.parquet", "other"),
-        ("epsilon-zstd.parquet", "other"),
+        ("delta.ods", "table"),
+        ("epsilon-gzip.parquet", "table"),
+        ("epsilon-zstd.parquet", "table"),
         ("iota.pdf", "pdf"),
         ("nu.png", "image"),
         ("nu.jpg", "image"),
@@ -157,10 +226,12 @@ fn kinds_come_from_bytes() {
     let mut binary_md = b"# Title".to_vec();
     binary_md.push(0);
     let ole = ole_header();
+    let book = compound(&["Workbook"]);
     let cases: &[(&str, &[u8], &str)] = &[
         ("cells.tab", table, "table"),
         ("late.pdf", pdf_late, "pdf"),
-        ("legacy.xls", &ole, "other"),
+        ("legacy.xls", &book, "table"),
+        ("bare.xls", &ole, "other"),
         ("notes.md", b"# Fake notes\n", "markdown"),
         ("notes.markdown", b"# Fake notes\n", "markdown"),
         ("notes.mdown", b"# Fake notes\n", "markdown"),
@@ -255,7 +326,7 @@ fn zip_kinds_by_part() {
         ("word/document.xml", "docx"),
         ("ppt/presentation.xml", "pptx"),
         ("xl/workbook.xml", "table"),
-        ("xl/workbook.bin", "other"),
+        ("xl/workbook.bin", "table"),
         ("docs/readme.txt", "other"),
     ]
     .into_iter()
@@ -265,7 +336,7 @@ fn zip_kinds_by_part() {
         assert_eq!(kind_of(dir, &format!("case-{i}.zip"), &zip), kind, "{part}");
     }
     let ods = stored_zip(&[("mimetype", ODS), ("content.xml", XML)]);
-    assert_eq!(kind_of(dir, "sheet.zip", &ods), "other");
+    assert_eq!(kind_of(dir, "sheet.zip", &ods), "table");
 
     assert_eq!(MAX_ZIP_ENTRIES, 10_000);
     let names: Vec<String> = (0..MAX_ZIP_ENTRIES).map(|i| format!("f/{i}.xml")).collect();
@@ -381,5 +452,70 @@ fn limits_per_kind() {
         assert_eq!(facts.too_large, too_large, "{file}");
         assert_eq!(facts.bytes, len, "{file}");
         assert_eq!(name(facts.kind), "code", "{file}");
+    }
+}
+
+#[test]
+fn isolated_formats_are_tables() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let tables = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/viewers-4b/tables");
+    for file in [
+        "phi.xls",
+        "phi.xlsb",
+        "phi.ods",
+        "wide.parquet",
+        "bomb.parquet",
+    ] {
+        let bytes = fs::read(tables.join(file)).unwrap();
+        assert_eq!(kind_of(dir, file, &bytes), "table", "{file}");
+        for misleading in ["notes.txt", "report.docx", "blob.bin", "sheet.xlsx"] {
+            let name = format!("{file}-{misleading}");
+            assert_eq!(kind_of(dir, &name, &bytes), "table", "{name}");
+        }
+    }
+
+    let cases: &[(&str, Vec<u8>, &str)] = &[
+        ("workbook.xls", compound(&["Workbook"]), "table"),
+        ("book.bin", compound(&["Book"]), "table"),
+        ("second.dat", compound(&["Fake", "Workbook"]), "table"),
+        ("words.xls", compound(&["WordDocument"]), "other"),
+        ("empty.xls", compound(&[]), "other"),
+        (
+            "binary.zip",
+            stored_zip(&[("[Content_Types].xml", XML), ("xl/workbook.bin", XML)]),
+            "table",
+        ),
+        (
+            "spreadsheet.bin",
+            stored_zip(&[("mimetype", ODS), ("content.xml", XML)]),
+            "table",
+        ),
+        (
+            "late-mimetype.ods",
+            stored_zip(&[("content.xml", XML), ("mimetype", ODS)]),
+            "other",
+        ),
+        (
+            "text.ods",
+            stored_zip(&[
+                ("mimetype", b"application/vnd.oasis.opendocument.text"),
+                ("content.xml", XML),
+            ]),
+            "other",
+        ),
+    ];
+    for (file, bytes, kind) in cases {
+        assert_eq!(kind_of(dir, file, bytes), *kind, "{file}");
+    }
+
+    let text: &[(&str, &[u8])] = &[
+        ("notes.xls", b"name,amount\nfake,1\n"),
+        ("notes.xlsb", b"fake notes, not a workbook\n"),
+        ("notes.ods", b"fake notes, not a spreadsheet\n"),
+        ("notes.parquet", b"PAR1 fake notes, not columns\n"),
+    ];
+    for (file, bytes) in text {
+        assert_eq!(kind_of(dir, file, bytes), "code", "{file}");
     }
 }

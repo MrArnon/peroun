@@ -66,7 +66,7 @@ fn repository_declares_extensions_view() {
         ("NewSessionDialog", 3),
         ("ProfileForm", 3),
         ("SessionMenu", 4),
-        ("SettingsView", 3),
+        ("SettingsView", 4),
         ("TasksPanel", 6),
         ("TranscriptView", 2),
         ("attaching", 3),

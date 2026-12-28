@@ -5,6 +5,7 @@ import type { WordPart } from "../../chat/wordDiff";
 import { TokenRuns } from "../tokens/CodeBlock";
 import type { Token } from "../tokens/tokenize";
 import { ChangeGutter, type GutterKind } from "./changes/Gutter";
+import type { RowAttrs } from "./review";
 
 export type LineMark = { start: number; end: number; current: boolean; change?: boolean };
 
@@ -86,15 +87,21 @@ type RowProps = {
   marks: LineMark[];
   target: boolean;
   change?: LineChange;
+  attrs?: RowAttrs;
+  extra?: ReactNode;
 };
 
-export function LineRow({ number, tokens, marks, target, change }: RowProps) {
+export function LineRow({ number, tokens, marks, target, change, attrs, extra }: RowProps) {
   const tint = change?.kind ? " diff-add" : "";
   return (
-    <div className={`code-line${tint}${target ? " line-target" : ""}`}>
+    <div
+      {...attrs}
+      className={`code-line${tint}${target ? " line-target" : ""}${attrs?.className ?? ""}`}
+    >
       <span className="code-gutter" aria-hidden="true">
         {number}
       </span>
+      {extra}
       {change ? <ChangeGutter {...change} /> : null}
       <span className="code-text">
         <LineText tokens={tokens} marks={marks} />
@@ -103,12 +110,15 @@ export function LineRow({ number, tokens, marks, target, change }: RowProps) {
   );
 }
 
-export function RemovedRow({ line }: { line: Marked }) {
+type Extra = { attrs?: RowAttrs; extra?: ReactNode };
+
+export function RemovedRow({ line, attrs, extra }: { line: Marked } & Extra) {
   return (
-    <div className="code-line diff-del">
+    <div {...attrs} className={`code-line diff-del${attrs?.className ?? ""}`}>
       <span className="code-gutter code-gutter-old" aria-hidden="true">
         {line.oldNo}
       </span>
+      {extra}
       <ChangeGutter kind="removed" deletion={false} folded={false} />
       <span className="code-text">
         <MarkedText line={line} />
@@ -118,10 +128,11 @@ export function RemovedRow({ line }: { line: Marked }) {
 }
 
 /** The place after the last line, for removals at the end of the file. */
-export function EndRow({ folded }: { folded: boolean }) {
+export function EndRow({ folded, extra }: { folded: boolean; extra?: ReactNode }) {
   return (
     <div className="code-line code-end">
       <span className="code-gutter" aria-hidden="true" />
+      {extra}
       <ChangeGutter kind={null} deletion folded={folded} />
     </div>
   );

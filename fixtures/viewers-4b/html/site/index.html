@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fake page with its files</title>
+<base href="http://127.0.0.1:47801/base/">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="http://127.0.0.1:47801/remote.css">
+<link rel="stylesheet" href="//127.0.0.1:47801/protocol-relative.css">
+<link rel="stylesheet" href="../outside/secret.css">
+<link rel="icon" href="img/pic.png">
+<style>@import "css/imported.css"; @import url(http://127.0.0.1:47801/style-import.css);
+@font-face { font-family: Fake; src: url("fonts/fake.woff2") format("woff2"), url(fonts/fake.ttf); }
+.inline-bg { background: url(img/pic.png); width: 8px; height: 8px; }
+.remote-bg { background-image: url(http://127.0.0.1:47801/remote-bg.png); }</style>
+<link rel="stylesheet" href="css/closer.css">
+<script src="js/app.js"></script>
+</head>
+<body>
+<h1 class="from-main">Fake page</h1>
+<p class="from-import from-deep">Styled by imports</p>
+<img id="plain" src="img/pic.png" alt="plain">
+<img id="srcset" srcset="img/pic.png 1x, img/pic-2x.png 2x" alt="srcset">
+<img id="srcset-remote-first" srcset="http://127.0.0.1:47801/first.png 1x, img/pic.png 2x" alt="remote first">
+<picture><source srcset="img/pic-2x.png"><img id="picture" src="img/pic.png" alt="nested"></picture>
+<input type="image" src="img/pic.png" alt="input">
+<video poster="img/pic.png" src="media/clip.mp4"><track kind="captions" src="media/clip.vtt"></video>
+<audio src="media/sound.mp3"><track kind="captions" src="media/sound.vtt"></audio>
+<svg width="8" height="8"><title>Fake drawing</title><image href="img/pic.png" width="8" height="8"/><image xlink:href="img/pic-2x.png" width="8" height="8"/></svg>
+<div class="inline-bg" style="background-image: url('img/pic-2x.png')"></div>
+<img id="outside" src="../outside/secret.png" alt="outside">
+<img id="absolute" src="/etc/fake.png" alt="absolute">
+<img id="remote" src="http://127.0.0.1:47801/remote.png" alt="remote">
+<img id="data" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII=" alt="data">
+<iframe title="Fake frame" src="frame.html"></iframe>
+<object title="Fake object" data="img/pic.png"></object>
+<embed title="Fake embed" src="img/pic.png">
+<a href="other.html">Another fake page</a>
+<script>parent.__ran = 2; fetch("http://127.0.0.1:47801/inline-script");</script>
+</body></html>

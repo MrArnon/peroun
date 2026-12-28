@@ -228,7 +228,7 @@ fn the_repository_follows_the_unsafe_rule() {
         .into_iter()
         .map(|e| e.krate)
         .collect();
-    assert_eq!(krates, vec!["peroun-winproc"]);
+    assert_eq!(krates, vec!["peroun-winproc", "peroun-reader"]);
 }
 
 #[test]

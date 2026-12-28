@@ -26,6 +26,7 @@ peroun-index = { path = "../../crates/peroun-index" }
 peroun-paths = { path = "../../crates/peroun-paths" }
 peroun-secrets = { path = "../../crates/peroun-secrets" }
 peroun-pty = { path = "../../crates/peroun-pty", default-features = false }
+peroun-reader-protocol = { path = "../../crates/peroun-reader-protocol" }
 peroun-tables = { path = "../../crates/peroun-tables" }
 peroun-docs = { path = "../../crates/peroun-docs" }
 peroun-edit = { path = "../../crates/peroun-edit" }

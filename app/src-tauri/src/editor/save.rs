@@ -354,6 +354,20 @@ async fn blocking<T: Send + 'static>(
     .map_err(|_| failed.to_string())?
 }
 
+/// Why a config file opens read-only: a ruled level, or a plugin's item.
+pub fn config_refusal(
+    config: &ConfigState,
+    roots: &Roots,
+    known: &[PathBuf],
+    path: &Path,
+) -> Option<String> {
+    config_route(path, roots, known)
+        .and_then(Result::ok)
+        .and_then(|e| rulings::refusal(&config.rulings, path, e.level))
+        .map(str::to_string)
+        .or_else(|| plugin_items::read_only_line(&config.plugin_files, path))
+}
+
 #[tauri::command]
 pub async fn editor_open(app: AppHandle, id: String) -> Result<EditorText, String> {
     blocking(app, UNREADABLE, move |app, state| {
@@ -363,14 +377,7 @@ pub async fn editor_open(app: AppHandle, id: String) -> Result<EditorText, Strin
         let roots = roots(&crate::config::agent_env(app)?, None);
         let known = known_folders(app);
         let config = app.try_state::<ConfigState>();
-        let refused = |p: &Path| {
-            let config = config.as_deref()?;
-            config_route(p, &roots, &known)
-                .and_then(Result::ok)
-                .and_then(|e| rulings::refusal(&config.rulings, p, e.level))
-                .map(str::to_string)
-                .or_else(|| plugin_items::read_only_line(&config.plugin_files, p))
-        };
+        let refused = |p: &Path| config_refusal(config.as_deref()?, &roots, &known, p);
         editor_open_routed(state, &id, &known, &roots, &refused)
     })
     .await

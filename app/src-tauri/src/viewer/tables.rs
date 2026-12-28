@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use peroun_tables::{Format, Info, Table, TableError};
-use serde::{Deserialize, Serialize};
+pub use peroun_reader_protocol::CellRef;
+use peroun_tables::{Format, Info, IsolatedFormat, Table, TableError, TableFilter, TablePage};
+use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use super::access::granted;
+use super::ViewKind;
+use super::access::ViewerState;
+use super::isolated::{ReaderPool, open_isolated};
 
 pub const MAX_OPEN_TABLES: usize = 16;
 const PAGE_LIMIT: u32 = 500;
@@ -33,6 +36,7 @@ pub enum TableFormat {
     Tsv,
     Xlsx,
     Xlsm,
+    Xls,
     Xlsb,
     Ods,
     Parquet,
@@ -68,6 +72,9 @@ pub struct TableInfo {
     pub encoding: Option<String>,
     pub sort: Option<TableSort>,
     pub note: Option<String>,
+    pub isolated: bool,
+    pub filtered: Option<u64>,
+    pub filtering: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -75,13 +82,79 @@ pub struct TableInfo {
 pub struct TableRows {
     pub offset: u64,
     pub rows: Vec<Vec<Option<String>>>,
+    /// The file's row number of each row sent.
+    pub numbers: Vec<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CellRef {
-    pub row: u64,
-    pub column: u32,
+/// A table's calls, served in this process or by a reader process.
+pub trait TableOps: Send {
+    fn info(&self) -> Result<Info, String>;
+    fn select_sheet(&mut self, sheet: usize) -> Result<(), String>;
+    fn set_header(&mut self, header: bool) -> Result<(), String>;
+    fn rows(&mut self, offset: u64, limit: usize) -> Result<TablePage, String>;
+    fn sort(&mut self, column: Option<usize>, descending: bool) -> Result<(), String>;
+    fn find(
+        &mut self,
+        query: &str,
+        from: Option<CellRef>,
+        backwards: bool,
+    ) -> Result<Option<CellRef>, String>;
+    fn filter(&mut self, filter: Option<TableFilter>) -> Result<(), String>;
+    fn close(&mut self);
+}
+
+impl TableOps for Table {
+    fn info(&self) -> Result<Info, String> {
+        Ok(Table::info(self))
+    }
+
+    fn select_sheet(&mut self, sheet: usize) -> Result<(), String> {
+        Table::select_sheet(self, sheet).map_err(message)
+    }
+
+    fn set_header(&mut self, header: bool) -> Result<(), String> {
+        Table::set_header(self, header).map_err(message)
+    }
+
+    fn rows(&mut self, offset: u64, limit: usize) -> Result<TablePage, String> {
+        let rows = Table::rows(self, offset, limit).map_err(message)?;
+        let numbers = self.row_numbers(offset, rows.len()).map_err(message)?;
+        Ok(TablePage { rows, numbers })
+    }
+
+    fn sort(&mut self, column: Option<usize>, descending: bool) -> Result<(), String> {
+        Table::sort(self, column, descending).map_err(message)
+    }
+
+    fn find(
+        &mut self,
+        query: &str,
+        from: Option<CellRef>,
+        backwards: bool,
+    ) -> Result<Option<CellRef>, String> {
+        let from = from.map(|c| (c.row, usize::try_from(c.column).unwrap_or(usize::MAX)));
+        let found = Table::find(self, query, from, backwards).map_err(message)?;
+        Ok(found.map(|(row, column)| CellRef {
+            row,
+            column: index(column),
+        }))
+    }
+
+    fn filter(&mut self, filter: Option<TableFilter>) -> Result<(), String> {
+        Table::filter(self, filter).map_err(message)
+    }
+
+    fn close(&mut self) {}
+}
+
+/// Where a table's rows come from, for the query tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableSource {
+    pub path: PathBuf,
+    pub root: PathBuf,
+    pub format: TableFormat,
+    pub delimiter: Option<char>,
+    pub header: bool,
 }
 
 impl From<peroun_tables::ColumnType> for ColumnType {
@@ -105,6 +178,9 @@ impl From<Format> for TableFormat {
             Format::Xlsx => Self::Xlsx,
             Format::Xlsm => Self::Xlsm,
             Format::Parquet => Self::Parquet,
+            Format::Xls => Self::Xls,
+            Format::Xlsb => Self::Xlsb,
+            Format::Ods => Self::Ods,
         }
     }
 }
@@ -113,7 +189,7 @@ fn index(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-fn table_info(table_id: &str, info: Info) -> TableInfo {
+pub(crate) fn table_info(table_id: &str, info: Info) -> TableInfo {
     TableInfo {
         table_id: table_id.to_string(),
         format: info.format.into(),
@@ -137,6 +213,9 @@ fn table_info(table_id: &str, info: Info) -> TableInfo {
             descending,
         }),
         note: info.note,
+        isolated: info.isolated,
+        filtered: info.filtered,
+        filtering: info.filtering,
     }
 }
 
@@ -165,15 +244,87 @@ fn new_id() -> String {
         .collect()
 }
 
+type Shared = Arc<Mutex<Box<dyn TableOps>>>;
+
 struct Entry {
-    table: Arc<Mutex<Table>>,
+    table: Shared,
     used: u64,
+    source: Option<TableSource>,
+    /// The live query result of this table, by id.
+    result: Option<String>,
+    /// The table this one is a query result of.
+    result_of: Option<String>,
 }
 
 #[derive(Default)]
 struct Open {
     tables: HashMap<String, Entry>,
     clock: u64,
+}
+
+impl Open {
+    fn new_id(&self) -> String {
+        loop {
+            let id = new_id();
+            if !self.tables.contains_key(&id) {
+                break id;
+            }
+        }
+    }
+
+    /// Removes the table and a result of it, unlinking it from its source.
+    fn remove(&mut self, table_id: &str, closed: &mut Vec<Shared>) {
+        let Some(entry) = self.tables.remove(table_id) else {
+            return;
+        };
+        if let Some(source) = entry
+            .result_of
+            .as_deref()
+            .and_then(|s| self.tables.get_mut(s))
+        {
+            source.result = None;
+        }
+        if let Some(result) = entry.result {
+            self.remove(&result, closed);
+        }
+        closed.push(entry.table);
+    }
+
+    /// Closes the least recently used tables past `MAX_OPEN_TABLES`, never one with a result.
+    fn evict(&mut self, closed: &mut Vec<Shared>) {
+        while self.tables.len() > MAX_OPEN_TABLES {
+            let oldest = self
+                .tables
+                .iter()
+                .filter(|(_, entry)| entry.result.is_none())
+                .min_by_key(|(_, entry)| entry.used)
+                .map(|(id, _)| id.clone());
+            match oldest {
+                Some(oldest) => self.remove(&oldest, closed),
+                None => break,
+            }
+        }
+    }
+
+    fn insert(&mut self, ops: Box<dyn TableOps>, source: Option<TableSource>) -> String {
+        let id = self.new_id();
+        self.clock += 1;
+        let entry = Entry {
+            table: Arc::new(Mutex::new(ops)),
+            used: self.clock,
+            source,
+            result: None,
+            result_of: None,
+        };
+        self.tables.insert(id.clone(), entry);
+        id
+    }
+}
+
+fn close_all(closed: Vec<Shared>) {
+    for table in closed {
+        table.lock().unwrap_or_else(PoisonError::into_inner).close();
+    }
 }
 
 /// The open tables, by table id; the least recently used closes past `MAX_OPEN_TABLES`.
@@ -187,7 +338,7 @@ impl TableState {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn touch(&self, table_id: &str) -> Result<Arc<Mutex<Table>>, String> {
+    fn touch(&self, table_id: &str) -> Result<Shared, String> {
         let mut open = self.lock();
         open.clock += 1;
         let clock = open.clock;
@@ -200,12 +351,12 @@ impl TableState {
     fn with<T>(
         &self,
         table_id: &str,
-        f: impl FnOnce(&mut Table) -> Result<T, TableError>,
+        f: impl FnOnce(&mut dyn TableOps) -> Result<T, String>,
     ) -> Result<T, String> {
         let table = self.touch(table_id)?;
         let answer = catch_unwind(AssertUnwindSafe(|| {
             let mut table = table.lock().unwrap_or_else(PoisonError::into_inner);
-            f(&mut table).map_err(message)
+            f(table.as_mut())
         }));
         answer.unwrap_or_else(|_| {
             self.close_with(table_id);
@@ -213,64 +364,77 @@ impl TableState {
         })
     }
 
+    fn info_of(
+        &self,
+        table_id: &str,
+        f: impl FnOnce(&mut dyn TableOps) -> Result<(), String>,
+    ) -> Result<TableInfo, String> {
+        self.with(table_id, |t| {
+            f(t)?;
+            t.info()
+        })
+        .map(|info| table_info(table_id, info))
+    }
+
+    pub fn insert(&self, ops: Box<dyn TableOps>, source: Option<TableSource>) -> String {
+        let mut closed = Vec::new();
+        let id = {
+            let mut open = self.lock();
+            let id = open.insert(ops, source);
+            open.evict(&mut closed);
+            id
+        };
+        close_all(closed);
+        id
+    }
+
     pub fn open_with(&self, path: &Path) -> Result<TableInfo, String> {
-        self.open_table(|| Table::open(path))
+        self.open_table(|| Table::open(path), None)
     }
 
     /// Opens a file granted under `root`; later reads refuse it once it leaves `root`.
     pub fn open_in(&self, path: &Path, root: &Path) -> Result<TableInfo, String> {
-        self.open_table(|| Table::open_in(path, root))
+        let source = |info: &Info| TableSource {
+            path: path.to_path_buf(),
+            root: root.to_path_buf(),
+            format: info.format.into(),
+            delimiter: info.delimiter,
+            header: info.header,
+        };
+        self.open_table(|| Table::open_in(path, root), Some(&source))
     }
 
     fn open_table(
         &self,
         open: impl FnOnce() -> Result<Table, TableError> + UnwindSafe,
+        source: Option<&dyn Fn(&Info) -> TableSource>,
     ) -> Result<TableInfo, String> {
         let (table, info) = guarded(|| {
             let table = open().map_err(message)?;
             let info = table.info();
             Ok((table, info))
         })?;
-        let mut open = self.lock();
-        let id = loop {
-            let id = new_id();
-            if !open.tables.contains_key(&id) {
-                break id;
-            }
-        };
-        open.clock += 1;
-        let used = open.clock;
-        let table = Arc::new(Mutex::new(table));
-        open.tables.insert(id.clone(), Entry { table, used });
-        while open.tables.len() > MAX_OPEN_TABLES {
-            let oldest = open
-                .tables
-                .iter()
-                .min_by_key(|(_, entry)| entry.used)
-                .map(|(id, _)| id.clone());
-            match oldest {
-                Some(oldest) => open.tables.remove(&oldest),
-                None => break,
-            };
-        }
+        let id = self.insert(Box::new(table), source.map(|s| s(&info)));
         Ok(table_info(&id, info))
     }
 
     pub fn status_with(&self, table_id: &str) -> Result<TableInfo, String> {
-        self.with(table_id, |t| Ok(t.info()))
-            .map(|info| table_info(table_id, info))
+        self.info_of(table_id, |_| Ok(()))
     }
 
     pub fn select_sheet_with(&self, table_id: &str, sheet: u32) -> Result<TableInfo, String> {
         let sheet = usize::try_from(sheet).unwrap_or(usize::MAX);
-        self.with(table_id, |t| t.select_sheet(sheet).map(|()| t.info()))
-            .map(|info| table_info(table_id, info))
+        self.info_of(table_id, |t| t.select_sheet(sheet))
     }
 
     pub fn rows_with(&self, table_id: &str, offset: u64, limit: u32) -> Result<TableRows, String> {
         let limit = limit.min(PAGE_LIMIT) as usize;
-        let rows = self.with(table_id, |t| t.rows(offset, limit))?;
-        Ok(TableRows { offset, rows })
+        let page = self.with(table_id, |t| t.rows(offset, limit))?;
+        Ok(TableRows {
+            offset,
+            rows: page.rows,
+            numbers: page.numbers,
+        })
     }
 
     pub fn sort_with(
@@ -280,13 +444,11 @@ impl TableState {
         descending: bool,
     ) -> Result<TableInfo, String> {
         let column = column.map(|c| usize::try_from(c).unwrap_or(usize::MAX));
-        self.with(table_id, |t| t.sort(column, descending).map(|()| t.info()))
-            .map(|info| table_info(table_id, info))
+        self.info_of(table_id, |t| t.sort(column, descending))
     }
 
     pub fn set_header_with(&self, table_id: &str, header: bool) -> Result<TableInfo, String> {
-        self.with(table_id, |t| t.set_header(header).map(|()| t.info()))
-            .map(|info| table_info(table_id, info))
+        self.info_of(table_id, |t| t.set_header(header))
     }
 
     pub fn find_with(
@@ -296,16 +458,75 @@ impl TableState {
         from: Option<CellRef>,
         backwards: bool,
     ) -> Result<Option<CellRef>, String> {
-        let from = from.map(|c| (c.row, usize::try_from(c.column).unwrap_or(usize::MAX)));
-        let found = self.with(table_id, |t| t.find(query, from, backwards))?;
-        Ok(found.map(|(row, column)| CellRef {
-            row,
-            column: index(column),
-        }))
+        self.with(table_id, |t| t.find(query, from, backwards))
+    }
+
+    pub fn filter(&self, table_id: &str, filter: Option<TableFilter>) -> Result<TableInfo, String> {
+        self.info_of(table_id, |t| t.filter(filter))
+    }
+
+    /// The table's file, with the delimiter and header its rows are read with now.
+    pub fn source_of(&self, table_id: &str) -> Option<TableSource> {
+        let (table, source) = {
+            let open = self.lock();
+            let entry = open.tables.get(table_id)?;
+            (entry.table.clone(), entry.source.clone()?)
+        };
+        let info = table
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .info()
+            .ok()?;
+        Some(TableSource {
+            delimiter: info.delimiter,
+            header: info.header,
+            ..source
+        })
+    }
+
+    /// Adds a query result of `source_id`, closing the one before it.
+    pub fn insert_result(&self, source_id: &str, ops: Box<dyn TableOps>) -> Result<String, String> {
+        let mut closed = Vec::new();
+        let answer = {
+            let mut open = self.lock();
+            match open.tables.get(source_id).map(|e| e.result.clone()) {
+                None => Err(CLOSED.to_string()),
+                Some(previous) => {
+                    if let Some(previous) = previous {
+                        open.remove(&previous, &mut closed);
+                    }
+                    let id = open.insert(ops, None);
+                    if let Some(entry) = open.tables.get_mut(&id) {
+                        entry.result_of = Some(source_id.to_string());
+                    }
+                    if let Some(source) = open.tables.get_mut(source_id) {
+                        source.result = Some(id.clone());
+                    }
+                    open.evict(&mut closed);
+                    Ok(id)
+                }
+            }
+        };
+        close_all(closed);
+        answer
+    }
+
+    pub fn close_result(&self, source_id: &str) {
+        let mut closed = Vec::new();
+        {
+            let mut open = self.lock();
+            let result = open.tables.get(source_id).and_then(|e| e.result.clone());
+            if let Some(result) = result {
+                open.remove(&result, &mut closed);
+            }
+        }
+        close_all(closed);
     }
 
     pub fn close_with(&self, table_id: &str) {
-        self.lock().tables.remove(table_id);
+        let mut closed = Vec::new();
+        self.lock().remove(table_id, &mut closed);
+        close_all(closed);
     }
 }
 
@@ -319,12 +540,31 @@ async fn blocking<T: Send + 'static>(
         .unwrap_or_else(|_| Err(UNREADABLE.to_string()))
 }
 
+/// The format only the reader process opens, by the file's extension.
+pub fn isolated_format(path: &Path) -> Option<IsolatedFormat> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "parquet" => Some(IsolatedFormat::Parquet),
+        "xls" => Some(IsolatedFormat::Xls),
+        "xlsb" => Some(IsolatedFormat::Xlsb),
+        "ods" => Some(IsolatedFormat::Ods),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn table_open(app: AppHandle, id: String) -> Result<TableInfo, String> {
     let handle = app.clone();
     blocking(app, move |s| {
-        let granted = granted(&handle, &id)?;
-        s.open_in(&granted.path, &granted.root)
+        let viewer = handle.try_state::<ViewerState>().ok_or(UNREADABLE)?;
+        let (granted, kind) = viewer.granted_as(&id)?;
+        match isolated_format(&granted.path) {
+            Some(format) if kind == Some(ViewKind::Table) => {
+                let pool = handle.try_state::<ReaderPool>().ok_or(UNREADABLE)?;
+                open_isolated(s, &pool, &granted, format)
+            }
+            _ => s.open_in(&granted.path, &granted.root),
+        }
     })
     .await
 }
@@ -387,6 +627,15 @@ pub async fn table_find(
 }
 
 #[tauri::command]
+pub async fn table_filter(
+    app: AppHandle,
+    table_id: String,
+    filter: Option<TableFilter>,
+) -> Result<TableInfo, String> {
+    blocking(app, move |s| s.filter(&table_id, filter)).await
+}
+
+#[tauri::command]
 pub async fn table_close(app: AppHandle, table_id: String) -> Result<(), String> {
     blocking(app, move |s| {
         s.close_with(&table_id);
@@ -410,13 +659,9 @@ mod tests {
         std::fs::write(&elsewhere, &rows).unwrap();
 
         let state = TableState::default();
-        let id = state.open_in(&path, &root).unwrap().table_id;
-        state
-            .with(&id, |t| {
-                t.wait_counted();
-                Ok(())
-            })
-            .unwrap();
+        let table = Table::open_in(&path, &root).unwrap();
+        table.wait_counted();
+        let id = state.insert(Box::new(table), None);
         assert_eq!(state.rows_with(&id, 1_000, 1).unwrap().rows.len(), 1);
         std::fs::remove_file(&path).unwrap();
         std::os::unix::fs::symlink(&elsewhere, &path).unwrap();

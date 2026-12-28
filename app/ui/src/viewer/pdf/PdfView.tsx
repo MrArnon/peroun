@@ -4,6 +4,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,6 +16,9 @@ import type { KindViewProps } from "../types";
 import { viewerBytes } from "../viewerApi";
 import { findPage, type TextCache } from "./find";
 import type { PdfDoc } from "./library";
+// The stems Outline and outline differ only in case, so both imports name their extension.
+import { Outline } from "./Outline.tsx";
+import { type Outline as OutlineData, type OutlineItem, placeOf, walkOutline } from "./outline.ts";
 import { makeWatcher, Page } from "./Page";
 import "./pdf.css";
 
@@ -89,6 +93,9 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<number | null>(null);
   const [none, setNone] = useState(false);
+  const [outline, setOutline] = useState<OutlineData | null>(null);
+  const [showOutline, setShowOutline] = useState(false);
+  const outlineId = useId();
   const scroller = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const roving = useRoving(bar);
@@ -206,6 +213,22 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
     return () => doc.destroy();
   }, [doc]);
 
+  useEffect(() => {
+    setOutline(null);
+    if (!doc?.getOutline) return;
+    let live = true;
+    doc
+      .getOutline()
+      .then((raw) => {
+        const next = walkOutline(raw);
+        if (live) setOutline(next.items.length > 0 ? next : null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [doc]);
+
   useEffect(() => () => watcher.disconnect(), [watcher]);
 
   useEffect(() => {
@@ -232,15 +255,33 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
 
   useEffect(() => setDraft(String(page)), [page]);
 
-  const goTo = (n: number) => {
+  // A depth, in page units below the page's top, scrolls to that place inside the page.
+  const goTo = (n: number, depth = 0) => {
     if (!doc) return;
     const target = Math.max(1, Math.min(doc.pages, Math.round(n)));
     setPage(target);
     jumped.current = target;
     const el = scroller.current;
     if (!el) return;
-    el.scrollTop = reach(target);
+    const own = odd.current.get(target) ?? geo.current.baseH;
+    const inside = Math.max(0, Math.min(own, depth)) * geo.current.scale;
+    el.scrollTop = reach(target) + inside;
     setView({ top: el.scrollTop, height: el.clientHeight });
+  };
+
+  const goToItem = async (it: OutlineItem) => {
+    if (!doc || it.dest === null) return;
+    const gen = generation.current;
+    const at = await placeOf(doc, it.dest).catch(() => null);
+    if (!at || gen !== generation.current) return;
+    let depth = 0;
+    if (at.top !== null) {
+      const top = at.top;
+      const p = await doc.page(at.page).catch(() => null);
+      if (gen !== generation.current) return;
+      depth = p?.yOf ? p.yOf(at.left, top) : (p?.height ?? 0) - top;
+    }
+    goTo(at.page, depth);
   };
 
   const zoomTo = (next: number | null) => {
@@ -288,7 +329,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
 
   const openFind = () => {
     setFinding(true);
-    scroller.current?.parentElement?.querySelector<HTMLInputElement>(".pdf-find input")?.focus();
+    scroller.current
+      ?.closest(".pdf-view")
+      ?.querySelector<HTMLInputElement>(".pdf-find input")
+      ?.focus();
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -417,6 +461,17 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
           <button type="button" className="toolbar-button" disabled={!doc} onClick={openFind}>
             Find
           </button>
+          {outline ? (
+            <button
+              type="button"
+              className="toolbar-button"
+              aria-expanded={showOutline}
+              aria-controls={showOutline ? outlineId : undefined}
+              onClick={() => setShowOutline((v) => !v)}
+            >
+              Outline
+            </button>
+          ) : null}
         </div>
       )}
       {finding && !error ? (
@@ -443,45 +498,55 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
           </button>
         </div>
       ) : null}
-      <section
-        ref={scroller}
-        className="pdf-scroller"
-        aria-label={file.name}
-        hidden={!!error}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: the pages take focus to scroll by keys and keep find in reach
-        tabIndex={0}
-        onScroll={onScroll}
-        onPointerDown={() => {
-          const el = scroller.current;
-          if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-        }}
-      >
-        {open ? (
-          <div className="pdf-pages" key={open.gen}>
-            {lo > from.current ? (
-              <div className="pdf-spacer" style={{ height: offsetOf(lo) - origin - GAP }} />
-            ) : null}
-            {mounted.map((n) => (
-              <Page
-                key={n}
-                doc={open.doc}
-                n={n}
-                base={open.base}
-                scale={scale}
-                watcher={watcher}
-                query={finding ? query : ""}
-                onSize={onSize}
-              />
-            ))}
-            {hi < last ? (
-              <div
-                className="pdf-spacer"
-                style={{ height: offsetOf(last + 1) - offsetOf(hi + 1) - GAP }}
-              />
-            ) : null}
-          </div>
+      <div className="pdf-body">
+        {outline && showOutline && !error ? (
+          <Outline
+            id={outlineId}
+            outline={outline}
+            onGo={(it) => void goToItem(it)}
+            onLeave={() => scroller.current?.focus({ preventScroll: true })}
+          />
         ) : null}
-      </section>
+        <section
+          ref={scroller}
+          className="pdf-scroller"
+          aria-label={file.name}
+          hidden={!!error}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: the pages take focus to scroll by keys and keep find in reach
+          tabIndex={0}
+          onScroll={onScroll}
+          onPointerDown={() => {
+            const el = scroller.current;
+            if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+          }}
+        >
+          {open ? (
+            <div className="pdf-pages" key={open.gen}>
+              {lo > from.current ? (
+                <div className="pdf-spacer" style={{ height: offsetOf(lo) - origin - GAP }} />
+              ) : null}
+              {mounted.map((n) => (
+                <Page
+                  key={n}
+                  doc={open.doc}
+                  n={n}
+                  base={open.base}
+                  scale={scale}
+                  watcher={watcher}
+                  query={finding ? query : ""}
+                  onSize={onSize}
+                />
+              ))}
+              {hi < last ? (
+                <div
+                  className="pdf-spacer"
+                  style={{ height: offsetOf(last + 1) - offsetOf(hi + 1) - GAP }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      </div>
     </div>
   );
 }

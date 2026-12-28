@@ -22,7 +22,7 @@ test("pdf_library_gets_bytes_and_safe_options", async () => {
     expect(arg).not.toMatch(/\burl\b/i);
   }
   expect(text).not.toMatch(/\burl\s*:/);
-  expect(text).not.toMatch(/cMapUrl|standardFontDataUrl|rendererSrc/);
+  expect(text).not.toMatch(/standardFontDataUrl|rendererSrc/);
   expect(text).not.toMatch(/annotation[-_ ]?layer/i);
 
   const { PDF_OPTIONS } = await import("../../src/viewer/pdf/library");
@@ -33,7 +33,7 @@ test("pdf_library_gets_bytes_and_safe_options", async () => {
     useSystemFonts: true,
     useWasm: false,
     iccUrl: null,
-    useWorkerFetch: true,
+    useWorkerFetch: false,
   });
   for (const key of ["data", "url", "cMapUrl", "standardFontDataUrl"])
     expect(Object.keys(PDF_OPTIONS)).not.toContain(key);

@@ -9,7 +9,8 @@
   "bundle": {
     "externalBin": [
       "../../target/bundle-prep/peroun-key",
-      "../../target/bundle-prep/peroun-mcp-env"
+      "../../target/bundle-prep/peroun-mcp-env",
+      "../../target/bundle-prep/peroun-reader"
     ],
     "resources": {
       "../../target/bundle-prep/sidecar": "sidecar",

@@ -43,7 +43,7 @@ pub fn file_facts(id: String, granted: &Granted, known: &[PathBuf]) -> Result<Vi
         kind,
         repo,
         relative,
-        quick_look: cfg!(target_os = "macos"),
+        quick_look: super::quicklook::available(),
     })
 }
 
@@ -98,6 +98,7 @@ pub fn decode_text(bytes: &[u8]) -> TextContent {
         text,
         encoding,
         crlf,
+        hash: peroun_edit::text::hash_hex(bytes),
     }
 }
 

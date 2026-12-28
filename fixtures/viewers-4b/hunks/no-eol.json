@@ -1,0 +1,69 @@
+{
+  "path": "no-eol.txt",
+  "status": "modified",
+  "binary": false,
+  "tooLarge": false,
+  "hunks": [
+    {
+      "oldStart": 1,
+      "oldLines": 3,
+      "newStart": 1,
+      "newLines": 4,
+      "header": "@@ -1,3 +1,4 @@",
+      "lines": [
+        {
+          "op": " ",
+          "text": "a",
+          "oldNo": 1,
+          "newNo": 1
+        },
+        {
+          "op": "-",
+          "text": "b",
+          "oldNo": 2,
+          "newNo": null
+        },
+        {
+          "op": "-",
+          "text": "c",
+          "oldNo": 3,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "B",
+          "oldNo": null,
+          "newNo": 2
+        },
+        {
+          "op": "+",
+          "text": "c",
+          "oldNo": null,
+          "newNo": 3
+        },
+        {
+          "op": "+",
+          "text": "d",
+          "oldNo": null,
+          "newNo": 4
+        }
+      ],
+      "changes": [
+        {
+          "index": 1,
+          "oldStart": 2,
+          "newStart": 2,
+          "removed": 2,
+          "added": 3,
+          "fingerprint": "b88aa4a662061e3e45f2ae68f6528ba622a8b5d7758c7c8cdc80037d66c8c09c"
+        }
+      ]
+    }
+  ],
+  "reverts": [
+    {
+      "fingerprint": "b88aa4a662061e3e45f2ae68f6528ba622a8b5d7758c7c8cdc80037d66c8c09c",
+      "after": "a\nb\nc"
+    }
+  ]
+}

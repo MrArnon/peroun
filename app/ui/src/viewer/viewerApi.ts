@@ -1,10 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   CellRef,
+  ChangeRef,
   FileDiff,
   FileStamp,
   Notebook,
+  QueryOutcome,
+  QueryTool,
+  RevertOutcome,
   SlideDeck,
+  SlideLayoutDeck,
+  TableFilter,
   TableInfo,
   TableRows,
   TextContent,
@@ -40,3 +46,19 @@ export const tableFind = (
 export const tableClose = (tableId: string) => invoke<void>("table_close", { tableId });
 export const notebookRead = (id: string) => invoke<Notebook>("notebook_read", { id });
 export const slidesRead = (id: string) => invoke<SlideDeck>("slides_read", { id });
+export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, baseHash: string) =>
+  invoke<RevertOutcome>("viewer_change_revert", { id, cwd, change, baseHash });
+export const tableFilter = (tableId: string, filter: TableFilter | null) =>
+  invoke<TableInfo>("table_filter", { tableId, filter });
+export const tableQuery = (tableId: string, sql: string) =>
+  invoke<QueryOutcome>("table_query", { tableId, sql });
+export const tableQueryStop = (tableId: string) => invoke<void>("table_query_stop", { tableId });
+export const queryTool = () => invoke<QueryTool>("query_tool");
+export const queryToolPick = () => invoke<QueryTool>("query_tool_pick");
+export const queryToolReset = () => invoke<QueryTool>("query_tool_reset");
+export const slidesLayout = (id: string) => invoke<SlideLayoutDeck>("slides_layout", { id });
+export const slidesMedia = (id: string, part: string) =>
+  invoke<ArrayBuffer>("slides_media", { id, part });
+export const viewerPdfCmap = (name: string) => invoke<ArrayBuffer>("viewer_pdf_cmap", { name });
+export const viewerSystemPreview = (id: string) =>
+  invoke<ArrayBuffer>("viewer_system_preview", { id });

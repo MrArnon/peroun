@@ -14,6 +14,8 @@ pub const HEAD_BYTES: usize = 8 * 1024;
 
 const PDF_WINDOW: usize = 1024;
 const OLE_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+const PARQUET_MAGIC: &[u8] = b"PAR1";
+const ODS_MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
 const AVIF_BRANDS: &[&[u8]] = &[b"avif", b"avis"];
 const HEIC_BRANDS: &[&[u8]] = &[
     b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
@@ -31,9 +33,15 @@ pub fn detect(path: &Path, head: &[u8]) -> ViewKind {
     if head.starts_with(b"PK\x03\x04") {
         return zip_kind(path);
     }
-    // Parquet goes to the default app until its reader runs with a memory limit of its own.
-    if head.starts_with(b"PAR1") || head.starts_with(OLE_MAGIC) {
-        return ViewKind::Other;
+    if head.starts_with(PARQUET_MAGIC) && ends_with_parquet_magic(path) {
+        return ViewKind::Table;
+    }
+    if head.starts_with(OLE_MAGIC) {
+        return if compound::has_workbook(path) {
+            ViewKind::Table
+        } else {
+            ViewKind::Other
+        };
     }
     match head_text(head) {
         Some(text) => text_kind(path, &text),
@@ -125,37 +133,63 @@ fn ftyp_type(head: &[u8]) -> Option<&'static str> {
 }
 
 fn zip_kind(path: &Path) -> ViewKind {
-    let Some(names) = zip_names(path) else {
+    let Some(mut archive) = zip_archive(path) else {
         return ViewKind::Other;
     };
-    let has = |part: &str| names.iter().any(|n| n == part);
-    if has("word/document.xml") {
+    let has = |archive: &Archive, part: &str| archive.index_for_name(part).is_some();
+    if has(&archive, "word/document.xml") {
         ViewKind::Docx
-    } else if has("ppt/presentation.xml") {
+    } else if has(&archive, "ppt/presentation.xml") {
         ViewKind::Pptx
-    } else if has("xl/workbook.xml") {
+    } else if has(&archive, "xl/workbook.xml")
+        || has(&archive, "xl/workbook.bin")
+        || is_ods(&mut archive)
+    {
         ViewKind::Table
     } else {
         ViewKind::Other
     }
 }
 
-fn zip_names(path: &Path) -> Option<Vec<String>> {
+type Archive = zip::ZipArchive<std::io::BufReader<std::fs::File>>;
+
+fn zip_archive(path: &Path) -> Option<Archive> {
     let mut file = open_regular(path).ok()?;
     if declared_entries(&mut file)? > MAX_ZIP_ENTRIES {
         return None;
     }
     let archive = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-    if archive.len() > MAX_ZIP_ENTRIES {
-        return None;
+    (archive.len() <= MAX_ZIP_ENTRIES).then_some(archive)
+}
+
+/// The first entry is `mimetype` and holds the spreadsheet's media type.
+fn is_ods(archive: &mut Archive) -> bool {
+    use std::io::Read;
+    let Ok(entry) = archive.by_index(0) else {
+        return false;
+    };
+    if entry.name().ok().as_deref() != Some("mimetype") {
+        return false;
     }
-    Some(
-        archive
-            .file_names()
-            .filter_map(Result::ok)
-            .map(String::from)
-            .collect(),
-    )
+    let mut held = Vec::new();
+    let limit = ODS_MIME.len() as u64 + 1;
+    entry.take(limit).read_to_end(&mut held).is_ok() && held == ODS_MIME
+}
+
+/// The last four bytes are the Parquet magic too.
+fn ends_with_parquet_magic(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let tail = || -> std::io::Result<[u8; 4]> {
+        let mut file = open_regular(path)?;
+        if file.metadata()?.len() < 12 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        file.seek(SeekFrom::End(-4))?;
+        let mut tail = [0u8; 4];
+        file.read_exact(&mut tail)?;
+        Ok(tail)
+    };
+    tail().is_ok_and(|t| t == PARQUET_MAGIC)
 }
 
 /// Opens a file for reading only when the opened handle is a regular file. On Unix the open does
@@ -285,6 +319,127 @@ fn doctype_end(text: &str) -> Option<usize> {
         }
     }
     None
+}
+
+/// Whether a compound file's root holds a `Workbook` or `Book` stream, from its directory alone.
+/// Each walk is bounded; a broken or deep structure answers no.
+mod compound {
+    use std::collections::HashSet;
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
+    use std::path::Path;
+
+    const END: u32 = 0xFFFF_FFFE;
+    const NONE: u32 = 0xFFFF_FFFF;
+    const HEADER_DIFAT: u64 = 109;
+    const MAX_SECTORS: usize = 64;
+    const MAX_ENTRIES: usize = 4096;
+    const STREAM: u8 = 2;
+
+    struct Compound {
+        file: File,
+        size: u64,
+        header: [u8; 512],
+    }
+
+    fn u32_at(bytes: &[u8], at: usize) -> u32 {
+        u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+    }
+
+    impl Compound {
+        fn read(&mut self, at: u64, buf: &mut [u8]) -> Option<()> {
+            self.file.seek(SeekFrom::Start(at)).ok()?;
+            self.file.read_exact(buf).ok()
+        }
+
+        fn word(&mut self, sector: u32, index: u64) -> Option<u32> {
+            let mut word = [0u8; 4];
+            self.read((u64::from(sector) + 1) * self.size + index * 4, &mut word)?;
+            Some(u32::from_le_bytes(word))
+        }
+
+        fn fat_sector(&mut self, index: u64) -> Option<u32> {
+            if index < HEADER_DIFAT {
+                return Some(u32_at(&self.header, 76 + index as usize * 4));
+            }
+            let per = self.size / 4 - 1;
+            let (mut index, mut difat) = (index - HEADER_DIFAT, u32_at(&self.header, 68));
+            for _ in 0..MAX_SECTORS {
+                if index < per {
+                    return self.word(difat, index);
+                }
+                index -= per;
+                difat = self.word(difat, per)?;
+            }
+            None
+        }
+
+        fn next(&mut self, sector: u32) -> Option<u32> {
+            let per = self.size / 4;
+            let fat = self.fat_sector(u64::from(sector) / per)?;
+            self.word(fat, u64::from(sector) % per)
+        }
+    }
+
+    pub(super) fn has_workbook(path: &Path) -> bool {
+        find(path).unwrap_or(false)
+    }
+
+    fn find(path: &Path) -> Option<bool> {
+        let mut file = super::open_regular(path).ok()?;
+        let mut header = [0u8; 512];
+        file.read_exact(&mut header).ok()?;
+        let shift = u16::from_le_bytes([header[30], header[31]]);
+        if !matches!(shift, 9 | 12) {
+            return None;
+        }
+        let mut c = Compound {
+            file,
+            size: 1 << shift,
+            header,
+        };
+        let mut dir = Vec::new();
+        let mut sector = u32_at(&header, 48);
+        while sector != END && dir.len() < MAX_SECTORS {
+            if dir.contains(&sector) {
+                return None;
+            }
+            dir.push(sector);
+            sector = c.next(sector)?;
+        }
+        let per = c.size / 128;
+        let mut entry = |id: u32| -> Option<[u8; 128]> {
+            let sector = *dir.get(usize::try_from(u64::from(id) / per).ok()?)?;
+            let mut raw = [0u8; 128];
+            let at = (u64::from(sector) + 1) * c.size + u64::from(id) % per * 128;
+            c.read(at, &mut raw)?;
+            Some(raw)
+        };
+        let mut stack = vec![u32_at(&entry(0)?, 76)];
+        let mut seen = HashSet::new();
+        while let Some(id) = stack.pop() {
+            if id == NONE {
+                continue;
+            }
+            if !seen.insert(id) || seen.len() > MAX_ENTRIES {
+                return None;
+            }
+            let raw = entry(id)?;
+            let len = usize::from(u16::from_le_bytes([raw[64], raw[65]])).min(64);
+            let units: Vec<u16> = (0..(len / 2).saturating_sub(1))
+                .map(|i| u16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]))
+                .collect();
+            let name = String::from_utf16_lossy(&units);
+            let named = ["Workbook", "Book"]
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(&name));
+            if raw[66] == STREAM && named {
+                return Some(true);
+            }
+            stack.extend([u32_at(&raw, 68), u32_at(&raw, 72)]);
+        }
+        Some(false)
+    }
 }
 
 #[cfg(test)]

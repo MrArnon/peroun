@@ -4,7 +4,7 @@ use crate::model::{Row, TableError};
 pub(crate) type Cell = (u64, usize);
 
 /// Simple case folding, one character for one: the lowercase form where it is a single one.
-fn fold(text: &str, out: &mut String) {
+pub(crate) fn fold(text: &str, out: &mut String) {
     out.clear();
     for c in text.chars() {
         let mut lower = c.to_lowercase();
@@ -164,7 +164,7 @@ pub(crate) fn near(
 }
 
 /// Finds among the file rows in `range`, read once in file order, each shown as row
-/// `shown(file_row)`; a file row without a shown row ends the scan.
+/// `shown(file_row)`; a file row without a shown row is skipped.
 pub(crate) fn scan(
     read: &mut Read<'_>,
     query: &str,
@@ -183,10 +183,11 @@ pub(crate) fn scan(
             break;
         }
         for cells in &page {
-            let Some(row) = shown(file_row) else {
-                return Ok(best);
-            };
+            let shown = shown(file_row);
             file_row += 1;
+            let Some(row) = shown else {
+                continue;
+            };
             let beaten = best.is_some_and(|(at, _)| if backwards { row < at } else { row > at });
             if beaten {
                 continue;

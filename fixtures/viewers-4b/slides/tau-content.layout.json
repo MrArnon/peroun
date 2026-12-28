@@ -1,0 +1,65 @@
+{
+  "width": 9144000,
+  "height": 6858000,
+  "truncated": false,
+  "slides": [
+    {
+      "number": 1,
+      "hidden": false,
+      "background": {
+        "colour": "#ffffff"
+      },
+      "notes": "Fake speaker note",
+      "shapes": [
+        {
+          "x": 914400,
+          "y": 914400,
+          "w": 3657600,
+          "h": 914400,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "rect",
+          "fill": null,
+          "line": null,
+          "text": {
+            "insets": [91440, 45720, 91440, 45720],
+            "anchor": "top",
+            "fontScale": 1,
+            "paragraphs": [
+              {
+                "align": "left",
+                "level": 0,
+                "indent": 0,
+                "bullet": null,
+                "runs": [
+                  {
+                    "text": "Fallback text",
+                    "size": 18,
+                    "bold": false,
+                    "italic": false,
+                    "underline": false,
+                    "colour": "#000000",
+                    "font": "Calibri"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "x": 4572000,
+          "y": 2743200,
+          "w": 3657600,
+          "h": 2743200,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "missing",
+          "label": "Chart not shown"
+        }
+      ]
+    }
+  ]
+}

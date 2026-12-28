@@ -1,0 +1,1 @@
+- Files dropped on a pane open in a viewer tab.

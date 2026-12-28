@@ -54,5 +54,5 @@ test("views_are_lazy", async () => {
   await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
 
   expect(budget("MarkdownView")).toEqual({ kb: 4 });
-  expect(budget("HtmlView")).toEqual({ kb: 2 });
+  expect(budget("HtmlView")).toEqual({ kb: 6 });
 });

@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use peroun_git::hunks::Change;
 use peroun_git::{DEFAULT_LIMITS, GitError};
 use serde::Serialize;
 use tauri::AppHandle;
@@ -66,6 +67,8 @@ pub struct Hunk {
     pub new_lines: u32,
     pub header: String,
     pub lines: Vec<DiffLine>,
+    /// The hunk's runs, each with its fingerprint.
+    pub changes: Vec<Change>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -133,7 +136,9 @@ impl From<peroun_git::DiffLine> for DiffLine {
 
 impl From<peroun_git::Hunk> for Hunk {
     fn from(hunk: peroun_git::Hunk) -> Self {
+        let changes = peroun_git::hunks::changes(&hunk);
         Self {
+            changes,
             old_start: hunk.old_start,
             old_lines: hunk.old_lines,
             new_start: hunk.new_start,

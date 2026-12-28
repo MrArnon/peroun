@@ -54,7 +54,13 @@ import { SearchSlot } from "../search/SearchSlot";
 import { TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
-import { type OpenFile, OpenFileContext } from "../viewer/openFile";
+import {
+  type OpenFile,
+  OpenFileContext,
+  type SessionLinks,
+  SessionLinksContext,
+} from "../viewer/openFile";
+import { reviewAsk } from "../viewer/review/guards";
 import { ViewerSlot } from "../viewer/ViewerSlot";
 import type { View } from "./ActivityBar";
 import type { Attention, AttentionInput } from "./attention";
@@ -97,8 +103,9 @@ import {
 } from "./store";
 import { tabTitle } from "./TabStrip";
 import { TranscriptPanel } from "./TranscriptPanel";
-import { type DropTarget, useTabDrag } from "./tabDrag";
+import type { DropTarget } from "./tabDrag";
 import { useFocusedStatus } from "./useFocusedStatus";
+import { useTabDrag } from "./useTabDrag";
 import "./chat-actions.css";
 
 const PANE_ACTIONS: Partial<Record<Action, number>> = {
@@ -585,6 +592,7 @@ export function Workspace() {
           const cwd = (s.chatSessions[key] ?? s.live.find((l) => l.key === key))?.cwd;
           if (cwd) dispatch({ type: "turnEnded", cwd });
         }
+        acted.current.set(p.sessionKey, ++actions.current);
         chats.dispatch(p.sessionKey, p.event, p.seq);
       });
     } catch {
@@ -594,6 +602,52 @@ export function Workspace() {
 
   const sessionFor = (key: string) =>
     state.chatSessions[key] ?? state.live.find((l) => l.key === key);
+
+  // Links from a viewer tab to the sessions: they read the latest state through the refs.
+  const acted = useRef(new Map<string, number>());
+  const actions = useRef(0);
+  const linkers = useRef(new Map<string, SessionLinks>());
+  const links = useRef({
+    send: (_key: string, _text: string) => {},
+    review: (_tabId: string, _path: string) => [] as ReturnType<SessionLinks["reviewSessions"]>,
+  });
+  links.current.send = (key, text) => {
+    const draft = chats.draft(key);
+    chats.setDraft(key, draft ? `${draft}\n\n${text}` : text);
+    const id = `chat:${key}`;
+    if (id === front) return focusComposer(key);
+    composerFocus.current = key;
+    const session = sessionFor(key);
+    if (tabsById.has(id)) dispatch({ type: "activate", tabId: id });
+    else if (session) dispatch({ type: "addChat", session });
+  };
+  links.current.review = (tabId, path) => {
+    const tab = tabsById.get(tabId);
+    const own = tab && "cwd" in tab ? tab.cwd : null;
+    const rank = (cwd: string, key: string) =>
+      cwd === own ? Number.MAX_SAFE_INTEGER : (acted.current.get(key) ?? 0);
+    return state.live
+      .filter((l) => l.state !== "closed" && inside(l.cwd, path))
+      .sort((a, b) => rank(b.cwd, b.key) - rank(a.cwd, a.key))
+      .map((l) => ({
+        key: l.key,
+        title: chatTitle(tabsById.get(`chat:${l.key}`)) ?? lastSegment(l.cwd),
+        agentName: agents.list.find((a) => a.id === l.agentId)?.name ?? l.agentId ?? "",
+        cwd: l.cwd,
+      }));
+  };
+  const chatTitle = (t: Tab | undefined) => (t?.kind === "chat" ? t.title : null);
+  const linksFor = (tabId: string) => {
+    let l = linkers.current.get(tabId);
+    if (!l) {
+      l = {
+        sendToSession: (key, text) => links.current.send(key, text),
+        reviewSessions: (path) => links.current.review(tabId, path),
+      };
+      linkers.current.set(tabId, l);
+    }
+    return l;
+  };
 
   const profileNameFor = (key: string): string | undefined => {
     const id = sessionFor(key)?.profileId;
@@ -839,7 +893,11 @@ export function Workspace() {
   }, [fail]);
 
   const requestClose = (tab: Tab, paneId: number) => {
-    if (tab.kind === "viewer") return guard([tab], () => closeNow(tab));
+    if (tab.kind === "viewer") {
+      const go = () => guard([tab], () => closeNow(tab));
+      const ask = reviewAsk(tab.path);
+      return ask ? void ask().then((yes) => yes && go(), go) : go();
+    }
     if (tab.kind === "terminal") ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
     else if (tab.kind === "chat") {
       const live = state.live.find((l) => l.key === tab.key);
@@ -1077,14 +1135,18 @@ export function Workspace() {
   };
 
   useEffect(() => {
-    for (const map of [openers.current, modeSetters.current])
+    for (const map of [openers.current, modeSetters.current, linkers.current])
       for (const id of map.keys()) if (!tabsById.has(id)) map.delete(id);
   }, [tabsById]);
 
   const busyFolders = [...busy].flatMap((key) => sessionFor(key)?.cwd ?? []);
 
   const renderPanel = (t: Tab, paneId: number) => (
-    <OpenFileContext.Provider value={openerFor(t.id)}>{panel(t, paneId)}</OpenFileContext.Provider>
+    <OpenFileContext.Provider value={openerFor(t.id)}>
+      <SessionLinksContext.Provider value={linksFor(t.id)}>
+        {panel(t, paneId)}
+      </SessionLinksContext.Provider>
+    </OpenFileContext.Provider>
   );
 
   const panel = (t: Tab, paneId: number) => {
@@ -1319,6 +1381,9 @@ export function Workspace() {
               dropTop={drag?.barHeight}
               onTabMouseDown={onTabMouseDown}
               onMoveTab={moveTabBy}
+              onOpenDropped={(files, id) => {
+                for (const f of files) showFile(f, { paneId: +id }, +id);
+              }}
             />
           ))}
         </div>

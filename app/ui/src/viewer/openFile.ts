@@ -15,6 +15,16 @@ export type OpenFile = (path: string, opts?: OpenFileOptions) => void;
 
 export const OpenFileContext = createContext<OpenFile | null>(null);
 
+export type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
+export type SessionLinks = {
+  // Appends to the session's draft and focuses its chat tab; sends nothing.
+  sendToSession(sessionKey: string, text: string): void;
+  // The open sessions whose folder holds the path, the tab's own first.
+  reviewSessions(path: string): ReviewSession[];
+};
+
+export const SessionLinksContext = createContext<SessionLinks | null>(null);
+
 export const OPEN_LINKS_KEY = "peroun.viewer.openLinks";
 
 export function linksOpenInViewer(): boolean {

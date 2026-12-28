@@ -1,0 +1,35 @@
+[package]
+name = "peroun-reader"
+version = "0.11.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+cap = "0.1"
+peroun-reader-protocol = { path = "../peroun-reader-protocol" }
+peroun-tables = { path = "../peroun-tables", features = ["reader"] }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["resource"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.30", default-features = false, features = ["resource", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+peroun-winproc = { path = "../peroun-winproc" }
+
+[lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"

@@ -1,10 +1,5 @@
-import {
-  type MouseEvent as ReactMouseEvent,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+// Loaded after the first paint by `useTabDrag`; nothing here is needed before a drag.
+import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 
 export const DRAG_THRESHOLD_PX = 4;
 export const EDGE_FRACTION = 0.25;
@@ -93,7 +88,7 @@ export type TabDrag = {
   barHeight: number;
 };
 
-type Options = {
+export type DragOptions = {
   root: RefObject<HTMLElement | null>;
   panes: () => { id: number; tabs: string[] }[];
   canSplit: () => boolean;
@@ -114,22 +109,21 @@ type Gesture = {
 const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** A mouse drag of tabs, without HTML drag and drop so it behaves the same in every webview. */
-export function useTabDrag(options: Options) {
-  const opts = useRef(options);
-  opts.current = options;
-  const [drag, setDrag] = useState<TabDrag | null>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const detach = useRef<(() => void) | null>(null);
-  const swallow = useRef<(() => void) | null>(null);
+export type Gestures = {
+  onTabMouseDown: (tabId: string, e: ReactMouseEvent) => void;
+  dispose: () => void;
+};
 
-  useEffect(
-    () => () => {
-      detach.current?.();
-      swallow.current?.();
-    },
-    [],
-  );
+type Slot<T> = { current: T };
+
+/** A mouse drag of tabs, without HTML drag and drop so it behaves the same in every webview. */
+export function gestures(
+  opts: RefObject<DragOptions>,
+  setDrag: (drag: TabDrag | null) => void,
+): Gestures {
+  const gesture: Slot<Gesture | null> = { current: null };
+  const detach: Slot<(() => void) | null> = { current: null };
+  const swallow: Slot<(() => void) | null> = { current: null };
 
   const show = (g: Gesture) => {
     const box = g.boxes.find((b) => b.paneId === g.target?.paneId);
@@ -263,5 +257,10 @@ export function useTabDrag(options: Options) {
     };
   };
 
-  return { drag, onTabMouseDown };
+  const dispose = () => {
+    detach.current?.();
+    swallow.current?.();
+  };
+
+  return { onTabMouseDown, dispose };
 }

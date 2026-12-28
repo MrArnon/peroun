@@ -132,8 +132,12 @@ export function createChatStore(): ChatStore {
       notify(e);
     },
     draft: (key) => entry(key).draft,
+    // A shown composer follows a draft set elsewhere.
     setDraft(key, text) {
-      entry(key).draft = text;
+      const e = entry(key);
+      if (e.draft === text) return;
+      e.draft = text;
+      notify(e);
     },
     subscribe(key, listener) {
       const e = entry(key);

@@ -21,6 +21,7 @@ import {
 import { ProfilesPanel } from "../profiles/ProfilesPanel";
 import { ThemeSelect } from "../ThemeSelect";
 import { linksOpenInViewer, setLinksOpenInViewer } from "../viewer/openFile";
+import { QueryToolSetting } from "../viewer/table/QueryToolSetting";
 import { notificationsEnabled, setNotificationsEnabled } from "./attention";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
@@ -272,6 +273,10 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
       <section className="settings-section">
         <h3>Connections</h3>
         <ProfilesPanel onChanged={onProfilesChanged} />
+      </section>
+      <section className="settings-section">
+        <h3>Viewers</h3>
+        <QueryToolSetting />
       </section>
       <LanguageSettingsSlot />
       <AgentSettingsSlot />

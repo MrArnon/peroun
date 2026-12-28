@@ -1,18 +1,25 @@
 use std::fmt;
 
+use serde::{Deserialize, Deserializer, Serialize};
+
 pub(crate) const FILE_TOO_LARGE: &str = "This file is too large to show here";
 pub(crate) const SHEET_TOO_LARGE: &str = "This sheet is too large to show here";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Format {
     Csv,
     Tsv,
     Xlsx,
     Xlsm,
     Parquet,
+    Xls,
+    Xlsb,
+    Ods,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ColumnType {
     Text,
     Number,
@@ -21,13 +28,15 @@ pub enum ColumnType {
     Mixed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Column {
     pub name: String,
     pub kind: ColumnType,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Info {
     pub format: Format,
     pub sheets: Vec<String>,
@@ -40,6 +49,57 @@ pub struct Info {
     pub encoding: Option<&'static str>,
     pub sort: Option<(usize, bool)>,
     pub note: Option<String>,
+    pub isolated: bool,
+    pub filtered: Option<u64>,
+    pub filtering: bool,
+}
+
+/// `Info` as read back, with the encoding as one of the names this crate writes.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InfoWire {
+    format: Format,
+    sheets: Vec<String>,
+    sheet: usize,
+    columns: Vec<Column>,
+    rows: u64,
+    counting: bool,
+    header: bool,
+    delimiter: Option<char>,
+    encoding: Option<String>,
+    sort: Option<(usize, bool)>,
+    note: Option<String>,
+    isolated: bool,
+    filtered: Option<u64>,
+    filtering: bool,
+}
+
+impl<'de> Deserialize<'de> for Info {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Info, D::Error> {
+        InfoWire::deserialize(d).map(Info::from)
+    }
+}
+
+impl From<InfoWire> for Info {
+    fn from(w: InfoWire) -> Info {
+        let names = crate::csv_table::ENCODING_NAMES;
+        Info {
+            format: w.format,
+            sheets: w.sheets,
+            sheet: w.sheet,
+            columns: w.columns,
+            rows: w.rows,
+            counting: w.counting,
+            header: w.header,
+            delimiter: w.delimiter,
+            encoding: w.encoding.and_then(|e| names.into_iter().find(|n| *n == e)),
+            sort: w.sort,
+            note: w.note,
+            isolated: w.isolated,
+            filtered: w.filtered,
+            filtering: w.filtering,
+        }
+    }
 }
 
 pub type Row = Vec<Option<String>>;

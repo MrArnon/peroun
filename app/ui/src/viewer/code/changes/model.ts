@@ -1,8 +1,11 @@
-import type { DiffLine, FileDiff, Hunk } from "../../../api";
+import type { Change, DiffLine, FileDiff, Hunk } from "../../../api";
 import { type Marked, pairWords } from "../../../changes/wordPairs";
 import type { WordPart } from "../../../chat/wordDiff";
 
 export type LineKind = "added" | "changed" | null;
+// A run the core sent as a change, with the words its buttons name it by.
+export type RunRef = { change: Change; label: string };
+export type ModelRun = { ref: RunRef; old: number | null; first: number | null; at: number };
 export type ChangeModel = {
   kinds: LineKind[];
   parts: Map<number, WordPart[]>;
@@ -10,13 +13,35 @@ export type ChangeModel = {
   blocks: number[];
   added: number;
   removed: number;
+  runs: ModelRun[];
+  // the run of each line: "n<new line>" and "o<old line>"
+  runOf: Map<string, RunRef>;
+  old: Map<number, string>;
 };
 export type SideRow =
-  { kind: "header"; text: string } | { kind: "pair"; left: Marked | null; right: Marked | null };
+  | { kind: "header"; text: string }
+  | { kind: "pair"; left: Marked | null; right: Marked | null; ref?: RunRef; head?: boolean };
 
-type Run = { start: number; dels: Marked[]; adds: Marked[]; end: number };
+export type Run = { start: number; dels: Marked[]; adds: Marked[]; end: number };
 
-function runs(lines: Marked[]): Run[] {
+const span = (a: number, b: number) => (a === b ? `line ${a}` : `lines ${a} to ${b}`);
+
+function label(run: Run): string {
+  const adds = run.adds.map((l) => l.newNo ?? 0);
+  if (adds.length > 0) return span(adds[0], adds[adds.length - 1]);
+  const dels = run.dels.map((l) => l.oldNo ?? 0);
+  return `removed ${span(dels[0], dels[dels.length - 1])}`;
+}
+
+/** Each run with the change the core sent for it, when it sent one. */
+export function tagRuns(h: Hunk, lines: Marked[]): [Run, RunRef | null][] {
+  return runs(lines).map((run, k) => {
+    const change = h.changes?.[k];
+    return [run, change ? { change, label: label(run) } : null];
+  });
+}
+
+export function runs(lines: Marked[]): Run[] {
   const out: Run[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -56,11 +81,15 @@ export function buildModel(diff: FileDiff, lineCount: number): ChangeModel {
     blocks: [],
     added: 0,
     removed: 0,
+    runs: [],
+    runOf: new Map(),
+    old: new Map(),
   };
   const budget = { cells: 0 };
   for (const h of diff.hunks) {
+    for (const l of h.lines) if (l.oldNo != null) model.old.set(l.oldNo, l.text);
     const lines = pairWords(h.lines, budget);
-    for (const run of runs(lines)) {
+    for (const [run, ref] of tagRuns(h, lines)) {
       const kind: LineKind = run.dels.length > 0 ? "changed" : "added";
       const first = run.adds[0]?.newNo;
       const at = Math.min(
@@ -75,6 +104,11 @@ export function buildModel(diff: FileDiff, lineCount: number): ChangeModel {
       }
       if (run.dels.length > 0)
         model.removedAt.set(at, [...(model.removedAt.get(at) ?? []), ...run.dels]);
+      if (ref) {
+        model.runs.push({ ref, old: run.dels[0]?.oldNo ?? null, first: first ?? null, at });
+        for (const l of run.dels) model.runOf.set(`o${l.oldNo}`, ref);
+        for (const l of run.adds) model.runOf.set(`n${l.newNo}`, ref);
+      }
       if (model.blocks[model.blocks.length - 1] !== at) model.blocks.push(at);
       model.added += run.adds.length;
       model.removed += run.dels.length;
@@ -91,11 +125,13 @@ export function sideRows(hunks: Hunk[]): SideRow[] {
     rows.push({ kind: "header", text: h.header });
     const lines = pairWords(h.lines, budget);
     let i = 0;
-    for (const run of runs(lines)) {
+    for (const [run, ref] of tagRuns(h, lines)) {
       for (; i < run.start; i++) rows.push({ kind: "pair", left: lines[i], right: lines[i] });
       const n = Math.max(run.dels.length, run.adds.length);
       for (let k = 0; k < n; k++) {
-        rows.push({ kind: "pair", left: run.dels[k] ?? null, right: run.adds[k] ?? null });
+        const left = run.dels[k] ?? null;
+        const right = run.adds[k] ?? null;
+        rows.push({ kind: "pair", left, right, ref: ref ?? undefined, head: k === 0 });
       }
       i = run.end;
     }

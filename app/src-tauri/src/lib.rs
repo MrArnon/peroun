@@ -79,6 +79,26 @@ pub const NOT_AVAILABLE: &str = "Not available yet";
 
 const LOGIN_PATH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// The reader pool's idle sweep for the app's life and, on Linux, the previewer check.
+fn start_viewer_threads(app: tauri::AppHandle) {
+    let sweeper = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(peroun_reader_protocol::limits::READER_SWEEP);
+            if let Some(pool) = sweeper.try_state::<viewer::isolated::ReaderPool>() {
+                pool.sweep_idle();
+            }
+        }
+    });
+    #[cfg(target_os = "linux")]
+    std::thread::spawn(|| {
+        let (env, _) =
+            peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_PATH_TIMEOUT);
+        let login = std::env::join_paths(&env.path).unwrap_or_default();
+        viewer::quicklook::start_linux_check(login);
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -123,13 +143,24 @@ pub fn run() {
             let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
             app.manage(state::config_state(&app_data, &config_dir));
             config::watch::start(app.handle());
-            app.manage(agents::AgentsState::load(config_dir));
+            app.manage(agents::AgentsState::load(config_dir.clone()));
             app.manage(ResolvedPaths::new(RESOLVED_PATHS_CAP));
             app.manage(AttachmentState::default());
             app.manage(FileListCache::default());
             app.manage(viewer::access::ViewerState::default());
             app.manage(viewer::quicklook::QuickLookState::default());
             app.manage(viewer::tables::TableState::default());
+            app.manage(viewer::isolated::ReaderPool::new(
+                viewer::isolated::ReaderSpec {
+                    program: viewer::reader_program(),
+                    limits_env: None,
+                },
+                std::sync::Arc::new(std::time::Instant::now),
+            ));
+            app.manage(viewer::query::QueryToolState::with_chosen(
+                viewer::prefs::load(&config_dir).query_tool,
+            ));
+            start_viewer_threads(app.handle().clone());
             app.manage(editor::guard::GuardState::default());
             app.manage(editor::lsp::LspState::default());
             app.manage(editor::search::SearchRuns::default());
@@ -255,9 +286,21 @@ pub fn run() {
             viewer::tables::table_sort,
             viewer::tables::table_set_header,
             viewer::tables::table_find,
+            viewer::tables::table_filter,
             viewer::tables::table_close,
+            viewer::query::table_query,
+            viewer::query::table_query_stop,
+            viewer::query::query_tool,
+            viewer::query::query_tool_pick,
+            viewer::query::query_tool_reset,
+            viewer::hunks::viewer_change_revert,
             viewer::docs::notebook_read,
             viewer::docs::slides_read,
+            viewer::docs::slides_layout,
+            viewer::docs::slides_media,
+            viewer::cmaps::viewer_pdf_cmap,
+            viewer::preview::viewer_system_preview,
+            viewer::dropped::viewer_open_dropped,
             editor::save::editor_open,
             editor::save::editor_save,
             editor::save::editor_compare,

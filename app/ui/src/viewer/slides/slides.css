@@ -1,0 +1,113 @@
+.slide-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.slide-list-view {
+  flex: 1;
+  min-height: 0;
+}
+
+.slide-drawn {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
+}
+
+.slide-drawn .slide-head,
+.slide-drawn .slide-notes {
+  padding: var(--space-1) var(--space-2);
+}
+
+.slide-box {
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+  /* The document's own defaults, not the app theme: a slide draws the same in light and dark. */
+  --slide-canvas-paper: #ffffff;
+  --slide-canvas-ink: #000000;
+  --slide-canvas-missing-line: #808080;
+  --slide-canvas-missing-ink: #595959;
+  --slide-canvas-cell-line: #a6a6a6;
+  box-shadow: 0 0 0 1px var(--border);
+  background-color: var(--slide-canvas-paper);
+  color: var(--slide-canvas-ink);
+  font-family: sans-serif;
+  line-height: 1.2;
+}
+
+.slide-drawn:has(.slide-hidden) .slide-box {
+  opacity: 0.6;
+}
+
+.slide-shape,
+.slide-background {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.slide-background {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.slide-picture {
+  overflow: hidden;
+}
+
+.slide-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.slide-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--slide-canvas-missing-line);
+  color: var(--slide-canvas-missing-ink);
+  font-size: var(--text-ui);
+  text-align: center;
+}
+
+.slide-stroke {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.slide-text-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.slide-para {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.slide-para:empty::before {
+  content: "\a0";
+}
+
+.slide-table-shape {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.slide-table-shape td {
+  padding: 0;
+  border: 1px solid var(--slide-canvas-cell-line);
+  overflow: hidden;
+}

@@ -1,9 +1,12 @@
 //! Readers for notebooks and slide decks.
 
-mod ansi;
+pub mod ansi;
+pub mod layout;
 mod lenient;
-mod notebook;
+pub mod limits;
+pub mod notebook;
 mod slides;
+pub mod widgets;
 mod zipread;
 
 pub use ansi::strip_ansi;

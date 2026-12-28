@@ -1,0 +1,79 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /PageMode /UseOutlines /Names << /Dests << /Names [(chapter-three) [5 0 R /XYZ 0 150 0]] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 8 0 R >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 9 0 R >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+7 0 obj
+<< /Length 62 >>
+stream
+BT /F1 18 Tf 20 150 Td (Page one of a synthetic outline) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Length 39 >>
+stream
+BT /F1 18 Tf 20 150 Td (Page two) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Length 41 >>
+stream
+BT /F1 18 Tf 20 150 Td (Page three) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Outlines /First 11 0 R /Last 15 0 R /Count 5 >>
+endobj
+11 0 obj
+<< /Title (Chapter one) /Parent 10 0 R /Next 14 0 R /First 12 0 R /Last 12 0 R /Count 2 /Dest [3 0 R /XYZ 0 200 0] >>
+endobj
+12 0 obj
+<< /Title (Section 1.1 \(nested\)) /Parent 11 0 R /First 13 0 R /Last 13 0 R /Count 1 /Dest [4 0 R /Fit] >>
+endobj
+13 0 obj
+<< /Title (Point 1.1.1) /Parent 12 0 R /Dest [4 0 R /XYZ 0 100 0] >>
+endobj
+14 0 obj
+<< /Title (Chapter three, by name) /Parent 10 0 R /Prev 11 0 R /Next 15 0 R /Dest (chapter-three) >>
+endobj
+15 0 obj
+<< /Title (A remote link) /Parent 10 0 R /Prev 14 0 R /A << /S /URI /URI (https://example.invalid/fake-outline-link) >> >>
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000015 00000 n 
+0000000176 00000 n 
+0000000245 00000 n 
+0000000371 00000 n 
+0000000497 00000 n 
+0000000623 00000 n 
+0000000693 00000 n 
+0000000805 00000 n 
+0000000894 00000 n 
+0000000985 00000 n 
+0000001059 00000 n 
+0000001193 00000 n 
+0000001317 00000 n 
+0000001402 00000 n 
+0000001519 00000 n 
+trailer
+<< /Size 16 /Root 1 0 R >>
+startxref
+1658
+%%EOF
