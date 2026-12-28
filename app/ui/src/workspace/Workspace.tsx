@@ -485,12 +485,15 @@ export function Workspace() {
         const tab = s.tabs.find((t) => t.id === from);
         const asked = s.panes.find((p) => p.id === pane);
         if (asked) dispatch({ type: "focusPane", paneId: asked.id });
-        const paneId = asked?.id ?? s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus;
+        const unknown = pane !== undefined && !asked;
+        const paneId =
+          asked?.id ??
+          (unknown ? s.focus : (s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus));
         const cwd = o.cwd ?? (tab && "cwd" in tab ? tab.cwd : null) ?? undefined;
         // The tree, search and quick open place a file beside the tab in front.
         const afterTabId = asked
           ? (asked.active ?? from)
-          : tab
+          : tab && !unknown
             ? from
             : (s.panes.find((p) => p.id === s.focus)?.active ?? from);
         attempt(() => viewerOpen(path)).then(

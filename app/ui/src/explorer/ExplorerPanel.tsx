@@ -83,9 +83,8 @@ export function ExplorerPanel(props: ExplorerProps) {
         label: "Open in default app",
         run: () => throughViewer(it, viewerOpenDefault),
       },
-      ...openWithChoices(
-        () => new Promise<string>((done) => throughViewer(it, async (id) => done(id))),
-      ),
+      // The id stays open: ui/openWith.ts closes it once the pick answers.
+      ...openWithChoices(() => viewerOpen(pathOf(it)).then((f) => f.id)),
     ];
   };
 
