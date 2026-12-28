@@ -7,17 +7,27 @@ import {
   edited,
   groupsOf,
   masked,
+  NOT_HERE,
   overviewOf,
   parse,
   reachOf,
   textOf,
 } from "./fakeConfig";
+import { makeExtraCommand } from "./fakeConfigExtras";
 import { diffOf } from "./viewerDiff";
 
 type Args = Record<string, unknown>;
-type Pending = { itemId: string; after: string; offAdd?: OffHook; offDrop?: OffHook };
+// add: a file the save puts back; warning: what the save says after it
+export type Pending = {
+  itemId: string;
+  after: string;
+  offAdd?: OffHook;
+  offDrop?: OffHook;
+  add?: DemoItem;
+  deletedId?: string;
+  warning?: string;
+};
 
-const NOT_HERE = "The demo does not change this file";
 const STAMP = Date.UTC(2026, 11, 26, 9, 30);
 
 /** Answers the configuration commands from `fake`; `live` gives the open sessions. */
@@ -119,12 +129,15 @@ export function makeConfigCommand(fake: ConfigFake, live: () => LiveSession[]) {
     const p = pending.get(previewId);
     if (!p) return { kind: "conflict" };
     pending.clear();
+    if (p.add) fake.items.push(p.add);
     item(p.itemId).text = p.after;
     if (p.offAdd) fake.off.push(p.offAdd);
     if (p.offDrop) fake.off = fake.off.filter((o) => o !== p.offDrop);
+    if (p.deletedId) fake.deleted = fake.deleted?.filter((d) => d.id !== p.deletedId);
     version += 1;
-    return { kind: "saved", itemId: p.itemId };
+    return { kind: "saved", itemId: p.itemId, warning: p.warning ?? null };
   };
+  const extra = makeExtraCommand(fake, live, { item, preview });
 
   const sample = (hookId: string) => {
     const found = hookAt(hookId);
@@ -173,7 +186,7 @@ export function makeConfigCommand(fake: ConfigFake, live: () => LiveSession[]) {
       case "config_pick_folder":
         return null;
       default:
-        throw NOT_HERE;
+        return extra(cmd, args);
     }
   };
 }
