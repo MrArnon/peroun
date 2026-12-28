@@ -1,5 +1,12 @@
-import type { FolderEntry } from "../api";
-import { deletedIn, markFor, type TreeMark } from "./marks";
+import type { FolderEntry, StatusList } from "../api";
+import {
+  deletedIn,
+  markFor,
+  type Nested,
+  type NestedAnswer,
+  scopeOf,
+  type TreeMark,
+} from "./marks";
 import { fullPath, type Model } from "./useFolders";
 
 export type Item = {
@@ -18,6 +25,9 @@ export type Item = {
   open: boolean | null;
   mark: TreeMark;
   notSaved: boolean;
+  repo: boolean;
+  // Why a nested repository shows no marks.
+  note: string | null;
 };
 
 export type Extra = {
@@ -32,7 +42,8 @@ export type Row = Item | Extra;
 
 type Entry = FolderEntry & { ghost: boolean };
 
-const PLAIN: TreeMark = { letter: null, ignored: false, changesInside: false };
+const NO_STATUS: StatusList = { repo: false, branch: null, entries: [], truncated: false };
+const NOTES = { capped: "Not checked: too many repositories", failed: "Status not available" };
 const count = (n: number) => n.toLocaleString("en-US");
 const lower = (e: Entry) => e.name.toLowerCase();
 
@@ -48,7 +59,7 @@ function byName(a: Entry, b: Entry) {
 export const opens = (e: { kind: FolderEntry["kind"]; inside: boolean; ghost?: boolean }) =>
   !e.ghost && (e.kind === "folder" || (e.kind === "link" && e.inside));
 
-function walk(m: Model, rel: string, depth: number, out: Row[]) {
+function walk(m: Model, nested: Nested, rel: string, depth: number, out: Row[]) {
   const level = m.levels.get(rel);
   const extra = (type: Extra["type"], text: string, key: string = type) =>
     out.push({ type, key: `${rel}\u0000${key}`, rel, depth, text });
@@ -56,9 +67,10 @@ function walk(m: Model, rel: string, depth: number, out: Row[]) {
   if (level.state === "error") return extra("error", level.message);
   const { list } = level;
   let entries: Entry[] = list.entries.map((e) => ({ ...e, ghost: false }));
-  if (m.status) {
+  const scope = scopeOf(rel, m.status, nested);
+  if (scope.status) {
     const names = new Set(list.entries.map((e) => e.name));
-    const gone = deletedIn(rel, m.status).filter((n) => !names.has(n));
+    const gone = deletedIn(scope.rel, scope.status).filter((n) => !names.has(n));
     if (gone.length > 0) {
       const ghosts = gone.map((name) => ({
         name,
@@ -87,10 +99,12 @@ function walk(m: Model, rel: string, depth: number, out: Row[]) {
       pos: i + 1,
       parent: rel === "" ? null : rel,
       open,
-      mark: m.status ? markFor(child, e.kind !== "file", m.status) : PLAIN,
+      mark: markFor(child, e.kind !== "file", m.status ?? NO_STATUS, nested),
       notSaved: m.root !== null && m.dirty.has(fullPath(m.root, child)),
+      repo: e.repo,
+      note: e.repo ? noteOf(m.nested.get(child)) : null,
     });
-    if (open) walk(m, child, depth + 1, out);
+    if (open) walk(m, nested, child, depth + 1, out);
   });
   if (list.total > list.entries.length) {
     extra("note", `${count(list.entries.length)} of ${count(list.total)} shown`, "total");
@@ -101,8 +115,17 @@ function walk(m: Model, rel: string, depth: number, out: Row[]) {
   }
 }
 
+const noteOf = (answer: NestedAnswer | undefined) =>
+  answer === "capped" || answer === "failed" ? NOTES[answer] : null;
+
 export function rowsOf(m: Model): Row[] {
+  const roots = new Set<string>();
+  for (const [rel, level] of m.levels) {
+    if (level.state !== "ok") continue;
+    for (const e of level.list.entries)
+      if (e.repo) roots.add(rel === "" ? e.name : `${rel}/${e.name}`);
+  }
   const out: Row[] = [];
-  walk(m, "", 1, out);
+  walk(m, { roots, status: m.nested }, "", 1, out);
   return out;
 }

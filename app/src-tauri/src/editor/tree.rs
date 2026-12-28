@@ -75,11 +75,12 @@ pub fn list_folder_with(folder: &Path, rel: &str) -> Result<FolderList, String> 
                 EntryKind::Folder => (true, true),
                 EntryKind::File => (true, false),
             };
+            let repo = kind == EntryKind::Folder && holds_git(&target.join(&name));
             let entry = FolderEntry {
                 name,
                 kind,
                 inside,
-                repo: false,
+                repo,
             };
             (entry, folder)
         })
@@ -106,6 +107,11 @@ fn parts(rel: &str) -> Option<Vec<&str>> {
         .iter()
         .all(|p| !matches!(*p, "" | "." | "..") && !is_git(p))
         .then_some(parts)
+}
+
+/// Whether `folder` holds a `.git` folder or file itself, not through a link.
+fn holds_git(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
 }
 
 fn is_git(name: &str) -> bool {

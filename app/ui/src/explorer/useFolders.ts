@@ -2,6 +2,8 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { FolderList, StatusList } from "../api";
 import { dirtyPaths, subscribeDirty } from "../editor/dirty";
 import { filesList, gitStatus } from "../editor/editorApi";
+import { NESTED_REPOS_MAX } from "../releaseLimits";
+import type { NestedAnswer } from "./marks";
 
 export type Level =
   { state: "loading" } | { state: "error"; message: string } | { state: "ok"; list: FolderList };
@@ -11,6 +13,9 @@ export type Model = {
   levels: Map<string, Level>;
   open: Set<string>;
   status: StatusList | null;
+  // Nested repositories asked, in the order they were first expanded, and their answers.
+  asked: Set<string>;
+  nested: Map<string, NestedAnswer>;
   dirty: Set<string>;
 };
 
@@ -24,6 +29,8 @@ const fresh = (): Model => ({
   levels: new Map([["", { state: "loading" }]]),
   open: new Set(),
   status: null,
+  asked: new Set(),
+  nested: new Map(),
   dirty: new Set(dirtyPaths()),
 });
 
@@ -42,12 +49,20 @@ export function fullPath(root: string, rel: string): string {
   return root.endsWith(sep) ? root + tail : `${root}${sep}${tail}`;
 }
 
-function listed(levels: Map<string, Level>, rel: string): boolean {
+function entryOf(levels: Map<string, Level>, rel: string) {
   const parent = levels.get(parentOf(rel));
-  if (parent?.state !== "ok") return false;
+  if (parent?.state !== "ok") return undefined;
   const name = rel.slice(rel.lastIndexOf("/") + 1);
-  return parent.list.entries.some((e) => e.name === name && e.kind !== "file");
+  return parent.list.entries.find((e) => e.name === name);
 }
+
+const listed = (levels: Map<string, Level>, rel: string) => {
+  const kind = entryOf(levels, rel)?.kind;
+  return kind !== undefined && kind !== "file";
+};
+
+const nestedStatus = (root: string, rel: string): Promise<NestedAnswer> =>
+  gitStatus(fullPath(root, rel)).catch(() => "failed" as const);
 
 export function useFolders(folder: string | null, visible: boolean, epoch: number) {
   const model = useRef<Model>(fresh());
@@ -56,6 +71,7 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
   const running = useRef(false);
   const pending = useRef(false);
   const stale = useRef(false);
+  const asking = useRef(new Set<string>());
   const live = useRef({ folder, visible });
   live.current = { folder, visible };
 
@@ -65,9 +81,12 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
     const g = gen.current;
     const m = model.current;
     const rels = ["", ...m.open];
-    const [lists, status] = await Promise.all([
+    const repos = [...m.asked].filter((rel) => m.open.has(rel) && !asking.current.has(rel));
+    const base = m.root ?? cwd;
+    const [lists, status, answers] = await Promise.all([
       Promise.allSettled(rels.map((rel) => filesList(cwd, rel))),
       gitStatus(cwd).catch(() => null),
+      Promise.all(repos.map((rel) => nestedStatus(base, rel))),
     ]);
     if (g !== gen.current) return;
     const levels = new Map<string, Level>();
@@ -96,6 +115,29 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
     m.levels = levels;
     m.open = open;
     m.status = status ?? null;
+    for (const [i, rel] of repos.entries()) m.nested.set(rel, answers[i]);
+    for (const rel of m.asked) if (!m.open.has(rel)) m.nested.delete(rel);
+    changed();
+  }, []);
+
+  const ask = useCallback(async (rel: string) => {
+    const cwd = live.current.folder;
+    const m = model.current;
+    if (cwd === null || asking.current.has(rel)) return;
+    if (!m.asked.has(rel)) {
+      if (m.asked.size >= NESTED_REPOS_MAX) {
+        m.nested.set(rel, "capped");
+        return;
+      }
+      m.asked.add(rel);
+    }
+    const g = gen.current;
+    const flying = asking.current;
+    flying.add(rel);
+    const answer = await nestedStatus(m.root ?? cwd, rel);
+    flying.delete(rel);
+    if (g !== gen.current) return;
+    model.current.nested.set(rel, answer);
     changed();
   }, []);
 
@@ -144,15 +186,20 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
       if (on === m.open.has(rel)) return;
       if (on) m.open.add(rel);
       else m.open.delete(rel);
+      const known = m.nested.get(rel);
+      if (on && (known === undefined || known === "failed") && entryOf(m.levels, rel)?.repo) {
+        void ask(rel);
+      }
       changed();
       const level = m.levels.get(rel);
       if (on && (!level || level.state === "error")) void load(rel);
     },
-    [load],
+    [load, ask],
   );
 
   useEffect(() => {
     gen.current += 1;
+    asking.current = new Set();
     model.current = fresh();
     changed();
     stale.current = false;

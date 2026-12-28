@@ -4,9 +4,11 @@ import {
   memo,
   type PointerEvent,
   useEffect,
+  useId,
   useRef,
 } from "react";
 import { hiddenCharacters, visibleText } from "../changes/visible";
+import { Icon } from "../ui/icons";
 import { WORDS } from "./marks";
 import type { Item, Row } from "./rows";
 
@@ -33,7 +35,20 @@ function labelOf(it: Item): string {
 
 type LineProps = { it: Item; index: number; selected: boolean; tabStop: boolean };
 
-const KEYS = ["rel", "name", "kind", "inside", "ghost", "depth", "size", "pos", "open", "notSaved"];
+const KEYS = [
+  "rel",
+  "name",
+  "kind",
+  "inside",
+  "ghost",
+  "depth",
+  "size",
+  "pos",
+  "open",
+  "notSaved",
+  "repo",
+  "note",
+];
 const same = (a: LineProps, b: LineProps) =>
   a.index === b.index &&
   a.selected === b.selected &&
@@ -45,11 +60,13 @@ const same = (a: LineProps, b: LineProps) =>
 
 const Line = memo(function Line({ it, index, selected, tabStop }: LineProps) {
   const dim = it.mark.ignored || it.ghost || (it.kind === "link" && !it.inside);
+  const described = useId();
   return (
     <div
       role="treeitem"
       data-index={index}
       aria-label={labelOf(it)}
+      aria-describedby={it.repo ? described : undefined}
       aria-level={it.depth}
       aria-setsize={it.size}
       aria-posinset={it.pos}
@@ -62,9 +79,24 @@ const Line = memo(function Line({ it, index, selected, tabStop }: LineProps) {
       <span className="explorer-twisty" data-twisty aria-hidden="true">
         {it.open === null ? "" : it.open ? "▾" : "▸"}
       </span>
+      {it.repo && (
+        <span className="explorer-repo">
+          <Icon name="branch" />
+        </span>
+      )}
       <span className={`explorer-name${it.ghost ? " explorer-struck" : ""}`}>
         {visibleText(it.name)}
       </span>
+      {it.repo && (
+        <span id={described} hidden>
+          {it.note ? `Repository, ${it.note}` : "Repository"}
+        </span>
+      )}
+      {it.note && (
+        <span className="explorer-repo-note" aria-hidden="true">
+          {it.note}
+        </span>
+      )}
       {it.kind === "link" && <span aria-hidden="true">↗</span>}
       {it.notSaved && (
         <span className="explorer-unsaved" aria-hidden="true">

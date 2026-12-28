@@ -84,13 +84,46 @@ const under = (rel: string, dirs: Set<string>) => {
   return false;
 };
 
-export function markFor(rel: string, folder: boolean, status: StatusList): TreeMark {
-  const index = indexOf(status);
-  const entry = index.exact.get(rel);
-  const ignored = (entry?.ignored ?? false) || under(rel, index.ignoredDirs);
+export type NestedAnswer = StatusList | "capped" | "failed";
+export type Nested = { roots: Set<string>; status: Map<string, NestedAnswer> };
+
+const PLAIN: TreeMark = { letter: null, ignored: false, changesInside: false };
+
+// The repository `rel` belongs to, nested ones first and the deepest of them, and `rel` within it.
+export function scopeOf(rel: string, status: StatusList | null, nested?: Nested) {
+  if (nested && nested.roots.size > 0) {
+    for (let p = rel; p !== ""; p = parentOf(p)) {
+      if (!nested.roots.has(p)) continue;
+      const answer = nested.status.get(p);
+      return {
+        root: p,
+        status: typeof answer === "object" ? answer : null,
+        rel: rel === p ? "" : rel.slice(p.length + 1),
+      };
+    }
+  }
+  return { root: null, status, rel };
+}
+
+export function markFor(
+  rel: string,
+  folder: boolean,
+  status: StatusList,
+  nested?: Nested,
+): TreeMark {
+  const scope = scopeOf(rel, status, nested);
+  if (!scope.status) return PLAIN;
+  if (scope.rel === "") {
+    const changed = scope.status.entries.some((e) => !e.ignored && letterOf(e));
+    return { letter: null, ignored: false, changesInside: changed };
+  }
+  const index = indexOf(scope.status);
+  const sub = scope.rel;
+  const entry = index.exact.get(sub);
+  const ignored = (entry?.ignored ?? false) || under(sub, index.ignoredDirs);
   if (ignored) return { letter: null, ignored, changesInside: false };
-  const letter = entry ? letterOf(entry) : under(rel, index.untrackedDirs) ? "U" : null;
-  return { letter, ignored, changesInside: folder && index.changedDirs.has(rel) };
+  const letter = entry ? letterOf(entry) : under(sub, index.untrackedDirs) ? "U" : null;
+  return { letter, ignored, changesInside: folder && index.changedDirs.has(sub) };
 }
 
 // Deleted files git still knows in the folder `rel`.
