@@ -5,31 +5,92 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
+use peroun_reader_protocol::limits::{PREVIEW_SIDE, PREVIEW_TIMEOUT};
+use peroun_reader_protocol::{Op, png_of};
 use tauri::{AppHandle, Manager};
 
 use super::NOT_AVAILABLE;
 use super::access::ViewerState;
 use super::isolated::ReaderPool;
+use super::limits::{PREVIEW_NONE, READER_FAILED};
 
+const PREVIEWER: &str = "org.gnome.NautilusPreviewer";
+const BUS_LISTS: [&str; 2] = [
+    "org.freedesktop.DBus.ListActivatableNames",
+    "org.freedesktop.DBus.ListNames",
+];
+
+/// The PNG the system draws for the id's file, in a reader started for this request alone.
 pub fn system_preview_with(
-    _state: &ViewerState,
-    _pool: &ReaderPool,
-    _id: &str,
+    state: &ViewerState,
+    pool: &ReaderPool,
+    id: &str,
 ) -> Result<Vec<u8>, String> {
-    Err(NOT_AVAILABLE.to_string())
+    let granted = state.granted_in(id)?;
+    let op = Op::Thumbnail {
+        path: granted.path,
+        root: granted.root,
+        side: PREVIEW_SIDE,
+    };
+    let ok = pool.one_shot(op, PREVIEW_TIMEOUT).map_err(|line| {
+        if line == READER_FAILED {
+            PREVIEW_NONE.to_string()
+        } else {
+            line
+        }
+    })?;
+    png_of(&ok).ok_or_else(|| PREVIEW_NONE.to_string())
 }
 
 /// The `gdbus` program when the desktop's previewer answers on the session bus.
 pub fn linux_previewer(
-    _login_path: &OsStr,
-    _run: &dyn Fn(&Path, &[&str]) -> Option<Output>,
+    login_path: &OsStr,
+    run: &dyn Fn(&Path, &[&str]) -> Option<Output>,
 ) -> Option<PathBuf> {
-    None
+    let gdbus = peroun_paths::find_program(&["gdbus"], login_path, None)?;
+    // Listing names starts nothing; asking the previewer itself would open its window.
+    let quoted = format!("'{PREVIEWER}'");
+    let listed = |method: &str| {
+        let args = [
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            method,
+        ];
+        run(&gdbus, &args).is_some_and(|out| {
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&quoted)
+        })
+    };
+    BUS_LISTS
+        .iter()
+        .any(|method| listed(method))
+        .then_some(gdbus)
 }
 
 /// The program and arguments that show `path` in the previewer.
-pub fn linux_command(_gdbus: &Path, _path: &Path) -> Option<(PathBuf, Vec<OsString>)> {
-    None
+pub fn linux_command(gdbus: &Path, path: &Path) -> Option<(PathBuf, Vec<OsString>)> {
+    let uri = url::Url::from_file_path(path).ok()?;
+    let args = [
+        "call",
+        "--session",
+        "--dest",
+        PREVIEWER,
+        "--object-path",
+        "/org/gnome/NautilusPreviewer",
+        "--method",
+        "org.gnome.NautilusPreviewer.ShowFile",
+        uri.as_str(),
+        "0",
+        "false",
+    ];
+    Some((
+        gdbus.to_path_buf(),
+        args.iter().map(OsString::from).collect(),
+    ))
 }
 
 #[tauri::command]
