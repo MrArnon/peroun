@@ -134,7 +134,7 @@ files, not the table.
 | [P4-T17](P4-T17-notebooks.md) | Notebooks | plan-4-viewers | done | P4-T16 |
 | [P4-T18](P4-T18-docx-and-pptx.md) | DOCX and PPTX | plan-4-viewers | done | P4-T17 |
 | [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | done | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
-| [P4-S2](P4-S2-viewers-follow-up-probe.md) | Viewers follow-up probe | plan-4b-viewers-follow-up | todo | P8-T12 |
+| [P4-S2](P4-S2-viewers-follow-up-probe.md) | Viewers follow-up probe | plan-4b-viewers-follow-up | done | P8-T12 |
 | [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | todo | P4-T19, P4-T37 |
 | [P4-T21](P4-T21-interfaces-and-room.md) | Interfaces and room | plan-4b-viewers-follow-up | todo | P4-S2 |
 | [P4-T22](P4-T22-the-reader-program.md) | The reader program | plan-4b-viewers-follow-up | todo | P4-T21 |
@@ -219,7 +219,7 @@ files, not the table.
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
-- Plan 4: 20/40 done
+- Plan 4: 21/40 done
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done

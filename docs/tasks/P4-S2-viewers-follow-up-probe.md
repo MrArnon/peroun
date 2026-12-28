@@ -2,10 +2,10 @@
 id: P4-S2
 title: "Viewers follow-up probe"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P8-T12]
 test_commit: null
-feat_commit: null
+feat_commit: ffbe186c174782e12aff25abefe7f80f57df68c1
 ---
 
 # P4-S2: Viewers follow-up probe
@@ -58,7 +58,7 @@ Each line is a row in the results table: check, result per system, evidence.
 
 ### Measurements (first)
 
-- [ ] M1 **Chunks and room.** 0.11.0's initial JS and CSS (gzip -9, the gate's measure). A scratch
+- [x] M1 **Chunks and room.** 0.11.0's initial JS and CSS (gzip -9, the gate's measure). A scratch
   build of P4-T21's planned graph on a scratch branch: `sendToSession` and `reviewSessions` on the
   `OpenFile` context, the `PaneDropTarget` mount with a minimal listener, the `SystemPreviewSlot`,
   `ReviewSlot`, `SlideViewSlot`, `SqlBarSlot` and `QueryToolSetting` mounts. The initial growth
@@ -67,7 +67,7 @@ Each line is a row in the results table: check, result per system, evidence.
   views (`ViewerView`, `SettingsView` with `QueryToolSetting` and `viewerApi.ts` in its graph, and
   `ImageView` with its slot included), listing every emitted chunk, so P4-T21's budgets cover the
   graph.
-- [ ] M2 **Binary.** A release build of `peroun-reader` (with `cap`, `peroun-tables/reader` and
+- [x] M2 **Binary.** A release build of `peroun-reader` (with `cap`, `peroun-tables/reader` and
   `parquet`) per host target the probe can build (macOS arm64, Linux x64 in the container): its
   size, stripped. The app's growth from the embedded character maps (the `cmaps/` folder's size
   packed and in the binary) and from the `windows` and `png` crates in `peroun-winproc` (Windows,
@@ -75,7 +75,7 @@ Each line is a row in the results table: check, result per system, evidence.
 
 ### Checks
 
-- [ ] E1 **Reader memory.** A scratch program with `cap::Cap<System>` as its global allocator and a
+- [x] E1 **Reader memory.** A scratch program with `cap::Cap<System>` as its global allocator and a
   limit of 64 MiB: an allocation past it fails and the program ends with a non-zero status, on
   macOS and in the Linux container; time to end. `setrlimit(RLIMIT_AS)` through `nix`'s `resource`
   feature: on Linux a 256 MiB limit ends a program that maps more; on macOS whether the call
@@ -96,7 +96,7 @@ Each line is a row in the results table: check, result per system, evidence.
   reader (expected: `EMFILE` on the first page) and then with a positional `ChunkReader` over the
   one handle (`read_at` / `seek_read`; pages, sorts and filters work). It records both read times
   of all four row groups, for decision 51's cost.
-- [ ] E2 **Shipping a second program.** With `bundle.externalBin: ["binaries/peroun-reader"]` on a
+- [x] E2 **Shipping a second program.** With `bundle.externalBin: ["binaries/peroun-reader"]` on a
   scratch branch: whether `tauri-build` requires the file to exist for a plain `cargo build` of the
   app (and so for `cargo xtask check`), and the order xtask must follow; where the bundle puts it
   on macOS (inside the app's `Contents/MacOS/`), Windows (beside the executable, in the installer)
@@ -108,7 +108,7 @@ Each line is a row in the results table: check, result per system, evidence.
   lists the Parquet tests, and that `cargo tree -p peroun -e features` with `peroun-reader-protocol`
   holds no `parquet`. Ruling: P4-T21's wiring of `tauri.conf.json`, xtask and the
   two workflows, and `reader_program()`'s lookup.
-- [ ] E3 **The query tool locked.** For the newest release and the oldest one that passes, each
+- [x] E3 **The query tool locked.** For the newest release and the oldest one that passes, each
   from `/tmp`: the arguments `-init <empty> -json` with the planned standard input (spec Section 3);
   that the prelude prints nothing, the owner's query prints one JSON array, and errors go to
   standard error with a non-zero status. After the lock, each must fail: `COPY t TO '<granted
@@ -128,7 +128,7 @@ Each line is a row in the results table: check, result per system, evidence.
   with the others): `read_csv` with a plain `C:\…` path and with the verbatim `\\?\C:\…` form
   the viewer's canonical path has, recorded for P4-T25's prefix rule. Rulings: the version floor,
   the exact prelude, `.safe_mode` or not, the result parser's shape.
-- [ ] E4 **PDF maps.** In `pdfjs-dist` 6.5.438: the option that takes a map reader (its name and the
+- [x] E4 **PDF maps.** In `pdfjs-dist` 6.5.438: the option that takes a map reader (its name and the
   shape of what `fetch` must answer), with `useWorkerFetch: false`, `cMapPacked: true`, on a
   synthetic PDF that needs a standard map (made with an embedded-font-free Japanese string through a
   script); the text layer shows the right characters in the headless engines; no request leaves
@@ -136,14 +136,14 @@ Each line is a row in the results table: check, result per system, evidence.
   command can read `assets/pdf-cmaps/<name>.bcmap` from the embedded frontend files (from the
   framework's source and a unit test with its mock runtime). The outline API (`getOutline`,
   `getDestination`, `getPageIndex`) on a synthetic PDF with nested items and a URL item.
-- [ ] E5 **Inert parse.** In the headless engines (the browser driver's `chromium` and `webkit`)
+- [x] E5 **Inert parse.** In the headless engines (the browser driver's `chromium` and `webkit`)
   with the
   probe's recording server: `new DOMParser().parseFromString(html, "text/html")` of Plan 4's hostile
   HTML plus `<link rel=stylesheet>`, `<img srcset>`, `<video poster>`, `<base href>` and CSS
   `@import` with remote and relative addresses makes no request and runs no script; the
   serialized result with `data:` URLs in the sandboxed frame shows the styles and images and makes
   no request. Which CSS `url()` forms the rewriter must handle (quoted, unquoted, escaped).
-- [ ] E6 **Slide layouts.** Synthetic decks made by a script in `/tmp` with an allowlisted library
+- [x] E6 **Slide layouts.** Synthetic decks made by a script in `/tmp` with an allowlisted library
   (its licence recorded), saved under `fixtures/viewers-4b/slides/`: placeholders that inherit
   position from the layout and the master, theme colours with `lumMod` and `lumOff`, a group with
   its own offset and extents, a table with merged cells, a picture with a crop, a background
@@ -151,11 +151,11 @@ Each line is a row in the results table: check, result per system, evidence.
   recorded in the spike as the layout model's source table, and the expected layout written by
   hand in the spec's `SlideLayoutDeck` shape as `<deck>.layout.json` beside the deck (lane E's mocks
   and lane D's checks share it).
-- [ ] E7 **Widget state.** Synthetic notebooks with `metadata.widgets` in the documented widget
+- [x] E7 **Widget state.** Synthetic notebooks with `metadata.widgets` in the documented widget
   state schema (version 2), one per listed model, a container, an output widget, an image with a
   buffer, a loop, a missing state; under `fixtures/viewers-4b/notebooks/`. Synthetic outputs with
   SGR codes (16, 256 and true colours, bold, reset, cursor moves).
-- [ ] E8 **System previews.** Windows (runner test): the shell's image factory
+- [x] E8 **System previews.** Windows (runner test): the shell's image factory
   (`IShellItemImageFactory::GetImage`) on a synthetic `.txt`, `.pdf` and `.png` from a child
   process started exactly as the pool will start the reader (`env_clear()`, in a job with
   `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` of 1 and kill-on-close), through the `windows` crate 0.62
@@ -171,7 +171,7 @@ Each line is a row in the results table: check, result per system, evidence.
   absent. Windows also: a file with `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` or
   `FILE_ATTRIBUTE_OFFLINE` where the runner can set it (else the attribute check by unit), and
   that `GetFileAttributesW` answers them without reading the file; the PNG from the `png` crate.
-- [ ] E9 **Changes.** Synthetic repositories (CRLF, UTF-16 with a BOM, no final line end, a change
+- [x] E9 **Changes.** Synthetic repositories (CRLF, UTF-16 with a BOM, no final line end, a change
   at the first and at the last line, an added file, two changes one line apart, and a file of
   three changes that `file_diff_full` gives as one whole-file hunk): `file_diff_full`'s hunk for
   each; its changes by Plan 4's `runs()` rule (`model.ts`: each run's first line index, old and
@@ -186,21 +186,21 @@ Each line is a row in the results table: check, result per system, evidence.
   `"+"`) with each hunk's `changes`, and a top-level `reverts` list of `{ fingerprint, after }`, one
   per change (`after`: the file's text after a reject of that change alone). The core test
   (`peroun_git`, `op: char`) maps `op` by hand; the UI test reads it as `api.ts`'s `FileDiff`.
-- [ ] E11 **Mention ranges.** From the agent's own documentation for its installed version
+- [x] E11 **Mention ranges.** From the agent's own documentation for its installed version
   (`claude --help` and its docs pages saved under `/tmp`, never a model call): whether a file
   mention takes a line range, in which form (`@path#12-14`, `@path#L12-14`), and how a quoted path
   takes it (`@"a b.ts"#12-14`). Ruling: the review text's mention form (spec Section 1,
   P4-T28); with no documented form, the quoted lines carry the meaning and the range stays as
   written.
-- [ ] E10 **Real-app rows.** The rows that need a real window, to P2-T16: the Linux previewer on a
+- [x] E10 **Real-app rows.** The rows that need a real window, to P2-T16: the Linux previewer on a
   desktop, the Windows preview with installed handlers, dropping files on panes, the query tool's
   path in Settings.
 
 ## Done
 
-- [ ] The spike document with the results table, versions, rulings and every measured number.
-- [ ] `fixtures/viewers-4b/**` and its README; every lane's fixtures there.
-- [ ] Rulings applied to the spec ("Amendments from P4-S2"), the plan and the task files; the
+- [x] The spike document with the results table, versions, rulings and every measured number.
+- [x] `fixtures/viewers-4b/**` and its README; every lane's fixtures there.
+- [x] Rulings applied to the spec ("Amendments from P4-S2"), the plan and the task files; the
   P2-T16 rows.
-- [ ] `cargo xtask check` green; commit `docs(P4-S2): viewers follow-up probe`, then
+- [x] `cargo xtask check` green; commit `docs(P4-S2): viewers follow-up probe`, then
   `chore(P4-S2): mark done`.
