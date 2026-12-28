@@ -5,12 +5,12 @@ use std::io::{BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use peroun_reader_protocol::limits::{
-    Limits, READER_IDLE, READER_LIMITS_ENV, READER_WINDOWS_ENV, READERS_MAX,
+    Limits, READER_IDLE, READER_LIMITS_ENV, READER_STDERR_KEPT, READER_WINDOWS_ENV, READERS_MAX,
 };
 use peroun_reader_protocol::{Answer, CellRef, LineError, Op, Request, read_answer, write_request};
 use peroun_tables::{Info, IsolatedFormat, TableFilter, TablePage};
@@ -58,11 +58,13 @@ impl Failure {
 
 /// A running reader: its pipes, the thread that reads its answers, and on Windows its job.
 struct Process {
-    child: Child,
+    /// Shared with the pool, which can end the reader while a request holds the process.
+    child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
     answers: Receiver<Result<Answer, LineError>>,
     next: u64,
     ended: bool,
+    stderr: Option<thread::JoinHandle<Vec<u8>>>,
     #[cfg(windows)]
     job: peroun_winproc::Job,
 }
@@ -78,10 +80,16 @@ fn contain(child: &Child) -> std::io::Result<peroun_winproc::Job> {
     Ok(job)
 }
 
-/// Reads standard error so the reader never blocks on it; nothing is kept.
-fn drain(mut stderr: impl Read) {
+/// Reads standard error to its end so the reader never blocks on it, keeping the first `keep`
+/// bytes for the log.
+fn drain(mut stderr: impl Read, keep: usize) -> Vec<u8> {
+    let mut kept = Vec::new();
     let mut buf = [0u8; 4096];
-    while let Ok(1..) = stderr.read(&mut buf) {}
+    while let Ok(n @ 1..) = stderr.read(&mut buf) {
+        let room = keep.saturating_sub(kept.len());
+        kept.extend_from_slice(&buf[..n.min(room)]);
+    }
+    kept
 }
 
 impl Process {
@@ -143,16 +151,17 @@ impl Process {
             });
         let draining = thread::Builder::new()
             .name("reader-stderr".into())
-            .spawn(move || drain(stderr));
-        if reading.is_err() || draining.is_err() {
+            .spawn(move || drain(stderr, READER_STDERR_KEPT));
+        let (Ok(_), Ok(draining)) = (reading, draining) else {
             return Err(end(&mut child));
-        }
+        };
         Ok(Process {
-            child,
+            child: Arc::new(Mutex::new(child)),
             stdin: Some(stdin),
             answers,
             next: 1,
             ended: false,
+            stderr: Some(draining),
             #[cfg(windows)]
             job,
         })
@@ -189,8 +198,18 @@ impl Process {
         self.stdin = None;
         #[cfg(windows)]
         let _ = self.job.terminate();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        {
+            let mut child = lock(&self.child);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let kept = self.stderr.take().and_then(|t| t.join().ok());
+        if let Some(kept) = kept.filter(|k| !k.is_empty()) {
+            eprintln!(
+                "[reader] ended; its standard error: {}",
+                String::from_utf8_lossy(&kept).trim_end()
+            );
+        }
     }
 
     /// `close`, then the kill once the reader has not ended within `CLOSE_WAIT`.
@@ -205,7 +224,8 @@ impl Process {
         self.stdin = None;
         let deadline = Instant::now() + CLOSE_WAIT;
         while Instant::now() < deadline {
-            match self.child.try_wait() {
+            let exited = lock(&self.child).try_wait();
+            match exited {
                 Ok(Some(_)) => {
                     self.ended = true;
                     return;
@@ -226,6 +246,7 @@ impl Drop for Process {
 
 struct Live {
     process: Arc<Mutex<Process>>,
+    child: Arc<Mutex<Child>>,
     used: Instant,
 }
 
@@ -277,6 +298,7 @@ struct Reservation<'a> {
 impl Reservation<'_> {
     fn admit(mut self, process: Process) -> (u64, Arc<Mutex<Process>>) {
         self.held = false;
+        let child = Arc::clone(&process.child);
         let process = Arc::new(Mutex::new(process));
         let mut slots = lock(&self.shared.slots);
         slots.pending -= 1;
@@ -285,6 +307,7 @@ impl Reservation<'_> {
         let used = (self.shared.now)();
         let live = Live {
             process: Arc::clone(&process),
+            child,
             used,
         };
         slots.live.insert(id, live);
@@ -315,9 +338,17 @@ impl Drop for OneShotPlace<'_> {
     }
 }
 
-fn end_all(readers: Vec<Arc<Mutex<Process>>>) {
+/// Closes each reader; one busy with a request is killed at once, and that request then finds
+/// its reader ended.
+fn end_all(readers: Vec<Live>) {
     for reader in readers {
-        lock(&reader).close();
+        match reader.process.try_lock() {
+            Ok(mut process) => process.close(),
+            Err(TryLockError::Poisoned(held)) => held.into_inner().close(),
+            Err(TryLockError::WouldBlock) => {
+                let _ = lock(&reader.child).kill();
+            }
+        }
     }
 }
 
@@ -348,7 +379,7 @@ impl Shared {
                     .map(|(&id, _)| id);
                 match oldest.and_then(|id| slots.live.remove(&id).map(|live| (id, live))) {
                     Some((id, live)) => {
-                        evicted.push(live.process);
+                        evicted.push(live);
                         slots.ended.insert(id, Ended::Evicted);
                     }
                     None => {
@@ -720,7 +751,7 @@ impl ReaderPool {
                 .collect();
             for id in ids {
                 if let Some(live) = slots.live.remove(&id) {
-                    idle.push(live.process);
+                    idle.push(live);
                 }
                 slots.ended.insert(id, Ended::Idle);
             }
@@ -872,6 +903,54 @@ mod tests {
             drop(first);
             assert!(got.recv_timeout(Duration::from_secs(10)).is_ok());
         });
+    }
+
+    #[test]
+    fn standard_error_is_read_to_its_end_and_its_start_kept() {
+        let text: Vec<u8> = (0..100_000u32).map(|i| b'a' + (i % 26) as u8).collect();
+        let mut input = std::io::Cursor::new(text.clone());
+        let kept = drain(&mut input, 65_536);
+        assert_eq!(kept, text[..65_536]);
+        assert_eq!(input.position(), 100_000, "the rest was not read");
+        assert_eq!(
+            drain(std::io::Cursor::new(b"fake".to_vec()), 65_536),
+            b"fake"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn eviction_ends_a_busy_reader_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("fake-silent-reader");
+        std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 60\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut shared = shared();
+        shared.spec.program = Some(program);
+        let (_, process) = shared.reserve().admit(shared.start().unwrap());
+        let live = lock(&shared.slots).live.drain().map(|(_, l)| l).collect();
+        thread::scope(|scope| {
+            let (send, got) = mpsc::channel();
+            let busy = Arc::clone(&process);
+            scope.spawn(move || {
+                let mut held = lock(&busy);
+                send.send(()).unwrap();
+                let answer = held.request(Op::Close, Duration::from_secs(60));
+                send.send(()).unwrap();
+                assert!(matches!(answer, Err(Failure::Broken)));
+            });
+            got.recv_timeout(Duration::from_secs(10)).unwrap();
+            let started = Instant::now();
+            end_all(live);
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "eviction waited"
+            );
+            got.recv_timeout(Duration::from_secs(10))
+                .expect("the busy request still waits for its killed reader");
+        });
+        assert!(lock(&process).ended);
     }
 
     #[test]
