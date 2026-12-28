@@ -74,8 +74,10 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
 
 - `canOpenWith()` is true on macOS and Windows (by `navigator.platform`, as `keyboard.ts` decides).
 - `openWithChoices(id)` answers the "Open with…" menu choice (when `canOpenWith`); running it awaits
-  `id()` (the caller's way to the viewer id, `throughViewer` for a path), calls `openWithPick`, and
-  gives a notice for an error; a cancel says nothing.
+  `id()` (a viewer id the caller opened for this pick, `viewerOpen(path)`'s id; it rejects when the
+  open fails), calls `openWithPick`, then closes the id with `viewerClose` whatever the pick
+  answered, and gives a notice for an error; a cancel says nothing. An `id()` that rejects gives
+  its notice and no close (spec, Amendments from P9-T02, 1).
 - A right-click on a chat file link, or the context-menu key or Shift+F10 on it, opens
   `explorer/ContextMenu` with: "Open in Peroun", "Open in the default app", the choices of
   `openWithChoices`, "Show in folder", "Copy path". "Open in the default app" and "Open with…" reach
@@ -134,6 +136,9 @@ or start an application.
 - `open_with_refuses_folders`.
 - `mac_open_args_are_separate_and_absolute`: the arguments are exactly `-a`, the app, the file;
   the file argument is absolute, for paths with spaces, quotes and a name starting with `-`.
+- `open_with_closes_its_viewer_id`: after `openWithPick` answers opened, cancelled, unsupported
+  or an error, `viewerClose` is called once with the id `id()` gave, after the pick; an `id()` that
+  rejects calls neither `openWithPick` nor `viewerClose`.
 - `cancelled_pick_opens_nothing`: a fake chooser's `Cancelled` is answered, and the UI shows no
   notice.
 - `linux_answers_unsupported` (Linux only): the chooser answers `Unsupported`.

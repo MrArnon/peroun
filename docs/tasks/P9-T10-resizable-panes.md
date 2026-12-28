@@ -25,6 +25,9 @@ panes cannot always keep 280 px each.
 
 ## Behaviour
 
+- `App.tsx` imports `workspace/panes.css` ahead of `App.css` (P9-T02), so an `App.css` rule of equal
+  specificity beats a rule this lane adds to `panes.css`; give such a rule more specificity (spec,
+  Amendments from P9-T02, 3).
 - `paneColumns(sizes)` (first chunk) answers the grid's columns: each pane as `minmax(0, <w>fr)`,
   with a 4 px column for a divider between two panes (`minmax(0, 2fr) 4px minmax(0, 1fr)` for
   weights 2 and 1). One pane: `minmax(0, 1fr)`. The row never overflows.

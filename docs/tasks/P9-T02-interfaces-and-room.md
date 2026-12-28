@@ -29,7 +29,8 @@ does not change: every stub answers what the app does today.
   files of the spec's Budgets table that do not exist yet (`PaneDividers`, `treeDrag`,
   `NoticeSlot`, `openWith`, `outside`; P9-S1 M2 found no shared chunk); tests below
 - Modify: `app/ui/src/{theme,notify}.ts` (the window calls), `app/ui/src/App.css` (rules moved
-  out), `app/ui/src/chat/{Composer.tsx,ChatView.tsx,composer-extras.css,ToolCard.tsx}`,
+  out), `app/ui/src/App.tsx` (imports `workspace/panes.css` ahead of `App.css`, so the focus ring
+  keeps winning; spec, Amendments from P9-T02, 3), `app/ui/src/chat/{Composer.tsx,ChatView.tsx,composer-extras.css,ToolCard.tsx}`,
   `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/explorer/ExplorerPanel.tsx`,
   `app/ui/src/viewer/{openFile.ts,ViewerView.tsx}`, `app/ui/src/viewer/header/Header.tsx` (takes
   the file), `app/ui/src/{api,agent-types}.ts`, `app/ui/src/main.tsx` (imports `ui/controls.css`),
@@ -141,8 +142,10 @@ slot above that is lazy loads its chunk only when used.
 nextest run -p peroun --features tauri/custom-protocol -E 'binary(page_policy)' --locked
 --no-tests=pass`, with `TAURI_CONFIG` set to `{"build":{"frontendDist":["<root>/app/ui/index.html"]}}`
 (the page alone, so the framework embeds and marks it without a UI build) and the test home, not
-part of the coverage runs. It passes with no tests until lane E adds
-`app/src-tauri/tests/page_policy.rs`. A plain test build would serve no policy at all.
+part of the coverage runs. nextest exits 94 on a filter that names no test target, even with
+`--no-tests=pass`, so until lane E adds `app/src-tauri/tests/page_policy.rs` the gate prints "page
+policy: no test yet" and passes; the run switches on by that exact file name (spec, Amendments from
+P9-T02, 2). A plain test build would serve no policy at all.
 
 ### Room
 
