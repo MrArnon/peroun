@@ -31,7 +31,7 @@ use super::types::{
     TEXT_MASK_SENT, TEXT_NO_BYPASS, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_REVIEW_EXPIRED,
     TEXT_SKILL_FILES, TEXT_TOO_LARGE, TEXT_UNPLACED, Written,
 };
-use crate::changes::{ChangeStatus, DiffLine, DiffOp, FileDiff, Hunk};
+use crate::changes::{ChangeStatus, DiffOp, FileDiff, Hunk};
 use crate::editor::save::{CANNOT_SAVE, IN_USE, LINKED, NOT_SAVED, READ_ONLY, SAVE_TOO_LARGE};
 use crate::editor::{EditBase, SaveOutcome, WriteEnds};
 use crate::viewer::ViewKind;
@@ -956,8 +956,12 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
             let new = (*op != DiffOp::Removed).then_some(new_no);
             old_no += u32::from(old.is_some());
             new_no += u32::from(new.is_some());
-            lines.push(DiffLine {
-                op: *op,
+            lines.push(peroun_git::DiffLine {
+                op: match op {
+                    DiffOp::Context => ' ',
+                    DiffOp::Removed => '-',
+                    DiffOp::Added => '+',
+                },
                 text: shown_line(text),
                 old_no: old,
                 new_no: new,
@@ -969,7 +973,7 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
             1 => format!("{s}"),
             _ => format!("{},{n}", start(s, n)),
         };
-        out.push(Hunk {
+        out.push(Hunk::from(peroun_git::Hunk {
             old_start: start(old_start, old_lines),
             old_lines,
             new_start: start(new_start, new_lines),
@@ -980,8 +984,7 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
                 range(new_start, new_lines)
             ),
             lines,
-            changes: Vec::new(),
-        });
+        }));
         at = to;
     }
     out
