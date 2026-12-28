@@ -174,3 +174,142 @@
   color: var(--muted-fg);
   font-size: var(--text-small);
 }
+
+.tv-head.tv-filtering {
+  height: auto;
+}
+
+.tv-filtering .tv-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 2px;
+}
+
+.tv-filter {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tv-filter input,
+.tv-any input,
+.tv-sql textarea {
+  min-width: 0;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  font-weight: 400;
+}
+
+.tv-filter input {
+  flex: 1;
+  height: 20px;
+}
+
+.tv-head .tv-op {
+  flex: none;
+  width: auto;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.tv-menu {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 10em;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-family: var(--font-ui);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.tv-menu [role="menuitemradio"] {
+  padding: 0 var(--space-2);
+  cursor: pointer;
+}
+
+.tv-menu [role="menuitemradio"]:focus,
+.tv-menu [role="menuitemradio"]:hover {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  outline: none;
+}
+
+.tv-menu [aria-checked="true"]::before {
+  content: "✓ ";
+}
+
+.tv-any,
+.tv-sql {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.tv-any input {
+  flex: 1;
+  max-width: 32em;
+  padding-block: 2px;
+}
+
+.tv-sql {
+  flex-direction: column;
+}
+
+.tv-sql textarea {
+  padding: var(--space-1);
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+.tv-sql-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tv-sql-note {
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.tv-sql-line {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tv-sql-line:empty {
+  display: none;
+}
+
+.tv-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tv-failed {
+  padding: var(--space-4);
+}
