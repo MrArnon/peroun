@@ -14,8 +14,8 @@ use tauri::{AppHandle, Manager};
 use super::consent::off_main_thread;
 use super::plugin_items::plugins_folder;
 use super::types::{
-    Backup, ConfigDeps, ConfigEntry, ConfigTarget, Preview, TEXT_EXISTS, TEXT_LOCAL_KINDS,
-    TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_SECRET_FILE,
+    Backup, ConfigDeps, ConfigEntry, ConfigTarget, Preview, TEXT_EXISTS, TEXT_IMPORT_OUTSIDE,
+    TEXT_LOCAL_KINDS, TEXT_MANAGED, TEXT_NOT_KNOWN, TEXT_OUTSIDE, TEXT_SECRET_FILE,
 };
 use super::write::{
     check_target, config_route, decode, entry_at, known_folder, previewed, problem, read_capped,
@@ -25,6 +25,8 @@ use crate::NOT_AVAILABLE;
 use crate::editor::save::NOT_SAVED;
 use crate::viewer::access::GONE;
 use crate::viewer::read::UNREADABLE;
+
+const TEXT_KEYS_USER_ONLY: &str = "Keyboard settings live at the user level only";
 
 const TEXT_BAD_NAME: &str =
     "A name is lower-case letters, digits and hyphens, starting with a letter or a digit";
@@ -61,7 +63,7 @@ fn entry_of(deps: &ConfigDeps<'_>, item_id: &str) -> Result<ConfigEntry, String>
 
 fn limit_of(kind: ItemKind) -> usize {
     match kind {
-        ItemKind::Settings => MAX_SETTINGS_BYTES,
+        ItemKind::Settings | ItemKind::Keybindings => MAX_SETTINGS_BYTES,
         _ => usize::try_from(TEXT_LIMIT).unwrap_or(usize::MAX),
     }
 }
@@ -70,6 +72,9 @@ fn limit_of(kind: ItemKind) -> usize {
 pub fn open_with(deps: &ConfigDeps<'_>, item_id: &str) -> Result<String, String> {
     if item_id.starts_with("plg-") {
         return open_plugin_file(deps, item_id);
+    }
+    if item_id.starts_with("imp-") {
+        return Err(TEXT_IMPORT_OUTSIDE.to_string());
     }
     let entry = entry_of(deps, item_id)?;
     let roots = deps.roots();
@@ -199,7 +204,8 @@ fn new_file(
                 String::new(),
             )
         }
-        ItemKind::SkillFile | ItemKind::Keybindings => return Err(NOT_AVAILABLE.to_string()),
+        ItemKind::Keybindings => (config.join("keybindings.json"), "{}\n".to_string()),
+        ItemKind::SkillFile => return Err(NOT_AVAILABLE.to_string()),
     })
 }
 
@@ -210,6 +216,8 @@ pub fn new_with(
     name: &str,
 ) -> Result<Preview, String> {
     match (target.level, kind) {
+        (Level::User, ItemKind::Keybindings) => {}
+        (_, ItemKind::Keybindings) => return Err(TEXT_KEYS_USER_ONLY.to_string()),
         (Level::Managed | Level::CommandLine, _) => return Err(TEXT_MANAGED.to_string()),
         (Level::Local, ItemKind::Settings | ItemKind::Instructions) => {}
         (Level::Local, _) => return Err(TEXT_LOCAL_KINDS.to_string()),

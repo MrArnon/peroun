@@ -292,12 +292,18 @@ fn config_shape(
         return match first.as_str() {
             _ if settings => user(ItemKind::Settings),
             name if is_instructions_name(name) => user(ItemKind::Instructions),
+            name if same_name(name, "keybindings.json") => user(ItemKind::Keybindings),
             _ if md => Some(Err(())),
             _ => None,
         };
     }
     if !settings && !md {
-        return None;
+        let skill_file = same_name(first, "skills") && rest.len() >= 2;
+        return if skill_file {
+            user(ItemKind::SkillFile)
+        } else {
+            None
+        };
     }
     let dir = [
         "agents",
@@ -349,10 +355,11 @@ fn known_shape(parts: &[String], settings: bool, md: bool, k: &Path) -> Option<S
     if settings {
         return Some(Ok((level, ItemKind::Settings, folder)));
     }
-    if !md {
-        return None;
-    }
     let inner = &parts[i + 1..];
+    if !md {
+        let skill_file = matches!(inner, [dir, _, _, ..] if same_name(dir, "skills"));
+        return skill_file.then_some(Ok((level, ItemKind::SkillFile, folder)));
+    }
     let kind = match inner {
         [name] if is_instructions_name(name) => ItemKind::Instructions,
         [dir, _] if same_name(dir, "agents") => ItemKind::Agent,
@@ -443,6 +450,14 @@ pub(crate) fn review(
             keys.push((was, true));
         }
         (keys, secrets, categories)
+    } else if matches!(entry.kind, ItemKind::SkillFile | ItemKind::Keybindings) {
+        if entry.kind == ItemKind::Keybindings
+            && let Some(text) = new
+        {
+            keybindings_problems(text, &mut problems);
+        }
+        let categories = kind_category(entry.kind).into_iter().collect();
+        (Vec::new(), Vec::new(), categories)
     } else {
         if let Some(text) = new {
             let (found, warned) = check_markdown(entry.kind, &item_name(entry), text);
@@ -534,6 +549,21 @@ fn settings_problems(
         problems.push(problem(&path, TEXT_NO_BYPASS));
     }
     Some(value)
+}
+
+// Keyboard settings hold no code key: they are only checked to be JSON Peroun can read.
+fn keybindings_problems(text: &str, problems: &mut Vec<Problem>) {
+    if text.len() > MAX_SETTINGS_BYTES {
+        problems.push(problem("", TEXT_TOO_LARGE));
+        return;
+    }
+    match parse(text) {
+        Ok(doc) => problems.extend(doc.duplicate_key().map(|key| duplicate_problem(&key))),
+        Err(e) => {
+            let line = format!("Line {}, column {}: {}", e.line, e.column, e.message);
+            problems.push(problem("", &line));
+        }
+    }
 }
 
 /// A duplicated key's path with what looks like a secret in it masked: each such name, and from
@@ -753,7 +783,7 @@ fn list_hooks(changes: &mut [CodeChange], at: usize, hooks: &[String]) {
 // The text with what looks like a secret masked: by value for a settings file that parses,
 // word by word for the rest.
 fn masked_any(kind: ItemKind, text: &str) -> String {
-    if kind == ItemKind::Settings
+    if matches!(kind, ItemKind::Settings | ItemKind::Keybindings)
         && let Ok(doc) = parse(text)
     {
         return masked_text(&doc);
