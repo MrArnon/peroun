@@ -54,6 +54,8 @@ export function Pane(props: Props) {
       data-pane-id={pane.id}
       aria-label={name}
       className={props.focused ? "pane pane-focused" : "pane"}
+      // Placed here, not by the grid, so a pane never falls into a divider's column.
+      style={{ gridColumn: 2 * index + 1, gridRow: 1 }}
       onMouseDown={props.onFocus}
       onFocusCapture={props.onFocus}
     >

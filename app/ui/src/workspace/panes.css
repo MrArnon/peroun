@@ -60,6 +60,12 @@
   background: var(--accent-bg);
 }
 
+/* The ring is off on dividers, so keyboard focus widens the line to tell it from hover. */
+.pane-divider:focus-visible::before {
+  left: calc(50% - 1.5px);
+  width: 3px;
+}
+
 .panes[data-resizing],
 .panes[data-resizing] * {
   cursor: col-resize;
