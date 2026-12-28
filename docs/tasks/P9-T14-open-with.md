@@ -39,11 +39,22 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
   expired id is refused as `viewer_open_default` refuses it); a folder, and a file `entry_facts`
   marks executable or an alias (a shortcut, a link file, a bundle), is refused with
   `PROGRAMS_REFUSED` ("Peroun does not open programs; use Show in folder") before the chooser is
-  asked. No extension list applies. Then `chooser.pick_and_open(file)` with the canonical path.
+  asked. On macOS and Linux no extension list applies. Then `chooser.pick_and_open(file)` with the
+  canonical path.
+- **Windows programs.** `entry_facts` marks nothing executable off Unix and knows no Windows
+  shortcut, so on Windows a file is refused with `PROGRAMS_REFUSED` when
+  `is_windows_program(file, pathext)` answers `true`: its extension, compared without case, is one
+  of `PATHEXT`'s (the process's variable, read when asked; the system's default list
+  `.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC` when it is unset or empty) or one of
+  `lnk`, `url`, `appref-ms`, `msi`, `msc`, `scr`, `cpl`, `hta`, `ps1`, `vbs`, `wsf`
+  (`WINDOWS_PROGRAM_EXTENSIONS`). A file with no extension passes. The function is plain code on
+  every system; only the Windows build calls it.
 - The command `open_with_pick(id)` builds the system's chooser in the core; no IPC argument carries
   an application, and no capability is added for it.
 - macOS chooser: the dialog plugin's file picker (its Rust side), starting in `/Applications`, for
-  application bundles (`app` packages), titled "Open with"; a cancel answers `Cancelled`; a pick
+  application bundles (`app` packages), titled "Open with", with the main window as its parent. It
+  blocks, so the async command runs it through `spawn_blocking`, off the main thread, as
+  `attachment_pick` runs `pick_files`; a cancel answers `Cancelled`; a pick
   runs `/usr/bin/open` with `mac_open_args(app, file)` = `["-a", <app>, <file>]` as separate
   arguments (the file absolute and canonical, so it cannot read as an option), no shell, and
   answers `Opened` when it exits 0, else the error "Could not open the file with that app".
@@ -76,6 +87,9 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
 ```rust
 // app/src-tauri/src/open_with.rs
 pub const PROGRAMS_REFUSED: &str = "Peroun does not open programs; use Show in folder";
+pub const WINDOWS_PROGRAM_EXTENSIONS: &[&str] =
+    &["lnk", "url", "appref-ms", "msi", "msc", "scr", "cpl", "hta", "ps1", "vbs", "wsf"];
+pub fn is_windows_program(file: &Path, pathext: Option<&std::ffi::OsStr>) -> bool;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum OpenWithOutcome { Opened, Cancelled, Unsupported }
@@ -103,9 +117,14 @@ or start an application.
 
 - `open_with_goes_by_viewer_id`: a granted id reaches the chooser with its canonical file; an
   unknown id is refused before it.
-- `open_with_refuses_programs_and_aliases`: an executable file, a script with the executable bit,
-  and an alias or link file (per `entry_facts` on each system) are refused with `PROGRAMS_REFUSED`;
-  the chooser is never asked.
+- `open_with_refuses_programs_and_aliases`: on Unix an executable file, a script with the
+  executable bit, and an alias or link file (per `entry_facts`) are refused with
+  `PROGRAMS_REFUSED`; on the hosted Windows runner (`#[cfg(windows)]`) granted `.exe`, `.bat` and
+  `.lnk` files are, and an `.EXE` too; the chooser is never asked.
+- `windows_program_extensions` (every system, `is_windows_program` with an explicit `pathext`): each
+  `PATHEXT` entry and each of `WINDOWS_PROGRAM_EXTENSIONS` in any case is a program, the default
+  list applies when `pathext` is `None` or empty, and `.pdf`, `.json` and a name with no extension
+  are not.
 - `open_with_refuses_folders`.
 - `mac_open_args_are_separate_and_absolute`: the arguments are exactly `-a`, the app, the file;
   the file argument is absolute, for paths with spaces, quotes and a name starting with `-`.

@@ -53,13 +53,14 @@ failure is recorded as today. `notify.ts` imports `signal.ts` only, never the no
 
 ### The in-window notice
 
-`NoticeSlot` (loaded by the workspace on the first ask, P9-T02's wire) keeps the notices in
-`notices.ts`: at most `NOTICES_MAX` (3), the oldest dropped first; each shows for `NOTICE_MS`
-(8,000 ms; the timer pauses while the pointer or focus is on it), at the window's top right, in a
-`role="status"` region: the session's name (cleaned as the system notification's title), its state
-word ("needs your input", "finished", "failed") and a "Show" button that calls `onShow` with its
-session key, then closes it; a close button. Tokens in both themes; motion only without reduced
-motion. It carries no text from the chat.
+`NoticeSlot` (loaded by the workspace on the first ask, P9-T02's wire) gets the workspace's last
+`NOTICES_MAX` asks, each with its rising `seq`; an ask whose `seq` it has not shown is new, one it
+has shown is never shown again. It keeps the notices in `notices.ts`: at most `NOTICES_MAX` (3), the
+oldest dropped first; each shows for `NOTICE_MS` (8,000 ms; the timer pauses while the pointer or
+focus is on it), at the window's top right, in a `role="status"` region: the session's name (cleaned
+as the system notification's title), its state word ("needs your input", "finished", "failed") and a
+"Show" button that calls `onShow` with its session key, then closes it; a close button. Tokens in
+both themes; motion only without reduced motion. It carries no text from the chat.
 
 ### Settings
 
@@ -90,10 +91,11 @@ export function notifyInFront(): boolean;
 export function setNotifyInFront(on: boolean): void;
 // app/ui/src/workspace/toast/signal.ts (P9-T02, frozen)
 export type NoticeAsk = { sessionKey: string; title: string; state: Attention };
+export type ShownAsk = NoticeAsk & { seq: number };
 export function raiseNotice(n: NoticeAsk): void;
 export function onNoticeAsked(cb: (n: NoticeAsk) => void): () => void;
 // app/ui/src/workspace/toast/NoticeSlot.tsx (lazy)
-export default function NoticeSlot(props: { asks: NoticeAsk[];
+export default function NoticeSlot(props: { asks: ShownAsk[];
   onShow: (sessionKey: string) => void }): JSX.Element | null;
 // app/ui/src/releaseLimits.ts
 export const NOTICE_MS = 8_000;

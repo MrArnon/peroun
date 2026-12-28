@@ -39,9 +39,10 @@ without Peroun ever becoming a type's default.
 - Create: `app/src-tauri/tauri.macos.conf.json` (the associations),
   `app/src-tauri/tauri.windows.conf.json` (the hooks: `bundle.windows.nsis.installerHooks`,
   `bundle.windows.wix.fragmentPaths` and `componentRefs`), `app/src-tauri/windows/open-with.nsh`
-  and `app/src-tauri/windows/open-with.wxs`, `app/src-tauri/tauri.linux.conf.json` and
-  `app/src-tauri/linux/peroun.desktop` (only if P9-S1 E6 finds the default `Exec` line takes no
-  files)
+  and `app/src-tauri/windows/open-with.wxs`, `app/src-tauri/tauri.linux.conf.json` (sets both
+  `bundle.linux.deb.desktopTemplate` and `bundle.linux.rpm.desktopTemplate`; the AppImage takes the
+  deb's) and `app/src-tauri/linux/peroun.desktop`, always: with no `fileAssociations` the bundler's
+  default `Exec` line has no field code, so it takes no files
 - Create tests: `app/src-tauri/tests/{page_policy,declared_types,outside_files}.rs`,
   `app/ui/tests/p9-outside/**`; delete `app/src-tauri/tests/stubs_9_e.rs` and
   `app/ui/tests/interfaces-9/lane-e.test.ts`
@@ -68,11 +69,17 @@ empty sandbox; only their inline styles now apply.
   `NSIS_HOOK_POSTINSTALL` and `NSIS_HOOK_PREUNINSTALL` macros) and the WiX fragment
   (`open-with.wxs`) write, for the same extension list, only:
   `Software\Classes\.<ext>\OpenWithProgids` value `Peroun.Document` (empty data);
-  `Software\Classes\Applications\Peroun.exe\SupportedTypes` value `.<ext>`;
-  `Software\Classes\Peroun.Document\shell\open\command` default `"<install dir>\Peroun.exe" "%1"`
-  and its `FriendlyTypeName`; all removed on uninstall. They never write the default value of
+  `Software\Classes\Applications\<main binary>.exe\SupportedTypes` value `.<ext>`;
+  `Software\Classes\Peroun.Document\shell\open\command` default
+  `"<install dir>\<main binary>.exe" "%1"` and its `FriendlyTypeName`; all removed on uninstall. The
+  NSIS hook writes under `SHCTX`, so it follows the installer's `installMode`, and names the binary
+  `${MAINBINARYNAME}.exe` and the folder `$INSTDIR`, as the bundler's `installer.nsi` does, never a
+  fixed `Peroun.exe`; the WiX fragment's rows are per machine (`HKLM`), as the MSI installs, and
+  name the binary through its file reference. They never write the default value of
   `Software\Classes\.<ext>` and never `UserChoice`. P9-S1 E6 gives the exact lines.
-- Linux: no `MimeType` line in the desktop file; its `Exec` line takes files (`%F`).
+- Linux: the committed template `linux/peroun.desktop` (the bundler's default fields, with its
+  `{{exec}}`, `{{icon}}` and `{{name}}` placeholders as P9-S1 E6 reads them) has no `MimeType` line,
+  and its `Exec` line ends in `%F`, so "Open with other application" passes the files.
 
 ### Paths from outside
 
@@ -149,8 +156,14 @@ type OutsideFiles = { paths: string[]; foldersSkipped: number };
   only `OpenWithProgids`, `SupportedTypes` and the document class for every listed extension, and
   remove them on uninstall; no line writes the default value of `Software\Classes\.<ext>` or a
   `UserChoice` key.
-- `linux_desktop_file_has_no_mime_types`: the desktop file the bundle uses has no `MimeType` line
-  and an `Exec` line with `%F`.
+- `linux_desktop_file_has_no_mime_types`: the committed `linux/peroun.desktop` has no `MimeType`
+  line and an `Exec` line with `%F`, and the Linux config names it as both the deb's and the rpm's
+  `desktopTemplate`.
+- `windows_config_has_no_file_associations`: the base config merged with `tauri.windows.conf.json`
+  (as the bundler merges a platform file) has no `bundle.fileAssociations`, so the bundler's
+  `installer.nsi` emits no `APP_ASSOCIATE` (the macro is only inside its file-associations loop) and
+  the MSI advertises no extension; the merged config names the hook and the fragment. The release
+  workflow's Windows build step checks the generated script itself (P9-T16).
 - `args_keep_existing_files_only`: options, missing paths and a 4,097-byte path are skipped; a
   4,096-byte path that exists is kept; a folder is skipped and counted; duplicates once.
 - `relative_args_use_the_launch_folder`.
@@ -176,9 +189,6 @@ type OutsideFiles = { paths: string[]; foldersSkipped: number };
   named by `C:\…` and by `\\localhost\C$\…`, and by its `\\?\` form, gives the plain path; the
   installer's command line `"<exe>" "%1"` with a path holding spaces, split by `split_command_line`,
   gives one path argument.
-- `windows_installer_never_sets_a_default` (`#[cfg(windows)]`, hosted runner): the installer script
-  the bundler generates for the app (`target/…/nsis/…/installer.nsi`, with the hook) has no
-  `APP_ASSOCIATE` and no write to the default value of `Software\Classes\.<ext>`.
 
 ## Steps
 

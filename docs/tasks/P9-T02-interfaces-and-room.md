@@ -55,8 +55,9 @@ records its own measure of the first chunk after its wires; the lanes' allowance
 ### The notice signal
 
 `workspace/toast/signal.ts` keeps one listener: `onNoticeAsked(cb)` sets it (and answers a remover),
-`raiseNotice(n)` calls it, or keeps up to `NOTICES_MAX` asks until one is set. It imports nothing
-but types.
+`raiseNotice(n)` calls it, or keeps up to `NOTICES_MAX` asks until one is set (the oldest dropped
+first). It imports only types and `NOTICES_MAX` from `releaseLimits.ts`, which is in the first chunk
+already.
 
 ### CSS moved, byte for byte
 
@@ -73,12 +74,13 @@ compares computed styles.
 
 As the spec's Interfaces section gives them: `TaskKind`, `TaskInfo`'s new fields (`typeWord`,
 `workflowName`, `ambient`, `parentTaskId`) with defaults `null`, `null`, `false`, `null` in
-`tasks.ts`'s blank task; the `optionsQueued` event in both protocol files; `FolderEntry.repo`
-(`false` from `files_list_with` in `editor/tree.rs` until lane D); `OpenWithOutcome`;
-`OutsideFiles`; `Pane.size` (1 for every pane the store makes) and `Layout`'s optional `size`, read
-back or 1; `OpenFileOptions.pane`; the store's `resizePanes` action (it sets the weights when their
-count matches the panes and each is positive, else changes nothing). The limits of the spec's table
-as named constants in `releaseLimits.ts`, `sidecar/src/claude/limits.ts` and the Rust modules.
+`tasks.ts`'s blank task; the `optionsQueued` and `promptsReturned` events in both protocol files;
+`FolderEntry.repo` (`false` from `files_list_with` in `editor/tree.rs` until lane D);
+`OpenWithOutcome`; `OutsideFiles`; `Pane.size` (1 for every pane the store makes) and `Layout`'s
+optional `size`, read back or 1; `OpenFileOptions.pane`; the store's `resizePanes` action (it sets
+the weights when their count matches the panes and each is positive, else changes nothing). The
+limits of the spec's table as named constants in `releaseLimits.ts`, `sidecar/src/claude/limits.ts`
+and the Rust modules.
 
 ### Commands and events
 
@@ -110,7 +112,7 @@ lane A).
 | `workspace/panes/PaneDividers.tsx` (lazy) | renders nothing | `Workspace.tsx` renders it with two panes or more, `onResize` dispatching `resizePanes` |
 | `workspace/outside.ts` (lazy) | `startOutsideOpen` does nothing and returns a no-op | `Workspace.tsx` loads and starts it when idle after the first paint with `show(file)` (opens a `ViewerFile` in the focused pane as `showFile` does) and `notice(text)` (the focused pane's notice) |
 | `ui/openWith.ts` | `openWithChoices` answers `[]`, `canOpenWith` `false` | `ExplorerPanel.tsx` appends `openWithChoices(() => <the row's viewer id through throughViewer>)` after "Open in default app" |
-| `workspace/toast/NoticeSlot.tsx` (lazy) | renders nothing | `Workspace.tsx` sets `onNoticeAsked`; on the first ask it loads `NoticeSlot` and renders it with the asks and `onShow(sessionKey)` focusing the session's chat tab |
+| `workspace/toast/NoticeSlot.tsx` (lazy) | renders nothing | `Workspace.tsx` sets `onNoticeAsked` and keeps the last `NOTICES_MAX` asks, each as a `ShownAsk` with a rising `seq` it gives; on the first ask it loads `NoticeSlot` and renders it with those asks and `onShow(sessionKey)` focusing the session's chat tab |
 | `notify.ts` | — | the workspace's call passes the session's key: `notifyAttention(title, mark, visible, key)` |
 | `viewer/header/Header.tsx` | — | `ViewerView.tsx` passes the open file, so lane E adds its button inside the header |
 | `attachments/tree.rs` | `admit_tree_paths` and the command answer `NOT_AVAILABLE` | the command, through `add_blocking` |
@@ -146,7 +148,8 @@ tauri::Builder::default().manage(outside::OutsideLog::default()) /* … */ .setu
 - `window_calls_leave_the_first_chunk`: no file under `app/ui/src` but `demo/` imports
   `@tauri-apps/api/window`.
 - `notice_signal_reaches_its_listener`: an ask raised before a listener is set is delivered when it
-  is, at most `NOTICES_MAX` kept.
+  is, at most `NOTICES_MAX` kept; the workspace hands the slot its last `NOTICES_MAX` asks with
+  rising `seq`.
 - `new_commands_are_registered`, `new_wrappers_invoke_their_commands`: the four commands answer
   through `lib.rs`'s handler; each `api.ts` wrapper invokes its command with its arguments
   (`openWithPick` with `id`).
