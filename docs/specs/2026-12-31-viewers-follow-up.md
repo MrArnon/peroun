@@ -631,8 +631,13 @@ its memory cap and a 20 s limit; the answer is PNG bytes of at most 16 MiB, show
 URL like any image. A file the system keeps in the cloud (its attributes hold
 `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN` or `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`)
 is refused with the no-preview line before the shell is asked, so a preview never makes the sync
-program download it. A third-party handler is the system's code, run as the shell runs it; one that
-reaches the network, or runs outside the reader through the system's surrogate, is a known limit.
+program download it. A shell link or shortcut (the `.lnk`, `.url`, `.library-ms` and
+`.searchConnector-ms` types, refused by name before the shell is asked, and any item the shell
+marks as a link) gets the no-preview line too, so a preview never draws a target outside the grant
+or connects to a share the file names; the shell is asked for a thumbnail only, never a type's icon
+(final-review amendment 5). A third-party handler is the system's code, run as the shell runs it;
+one that reaches the network, or runs outside the reader through the system's surrogate, is a
+known limit.
 The shell's image factory is a COM interface, reached through the `windows` crate (0.62); the
 bitmap is encoded with the `png` crate (0.18); both are in the lock already. On Linux the previewer
 is started as an argument list, one at a time, with the
@@ -1266,6 +1271,12 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
 4. **`crates/peroun-test-tools` is exempt from the gate's coverage floor.** (Constraints' gate.)
    — It holds test fakes only (the fake query tool), which the tests run as programs, never as
    code a test covers. — A fake's own bug is found only through the tests that use it.
+5. **The Windows preview asks the shell for a thumbnail only (`SIIGBF_RESIZETOFIT |
+   SIIGBF_THUMBNAILONLY`) and refuses shell links and shortcuts.** (Section 10's Behaviour and
+   Security.) — With `SIIGBF_RESIZETOFIT` alone the shell falls back to the type's icon, so a file
+   with no handler showed an icon as "A still preview drawn by the system"; a granted `.lnk` or
+   `.url` makes the shell draw its target, outside the grant, or reach a share it names, which
+   sends the owner's credential hash to that host. — Links and shortcuts show no preview.
 
 ## Plan 4c
 

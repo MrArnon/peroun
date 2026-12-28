@@ -35,9 +35,13 @@ shell, drawn in the reader process; on Linux the desktop's file previewer behind
   `GetFileAttributesW`; a file whose attributes hold `FILE_ATTRIBUTE_OFFLINE`,
   `FILE_ATTRIBUTE_RECALL_ON_OPEN` or `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS` answers
   `io::ErrorKind::Unsupported` before the shell is asked (`is_cloud_placeholder(attributes: u32)
-  -> bool` is the pure check). Then COM initialised for the thread (apartment), through the
-  `windows` crate: `SHCreateItemFromParsingName` for the path, `IShellItemImageFactory::GetImage`
-  with `side × side` and `SIIGBF_RESIZETOFIT`, the bitmap read with `GetDIBits` as 32-bit BGRA and
+  -> bool` is the pure check). A shell link or shortcut (`.lnk`, `.url`, `.library-ms`,
+  `.searchConnector-ms`) answers `Unsupported` by its name before the shell is asked. Then COM
+  initialised for the thread (apartment), through the `windows` crate: `SHCreateItemFromParsingName`
+  for the path, an item whose attributes hold `SFGAO_LINK` answering `Unsupported`,
+  `IShellItemImageFactory::GetImage` with `side × side` and `SIIGBF_RESIZETOFIT |
+  SIIGBF_THUMBNAILONLY` (a type with no thumbnail handler answers `Unsupported`, never its icon;
+  the spec's final-review amendment 5), the bitmap read with `GetDIBits` as 32-bit BGRA and
   encoded as PNG with the `png` crate, every handle released on every path. A failure answers
   `io::ErrorKind::Unsupported`. `thumbnail::answer(path, root, side, max_bytes)` applies the
   reader's grant rules (`open::check`, P4-T22), caps `side` at `PREVIEW_SIDE`, calls it, and
