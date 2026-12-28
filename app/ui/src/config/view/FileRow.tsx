@@ -70,9 +70,10 @@ function Children({ item, rows, above }: { item: ConfigItem; rows: Rows; above: 
   );
 }
 
-// An import outside the agent's folders carries a read-only line and never opens from here.
+// An import outside the agent's folders, or one repeated, never opens from here.
 function ChildRow({ item, rows, above }: { item: ConfigItem; rows: Rows; above: string[] }) {
-  const opens = item.kind === "skillFile" || item.readOnly === null;
+  const own = !item.id.startsWith("imp-");
+  const opens = own && (item.kind === "skillFile" || item.readOnly === null);
   return (
     <li className="cfg-file" data-key={item.path}>
       {opens ? (
@@ -94,7 +95,7 @@ function ChildRow({ item, rows, above }: { item: ConfigItem; rows: Rows; above: 
         </>
       )}
       <Lines item={item} error={rows.errorOf(item.id)} />
-      <Children item={item} rows={rows} above={above} />
+      {own && <Children item={item} rows={rows} above={above} />}
     </li>
   );
 }
