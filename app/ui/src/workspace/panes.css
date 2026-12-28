@@ -4,8 +4,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   grid-auto-flow: column;
-  gap: 1px;
   background: var(--border);
+}
+
+/* Only the dividers' line separates the panes; a gap would make the row overflow. */
+.panes:not([data-count="1"]) {
+  gap: 0;
 }
 
 .pane {
@@ -30,4 +34,40 @@
 
 .panes[data-count="1"] .pane-focused > .pane-bar {
   border-top-color: transparent;
+}
+
+.panes > .pane-divider {
+  position: relative;
+  min-width: 0;
+  background: var(--bg);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.pane-divider::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background: var(--border);
+}
+
+.pane-divider:hover::before,
+.pane-divider:focus-visible::before,
+.pane-divider[data-dragging]::before {
+  background: var(--accent-bg);
+}
+
+.panes[data-resizing],
+.panes[data-resizing] * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Frames and the editor would take the pointer from a drag that crosses them. */
+.panes[data-resizing] > .pane,
+.panes[data-resizing] > .pane * {
+  pointer-events: none;
 }

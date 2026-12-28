@@ -196,13 +196,14 @@ export const viewerEpoch = (state: WorkspaceState, t: ViewerTab): number =>
 // Changes and viewer tabs are not saved: a reload closes them, and a pane showing a Changes tab
 // shows its chat.
 export function layoutOf(state: WorkspaceState): Layout {
+  const sized = state.panes.some((p) => p.size !== 1);
   return {
     panes: state.panes.map((p) => ({
       tabs: p.tabs.filter((id) => !/^(changes|viewer):/.test(id)),
       active: p.active?.startsWith("viewer:")
         ? null
         : (p.active?.replace(/^changes:/, "chat:") ?? null),
-      ...(p.size === 1 ? {} : { size: p.size }),
+      ...(sized ? { size: Math.round(p.size * 1000) / 1000 } : {}),
     })),
     focus: Math.max(
       0,
@@ -249,7 +250,7 @@ function parseLayout(v: unknown): Layout | null {
     .map((p) => ({
       tabs: p.tabs.filter((t): t is string => typeof t === "string"),
       active: typeof p.active === "string" ? p.active : null,
-      ...(isWeight(p.size) ? { size: p.size } : {}),
+      size: isWeight(p.size) ? p.size : 1,
     }));
   if (parsed.length === 0) return null;
   return { panes: parsed, focus: typeof focus === "number" ? focus : 0 };
@@ -419,7 +420,9 @@ function dropEmptied(state: WorkspaceState, before: Pane[]): WorkspaceState {
   const target = neighbourOf(state.panes, idx);
   return {
     ...state,
-    panes: state.panes.filter((p) => p.id !== gone.id),
+    panes: state.panes
+      .filter((p) => p.id !== gone.id)
+      .map((p) => (p.id === target.id ? { ...p, size: p.size + gone.size } : p)),
     focus: state.focus === gone.id ? target.id : state.focus,
   };
 }
@@ -485,8 +488,12 @@ function splitWithTab(
   const at = state.panes.findIndex((p) => p.id === paneId);
   if (!canSplit(state) || !source || at < 0) return state;
   if (source.id === paneId && source.tabs.length === 1) return state;
-  const pane: Pane = { id: state.nextPane, tabs: [tabId], active: tabId, error: null, size: 1 };
-  const kept = state.panes.map((p) => (p.id === source.id ? withoutTab(p, tabId) : p));
+  const half = state.panes[at].size / 2;
+  const pane: Pane = { id: state.nextPane, tabs: [tabId], active: tabId, error: null, size: half };
+  const kept = state.panes.map((p) => {
+    const left = p.id === source.id ? withoutTab(p, tabId) : p;
+    return p.id === paneId ? { ...left, size: half } : left;
+  });
   const cut = side === "left" ? at : at + 1;
   const panes = [...kept.slice(0, cut), pane, ...kept.slice(cut)];
   return dropEmptied(
@@ -507,7 +514,12 @@ function closePane(state: WorkspaceState, paneId: number): WorkspaceState {
     .filter((p) => p.id !== paneId)
     .map((p) =>
       p.id === target.id
-        ? { ...p, tabs: [...p.tabs, ...gone.tabs], active: p.active ?? gone.active }
+        ? {
+            ...p,
+            tabs: [...p.tabs, ...gone.tabs],
+            active: p.active ?? gone.active,
+            size: p.size + gone.size,
+          }
         : p,
     );
   return { ...state, panes, focus: state.focus === paneId ? target.id : state.focus };
@@ -697,10 +709,12 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     case "split": {
       if (!canSplit(state)) return state;
       const at = state.panes.findIndex((p) => p.id === state.focus) + 1;
-      const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null, size: 1 };
+      const half = (state.panes[at - 1]?.size ?? 2) / 2;
+      const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null, size: half };
+      const panes = state.panes.map((p, i) => (i === at - 1 ? { ...p, size: half } : p));
       return {
         ...state,
-        panes: [...state.panes.slice(0, at), pane, ...state.panes.slice(at)],
+        panes: [...panes.slice(0, at), pane, ...panes.slice(at)],
         focus: pane.id,
         nextPane: state.nextPane + 1,
       };
