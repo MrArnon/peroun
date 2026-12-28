@@ -36,6 +36,8 @@ const shownModels = async () => {
 
 const openWith = async (key: string, profileId: string) => {
   mocks.agentList.mockResolvedValue([{ ...live(key, "/work/alpha", "starting"), profileId }]);
+  // A layout saved by an earlier mount would keep the new session's tab in the background.
+  localStorage.removeItem("peroun.workspace.layout");
   render(<App />);
   await screen.findByRole("tab", { name: /alpha/ });
 };

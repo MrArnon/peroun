@@ -86,6 +86,12 @@ export type ChatState = {
   models?: ModelOption[];
   model?: string | null;
   effort?: string | null;
+  /** Picks the agent has not taken yet; each kind clears with the agent's own report of it. */
+  pendingOptions?: Partial<Record<OptionKind, true>>;
+  /** The agent has answered: its model list or its init frame arrived. */
+  agentAnswered?: boolean;
+  /** Messages the agent never got, for the message box; cleared once taken. */
+  returnedTexts?: string[];
   pendingResults?: Record<string, { text: string; isError: boolean }>;
   /** How full the context window is, from the usage the agent sends; absent until it does. */
   context?: { usedTokens: number; windowTokens: number | null };
@@ -105,7 +111,19 @@ export type ChatAction =
   | { kind: "responded"; requestId: string; response: AgentResponse }
   | { kind: "promptFailed" }
   | { kind: "modeRequested"; mode: string | null }
+  | { kind: "returnedTaken" }
   | { kind: "clearFinishedTasks" };
+
+export type OptionKind = "mode" | "model" | "effort";
+
+const OPTION_KINDS: OptionKind[] = ["mode", "model", "effort"];
+
+function settled(state: ChatState, kinds: OptionKind[]): ChatState["pendingOptions"] {
+  if (!state.pendingOptions) return undefined;
+  const left = { ...state.pendingOptions };
+  for (const k of kinds) delete left[k];
+  return Object.keys(left).length > 0 ? left : undefined;
+}
 
 export function summarizeResponse(r: AgentResponse): string {
   if (r.kind === "permission") {
@@ -191,6 +209,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
     case "ready":
       return {
         ...state,
+        agentAnswered: true,
         mode: action.permissionMode || null,
         slashCommands: action.slashCommands,
         features: action.features ?? null,
@@ -205,9 +224,44 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         context: { usedTokens: action.usedTokens, windowTokens: action.windowTokens },
       };
     case "models":
-      return { ...state, models: action.models, model: action.current, effort: action.effort };
+      return {
+        ...state,
+        agentAnswered: true,
+        models: action.models,
+        model: action.current,
+        effort: action.effort,
+        pendingOptions: settled(state, ["model", "effort"]),
+      };
     case "modeChanged":
-      return { ...state, mode: action.mode, modeFromSettings: false, modeNote: undefined };
+      return {
+        ...state,
+        mode: action.mode,
+        modeFromSettings: false,
+        modeNote: undefined,
+        pendingOptions: settled(state, ["mode"]),
+      };
+    case "optionsQueued": {
+      const next = { ...state, pendingOptions: { ...state.pendingOptions } };
+      for (const k of OPTION_KINDS) {
+        const value = action[k];
+        if (value === undefined) continue;
+        next[k] = value;
+        next.pendingOptions[k] = true;
+      }
+      if (action.mode !== undefined) next.modeFromSettings = false;
+      return next;
+    }
+    case "promptsReturned": {
+      const ids = new Set(action.prompts.flatMap((p) => (p.uuid === undefined ? [] : [p.uuid])));
+      return {
+        ...state,
+        running: false,
+        items: state.items.filter((i) => !(i.kind === "user" && i.uuid && ids.has(i.uuid))),
+        returnedTexts: [...(state.returnedTexts ?? []), ...action.prompts.map((p) => p.text)],
+      };
+    }
+    case "returnedTaken":
+      return { ...state, returnedTexts: undefined };
     case "modeRequested":
       // A note that arrived before the request belongs to the mode already reported.
       return {
@@ -219,6 +273,7 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         modeNote: state.mode === null ? undefined : state.modeNote,
       };
     case "settingsMode":
+      if (state.pendingOptions?.mode) return state;
       return state.mode === null ? { ...state, mode: action.mode, modeFromSettings: true } : state;
     case "modeUnavailable":
       return {

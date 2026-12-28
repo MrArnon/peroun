@@ -53,7 +53,7 @@ test("model_can_be_chosen_before_the_first_prompt", () => {
     effort: null,
   });
 
-  expect(screen.queryByRole("button", { name: /^Mode: / })).toBeNull();
+  expect(screen.getByRole("button", { name: "Mode: Default" })).toBeEnabled();
   const picker = screen.getByRole("button", { name: "Model: not reported" });
   expect(picker).toBeEnabled();
   fireEvent.click(picker);

@@ -25,6 +25,7 @@ import {
   type LiveSession,
   onAgentEvent,
 } from "../api";
+import { AGENT_START_NOTE_MS } from "../releaseLimits";
 import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
@@ -120,6 +121,27 @@ function ChatSession({
   useEffect(() => {
     if (state.models) rememberModels(modelsKey, state.models);
   }, [state.models, modelsKey]);
+  const lastList = useMemo(
+    () => (state.models ? null : lastModels(modelsKey)),
+    [state.models, modelsKey],
+  );
+  // Messages the agent never got go back in the box, before what was typed since.
+  const returned = state.returnedTexts;
+  useEffect(() => {
+    if (!returned) return;
+    const texts = store.get(sessionKey).returnedTexts;
+    if (!texts) return;
+    dispatch({ kind: "returnedTaken" });
+    setDraft([...texts, store.draft(sessionKey)].filter((t) => t !== "").join("\n\n"));
+  }, [returned, store, sessionKey, dispatch, setDraft]);
+  const [starting, setStarting] = useState(false);
+  const waitingForAgent = !state.agentAnswered && !state.closed;
+  useEffect(() => {
+    setStarting(false);
+    if (!waitingForAgent) return;
+    const timer = setTimeout(() => setStarting(true), AGENT_START_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [waitingForAgent]);
   const commands = useMemo(
     () =>
       state.commands ??
@@ -336,12 +358,15 @@ function ChatSession({
           });
         }}
         // Another agent offers only its own modes.
-        mode={other ? null : state.mode}
+        mode={other ? undefined : state.mode}
         modeFromSettings={state.modeFromSettings === true}
         modeNote={state.modeNote}
         modeRefusals={state.modeRefusals}
         onSetMode={(mode) => quietly(agentSetMode(sessionKey, mode))}
-        models={state.models ?? lastModels(modelsKey) ?? undefined}
+        models={state.models ?? lastList ?? (other ? undefined : [])}
+        modelsKnown={state.models ? "agent" : lastList ? "last" : other ? undefined : "none"}
+        pendingOptions={state.pendingOptions}
+        starting={starting}
         model={state.model}
         effort={state.effort}
         onSetModel={(model) => quietly(agentSetModel(sessionKey, model))}
