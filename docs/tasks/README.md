@@ -232,7 +232,7 @@ files, not the table.
 | [P8-T27](P8-T27-agent-configuration-later.md) | Agent configuration, later | plan-8c-agent-configuration-later | planned | P8-T13 |
 | [P9-S1](P9-S1-release-1-0-probe.md) | Release 1.0 probe | plan-9-release-1-0 | done | P4-T36, P8-T26 |
 | [P9-T01](P9-T01-release-1-0.md) | Release 1.0 (Plan 9) | plan-9-release-1-0 | todo | P9-T16 |
-| [P9-T02](P9-T02-interfaces-and-room.md) | Interfaces and room | plan-9-release-1-0 | todo | P9-S1 |
+| [P9-T02](P9-T02-interfaces-and-room.md) | Interfaces and room | plan-9-release-1-0 | done | P9-S1 |
 | [P9-T03](P9-T03-the-agent-s-options-before-the-first-turn.md) | The agent's options before the first turn | plan-9-release-1-0 | todo | P9-T02 |
 | [P9-T04](P9-T04-the-message-box-row-slash-commands-and-the-context-line.md) | The message box's row, slash commands and the context line | plan-9-release-1-0 | todo | P9-T03 |
 | [P9-T05](P9-T05-tool-details-folded.md) | Tool details folded | plan-9-release-1-0 | todo | P9-T02 |
@@ -257,5 +257,5 @@ files, not the table.
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
-- Plan 9: 1/18 done
+- Plan 9: 2/18 done
 <!-- progress:end -->

@@ -2,10 +2,10 @@
 id: P9-T02
 title: "Interfaces and room"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-S1]
-test_commit: null
-feat_commit: null
+test_commit: 56127706
+feat_commit: b9e7e174
 ---
 
 # P9-T02: Interfaces and room

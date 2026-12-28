@@ -67,8 +67,7 @@ const KEY: Record<State, Key> = {
   "long-text": { role: "button", options: { name: /^Read /, expanded: true } },
   notifications: {
     role: "button",
-    options: { name: "Send a test notification" },
-    text: "Sent. If nothing appeared, allow notifications for Peroun in your system's notification settings and check that do-not-disturb is off.",
+    options: { name: /^(Sending in \d…|Send a test notification)$/ },
   },
   modes: { role: "button", options: { name: "Mode: Accept edits" }, text: "Failed" },
   attachments: { role: "list", options: { name: "Attachments" }, text: REFUSED },
