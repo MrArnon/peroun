@@ -178,7 +178,14 @@ pub fn linux_gdbus() -> Option<&'static Path> {
 /// Runs `program args…` and waits at most 5 s for it.
 #[cfg(target_os = "linux")]
 fn run_for_check(program: &Path, args: &[&str]) -> Option<std::process::Output> {
-    const CHECK_WAIT: Duration = Duration::from_secs(5);
+    run_within(program, args, Duration::from_secs(5))
+}
+
+/// Runs `program args…` for its standard output, read while it runs so a long list never
+/// blocks it; past `wait` it is ended.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+fn run_within(program: &Path, args: &[&str], wait: Duration) -> Option<std::process::Output> {
+    use std::io::Read;
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -186,10 +193,32 @@ fn run_for_check(program: &Path, args: &[&str]) -> Option<std::process::Output> 
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let deadline = Instant::now() + CHECK_WAIT;
+    let deadline = Instant::now() + wait;
+    let (send, read) = std::sync::mpsc::channel();
+    let reading = child.stdout.take().map(|mut stdout| {
+        std::thread::Builder::new()
+            .name("check-output".into())
+            .spawn(move || {
+                let mut out = Vec::new();
+                let _ = stdout.read_to_end(&mut out);
+                let _ = send.send(out);
+            })
+    });
+    if !matches!(reading, Some(Ok(_))) {
+        end(Some(child));
+        return None;
+    }
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(Some(status)) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let stdout = read.recv_timeout(left).ok()?;
+                return Some(std::process::Output {
+                    status,
+                    stdout,
+                    stderr: Vec::new(),
+                });
+            }
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 end(Some(child));
@@ -248,6 +277,20 @@ pub async fn viewer_quick_look(app: AppHandle, id: String) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_check_reads_output_past_the_pipe_buffer() {
+        let shell = Path::new("/bin/sh");
+        let script = "i=0; while [ $i -lt 4000 ]; do \
+            echo fake-name-0123456789-0123456789-0123456789-0123456789; i=$((i+1)); done";
+        let out = run_within(shell, &["-c", script], Duration::from_secs(20))
+            .expect("the check gave up on a long list");
+        assert!(out.status.success());
+        assert_eq!(out.stdout.len(), 4000 * 54);
+        let slow = run_within(shell, &["-c", "sleep 30"], Duration::from_millis(300));
+        assert!(slow.is_none(), "a check outlived its wait");
+    }
 
     #[test]
     fn the_command_runs_off_the_main_thread() {

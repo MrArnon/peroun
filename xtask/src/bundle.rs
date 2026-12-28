@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::check::{Outcome, cmd, run};
+use crate::check::{Outcome, cmd, run, without_ansi};
 
 /// Where `tauri.release.conf.json` picks the staged files up.
 pub const STAGE_DIR: &str = "target/bundle-prep";
@@ -22,6 +22,7 @@ pub const READER: &str = "peroun-reader";
 /// `parquet` package, no `peroun-tables` feature `parquet` or `reader`, no reader package.
 pub fn app_tree_has_no_parquet(tree: &str) -> Result<(), String> {
     for line in tree.lines() {
+        let line = without_ansi(line);
         let entry = line.trim_start_matches(|c: char| "│├└─ \t".contains(c));
         let mut words = entry.split_whitespace();
         let (name, second, third) = (words.next(), words.next(), words.next());
@@ -44,7 +45,8 @@ fn check_app_tree(root: &Path, triple: &str) -> Result<(), String> {
         root,
         "cargo",
         &[
-            "tree", "-p", "peroun", "-e", "features", "--locked", "--target", triple,
+            "tree", "-p", "peroun", "-e", "features", "--locked", "--target", triple, "--color",
+            "never", "--prefix", "none",
         ],
     )?;
     app_tree_has_no_parquet(&tree)
@@ -224,4 +226,24 @@ pub fn output(root: &Path, program: &str, args: &[&str]) -> Result<String, Strin
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_coloured_tree_is_read() {
+        let clean = "peroun v0.13.0 (/fake/app)\n\x1b[2m├── \x1b[0mserde v1.0.228\n";
+        assert_eq!(app_tree_has_no_parquet(clean), Ok(()));
+        for tainted in [
+            "\x1b[2m│   ├── \x1b[0mparquet v57.3.3\n",
+            "\x1b[2m│   └── \x1b[0mperoun-reader v0.13.0 (/fake/crates/peroun-reader)\n",
+            "\x1b[2m├── \x1b[0mperoun-tables feature \"reader\"\n",
+            "parquet feature \"snap\"\n",
+        ] {
+            let tree = format!("{clean}{tainted}");
+            assert!(app_tree_has_no_parquet(&tree).is_err(), "{tainted:?}");
+        }
+    }
 }

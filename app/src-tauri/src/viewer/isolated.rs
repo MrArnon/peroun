@@ -5,12 +5,12 @@ use std::io::{BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use peroun_reader_protocol::limits::{
-    Limits, READER_IDLE, READER_LIMITS_ENV, READER_WINDOWS_ENV, READERS_MAX,
+    Limits, READER_IDLE, READER_LIMITS_ENV, READER_STDERR_KEPT, READER_WINDOWS_ENV, READERS_MAX,
 };
 use peroun_reader_protocol::{Answer, CellRef, LineError, Op, Request, read_answer, write_request};
 use peroun_tables::{Info, IsolatedFormat, TableFilter, TablePage};
@@ -58,11 +58,13 @@ impl Failure {
 
 /// A running reader: its pipes, the thread that reads its answers, and on Windows its job.
 struct Process {
-    child: Child,
+    /// Shared with the pool, which can end the reader while a request holds the process.
+    child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
     answers: Receiver<Result<Answer, LineError>>,
     next: u64,
     ended: bool,
+    stderr: Option<thread::JoinHandle<Vec<u8>>>,
     #[cfg(windows)]
     job: peroun_winproc::Job,
 }
@@ -73,14 +75,21 @@ fn contain(child: &Child) -> std::io::Result<peroun_winproc::Job> {
     let job = peroun_winproc::Job::kill_on_close()?;
     job.limit_memory(READER_JOB_MAX)?;
     job.limit_active_processes(1)?;
+    job.die_on_unhandled_exception()?;
     job.assign(child.id())?;
     Ok(job)
 }
 
-/// Reads standard error so the reader never blocks on it; nothing is kept.
-fn drain(mut stderr: impl Read) {
+/// Reads standard error to its end so the reader never blocks on it, keeping the first `keep`
+/// bytes for the log.
+fn drain(mut stderr: impl Read, keep: usize) -> Vec<u8> {
+    let mut kept = Vec::new();
     let mut buf = [0u8; 4096];
-    while let Ok(1..) = stderr.read(&mut buf) {}
+    while let Ok(n @ 1..) = stderr.read(&mut buf) {
+        let room = keep.saturating_sub(kept.len());
+        kept.extend_from_slice(&buf[..n.min(room)]);
+    }
+    kept
 }
 
 impl Process {
@@ -142,16 +151,17 @@ impl Process {
             });
         let draining = thread::Builder::new()
             .name("reader-stderr".into())
-            .spawn(move || drain(stderr));
-        if reading.is_err() || draining.is_err() {
+            .spawn(move || drain(stderr, READER_STDERR_KEPT));
+        let (Ok(_), Ok(draining)) = (reading, draining) else {
             return Err(end(&mut child));
-        }
+        };
         Ok(Process {
-            child,
+            child: Arc::new(Mutex::new(child)),
             stdin: Some(stdin),
             answers,
             next: 1,
             ended: false,
+            stderr: Some(draining),
             #[cfg(windows)]
             job,
         })
@@ -188,8 +198,18 @@ impl Process {
         self.stdin = None;
         #[cfg(windows)]
         let _ = self.job.terminate();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        {
+            let mut child = lock(&self.child);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let kept = self.stderr.take().and_then(|t| t.join().ok());
+        if let Some(kept) = kept.filter(|k| !k.is_empty()) {
+            eprintln!(
+                "[reader] ended; its standard error: {}",
+                String::from_utf8_lossy(&kept).trim_end()
+            );
+        }
     }
 
     /// `close`, then the kill once the reader has not ended within `CLOSE_WAIT`.
@@ -204,7 +224,8 @@ impl Process {
         self.stdin = None;
         let deadline = Instant::now() + CLOSE_WAIT;
         while Instant::now() < deadline {
-            match self.child.try_wait() {
+            let exited = lock(&self.child).try_wait();
+            match exited {
                 Ok(Some(_)) => {
                     self.ended = true;
                     return;
@@ -225,6 +246,7 @@ impl Drop for Process {
 
 struct Live {
     process: Arc<Mutex<Process>>,
+    child: Arc<Mutex<Child>>,
     used: Instant,
 }
 
@@ -245,8 +267,10 @@ struct Slots {
     next: u64,
     live: HashMap<u64, Live>,
     ended: HashMap<u64, Ended>,
-    /// Readers starting, and one-shots running.
+    /// Readers starting.
     pending: usize,
+    /// Whether a one-shot reader is running; it has its own place, outside `READERS_MAX`.
+    one_shot: bool,
 }
 
 struct Shared {
@@ -274,6 +298,7 @@ struct Reservation<'a> {
 impl Reservation<'_> {
     fn admit(mut self, process: Process) -> (u64, Arc<Mutex<Process>>) {
         self.held = false;
+        let child = Arc::clone(&process.child);
         let process = Arc::new(Mutex::new(process));
         let mut slots = lock(&self.shared.slots);
         slots.pending -= 1;
@@ -282,6 +307,7 @@ impl Reservation<'_> {
         let used = (self.shared.now)();
         let live = Live {
             process: Arc::clone(&process),
+            child,
             used,
         };
         slots.live.insert(id, live);
@@ -300,9 +326,29 @@ impl Drop for Reservation<'_> {
     }
 }
 
-fn end_all(readers: Vec<Arc<Mutex<Process>>>) {
+/// The one-shot place, held until the one-shot reader has ended.
+struct OneShotPlace<'a> {
+    shared: &'a Shared,
+}
+
+impl Drop for OneShotPlace<'_> {
+    fn drop(&mut self) {
+        lock(&self.shared.slots).one_shot = false;
+        self.shared.room.notify_all();
+    }
+}
+
+/// Closes each reader; one busy with a request is killed at once, and that request then finds
+/// its reader ended.
+fn end_all(readers: Vec<Live>) {
     for reader in readers {
-        lock(&reader).close();
+        match reader.process.try_lock() {
+            Ok(mut process) => process.close(),
+            Err(TryLockError::Poisoned(held)) => held.into_inner().close(),
+            Err(TryLockError::WouldBlock) => {
+                let _ = lock(&reader.child).kill();
+            }
+        }
     }
 }
 
@@ -333,7 +379,7 @@ impl Shared {
                     .map(|(&id, _)| id);
                 match oldest.and_then(|id| slots.live.remove(&id).map(|live| (id, live))) {
                     Some((id, live)) => {
-                        evicted.push(live.process);
+                        evicted.push(live);
                         slots.ended.insert(id, Ended::Evicted);
                     }
                     None => {
@@ -351,6 +397,19 @@ impl Shared {
             shared: self,
             held: true,
         }
+    }
+
+    /// Waits for the one-shot place, so a preview never ends a table's reader.
+    fn reserve_one_shot(&self) -> OneShotPlace<'_> {
+        let mut slots = lock(&self.slots);
+        while slots.one_shot {
+            slots = self
+                .room
+                .wait(slots)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        slots.one_shot = true;
+        OneShotPlace { shared: self }
     }
 
     fn lookup(&self, id: u64) -> Lookup {
@@ -436,6 +495,32 @@ enum State {
     Closed,
 }
 
+/// The requests that give a reopened reader, opened at sheet `opened`, the table `had` showed.
+/// The filter goes before the sort, so the sort orders only the filtered rows.
+fn replay(
+    had: &Info,
+    opened: usize,
+    filter: Option<&TableFilter>,
+    limits: &Limits,
+) -> Vec<(Op, Duration)> {
+    let (page, long) = (limits.page, limits.long);
+    let mut steps = Vec::new();
+    if had.sheet != opened {
+        let sheet = u32::try_from(had.sheet).unwrap_or(u32::MAX);
+        steps.push((Op::SelectSheet { sheet }, long));
+    }
+    steps.push((Op::SetHeader { header: had.header }, page));
+    if let Some(filter) = filter {
+        let filter = Some(filter.clone());
+        steps.push((Op::Filter { filter }, long));
+    }
+    if let Some((column, descending)) = had.sort {
+        let column = u32::try_from(column).ok();
+        steps.push((Op::Sort { column, descending }, long));
+    }
+    steps
+}
+
 /// A table served by a reader process; reopened and returned to its place after an idle end.
 struct ReaderTable {
     shared: Arc<Shared>,
@@ -476,30 +561,7 @@ impl ReaderTable {
         let shared = Arc::clone(&self.shared);
         let reservation = shared.reserve();
         let (mut process, mut info) = shared.open(&self.path, &self.root, self.format)?;
-        let (page, long) = (shared.limits.page, shared.limits.long);
-        let mut steps = Vec::new();
-        if self.info.sheet != info.sheet {
-            let sheet = u32::try_from(self.info.sheet).unwrap_or(u32::MAX);
-            steps.push((Op::SelectSheet { sheet }, long));
-        }
-        steps.push((
-            Op::SetHeader {
-                header: self.info.header,
-            },
-            page,
-        ));
-        if let Some((column, descending)) = self.info.sort {
-            let column = u32::try_from(column).ok();
-            steps.push((Op::Sort { column, descending }, long));
-        }
-        if let Some(filter) = self.filter.clone() {
-            steps.push((
-                Op::Filter {
-                    filter: Some(filter),
-                },
-                long,
-            ));
-        }
+        let steps = replay(&self.info, info.sheet, self.filter.as_ref(), &shared.limits);
         for (op, wait) in steps {
             match process.request(op, wait).map(decoded) {
                 Ok(Some(next)) => info = next,
@@ -664,7 +726,7 @@ impl ReaderPool {
     /// One request in a reader started for it alone, ended after the answer.
     pub fn one_shot(&self, op: Op, timeout: Duration) -> Result<Value, String> {
         self.shared.program()?;
-        let _reservation = self.shared.reserve();
+        let _place = self.shared.reserve_one_shot();
         let mut process = self.shared.start()?;
         let answer = process.request(op, timeout);
         process.close();
@@ -673,7 +735,7 @@ impl ReaderPool {
 
     pub fn live(&self) -> usize {
         let slots = lock(&self.shared.slots);
-        slots.live.len() + slots.pending
+        slots.live.len() + slots.pending + usize::from(slots.one_shot)
     }
 
     pub fn sweep_idle(&self) {
@@ -689,7 +751,7 @@ impl ReaderPool {
                 .collect();
             for id in ids {
                 if let Some(live) = slots.live.remove(&id) {
-                    idle.push(live.process);
+                    idle.push(live);
                 }
                 slots.ended.insert(id, Ended::Idle);
             }
@@ -748,6 +810,147 @@ mod tests {
             let pending = got.recv_timeout(Duration::from_secs(10)).unwrap();
             assert_eq!(pending, READERS_MAX);
         });
+    }
+
+    fn sorted_parquet() -> Info {
+        Info {
+            format: peroun_tables::Format::Parquet,
+            sheets: Vec::new(),
+            sheet: 0,
+            columns: Vec::new(),
+            rows: 9,
+            counting: false,
+            header: true,
+            delimiter: None,
+            encoding: None,
+            sort: Some((1, true)),
+            note: None,
+            isolated: true,
+            filtered: None,
+            filtering: false,
+        }
+    }
+
+    #[test]
+    fn a_reopen_filters_before_it_sorts() {
+        let filter = TableFilter {
+            any: Some("fake".into()),
+            columns: Vec::new(),
+        };
+        let limits = Limits::from_env(None);
+        let ops: Vec<Op> = replay(&sorted_parquet(), 0, Some(&filter), &limits)
+            .into_iter()
+            .map(|(op, _)| op)
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                Op::SetHeader { header: true },
+                Op::Filter {
+                    filter: Some(filter)
+                },
+                Op::Sort {
+                    column: Some(1),
+                    descending: true
+                },
+            ]
+        );
+        let unfiltered = replay(&sorted_parquet(), 2, None, &limits);
+        assert!(matches!(unfiltered[0].0, Op::SelectSheet { sheet: 0 }));
+        assert!(matches!(unfiltered.last().unwrap().0, Op::Sort { .. }));
+        assert_eq!(unfiltered.len(), 3);
+    }
+
+    #[test]
+    fn a_one_shot_takes_no_table_place() {
+        let missing = std::env::temp_dir().join("peroun-fake-reader-that-is-not-there");
+        let pool = ReaderPool::new(
+            ReaderSpec {
+                program: Some(missing),
+                limits_env: None,
+            },
+            Arc::new(Instant::now),
+        );
+        let held: Vec<_> = (0..READERS_MAX).map(|_| pool.shared.reserve()).collect();
+        thread::scope(|scope| {
+            let (send, got) = mpsc::channel();
+            let pool = &pool;
+            scope.spawn(move || {
+                send.send(pool.one_shot(Op::Close, Duration::from_secs(1)))
+                    .unwrap();
+            });
+            let answer = got.recv_timeout(Duration::from_secs(10));
+            let pending = lock(&pool.shared.slots).pending;
+            drop(held);
+            assert_eq!(answer, Ok(Err(READER_MISSING.to_string())));
+            assert_eq!(pending, READERS_MAX);
+        });
+        assert!(!lock(&pool.shared.slots).one_shot);
+    }
+
+    #[test]
+    fn one_shots_run_one_at_a_time() {
+        let shared = shared();
+        let first = shared.reserve_one_shot();
+        thread::scope(|scope| {
+            let (send, got) = mpsc::channel();
+            let waiting = &shared;
+            scope.spawn(move || {
+                let _second = waiting.reserve_one_shot();
+                send.send(()).unwrap();
+            });
+            assert!(got.recv_timeout(Duration::from_millis(500)).is_err());
+            drop(first);
+            assert!(got.recv_timeout(Duration::from_secs(10)).is_ok());
+        });
+    }
+
+    #[test]
+    fn standard_error_is_read_to_its_end_and_its_start_kept() {
+        let text: Vec<u8> = (0..100_000u32).map(|i| b'a' + (i % 26) as u8).collect();
+        let mut input = std::io::Cursor::new(text.clone());
+        let kept = drain(&mut input, 65_536);
+        assert_eq!(kept, text[..65_536]);
+        assert_eq!(input.position(), 100_000, "the rest was not read");
+        assert_eq!(
+            drain(std::io::Cursor::new(b"fake".to_vec()), 65_536),
+            b"fake"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn eviction_ends_a_busy_reader_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("fake-silent-reader");
+        std::fs::write(&program, "#!/bin/sh\nexec /bin/sleep 60\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut shared = shared();
+        shared.spec.program = Some(program);
+        let (_, process) = shared.reserve().admit(shared.start().unwrap());
+        let live = lock(&shared.slots).live.drain().map(|(_, l)| l).collect();
+        thread::scope(|scope| {
+            let (send, got) = mpsc::channel();
+            let busy = Arc::clone(&process);
+            scope.spawn(move || {
+                let mut held = lock(&busy);
+                send.send(()).unwrap();
+                let answer = held.request(Op::Close, Duration::from_secs(60));
+                send.send(()).unwrap();
+                assert!(matches!(answer, Err(Failure::Broken)));
+            });
+            got.recv_timeout(Duration::from_secs(10)).unwrap();
+            let started = Instant::now();
+            end_all(live);
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "eviction waited"
+            );
+            got.recv_timeout(Duration::from_secs(10))
+                .expect("the busy request still waits for its killed reader");
+        });
+        assert!(lock(&process).ended);
     }
 
     #[test]

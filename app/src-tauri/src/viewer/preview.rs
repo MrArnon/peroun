@@ -5,8 +5,9 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use peroun_reader_protocol::limits::{PREVIEW_SIDE, PREVIEW_TIMEOUT};
+use peroun_reader_protocol::limits::{PREVIEW_MAX_BYTES, PREVIEW_SIDE, PREVIEW_TIMEOUT};
 use peroun_reader_protocol::{Op, png_of};
+use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use super::NOT_AVAILABLE;
@@ -39,7 +40,14 @@ pub fn system_preview_with(
             line
         }
     })?;
-    png_of(&ok).ok_or_else(|| PREVIEW_NONE.to_string())
+    bounded_png(&ok)
+}
+
+/// The answer's PNG, refused past `PREVIEW_MAX_BYTES`: the reader ran the system's drawing code.
+fn bounded_png(ok: &Value) -> Result<Vec<u8>, String> {
+    png_of(ok)
+        .filter(|png| png.len() <= PREVIEW_MAX_BYTES)
+        .ok_or_else(|| PREVIEW_NONE.to_string())
 }
 
 /// The `gdbus` program when the desktop's previewer answers on the session bus.
@@ -105,4 +113,31 @@ pub async fn viewer_system_preview(
     })
     .await
     .map_err(|_| NOT_AVAILABLE.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Base64 of `3 * groups` zero bytes.
+    fn answer_of(groups: usize) -> Value {
+        serde_json::json!({ "png": "AAAA".repeat(groups) })
+    }
+
+    #[test]
+    fn a_png_past_the_cap_is_refused() {
+        let at_most = PREVIEW_MAX_BYTES / 3;
+        assert_eq!(
+            bounded_png(&answer_of(at_most)).map(|p| p.len()),
+            Ok(at_most * 3)
+        );
+        assert_eq!(
+            bounded_png(&answer_of(at_most + 1)),
+            Err(PREVIEW_NONE.to_string())
+        );
+        assert_eq!(
+            bounded_png(&serde_json::json!({})),
+            Err(PREVIEW_NONE.to_string())
+        );
+    }
 }
