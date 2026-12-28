@@ -27,7 +27,7 @@ does not change: every stub answers what the app does today.
   (empty), `app/ui/src/workspace/toast/NoticeSlot.tsx`, `app/src-tauri/src/{outside,open_with}.rs`,
   `app/src-tauri/src/attachments/tree.rs`, `crates/peroun-winproc/src/open_with.rs`, and the budget
   files of the spec's Budgets table that do not exist yet (`PaneDividers`, `treeDrag`,
-  `NoticeSlot`, `openWith`, `outside`, and each shared chunk P9-S1 M2 named); tests below
+  `NoticeSlot`, `openWith`, `outside`; P9-S1 M2 found no shared chunk); tests below
 - Modify: `app/ui/src/{theme,notify}.ts` (the window calls), `app/ui/src/App.css` (rules moved
   out), `app/ui/src/chat/{Composer.tsx,ChatView.tsx,composer-extras.css,ToolCard.tsx}`,
   `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/explorer/ExplorerPanel.tsx`,
@@ -37,7 +37,9 @@ does not change: every stub answers what the app does today.
   defaults only), `app/src-tauri/src/{lib,state}.rs`, `app/src-tauri/src/attachments/mod.rs`
   (declares `tree`; `add_blocking` visible to it), `app/src-tauri/src/editor/{mod,tree}.rs` (the
   `repo` field, `false`), `crates/peroun-winproc/src/lib.rs` (the module),
-  `app/src-tauri/capabilities/default.json` (per P9-S1 E7), and the budget files the spec raises:
+  `xtask/src/check.rs` (the page policy's gate run, below; P9-S1 E4), and the budget files the
+  spec raises (`app/src-tauri/capabilities/default.json` stays as it is: `core:default` grants
+  `is_focused` and the badge and theme calls are granted already, P9-S1 E7):
   `webview` 4, `editorLibrary` 119, `notify` 2, `ExplorerPanel` 7, `SettingsView` 5 (KiB)
 
 ## Behaviour
@@ -88,9 +90,12 @@ and the Rust modules.
 (taking a viewer id) registered in `lib.rs`, each answering `NOT_AVAILABLE` through its module's
 stub. `lib.rs` manages `OutsideLog::default()` on the builder before `.setup(…)`, apart from
 `AppState`. It records paths: `setup` passes `std::env::args_os().skip(1)` and the current folder to
-`outside::paths_from_args`, the single-instance callback passes its arguments (as P9-S1 E6 rules
-them, as `OsString`) and folder, and on macOS the run loop passes `RunEvent::Opened` URLs to
-`paths_from_urls`, whenever they come; each result goes to `OutsideLog::record`, and once the main
+`outside::paths_from_args`, the single-instance callback passes its arguments and folder (it gets
+`Vec<String>` made lossy from the second launch's `args_os`, the program first on every system, so
+it passes `args.iter().skip(1).map(OsString::from)` and the folder as a path; P9-S1 E6), and on
+macOS the run loop passes `RunEvent::Opened` URLs to `paths_from_urls`, whenever they come (on a
+cold launch before `setup`, when only the builder's managed state exists, so the handler touches
+the log alone); each result goes to `OutsideLog::record`, and once the main
 window exists a non-empty record emits `outside-files`. The builder ends in `.build(…)?.run(…)` for
 the run event. The single-instance callback still shows and focuses the window. `api.ts` gains
 `attachmentAddTreePaths`, `outsideFilesTake`, `viewerOpenOutside`, `openWithPick` and
@@ -125,9 +130,25 @@ unknown pane id opens in the focused pane.
 ### Budgets
 
 The spec's Budgets table: new files for `PaneDividers` 2, `treeDrag` 3, `NoticeSlot` 2, `openWith`
-2, `outside` 1 (KiB) and for each shared chunk P9-S1 M2 named; raised `webview` 2 → 4,
+2, `outside` 1 (KiB) (P9-S1 M2: no shared chunk; `ContextMenu` joins `openWith` once lane E's link
+menu imports it); raised `webview` 2 → 4,
 `editorLibrary` 118 → 119, `notify` 1 → 2, `ExplorerPanel` 6 → 7, `SettingsView` 4 → 5. Every
 slot above that is lazy loads its chunk only when used.
+
+### The page policy's gate run
+
+`xtask/src/check.rs` gains a third test run after the two nextest invocations (P9-S1 E4): `cargo
+nextest run -p peroun --features tauri/custom-protocol -E 'binary(page_policy)' --locked
+--no-tests=pass`, with `TAURI_CONFIG` set to `{"build":{"frontendDist":["<root>/app/ui/index.html"]}}`
+(the page alone, so the framework embeds and marks it without a UI build) and the test home, not
+part of the coverage runs. It passes with no tests until lane E adds
+`app/src-tauri/tests/page_policy.rs`. A plain test build would serve no policy at all.
+
+### Room
+
+P9-S1 M1 measured this task's scratch equivalent at 170,883 B by the gate's measure (the window
+calls alone: 170,406 B); the cap is 173,610 B. This task records its own measure here, and the
+lanes' allowances count from it.
 
 ## Interfaces
 
@@ -165,6 +186,9 @@ tauri::Builder::default().manage(outside::OutsideLog::default()) /* … */ .setu
   returns it and `{ queued: false }` for `void`.
 - `task_info_defaults`: a task built from a `task_started` frame carries the four new fields'
   defaults.
+- `page_policy_run_is_in_the_gate` (xtask): the gate's runs include the page policy run with
+  `--features tauri/custom-protocol`, the `binary(page_policy)` filter, `--no-tests=pass` and the
+  `TAURI_CONFIG` naming only `app/ui/index.html`, and the coverage runs do not.
 - `outside_log_is_managed_before_setup`: the app's builder (mock runtime) has an `OutsideLog` in its
   state before `setup` runs.
 - `moved_css_keeps_its_order`: in the demo's `chat` and `empty` scenes the computed styles of the

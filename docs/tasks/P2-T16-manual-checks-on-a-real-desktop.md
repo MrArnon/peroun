@@ -531,3 +531,51 @@ system:
   (carried from the merge): the drag is ignored and nothing breaks, and the next drag moves the
   tab.
 - [ ] About Peroun shows 0.13.0.
+
+Release 1.0 (1.0.0), in a release build on macOS, Windows and Linux unless a row names one (from
+P9-S1 E9, `docs/spikes/s12-release-1-0-probe.md`):
+
+- [ ] A new session in a folder whose start hooks take seconds (a `SessionStart` hook that sleeps
+  6 s, and one that sleeps 40 s): the mode, model and effort pills show at once ("Last known" in
+  the model's tooltip), "Starting the agent…" shows after a second, a mode, model and effort picked
+  before the agent answers show at once and apply when it does, and a message sent right after a
+  mode pick runs in that mode (the chat's first turn shows the picked mode).
+- [ ] The same with a tool server that never answers: the pills answer at once, and the first turn
+  waits about 30 s; write down what the chat shows meanwhile.
+- [ ] Slash commands of the owner's plugins: `/` then a plugin command's own name, a part of it and
+  a skill's name each list it; Tab accepts the full `<plugin>:<name>`.
+- [ ] Two panes of different widths with a pill's menu open: both message boxes have one toolbar
+  row and the menu shows whole.
+- [ ] The editor's text and find bar in the real app: text right of the gutter, the find bar in
+  the app's look, Mod+F, Enter, Shift+Enter, Escape.
+- [ ] The tasks bar with a real subagent, a background shell command, a monitor and a workflow:
+  each a chip of its kind, times ticking, the panel opening at the chip's row.
+- [ ] macOS: a PDF and a spreadsheet from Finder's "Open With" → Peroun, with Peroun closed and
+  running; `open -a Peroun <file>` with Peroun closed (cold launch) and running (warm: the system
+  sends an open event, no second launch); several files at once; a name with a space and a
+  non-ASCII letter. Each opens in the focused pane as its own root; a folder gives the notice.
+  Write down any launch argument that starts with `-psn_`.
+- [ ] Windows and Linux: a second launch with a file argument (`Peroun.exe <file>`, the desktop
+  file's "Open with"), with Peroun running: the file opens in the running window.
+- [ ] After installing on Windows (both installers) and Linux (deb, rpm, AppImage): a `.json` and a
+  `.pdf` file keep their default app; Peroun is listed under "Open with" (Windows) and "Open with
+  other application" (Linux); after uninstalling on Windows, Peroun leaves "Open with" and the
+  defaults are unchanged.
+- [ ] "Open with…" from a chat link, the tree and the viewer header on macOS (the picker starts in
+  Applications and an app opens the file) and Windows (the system's dialog in front of Peroun and
+  modal); a program or a shortcut is refused with "Peroun does not open programs; use Show in
+  folder"; Cancel does nothing.
+- [ ] Notifications: with Peroun behind, a session that needs you shows a banner (macOS, Windows,
+  Linux); with Peroun in front and the in-front switch off, nothing from the system and no notice;
+  with it on, the in-window notice (and on Windows and Linux the system's too); the test button's
+  countdown, switching to another app before it ends, shows a banner; the result line reads
+  "Handed to the system" on macOS.
+- [ ] Dividers in a narrow window: two to four panes, a drag stops at the minimum, keys move the
+  line, double-click makes two panes equal, the sizes come back after a restart.
+- [ ] Tree drags: a file onto a message box attaches it, with Shift inserts the mention, onto a pane
+  opens it there; a folder onto a pane says "Folders do not open here"; a drag over an HTML preview
+  or a notebook output still ends where released.
+- [ ] Nested repositories: a folder of repositories that is itself a repository shows each nested
+  repository's own marks when expanded, its row the branch icon, and a file in it compares with its
+  own repository ("Not committed yet" for a new file).
+- [ ] About Peroun shows 1.0.0.

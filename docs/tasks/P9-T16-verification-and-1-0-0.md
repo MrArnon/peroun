@@ -73,7 +73,9 @@ synthetic names served by the demo's mocked core, each reachable as `demo.html?s
 
 On the demo build with the test browser driver, headless, **served with the framework's served page
 policy as a response header** (the string `page_policy_keeps_inline_styles` reads from the asset
-resolver, not the config's `csp`): every Plan 4b scene, every Plan 9 scene, plus `chat`, `settings`
+resolver and writes to `target/served-policy.txt` in its gate run, P9-S1 E4, not the config's
+`csp`; the server refuses to start without the file): every Plan 4b scene, every Plan 9 scene,
+plus `chat`, `settings`
 and `editor`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page-scroll assertions of
 P3-T18 at each size; P4-T37's no-overflow checks; in every scene P9-T08's `bareControls` finds no
 control in the browser's own look; in `p9-two-widths` the two message boxes have equal heights,
@@ -129,7 +131,8 @@ row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carr
   `windows_outside_args_end_to_end`); the gate's two test invocations each with their marker test,
   as P4-T37 says.
 - Bundle table: initial JS and CSS and every new and grown chunk (gzip -9), with the change from
-  0.12.0; initial JS within Plan 9's cap (173,447 B); the gate reports no lazy chunk without a
+  0.12.0; initial JS within Plan 9's cap (173,610 B, P9-S1 M1); the gate reports no lazy chunk
+  without a
   budget.
 - Binary table as P4-T37 says (the release app binary on macOS arm64 against 0.12.0, file size only,
   never run; `peroun-reader` per target; installers; `app_tree_has_no_parquet` per target).

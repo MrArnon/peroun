@@ -2,9 +2,9 @@
 id: P9-S1
 title: "Release 1.0 probe"
 plan: plan-9-release-1-0
-status: todo
+status: in-progress
 depends_on: [P4-T36, P8-T26]
-test_commit: null
+test_commit: a5d21f675f9fc5d824382d17be1c09931f5b2d25
 feat_commit: null
 ---
 
@@ -154,9 +154,9 @@ tree drags; nested repositories' marks.
 
 ## Steps
 
-- [ ] M1, M2.
-- [ ] E1 to E3 with the agent in temporary homes; the fixtures.
-- [ ] E4 to E8 from tests, source, documentation and generated files.
-- [ ] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
-- [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P9-S1): …` and
+- [x] M1, M2.
+- [x] E1 to E3 with the agent in temporary homes; the fixtures.
+- [x] E4 to E8 from tests, source, documentation and generated files.
+- [x] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
+- [x] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P9-S1): …` and
   `test(P9-S1): fixtures …`.

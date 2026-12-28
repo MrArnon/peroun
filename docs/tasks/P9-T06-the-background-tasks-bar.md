@@ -17,7 +17,8 @@ counting housekeeping tasks.
 
 ## Files
 
-- Modify: `sidecar/src/claude/tasks.ts`, `app/ui/src/chat/{TasksSlot,TasksStrip}.tsx`,
+- Modify: `sidecar/src/claude/{tasks,map}.ts` (`map.ts` keeps the names of the tool calls it maps
+  by id and hands them to `applyTaskFrame`), `app/ui/src/chat/{TasksSlot,TasksStrip}.tsx`,
   `app/ui/src/chat/tasks/**`
 - Create: `app/ui/src/chat/tasks/TasksBar.tsx`
 - Create tests: `sidecar/tests/task-kinds.test.ts`, `app/ui/tests/p9-tasks/**`
@@ -27,12 +28,17 @@ counting housekeeping tasks.
 
 ### Sidecar
 
-- `task_type` `local_agent` → `subagent`, `local_bash` → `shell` (as today), `local_workflow` →
-  `workflow` with `workflowName` from `workflow_name` (cleaned, at most `MAX_NAME` characters), the
-  monitor and tool-server types P9-S1 E3 records → `monitor`; every other type → `other` with
-  `typeWord` the raw type (cleaned, at most `MAX_NAME`).
-- Foreground subagents count as P9-S1 E3 rules (spec Decision 50): if the agent sends task frames
-  for them they show in the bar like background ones; if not, the bar shows background work only.
+- `task_type` `local_agent` → `subagent`; `local_bash` → `monitor` when the frame's `tool_use_id`
+  names a `Monitor` tool call the session's messages carried, else `shell` (as today);
+  `local_workflow` → `workflow` with `workflowName` from `workflow_name` (cleaned, at most
+  `MAX_NAME` characters); `mcp_task` → `monitor`; every other type → `other` with `typeWord` the
+  raw type (cleaned, at most `MAX_NAME`). P9-S1 E3: a command monitor's frames say `local_bash`,
+  and only its tool call tells it from a shell; `map.ts` keeps at most `MAX_TASKS` tool names by
+  id. A monitor whose call the sidecar never saw (a resumed session) shows as a shell.
+- Subagents (spec Decision 50, as P9-S1 E3 ruled): the agent sends `local_agent` frames for every
+  subagent call, with or without its background flag, so each shows in the bar; a subagent
+  registered in the foreground (`is_backgrounded: false`, documented) shows too. A foreground
+  shell command sends no frames and stays a tool row.
 - `ambient` from the frame's `ambient` (and `true` for `skip_transcript` tasks), `parentTaskId` from
   `parent_task_id` when it passes `isTaskId`.
 
@@ -76,7 +82,10 @@ export function TasksBar(props: { sessionKey: string; tasks: TaskInfo[]; expande
   onToggle: () => void; onOpenAt: (taskId: string) => void; now?: () => number }): JSX.Element;
 ```
 
-Fixture: `fixtures/release-1-0/task-frames.json` (P9-S1 E3).
+Fixture: `fixtures/release-1-0/task-frames.json` (P9-S1 E3): per case the frames, the tool calls by
+id (`toolCalls`, which the sidecar test feeds as the assistant messages before the frames) and
+whether they were observed or documented; the `subagent_type` of a subagent comes only in
+`background_tasks_changed`, and no observed frame carries `ambient` or `parent_task_id`.
 
 ## Tests
 

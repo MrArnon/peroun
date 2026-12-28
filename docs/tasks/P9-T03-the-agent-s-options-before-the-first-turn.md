@@ -45,8 +45,10 @@ change held for later must hold that message too.
   kept), keep it as the pending value of its kind (replacing an earlier one), emit
   `{ kind: "optionsQueued", mode?, model?, effort? }` with every pending value, and answer
   `{ queued: true }` without calling the agent.
-- When waiting ends, the pending values are sent in the order P9-S1 E1 rules (the design: model,
-  effort, mode), one after the other, each as today's call does with its usual events (`models`
+- When waiting ends, the pending values are sent in the order model, effort, mode (P9-S1 E1: the
+  agent took all three on the first turn in every order tried, so the order only keeps an effort
+  checked against the model it applies to), one after the other, each as today's call does with
+  its usual events (`models`
   through `updateModels(true)`, `modeChanged`). A call that fails emits
   `{ kind: "notice", text: "Could not set the <model | effort | mode>: <reason>" }` and the rest go
   on. A call that has not settled `PENDING_APPLY_MAX_MS` (30,000 ms) after it was sent counts as
@@ -54,7 +56,9 @@ change held for later must hold that message too.
   that was not asked is sent.
 - **A prompt sent while any option is pending** answers as today, but its user message is pushed
   into the agent's input only after every pending option has been sent and has answered or failed.
-  Messages keep their order. With nothing pending, a prompt is pushed at once, as today.
+  Messages keep their order. With nothing pending, a prompt is pushed at once, as today. (P9-S1
+  E1 saw the agent apply a mode asked 50 ms after a prompt, both sent during the start hooks, to
+  that prompt's turn; the library promises no such order, so the hold stays.)
 - **A held message never goes out in a mode the owner did not pick.** When the pending mode fails
   or times out, no held message is pushed: the sidecar emits
   `{ kind: "promptsReturned", prompts: [{ uuid?, text }] }` with every held message in order and
@@ -65,7 +69,9 @@ change held for later must hold that message too.
 - The applied settings (`getSettings`) are still asked at the start; the display waits at most
   `SETTINGS_READ_TIMEOUT_MS` as today, but an answer that arrives later, up to `SETTINGS_LATE_MS`
   (120,000 ms) after the ask, is applied under today's ranking (an answer is older than any pick
-  made after its ask). An answer past that limit is dropped.
+  made after its ask). An answer past that limit is dropped. (P9-S1 E1: the agent answered it when
+  the start hooks ended, 40.1 s after the ask for a 40 s hook; `getSettings` reports the applied
+  model and effort as they were before any pick.)
 - Once a mode is pending, `settingsMode` is not emitted.
 - Stop (`interrupt`) while messages are held drops them and emits `promptsReturned` for them; the
   pending options still go. A closed session drops its pending values and any held message, as a
@@ -127,6 +133,10 @@ as the test says, a log of every control call and of every user message the fake
 input stream, and an injected clock for the late answer and the apply limit.
 
 ## Tests
+
+The fake query's timings follow `fixtures/release-1-0/start-timings.json` (P9-S1 E1): every answer
+held until the hook's end, no init frame before the first prompt, the init frame's mode the one
+asked.
 
 - `options_asked_before_the_answer_apply_after_it`: with `supportedModels` held, `setMode("plan")`,
   `setModel("m2")` and `setEffort("low")` answer `{ queued: true }` and call nothing; after it

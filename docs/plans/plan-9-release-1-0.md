@@ -43,16 +43,18 @@ merges; P9-T16 does not push main or update them.
 
 The Global Constraints of Plans 1 to 8b hold unchanged, plus:
 
-- **Initial JS: one cap, 173,447 B** (the first chunk on `main` at `26bf67d5`, by the gate's
-  measure): Plan 9 ends at or under it. P9-T02 makes the room (the window module out, 3,328 B, spec
-  R9) and P9-S1 M1 measures a scratch build with P9-T02's stubs and wires in place; the lanes spend
+- **Initial JS: one cap, 173,610 B** (the first chunk on `main` at `26bf67d5`, by the gate's
+  measure; P9-S1 M1): Plan 9 ends at or under it. P9-T02 makes the room (the window module out,
+  3,204 B by the gate's measure) and P9-S1 M1 measured a scratch build with P9-T02's stubs and wires
+  in place at 170,883 B, 2,727 B under the cap; the lanes spend
   at most their allowance on top of P9-T02's own measure: A 900 B, B 150 B, C 50 B, D 250 B
   (`paneColumns`, the store's weights, the tree press loader), E 250 B, F 100 B. A lane that needs
   more reports it; the orchestrator moves the next candidate (the Markdown syntax extensions) on the
   integration branch.
 - Lazy chunks and budgets as the spec's Budgets table gives them; P9-T02 adds or raises every
-  budget file there (including `webview` 4 KiB and `editorLibrary` 119 KiB) and a budget for each
-  shared chunk its own build shows. A lane whose change makes another new chunk reports it.
+  budget file there (including `webview` 4 KiB and `editorLibrary` 119 KiB); P9-S1 M2 found no
+  shared chunk (`ContextMenu` joins `openWith`), so a shared chunk its own build shows is reported.
+  A lane whose change makes another new chunk reports it.
 - The page's script policy and nonces do not change; only the style rule stops being modified
   (spec Decision 4).
 - Files from outside, "Open with…" and tree attaches go through the viewer's grants and the known
@@ -155,7 +157,7 @@ lane run in the order listed, and `depends_on` records that order.
 | --- | --- | --- |
 | 0 — probe and interfaces | P9-S1 → P9-T02 | `docs/spikes/s12-release-1-0-probe.md`, `fixtures/release-1-0/**`, `spike/p9/**` (ignored); then the files P9-T02 lists |
 | A — the agent's options and the message box | P9-T03 → P9-T04 | `sidecar/src/claude/{backend,settings}.ts`; `app/ui/src/chat/{Composer,ChatView,ContextBar}.tsx`, `chat/{reducer,values,slashMatch,modelCache}.ts`, `chat/{composer-extras,context-bar}.css`; tests: new `sidecar/tests/{pending-options,late-settings}.test.ts`, `app/ui/tests/{p9-start,p9-composer}/**`; deletes `app/ui/tests/interfaces-9/lane-a.test.ts` |
-| B — tool rows and tasks | P9-T05 → P9-T06 | `app/ui/src/chat/{ToolCard,ToolGroup,TasksSlot,TasksStrip}.tsx`, `chat/tool-card.css`, `chat/tasks/**`, `sidecar/src/claude/tasks.ts`; tests: new `app/ui/tests/{p9-tools,p9-tasks}/**`, `sidecar/tests/task-kinds.test.ts`; deletes `app/ui/tests/interfaces-9/lane-b.test.ts` |
+| B — tool rows and tasks | P9-T05 → P9-T06 | `app/ui/src/chat/{ToolCard,ToolGroup,TasksSlot,TasksStrip}.tsx`, `chat/tool-card.css`, `chat/tasks/**`, `sidecar/src/claude/{tasks,map}.ts` (`map.ts` for the tool names by id, P9-S1 E3); tests: new `app/ui/tests/{p9-tools,p9-tasks}/**`, `sidecar/tests/task-kinds.test.ts`; deletes `app/ui/tests/interfaces-9/lane-b.test.ts` |
 | C — editor, search, controls and a file's repository | P9-T07 → P9-T08 → P9-T09 | `app/ui/src/editor/**`, `app/ui/src/search/**`, `app/ui/src/ui/controls.css`, `app/ui/src/TranscriptView.tsx`, `app/ui/src/viewer/code/{CodeView.tsx,changes/**}`, `app/src-tauri/src/viewer/{read,hunks}.rs`; tests: new `app/ui/tests/{p9-find,p9-controls,p9-new-files}/**`, `app/src-tauri/tests/own_repository.rs`; deletes `app/ui/tests/interfaces-9/lane-c.test.ts` |
 | D — panes, tree drag and nested repositories | P9-T10 → P9-T11 → P9-T12 | `app/ui/src/workspace/{store.ts,panes.css}`, `app/ui/src/workspace/panes/**`, `app/ui/src/workspace/treeDrag/**`, `app/ui/src/chat/treeDrop.ts`, `app/ui/src/explorer/**`, `app/src-tauri/src/editor/tree.rs`, `app/src-tauri/src/attachments/tree.rs`; tests: new `app/ui/tests/{p9-panes,p9-tree-drag,p9-nested}/**`, `app/src-tauri/tests/{tree_repositories,tree_attach}.rs`; deletes `app/ui/tests/interfaces-9/lane-d.test.ts` and `app/src-tauri/tests/stubs_9_d.rs` |
 | E — the page policy, files from outside and Open with | P9-T13 → P9-T14 | `app/src-tauri/tauri.conf.json` (its `security` key), `app/src-tauri/tauri.{macos,windows,linux}.conf.json`, `app/src-tauri/windows/**` (the installer hook and the WiX fragment), `app/src-tauri/linux/**` (the desktop template), `app/src-tauri/src/{outside,open_with}.rs`, `crates/peroun-winproc/src/open_with.rs`, `app/ui/src/workspace/outside.ts`, `app/ui/src/ui/openWith.ts`, `app/ui/src/chat/FileLink.tsx`, `app/ui/src/viewer/header/**`; tests: new `app/src-tauri/tests/{page_policy,outside_files,declared_types,open_with}.rs`, `crates/peroun-winproc/tests/open_with.rs`, `app/ui/tests/{p9-outside,p9-open-with}/**`; deletes `app/src-tauri/tests/stubs_9_e.rs` and `app/ui/tests/interfaces-9/lane-e.test.ts` |
@@ -188,6 +190,13 @@ Frozen after P9-T02: `app/src-tauri/src/{lib,state}.rs`, `app/src-tauri/src/atta
 it, and the orchestrator makes it on `lane/p9-int` and rebases the lanes.
 
 Cross-lane facts that hold without shared files:
+
+- The served page policy is tested in a gate run of its own (P9-S1 E4): P9-T02 adds to
+  `xtask/src/check.rs` the run `cargo nextest run -p peroun --features tauri/custom-protocol -E
+  'binary(page_policy)' --no-tests=pass` with `TAURI_CONFIG` naming only `app/ui/index.html` as
+  `frontendDist`, outside the coverage runs; it passes with no tests until lane E writes
+  `app/src-tauri/tests/page_policy.rs`, which writes the served header to
+  `target/served-policy.txt` for P9-T16's headless server.
 
 - Every new IPC command exists from P9-T02, registered in `lib.rs`, and answers `NOT_AVAILABLE`
   until its lane replaces the stub (`attachment_add_tree_paths` lane D; `outside_files_take`,

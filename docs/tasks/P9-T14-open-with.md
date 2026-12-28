@@ -50,10 +50,14 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
   (`WINDOWS_PROGRAM_EXTENSIONS`). A file with no extension passes. The function is plain code on
   every system; only the Windows build calls it.
 - The command `open_with_pick(id)` builds the system's chooser in the core; no IPC argument carries
-  an application, and no capability is added for it.
+  an application, and no capability is added for it (P9-S1 E7: the dialog plugin's capabilities
+  gate its IPC commands only; its Rust picker reaches the system directly).
 - macOS chooser: the dialog plugin's file picker (its Rust side), starting in `/Applications`, for
-  application bundles (`app` packages), titled "Open with", with the main window as its parent. It
-  blocks, so the async command runs it through `spawn_blocking`, off the main thread, as
+  application bundles (`app` packages), titled "Open with", with the main window as its parent:
+  `blocking_pick_file()` with `set_directory("/Applications")` and `add_filter("Applications",
+  &["app"])` (P9-S1 E7: `rfd` 0.18.0 keeps packages closed, so an `.app` is one pickable file, and
+  the blocking call must not run on the main thread). It blocks, so the async command runs it
+  through `spawn_blocking`, off the main thread, as
   `attachment_pick` runs `pick_files`; a cancel answers `Cancelled`; a pick
   runs `/usr/bin/open` with `mac_open_args(app, file)` = `["-a", <app>, <file>]` as separate
   arguments (the file absolute and canonical, so it cannot read as an option), no shell, and
@@ -80,7 +84,9 @@ resolver answered and reveals programs and aliases instead of opening them (`lin
 - The viewer header gains "Open with…" beside "Open in default app" when `canOpenWith`, with its
   own viewer id.
 - The tree's menu gets "Open with…" through the wire P9-T02 made.
-- The link menu's code loads in the `openWith` chunk on the first right-click.
+- The link menu's code loads in the `openWith` chunk on the first right-click; `ExplorerPanel`
+  imports `ui/openWith.ts` too, so `explorer/ContextMenu` joins that chunk and no shared chunk
+  appears (P9-S1 M2: 729 B with the stub and the menu's shape, budget 2 KiB).
 
 ## Interfaces
 

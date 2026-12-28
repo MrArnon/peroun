@@ -22,7 +22,8 @@ without Peroun ever becoming a type's default.
   nonce ignores `'unsafe-inline'`: every style element a library adds later without the nonce is
   refused (the editor's base theme and Peroun's editor theme, the tasks panel's inlined sheet, the
   DOCX view's, the terminal's, and the inline styles of HTML previews and notebook HTML outputs).
-  P9-S1 E4 shows the policy served before and after.
+  P9-S1 E4 served `style-src 'self' 'unsafe-inline' 'nonce-…'` with today's config, and `style-src
+  'self' 'unsafe-inline'` with the setting.
 - **No way in.** The bundle declares no document types, the second-launch callback drops its
   arguments (`lib.rs:105`), the first launch's arguments are not read, and macOS's open-file event,
   which can come before `setup` on a cold launch, is not handled.
@@ -44,6 +45,7 @@ without Peroun ever becoming a type's default.
   deb's) and `app/src-tauri/linux/peroun.desktop`, always: with no `fileAssociations` the bundler's
   default `Exec` line has no field code, so it takes no files
 - Create tests: `app/src-tauri/tests/{page_policy,declared_types,outside_files}.rs`,
+  `app/src-tauri/tests/page-policy-control/tauri.conf.json` (the control config, below),
   `app/ui/tests/p9-outside/**`; delete `app/src-tauri/tests/stubs_9_e.rs` and
   `app/ui/tests/interfaces-9/lane-e.test.ts`
 - Changelog: `changelog.d/page-styles.fixed.md`, `changelog.d/files-from-outside.added.md`
@@ -58,13 +60,29 @@ nonce, and `script-src` stays as the framework makes it today (`'self'` and its 
 `'unsafe-inline'`). HTML previews and notebook HTML outputs keep their frames' `FRAME_CSP` and the
 empty sandbox; only their inline styles now apply.
 
+The policy test (P9-S1 E4). The framework marks the page with its nonce only when it embeds the
+assets, which a plain test build skips (no `custom-protocol` feature, a `devUrl` set): there the
+resolver serves no policy at all. So `page_policy.rs` runs only in the gate's own run P9-T02 adds
+(`--features tauri/custom-protocol`, `TAURI_CONFIG` naming only `app/ui/index.html` as
+`frontendDist`). It builds two mock apps, `mock_builder().build(tauri::generate_context!("…",
+test = true))` (the macro reads the `tauri.conf.json` of the folder it is given; `test = true`
+lets two contexts share a binary): the control folder `tests/page-policy-control/`, whose
+`tauri.conf.json` is the app's without `dangerousDisableAssetCspModification` (a test checks it
+equals the app's config but for that key, its relative paths aside), and the app's own
+`tauri.conf.json`. For each it reads `app.asset_resolver().get("index.html".into())`'s
+`csp_header` and writes the app's to `target/served-policy.txt` (P9-T16's headless server sends it).
+
 ### Declared types
 
 - macOS (`tauri.macos.conf.json`): `bundle.fileAssociations`, each with role `Viewer` and rank
   `Alternate`, for: `pdf`; `csv`, `tsv`; `xlsx`, `xlsm`, `xls`, `xlsb`, `ods`, `parquet`; `docx`,
   `pptx`; `ipynb`; `md`, `markdown`; `html`, `htm`; `json`, `yaml`, `yml`, `toml`, `txt`, `log`;
   `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, each with its MIME type; plus one association with
-  content types `public.text` and `public.source-code`, role `Viewer`, rank `Alternate`.
+  content types `public.text` and `public.source-code`, role `Viewer`, rank `Alternate`, written
+  with `"ext": []` (the bundler requires the field) and `"name": "Text"` (else the type's name is
+  empty). P9-S1 E6 generated the bundler's plist for both forms: `CFBundleTypeExtensions` and,
+  for a type the bundler knows (`pdf` → `com.adobe.pdf`), `LSItemContentTypes`;
+  `CFBundleTypeName`, `CFBundleTypeRole` `Viewer` and `LSHandlerRank` `Alternate` on every entry.
 - Windows (`tauri.windows.conf.json`): no `fileAssociations`. The NSIS hook (`open-with.nsh`, its
   `NSIS_HOOK_POSTINSTALL` and `NSIS_HOOK_PREUNINSTALL` macros) and the WiX fragment
   (`open-with.wxs`) write, for the same extension list, only:
@@ -76,10 +94,25 @@ empty sandbox; only their inline styles now apply.
   `${MAINBINARYNAME}.exe` and the folder `$INSTDIR`, as the bundler's `installer.nsi` does, never a
   fixed `Peroun.exe`; the WiX fragment's rows are per machine (`HKLM`), as the MSI installs, and
   name the binary through its file reference. They never write the default value of
-  `Software\Classes\.<ext>` and never `UserChoice`. P9-S1 E6 gives the exact lines.
+  `Software\Classes\.<ext>` and never `UserChoice`. Both NSIS macros end with `!insertmacro
+  UPDATEFILEASSOC` (the bundler's `FileAssociation.nsh`, already included), so the shell sees the
+  change. The exact lines are P9-S1 E6's (`docs/spikes/s12-release-1-0-probe.md`): `WriteRegStr
+  SHCTX "Software\Classes\Peroun.Document\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\"
+  $\"%1$\""`, `WriteRegStr SHCTX "Software\Classes\.<ext>\OpenWithProgids" "Peroun.Document" ""`,
+  `WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".<ext>"
+  ""`, the class's `FriendlyTypeName`, and on uninstall `DeleteRegValue` of the `OpenWithProgids`
+  value and `DeleteRegKey` of the application's and the class's keys; the WiX component
+  `PerounOpenWith` with the same rows under `Root="HKLM"`, the command through `[#Path]`, named in
+  `componentRefs`. Whether WiX takes an empty `Value` is checked by the hosted runner's build; if
+  it is refused, the class name is the data (Windows reads only the value's name).
 - Linux: the committed template `linux/peroun.desktop` (the bundler's default fields, with its
   `{{exec}}`, `{{icon}}` and `{{name}}` placeholders as P9-S1 E6 reads them) has no `MimeType` line,
-  and its `Exec` line ends in `%F`, so "Open with other application" passes the files.
+  and its `Exec` line ends in `%F`, so "Open with other application" passes the files. P9-S1 E6:
+  the bundler's own template is `Exec={{exec}}{{exec_arg}}`, with `exec_arg` a space and `%F` only
+  when there are file associations, so the template writes `Exec={{exec}} %F`; its other lines are the
+  default's (`Categories={{categories}}`, `Comment={{comment}}` inside `{{#if comment}}`,
+  `StartupWMClass={{exec}}`, `Icon={{icon}}`, `Name={{name}}`, `Terminal=false`,
+  `Type=Application`).
 
 ### Paths from outside
 
@@ -87,9 +120,13 @@ empty sandbox; only their inline styles now apply.
   argument that does not start with `-`, is at most `OUTSIDE_PATH_MAX` (4,096) bytes and names an
   existing regular file (relative ones against `cwd`) becomes its canonical path, in order, without
   duplicates; a folder is skipped and counted in `Found.folders`; everything else is skipped
-  (macOS's process serial argument included). A non-UTF-8 argument is taken or skipped whole, never
-  cut.
-- `paths_from_urls(urls)`: `file:` URLs only, decoded to paths, then as above.
+  (macOS's process serial argument included; the framework handles none, P9-S1 E6). A non-UTF-8
+  argument is taken or skipped whole, never cut. A second launch's arguments come from the
+  single-instance plugin as lossy `String`s, the program first on every system, which P9-T02's
+  wire leaves out; a name that was not UTF-8 then holds U+FFFD and is skipped as missing.
+- `paths_from_urls(urls)`: `file:` URLs only, decoded to paths (`Url::to_file_path`: the system's
+  URLs carry `%20` for a space and percent-encoded UTF-8, P9-S1 E6), then as above. One open event
+  carries every file of one request from the system.
 - `OutsideLog` (managed on the builder before `setup`): `record(found)` adds the paths and the
   folder count; it holds at most `OUTSIDE_PENDING_MAX` (64) paths that are recorded or taken and not
   yet claimed, refusing more with one log line naming the count only, and answers how many it kept.
@@ -146,9 +183,15 @@ type OutsideFiles = { paths: string[]; foldersSkipped: number };
 
 ## Tests
 
-- `page_policy_keeps_inline_styles` (as P9-S1 E4 rules it: the framework's asset resolver in a
-  mock-runtime test): `style-src` holds `'unsafe-inline'` and no `'nonce-`.
-- `script_policy_is_unchanged`: `script-src` has no `'unsafe-inline'` and today's sources.
+- `page_policy_keeps_inline_styles` (the run and the two contexts above): the control's
+  `style-src` holds a `'nonce-` (the context was built in production form), the app's holds
+  `'unsafe-inline'` and no `'nonce-`, and the app's header is written to
+  `target/served-policy.txt`.
+- `page_policy_control_matches_the_config`: the control config equals the app's
+  `tauri.conf.json` but for `app.security.dangerousDisableAssetCspModification` and its relative
+  paths.
+- `script_policy_is_unchanged`: the app's `script-src` is the control's (`'self'`, and any
+  `'sha256-` hash the framework adds), with no `'unsafe-inline'` or `'unsafe-eval'`.
 - `mac_types_are_viewer_alternate`: every listed extension is declared once in the macOS config,
   role `Viewer`, rank `Alternate`, with a MIME type; the text and source-code content types are
   declared with rank `Alternate`; the base and the other platforms' configs declare none.

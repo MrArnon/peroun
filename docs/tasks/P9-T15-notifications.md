@@ -22,8 +22,11 @@ front app: its delegate never answers "present while frontmost" (`mac-notificati
 P9-S1 E5), so the system files the notification in its list without a banner. Peroun sends while its
 window is focused whenever the session's tab is not showing (`notify.ts:58`), and the test button is
 always pressed with Peroun in front; only the one notification sent while Peroun was in the
-background showed. Nothing told the owner. If P9-S1 E5 finds a further cause for notifications lost
-while Peroun is behind, its ruling amends this section and the Behaviour before the lane starts.
+background showed. Nothing told the owner. P9-S1 E5 found no further cause for notifications lost
+while Peroun is behind: the library's delegate has delivery and activation only; `set_application`
+runs once per process and keeps the configured id in a release build (the plugin's later calls fail
+and are ignored; under the development server every notification posts as the terminal's); a send
+is fire-and-forget. A banner missing with Peroun behind is a P2-T16 row.
 
 ## Files
 
@@ -74,8 +77,11 @@ show only then; while Peroun is in front, notices show inside its window."
 "Send a test notification" starts a countdown: the button becomes "Sending in 5…" down to 1, with a
 "Cancel" button, then sends (`TEST_NOTIFY_DELAY_S`, 5 s); with the in-front switch on it sends at
 once and also raises an in-window notice (session key `""`, no "Show"). The result line shows the
-system's answer as today, and on macOS, when the window was focused at the send, adds: "Peroun was
-in front, so macOS may have put it in the notification list without a banner."
+answer as today, except that on macOS `sent` reads "Handed to the system" (P9-S1 E5: the plugin
+spawns the send and drops its result, and the library waits at most 2 s for delivery and reports
+nothing, so Peroun cannot know it was shown), and on macOS, when the window was focused at the
+send, adds: "Peroun was in front, so macOS may have put it in the notification list without a
+banner."
 
 ## Interfaces
 

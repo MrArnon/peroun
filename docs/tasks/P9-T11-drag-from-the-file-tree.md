@@ -66,7 +66,10 @@ modifier, and make it clear.
   Shift, `onInsert(mention)`, where `mention` is `mentionText` of the path relative to the session's
   folder when it is inside it, else the full path quoted as `mentionText` quotes. Release over a
   pane: a file opens there through `openFile(path, { pane })`; a folder does nothing. Escape, a
-  release elsewhere, or a lost pointer ends the drag with no action.
+  release elsewhere, or a lost pointer ends the drag with no action. The press takes pointer
+  capture on the row (`setPointerCapture`), and `pointercancel` and `lostpointercapture` end the
+  drag as a lost pointer (P9-S1 E8: with the window's native drop handler on, the page gets no
+  `dragover` or `drop` on macOS and Windows, and pointer events over a frame go to the frame).
 - `useTreeDrop(box, target)` registers the box as a drop target for the drag chunk while mounted.
 - The tree's header hint (below the folder picker): "Drag a file to a message box to attach it,
   with Shift to mention it." It shows until the first successful drop, then is remembered as seen

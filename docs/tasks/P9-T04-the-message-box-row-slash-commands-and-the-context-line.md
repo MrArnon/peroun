@@ -75,7 +75,10 @@ export const COMPOSER_NARROW_PX = 420;
 export function ContextBar(props: { usedTokens: number; windowTokens: number }): JSX.Element;
 ```
 
-Fixture: `fixtures/release-1-0/commands.json` (P9-S1 E2).
+Fixture: `fixtures/release-1-0/commands.json` (P9-S1 E2): names without the slash, built-ins bare,
+`demo-tools:draft-notes` and `demo-tools:tidy` (descriptions "(demo-tools) …"); some entries carry
+`aliases` (the skill's is its bare name `tidy`), which are not matched: the part rule already finds
+a plugin item by its own name, and the accepted command keeps its full name.
 
 ## Tests
 
