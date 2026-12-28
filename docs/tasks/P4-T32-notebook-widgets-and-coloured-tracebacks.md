@@ -2,10 +2,10 @@
 id: P4-T32
 title: "Notebook widgets and coloured tracebacks"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 21227991401f2eda49a9a0516693be6b9c87a831
+feat_commit: c4178249b9f7ac8d6bbed9f3f0e4ac1f9fa08db3
 ---
 
 # P4-T32: Notebook widgets and coloured tracebacks

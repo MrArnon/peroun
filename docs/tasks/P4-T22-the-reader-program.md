@@ -2,10 +2,10 @@
 id: P4-T22
 title: "The reader program"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 1782c74427e7940fafebe6b5fc585c8600272cae
+feat_commit: f3e79359f22a3e971c89d9c3fca30144d95ae15a
 ---
 
 # P4-T22: The reader program

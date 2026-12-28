@@ -2,10 +2,10 @@
 id: P4-T25
 title: "SQL through the query tool"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T24]
-test_commit: null
-feat_commit: null
+test_commit: be180f9d93a122bd957834b48bb1138c44575da7
+feat_commit: ccae5940f81422533ebccf44c1cfcc0de8f11547
 ---
 
 # P4-T25: SQL through the query tool

@@ -2,10 +2,10 @@
 id: P4-T29
 title: "Slide layout in the core"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 4bd17e95973676752c4ef9f5505a952c66c26445
+feat_commit: 0e4db022a85fee6df0e280366e2b06600a019bfd
 ---
 
 # P4-T29: Slide layout in the core

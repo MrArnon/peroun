@@ -2,10 +2,10 @@
 id: P4-T28
 title: "Comments, accept and reject in the code viewer"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 66f368be0e67427ab5fe48599814d3a571067f82
+feat_commit: 12a122d4fdb496afd00f708bc01e0aff5852b72e
 ---
 
 # P4-T28: Comments, accept and reject in the code viewer

@@ -2,10 +2,10 @@
 id: P4-T31
 title: "Slides with layout"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: 59b121f37b320b4f57cc06e9c9e234108c99b636
+feat_commit: 1c8f8eefc95481f7aae3aed6f58c69da38e3fdd3
 ---
 
 # P4-T31: Slides with layout

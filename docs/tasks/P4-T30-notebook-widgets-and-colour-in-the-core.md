@@ -2,10 +2,10 @@
 id: P4-T30
 title: "Notebook widgets and coloured output in the core"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T29]
-test_commit: null
-feat_commit: null
+test_commit: 0d85097ff6faf766ca953ca5285fb7a237acbec7
+feat_commit: 2598e6864625b037aed54c5483ea029415d8fccb
 ---
 
 # P4-T30: Notebook widgets and coloured output in the core

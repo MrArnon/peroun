@@ -2,10 +2,10 @@
 id: P4-T35
 title: "System previews on Windows and Linux"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T23]
-test_commit: null
-feat_commit: null
+test_commit: b6ec7d59e8a6bb2355c4fa29f50f60913d286369
+feat_commit: 98e0b7e244524fc34ef55f14a9c120f60b42eec5
 ---
 
 # P4-T35: System previews on Windows and Linux

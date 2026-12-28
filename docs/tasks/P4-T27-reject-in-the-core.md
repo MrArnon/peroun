@@ -2,10 +2,10 @@
 id: P4-T27
 title: "Reject in the core"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: b414dd4fae8d671b3def555742139e1cd3127483
+feat_commit: f9060c30cd0847930f08d3d68f0fa7e20754ad70
 ---
 
 # P4-T27: Reject in the core

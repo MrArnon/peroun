@@ -2,10 +2,10 @@
 id: P4-T21
 title: "Interfaces and room"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-S2]
-test_commit: null
-feat_commit: null
+test_commit: 5fdce424a4051dd35d6bf2e35f1382b78c78663c
+feat_commit: 378460d0664dffe47c10d6f9bd5caf8ac9619f4a
 ---
 
 # P4-T21: Interfaces and room

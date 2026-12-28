@@ -2,10 +2,10 @@
 id: P4-T36
 title: "Drop to open"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T21]
-test_commit: null
-feat_commit: null
+test_commit: e3ce7c0abea9b7f83fe687e076c91bc719c4eb02
+feat_commit: 343609d413a112323d970d6e54ce6eef9a7d34e7
 ---
 
 # P4-T36: Drop to open
