@@ -34,3 +34,10 @@ Left by Plan 8b, from its spec's
 - A plugin's hooks test-run with the plugin's folder and variables.
 - Session samples for the events Peroun's history does not hold.
 - Notices for changes that apply at once, if the owner wants them.
+
+Left by the 0.12.0 release checks:
+
+- On Windows, the configuration view's item paths and its folder still carry the `\\?\` prefix
+  (overview and plugin rows), as in 0.11.0; the deleted list and other agents' files already
+  answer plain paths. Fixing it rewrites many Plan 8 expectations, so it waits for a Windows run
+  to check them against.

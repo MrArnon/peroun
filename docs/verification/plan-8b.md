@@ -120,9 +120,9 @@ Windows runner ([spike S11](../spikes/s11-config-follow-up-probe.md)). Its rulin
 | `cargo xtask check` (macOS) | `69e0192` | Pass, 560 s: nextest 1,866 passed (52 skipped), Vitest 460 files and 1,651 tests; every coverage floor met (`app/src-tauri` 82.4 %, `peroun-config` 92.2 %, `app/ui` 94.5 % and `sidecar` 97.6 % of lines) |
 | `cargo xtask linux` | `69e0192` | Pass, 1,513 s with a cold target: nextest 1,864 passed (52 skipped), every coverage floor met (`app/src-tauri` 82.5 %). The first run stopped at the linker with no space left on the container's disk; the gate's stale build cache was cleared and the run repeated |
 | `cargo xtask windows-check` | `69e0192` | Pass, 3 s: only the new cross-lane test target needed checking, the rest was cached from earlier checks of `lane/p8b-int` |
-| Hosted CI, Windows-only tests (P8-T17's and `windows_test_run_end_to_end`) | pending | pending |
-| Hosted CI, Linux, Windows and macOS | pending | pending |
-| Private-word `references` | merged `main` | Addresses and home folders: no finding. The private-word list was not set where these runs were made, so that part is pending |
+| Hosted CI, Windows-only tests (P8-T17's and `windows_test_run_end_to_end`) | `2449e5f` | Pass on `windows-latest`. The first hosted runs (`7bca9cb`, `eb5e0c0`) failed 8 configuration tests: the core answers plain paths, and the tests expected Windows' `\\?\` form. The tests now build their expected paths in the plain form (a ruled mechanics fix), and other agents' file paths are shown plain too (`189876e`, `36e13c8`) |
+| Hosted CI, Linux, Windows and macOS | `2449e5f` | Pass on all three. On Windows the coverage report's command line had grown past the system's limit (one object per test binary); the gate now hands the objects to `llvm-cov` in a response file, with the same numbers on macOS (`2449e5f`) |
+| Private-word `references` | `eb5e0c0` | Pass, with the maintainer's private-word list set for the run and removed after it |
 | Product-name sweep of lines added since 0.11.0 | merged `main` | Pass: the hits are identifiers (agent ids, the agents' own file, folder and environment variable names, the two key names the key move is offered for, a type name in a task's code block), in code style in prose |
 
 ## Bundle and binary
@@ -178,7 +178,7 @@ temporary config directory and project, a fake `Consent`, `ProfileKeys` over
 `AgentHost` on it with two open default-agent sessions, one in the project and one elsewhere.
 Results: 6 of 6 pass on macOS, three runs in a row (about 0.27 s each) and in the full check;
 `windows_test_run_end_to_end` is built and linted by `cargo xtask windows-check` and runs on the
-hosted Windows runner (pending).
+hosted Windows runner (passed on `2449e5f`).
 
 - `outside_change_reaches_the_right_session_once`: a project `CLAUDE.md` written by the test,
   then the settle polls of the real `Watch`, gives the session in the project one restart notice
@@ -312,7 +312,7 @@ Other agents tab) were already in the file and are not repeated.
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/0.12.0` | pending |
+| Dry run on `release-dry/0.12.0` | Linux x64, Linux arm64 and Windows builds pass (twice); the hosted macOS runner was not acquired either time, so the full macOS gate on the same commit stands in (534 s) |
 | Release workflow publishes "Peroun 0.12.0" | pending |
 | Attestations | pending |
 | The tap, the bucket and the README's download links | pending |
