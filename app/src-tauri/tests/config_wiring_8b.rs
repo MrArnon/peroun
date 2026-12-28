@@ -22,8 +22,8 @@ use peroun_lib::config::rulings::Rulings;
 #[cfg(unix)]
 use peroun_lib::config::run::{hook_run_with, hook_shell};
 use peroun_lib::config::types::{
-    CodeChange, ConfigDeps, ConfigTarget, Consent, KeyStore, MAX_CONFIRM_CHARS, TEXT_LINKS_OUT,
-    Written,
+    CodeChange, ConfigDeps, ConfigTarget, Consent, KeyStore, MAX_CONFIRM_CHARS, TEXT_KEY_IN_BOTH,
+    TEXT_LINKS_OUT, Written,
 };
 use peroun_lib::config::write::{check_target, preview_then_with, save_with};
 use peroun_lib::editor::save::{CANNOT_SAVE, editor_open_routed};
@@ -60,14 +60,17 @@ impl Consent for Yes {
 #[derive(Default)]
 struct Keys {
     calls: Mutex<Vec<String>>,
+    // The keychain stand-in reads back what it was given, as the real one does.
+    stored: Mutex<Option<String>>,
 }
 
 impl KeyStore for Keys {
-    fn save_key(&self, profile: Profile, _secret: &str) -> Result<(), String> {
+    fn save_key(&self, profile: Profile, secret: &str) -> Result<(), String> {
         self.calls
             .lock()
             .unwrap()
             .push(format!("save {}", profile.id));
+        *self.stored.lock().unwrap() = Some(secret.to_string());
         Ok(())
     }
     fn read_key(&self, profile_id: &str) -> Result<Option<String>, String> {
@@ -75,7 +78,7 @@ impl KeyStore for Keys {
             .lock()
             .unwrap()
             .push(format!("read {profile_id}"));
-        Ok(None)
+        Ok(self.stored.lock().unwrap().clone())
     }
     fn forget(&self, profile_id: &str) -> Result<(), String> {
         self.calls
@@ -241,7 +244,12 @@ fn move_key_hooks_wrap_the_write() {
         let result = with(&w, &f, |d| save_with(d, &id));
         mode(&backups, 0o755);
         if !skip {
-            assert_eq!(result.err(), Some(NOT_SAVED.to_string()));
+            // After the keychain step a failed backup leaves the key in both places.
+            let line = result.expect_err("a failed backup is an error");
+            assert!(
+                line.starts_with(TEXT_KEY_IN_BOTH.split('{').next().unwrap()),
+                "{line}"
+            );
             assert_eq!(read(&user), before, "the file is unchanged");
         }
     }
