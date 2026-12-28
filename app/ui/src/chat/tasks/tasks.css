@@ -112,6 +112,8 @@
 .task-chip-time {
   flex: none;
   color: var(--muted-fg);
+  /* Keeps the space before the dot, which a flex item drops. */
+  white-space: pre;
 }
 .tasks-spin {
   width: 10px;

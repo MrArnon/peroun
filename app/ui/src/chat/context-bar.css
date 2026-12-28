@@ -33,7 +33,10 @@
   white-space: nowrap;
 }
 
+/* No taller than the words, so the warning does not lift the message box. */
 .context-label svg {
+  width: 1em;
+  height: 1em;
   color: var(--warn-bg);
 }
 
