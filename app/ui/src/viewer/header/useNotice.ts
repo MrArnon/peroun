@@ -7,16 +7,21 @@ export const messageOf = (e: unknown) => (e instanceof Error ? e.message : Strin
 export function useNotice(): {
   notice: string | null;
   run: (call: () => Promise<unknown>) => void;
+  show: (text: string) => void;
 } {
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const run = useCallback((call: () => Promise<unknown>) => {
-    call().catch((e: unknown) => {
-      clearTimeout(timer.current);
-      setNotice(messageOf(e));
-      timer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-    });
+  const show = useCallback((text: string) => {
+    clearTimeout(timer.current);
+    setNotice(text);
+    timer.current = setTimeout(() => setNotice(null), NOTICE_MS);
   }, []);
-  return { notice, run };
+  const run = useCallback(
+    (call: () => Promise<unknown>) => {
+      call().catch((e: unknown) => show(messageOf(e)));
+    },
+    [show],
+  );
+  return { notice, run, show };
 }

@@ -2,6 +2,7 @@ import {
   createContext,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   useContext,
   useEffect,
   useRef,
@@ -50,6 +51,8 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
   const openFile = useContext(OpenFileContext);
   const { path, line } = parsePathRef(text);
   const abs = useResolved(cwd, path, epoch);
+  const [menu, setMenu] = useState<ReactNode>();
+  const keyAt = useRef(-1e9);
   if (!abs || !cwd) return text;
   const stale = () => forgetPath(cwd, path);
   // ⌘ on macOS, Ctrl elsewhere, keeps the default app.
@@ -58,8 +61,24 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
     if (openFile && !held && linksOpenInViewer()) openFile(abs, line === null ? {} : { line });
     else openPath(abs).catch(stale);
   };
+  // The menu's code loads on its first use.
+  const showMenu = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault();
+    const at = e.currentTarget as HTMLElement;
+    const point = "clientX" in e ? e : null;
+    import("../ui/openWith").then((m) => setMenu(m.linkMenu(at, point, abs, line, openFile)));
+  };
+  // A webview may follow the menu key with its own contextmenu event; that one is the same ask.
+  const onContextMenu = (e: MouseEvent) => {
+    if (performance.now() - keyAt.current > 500) return showMenu(e);
+    keyAt.current = -1e9;
+    e.preventDefault();
+  };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      keyAt.current = performance.now();
+      showMenu(e);
+    } else if (e.key === "Enter") {
       e.preventDefault();
       open(e);
     }
@@ -75,6 +94,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
         data-line={line ?? undefined}
         onClick={open}
         onKeyDown={onKey}
+        onContextMenu={onContextMenu}
       >
         {text}
       </span>
@@ -89,6 +109,7 @@ export function FileLink({ text, epoch }: { text: string; epoch?: string }) {
       >
         <Icon name="folder" />
       </button>
+      {menu}
     </span>
   );
 }

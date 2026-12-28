@@ -65,5 +65,5 @@ crate calling a platform API) is listed here with the reason before it is added,
 
 | Crate | Files | Reason |
 | --- | --- | --- |
-| `peroun-winproc` | `crates/peroun-winproc/src/windows.rs`, `crates/peroun-winproc/src/thumbnail.rs` | Windows job objects and process creation times, and the shell's image factory, a COM interface no allowlisted crate wraps safely ([ADR 0017](docs/adr/0017-windows-process-control.md)) |
+| `peroun-winproc` | `crates/peroun-winproc/src/windows.rs`, `crates/peroun-winproc/src/thumbnail.rs`, `crates/peroun-winproc/src/open_with.rs` | Windows job objects and process creation times, the shell's image factory, a COM interface no allowlisted crate wraps safely, and the shell's "Open with" dialog ([ADR 0017](docs/adr/0017-windows-process-control.md)) |
 | `peroun-reader` | `crates/peroun-reader/src/alloc.rs` | The reader's global allocator, which ends the program with a plain exit instead of an abort when its memory cap refuses an allocation |

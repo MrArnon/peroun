@@ -1,0 +1,1 @@
+- Files from other apps or the command line open in Peroun, which never becomes a type's default.

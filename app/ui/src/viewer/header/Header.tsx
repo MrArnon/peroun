@@ -1,6 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
-import { type ViewerFile, viewerOpenDefault } from "../../api";
+import { type ViewerFile, viewerOpen, viewerOpenDefault } from "../../api";
 import { currentPlatform } from "../../keyboard";
+import { openWithChoices } from "../../ui/openWith";
 import { languageFor, languageName } from "../tokens/languages";
 import { viewerQuickLook, viewerReveal } from "../viewerApi";
 import { useNotice } from "./useNotice";
@@ -81,7 +82,7 @@ export function Header(props: {
   onEdit?: () => void;
 }) {
   const { file, onReload, onEdit } = props;
-  const { notice, run } = useNotice();
+  const { notice, run, show } = useNotice();
   const bar = useRef<HTMLDivElement>(null);
   const [stop, setStop] = useState(0);
   const { id, quickLook } = file;
@@ -114,10 +115,12 @@ export function Header(props: {
 
   const actions: [string, () => void][] = [];
   if (onEdit) actions.push(["Edit", onEdit]);
-  actions.push(
-    ["Open in default app", () => run(() => viewerOpenDefault(id))],
-    ["Show in folder", () => run(() => viewerReveal(id))],
-  );
+  actions.push(["Open in default app", () => run(() => viewerOpenDefault(id))]);
+  // A fresh id: the pick closes it, and the tab keeps its own.
+  for (const c of openWithChoices(() => viewerOpen(file.path).then((f) => f.id), show)) {
+    actions.push([String(c.label), c.run]);
+  }
+  actions.push(["Show in folder", () => run(() => viewerReveal(id))]);
   if (quickLook) actions.push(["Quick preview", () => run(() => viewerQuickLook(id))]);
   actions.push(["Reload", onReload]);
   const current = Math.min(stop, actions.length - 1);
