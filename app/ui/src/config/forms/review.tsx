@@ -8,7 +8,8 @@ const ConfigDiffSlot = lazy(() =>
   import("../ConfigDiffSlot").then((m) => ({ default: m.ConfigDiffSlot })),
 );
 
-export type Done = (saved: boolean, itemId?: string) => void;
+// warning: the save's warning, such as backups that still hold a moved key
+export type Done = (saved: boolean, itemId?: string, warning?: string | null) => void;
 type Make = () => Promise<Preview>;
 // spent: the core has used up this preview, so the next click reviews again.
 type Open = {
@@ -65,7 +66,7 @@ export function useReview(onDone: Done) {
       if (r.kind !== "saved")
         return update({ busy: false, outcome: outcomeLine(r), spent: r.kind !== "cancelled" });
       setOpen(null);
-      onDone(true, r.itemId);
+      onDone(true, r.itemId, r.warning ?? null);
     }, fail);
   };
 

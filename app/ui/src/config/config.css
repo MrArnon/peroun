@@ -275,6 +275,19 @@
   flex-basis: 100%;
 }
 
+.cfg-move {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.cfg-move > .cfg-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .cfg-other-text {
   max-height: 60vh;
   margin: 0;

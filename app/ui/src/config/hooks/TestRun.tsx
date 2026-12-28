@@ -1,8 +1,13 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { visibleLines } from "../../changes/visible";
-import { configHookRun, configHookSample } from "../configApi";
+import {
+  configHookRun,
+  configHookSample,
+  configSampleSessions,
+  configSessionSample,
+} from "../configApi";
 import { MAX_SAMPLE_BYTES, NOT_SANDBOX_LINE } from "../limits";
-import type { ConfigOverview, HookRow, HookRun } from "../types";
+import type { ConfigOverview, HookRow, HookRun, SampleSession } from "../types";
 import { Code, errorText, Text } from "../view/text";
 import { TEXT_OUTPUT_OPEN } from "./words";
 
@@ -58,6 +63,11 @@ function Result({ run }: { run: HookRun }) {
   return (
     <div className="cfg-section">
       {run.timedOut && <p className="cfg-warn">Stopped at the time limit</p>}
+      {run.shell && (
+        <p className="cfg-line">
+          Shell: <Code text={run.shell} />
+        </p>
+      )}
       <p className="cfg-line">
         Exit code {run.code ?? "none"}, {(run.ms / 1000).toFixed(1)} s
       </p>
@@ -93,22 +103,63 @@ export function TestRun({ hookId, overview }: { hookId: string; overview: Config
   );
 }
 
-function Runner({ hookId }: { hookId: string }) {
-  const id = useId();
+// source: "" for the recorded sample, else the session's key
+function useSample(hookId: string) {
+  const [recorded, setRecorded] = useState<string | null>(null);
   const [sample, setSample] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<HookRun | null | undefined>(undefined);
+  const [sessions, setSessions] = useState<SampleSession[]>([]);
+  const [source, setSource] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const asked = useRef(0);
   useEffect(() => {
     let live = true;
     configHookSample(hookId).then(
-      (s) => live && setSample(s),
+      (s) => {
+        if (!live) return;
+        setRecorded(s);
+        setSample(s);
+      },
       (e: unknown) => live && setError(errorText(e)),
+    );
+    configSampleSessions(hookId).then(
+      (list) => live && setSessions(list),
+      () => {},
     );
     return () => {
       live = false;
+      asked.current += 1;
     };
   }, [hookId]);
+  const choose = (key: string) => {
+    const ask = ++asked.current;
+    setSourceError(null);
+    if (key === "") {
+      setSource("");
+      setNote(null);
+      if (recorded !== null) setSample(recorded);
+      return;
+    }
+    configSessionSample(hookId, key).then(
+      (got) => {
+        if (ask !== asked.current) return;
+        setSource(key);
+        setSample(got.sample);
+        setNote(got.note);
+      },
+      (e: unknown) => ask === asked.current && setSourceError(errorText(e)),
+    );
+  };
+  return { sample, setSample, sessions, source, choose, note, sourceError, error, setError };
+}
+
+function Runner({ hookId }: { hookId: string }) {
+  const id = useId();
+  const { sample, setSample, sessions, source, choose, note, sourceError, error, setError } =
+    useSample(hookId);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<HookRun | null | undefined>(undefined);
   const invalid = sample === null ? null : sampleError(sample);
   const blocked = sample === null || invalid !== null || running;
   const run = () => {
@@ -125,24 +176,53 @@ function Runner({ hookId }: { hookId: string }) {
       <p>{RUN_LINE}</p>
       <p className="cfg-warn">{NOT_SANDBOX_LINE}</p>
       {sample !== null && (
-        <div className="cfg-field">
-          <label htmlFor={id}>Sample input</label>
-          <textarea
-            id={id}
-            className="cfg-code-field"
-            rows={12}
-            value={sample}
-            spellCheck={false}
-            aria-invalid={invalid !== null}
-            aria-describedby={invalid !== null ? `${id}-error` : undefined}
-            onChange={(e) => setSample(e.target.value)}
-          />
-          {invalid !== null && (
-            <span id={`${id}-error`} className="cfg-error">
-              {invalid}
-            </span>
-          )}
-        </div>
+        <>
+          <div className="cfg-field">
+            <label htmlFor={`${id}-source`}>Sample</label>
+            <select
+              id={`${id}-source`}
+              value={source}
+              aria-invalid={sourceError !== null}
+              aria-describedby={sourceError !== null ? `${id}-source-error` : undefined}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">Recorded</option>
+              {sessions.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            {sourceError !== null && (
+              <span id={`${id}-source-error`} className="cfg-error">
+                <Text text={sourceError} />
+              </span>
+            )}
+          </div>
+          <div className="cfg-field">
+            <label htmlFor={id}>Sample input</label>
+            <textarea
+              id={id}
+              className="cfg-code-field"
+              rows={12}
+              value={sample}
+              spellCheck={false}
+              aria-invalid={invalid !== null}
+              aria-describedby={invalid !== null ? `${id}-error` : undefined}
+              onChange={(e) => setSample(e.target.value)}
+            />
+            {note !== null && (
+              <span className="cfg-line">
+                <Text text={note} />
+              </span>
+            )}
+            {invalid !== null && (
+              <span id={`${id}-error`} className="cfg-error">
+                {invalid}
+              </span>
+            )}
+          </div>
+        </>
       )}
       <div className="cfg-actions">
         <button type="button" className="cfg-button" disabled={blocked} onClick={run}>
