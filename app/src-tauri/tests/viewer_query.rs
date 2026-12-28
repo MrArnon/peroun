@@ -760,7 +760,7 @@ fn parquet_and_xlsx_preludes() {
         ("macro.xlsm", TableFormat::Xlsm, false),
     ] {
         let path = root.join(name);
-        let mut src = source(&path, &root, format);
+        let mut src = source(&path, &root, format.clone());
         src.header = header;
         let got = lines(&prelude(&src, &scratch, true).unwrap());
         let load = position(&got, "LOAD excel;");
@@ -787,7 +787,7 @@ fn parquet_and_xlsx_preludes() {
         ("open.ods", TableFormat::Ods),
     ] {
         for spreadsheet in [false, true] {
-            let src = source(&root.join(name), &root, format);
+            let src = source(&root.join(name), &root, format.clone());
             assert_eq!(
                 prelude(&src, &scratch, spreadsheet),
                 Err(QUERY_NO_READER),
