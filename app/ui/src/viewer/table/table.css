@@ -296,8 +296,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Hidden while empty but kept in the tree, so its first line is announced. */
 .tv-sql-line:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .tv-link {
