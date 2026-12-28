@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { ToolCard } from "../../src/chat/ToolCard";
 
@@ -12,11 +12,14 @@ const edit = (oldString: string, newString: string) => ({
   result: null,
 });
 
+const open = () => fireEvent.click(screen.getByRole("button", { expanded: false }));
+
 const diff = () => screen.getByRole("figure", { name: "Diff" });
 const lines = (kind: string) => [...diff().querySelectorAll(`[data-kind="${kind}"]`)];
 
 test("added_and_removed_lines_marked", async () => {
   render(<ToolCard item={edit("alpha\nbravo", "alpha\ncharlie\ndelta")} />);
+  open();
   await screen.findByRole("figure", { name: "Diff" });
   const del = lines("del");
   const add = lines("add");
@@ -29,6 +32,7 @@ test("added_and_removed_lines_marked", async () => {
 
 test("changed_words_marked_within_line", async () => {
   render(<ToolCard item={edit("keep\nthe quick fox", "keep\nthe slow fox")} />);
+  open();
   await screen.findByRole("figure", { name: "Diff" });
   const removed = [...diff().querySelectorAll('mark[data-change="del"]')];
   const added = [...diff().querySelectorAll('mark[data-change="add"]')];
@@ -40,6 +44,7 @@ test("changed_words_marked_within_line", async () => {
 
 test("unchanged_lines_unmarked", async () => {
   render(<ToolCard item={edit("keep this\nthe quick fox", "keep this\nthe slow fox")} />);
+  open();
   await screen.findByRole("figure", { name: "Diff" });
   const same = lines("same");
   expect(same).toHaveLength(1);

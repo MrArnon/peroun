@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { type ChatState, initialChatState, reduce } from "../../src/chat/reducer";
 import { ToolCard } from "../../src/chat/ToolCard";
@@ -29,6 +29,8 @@ const line = (text: string) => (_: string, el: Element | null) =>
   el?.hasAttribute("data-kind") === true && el.textContent?.replace(/\s+/g, " ").trim() === text;
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+const open = () => fireEvent.click(screen.getByRole("button", { expanded: false }));
 
 const diffs = () => screen.queryAllByRole("figure", { name: "Diff" });
 
@@ -98,6 +100,7 @@ test("tool_card_shows_the_note_and_no_empty_diff", async () => {
       })}
     />,
   );
+  open();
   await settle();
   const text = left.container.textContent ?? "";
   expect(text).toContain("big.txt");
@@ -121,6 +124,7 @@ test("tool_card_shows_the_note_and_no_empty_diff", async () => {
       })}
     />,
   );
+  open();
   await screen.findAllByRole("figure", { name: "Diff" });
   expect(screen.getByText(line("- alpha"))).toBeInTheDocument();
   expect(screen.getByText(line("+ omega"))).toBeInTheDocument();
@@ -142,6 +146,7 @@ test("acp_diffs_render_in_the_diff_view", async () => {
       })}
     />,
   );
+  open();
   const editDiff = await screen.findByRole("figure", { name: "Diff" });
   expect(within(editDiff).getByText(line("- two"))).toBeInTheDocument();
   expect(within(editDiff).getByText(line("+ three"))).toBeInTheDocument();
@@ -157,6 +162,7 @@ test("acp_diffs_render_in_the_diff_view", async () => {
       })}
     />,
   );
+  open();
   const writeDiff = await screen.findByRole("figure", { name: "Diff" });
   expect(within(writeDiff).getByText("+ fresh")).toBeInTheDocument();
   expect(within(writeDiff).getByText("+ file")).toBeInTheDocument();
@@ -175,6 +181,7 @@ test("acp_diffs_render_in_the_diff_view", async () => {
       })}
     />,
   );
+  open();
   await screen.findAllByRole("figure", { name: "Diff" });
   expect(screen.getByText(line("- a"))).toBeInTheDocument();
   expect(screen.getByText(line("+ b"))).toBeInTheDocument();
