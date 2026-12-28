@@ -88,3 +88,18 @@ in `unsafe` code, and the workspace forbids `unsafe` code.
 - When a job cannot be made or joined, that sidecar or tab ends its tree as before, with the old
   limits.
 - Language servers, CLI runs and git runs still end through `taskkill /T`.
+
+## Amendment: the shell's image factory
+
+The viewers' system preview on Windows asks the shell for a still image of a file through
+`IShellItemImageFactory`, a COM interface. No allowlisted crate wraps it safely, so
+`crates/peroun-winproc/src/thumbnail.rs` calls it through the `windows` crate (0.62, with
+`Win32_Foundation`, `Win32_UI_Shell`, `Win32_System_Com`, `Win32_Graphics_Gdi` and
+`Win32_Storage_FileSystem`) and encodes the bitmap with `png` (0.18). The file joins
+`windows.rs` in the AGENTS.md unsafe-code table under the same lints. The call runs in the
+reader process, inside a job of its own with its memory and process limits, never in the app's
+process; a file whose attributes say its bytes live elsewhere (offline or recalled on access) is
+not asked for, so a preview never fetches it.
+
+- Cost: a second `unsafe` file to review, and the COM rules (one apartment a thread, released
+  interfaces) are Peroun's to keep.

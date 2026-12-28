@@ -190,7 +190,8 @@ fn output_preference() {
         single_output(bundle(json!({ "text/plain": ["fake\n", "plain"] }))),
         Output::Text {
             stream: None,
-            text: "fake\nplain".to_string()
+            text: "fake\nplain".to_string(),
+            spans: None,
         }
     );
     assert_eq!(
@@ -240,20 +241,24 @@ fn stream_and_error_outputs() {
         vec![
             Output::Text {
                 stream: Some(Stream::Stdout),
-                text: "fake out\nmore out\n".to_string()
+                text: "fake out\nmore out\n".to_string(),
+                spans: None,
             },
             Output::Text {
                 stream: Some(Stream::Stderr),
-                text: "fake warning\n".to_string()
+                text: "fake warning\n".to_string(),
+                spans: None,
             },
             Output::Text {
                 stream: None,
-                text: "fake elsewhere\n".to_string()
+                text: "fake elsewhere\n".to_string(),
+                spans: None,
             },
             Output::Error {
                 name: "FakeError".to_string(),
                 value: "fake value".to_string(),
                 traceback: vec!["fake line one".to_string(), "fake line two".to_string()],
+                traceback_spans: None,
             },
         ]
     );
@@ -281,6 +286,7 @@ fn ansi_is_removed() {
             name: "FakeError".to_string(),
             value: "fake value".to_string(),
             traceback: vec!["fake line one".to_string(), "fake line two".to_string()],
+            traceback_spans: None,
         }
     );
 }
@@ -350,7 +356,7 @@ fn bounds_cut_and_say_so() {
     ]));
     assert!(truncated);
     match &outputs[0] {
-        Output::Text { stream, text } => {
+        Output::Text { stream, text, .. } => {
             assert_eq!(*stream, Some(Stream::Stdout));
             assert!(text.len() <= MAX_OUTPUT_TEXT);
             assert!(text.len() > MAX_OUTPUT_TEXT - "€".len());

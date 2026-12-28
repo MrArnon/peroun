@@ -93,6 +93,8 @@ pub(crate) enum Encoding {
     Windows1252,
 }
 
+pub(crate) const ENCODING_NAMES: [&str; 3] = ["UTF-8", "UTF-16", "Windows-1252"];
+
 impl Encoding {
     pub(crate) fn name(self) -> &'static str {
         match self {

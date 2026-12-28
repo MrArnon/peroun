@@ -22,7 +22,9 @@ pub fn open_error_means_gone(code: u32) -> bool {
 }
 
 #[cfg(windows)]
+pub mod thumbnail;
+#[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{Job, started};
+pub use windows::{Job, JobLimits, current_job_limits, started};

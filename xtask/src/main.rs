@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use xtask::changelog::{fragment_paths, try_assemble_changelog};
 use xtask::tasks::splice_progress;
 use xtask::{
-    apt, bundle, check, check_commit_msg, docker, hooks, load_tasks, lsp, notices, packages,
+    apt, bundle, check, check_commit_msg, cmaps, docker, hooks, load_tasks, lsp, notices, packages,
     prereqs, render_progress,
 };
 
@@ -21,6 +21,7 @@ commands:
   commit-msg <file>                 check a commit message file
   changelog <version> [--date D]    assemble changelog.d fragments into CHANGELOG.md
   notices                           regenerate the dependency notices in THIRD_PARTY_NOTICES.md
+  cmaps                             list the copied PDF character maps for the core
   bundle-prep [--target TRIPLE]     build and stage the sidecar and the keychain helpers for a
                                     release bundle
   packages <version> <SHA256SUMS>   fill the Homebrew, Scoop and winget manifests into
@@ -51,6 +52,7 @@ fn main() -> ExitCode {
         ["changelog", version] => changelog(&root, version, &today()),
         ["changelog", version, "--date", date] => changelog(&root, version, date),
         ["notices"] => write_notices(&root),
+        ["cmaps"] => cmaps::write(&root),
         ["bundle-prep"] => bundle::prepare(&root, None),
         ["bundle-prep", "--target", triple] => bundle::prepare(&root, Some(triple)),
         ["apt-repo", version, folder, out] => apt_repo(version, folder, out, None),

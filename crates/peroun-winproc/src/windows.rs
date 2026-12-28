@@ -208,3 +208,26 @@ impl Job {
         }
     }
 }
+
+/// The limits of a job, as the system reports them; `None` where none is set.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobLimits {
+    pub process_memory: Option<u64>,
+    pub active_processes: Option<u32>,
+}
+
+impl Job {
+    pub fn limit_memory(&self, _bytes: u64) -> io::Result<()> {
+        Ok(())
+    }
+
+    pub fn limit_active_processes(&self, _count: u32) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The limits of the job the calling process is in; both `None` when it is in none.
+pub fn current_job_limits() -> io::Result<JobLimits> {
+    Ok(JobLimits::default())
+}

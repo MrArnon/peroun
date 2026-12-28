@@ -2,28 +2,41 @@
 
 use std::path::Path;
 
+#[cfg(feature = "parquet")]
+use bytes as _;
+#[cfg(test)]
+use cap as _;
 #[cfg(test)]
 use rust_xlsxwriter as _;
 #[cfg(test)]
 use tempfile as _;
 
+mod api;
 mod csv_table;
+mod filter;
 mod find;
 mod grant;
+#[cfg(feature = "reader")]
+mod isolated;
+mod memory_table;
 mod model;
 mod open;
 #[cfg(feature = "parquet")]
 mod parquet_table;
+#[cfg(feature = "reader")]
+pub mod prescan;
 mod shared_strings;
 mod sheet;
 mod sort;
 mod zip_guard;
 
+pub use api::*;
 pub use csv_table::sniff_delimiter;
 pub use model::{Column, ColumnType, Format, Info, Row, TableError, column_name};
 
 use csv_table::CsvTable;
 use grant::Grant;
+use memory_table::MemoryTable;
 #[cfg(feature = "parquet")]
 use parquet_table::ParquetTable;
 use sheet::SheetTable;
@@ -61,6 +74,7 @@ pub(crate) enum Reader {
     Sheet(SheetTable),
     #[cfg(feature = "parquet")]
     Parquet(ParquetTable),
+    Memory(MemoryTable),
 }
 
 impl Reader {
@@ -70,6 +84,7 @@ impl Reader {
             Self::Sheet(sheet) => Ok(sheet.rows(offset, limit)),
             #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.rows(offset, limit),
+            Self::Memory(memory) => Ok(memory.rows(offset, limit)),
         }
     }
 
@@ -79,6 +94,7 @@ impl Reader {
             Self::Sheet(sheet) => Ok(sheet.rows_at(indices)),
             #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.rows_at(indices),
+            Self::Memory(memory) => Ok(memory.rows_at(indices)),
         }
     }
 
@@ -92,6 +108,10 @@ impl Reader {
             Self::Csv(csv) => csv.column_values(column, limit, each),
             #[cfg(feature = "parquet")]
             Self::Parquet(parquet) => parquet.column_values(column, limit, each),
+            Self::Memory(memory) => {
+                memory.column_values(column, limit, each);
+                Ok(())
+            }
             Self::Sheet(sheet) => {
                 let mut offset = 0;
                 while offset < limit {
@@ -153,6 +173,7 @@ fn sorted_rows(
 pub struct Table {
     reader: Reader,
     order: Option<Order>,
+    isolated: bool,
 }
 
 // Tables are read on worker threads.
@@ -181,11 +202,22 @@ impl Table {
         Ok(Table {
             reader: open::reader(grant, sheet_max_cells)?,
             order: None,
+            isolated: false,
         })
+    }
+
+    /// A table of rows already in memory, such as a query's result.
+    pub fn from_rows(columns: Vec<Column>, rows: Vec<Row>, note: Option<String>) -> Table {
+        Table {
+            reader: Reader::Memory(MemoryTable::new(columns, rows, note)),
+            order: None,
+            isolated: false,
+        }
     }
 
     pub fn info(&self) -> Info {
         let sort = self.order.as_ref().map(|o| (o.column, o.descending));
+        let isolated = self.isolated;
         match &self.reader {
             Reader::Csv(csv) => {
                 let (rows, counting) = csv.count();
@@ -206,6 +238,9 @@ impl Table {
                     encoding: Some(csv.encoding()),
                     sort,
                     note: csv_note(csv.stopped(), csv.widened()),
+                    isolated,
+                    filtered: None,
+                    filtering: false,
                 }
             }
             Reader::Sheet(sheet) => Info {
@@ -220,6 +255,9 @@ impl Table {
                 encoding: None,
                 sort,
                 note: None,
+                isolated,
+                filtered: None,
+                filtering: false,
             },
             #[cfg(feature = "parquet")]
             Reader::Parquet(parquet) => Info {
@@ -234,6 +272,25 @@ impl Table {
                 encoding: None,
                 sort,
                 note: None,
+                isolated,
+                filtered: None,
+                filtering: false,
+            },
+            Reader::Memory(memory) => Info {
+                format: Format::Csv,
+                sheets: Vec::new(),
+                sheet: 0,
+                columns: memory.columns().to_vec(),
+                rows: memory.row_count(),
+                counting: false,
+                header: true,
+                delimiter: None,
+                encoding: None,
+                sort,
+                note: memory.note().map(str::to_string),
+                isolated,
+                filtered: None,
+                filtering: false,
             },
         }
     }
@@ -243,7 +300,8 @@ impl Table {
             Reader::Csv(_) if sheet == 0 => {}
             #[cfg(feature = "parquet")]
             Reader::Parquet(_) if sheet == 0 => {}
-            Reader::Csv(_) => return Err(TableError::Unsupported),
+            Reader::Memory(_) if sheet == 0 => {}
+            Reader::Csv(_) | Reader::Memory(_) => return Err(TableError::Unsupported),
             #[cfg(feature = "parquet")]
             Reader::Parquet(_) => return Err(TableError::Unsupported),
             Reader::Sheet(table) => table.select(sheet)?,
@@ -259,17 +317,49 @@ impl Table {
             Reader::Sheet(sheet) => sheet.set_header(header),
             #[cfg(feature = "parquet")]
             Reader::Parquet(_) => {}
+            Reader::Memory(_) => {}
         }
         Ok(())
     }
 
     pub fn rows(&mut self, offset: u64, limit: usize) -> Result<Vec<Row>, TableError> {
         let limit = limit.min(PAGE_MAX);
-        let Self { reader, order } = self;
+        let Self { reader, order, .. } = self;
         match order {
             None => reader.rows(offset, limit),
             Some(order) => sorted_rows(reader, &order.rows, offset, limit),
         }
+    }
+
+    /// The file's row number of each shown row from `offset`, as `rows` answers them.
+    pub fn row_numbers(&mut self, offset: u64, limit: usize) -> Result<Vec<u64>, TableError> {
+        let limit = limit.min(PAGE_MAX);
+        Ok(match &self.order {
+            None => (offset..offset.saturating_add(limit as u64)).collect(),
+            Some(order) => {
+                let len = order.rows.len();
+                let start = usize::try_from(offset).unwrap_or(len).min(len);
+                let end = start.saturating_add(limit).min(len);
+                order.rows[start..end]
+                    .iter()
+                    .map(|&r| u64::from(r))
+                    .collect()
+            }
+        })
+    }
+
+    pub fn filter(&mut self, filter: Option<TableFilter>) -> Result<(), TableError> {
+        self.filter_with_limit(filter, FILTER_MAX_ROWS)
+    }
+
+    /// `filter` with `FILTER_MAX_ROWS` replaced by `max_rows`.
+    #[doc(hidden)]
+    pub fn filter_with_limit(
+        &mut self,
+        filter: Option<TableFilter>,
+        max_rows: u64,
+    ) -> Result<(), TableError> {
+        filter::apply(self, filter.as_ref(), max_rows)
     }
 
     pub fn sort(&mut self, column: Option<usize>, descending: bool) -> Result<(), TableError> {
@@ -331,7 +421,7 @@ impl Table {
             self.wait_counted();
         }
         let total = self.info().rows;
-        let Self { reader, order } = self;
+        let Self { reader, order, .. } = self;
         if let Some(order) = order {
             // Rows near `from` are read through the order first, so a near hit does not read
             // the whole file. A random CSV read parses about half an index step, so on a smaller
@@ -341,7 +431,7 @@ impl Table {
                 #[cfg(feature = "parquet")]
                 Reader::Parquet(_) => false,
                 Reader::Csv(_) => total >= NEAR_ROWS * INDEX_EVERY / 2,
-                Reader::Sheet(_) => true,
+                Reader::Sheet(_) | Reader::Memory(_) => true,
             };
             if near_first {
                 let near = find::near(from, backwards, total, NEAR_ROWS);

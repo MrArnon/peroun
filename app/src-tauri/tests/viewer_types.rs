@@ -63,6 +63,9 @@ fn viewer_types_serialise_in_camel_case() {
             descending: true,
         }),
         note: None,
+        isolated: false,
+        filtered: None,
+        filtering: false,
     };
     assert_eq!(
         to_value(&table).unwrap(),
@@ -70,7 +73,8 @@ fn viewer_types_serialise_in_camel_case() {
             "tableId": "t-fake-1", "format": "csv", "sheets": ["Sheet1"], "sheet": 0,
             "columns": [{ "name": "amount", "type": "number" }], "rows": 1200,
             "counting": false, "header": true, "delimiter": ",", "encoding": "utf-8",
-            "sort": { "column": 0, "descending": true }, "note": null
+            "sort": { "column": 0, "descending": true }, "note": null,
+            "isolated": false, "filtered": null, "filtering": false
         })
     );
 
@@ -104,8 +108,9 @@ fn viewer_types_serialise_in_camel_case() {
             NotebookOutput::Text {
                 stream: None,
                 text: "fake out".into(),
+                spans: None,
             },
-            json!({ "kind": "text", "stream": null, "text": "fake out" }),
+            json!({ "kind": "text", "stream": null, "text": "fake out", "spans": null }),
         ),
         (
             NotebookOutput::Image(image()),
@@ -128,10 +133,11 @@ fn viewer_types_serialise_in_camel_case() {
                 name: "FakeError".into(),
                 value: "fake value".into(),
                 traceback: vec!["fake line".into()],
+                traceback_spans: None,
             },
             json!({
                 "kind": "error", "name": "FakeError", "value": "fake value",
-                "traceback": ["fake line"]
+                "traceback": ["fake line"], "tracebackSpans": null
             }),
         ),
         (

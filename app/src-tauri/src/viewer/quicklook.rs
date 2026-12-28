@@ -135,10 +135,68 @@ pub fn preview_command(path: &Path) -> Option<(PathBuf, Vec<OsString>)> {
     ))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub fn preview_command(path: &Path) -> Option<(PathBuf, Vec<OsString>)> {
+    super::preview::linux_command(linux_gdbus()?, path)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn preview_command(path: &Path) -> Option<(PathBuf, Vec<OsString>)> {
     let _ = path;
     None
+}
+
+/// Whether the system has a quick previewer: macOS always, Linux once the check found one.
+pub fn available() -> bool {
+    #[cfg(target_os = "linux")]
+    return linux_gdbus().is_some();
+    #[cfg(not(target_os = "linux"))]
+    return cfg!(target_os = "macos");
+}
+
+#[cfg(target_os = "linux")]
+static LINUX_GDBUS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Looks for the desktop's previewer once, off the read path; only with a session bus, since
+/// `gdbus` without one would start a bus.
+#[cfg(target_os = "linux")]
+pub fn start_linux_check(login_path: OsString) {
+    let found = if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+        super::preview::linux_previewer(&login_path, &run_for_check)
+    } else {
+        None
+    };
+    let _ = LINUX_GDBUS.set(found);
+}
+
+/// The previewer's `gdbus`, `None` until the check is done.
+#[cfg(target_os = "linux")]
+pub fn linux_gdbus() -> Option<&'static Path> {
+    LINUX_GDBUS.get()?.as_deref()
+}
+
+/// Runs `program args…` and waits at most 5 s for it.
+#[cfg(target_os = "linux")]
+fn run_for_check(program: &Path, args: &[&str]) -> Option<std::process::Output> {
+    const CHECK_WAIT: Duration = Duration::from_secs(5);
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + CHECK_WAIT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                end(Some(child));
+                return None;
+            }
+        }
+    }
 }
 
 pub fn quick_look_with(state: &QuickLookState, granted: &Granted) -> Result<(), String> {

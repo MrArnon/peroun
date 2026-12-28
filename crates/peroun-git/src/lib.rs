@@ -1,10 +1,14 @@
 //! Git worktrees for parallel agent sessions, a repository for folders that have none, and the
 //! file list a session's folder offers for mentions, and what changed in it.
+
+#[cfg(test)]
+use serde_json as _;
 mod changes;
 mod ensure;
 mod files;
 mod full;
 mod grep;
+pub mod hunks;
 mod rules;
 mod run;
 mod status;

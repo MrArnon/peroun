@@ -15,6 +15,41 @@ const SDK: &str = "@anthropic-ai/claude-agent-sdk";
 /// The keychain helper binaries of `peroun-secrets` that ship beside the app.
 pub const HELPERS: [&str; 2] = ["peroun-key", "peroun-mcp-env"];
 
+/// The reader program, built in its own invocation so the app never builds Parquet.
+pub const READER: &str = "peroun-reader";
+
+/// The app's dependency tree (`cargo tree -p peroun -e features`) holds no Parquet reader: no
+/// `parquet` package, no `peroun-tables` feature `parquet` or `reader`, no reader package.
+pub fn app_tree_has_no_parquet(tree: &str) -> Result<(), String> {
+    for line in tree.lines() {
+        let entry = line.trim_start_matches(|c: char| "│├└─ \t".contains(c));
+        let mut words = entry.split_whitespace();
+        let (name, second, third) = (words.next(), words.next(), words.next());
+        let feature = second == Some("feature");
+        let tainted = match name {
+            Some("parquet") => true,
+            Some(n) if n == READER => true,
+            Some("peroun-tables") => feature && matches!(third, Some("\"parquet\"" | "\"reader\"")),
+            _ => false,
+        };
+        if tainted {
+            return Err(format!("the app's tree holds Parquet: {}", entry.trim()));
+        }
+    }
+    Ok(())
+}
+
+fn check_app_tree(root: &Path, triple: &str) -> Result<(), String> {
+    let tree = output(
+        root,
+        "cargo",
+        &[
+            "tree", "-p", "peroun", "-e", "features", "--locked", "--target", triple,
+        ],
+    )?;
+    app_tree_has_no_parquet(&tree)
+}
+
 /// Builds the UI and the sidecar, stages the sidecar and builds the helpers for `triple`.
 pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
     let triple = match triple {
@@ -25,6 +60,7 @@ pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
         },
     };
     let release = std::env::var("TAURI_ENV_DEBUG").as_deref() != Ok("true");
+    check_app_tree(root, &triple)?;
     step(npm(root, &["run", "build", "--workspace", "app/ui"]))?;
     step(npm(root, &["run", "build", "--workspace", "sidecar"]))?;
     let stage = root.join(STAGE_DIR);
@@ -42,7 +78,22 @@ pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
         fs::copy(&helper, &dest).map_err(|e| format!("{}: {e}", helper.display()))?;
         println!("staged {}", dest.display());
     }
+    let reader = build_reader(root, &triple, release)?.join(format!("{READER}{suffix}"));
+    let dest = stage.join(format!("{READER}-{triple}{suffix}"));
+    fs::copy(&reader, &dest).map_err(|e| format!("{}: {e}", reader.display()))?;
+    println!("staged {}", dest.display());
     Ok(())
+}
+
+/// Returns the folder that holds the built reader.
+fn build_reader(root: &Path, triple: &str, release: bool) -> Result<PathBuf, String> {
+    let mut args = vec!["build", "--locked", "-p", READER, "--target", triple];
+    if release {
+        args.push("--release");
+    }
+    step(run(&mut cmd(root, "cargo", &args)))?;
+    let profile = if release { "release" } else { "debug" };
+    Ok(root.join("target").join(triple).join(profile))
 }
 
 fn step(outcome: Outcome) -> Result<(), String> {

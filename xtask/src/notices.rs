@@ -10,7 +10,7 @@ pub const START: &str = "<!-- dependencies:start -->";
 pub const END: &str = "<!-- dependencies:end -->";
 
 /// The app and the key helper it ships.
-const RUST_ROOTS: [&str; 2] = ["peroun", "peroun-secrets"];
+const RUST_ROOTS: [&str; 3] = ["peroun", "peroun-reader", "peroun-secrets"];
 const SDK: &str = "@anthropic-ai/claude-agent-sdk";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

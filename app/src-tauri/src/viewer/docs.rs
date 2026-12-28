@@ -2,10 +2,13 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
 
+use peroun_docs::ansi::AnsiSpan;
+use peroun_docs::layout::LayoutDeck;
 use serde::Serialize;
 use tauri::AppHandle;
 
-use super::access::granted;
+use super::NOT_AVAILABLE;
+use super::access::{ViewerState, granted};
 use super::kind::open_regular;
 
 const NOTEBOOK_LIMIT: u64 = 64 * 1024 * 1024;
@@ -38,6 +41,7 @@ pub enum NotebookOutput {
     Text {
         stream: Option<NotebookStream>,
         text: String,
+        spans: Option<Vec<AnsiSpan>>,
     },
     Image(NotebookImage),
     Html {
@@ -50,10 +54,50 @@ pub enum NotebookOutput {
         name: String,
         value: String,
         traceback: Vec<String>,
+        traceback_spans: Option<Vec<Vec<AnsiSpan>>>,
     },
     Omitted {
         media_types: Vec<String>,
     },
+    Widget {
+        widget: Option<Box<WidgetNode>>,
+        reason: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum WidgetValue {
+    Text(String),
+    Number(serde_json::Number),
+    Bool(bool),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetOrientation {
+    Horizontal,
+    Vertical,
+}
+
+/// A widget drawn from its saved state; `shown: false` reads "Widget not shown: <model>".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetNode {
+    pub model: String,
+    pub label: Option<String>,
+    pub value: Option<WidgetValue>,
+    pub min: Option<serde_json::Number>,
+    pub max: Option<serde_json::Number>,
+    pub options: Vec<String>,
+    pub selected: Vec<u32>,
+    pub orientation: Option<WidgetOrientation>,
+    pub titles: Vec<String>,
+    pub image: Option<NotebookImage>,
+    pub html: Option<String>,
+    pub outputs: Vec<NotebookOutput>,
+    pub children: Vec<WidgetNode>,
+    pub shown: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -170,6 +214,43 @@ pub fn slides_read_with(path: &Path) -> Result<SlideDeck, String> {
     Ok(SlideDeck::from(deck))
 }
 
+pub fn slides_layout_with(_state: &ViewerState, _id: &str) -> Result<LayoutDeck, String> {
+    Err(NOT_AVAILABLE.to_string())
+}
+
+pub fn slides_media_with(_state: &ViewerState, _id: &str, _part: &str) -> Result<Vec<u8>, String> {
+    Err(NOT_AVAILABLE.to_string())
+}
+
+fn viewer_state(app: &AppHandle) -> Result<tauri::State<'_, ViewerState>, String> {
+    use tauri::Manager;
+    app.try_state::<ViewerState>().ok_or(UNREADABLE.to_string())
+}
+
+#[tauri::command]
+pub async fn slides_layout(app: AppHandle, id: String) -> Result<LayoutDeck, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = viewer_state(&app)?;
+        slides_layout_with(&state, &id)
+    })
+    .await
+    .map_err(|_| UNREADABLE.to_string())?
+}
+
+#[tauri::command]
+pub async fn slides_media(
+    app: AppHandle,
+    id: String,
+    part: String,
+) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = viewer_state(&app)?;
+        slides_media_with(&state, &id, &part).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|_| UNREADABLE.to_string())?
+}
+
 impl From<peroun_docs::Image> for NotebookImage {
     fn from(image: peroun_docs::Image) -> Self {
         Self {
@@ -183,12 +264,17 @@ impl From<peroun_docs::Output> for NotebookOutput {
     fn from(output: peroun_docs::Output) -> Self {
         use peroun_docs::{Output, Stream};
         match output {
-            Output::Text { stream, text } => Self::Text {
+            Output::Text {
+                stream,
+                text,
+                spans,
+            } => Self::Text {
                 stream: stream.map(|stream| match stream {
                     Stream::Stdout => NotebookStream::Stdout,
                     Stream::Stderr => NotebookStream::Stderr,
                 }),
                 text,
+                spans,
             },
             Output::Image(image) => Self::Image(image.into()),
             Output::Html(html) => Self::Html { html },
@@ -197,12 +283,47 @@ impl From<peroun_docs::Output> for NotebookOutput {
                 name,
                 value,
                 traceback,
+                traceback_spans,
             } => Self::Error {
                 name,
                 value,
                 traceback,
+                traceback_spans,
             },
             Output::Omitted { media_types } => Self::Omitted { media_types },
+            Output::Widget { widget, reason } => Self::Widget {
+                widget: widget.map(|w| Box::new((*w).into())),
+                reason,
+            },
+        }
+    }
+}
+
+impl From<peroun_docs::widgets::WidgetNode> for WidgetNode {
+    fn from(node: peroun_docs::widgets::WidgetNode) -> Self {
+        use peroun_docs::widgets::{Orientation, WidgetValue as Value};
+        Self {
+            model: node.model,
+            label: node.label,
+            value: node.value.map(|value| match value {
+                Value::Text(text) => WidgetValue::Text(text),
+                Value::Number(number) => WidgetValue::Number(number),
+                Value::Bool(on) => WidgetValue::Bool(on),
+            }),
+            min: node.min,
+            max: node.max,
+            options: node.options,
+            selected: node.selected,
+            orientation: node.orientation.map(|o| match o {
+                Orientation::Horizontal => WidgetOrientation::Horizontal,
+                Orientation::Vertical => WidgetOrientation::Vertical,
+            }),
+            titles: node.titles,
+            image: node.image.map(Into::into),
+            html: node.html,
+            outputs: node.outputs.into_iter().map(Into::into).collect(),
+            children: node.children.into_iter().map(Into::into).collect(),
+            shown: node.shown,
         }
     }
 }

@@ -133,6 +133,7 @@ fn dto_shapes() {
                     { "op": "-", "text": "old", "oldNo": 2, "newNo": null },
                     { "op": "+", "text": "new", "oldNo": null, "newNo": 2 },
                 ],
+                "changes": [],
             }],
         })
     );

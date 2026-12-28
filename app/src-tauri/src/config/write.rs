@@ -980,6 +980,7 @@ fn hunks_of(ops: &[(DiffOp, &str)]) -> Vec<Hunk> {
                 range(new_start, new_lines)
             ),
             lines,
+            changes: Vec::new(),
         });
         at = to;
     }

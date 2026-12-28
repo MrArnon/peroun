@@ -390,19 +390,126 @@ fn keep_tool_homes(c: &mut Command) {
     }
 }
 
+/// The gate's two test runs: the workspace without the reader, so the app's tests build
+/// `peroun-tables` without Parquet, then the reader and the tables crate with it.
+pub fn nextest_invocations() -> [Vec<&'static str>; 2] {
+    [
+        vec![
+            "nextest",
+            "run",
+            "--workspace",
+            "--exclude",
+            "peroun-reader",
+            "--locked",
+            "--no-tests=pass",
+        ],
+        vec![
+            "nextest",
+            "run",
+            "-p",
+            "peroun-reader",
+            "-p",
+            "peroun-tables",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    ]
+}
+
 fn nextest(root: &Path) -> Outcome {
+    let programs = match test_programs(root) {
+        Ok(p) => p,
+        Err(o) => return o,
+    };
+    let runs = match checked_invocations(root) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    for args in &runs {
+        let mut c = cmd(root, "cargo", args);
+        c.envs(programs.iter().map(|(k, v)| (*k, v)));
+        if let Outcome::Fail(msg) = with_test_home(root, &mut c) {
+            return Outcome::Fail(msg);
+        }
+    }
+    Outcome::Pass
+}
+
+/// Neither run's tests are compiled out: the first lists a `parquet_off` test, the second a
+/// `parquet` one.
+pub fn check_markers(first_list: &str, second_list: &str) -> Result<(), String> {
+    if !first_list.contains("parquet_off") {
+        return Err("the first test run lists no parquet_off test".into());
+    }
+    if !second_list.contains("parquet") {
+        return Err("the second test run lists no parquet test".into());
+    }
+    Ok(())
+}
+
+fn target_dir(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from)
+}
+
+fn debug_program(root: &Path, name: &str) -> PathBuf {
+    target_dir(root)
+        .join("debug")
+        .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// The reader and the fakes the tests start, built before the test runs; never copied into
+/// the app's folders.
+fn test_programs(root: &Path) -> Result<Vec<(&'static str, PathBuf)>, Outcome> {
     let mut c = cmd(
         root,
         "cargo",
         &[
-            "nextest",
-            "run",
-            "--workspace",
+            "build",
             "--locked",
-            "--no-tests=pass",
+            "-p",
+            "peroun-reader",
+            "-p",
+            "peroun-test-tools",
         ],
     );
-    with_test_home(root, &mut c)
+    if let Outcome::Fail(msg) = run(&mut c) {
+        return Err(Outcome::Fail(msg));
+    }
+    Ok(vec![
+        ("PEROUN_READER", debug_program(root, "peroun-reader")),
+        (
+            "PEROUN_FAKE_QUERY_TOOL",
+            debug_program(root, "fake-query-tool"),
+        ),
+    ])
+}
+
+fn listed(root: &Path, args: &[&str]) -> Result<String, String> {
+    let list: Vec<&str> = args
+        .iter()
+        .map(|a| if *a == "run" { "list" } else { a })
+        .collect();
+    let out = cmd(root, "cargo", &list)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("could not list the tests: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`cargo {}` exited with {}",
+            list.join(" "),
+            out.status
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Lists both runs' tests and checks their markers.
+fn checked_invocations(root: &Path) -> Result<[Vec<&'static str>; 2], Outcome> {
+    let runs = nextest_invocations();
+    let first = listed(root, &runs[0]).map_err(Outcome::Fail)?;
+    let second = listed(root, &runs[1]).map_err(Outcome::Fail)?;
+    check_markers(&first, &second).map_err(Outcome::Fail)?;
+    Ok(runs)
 }
 
 fn vitest(root: &Path) -> Outcome {
@@ -598,15 +705,34 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         return Outcome::Fail(format!("{}: {e}", dir.display()));
     }
     let out_str = out.to_string_lossy().into_owned();
+    let programs = match test_programs(root) {
+        Ok(p) => p,
+        Err(o) => return o,
+    };
+    let runs = match checked_invocations(root) {
+        Ok(r) => r,
+        Err(o) => return o,
+    };
+    for run_args in &runs {
+        let mut args = vec!["llvm-cov", "nextest", "--no-report"];
+        args.extend(
+            run_args
+                .iter()
+                .filter(|a| !matches!(**a, "nextest" | "run")),
+        );
+        let mut c = cmd(root, "cargo", &args);
+        c.envs(programs.iter().map(|(k, v)| (*k, v)));
+        c.stdout(Stdio::null());
+        if let Outcome::Fail(msg) = run(&mut c) {
+            return Outcome::Fail(msg);
+        }
+    }
     let mut c = cmd(
         root,
         "cargo",
         &[
             "llvm-cov",
-            "nextest",
-            "--workspace",
-            "--locked",
-            "--no-tests=pass",
+            "report",
             "--json",
             "--summary-only",
             "--output-path",
@@ -650,7 +776,8 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
     }
     for dir in crates {
         let rel = dir.strip_prefix(root).unwrap_or(dir);
-        report(&rel.to_string_lossy(), rel, true);
+        let gated = !UNGATED_CRATES.iter().any(|c| rel == Path::new(c));
+        report(&rel.to_string_lossy(), rel, gated);
     }
     report("xtask", Path::new("xtask"), false);
     report("app/src-tauri", Path::new("app/src-tauri"), true);
@@ -663,6 +790,9 @@ fn rust_coverage(root: &Path, crates: &[PathBuf]) -> Outcome {
         ))
     }
 }
+
+/// Test fakes, never shipped.
+const UNGATED_CRATES: [&str; 1] = ["crates/peroun-test-tools"];
 
 /// Entry points that only wire Tauri together and cannot run without a window.
 const UNGATED_FILES: [&str; 2] = ["app/src-tauri/src/ipc.rs", "app/src-tauri/src/lib.rs"];

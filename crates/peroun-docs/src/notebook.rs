@@ -4,8 +4,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess};
 
-use crate::ansi::strip_ansi;
+use crate::ansi::{AnsiSpan, strip_ansi};
 use crate::lenient::{Field, Lenient, Pick, Str, Text, U64, skip_map, skip_seq};
+use crate::widgets::WidgetNode;
 
 pub const MAX_CELLS: usize = 2_000;
 pub const MAX_OUTPUT_TEXT: usize = 1_000_000;
@@ -63,11 +64,26 @@ pub enum Stream {
     Stderr,
 }
 
+/// Image bytes a notebook may still show, outputs and widgets together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageBudget {
+    pub left: usize,
+}
+
+impl Default for ImageBudget {
+    fn default() -> ImageBudget {
+        ImageBudget {
+            left: MAX_NOTEBOOK_IMAGES,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     Text {
         stream: Option<Stream>,
         text: String,
+        spans: Option<Vec<AnsiSpan>>,
     },
     Image(Image),
     Html(String),
@@ -76,9 +92,14 @@ pub enum Output {
         name: String,
         value: String,
         traceback: Vec<String>,
+        traceback_spans: Option<Vec<Vec<AnsiSpan>>>,
     },
     Omitted {
         media_types: Vec<String>,
+    },
+    Widget {
+        widget: Option<Box<WidgetNode>>,
+        reason: Option<String>,
     },
 }
 
@@ -100,7 +121,7 @@ impl NotebookError {
 /// Reads an nbformat 4 notebook into the bounded model.
 pub fn read_notebook(bytes: &[u8]) -> Result<Notebook, NotebookError> {
     let mut reader = Reader {
-        image_bytes: 0,
+        images: ImageBudget::default(),
         items: MAX_ITEMS,
         truncated: false,
     };
@@ -125,7 +146,7 @@ pub fn read_notebook(bytes: &[u8]) -> Result<Notebook, NotebookError> {
 }
 
 struct Reader {
-    image_bytes: usize,
+    images: ImageBudget,
     items: usize,
     truncated: bool,
 }
@@ -442,6 +463,7 @@ impl Reader {
                 Output::Text {
                     stream,
                     text: self.bounded(output.text.unwrap_or_default()),
+                    spans: None,
                 }
             }
             Some("error") => self.error(output),
@@ -467,6 +489,7 @@ impl Reader {
             name,
             value,
             traceback,
+            traceback_spans: None,
         }
     }
 
@@ -489,6 +512,7 @@ impl Reader {
             return Output::Text {
                 stream: None,
                 text: self.bounded(text),
+                spans: None,
             };
         }
         self.truncated |= bundle.unknown_cut;
@@ -510,11 +534,11 @@ impl Reader {
         } else {
             base64_len(&value).ok_or(())?
         };
-        if size > MAX_IMAGE_BYTES || self.image_bytes + size > MAX_NOTEBOOK_IMAGES {
+        if size > MAX_IMAGE_BYTES || size > self.images.left {
             self.truncated = true;
             return Err(());
         }
-        self.image_bytes += size;
+        self.images.left -= size;
         let data_base64 = if media_type == SVG {
             STANDARD.encode(value.as_bytes())
         } else {

@@ -224,10 +224,14 @@ impl ViewerState {
         self.lock().ids.clear();
     }
 
-    /// Remembers the kind found when the id's file was opened.
-    pub fn record_kind(&self, id: &str, kind: ViewKind) {
-        if let Some(slot) = self.lock().ids.get_mut(id) {
-            slot.kind = Some(kind);
+    /// Remembers the kind found when the id's file was opened; `false` for an id not open.
+    pub fn record_kind(&self, id: &str, kind: ViewKind) -> bool {
+        match self.lock().ids.get_mut(id) {
+            Some(slot) => {
+                slot.kind = Some(kind);
+                true
+            }
+            None => false,
         }
     }
 

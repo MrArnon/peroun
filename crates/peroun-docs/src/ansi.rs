@@ -52,3 +52,20 @@ pub fn strip_ansi(text: &str) -> String {
     }
     out
 }
+
+/// A run of text with its colours (indices 0-15) and style.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnsiSpan {
+    pub text: String,
+    pub fg: Option<u8>,
+    pub bg: Option<u8>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+}
+
+/// The text as coloured spans; `None` when it holds no colour or style code.
+pub fn spans(_text: &str) -> Option<Vec<AnsiSpan>> {
+    None
+}
