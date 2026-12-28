@@ -39,6 +39,10 @@ export function isTaskId(v: unknown): v is string {
   );
 }
 
+// A parent id only groups rows and never goes back to the agent, so it can be held to the
+// shape the agent's ids have.
+const parentId = (v: unknown): string | null => (isTaskId(v) && /^[\w.:-]+$/.test(v) ? v : null);
+
 function blank(taskId: string): TaskInfo {
   return {
     taskId,
@@ -73,18 +77,38 @@ function setSummary(task: TaskInfo, v: unknown): void {
   if (text !== undefined) task.summary = cleanLine(text, MAX_SUMMARY);
 }
 
-function applyStarted(task: TaskInfo, frame: Dict): void {
+const name = (v: unknown): string | null => {
+  const text = str(v);
+  return text === undefined ? null : cleanLine(text, MAX_NAME);
+};
+
+function kindOf(task: TaskInfo, frame: Dict, toolNames: ReadonlyMap<string, string>): void {
+  const type = frame.task_type;
+  task.typeWord = null;
+  task.workflowName = null;
+  if (type === "local_agent" || task.subagentType !== null) task.kind = "subagent";
+  else if (type === "local_bash") {
+    // A command monitor's frames say local_bash; only its tool call tells it from a shell.
+    const call = task.toolUseId === null ? undefined : toolNames.get(task.toolUseId);
+    task.kind = call === "Monitor" ? "monitor" : "shell";
+  } else if (type === "local_workflow") {
+    task.kind = "workflow";
+    task.workflowName = name(frame.workflow_name);
+  } else if (type === "mcp_task") task.kind = "monitor";
+  else {
+    task.kind = "other";
+    task.typeWord = name(type);
+  }
+}
+
+function applyStarted(task: TaskInfo, frame: Dict, toolNames: ReadonlyMap<string, string>): void {
   task.status = "running";
   task.description = cleanLine(str(frame.description) ?? "", MAX_DESCRIPTION);
-  const subagentType = str(frame.subagent_type);
-  task.subagentType = subagentType === undefined ? null : cleanLine(subagentType, MAX_NAME);
-  task.kind =
-    frame.task_type === "local_agent" || subagentType !== undefined
-      ? "subagent"
-      : frame.task_type === "local_bash"
-        ? "shell"
-        : "other";
+  task.subagentType = name(frame.subagent_type);
+  kindOf(task, frame, toolNames);
   task.backgrounded = frame.is_backgrounded === true;
+  task.ambient = frame.ambient === true || frame.skip_transcript === true;
+  task.parentTaskId = parentId(frame.parent_task_id);
 }
 
 function applyUpdated(task: TaskInfo, patch: unknown): void {
@@ -123,7 +147,11 @@ function makeRoom(tasks: Map<string, TaskInfo>): void {
 }
 
 /** Merges one task frame into `tasks` and answers a copy of the merged record. */
-export function applyTaskFrame(tasks: Map<string, TaskInfo>, frame: Dict): TaskInfo | null {
+export function applyTaskFrame(
+  tasks: Map<string, TaskInfo>,
+  frame: Dict,
+  toolNames: ReadonlyMap<string, string> = new Map(),
+): TaskInfo | null {
   // Ids go back to the agent as they came, so one that cannot round-trip is never shown.
   const taskId = frame.task_id;
   if (!isTaskId(taskId) || !FRAMES.has(str(frame.subtype) ?? "")) return null;
@@ -139,7 +167,7 @@ export function applyTaskFrame(tasks: Map<string, TaskInfo>, frame: Dict): TaskI
   }
   switch (frame.subtype) {
     case "task_started":
-      applyStarted(task, frame);
+      applyStarted(task, frame, toolNames);
       break;
     case "task_progress":
       applyProgress(task, frame);
