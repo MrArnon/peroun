@@ -10,7 +10,7 @@ export type PaneDropProps = {
 
 const hits = (el: Element, x: number, y: number) => {
   const r = el.getBoundingClientRect();
-  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
 };
 
 export function PaneDropTarget({ paneId, onOpen }: PaneDropProps) {
@@ -43,13 +43,14 @@ export function PaneDropTarget({ paneId, onOpen }: PaneDropProps) {
           setOver(false);
           if (!hit) return;
           viewerOpenDropped(e.paths).then(
-            ({ opened, folders, more }) => {
+            ({ opened, folders, refused, more }) => {
               if (opened.length) open.current(opened, paneId);
               const n = opened.length;
               setNotice(
                 [
                   more && `${n} of ${n + more} files opened`,
                   folders && "Folders open from the sidebar",
+                  refused && "The file could not be read",
                 ]
                   .filter(Boolean)
                   .join("\n"),
@@ -81,11 +82,9 @@ export function PaneDropTarget({ paneId, onOpen }: PaneDropProps) {
   return (
     <div ref={ref} className="pane-drop" data-over={over || undefined}>
       {over && <span aria-hidden="true">{DROP_TO_OPEN}</span>}
-      {notice && (
-        <p role="status" className="pane-drop-notice">
-          {notice}
-        </p>
-      )}
+      <p role="status" className="pane-drop-notice">
+        {notice}
+      </p>
     </div>
   );
 }

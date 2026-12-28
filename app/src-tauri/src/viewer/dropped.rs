@@ -52,30 +52,31 @@ fn facts(state: &ViewerState, (id, granted): (String, Granted)) -> Result<Viewer
 }
 
 /// Opens the dropped files the drop log still holds, the first [`DROP_OPEN_MAX`] of them, each as
-/// granted as a picked file; folders and anything else are counted. Everything but the files past the cap
-/// is claimed at once, so a path the system did not drop refuses the whole drop.
+/// granted as a picked file; folders and anything else are counted. The whole drop is claimed before
+/// any path is read, so a path the system did not drop refuses it untouched; the files past the cap
+/// go back to the log.
 pub fn open_dropped_with(
     state: &ViewerState,
     drops: &DropLog,
     paths: &[PathBuf],
     now: Instant,
 ) -> Result<DroppedOpen, String> {
-    let mut claimed = Vec::new();
+    drops.claim(paths, now).map_err(|e| claim_line(&e))?;
     let mut files = Vec::new();
-    let (mut folders, mut refused, mut more) = (0u32, 0u32, 0u32);
+    let mut past_cap = Vec::new();
+    let (mut folders, mut refused) = (0u32, 0u32);
     for path in paths {
         match dropped_kind(path) {
-            Dropped::File if files.len() >= DROP_OPEN_MAX => {
-                more += 1;
-                continue;
-            }
+            Dropped::File if files.len() >= DROP_OPEN_MAX => past_cap.push(path.clone()),
             Dropped::File => files.push(path),
             Dropped::Folder => folders += 1,
             Dropped::Other => refused += 1,
         }
-        claimed.push(path.clone());
     }
-    drops.claim(&claimed, now).map_err(|e| claim_line(&e))?;
+    let more = u32::try_from(past_cap.len()).unwrap_or(u32::MAX);
+    if !past_cap.is_empty() {
+        drops.record(past_cap, now);
+    }
 
     let mut opened = Vec::with_capacity(files.len());
     let mut failed = None;
@@ -114,4 +115,66 @@ pub async fn viewer_open_dropped(
     })
     .await
     .map_err(|_| NOT_AVAILABLE.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(dir: &Path, n: usize) -> Vec<PathBuf> {
+        (0..n)
+            .map(|i| {
+                let p = dir.join(format!("fake-{i:02}.txt"));
+                std::fs::write(&p, "fake text").unwrap();
+                p
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_undropped_file_past_the_cap_refuses_the_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = std::fs::canonicalize(tmp.path()).unwrap();
+        let mut sent = files(&dir, DROP_OPEN_MAX + 1);
+        let undropped = sent.pop().unwrap();
+        let (state, log, now) = (ViewerState::default(), DropLog::default(), Instant::now());
+        log.record(sent.clone(), now);
+
+        let mut probe = sent.clone();
+        probe.push(undropped);
+        assert_eq!(
+            open_dropped_with(&state, &log, &probe, now),
+            Err(DROP_AGAIN.into())
+        );
+
+        let got = open_dropped_with(&state, &log, &sent, now).unwrap();
+        assert_eq!((got.opened.len(), got.more), (DROP_OPEN_MAX, 0));
+    }
+
+    #[test]
+    fn files_past_the_cap_open_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = std::fs::canonicalize(tmp.path()).unwrap();
+        let sent = files(&dir, DROP_OPEN_MAX + 1);
+        let (state, log, now) = (ViewerState::default(), DropLog::default(), Instant::now());
+        log.record(sent.clone(), now);
+
+        assert_eq!(open_dropped_with(&state, &log, &sent, now).unwrap().more, 1);
+        let rest = &sent[DROP_OPEN_MAX..];
+        assert_eq!(
+            open_dropped_with(&state, &log, rest, now)
+                .unwrap()
+                .opened
+                .len(),
+            1
+        );
+        assert_eq!(
+            open_dropped_with(&state, &log, rest, now),
+            Err(DROP_AGAIN.into())
+        );
+        assert_eq!(
+            open_dropped_with(&state, &log, &sent[..1], now),
+            Err(DROP_AGAIN.into())
+        );
+    }
 }
