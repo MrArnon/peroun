@@ -141,6 +141,12 @@ test("every release scene is listed in the demo index", () => {
   for (const state of RELEASE_STATES) expect(ids).toContain(state);
 });
 
+// The chat scene's links point at these files, so its Files panel lists them.
+test("the chat scene's files hold the files its chat names", () => {
+  const tree = sceneFor("chat", Date.now()).editor?.tree ?? [];
+  expect(tree).toEqual(expect.arrayContaining(["src/config.ts", "scripts/release.sh"]));
+});
+
 test.each([...RELEASE_STATES])(
   "scene %s shows its key element",
   async (state) => {

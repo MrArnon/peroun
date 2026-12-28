@@ -189,6 +189,23 @@ const status = (branch: string, entries: StatusEntry[]): StatusList => ({
 
 export const LIBS = Array.from({ length: 14 }, (_, i) => `lib-${String(i + 1).padStart(2, "0")}`);
 
+export const ALPHA_TREE = [
+  "docs/",
+  "docs/loader.md",
+  "scripts/",
+  "scripts/release.sh",
+  "src/",
+  "src/config.test.ts",
+  "src/config.ts",
+  "README.md",
+  "package.json",
+];
+
+export const ALPHA_STATUS = status("demo/blank-lines", [
+  entry("src/config.ts", { unstaged: "modified" }),
+  entry("src/config.test.ts", { untracked: true }),
+]);
+
 export const HARBOR_TREE = [
   "apps/",
   "apps/web/",

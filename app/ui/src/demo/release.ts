@@ -8,6 +8,8 @@ import type { EditorFake } from "./fakeEditor";
 import type { DemoFile } from "./fakeViewer";
 import { chatTab, dir, history, live, ready } from "./parts";
 import {
+  ALPHA_STATUS,
+  ALPHA_TREE,
   BADGE,
   COMMANDS,
   FOLDED,
@@ -133,6 +135,17 @@ const harbor = (picks: string[]): EditorFake => ({
   languages: [],
   folders: [],
 });
+
+/** The chat scene's file tree, for the Files panel beside two sessions. */
+export const ALPHA_EDITOR: EditorFake = {
+  viewer: { root: dir("alpha"), files: [], picks: [] },
+  tree: ALPHA_TREE,
+  status: ALPHA_STATUS,
+  staged: {},
+  search: { files: [], matches: 0, capped: false, timedOut: false, error: null },
+  languages: [],
+  folders: [],
+};
 
 const MESA_FILES: DemoFile[] = [
   { path: HTML_PATH, kind: "html", language: "html", source: { text: HTML_STYLES } },

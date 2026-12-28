@@ -10,7 +10,13 @@ import type { Scene } from "./fake";
 import { FOLLOW_UP_STATES, FOLLOW_UP_TITLES, type FollowUpState, followUpScene } from "./followUp";
 import { longManagerScene, managerScene } from "./manager";
 import { chatTab, dir, HOUR, history, live, ready } from "./parts";
-import { RELEASE_STATES, RELEASE_TITLES, type ReleaseState, releaseScene } from "./release";
+import {
+  ALPHA_EDITOR,
+  RELEASE_STATES,
+  RELEASE_TITLES,
+  type ReleaseState,
+  releaseScene,
+} from "./release";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -483,6 +489,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
     case "new-session":
       return { ...base, live: [], history: {}, layout: EMPTY_LAYOUT };
     case "chat":
+      return { ...chat, editor: ALPHA_EDITOR };
     case "mode-menu":
     case "model-menu":
     case "effort-menu":
