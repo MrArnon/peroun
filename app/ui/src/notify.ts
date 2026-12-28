@@ -1,6 +1,8 @@
 import { type NotifyFailure, type NotifyKind, type NotifyOutcome, notifySend } from "./api";
+import { TEST_NOTIFY_DELAY_S } from "./releaseLimits";
 import { windowIsFocused, windowSetBadge } from "./ui/windowCalls";
-import { type Attention, notificationsEnabled } from "./workspace/attention";
+import { type Attention, notificationsEnabled, notifyInFront } from "./workspace/attention";
+import { raiseNotice } from "./workspace/toast/signal";
 
 export type NotifyProblem =
   | { at: number; outcome: "blocked" }
@@ -40,20 +42,48 @@ async function send(kind: NotifyKind, title: string): Promise<TestResult> {
   }
 }
 
-/** Sends while the session is out of view; a failure is recorded, never thrown. */
+/** In front, sends only for a session out of view and with the in-front setting on. */
 export async function notifyAttention(
   title: string,
   state: Attention,
   visible: boolean,
-  _sessionKey: string,
+  sessionKey: string,
 ): Promise<void> {
   if (!notificationsEnabled()) return;
-  if (visible && (await windowIsFocused())) return;
+  if (await windowIsFocused()) {
+    if (visible || !notifyInFront()) return;
+    raiseNotice({ sessionKey, title, state });
+  }
   record(await send(state, title));
 }
 
-export function sendTestNotification(): Promise<TestResult> {
-  return send("test", "");
+const second = (signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const done = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }, 1_000);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+
+/** Rejects when `signal` aborts the countdown; `inFront` tells whether the window was focused. */
+export async function sendTestNotification(
+  opts: { delayS?: number; signal?: AbortSignal; onTick?: (left: number) => void } = {},
+): Promise<TestResult & { inFront: boolean }> {
+  const withNotice = notificationsEnabled() && notifyInFront();
+  for (let left = opts.delayS ?? (withNotice ? 0 : TEST_NOTIFY_DELAY_S); left > 0; left--) {
+    opts.onTick?.(left);
+    await second(opts.signal);
+    if (left === 1) opts.onTick?.(0);
+  }
+  const inFront = await windowIsFocused();
+  if (withNotice) raiseNotice({ sessionKey: "", title: "Test notification", state: "finished" });
+  return { ...(await send("test", "")), inFront };
 }
 
 export function lastNotifyProblem(): NotifyProblem | null {

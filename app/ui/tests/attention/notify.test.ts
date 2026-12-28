@@ -34,21 +34,20 @@ test("sends_when_unfocused_or_hidden", async () => {
 
   mocks.isFocused.mockResolvedValue(true);
   await notifyAttention("alpha", "needsYou", false, "k-fake");
-  expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("needsYou", "alpha");
+  expect(mocks.notifySend).not.toHaveBeenCalled();
 
   mocks.isFocused.mockResolvedValue(false);
   await notifyAttention("alpha", "finished", true, "k-fake");
-  expect(mocks.notifySend).toHaveBeenCalledTimes(2);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(1);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("finished", "alpha");
 
   await notifyAttention("alpha", "failed", false, "k-fake");
-  expect(mocks.notifySend).toHaveBeenCalledTimes(3);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(2);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
 
   mocks.isFocused.mockResolvedValue(true);
   await notifyAttention("alpha", "finished", true, "k-fake");
-  expect(mocks.notifySend).toHaveBeenCalledTimes(3);
+  expect(mocks.notifySend).toHaveBeenCalledTimes(2);
 });
 
 test("setting_off_sends_nothing", async () => {
@@ -136,22 +135,27 @@ test("test_notification_ignores_setting_and_focus", async () => {
   const before = listener.mock.calls.length;
 
   mocks.notifySend.mockResolvedValue({ outcome: "sent" });
-  await expect(sendTestNotification()).resolves.toEqual({ outcome: "sent" });
+  await expect(sendTestNotification({ delayS: 0 })).resolves.toEqual({
+    outcome: "sent",
+    inFront: true,
+  });
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
   expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "");
   expect(lastNotifyProblem()).toEqual(problem);
 
   mocks.notifySend.mockResolvedValue({ outcome: "failed", reason: "refused" });
-  await expect(sendTestNotification()).resolves.toEqual({
+  await expect(sendTestNotification({ delayS: 0 })).resolves.toEqual({
     outcome: "failed",
     reason: "refused",
+    inFront: true,
   });
   expect(lastNotifyProblem()).toEqual(problem);
 
   mocks.notifySend.mockRejectedValue(new Error("ipc down"));
-  await expect(sendTestNotification()).resolves.toEqual({
+  await expect(sendTestNotification({ delayS: 0 })).resolves.toEqual({
     outcome: "failed",
     reason: "unavailable",
+    inFront: true,
   });
   expect(mocks.notifySend).toHaveBeenCalledTimes(3);
   expect(lastNotifyProblem()).toEqual(problem);

@@ -38,21 +38,31 @@ export function nextAttention(
 }
 
 export const NOTIFICATIONS_KEY = "peroun.notifications";
+export const NOTIFY_IN_FRONT_KEY = "peroun.notifications.inFront";
 
-// Used when storage is blocked, so the choice still holds for this run.
-let unsaved: boolean | null = null;
-
-export function notificationsEnabled(): boolean {
-  try {
-    return localStorage.getItem(NOTIFICATIONS_KEY) !== "false";
-  } catch {
-    return unsaved ?? true;
-  }
+// The unsaved value holds the choice for this run when storage is blocked.
+function storedSwitch(key: string, byDefault: boolean): [() => boolean, (on: boolean) => void] {
+  let unsaved = byDefault;
+  return [
+    () => {
+      try {
+        const v = localStorage.getItem(key);
+        return byDefault ? v !== "false" : v === "true";
+      } catch {
+        return unsaved;
+      }
+    },
+    (on) => {
+      unsaved = on;
+      try {
+        localStorage.setItem(key, String(on));
+      } catch {}
+    },
+  ];
 }
 
-export function setNotificationsEnabled(on: boolean): void {
-  unsaved = on;
-  try {
-    localStorage.setItem(NOTIFICATIONS_KEY, on ? "true" : "false");
-  } catch {}
-}
+export const [notificationsEnabled, setNotificationsEnabled] = storedSwitch(
+  NOTIFICATIONS_KEY,
+  true,
+);
+export const [notifyInFront, setNotifyInFront] = storedSwitch(NOTIFY_IN_FRONT_KEY, false);
