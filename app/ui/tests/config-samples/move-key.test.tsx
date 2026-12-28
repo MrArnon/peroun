@@ -46,8 +46,13 @@ function envOverview(readOnly: string | null = null): ConfigOverview {
 
 async function envForm(ov: ConfigOverview = envOverview(), level: Level = "user") {
   await renderForm({ kind: "environment", target: { level, folder: null } }, ov);
-  await findReview();
+  // With no writable level the form shows only its no-level line.
+  if (writableIn(ov)) await findReview();
+  else await screen.findByText("No level can be written here");
 }
+
+const writableIn = (ov: ConfigOverview) =>
+  ov.levels.some((l) => l.level !== "managed" && l.readOnly === null);
 
 const moveIn = (name: string) => within(rowWith(name)).queryByRole("button", { name: MOVE });
 const enabledMoves = () =>
@@ -88,7 +93,8 @@ test("move_key_offered_on_the_two_entries", async () => {
   expect(enabledMoves()).toHaveLength(0);
   cleanup();
 
-  await envForm(envOverview(), "managed");
+  // A managed target opens on a writable level, so the user level is ruled here too.
+  await envForm(envOverview("Fake read-only line for this level"), "managed");
   expect(enabledMoves()).toHaveLength(0);
   expect(api.configMoveKey).not.toHaveBeenCalled();
 });
