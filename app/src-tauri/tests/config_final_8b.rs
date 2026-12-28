@@ -207,3 +207,75 @@ fn a_new_file_in_a_linked_claude_folder_is_refused() {
     assert_eq!(got.err().as_deref(), Some(TEXT_SAME_FILE));
     assert!(!w.config.join("agents").exists());
 }
+
+fn others_of(w: &World, ids: &peroun_lib::config::others::OtherIds, folder: Option<&str>) -> Value {
+    use peroun_lib::config::others::other_agents_with;
+    let scratch = w.base.join("scratch");
+    fs::create_dir_all(&scratch).unwrap();
+    let system = w.base.join("system");
+    let prov = |_: &Path| -> Result<peroun_lib::config::types::ConfigProvenance, String> {
+        Err("fake: none".into())
+    };
+    let deps = OverviewDeps {
+        env: &w.env,
+        known: &w.known,
+        ids: &w.state.ids,
+        off: &w.state.off,
+        live: &[],
+        profiles: &[],
+        scratch: &scratch,
+        provenance: &prov,
+        rulings: None,
+    };
+    let listed = other_agents_with(&deps, ids, &system, &|_| false, folder).unwrap();
+    serde_json::to_value(listed).unwrap()
+}
+
+fn other_file(v: &Value, label: &str, level: &str) -> Value {
+    v["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["id"] == "codex-acp")
+        .flat_map(|a| a["files"].as_array().unwrap().clone())
+        .find(|f| f["label"] == label && f["level"] == level)
+        .unwrap_or_else(|| panic!("no {level} {label}: {v}"))
+}
+
+#[cfg(unix)]
+#[test]
+fn another_agents_link_to_its_sign_in_file_is_not_read() {
+    use peroun_lib::config::others::{OtherIds, other_text_with};
+    let w = World::new();
+    let codex = w.home.join(".codex");
+    put(
+        &codex.join("auth.json"),
+        "{ \"token\": \"FAKE_TOKEN_not_real\" }\n",
+    );
+    std::os::unix::fs::symlink("auth.json", codex.join("AGENTS.md")).unwrap();
+    let ids = OtherIds::default();
+    let row = other_file(&others_of(&w, &ids, None), ".codex/AGENTS.md", "user");
+    let got = other_text_with(&ids, row["id"].as_str().unwrap());
+    assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_missing_when_listed_is_not_read_from_outside_its_base() {
+    use peroun_lib::config::others::{OtherIds, other_text_with};
+    let w = World::new();
+    let elsewhere = w.base.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, w.project.join(".codex")).unwrap();
+    let ids = OtherIds::default();
+    let folder = s(&w.project);
+    let row = other_file(
+        &others_of(&w, &ids, Some(&folder)),
+        ".codex/config.toml",
+        "project",
+    );
+    assert_eq!(row["exists"], false, "{row}");
+    put(&elsewhere.join("config.toml"), "model = \"fake-outside\"\n");
+    let got = other_text_with(&ids, row["id"].as_str().unwrap());
+    assert!(got.is_err(), "{row} read as {:?}", got.map(|t| t.text));
+}

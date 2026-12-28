@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use peroun_config::limits::MAX_OTHER_FILE_BYTES;
+use peroun_config::limits::{MAX_OTHER_FILE_BYTES, SECRET_ONLY_FILES};
 use peroun_config::others::{self as core, Notation, OtherFound};
 
 use super::overview::OverviewDeps;
@@ -31,8 +31,8 @@ pub struct OtherIds {
 #[derive(Default)]
 struct Inner {
     next: u64,
-    /// id → (listing key, canonical path, notation)
-    entries: HashMap<String, (String, PathBuf, Notation)>,
+    /// id → (listing key, canonical path, notation, readable)
+    entries: HashMap<String, (String, PathBuf, Notation, bool)>,
     by_key: HashMap<String, String>,
     order: VecDeque<String>,
 }
@@ -43,16 +43,17 @@ impl OtherIds {
     }
 
     /// The id already issued for the listing's key, or a new one; past the cap the oldest goes.
-    fn issue(&self, key: String, path: PathBuf, notation: Notation) -> String {
+    fn issue(&self, key: String, path: PathBuf, notation: Notation, readable: bool) -> String {
         let mut inner = self.lock();
+        let entry = (key.clone(), path, notation, readable);
         if let Some(id) = inner.by_key.get(&key).cloned() {
-            inner.entries.insert(id.clone(), (key, path, notation));
+            inner.entries.insert(id.clone(), entry);
             return id;
         }
         inner.next += 1;
         let id = format!("oth-{}", inner.next);
-        inner.by_key.insert(key.clone(), id.clone());
-        inner.entries.insert(id.clone(), (key, path, notation));
+        inner.by_key.insert(key, id.clone());
+        inner.entries.insert(id.clone(), entry);
         inner.order.push_back(id.clone());
         while inner.entries.len() > MAX_CONFIG_IDS as usize {
             let Some(old) = inner.order.pop_front() else {
@@ -65,9 +66,12 @@ impl OtherIds {
         id
     }
 
-    fn entry(&self, id: &str) -> Option<(PathBuf, Notation)> {
+    fn entry(&self, id: &str) -> Option<(PathBuf, Notation, bool)> {
         let inner = self.lock();
-        inner.entries.get(id).map(|(_, p, n)| (p.clone(), *n))
+        inner
+            .entries
+            .get(id)
+            .map(|(_, p, n, r)| (p.clone(), *n, *r))
     }
 }
 
@@ -122,8 +126,11 @@ fn listed(ids: &OtherIds, f: &OtherFound) -> OtherFile {
     };
     let path = real(&f.path);
     let key = format!("{}\0{level:?}\0{}", f.agent, f.path.display());
+    // A file missing when listed was never checked against its base, and a link may lead a
+    // listed name to a sign-in file; neither is read until a listing finds it in place.
+    let readable = f.exists && !sign_in_file(&path);
     OtherFile {
-        id: ids.issue(key, path.clone(), f.notation),
+        id: ids.issue(key, path.clone(), f.notation, readable),
         level,
         label: f.label.clone(),
         path: path.to_string_lossy().into_owned(),
@@ -146,8 +153,17 @@ fn real(path: &Path) -> PathBuf {
     }
 }
 
+fn sign_in_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| SECRET_ONLY_FILES.iter().any(|s| s.eq_ignore_ascii_case(n)))
+}
+
 pub fn other_text_with(ids: &OtherIds, item_id: &str) -> Result<OtherText, String> {
-    let (path, notation) = ids.entry(item_id).ok_or(NOT_LISTED)?;
+    let (path, notation, readable) = ids.entry(item_id).ok_or(NOT_LISTED)?;
+    if !readable || sign_in_file(&path) {
+        return Err(UNREADABLE.to_string());
+    }
     // The listed path is canonical, so a link put in its way since then changes it.
     let unchanged = fs::canonicalize(&path).is_ok_and(|now| now == path);
     let file = fs::File::open(&path).ok().filter(|_| unchanged);
