@@ -2,13 +2,30 @@
 
 use tauri::AppHandle;
 
-use super::NOT_AVAILABLE;
+pub use super::cmap_names::CMAP_NAMES;
+
+const UNKNOWN: &str = "Unknown character map";
+const UNREADABLE: &str = "The character map could not be read";
+
+fn valid_form(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
+}
 
 pub fn cmap_with(
-    _read_asset: &dyn Fn(&str) -> Option<Vec<u8>>,
-    _name: &str,
+    read_asset: &dyn Fn(&str) -> Option<Vec<u8>>,
+    name: &str,
 ) -> Result<Vec<u8>, String> {
-    Err(NOT_AVAILABLE.to_string())
+    if !valid_form(name) || !CMAP_NAMES.contains(&name) {
+        return Err(UNKNOWN.to_string());
+    }
+    // The asset resolver answers the index page for a missing file.
+    match read_asset(&format!("assets/pdf-cmaps/{name}.bcmap")) {
+        Some(bytes) if bytes.first().is_some_and(|&b| b != b'<') => Ok(bytes),
+        _ => Err(UNREADABLE.to_string()),
+    }
 }
 
 #[tauri::command]

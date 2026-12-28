@@ -150,3 +150,109 @@
   padding: var(--space-5);
   color: var(--muted-fg);
 }
+
+.pdf-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.pdf-body .pdf-scroller {
+  min-width: 0;
+}
+
+.pdf-outline {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+
+.pdf-outline-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-1) 0;
+}
+
+.pdf-outline-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding-block: 2px;
+  padding-inline-end: var(--space-2);
+  cursor: default;
+}
+
+.pdf-outline-row:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.pdf-outline-row[data-inert] {
+  color: var(--muted-fg);
+}
+
+.pdf-outline-link {
+  flex: none;
+}
+
+.pdf-outline-item:focus {
+  outline: none;
+}
+
+.pdf-outline-item:focus-visible > .pdf-outline-row {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.pdf-outline-twist {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.pdf-outline-twist[data-open]::before {
+  content: "▸";
+}
+
+.pdf-outline-twist[data-open="true"]::before {
+  content: "▾";
+}
+
+.pdf-outline-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-outline-cut {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-fg);
+}
+
+.pdf-outline-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 2;
+  width: 6px;
+  height: auto;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pdf-outline-resize:hover,
+.pdf-outline-resize:focus-visible {
+  background: var(--focus);
+  outline: none;
+}
