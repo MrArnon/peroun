@@ -8,7 +8,7 @@ import {
   MAX_OPTION_VALUE_CHARS,
   MAX_PATH_CHARS,
 } from "./acp/types.js";
-import type { AgentBackend, AgentSession, AgentTools } from "./backend.js";
+import type { AgentBackend, AgentSession, AgentTools, OptionAnswer } from "./backend.js";
 import { FORK_FAILED, FORK_NOT_SAVED, FORK_NOT_STARTED } from "./claude/checkpoints.js";
 import { isMessageId, parseImages } from "./claude/content.js";
 import { MAX_LIVE_ROWS, SESSION_CLOSED } from "./claude/mcp.js";
@@ -116,6 +116,10 @@ function parseStart(params: unknown): StartParams {
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
   return out;
 }
+
+const queuedOf = (answer: OptionAnswer): { queued: boolean } => ({
+  queued: answer?.queued === true,
+});
 
 function parseMode(v: unknown): PermissionMode {
   if (!isPermissionMode(v)) throw new RpcError(INVALID_PARAMS, "unknown permission mode");
@@ -292,8 +296,7 @@ export function createServer(
       case "session/setMode": {
         const p = objectParams(params);
         const s = session(p);
-        await s.setMode(parseMode(p.mode));
-        return {};
+        return queuedOf(await s.setMode(parseMode(p.mode)));
       }
       case "session/setModel": {
         const p = objectParams(params);
@@ -303,8 +306,7 @@ export function createServer(
           throw new RpcError(INVALID_PARAMS, "model is not a model id");
         }
         if (!s.setModel) throw new RpcError(METHOD_NOT_FOUND, "this backend cannot change models");
-        await s.setModel(model);
-        return {};
+        return queuedOf(await s.setModel(model));
       }
       case "session/setEffort": {
         const p = objectParams(params);
@@ -312,8 +314,7 @@ export function createServer(
         const level = p.level;
         if (!isEffortLevel(level)) throw new RpcError(INVALID_PARAMS, "unknown effort level");
         if (!s.setEffort) throw new RpcError(METHOD_NOT_FOUND, "this backend cannot set effort");
-        await s.setEffort(level);
-        return {};
+        return queuedOf(await s.setEffort(level));
       }
       case "session/respond": {
         const p = objectParams(params);

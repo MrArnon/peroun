@@ -29,6 +29,10 @@ const fresh = {
   tokens: null,
   toolUses: null,
   durationMs: null,
+  typeWord: null,
+  workflowName: null,
+  ambient: false,
+  parentTaskId: null,
 };
 
 const taskEvent = (task: TaskInfo): AgentEvent[] => [{ kind: "task", task } as AgentEvent];

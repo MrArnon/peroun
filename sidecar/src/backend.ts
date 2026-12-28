@@ -13,12 +13,14 @@ import type {
   StartParams,
 } from "./protocol.js";
 
+export type OptionAnswer = { queued: boolean } | void;
+
 export interface AgentSession {
   prompt(text: string, extra?: { uuid?: string; images?: PromptImage[] }): Promise<void>;
   interrupt(): Promise<void>;
-  setMode(mode: PermissionMode): Promise<void>;
-  setModel?(model: string): Promise<void>;
-  setEffort?(level: string): Promise<void>;
+  setMode(mode: PermissionMode): Promise<OptionAnswer>;
+  setModel?(model: string): Promise<OptionAnswer>;
+  setEffort?(level: string): Promise<OptionAnswer>;
   mcpStatus?(): Promise<McpLive[]>;
   mcpReconnect?(name: string): Promise<void>;
   mcpToggle?(name: string, enabled: boolean): Promise<void>;

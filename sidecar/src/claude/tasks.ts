@@ -53,6 +53,10 @@ function blank(taskId: string): TaskInfo {
     tokens: null,
     toolUses: null,
     durationMs: null,
+    typeWord: null,
+    workflowName: null,
+    ambient: false,
+    parentTaskId: null,
   };
 }
 
