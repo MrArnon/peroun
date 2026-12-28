@@ -53,6 +53,21 @@ const lineIn = (key: string, part: string) =>
     return found;
   });
 
+// A change's buttons above the drawn lines: back to the top, then down to them.
+async function pressInList(label: string) {
+  const list = inView<HTMLElement>(LIMITS, "[data-virtuoso-scroller]");
+  if (!buttonIn(LIMITS, label) && list) {
+    list.scrollTop = 0;
+    await frames();
+  }
+  const found = await until(() => {
+    const b = buttonIn(LIMITS, label);
+    if (!b && list) list.scrollTop += 120;
+    return b;
+  });
+  found.click();
+}
+
 async function hoverLine(key: string) {
   (await lineIn(key, ".code-text")).dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 }
@@ -91,7 +106,7 @@ export const FOLLOW_UP_STEPS: Record<FollowUpState, () => Promise<void>> = {
     await gutter("o18");
     await gutter("o21", true);
     await comment("Comment on lines 18 to 21", "Keep these names; the clamp reads better inline.");
-    await press(LIMITS, "Reject change at lines 6 to 7");
+    await pressInList("Reject change at lines 6 to 7");
     await until(() => inView(LIMITS, ".review-status")?.textContent?.includes("Change rejected"));
   },
   "table-filters": async () => {
