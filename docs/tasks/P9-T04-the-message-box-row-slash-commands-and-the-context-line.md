@@ -43,11 +43,15 @@ Today's keys (arrows, Enter, Tab, Escape) are unchanged.
 ### The row
 
 - The toolbar is one non-wrapping row: the attach button, a `.composer-pills` group (flex 1 1 auto,
-  `min-width: 0`, its overflow clipped), then stop and send (`flex: none`). Every pill may shrink:
-  its value is cut with an ellipsis, its icon and chevron stay.
-- The composer is a size container; below `COMPOSER_NARROW_PX` (420 px) the effort pill's "effort"
-  word and the mode pill's "(from your settings)" text hide. Tooltips and accessible names keep the
-  full text.
+  `min-width: 0`, its overflow **not** clipped), then stop and send (`flex: none`). Every pill may
+  shrink (`min-width: 0`): its value span has `min-width: 0`, `overflow: hidden`,
+  `text-overflow: ellipsis` and `white-space: nowrap`; its icon and chevron stay.
+- The pills' menus (`.mode-list`, placed above each pill) open in full: no ancestor between a menu
+  and the chat view clips its overflow.
+- Below `COMPOSER_NARROW_PX` (420 px) of the chat view's width, through the chat view's existing
+  container (`.chat-view`, `container-type: size`, `App.css:1600`; never a new container on the
+  composer, whose height must follow its content), the effort pill's "effort" word and the mode
+  pill's "(from your settings)" text hide. Tooltips and accessible names keep the full text.
 - The box's height is its text rows, its attachment chips and one toolbar row, whatever its width.
 - Light and dark tokens as today; focus rings are not clipped (the group pads by the ring's width).
 
@@ -86,6 +90,9 @@ Fixture: `fixtures/release-1-0/commands.json` (P9-S1 E2).
 - `toolbar_is_one_row_at_every_width` (Vitest's browser-free layout check on the CSS, and the
   release round's headless check): the toolbar does not wrap, the pills group may shrink, the send
   and stop buttons never do.
+- `open_menus_are_never_clipped`: with each pill's menu open, no ancestor up to `.chat-view` has an
+  `overflow` other than `visible` (checked over the rendered tree and the CSS rules); the release
+  round's headless check sees the whole menu in `p9-two-widths`.
 - `narrow_boxes_hide_suffixes_not_names`: below 420 px the suffix rule applies; the pills'
   accessible names keep "Effort: High" and "Mode: Manual (from your settings)".
 - `context_label_shows_the_percentage`: 46,000 of 200,000 shows "Context 23%"; 170,000 shows

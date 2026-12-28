@@ -12,9 +12,12 @@ feat_commit: null
 
 > **Superseded by [P9-T16](P9-T16-verification-and-1-0-0.md).** The owner decided on 2026-12-28
 > that Plan 4b releases together with Plan 9 as 1.0.0, after one test round. 0.13.0 is never
-> tagged. This task's demo scenes, browser checks, cross-lane tests and carried items are done on
-> the branch or run unchanged in P9-T16, which also fills in `docs/verification/plan-4b.md`; its
-> release steps below (0.13.0, its tag and its version) are not run. P9-T16 marks this task done.
+> tagged. This task's demo scenes, browser checks, cross-lane tests and carried items are on
+> `main`, and its gates and measurements are recorded in `docs/verification/plan-4b.md` there
+> (`0715d3f4`); P9-T16 runs them again in the 1.0.0 round and marks the record released in 1.0.0.
+> Its release steps below (0.13.0, its tag, its version, the push of `main`, the tap and the bucket)
+> are not run: 1.0.0 goes to `release/1.0.0` under the owner's release rule. P9-T16 marks this task
+> done.
 
 Runs on `main` after every lane of Plan 4b has merged. Plan 8b released 0.12.0 first, so Plan 4b
 releases as 0.13.0 on top of it (the spec's final-review amendment 2): `main` at 0.12.0 is merged
@@ -113,14 +116,13 @@ impl DropLog { pub fn record(&self, paths: Vec<PathBuf>, at: Instant); }   // Pl
 ### Manual checks added to P2-T16
 
 A "Viewers follow-up (0.13.0)" list, on macOS, Windows and Linux: comments sent from a real diff
-into a real session's message box, then sent by hand; a reject and its undo on a file the agent
-just wrote; a filter and a query on a large CSV with the owner's installed query tool (and the
-"no query tool" state on a machine without it); a Parquet, an `.xls`, an `.xlsb` and an `.ods`
-file of the owner's; an HTML page with its stylesheet and images; a real deck as slides; a notebook
-with widgets and a coloured traceback; a PDF with an outline and one with Japanese text; the
-Windows still preview of a word-processor document and a video; the Linux previewer on a desktop that
-has it; dropping files from the system's file manager on a pane and on a message box; P4-S2's E10
-rows.
+into a real session's message box, then sent by hand; a reject and its undo on a file the agent just
+wrote; a filter and a query on a large CSV with the owner's installed query tool (and the "no query
+tool" state on a machine without it); a Parquet, an `.xls`, an `.xlsb` and an `.ods` file of the
+owner's; an HTML page with its stylesheet and images; a real deck as slides; a notebook with widgets
+and a coloured traceback; a PDF with an outline and one with Japanese text; the Windows still
+preview of a word-processor document and a video; the Linux previewer on a desktop that has it;
+dropping files from the system's file manager on a pane and on a message box; P4-S2's E10 rows.
 
 ### Release
 
@@ -134,40 +136,39 @@ rows.
   test invocations each with their marker test (`parquet_off`, the Parquet tests).
 - Bundle table: initial JS and CSS, and every new and grown chunk (gzip -9), with the change from
   0.12.0 (initial JS by the gate's measure on `main` at the merge; 173,198 B at the final review);
-  initial JS within the plan cap, 0.12.0's measure plus 512 B (the spec's final-review amendment
-  2); the gate reports no lazy chunk without a budget.
+  initial JS within the plan cap, 0.12.0's measure plus 512 B (the spec's final-review amendment 2);
+  the gate reports no lazy chunk without a budget.
 - Binary table: the release app binary on macOS arm64 against 0.12.0's, measured the same way on
-  `main` before the merge (file size
-  only; the binary is never run), the character maps' share (P4-S2 M2 measured +957,696 B),
-  `peroun-reader`'s size per target from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64,
-  3,347,536 B Linux aarch64), staged by `cargo xtask bundle-prep` and named in
-  `tauri.release.conf.json` (P4-S2 E2), and the installer sizes; `app_tree_has_no_parquet` on each target.
+  `main` before the merge (file size only; the binary is never run), the character maps' share
+  (P4-S2 M2 measured +957,696 B), `peroun-reader`'s size per target from the release workflow (P4-S2
+  M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64), staged by `cargo xtask bundle-prep` and
+  named in `tauri.release.conf.json` (P4-S2 E2), and the installer sizes; `app_tree_has_no_parquet`
+  on each target.
 - Product-name sweep, as in P3-T18: no product or brand name in the app's text, the demo or the new
   documents.
 - `docs/verification/plan-4b.md`, in the shape of `plan-8.md`: date, machine, commit range, plan
-  link; features, tasks, probe facts, gates, bundle, binary, browser checks and findings; the
-  manual checks added; known limits (at least: accept marks and comments last only while the
-  window and the tab live; a reject takes a change back to the last commit as a whole, the owner's
-  own edits in it included; the query tool loads the whole file for each query and is the owner's
-  program, locked by its own settings, not a sandbox; SQL on spreadsheets needs the tool's
-  extension already installed; filters are AND only and stop at 5,000,000 rows; the reader's
-  memory is bound by its own allocator on macOS and by the system as well on Linux and Windows;
-  the reader's seal stops file writes, new descriptors and children on Unix and children on
-  Windows, but it is not an operating-system sandbox: on Windows a parser bug in a reader
-  dependency could still write files or connect with the owner's rights (the reader sandbox is a
-  Plan 4c row); SQL on `.xls`, `.xlsb` and `.ods` is not available;
-  a fifth isolated table closes the oldest reader; pre-scans can refuse honest files with forged-
-  looking headers; HTML files reload only on the HTML file's own change or Reload; slides draw no
-  charts, diagrams without fallbacks, effects or media; widgets are still, from saved state only;
-  PDFs still lack the standard fonts; the Windows preview is a still image and runs the system's
-  installed handlers in the reader, or in the system's surrogate process outside the reader's job,
-  and a third-party handler may reach the network; files kept in the cloud get no preview; the
-  Linux previewer, like the macOS quick preview, may load remote content an HTML file names; the
-  Linux previewer is a separate window and only where the
-  desktop has one; a dropped file is its own root, so its neighbours do not load; Plan 4c's rows).
-- `CONTEXT.md` gains Reader process, Isolated table, Review comment, Accept mark, Reject, Query
-  tool and Result table; `docs/architecture.md` the reader process, the table routing and the
-  review path; `README.md`'s features the follow-up's.
+  link; features, tasks, probe facts, gates, bundle, binary, browser checks and findings; the manual
+  checks added; known limits (at least: accept marks and comments last only while the window and the
+  tab live; a reject takes a change back to the last commit as a whole, the owner's own edits in it
+  included; the query tool loads the whole file for each query and is the owner's program, locked by
+  its own settings, not a sandbox; SQL on spreadsheets needs the tool's extension already installed;
+  filters are AND only and stop at 5,000,000 rows; the reader's memory is bound by its own allocator
+  on macOS and by the system as well on Linux and Windows; the reader's seal stops file writes, new
+  descriptors and children on Unix and children on Windows, but it is not an operating-system
+  sandbox: on Windows a parser bug in a reader dependency could still write files or connect with
+  the owner's rights (the reader sandbox is a Plan 4c row); SQL on `.xls`, `.xlsb` and `.ods` is not
+  available; a fifth isolated table closes the oldest reader; pre-scans can refuse honest files with
+  forged- looking headers; HTML files reload only on the HTML file's own change or Reload; slides
+  draw no charts, diagrams without fallbacks, effects or media; widgets are still, from saved state
+  only; PDFs still lack the standard fonts; the Windows preview is a still image and runs the
+  system's installed handlers in the reader, or in the system's surrogate process outside the
+  reader's job, and a third-party handler may reach the network; files kept in the cloud get no
+  preview; the Linux previewer, like the macOS quick preview, may load remote content an HTML file
+  names; the Linux previewer is a separate window and only where the desktop has one; a dropped file
+  is its own root, so its neighbours do not load; Plan 4c's rows).
+- `CONTEXT.md` gains Reader process, Isolated table, Review comment, Accept mark, Reject, Query tool
+  and Result table; `docs/architecture.md` the reader process, the table routing and the review
+  path; `README.md`'s features the follow-up's.
 - `cargo xtask changelog 0.13.0`; delete the fragments it lists; the version; `cargo xtask tasks`;
   P4-S2, P4-T21 to P4-T37 and the umbrella P4-T20 done.
 - Commits: `test(P4-T37): cross-lane viewer follow-up tests`, `docs(P4-T37): Plan 4b verification

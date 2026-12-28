@@ -42,8 +42,9 @@ untracked folder, and `markFor` marks everything under an untracked folder "U"
 ## Interfaces
 
 ```rust
-// app/src-tauri/src/editor/mod.rs (field from P9-T02)
+// app/src-tauri/src/editor/mod.rs (frozen; the field from P9-T02)
 pub struct FolderEntry { pub name: String, pub kind: EntryKind, pub inside: bool, pub repo: bool }
+// app/src-tauri/src/editor/tree.rs (lane D's)
 pub fn files_list_with(cwd: &str, rel: &str, known: &[PathBuf]) -> Result<FolderList, String>;
 ```
 

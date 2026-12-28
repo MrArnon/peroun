@@ -1,6 +1,6 @@
 ---
 id: P9-T13
-title: "The page policy and files from outside"
+title: "The page policy, declared types and files from outside"
 plan: plan-9-release-1-0
 status: todo
 depends_on: [P9-T02]
@@ -8,11 +8,12 @@ test_commit: null
 feat_commit: null
 ---
 
-# P9-T13: The page policy and files from outside
+# P9-T13: The page policy, declared types and files from outside
 
-Lane E, first. Spec: Goals 5, 6 and 12, Research R5 and R8, Design 5 and 12, Decisions 4, 5 and 22
-to 25. Two parts in one config file: the cause behind the owner's empty-looking files and unstyled
-find bar, and the ask that other apps and `open -a Peroun <file>` open files in Peroun.
+Lane E, first. Spec: Goals 5, 6 and 12, Research R5 and R8, Design 5 and 12, Decisions 4, 5, 22 to
+25, 38, 42 and 48. Two parts in the app's config: the cause behind the owner's empty-looking files
+and unstyled find bar, and the ask that other apps and `open -a Peroun <file>` open files in Peroun
+without Peroun ever becoming a type's default.
 
 ## Causes
 
@@ -20,17 +21,30 @@ find bar, and the ask that other apps and `open -a Peroun <file>` open files in 
   The app framework then adds a nonce to it and to the policy's `style-src`, and a policy with a
   nonce ignores `'unsafe-inline'`: every style element a library adds later without the nonce is
   refused (the editor's base theme and Peroun's editor theme, the tasks panel's inlined sheet, the
-  DOCX view's, the terminal's). P9-S1 E4 shows the policy served before and after.
+  DOCX view's, the terminal's, and the inline styles of HTML previews and notebook HTML outputs).
+  P9-S1 E4 shows the policy served before and after.
 - **No way in.** The bundle declares no document types, the second-launch callback drops its
-  arguments (`lib.rs:105`), the first launch's arguments are not read, and macOS's open-file event
-  is not handled.
+  arguments (`lib.rs:105`), the first launch's arguments are not read, and macOS's open-file event,
+  which can come before `setup` on a cold launch, is not handled.
+- **Defaults taken.** The bundler's stock associations make the app the default on Windows (the
+  NSIS installer's `APP_ASSOCIATE` writes the extension's default value; the MSI advertises the
+  extension) and a Linux `MimeType` line can do the same where a type has no default; only macOS
+  honours a rank.
 
 ## Files
 
-- Modify: `app/src-tauri/tauri.conf.json`, `app/src-tauri/src/outside.rs`,
-  `app/ui/src/workspace/outside.ts`
-- Create tests: `app/src-tauri/tests/{page_policy,outside_files}.rs`, `app/ui/tests/p9-outside/**`;
-  delete `app/src-tauri/tests/stubs_9_e.rs` and `app/ui/tests/interfaces-9/lane-e.test.ts`
+- Modify: `app/src-tauri/tauri.conf.json` (its `app.security` key only),
+  `app/src-tauri/src/outside.rs`, `app/ui/src/workspace/outside.ts`,
+  `crates/peroun-winproc/src/open_with.rs` (`split_command_line` only; the rest is P9-T14's)
+- Create: `app/src-tauri/tauri.macos.conf.json` (the associations),
+  `app/src-tauri/tauri.windows.conf.json` (the hooks: `bundle.windows.nsis.installerHooks`,
+  `bundle.windows.wix.fragmentPaths` and `componentRefs`), `app/src-tauri/windows/open-with.nsh`
+  and `app/src-tauri/windows/open-with.wxs`, `app/src-tauri/tauri.linux.conf.json` and
+  `app/src-tauri/linux/peroun.desktop` (only if P9-S1 E6 finds the default `Exec` line takes no
+  files)
+- Create tests: `app/src-tauri/tests/{page_policy,declared_types,outside_files}.rs`,
+  `app/ui/tests/p9-outside/**`; delete `app/src-tauri/tests/stubs_9_e.rs` and
+  `app/ui/tests/interfaces-9/lane-e.test.ts`
 - Changelog: `changelog.d/page-styles.fixed.md`, `changelog.d/files-from-outside.added.md`
 
 ## Behaviour
@@ -40,32 +54,47 @@ find bar, and the ask that other apps and `open -a Peroun <file>` open files in 
 `app.security.dangerousDisableAssetCspModification` is `["style-src"]`; the `csp` string is
 unchanged. The served policy for `index.html` then holds `style-src 'self' 'unsafe-inline'` with no
 nonce, and `script-src` stays as the framework makes it today (`'self'` and its nonces or hashes, no
-`'unsafe-inline'`).
+`'unsafe-inline'`). HTML previews and notebook HTML outputs keep their frames' `FRAME_CSP` and the
+empty sandbox; only their inline styles now apply.
 
 ### Declared types
 
-`bundle.fileAssociations`, each with role `Viewer` and rank `Alternate`, names: `pdf`; `csv`, `tsv`;
-`xlsx`, `xlsm`, `xls`, `xlsb`, `ods`, `parquet`; `docx`, `pptx`; `ipynb`; `md`, `markdown`; `html`,
-`htm`; `json`, `yaml`, `yml`, `toml`, `txt`, `log`; `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, each
-with its MIME type. The Linux desktop file's `Exec` line takes files (`%F`; a desktop template if
-P9-S1 E6 finds the default lacks it).
+- macOS (`tauri.macos.conf.json`): `bundle.fileAssociations`, each with role `Viewer` and rank
+  `Alternate`, for: `pdf`; `csv`, `tsv`; `xlsx`, `xlsm`, `xls`, `xlsb`, `ods`, `parquet`; `docx`,
+  `pptx`; `ipynb`; `md`, `markdown`; `html`, `htm`; `json`, `yaml`, `yml`, `toml`, `txt`, `log`;
+  `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, each with its MIME type; plus one association with
+  content types `public.text` and `public.source-code`, role `Viewer`, rank `Alternate`.
+- Windows (`tauri.windows.conf.json`): no `fileAssociations`. The NSIS hook (`open-with.nsh`, its
+  `NSIS_HOOK_POSTINSTALL` and `NSIS_HOOK_PREUNINSTALL` macros) and the WiX fragment
+  (`open-with.wxs`) write, for the same extension list, only:
+  `Software\Classes\.<ext>\OpenWithProgids` value `Peroun.Document` (empty data);
+  `Software\Classes\Applications\Peroun.exe\SupportedTypes` value `.<ext>`;
+  `Software\Classes\Peroun.Document\shell\open\command` default `"<install dir>\Peroun.exe" "%1"`
+  and its `FriendlyTypeName`; all removed on uninstall. They never write the default value of
+  `Software\Classes\.<ext>` and never `UserChoice`. P9-S1 E6 gives the exact lines.
+- Linux: no `MimeType` line in the desktop file; its `Exec` line takes files (`%F`).
 
 ### Paths from outside
 
-- `paths_from_args(args, cwd)`: each argument that does not start with `-`, is at most
-  `OUTSIDE_PATH_MAX` (4,096) bytes and names an existing regular file (relative ones against `cwd`)
-  becomes its canonical path, in order, without duplicates; everything else is skipped (macOS's
-  process serial argument included).
+- `paths_from_args(args, cwd)` takes `OsString` arguments (`args_os`, the program left out): each
+  argument that does not start with `-`, is at most `OUTSIDE_PATH_MAX` (4,096) bytes and names an
+  existing regular file (relative ones against `cwd`) becomes its canonical path, in order, without
+  duplicates; a folder is skipped and counted in `Found.folders`; everything else is skipped
+  (macOS's process serial argument included). A non-UTF-8 argument is taken or skipped whole, never
+  cut.
 - `paths_from_urls(urls)`: `file:` URLs only, decoded to paths, then as above.
-- `OutsideLog::record(paths)` keeps them until taken, at most `OUTSIDE_PENDING_MAX` (64) in all;
-  more are dropped with one log line naming the count, never the paths. It answers how many it
-  kept. `take()` drains and answers them; a taken path stays claimable once. `claim(path)` answers
-  `true` once for a path that was recorded, then `false`.
-- `open_outside_with(state, log, path)`: refused with "This file was not opened from outside" unless
-  `claim` answers `true`; then the file is admitted as its own root through
-  `ViewerState::admit_dropped`, as a dropped file is, and its `ViewerFile` answered. A folder (which
-  `paths_from_*` never records, but a path can turn into one) is refused with the folder notice.
-- `outside_files_take` answers `take()`; `viewer_open_outside` calls `open_outside_with`.
+- `OutsideLog` (managed on the builder before `setup`): `record(found)` adds the paths and the
+  folder count; it holds at most `OUTSIDE_PENDING_MAX` (64) paths that are recorded or taken and not
+  yet claimed, refusing more with one log line naming the count only, and answers how many it kept.
+  `take()` answers the recorded paths and the folder count, drains both, and drops the paths an
+  earlier `take()` gave that were never claimed. `claim(path)` answers `true` once for a path the
+  last `take()` gave (or that is recorded), removing it, then `false`.
+- `open_outside_with(state, log, path)`: refused with `NOT_FROM_OUTSIDE` unless `claim` answers
+  `true`; then the file is admitted as its own root through `ViewerState::admit_dropped`, as a
+  dropped file is, and its `ViewerFile` answered; a path that has become a folder is refused with
+  `FOLDER_FROM_OUTSIDE`.
+- `outside_files_take` answers `{ paths, foldersSkipped }` from `take()`; `viewer_open_outside`
+  calls `open_outside_with`.
 
 ### The UI
 
@@ -73,8 +102,7 @@ P9-S1 E6 finds the default lacks it).
 `outsideFilesTake` once at start and again on every `outside-files` event; for each batch it opens
 the first `OUTSIDE_FILES_MAX` (20) through `viewerOpenOutside` and `show`, in order, and for the
 rest gives `notice("N more files were not opened; open them again")`; a refused path gives the
-notice with the refusal's text; a folder gives "Peroun opens files from outside; add a folder from
-New session".
+notice with the refusal's text; `foldersSkipped > 0` gives `FOLDER_FROM_OUTSIDE` once.
 
 ## Interfaces
 
@@ -86,48 +114,71 @@ pub const OUTSIDE_PATH_MAX: usize = 4096;
 pub const NOT_FROM_OUTSIDE: &str = "This file was not opened from outside";
 pub const FOLDER_FROM_OUTSIDE: &str =
     "Peroun opens files from outside; add a folder from New session";
-#[derive(Default)] pub struct OutsideLog;
+pub struct Found { pub paths: Vec<PathBuf>, pub folders: usize }
+#[derive(Default)] pub struct OutsideLog { /* … */ }
 impl OutsideLog {
-    pub fn record(&self, paths: Vec<PathBuf>) -> usize;
-    pub fn take(&self) -> Vec<PathBuf>;
+    pub fn record(&self, found: Found) -> usize;
+    pub fn take(&self) -> (Vec<PathBuf>, usize);
     pub fn claim(&self, path: &Path) -> bool;
 }
-pub fn paths_from_args(args: &[String], cwd: &Path) -> Vec<PathBuf>;
-pub fn paths_from_urls(urls: &[url::Url]) -> Vec<PathBuf>;
+pub fn paths_from_args(args: &[std::ffi::OsString], cwd: &Path) -> Found;
+pub fn paths_from_urls(urls: &[url::Url]) -> Found;
 pub fn open_outside_with(state: &ViewerState, log: &OutsideLog, path: &str)
     -> Result<ViewerFile, String>;
+// crates/peroun-winproc/src/open_with.rs (lane E; used by this task's Windows test)
+#[cfg(windows)] pub fn split_command_line(line: &str) -> Vec<std::ffi::OsString>;
 ```
 
 ```ts
 // app/ui/src/workspace/outside.ts
 export function startOutsideOpen(deps: { show: (file: ViewerFile) => void;
   notice: (text: string) => void }): () => void;
+// app/ui/src/api.ts (P9-T02)
+type OutsideFiles = { paths: string[]; foldersSkipped: number };
 ```
 
 ## Tests
 
 - `page_policy_keeps_inline_styles` (as P9-S1 E4 rules it: the framework's asset resolver in a
-  mock-runtime test, or the config with the built page): `style-src` holds `'unsafe-inline'` and no
-  `'nonce-`.
+  mock-runtime test): `style-src` holds `'unsafe-inline'` and no `'nonce-`.
 - `script_policy_is_unchanged`: `script-src` has no `'unsafe-inline'` and today's sources.
-- `file_types_are_declared_as_viewer_alternate`: every listed extension is declared once, role
-  `Viewer`, rank `Alternate`, with a MIME type; the desktop `Exec` line takes files.
-- `args_keep_existing_files_only`: options, missing paths, folders and a 4,097-byte path are
-  skipped; a 4,096-byte path that exists is kept; duplicates once.
+- `mac_types_are_viewer_alternate`: every listed extension is declared once in the macOS config,
+  role `Viewer`, rank `Alternate`, with a MIME type; the text and source-code content types are
+  declared with rank `Alternate`; the base and the other platforms' configs declare none.
+- `windows_hooks_never_write_a_default`: the NSIS hook and the WiX fragment, read as text, write
+  only `OpenWithProgids`, `SupportedTypes` and the document class for every listed extension, and
+  remove them on uninstall; no line writes the default value of `Software\Classes\.<ext>` or a
+  `UserChoice` key.
+- `linux_desktop_file_has_no_mime_types`: the desktop file the bundle uses has no `MimeType` line
+  and an `Exec` line with `%F`.
+- `args_keep_existing_files_only`: options, missing paths and a 4,097-byte path are skipped; a
+  4,096-byte path that exists is kept; a folder is skipped and counted; duplicates once.
 - `relative_args_use_the_launch_folder`.
+- `non_utf8_args_are_kept_or_skipped_whole` (Unix): a file whose name is not UTF-8 is kept as its
+  `OsString`.
 - `urls_keep_file_urls_only`: `file:` URLs with spaces and non-ASCII names decode; `https:` and
   `peroun:` URLs are skipped.
-- `outside_log_is_capped`: 64 kept, the 65th dropped; the log line has the count and no path.
+- `outside_log_is_capped`: 64 kept, the 65th refused; the log line has the count and no path.
+- `unclaimed_taken_paths_count_toward_the_cap`: 64 recorded and taken, none claimed: the next record
+  is refused until a later `take()` drops them.
+- `a_claimed_path_frees_its_place`: record 64, take, claim one, record one more: kept.
 - `unrecorded_paths_are_refused`: `open_outside_with` of a path never recorded answers
   `NOT_FROM_OUTSIDE`.
 - `a_path_is_claimed_once`: the second open of the same recorded path is refused.
 - `outside_files_are_their_own_root`: a file beside the opened one is not readable through its id.
-- `folders_from_outside_get_the_notice`: the UI's notice for a folder answer.
+- `a_folder_argument_gives_the_notice`: a folder argument gives `foldersSkipped: 1` and the UI shows
+  `FOLDER_FROM_OUTSIDE` once.
 - `batches_open_twenty_and_name_the_rest` (UI): 21 paths open 20 and give "1 more file…".
 - `take_drains_the_log`: a second `take()` answers nothing.
-- `windows_args_with_drive_and_unc_paths` (`#[cfg(windows)]`, hosted runner): `C:\…` and
-  `\\server\share\…` arguments, quoted with spaces as the installer's "Open with" passes them, give
-  plain paths (no `\\?\`).
+- `log_exists_before_setup`: a URL recorded through the managed log before the app's `setup` ran is
+  in the first `take()` (mock runtime).
+- `windows_args_with_drive_and_unc_paths` (`#[cfg(windows)]`, hosted runner): a temporary file
+  named by `C:\…` and by `\\localhost\C$\…`, and by its `\\?\` form, gives the plain path; the
+  installer's command line `"<exe>" "%1"` with a path holding spaces, split by `split_command_line`,
+  gives one path argument.
+- `windows_installer_never_sets_a_default` (`#[cfg(windows)]`, hosted runner): the installer script
+  the bundler generates for the app (`target/…/nsis/…/installer.nsi`, with the hook) has no
+  `APP_ASSOCIATE` and no write to the default value of `Software\Classes\.<ext>`.
 
 ## Steps
 

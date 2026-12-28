@@ -10,8 +10,9 @@ feat_commit: null
 
 # P9-T03: The agent's options before the first turn
 
-Lane A, first. Spec: Goal 1, Research R1, Design 1, Decisions 9 to 12. Fixes the owner's bug: in a
-new session, before anything has happened, the mode cannot be changed and no model or effort shows.
+Lane A, first. Spec: Goal 1, Research R1, Design 1, Decisions 9 to 12, 37 and 49. Fixes the owner's
+bug: in a new session, before anything has happened, the mode cannot be changed and no model or
+effort shows.
 
 ## Cause
 
@@ -20,7 +21,8 @@ without hooks, 6.5 s with a 6 s hook). Until then the model list is empty, so th
 pills are not rendered (`Composer.tsx:513`, `:538`); the applied settings, where the effort comes
 from, are dropped if they come after 3 s (`backend.ts:463`); a mode change waits inside the agent
 library and the pill does not move until the agent reports (`Composer.tsx:502`, the host's 30 s
-limit).
+limit). A message sent meanwhile goes into the agent's input at once (`backend.ts:513`), so any
+change held for later must hold that message too.
 
 ## Files
 
@@ -35,36 +37,44 @@ limit).
 ### Sidecar
 
 - The backend's session is **waiting** from its start until the agent has answered: the first of
-  `supportedModels` resolving or an init frame arriving.
+  `supportedModels` resolving or an init frame arriving. Waiting ends at once if `supportedModels`
+  rejects or the library does not offer it; pending options are then sent through the library, which
+  holds them until the agent can take them.
 - While waiting, `setMode(mode)`, `setModel(model)` and `setEffort(level)` check their value as
   today (`bypassPermissions` and unknown values refused with today's errors, before anything is
   kept), keep it as the pending value of its kind (replacing an earlier one), emit
   `{ kind: "optionsQueued", mode?, model?, effort? }` with every pending value, and answer
   `{ queued: true }` without calling the agent.
-- When the agent answers, the pending values are sent in the order P9-S1 E1 rules (the design:
-  model, effort, mode), each as today's call does with its usual events (`models` through
-  `updateModels(true)`, `modeChanged`). A call that fails emits
+- When waiting ends, the pending values are sent in the order P9-S1 E1 rules (the design: model,
+  effort, mode), one after the other, each as today's call does with its usual events (`models`
+  through `updateModels(true)`, `modeChanged`). A call that fails emits
   `{ kind: "notice", text: "Could not set the <model | effort | mode>: <reason>" }` and the rest go
   on. Nothing that was not asked is sent.
-- After the answer every call goes straight through and answers `{ queued: false }`.
+- **A prompt sent while any option is pending** answers as today, but its user message is pushed
+  into the agent's input only after every pending option has been sent and has answered or failed.
+  Messages keep their order. With nothing pending, a prompt is pushed at once, as today.
+- After waiting ends every call goes straight through and answers `{ queued: false }`.
 - The applied settings (`getSettings`) are still asked at the start; the display waits at most
   `SETTINGS_READ_TIMEOUT_MS` as today, but an answer that arrives later, up to `SETTINGS_LATE_MS`
   (120,000 ms) after the ask, is applied under today's ranking (an answer is older than any pick
   made after its ask). An answer past that limit is dropped.
-- A closed session drops its pending values.
+- Once a mode is pending, `settingsMode` is not emitted.
+- A closed session drops its pending values and any held message, as a closed session drops input
+  today.
 
 ### UI
 
 - The reducer handles `optionsQueued`: the pending values show at once in the state's `mode`,
   `model` and `effort`, and `pendingOptions` keeps which are pending until the agent's own `models`
-  or `modeChanged` event for that kind.
+  or `modeChanged` event for that kind. A `settingsMode` that arrives while a mode is pending is
+  ignored.
 - `ChatView` passes `lastModels(key)` as the model list while the session has none from the agent,
   marking it `modelsKnown: "last"`; the agent's list replaces it and is remembered
   (`rememberModels`). `modelCache.ts` keeps at most `MODEL_CACHE_KEYS_MAX` keys (least recently
   written dropped first) of at most `MODEL_CACHE_ROWS_MAX` rows, `MODEL_CACHE_BYTES_MAX` bytes in
-  all (a list that would pass it is not kept), in the webview's storage under
-  `peroun.models.last`; only each row's value, display name, description and effort levels; a read
-  that fails or does not parse answers `null`.
+  all (a list that would pass it is not kept), in the webview's storage under `peroun.models.last`;
+  only each row's value, display name, description and effort levels; a read that fails or does not
+  parse answers `null`.
 - The mode pill shows "Default" when no mode is known yet (value `default`), and can be picked.
 - A pill whose value is pending has the tooltip "Applies when the agent is ready" and the hidden
   status line says "Mode: Plan, applies when the agent is ready". A model list marked "last" has
@@ -72,7 +82,7 @@ limit).
   and its menu holds one disabled line "The agent has not listed its models yet".
 - The composer's status line says "Starting the agent…" once the session has been open
   `AGENT_START_NOTE_MS` (1,000 ms) without the agent's answer (no `models` and no `ready` event),
-  and clears when either arrives. A send meanwhile works as today.
+  and clears when either arrives.
 
 ## Interfaces
 
@@ -81,6 +91,7 @@ limit).
 setMode(mode: PermissionMode): Promise<{ queued: boolean }>;
 setModel(model: string): Promise<{ queued: boolean }>;
 setEffort(level: string): Promise<{ queued: boolean }>;
+prompt(text: string, extra?: PromptExtra): Promise<void>;   // unchanged signature
 // sidecar/src/claude/limits.ts
 export const SETTINGS_LATE_MS = 120_000;
 // app/ui/src/releaseLimits.ts
@@ -96,7 +107,8 @@ export function lastModels(key: string): ModelOption[] | null;
 ```
 
 The sidecar's tests use the existing fake `queryFn` of `sidecar/tests/` with a `supportedModels`
-that resolves when the test says, and an injected clock for the late answer.
+that resolves (or rejects) when the test says, a log of every control call and of every user
+message the fake reads from the input stream, and an injected clock for the late answer.
 
 ## Tests
 
@@ -108,14 +120,23 @@ that resolves when the test says, and an injected clock for the late answer.
 - `bypass_is_refused_before_queueing`: `setMode("bypassPermissions")` while waiting is refused and
   keeps nothing; an unknown effort likewise.
 - `nothing_is_sent_unasked`: with no pick while waiting, the answer sends no mode, model or level.
-- `a_failed_pending_option_is_a_notice`: a pending model the fake refuses gives the notice and the
-  pending mode is still sent.
+- `a_prompt_while_waiting_follows_the_pending_options`: `setMode("plan")` then a prompt while
+  waiting; after `supportedModels` resolves, the fake's log shows `setPermissionMode("plan")`
+  answered before it reads the user message; two prompts keep their order.
+- `a_prompt_without_pending_options_goes_at_once`: with nothing pending, the fake reads the message
+  before `supportedModels` resolves.
+- `waiting_ends_when_supported_models_fails`: a rejected `supportedModels` (and a fake without it)
+  sends the pending options at once, then the held message.
+- `a_failed_pending_option_is_a_notice`: a pending model the fake refuses gives the notice, and the
+  pending mode and the held message still go.
 - `after_the_answer_calls_go_straight_through`: after the answer a pick calls the agent at once and
   answers `{ queued: false }`.
 - `a_late_settings_answer_counts`: `getSettings` answering at 5 s (injected clock) sets the effort;
   a pick made after the ask still wins over it.
 - `an_answer_past_the_late_limit_is_dropped`: at `SETTINGS_LATE_MS` it counts, at
   `SETTINGS_LATE_MS + 1` it does not.
+- `a_pending_mode_wins_over_the_settings_mode`: a settings read that finishes after a mode pick
+  emits no `settingsMode`; the reducer ignores one while a mode is pending.
 - `pills_show_before_the_agent_answers` (UI): a new session with no events shows the mode pill
   "Default" and, with a kept list, the model and effort pills; picking a mode calls `agentSetMode`.
 - `last_known_models_are_kept_per_agent_and_profile`: two profiles keep their own lists; the

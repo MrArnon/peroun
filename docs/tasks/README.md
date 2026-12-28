@@ -243,7 +243,7 @@ files, not the table.
 | [P9-T10](P9-T10-resizable-panes.md) | Resizable panes | plan-9-release-1-0 | todo | P9-T02 |
 | [P9-T11](P9-T11-drag-from-the-file-tree.md) | Drag from the file tree | plan-9-release-1-0 | todo | P9-T10 |
 | [P9-T12](P9-T12-nested-repositories-in-the-tree.md) | Nested repositories in the tree | plan-9-release-1-0 | todo | P9-T11 |
-| [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) | The page policy and files from outside | plan-9-release-1-0 | todo | P9-T02 |
+| [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) | The page policy, declared types and files from outside | plan-9-release-1-0 | todo | P9-T02 |
 | [P9-T14](P9-T14-open-with.md) | Open with | plan-9-release-1-0 | todo | P9-T13 |
 | [P9-T15](P9-T15-notifications.md) | Notifications | plan-9-release-1-0 | todo | P9-T02 |
 | [P9-T16](P9-T16-verification-and-1-0-0.md) | Verification and 1.0.0 | plan-9-release-1-0 | todo | P9-T04, P9-T06, P9-T09, P9-T12, P9-T14, P9-T15 |

@@ -10,22 +10,30 @@ feat_commit: null
 
 # P9-T16: Verification and 1.0.0
 
-Runs on the integration branch after every lane of Plan 9 has merged; Plan 4b is already there
-(`lane/p4b-int`, built and verified, not tagged). It verifies everything since 0.12.0 in **one**
-round and releases it as **1.0.0**: it supersedes Plan 4b's release task P4-T37, whose checks it
-runs unchanged beside Plan 9's. The browser demo with the test browser driver, headless, is used for
-the visual checks, as for 0.11.0. Tag and push without asking, as the owner said for each release.
+Runs on `lane/p9-int` after every lane of Plan 9 has merged; Plan 4b is already in its base (`main`
+at `26bf67d5`, merged at `7f82f3f9`, gates recorded at `0715d3f4`). It verifies everything since
+0.12.0 in **one** round and releases it as **1.0.0**: it supersedes Plan 4b's release task P4-T37,
+whose checks it runs unchanged beside Plan 9's. The browser demo with the test browser driver,
+headless, is used for the visual checks, as for 0.11.0. Tag and push without asking, as the owner
+said for each release, within the release rule.
+
+**The release rule (the owner's, binding).** P9-T16 tags v1.0.0 on a remote branch `release/1.0.0`
+and runs the release workflow there, so installers are built for the owner's manual test. The
+remote main, the tap, the bucket and the README's download links stay on 0.12.0 until the owner
+merges; P9-T16 does not push main or update them.
 
 ## Files
 
-- Create: `docs/verification/plan-9.md`, `app/src-tauri/tests/release_end_to_end.rs` (below)
-- Modify: `docs/verification/plan-4b.md` (every **TBD** filled from this round; its version line
-  says 1.0.0), `app/ui/src/demo/**` (Plan 9's scenes and the mocked core's answers for the new
-  commands), `app/ui/tests/demo/**` (their keys),
-  `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`,
-  `README.md`, `docs/images/**`, `CHANGELOG.md`, `changelog.d/**` (fragments removed),
-  `docs/tasks/*.md` front matter, `docs/tasks/P4-T37-…` and `P4-T20-…` (done, with this task's
-  commits)
+- Create: `docs/verification/plan-9.md`, `app/src-tauri/tests/release_end_to_end.rs`,
+  `app/ui/tests/p9-release/**` (below)
+- Modify: `docs/verification/plan-4b.md` (its gates are recorded on `main`; its version line becomes
+  "released in 1.0.0, not 0.13.0", and its release rows record this round's tag and workflow),
+  `app/ui/src/demo/**` (Plan 9's scenes and the mocked core's answers for the new commands),
+  `app/ui/tests/demo/**` (their keys), `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
+  `CONTEXT.md`, `docs/architecture.md`, `README.md` (features, screenshots and their alt texts; not
+  the download links or the versions in the install commands), `docs/images/**`, `CHANGELOG.md`,
+  `changelog.d/**` (fragments removed), `docs/tasks/*.md` front matter, P4-T37 and P4-T20 (done,
+  with this task's commits)
 - Version 1.0.0 in the files the previous release changed, plus
   `crates/{peroun-reader,peroun-reader-protocol,peroun-test-tools}/Cargo.toml` (Plan 4b's crates)
 - Screenshots for review stay outside the repository (`/tmp/peroun-1-0-shots/`); only the README's
@@ -44,7 +52,7 @@ synthetic names served by the demo's mocked core, each reachable as `demo.html?s
 | --- | --- |
 | `p9-new-session` | A new session before the agent answered: "Default" mode, the last known models and effort, a pick pending, "Starting the agent…" |
 | `p9-slash` | `/dra` typed, the plugin command `demo-tools:draft-notes` listed first |
-| `p9-two-widths` | Two panes of different widths, the same message box height, pills cut in the narrow one |
+| `p9-two-widths` | Two panes of different widths, the same message box height, pills cut in the narrow one, the model menu open in the narrow one |
 | `p9-context` | The context line at 23 % and a second session at 85 % |
 | `p9-tools-folded` | A turn with an edit ("+12 −3"), a write ("40 lines") and a shell call, all folded |
 | `p9-tasks-bar` | The tasks bar with a subagent, a shell command and a workflow running and two finished, the panel open |
@@ -57,26 +65,30 @@ synthetic names served by the demo's mocked core, each reachable as `demo.html?s
 | `p9-nested` | The tree with two nested repositories, their own marks, one "Not checked" |
 | `p9-link-menu` | A chat link's menu with "Open with…" |
 | `p9-notify` | Settings → Notifications with the in-front switch, the test counting down, and an in-window notice |
+| `p9-html-styles` | An HTML file with inline styles, an outside stylesheet and a script: the inline styles show, nothing loads or runs |
 
 ### Browser checks
 
-On the demo build with the test browser driver, headless, **served with the app's page policy as a
-response header** (the policy `page_policy_keeps_inline_styles` pins): every Plan 4b scene, every
-Plan 9 scene, plus `chat`, `settings` and `editor`, in light and dark, at 1280×800, 900×700 and
-1280×1200; the page-scroll assertions of P3-T18 at each size; P4-T37's no-overflow checks; in every
-scene `bareControls` (P9-T08's helper) finds no control in the browser's own look; in
-`p9-two-widths` the two message boxes have equal heights and each toolbar is one row, also at 320
-and 480 px pane widths; in `p9-find` the editor's text is visible (its first line's box lies right
-of the gutter) and the panel's computed styles use the app's tokens; the network log of a fresh load
-shows none of P4-T37's lazy chunks nor `treeDrag`, `NoticeSlot`, `openWith`, `TasksPanel`; with each
-scene open the log shows no request outside the app's origin, and neither while the check interacts:
-P4-T37's interactions, then typing `/dra`, picking a mode in `p9-new-session`, opening a folded
-edit, a chip in `p9-tasks-bar`, next and previous in `p9-find`, a divider's keys, the link menu, the
-test countdown's Cancel. Findings are fixed in one wave and shot again.
+On the demo build with the test browser driver, headless, **served with the framework's served page
+policy as a response header** (the string `page_policy_keeps_inline_styles` reads from the asset
+resolver, not the config's `csp`): every Plan 4b scene, every Plan 9 scene, plus `chat`, `settings`
+and `editor`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page-scroll assertions of
+P3-T18 at each size; P4-T37's no-overflow checks; in every scene P9-T08's `bareControls` finds no
+control in the browser's own look; in `p9-two-widths` the two message boxes have equal heights,
+each toolbar is one row, also at 320 and 480 px pane widths, and the open model menu is wholly
+visible; in `p9-find` the editor's text is visible (its first line's box lies right of the gutter)
+and the panel's computed styles use the app's tokens; in `p9-html-styles` the inline styles apply
+and the network log shows no request for the outside stylesheet and no script runs; a fresh load
+of the `chat` scene without tasks shows none of P4-T37's lazy chunks nor `PaneDividers`, `treeDrag`,
+`NoticeSlot`, `openWith`, `TasksPanel`; with each scene open the log shows no request outside the
+app's origin, and neither while the check interacts: P4-T37's interactions, then typing `/dra`,
+picking a mode in `p9-new-session`, opening a folded edit, a chip in `p9-tasks-bar`, next and
+previous in `p9-find`, a divider's keys, the link menu, the test countdown's Cancel. Findings are
+fixed in one wave and shot again.
 
 ### Cross-lane tests
 
-Plan 4b's `app/src-tauri/tests/follow_up_end_to_end.rs` (on the branch) runs as it is. New, in
+Plan 4b's `app/src-tauri/tests/follow_up_end_to_end.rs` (on `main`) runs as it is. New, in
 `app/src-tauri/tests/release_end_to_end.rs`, with temporary folders and a test repository made with
 git:
 
@@ -85,69 +97,87 @@ git:
 - `nested_repository_diff_end_to_end`: an outer repository holding a nested one; the nested file's
   `file_facts` (lane C) and `files_list_with`'s `repo` flag (lane D) agree on the nested folder, and
   `git_file_diff_full` there counts the change.
-- `tree_drop_attaches_end_to_end` (Vitest, `app/ui/tests/p9-release/`): lane D's drag over lane A's
-  composer attaches through `attachmentAddPaths`, and with Shift inserts the mention at the caret.
+- `tree_drop_attaches_end_to_end`: the real `attachment_add_tree_paths` path (`admit_tree_paths`,
+  then the attachment store) attaches a file of a known folder to an open session and refuses one
+  outside it; and in `app/ui/tests/p9-release/`, lane D's drag over lane A's composer calls
+  `attachmentAddTreePaths` with the path, and with Shift inserts the mention at the caret.
 - `windows_outside_args_end_to_end` (`#[cfg(windows)]`, hosted runner): an argument list as the
-  installer's "Open with" passes it opens the file through the log.
+  installer's "Open with" command line passes it opens the file through the log.
 
 ### Manual checks added to P2-T16
 
 A "Release 1.0" list, on macOS, Windows and Linux, from P9-S1 E9: a new session in a folder whose
-start hooks take seconds (pills at once, a pick applied when the agent answers); slash commands of
-the owner's plugins; two panes of different widths; the editor's text and find bar in the real app;
-the tasks bar with a real subagent and a background shell command; files from the system's file
-manager ("Open with" → Peroun) and from `open -a Peroun <file>` and a second launch; "Open with…"
-from a link; notifications with Peroun behind, in front with the switch on and off, and the test
-with the countdown; dividers and tree drags; nested repositories' marks. Plus P4-T37's "Viewers
-follow-up" list and its carried rows, unchanged.
+start hooks take seconds (pills at once, a pick applied when the agent answers, a message sent right
+after a mode pick running in that mode); slash commands of the owner's plugins; two panes of
+different widths with a pill's menu open; the editor's text and find bar in the real app; the tasks
+bar with a real subagent and a background shell command; files from the system's file manager
+("Open with" → Peroun), from `open -a Peroun <file>` with Peroun closed and running, and a second
+launch; after installing, a `.json` and a `.pdf` file's default app unchanged on Windows and Linux;
+"Open with…" from a link (the Windows dialog in front and modal); notifications with Peroun behind,
+in front with the switch on and off, and the test with the countdown; dividers in a narrow window;
+tree drags; nested repositories' marks. Plan 4b's list is retitled "Viewers follow-up (1.0.0)", its
+row "About Peroun shows 0.13.0" becomes "About Peroun shows 1.0.0", and its carried rows stay.
 
 ### Release
 
-- Gates on the merged branch: `cargo xtask check`, `cargo xtask linux` and `cargo xtask
-  windows-check`, each with its result and duration; the hosted Windows runner's result for the
-  Windows-only tests (P4-T37's list, then `windows_args_with_drive_and_unc_paths`,
-  `open_with_dialog_gets_the_plain_path` and `windows_outside_args_end_to_end`); the gate's two test
-  invocations each with their marker test, as P4-T37 says.
+- Gates on `lane/p9-int`: `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`,
+  each with its result and duration; the hosted Windows runner's result for the Windows-only tests
+  (P4-T37's list, then `windows_args_with_drive_and_unc_paths`,
+  `windows_installer_never_sets_a_default`, `open_with_dialog_gets_the_parent_and_plain_path` and
+  `windows_outside_args_end_to_end`); the gate's two test invocations each with their marker test,
+  as P4-T37 says.
 - Bundle table: initial JS and CSS and every new and grown chunk (gzip -9), with the change from
-  0.12.0; initial JS within Plan 9's cap (no net growth over P9-S1 M1's measure, at most 173,824 B);
-  the gate reports no lazy chunk without a budget.
+  0.12.0; initial JS within Plan 9's cap (173,447 B); the gate reports no lazy chunk without a
+  budget.
 - Binary table as P4-T37 says (the release app binary on macOS arm64 against 0.12.0, file size only,
   never run; `peroun-reader` per target; installers; `app_tree_has_no_parquet` per target).
 - Product-name sweep, as in P3-T18, over every line added since 0.12.0.
 - README: every feature line checked against the app as the demo shows it (the Plan 4b features and
   Plan 9's: options before the first turn, the tasks bar, folded tool rows, Open with, files from
-  outside, resizable panes, tree drags, nested repositories, notifications in front); the version in
-  the Linux commands; the screenshots that no longer match the app taken again from the demo,
-  headless, at 1280×800: `chat-light.png` and `chat-dark.png` (the `chat` scene with the file tree
-  open and the tasks bar), `model-menu-light.png` (the `model-menu` scene), and a new
-  `viewer-light.png` (a table or the PDF outline), each under 300 KB; their alt texts updated.
-- `docs/verification/plan-4b.md` completed in this round (its version line: released in 1.0.0, not
-  0.13.0); `docs/verification/plan-9.md` in the shape of `plan-8.md`: date, machine, commit range,
-  plan link; features, tasks, probe facts, gates, bundle, binary, browser checks and findings,
-  cross-lane tests, the manual checks added; the bugs with their causes and fixes; known limits (at
-  least: a pick before the agent answers applies a few seconds later and a refused one arrives as a
-  notice; the last known models can be a release old; slash matching ignores descriptions; tool rows
-  start folded with no setting; ambient tasks show only in the panel; nested repositories past 16
-  per tree show no marks; files from outside are their own root, at most 20 at once, folders
-  refused; "Open with…" is macOS and Windows only, the macOS picker lists applications as files; on
-  macOS no banner shows while Peroun is in front, the in-window notice does; the page allows inline
-  styles, as its policy always said).
-- `CONTEXT.md` gains Pending option, Tasks bar, Nested repository, File from outside, In-window
-  notice; `docs/architecture.md` the outside log, the page policy and the pending options.
+  outside, resizable panes, tree drags, nested repositories, notifications in front); the
+  screenshots that no longer match the app taken again from the demo, headless, at 1280×800:
+  `chat-light.png` and `chat-dark.png` (the `chat` scene with the file tree open and the tasks bar),
+  `model-menu-light.png` (the `model-menu` scene), and a new `viewer-light.png` (a table or the PDF
+  outline), each under 300 KB; their alt texts updated. The download links and the versions in the
+  install commands stay on 0.12.0 (the release rule).
+- `docs/verification/plan-4b.md`: its version line says released in 1.0.0, not 0.13.0, and its
+  release rows record this round's tag and workflow. `docs/verification/plan-9.md` in the shape of
+  `plan-8.md`: date, machine, commit range, plan link; features, tasks, probe facts, gates, bundle,
+  binary, browser checks and findings, cross-lane tests, the manual checks added; the bugs with
+  their causes and fixes; known limits (at least: a pick before the agent answers applies a few
+  seconds later, a message sent meanwhile waits for it, and a refused pick arrives as a notice; the
+  last known models can be a release old; slash matching ignores descriptions; tool rows start
+  folded with no setting; ambient tasks show only in the panel; nested repositories past 16 per tree
+  show no marks; files from outside are their own root, at most 20 at once, folders refused; on
+  Linux Peroun is listed only under "Open with other application"; "Open with…" is macOS and Windows
+  only, the macOS picker lists applications as files, and programs and aliases are refused; on macOS
+  no banner shows while Peroun is in front, the in-window notice does; the page allows inline
+  styles, as its policy always said); and **the owner's steps after the merge**: merge
+  `release/1.0.0` into `main` and push it; mark the GitHub release v1.0.0 as the latest and not a
+  pre-release (`gh release edit v1.0.0 --prerelease=false --latest`); update the tap and the bucket
+  as `docs/publishing.md` says; update the README's download links and install commands to 1.0.0 in
+  a `docs:` commit.
+- `CONTEXT.md` gains Pending option, Tasks bar, Nested repository, File from outside, Tree attach,
+  In-window notice; `docs/architecture.md` the outside log, the page policy, the tree attach command
+  and the pending options.
 - Carried from Plan 4b's merge (P4-T37's Steps), each named in `plan-4b.md`: the owner's
   `real_query_tool_lockdown` run and the early tab drag (P2-T16 rows), the coverage floor's
   exemptions of `peroun-test-tools` and `peroun-reader`, the `windows` feature
-  `Win32_System_SystemServices` in `peroun-winproc`, the reader's standard error kept as the final
-  review ruled.
+  `Win32_System_SystemServices` in `peroun-winproc`, and the reader's standard error read and
+  dropped, never copied to the app's (the final review's amendment 6).
 - `cargo xtask changelog 1.0.0`: one `[1.0.0]` section from Plan 4b's and Plan 9's fragments; delete
   the fragments it lists; the version 1.0.0; `cargo xtask tasks`; P4-S2, P4-T21 to P4-T37, P4-T20,
   P9-S1 and P9-T02 to P9-T16 and the umbrella P9-T01 done.
-- Commits: `test(P9-T16): cross-lane release tests`, `docs(P9-T16): Plan 4b and Plan 9 verification,
-  manual checks and README`, then `chore(P9-T16): release 1.0.0`.
-- Push `main`, then `git tag v1.0.0 && git push origin v1.0.0`; watch the release workflow until it
-  publishes "Peroun 1.0.0" with `peroun-reader` inside each installer (and as `peroun-reader.exe` in
-  the portable Windows archive) and the document types in each bundle; then the tap and bucket as
-  `docs/publishing.md` says, and the README's download links in a `docs:` commit, pushed.
+- Commits on `lane/p9-int`: `test(P9-T16): cross-lane release tests`, `docs(P9-T16): Plan 4b and
+  Plan 9 verification, manual checks and README`, then `chore(P9-T16): release 1.0.0`.
+- Push: `git push origin lane/p9-int:refs/heads/release-dry/1.0.0` and watch the dry run as
+  `docs/publishing.md` says, then delete that branch; `git push origin
+  lane/p9-int:refs/heads/release/1.0.0`; `git tag v1.0.0` on that commit and `git push origin
+  v1.0.0`; watch the release workflow until it publishes "Peroun 1.0.0" with `peroun-reader` inside
+  each installer (and as `peroun-reader.exe` in the portable Windows archive), the document types in
+  the macOS bundle and the "Open with" hook in the Windows installers; then at once `gh release edit
+  v1.0.0 --prerelease --latest=false`, so `releases/latest` and the README's links stay on 0.12.0.
+  No push of `main` (local or remote), no tap or bucket update, no README link change.
 
 ## Tests
 
@@ -155,10 +185,12 @@ The demo scene keys and the cross-lane tests above; the rest is the checklist.
 
 ## Steps
 
-- [ ] Gates on the merged branch; bundle and binary tables.
-- [ ] Demo scenes and keys; browser checks with the page policy and the interactions; one wave of
+- [ ] Gates on `lane/p9-int`; bundle and binary tables.
+- [ ] Demo scenes and keys; browser checks with the served policy and the interactions; one wave of
   fixes; shots again.
 - [ ] The cross-lane tests, green, the Windows one on the hosted runner.
-- [ ] README with its screenshots; verification documents; P2-T16 lists; `CONTEXT.md`, architecture.
+- [ ] README with its screenshots (links untouched); verification documents with the owner's steps;
+  P2-T16 lists; `CONTEXT.md`, architecture.
 - [ ] Changelog and version; task statuses; the three commits.
-- [ ] Push, tag, release workflow, tap, bucket, README links.
+- [ ] Dry run, `release/1.0.0`, tag, release workflow, pre-release mark. Report the branch, the tag,
+  the release page and the installers to the owner.

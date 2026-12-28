@@ -31,6 +31,8 @@ counting housekeeping tasks.
   `workflow` with `workflowName` from `workflow_name` (cleaned, at most `MAX_NAME` characters), the
   monitor and tool-server types P9-S1 E3 records → `monitor`; every other type → `other` with
   `typeWord` the raw type (cleaned, at most `MAX_NAME`).
+- Foreground subagents count as P9-S1 E3 rules (spec Decision 50): if the agent sends task frames
+  for them they show in the bar like background ones; if not, the bar shows background work only.
 - `ambient` from the frame's `ambient` (and `true` for `skip_transcript` tasks), `parentTaskId` from
   `parent_task_id` when it passes `isTaskId`.
 

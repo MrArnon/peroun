@@ -33,21 +33,22 @@ every run-time style apply.
 
 - The editor's search extension is set up with `createPanel` building Peroun's panel at the top of
   the editor:
-  - Row 1: the find field (`aria-label="Find"`, placeholder "Find"), toggle buttons Aa ("Match
-    case"), ab ("Whole word"), .* ("Regular expression") with `aria-pressed`, the match count
-    ("3 of 12", "No matches", nothing while the field is empty) in a `status` region, icon buttons
-    "Previous match" (chevron up) and "Next match" (chevron down), "Select all matches", and
-    "Close" (×).
+  - Row 1: the find field (`aria-label="Find"`, placeholder "Find", the library's `main-field`
+    attribute, so the library focuses it, and its value from `getSearchQuery` when the panel opens),
+    toggle buttons Aa ("Match case"), ab ("Whole word"), .* ("Regular expression") with
+    `aria-pressed`, the match count ("3 of 12", "No matches", nothing while the field is empty) in a
+    `status` region, icon buttons "Previous match" (`chevron-down` turned up in CSS) and "Next
+    match" (`chevron-down`), "Select all matches", and "Close" (×).
   - Row 2, only while the editor is in edit mode: the replace field (`aria-label="Replace"`),
     "Replace" and "Replace all" as compact text buttons.
 - The fields drive the library's query (`setSearchQuery` with `SearchQuery`); the buttons call the
   library's `findPrevious`, `findNext`, `selectMatches`, `replaceNext`, `replaceAll` and
   `closeSearchPanel`. The keys stay the library's: Enter next, Shift+Enter previous, Escape closes
-  and returns focus to the text, Mod+F opens with the selection as the query.
+  and returns focus to the text, Mod+F opens the panel and focuses the find field with the selection
+  as its value.
 - Look: one or two compact rows on `--surface-bg` with a bottom border, fields and buttons in the
-  app's control look (tokens, `--radius-control`, focus ring), icons from `ui/icons` (no new
-  glyph), light and dark.
-  No text button keeps the browser's look.
+  app's control look (tokens, `--radius-control`, focus ring), icons from `ui/icons` (no new glyph),
+  light and dark. No text button keeps the browser's look.
 - The match count follows each change of the query or the text, at most every animation frame.
 
 ## Interfaces
@@ -66,6 +67,8 @@ export function matchCount(state: EditorState, query: SearchQuery, cap?: number)
 
 - `find_bar_is_peroun_s_own`: opening search shows the panel with the named controls above, and no
   element of the library's own panel (`.cm-search` children named "next", "previous").
+- `mod_f_focuses_the_find_field_with_the_selection`: with a word selected, Mod+F opens the panel
+  and the find field has focus and that word.
 - `find_bar_keys_match_the_library`: Enter moves to the next match, Shift+Enter to the previous,
   Escape closes and focuses the text.
 - `toggles_set_the_query`: each toggle sets its flag on the library's query and its `aria-pressed`.

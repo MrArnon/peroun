@@ -37,11 +37,12 @@ the leftover disabled look for `aria-disabled`.
   value starts empty.
 - `ui/controls.css` (imported by `main.tsx`, so part of the first CSS) gives
   `:where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea)`
-  the app's control look: `font: inherit`, 1 px `--border-strong` border, `--radius-control`,
-  padding 2 px `--space-2`, `--surface-1-bg` and `--surface-1-fg`; hover border `--accent-bg`;
+  the app's control border and shape: `font: inherit`, 1 px `--border-strong` border,
+  `--radius-control`, padding 2 px `--space-2`; hover border `--accent-bg`;
   `:focus-visible` the app's focus ring; `:disabled` and `[aria-disabled="true"]` in
   `--disabled-bg` and `--disabled-fg` with the default cursor. Zero specificity, so every existing
-  rule wins.
+  rule wins. Its background and text stay the ones `App.css`'s element rule gives every control
+  (`--bg`, `--fg`), which outranks a zero-specificity rule anyway.
 - The transcript header's two buttons take `toolbar-button`.
 - A sweep: every component's bare buttons and fields, as rendered in the demo's scenes, show the
   app's look; any that still show the browser's (found by the check below) get a class or a rule.
@@ -61,10 +62,12 @@ export function bareControls(root: ParentNode, style: (el: Element) => CSSStyleD
   value whose stylesheet rule gives it no growth (`flex` none or not matched by the grow rule).
 - `include_placeholder_is_an_example`: its placeholder is "e.g. src/**/*.ts" and its label "Files to
   include".
-- `no_bare_control_keeps_the_browser_look`: `controls.css` styles `button`, text inputs, `select`
-  and `textarea` with the tokens above at zero specificity; and in the demo's `chat`, `settings`,
-  `editor` and transcript scenes rendered in jsdom with the app's CSS, `bareControls` finds none
-  (the release round repeats it headless in every scene).
+- `controls_have_the_app_rules`: `controls.css` gives `button`, text inputs, `select` and
+  `textarea` a border, radius, padding, focus and disabled rule with the tokens above at zero
+  specificity (checked over the parsed stylesheet; jsdom has no browser stylesheet, so a computed
+  check there could not fail). `bareControls` itself is tested on synthetic computed styles, and the
+  release round runs it headless in every scene, which is what proves no control keeps the
+  browser's look.
 - `aria_disabled_looks_disabled`: a button with `aria-disabled="true"` gets the disabled tokens.
 - `transcript_buttons_use_the_app_style`: both header buttons carry `toolbar-button`.
 

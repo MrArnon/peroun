@@ -25,6 +25,8 @@ that brings it back:
   signed app.
 - "Open with…" on Linux: when the owner uses Peroun on a Linux desktop and asks; the desktop
   portal's chooser needs a file descriptor passed over the session bus.
+- Declared types on Linux (a `MimeType` line): when desktops honour a "not default" mark, or the
+  owner asks for Peroun in the short "Open with" list.
 - Folders opened from outside as known folders: when the owner asks, with Plan 1's known-folder
   rules reviewed.
 - A tasks count for all sessions in the status bar: when the owner asks after using the bar.

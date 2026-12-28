@@ -34,8 +34,8 @@ the chat. Groups of lookups start folded. Permission cards show the diff they as
   `WebSearch`, the subagent tool, the to-do tool, tool-server tools (`mcp__<server>__<tool>`), other
   agents' tool kinds and any unknown name. The diff chunk loads only when an edit's row first opens.
 - A file change's row shows its size folded, from the texts it carries: "+12 −3" for an edit or a
-  multi-edit (lines of the new and old texts, counted as the diff would show them, without loading
-  the diff), "12 lines" for a write. The counts sit after the file link, in `--muted-fg`, and are
+  multi-edit (the raw line counts of the new and old texts, without loading the diff), "12
+  lines" for a write. The counts sit after the file link, in `--muted-fg`, and are
   part of the toggle's accessible description ("12 lines added, 3 removed").
 - Opening the row shows the diffs first, then the output, as today.
 - Permission cards are not tool rows: their diff stays open.

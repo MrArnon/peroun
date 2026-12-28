@@ -30,8 +30,8 @@ The umbrella for Plan 9. It is done when P9-T16 is.
   - [P9-T10](P9-T10-resizable-panes.md) Resizable panes
   - [P9-T11](P9-T11-drag-from-the-file-tree.md) Drag from the file tree
   - [P9-T12](P9-T12-nested-repositories-in-the-tree.md) Nested repositories in the tree
-  - [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) The page policy and files from
-    outside
+  - [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) The page policy, declared types and
+    files from outside
   - [P9-T14](P9-T14-open-with.md) Open with
   - [P9-T15](P9-T15-notifications.md) Notifications
   - [P9-T16](P9-T16-verification-and-1-0-0.md) Verification and 1.0.0
