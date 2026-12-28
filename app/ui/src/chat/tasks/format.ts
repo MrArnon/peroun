@@ -37,8 +37,33 @@ const WORDS: Record<TaskStatus, string> = {
 
 export const statusWord = (s: TaskStatus): string => WORDS[s];
 
+const named = (kind: string, name: string | null): string => (name ? `${kind}: ${name}` : kind);
+
 export function kindLine(t: TaskInfo): string {
   if (t.kind === "shell") return "Shell command";
-  if (t.kind === "subagent") return t.subagentType ? `Subagent: ${t.subagentType}` : "Subagent";
-  return "Task";
+  if (t.kind === "subagent") return named("Subagent", t.subagentType);
+  if (t.kind === "workflow") return named("Workflow", t.workflowName);
+  if (t.kind === "monitor") return "Monitor";
+  return named("Task", t.typeWord);
+}
+
+const KINDS: Record<TaskInfo["kind"], string> = {
+  shell: "Shell",
+  subagent: "Subagent",
+  workflow: "Workflow",
+  monitor: "Monitor",
+  other: "Task",
+};
+
+/** A chip's words, such as "Subagent: reviewer" or "Shell: npm test". */
+export function chipLabel(t: TaskInfo): string {
+  const name =
+    t.kind === "subagent"
+      ? t.subagentType
+      : t.kind === "workflow"
+        ? t.workflowName
+        : t.kind === "other"
+          ? t.typeWord
+          : null;
+  return `${KINDS[t.kind]}: ${name || t.description || "Untitled task"}`;
 }

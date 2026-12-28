@@ -3,6 +3,7 @@ import {
   act,
   type ByRoleOptions,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -100,6 +101,16 @@ const STATES: Partial<Record<AgentScene, () => void>> = {
   },
 };
 
+// Tool rows start folded; the scene's key is the diff an opened edit row shows.
+const openToolRows = () =>
+  waitFor(() => {
+    const folded = screen
+      .queryAllByRole("button", { expanded: false })
+      .filter((b) => b.closest(".tool-card") !== null);
+    for (const row of folded) fireEvent.click(row);
+    expect(screen.getByRole("figure", { name: "Diff" })).toBeInTheDocument();
+  });
+
 beforeEach(() => {
   localStorage.clear();
   installMatchMedia(false);
@@ -136,6 +147,7 @@ test.each([...AGENT_STATES])(
     await act(async () => {});
 
     await STEPS[state]?.();
+    if (state === "agent-turn") await openToolRows();
 
     const { role, options, text } = KEY[state];
     expect(await screen.findByRole(role, options, { timeout: 3000 })).toBeInTheDocument();

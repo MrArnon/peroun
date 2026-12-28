@@ -156,6 +156,8 @@ test("chat_parts_load_lazily", async () => {
 
   const { ToolCard } = await import("../../src/chat/ToolCard");
   render(<ToolCard item={editTool} />);
+  expect(screen.queryByText("Loading changes…")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { expanded: false }));
   expect(screen.getByText("Loading changes…")).toBeInTheDocument();
   expect(screen.queryByRole("figure", { name: "Diff" })).not.toBeInTheDocument();
   await act(async () => gates.diff.open());

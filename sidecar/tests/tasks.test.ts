@@ -112,6 +112,7 @@ test("subagent_is_told_apart", () => {
       kind: "shell",
       toolUseId: "toolu_fixture_0005",
       backgrounded: false,
+      parentTaskId: "afix000000000001",
     }),
   );
 
@@ -166,6 +167,7 @@ test("subagent_is_told_apart", () => {
       kind: "other",
       toolUseId: null,
       backgrounded: false,
+      typeWord: "fake_type",
     }),
   );
 });

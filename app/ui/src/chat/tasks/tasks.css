@@ -60,7 +60,8 @@
   margin: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .task-running svg {
+  .task-running svg,
+  .tasks-spin {
     animation: task-spin 1s linear infinite;
   }
 }
@@ -68,4 +69,59 @@
   to {
     transform: rotate(1turn);
   }
+}
+.tasks-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tasks-bar > span {
+  flex: none;
+  color: var(--muted-fg);
+}
+.tasks-bar .tasks-strip {
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 2px;
+}
+.task-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 4em;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  cursor: pointer;
+}
+.task-chip:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+.task-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-chip-time {
+  flex: none;
+  color: var(--muted-fg);
+}
+.tasks-spin {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+.tasks-group {
+  margin: 6px 0 2px;
+  font-size: inherit;
+  color: var(--muted-fg);
 }

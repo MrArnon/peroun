@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { AgentEvent, AgentResponse } from "../agent-types";
+import { FileDiffs } from "./ToolCard";
 
 export type CardProps = {
   event: AgentEvent;
@@ -89,6 +90,7 @@ function PermissionCardBody({
     >
       <div className="card-title">{`Permission requested: ${event.toolName}`}</div>
       <pre className="card-input">{describeInput(event.input)}</pre>
+      <FileDiffs name={event.toolName} input={event.input} epoch="pending" />
       {event.autoModeUnchecked && (
         <p className="card-note">
           Auto mode could not check this call. Allowing it covers this call only.

@@ -1,5 +1,5 @@
 import type { AgentEvent, Block, SlashCommand, TaskInfo } from "../protocol.js";
-import { applyTaskFrame } from "./tasks.js";
+import { applyTaskFrame, MAX_TASKS } from "./tasks.js";
 
 type HeldBlock = { type: string; key: string; block: Block | null };
 
@@ -18,6 +18,8 @@ export type MapState = {
   windowTokens: number | null;
   /** The latest record per task id. */
   tasks: Map<string, TaskInfo>;
+  /** Tool names by call id, newest last; a task frame names only its call. */
+  toolNames: Map<string, string>;
 };
 
 export function createMapState(): MapState {
@@ -27,6 +29,7 @@ export function createMapState(): MapState {
     usedTokens: null,
     windowTokens: null,
     tasks: new Map(),
+    toolNames: new Map(),
   };
 }
 
@@ -153,7 +156,7 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
     case "task_progress":
     case "task_updated":
     case "task_notification": {
-      const task = applyTaskFrame(state.tasks, m);
+      const task = applyTaskFrame(state.tasks, m, state.toolNames);
       return task ? [{ kind: "task", task }] : [otherEvent(m)];
     }
     case "commands_changed":
@@ -248,6 +251,12 @@ function merge(held: HeldBlock[], incoming: HeldBlock[], started: number): HeldB
   return incoming.length > held.length ? incoming : held;
 }
 
+function keepToolName(names: Map<string, string>, id: string, name: string): void {
+  names.delete(id);
+  names.set(id, name);
+  if (names.size > MAX_TASKS) names.delete(names.keys().next().value as string);
+}
+
 function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
   const message = isDict(m.message) ? m.message : {};
   const messageId = str(message.id) ?? state.messageId ?? "";
@@ -255,6 +264,8 @@ function mapAssistant(m: Dict, state: MapState): AgentEvent[] {
   const held = merge(state.held.get(messageId) ?? [], incoming, state.started.get(messageId) ?? 0);
   state.held.set(messageId, held);
   const blocks = held.flatMap((h) => (h.block ? [h.block] : []));
+  for (const b of blocks)
+    if (b.type === "toolUse" && b.id) keepToolName(state.toolNames, b.id, b.name);
   const events: AgentEvent[] = [
     { kind: "assistantMessage", messageId, blocks, nextIndex: held.length },
   ];

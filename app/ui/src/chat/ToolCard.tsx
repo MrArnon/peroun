@@ -31,6 +31,47 @@ function diffs(name: string, input: unknown): { oldText: string; newText: string
   return [];
 }
 
+const lineCount = (text: string) => (text ? text.split(/\r?\n/).length : 0);
+
+export function changeCounts(
+  name: string,
+  input: unknown,
+): { added: number; removed: number; lines: number | null } | null {
+  const list = diffs(name, input);
+  if (!list.length) return null;
+  const sum = (side: "oldText" | "newText") => list.reduce((n, d) => n + lineCount(d[side]), 0);
+  return name === "Write"
+    ? { added: 0, removed: 0, lines: sum("newText") }
+    : { added: sum("newText"), removed: sum("oldText"), lines: null };
+}
+
+const linesWord = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+
+export function FileDiffs({ name, input, epoch }: { name: string; input: unknown; epoch: string }) {
+  const path = str(record(input).file_path);
+  return (
+    <Suspense
+      fallback={
+        <div className="diff diff-line" role="status">
+          Loading changes…
+        </div>
+      }
+    >
+      {diffs(name, input).map((e, n) => (
+        <DiffView
+          // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
+          key={n}
+          path={path}
+          epoch={epoch}
+          oldText={e.oldText}
+          newText={e.newText}
+          lineNumbers={name === "Write"}
+        />
+      ))}
+    </Suspense>
+  );
+}
+
 function summarize(input: unknown): string {
   const o = record(input);
   for (const k of ["command", "file_path", "pattern", "path", "url", "title"]) {
@@ -90,8 +131,15 @@ export function StatusIcon({ status }: { status: ToolStatus }) {
 
 export function ToolCard({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
-  const edits = diffs(item.name, item.input);
-  const path = str(record(item.input).file_path);
+  const counts = changeCounts(item.name, item.input);
+  const size =
+    counts &&
+    (counts.lines === null
+      ? [
+          `+${counts.added} −${counts.removed}`,
+          `${linesWord(counts.added)} added, ${counts.removed} removed`,
+        ]
+      : [linesWord(counts.lines), linesWord(counts.lines)]);
   const summary = summarize(item.input);
   const note = record(item.input).note;
   const target = linkPath(item.input) === summary ? summary : "";
@@ -104,6 +152,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
           type="button"
           className="tool-toggle"
           aria-expanded={open}
+          title={size?.[1]}
           onClick={() => setOpen(!open)}
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} />
@@ -116,35 +165,17 @@ export function ToolCard({ item }: { item: ToolItem }) {
             <FileLink text={target} epoch={epoch} />
           </span>
         )}
+        {size && <span className="tool-summary tool-counts">{size[0]}</span>}
         {typeof note === "string" && (
           <span className="tool-summary tool-note">({visibleText(note)})</span>
         )}
         <StatusIcon status={toolStatus(item)} />
       </div>
-      {edits.length > 0 && (
-        <Suspense
-          fallback={
-            <div className="diff diff-line" role="status">
-              Loading changes…
-            </div>
-          }
-        >
-          {edits.map((e, n) => (
-            <DiffView
-              // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered edits
-              key={n}
-              path={path}
-              epoch={epoch}
-              oldText={e.oldText}
-              newText={e.newText}
-              lineNumbers={item.name === "Write"}
-            />
-          ))}
-        </Suspense>
-      )}
       {open && (
         <div className="tool-detail">
-          {edits.length === 0 && (
+          {counts ? (
+            <FileDiffs name={item.name} input={item.input} epoch={epoch} />
+          ) : (
             <>
               <div className="tool-label">Input</div>
               <pre className="card-input">{stringify(item.input)}</pre>
