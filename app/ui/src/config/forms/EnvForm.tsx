@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { withMarks } from "../../changes/visible";
 import { configMoveKey } from "../configApi";
 import { MAX_ENV_VARS, MAX_PROFILE_NAME_CHARS } from "../limits";
@@ -34,11 +34,13 @@ const nameError = (name: string, count: number) =>
       : null;
 
 function MoveField({
+  id,
   name,
   refusal,
   onAsk,
   onCancel,
 }: {
+  id: string;
   name: string;
   refusal: string | null;
   onAsk(profile: string): void;
@@ -50,7 +52,7 @@ function MoveField({
   const count = Array.from(profile).length;
   const error = nameError(profile, count);
   return (
-    <div className="cfg-move">
+    <div className="cfg-move" id={id}>
       <label className="cfg-field">
         <span>Profile name</span>
         <input
@@ -59,10 +61,11 @@ function MoveField({
           value={profile}
           autoComplete="off"
           aria-invalid={profile !== "" && error !== null}
+          aria-describedby={`${id}-count`}
           onChange={(e) => setProfile(e.target.value)}
         />
       </label>
-      <span className={error !== null && count > 0 ? "cfg-error" : "cfg-count"}>
+      <span id={`${id}-count`} className={error !== null && count > 0 ? "cfg-error" : "cfg-count"}>
         {count}/{MAX_PROFILE_NAME_CHARS}
         {count > 0 && error !== null && ` (${error})`}
       </span>
@@ -100,6 +103,7 @@ export function EnvForm({ view, footer }: BodyProps) {
     })),
   );
   const [moving, setMoving] = useState<number | null>(null);
+  const moveId = useId();
   // asked: the row whose move the core answered last, so its refusal shows on that field only
   const [asked, setAsked] = useState<{ k: number; profile: string } | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -230,6 +234,7 @@ export function EnvForm({ view, footer }: BodyProps) {
                   className="cfg-button"
                   aria-label={`Move to a connection profile: ${r.name}`}
                   aria-expanded={moving === r.k}
+                  aria-controls={moving === r.k ? `${moveId}-${r.k}` : undefined}
                   onClick={() => {
                     setWarning(null);
                     setAsked(null);
@@ -250,6 +255,7 @@ export function EnvForm({ view, footer }: BodyProps) {
               {moving === r.k && itemId !== null && (
                 <MoveField
                   key={r.k}
+                  id={`${moveId}-${r.k}`}
                   name={r.name}
                   refusal={asked?.k === r.k ? move.error : null}
                   onAsk={(profile) => {
