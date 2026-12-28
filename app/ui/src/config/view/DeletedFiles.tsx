@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { withMarks } from "../../changes/visible";
 import { configDeleted, configRestoreDeleted } from "../configApi";
 import { useReview } from "../forms/review";
@@ -14,8 +14,20 @@ export function DeletedFiles({ onSaved }: { onSaved(): void }) {
     configDeleted().then(setList, (e: unknown) => setError(errorText(e)));
   }, []);
   useEffect(() => load(), [load]);
+  // A restored file leaves the list, and the dialog's opener with it.
+  const listEl = useRef<HTMLUListElement>(null);
+  const emptyEl = useRef<HTMLParagraphElement>(null);
+  const rescue = useRef(false);
+  useEffect(() => {
+    if (!rescue.current || list === null) return;
+    rescue.current = false;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    (listEl.current ?? emptyEl.current)?.focus();
+  }, [list]);
   const review = useReview((saved) => {
     if (!saved) return;
+    rescue.current = true;
     load();
     onSaved();
   });
@@ -25,9 +37,11 @@ export function DeletedFiles({ onSaved }: { onSaved(): void }) {
       {list === null ? (
         error === null && <p role="status">Reading deleted files…</p>
       ) : list.length === 0 ? (
-        <p className="cfg-line">No deleted files with backups</p>
+        <p className="cfg-line" tabIndex={-1} ref={emptyEl}>
+          No deleted files with backups
+        </p>
       ) : (
-        <ul className="cfg-files" aria-label="Deleted files">
+        <ul className="cfg-files" aria-label="Deleted files" tabIndex={-1} ref={listEl}>
           {list.map((f) => (
             <li key={f.id} className="cfg-file">
               <Code text={f.label} /> <span className="cfg-level-word">{LEVEL_WORDS[f.level]}</span>
