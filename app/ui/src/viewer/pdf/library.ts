@@ -1,6 +1,7 @@
 import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { viewerPdfCmap } from "../viewerApi";
+import type { RawOutline } from "./outline.ts";
 
 export type PdfPage = {
   width: number;
@@ -10,7 +11,15 @@ export type PdfPage = {
   textLayer(container: HTMLElement, scale: number): Promise<void>;
 };
 
-export type PdfDoc = { pages: number; page(n: number): Promise<PdfPage>; destroy(): void };
+// The outline members carry the library's names; a document without them has no outline.
+export type PdfDoc = {
+  pages: number;
+  page(n: number): Promise<PdfPage>;
+  destroy(): void;
+  getOutline?(): Promise<RawOutline[] | null>;
+  getDestination?(name: string): Promise<unknown[] | null>;
+  getPageIndex?(ref: object): Promise<number>;
+};
 
 export class PdfPasswordError extends Error {}
 
@@ -114,5 +123,8 @@ export async function openPdf(bytes: ArrayBuffer): Promise<PdfDoc> {
     destroy() {
       void task.destroy();
     },
+    getOutline: () => doc.getOutline() as Promise<RawOutline[] | null>,
+    getDestination: (name) => doc.getDestination(name),
+    getPageIndex: (ref) => doc.getPageIndex(ref as Parameters<typeof doc.getPageIndex>[0]),
   };
 }
