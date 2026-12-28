@@ -55,10 +55,11 @@ test("styles_stay_local_and_follow_the_system_theme", () => {
   expect(rule(":root")["color-scheme"]).toBe("light dark");
 });
 
-test("composer_controls_wrap_in_a_narrow_pane", () => {
-  expect(rule(".composer-toolbar")["flex-wrap"]).toBe("wrap");
+test("composer_controls_stay_on_one_row", () => {
+  expect(rule(".composer-toolbar")["flex-wrap"]).toBe("nowrap");
   expect(rule(".mode-pill")["white-space"]).toBe("nowrap");
-  expect(rule(".composer-send")["margin-left"]).toBe("auto");
+  expect(rule(".composer-send")).toMatchObject({ flex: "none" });
+  expect(rule(".composer-send")["margin-left"]).toBeUndefined();
   expect(rule(".mode-list")).toMatchObject({ width: "max-content" });
   expect(rule(".mode-list")["max-width"]).toContain("100cqw");
 });

@@ -1,7 +1,3 @@
-.composer-stop + .composer-send {
-  margin-left: 0;
-}
-
 .composer-box[data-dropping] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -69,6 +65,13 @@ button.attachment-name {
 
 .attachment-chip .icon-button {
   margin: 0;
+}
+
+.slash-more {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted-fg);
+  font-family: var(--font-ui);
+  cursor: default;
 }
 
 .composer-status {
@@ -157,15 +160,31 @@ button.attachment-name {
 
 .composer-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-2);
   font-size: var(--text-small);
 }
 
+.composer-pills {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  /* Room for the pills' focus rings; the group never clips. */
+  margin: -2px;
+  padding: 2px;
+}
+
 .mode-menu {
   position: relative;
+}
+
+.composer-pills > .mode-menu {
+  display: flex;
+  min-width: 0;
 }
 
 .mode-pill {
@@ -180,6 +199,11 @@ button.attachment-name {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.composer-pills .mode-pill {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mode-pill:disabled {
@@ -214,6 +238,20 @@ button.attachment-name {
 .mode-pill.permission-pill .mode-icon {
   display: inline-flex;
   color: var(--mode-color);
+}
+
+.mode-pill .choice-value {
+  min-width: 0;
+}
+
+.mode-pill svg {
+  flex: none;
+}
+
+@container (max-width: 419.98px) {
+  .mode-pill .mode-source {
+    display: none;
+  }
 }
 
 .mode-list {
@@ -293,8 +331,8 @@ button.attachment-name {
   align-items: center;
   justify-content: center;
   width: 28px;
+  flex: none;
   height: 28px;
-  margin-left: auto;
   padding: 0;
   border: 1px solid var(--accent-bg);
   border-radius: var(--radius-pill);
@@ -311,6 +349,7 @@ button.attachment-name {
 }
 
 .composer-stop {
+  flex: none;
   border-color: var(--danger-bg);
   background: var(--danger-bg);
   color: var(--danger-fg);
