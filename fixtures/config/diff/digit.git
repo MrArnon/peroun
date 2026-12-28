@@ -1,0 +1,13 @@
+diff --git a/digit.old b/digit.new
+index 89ccf71a..224a5a2b 100644
+--- a/digit.old
++++ b/digit.new
+@@ -6,7 +6,7 @@ letter line first
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

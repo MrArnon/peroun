@@ -1,0 +1,13 @@
+diff --git a/no-context-line.old b/no-context-line.new
+index 45e9d6ac..bf6af9d3 100644
+--- a/no-context-line.old
++++ b/no-context-line.new
+@@ -6,7 +6,7 @@
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

@@ -1,0 +1,13 @@
+diff --git a/leading-space.old b/leading-space.new
+index b4cf8d94..101c97bd 100644
+--- a/leading-space.old
++++ b/leading-space.new
+@@ -6,7 +6,7 @@ letter line first
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

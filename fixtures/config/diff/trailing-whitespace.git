@@ -1,0 +1,13 @@
+diff --git a/trailing-whitespace.old b/trailing-whitespace.new
+index f6f2230c..7e672653 100644
+--- a/trailing-whitespace.old
++++ b/trailing-whitespace.new
+@@ -5,7 +5,7 @@ sample context
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3

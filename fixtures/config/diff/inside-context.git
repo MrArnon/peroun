@@ -1,0 +1,11 @@
+diff --git a/inside-context.old b/inside-context.new
+index 619e83d4..68497836 100644
+--- a/inside-context.old
++++ b/inside-context.new
+@@ -3,5 +3,5 @@ outer letter line
+ inner letter line
+   y
+   z
+-  old
++  new
+   w

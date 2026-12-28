@@ -1,0 +1,61 @@
+[
+  {
+    "id": "p-local@sample-market",
+    "version": "0.0.1",
+    "scope": "local",
+    "enabled": false,
+    "installPath": "/home/someone/.claude/plugins/cache/sample-market/p-local/0.0.1",
+    "readFromFolder": "/home/someone/sample-market/plugins/p-local",
+    "installedAt": "2026-01-01T00:00:00.000Z",
+    "lastUpdated": "2026-01-01T00:00:00.000Z",
+    "projectPath": "/home/someone/beta-project",
+    "projectEnabled": false
+  },
+  {
+    "id": "p-off@sample-market",
+    "version": "0.0.1",
+    "scope": "user",
+    "enabled": false,
+    "installPath": "/home/someone/.claude/plugins/cache/sample-market/p-off/0.0.1",
+    "readFromFolder": "/home/someone/sample-market/plugins/p-off",
+    "folderVersion": "0.0.1",
+    "installedAt": "2026-01-01T00:00:00.000Z",
+    "lastUpdated": "2026-01-01T00:00:00.000Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "p-proj@sample-market",
+    "version": "0.0.1",
+    "scope": "project",
+    "enabled": false,
+    "installPath": "/home/someone/.claude/plugins/cache/sample-market/p-proj/0.0.1",
+    "readFromFolder": "/home/someone/sample-market/plugins/p-proj",
+    "installedAt": "2026-01-01T00:00:00.000Z",
+    "lastUpdated": "2026-01-01T00:00:00.000Z",
+    "projectPath": "/home/someone/beta-project",
+    "projectEnabled": false
+  },
+  {
+    "id": "p-user@sample-market",
+    "version": "0.0.1",
+    "scope": "user",
+    "enabled": true,
+    "installPath": "/home/someone/.claude/plugins/cache/sample-market/p-user/0.0.1",
+    "readFromFolder": "/home/someone/sample-market/plugins/p-user",
+    "folderVersion": "0.0.1",
+    "installedAt": "2026-01-01T00:00:00.000Z",
+    "lastUpdated": "2026-01-01T00:00:00.000Z",
+    "projectEnabled": false
+  },
+  {
+    "id": "cc-plugin-sample@builtin",
+    "version": "unknown",
+    "scope": "user",
+    "enabled": true,
+    "hasUserConfig": true,
+    "displayName": "Sample",
+    "summary": "Sample built-in item",
+    "category": "model-input",
+    "defaultEnabled": true
+  }
+]

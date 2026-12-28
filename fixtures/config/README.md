@@ -32,6 +32,29 @@ Every lane reads these files and never edits them.
 `biome.json` and `front-matter/.markdownlint.jsonc` keep the formatters off the samples, whose
 shapes are the point, and `.gitattributes` keeps their bytes (CRLF included).
 
+## Plan 8b's fixtures
+
+Made by `make-fixtures-8b.mjs` from literals (`node fixtures/config/make-fixtures-8b.mjs --git`
+also writes git's output for the diff pairs, with Plan 8's previews' arguments and no user or
+system git configuration) and read once by `check-fixtures-8b.mjs`. The facts each keeps are
+P8-S2's (`docs/spikes/s11-config-follow-up-probe.md`); every value, name and path is invented
+(`/home/someone`, `beta-project`, `sample-market`, `FAKE_TOKEN_…`, the session id
+`00000000-0000-4000-8000-000000000000`).
+
+| Path | What it is |
+| --- | --- |
+| `diff/<case>.old`, `.new`, `.git` | 17 pairs and `git diff --no-index`'s output for each (E2): JSON settings, Markdown headings and prose, a context line starting with `_`, `$`, a digit, a space, a tab or a non-ASCII letter, one over 80 bytes (ASCII and UTF-8), trailing whitespace, CRLF, a change on the first line, a letter line inside the hunk's context, two hunks, no candidate line; git 2.54.0 and 2.39.5 print the same headers (the `index` line's hash length differs, so tests compare the `@@` lines) |
+| `plugins/<plugin>/**` | plugin folders of each layout (E3): default folders (`p-user`), a manifest naming other folders and a wrapped inline `hooks` object (`p-proj`), names a level has too (`p-local`), disabled (`p-off`), a path leaving the folder (`p-escape`, which the agent refuses to install), a bare inline event map (`p-inline`), a hooks path beside `hooks/hooks.json` (`p-hookpath`), no manifest (`p-noman`) |
+| `plugins/listing-folder.json`, `listing-everywhere.json` | `plugin list --json` as the agent printed it with the project folder and with an empty scratch folder as `cwd`, the paths made synthetic |
+| `plugins/loaded.json` | what a session in the folder was offered (`<plugin>:<name>`), which hooks ran, and what was not loaded and why |
+| `imports/tree/{config,home-folder,project,outside}/**` | an instruction tree (E4); `{root}` in a file stands for where a test copies `tree/`, which holds the config folder, the home folder and the project |
+| `imports/expected.json` | which files of the tree the agent loaded for a headless session in `project/`, and why the others were not |
+| `history/<case>.json` | `tool-call`, `tool-failure`, `subagent`, `plain` (E6): `history`, the entries `AgentHost::history` keeps up to that turn (`{ seq, event }`), and `inputs`, the hook inputs the agent gave in that turn |
+| `others/<agent>/{home,project,system}/**` | a made-up file of every name each agent documents, in its notation, and its sign-in files, which are never listed (E8); `system/` holds both the macOS folder name and the others' |
+
+`diff/`, `plugins/`, `imports/`, `history/` and `others/` keep their exact bytes (`biome.json`,
+and a `.markdownlint.jsonc` in the folders that hold Markdown samples).
+
 ## `make-fixtures.mjs`
 
 ```js

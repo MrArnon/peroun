@@ -1,0 +1,24 @@
+{
+  "name": "p-proj",
+  "version": "0.0.1",
+  "description": "Sample p-proj",
+  "commands": "./extra-cmds/",
+  "agents": [
+    "./extra-agents/pp-agent.md"
+  ],
+  "skills": "./extra-skills/",
+  "hooks": {
+    "hooks": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "echo sample-wrapped \"${CLAUDE_PLUGIN_ROOT}\""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

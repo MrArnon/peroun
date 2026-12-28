@@ -1,0 +1,55 @@
+{
+  "session": "a headless session in {root}/project with HOME {root}/home-folder and the config folder {root}/config",
+  "loaded": [
+    "config/CLAUDE.md",
+    "config/user-rel.md",
+    "home-folder/home-user.md",
+    "outside/outside-user.md",
+    "config/u1.md",
+    "config/u2.md",
+    "config/u3.md",
+    "config/u4.md",
+    "project/CLAUDE.md",
+    "project/rel/hop1.md",
+    "project/rel/hop2.md",
+    "project/rel/hop3.md",
+    "project/rel/hop4.md",
+    "project/abs-import.md",
+    "project/prose-import.md",
+    "project/cyc-a.md",
+    "project/cyc-b.md",
+    "project/notes.txt",
+    "project/data.json",
+    "project/noext",
+    "project/sub dir/escaped.md",
+    "project/.claude/rules/r.md",
+    "project/.claude/rules/rule-import.md",
+    "project/CLAUDE.local.md",
+    "project/local-import.md"
+  ],
+  "notLoaded": {
+    "project/rel/hop5.md": "five hops from the file that imports the chain",
+    "config/u5.md": "five hops",
+    "home-folder/home-import.md": "outside the project, imported by a project file (a headless run skips it)",
+    "outside/outside-import.md": "outside the project, imported by a project file",
+    "project/span-import.md": "in a code span",
+    "project/fenced-import.md": "in a fenced block",
+    "project/missing-import.md": "does not exist; no message",
+    "project/image.png": "not text",
+    "project/sub dir/spaced.md": "an unescaped space ends the path",
+    "project/.claude/skills/sk/reference.md": "imports in SKILL.md are not followed"
+  },
+  "skill": {
+    "atStart": [
+      "description"
+    ],
+    "whenInvoked": [
+      "SKILL.md body"
+    ],
+    "neverUnasked": [
+      "reference.md",
+      "scripts/check.sh",
+      "notes/deep/more.md"
+    ]
+  }
+}

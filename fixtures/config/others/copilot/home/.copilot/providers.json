@@ -1,0 +1,8 @@
+{
+  "providers": [
+    {
+      "name": "sample",
+      "apiKey": "FAKE_TOKEN_0000000000000000"
+    }
+  ]
+}

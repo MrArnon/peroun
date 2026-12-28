@@ -1,0 +1,9 @@
+{
+  "logged_in_users": [
+    {
+      "host": "https://example.invalid",
+      "login": "someone"
+    }
+  ],
+  "token": "FAKE_TOKEN_0000000000000000"
+}

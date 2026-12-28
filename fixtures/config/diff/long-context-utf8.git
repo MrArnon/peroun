@@ -1,0 +1,13 @@
+diff --git a/long-context-utf8.old b/long-context-utf8.new
+index 04eb4a61..fa113037 100644
+--- a/long-context-utf8.old
++++ b/long-context-utf8.new
+@@ -5,7 +5,7 @@ beta ééééééééééééééééééééééééééééééééééééé
+   filler 4
+   filler 5
+   filler 6
+-  sample old
++  sample new
+   filler 1
+   filler 2
+   filler 3
