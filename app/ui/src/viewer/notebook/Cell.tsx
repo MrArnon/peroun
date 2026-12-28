@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import type { NotebookCell, ViewerFile } from "../../api";
+import type { NotebookCell, NotebookOutput, ViewerFile, WidgetNode } from "../../api";
 import { MarkdownBody } from "../markdown/MarkdownBody";
 import type { OpenFile } from "../openFile";
 import { CodeBlock } from "../tokens/CodeBlock";
-import { dataUrl, Output } from "./Output";
+import { dataUrl, FramesContext, Output } from "./Output";
 
 const KIND = { markdown: "Markdown", code: "Code", raw: "Raw" } as const;
 // Each HTML output is a frame with its own document; a cell mounts no more than this.
@@ -17,6 +17,24 @@ type Props = {
   file: ViewerFile;
   openFile: OpenFile;
 };
+
+// The outputs and HTML widgets nested in a widget, in the order they draw.
+function framed(node: WidgetNode, take: (item: object) => void) {
+  if (!node.shown) return;
+  if (node.model === "Stack") {
+    const child = node.children[node.selected[0] ?? 0];
+    if (child) framed(child, take);
+    return;
+  }
+  if (node.html !== null) take(node);
+  for (const child of node.children) framed(child, take);
+  for (const output of node.outputs) nested(output, take);
+}
+
+function nested(output: NotebookOutput, take: (item: object) => void) {
+  if (output.kind === "html") take(output);
+  else if (output.kind === "widget" && output.widget) framed(output.widget, take);
+}
 
 function Body({ cell, language, collapsed, file, openFile }: Omit<Props, "number">) {
   if (cell.kind === "raw") return <pre className="nb-raw">{cell.source}</pre>;
@@ -33,12 +51,29 @@ function Body({ cell, language, collapsed, file, openFile }: Omit<Props, "number
   let frames = 0;
   let omitted = 0;
   let at = -1;
+  let noted = false;
+  const allowed = new Set<object>();
+  const take = (item: object) => {
+    if (++frames <= MOST_FRAMES) allowed.add(item);
+  };
   cell.outputs.forEach((output, i) => {
-    if (output.kind === "html" && ++frames > MOST_FRAMES) {
-      omitted++;
-      if (at < 0) at = shown.length;
-      return;
+    if (output.kind === "html") {
+      take(output);
+      if (frames > MOST_FRAMES) {
+        omitted++;
+        if (at < 0) at = shown.length;
+        return;
+      }
     }
+    if (output.kind === "widget" && output.widget?.shown && !noted) {
+      noted = true;
+      shown.push(
+        <p key="note" className="nb-w-note">
+          Saved state; not interactive
+        </p>,
+      );
+    }
+    if (output.kind === "widget") nested(output, take);
     // biome-ignore lint/suspicious/noArrayIndexKey: outputs have no identity of their own
     shown.push(<Output key={i} output={output} openFile={openFile} />);
   });
@@ -60,7 +95,9 @@ function Body({ cell, language, collapsed, file, openFile }: Omit<Props, "number
         (collapsed ? (
           <p className="nb-folded">{`${count} ${count === 1 ? "output" : "outputs"} hidden`}</p>
         ) : (
-          <div className="nb-outputs">{shown}</div>
+          <FramesContext.Provider value={allowed}>
+            <div className="nb-outputs">{shown}</div>
+          </FramesContext.Provider>
         ))}
     </>
   );
