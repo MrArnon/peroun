@@ -12,7 +12,9 @@ import type { KindViewProps } from "../../src/viewer/types";
 import * as viewerApi from "../../src/viewer/viewerApi";
 import { gutter } from "../code-viewer/fixtures";
 
-export type Change = Hunk["changes"][number];
+export type Change = NonNullable<Hunk["changes"]>[number];
+export type FullHunk = Hunk & { changes: Change[] };
+export type FullDiff = FileDiff & { hunks: FullHunk[] };
 export type Outcome = Awaited<ReturnType<typeof viewerApi.viewerChangeRevert>>;
 export type ReviewSession = ReturnType<NonNullable<KindViewProps["reviewSessions"]>>[number];
 export type ViewProps = KindViewProps & { agentBusy?: boolean };
@@ -69,7 +71,7 @@ export function changesOf(lines: DiffLine[]): Change[] {
   return out;
 }
 
-export const hunk = (lines: DiffLine[], header = "@@ -1 +1 @@"): Hunk => {
+export const hunk = (lines: DiffLine[], header = "@@ -1 +1 @@"): FullHunk => {
   const olds = lines.filter((l) => l.oldNo !== null).map((l) => l.oldNo as number);
   const news = lines.filter((l) => l.newNo !== null).map((l) => l.newNo as number);
   return {
@@ -119,8 +121,12 @@ export function repoFile(name = "alpha.txt", repoPath = `src/${name}`): ViewerFi
   };
 }
 
-export const diff = (file: ViewerFile, hunks: Hunk[], over: Partial<FileDiff> = {}): FileDiff => ({
-  path: file.repo?.path ?? file.relative,
+export const diff = <H extends Hunk>(
+  file: ViewerFile,
+  hunks: H[],
+  over: Partial<Omit<FileDiff, "hunks">> = {},
+): FileDiff & { hunks: H[] } => ({
+  path: file.repo?.path ?? file.relative ?? "",
   status: "modified",
   binary: false,
   tooLarge: false,
@@ -128,7 +134,7 @@ export const diff = (file: ViewerFile, hunks: Hunk[], over: Partial<FileDiff> = 
   ...over,
 });
 
-export type HunkFixture = FileDiff & { reverts: { fingerprint: string; after: string }[] };
+export type HunkFixture = FullDiff & { reverts: { fingerprint: string; after: string }[] };
 
 const HUNKS = new URL("../../../../fixtures/viewers-4b/hunks/", import.meta.url);
 
