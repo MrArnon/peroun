@@ -15,6 +15,8 @@ export type ComposerFake = {
   fork?: { session: LiveSession; events: AgentEvent[] };
   /** Sent back as one reply and a turn end for every prompt. */
   reply?: string;
+  /** The agent has not answered yet: a pick is queued until it does. */
+  queued?: boolean;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -84,7 +86,22 @@ export function composerCommand(
       }
       return null;
     case "agent_set_mode":
-      send(key, { kind: "modeChanged", mode: String(args?.mode) });
+      send(
+        key,
+        fake.queued
+          ? { kind: "optionsQueued", mode: String(args?.mode) }
+          : { kind: "modeChanged", mode: String(args?.mode) },
+      );
+      return null;
+    case "agent_set_model":
+    case "agent_set_effort":
+      if (fake.queued) {
+        const k = cmd === "agent_set_model" ? "model" : "effort";
+        send(key, {
+          kind: "optionsQueued",
+          [k]: String(args?.[k === "model" ? "model" : "level"]),
+        });
+      }
       return null;
     case "workspace_files": {
       const found = fake.files ?? { files: [], truncated: false, repo: true };

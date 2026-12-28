@@ -6,6 +6,7 @@ import { button, byLabel, click, frames, typeInto, until } from "./drive";
 import { EDITOR_STEPS } from "./editorSteps";
 import { sendAgentEvent } from "./fake";
 import { FOLLOW_UP_STEPS } from "./followUpSteps";
+import { RELEASE_STEPS } from "./releaseSteps";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
 import { VIEWER_STEPS } from "./viewerSteps";
 
@@ -179,6 +180,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...EDITOR_STEPS,
   ...AGENT_STEPS,
   ...CONFIG_STEPS,
+  ...RELEASE_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {

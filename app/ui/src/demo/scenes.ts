@@ -10,6 +10,7 @@ import type { Scene } from "./fake";
 import { FOLLOW_UP_STATES, FOLLOW_UP_TITLES, type FollowUpState, followUpScene } from "./followUp";
 import { longManagerScene, managerScene } from "./manager";
 import { chatTab, dir, HOUR, history, live, ready } from "./parts";
+import { RELEASE_STATES, RELEASE_TITLES, type ReleaseState, releaseScene } from "./release";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -32,7 +33,8 @@ export type DemoState =
   | FollowUpState
   | EditorState
   | AgentScene
-  | ConfigState;
+  | ConfigState
+  | ReleaseState;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -64,6 +66,7 @@ export { COMPOSER_STATES, type ComposerState } from "./composer";
 export { CONFIG_STATES, type ConfigState } from "./configs";
 export { EDITOR_STATES, type EditorState } from "./editors";
 export { FOLLOW_UP_STATES, type FollowUpState } from "./followUp";
+export { RELEASE_STATES, type ReleaseState } from "./release";
 export { VIEWER_STATES, type ViewerState } from "./viewers";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
@@ -107,6 +110,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...EDITOR_STATES.map((id) => ({ id, title: EDITOR_TITLES[id] })),
   ...AGENT_STATES.map((id) => ({ id, title: AGENT_TITLES[id] })),
   ...CONFIG_STATES.map((id) => ({ id, title: CONFIG_TITLES[id] })),
+  ...RELEASE_STATES.map((id) => ({ id, title: RELEASE_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -442,6 +446,9 @@ const isAgentScene = (s: DemoState): s is AgentScene =>
 const isConfigState = (s: DemoState): s is ConfigState =>
   (CONFIG_STATES as readonly string[]).includes(s);
 
+const isReleaseState = (s: DemoState): s is ReleaseState =>
+  (RELEASE_STATES as readonly string[]).includes(s);
+
 const twoPanes: Layout = {
   panes: [
     { tabs: [chatTab("alpha")], active: chatTab("alpha") },
@@ -470,6 +477,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isEditorState(state)) return editorScene(state, base);
   if (isAgentScene(state)) return agentScene(state, base, now);
   if (isConfigState(state)) return configScene(state, base);
+  if (isReleaseState(state)) return releaseScene(state, base, chat);
   switch (state) {
     case "empty":
     case "new-session":

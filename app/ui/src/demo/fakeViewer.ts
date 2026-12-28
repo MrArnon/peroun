@@ -33,6 +33,10 @@ export type DemoFile = {
   mediaType?: string;
   /** The text at the last commit; without it the file has no changes. */
   head?: string;
+  /** The repository holding the file when it is not `root`'s, such as a nested one. */
+  repoRoot?: string;
+  /** Not committed yet: git compares it with nothing. */
+  untracked?: boolean;
   /** Shown as the size; a file that is too large is never read. */
   bytes?: number;
   tooLarge?: boolean;
@@ -180,6 +184,8 @@ export function makeViewerCommand(fake: ViewerFake) {
     open.set(id, f);
     const inside = f.path.startsWith(`${fake.root}/`);
     const rel = inside ? f.path.slice(fake.root.length + 1) : null;
+    const repoRoot = f.repoRoot ?? fake.root;
+    const inRepo = f.path.startsWith(`${repoRoot}/`) ? f.path.slice(repoRoot.length + 1) : null;
     return {
       id,
       path: f.path,
@@ -190,7 +196,7 @@ export function makeViewerCommand(fake: ViewerFake) {
       mediaType: f.mediaType ?? null,
       language: f.language ?? null,
       tooLarge: f.tooLarge ?? false,
-      repo: f.head !== undefined && rel ? { cwd: fake.root, path: rel } : null,
+      repo: f.head !== undefined && inRepo ? { cwd: repoRoot, path: inRepo } : null,
       relative: rel,
       quickLook: /Mac/.test(navigator.platform),
     };
@@ -208,7 +214,8 @@ export function makeViewerCommand(fake: ViewerFake) {
   const diff = async (args: Record<string, unknown>, context: number) => {
     const f = fake.files.find((x) => x.path === `${args.cwd}/${args.path}`);
     if (!f || f.head === undefined) throw "Not in a git repository";
-    return diffOf(String(args.path), f.head, await textOf(f), context);
+    const d = diffOf(String(args.path), f.head, await textOf(f), context);
+    return f.untracked ? { ...d, status: "untracked" as const } : d;
   };
 
   const revert = async (args: Record<string, unknown>): Promise<RevertOutcome> => {

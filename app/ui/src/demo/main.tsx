@@ -2,6 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "../App";
 import { setThemeChoice } from "../theme";
+// After App, as the app's own entry loads it.
+import "../ui/controls.css";
 import { saveLayout } from "../workspace/store";
 import { DemoIndex } from "./DemoIndex";
 import { installFake } from "./fake";

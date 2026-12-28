@@ -27,6 +27,8 @@ export type EditorFake = {
   /** Paths below `viewer.root`; folders end with "/". */
   tree: string[];
   status: StatusList;
+  /** Folders of `tree` that are repositories of their own, by path below the root. */
+  repos?: Record<string, StatusList>;
   /** Path → [text at the last commit, text in the index]. */
   staged: Record<string, [string, string]>;
   search: SearchResults;
@@ -132,7 +134,7 @@ export function makeEditorCommand(fake: EditorFake) {
             name: nameOf(p),
             kind: isFolder(p) ? "folder" : "file",
             inside: true,
-            repo: false,
+            repo: isFolder(p) && fake.repos?.[p.replace(/\/$/, "")] !== undefined,
           }) as const,
       )
       .sort((a, b) =>
@@ -260,10 +262,13 @@ export function makeEditorCommand(fake: EditorFake) {
         return fake.search;
       case "workspace_files":
         return matches(String(args.query));
-      case "git_status":
-        return args.cwd === root
-          ? fake.status
-          : { repo: false, branch: null, entries: [], truncated: false };
+      case "git_status": {
+        const cwd = String(args.cwd);
+        if (cwd === root) return fake.status;
+        return (
+          fake.repos?.[relOf(cwd)] ?? { repo: false, branch: null, entries: [], truncated: false }
+        );
+      }
       case "git_file_diff_side": {
         const path = String(args.path);
         const full = `${root}/${path}`;
