@@ -579,6 +579,23 @@ fn run_name() -> String {
     format!("run-{:x}-{nanos:x}-{n}", std::process::id())
 }
 
+/// Removes run folders an earlier, killed app left behind; their `tmp/` can hold spilled rows.
+/// The app runs one instance at a time, so a folder of another process id is no one's.
+fn remove_leftovers(parent: &Path, pid: u32) {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    let ours = format!("run-{pid:x}-");
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let leftover = name.starts_with("run-") && !name.starts_with(&ours);
+        if leftover && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 pub fn query_with(deps: &QueryDeps<'_>, table_id: &str, sql: &str) -> Result<QueryOutcome, String> {
     if let Some(line) = sql_refusal(sql) {
         return Ok(refused(line));
@@ -1217,6 +1234,8 @@ fn with_deps<T>(
         .app_cache_dir()
         .map_err(|e| e.to_string())?
         .join(SCRATCH_FOLDER);
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| remove_leftovers(&scratch, std::process::id()));
     let deps = QueryDeps {
         tables: &tables,
         tool,
@@ -1357,5 +1376,24 @@ mod tests {
         std::os::unix::fs::symlink(&real, &link).unwrap();
         assert!(Scratch::create(&link, &link.join("run-2")).is_err());
         assert!(std::fs::read_dir(&real).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn leftover_runs_of_another_process_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path();
+        for name in ["run-1f-0-0", "run-a-1-2", "notes"] {
+            std::fs::create_dir_all(parent.join(name).join("tmp")).unwrap();
+            std::fs::write(parent.join(name).join("tmp").join("spill"), "rows").unwrap();
+        }
+        std::fs::write(parent.join("run-b-0-0"), "a file").unwrap();
+        remove_leftovers(parent, 0x1f);
+        let mut left: Vec<_> = std::fs::read_dir(parent)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["notes", "run-1f-0-0", "run-b-0-0"]);
+        remove_leftovers(&parent.join("missing"), 1);
     }
 }
