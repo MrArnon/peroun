@@ -115,7 +115,7 @@ test("default_row_shows_the_model_it_resolves_to", () => {
   const pill = screen.getByRole("button", { name: "Model: Big 1" });
   expect(visibleText(pill)).toBe("Big 1");
   expect(visibleText(pill)).not.toMatch(/Default/);
-  expect(pill).toHaveAttribute("title", "Model, your agent's default");
+  expect(pill).toHaveAttribute("title", "Model: Big 1, your agent's default");
 
   push(models([defaultRow], "default"));
   const resolved = screen.getByRole("button", { name: "Model: m-big-1" });
@@ -128,7 +128,7 @@ test("menu_names_the_default_row_by_its_model", () => {
   push(models([defaultRow, bigRow, smallRow], "big"));
 
   const pill = screen.getByRole("button", { name: "Model: Big 1" });
-  expect(pill).toHaveAttribute("title", "Model");
+  expect(pill).toHaveAttribute("title", "Model: Big 1");
   fireEvent.click(pill);
   const menu = screen.getByRole("menu", { name: "Model" });
   const items = within(menu).getAllByRole("menuitemradio", { name: "Big 1" });
@@ -148,7 +148,7 @@ test("effort_pill_shows_the_level", () => {
 
   const pill = screen.getByRole("button", { name: "Effort: Medium" });
   expect(visibleText(pill)).toMatch(/^Medium\s*effort$/);
-  expect(pill).toHaveAttribute("title", "Effort");
+  expect(pill).toHaveAttribute("title", "Effort: Medium");
 });
 
 test("unknown_values_say_not_reported", () => {

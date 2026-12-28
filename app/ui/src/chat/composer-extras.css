@@ -288,6 +288,17 @@ button.attachment-name {
   cursor: pointer;
 }
 
+.mode-list [role="menuitem"][aria-disabled="true"] {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--muted-fg);
+  font: inherit;
+  font-size: var(--text-ui);
+  text-align: start;
+  cursor: default;
+}
+
 .mode-list [role="menuitemradio"] svg {
   visibility: hidden;
 }

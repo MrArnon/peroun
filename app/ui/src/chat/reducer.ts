@@ -88,6 +88,8 @@ export type ChatState = {
   effort?: string | null;
   /** Picks the agent has not taken yet; each kind clears with the agent's own report of it. */
   pendingOptions?: Partial<Record<OptionKind, true>>;
+  /** The mode shown before a pick that waits, put back if the agent never takes it. */
+  modeBefore?: { mode: string | null; fromSettings?: boolean };
   /** The agent has answered: its model list or its init frame arrived. */
   agentAnswered?: boolean;
   /** Messages the agent never got, for the message box; cleared once taken. */
@@ -242,6 +244,14 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
       };
     case "optionsQueued": {
       const next = { ...state, pendingOptions: { ...state.pendingOptions } };
+      // A queue without the mode after a mode was waiting: the agent did not take it.
+      if (action.mode === undefined && state.pendingOptions?.mode) {
+        delete next.pendingOptions.mode;
+        next.mode = state.modeBefore?.mode ?? null;
+        next.modeFromSettings = state.modeBefore?.fromSettings;
+      } else if (action.mode !== undefined && !state.pendingOptions?.mode) {
+        next.modeBefore = { mode: state.mode, fromSettings: state.modeFromSettings };
+      }
       for (const k of OPTION_KINDS) {
         const value = action[k];
         if (value === undefined) continue;
