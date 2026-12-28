@@ -454,8 +454,9 @@ the lazy chunk `SqlBar` (at most 3 KiB).
   and find within 120 s each. Past a limit the host kills the reader (the job on Windows, the
   process elsewhere) and answers the fixed line.
 - **Talking.** One JSON object a line on standard input and output, each line at most 32 MiB; a
-  longer answer, or a line that does not parse, ends the reader. Standard error is read and
-  dropped, at most 64 KiB kept for the log. The reader starts with an empty environment (on
+  longer answer, or a line that does not parse, ends the reader. Standard error is read to its end
+  and dropped; none of it is kept or copied to the app's standard error (final-review
+  amendment 6). The reader starts with an empty environment (on
   Windows, only the few system variables the shell's code needs, `READER_WINDOWS_ENV`, which the
   probe rules), its working folder the app's temporary folder, and no argument but `--serve`.
 - **Files.** The host sends the granted file's canonical path and its root; the reader opens the
@@ -712,7 +713,7 @@ constant; each row names its file, so no row depends on the one above it.
 | Reader start, open, page, long step | 10 s, 60 s, 30 s, 120 s | `READER_START`, `READER_OPEN`, `READER_PAGE`, `READER_LONG` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Reader line | 32 MiB | `READER_LINE_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Reader exit when the heap cap refuses | status 86 | `READER_OOM_EXIT` | `crates/peroun-reader-protocol/src/limits.rs` |
-| Reader standard error kept | 64 KiB | `READER_STDERR_KEPT` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader standard error kept | none; the constant's 64 KiB is unused (final-review amendment 6) | `READER_STDERR_KEPT` | `crates/peroun-reader-protocol/src/limits.rs` |
 | System preview | 1,024 px, 16 MiB, 20 s | `PREVIEW_SIDE`, `PREVIEW_MAX_BYTES`, `PREVIEW_TIMEOUT` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Compound-file sectors | 2^20 | `CFB_MAX_SECTORS` | `crates/peroun-tables/src/api.rs` |
 | Compound-file stream | 256 MiB | `CFB_MAX_STREAM` | `crates/peroun-tables/src/api.rs` |
@@ -888,16 +889,17 @@ beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/
   `QueryToolSetting` mount, which pulls `viewer/viewerApi.ts` into its graph) and `ImageView` 5
   (from 4: the preview slot); P4-S2's M1 measures each and P4-T21 writes them all.
 - New dependencies, and only these: Rust `cap` 0.1 (MIT OR Apache-2.0; `peroun-reader` only); the
-  `resource` feature of `nix` 0.30 for `peroun-reader` on Unix and its `process` feature on
-  Linux; `serde` (derive) as a dependency of `peroun-tables` (already in the tree); the `windows`
-  crate 0.62 (MIT OR Apache-2.0, already in the lock) with `Win32_UI_Shell`, `Win32_System_Com`,
-  `Win32_Graphics_Gdi` and `Win32_Storage_FileSystem` and the `png` crate 0.18 (MIT OR
-  Apache-2.0, already in the lock), both Windows-only dependencies of `peroun-winproc`, unless
-  P4-S2's E8 result on the hosted Windows runner rules otherwise before P4-T21 freezes the
-  manifests; and the `reader` feature of `peroun-tables` (which turns on `parquet`), enabled only
-  by `peroun-reader`. Two new crates: `peroun-reader-protocol` (the protocol and limits) and
-  `peroun-test-tools` (test programs, never shipped). No UI dependency. All are added by P4-T21,
-  so no lane edits a manifest or a lock file; licences pass `cargo deny` and `cargo xtask check`
+  `resource` feature of `nix` 0.30 for `peroun-reader` on Unix and its `process` feature on Linux;
+  `serde` (derive) as a dependency of `peroun-tables` (already in the tree); the `windows` crate
+  0.62 (MIT OR Apache-2.0, already in the lock) with `Win32_UI_Shell`, `Win32_System_Com`,
+  `Win32_Graphics_Gdi`, `Win32_Storage_FileSystem` and `Win32_System_SystemServices` (for
+  `IShellItem::GetAttributes` and `SFGAO_LINK`; final-review amendment 8) and the `png` crate 0.18
+  (MIT OR Apache-2.0, already in the lock), both Windows-only dependencies of `peroun-winproc`,
+  unless P4-S2's E8 result on the hosted Windows runner rules otherwise before P4-T21 freezes the
+  manifests; and the `reader` feature of `peroun-tables` (which turns on `parquet`), enabled only by
+  `peroun-reader`. Two new crates: `peroun-reader-protocol` (the protocol and limits) and
+  `peroun-test-tools` (test programs, never shipped). No UI dependency. All are added by P4-T21, so
+  no lane edits a manifest or a lock file; licences pass `cargo deny` and `cargo xtask check`
   without changing `deny.toml`; the Parquet crates and the character maps are named in
   `THIRD_PARTY_NOTICES.md`.
 - The app's own build never enables `peroun-tables/parquet` or `reader` and never links
@@ -907,7 +909,9 @@ beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/
   coverage run in two invocations so cargo's feature unification never turns Parquet on for the
   app's tests: `--workspace --exclude peroun-reader` (where Plan 4's `parquet_off` test runs), then
   `-p peroun-reader -p peroun-tables` (where the Parquet, pre-scan and isolated tests run); the gate
-  fails when either list lacks its marker test.
+  fails when either list lacks its marker test. The second coverage run instruments
+  `-p peroun-tables --features peroun-tables/reader` only, and `peroun-reader` is exempt from the
+  coverage floor (final-review amendment 7).
 - `peroun-winproc/src/thumbnail.rs` holds `unsafe` code (COM and GDI); P4-T21 adds its row to the
   `AGENTS.md` unsafe-code table and amends ADR 0017 before any lane writes it. So does
   `peroun-reader/src/alloc.rs` (one `unsafe impl GlobalAlloc` around `Cap<System>`, so a refused
@@ -1277,6 +1281,20 @@ Made on 2026-12-28 while merging the lanes, under the owner's delegation; each i
    with no handler showed an icon as "A still preview drawn by the system"; a granted `.lnk` or
    `.url` makes the shell draw its target, outside the grant, or reach a share it names, which
    sends the owner's credential hash to that host. — Links and shortcuts show no preview.
+6. **The reader's standard error is read to its end and dropped; none of it is kept or copied to
+   the app's standard error.** (Section 4's Talking; the Limits row for `READER_STDERR_KEPT`,
+   whose constant stays in the frozen protocol crate, unused.) — A reader's panic or log line may
+   quote document text, and the app's standard error reaches terminals and logs outside the
+   grant. — Less detail when a reader breaks.
+7. **`crates/peroun-reader` is exempt from the gate's coverage floor, beside `peroun-test-tools`,
+   and the second coverage run no longer instruments it: it runs
+   `-p peroun-tables --features peroun-tables/reader`.** (Constraints' gate.) — A sealed reader
+   cannot write its coverage profile, so its lines would read as uncovered; its tests still run in
+   the gate's second nextest invocation. — Reader lines are not counted toward a floor.
+8. **`peroun-winproc`'s `windows` dependency also enables `Win32_System_SystemServices`.**
+   (Constraints' new dependencies; ADR 0017's image factory amendment.) — Amendment 5's link
+   refusal reads `IShellItem::GetAttributes` for `SFGAO_LINK`, which that feature declares. —
+   None; same crate, same licence, Windows only.
 
 ## Plan 4c
 

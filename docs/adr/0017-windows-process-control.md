@@ -94,9 +94,11 @@ in `unsafe` code, and the workspace forbids `unsafe` code.
 The viewers' system preview on Windows asks the shell for a still image of a file through
 `IShellItemImageFactory`, a COM interface. No allowlisted crate wraps it safely, so
 `crates/peroun-winproc/src/thumbnail.rs` calls it through the `windows` crate (0.62, with
-`Win32_Foundation`, `Win32_UI_Shell`, `Win32_System_Com`, `Win32_Graphics_Gdi` and
-`Win32_Storage_FileSystem`) and encodes the bitmap with `png` (0.18). The file joins
-`windows.rs` in the AGENTS.md unsafe-code table under the same lints. The call runs in the
+`Win32_Foundation`, `Win32_UI_Shell`, `Win32_System_Com`, `Win32_Graphics_Gdi`,
+`Win32_Storage_FileSystem` and `Win32_System_SystemServices`, the last for
+`IShellItem::GetAttributes` and `SFGAO_LINK`, so shell links are refused) and encodes the
+bitmap with `png` (0.18). The file joins `windows.rs` in the AGENTS.md unsafe-code table under
+the same lints. The call runs in the
 reader process, inside a job of its own with its memory and process limits, never in the app's
 process; a file whose attributes say its bytes live elsewhere (offline or recalled on access) is
 not asked for, so a preview never fetches it.

@@ -48,3 +48,8 @@ Moved here while Plan 4b's lanes were merged, each with its condition:
 - Isolated tables routed by their detected bytes instead of their extension, so a misnamed
   Parquet, `.xls`, `.xlsb` or `.ods` file opens in the reader instead of answering "not
   supported": when the owner meets a misnamed table, or when Plan 4c touches the table routing.
+- The reader seals before it parses an `.xls`, `.xlsb` or `.ods` workbook: today it opens the
+  granted file, runs the pre-scan and parses the whole sheet, then seals, so a parser bug in those
+  formats runs before the seal stops later file opens; the split opens the file and pre-scans it,
+  seals, then parses from the open handle: when Plan 4c starts, or sooner if a parser bug in a
+  sheet dependency is reported (Plan 4b final review).

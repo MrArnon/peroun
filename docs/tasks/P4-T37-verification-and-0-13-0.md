@@ -183,7 +183,10 @@ The demo scene keys and the cross-lane tests above; the rest is the checklist.
 - [ ] Verification document, P2-T16 list, `CONTEXT.md`, architecture, README.
 - [ ] Carried from the merge, each named in the verification document: the owner's
   `real_query_tool_lockdown` run and the early tab drag (the P2-T16 rows "carried from the
-  merge"), and the coverage floor's exemption of `peroun-test-tools` (the spec's final-review
-  amendment 4).
+  merge"), and the coverage floor's exemptions of `peroun-test-tools` and `peroun-reader`, whose
+  sealed process cannot write a coverage profile, so the second coverage run instruments
+  `-p peroun-tables --features peroun-tables/reader` only (the spec's final-review amendments 4
+  and 7); the `windows` feature `Win32_System_SystemServices` in `peroun-winproc` (amendment 8);
+  the reader's standard error dropped, never copied to the app's (amendment 6).
 - [ ] Changelog and version; task statuses; the three commits.
 - [ ] Push, tag, release workflow, tap, bucket, README links.
