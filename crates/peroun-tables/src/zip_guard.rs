@@ -64,7 +64,11 @@ fn declared_entries(file: &mut File) -> Option<u64> {
 /// Refuses an archive by its directory, then streams every part through a counting reader
 /// that stops at the part's declared size + 1 and at the running total. Answers the archive.
 pub(crate) fn check(grant: &Grant) -> Result<ZipArchive<BufReader<File>>, TableError> {
-    let mut file = grant.open()?;
+    check_file(grant.open()?)
+}
+
+/// `check` on a handle already opened.
+pub(crate) fn check_file(mut file: File) -> Result<ZipArchive<BufReader<File>>, TableError> {
     let entries = declared_entries(&mut file).ok_or(TableError::Unreadable)?;
     if entries > ZIP_MAX_ENTRIES as u64 {
         return Err(TOO_LARGE);
