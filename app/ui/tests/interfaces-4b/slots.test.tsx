@@ -22,7 +22,10 @@ vi.mock("../../src/viewer/system/SystemPreview", async () =>
   (await import("./fake-view")).fakeView("SystemPreview"),
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const src: string = fileURLToPath(new URL("../../src/", import.meta.url));
 const read = (rel: string): string => readFileSync(`${src}${rel}`, "utf8");
@@ -148,6 +151,8 @@ const LOADERS: Record<string, () => Promise<unknown>> = {
 };
 
 test("follow_up_slots_are_lazy", async () => {
+  // The system preview slot mounts its view only on Windows.
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
   for (const [slot, view] of SLOTS) {
     const text = read(slot);
     const lazyImport = new RegExp(

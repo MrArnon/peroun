@@ -12,10 +12,6 @@ type Shown =
 const IDLE: Shown = { kind: "idle" };
 const NONE = "The system has no preview for this file";
 
-function onWindows(): boolean {
-  return /Win/.test(navigator.platform || navigator.userAgent);
-}
-
 function lineOf(e: unknown): string {
   if (typeof e === "string" && e) return e;
   if (e instanceof Error && e.message) return e.message;
@@ -48,8 +44,6 @@ export function SystemPreview({ file }: SystemPreviewSlotProps) {
       live.current = false;
     };
   }, []);
-
-  if (!onWindows()) return null;
 
   const ask = () => {
     if (shown.kind === "busy") return;
