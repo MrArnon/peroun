@@ -2,10 +2,10 @@
 id: P8-T16
 title: "Read-only levels and deleted files"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T15]
-test_commit: null
-feat_commit: null
+test_commit: cac78b156873d638d1dc63476656345af7f560ee
+feat_commit: d61fa5d045828384ebc1ecd0a7c39eb4f80a9018
 ---
 
 # P8-T16: Read-only levels and deleted files

@@ -2,10 +2,10 @@
 id: P8-T18
 title: "Samples from a session"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T17]
-test_commit: null
-feat_commit: null
+test_commit: 90d3cd834a7b23e39d01780d2d3608613bf79e6c
+feat_commit: 725bdca4789bcd894c19466e7014dd0bdfd6d839
 ---
 
 # P8-T18: Samples from a session

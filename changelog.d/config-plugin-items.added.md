@@ -1,1 +1,0 @@
-- The configuration view lists the agents, commands, skills and hooks your plugins bring.

@@ -2,10 +2,10 @@
 id: P8-T20
 title: "Skill files, imports and keyboard settings"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T19]
-test_commit: null
-feat_commit: null
+test_commit: 3caf31bda24c397d16389ceec4ea9d0b6c049f9f
+feat_commit: fd220ce45cbf2b8f20b55241f0aa9212a99a8d5a
 ---
 
 # P8-T20: Skill files, imports and keyboard settings

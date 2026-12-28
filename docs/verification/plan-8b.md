@@ -5,9 +5,10 @@
   the hosted runner; the Windows build through `cargo xtask windows-check`, and the Windows-only
   tests on the hosted Windows runner; the demo build in the test browser driver's headless engine,
   with no visible browser and no app window
-- Commit range: `TBD`, from the design (`95174bf`, on `lane/p8b-design`) through the probe
-  (`lane/p8b-s2`), the interfaces (`lane/p8b-0`), lanes A to F, the final-review fix wave and the
-  verification lanes, merged at `lane/p8b-int` `TBD`, then into `main`
+- Commit range: `v0.11.0..1479427`, from the design (`95174bf`, on `lane/p8b-design`) through
+  the probe (`lane/p8b-s2`), the interfaces (`lane/p8b-0`), lanes A to F, the final-review fix
+  wave and the verification lanes, merged at `lane/p8b-int` `69e0192`, then into `main`
+  (`1479427`)
 - Plan:
   [plan-8b-agent-configuration-follow-up.md](../plans/plan-8b-agent-configuration-follow-up.md);
   spec: [agent configuration follow-up](../specs/2027-01-03-agent-configuration-follow-up.md);
@@ -46,7 +47,7 @@ in `OverviewDeps`, the editor's `refused` line, `walk_paths`, the Other agents s
 ## Tasks
 
 Blind tests came first for P8-T14 to P8-T25, each from its task file; the lanes then built
-against them. Each lane's first test author retired its lane's stub tests.
+against them. Each lane's first implementer retired its lane's stub tests.
 
 | Task | Lane | Blind tests | Feature | Fixes in review |
 | --- | --- | --- | --- | --- |
@@ -87,7 +88,9 @@ Windows runner ([spike S11](../spikes/s11-config-follow-up-probe.md)). Its rulin
    the exit-2 suffix. On Windows the bundled library's strings give `CLAUDE_CODE_GIT_BASH_PATH`,
    `git.exe` on `PATH`, `Git\bin\bash.exe` under the two program folders, then `pwsh.exe` on
    `PATH`, the two `PowerShell\7` folders and `powershell.exe` under `SystemRoot`. The hosted
-   runner's E1 answer: `TBD`.
+   runner's E1 test (14 shell cases at up to 120 s each) reached the job's time limit after
+   34 min without a report; it was not retried, lane B follows rulings 3 and 4 from the bundled
+   library's strings, and real Windows `bash.exe` and `pwsh.exe` runs are P2-T16 rows.
 5. E2: git 2.54.0 and 2.39.5 agree on the hunk-header rule for all 16 fixture pairs (17 headers):
    the nearest earlier line of the old text that starts with an ASCII letter, `_` or `$`, at most
    80 bytes, a cut character dropped whole.
@@ -97,7 +100,9 @@ Windows runner ([spike S11](../spikes/s11-config-follow-up-probe.md)). Its rulin
    `hooks/hooks.json`; a plugin's `CLAUDE.md` is not read.
 7. E4: imports go four hops below the importing file, anywhere after a space and never in code;
    a backslash keeps a space; any text file loads, but Peroun reads Markdown imports only.
-8. E5: the job object and `taskkill /T /F` design stands; the hosted runner's answer: `TBD`.
+8. E5: the job object and `taskkill /T /F` design stands; the hosted runner's answer, 20 runs:
+   the grandchild is in the job and ends about 20 ms after the job is closed or terminated, none
+   is left, and `taskkill` afterwards finds nothing (exit 128), as the probe ruled.
 9. E6: history holds a hook's `session_id`, `model`, `effort`, `context_window`,
    `permission_mode`, tool fields, prompt and stop fields; only `prompt_id`, `duration_ms`,
    `is_interrupt` and `permission_suggestions` come from the recorded sample.
@@ -112,27 +117,32 @@ Windows runner ([spike S11](../spikes/s11-config-follow-up-probe.md)). Its rulin
 
 | Check | Commit | Result |
 | --- | --- | --- |
-| `cargo xtask check` (macOS) | `TBD` | `TBD` (result, duration, coverage floors) |
-| `cargo xtask linux` | `TBD` | `TBD` (result, duration) |
-| `cargo xtask windows-check` | `TBD` | `TBD` (result, duration) |
-| Hosted CI, Windows-only tests (P8-T17's and `windows_test_run_end_to_end`) | `TBD` | `TBD` |
-| Hosted CI, Linux, Windows and macOS | `TBD` | `TBD` |
-| Private-word `references` | merged `main` | `TBD` |
-| Product-name sweep of lines added since 0.11.0 | merged `main` | `TBD` |
+| `cargo xtask check` (macOS) | `69e0192` | Pass, 560 s: nextest 1,866 passed (52 skipped), Vitest 460 files and 1,651 tests; every coverage floor met (`app/src-tauri` 82.4 %, `peroun-config` 92.2 %, `app/ui` 94.5 % and `sidecar` 97.6 % of lines) |
+| `cargo xtask linux` | `69e0192` | Pass, 1,513 s with a cold target: nextest 1,864 passed (52 skipped), every coverage floor met (`app/src-tauri` 82.5 %). The first run stopped at the linker with no space left on the container's disk; the gate's stale build cache was cleared and the run repeated |
+| `cargo xtask windows-check` | `69e0192` | Pass, 3 s: only the new cross-lane test target needed checking, the rest was cached from earlier checks of `lane/p8b-int` |
+| Hosted CI, Windows-only tests (P8-T17's and `windows_test_run_end_to_end`) | pending | pending |
+| Hosted CI, Linux, Windows and macOS | pending | pending |
+| Private-word `references` | merged `main` | Addresses and home folders: no finding. The private-word list was not set where these runs were made, so that part is pending |
+| Product-name sweep of lines added since 0.11.0 | merged `main` | Pass: the hits are identifiers (agent ids, the agents' own file, folder and environment variable names, the two key names the key move is offered for, a type name in a task's code block), in code style in prose |
 
 ## Bundle and binary
 
 | Part | Budget | 0.11.0 | 0.12.0 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gzip -9 | plan cap `TBD` B (0.11.0's first chunk plus 128 B) | `TBD` | `TBD` |
-| Initial CSS, gzip -9 | none | `TBD` | `TBD` |
-| `OtherAgentsTab` | 4 KiB (new) | — | `TBD` |
-| `ConfigView` / `ConfigForms` / `HookEditor` / `ConfigDiff` | 14 / 10 / 6 / 4 KiB | 6.7 / 6.3 / 4.3 / 1.1 KB | `TBD` |
-| `ConfigDiffSlot`, `configApi`, `text` | 2 KiB each | 456 / 487 / 686 B | `TBD` |
-| Other changed or new chunks | their budgets | `TBD` | `TBD` |
-| `target/release/peroun` (macOS arm64) | none | 15,599,984 B | `TBD` |
+| Initial JavaScript, gzip -9 | plan cap 173,319 B (0.11.0's first chunk plus 128 B) | 173,191 B | 173,198 B (+7 B) |
+| Initial CSS, gzip -9 | none | 9,597 B | 9,597 B (no change) |
+| `OtherAgentsTab` | 4 KiB (new) | — | 1,301 B |
+| `ConfigView` / `ConfigForms` / `HookEditor` / `ConfigDiff` | 14 / 10 / 6 / 4 KiB | 6,766 / 6,287 / 4,282 / 1,083 B | 8,769 / 6,595 / 4,726 / 1,086 B |
+| `ConfigDiffSlot`, `configApi`, `text` | 2 KiB each | 456 / 487 / 686 B | 478 / 642 / 889 B |
+| Other changed or new chunks | their budgets | `ConfigView` CSS 972 B | `ConfigView` CSS 1,073 B (no budget, as in 0.11.0); no other chunk changed but for the hashes in its imports |
+| `target/release/peroun` (macOS arm64) | none | 15,599,984 B | 16,030,032 B (+430,048 B, +2.8 %): the follow-up's configuration code in the crate and the host |
 
-The gate reports no lazy chunk without a budget: `TBD`.
+The bundle sizes are gzip -9 of the files `vite build` writes, on `main` for 0.12.0 and on an
+export of `v0.11.0` for the lazy chunks of 0.11.0 (its first chunk as recorded at that release; the
+export's own differs by 5 B in chunk hashes only). The binary was built with
+`cargo build --release -p peroun --features tauri/custom-protocol` after the UI build, as for
+0.11.0, in 131 s; only its file size was read. The gate reports no lazy chunk without a budget:
+`bundle budget` passed, `OtherAgentsTab` 1.2 KB of 4 KB.
 
 ## Browser checks
 
@@ -142,14 +152,23 @@ scenes (`config-plugin-items`, `config-imports`, `config-other-agents`, `config-
 dark, at 1280×800, 900×700 and 1280×1200, with synthetic names (`alpha/`, `beta-project/`,
 `demo-tools@demo-market`, `reviewer.md`) served by the demo's mocked core.
 
-- `TBD` of 54 loads pass: no page scroll, nothing past its box (in `config-other-agents` and
-  `config-move-key` too), no text cut, no console errors.
+- 54 of 54 loads pass, in both rounds: no page scroll, nothing past its box (in
+  `config-other-agents` and `config-move-key` too), no text cut, no console errors.
 - Fresh loads fetch none of `ConfigView`, `OtherAgentsTab`, `ConfigForms`, `HookEditor` or
-  `ConfigDiff`: `TBD`.
+  `ConfigDiff`: none on the `empty`, `chat`, `settings`, `editor` and `config-notice` loads;
+  `chat` and `settings` fetch `HooksItem` and `editor` fetches `ConfigDiffSlot`, as in 0.11.0.
+  Opening the view on the Other agents tab loads `ConfigView`, its CSS and `OtherAgentsTab`.
 - No request leaves the app's origin with each new scene open, nor while expanding a row, opening
   an other agent's file, choosing a session sample, "Review" in the key move and restoring a
-  deleted file: `TBD`.
-- Fixed in one wave and shot again: `TBD`.
+  deleted file: none, over the scene loads, the fresh loads and the eight interactions; no console
+  errors.
+- Fixed in one wave and shot again: the view's warning and error lines used the colours meant
+  for text on the warning and error backgrounds, so warnings were near black on the dark panel
+  and errors near white on the light one. Warnings keep the text colour with a warning bar and
+  errors take the alert colour with a danger bar (`398f862`, with a contrast test in both
+  schemes). The measurements passed before the fix too; it came from reading the shots. The
+  demo's mocked core also answers the plugin listing now, so no configuration scene's status line
+  shows the demo's refusal (`fbc5ec7`).
 
 ## Cross-lane tests
 
@@ -157,7 +176,9 @@ dark, at 1280×800, 900×700 and 1280×1200, with synthetic names (`alpha/`, `be
 temporary config directory and project, a fake `Consent`, `ProfileKeys` over
 `peroun_secrets::MemoryStore`, Plan 8's fake sidecar (`fake-sidecar-config.mjs`) and an
 `AgentHost` on it with two open default-agent sessions, one in the project and one elsewhere.
-Results: `TBD`.
+Results: 6 of 6 pass on macOS, three runs in a row (about 0.27 s each) and in the full check;
+`windows_test_run_end_to_end` is built and linted by `cargo xtask windows-check` and runs on the
+hosted Windows runner (pending).
 
 - `outside_change_reaches_the_right_session_once`: a project `CLAUDE.md` written by the test,
   then the settle polls of the real `Watch`, gives the session in the project one restart notice
@@ -179,7 +200,8 @@ Results: `TBD`.
 
 ## Final review
 
-`TBD` reviewers on `TBD`: `TBD` Critical, `TBD` Important and `TBD` Minor. They were fixed in one
+Four reviewers (security, core, UI, spec) on `8757ec0`, all "Ready with fixes": no Critical,
+2 Important and 17 Minor. They were fixed in one
 wave in three areas (host, configuration crate, UI), merged at `3b480b2`, `22b1d6d` and
 `dff6f5e`, then re-reviewed, with three more fixes (`66d5c18`, `57ab25f`, `8cea14c`). Five of
 them changed the spec (its "Amendments from the final review"):
@@ -196,7 +218,21 @@ them changed the spec (its "Amendments from the final review"):
    stays inside its base with no sign-in name, before and after the read.
 5. `masked_lines` masks inside a quoted string, so the line keeps its syntax.
 
-The other fixes: `TBD`.
+The other fixes: the other agents' text pane takes focus so a keyboard can scroll it (Important),
+and their file buttons name the level and the agent; a button a ruling disables shows the ruling's
+line next to it; a chosen session sample shows while it is read; focus lands in the deleted-file
+list after a restore; the profile name field and the move button carry their descriptions; a
+masked value is not moved into the keychain; the fixtures README's pair count and P8-T23's
+Behaviour text; and the task files' statuses, set here. One finding was ruled instead: the
+managed case of a blind key-move test was changed by its lane and stands, with a new test that a
+managed target moves no key out of the managed file (`8cea14c`).
+
+Left as Minor, noted in the re-reviews: the Settings tab repeats a ruling's line under each
+section when it covers every writable level; when the reload after a restore fails, focus stays
+on the page; a base that is a file named by a variable is followed through a link; a skill file
+linked to an in-level file shares that file's id, so a linked `CLAUDE.md`'s imports also list
+under the skill file; hook edits by hook id and a preview's follow-up still rule at the routed
+file's level.
 
 ## Rulings
 
@@ -206,8 +242,23 @@ Recorded in the plan's ledger; the binding ones:
   chunk plus 128 B.
 - P8-S2's rulings amended the spec, plan and task files before the lanes, and the final review's
   amendments after them; the task texts were brought in line with the latter (`7bca9cb`).
-- Lane stub tests were retired by each lane's first test author.
-- `TBD`
+- Lane stub tests were retired by each lane's first implementer, in its own `test` commit;
+  mechanics-only fixes to blind tests (imports, names, shapes, `cfg` gates, lints) were allowed
+  where a test contradicted P8-T14's interfaces, and a blind test that met P8-T14's edit of the
+  same lines kept both.
+- Lane A: the diff fixtures are 16 pairs (17 headers), and U+061C joins the shared list of hidden
+  characters. Lane D: P8-T14's fake keychain reads back what it stored. Lane E: the word-rule case
+  keeps the masked line it expects. Each was a test-contract fix.
+- Two Plan 8 UI tests follow the intended changes (`e632ee9`): the Other agents line is gone
+  (the tab replaces it), and the `config-files` scene expects seven groups; the demo scenes gave
+  the keyboard group its data and restored the check that every group has rows.
+- The hosted runner's E1 test is not retried (above); E5 matched the probe.
+- Ruled refusals of new files, deletes, restores, deleted-file restores and the off-record switch
+  answer an error, as frozen tests assert (spec amendment 2).
+- For an agent whose base defaults to the home folder, the base stays the home folder, shown
+  masked.
+- Switching a hook to the state it is in answers "on already" or "off already" before the ruling:
+  nothing is written and the line is true.
 
 ## Manual checks added
 
@@ -261,10 +312,10 @@ Other agents tab) were already in the file and are not repeated.
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/0.12.0` | `TBD` |
-| Release workflow publishes "Peroun 0.12.0" | `TBD` |
-| Attestations | `TBD` |
-| The tap, the bucket and the README's download links | `TBD` |
+| Dry run on `release-dry/0.12.0` | pending |
+| Release workflow publishes "Peroun 0.12.0" | pending |
+| Attestations | pending |
+| The tap, the bucket and the README's download links | pending |
 
 ## Open: maintainer
 

@@ -2,10 +2,10 @@
 id: P8-T17
 title: "Test-runs on every system"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T15]
-test_commit: null
-feat_commit: null
+test_commit: 8d7e4710448cf0f9d8574f74469e2d92c3465b8b
+feat_commit: 940d951f6f32e75d476f870f7dcc3d86fa20cbc6
 ---
 
 # P8-T17: Test-runs on every system

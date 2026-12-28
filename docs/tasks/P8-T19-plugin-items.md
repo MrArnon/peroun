@@ -2,10 +2,10 @@
 id: P8-T19
 title: "Plugin items"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T14]
-test_commit: null
-feat_commit: null
+test_commit: fc184b8a4b5fd77e334ac4d6f01446000ee296d0
+feat_commit: d8f93f0eeaf39f56824032de2fdc62a590e88293
 ---
 
 # P8-T19: Plugin items

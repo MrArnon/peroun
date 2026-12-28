@@ -2,10 +2,10 @@
 id: P8-T25
 title: "Session samples, key moves and the shell in the UI"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T24]
-test_commit: null
-feat_commit: null
+test_commit: 66729f6a4fc1b530b0734b646ec50b79c15a0573
+feat_commit: 93b7a9c93e8668a5876fb94f5e3769e19b6ccb61
 ---
 
 # P8-T25: Session samples, key moves and the shell in the UI

@@ -2,10 +2,10 @@
 id: P8-T21
 title: "Moving a key into a connection profile"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T14]
-test_commit: null
-feat_commit: null
+test_commit: a2e63af80677a41000155885b30439e7005fa4eb
+feat_commit: d1fee9998927c68af81d59d3e3adf65c7ba7a3bf
 ---
 
 # P8-T21: Moving a key into a connection profile

@@ -1,1 +1,0 @@
-- Previews made without git show the same hunk headers as git.

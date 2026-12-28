@@ -2,10 +2,10 @@
 id: P8-T23
 title: "Other agents' files"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T14]
-test_commit: null
-feat_commit: null
+test_commit: a2eae6bb409de7488f613340815b565e9ff88565
+feat_commit: d43c24b0fb8e3b5054a2ec551cc6878dda1ab437
 ---
 
 # P8-T23: Other agents' files

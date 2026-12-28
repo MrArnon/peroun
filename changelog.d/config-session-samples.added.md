@@ -1,1 +1,0 @@
-- A hook's test-run can use an open session's last input as its sample.

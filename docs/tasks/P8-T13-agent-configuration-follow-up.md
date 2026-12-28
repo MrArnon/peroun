@@ -2,10 +2,10 @@
 id: P8-T13
 title: "Agent configuration follow-up (Plan 8b)"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T12, P8-T26]
 test_commit: null
-feat_commit: null
+feat_commit: 41acff05aaf1ba5d6ad3f62b1050253798c833bf
 ---
 
 # P8-T13: Agent configuration follow-up (Plan 8b)

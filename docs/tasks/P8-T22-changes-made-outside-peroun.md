@@ -2,10 +2,10 @@
 id: P8-T22
 title: "Changes made outside Peroun"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T21]
-test_commit: null
-feat_commit: null
+test_commit: c49f01263b45ba1e369d29a5d9e6a3a398bb56ca
+feat_commit: 43c4907af13d3b13f9b1bb574f9a85340243be24
 ---
 
 # P8-T22: Changes made outside Peroun

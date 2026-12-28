@@ -1,1 +1,0 @@
-- Deleted configuration files can be restored from their backups after a restart.

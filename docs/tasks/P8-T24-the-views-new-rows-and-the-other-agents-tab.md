@@ -2,10 +2,10 @@
 id: P8-T24
 title: "The view's new rows and the other agents tab"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T14]
-test_commit: null
-feat_commit: null
+test_commit: 798ede68fa22b4b4ee0740a618f1b2600100c719
+feat_commit: a188a6e0370f9cb48a74876a40cdcb928fd707b5
 ---
 
 # P8-T24: The view's new rows and the other agents tab

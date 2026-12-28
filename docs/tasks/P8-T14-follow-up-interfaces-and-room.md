@@ -2,10 +2,10 @@
 id: P8-T14
 title: "Follow-up interfaces and room"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-S2]
-test_commit: null
-feat_commit: null
+test_commit: 949e7d31c5cba950ddf93cb74e8489be283cda72
+feat_commit: 1f87623ce1d321d35289aadae8f49c105be338ca
 ---
 
 # P8-T14: Follow-up interfaces and room

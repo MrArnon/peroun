@@ -2,10 +2,10 @@
 id: P8-T26
 title: "Verification and 0.15.0"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T16, P8-T18, P8-T20, P8-T22, P8-T23, P8-T25]
-test_commit: null
-feat_commit: null
+test_commit: 9d63c99694665c2e0735b55461951099c702b20f
+feat_commit: fbc5ec7ea11959e6f5e9f2d10fb6d812d6019798
 ---
 
 # P8-T26: Verification and 0.15.0

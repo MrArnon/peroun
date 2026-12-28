@@ -7,6 +7,31 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
+### Added
+
+- Deleted configuration files can be restored from their backups after a restart.
+- The agent's key can be moved from a settings file into a connection profile kept in the system keychain.
+- The configuration view shows other agents' configuration files, read-only, with secret values hidden.
+- Open sessions say when the agent's configuration was changed outside Peroun and needs a restart.
+- The configuration view lists the agents, commands, skills and hooks your plugins bring.
+- A hook's test-run can use an open session's last input as its sample.
+- The configuration view lists a skill's other files, the files an instruction file imports,
+  and the keyboard settings.
+- Hooks can be test-run on Windows, through the shell the agent uses.
+
+### Changed
+
+- The native confirmations show the Arabic letter mark (U+061C), a hidden direction control, as
+  `<U+061C>`, like the other direction controls.
+- Previews made without git show the same hunk headers as git.
+
+### Fixed
+
+- A level the configuration view shows read-only can no longer be written from a form, a hook
+  switch or the editor.
+
 ## [0.11.0] - 2026-12-27
 
 ### Added

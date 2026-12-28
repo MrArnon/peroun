@@ -2,10 +2,10 @@
 id: P8-T15
 title: "Hidden characters, one run rule and hunk headers"
 plan: plan-8b-agent-configuration-follow-up
-status: todo
+status: done
 depends_on: [P8-T14]
-test_commit: null
-feat_commit: null
+test_commit: 9a78bf81c121208a36d991e84976c93a6eda0ff3
+feat_commit: de545c96aa8367f1901251feb2005db53e1a974f
 ---
 
 # P8-T15: Hidden characters, one run rule and hunk headers
