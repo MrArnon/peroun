@@ -1,20 +1,27 @@
-use std::collections::BTreeMap;
-use std::io::Read as _;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::fs::File;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
+use std::sync::{Arc, LazyLock, Mutex};
 
+use peroun_docs::DeckError;
 use peroun_docs::ansi::AnsiSpan;
-use peroun_docs::layout::LayoutDeck;
+use peroun_docs::layout::{
+    Background, LayoutDeck, LayoutSlide, Shape, ShapeKind, read_layout, read_media,
+};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use super::NOT_AVAILABLE;
-use super::access::{ViewerState, granted};
-use super::kind::open_regular;
+use super::ViewKind;
+use super::access::{MAX_OPEN_IDS, ViewerState, granted};
+use super::kind::{HEAD_BYTES, detect, open_regular};
+use super::read::CHANGED;
 
 const NOTEBOOK_LIMIT: u64 = 64 * 1024 * 1024;
 const SLIDES_LIMIT: u64 = 200 * 1024 * 1024;
 const TOO_LARGE: &str = "Too large to show here";
 const UNREADABLE: &str = "The file could not be read";
+const PICTURE_NOT_SHOWN: &str = "Picture not shown";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -214,12 +221,102 @@ pub fn slides_read_with(path: &Path) -> Result<SlideDeck, String> {
     Ok(SlideDeck::from(deck))
 }
 
-pub fn slides_layout_with(_state: &ViewerState, _id: &str) -> Result<LayoutDeck, String> {
-    Err(NOT_AVAILABLE.to_string())
+/// The pictures each id's last layout named, the only parts its media command serves.
+#[derive(Default)]
+struct MediaNames {
+    decks: HashMap<String, Arc<LayoutDeck>>,
+    order: VecDeque<String>,
 }
 
-pub fn slides_media_with(_state: &ViewerState, _id: &str, _part: &str) -> Result<Vec<u8>, String> {
-    Err(NOT_AVAILABLE.to_string())
+static MEDIA_NAMES: LazyLock<Mutex<MediaNames>> = LazyLock::new(Mutex::default);
+
+fn media_names() -> std::sync::MutexGuard<'static, MediaNames> {
+    MEDIA_NAMES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The id's file on an opened handle, when it is still a deck: kind `pptx`, as when it opened.
+fn open_deck(state: &ViewerState, id: &str) -> Result<File, String> {
+    let (granted, opened) = state.granted_as(id)?;
+    let mut file = open_regular(&granted.path).map_err(|_| UNREADABLE.to_string())?;
+    let size = file.metadata().map_err(|_| UNREADABLE.to_string())?.len();
+    if size > SLIDES_LIMIT {
+        return Err(TOO_LARGE.to_string());
+    }
+    let mut head = Vec::with_capacity(HEAD_BYTES);
+    (&mut file)
+        .take(HEAD_BYTES as u64)
+        .read_to_end(&mut head)
+        .map_err(|_| UNREADABLE.to_string())?;
+    let kind = detect(&granted.path, &head);
+    if kind != ViewKind::Pptx {
+        return Err(match opened {
+            Some(_) => CHANGED,
+            None => DeckError::Unreadable.message(),
+        }
+        .to_string());
+    }
+    if opened.is_some_and(|was| was != kind) {
+        return Err(CHANGED.to_string());
+    }
+    file.seek(SeekFrom::Start(0))
+        .map_err(|_| UNREADABLE.to_string())?;
+    Ok(file)
+}
+
+pub fn slides_layout_with(state: &ViewerState, id: &str) -> Result<LayoutDeck, String> {
+    let deck = read_layout(open_deck(state, id)?).map_err(|e| e.message().to_string())?;
+    let mut names = media_names();
+    names.order.retain(|held| held != id);
+    names.order.push_back(id.to_string());
+    names
+        .decks
+        .insert(id.to_string(), Arc::new(pictures_of(&deck)));
+    while names.order.len() > MAX_OPEN_IDS {
+        if let Some(old) = names.order.pop_front() {
+            names.decks.remove(&old);
+        }
+    }
+    Ok(deck)
+}
+
+pub fn slides_media_with(state: &ViewerState, id: &str, part: &str) -> Result<Vec<u8>, String> {
+    let file = open_deck(state, id)?;
+    let named = media_names().decks.get(id).cloned();
+    let named = named.ok_or(PICTURE_NOT_SHOWN.to_string())?;
+    read_media(file, part, &named).map_err(|_| PICTURE_NOT_SHOWN.to_string())
+}
+
+/// The deck with only what names a part: picture shapes, out of their groups, and backgrounds.
+fn pictures_of(deck: &LayoutDeck) -> LayoutDeck {
+    fn pictures(shapes: &[Shape], out: &mut Vec<Shape>) {
+        for shape in shapes {
+            match &shape.kind {
+                ShapeKind::Picture { .. } => out.push(shape.clone()),
+                ShapeKind::Group { shapes } => pictures(shapes, out),
+                _ => {}
+            }
+        }
+    }
+    let slides = deck.slides.iter().map(|slide| {
+        let mut shapes = Vec::new();
+        pictures(&slide.shapes, &mut shapes);
+        LayoutSlide {
+            number: slide.number,
+            hidden: slide.hidden,
+            background: slide
+                .background
+                .clone()
+                .filter(|bg| matches!(bg, Background::Part { .. })),
+            shapes,
+            notes: None,
+        }
+    });
+    LayoutDeck {
+        width: deck.width,
+        height: deck.height,
+        slides: slides.collect(),
+        truncated: deck.truncated,
+    }
 }
 
 fn viewer_state(app: &AppHandle) -> Result<tauri::State<'_, ViewerState>, String> {
