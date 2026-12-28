@@ -11,12 +11,23 @@ import * as viewerApi from "../../src/viewer/viewerApi";
 export const ROOT = "/fake/repo";
 export const OTHER = "/fake/second-tree";
 
-export const dir = (name: string): FolderEntry => ({ name, kind: "folder", inside: true });
-export const file = (name: string): FolderEntry => ({ name, kind: "file", inside: true });
+export const dir = (name: string): FolderEntry => ({
+  name,
+  kind: "folder",
+  inside: true,
+  repo: false,
+});
+export const file = (name: string): FolderEntry => ({
+  name,
+  kind: "file",
+  inside: true,
+  repo: false,
+});
 export const link = (name: string, inside: boolean): FolderEntry => ({
   name,
   kind: "link",
   inside,
+  repo: false,
 });
 
 export const listing = (entries: FolderEntry[], over: Partial<FolderList> = {}): FolderList => ({

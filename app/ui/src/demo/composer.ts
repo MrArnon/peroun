@@ -188,6 +188,10 @@ const task = (t: Partial<TaskInfo> & Pick<TaskInfo, "taskId" | "status" | "descr
       tokens: null,
       toolUses: null,
       durationMs: null,
+      typeWord: null,
+      workflowName: null,
+      ambient: false,
+      parentTaskId: null,
       ...t,
     },
   }) satisfies AgentEvent;

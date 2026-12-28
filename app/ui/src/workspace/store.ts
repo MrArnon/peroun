@@ -33,7 +33,13 @@ export type ViewerTab = {
   config?: boolean;
 };
 
-export type Pane = { id: number; tabs: string[]; active: string | null; error: string | null };
+export type Pane = {
+  id: number;
+  tabs: string[];
+  active: string | null;
+  error: string | null;
+  size: number;
+};
 
 export type WorkspaceState = {
   tabs: Tab[];
@@ -63,7 +69,7 @@ export type PtyEntry = {
 };
 
 export type Layout = {
-  panes: { tabs: string[]; active: string | null }[];
+  panes: { tabs: string[]; active: string | null; size?: number }[];
   focus: number;
 };
 
@@ -113,7 +119,8 @@ export type Action =
       afterTabId?: string;
     }
   | { type: "setViewerMode"; tabId: string; mode: ViewerMode; line?: number }
-  | { type: "turnEnded"; cwd: string };
+  | { type: "turnEnded"; cwd: string }
+  | { type: "resizePanes"; sizes: number[] };
 
 export const MAX_PANES = 4;
 /** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
@@ -131,7 +138,7 @@ function layoutPanes(layout: Layout, known: ReadonlySet<string>): Pane[] {
       }
     }
     const active = saved.active && kept.includes(saved.active) ? saved.active : (kept[0] ?? null);
-    return { id: i + 1, tabs: kept, active, error: null };
+    return { id: i + 1, tabs: kept, active, error: null, size: saved.size ?? 1 };
   });
 }
 
@@ -195,6 +202,7 @@ export function layoutOf(state: WorkspaceState): Layout {
       active: p.active?.startsWith("viewer:")
         ? null
         : (p.active?.replace(/^changes:/, "chat:") ?? null),
+      ...(p.size === 1 ? {} : { size: p.size }),
     })),
     focus: Math.max(
       0,
@@ -227,18 +235,21 @@ export function loadLayout(): Layout | null {
   }
 }
 
+const isWeight = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
 function parseLayout(v: unknown): Layout | null {
   if (typeof v !== "object" || v === null) return null;
   const { panes, focus } = v as { panes?: unknown; focus?: unknown };
   if (!Array.isArray(panes)) return null;
   const parsed = panes
-    .filter((p): p is { tabs: unknown[]; active?: unknown } =>
+    .filter((p): p is { tabs: unknown[]; active?: unknown; size?: unknown } =>
       Array.isArray((p as { tabs?: unknown } | null)?.tabs),
     )
     .slice(0, MAX_PANES)
     .map((p) => ({
       tabs: p.tabs.filter((t): t is string => typeof t === "string"),
       active: typeof p.active === "string" ? p.active : null,
+      ...(isWeight(p.size) ? { size: p.size } : {}),
     }));
   if (parsed.length === 0) return null;
   return { panes: parsed, focus: typeof focus === "number" ? focus : 0 };
@@ -474,7 +485,7 @@ function splitWithTab(
   const at = state.panes.findIndex((p) => p.id === paneId);
   if (!canSplit(state) || !source || at < 0) return state;
   if (source.id === paneId && source.tabs.length === 1) return state;
-  const pane: Pane = { id: state.nextPane, tabs: [tabId], active: tabId, error: null };
+  const pane: Pane = { id: state.nextPane, tabs: [tabId], active: tabId, error: null, size: 1 };
   const kept = state.panes.map((p) => (p.id === source.id ? withoutTab(p, tabId) : p));
   const cut = side === "left" ? at : at + 1;
   const panes = [...kept.slice(0, cut), pane, ...kept.slice(cut)];
@@ -686,7 +697,7 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     case "split": {
       if (!canSplit(state)) return state;
       const at = state.panes.findIndex((p) => p.id === state.focus) + 1;
-      const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null };
+      const pane: Pane = { id: state.nextPane, tabs: [], active: null, error: null, size: 1 };
       return {
         ...state,
         panes: [...state.panes.slice(0, at), pane, ...state.panes.slice(at)],
@@ -696,6 +707,9 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
     }
     case "closePane":
       return closePane(state, a.paneId);
+    case "resizePanes":
+      if (a.sizes.length !== state.panes.length || !a.sizes.every(isWeight)) return state;
+      return { ...state, panes: state.panes.map((p, i) => ({ ...p, size: a.sizes[i] as number })) };
     case "focusPane":
       return state.focus !== a.paneId && state.panes.some((p) => p.id === a.paneId)
         ? { ...state, focus: a.paneId }

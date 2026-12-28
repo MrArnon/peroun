@@ -150,6 +150,12 @@ P9-S1 M1 measured this task's scratch equivalent at 170,883 B by the gate's meas
 calls alone: 170,406 B); the cap is 173,610 B. This task records its own measure here, and the
 lanes' allowances count from it.
 
+Measured after the wires: the first chunk is 170,972 B by the gate's measure (173,610 B before),
+170,777 B by `gzip -9` (173,416 B before), which leaves 2,638 B under the cap for the lanes'
+1,700 B. The lazy chunks this task makes: `PaneDividers` 92 B, `NoticeSlot` 90 B, `outside` 97 B
+(`gzip -9`); `openWith` builds inside `ExplorerPanel` until a second importer, and `treeDrag` is
+not built yet.
+
 ## Interfaces
 
 The spec's Interfaces section, which this file matches; nothing beyond it but:
@@ -201,7 +207,7 @@ tauri::Builder::default().manage(outside::OutsideLog::default()) /* … */ .setu
 
 ## Steps
 
-- [ ] Window calls and the signal; measure the first chunk; record it here.
-- [ ] CSS moves; the style comparison.
-- [ ] Types, constants, commands, stubs, wires, budgets; stub tests.
+- [x] Window calls and the signal; measure the first chunk; record it here.
+- [x] CSS moves; the style comparison.
+- [x] Types, constants, commands, stubs, wires, budgets; stub tests.
 - [ ] `cargo xtask check`; commit `test(P9-T02)` then `feat(P9-T02)`.

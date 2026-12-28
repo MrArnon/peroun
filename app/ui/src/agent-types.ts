@@ -31,11 +31,13 @@ export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/w
 export type TaskStatus =
   "pending" | "running" | "paused" | "completed" | "failed" | "stopped" | "killed";
 
+export type TaskKind = "shell" | "subagent" | "workflow" | "monitor" | "other";
+
 export type TaskInfo = {
   taskId: string;
   status: TaskStatus;
   description: string;
-  kind: "shell" | "subagent" | "other";
+  kind: TaskKind;
   subagentType: string | null;
   toolUseId: string | null;
   backgrounded: boolean;
@@ -44,6 +46,10 @@ export type TaskInfo = {
   tokens: number | null;
   toolUses: number | null;
   durationMs: number | null;
+  typeWord: string | null;
+  workflowName: string | null;
+  ambient: boolean;
+  parentTaskId: string | null;
 };
 
 export type Attachment = {
@@ -181,6 +187,8 @@ export type AgentEvent =
   | { kind: "agentModes"; current: string | null; modes: AgentMode[]; configId: string | null }
   | { kind: "configOptions"; options: ConfigOption[] }
   | { kind: "authRequired"; methods: AuthMethod[] }
+  | { kind: "optionsQueued"; mode?: string; model?: string; effort?: string }
+  | { kind: "promptsReturned"; prompts: { uuid?: string; text: string }[] }
   | { kind: "other"; type: string };
 
 export type McpLiveStatus =

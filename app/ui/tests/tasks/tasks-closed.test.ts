@@ -15,6 +15,10 @@ const task = (taskId: string, status: TaskStatus): TaskInfo => ({
   tokens: null,
   toolUses: null,
   durationMs: null,
+  typeWord: null,
+  workflowName: null,
+  ambient: false,
+  parentTaskId: null,
 });
 
 test("a_closed_session_runs_no_tasks", () => {

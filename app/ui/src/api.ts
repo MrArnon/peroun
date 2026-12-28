@@ -67,9 +67,17 @@ export const sessionParent = (id: string): Promise<string | null> =>
 export const indexStatus = (): Promise<IndexStatus> => invoke("index_status");
 
 export function onIndexUpdated(cb: () => void): () => void {
+  return onPlainEvent("index-updated", cb);
+}
+
+export function onOutsideFiles(cb: () => void): () => void {
+  return onPlainEvent("outside-files", cb);
+}
+
+function onPlainEvent(name: string, cb: () => void): () => void {
   let active = true;
   let unlisten: (() => void) | null = null;
-  listen("index-updated", () => {
+  listen(name, () => {
     if (active) cb();
   })
     .then((fn) => {
@@ -196,6 +204,8 @@ export const attachmentAddImage = (
 ) => invoke<Attachment>("attachment_add_image", { key, mediaType, dataBase64, name });
 export const attachmentAddPaths = (key: string, paths: string[]) =>
   invoke<Attachment[]>("attachment_add_paths", { key, paths });
+export const attachmentAddTreePaths = (key: string, paths: string[]) =>
+  invoke<Attachment[]>("attachment_add_tree_paths", { key, paths });
 export const attachmentPick = (key: string) => invoke<Attachment[]>("attachment_pick", { key });
 export const attachmentRemove = (key: string, id: string) =>
   invoke<void>("attachment_remove", { key, id });
@@ -591,6 +601,13 @@ export const viewerOpenDefault = (id: string) => invoke<void>("viewer_open_defau
 export const viewerOpenDropped = (paths: string[]) =>
   invoke<DroppedOpen>("viewer_open_dropped", { paths });
 
+export type OutsideFiles = { paths: string[]; foldersSkipped: number };
+export type OpenWithOutcome = { outcome: "opened" | "cancelled" | "unsupported" };
+export const outsideFilesTake = () => invoke<OutsideFiles>("outside_files_take");
+export const viewerOpenOutside = (path: string) =>
+  invoke<ViewerFile>("viewer_open_outside", { path });
+export const openWithPick = (id: string) => invoke<OpenWithOutcome>("open_with_pick", { id });
+
 export type LineEnds = "lf" | "crlf" | "mixed" | "none";
 // hash: SHA-256, hex
 export type EditBase = { hash: string; bytes: number; modifiedMs: number };
@@ -608,7 +625,12 @@ export type SaveOutcome =
   | { kind: "conflict"; disk: EditBase | null }
   | { kind: "invalid"; problems: Problem[] }
   | { kind: "cancelled" };
-export type FolderEntry = { name: string; kind: "file" | "folder" | "link"; inside: boolean };
+export type FolderEntry = {
+  name: string;
+  kind: "file" | "folder" | "link";
+  inside: boolean;
+  repo: boolean;
+};
 export type FolderList = {
   root: string;
   entries: FolderEntry[];

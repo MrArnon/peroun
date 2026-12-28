@@ -20,6 +20,10 @@ const done: TaskInfo = {
   tokens: null,
   toolUses: null,
   durationMs: null,
+  typeWord: null,
+  workflowName: null,
+  ambient: false,
+  parentTaskId: null,
 };
 
 test("folded_summary_is_clamped_until_shown", () => {

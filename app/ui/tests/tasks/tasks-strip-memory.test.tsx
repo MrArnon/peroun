@@ -20,6 +20,10 @@ const running: TaskInfo = {
   tokens: null,
   toolUses: null,
   durationMs: null,
+  typeWord: null,
+  workflowName: null,
+  ambient: false,
+  parentTaskId: null,
 };
 
 const strip = (key: string) =>

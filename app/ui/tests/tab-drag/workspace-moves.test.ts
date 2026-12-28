@@ -14,6 +14,7 @@ const pane = (id: number, tabs: string[], active: string | null = tabs[0] ?? nul
   tabs,
   active,
   error: null,
+  size: 1,
 });
 
 function ws(panes: Pane[], focus = panes[0].id): WorkspaceState {

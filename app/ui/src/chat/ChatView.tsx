@@ -29,6 +29,7 @@ import { Icon } from "../ui/icons";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
+import { lastModels, rememberModels } from "./modelCache";
 import type { OutgoingMessage } from "./outgoing";
 import { enqueue, queueOf, setPaused, takeNext, useQueue } from "./queue";
 import { summarizeResponse } from "./reducer";
@@ -53,6 +54,7 @@ type Props = {
   onForked?: (session: LiveSession, draft: string) => void;
   /** Another agent's id; such a session can do nothing more until its `ready` says so. */
   agentId?: string | null;
+  profileId?: string | null;
 };
 
 const DEFAULT_PROFILE = "Use my settings";
@@ -89,6 +91,7 @@ function ChatSession({
   actions,
   onForked,
   agentId,
+  profileId,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -113,6 +116,10 @@ function ChatSession({
     },
     [store, sessionKey],
   );
+  const modelsKey = `${agentId ?? "default"}:${profileId ?? "inherit"}`;
+  useEffect(() => {
+    if (state.models) rememberModels(modelsKey, state.models);
+  }, [state.models, modelsKey]);
   const commands = useMemo(
     () =>
       state.commands ??
@@ -334,7 +341,7 @@ function ChatSession({
         modeNote={state.modeNote}
         modeRefusals={state.modeRefusals}
         onSetMode={(mode) => quietly(agentSetMode(sessionKey, mode))}
-        models={state.models}
+        models={state.models ?? lastModels(modelsKey) ?? undefined}
         model={state.model}
         effort={state.effort}
         onSetModel={(model) => quietly(agentSetModel(sessionKey, model))}

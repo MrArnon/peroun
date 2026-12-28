@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { viewerClose, viewerOpen, viewerOpenDefault } from "../api";
 import { visibleText } from "../changes/visible";
+import { openWithChoices } from "../ui/openWith";
 import { viewerReveal } from "../viewer/viewerApi";
 import { ContextMenu, type MenuChoice } from "./ContextMenu";
 import type { ExplorerProps } from "./ExplorerSlot";
@@ -82,6 +83,9 @@ export function ExplorerPanel(props: ExplorerProps) {
         label: "Open in default app",
         run: () => throughViewer(it, viewerOpenDefault),
       },
+      ...openWithChoices(
+        () => new Promise<string>((done) => throughViewer(it, async (id) => done(id))),
+      ),
     ];
   };
 

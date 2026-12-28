@@ -10,6 +10,7 @@ export type OpenFileOptions = {
   side?: boolean;
   // A config file the configuration view opened; its saves are reviewed first.
   config?: boolean;
+  pane?: number;
 };
 export type OpenFile = (path: string, opts?: OpenFileOptions) => void;
 

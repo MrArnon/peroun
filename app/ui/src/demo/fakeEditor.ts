@@ -127,7 +127,13 @@ export function makeEditorCommand(fake: EditorFake) {
     const names = cwd === root ? fake.tree.filter((p) => parentOf(p) === rel) : [];
     const entries = names
       .map(
-        (p) => ({ name: nameOf(p), kind: isFolder(p) ? "folder" : "file", inside: true }) as const,
+        (p) =>
+          ({
+            name: nameOf(p),
+            kind: isFolder(p) ? "folder" : "file",
+            inside: true,
+            repo: false,
+          }) as const,
       )
       .sort((a, b) =>
         a.kind !== b.kind

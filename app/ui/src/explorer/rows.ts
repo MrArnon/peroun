@@ -64,6 +64,7 @@ function walk(m: Model, rel: string, depth: number, out: Row[]) {
         name,
         kind: "file" as const,
         inside: true,
+        repo: false,
         ghost: true,
       }));
       entries = [...entries, ...ghosts].sort(byName);

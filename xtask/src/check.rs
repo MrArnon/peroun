@@ -453,7 +453,40 @@ fn nextest(root: &Path) -> Outcome {
             return Outcome::Fail(msg);
         }
     }
-    Outcome::Pass
+    page_policy_run(root)
+}
+
+// Only a page the framework embeds and marks is served with a policy, so the app builds in
+// production form, with the page alone and no UI build.
+fn page_policy_run(root: &Path) -> Outcome {
+    // nextest refuses a filter that matches no test target, so the run waits for its file.
+    if !root.join("app/src-tauri/tests/page_policy.rs").is_file() {
+        println!("    page policy: no test yet");
+        return Outcome::Pass;
+    }
+    let page = root
+        .join("app/ui/index.html")
+        .to_string_lossy()
+        .into_owned();
+    let config = serde_json::json!({ "build": { "frontendDist": [page] } }).to_string();
+    let mut c = cmd(
+        root,
+        "cargo",
+        &[
+            "nextest",
+            "run",
+            "-p",
+            "peroun",
+            "--features",
+            "tauri/custom-protocol",
+            "-E",
+            "binary(page_policy)",
+            "--locked",
+            "--no-tests=pass",
+        ],
+    );
+    c.env("TAURI_CONFIG", config);
+    with_test_home(root, &mut c)
 }
 
 /// `text` without its terminal colour codes (`ESC [ … final`), which CI asks tools for.

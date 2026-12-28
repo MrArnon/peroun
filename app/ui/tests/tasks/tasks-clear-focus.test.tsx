@@ -24,6 +24,10 @@ function task(overrides: Partial<TaskInfo> = {}): TaskInfo {
     tokens: null,
     toolUses: null,
     durationMs: null,
+    typeWord: null,
+    workflowName: null,
+    ambient: false,
+    parentTaskId: null,
     ...overrides,
   };
 }

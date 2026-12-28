@@ -20,7 +20,13 @@ import type {
   SlashCommand,
 } from "../agent-types";
 import { AgentOptionsSlot } from "../agents/AgentOptionsSlot";
-import { attachmentAddPaths, attachmentPick, attachmentRemove, type FileMatch } from "../api";
+import {
+  attachmentAddPaths,
+  attachmentAddTreePaths,
+  attachmentPick,
+  attachmentRemove,
+  type FileMatch,
+} from "../api";
 import { visibleText, withMarks } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
@@ -34,6 +40,8 @@ import { useMentions } from "./mentions/useMentions";
 import { nextIn, nextMode, shiftTabCycles } from "./modeCycle";
 import { MAIN_MODES, MORE_MODES, type ModeOption, modeLabel } from "./modes";
 import type { OutgoingMessage } from "./outgoing";
+import { slashMatches } from "./slashMatch";
+import { useTreeDrop } from "./treeDrop";
 import { DEFAULT_ROW, effortName, modelName, NOT_REPORTED } from "./values";
 
 type Command = Pick<SlashCommand, "name"> & Partial<SlashCommand>;
@@ -281,13 +289,27 @@ export function Composer({
   const [dropping, glyph] = useFileDrop(area, (paths) =>
     adding(attachmentAddPaths(sessionKey, paths)),
   );
+  useTreeDrop(area, {
+    sessionKey,
+    cwd,
+    onAttach: (paths) => adding(attachmentAddTreePaths(sessionKey, paths)),
+    onInsert: (text) => {
+      const el = box.current;
+      const start = el?.selectionStart ?? value.length;
+      const end = el?.selectionEnd ?? start;
+      const at = start + text.length;
+      flushSync(() => onChange(value.slice(0, start) + text + value.slice(end)));
+      el?.setSelectionRange(at, at);
+    },
+  });
   const word = value.startsWith("/") && !/\s/.test(value) ? value.slice(1) : null;
   const options =
     word === null || closed === "/"
       ? []
-      : slashCommands
-          .map((c) => (typeof c === "string" ? { name: c } : c))
-          .filter((c) => bare(c.name).startsWith(word));
+      : slashMatches(
+          slashCommands.map((c) => (typeof c === "string" ? { name: c } : c)),
+          word,
+        ).shown;
   const open = options.length > 0;
   const [caret, setCaret] = useState<{ text: string; at: number } | null>(null);
   const token = !open && caret?.text === value ? mentionAt(value, caret.at) : null;

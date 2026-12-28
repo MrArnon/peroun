@@ -48,6 +48,7 @@ import { ConfigViewSlot } from "../config/ConfigViewSlot";
 import { ExplorerSlot } from "../explorer/ExplorerSlot";
 import { type Action, shortcutLabel, useShortcuts } from "../keyboard";
 import { QuickOpenSlot } from "../quickopen/QuickOpenSlot";
+import { NOTICES_MAX } from "../releaseLimits";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { SearchSlot } from "../search/SearchSlot";
@@ -72,6 +73,7 @@ import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import { type LiveMcp, mcpProblems } from "./mcpProblems";
 import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
+import { paneColumns } from "./panes/paneColumns";
 import { SettingsSlot } from "./SettingsSlot";
 import { Shell, type ShellHandle } from "./Shell";
 import { displayName, sessionMarks, useSessionMarks } from "./session-menu/marks";
@@ -104,9 +106,11 @@ import {
 import { tabTitle } from "./TabStrip";
 import { TranscriptPanel } from "./TranscriptPanel";
 import type { DropTarget } from "./tabDrag";
+import { onNoticeAsked, type ShownAsk } from "./toast/signal";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useTabDrag } from "./useTabDrag";
 import "./chat-actions.css";
+import "./panes.css";
 
 const PANE_ACTIONS: Partial<Record<Action, number>> = {
   focusPane1: 0,
@@ -191,6 +195,9 @@ const loadEdits = () =>
 let lost = "";
 // Notices and the badge wait for their module; neither is part of the first paint.
 const notify = () => import("../notify");
+
+const PaneDividers = lazyPart(() => import("./panes/PaneDividers").then((m) => m.default));
+const NoticeSlot = lazyPart(() => import("./toast/NoticeSlot").then((m) => m.default));
 
 const CloseConfirm = lazyPart(
   () => import("./UnsavedDialog").then((m) => m.CloseConfirm),
@@ -324,6 +331,17 @@ export function Workspace() {
     (text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 })),
     [],
   );
+  const [asks, setAsks] = useState<ShownAsk[]>([]);
+  const askSeq = useRef(0);
+  useEffect(
+    () =>
+      onNoticeAsked((n) => {
+        askSeq.current += 1;
+        const shown = { ...n, seq: askSeq.current };
+        setAsks((a) => [...a, shown].slice(-NOTICES_MAX));
+      }),
+    [],
+  );
   const refocusTab = useRef<string | null>(null);
   const [mcpRows, setMcpRowsState] = useState<ReadonlyMap<string, readonly LiveMcp[]>>(
     () => new Map(),
@@ -435,18 +453,46 @@ export function Workspace() {
     [fail],
   );
 
+  useEffect(() => {
+    let alive = true;
+    let stop = () => {};
+    whenIdle(() => {
+      if (!alive) return;
+      import("./outside").then(
+        (m) => {
+          if (!alive) return;
+          stop = m.startOutsideOpen({
+            show: (file) => showFile(file, { paneId: focus.current }, focus.current),
+            notice: (text) => dispatch({ type: "error", paneId: focus.current, message: text }),
+          });
+        },
+        () => {},
+      );
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [showFile]);
+
   // One stable function per source tab, so links do not render again with every change.
   const openers = useRef(new Map<string, OpenFile>());
   const openerFor = (from: string): OpenFile => {
     let f = openers.current.get(from);
     if (!f) {
-      f = (path, o = {}) => {
+      f = (path, { pane, ...o } = {}) => {
         const s = current.current;
         const tab = s.tabs.find((t) => t.id === from);
-        const paneId = s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus;
+        const asked = s.panes.find((p) => p.id === pane);
+        if (asked) dispatch({ type: "focusPane", paneId: asked.id });
+        const paneId = asked?.id ?? s.panes.find((p) => p.tabs.includes(from))?.id ?? s.focus;
         const cwd = o.cwd ?? (tab && "cwd" in tab ? tab.cwd : null) ?? undefined;
         // The tree, search and quick open place a file beside the tab in front.
-        const afterTabId = tab ? from : (s.panes.find((p) => p.id === s.focus)?.active ?? from);
+        const afterTabId = asked
+          ? (asked.active ?? from)
+          : tab
+            ? from
+            : (s.panes.find((p) => p.id === s.focus)?.active ?? from);
         attempt(() => viewerOpen(path)).then(
           (file) => showFile(file, { ...o, cwd, afterTabId }, paneId),
           (e) =>
@@ -1004,7 +1050,7 @@ export function Workspace() {
       const id = state.chatSessions[key]?.agentSessionId;
       const title = displayName(id, tab.title);
       notify().then(
-        (m) => m.notifyAttention(title, mark, visible),
+        (m) => m.notifyAttention(title, mark, visible, key),
         () => {},
       );
       // A transcript of the session in front counts as in view too.
@@ -1186,6 +1232,7 @@ export function Workspace() {
             onRestart={restartFor(t.key, paneId)}
             onForked={(session, draft) => openForked(t.key, session, draft)}
             agentId={sessionFor(t.key)?.agentId}
+            profileId={sessionFor(t.key)?.profileId}
             actions={
               <ChatActions
                 sessionKey={t.key}
@@ -1339,6 +1386,7 @@ export function Workspace() {
           className="panes"
           data-count={state.panes.length}
           data-tab-drag={drag ? "" : undefined}
+          style={{ gridTemplateColumns: paneColumns(state.panes.map((p) => p.size)) }}
         >
           {state.panes.map((pane, i) => (
             <Pane
@@ -1387,9 +1435,26 @@ export function Workspace() {
             />
           ))}
         </div>
+        {state.panes.length > 1 && (
+          <Suspense>
+            <PaneDividers
+              sizes={state.panes.map((p) => p.size)}
+              onResize={(sizes) => dispatch({ type: "resizePanes", sizes })}
+              root={panesRef}
+            />
+          </Suspense>
+        )}
         <div role="status" aria-live="polite" aria-label="Tab moves" className="visually-hidden">
           {announcement.text && <span key={announcement.n}>{announcement.text}</span>}
         </div>
+        {asks.length > 0 && (
+          <Suspense>
+            <NoticeSlot
+              asks={asks}
+              onShow={(key) => dispatch({ type: "activate", tabId: `chat:${key}` })}
+            />
+          </Suspense>
+        )}
       </main>
       {dialogPane !== null && (
         <Suspense>

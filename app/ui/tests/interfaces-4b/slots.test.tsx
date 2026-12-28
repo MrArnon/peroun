@@ -99,7 +99,7 @@ const BUDGETS: Record<string, number> = {
   NotebookView: 10,
   PdfView: 11,
   ViewerView: 7,
-  SettingsView: 4,
+  SettingsView: 5,
   ImageView: 5,
 };
 
