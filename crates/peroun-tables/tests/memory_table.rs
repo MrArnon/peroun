@@ -11,7 +11,7 @@ const WORDS: [&str; 5] = ["apple", "Banana", "cherry", "kiwi", "plum"];
 fn word(i: u64) -> Option<String> {
     match i {
         42 | 7_000 => Some("Needle".to_string()),
-        _ if i % 97 == 0 => None,
+        _ if i.is_multiple_of(97) => None,
         _ => Some(WORDS[(i % 5) as usize].to_string()),
     }
 }
