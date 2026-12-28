@@ -128,7 +128,7 @@ fn typed(dir: &Path) -> Table {
             ColumnType::Number,
             ColumnType::Date,
             ColumnType::Bool,
-            ColumnType::Mixed
+            ColumnType::Text
         ]
     );
     assert_eq!(info.filtered, None);
