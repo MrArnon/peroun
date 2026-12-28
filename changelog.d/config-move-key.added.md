@@ -1,0 +1,1 @@
+- The agent's key can be moved from a settings file into a connection profile kept in the system keychain.
