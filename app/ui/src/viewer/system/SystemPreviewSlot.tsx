@@ -5,7 +5,12 @@ export type SystemPreviewSlotProps = { file: ViewerFile; reason: "other" | "unde
 
 const SystemPreview = lazy(() => import("./SystemPreview"));
 
+function onWindows(): boolean {
+  return /Win/.test(navigator.platform || navigator.userAgent);
+}
+
 export function SystemPreviewSlot(props: SystemPreviewSlotProps) {
+  if (!onWindows()) return null;
   return (
     <Suspense fallback={null}>
       <SystemPreview {...props} />

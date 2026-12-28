@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Change, EditBase } from "../../api";
 import { editorSave } from "../../editor/editorApi";
@@ -29,13 +29,23 @@ const span = (from: number, to: number) =>
   from === to ? `line ${from}` : `lines ${from} to ${to}`;
 const placeOf = (c: { side: string; to: number }) => `${c.side[0]}${c.to}`;
 
+// The line a place sits under: the nearest row with its key around the place.
+function rowNear(place: HTMLElement | undefined, key: string): HTMLElement | null {
+  for (let at = place?.parentElement; at; at = at.parentElement) {
+    const row = at.querySelector<HTMLElement>(`[data-rv="${key}"]`);
+    if (row) return row;
+  }
+  return null;
+}
+
 function DiscardDialog({ count, answer }: Asked) {
   const ref = useRef<HTMLDivElement>(null);
+  const title = useId();
   useModal(ref, () => answer(false));
   return createPortal(
     <div className="modal-backdrop">
-      <div ref={ref} role="alertdialog" aria-modal="true" aria-label="Discard" className="modal">
-        <h2>{count === 1 ? "Discard 1 comment?" : `Discard ${count} comments?`}</h2>
+      <div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby={title} className="modal">
+        <h2 id={title}>{count === 1 ? "Discard 1 comment?" : `Discard ${count} comments?`}</h2>
         <div className="modal-actions">
           <button
             type="button"
@@ -150,13 +160,21 @@ export function ReviewParts(props: ReviewSlotProps) {
     );
   };
 
+  // A closed box hands focus back to its line, so the keyboard keeps its place.
+  const closeBox = (next: Parameters<typeof updateReview>[1]) => {
+    const key = draft ? placeOf(draft) : null;
+    const row = key ? rowNear(anchors.get(key), key) : null;
+    updateReview(id, next);
+    row?.focus({ preventScroll: true });
+  };
+
   const add = (text: string) => {
     if (!draft) return;
     const { side, from, to } = draft;
     const next: ReviewComment[] = draft.id
       ? comments.map((c) => (c.id === draft.id ? { ...c, text } : c))
       : [...comments, { id: `c${++serial}`, side, from, to, text, quoted: textOf(side, from, to) }];
-    updateReview(id, { comments: next, draft: null });
+    closeBox({ comments: next, draft: null });
   };
 
   const card = (c: ReviewComment) => {
@@ -197,7 +215,7 @@ export function ReviewParts(props: ReviewSlotProps) {
             editing={draft.id != null}
             room={draft.id != null || comments.length < COMMENTS_MAX}
             onAdd={add}
-            onCancel={() => updateReview(id, { draft: null })}
+            onCancel={() => closeBox({ draft: null })}
           />
         ) : null}
       </div>

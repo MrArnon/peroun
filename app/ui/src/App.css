@@ -88,26 +88,26 @@
   --diag-error: #b23b2b;
   --diag-warning: #8a6100;
   --diag-info: #2f6f80;
-  /* Output colours: the terminal's 16, each 4.5:1 on --surface. Darkened from the terminal's:
-     green #4e9a06, yellow #c4a000, cyan #06989a, white #d3d7cf and every bright colour but
-     bright black. */
+  /* Output colours: the terminal's 16, each 4.5:1 on --surface and on --alert-bg (errors and
+     stderr). Darkened from the terminal's: green #4e9a06, yellow #c4a000, cyan #06989a, white
+     #d3d7cf and every bright colour but bright black. */
   --surface: var(--surface-1-bg);
   --ansi-black: #2e3436;
   --ansi-red: #cc0000;
-  --ansi-green: #407e05;
-  --ansi-yellow: #856d00;
+  --ansi-green: #3c7505;
+  --ansi-yellow: #7c6600;
   --ansi-blue: #3465a4;
   --ansi-magenta: #75507b;
-  --ansi-cyan: #057d7e;
-  --ansi-white: #6e706c;
+  --ansi-cyan: #057475;
+  --ansi-white: #676865;
   --ansi-bright-black: #555753;
-  --ansi-bright-red: #dc2626;
-  --ansi-bright-green: #4d7f1d;
-  --ansi-bright-yellow: #797026;
-  --ansi-bright-blue: #527295;
-  --ansi-bright-magenta: #8a6686;
-  --ansi-bright-cyan: #1c7a7a;
-  --ansi-bright-white: #727271;
+  --ansi-bright-red: #c92323;
+  --ansi-bright-green: #46731a;
+  --ansi-bright-yellow: #726924;
+  --ansi-bright-blue: #4c6a8b;
+  --ansi-bright-magenta: #7e5d7b;
+  --ansi-bright-cyan: #1a7373;
+  --ansi-bright-white: #686867;
 }
 
 :root[data-theme="dark"] {
@@ -178,18 +178,18 @@
   --diag-error: #ee7f68;
   --diag-warning: #e2b257;
   --diag-info: #5fb3c4;
-  /* Lightened from the terminal's: black #2e3436, red #cc0000, blue #3465a4, magenta #75507b,
-     bright black #555753 and bright red #ef2929. */
-  --ansi-black: #828586;
-  --ansi-red: #dd5757;
-  --ansi-green: #4e9a06;
+  /* Lightened from the terminal's: black #2e3436, red #cc0000, green #4e9a06, blue #3465a4,
+     magenta #75507b, cyan #06989a, bright black #555753 and bright red #ef2929. */
+  --ansi-black: #8c8f90;
+  --ansi-red: #e16969;
+  --ansi-green: #58a014;
   --ansi-yellow: #c4a000;
-  --ansi-blue: #6187b8;
-  --ansi-magenta: #997e9d;
-  --ansi-cyan: #06989a;
+  --ansi-blue: #6e91be;
+  --ansi-magenta: #9f86a3;
+  --ansi-cyan: #149ea0;
   --ansi-white: #d3d7cf;
-  --ansi-bright-black: #858683;
-  --ansi-bright-red: #f14343;
+  --ansi-bright-black: #8e8f8c;
+  --ansi-bright-red: #f35a5a;
   --ansi-bright-green: #8ae234;
   --ansi-bright-yellow: #fce94f;
   --ansi-bright-blue: #729fcf;
