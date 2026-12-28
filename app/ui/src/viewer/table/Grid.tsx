@@ -21,6 +21,8 @@ type Props = {
   rows: number;
   header: HeaderProps;
   row: (index: number) => (string | null)[] | undefined;
+  // The row's place in the file, 0-based
+  number: (index: number) => number | undefined;
   selected: CellRef;
   top: number;
   listRef: Ref<VirtuosoHandle>;
@@ -57,6 +59,7 @@ export function Grid(props: Props) {
   );
   const itemContent = (index: number) => {
     const values = props.row(index);
+    const place = props.number(index);
     return (
       <div
         role="row"
@@ -65,7 +68,7 @@ export function Grid(props: Props) {
         style={{ width }}
       >
         <div role="rowheader" className="tv-num" style={{ width: numWidth }}>
-          {index + 1}
+          {place === undefined ? "" : place + 1}
         </div>
         {columns.map((column, c) => {
           const on = selected.row === index && selected.column === c;

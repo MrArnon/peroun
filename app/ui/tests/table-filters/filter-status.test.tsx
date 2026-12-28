@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TableInfo } from "../../src/api";
-import { FILTER_DEBOUNCE_MS, FILTER_VALUE_MAX, FILTERS_MAX } from "../../src/viewer/table/limits";
+import { FILTER_VALUE_MAX, FILTERS_MAX } from "../../src/viewer/table/filters";
+import { FILTER_DEBOUNCE_MS } from "../../src/viewer/table/limits";
 import * as viewerApi from "../../src/viewer/viewerApi";
 import { mockVirtuoso } from "../helpers/virtuoso";
 import {

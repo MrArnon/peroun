@@ -82,7 +82,11 @@ test("sql_bar_runs_and_shows_results", async () => {
   expect(bodyText()).toMatch(/10,000 rows \(cut at 10,000\)/);
 
   const second = fakeResult({ tableId: "t-fake-result-2", rows: 3 });
-  serve("t-fake-result-2", { total: 3, columns: 2, value: (row) => `fake-again-${row}` });
+  serve("t-fake-result-2", {
+    total: 3,
+    columns: 2,
+    value: (row, column) => (column === 0 ? `fake-again-${row}` : `${8000 + row}`),
+  });
   vi.mocked(viewerApi.tableQuery).mockResolvedValueOnce(result(second, false));
   fireEvent.change(sqlField(), { target: { value: "SELECT fake_name FROM t" } });
   fireEvent.keyDown(sqlField(), { key: "Enter", code: "Enter", metaKey: true });
