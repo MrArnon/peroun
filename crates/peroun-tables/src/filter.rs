@@ -196,11 +196,24 @@ pub(crate) struct Found {
     pub(crate) done: bool,
     pub(crate) sorted: bool,
     pub(crate) failed: Option<TableError>,
+    /// `shown`, kept once the pass has ended.
+    pub(crate) shown: Option<Arc<[u32]>>,
 }
 
 impl Found {
     /// The shown row of each file row up to the last one kept; `u32::MAX` for rows left out.
-    pub(crate) fn shown(&self) -> Vec<u32> {
+    pub(crate) fn shown(&mut self) -> Arc<[u32]> {
+        if let Some(shown) = &self.shown {
+            return shown.clone();
+        }
+        let shown: Arc<[u32]> = self.build_shown().into();
+        if self.done {
+            self.shown = Some(shown.clone());
+        }
+        shown
+    }
+
+    fn build_shown(&self) -> Vec<u32> {
         let index = |row: u64| usize::try_from(row).unwrap_or(usize::MAX);
         let len = self
             .rows

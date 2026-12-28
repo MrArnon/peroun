@@ -192,6 +192,9 @@ pub struct Table {
     /// The whole file's shown order while sorted and not filtered; a filter holds its own.
     order: Option<Order>,
     pass: Option<Pass>,
+    /// The offset, limit and row numbers of the filtered page `rows` served last, so
+    /// `row_numbers` pairs with it while the pass reorders its list.
+    served: Option<(u64, usize, Vec<u64>)>,
     isolated: bool,
 }
 
@@ -227,6 +230,7 @@ impl Table {
             sort: None,
             order: None,
             pass: None,
+            served: None,
             isolated: false,
         }
     }
@@ -329,11 +333,17 @@ impl Table {
     }
 
     pub fn select_sheet(&mut self, sheet: usize) -> Result<(), TableError> {
+        let held = self.pass.as_ref().map(|p| (p.filter.clone(), p.max_rows));
         self.stop_pass();
         let selected = self.select(sheet);
-        match selected {
-            Ok(()) => self.reset(),
-            Err(_) => self.restore_order(),
+        match (&selected, held) {
+            (Ok(()), _) => self.reset(),
+            (Err(_), Some((filter, max_rows))) => {
+                if self.start_pass(filter, max_rows).is_err() {
+                    self.restore_order();
+                }
+            }
+            (Err(_), None) => self.restore_order(),
         }
         selected
     }
@@ -372,6 +382,7 @@ impl Table {
     }
 
     fn stop_pass(&mut self) {
+        self.served = None;
         if let Some(mut pass) = self.pass.take() {
             pass.stop();
         }
@@ -394,8 +405,11 @@ impl Table {
         self.take_failure()?;
         let limit = limit.min(PAGE_MAX);
         if let Some(pass) = &self.pass {
-            let indices = pass.slice(offset, limit);
-            return lock(&self.reader).rows_at(&indices);
+            let mut indices = pass.slice(offset, limit);
+            let rows = lock(&self.reader).rows_at(&indices)?;
+            indices.truncate(rows.len());
+            self.served = Some((offset, limit, indices));
+            return Ok(rows);
         }
         let reader = &mut *lock(&self.reader);
         match &self.order {
@@ -409,7 +423,12 @@ impl Table {
         self.take_failure()?;
         let limit = limit.min(PAGE_MAX);
         if let Some(pass) = &self.pass {
-            return Ok(pass.slice(offset, limit));
+            return Ok(match self.served.take() {
+                Some((at, served_limit, numbers)) if at == offset && served_limit == limit => {
+                    numbers
+                }
+                _ => pass.slice(offset, limit),
+            });
         }
         Ok(match &self.order {
             None => {
@@ -493,6 +512,7 @@ impl Table {
         descending: bool,
         limit: u64,
     ) -> Result<(), TableError> {
+        self.served = None;
         if self
             .pass
             .as_ref()
@@ -572,23 +592,28 @@ impl Table {
         };
         if !pass.found().done {
             let (filter, max_rows) = (pass.filter.clone(), pass.max_rows);
-            self.sort = column.map(|c| (c, descending));
-            return self.start_pass(filter, max_rows);
+            let held = std::mem::replace(&mut self.sort, column.map(|c| (c, descending)));
+            let started = self.start_pass(filter, max_rows);
+            if started.is_err() {
+                self.sort = held;
+            }
+            return started;
         }
         let mut rows = std::mem::take(&mut pass.found().rows);
         let sorted = match by {
-            _ if rows.len() as u64 > limit => {
-                rows.sort_unstable();
-                Err(TableError::TooManyToSort)
-            }
             None => {
                 rows.sort_unstable();
                 Ok(false)
+            }
+            Some(_) if rows.len() as u64 > limit => {
+                rows.sort_unstable();
+                Err(TableError::TooManyToSort)
             }
             Some(by) => sort_rows(&self.reader, &mut rows, by, &AtomicBool::new(false)),
         };
         let mut found = pass.found();
         found.rows = rows;
+        found.shown = None;
         found.sorted = matches!(sorted, Ok(true));
         drop(found);
         self.sort = match sorted {
@@ -737,5 +762,41 @@ impl Table {
         if let Reader::Csv(csv) = &*lock(&self.reader) {
             csv.wait_counted();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_numbers_pair_with_the_page_served_while_the_list_reorders() {
+        let columns = vec![Column {
+            name: "n".to_string(),
+            kind: ColumnType::Number,
+        }];
+        let rows = (0..10_u64).map(|i| vec![Some(i.to_string())]).collect();
+        let mut table = Table::from_rows(columns, rows, None);
+        let filter = TableFilter {
+            any: None,
+            columns: vec![ColumnCondition {
+                column: 0,
+                op: FilterOp::NotEmpty,
+                value: None,
+                value2: None,
+            }],
+        };
+        table.filter(Some(filter)).unwrap();
+        while table.info().filtering {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let page = table.rows(2, 3).unwrap();
+        table.pass.as_ref().unwrap().found().rows.reverse();
+        let shown: Vec<u64> = page
+            .iter()
+            .map(|r| r[0].as_deref().unwrap().parse().unwrap())
+            .collect();
+        assert_eq!(table.row_numbers(2, 3).unwrap(), shown);
+        assert_eq!(table.row_numbers(2, 3).unwrap(), vec![7, 6, 5]);
     }
 }
