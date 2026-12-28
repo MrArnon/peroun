@@ -1,0 +1,3 @@
+.closer {
+  content: "</style><script>parent.__ran = 4</script>";
+}

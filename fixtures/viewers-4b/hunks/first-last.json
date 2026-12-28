@@ -1,0 +1,117 @@
+{
+  "path": "first-last.txt",
+  "status": "modified",
+  "binary": false,
+  "tooLarge": false,
+  "hunks": [
+    {
+      "oldStart": 1,
+      "oldLines": 10,
+      "newStart": 1,
+      "newLines": 10,
+      "header": "@@ -1,10 +1,10 @@",
+      "lines": [
+        {
+          "op": "-",
+          "text": "line 1",
+          "oldNo": 1,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "LINE 1",
+          "oldNo": null,
+          "newNo": 1
+        },
+        {
+          "op": " ",
+          "text": "line 2",
+          "oldNo": 2,
+          "newNo": 2
+        },
+        {
+          "op": " ",
+          "text": "line 3",
+          "oldNo": 3,
+          "newNo": 3
+        },
+        {
+          "op": " ",
+          "text": "line 4",
+          "oldNo": 4,
+          "newNo": 4
+        },
+        {
+          "op": " ",
+          "text": "line 5",
+          "oldNo": 5,
+          "newNo": 5
+        },
+        {
+          "op": " ",
+          "text": "line 6",
+          "oldNo": 6,
+          "newNo": 6
+        },
+        {
+          "op": " ",
+          "text": "line 7",
+          "oldNo": 7,
+          "newNo": 7
+        },
+        {
+          "op": " ",
+          "text": "line 8",
+          "oldNo": 8,
+          "newNo": 8
+        },
+        {
+          "op": " ",
+          "text": "line 9",
+          "oldNo": 9,
+          "newNo": 9
+        },
+        {
+          "op": "-",
+          "text": "line 10",
+          "oldNo": 10,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "LINE 10",
+          "oldNo": null,
+          "newNo": 10
+        }
+      ],
+      "changes": [
+        {
+          "index": 0,
+          "oldStart": 1,
+          "newStart": 1,
+          "removed": 1,
+          "added": 1,
+          "fingerprint": "6c434fa43ab7ec9954262d3bb28108e4b6d2404aad82de3b16bc0e47c189e54e"
+        },
+        {
+          "index": 10,
+          "oldStart": 10,
+          "newStart": 10,
+          "removed": 1,
+          "added": 1,
+          "fingerprint": "15a6c00dd647ec853bc1b90157ee18029d342e6c3ca9ab95121b88c95f3a208b"
+        }
+      ]
+    }
+  ],
+  "reverts": [
+    {
+      "fingerprint": "6c434fa43ab7ec9954262d3bb28108e4b6d2404aad82de3b16bc0e47c189e54e",
+      "after": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nLINE 10\n"
+    },
+    {
+      "fingerprint": "15a6c00dd647ec853bc1b90157ee18029d342e6c3ca9ab95121b88c95f3a208b",
+      "after": "LINE 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\n"
+    }
+  ]
+}

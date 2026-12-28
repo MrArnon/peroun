@@ -1,0 +1,57 @@
+{
+  "path": "utf16.txt",
+  "status": "modified",
+  "binary": false,
+  "tooLarge": false,
+  "hunks": [
+    {
+      "oldStart": 1,
+      "oldLines": 3,
+      "newStart": 1,
+      "newLines": 3,
+      "header": "@@ -1,3 +1,3 @@",
+      "lines": [
+        {
+          "op": " ",
+          "text": "alpha",
+          "oldNo": 1,
+          "newNo": 1
+        },
+        {
+          "op": "-",
+          "text": "beta",
+          "oldNo": 2,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "BETA",
+          "oldNo": null,
+          "newNo": 2
+        },
+        {
+          "op": " ",
+          "text": "gamma",
+          "oldNo": 3,
+          "newNo": 3
+        }
+      ],
+      "changes": [
+        {
+          "index": 1,
+          "oldStart": 2,
+          "newStart": 2,
+          "removed": 1,
+          "added": 1,
+          "fingerprint": "07091952abba48ec7f9c172d10b0b48a5c21f7620915c00f27dace0b02816870"
+        }
+      ]
+    }
+  ],
+  "reverts": [
+    {
+      "fingerprint": "07091952abba48ec7f9c172d10b0b48a5c21f7620915c00f27dace0b02816870",
+      "after": "alpha\nbeta\ngamma\n"
+    }
+  ]
+}

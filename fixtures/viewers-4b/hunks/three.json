@@ -1,0 +1,189 @@
+{
+  "path": "three.txt",
+  "status": "modified",
+  "binary": false,
+  "tooLarge": false,
+  "hunks": [
+    {
+      "oldStart": 1,
+      "oldLines": 20,
+      "newStart": 1,
+      "newLines": 19,
+      "header": "@@ -1,20 +1,19 @@",
+      "lines": [
+        {
+          "op": " ",
+          "text": "line 1",
+          "oldNo": 1,
+          "newNo": 1
+        },
+        {
+          "op": " ",
+          "text": "line 2",
+          "oldNo": 2,
+          "newNo": 2
+        },
+        {
+          "op": "-",
+          "text": "line 3",
+          "oldNo": 3,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "third changed",
+          "oldNo": null,
+          "newNo": 3
+        },
+        {
+          "op": " ",
+          "text": "line 4",
+          "oldNo": 4,
+          "newNo": 4
+        },
+        {
+          "op": " ",
+          "text": "line 5",
+          "oldNo": 5,
+          "newNo": 5
+        },
+        {
+          "op": " ",
+          "text": "line 6",
+          "oldNo": 6,
+          "newNo": 6
+        },
+        {
+          "op": " ",
+          "text": "line 7",
+          "oldNo": 7,
+          "newNo": 7
+        },
+        {
+          "op": " ",
+          "text": "line 8",
+          "oldNo": 8,
+          "newNo": 8
+        },
+        {
+          "op": " ",
+          "text": "line 9",
+          "oldNo": 9,
+          "newNo": 9
+        },
+        {
+          "op": "-",
+          "text": "line 10",
+          "oldNo": 10,
+          "newNo": null
+        },
+        {
+          "op": "+",
+          "text": "tenth changed",
+          "oldNo": null,
+          "newNo": 10
+        },
+        {
+          "op": " ",
+          "text": "line 11",
+          "oldNo": 11,
+          "newNo": 11
+        },
+        {
+          "op": " ",
+          "text": "line 12",
+          "oldNo": 12,
+          "newNo": 12
+        },
+        {
+          "op": " ",
+          "text": "line 13",
+          "oldNo": 13,
+          "newNo": 13
+        },
+        {
+          "op": " ",
+          "text": "line 14",
+          "oldNo": 14,
+          "newNo": 14
+        },
+        {
+          "op": " ",
+          "text": "line 15",
+          "oldNo": 15,
+          "newNo": 15
+        },
+        {
+          "op": " ",
+          "text": "line 16",
+          "oldNo": 16,
+          "newNo": 16
+        },
+        {
+          "op": "-",
+          "text": "line 17",
+          "oldNo": 17,
+          "newNo": null
+        },
+        {
+          "op": " ",
+          "text": "line 18",
+          "oldNo": 18,
+          "newNo": 17
+        },
+        {
+          "op": " ",
+          "text": "line 19",
+          "oldNo": 19,
+          "newNo": 18
+        },
+        {
+          "op": " ",
+          "text": "line 20",
+          "oldNo": 20,
+          "newNo": 19
+        }
+      ],
+      "changes": [
+        {
+          "index": 2,
+          "oldStart": 3,
+          "newStart": 3,
+          "removed": 1,
+          "added": 1,
+          "fingerprint": "a4a340aca010969488ebe14f8a20c67589cce624246f3cb0fd7a6761fbae7267"
+        },
+        {
+          "index": 10,
+          "oldStart": 10,
+          "newStart": 10,
+          "removed": 1,
+          "added": 1,
+          "fingerprint": "5ed9163a48e6731c0d42078621a09d7a702fe06353c14099879a2406ab696f22"
+        },
+        {
+          "index": 18,
+          "oldStart": 17,
+          "newStart": 16,
+          "removed": 1,
+          "added": 0,
+          "fingerprint": "64cb66f6f453808915b4f3b5f1ae30fffd491aae5c90bde543447d740f9f0019"
+        }
+      ]
+    }
+  ],
+  "reverts": [
+    {
+      "fingerprint": "a4a340aca010969488ebe14f8a20c67589cce624246f3cb0fd7a6761fbae7267",
+      "after": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\ntenth changed\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 18\nline 19\nline 20\n"
+    },
+    {
+      "fingerprint": "5ed9163a48e6731c0d42078621a09d7a702fe06353c14099879a2406ab696f22",
+      "after": "line 1\nline 2\nthird changed\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 18\nline 19\nline 20\n"
+    },
+    {
+      "fingerprint": "64cb66f6f453808915b4f3b5f1ae30fffd491aae5c90bde543447d740f9f0019",
+      "after": "line 1\nline 2\nthird changed\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\ntenth changed\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\n"
+    }
+  ]
+}

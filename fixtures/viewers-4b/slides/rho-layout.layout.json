@@ -1,0 +1,157 @@
+{
+  "width": 9144000,
+  "height": 6858000,
+  "truncated": false,
+  "slides": [
+    {
+      "number": 1,
+      "hidden": false,
+      "background": { "colour": "#FFFFFF" },
+      "notes": null,
+      "shapes": [
+        {
+          "x": 457200,
+          "y": 274638,
+          "w": 8229600,
+          "h": 1143000,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "rect",
+          "fill": null,
+          "line": null,
+          "text": {
+            "insets": [91440, 45720, 91440, 45720],
+            "anchor": "middle",
+            "fontScale": 1,
+            "paragraphs": [
+              {
+                "align": "center",
+                "level": 0,
+                "indent": 0,
+                "bullet": null,
+                "runs": [
+                  {
+                    "text": "Fake quarterly review",
+                    "size": 44,
+                    "bold": false,
+                    "italic": false,
+                    "underline": false,
+                    "colour": "#000000",
+                    "font": "Calibri"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "x": 914400,
+          "y": 1828800,
+          "w": 7315200,
+          "h": 3657600,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "rect",
+          "fill": null,
+          "line": null,
+          "text": {
+            "insets": [91440, 45720, 91440, 45720],
+            "anchor": "top",
+            "fontScale": 1,
+            "paragraphs": [
+              {
+                "align": "left",
+                "level": 0,
+                "indent": 342900,
+                "bullet": "•",
+                "runs": [
+                  {
+                    "text": "First fake point",
+                    "size": 32,
+                    "bold": false,
+                    "italic": false,
+                    "underline": false,
+                    "colour": "#000000",
+                    "font": "Calibri"
+                  }
+                ]
+              },
+              {
+                "align": "left",
+                "level": 1,
+                "indent": 742950,
+                "bullet": "–",
+                "runs": [
+                  {
+                    "text": "Second fake point",
+                    "size": 28,
+                    "bold": false,
+                    "italic": false,
+                    "underline": false,
+                    "colour": "#000000",
+                    "font": "Calibri"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "x": 457200,
+          "y": 5715000,
+          "w": 4572000,
+          "h": 457200,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "rect",
+          "fill": null,
+          "line": null,
+          "text": {
+            "insets": [91440, 45720, 91440, 45720],
+            "anchor": "top",
+            "fontScale": 1,
+            "paragraphs": [
+              {
+                "align": "left",
+                "level": 0,
+                "indent": 0,
+                "bullet": null,
+                "runs": [
+                  {
+                    "text": "Darker accent",
+                    "size": 20,
+                    "bold": true,
+                    "italic": false,
+                    "underline": false,
+                    "colour": "#376092",
+                    "font": "Arial"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "x": 5486400,
+          "y": 5486400,
+          "w": 2743200,
+          "h": 914400,
+          "rotation": 0,
+          "flipH": false,
+          "flipV": false,
+          "kind": "box",
+          "geometry": "roundRect",
+          "fill": "#D99694",
+          "line": null,
+          "text": null
+        }
+      ]
+    }
+  ]
+}
