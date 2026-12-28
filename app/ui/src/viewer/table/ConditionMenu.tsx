@@ -22,16 +22,16 @@ export function ConditionMenu({ column, type, op, disabled, onPick }: Props) {
     (
       items?.querySelector<HTMLElement>('[aria-checked="true"]') ??
       items?.querySelector<HTMLElement>('[role="menuitemradio"]')
-    )?.focus();
+    )?.focus({ preventScroll: true });
     const outside = (e: Event) => {
       const t = e.target as Node | null;
       if (t && (items?.contains(t) || button.current?.contains(t))) return;
       setAt(null);
     };
-    // The menu is placed once, so a scroll under it would leave it away from its column.
+    // The menu is placed once, so only a scroll that moves its button leaves it behind.
     const scrolled = (e: Event) => {
-      const t = e.target as Node | null;
-      if (t && items?.contains(t)) return;
+      const t = e.target;
+      if (!(t instanceof Node) || items?.contains(t) || !t.contains(button.current)) return;
       setAt(null);
       button.current?.focus({ preventScroll: true });
     };

@@ -107,6 +107,20 @@ test("scrolling closes the condition menu", async () => {
   expect(button).toHaveFocus();
 });
 
+test("a scroll elsewhere in the app keeps the condition menu open", async () => {
+  renderTable();
+  await screen.findByText("fake-c-0");
+  const elsewhere = document.createElement("div");
+  document.body.append(elsewhere);
+  fireEvent.click(filterButton());
+  fireEvent.click(conditionButton("fake_name", 0));
+  fireEvent.scroll(elsewhere);
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  fireEvent.scroll(document);
+  expect(screen.queryByRole("menu")).toBeNull();
+  elsewhere.remove();
+});
+
 test("closing the filter row from a field keeps focus on the Filter button", async () => {
   renderTable();
   await screen.findByText("fake-c-0");
