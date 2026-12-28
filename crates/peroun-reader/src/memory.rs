@@ -48,14 +48,16 @@ mod unix {
                 listed.push(fd);
             }
         }
+        // The listing's own descriptor took the lowest free slot and is free again now.
+        let probe = File::open("/dev/null")?;
+        listed.retain(|&fd| fd != probe.as_raw_fd());
         Ok(listed)
     }
 
-    // No slot at or below the highest descriptor stays free (the listing's own is filled like any
-    // other hole), so no file or socket can open. Known limits: macOS can still start a program
-    // with inherited standard streams, RLIMIT_NPROC does not bind a reader run as root, and code
-    // running through a memory-safety bug can close a descriptor and reopen its slot; the seal
-    // stops logic bugs, not code execution.
+    // No slot at or below the highest descriptor stays free, so no file or socket can open. Known
+    // limits: macOS can still start a program with inherited standard streams, RLIMIT_NPROC does
+    // not bind a reader run as root, and code running through a memory-safety bug can close a
+    // descriptor and reopen its slot; the seal stops logic bugs, not code execution.
     pub(super) fn seal() -> io::Result<()> {
         let highest = listed()?.into_iter().max().unwrap_or(2);
         loop {
