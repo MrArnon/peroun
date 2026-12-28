@@ -63,7 +63,7 @@ pub fn change_revert_with(
         return Ok(RevertOutcome::Changed);
     }
     let Some((path, _)) = deps.viewer.path_of(id) else {
-        return Ok(RevertOutcome::Changed);
+        return refused(CANNOT_SAVE);
     };
     let Some(name) = in_repository(&path, cwd, deps.known) else {
         return refused(REVERT_OUTSIDE);
