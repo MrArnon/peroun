@@ -1,8 +1,12 @@
-import { type ReactNode, useRef, useState } from "react";
-import { ConfigDiffSlot } from "../ConfigDiffSlot";
+import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { configSave } from "../configApi";
 import type { ConfigSaved, Level, Preview } from "../types";
 import { CONFLICT_LINE, errorText, LEVEL_WORDS, Text } from "../view/text";
+
+// Loaded on first use, so the view, which also reviews through this hook, keeps its start-up deps.
+const ConfigDiffSlot = lazy(() =>
+  import("../ConfigDiffSlot").then((m) => ({ default: m.ConfigDiffSlot })),
+);
 
 export type Done = (saved: boolean, itemId?: string) => void;
 type Make = () => Promise<Preview>;
@@ -66,14 +70,16 @@ export function useReview(onDone: Done) {
   };
 
   const node = open && (
-    <ConfigDiffSlot
-      preview={open.preview}
-      busy={open.busy}
-      outcome={open.outcome}
-      again={open.spent}
-      onSave={save}
-      onCancel={() => setOpen(null)}
-    />
+    <Suspense fallback={null}>
+      <ConfigDiffSlot
+        preview={open.preview}
+        busy={open.busy}
+        outcome={open.outcome}
+        again={open.spent}
+        onSave={save}
+        onCancel={() => setOpen(null)}
+      />
+    </Suspense>
   );
   return { run, node, error };
 }
