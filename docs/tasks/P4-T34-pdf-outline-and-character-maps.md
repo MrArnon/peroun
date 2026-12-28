@@ -36,15 +36,20 @@ files to a map reader the PDF library gets.
   the walk stops at `OUTLINE_MAX_ITEMS` items or `OUTLINE_MAX_DEPTH` levels with "Outline cut".
   The panel's width is kept per window (a drag handle, 160–480 px); Escape returns focus to the
   pages.
-- **Maps.** `PDF_OPTIONS` gains `cMapPacked: true` and the map reader option P4-S2 E4 named (its
-  class built on `viewerPdfCmap(name)`: it answers `{ cMapData: new Uint8Array(bytes),
-  isCompressed: true }` or the library's expected shape); `useWorkerFetch` becomes `false`; no
-  `cMapUrl` or `standardFontDataUrl` is set. Plan 4's other options stay.
-- **Core.** `cmap_with(read_asset, name)`: `name` must be in `CMAP_NAMES` (the built list) and
-  match `^[A-Za-z0-9_.+-]{1,64}$`, else "Unknown character map"; the bytes are
-  `read_asset("assets/pdf-cmaps/<name>.bcmap")`, which the app wires to the framework's asset
-  resolver over the embedded frontend; a missing asset answers "The character map could not be
-  read". `viewer_pdf_cmap` answers raw bytes.
+- **Maps.** `PDF_OPTIONS` gains `useWorkerFetch: false`, `cMapPacked: true` and
+  `BinaryDataFactory: MapReader` (P4-S2 E4; the library has no `CMapReaderFactory` any more).
+  `MapReader`'s `fetch({ kind, filename })` answers `new Uint8Array(await viewerPdfCmap(name))`
+  for `kind === "cMapUrl"` and a `filename` of `<name>.bcmap`, and throws for any other kind or
+  form, so the library falls back as for a missing standard font. No `cMapUrl` or
+  `standardFontDataUrl` is set. Plan 4's other options stay.
+- **Core.** `cmap_with(read_asset, name)`: `name` (a file stem, `UniJIS-UCS2-H`) must be in
+  `CMAP_NAMES` (the built list) and match `^[A-Za-z0-9_.+-]{1,64}$`, else "Unknown character map";
+  the bytes are `read_asset("assets/pdf-cmaps/<name>.bcmap")`, which the app wires to the
+  framework's asset resolver over the embedded frontend. The resolver answers `index.html` for a
+  missing asset, never nothing, so an answer that is empty or whose first byte is `<` answers "The
+  character map could not be read", as a missing one does. `viewer_pdf_cmap` answers raw bytes.
+  In a dev build the resolver reads `app/ui/dist`, so maps show there only after a frontend build
+  (P4-S2 E4).
 
 ## Interfaces
 
@@ -73,10 +78,14 @@ pub fn cmap_with(read_asset: &dyn Fn(&str) -> Option<Vec<u8>>, name: &str)
 - `pdf_options_fetch_nothing`: the options passed to `getDocument` have `useWorkerFetch: false`,
   the map reader, `cMapPacked: true`, no `cMapUrl`, no `standardFontDataUrl`, and Plan 4's others;
   Plan 4's `pdf_library_gets_bytes_and_safe_options` still passes.
-- `the_map_reader_calls_the_core`: the reader asks `viewerPdfCmap` with the library's name and
-  answers its bytes in the library's shape.
+- `the_map_reader_calls_the_core`: `fetch({ kind: "cMapUrl", filename: "UniJIS-UCS2-H.bcmap" })`
+  asks `viewerPdfCmap("UniJIS-UCS2-H")` and answers its bytes as a `Uint8Array`; another `kind`,
+  or a `filename` without `.bcmap`, throws without a call. P4-S2 E4's `omicron-cmap.pdf` shows its
+  text with the reader and none without it.
 - `cmap_names_are_listed`, `cmap_bytes_come_from_the_assets` (a fake `read_asset`),
-  `unknown_names_are_refused` (`../x`, an empty name, 65 characters, a name not on the list).
+  `unknown_names_are_refused` (`../x`, an empty name, 65 characters, a name not on the list),
+  `the_fallback_page_is_not_a_map` (a fake `read_asset` answering `<!doctype html>` or nothing
+  gives "The character map could not be read").
 
 ## Steps
 

@@ -43,7 +43,9 @@ outside a message box, open in viewer tabs there; the core opens only paths the 
   then a notice in the pane: "10 of 14 files opened" when `more`, "Folders open from the sidebar"
   when `folders`, and the core's line on an error.
 - **Initial JS.** `PaneDrop.tsx` is initial code; together with P4-T21's share it keeps initial JS
-  within the plan cap, 173,703 B. The listener module (`@tauri-apps/api/webview`) is already in
+  within the plan cap, 173,920 B: P4-S2's M1 measured P4-T21's mounts at 345 B over 0.11.0's
+  173,408 B, a minimal drop target included, so this task has about 260 B for the rest of it
+  (measure with the gate). The listener module (`@tauri-apps/api/webview`) is already in
   the first chunk for the message box; nothing new is imported.
 
 ## Interfaces

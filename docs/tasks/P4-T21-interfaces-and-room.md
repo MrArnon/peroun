@@ -18,7 +18,7 @@ first; where they changed a name or a number, this file and the spec say the new
 ## Files
 
 - Create: `crates/peroun-reader-protocol/{Cargo.toml,src/lib.rs,src/limits.rs}` (real),
-  `crates/peroun-reader/{Cargo.toml,src/lib.rs,src/main.rs}` (real),
+  `crates/peroun-reader/{Cargo.toml,src/lib.rs,src/main.rs,src/alloc.rs}` (real),
   `crates/peroun-reader/src/{serve,memory,open,thumbnail}.rs` (stubs),
   `crates/peroun-test-tools/{Cargo.toml,fakes/fake_query_tool.rs}` (the fake a stub that exits 1),
   `crates/peroun-tables/src/api.rs` (real),
@@ -43,7 +43,7 @@ first; where they changed a name or a number, this file and the spec say the new
   `crates/peroun-docs/src/{lib.rs,ansi.rs,notebook.rs}` (the new output fields as empty values),
   `crates/peroun-winproc/{Cargo.toml,src/lib.rs,src/windows.rs}` (the three stubs
   `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits`, at the end of the
-  file), `app/src-tauri/{Cargo.toml,tauri.conf.json,src/lib.rs}`,
+  file), `app/src-tauri/{Cargo.toml,tauri.release.conf.json,src/lib.rs}`,
   `app/src-tauri/src/viewer/{mod,tables,read,quicklook,docs}.rs` (routing, stubs called, the
   `quickLook` source, `TextContent.hash`), `app/src-tauri/src/attachments/{mod,store}.rs`
   (`DropLog::claim` made reachable from the viewer), `app/ui/src/{api.ts,App.css}`,
@@ -53,9 +53,10 @@ first; where they changed a name or a number, this file and the spec say the new
   `app/ui/lazy-chunks.d/{CodeView,TableView,HtmlView,PptxView,NotebookView,PdfView,ViewerView,SettingsView,ImageView}.json`
   (the grown budgets), `xtask/src/{check,bundle}.rs` (the reader and the fakes built before the
   tests; the two test invocations; the release check), `.github/workflows/{ci,release}.yml` (the
-  reader per target, as P4-S2 E2 rules), `AGENTS.md` (the unsafe-code row for
-  `crates/peroun-winproc/src/thumbnail.rs`), `docs/adr/0017-windows-process-control.md` (amended:
-  COM through the `windows` crate for the shell's image factory), `Cargo.lock`,
+  reader per target, as P4-S2 E2 rules), `AGENTS.md` (the unsafe-code rows for
+  `crates/peroun-winproc/src/thumbnail.rs` and `crates/peroun-reader/src/alloc.rs`),
+  `docs/adr/0017-windows-process-control.md` (amended: COM through the `windows` crate for the
+  shell's image factory), `Cargo.lock`,
   `THIRD_PARTY_NOTICES.md`, `typos.toml` (new words only). `app/src-tauri/src/settings.rs` is not
   changed.
 - Tests: new `crates/peroun-reader-protocol/tests/protocol.rs`,
@@ -70,9 +71,11 @@ first; where they changed a name or a number, this file and the spec say the new
 
 ### Room
 
-Measure initial JS after the mounts. If it is over 0.11.0's 173,191 B plus the share P4-S2's M1
-gave this task (about 200 B), move the part M1 named into a lazy chunk with its budget, so the plan
-cap, 173,703 B, leaves P4-T36 its 300 B. Record the numbers in the commit message.
+Measure initial JS after the mounts with the gate's own measure. P4-S2's M1 measured 0.11.0 at
+173,408 B and this task's mounts at 251 B (the session links and their context) plus 94 B (a
+minimal pane drop target), so the plan cap, 173,920 B, leaves P4-T36 about 260 B and no room move
+is needed. If the measure is over 173,760 B, move `tabDrag.ts` into a lazy chunk with its budget.
+Record the numbers in the commit message.
 
 ### The reader crates
 
@@ -90,8 +93,13 @@ cap, 173,703 B, leaves P4-T36 its 300 B. Record the numbers in the commit messag
   `Op`, `Answer`, `CellRef`, `ReaderEcho` and the codec for both directions, real and tested.
 - `peroun-reader` (library and the binary `peroun-reader`): dependencies `peroun-reader-protocol`,
   `peroun-tables` (feature `reader`), `serde_json`, `base64`, `cap`; `nix` with `resource` on Unix
-  and `process` on Linux; `peroun-winproc` on Windows. Workspace lints; no `unsafe`.
-- `main.rs`: `#[global_allocator] static ALLOC: Cap<System> = Cap::new(System, usize::MAX);` and
+  and `process` on Linux; `peroun-winproc` on Windows. Workspace lints with the unsafe-code
+  exception lints (as `peroun-winproc`); `unsafe` only in `alloc.rs`.
+- `alloc.rs` (real, frozen): `Bounded`, a `Cap<System>` behind the reader's own `GlobalAlloc`.
+  When the cap refuses an allocation it writes "reader: out of memory" to standard error and exits
+  with `READER_OOM_EXIT` (86); an allocation made while ending goes straight to the system. Nothing
+  in the reader aborts, so no crash report is written (P4-S2 E1).
+- `main.rs`: `#[global_allocator] static ALLOC: Bounded = Bounded::new();` and
   `fn main() { std::process::exit(peroun_reader::serve::main(&ALLOC)) }`; anything but the single
   argument `--serve` exits 2.
 - `serve::main` (stub) answers every request `{ "err": "Not available yet" }` until stdin closes.
@@ -101,15 +109,19 @@ cap, 173,703 B, leaves P4-T36 its 300 B. Record the numbers in the commit messag
 
 ### Shipping the reader, and the gate
 
-As P4-S2's E2 rules: `bundle.externalBin` names `binaries/peroun-reader`; `cargo xtask check`
-builds `peroun-reader` and `fake-query-tool` (debug) before anything builds the app or runs a
-test, copies the reader to `app/src-tauri/binaries/peroun-reader-<host triple>` (ignored by git),
-and sets `PEROUN_READER` and `PEROUN_FAKE_QUERY_TOOL` to the built programs for the test steps.
-The release workflow builds the reader per target in its own cargo invocation
-(`cargo build --release -p peroun-reader --target <t>`) before the bundler runs; the app's own
-invocation never names it. `xtask/src/bundle.rs` gains the release check
-`app_tree_has_no_parquet`: `cargo tree -p peroun -e features --target <t>` holds no `parquet`
-package, no `peroun-tables` feature `parquet` or `reader`, and no `peroun-reader` package.
+As P4-S2's E2 rules, the reader ships as the helpers do: `app/src-tauri/tauri.release.conf.json`'s
+`externalBin` gains `../../target/bundle-prep/peroun-reader`, beside `peroun-key` and
+`peroun-mcp-env`; `cargo xtask bundle-prep` builds it in its own invocation
+(`cargo build --locked -p peroun-reader --target <t> [--release]`) and stages
+`peroun-reader-<triple>[.exe]`; the release workflow's portable Windows archive copies it as
+`peroun-reader.exe`. `tauri.conf.json` gets no `externalBin` (there every `cargo build`, `clippy`
+and test build of the app would fail without the file). `cargo xtask check` builds
+`peroun-reader` and `fake-query-tool` (debug) before its test steps and sets `PEROUN_READER` to
+`target/debug/peroun-reader[.exe]` and `PEROUN_FAKE_QUERY_TOOL` to the built fake; nothing is
+copied into `app/src-tauri/binaries/`. The app's own cargo invocation never names the reader.
+`xtask/src/bundle.rs` gains the release check `app_tree_has_no_parquet`:
+`cargo tree -p peroun -e features --target <t>` holds no `parquet` package, no
+`peroun-tables` feature `parquet` or `reader`, and no `peroun-reader` package.
 
 The gate's `nextest` and coverage steps run twice so cargo's feature unification keeps the app's
 tests free of Parquet: `cargo nextest run --workspace --exclude peroun-reader --locked`, then
@@ -141,7 +153,9 @@ Only `pick_with` and `reset_with` call `save`. The owner's `settings.json` stays
 
 `TableFormat` gains `xls`; `TableInfo` gains `isolated`, `filtered` and `filtering`; `TableRows`
 gains `numbers` (the file's row numbers of the rows sent); `Hunk` gains `changes`; the notebook
-output types gain their spans and the `widget` kind; `ViewerFile` is unchanged. `cap` is also a
+output types gain their spans and the `widget` kind; a slide table cell gains `rowSpan` (every
+grid column has a cell; a covered one has `span` and `rowSpan` 0, P4-S2 E6); `ViewerFile` is
+unchanged. `cap` is also a
 dev-dependency of `peroun-tables`, for the pre-scan tests' counting allocator.
 
 ### Manifests the lanes need (written here, frozen after)
@@ -202,7 +216,9 @@ happens (kind detection gives `other`).
 `linux_gdbus() -> Option<&'static Path>`. The check never runs on the read path: `lib.rs` setup
 starts one thread that takes the login shell's PATH with the call `lib.rs` already makes for the
 agent (`peroun_paths::with_login_shell(Env::current(), LOGIN_PATH_TIMEOUT)`, its `PATH` joined)
-and calls `start_linux_check`, which runs `preview::linux_previewer(login_path, run)` once, with a
+and calls `start_linux_check`, which, only when `DBUS_SESSION_BUS_ADDRESS` is set (else `gdbus`
+would start a bus; P4-S2 E8) and otherwise storing `None`, runs
+`preview::linux_previewer(login_path, run)` once, with a
 `run` that starts the given program with the given arguments and waits at most 5 s, and stores the
 answer in a `OnceLock`. `linux_gdbus()` answers the stored value, `None` until the check is done,
 so `file_facts` never waits and a test process that never builds the app starts no login shell.
@@ -293,17 +309,18 @@ The UI's lines (Section 1's
   new wrapper lives in `viewer/viewerApi.ts`: `viewerChangeRevert`, `tableFilter`, `tableQuery`,
   `tableQueryStop`, `queryTool`, `queryToolPick`, `queryToolReset`, `slidesLayout`, `slidesMedia`,
   `viewerPdfCmap`, `viewerSystemPreview`.
-- `openFile.ts`: `sendToSession` and `reviewSessions` (Interfaces), real in `Workspace.tsx`:
+- `openFile.ts`: `SessionLinks` and `SessionLinksContext` (Interfaces; `OpenFile` is unchanged,
+  P4-S2 M1), provided by `Workspace.tsx` beside `OpenFileContext` per tab, real there:
   `sendToSession` appends with a blank line to the draft through `sessionStore.setDraft`, focuses
   the session's chat tab (opening it in the focused pane if no tab shows it) and sets
   `composerFocus`; `reviewSessions` lists live sessions whose canonical `cwd` is the path's folder
-  or an ancestor, the tab's `cwd` first, then by last activity. `agentBusy(path)` is true while any
-  of those sessions has a turn running (its chat store's `running`, as `sessionStore` keeps it);
-  `ViewerView` reads it with `useSyncExternalStore` over `sessionStore`, so it changes when a turn
-  starts or ends.
+  or an ancestor, the tab's `cwd` first, then by last activity. Whether a turn runs in the file's
+  folder is the existing `ViewerTabProps.agentBusy`, which the workspace already passes every
+  viewer tab from its busy folders; nothing new computes it.
 - `ViewerView.tsx` mounts `SystemPreviewSlot` in the `other` branch, and `ImageView.tsx` mounts it
-  (`reason: "undecodable"`) in its broken-image state (`failed`); `ViewerView.tsx` passes
-  `sendToSession`, `reviewSessions` and `agentBusy` to `CodeView`.
+  (`reason: "undecodable"`) in its broken-image state (`failed`); `ViewerView.tsx` reads
+  `SessionLinksContext` and passes `sendToSession`, `reviewSessions` and its `agentBusy` prop to
+  `CodeView`.
   `Pane.tsx` mounts `PaneDropTarget` (stub: renders nothing). `SettingsView.tsx` gains a
   "Viewers" section mounting `QueryToolSetting` (placeholder: "Query tool").
 - `App.css`: 16 `--ansi-*` tokens per theme, starting from the terminal tab's 16 colours (the
@@ -311,8 +328,10 @@ The UI's lines (Section 1's
   selection), each 4.5:1 on
   `--surface` in both themes (a token that fails is darkened or lightened and the change noted).
 - `vite.config.ts` copies `node_modules/pdfjs-dist/cmaps/*.bcmap` and its licence into
-  `assets/pdf-cmaps/`; `cmap_names.rs` lists the names, written from the folder by a script in
-  xtask (`cargo xtask cmaps`), checked by `cmap_names_match_the_copied_files`.
+  `assets/pdf-cmaps/`; `cmap_names.rs` lists the names as file stems (`UniJIS-UCS2-H`), written
+  from the folder by a script in xtask (`cargo xtask cmaps`), checked by
+  `cmap_names_match_the_copied_files`. The 168 packed maps add about 0.95 MB to the app
+  (P4-S2 M2).
 - Budgets: `ReviewParts` 6, `SqlBar` 3, `SlideView` 8, `SystemPreview` 3; grown `CodeView` 18,
   `TableView` 13, `HtmlView` 6, `PptxView` 5, `NotebookView` 10, `PdfView` 11, `ViewerView` 7,
   `SettingsView` 4, `ImageView` 5 (KiB gzip), or the figures P4-S2's M1 rules.
@@ -355,9 +374,11 @@ pub fn write_answer(output: &mut impl Write, answer: &Answer) -> io::Result<()>;
 pub fn write_request(output: &mut impl Write, request: &Request) -> io::Result<()>;
 pub fn read_answer(input: &mut impl BufRead, max: usize) -> Result<Option<Answer>, LineError>;
 // peroun_reader
-pub mod serve { pub fn main(alloc: &'static Cap<System>) -> i32;
+pub mod alloc { pub struct Bounded; impl Bounded { pub const fn new() -> Bounded;
+    pub fn set_limit(&self, bytes: usize) -> Result<(), ()>; pub fn allocated(&self) -> usize; } }
+pub mod serve { pub fn main(alloc: &'static Bounded) -> i32;
     pub fn serve(input: impl BufRead, output: impl Write, limits: &Limits) -> i32; }
-pub mod memory { pub fn apply(alloc: &'static Cap<System>, limits: &Limits) -> io::Result<()>;
+pub mod memory { pub fn apply(alloc: &'static Bounded, limits: &Limits) -> io::Result<()>;
     pub fn seal() -> io::Result<()>; }             // after the first open; Unix only does work
 pub mod thumbnail { pub fn answer(path: &Path, root: &Path, side: u32, max_bytes: usize)
     -> Result<Vec<u8>, String>; }
@@ -556,10 +577,10 @@ unchanged.
 ### The UI
 
 ```ts
-// viewer/openFile.ts (OpenFile gains)
-sendToSession(sessionKey: string, text: string): void;
-reviewSessions(path: string): ReviewSession[];
-agentBusy(path: string): boolean;
+// viewer/openFile.ts (OpenFile is unchanged)
+type SessionLinks = { sendToSession(sessionKey: string, text: string): void;
+  reviewSessions(path: string): ReviewSession[] };
+export const SessionLinksContext: React.Context<SessionLinks | null>;
 type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
 // viewer/types.ts (KindViewProps gains)
 sendToSession?: (sessionKey: string, text: string) => void;
@@ -589,7 +610,7 @@ export const viewerOpenDropped = (paths: string[]) =>
 type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
   lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
   baseHash: string | null; ends: "lf" | "crlf";
-  sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
+  sendToSession: SessionLinks["sendToSession"]; reviewSessions: SessionLinks["reviewSessions"];
   onReload: () => void;
   // the tab's close asks `ask` first when one is set
   guard: (ask: (() => Promise<boolean>) | null) => void };
@@ -644,8 +665,13 @@ and no lane restates a number.
   `hash` equals `editor_open`'s `base.hash`.
 - `table_source_follows_the_header`: `source_of` after `set_header(false)` answers
   `header: false`.
-- `agent_busy_follows_folder_turns`: a running turn in a session of the file's folder or an
-  ancestor makes `agentBusy` true and its end false; a running turn elsewhere does not.
+- `session_links_are_provided_per_tab`: a viewer tab reads `SessionLinksContext` from the
+  workspace, and existing tests that pass `vi.fn()` as an `OpenFile` still type-check.
+- `code_view_gets_the_tab_agent_busy`: `ViewerView` passes its `agentBusy` prop to `CodeView`
+  unchanged.
+- `bounded_counts_allocations` (`crates/peroun-reader`, unit): `allocated` grows and shrinks with
+  a vector, and `set_limit` below it is refused; the exit on a refused allocation is P4-T22's
+  test, through the real `serve`.
 - `follow_up_slots_are_lazy`, `follow_up_wrappers_invoke_their_commands`,
   `initial_code_calls_no_follow_up_wrapper` (only `viewerOpenDropped` is initial),
   `follow_up_tests_use_their_own_home`, `query_tool_setting_is_mounted`,

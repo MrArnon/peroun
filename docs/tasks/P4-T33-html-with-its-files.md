@@ -29,11 +29,14 @@ viewer commands, inlines them, and hands the frame the result. Tested against mo
 - **Parse.** `new DOMParser().parseFromString(text, "text/html")`; remove every `<base>`; collect,
   in document order: `link[rel~=stylesheet][href]`, `style` elements, elements with a `style`
   attribute, `img[src]`, `img[srcset]` and `picture source[srcset]` (the first candidate's URL),
-  `input[type=image][src]`, `video[poster]`, SVG `image[href]` and `image[xlink:href]`.
+  `input[type=image][src]`, `video[poster]`, SVG `image[href]` and `image[xlink:href]`. Each
+  reference is read with `getAttribute`, never the resolved property (a `<base>` changes every
+  resolved one, P4-S2 E5).
 - **Which references.** A reference is loaded when, after trimming, it has no scheme (no
   `^[a-zA-Z][a-zA-Z0-9+.-]*:`), does not start with `//`, and is not empty or only a fragment;
-  its query and fragment are dropped; it is percent-decoded once. Everything else is left as it is
-  (the frame's CSP blocks it). `script`, `iframe`, `frame`, `object`, `embed`, `audio`, `video`
+  its query and fragment are dropped; it is percent-decoded once. Everything else, a `data:` URL
+  included, is left as written, never rewritten (the frame's CSP is the bound: it blocked all 30
+  forms P4-S2 E5 tried). `script`, `iframe`, `frame`, `object`, `embed`, `audio`, `video`
   sources and `track` are never read.
 - **Reading.** Each reference resolves against the HTML file's folder (inside a stylesheet,
   against the stylesheet's) as a path joined with `/` and passed to
@@ -45,6 +48,11 @@ viewer commands, inlines them, and hands the frame the result. Tested against mo
   read. `HTML_READS_AT_ONCE` (4) reads at a time; at most `HTML_FILES_MAX` files, `HTML_FILE_MAX`
   each and
   `HTML_FILES_TOTAL` in all; past a cap the rest are skipped as "too large".
+- **CSS references.** `cssUrls.ts` tokenizes CSS as CSS Syntax 3 does: escapes are decoded in
+  function names, `url()` tokens and strings (`\75 rl(`, `u\rl(` and a quoted hex escape load in
+  the browser, so they are references). It finds `url()`, the strings of `image-set()` and
+  `-webkit-image-set()`, `@import` with a string or a `url()`, and `@font-face` `src`; any other
+  form is left as written.
 - **Rewriting.** A stylesheet link becomes a `<style>` with the sheet's text, its own `url()`
   references rewritten and its `@import`s replaced by the imported text up to
   `HTML_IMPORT_DEPTH` levels (a cycle stops at the repeat); every `</style` in inlined CSS text,
@@ -74,12 +82,15 @@ Plan 4's wrappers, unchanged: `viewerOpenRelative(id, rel)`, `viewerText(id)` an
 - `stylesheets_are_inlined` (a sheet holding `</STYLE><img src=x>` stays one `style` element with
   that text escaped, and the serialized page holds no `img` from it),
   `imports_follow_three_levels` (a fourth is left out; a cycle stops),
-  `css_urls_become_data_urls` (quoted, unquoted and escaped forms from P4-S2 E5),
+  `css_urls_become_data_urls` (quoted, unquoted and escaped forms from P4-S2 E5's `escapes.html`,
+  `image-set()` and `-webkit-image-set()` strings, `@import url()`),
   `images_srcset_and_posters`, `fonts_load_through_font_face`.
 - `only_files_inside_the_root_load`: a refused `viewerOpenRelative` is counted "outside the folder".
 - `remote_and_script_references_stay_out`: `https:`, `//host`, `data:`, `javascript:`, `file:`
   and script, frame and media sources make no wrapper call.
-- `base_elements_are_removed`.
+- `base_elements_are_removed`; `references_are_read_as_written`: with a `<base>` in the page, each
+  collected reference is the attribute's text, and a `data:` URL in an attribute or in CSS is left
+  byte for byte.
 - `html_limits_hold`: each cap at N and N + 1.
 - `frame_attributes_are_unchanged`: Plan 4's frame test against the inlined page.
 - `without_its_files_switch`, `loaded_and_skipped_counts`, `probe_ids_are_closed`,

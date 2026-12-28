@@ -235,22 +235,21 @@ Pane drop target  ────────────────────�
   ```text
   Review of src/beta.ts:
 
-  @src/beta.ts#12-14
+  @src/beta.ts#L12-14
   > const total = items.length;
   > return total;
   Rename total to count.
 
-  @src/beta.ts#30 (removed lines, as in the last commit)
+  @src/beta.ts#L30 (removed lines, as in the last commit)
   > validate(input);
   Why did this go?
   ```
 
   The mention is written as the message box writes one (quoted when the path holds a space, `./`
   before a leading `~`, `@` or `-`), with the range right after it and outside the quotes:
-  `@"src/a b.ts"#12-14`. P4-S2 (E11) checks from the agent's documentation which range form it
-  reads (`#12-14` or `#L12-14`) and rules the form; at most 10 quoted lines a comment, then `> …`; a
-  line longer
-  than 500 characters is cut with `…`.
+  `@"src/a b.ts"#L12-14`. The range form is the one the agent's documentation writes (`#L12-14`,
+  one line `#L30`; P4-S2 E11); at most 10 quoted lines a comment, then `> …`; a line longer than
+  500 characters is cut with `…`.
 - **When the file changes.** Comments keep their line numbers; one whose lines no longer hold the
   text they had shows "The lines changed" and is still sent, quoting the text it was written on.
 - **Closing a tab with comments** asks in an in-app dialog: "Discard 3 comments?" with "Cancel"
@@ -333,7 +332,9 @@ button; the count is in a status region.
   git, and checks `duckdb --version` against the version the probe sets (P4-S2, E3). Settings →
   Viewers shows "Query tool: `duckdb` 1.x at /path" or "No query tool found", with "Choose…" (the
   core's own file dialog; the page never names a program) and "Use found". A tool older than the
-  floor says "This query tool is too old for safe use here". The chosen program is kept as
+  floor, 1.2.0 (the first release with `.safe_mode`; P4-S2 E3), says "This query tool is too old
+  for safe use here"; the version is the first `v<major>.<minor>.<patch>` that `--version`
+  prints. The chosen program is kept as
   `queryTool` in `viewers.json` in the app's config folder, which only Choose… and Use found
   write (atomic replace, at most 4 KiB); the owner's `settings.json` stays read-only to the app.
 - **The SQL bar.** In a table view of a CSV, TSV, Parquet or (when the tool has its spreadsheet
@@ -371,7 +372,8 @@ SELECT 'peroun-locked' AS l;
 <the owner's query>
 ```
 
-(`read_parquet('<path>')` for Parquet; `LOAD excel;` and `read_xlsx('<path>', header = <h>)` for
+(`read_parquet('<path>')` for Parquet; `LOAD excel;` and
+`read_xlsx('<path>', header = <h>, ignore_errors = true)` for
 `.xlsx` and `.xlsm`, only when the probe's check finds the extension already installed.) The last
 lock line is a sentinel: the result parser reads the owner's result only after the sentinel's
 own JSON array, so a run that stopped before the lock (a failed load, an unknown setting) shows
@@ -384,8 +386,13 @@ is the one Plan 8's `config::run::run_vars` gives a program the owner runs: the 
 without Peroun's own variables, the agents' credential, endpoint and provider variables, the
 nested-session variables, secret-named variables and secret-looking values.
 Standard output is read up to 16 MiB and standard error up to 64 KiB; past either the run is
-stopped and says so. The tool is the owner's, not Peroun's: it is not sandboxed beyond these
-settings, and the view says "Runs your query tool, `duckdb`, on this file".
+stopped and says so. The result is the last JSON array after the sentinel's (none: no rows), read
+as ordered name and value pairs (a result may repeat a column name), with the bare `NaN`,
+`Infinity` and `-Infinity` some releases write taken as text, numbers kept as their literal text
+and nested values as compact JSON. The error text shown leaves out the two
+`Failed to execute query "SET …"` lines that releases from 1.5 print when `.safe_mode` repeats the
+lock, and every `hint: -agent …` line. The tool is the owner's, not Peroun's: it is not
+sandboxed beyond these settings, and the view says "Runs your query tool, `duckdb`, on this file".
 
 **Accessibility:** the SQL field is a labelled multi-line text field; errors are in a status
 region; Run and Stop are buttons.
@@ -415,26 +422,31 @@ the lazy chunk `SqlBar` (at most 3 KiB).
 #### Security and bounds
 
 - **The program.** `peroun-reader` is a Rust program of the workspace (crate `peroun-reader`), built
-  for each target and shipped beside the app as the bundler's external binary. It links
+  for each target and shipped beside the app as the bundler's external binary, named in the
+  release configuration (`tauri.release.conf.json`) as the keychain helpers are. It links
   `peroun-tables` with the `reader` feature (which turns on `parquet`). The protocol, its line
   codec and every reader and preview limit live in a crate of their own,
   `peroun-reader-protocol`, which depends on `peroun-tables` without features; the app depends on
   that crate and never on `peroun-reader`, so the app's binary holds no Parquet code and no reader
   (`app_tree_has_no_parquet`). Its dependency tree holds no network or async runtime crate (a
   test reads `cargo metadata`).
-- **Memory.** Its global allocator is `cap::Cap<System>`, set at start to 1 GiB; an allocation past
-  it fails and the reader ends, as any allocation failure ends it. On Linux the reader also sets
-  `RLIMIT_AS` to 4 GiB for itself (through `nix`, before it reads anything); on Windows the app
-  puts it in a job with a 1.5 GiB process memory limit and kill-on-close (`peroun-winproc`). The
-  probe (P4-S2, E1) measures both and may change the numbers.
+- **Memory.** Its global allocator is `alloc::Bounded`, a `cap::Cap<System>` set at start to
+  1 GiB; an allocation past it ends the reader with a plain exit (`READER_OOM_EXIT`, after a fixed
+  line on standard error), never an abort, so no crash reporter keeps a report in the owner's
+  home. On Linux the reader also sets `RLIMIT_AS` to 4 GiB for itself (through `nix`, before it
+  reads anything; macOS refuses the limit); on Windows the app puts it in a job with a 1.5 GiB
+  process memory limit and kill-on-close (`peroun-winproc`). Measured by P4-S2 (E1).
 - **Sealed after open.** Once the file is open (and before any row is read), the reader seals
-  itself: on Unix `RLIMIT_FSIZE` 0 (a write to any file ends it) and `RLIMIT_NOFILE` at its
-  highest open descriptor + 1 (the descriptor the listing itself used left out), so it can open
-  no file and no socket; Parquet reads after the seal go through one shared handle with
-  positional reads, never a duplicated descriptor; on Linux also
-  `PR_SET_NO_NEW_PRIVS`. On Windows the host's job allows one active process, so the reader
-  starts no program. A reader serves one file: a second `open` is refused. What a parser bug
-  could still do (on Windows, write or connect with the owner's rights) is a known limit; an
+  itself: on Unix it fills every hole below its highest open descriptor with `/dev/null`
+  (read-only), then sets `RLIMIT_FSIZE` 0 (a write to any file ends it) and `RLIMIT_NOFILE` at that
+  highest descriptor + 1 (the descriptor the listing itself used left out), and closes no
+  descriptor after, so it can open no file and no socket; Parquet reads after the seal go through
+  one shared handle with positional reads, never a duplicated descriptor; on Linux also
+  `RLIMIT_NPROC` 0 and `PR_SET_NO_NEW_PRIVS`. On Windows the host's job allows one active
+  process, so the reader starts no program. A reader serves one file: a second `open` is refused.
+  What a parser bug could still do is a known limit: on Windows write or connect with the owner's
+  rights; on macOS start a program with its standard streams; on every Unix, as code running
+  through a memory-safety bug, close a descriptor and open a socket in its place (P4-S2 E1); an
   operating-system sandbox is in [Not in this plan](#not-in-this-plan).
 - **Time.** Start within 10 s; open within 60 s; a page of rows within 30 s; sort, filter, count
   and find within 120 s each. Past a limit the host kills the reader (the job on Windows, the
@@ -484,7 +496,12 @@ A pre-scan is a first check, not the bound: what it misses, the reader's memory 
   of `img[srcset]` and `picture source[srcset]`, `input[type=image][src]`, `video[poster]` and SVG
   `image` references become `data:` URLs. Fonts (`.woff2`, `.woff`, `.ttf`, `.otf`) load through
   `@font-face`. A reference that leaves the root, names a remote address, or is a script, frame,
-  object, embed, audio or video source is not loaded; `<base>` elements are removed first.
+  object, embed, audio or video source is not loaded; `<base>` elements are removed first, and
+  references are read as written (`getAttribute`), never through resolved properties. Stylesheet
+  text is read with a CSS tokenizer that decodes escapes (in function names, `url()` and strings),
+  so `url()`, the strings of `image-set()`, `@import` and `@font-face` `src` are found however they
+  are written; a form it does not handle stays as written and the frame's CSP keeps it from loading
+  (P4-S2 E5); a `data:` URL is never rewritten.
 - **What it says.** "12 files loaded" in the header; "3 files not loaded (outside the folder)" or
   "(too large)" when some were not, with their names in the tooltip.
 
@@ -575,10 +592,13 @@ plain text. A model reference that loops is cut where it repeats.
 - **Character maps.** A PDF that needs one of the standard character maps (most often Chinese,
   Japanese or Korean text) renders that text. The maps are the PDF library's own `cmaps/` files
   (BSD-3-Clause, named in `THIRD_PARTY_NOTICES.md`), copied into the frontend's files under
-  `assets/pdf-cmaps/` at build and embedded with them. The library gets `cMapPacked: true` and a
-  map reader that calls `viewer_pdf_cmap(name)`, with `useWorkerFetch: false`, so it never fetches
-  a URL; the core answers the embedded file's bytes for a name on the built list
-  (`^[A-Za-z0-9_.+-]{1,64}$`), and an error otherwise.
+  `assets/pdf-cmaps/` at build and embedded with them. The library gets `cMapPacked: true`,
+  `useWorkerFetch: false` and, as its `BinaryDataFactory` option, a map reader class whose
+  `fetch({ kind, filename })` answers the bytes of `viewer_pdf_cmap(name)` for `kind` `cMapUrl`
+  and a `filename` of `<name>.bcmap`, and throws for anything else, so it never fetches a URL; the
+  core answers the embedded file's bytes for a name (the file's stem) on the built list
+  (`^[A-Za-z0-9_.+-]{1,64}$`), refuses an answer that starts with `<` (the resolver's `index.html`
+  fallback), and an error otherwise.
 - Standard fonts are not shipped (see [Not in this plan](#not-in-this-plan)); system fonts stand
   in, as in Plan 4.
 
@@ -596,7 +616,9 @@ the binary table, about 1.5 MB (P4-S2, M2).
   type with no handler says "The system has no preview for this file".
 - **Linux.** Where the desktop's file previewer answers on the session bus (the
   `org.gnome.NautilusPreviewer` name, checked once per run with `gdbus` on a thread started at
-  launch, never on the path that reads a file), the header's "Quick preview" opens the file in it,
+  launch, never on the path that reads a file, only when `DBUS_SESSION_BUS_ADDRESS` is set, by
+  listing the bus's activatable and owned names, which starts nothing; P4-S2 E8), the header's
+  "Quick preview" opens the file in it,
   a window of its own, as `qlmanage` does on macOS. Elsewhere, and until the check has answered,
   the button stays absent.
 - macOS is unchanged.
@@ -612,7 +634,8 @@ reaches the network, or runs outside the reader through the system's surrogate, 
 The shell's image factory is a COM interface, reached through the `windows` crate (0.62); the
 bitmap is encoded with the `png` crate (0.18); both are in the lock already. On Linux the previewer
 is started as an argument list, one at a time, with the
-URI built from the granted canonical path:
+URI built from the granted canonical path (`file://` and the path percent-encoded, as
+`url::Url::from_file_path` writes it):
 
 ```text
 gdbus call --session --dest org.gnome.NautilusPreviewer
@@ -620,7 +643,11 @@ gdbus call --session --dest org.gnome.NautilusPreviewer
   --method org.gnome.NautilusPreviewer.ShowFile <file URI> 0 false
 ```
 
-Neither path reads or runs anything else.
+The check before it is
+`gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method
+org.freedesktop.DBus.ListActivatableNames`, then the same with `ListNames`; either answer holding
+`'org.gnome.NautilusPreviewer'` finds it. The call's `()` answer does not say whether the file
+opened. Neither path reads or runs anything else.
 
 **Budget:** `SystemPreview` is a lazy chunk of at most 3 KiB, loaded only on Windows.
 
@@ -676,6 +703,7 @@ constant; each row names its file, so no row depends on the one above it.
 | Reader idle end, idle sweep | 300 s, every 60 s | `READER_IDLE`, `READER_SWEEP` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Reader start, open, page, long step | 10 s, 60 s, 30 s, 120 s | `READER_START`, `READER_OPEN`, `READER_PAGE`, `READER_LONG` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Reader line | 32 MiB | `READER_LINE_MAX` | `crates/peroun-reader-protocol/src/limits.rs` |
+| Reader exit when the heap cap refuses | status 86 | `READER_OOM_EXIT` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Reader standard error kept | 64 KiB | `READER_STDERR_KEPT` | `crates/peroun-reader-protocol/src/limits.rs` |
 | System preview | 1,024 px, 16 MiB, 20 s | `PREVIEW_SIDE`, `PREVIEW_MAX_BYTES`, `PREVIEW_TIMEOUT` | `crates/peroun-reader-protocol/src/limits.rs` |
 | Compound-file sectors | 2^20 | `CFB_MAX_SECTORS` | `crates/peroun-tables/src/api.rs` |
@@ -774,6 +802,7 @@ file".
 
 ```ts
 type Change = { index: number;        // the run's first line in Hunk.lines
+  // oldStart: the old line of the first removed line, or with none the old lines before the run
   oldStart: number; newStart: number; removed: number; added: number;
   fingerprint: string };              // hex SHA-256 of oldStart and the run's -/+ lines
 type ChangeRef = { oldStart: number; newStart: number; fingerprint: string };
@@ -807,18 +836,19 @@ type WidgetNode = { model: string; label: string | null; value: string | number 
 type Emu = number;                                        // 914,400 a inch
 type Colour = string;                                     // "#rrggbb", checked by the core
 type SlideRun = { text: string; size: number | null; bold: boolean; italic: boolean;
-  underline: boolean; colour: Colour | null; font: string | null };
+  underline: boolean; colour: Colour | null; font: string | null };   // size in points
 type SlideParagraph = { align: "left" | "center" | "right" | "justify"; level: number;
   indent: Emu; bullet: string | null; runs: SlideRun[] };
 type SlideText = { insets: [Emu, Emu, Emu, Emu]; anchor: "top" | "middle" | "bottom";
   fontScale: number; paragraphs: SlideParagraph[] };
 type SlideShape = { x: Emu; y: Emu; w: Emu; h: Emu; rotation: number; flipH: boolean;
-  flipV: boolean } & (
+  flipV: boolean } & (                                    // rotation in degrees, slide EMUs
   | { kind: "box"; geometry: "rect" | "roundRect" | "ellipse" | "line" | "other";
       fill: Colour | null; line: { colour: Colour; width: Emu } | null; text: SlideText | null }
   | { kind: "picture"; part: string; crop: [number, number, number, number] }  // fractions
   | { kind: "table"; columns: Emu[]; rows: { height: Emu;
-      cells: { text: SlideText | null; fill: Colour | null; span: number }[] }[] }
+      cells: { text: SlideText | null; fill: Colour | null; span: number;
+        rowSpan: number }[] }[] }   // one cell a grid column; a covered cell: span and rowSpan 0
   | { kind: "group"; shapes: SlideShape[] }
   | { kind: "missing"; label: string });                  // "Chart not shown"
 type SlideLayout = { number: number; hidden: boolean;
@@ -828,19 +858,20 @@ type SlideLayoutDeck = { width: Emu; height: Emu; slides: SlideLayout[]; truncat
 type DroppedOpen = { opened: ViewerFile[]; folders: number; refused: number; more: number };
 ```
 
-The workspace gains `sendToSession(sessionKey: string, text: string): void` on the `OpenFile`
-context, which appends to that session's draft and focuses its chat tab, and
-`reviewSessions(path: string): ReviewSession[]` with
-`type ReviewSession = { key: string; title: string; agentName: string; cwd: string }`, the open
-sessions whose working folder holds the path, the tab's own first (P4-T21 declares both).
+The workspace gains `sendToSession(sessionKey: string, text: string): void`, which appends to
+that session's draft and focuses its chat tab, and `reviewSessions(path: string): ReviewSession[]`
+with `type ReviewSession = { key: string; title: string; agentName: string; cwd: string }`, the
+open sessions whose working folder holds the path, the tab's own first, on a context of their own
+beside the `OpenFile` context (`SessionLinks`, `SessionLinksContext` in `viewer/openFile.ts`;
+`OpenFile` itself is unchanged). Whether an agent turn runs in the file's folder is the
+`agentBusy` prop the workspace already passes every viewer tab (P4-T21 declares both; P4-S2 M1).
 
 ## Constraints
 
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the existing gate); the plan adds at
-  most 512 B of initial JS over 0.11.0's measure (173,191 B), so the plan cap is 173,703 B. If
-  P4-S2's M1 finds the share larger, P4-T21 first moves a part of the first chunk into a lazy
-  chunk that frees at least the excess, and the cap stays 173,703 B. The other follow-up plans
-  (5b, 6b, 8b) start from what this plan leaves.
+  most 512 B of initial JS over 0.11.0's measure by the gate's own encoder (173,408 B; P4-S2 M1),
+  so the plan cap is 173,920 B. P4-S2 measured the planned initial graph at 345 B, so no room move
+  comes first. The other follow-up plans (5b, 6b, 8b) start from what this plan leaves.
 - Lazy chunks, each declared in `app/ui/lazy-chunks.d/` (KiB gzip): `ReviewParts` 6, `SqlBar` 3,
   `SlideView` 8, `SystemPreview` 3; the grown budgets `CodeView` 18, `TableView` 13, `HtmlView` 6,
   `PptxView` 5, `NotebookView` 10, `PdfView` 11, and for the views that gain mounts
@@ -869,7 +900,10 @@ sessions whose working folder holds the path, the tab's own first (P4-T21 declar
   `-p peroun-reader -p peroun-tables` (where the Parquet, pre-scan and isolated tests run); the gate
   fails when either list lacks its marker test.
 - `peroun-winproc/src/thumbnail.rs` holds `unsafe` code (COM and GDI); P4-T21 adds its row to the
-  `AGENTS.md` unsafe-code table and amends ADR 0017 before any lane writes it.
+  `AGENTS.md` unsafe-code table and amends ADR 0017 before any lane writes it. So does
+  `peroun-reader/src/alloc.rs` (one `unsafe impl GlobalAlloc` around `Cap<System>`, so a refused
+  allocation exits instead of aborting; P4-S2 E1), which P4-T21 writes whole; `peroun-reader`
+  takes the exception lints instead of the workspace's.
 - The CSP is unchanged.
 - The reader and the query tool are started as argument lists; the reader with an empty
   environment; neither through a shell.
@@ -939,7 +973,7 @@ if wrong.
 2. **Comments go into the chosen session's message box; the owner sends.** — Peroun never speaks
    to an agent for the owner; the box already holds drafts (forks). — One more key press per
    review.
-3. **The review text uses mentions with line ranges (`@path#12-14`), quoted lines and the
+3. **The review text uses mentions with line ranges (`@path#L12-14`), quoted lines and the
    comment.** — The message box already writes mentions, and the agent reads the lines it names;
    quotes keep the text if the file changes. — An agent that does not read ranges still gets the
    quoted lines.
@@ -1127,7 +1161,75 @@ included (the branch is merged with `main` at 0.11.0); nothing waits for the own
 
 ## Amendments from P4-S2
 
-None yet. The probe's rulings go here, each naming the passage it changes.
+Made on 2026-12-28 from the probe's results
+([spike S10](../spikes/s10-viewers-follow-up-probe.md)), under the owner's delegation; each is
+decision — why — cost if wrong, and names the passages it changed. The Windows rows wait for the
+hosted-runner file; until it reports, the Windows defaults below stand.
+
+1. **The plan cap is 173,920 B: 0.11.0's measure by the gate's own encoder (173,408 B) plus
+   512 B; no room move first.** (Constraints; Decision 36's numbers: 672 B, not 889 B, remained
+   under the gate at 0.11.0.) — The spec's 173,191 B is not what `cargo xtask check` measures for
+   the same file, and the planned initial graph measured 345 B, inside the share. — Plans 5b, 6b
+   and 8b find 160 B under the gate and each needs a room move of its own (the spike names two).
+2. **`sendToSession` and `reviewSessions` are on `SessionLinksContext`, beside `OpenFile`; the
+   existing `agentBusy` prop answers "is a turn running".** (Interfaces.) — An `OpenFile` with
+   members broke every existing test that passes a mock as an opener; the workspace already
+   computes the busy folders. — One more context provider per tab.
+3. **The reader's global allocator is `alloc::Bounded`, which exits with `READER_OOM_EXIT` (86)
+   when the cap refuses, and nothing in the reader aborts (`testCrash` exits 101).** (Reader →
+   Memory, Constraints, Limits.) — An abort makes the macOS crash reporter write a report into
+   the owner's home on every bomb and every test that ends a reader. — One `unsafe impl` in
+   `peroun-reader`, with an `AGENTS.md` row.
+4. **The memory numbers stand: 1 GiB heap, 4 GiB address space on Linux only, 1.5 GiB job.**
+   (Reader → Memory.) — The honest fixtures read under 16 MiB and every bomb ended in under
+   0.2 s; macOS refuses `RLIMIT_AS` at any finite value. — A large honest file past 1 GiB is
+   refused as too large.
+5. **The seal fills descriptor holes with `/dev/null` first, adds `RLIMIT_NPROC` 0 on Linux, and
+   the reader closes no descriptor after it.** (Reader → Sealed after open, Anti-goals' known
+   limits, Decision 41.) — A hole below the highest descriptor let a file and a socket open; a
+   program with inherited streams starts on macOS and, as root, on Linux; code running through a
+   memory-safety bug can close a descriptor and reuse its slot, so the seal is stated as a guard
+   against logic bugs. — The seal promises less than the earlier text claimed; Plan 4c's sandbox
+   is the real bound.
+6. **Positional Parquet reads go through a `BufReader`.** (Decision 51.) — Measured faster than
+   Plan 4's reader, so Decision 51's slower read does not occur. — None.
+7. **The reader ships through `tauri.release.conf.json` and `cargo xtask bundle-prep`, as the
+   keychain helpers do; `tauri.conf.json` is unchanged; the gate builds the reader and sets
+   `PEROUN_READER`.** (Reader → The program, Constraints.) — In `tauri.conf.json` every build of
+   the app would need the file first, and its build script would overwrite the debug reader. —
+   `cargo tauri dev` finds the reader only once `cargo build -p peroun-reader` ran.
+8. **The query tool's floor is 1.2.0; the prelude stands; `.xlsx` loads with
+   `ignore_errors = true`; the parser and the error text follow the measured shapes.** (Section 3.)
+   — 1.2.0 is the first release with `.safe_mode` and 1.1.3 fails closed at it; the written order
+   is the one that works on 1.2 to 2.0; one error cell otherwise fails a spreadsheet's load; empty
+   results, duplicate names and non-JSON numbers differ between releases. — Owners on 1.1 and
+   older see "too old"; an error cell reads as empty in SQL.
+9. **The PDF map reader is the library's `BinaryDataFactory` option, answering only
+   `cMapUrl` requests for `<name>.bcmap`; the core lists names by file stem and refuses an
+   answer starting with `<`.** (Section 9.) — 6.5.438 has no `CMapReaderFactory`; the resolver
+   answers `index.html` for a missing asset. — A future library release renaming the option
+   needs one line in `PDF_OPTIONS` and a test catches it.
+10. **The HTML inliner reads references as written and tokenizes stylesheets (escapes decoded);
+    the frame's CSP stays the bound.** (Section 6.) — The engines load every escaped `url()` form,
+    and `<base>` changes resolved properties; the CSP blocked all 30 forms when not rewritten. — A
+    form the tokenizer misses shows without that file.
+11. **Slide table cells gain `rowSpan`; every grid column has a cell, a covered one with `span`
+    and `rowSpan` 0; the layout rules are the spike's E6 table.** (Section 7, Shared types.) —
+    Vertical merges had no field, and a fixed cell count per row keeps the columns aligned. — One
+    more field for lanes D and E.
+12. **The Linux previewer check lists the bus's names only when `DBUS_SESSION_BUS_ADDRESS` is
+    set; the file URI is percent-encoded.** (Section 10.) — Introspecting or calling the previewer
+    opens its window, and `gdbus` without a bus starts one. — A previewer that is neither
+    activatable nor running at launch is found on the next run.
+13. **A run's `oldStart` and `newStart`, when it removes or adds nothing, count the lines before
+    it (git's convention).** (Shared types, Section 1.) — The fingerprint needs one start for
+    pure insertions and removals. — None.
+14. **The review text writes `@path#L12-14` and `@path#L30`.** (Section 1, Decision 3.) — The
+    agent's documentation writes ranges with `L`; nothing documents a range on a quoted path,
+    which keeps it after the quotes. — An agent that reads ranges differently still gets the quoted
+    lines.
+15. **The four real-window rows go to P2-T16.** — No app window or visible browser runs here. —
+    None.
 
 ## Amendments from the final review
 

@@ -49,21 +49,26 @@ shell, drawn in the reader process; on Linux the desktop's file previewer behind
   "The system has no preview for this file".
 - **Linux.** `linux_previewer(login_path, run)`: once per run (cached by P4-T21's
   `quicklook::linux_gdbus`), finds `gdbus` with `peroun_paths::find_program` on `login_path` and,
-  through `run(gdbus, args)`, asks the session bus whether the previewer's name is owned or activatable
-  (P4-S2 E8's form, `NameHasOwner` and `ListActivatableNames` on the bus itself); `Some` the
-  `gdbus` path when either says yes:
+  through `run(gdbus, args)`, lists the session bus's names, activatable then owned (P4-S2 E8:
+  it never introspects or calls the previewer, which would open it); `Some` the `gdbus` path when
+  either answer holds `'org.gnome.NautilusPreviewer'`. P4-T21's `start_linux_check` runs it only
+  when `DBUS_SESSION_BUS_ADDRESS` is set.
 
   ```text
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus
     --method org.freedesktop.DBus.ListActivatableNames
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus
+    --method org.freedesktop.DBus.ListNames
   ```
 
   The host sets `ViewerFile.quickLook` on Linux from it.
-  `linux_command(gdbus, path)` answers `Some((gdbus, args))`: the spec's argument list with
-  `file://` and the absolute path percent-encoded (`/` kept); `None` for a path that is not
-  absolute. P4-T21's `preview_command` returns it on Linux, so Plan 4's `quick_look_with` starts
-  it through `QuickLookState`, one at a time (a running one is replaced as on macOS). A start that
-  fails answers Plan 4's line; the previewer's own failure to open the file shows in its window.
+  `linux_command(gdbus, path)` answers `Some((gdbus, args))`: the spec's `ShowFile` argument list
+  with the URI `url::Url::from_file_path` makes from the canonical path (percent-encoded, `/`
+  kept); `None` for a path that is not absolute. `ShowFile`'s `()` answer does not say whether the
+  file opened, so nothing reads it. P4-T21's `preview_command` returns it on Linux, so Plan 4's
+  `quick_look_with` starts it through `QuickLookState`, one at a time (a running one is replaced as
+  on macOS). A start that fails answers Plan 4's line; the previewer's own failure to open the
+  file shows in its window.
 - **UI.** `SystemPreview` (lazy, through `SystemPreviewSlot`): on Windows only, "Show a preview from
   the system" in the `other` view and in the image view's undecodable state; pressed, it calls
   `viewerSystemPreview(id)` with a busy state, shows the PNG through a `blob:` URL (revoked on
@@ -123,8 +128,9 @@ type SystemPreviewSlotProps = { file: ViewerFile; reason: "other" | "undecodable
   and `#` percent-encoded; a relative path answers `None`.
 - `linux_previewer_uses_the_login_path`: with a temporary folder holding a fake `gdbus` as the
   only `login_path` entry, `run` is called with that program; with an empty `login_path`,
-  `None` and `run` is never called; `run` answering the name absent (P4-S2 E8's answer) gives
-  `None`, owned or activatable gives the path.
+  `None` and `run` is never called; `run` answering lists without the name (P4-S2 E8's answer)
+  gives `None`; the name in `ListActivatableNames` or in `ListNames` gives the path; no `run`
+  call names the previewer's own object or `Introspect`.
 - `no_previewer_no_button`: `linux_previewer` answers `None` when `run` answers no for both
   calls; the header (UI) shows no "Quick preview" with `quickLook` false.
 - `linux_quick_look_runs_the_command` (`#[cfg(target_os = "linux")]`): `linux_command`'s answer

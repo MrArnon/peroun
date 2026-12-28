@@ -32,20 +32,24 @@ hash and the fingerprint are checked again.
   `app/ui/src/viewer/code/changes/model.ts`: context lines are skipped; a run starts at a non-context
   line and holds the `-` lines from there (none or more), then the `+` lines that follow them. For
   each run: `index` (its first line's index in `hunk.lines`), `removed` and `added` (line counts),
-  `old_start` and `new_start` (one more than the last old or new line number before the run in the
-  hunk, else `hunk.old_start` or `hunk.new_start` when that side has lines and one more than it when
-  that side is empty) and `fingerprint`.
+  `old_start` (the old line number of the run's first removed line, or, with none removed, the
+  number of old lines before the run, git's convention; P4-S2 E9), `new_start` (the same on the new
+  side: the first added line's number, or with none added the new lines before the run) and
+  `fingerprint`.
 - **Fingerprint.** Lower-case hex SHA-256 of the run's `old_start` as decimal, then for each of
   its removed and added lines, `\n`, `-` or `+`, and the line's text as `DiffLine.text` holds it
   (context lines are not part of it), exactly P4-S2 E9's rule and its fixtures. A reject of one
   run leaves the old starts, and so the fingerprints, of the others unchanged.
 - **Reject text.** `revert_text(text, hunk, change)`: the run of `hunk` with `change`'s
   fingerprint, else `Moved`. The file's text split into lines keeping each line's end (`\n` or
-  `\r\n`); the run's added lines must equal the text's lines from `new_start`, else `Moved`;
-  they are replaced by the run's removed lines (inserted before line `new_start` for a run with no
-  added lines), each removed line taking the line end the file uses (the first line end found,
-  `\n` for a file without one). Every other line stays byte for byte. The missing final line end
-  of either side is kept as git reported it. An added file (old side empty, status added or
+  `\r\n`); the run's added lines must equal the text's lines from `new_start` (compared without
+  their ends: `DiffLine.text` holds no `\r`, so line ends come from the files), else `Moved`;
+  they are replaced by the run's removed lines (inserted after line `new_start`, the new lines
+  before it, for a run with no added lines), each removed line taking the line end the file uses
+  (the first line end found, `\n` for a file without one). Every other line stays byte for byte.
+  A last line that only gains or loses its end shows as removed and added with the same text
+  (P4-S2 E9); its reject restores the last commit's end: the restored last line ends as the old
+  side did, with or without a line end. An added file (old side empty, status added or
   untracked) is `NewFile`; a binary diff is `Binary`.
 - **The command.** `change_revert_with(deps, id, cwd, change, base_hash, diff)`:
   1. opens the id's text as the editor does (`editor_open_routed`'s rules: a lossy or read-only file
@@ -99,13 +103,16 @@ serde derive: the fixture tests read the host's JSON shape (P4-S2 E9: `git_file_
   recorded changes (index, starts, counts, fingerprint), including the file of three changes in
   one whole-file hunk.
 - `changes_follow_the_ui_rule`: a `+` run followed by a `-` run with no context between, a `-`
-  run alone, a `+` run alone, a run at the first and at the last line.
+  run alone, a `+` run alone, a run at the first and at the last line; a `+` run alone at the
+  top has `old_start` 0 (P4-S2 E9's `added` fixture), and a `-` run alone after three context
+  lines has `new_start` 3 (git's starts).
 - `fingerprints_change_with_the_lines`: one changed character in an added line, a moved old start,
   and a context-only change (fingerprint the same).
 - `revert_first_middle_and_last_changes`: for each fixture change, the expected text after its
   reject, byte for byte; the other changes' lines stay.
 - `revert_without_a_final_line_end`: both ways (the commit had it and the file lacks it, and the
-  reverse).
+  reverse), from the `no-eol` fixture: the change is one removed and one added line with the same
+  text, and its reject restores the commit's end.
 - `new_files_are_refused`, `moved_changes_are_refused` (`revert_text` on a text whose lines at
   `new_start` differ, and a `ChangeRef` whose fingerprint no run has).
 - `reject_rebuilds_only_that_change` (host): a file with three changes in a test repository; a

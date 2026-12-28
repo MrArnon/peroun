@@ -33,30 +33,39 @@ through Plan 4's ZIP and XML readers, and the pictures it names.
   most `MAX_DECK_BYTES`).
 - **Shapes.** `p:sp`, `p:pic`, `p:graphicFrame` (tables; charts and other graphics become
   `missing` with "Chart not shown" or "Graphic not shown"), `p:grpSp` (its `chOff` and `chExt`
-  mapping children into its `off` and `ext`), `p:cxnSp` (a `line` box). `a:xfrm`'s `off`, `ext`,
+  mapping children into its `off` and `ext`, so every child leaves the core in slide EMUs),
+  `p:cxnSp` (a `line` box). The master's and the layout's non-placeholder shapes come first unless
+  `showMasterSp="0"`. `a:xfrm`'s `off`, `ext`,
   `rot`, `flipH`, `flipV`. `prstGeom` `rect`, `roundRect`, `ellipse`, `line` and `straightConnector1`
   keep their geometry; any other preset or a custom geometry is `other` (drawn as its bounding box).
-- **Placeholders.** A shape with `p:ph` and no `xfrm` takes the layout's shape with the same `type`
-  and `idx` (by `idx`, then by `type`), else the master's, and its text styles from the layout's
-  and master's `lstStyle` and the master's `titleStyle`, `bodyStyle` or `otherStyle` by type, per
-  level, nearest first.
+- **Placeholders.** A slide placeholder takes the layout's by `idx` when it has one, else by
+  `type`; a layout placeholder takes the master's by `type` (`body`, `obj` and no type are `body`;
+  `title` and `ctrTitle` are `title`; `dt`, `ftr`, `sldNum` by type). A missing `xfrm`, fill or
+  `bodyPr` value takes the first one found up that chain; text styles come from the shape's
+  `lstStyle`, the layout's and master's placeholder `lstStyle`, the master's `titleStyle`,
+  `bodyStyle` or `otherStyle` by type, then `presentation.xml`'s `defaultTextStyle`, per level,
+  nearest first (P4-S2 E6's source table is the rule set).
 - **Colours.** `srgbClr`, `schemeClr` (through the master's `clrMap` and the theme), `sysClr`
   (its `lastClr`), `prstClr` (through the format's named colour table); modifiers `lumMod`, `lumOff`,
   `tint` and `shade` applied in that order of appearance, in HSL as the format describes; `alpha`
   ignored. Every colour leaves the core as `#rrggbb` lower case, checked by a pattern before it is
   sent. `gradFill` takes its first stop; `pattFill` its foreground; `noFill` is `null`.
 - **Text.** `bodyPr` insets (defaults 91,440 and 45,720 EMU), `anchor`, `normAutofit`'s
-  `fontScale` (default 1); paragraphs with `algn`, `lvl`, `indent`/`marL`, bullets (`buChar`, or
+  `fontScale` (default 1); paragraphs with `algn`, `lvl`, `indent` (the paragraph's left margin,
+  `marL`), bullets (`buChar`, or
   `buAutoNum` as `1.`, `a.` and so on by its scheme and the paragraph's place, `buNone`); runs with
-  `sz` (hundredths of a point), `b`, `i`, `u` (any underline is `true`), the fill colour, `latin`
-  typeface (`+mj-lt` and `+mn-lt` through the theme's fonts); `a:br` as a line break; fields as
-  their text. Text is plain strings; nothing is interpreted as markup.
-- **Tables.** `a:tbl` grid column widths, row heights, cells' text bodies and fills, `gridSpan`
-  as `span`, `hMerge` and `vMerge` cells as `span: 0`.
+  `sz` (hundredths of a point, sent as `size` in points), `b`, `i`, `u` (any underline is `true`),
+  the fill colour, `latin` typeface (`+mj-lt` and `+mn-lt` resolved to the theme's major and minor
+  Latin fonts); `a:br` as a line break; fields as their text. A text body whose paragraphs hold no
+  run is `text: null`. Text is plain strings; nothing is interpreted as markup.
+- **Tables.** `a:tbl` grid column widths, row heights, cells' text bodies and fills; one cell per
+  grid column: a merge's first cell holds `span` (`gridSpan`) and `rowSpan` (`rowSpan`), a covered
+  cell (`hMerge`, `vMerge`) `span: 0`, `rowSpan: 0` and no text (P4-S2 E6).
 - **Pictures.** `p:pic` `blipFill`'s `r:embed` resolved through the slide's relationships to a part
   name (`/ppt/media/image3.png`), its `srcRect` as fractions; `mc:AlternateContent` takes
   `mc:Fallback`. Backgrounds: `p:bg` `bgPr` with a solid fill or a picture, else the layout's,
-  else the master's, else `null`.
+  else the master's, else `null`; `p:bgRef` (`idx` 1001 and up) takes the theme's
+  `bgFillStyleLst` entry, its `phClr` the reference's colour.
 - **Bounds.** `MAX_SLIDES`, `MAX_SHAPES_SLIDE`, `MAX_SHAPES_DECK`, `MAX_GROUP_DEPTH`, `MAX_RUNS`,
   `MAX_LAYOUT_TEXT`: past one the rest of that slide (or deck) is left out and `truncated` is true.
 - **Media.** `read_media(file, part, deck)` answers a part's bytes only when `deck` names it (a
@@ -82,7 +91,8 @@ pub fn slides_media_with(state: &ViewerState, id: &str, part: &str) -> Result<Ve
 enum `Box`, `Picture`, `Table`, `Group`, `Missing` with the common `Frame { x, y, w, h, rotation,
 flip_h, flip_v }`), `TextBody`, `Paragraph`, `Run`, `Line` and `Background` mirror the spec's
 `SlideLayoutDeck` types field for field (P4-T21 wrote them in `layout.rs` with `serde`); EMU as
-`i64`, rotation in sixty-thousandths of a degree as `i32`, colours as `String`. The limits are in
+`i64`, rotation in degrees as `f64` (`rot` 5,400,000 is 90), text size in points as `f64`,
+colours as `String`, a table cell's `span` and `row_span` as `u32`. The limits are in
 `crates/peroun-docs/src/limits.rs`.
 
 ## Tests
@@ -98,7 +108,9 @@ flip_h, flip_v }`), `TextBody`, `Paragraph`, `Run`, `Line` and `Background` mirr
   `tx1` through `clrMap`; `sysClr`'s `lastClr`.
 - `colours_are_checked`: every colour in every fixture's model matches `^#[0-9a-f]{6}$`.
 - `text_runs_and_paragraph_styles`, `autofit_scale`, `tables_with_spans`,
-  `pictures_name_their_parts` (a crop as fractions), `alternate_content_takes_the_fallback`,
+  `merged_cells_fill_every_grid_column` (sigma's merge: the first cell with `span` and `rowSpan`,
+  each covered cell `span: 0`, `rowSpan: 0` and no text), `pictures_name_their_parts` (a crop as
+  fractions), `alternate_content_takes_the_fallback`,
   `unsupported_shapes_are_labelled` (a chart, a custom geometry as `other`).
 - `layout_bounds_hold_at_n_and_n_plus_one`: shapes a slide and a deck, runs, text bytes, with decks
   the tests build at N and N + 1.

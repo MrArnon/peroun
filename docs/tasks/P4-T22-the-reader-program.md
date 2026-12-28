@@ -33,9 +33,11 @@ files by `peroun-tables`' grant rules.
 ## Behaviour
 
 - **Start.** `serve::main` reads `Limits::from_env(std::env::var("PEROUN_READER_LIMITS").ok())`,
-  calls `memory::apply` before reading anything (the cap's limit set to `limits.heap`; on Linux
-  `setrlimit(RLIMIT_AS, address_space)`; elsewhere nothing more), then `serve` on locked stdin and
-  stdout. A failure to apply the limits exits 3 before any request.
+  calls `memory::apply` before reading anything (`Bounded`'s limit set to `limits.heap`; on Linux
+  `setrlimit(RLIMIT_AS, address_space)`; elsewhere nothing more, as macOS refuses any finite
+  `RLIMIT_AS` with `EINVAL` and the allocator is the bound there, P4-S2 E1), then `serve` on
+  locked stdin and stdout. A failure to apply the limits exits 3 before any request.
+  `READER_JOB_MAX` stays 1.5 GiB until the hosted runner's report (P4-S2 E8).
 - **Loop.** One request a line (`read_request`), answered in order, one answer a line
   (`write_answer`), flushed. `open` opens one table; `info`, `selectSheet`, `setHeader`, `rows`,
   `sort`, `find`, `filter` act on it as the `Table` methods do, answering the spec's `ok` values
@@ -44,14 +46,21 @@ files by `peroun-tables`' grant rules.
   file could not be read". `thumbnail` calls `thumbnail::answer(path, root, side,
   limits.preview_bytes)` (lane K) and answers `{ "png": <base64> }`.
 - **Sealed after open.** After the first `open` succeeds and before its answer is written, the
-  reader calls `memory::seal()`: on Unix `setrlimit(RLIMIT_FSIZE, 0)` and `RLIMIT_NOFILE` at its
-  highest open descriptor + 1 (read from `/dev/fd` or `/proc/self/fd`, leaving out the descriptor
-  the listing itself holds), so no file grows and no file or socket opens; on Linux also
-  `prctl(PR_SET_NO_NEW_PRIVS)` (`nix`'s `process` feature). A failed seal exits 3. A second `open`
+  reader calls `memory::seal()`, in this order on Unix (P4-S2 E1): list the open descriptors
+  (`/dev/fd` or `/proc/self/fd`, leaving out the descriptor the listing itself holds); open
+  `/dev/null` read-only into every hole below the highest, so no closed slot stays free; then
+  `setrlimit(RLIMIT_FSIZE, 0)` and `RLIMIT_NOFILE` at the highest + 1 (soft and hard), so no file
+  grows and no file or socket opens; on Linux then `RLIMIT_NPROC` 0 and
+  `prctl(PR_SET_NO_NEW_PRIVS)` (`nix`'s `process` feature). After the seal the reader closes no
+  descriptor. Known limits, stated in the code's one comment: macOS can still start a program with
+  inherited standard streams, `RLIMIT_NPROC` does not bind a reader run as root, and code running
+  through a memory-safety bug can close a descriptor and reopen one; the seal stops logic bugs, not
+  code execution. A failed seal exits 3. A second `open`
   answers "This reader serves one file" and changes nothing; the host never sends one (one reader a
   file).
 - **Test-only requests**, answered only when `limits.test` (else "Not available"):
-  `testAllocate` allocates and touches `bytes`; `testCrash` aborts; `testHang` sleeps without
+  `testAllocate` allocates and touches `bytes`; `testCrash` exits 101 without answering (nothing
+  in the reader aborts, so no crash report is written); `testHang` sleeps without
   answering; `testSlowRows` sleeps `seconds` then answers the next `rows`; `testEcho` answers
   `ReaderEcho` (environment, arguments, working folder, and `limits`: `/proc/self/limits` on
   Linux, `getrlimit` of `RLIMIT_AS`, `RLIMIT_FSIZE` and `RLIMIT_NOFILE` on macOS,
@@ -59,15 +68,16 @@ files by `peroun-tables`' grant rules.
   to open `path` for reading and answers whether it could.
 - **Errors.** A `TableError` answers its `message()`. A line over `limits.line` or not JSON exits 4
   without answering. A panic is caught per request (`catch_unwind`) and answers "The file could
-  not be read"; a failed allocation aborts the process, which is the contract (the host reports
-  it).
+  not be read"; an allocation `Bounded` refuses ends the reader with `READER_OOM_EXIT` (86) and
+  "reader: out of memory" on standard error, which is the contract (the host reports it).
 - **Parquet after the seal.** Plan 4's `GroupReader` hands `Arc<File>` to the parquet crate, whose
   `ChunkReader for File` duplicates the descriptor for every column chunk; under the seal each
   duplicate fails with `EMFILE`. `parquet_table.rs` instead reads row groups through its own
   `ChunkReader` over the one shared `File`, with positional reads (`FileExt::read_at` on Unix,
   `FileExt::seek_read` on Windows, in a `#[cfg]` module) that never duplicate the descriptor and
-  never move a shared cursor. The in-process path (Plan 4's tests) uses the same reader and answers
-  as before.
+  never move a shared cursor: `get_read` answers a `BufReader` over the positional reader and
+  `get_bytes` reads exactly by offset (P4-S2 E1 measured it faster than Plan 4's reader). The in-process
+  path (Plan 4's tests) uses the same reader and answers as before.
 - **Time.** The reader does not time itself; the host does (P4-T23). `rows` limits are capped at
   `PAGE_MAX` whatever the request says.
 - **Files.** `open::open(path, root, format)` refuses a relative path, a path not inside `root`
@@ -106,9 +116,11 @@ pub fn write_answer(output: &mut impl Write, answer: &Answer) -> io::Result<()>;
 pub fn write_request(output: &mut impl Write, request: &Request) -> io::Result<()>;
 pub fn read_answer(input: &mut impl BufRead, max: usize) -> Result<Option<Answer>, LineError>;
 // peroun_reader
-pub mod serve { pub fn main(alloc: &'static Cap<System>) -> i32;
+pub mod alloc { pub struct Bounded; impl Bounded { pub const fn new() -> Bounded;
+    pub fn set_limit(&self, bytes: usize) -> Result<(), ()>; pub fn allocated(&self) -> usize; } }
+pub mod serve { pub fn main(alloc: &'static Bounded) -> i32;
     pub fn serve(input: impl BufRead, output: impl Write, limits: &Limits) -> i32; }
-pub mod memory { pub fn apply(alloc: &'static Cap<System>, limits: &Limits) -> io::Result<()>;
+pub mod memory { pub fn apply(alloc: &'static Bounded, limits: &Limits) -> io::Result<()>;
     pub fn seal() -> io::Result<()>; }
 pub mod thumbnail { pub fn answer(path: &Path, root: &Path, side: u32, max_bytes: usize)
     -> Result<Vec<u8>, String>; }
@@ -144,9 +156,11 @@ the spec's table (Interfaces, The reader's protocol).
   `line` to 1 KiB: a 1 KiB line is read, 1 KiB + 1 ends the reader with status 4),
   `stdin_closed_ends_the_reader`, `close_ends_the_reader`.
 - `heap_cap_ends_the_reader`: with `heap` at 64 MiB, opening `fixtures/viewers-4b/tables/bomb.parquet`
-  (a dictionary page that inflates past 64 MiB) ends the reader with a non-zero status within 60 s;
-  the same file with the default limits answers an error or a page, never a hang; with `test`,
-  `testAllocate` of 128 MiB ends it too.
+  (a dictionary page that inflates past 64 MiB) ends the reader with `READER_OOM_EXIT` within
+  60 s and no signal; the same file with the default limits answers an error or a page, never a
+  hang; with `test`, `testAllocate` of 128 MiB ends it the same way, and `testCrash` exits 101.
+  No run writes a crash report: the tests set `HOME` to a temporary folder and check it stays
+  empty.
 - `smaller_limits_come_from_the_environment`, `larger_limits_are_ignored`: `Limits::from_env`
   takes 1 MiB but not 1 TiB; garbage gives the defaults.
 - `test_requests_need_the_test_flag`: without `"test": true` every test-only request answers "Not
@@ -157,7 +171,11 @@ the spec's table (Interfaces, The reader's protocol).
   second fixture answers `opened: false`, and `testEcho`'s `limits` shows a file size limit of 0
   and an open-file limit no higher than the reader's descriptors + 1 (Linux also shows
   `NoNewPrivs: 1` in `/proc/self/status`, which `testEcho` appends); the table still pages, sorts,
-  finds and filters. Before `open`, `testOpen` answers `opened: true`.
+  finds and filters. Before `open`, `testOpen` answers `opened: true`. Linux shows `Max
+  processes 0` in `limits`.
+- `the_seal_fills_holes` (Unix, in `seal.rs`, in-process: nextest runs each test in its own
+  process): with a descriptor closed below an open one, after `memory::seal()` opening a file and
+  a socket both fail (P4-S2 E1's hole case).
 - `sealed_parquet_reads_every_column` (Unix): after `open` of
   `fixtures/viewers-4b/tables/wide.parquet` (40 columns, 4 row groups), the sealed reader pages
   the first and the last row group, sorts on the last column and filters on a text column, each

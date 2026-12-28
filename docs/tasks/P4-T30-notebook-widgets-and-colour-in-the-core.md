@@ -48,6 +48,10 @@ saved widget state into a bounded tree.
   (base64) as a `NotebookImage` when its `format` is png, jpeg or gif, spending the notebook's
   `ImageBudget`; `HTML` and `HTMLMath` values as `html` (shown in the sandboxed frame by the view);
   an `Output` model's `outputs` read as notebook outputs (recursively, within the same bounds).
+  P4-S2 E7's fixtures hold the saved shapes: `index` is a number, or a list for `SelectMultiple`
+  and `SelectionRangeSlider`; a range slider's `value` is a pair; `Tab` and `Accordion` keep
+  `titles` and `selected_index`; an image's bytes are the `buffers` entry whose `path` is
+  `["value"]` (`encoding: "base64"`).
 - **Models drawn.** `IntSlider`, `FloatSlider`, `FloatLogSlider`, `IntRangeSlider`,
   `FloatRangeSlider`, `IntProgress`, `FloatProgress`, `IntText`, `FloatText`, `BoundedIntText`,
   `BoundedFloatText`, `Text`, `Textarea`, `Password` (value never sent: `value: null`), `Checkbox`,

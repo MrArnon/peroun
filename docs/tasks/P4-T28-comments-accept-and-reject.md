@@ -30,18 +30,21 @@ changes and fingerprints from `fixtures/viewers-4b/hunks/`.
 As the spec's Section 1 says, with these exact parts:
 
 - `reviewText(path, cwd, comments)` (pure, in `reviewText.ts`): the header `Review of <relative>:`,
-  then per comment in line order a blank line, the mention (`@<relative>#<a>-<b>`, `#<a>` for one
+  then per comment in line order a blank line, the mention (`@<relative>#L<a>-<b>`, `#L<a>` for one
   line, followed by a space and `(removed lines, as in the last commit)` for removed lines), up to
   `QUOTED_LINES_MAX` quoted lines `> <text>` (each cut at `QUOTED_LINE_MAX` characters with `…`),
   `> …` if more, then the comment's text. The relative path is from the chosen session's `cwd`
   (the file's absolute path when it is outside it); the mention is written by the message box's
   `mentionText` rule (P3-T29), imported from `chat/mentions/mentionToken.ts`, and the range follows
-  it outside the quotes (`@"src/a b.ts"#12-14`), in the form P4-S2's E11 rules (`#12-14` unless it
-  rules `#L12-14`). Over
+  it outside the quotes (`@"src/a b.ts"#L12-14`), the form P4-S2's E11 ruled (the agent's
+  documentation writes `@src/auth.ts#L1-99`; the quoted form is undocumented, and the quoted lines
+  carry the meaning). Over
   `REVIEW_TEXT_MAX` bytes, Send and Copy are disabled with "Too long to send at once".
 - A comment holds `{ id, side: "new" | "old", from, to, text, quoted: string[] }`; `quoted` is
   taken when it is added; after a reload, a comment whose lines no longer hold `quoted` shows "The
   lines changed".
+- The slot's `sendToSession` and `reviewSessions` props come from `SessionLinksContext` (P4-T21;
+  `OpenFile` is unchanged), and `agentBusy` is the tab's existing prop (P4-S2 M1).
 - The review bar's menu calls `reviewSessions(file.path)`; choosing one calls
   `sendToSession(key, reviewText(..))` and clears the comments. Copy writes the same text with the
   clipboard API.
@@ -75,8 +78,10 @@ As the spec's Section 1 says, with these exact parts:
 Copied verbatim from P4-T21:
 
 ```ts
-sendToSession(sessionKey: string, text: string): void;
-reviewSessions(path: string): ReviewSession[];
+// viewer/openFile.ts (OpenFile is unchanged)
+type SessionLinks = { sendToSession(sessionKey: string, text: string): void;
+  reviewSessions(path: string): ReviewSession[] };
+export const SessionLinksContext: React.Context<SessionLinks | null>;
 type ReviewSession = { key: string; title: string; agentName: string; cwd: string };
 export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, baseHash: string) =>
   invoke<RevertOutcome>("viewer_change_revert", { id, cwd, change, baseHash });
@@ -84,7 +89,7 @@ export const viewerChangeRevert = (id: string, cwd: string, change: ChangeRef, b
 type ReviewSlotProps = { file: ViewerFile; cwd: string | null; model: ChangeModel | null;
   lines: string[]; mode: "file" | "inline" | "side"; agentBusy: boolean; editing: boolean;
   baseHash: string | null; ends: "lf" | "crlf";
-  sendToSession: OpenFile["sendToSession"]; reviewSessions: OpenFile["reviewSessions"];
+  sendToSession: SessionLinks["sendToSession"]; reviewSessions: SessionLinks["reviewSessions"];
   onReload: () => void;
   // the tab's close asks `ask` first when one is set
   guard: (ask: (() => Promise<boolean>) | null) => void };
@@ -113,7 +118,7 @@ hunk fixtures:
   line numbers.
 - `comments_in_both_diffs`: inline and side by side keep one list.
 - `review_text_has_its_shape`: the spec's example, byte for byte, from its comments.
-- `mentions_are_written_as_the_message_box_writes_them`: a path with a space (`@"src/a b.ts"#12-14`,
+- `mentions_are_written_as_the_message_box_writes_them`: a path with a space (`@"src/a b.ts"#L12-14`,
   the range outside the quotes), one starting with `-`, a file outside the session's folder
   (absolute).
 - `quotes_are_capped`: 11 lines quote 10 and `> …`; a 501-character line is cut.

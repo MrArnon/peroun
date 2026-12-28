@@ -35,14 +35,18 @@ also check the core's answers against.
   height ("Fit slide"); the card's scale is `boxWidth / deck.width`. A card draws only while it is
   within one screen of the view; its number and "Hidden" above it; notes folded under it.
 - Shapes as absolutely placed elements in z-order: a frame's `x`, `y`, `w`, `h` times the scale;
-  `rotation / 60000` degrees and flips as a CSS transform on the shape; `box` with its geometry
+  `rotation` degrees and flips as a CSS transform on the shape (a group's children arrive in
+  slide EMUs, P4-S2 E6); `box` with its geometry
   (`border-radius` for `roundRect`, `50%` for `ellipse`, a one-axis element for `line`), fill as
   `background-color`, line as `border` (`width` scaled, at least 1 px); text bodies with insets,
-  anchor (flex alignment), paragraphs (`text-align`, level indent, the bullet as a leading text
-  node), runs as spans with `font-size` (`size / 100` pt × scale × `fontScale`), weight, style,
+  anchor (flex alignment), paragraphs (`text-align`, `indent` as the left margin, the bullet as a
+  leading text node), runs as spans with `font-size` (`size` pt × scale × `fontScale`), weight,
+  style,
   decoration, colour and `font-family` (the run's font, then the system sans-serif); tables as
-  grids with column widths and row heights; groups as nested boxes; `missing` as a dashed box
-  with its label in the middle. Every colour is applied only if it matches `^#[0-9a-f]{6}$`.
+  grids with column widths and row heights, a merge's first cell spanning `span` columns and
+  `rowSpan` rows and a covered cell (`span: 0`) drawing nothing; a group's children placed as any
+  shape; a `null` text draws no text box; `missing` as a dashed box with its label in the middle.
+  Every colour is applied only if it matches `^#[0-9a-f]{6}$`.
 - Pictures: `usePicture` calls `slidesMedia(id, part)` when the shape's card is drawn, at most
   `MEDIA_AT_ONCE` at a time and `MEDIA_MAX` a deck, turns the bytes into a `blob:` URL revoked when
   the card unmounts or the deck reloads, and draws it with its crop (`object-view-box` where the
@@ -72,7 +76,8 @@ are in `viewer/slides/limits.ts`.
   960 / 12,192,000; Fit slide fits the height.
 - `shapes_draw_at_their_place`: left, top, width, height and transform of a rotated, flipped shape.
 - `text_runs_style`: size, weight, style, decoration, colour, family; a bullet; alignment.
-- `tables_and_groups`: spans and nested frames.
+- `tables_and_groups`: column and row spans with covered cells, and a group's children at their
+  slide positions (sigma's child rectangle at `1828800,1371600`).
 - `pictures_load_lazily_four_at_a_time`: with 10 pictures on one card and deferred mocks, four
   calls at once; URLs revoked on unmount.
 - `missing_shapes_are_labelled`.

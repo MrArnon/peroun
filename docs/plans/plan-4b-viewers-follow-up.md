@@ -40,10 +40,10 @@ its [Decisions](../specs/2026-12-31-viewers-follow-up.md#decisions),
   `duckdb` in code style. Tests use synthetic names (`alpha.csv`, `src/beta.ts`, `gamma.pptx`) and
   synthetic content made by the tests or committed under `fixtures/viewers-4b/` by P4-S2.
 - Initial JS ≤ 170 KiB gzip -9 (174,080 B) and CSS ≤ 20 KiB (the bundle budget gate). The plan
-  adds at most 512 B of initial JS over 0.11.0's 173,191 B: the plan cap is 173,703 B, about
-  300 B for the pane drop target (P4-T36) and 200 B for `sendToSession` and its context fields
-  (P4-T21); the shares are guidance, the gate and the cap bind. If P4-S2's M1 finds the planned
-  share larger, P4-T21 moves a part of the first chunk into a lazy chunk first. Every new view
+  adds at most 512 B of initial JS over 0.11.0's 173,408 B (the gate's own measure; P4-S2 M1):
+  the plan cap is 173,920 B. P4-S2 measured 251 B for `sendToSession`, `reviewSessions` and
+  their context (P4-T21), which leaves P4-T36 about 260 B for the pane drop target; the shares
+  are guidance, the gate and the cap bind. No room move comes first. Every new view
   and every grown one has its budget file in `app/ui/lazy-chunks.d/`, all written by P4-T21.
 - No network calls or telemetry by the app or by a program it starts. The reader has no network
   crate in its tree; the query tool runs with extension downloads off and file access off after
@@ -209,9 +209,9 @@ Frozen after P4-T21: `app/ui/src/api.ts`, `app/ui/src/viewer/{types,openFile,kin
 `app/src-tauri/src/viewer/{mod,tables,access,read,quicklook,limits,prefs,cmap_names}.rs`,
 `app/src-tauri/src/settings.rs`,
 `app/src-tauri/src/attachments/{mod,store}.rs`, `app/src-tauri/src/editor/{mod,save}.rs`,
-`app/src-tauri/tauri.conf.json`, `crates/peroun-tables/src/{api,model}.rs`,
+`app/src-tauri/{tauri.conf.json,tauri.release.conf.json}`, `crates/peroun-tables/src/{api,model}.rs`,
 `crates/peroun-git/src/lib.rs`, `crates/peroun-docs/src/lib.rs`,
-`crates/peroun-reader/src/{lib,main}.rs`, `crates/peroun-reader-protocol/**`,
+`crates/peroun-reader/src/{lib,main,alloc}.rs`, `crates/peroun-reader-protocol/**`,
 `crates/peroun-docs/src/limits.rs`, `crates/peroun-winproc/src/lib.rs`,
 `crates/peroun-winproc/src/windows.rs` (all but the bodies of the three stubs at its end,
 `Job::limit_memory`, `Job::limit_active_processes` and `current_job_limits`, lane A's),
@@ -268,8 +268,10 @@ Cross-lane facts that hold without shared files:
   lane C; a change is one run of the whole-file hunk with Plan 4's `runs()` rule, `changes` is the
   one function the UI's runs must match, so lane J's mocks take changes and fingerprints from the
   fixtures P4-S2 makes with it.
-- `OpenFile.sendToSession` and `OpenFile.reviewSessions` are real from P4-T21 (the workspace
-  appends to `sessionStore`'s draft and focuses the chat tab); lane J calls them.
+- `sendToSession` and `reviewSessions` are real from P4-T21 on `SessionLinksContext`
+  (`viewer/openFile.ts`), which the workspace provides per tab beside `OpenFileContext` (it
+  appends to `sessionStore`'s draft and focuses the chat tab); `OpenFile` is unchanged, and
+  `agentBusy` is the prop the workspace already passes; lane J calls them through its slot props.
 - `viewer_text`'s `TextContent` carries `hash` (the editor's SHA-256 of the bytes read) from
   P4-T21, and `ReviewSlotProps` carries `baseHash` and `ends`, so lane J's Reject sends the hash of
   the text shown and its Undo keeps the line ends.
@@ -337,8 +339,10 @@ repositories (E9); the real-app rows to P2-T16 (E10). Done: the spike document,
 Every type, constant, line, stub, command registration, slot and placeholder; the room move M1
 names, if any; the `peroun-reader-protocol` crate (real), the `peroun-reader` crate with
 `main.rs` and the stub serve loop, and `peroun-test-tools` with its stub fake; `peroun-tables`'
-`api.rs`, the new formats and the `serde` derives; the external binary in the bundle, xtask (the
-reader and the fakes built first, the two test invocations) and the workflows; `TableOps`, the
+`api.rs`, the new formats and the `serde` derives; the reader in the release configuration
+(`tauri.release.conf.json`) staged by `cargo xtask bundle-prep`, the reader's `alloc.rs` (its
+bounded allocator, real), xtask (the reader and the fakes built first, the two test invocations)
+and the workflows; `TableOps`, the
 table routing and the result pinning; `reader_program()`, the managed pool, the query tool state,
 the sweep thread and `viewers.json`; the Windows unsafe-code row and ADR 0017's amendment;
 `sendToSession` and `reviewSessions`; the mounts in `ViewerView`, `ImageView`, `Pane` and
@@ -549,7 +553,7 @@ claiming the drop log, the cap, folders. **Tests:** `only_dropped_paths_open`,
 - [ ] Gates on merged `main`, with the hosted Windows runner's result for the Windows-only tests;
   the cross-lane tests (`isolated_tables_filter_end_to_end`, `isolated_parquet_queries_end_to_end`,
   `reject_then_undo_end_to_end`, `dropped_file_opens_end_to_end`, `windows_preview_end_to_end`);
-  bundle and binary tables against 0.11.0 (initial JS 173,191 B; the release app binary on macOS
+  bundle and binary tables against 0.11.0 (initial JS 173,408 B; the release app binary on macOS
   arm64 15,599,984 B), with the reader's size per target; the release check
   that the app's tree holds no Parquet crate.
 - [ ] Demo scenes for each feature; headless checks at three sizes in both themes; no new chunk

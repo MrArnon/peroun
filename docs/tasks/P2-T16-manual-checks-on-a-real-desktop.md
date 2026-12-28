@@ -380,3 +380,23 @@ the next system:
   read-only, its forms and hooks offer no change.
 - [ ] Every row of "Agent configuration probe (P8-S1)" above, again on 0.11.0.
 - [ ] About Peroun shows 0.11.0.
+
+Viewers follow-up probe (P4-S2, before the Plan 4b lanes), in a release build on the system each
+row names. P4-S2 ran its checks headlessly, in containers and on the hosted runners
+(`docs/spikes/s10-viewers-follow-up-probe.md`); these rows need a real desktop and window:
+
+- [ ] Linux, on a GNOME desktop with the file manager's previewer installed: the bus lists
+  `org.gnome.NautilusPreviewer` (`gdbus call --session --dest org.freedesktop.DBus --object-path
+  /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames`), and its `ShowFile`
+  with a percent-encoded file URI opens a preview of a file whose name holds a space and `#`;
+  write down whether the window comes to the front and whether a second call replaces it.
+- [ ] Windows, with the system's own preview handlers and an office suite installed: the shell's
+  thumbnail of a `.docx`, a `.pptx` and a `.pdf` through Explorer's large icons, and whether each
+  needs the network or a cloud file's download (write down which show and which stay a blank
+  icon).
+- [ ] macOS, Windows and Linux: drag one file, three files and a folder from the system's file
+  manager onto a pane, and onto each pane of a split: write down what the webview reports for
+  each drop (paths, position) and whether a folder arrives as a path.
+- [ ] macOS, Windows and Linux: choose the query tool's program in Settings with the system's file
+  dialog: the dialog lets an executable be picked (and on macOS a program inside a folder such as
+  `/opt/homebrew/bin`), and write down the path it answers.
