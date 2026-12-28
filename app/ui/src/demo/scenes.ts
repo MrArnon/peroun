@@ -16,12 +16,14 @@ import {
   RELEASE_TITLES,
   type ReleaseState,
   releaseScene,
+  withChatTasks,
 } from "./release";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
   | "empty"
   | "chat"
+  | "chat-tasks"
   | "mode-menu"
   | "model-menu"
   | "effort-menu"
@@ -78,6 +80,7 @@ export { VIEWER_STATES, type ViewerState } from "./viewers";
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
   { id: "empty", title: "Empty app with the brand mark" },
   { id: "chat", title: "Two panes: mode pill, model and effort, file links, word diff" },
+  { id: "chat-tasks", title: "The two panes with background tasks in the first session" },
   { id: "mode-menu", title: "Mode menu with More open" },
   { id: "model-menu", title: "Model picker" },
   { id: "effort-menu", title: "Effort picker" },
@@ -490,6 +493,12 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
       return { ...base, live: [], history: {}, layout: EMPTY_LAYOUT };
     case "chat":
       return { ...chat, editor: ALPHA_EDITOR };
+    case "chat-tasks":
+      return {
+        ...chat,
+        history: { ...chat.history, "demo-alpha": withChatTasks(ALPHA) },
+        editor: ALPHA_EDITOR,
+      };
     case "mode-menu":
     case "model-menu":
     case "effort-menu":

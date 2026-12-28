@@ -157,6 +157,26 @@ export const TASKS: AgentEvent[] = [
   }),
 ];
 
+/** Two background tasks for the chat scene's first session. */
+export const CHAT_TASKS: AgentEvent[] = [
+  task({
+    taskId: "demo-chat-1",
+    status: "running",
+    description: "Check the other loaders",
+    kind: "subagent",
+    subagentType: "code-reader",
+    tokens: 4_100,
+    toolUses: 3,
+  }),
+  task({
+    taskId: "demo-chat-2",
+    status: "completed",
+    description: "npm run lint",
+    durationMs: 12_000,
+    summary: "No problems in 18 fake files.",
+  }),
+];
+
 export const TRANSCRIPT: TranscriptItem[] = [
   { kind: "user", text: "Why does the cache drop the newest entry first?", ts: null },
   {

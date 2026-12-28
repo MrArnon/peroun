@@ -147,6 +147,19 @@ test("the chat scene's files hold the files its chat names", () => {
   expect(tree).toEqual(expect.arrayContaining(["src/config.ts", "scripts/release.sh"]));
 });
 
+test("the chat scene runs no task, its tasks variant two", () => {
+  const tasksOf = (state: "chat" | "chat-tasks") =>
+    (sceneFor(state, Date.now()).history?.["demo-alpha"] ?? []).filter(
+      (e) => e.event.kind === "task",
+    );
+  expect(tasksOf("chat")).toEqual([]);
+  expect(DEMO_STATES.map((s) => s.id)).toContain("chat-tasks");
+  const alpha = sceneFor("chat-tasks", Date.now()).history?.["demo-alpha"] ?? [];
+  const tasks = alpha.flatMap((e) => (e.event.kind === "task" ? [e.event.task.status] : []));
+  expect(tasks).toEqual(["running", "completed"]);
+  expect(alpha.map((e) => e.seq)).toEqual(alpha.map((_, n) => n + 1));
+});
+
 test.each([...RELEASE_STATES])(
   "scene %s shows its key element",
   async (state) => {

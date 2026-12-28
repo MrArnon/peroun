@@ -11,6 +11,7 @@ import {
   ALPHA_STATUS,
   ALPHA_TREE,
   BADGE,
+  CHAT_TASKS,
   COMMANDS,
   FOLDED,
   FOLDED_RESULTS,
@@ -135,6 +136,12 @@ const harbor = (picks: string[]): EditorFake => ({
   languages: [],
   folders: [],
 });
+
+/** The chat scene's first session with its background tasks after its history. */
+export const withChatTasks = (h: AgentHistoryEntry[]): AgentHistoryEntry[] => [
+  ...h,
+  ...CHAT_TASKS.map((event, n) => ({ seq: h.length + n + 1, event })),
+];
 
 /** The chat scene's file tree, for the Files panel beside two sessions. */
 export const ALPHA_EDITOR: EditorFake = {
