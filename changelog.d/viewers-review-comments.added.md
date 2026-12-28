@@ -1,0 +1,1 @@
+- Comments on lines in the code viewer go into a session's message box with the lines they name.

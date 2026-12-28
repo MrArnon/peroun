@@ -1,10 +1,12 @@
 type Props = {
   reason: string | null;
   counts: { added: number; removed: number } | null;
+  // changes accepted of all
+  accepted?: [number, number];
   onShowDiff: (() => void) | null;
 };
 
-export function SummaryLine({ reason, counts, onShowDiff }: Props) {
+export function SummaryLine({ reason, counts, accepted, onShowDiff }: Props) {
   if (reason) {
     return (
       <div className="code-summary">
@@ -25,6 +27,7 @@ export function SummaryLine({ reason, counts, onShowDiff }: Props) {
       <span>
         Changes against the last commit: <span className="code-summary-plus">+{counts.added}</span>{" "}
         <span className="code-summary-minus">−{counts.removed}</span>
+        {accepted && accepted[0] > 0 ? ` · ${accepted[0]} of ${accepted[1]} accepted` : null}
       </span>
       {onShowDiff ? (
         <button type="button" onClick={onShowDiff}>
