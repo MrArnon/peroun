@@ -582,6 +582,9 @@ fn run_name() -> String {
 /// Removes run folders an earlier, killed app left behind; their `tmp/` can hold spilled rows.
 /// The app runs one instance at a time, so a folder of another process id is no one's.
 fn remove_leftovers(parent: &Path, pid: u32) {
+    if !std::fs::symlink_metadata(parent).is_ok_and(|m| m.is_dir()) {
+        return;
+    }
     let Ok(entries) = std::fs::read_dir(parent) else {
         return;
     };
@@ -1395,5 +1398,17 @@ mod tests {
         left.sort();
         assert_eq!(left, ["notes", "run-1f-0-0", "run-b-0-0"]);
         remove_leftovers(&parent.join("missing"), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_queries_folder_is_not_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir_all(real.join("run-1-0-0")).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        remove_leftovers(&link, 2);
+        assert!(real.join("run-1-0-0").is_dir());
     }
 }
