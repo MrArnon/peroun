@@ -227,7 +227,8 @@ Spec, Amendments from the design review, "The default agent's sign-in (item 20)"
   `childEnv`'s `extra`), the resume into `resume_spec`'s environment.
 - The session index and its watcher take a list of roots (`AppState::new(db_path, roots)`), each
   session recorded with the connection whose root holds it (`"inherit"` for the owner's own);
-  the list is the owner's `projects` folder alone until lane N adds each account folder's.
+  `lib.rs` builds the list from the owner's `projects` folder and `ProfileStore::account_roots()`
+  (stub: empty), and saving a connection calls `AppState::add_root` with its answer again.
 - The claude backend asks `accountSignal(event, connection)` in a new
   `sidecar/src/claude/accountSignal.ts` (stub: `null`) on each SDK error and, on an answer,
   emits `authRequired { methods: [], account }`; `authRequired` gains `account?: string` in

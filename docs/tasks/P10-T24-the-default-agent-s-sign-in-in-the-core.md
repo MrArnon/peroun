@@ -65,7 +65,7 @@ organization's account without a terminal, in a connection their gateway setting
   policy's settings and nothing else; delete asks, signs out, then moves the folder to the Trash
   (`peroun-edit`'s `trash`), keeping it when the sign-out fails. On macOS, when E12 ruled the
   keychain entry shared, `save` refuses the kind with "Not available on this system yet" (A68).
-  The index's root list gains each account folder's `projects` (A66).
+  `account_roots` answers each account folder's `projects` (A66), so the index reads them.
 - **The signal** (`accountSignal.ts`): answers the connection for exactly the SDK error E12
   recorded for a signed-out program, `null` for anything else.
 
@@ -86,6 +86,7 @@ pub fn sign_in_with(deps: &AccountDeps<'_>, choice: &str, emit: &dyn Fn(AccountS
 // app/src-tauri/src/profiles.rs
 pub enum AccountSignIn { Subscription, Organization }
 pub fn config_dir_for(&self, id: &str) -> Option<PathBuf>;
+pub fn account_roots(&self) -> Vec<(String, PathBuf)>;      // (connection id, its projects folder)
 ```
 
 ```ts
