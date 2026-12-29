@@ -86,6 +86,7 @@ In `app/src-tauri/tests/release_1_1_end_to_end.rs`, with temporary folders, repo
   answer, then a passing push to a local bare remote; the counts read 0 and 0.
 - `a_link_outside_the_session_in_a_known_folder_opens_end_to_end`: lane K's resolver over a second
   known folder, then `open_path` through the remembered path.
+- `sign_out_through_the_sidecar_end_to_end` and `stage_a_hunk_by_its_shown_id_end_to_end` (A48).
 - On the hosted Windows runner, `windows_commit_with_a_hook_end_to_end`.
 
 In `app/ui/tests/p10-release/`: `a_move_retargets_an_open_editor_end_to_end` (lane D's rename with
@@ -98,17 +99,26 @@ A "Release 1.1" list, on macOS, Windows and Linux, from P10-S1 E9 and the lanes'
 
 ## The latest-release job (Goal 18)
 
-`.github/workflows/latest.yml`, on `push` to `main` only: one job `mark-latest`, `permissions:
-contents: write` on the job and none at the top, checkout with `fetch-depth: 0` and the tags; it
-lists the releases with `gh release list --json tagName,isPrerelease,isDraft` on GitHub's runner,
-keeps the published pre-releases whose tag's commit is an ancestor of `origin/main`, takes the
-newest by version, and runs `gh release edit <tag> --prerelease=false --latest`; with none, it
-prints "No merged pre-release" and ends. Test `latest_job_marks_the_newest_merged_prerelease` in
-`xtask/tests/release_workflow.rs`: the trigger is `push` to `main` only; the job's permission is
-`contents: write` and the workflow's is empty; drafts are skipped; the ancestor check runs before
-the edit; only one tag is edited; no other `gh` subcommand writes. Once the owner merges
-`release/1.1.0`, the job marks v1.1.0 latest (and would have marked v1.0.0, which the owner
-already merged, if it ran before; the record says which it marked).
+`.github/workflows/latest.yml` (spec, Amendments from the design review, A42, A43): triggers `push`
+to `main` and to `release/**`, `release: published` and `workflow_dispatch`; no permission at the
+top and `contents: write` on its one job `mark-latest`; actions pinned by commit, checkout with
+`fetch-depth: 0`, `persist-credentials: false`, then `git fetch --no-tags origin main` and the tags;
+a `concurrency` group. Steps: read the current latest release's tag; list the releases
+(`gh release list --json tagName,isPrerelease,isDraft`, on the hosting service's runner); keep the
+published pre-releases whose tag matches `^v[0-9]+\.[0-9]+\.[0-9]+$` and is an ancestor of
+`origin/main`; take the newest by version; if it is newer than the current latest, run `gh release
+edit "<tag>" --prerelease=false --latest` (the token on this step only), else print "Nothing newer
+to mark"; print a warning naming a pre-release whose version equals the head of `main`'s changelog
+but whose tag is not an ancestor. Test `latest_job_marks_the_newest_merged_prerelease` in
+`xtask/tests/release_workflow.rs`: the triggers; the permissions; drafts skipped; the pattern; the
+ancestor check and the "newer than latest" check before the edit; one tag edited at most; no other
+`gh` subcommand writes; actions pinned. Pushing `release/1.1.0` marks v1.0.0 latest; the owner's
+merge marks v1.1.0; the record says what each run marked.
+
+## Final review (before the dry run)
+
+Five reviewers (security, core, UI, spec, platform) read `lane/p10-int` against the spec and the
+plan's Review Focus; one wave of fixes; a re-review of what changed (A45).
 
 ## Release
 
@@ -130,10 +140,12 @@ already merged, if it ran before; the record says which it marked).
   hunks the smallest part; a terminal after a page reload starts empty; sign-in state
   "Not checked" for agents that declare no status until a session opens; links outside every known
   folder stay text; hidden sessions are hidden, not deleted), the housekeeping inventory before and
-  after (P10-T21), and **the owner's steps after the merge**: merge `release/1.1.0` into `main` by
-  a pull request (the ruleset asks for one) and let the `mark-latest` job mark v1.1.0 latest; update
-  the tap and the bucket as `docs/publishing.md` says; update the README's download links and
-  install commands to 1.1.0 in a `docs:` commit; close or merge the dependency pull requests listed.
+  after (P10-T21), "Final review", "Rulings", "Release" and "Open: maintainer" as in `plan-9.md`,
+  and **the owner's steps after the merge**: merge `release/1.1.0` into `main` by a fast-forward or
+  a merge commit, never a squash or a rebase (A44), and the `mark-latest` job marks v1.1.0 latest;
+  then, on the owner's word, the controller applies the ready commit on `post/1.1.0` (the tap, the
+  bucket, the README's download links and install commands at 1.1.0; A46); close or merge the
+  dependency pull requests listed.
 - `CONTEXT.md` gains Source control step, Hunk id, Parked terminal, Other folders, Sign-in state;
   `docs/architecture.md` the step runner, the Trash, the consent module and the latest-release job.
 - `cargo xtask changelog 1.1.0`; the fragments it lists deleted; version 1.1.0; `cargo xtask tasks`;
@@ -144,18 +156,23 @@ already merged, if it ran before; the record says which it marked).
   delete that branch; then P10-T21's remote part; `git push origin
   lane/p10-int:refs/heads/release/1.1.0`; tag `v1.1.0` on that commit and push the tag; watch the
   release workflow until it publishes "Peroun 1.1.0" as a pre-release, not the latest
-  (`releases/latest` still answers v1.0.0). Every run is watched through the GitHub REST API with
+  (`releases/latest` still answers v1.0.0). Every run is watched through the hosting service's REST
+  API with
   `curl`, unauthenticated, **at most one request every 2 minutes** (30 an hour, under the limit of
   60); no step uses `gh` on this machine.
 - **No macOS runner** (Plan 9's lesson): if a run's macOS rows are "not acquired by Runner of type
   hosted", wait until `SHA256SUMS` on the release's download URL answers 404 (no release was made),
   then delete the tag and push it again on the same commit; never move the tag to another commit,
   never touch `release/1.1.0`.
+- **A fix after the push** (A47): a new commit fast-forwarded to `release/1.1.0`, never forced; the
+  tag made again on it only while no release is published (after `SHA256SUMS` answers 404); after
+  a published release, the fix is 1.1.1.
 - No push of `main` (local or remote), no tap or bucket update, no README link change.
 
 ## Tests
 
-The demo scene keys, the cross-lane tests and `latest_job_marks_the_newest_merged_prerelease`; the
+The demo scene keys, the cross-lane tests and `latest_job_marks_the_newest_merged_prerelease` (with
+two merged pre-releases and a newer latest: nothing is demoted); the
 rest is the checklist.
 
 ## Steps
@@ -167,5 +184,6 @@ rest is the checklist.
 - [ ] README with its screenshots (links untouched); `plan-10.md` with the housekeeping inventory
   and the owner's steps; P2-T16 list; `CONTEXT.md`, architecture, publishing.
 - [ ] Changelog and version; task statuses; the three commits.
+- [ ] Final review, one wave of fixes, re-review.
 - [ ] Dry run; P10-T21's remote part; `release/1.1.0`; tag; release workflow; pre-release read
   back. Report the branch, the tag, the release page and the installers to the owner.
