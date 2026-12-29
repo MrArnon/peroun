@@ -54,7 +54,10 @@ test("plugin_commands_match_by_their_own_name", () => {
   expect(slashMatches(agentCommands, "demo").more).toBe(0);
   expect(names(slashMatches(agentCommands, "reset").shown), "aliases are not matched").toEqual([]);
   expect(names(slashMatches(agentCommands, "cost").shown), "aliases are not matched").toEqual([]);
-  expect(names(slashMatches(agentCommands, "sample").shown), "nor descriptions").toEqual([]);
+  expect(
+    names(slashMatches(agentCommands, "sample").shown),
+    "descriptions match after names",
+  ).toEqual(names(agentCommands));
 
   mount(agentCommands);
   type("/dra");
