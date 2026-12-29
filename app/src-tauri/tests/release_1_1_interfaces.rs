@@ -286,3 +286,25 @@ fn new_commands_are_registered() {
         assert!(names.contains(old), "{old} stays registered");
     }
 }
+
+fn dependency_line<'a>(manifest: &'a str, name: &str) -> Option<&'a str> {
+    manifest.lines().find(|l| {
+        l.trim_start().starts_with(&format!("{name} "))
+            || l.trim_start().starts_with(&format!("{name}="))
+    })
+}
+
+#[test]
+fn manifests_name_their_new_crates() {
+    let edit = repo("crates/peroun-edit/Cargo.toml");
+    let trash = dependency_line(&edit, "trash").expect("peroun-edit depends on trash");
+    assert!(trash.contains("\"5.4.2\""), "{trash}");
+    assert!(
+        !trash.contains("default-features"),
+        "with its default features: {trash}"
+    );
+
+    let git = repo("crates/peroun-git/Cargo.toml");
+    let ours = dependency_line(&git, "process-wrap").expect("peroun-git depends on process-wrap");
+    assert!(ours.contains("11.1.0"), "{ours}");
+}
