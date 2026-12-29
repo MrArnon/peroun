@@ -1,0 +1,157 @@
+---
+id: P10-T02
+title: "Interfaces and room"
+plan: plan-10-release-1-1
+status: todo
+depends_on: [P10-S1]
+test_commit: null
+feat_commit: null
+---
+
+# P10-T02: Interfaces and room
+
+Lane 0, after P10-S1, on `lane/p10-int` made from `main`. Plan: `docs/plans/plan-10-release-1-1.md`;
+spec `docs/specs/2027-01-05-release-1-1.md` (Interfaces, Limits, Budgets). Every entry point another
+lane calls exists after this task, as a type, a constant, a registered command with a stub, a wired
+call or a registry, so the lanes start at once and the blind test authors have what they test
+against. It also moves the diff rules out of `App.css`, makes the shared consent module and the
+manifests' changes, and switches the real Trash tests on where they may run. Behaviour does not
+change: every stub answers what the app does today. It spends at most 250 B of the first chunk.
+
+## Files
+
+- Create: `crates/peroun-git/src/{stage,step,commit,branch}.rs` (types, constants and stubs),
+  `crates/peroun-edit/src/files.rs` (types, constants and stubs), `app/src-tauri/src/editor/{scm,
+  files,consent}.rs` (`consent.rs` real), `app/src-tauri/src/agents/signin.rs` (stubs),
+  `sidecar/src/acp/account.ts` (stubs), `app/ui/src/{terminalTargets.ts,workspace/repoSignal.ts,
+  workspace/mcpWatch.ts,agents/authSeen.ts,ui/diff.css}`, the budget files of the spec's Budgets
+  table that do not exist (`SourceControl` 8, `FileActions` 4, `mcpRecheck` 2), and the tests below
+- Modify: `crates/peroun-git/src/{lib,changes}.rs` (modules; `Hunk.id`), `crates/peroun-edit/src/
+  lib.rs`, `crates/peroun-git/Cargo.toml` (`process-wrap` 11.1.0 as `peroun-lsp` has it),
+  `crates/peroun-edit/Cargo.toml` (`trash` as P10-S1 E1 ruled; `libc`, `windows-sys` from the lock),
+  `Cargo.lock`, `THIRD_PARTY_NOTICES.md` and the licence lists if the gate asks, `app/src-tauri/src/
+  {lib,state,menu,pty}.rs` (registrations, the menu item, `PtyInfo.quoting` = `"posix"`),
+  `app/src-tauri/src/editor/mod.rs`, `app/src-tauri/src/agents/mod.rs`, `app/src-tauri/src/agent/
+  host.rs` (`agent_request` reachable for the three account calls), `sidecar/src/{protocol,server}.ts`
+  (fields, routes), `sidecar/src/acp/decode-common.ts` (the new fields' defaults only),
+  `app/ui/src/{api,agent-types,releaseLimits,keyboard,main}.ts(x)`, `app/ui/src/editor/{editorApi,
+  dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/App.css` (the diff rules out),
+  `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/TerminalTab.tsx` (`releaseTerminal`
+  stub), `app/ui/src/explorer/{ExplorerPanel.tsx,ExplorerSlot.tsx,useFolders.ts}`,
+  `app/ui/src/workspace/treeDrag/treeDrag.ts` (the terminal kind), `app/ui/src/changes/
+  {ChangesSlot,types}.ts(x)` (`onOpenTerminal`), `xtask/src/docker.rs` and
+  `.github/workflows/ci.yml` (`PEROUN_SYSTEM_TRASH_TESTS=1`), and the raised budget files
+  (`ExplorerPanel` 8, `AgentSettings` 6, `SignInCard` 3, `terminalAttach` 3)
+
+## Behaviour
+
+### Room
+
+Record the first chunk by the gate's measure after the wires, here, beside P10-S1 M1's scratch
+measure; the lanes' allowances (spec, Budgets) count from it. More than 250 B is reported before
+the lanes start.
+
+### The diff rules, byte for byte
+
+The `.diff`, `.diff-path`, `.diff-line`, `.diff-plain .diff-line`, `.diff-gutter`, `.diff-add`,
+`.diff-del` and `.diff-line mark*` rules move out of `App.css`, in order and unchanged, into
+`app/ui/src/ui/diff.css`, which `main.tsx` imports right after `App.css`, so equal specificity keeps
+its order. The test below compares computed styles.
+
+### Types, constants, commands
+
+As the spec's Interfaces section gives them: every IPC command registered in `lib.rs`, each
+answering `NOT_AVAILABLE` through its module's stub; every wrapper in `api.ts`,
+`editor/editorApi.ts` and `agents/agentsApi.ts`; every constant of the Limits table in its named
+home with its value; `Hunk.id` computed for real in `changes.rs` (the first 16 hex of SHA-256 over
+the header and each line's op and text, joined by `\n`) and answered by `git_file_diff` and
+`git_file_diff_side`; `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
+and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the sidecar's
+`agent/authStatus` (answers `{ state: "notDeclared", account: null }`), `agent/signIn` (an error
+"not available") and `agent/logout` (`{ supported: false }`) routed to `acp/account.ts`.
+
+### Real pieces, frozen after this task
+
+- `editor/consent.rs`: the `EditConsent` trait, `NativeConsent` (the core's `rfd` dialogs as
+  `config/consent.rs` makes them, "Cancel" first, on the main thread), `FakeConsent`
+  (`answering(yes)`, `asked()`), and the texts: `delete_text` and `discard_text` with the spec's
+  wording (Sections 5.1 and 7.1), names marked as `config/confirm.rs` marks them, at most
+  `MAX_SHOWN_NAMES` then "and N more", `None` past `confirm_fits`; `confirm_run` shows the title
+  and text it is given (lane F builds them).
+- `workspace/store.ts`: `retargetViewer { from, to, tab? }`: a viewer tab whose path is `from`, or
+  under `from` as a folder, takes the path with `from` replaced by `to` and the matching tab id,
+  in every pane, keeping its mode, line and order; with `tab`, only that tab. `editor/dirty.ts`:
+  `move(from, to)` moves the dirty mark, the registered handle and any parked state, for a file or
+  a folder prefix.
+- `workspace/repoSignal.ts`: `repoChanged(root)` calls every listener of that root and of any root
+  inside it or holding it; `onRepoChanged(root, cb)` answers a remover. `useFolders.ts` refreshes
+  its root's status on it.
+- `terminalTargets.ts`: `registerTerminalTarget(el, onInsert)` (answers a remover) and
+  `terminalTargetsNow()`; `ExplorerPanel.tsx`'s `dropTargets` appends them as
+  `{ kind: "terminal", el, onInsert }`, and `treeDrag.ts` shows "Insert path" over one and calls
+  `onInsert(path)` on drop.
+- `workspace/mcpWatch.ts`: the marker's map, `setMcpRows(key, rows | null)`, the problem count and
+  a `subscribe`, moved out of `Workspace.tsx` unchanged; `Workspace.tsx` reads the count from it.
+- `keyboard.ts` and `menu.rs`: `saveAs` (⇧⌘S on macOS, Ctrl+Shift+S elsewhere; File → Save As…),
+  dispatched to the focused editor's `EditorHandle.saveAs?.()`, which `dirty.ts`'s type gains.
+
+### Stubs and wires
+
+| Module | Stub until its lane | Wired by this task |
+| --- | --- | --- |
+| `peroun-git` `stage`, `step`, `commit`, `branch`; `editor/scm.rs` | every function answers `GitError::Failed("not available")`, every command `NOT_AVAILABLE` | `lib.rs` |
+| `peroun-edit` `files.rs`; `editor/files.rs`; `editor_save_as` in `editor/save.rs` | `NOT_AVAILABLE`; `SystemTrash` answers `NoTrash` | `lib.rs` |
+| `agents/signin.rs`; `sidecar/src/acp/account.ts` | `NOT_AVAILABLE`; the answers above | `lib.rs`, `server.ts` |
+| `agents/authSeen.ts` | `noteAuth` keeps nothing; `seenState` answers `"notChecked"` | `Workspace.tsx` calls `noteAuth(agentId, event)` for every agent event of a session with an agent id |
+| `TerminalTab.tsx` `releaseTerminal(ptyId)` | does nothing | `Workspace.tsx` calls it when a terminal tab closes |
+| the explorer slot's `onRetarget(from, to)` | — (real) | `Workspace.tsx`: `retargetViewer`, then `dirty.move` |
+| the Changes slot's `onOpenTerminal(cwd)` | — (real) | `Workspace.tsx`: its `openShell(cwd)` |
+
+### The real Trash tests' switch
+
+`xtask/src/docker.rs` sets `PEROUN_SYSTEM_TRASH_TESTS=1` for the Linux gate's container, and
+`.github/workflows/ci.yml` for the quality gate step on every hosted runner; `cargo xtask check` on
+a desk never sets it.
+
+## Interfaces
+
+The spec's Interfaces section, which this file matches. Copied for the stub tests:
+
+```ts
+export function registerTerminalTarget(el: HTMLElement, onInsert: (text: string) => void): () => void;
+export function terminalTargetsNow(): { el: HTMLElement; onInsert: (text: string) => void }[];
+export function repoChanged(root: string): void;
+export function onRepoChanged(root: string, cb: () => void): () => void;
+export function noteAuth(agentId: string, event: AgentEvent): void;
+export function seenState(agentId: string): "signedIn" | "notSignedIn" | "signedOut" | "notChecked";
+export function releaseTerminal(ptyId: string): void;
+export function move(from: string, to: string): void;                    // editor/dirty.ts
+```
+
+## Tests
+
+- `release_limits_match_the_spec` (Rust in `app/src-tauri/tests/release_1_1_interfaces.rs`, Vitest
+  in `app/ui/tests/interfaces-10/limits.test.ts` and `sidecar/tests/limits-10.test.ts`).
+- `new_commands_are_registered`, `new_wrappers_invoke_their_commands` (each with its arguments).
+- `hunks_carry_an_id`: two equal hunks have equal ids, one changed line changes it; both diff
+  answers carry it.
+- `retarget_moves_tabs_by_file_and_folder`, `dirty_move_keeps_text_and_parked_state`.
+- `repo_signal_reaches_its_listeners` (nested and holding roots too),
+  `terminal_targets_register_and_leave`, `tree_drag_offers_insert_path_over_a_terminal`.
+- `consent_texts_mark_hidden_characters`, `discard_text_names_ten_then_more` (10 and 11 names),
+  `delete_text_counts_to_the_cap` (9,999, 10,000 and capped).
+- `mcp_rows_moved_unchanged`: the marker's count over the same events as on `main`.
+- `auth_fields_default`, `save_as_reaches_the_focused_editor`, `system_trash_switch_is_set_where_it_runs`
+  (xtask: the container's and the hosted gate's environments hold it; the desk gate does not).
+- `moved_diff_css_keeps_its_order`: in the demo's `chat` and `changes` scenes the computed styles
+  of a diff and its lines equal those before the move.
+- `new_slots_are_lazy`: the initial code imports none of `SourceControl`, `FileActions`,
+  `mcpRecheck` statically.
+- Per-lane stub tests, deleted by their lanes: `app/ui/tests/interfaces-10/lane-{b,d,e,g}.test.ts`,
+  `app/src-tauri/tests/stubs_10_{a,c,f}.rs`, `sidecar/tests/stubs-10.test.ts`.
+
+## Steps
+
+- [ ] Types, constants, commands, stubs, registries, wires, consent, the CSS move, manifests,
+  budgets, the switch; measure the first chunk; record it here.
+- [ ] `cargo xtask check`; commit `test(P10-T02)` then `feat(P10-T02)`.
