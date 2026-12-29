@@ -47,9 +47,23 @@ program left running holds the index lock.
 6. **The crates split the work.** `peroun-git` has the plain functions over a checked top folder;
    the known-folder checks, the question, the Trash, the masking and the failure codes live in the
    app's `editor/scm.rs`.
+7. **Hooks run as git runs them.** No step passes `--no-verify` or overrides `core.hooksPath`; a
+   commit message reaches git only on standard input. Git never names a failing hook, so the core
+   notes the step's runnable hooks (in the folder `git rev-parse --git-path hooks` names) before it
+   runs, and names the first of them when git fails without a line of its own (`fatal:`, a
+   rejected push, local changes in the way).
+8. **Push names its refspec and never forces.** A push sends `HEAD` to the upstream's branch, or
+   publishes it under its own name with `--set-upstream`, after `--end-of-options`, with tags and
+   submodules left out; a configured force, mirror or matching push never applies. Pull only
+   fast-forwards.
+9. **Network steps cannot wait on a terminal.** Push, pull and fetch run in a new session with
+   standard input closed, prompts off and `SSH_ASKPASS_REQUIRE=never`; a needed sign-in fails at
+   once and says to sign in from a terminal. Reads set `GIT_NO_LAZY_FETCH=1`.
 
 ## Consequences
 
 - A step's output may show a hook's own lines; it is masked before it reaches the page.
 - A program a hook starts outside the process session or job object outlives a stopped step.
 - The number of paths in one step is bounded by the command line as well as by the 2,000 cap.
+- A hook that fails with git's own `fatal:` line reads as a plain failure, its output still shown.
+- Amending a pushed commit, merging and rebasing need a terminal.

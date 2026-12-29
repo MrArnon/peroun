@@ -7,15 +7,17 @@ use std::sync::{LazyLock, Mutex};
 
 use peroun_config::mask::mask_words;
 use peroun_edit::files::{FileError, SystemTrash, Trash};
-use peroun_git::branch::BranchList;
+use peroun_git::branch::{self, BranchList};
+use peroun_git::commit::{self, COMMIT_MESSAGE_MAX};
 use peroun_git::stage::{self, ApplyTo, HunkRefusal, MAX_STEP_PATHS, PathFacts};
-use peroun_git::state::RepoState;
-use peroun_git::step::{STEP_TIME, StepCancel, StepOutput, lock_path};
-use peroun_git::{GitError, Side};
+use peroun_git::state::{self, Operation, RepoState};
+use peroun_git::step::{
+    HookStep, LONG_STEP_TIME, STEP_TIME, StepCancel, StepOutput, hooks_present, lock_path,
+};
+use peroun_git::{GitError, Side, sync};
 use serde::Serialize;
 use tauri::AppHandle;
 
-use crate::NOT_AVAILABLE;
 use crate::changes::{git_error_message, with_git};
 use crate::editor::consent::{EditConsent, NativeConsent};
 use crate::known_folder::{check_known, known_folders};
@@ -34,6 +36,31 @@ const INSIDE_GIT: &str = "Git steps do not run inside .git";
 const OUTSIDE: &str = "This path is outside the folder";
 const NO_PATHS: &str = "No files were given";
 const MAX_COPY_NUMBER: u32 = 100;
+const NO_MESSAGE: &str = "Write a commit message";
+const NO_AMEND: &str = "There is no commit to amend yet";
+const SIGN_IN: &str = "Git needs to sign in to this remote; sign in once from a terminal so \
+                       git's credential helper keeps it. Peroun never asks for passwords.";
+const REJECTED: &str = "The remote has commits this branch does not; pull first. After amending \
+                        a pushed commit, push from a terminal";
+const DIVERGED: &str =
+    "Your branch and its upstream have both moved; pull in a terminal to merge or rebase";
+const SIGN_IN_LINES: [&str; 6] = [
+    "could not read Username",
+    "could not read Password",
+    "terminal prompts disabled",
+    "Permission denied (publickey)",
+    "Host key verification failed",
+    "/dev/tty",
+];
+// Git's own failures, which a hook that existed did not cause.
+const NOT_HOOK_LINES: [&str; 6] = [
+    "nothing to commit",
+    "no changes added to commit",
+    "Aborting commit due to empty commit message",
+    "would be overwritten by",
+    "[rejected]",
+    "[remote rejected]",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(
@@ -81,10 +108,6 @@ pub struct StepDeps<'a> {
     pub consent: &'a dyn EditConsent,
     pub trash: &'a dyn Trash,
     pub cancel: &'a StepCancel,
-}
-
-fn not_available<T>() -> Result<T, String> {
-    Err(NOT_AVAILABLE.to_string())
 }
 
 static RUNNING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
@@ -678,16 +701,236 @@ fn open_unfollowed(file: &Path) -> std::io::Result<std::fs::File> {
         .open(file)
 }
 
-/// Runs a step off the main thread with the app's folders, git, the native question and the
-/// system's Trash.
-async fn with_deps(
-    app: AppHandle,
-    run: impl FnOnce(&StepDeps<'_>) -> Result<GitStep, String> + Send + 'static,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LongStep {
+    Commit,
+    Switch,
+    Push,
+    Pull,
+    Fetch,
+}
+
+impl LongStep {
+    fn word(self) -> &'static str {
+        match self {
+            LongStep::Commit => "commit",
+            LongStep::Switch => "switch",
+            LongStep::Push => "push",
+            LongStep::Pull => "pull",
+            LongStep::Fetch => "fetch",
+        }
+    }
+
+    fn network(self) -> bool {
+        matches!(self, LongStep::Push | LongStep::Pull | LongStep::Fetch)
+    }
+}
+
+/// A commit, switch or network step as the page reads it; `hooks` are the step's hooks that
+/// were runnable before it ran.
+fn long_answer(result: Result<StepOutput, GitError>, step: LongStep, hooks: &[String]) -> GitStep {
+    let out = match result {
+        Ok(out) => out,
+        Err(GitError::Failed(reason)) => return failed(FailCode::Other, reason, ""),
+        Err(e) => return failed(FailCode::Other, git_error_message(&e), ""),
+    };
+    if out.cancelled || out.timed_out || out.success {
+        return answer(out, LONG_STEP_TIME);
+    }
+    let text = out.output.as_str();
+    let holds = |lines: &[&str]| lines.iter().any(|l| text.contains(l));
+    if text.contains("index.lock': File exists") {
+        return busy(text);
+    }
+    if step.network() && holds(&SIGN_IN_LINES) {
+        return failed(FailCode::SignIn, SIGN_IN, text);
+    }
+    if step == LongStep::Push
+        && text.contains("[rejected]")
+        && holds(&["(non-fast-forward)", "(fetch first)"])
+    {
+        return failed(FailCode::Rejected, REJECTED, text);
+    }
+    if step == LongStep::Pull && holds(&["Not possible to fast-forward", "Diverging branches"]) {
+        return failed(FailCode::Diverged, DIVERGED, text);
+    }
+    let last = text.lines().map(str::trim).rfind(|l| !l.is_empty());
+    let gits_own = last.is_some_and(|l| l.starts_with("fatal:") || l == "Aborting");
+    let hook = hooks.iter().find(|h| h.as_str() != "post-commit");
+    if let Some(hook) = hook
+        && !gits_own
+        && !holds(&NOT_HOOK_LINES)
+    {
+        return GitStep::Failed {
+            code: FailCode::Hook,
+            reason: format!("The {hook} hook stopped the {}", step.word()),
+            hook: Some(hook.clone()),
+            output: mask_words(text),
+        };
+    }
+    answer(out, LONG_STEP_TIME)
+}
+
+/// The repository held for one step, or the busy answer.
+fn hold_repo(deps: &StepDeps<'_>, cwd: &str) -> Result<Result<(Repo, Running), GitStep>, String> {
+    let repo = Repo::open(deps, cwd)?;
+    Ok(match repo.hold() {
+        Some(running) => Ok((repo, running)),
+        None => Err(busy("")),
+    })
+}
+
+fn in_progress(operation: Operation) -> Option<&'static str> {
+    match operation {
+        Operation::Merge => None,
+        Operation::Rebase => Some("A rebase is in progress; finish it in a terminal"),
+        Operation::CherryPick => Some("A cherry-pick is in progress; finish it in a terminal"),
+        Operation::Revert => Some("A revert is in progress; finish it in a terminal"),
+        Operation::Bisect => Some("A bisect is in progress; finish it in a terminal"),
+    }
+}
+
+// Names git would read as an option, or that name no branch.
+fn plain_refusal(name: &str) -> Option<&'static str> {
+    (name.is_empty() || name.starts_with('-') || name == "HEAD").then_some(branch::NOT_A_NAME)
+}
+
+/// What the session's folder is on; a folder outside any repository reads `repo: false`.
+pub fn git_repo_state_with(deps: &StepDeps<'_>, cwd: &str) -> Result<RepoState, String> {
+    let folder = check_known(cwd, deps.known)?;
+    if folder.components().any(|c| is_git_dir(c.as_os_str())) {
+        return Err(INSIDE_GIT.to_string());
+    }
+    state::read(deps.git, &plain_path(folder)).map_err(|e| git_error_message(&e))
+}
+
+pub fn git_branches_with(deps: &StepDeps<'_>, cwd: &str) -> Result<BranchList, String> {
+    let repo = Repo::open(deps, cwd)?;
+    branch::list(deps.git, &repo.top()).map_err(|e| git_error_message(&e))
+}
+
+/// Commits the index with `message` on git's standard input; Done names the new commit.
+pub fn git_commit_with(
+    deps: &StepDeps<'_>,
+    cwd: &str,
+    message: &str,
+    amend: bool,
 ) -> Result<GitStep, String> {
+    if message.trim().is_empty() {
+        return refused(NO_MESSAGE);
+    }
+    if message.len() > COMMIT_MESSAGE_MAX {
+        return refused(commit::TOO_LONG);
+    }
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let top = repo.top();
+    let st = state::read(deps.git, &top).map_err(|e| git_error_message(&e))?;
+    if let Some(line) = st.operation.and_then(in_progress) {
+        return refused(line);
+    }
+    if amend && st.unborn {
+        return refused(NO_AMEND);
+    }
+    let hooks = hooks_present(deps.git, &top, HookStep::Commit);
+    let result = commit::commit(deps.git, &top, message, amend, deps.cancel);
+    Ok(match long_answer(result, LongStep::Commit, &hooks) {
+        GitStep::Done { output, .. } => GitStep::Done {
+            summary: commit::last_commit(deps.git, &top)
+                .map(|(short, subject)| format!("Committed {short} {subject}")),
+            output,
+        },
+        other => other,
+    })
+}
+
+/// Switches to a branch the list holds, local or a remote's.
+pub fn git_switch_with(deps: &StepDeps<'_>, cwd: &str, name: &str) -> Result<GitStep, String> {
+    if let Some(line) = plain_refusal(name) {
+        return refused(line);
+    }
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let top = repo.top();
+    let list = branch::list(deps.git, &top).map_err(|e| git_error_message(&e))?;
+    let Some(listed) = list.branches.iter().find(|b| b.name == name) else {
+        return refused(branch::NOT_LISTED);
+    };
+    let hooks = hooks_present(deps.git, &top, HookStep::Switch);
+    let result = branch::switch(deps.git, &top, listed, deps.cancel);
+    Ok(long_answer(result, LongStep::Switch, &hooks))
+}
+
+pub fn git_create_branch_with(
+    deps: &StepDeps<'_>,
+    cwd: &str,
+    name: &str,
+) -> Result<GitStep, String> {
+    if let Some(line) = plain_refusal(name) {
+        return refused(line);
+    }
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let top = repo.top();
+    let hooks = hooks_present(deps.git, &top, HookStep::Switch);
+    let result = branch::create(deps.git, &top, name, deps.cancel);
+    Ok(long_answer(result, LongStep::Switch, &hooks))
+}
+
+/// Pushes to the upstream, or publishes to `remote` (the only one when None).
+pub fn git_push_with(
+    deps: &StepDeps<'_>,
+    cwd: &str,
+    remote: Option<&str>,
+) -> Result<GitStep, String> {
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let top = repo.top();
+    let hooks = hooks_present(deps.git, &top, HookStep::Push);
+    let result = sync::push(deps.git, &top, remote, deps.cancel);
+    Ok(long_answer(result, LongStep::Push, &hooks))
+}
+
+pub fn git_pull_with(deps: &StepDeps<'_>, cwd: &str) -> Result<GitStep, String> {
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let result = sync::pull(deps.git, &repo.top(), deps.cancel);
+    Ok(long_answer(result, LongStep::Pull, &[]))
+}
+
+pub fn git_fetch_with(deps: &StepDeps<'_>, cwd: &str) -> Result<GitStep, String> {
+    let (repo, _held) = match hold_repo(deps, cwd)? {
+        Ok(held) => held,
+        Err(answer) => return Ok(answer),
+    };
+    let result = sync::fetch(deps.git, &repo.top(), deps.cancel);
+    Ok(long_answer(result, LongStep::Fetch, &[]))
+}
+
+/// Runs a step off the main thread with the app's folders, git, the native question and the
+/// system's Trash; a named step can be stopped by `git_step_cancel` while it runs.
+async fn with_step<T: Send + 'static>(
+    app: AppHandle,
+    step_id: Option<String>,
+    run: impl FnOnce(&StepDeps<'_>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let known = known_folders(&app);
         let consent = NativeConsent(app.clone());
-        let cancel = StepCancel::default();
+        let named = step_id.as_deref().map(NamedStep::new);
+        let cancel = named
+            .as_ref()
+            .map_or_else(StepCancel::default, |n| n.cancel.clone());
         with_git(|git| {
             run(&StepDeps {
                 known: &known,
@@ -700,6 +943,13 @@ async fn with_deps(
     })
     .await
     .map_err(|_| "The git step could not run".to_string())?
+}
+
+async fn with_deps<T: Send + 'static>(
+    app: AppHandle,
+    run: impl FnOnce(&StepDeps<'_>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    with_step(app, None, run).await
 }
 
 #[tauri::command]
@@ -768,56 +1018,76 @@ pub async fn git_discard_hunk(
 }
 
 #[tauri::command]
-pub fn git_repo_state(cwd: String) -> Result<RepoState, String> {
-    let _ = cwd;
-    not_available()
+pub async fn git_repo_state(app: AppHandle, cwd: String) -> Result<RepoState, String> {
+    with_deps(app, move |deps| git_repo_state_with(deps, &cwd)).await
 }
 
 #[tauri::command]
-pub fn git_commit(
+pub async fn git_commit(
+    app: AppHandle,
     cwd: String,
     message: String,
     amend: bool,
     step_id: String,
 ) -> Result<GitStep, String> {
-    let _ = (cwd, message, amend, step_id);
-    not_available()
+    with_step(app, Some(step_id), move |deps| {
+        git_commit_with(deps, &cwd, &message, amend)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn git_branches(cwd: String) -> Result<BranchList, String> {
-    let _ = cwd;
-    not_available()
+pub async fn git_branches(app: AppHandle, cwd: String) -> Result<BranchList, String> {
+    with_deps(app, move |deps| git_branches_with(deps, &cwd)).await
 }
 
 #[tauri::command]
-pub fn git_switch(cwd: String, name: String, step_id: String) -> Result<GitStep, String> {
-    let _ = (cwd, name, step_id);
-    not_available()
+pub async fn git_switch(
+    app: AppHandle,
+    cwd: String,
+    name: String,
+    step_id: String,
+) -> Result<GitStep, String> {
+    with_step(app, Some(step_id), move |deps| {
+        git_switch_with(deps, &cwd, &name)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn git_create_branch(cwd: String, name: String, step_id: String) -> Result<GitStep, String> {
-    let _ = (cwd, name, step_id);
-    not_available()
+pub async fn git_create_branch(
+    app: AppHandle,
+    cwd: String,
+    name: String,
+    step_id: String,
+) -> Result<GitStep, String> {
+    with_step(app, Some(step_id), move |deps| {
+        git_create_branch_with(deps, &cwd, &name)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn git_push(cwd: String, remote: Option<String>, step_id: String) -> Result<GitStep, String> {
-    let _ = (cwd, remote, step_id);
-    not_available()
+pub async fn git_push(
+    app: AppHandle,
+    cwd: String,
+    remote: Option<String>,
+    step_id: String,
+) -> Result<GitStep, String> {
+    with_step(app, Some(step_id), move |deps| {
+        git_push_with(deps, &cwd, remote.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn git_pull(cwd: String, step_id: String) -> Result<GitStep, String> {
-    let _ = (cwd, step_id);
-    not_available()
+pub async fn git_pull(app: AppHandle, cwd: String, step_id: String) -> Result<GitStep, String> {
+    with_step(app, Some(step_id), move |deps| git_pull_with(deps, &cwd)).await
 }
 
 #[tauri::command]
-pub fn git_fetch(cwd: String, step_id: String) -> Result<GitStep, String> {
-    let _ = (cwd, step_id);
-    not_available()
+pub async fn git_fetch(app: AppHandle, cwd: String, step_id: String) -> Result<GitStep, String> {
+    with_step(app, Some(step_id), move |deps| git_fetch_with(deps, &cwd)).await
 }
 
 #[tauri::command]
