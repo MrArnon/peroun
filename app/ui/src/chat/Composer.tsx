@@ -28,6 +28,7 @@ import {
   type FileMatch,
 } from "../api";
 import { visibleText, withMarks } from "../changes/visible";
+import { COMPOSER_TIGHT_PX } from "../releaseLimits";
 import { Icon, type IconName } from "../ui/icons";
 import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
@@ -178,6 +179,9 @@ export function useMenu(disabled: boolean, onHide?: () => void) {
     if (to !== undefined) {
       e.preventDefault();
       items[(to + items.length) % items.length]?.focus();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      items[at]?.click();
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -345,17 +349,41 @@ export function Composer({
       ? `Mode: ${mode === null ? DEFAULT_MODE_LABEL : modeLabel(mode)}, applies when the agent is ready`
       : "";
   const shownModel = modelName(models, model);
+  const effortMenu = efforts.length > 0 &&
+    onSetEffort &&
+    takes("effort") && {
+      label: "Effort",
+      value: effort,
+      choices: efforts.map((level) => ({ value: level, label: effortName(level) })),
+      onSelect: onSetEffort,
+    };
 
   // `rows` does not count wrapped lines, so the box also follows its content height.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
-  useLayoutEffect(() => {
+  const measure = () => {
     const el = box.current;
-    if (!el) return;
+    if (!el?.clientWidth) return;
     el.style.height = "";
     if (el.scrollHeight > el.clientHeight) {
       el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
     }
-  }, [value]);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
+  useLayoutEffect(measure, [value]);
+  const [tight, setTight] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one observer for the box's life
+  useEffect(() => {
+    const el = box.current;
+    const view = el?.closest(".chat-view");
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // Measuring again after its own height change gives the same height, so this settles.
+    const watch = new ResizeObserver(() => {
+      measure();
+      if (view) setTight(view.clientWidth < COMPOSER_TIGHT_PX);
+    });
+    watch.observe(el);
+    if (view) watch.observe(view);
+    return () => watch.disconnect();
+  }, []);
 
   const accept = (c: Command) => {
     onChange(`/${bare(c.name)} `);
@@ -465,6 +493,12 @@ export function Composer({
             const files = [...(e.clipboardData?.files ?? [])];
             if (!files.length) return;
             e.preventDefault();
+            const text = e.clipboardData.getData("text/plain");
+            // Some systems put the files' own names in the text as well.
+            const names = text.trim().split(/\r?\n/);
+            if (text && names.join() !== files.map((f) => f.name).join()) {
+              document.execCommand?.("insertText", false, text);
+            }
             if (!takes("images")) return setStatus(NO_IMAGES);
             loadAttaching().then(
               (m) => m.paste(sessionKey, files, setStatus),
@@ -599,12 +633,12 @@ export function Composer({
                 )}
                 disabled={disabled}
                 onSelect={onSetModel}
+                group={(tight && effortMenu) || undefined}
               />
             )}
-            {efforts.length > 0 && onSetEffort && takes("effort") && (
+            {effortMenu && (
               <ChoiceMenu
-                label="Effort"
-                value={effort}
+                {...effortMenu}
                 valueLabel={effort ? effortName(effort) : null}
                 title={
                   effort
@@ -614,9 +648,7 @@ export function Composer({
                       : "The agent has not reported its effort level yet"
                 }
                 suffix="effort"
-                choices={efforts.map((level) => ({ value: level, label: effortName(level) }))}
                 disabled={disabled}
-                onSelect={onSetEffort}
               />
             )}
             {agentOptions.length > 0 && onSetOption && (
@@ -739,12 +771,15 @@ function ModeMenu({
         className="mode-pill permission-pill"
         aria-label={label}
         aria-describedby={note ? noteId : fromSettings ? sourceId : undefined}
-        title={
+        title={`Permission mode: ${name}${
           pending
-            ? WAITS
-            : (note ??
-              (fromSettings ? "Permission mode, from your agent settings" : "Permission mode"))
-        }
+            ? `. ${WAITS}`
+            : note
+              ? `. ${note}`
+              : fromSettings
+                ? ", from your agent settings"
+                : ""
+        }`}
       >
         {note && <Icon name="info" />}
         {icon && (
@@ -803,6 +838,13 @@ type ChoiceMenuProps = {
   empty?: string;
   disabled: boolean;
   onSelect: (value: string) => void;
+  /** Another pill's choices, shown last as a group of their own. */
+  group?: {
+    label: string;
+    value: string | null;
+    choices: Choice[];
+    onSelect: (value: string) => void;
+  };
 };
 
 function ChoiceMenu({
@@ -815,8 +857,36 @@ function ChoiceMenu({
   empty,
   disabled,
   onSelect,
+  group,
 }: ChoiceMenuProps) {
   const { root, shown, close, pillProps, listProps } = useMenu(disabled);
+  const item = (
+    c: Choice,
+    n: number | string,
+    current: string | null,
+    pick: (value: string) => void,
+    more?: object,
+  ) =>
+    radioItem(
+      c.value,
+      current,
+      close,
+      pick,
+      <span className="choice-text">
+        <span>{visibleText(c.label)}</span>
+        {c.detail && (
+          <span id={`${listProps.id}-${n}`} className="choice-detail">
+            {visibleText(c.detail)}
+          </span>
+        )}
+      </span>,
+      {
+        "aria-label": withMarks(c.label),
+        "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
+        title: c.tip ? withMarks(c.tip) : undefined,
+        ...more,
+      },
+    );
 
   return (
     <div className="mode-menu" ref={root}>
@@ -840,26 +910,14 @@ function ChoiceMenu({
               {empty}
             </button>
           )}
-          {choices.map((c, n) =>
-            radioItem(
-              c.value,
-              value,
-              close,
-              onSelect,
-              <span className="choice-text">
-                <span>{visibleText(c.label)}</span>
-                {c.detail && (
-                  <span id={`${listProps.id}-${n}`} className="choice-detail">
-                    {visibleText(c.detail)}
-                  </span>
-                )}
-              </span>,
-              {
-                "aria-label": withMarks(c.label),
-                "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
-                title: c.tip ? withMarks(c.tip) : undefined,
-              },
-            ),
+          {choices.map((c, n) => item(c, n, value, onSelect))}
+          {group && (
+            <fieldset aria-label={group.label}>
+              {group.choices.map((c, n) =>
+                // Picked again even when checked, since the agent may not have applied it yet.
+                item(c, `g${n}`, null, group.onSelect, { "aria-checked": c.value === group.value }),
+              )}
+            </fieldset>
           )}
         </div>
       )}

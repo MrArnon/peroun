@@ -5,17 +5,16 @@ export function slashMatches<C extends { name: string; description?: string }>(
   query: string,
 ): { shown: C[]; more: number } {
   const q = query.toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
+  const words = q.match(/\S+/g);
   const rank = ({ name, description }: C) => {
     const n = name.replace(/^\//, "").toLowerCase();
-    const d = description?.toLowerCase() ?? "";
     return n.startsWith(q)
       ? 0
       : n.split(/[:_/-]/).some((p) => p.startsWith(q))
         ? 1
         : n.includes(q)
           ? 2
-          : words.length > 0 && words.every((w) => d.includes(w))
+          : words?.every((w) => description?.toLowerCase().includes(w))
             ? 3
             : 4;
   };

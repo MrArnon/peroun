@@ -184,7 +184,7 @@ test("mode_pill_shows_only_the_mode", async () => {
   const pill = await screen.findByRole("button", { name: "Mode: Manual (from your settings)" });
   expect(visibleText(pill)).toBe("Manual");
   expect(pill.textContent ?? "").not.toMatch(/\(from your settings\)/);
-  expect(pill).toHaveAttribute("title", "Permission mode, from your agent settings");
+  expect(pill).toHaveAttribute("title", "Permission mode: Manual, from your agent settings");
   expect(describedBy(pill)).toContain("From your agent settings");
 });
 

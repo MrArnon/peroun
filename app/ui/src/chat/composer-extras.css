@@ -263,6 +263,29 @@ button.attachment-name {
   }
 }
 
+/* Tight panes: the mode pill keeps its icon, effort moves into the model menu. */
+@container (max-width: 299.98px) {
+  .mode-pill .mode-icon + .choice-value,
+  .composer-pills .mode-pill[aria-label^="Effort:"] {
+    display: none;
+  }
+
+  /* Its own rule, so a view without :has() still hides the pill above. */
+  .composer-pills > .mode-menu:has(> [aria-label^="Effort:"]) {
+    display: none;
+  }
+}
+
+.mode-list fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
 .mode-list {
   position: absolute;
   bottom: calc(100% + var(--space-1));
