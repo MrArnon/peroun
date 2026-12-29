@@ -74,7 +74,8 @@ answering `NOT_AVAILABLE` through its module's stub; every wrapper in `api.ts`,
 home with its value; `Hunk.id` computed for real in `changes.rs` (the first 16 hex of SHA-256 over
 the header and each line's op and text, joined by `\n`) and answered by `git_file_diff` and
 `git_file_diff_side`; `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
-and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the sidecar's
+and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"` and a stub
+`quoting_for(program, os)` in `pty.rs` answering `posix`; the sidecar's
 `agent/authStatus` (answers `{ state: "notDeclared", account: null }`), `agent/signIn` (an error
 "not available") and `agent/logout` (`{ supported: false }`) routed to `acp/account.ts`.
 
