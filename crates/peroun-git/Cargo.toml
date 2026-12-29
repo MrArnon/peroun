@@ -14,7 +14,10 @@ sha2 = "0.10"
 process-wrap = { version = "11.1.0", default-features = false, features = ["std", "job-object"] }
 
 [target.'cfg(unix)'.dependencies]
-process-wrap = { version = "11.1.0", default-features = false, features = ["std", "process-group"] }
+process-wrap = { version = "11.1.0", default-features = false, features = [
+  "std",
+  "process-session",
+] }
 
 [dev-dependencies]
 serde_json = "1"
