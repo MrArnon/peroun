@@ -25,6 +25,12 @@ condition that brings it back:
 - Removing a listed session through an agent's own delete: with Plan 6b's P6-T20.
 - A terminal's screen after a page reload: when the owner meets it; it needs the output kept in the
   core.
+- An account connection that starts with copies of chosen non-secret files of the owner's own
+  configuration folder (memory file, agents, commands, skills; never settings `env` or
+  credentials), on the owner's opt-in (spec, A65): when the owner asks after using one.
+- Account connections on macOS, if P10-S1 E12 found the keychain entry shared between folders
+  (spec, A68): when the agent program names it per folder, or by a credentials file Peroun's
+  folder holds.
 
 Still with their own plans and placeholders, unchanged by Plan 10 but for the parts its spec's
 [Plan 5b and Plan 6b tasks taken
