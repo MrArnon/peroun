@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useRef } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { Hunk } from "../api";
 import { visibleText } from "./visible";
 import { pairWords } from "./wordPairs";
@@ -8,9 +8,12 @@ const KIND = { " ": "ctx", "-": "del", "+": "add" } as const;
 export const HunkView = memo(function HunkView({
   hunks,
   resetKey = "",
+  actions,
 }: {
   hunks: Hunk[];
   resetKey?: string;
+  // A hunk's buttons, by its index in `hunks`.
+  actions?: (index: number) => ReactNode;
 }) {
   const figure = useRef<HTMLElement>(null);
   const marked = useMemo(() => {
@@ -47,7 +50,10 @@ export const HunkView = memo(function HunkView({
       {hunks.map((h, n) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: hunks are static per answer
         <Fragment key={n}>
-          <div className="diff-line changes-hunk">{visibleText(h.header)}</div>
+          <div className="diff-line changes-hunk">
+            <span>{visibleText(h.header)}</span>
+            {actions && <span className="changes-hunk-acts">{actions(n)}</span>}
+          </div>
           {marked[n].map((l, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: lines are static per answer
             <div key={i} className={`diff-line diff-${KIND[l.op]}`}>

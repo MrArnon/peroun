@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -12,6 +13,7 @@ import {
   type ChangeList,
   type DiffSide,
   type FileDiff,
+  type GitStep,
   gitChanges,
   gitFileDiff,
   openPath,
@@ -20,14 +22,37 @@ import {
 } from "../api";
 import { dirtyPaths, subscribeDirty } from "../editor/dirty";
 import { gitFileDiffSide, gitStatus } from "../editor/editorApi";
+import { ContextMenu, type MenuChoice } from "../explorer/ContextMenu";
 import { OpenFileContext } from "../viewer/openFile";
-import { FileRows, PathList, SideRows } from "./FileRows";
+import { repoChanged } from "../workspace/repoSignal";
+import { FileRows, PathList, type RowActions, SideRows } from "./FileRows";
 import { HunkView } from "./HunkView";
 import { SideSwitch } from "./SideSwitch";
-import { countsOf, insideFolder, rowsFor, type Side } from "./sides";
+import { actOfKey, HELD, HunkAct, hintOf, ListAct, RESOLVE, RowAct, WORD } from "./StageButtons";
+import { type StepProblem, StepStatus } from "./StepStatus";
+import {
+  gitDiscard,
+  gitDiscardHunk,
+  gitStage,
+  gitStageHunk,
+  gitUnstage,
+  gitUnstageHunk,
+} from "./scmApi";
+import {
+  type Act,
+  actsFor,
+  countsOf,
+  entriesByPath,
+  insideFolder,
+  listPaths,
+  rowsFor,
+  type Side,
+  samePath,
+} from "./sides";
 import { touchedFiles } from "./touched";
 import type { ChangesViewProps } from "./types";
-import { visibleText } from "./visible";
+import { visibleText, withMarks } from "./visible";
+import "../explorer/explorer.css";
 import "./changes.css";
 
 type Scope = "session" | "folder";
@@ -42,10 +67,33 @@ const NOTE: Record<Side, string> = {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function DiffBody({ diff, resetKey }: { diff: FileDiff; resetKey: string }) {
+const PARTS_NOTE = "Pick Not staged or Staged to act on parts of a file";
+const HUNK_ACTS: Record<"staged" | "unstaged", Act[]> = {
+  staged: ["unstage"],
+  unstaged: ["stage", "discard"],
+};
+const NONE: Record<Act, string> = {
+  stage: "No file here to stage",
+  unstage: "No file here to unstage",
+  discard: "No file here to discard",
+};
+const FILE_CALL = { stage: gitStage, unstage: gitUnstage, discard: gitDiscard };
+const HUNK_CALL = { stage: gitStageHunk, unstage: gitUnstageHunk, discard: gitDiscardHunk };
+
+function DiffBody({
+  diff,
+  resetKey,
+  actions,
+}: {
+  diff: FileDiff;
+  resetKey: string;
+  actions?: (index: number) => ReactNode;
+}) {
   if (diff.binary) return <p className="changes-note">Binary file</p>;
   if (diff.tooLarge) return <p className="changes-note">Too large to show</p>;
-  return diff.hunks.length > 0 ? <HunkView hunks={diff.hunks} resetKey={resetKey} /> : null;
+  return diff.hunks.length > 0 ? (
+    <HunkView hunks={diff.hunks} resetKey={resetKey} actions={actions} />
+  ) : null;
 }
 
 function inWorkTree(status: StatusList | null, path: string) {
@@ -203,6 +251,125 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
     [status, statusError],
   );
 
+  const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
+  const [problem, setProblem] = useState<StepProblem | null>(null);
+  const [menu, setMenu] = useState<{ path: string; at: { x: number; y: number } } | null>(null);
+  const listBox = useRef<HTMLDivElement>(null);
+  const entries = useMemo(() => entriesByPath(status), [status]);
+  const held = busy ? HELD : null;
+
+  // One step at a time; a cancelled one changes nothing and says nothing.
+  const step = (key: string, call: () => Promise<GitStep>) => {
+    busyRef.current = key;
+    setBusy(key);
+    setProblem(null);
+    Promise.resolve()
+      .then(call)
+      .catch(
+        (e): GitStep => ({
+          kind: "failed",
+          code: "other",
+          reason: message(e),
+          hook: null,
+          output: "",
+        }),
+      )
+      .then((result) => {
+        busyRef.current = null;
+        setBusy(null);
+        if (result.kind === "cancelled") return;
+        if (result.kind === "failed") {
+          setProblem({ reason: result.reason, output: result.output });
+          return;
+        }
+        setTick((t) => t + 1);
+        repoChanged(cwd);
+      });
+  };
+
+  // An editor's unsaved text stops a discard before the core asks anything.
+  const unsaved = (paths: string[]) => {
+    const dirty = dirtyPaths();
+    const kept = paths.filter((p) => dirty.some((d) => samePath(d, cwd, p)));
+    if (kept.length === 0) return false;
+    const verb = kept.length === 1 ? "has" : "have";
+    setProblem({
+      reason: `${kept.map(withMarks).join(", ")} ${verb} unsaved changes; save or discard them first`,
+      output: "",
+    });
+    return true;
+  };
+
+  const runAct = (act: Act, paths: string[], key: string) => {
+    if (busyRef.current || paths.length === 0) return;
+    if (act === "discard" && unsaved(paths)) return;
+    step(key, () => FILE_CALL[act](cwd, paths));
+  };
+  const runHunk = (act: Act, path: string, index: number, id: string) => {
+    if (busyRef.current) return;
+    if (act === "discard" && unsaved([path])) return;
+    step(`hunk:${act}:${index}`, () => HUNK_CALL[act](cwd, path, index, id));
+  };
+  const live = useRef({ runAct, runHunk });
+  live.current = { runAct, runHunk };
+
+  const rowActions = useMemo<RowActions>(() => {
+    const actsOf = (path: string) => actsFor(entries.get(path), effective);
+    const key = (act: Act, path: string) => `row:${act}:${path}`;
+    return {
+      render: (path) =>
+        actsOf(path).map((act) => (
+          <RowAct
+            key={act}
+            act={act}
+            path={path}
+            conflicted={entries.get(path)?.conflicted ?? false}
+            held={held}
+            busy={busy === key(act, path)}
+            onRun={() => live.current.runAct(act, [path], key(act, path))}
+          />
+        )),
+      onKey: (path, e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault();
+          const box = e.currentTarget.getBoundingClientRect();
+          if (actsOf(path).length) setMenu({ path, at: { x: box.left, y: box.bottom } });
+          return;
+        }
+        const act = actOfKey(e.key);
+        if (!act || !actsOf(path).includes(act)) return;
+        e.preventDefault();
+        live.current.runAct(act, [path], key(act, path));
+      },
+      onMenu: (path, at) => {
+        if (actsOf(path).length) setMenu({ path, at });
+      },
+    };
+  }, [entries, effective, held, busy]);
+
+  const menuChoices = (path: string): MenuChoice[] => {
+    const conflicted = entries.get(path)?.conflicted ?? false;
+    return actsFor(entries.get(path), effective).map((act) => ({
+      key: act,
+      label: conflicted ? RESOLVE : WORD[act],
+      hint: hintOf(act),
+      disabled: held ?? undefined,
+      run: () => live.current.runAct(act, [path], `row:${act}:${path}`),
+    }));
+  };
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenu((m) => {
+      if (m && refocus) {
+        const rows = listBox.current?.querySelectorAll<HTMLElement>("[data-path]") ?? [];
+        const target = [...rows].find((b) => b.dataset.path === m.path);
+        queueMicrotask(() => target?.focus());
+      }
+      return null;
+    });
+  }, []);
+
   const open = (path: string) =>
     resolvePath(cwd, path)
       .then((abs) => {
@@ -232,6 +399,43 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
   const empty = all && scope === "session" && touched.inside.length === 0;
   // "All" works without a status, so a failed status read only drops the counts there.
   const shownError = error ?? (all ? null : statusError);
+
+  const shownPaths = all
+    ? list?.repo && !empty
+      ? list.files.map((f) => f.path)
+      : null
+    : (rows?.map((r) => r.path) ?? null);
+  const bulk = shownPaths && status?.repo ? listPaths(shownPaths, entries, effective) : null;
+  const shownMark = shownFile && "mark" in shownFile ? shownFile.mark : null;
+  const hunkSide =
+    !all &&
+    diff &&
+    !diff.binary &&
+    !diff.tooLarge &&
+    shownFile &&
+    diffKey === `${effective}:${shownFile.path}` &&
+    shownMark !== "untracked" &&
+    shownMark !== "conflicted"
+      ? effective
+      : null;
+  const hunkPath = shownFile?.path ?? null;
+  const hunkActions = useMemo(() => {
+    if (!hunkSide || !diff || hunkPath === null) return undefined;
+    return (n: number) =>
+      HUNK_ACTS[hunkSide].map((act) => (
+        <HunkAct
+          key={act}
+          act={act}
+          path={hunkPath}
+          index={n}
+          held={held}
+          busy={busy === `hunk:${act}:${n}`}
+          onRun={() => live.current.runHunk(act, hunkPath, n, diff.hunks[n].id)}
+        />
+      ));
+  }, [hunkSide, hunkPath, diff, held, busy]);
+  const partsNote =
+    all && status?.repo && diff && !diff.binary && !diff.tooLarge && diff.hunks.length > 0;
 
   return (
     <section className="changes" aria-label="Changes">
@@ -272,8 +476,22 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           </label>
         </fieldset>
       )}
+      <StepStatus problem={problem} />
       <div className="changes-body">
-        <div className="changes-list">
+        <div className="changes-list" ref={listBox}>
+          {bulk && (
+            <div className="changes-bulk">
+              {(["stage", "unstage", "discard"] as const).map((act) => (
+                <ListAct
+                  key={act}
+                  act={act}
+                  held={held ?? (bulk[act].length === 0 ? NONE[act] : null)}
+                  busy={busy === `list:${act}`}
+                  onRun={() => live.current.runAct(act, bulk[act], `list:${act}`)}
+                />
+              ))}
+            </div>
+          )}
           {empty && <p className="changes-note">This session has not changed any files yet.</p>}
           {all && !empty && list && !list.repo && (
             <>
@@ -283,7 +501,12 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           )}
           {all && !empty && list?.repo && (
             <>
-              <FileRows files={list.files} shown={shown} onShow={show} />
+              <FileRows
+                files={list.files}
+                shown={shown}
+                onShow={show}
+                actions={status?.repo ? rowActions : undefined}
+              />
               {scope === "folder" && list.files.length === 0 && (
                 <p className="changes-note">No changes against the last commit.</p>
               )}
@@ -305,7 +528,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           )}
           {rows && (
             <>
-              <SideRows rows={rows} shown={shown} onShow={showRow} />
+              <SideRows rows={rows} shown={shown} onShow={showRow} actions={rowActions} />
               {rows.length === 0 && (
                 <p className="changes-note">
                   {effective === "staged" ? "Nothing is staged." : "Nothing is left to stage."}
@@ -327,10 +550,19 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
                 </button>
               )}
             </div>
-            {diff && <DiffBody diff={diff} resetKey={diffKey} />}
+            {partsNote && <p className="changes-note">{PARTS_NOTE}</p>}
+            {diff && <DiffBody diff={diff} resetKey={diffKey} actions={hunkActions} />}
           </div>
         )}
       </div>
+      {menu && (
+        <ContextMenu
+          label={`Actions for ${withMarks(menu.path)}`}
+          at={menu.at}
+          choices={menuChoices(menu.path)}
+          onClose={closeMenu}
+        />
+      )}
     </section>
   );
 }
