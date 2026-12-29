@@ -91,7 +91,7 @@ once).
 | a key helper | `tokenSource: "apiKeyHelper"`, `apiProvider: "firstParty"`; no `apiKeySource` | `apiKeyHelper` | none |
 | a gateway's bearer token | `tokenSource: "ANTHROPIC_AUTH_TOKEN"`, `apiProvider: "firstParty"` | `none` | none |
 | a subscription token | `tokenSource: "CLAUDE_CODE_OAUTH_TOKEN"`, `apiProvider: "firstParty"`; no `subscriptionType` | `none` | yes |
-| a stored sign-in (container) | `subscriptionType: "Claude Max"` (a display name, not `max`), `apiProvider: "firstParty"`; no `tokenSource` | `none` | yes |
+| a stored sign-in (container) | `subscriptionType`, a display name of the product and the plan (not `max`), `apiProvider: "firstParty"`; no `tokenSource` | `none` | yes |
 | `CLAUDE_CODE_USE_BEDROCK` | `apiProvider: "bedrock"` only | `none` | — |
 | `CLAUDE_CODE_USE_VERTEX` | `apiProvider: "vertex"` only | `none` | — |
 | signed out (container) | `tokenSource: "none"`, `apiProvider: "firstParty"` | `none` | — |
@@ -122,7 +122,8 @@ string table lists the token sources `claude.ai`, `CLAUDE_CODE_OAUTH_TOKEN`,
 
 ## Rulings
 
-Each names the documents it changes; the spec carries them under "Amendments from P10-S2".
+Each names the documents it changes; the spec carries them as Q1 to Q7 under "Amendments from
+P10-S2".
 
 1. **L1: events come for a subscription only; the end-to-end test runs under a made-up
    subscription token.** The fake model service gains a header set read from a file. Changes
