@@ -26,9 +26,11 @@ is asked to look once it is all on `release/1.1.0`.
 ## Files
 
 - Create: `docs/verification/plan-10.md`, `app/src-tauri/tests/release_1_1_end_to_end.rs`,
-  `app/ui/tests/p10-release/**`, `.github/workflows/latest.yml`
-- Modify: `xtask/tests/release_workflow.rs` (the `latest.yml` test), `app/ui/src/demo/**` (Plan
-  10's scenes and the mocked core's answers for the new commands), `app/ui/tests/demo/**`,
+  `app/ui/tests/p10-release/**`, `.github/workflows/latest.yml`, `xtask/src/mark_latest.rs`,
+  `xtask/tests/mark_latest.rs`
+- Modify: `xtask/tests/release_workflow.rs` (the `latest.yml` test), `xtask/src/main.rs` (the
+  `mark-latest` command), `.github/workflows/release.yml` (the dispatch step),
+  `app/ui/src/demo/**` (Plan 10's scenes and the mocked core's answers for the new commands), `app/ui/tests/demo/**`,
   `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`,
   `docs/publishing.md` (P10-T21's CI branch step; the "mark latest" hand step gone),
   `README.md` (features, screenshots and their alt texts; not the download links or the versions
@@ -99,21 +101,31 @@ A "Release 1.1" list, on macOS, Windows and Linux, from P10-S1 E9 and the lanes'
 
 ## The latest-release job (Goal 18)
 
-`.github/workflows/latest.yml` (spec, Amendments from the design review, A42, A43): triggers `push`
-to `main` and to `release/**`, `release: published` and `workflow_dispatch`; no permission at the
-top and `contents: write` on its one job `mark-latest`; actions pinned by commit, checkout with
+`.github/workflows/latest.yml` (spec, Amendments from the design review, A42, A43, A53): triggers
+`push` to `main` and to `release/**`, and `workflow_dispatch`; no permission at the top and
+`contents: write` on its one job `mark-latest`; actions pinned by commit, checkout with
 `fetch-depth: 0`, `persist-credentials: false`, then `git fetch --no-tags origin main` and the tags;
-a `concurrency` group. Steps: read the current latest release's tag; list the releases
-(`gh release list --json tagName,isPrerelease,isDraft`, on the hosting service's runner); keep the
-published pre-releases whose tag matches `^v[0-9]+\.[0-9]+\.[0-9]+$` and is an ancestor of
-`origin/main`; take the newest by version; if it is newer than the current latest, run `gh release
-edit "<tag>" --prerelease=false --latest` (the token on this step only), else print "Nothing newer
-to mark"; print a warning naming a pre-release whose version equals the head of `main`'s changelog
-but whose tag is not an ancestor. Test `latest_job_marks_the_newest_merged_prerelease` in
-`xtask/tests/release_workflow.rs`: the triggers; the permissions; drafts skipped; the pattern; the
-ancestor check and the "newer than latest" check before the edit; one tag edited at most; no other
-`gh` subcommand writes; actions pinned. Pushing `release/1.1.0` marks v1.0.0 latest; the owner's
-merge marks v1.1.0; the record says what each run marked.
+a `concurrency` group. Because a release published with the workflow's own token starts no other
+workflow, `release.yml`'s publish job ends with `gh workflow run latest.yml --ref main`
+(`actions: write` on that job only), which covers a merge that landed while the release was a draft.
+
+The choice lives in a unit the tests run: `cargo xtask mark-latest --releases <file> --latest
+<tag|none> --ancestors <file> --changelog-version <v>` reads the releases list (`gh release list
+--json tagName,isPrerelease,isDraft`), the current latest's tag and the tags that are ancestors of
+`origin/main`, and prints the tag to mark (the newest published pre-release on `main` matching
+`^v[0-9]+\.[0-9]+\.[0-9]+$`, compared as numbers, only when newer than the latest) or nothing, and
+a warning line for a pre-release whose version equals the changelog's head but is not an ancestor.
+The workflow runs it and, when it printed a tag, `gh release edit "<tag>" --prerelease=false
+--latest` with the token on that step only.
+
+Tests, in `xtask/tests/mark_latest.rs`: `an_older_merged_prerelease_is_not_marked_over_a_newer_latest`,
+`an_equal_version_is_not_marked`, `the_first_latest_is_marked_with_none_yet`,
+`versions_compare_as_numbers` (v1.9.0 against v1.10.0), `drafts_are_skipped`,
+`tags_off_main_are_skipped`, `a_squash_merged_tag_gets_the_warning`; and in
+`xtask/tests/release_workflow.rs`, `latest_job_shape`: the triggers, the permissions, the pinned
+actions, the unit's call before the edit, one edit at most, no other `gh` subcommand writing, and
+`release.yml`'s dispatch step with `actions: write` on its job only. Pushing `release/1.1.0` marks
+v1.0.0 latest; the owner's merge marks v1.1.0; the record says what each run marked.
 
 ## Final review (before the dry run)
 
@@ -171,8 +183,7 @@ plan's Review Focus; one wave of fixes; a re-review of what changed (A45).
 
 ## Tests
 
-The demo scene keys, the cross-lane tests and `latest_job_marks_the_newest_merged_prerelease` (with
-two merged pre-releases and a newer latest: nothing is demoted); the
+The demo scene keys, the cross-lane tests, `xtask/tests/mark_latest.rs` and `latest_job_shape`; the
 rest is the checklist.
 
 ## Steps
