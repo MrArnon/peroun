@@ -43,6 +43,7 @@ let lastId = 0;
 const newStepId = () => `scm-${Date.now().toString(36)}-${++lastId}`;
 
 type Running = { id: string; note: string };
+const CANCELLED: GitStep = { kind: "cancelled" };
 
 export function SourceControl(p: SourceControlProps) {
   const { cwd, visible, tick, onChanged, onBusy } = p;
@@ -52,7 +53,8 @@ export function SourceControl(p: SourceControlProps) {
   const [amend, setAmend] = useState(false);
   const filled = useRef<{ before: string; with: string } | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
-  const runningRef = useRef(false);
+  // The running step, read before a re-render; `stopped` is set by Stop.
+  const runningRef = useRef<{ stopped: boolean } | null>(null);
   const [noted, setNoted] = useState(false);
   const [line, setLine] = useState<string | null>(null);
   const [result, setResult] = useState<StepProblem | null>(null);
@@ -107,10 +109,12 @@ export function SourceControl(p: SourceControlProps) {
   const step = async (
     note: string,
     doneText: string,
-    call: (id: string) => Promise<GitStep>,
+    call: (id: string, stopped: () => boolean) => Promise<GitStep>,
   ): Promise<GitStep> => {
+    if (runningRef.current) return CANCELLED;
     const id = newStepId();
-    runningRef.current = true;
+    const run = { stopped: false };
+    runningRef.current = run;
     onBusy(true);
     setRunning({ id, note });
     setLine(null);
@@ -119,7 +123,7 @@ export function SourceControl(p: SourceControlProps) {
     clearTimeout(timers.current.line);
     timers.current.note = window.setTimeout(() => setNoted(true), STEP_NOTE_MS);
     const r = await Promise.resolve()
-      .then(() => call(id))
+      .then(() => call(id, () => run.stopped))
       .catch(
         (e): GitStep => ({
           kind: "failed",
@@ -130,7 +134,7 @@ export function SourceControl(p: SourceControlProps) {
         }),
       );
     clearTimeout(timers.current.note);
-    runningRef.current = false;
+    runningRef.current = null;
     setNoted(false);
     setRunning(null);
     onBusy(false);
@@ -148,12 +152,20 @@ export function SourceControl(p: SourceControlProps) {
       });
     }
     read();
-    if (r.kind !== "cancelled") onChanged();
+    onChanged();
     return r;
   };
 
-  if (stateError) return <p className="changes-note scm-line">{stateError}</p>;
-  if (!state?.repo) return null;
+  const errorLine = stateError && <p className="changes-note scm-line">{stateError}</p>;
+  if (!state?.repo) {
+    if (!errorLine) return null;
+    return (
+      <div className="scm">
+        {errorLine}
+        <StepStatus problem={result} />
+      </div>
+    );
+  }
   const s = state;
 
   const held = p.held ?? (running ? HELD : null);
@@ -181,9 +193,10 @@ export function SourceControl(p: SourceControlProps) {
   const pushTarget = s.upstream ? null : (s.remotes[0] ?? null);
 
   const commitWith = async (before?: () => Promise<GitStep>) => {
-    const r = await step("Committing…", "Committed", async (id) => {
+    const r = await step("Committing…", "Committed", async (id, stopped) => {
       const staged = before ? await before() : null;
-      return staged && staged.kind !== "done" ? staged : gitCommit(cwd, text, amend, id);
+      if (staged && staged.kind !== "done") return staged;
+      return stopped() ? CANCELLED : gitCommit(cwd, text, amend, id);
     });
     if (r.kind !== "done") return r;
     setText("");
@@ -213,7 +226,9 @@ export function SourceControl(p: SourceControlProps) {
     }
   };
   const stop = () => {
-    if (running) gitStepCancel(running.id).catch(() => {});
+    if (!running) return;
+    if (runningRef.current) runningRef.current.stopped = true;
+    gitStepCancel(running.id).catch(() => {});
   };
 
   return (
