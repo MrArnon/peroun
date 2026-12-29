@@ -7,6 +7,72 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
+### Added
+
+- Files from other apps or the command line open in Peroun, which never becomes a type's default.
+- A setting "Also notify while Peroun is in front", off by default, also notifies for sessions
+  out of view while Peroun is in front and shows a notice inside the window with a "Show" button.
+- The test notification counts down five seconds, with Cancel, so you can switch to another app
+  first.
+- A right-click on a chat file link opens it in Peroun, in the default app or, on macOS and
+  Windows, with an app you choose; it can also show the file in its folder or copy its path. The
+  file tree and the viewer header offer "Open with…" too.
+- The line between two panes drags to resize them, or moves with the arrow keys; the sizes are
+  saved with the layout.
+- A bar above the message box shows a session's running background tasks and agents as chips
+  with live times ("Subagent: reviewer · 1 min 12 s"), how many finished, and a toggle for the
+  tasks panel; a chip opens the panel at its task.
+- Workflows and monitors show as kinds of their own, a new kind of task keeps its type word, and
+  housekeeping tasks no longer count; the panel lists them under "Housekeeping".
+- Drag a file or folder from the file tree to a message box to attach it, or hold Shift to insert
+  it as an @mention; drop a file on a pane to open it there.
+- Each change in the code viewer can be accepted or rejected, with an undo.
+- Files dropped on a pane open in a viewer tab.
+- HTML files show with the stylesheets, images and fonts beside them.
+- Parquet, legacy `.xls`, `.xlsb` and `.ods` files open as tables, read in a separate process.
+- Notebooks show widgets from their saved state and keep the colours of tracebacks and output.
+- PDFs show their outline, and text that needs the standard character maps.
+- Comments on lines in the code viewer go into a session's message box with the lines they name.
+- Slide decks show their slides drawn with their layout on every system.
+- Windows shows a still preview of files Peroun cannot show itself; on Linux the desktop's
+  previewer opens from the viewer.
+- Tables can be filtered by column and by any cell's text.
+- Tables can be queried with SQL through your installed query tool, which runs locked to the one file.
+
+### Changed
+
+- The context bar shows "Context N%" beside its track, and its tooltip names the tokens used of
+  the context window.
+- The editor's find and replace bar matches the rest of the app: match case, whole word and
+  regular expression toggles, the match count, previous and next buttons, and a replace row while
+  editing.
+- A file that was never committed shows as itself in the code viewer and the editor, without
+  change marks or "Show diff", and says "Not committed yet".
+- Every tool step in the chat starts folded, file changes included; a file change shows its
+  line counts ("+12 −3", "12 lines") and opens to its diff.
+- Permission requests still show the change they ask about.
+
+### Fixed
+
+- Buttons and fields that kept the system's own look, such as the past session view's buttons, now
+  match the rest of the app.
+- The message box keeps one row of controls at any width: long pill values cut with an ellipsis,
+  and in a narrow chat the effort pill drops its "effort" word.
+- A file of a repository nested inside an opened folder is compared with its own repository's last
+  commit, so its changes show and can be rejected, instead of "No changes against the last commit".
+- Repositories inside an open folder show their own changes in the file tree when expanded, instead
+  of every file marked untracked; up to 16 are checked per tree.
+- Notifications go out by default only while Peroun is in the background, where macOS shows their
+  banners; the test result says when macOS may have kept a banner in its notification list.
+- In a new session the mode, model and effort can be picked at once; picks made before the
+  agent is ready apply when it is, and a message sent meanwhile waits for them.
+- Styles apply again in the editor, find bar, tasks panel, documents, terminal and HTML previews.
+- The Search panel's "Files to include" field is one line again, with an example as its placeholder.
+- Slash commands match each part of a name, so a plugin command or skill is found by its own name;
+  prefix matches list first, and a long list shows how many more there are.
+
 ## [0.12.0] - 2026-12-28
 
 ### Added

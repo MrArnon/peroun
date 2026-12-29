@@ -1,1 +1,0 @@
-- Styles apply again in the editor, find bar, tasks panel, documents, terminal and HTML previews.

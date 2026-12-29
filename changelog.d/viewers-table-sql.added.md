@@ -1,1 +1,0 @@
-- Tables can be queried with SQL through your installed query tool, which runs locked to the one file.

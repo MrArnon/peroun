@@ -2,10 +2,10 @@
 id: P4-T20
 title: "Viewers follow-up (Plan 4b)"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T19, P4-T37]
 test_commit: null
-feat_commit: null
+feat_commit: 632834b0bcb0fc29d8143fc26923068b5a9f6caa
 ---
 
 # P4-T20: Viewers follow-up (Plan 4b)

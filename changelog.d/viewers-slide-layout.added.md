@@ -1,1 +1,0 @@
-- Slide decks show their slides drawn with their layout on every system.

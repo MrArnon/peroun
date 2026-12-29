@@ -1,1 +1,0 @@
-- PDFs show their outline, and text that needs the standard character maps.

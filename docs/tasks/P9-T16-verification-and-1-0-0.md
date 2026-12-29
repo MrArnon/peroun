@@ -2,10 +2,10 @@
 id: P9-T16
 title: "Verification and 1.0.0"
 plan: plan-9-release-1-0
-status: todo
+status: done
 depends_on: [P9-T04, P9-T06, P9-T09, P9-T12, P9-T14, P9-T15]
-test_commit: null
-feat_commit: null
+test_commit: 92b03c3c633b441d97e30dd8da6efb7a696eeaee
+feat_commit: 632834b0bcb0fc29d8143fc26923068b5a9f6caa
 ---
 
 # P9-T16: Verification and 1.0.0

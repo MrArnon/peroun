@@ -135,7 +135,7 @@ files, not the table.
 | [P4-T18](P4-T18-docx-and-pptx.md) | DOCX and PPTX | plan-4-viewers | done | P4-T17 |
 | [P4-T19](P4-T19-verification-and-0-7-0.md) | Verification and 0.7.0 | plan-4-viewers | done | P4-T03, P4-T04, P4-T05, P4-T06, P4-T07, P4-T08, P4-T09, P4-T10, P4-T11, P4-T12, P4-T13, P4-T14, P4-T15, P4-T16, P4-T17, P4-T18 |
 | [P4-S2](P4-S2-viewers-follow-up-probe.md) | Viewers follow-up probe | plan-4b-viewers-follow-up | done | P8-T12 |
-| [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | todo | P4-T19, P4-T37 |
+| [P4-T20](P4-T20-viewers-follow-up.md) | Viewers follow-up (Plan 4b) | plan-4b-viewers-follow-up | done | P4-T19, P4-T37 |
 | [P4-T21](P4-T21-interfaces-and-room.md) | Interfaces and room | plan-4b-viewers-follow-up | done | P4-S2 |
 | [P4-T22](P4-T22-the-reader-program.md) | The reader program | plan-4b-viewers-follow-up | done | P4-T21 |
 | [P4-T23](P4-T23-isolated-tables-and-pre-scans.md) | Isolated tables in the host, and pre-scans | plan-4b-viewers-follow-up | done | P4-T22 |
@@ -152,7 +152,7 @@ files, not the table.
 | [P4-T34](P4-T34-pdf-outline-and-character-maps.md) | PDF outline and character maps | plan-4b-viewers-follow-up | done | P4-T21 |
 | [P4-T35](P4-T35-system-previews-on-windows-and-linux.md) | System previews on Windows and Linux | plan-4b-viewers-follow-up | done | P4-T23 |
 | [P4-T36](P4-T36-drop-to-open.md) | Drop to open | plan-4b-viewers-follow-up | done | P4-T21 |
-| [P4-T37](P4-T37-verification-and-0-13-0.md) | Verification and 0.13.0 (superseded by P9-T16) | plan-4b-viewers-follow-up | todo | P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36, P9-T16 |
+| [P4-T37](P4-T37-verification-and-0-13-0.md) | Verification and 0.13.0 (superseded by P9-T16) | plan-4b-viewers-follow-up | done | P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36, P9-T16 |
 | [P4-T38](P4-T38-viewers-second-follow-up.md) | Viewers second follow-up (Plan 4c) | plan-4c-viewers-second-follow-up | planned | P4-T37 |
 | [P5-S1](P5-S1-editor-probe.md) | Editor probe | plan-5-editor | done | P4-T19 |
 | [P5-T01](P5-T01-editor.md) | Editor | plan-5-editor | done | P2-T14, P5-T19 |
@@ -231,7 +231,7 @@ files, not the table.
 | [P8-T26](P8-T26-verification-and-0-15-0.md) | Verification and 0.15.0 | plan-8b-agent-configuration-follow-up | done | P8-T16, P8-T18, P8-T20, P8-T22, P8-T23, P8-T25 |
 | [P8-T27](P8-T27-agent-configuration-later.md) | Agent configuration, later | plan-8c-agent-configuration-later | planned | P8-T13 |
 | [P9-S1](P9-S1-release-1-0-probe.md) | Release 1.0 probe | plan-9-release-1-0 | done | P4-T36, P8-T26 |
-| [P9-T01](P9-T01-release-1-0.md) | Release 1.0 (Plan 9) | plan-9-release-1-0 | todo | P9-T16 |
+| [P9-T01](P9-T01-release-1-0.md) | Release 1.0 (Plan 9) | plan-9-release-1-0 | done | P9-T16 |
 | [P9-T02](P9-T02-interfaces-and-room.md) | Interfaces and room | plan-9-release-1-0 | done | P9-S1 |
 | [P9-T03](P9-T03-the-agent-s-options-before-the-first-turn.md) | The agent's options before the first turn | plan-9-release-1-0 | done | P9-T02 |
 | [P9-T04](P9-T04-the-message-box-row-slash-commands-and-the-context-line.md) | The message box's row, slash commands and the context line | plan-9-release-1-0 | done | P9-T03 |
@@ -246,16 +246,16 @@ files, not the table.
 | [P9-T13](P9-T13-the-page-policy-and-files-from-outside.md) | The page policy, declared types and files from outside | plan-9-release-1-0 | done | P9-T02 |
 | [P9-T14](P9-T14-open-with.md) | Open with | plan-9-release-1-0 | done | P9-T13 |
 | [P9-T15](P9-T15-notifications.md) | Notifications | plan-9-release-1-0 | done | P9-T02 |
-| [P9-T16](P9-T16-verification-and-1-0-0.md) | Verification and 1.0.0 | plan-9-release-1-0 | todo | P9-T04, P9-T06, P9-T09, P9-T12, P9-T14, P9-T15 |
+| [P9-T16](P9-T16-verification-and-1-0-0.md) | Verification and 1.0.0 | plan-9-release-1-0 | done | P9-T04, P9-T06, P9-T09, P9-T12, P9-T14, P9-T15 |
 | [P9-T17](P9-T17-after-1-0.md) | After 1.0.0 | plan-9b-after-1-0 | planned | P9-T16 |
 
 - Plan 1: 17/18 done
 - Plan 2: 44/47 done
 - Plan 3: 42/42 done
-- Plan 4: 37/40 done
+- Plan 4: 39/40 done
 - Plan 5: 20/21 done
 - Plan 6: 14/15 done
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
-- Plan 9: 15/18 done
+- Plan 9: 17/18 done
 <!-- progress:end -->

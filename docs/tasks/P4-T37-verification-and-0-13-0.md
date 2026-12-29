@@ -2,10 +2,10 @@
 id: P4-T37
 title: "Verification and 0.13.0 (superseded by P9-T16)"
 plan: plan-4b-viewers-follow-up
-status: todo
+status: done
 depends_on: [P4-T22, P4-T23, P4-T24, P4-T25, P4-T26, P4-T27, P4-T28, P4-T29, P4-T30, P4-T31, P4-T32, P4-T33, P4-T34, P4-T35, P4-T36, P9-T16]
-test_commit: null
-feat_commit: null
+test_commit: 92b03c3c633b441d97e30dd8da6efb7a696eeaee
+feat_commit: 632834b0bcb0fc29d8143fc26923068b5a9f6caa
 ---
 
 # P4-T37: Verification and 0.13.0

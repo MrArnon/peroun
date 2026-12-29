@@ -1,1 +1,0 @@
-- Tables can be filtered by column and by any cell's text.

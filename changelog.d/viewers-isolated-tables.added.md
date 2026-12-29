@@ -1,1 +1,0 @@
-- Parquet, legacy `.xls`, `.xlsb` and `.ods` files open as tables, read in a separate process.
