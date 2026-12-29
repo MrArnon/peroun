@@ -167,9 +167,9 @@ fn resolve_requires_a_session_folder() {
     let (_tmp, root) = layout();
     let links = ResolvedPaths::new(8);
     let cwd = root.to_str().unwrap();
-    assert!(resolve_path(&links, [], cwd, "a.txt").is_err());
-    assert!(resolve_path(&links, ["/somewhere/else"], cwd, "a.txt").is_err());
-    assert!(resolve_path(&links, [cwd], "relative/dir", "a.txt").is_err());
+    assert!(resolve_path(&links, [], &[], None, cwd, "a.txt").is_err());
+    assert!(resolve_path(&links, ["/somewhere/else"], &[], None, cwd, "a.txt").is_err());
+    assert!(resolve_path(&links, [cwd], &[], None, "relative/dir", "a.txt").is_err());
     assert!(links.is_empty());
 }
 
@@ -178,7 +178,9 @@ fn only_resolved_paths_pass_the_check() {
     let (tmp, root) = layout();
     let links = ResolvedPaths::new(8);
     let cwd = root.to_str().unwrap();
-    let shown = resolve_path(&links, [cwd], cwd, "a.txt").unwrap().unwrap();
+    let shown = resolve_path(&links, [cwd], &[], None, cwd, "a.txt")
+        .unwrap()
+        .unwrap();
     assert_eq!(
         links.check(&shown),
         Ok(fs::canonicalize(root.join("a.txt")).unwrap())
@@ -188,8 +190,14 @@ fn only_resolved_paths_pass_the_check() {
         links.check(outside.to_str().unwrap()),
         Err(PathRefusal::NotResolved)
     );
-    assert_eq!(resolve_path(&links, [cwd], cwd, "../outside.txt"), Ok(None));
-    assert_eq!(resolve_path(&links, [cwd], cwd, "missing.txt"), Ok(None));
+    assert_eq!(
+        resolve_path(&links, [cwd], &[], None, cwd, "../outside.txt"),
+        Ok(None)
+    );
+    assert_eq!(
+        resolve_path(&links, [cwd], &[], None, cwd, "missing.txt"),
+        Ok(None)
+    );
     assert_eq!(links.len(), 1);
 }
 
@@ -198,7 +206,9 @@ fn check_refuses_a_removed_file() {
     let (_tmp, root) = layout();
     let links = ResolvedPaths::new(8);
     let cwd = root.to_str().unwrap();
-    let shown = resolve_path(&links, [cwd], cwd, "a.txt").unwrap().unwrap();
+    let shown = resolve_path(&links, [cwd], &[], None, cwd, "a.txt")
+        .unwrap()
+        .unwrap();
     fs::remove_file(root.join("a.txt")).unwrap();
     assert_eq!(links.check(&shown), Err(PathRefusal::NotFound));
 }
@@ -209,7 +219,9 @@ fn check_refuses_a_file_swapped_for_a_link_outside() {
     let (tmp, root) = layout();
     let links = ResolvedPaths::new(8);
     let cwd = root.to_str().unwrap();
-    let shown = resolve_path(&links, [cwd], cwd, "a.txt").unwrap().unwrap();
+    let shown = resolve_path(&links, [cwd], &[], None, cwd, "a.txt")
+        .unwrap()
+        .unwrap();
     fs::remove_file(root.join("a.txt")).unwrap();
     std::os::unix::fs::symlink(tmp.path().join("outside.txt"), root.join("a.txt")).unwrap();
     assert_eq!(links.check(&shown), Err(PathRefusal::Outside));

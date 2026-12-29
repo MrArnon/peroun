@@ -7,7 +7,8 @@ use peroun_git::{WorktreeRequest, WorktreeRule};
 use peroun_paths::Env;
 
 use crate::links::{
-    OpenAction, PathRefusal, ResolvedPaths, entry_facts, open_action, resolve_inside,
+    OpenAction, PathRefusal, RealFs, ResolvedPaths, anchored, entry_facts, is_inside, open_action,
+    resolve_inside_with,
 };
 use crate::pty::{Emit, PtyInfo, Runs, resume_spec};
 use crate::state::{AppState, IndexStatus};
@@ -235,11 +236,14 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `path` as the UI should show it, when it exists inside `cwd` and `cwd` is a live session's
-/// folder. Only paths returned here can be opened or revealed later.
+/// `path` as the UI should show it, when `cwd` is a live session's folder and the path exists
+/// inside it, or, given absolute or from the home folder (`~/`), inside any `known` folder. Only
+/// paths returned here can be opened or revealed later.
 pub fn resolve_path<'a>(
     links: &ResolvedPaths,
     session_cwds: impl IntoIterator<Item = &'a str>,
+    known: &[PathBuf],
+    home: Option<&Path>,
     cwd: &str,
     path: &str,
 ) -> Result<Option<String>, String> {
@@ -251,10 +255,27 @@ pub fn resolve_path<'a>(
     {
         return Err("not a session folder".to_string());
     }
-    let Some(real) = resolve_inside(root, path) else {
+    let from_home = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"));
+    let candidate = match (from_home, home) {
+        (Some(rest), Some(home)) if home.is_absolute() => home.join(rest),
+        (Some(_), _) => return Ok(None),
+        (None, _) => PathBuf::from(path),
+    };
+    let mut roots = vec![root.to_path_buf()];
+    if anchored(&candidate) {
+        roots.extend(known.iter().cloned());
+    }
+    let Some(candidate) = candidate.to_str() else {
         return Ok(None);
     };
-    let Ok(root_real) = std::fs::canonicalize(root) else {
+    let Some(real) = resolve_inside_with(&RealFs, &roots, candidate) else {
+        return Ok(None);
+    };
+    let Some(root_real) = roots
+        .iter()
+        .filter_map(|r| std::fs::canonicalize(r).ok())
+        .find(|r| is_inside(&real, r))
+    else {
         return Ok(None);
     };
     let Some(shown) = plain_path(real).to_str().map(str::to_string) else {
