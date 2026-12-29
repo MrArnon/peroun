@@ -118,7 +118,11 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
     `new_slots_are_lazy`; P10-T19's fresh-load check and bundle table).
 11. A reply's file link opens only a file inside a known folder, and never navigates: P10-T17
     `outside_paths_stay_text`, `other_schemes_stay_inert`, `escaped_separators_refuse_the_target`.
-12. The release follows the owner's rule: nothing reaches remote `main`, the tap, the bucket or the
+12. No test writes into the owner's agent history, and the session list deletes nothing: P10-T18
+    `agent_tests_are_isolated`, `agent_env_refuses_the_real_home`, `nothing_is_deleted`.
+13. Housekeeping never deletes `main`, a tag, a `release/*` branch or unmerged work (P10-T21's
+    keep list; the ruleset "Protect main and release branches" backs it on the remote).
+14. The release follows the owner's rule: nothing reaches remote `main`, the tap, the bucket or the
     README's download links, and the release is published as a pre-release (P10-T19's steps).
 
 ## Owner decisions
@@ -258,7 +262,8 @@ manifests and budgets, the trash test switch. **Tests:** `release_limits_match_t
 `tree_drag_offers_insert_path_over_a_terminal`, `consent_texts_mark_hidden_characters`,
 `discard_text_names_ten_then_more`, `delete_text_counts_to_the_cap`, `mcp_rows_moved_unchanged`,
 `auth_fields_default`, `save_as_reaches_the_focused_editor`, `moved_diff_css_keeps_its_order`,
-`new_slots_are_lazy`, `system_trash_switch_is_set_where_it_runs`, and the per-lane stub tests.
+`new_slots_are_lazy`, `system_trash_switch_is_set_where_it_runs`, `linux_volume_is_capped`, and
+the per-lane stub tests.
 
 ### P10-T03: Staging and discarding in the core (lane A)
 
