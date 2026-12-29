@@ -16,6 +16,7 @@ import {
   STEP_NOTE_MS,
   STEP_STATUS_MS,
 } from "../scmApi";
+import { withMarks } from "../visible";
 import { BranchMenu } from "./BranchMenu";
 import { CommitBox } from "./CommitBox";
 import { SyncButtons } from "./SyncButtons";
@@ -26,6 +27,8 @@ export type SourceControlProps = {
   visible: boolean;
   // Changes on every refresh of the view, the rows' steps included.
   tick: number;
+  // The agent's settled turn; its commits change the branch and the counts.
+  settled?: unknown;
   staged: boolean;
   // Every listed change "Stage all and commit" stages.
   unstaged: string[];
@@ -83,7 +86,7 @@ export function SourceControl(p: SourceControlProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `tick` is the trigger
   useEffect(() => {
     if (visible) read();
-  }, [visible, tick, read]);
+  }, [visible, tick, p.settled, read]);
 
   useEffect(() => {
     const t = timers.current;
@@ -209,11 +212,11 @@ export function SourceControl(p: SourceControlProps) {
     step("Pushing…", "Pushed", (id) => gitPush(cwd, remote, id));
   // A remote branch becomes a local one of its own name.
   const toSwitch = (name: string, remote: boolean) =>
-    void step("Switching…", `On ${remote ? name.replace(/^[^/]*\//, "") : name}`, (id) =>
+    void step("Switching…", `On ${withMarks(remote ? name.replace(/^[^/]*\//, "") : name)}`, (id) =>
       gitSwitch(cwd, name, id),
     );
   const create = (name: string) =>
-    void step("Switching…", `On ${name}`, (id) => gitCreateBranch(cwd, name, id));
+    void step("Switching…", `On ${withMarks(name)}`, (id) => gitCreateBranch(cwd, name, id));
   const onAmend = (on: boolean) => {
     setAmend(on);
     if (on) {

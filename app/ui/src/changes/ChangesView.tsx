@@ -477,6 +477,7 @@ export default function ChangesView({
             cwd={cwd}
             visible={visible}
             tick={tick}
+            settled={settled}
             staged={anyStaged}
             unstaged={unstagedAll}
             held={busy ? HELD : null}

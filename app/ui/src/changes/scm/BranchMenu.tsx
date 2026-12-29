@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { BranchList, RepoState } from "../../api";
 import { gitBranches } from "../scmApi";
+import { visibleText } from "../visible";
 import { Item, useMenu } from "./menu";
 
 type Branch = BranchList["branches"][number];
@@ -13,6 +14,7 @@ export function nameProblem(name: string): string | null {
     const code = ch.charCodeAt(0);
     if (code < 32 || code === 127) return "A branch name cannot hold a control character";
     if (/\s/.test(ch)) return "A branch name cannot hold a space";
+    if (/\p{Cf}/u.test(ch)) return "A branch name cannot hold a hidden character";
   }
   return null;
 }
@@ -21,6 +23,13 @@ export function branchLabel(s: RepoState): string {
   if (s.unborn) return `No commits yet on ${s.branch ?? "this branch"}`;
   return s.branch ?? `Detached at ${(s.head ?? "").slice(0, 7)}`;
 }
+
+// An informative line the arrow keys still reach in menu mode.
+const Note = ({ children }: { children: string }) => (
+  <div role="menuitem" aria-disabled="true" tabIndex={-1} className="scm-note">
+    {children}
+  </div>
+);
 
 type Props = {
   cwd: string;
@@ -71,7 +80,7 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
   return (
     <span className="scm-anchor">
       <button type="button" className="scm-branch" {...m.trigger}>
-        {branchLabel(state)}
+        {visibleText(branchLabel(state))}
       </button>
       {m.open && (
         <div {...m.list} role="menu" aria-label="Branches">
@@ -82,8 +91,8 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          {failed && <div role="none">Could not list the branches</div>}
-          {list && all.length === 0 && <div role="none">No branches yet</div>}
+          {failed && <Note>Could not list the branches</Note>}
+          {list && all.length === 0 && <Note>No branches yet</Note>}
           {local.filter(shown).map((b) => (
             <Item
               key={b.name}
@@ -99,25 +108,33 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
               <span className="scm-check" aria-hidden="true">
                 {b.current ? "✓" : ""}
               </span>
-              {b.name}
+              {visibleText(b.name)}
             </Item>
           ))}
-          {list?.truncated && <div role="none">More branches than are listed</div>}
+          {list?.truncated && <Note>More branches than are listed</Note>}
           {creating ? (
-            <input
-              ref={field}
-              className="scm-filter"
-              aria-label="New branch name"
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? why : undefined}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                create();
-              }}
-            />
+            <>
+              <input
+                ref={field}
+                className="scm-filter"
+                aria-label="New branch name"
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={problem ? why : undefined}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  create();
+                }}
+              />
+              <Item
+                reason={problem ?? held ?? (name ? null : "Write a branch name")}
+                onRun={create}
+              >
+                Create
+              </Item>
+            </>
           ) : (
             <Item reason={held} onRun={() => setName("")}>
               Create branch…
@@ -133,7 +150,7 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
               <legend>Remote</legend>
               {remote.filter(shown).map((b) => (
                 <Item key={b.name} reason={held} onRun={() => pick(() => onSwitch(b.name, true))}>
-                  {b.name}
+                  {visibleText(b.name)}
                 </Item>
               ))}
             </fieldset>

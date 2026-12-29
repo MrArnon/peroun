@@ -1,4 +1,5 @@
 import type { RepoState } from "../../api";
+import { visibleText, withMarks } from "../visible";
 import { Act, Item, useMenu } from "./menu";
 
 const NO_REMOTE = "This repository has no remote";
@@ -42,7 +43,7 @@ export function SyncButtons({ state: s, held, pushFirst, onPush, onPull, onFetch
       {up && (
         <span
           className="scm-counts"
-          title={`${s.ahead} to push, ${s.behind} to pull, against ${up} as of the last fetch`}
+          title={`${s.ahead} to push, ${s.behind} to pull, against ${withMarks(up)} as of the last fetch`}
         >
           ↑{s.ahead} ↓{s.behind}
         </span>
@@ -72,7 +73,7 @@ export function SyncButtons({ state: s, held, pushFirst, onPush, onPull, onFetch
             <div {...remotes.list} role="menu" aria-label="Publish to">
               {s.remotes.map((r) => (
                 <Item key={r} onRun={() => picked(r)}>
-                  {r}
+                  {visibleText(r)}
                 </Item>
               ))}
             </div>

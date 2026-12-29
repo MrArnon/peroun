@@ -67,7 +67,7 @@
 }
 
 .scm button[aria-disabled="true"],
-.scm input[aria-disabled="true"] + * {
+.scm-amend:has(input[aria-disabled="true"]) {
   cursor: default;
 }
 
@@ -106,7 +106,7 @@
   left: auto;
 }
 
-.scm-menu > div[role="none"],
+.scm-note,
 .scm-invalid {
   padding: var(--space-1) var(--space-2);
   color: var(--muted-fg);

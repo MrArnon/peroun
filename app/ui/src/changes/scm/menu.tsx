@@ -88,6 +88,7 @@ export function Act({
       {...rest}
       aria-disabled={reason ? true : undefined}
       aria-description={reason ?? undefined}
+      title={reason ?? rest.title}
       onClick={() => {
         if (!reason) onRun();
       }}
