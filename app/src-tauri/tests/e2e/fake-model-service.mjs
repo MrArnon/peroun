@@ -13,6 +13,8 @@
 //   %%error|<message>               an error event instead of a reply
 // A request offering no tools (titles, summaries) gets plain text. Every request is appended to
 // the JSON lines file FAKE_MODEL_LOG with image data replaced by its length and SHA-256.
+// FAKE_MODEL_HEADERS names a JSON file holding one header set ({ http, headers, body? }), read
+// per request: its headers go on every /v1/messages answer, and http 429 answers 429 with body.
 // Usage: node fake-model-service.mjs <port> (0 picks a free port, printed on stdout).
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -130,8 +132,12 @@ const redact = (body) =>
 
 const sse = (res, event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
-function stream(res, model, out) {
-  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+function stream(res, model, out, extra = {}) {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    ...extra,
+  });
   const id = `msg_probe_${Date.now().toString(36)}`;
   const usage = { input_tokens: 10, output_tokens: 1 };
   sse(res, "message_start", {
@@ -174,9 +180,9 @@ function stream(res, model, out) {
   res.end();
 }
 
-function whole(res, model, out) {
+function whole(res, model, out, extra = {}) {
   if (out.error) {
-    res.writeHead(400, { "Content-Type": "application/json" });
+    res.writeHead(400, { "Content-Type": "application/json", ...extra });
     return res.end(
       JSON.stringify({
         type: "error",
@@ -185,7 +191,7 @@ function whole(res, model, out) {
     );
   }
   const stop = out.blocks.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn";
-  res.writeHead(200, { "Content-Type": "application/json" });
+  res.writeHead(200, { "Content-Type": "application/json", ...extra });
   res.end(
     JSON.stringify({
       id: `msg_probe_${Date.now().toString(36)}`,
@@ -200,7 +206,17 @@ function whole(res, model, out) {
   );
 }
 
-export function startFakeModel({ port = 0, logFile = process.env.FAKE_MODEL_LOG } = {}) {
+const headerSet = (file) => {
+  if (!file) return null;
+  const set = JSON.parse(fs.readFileSync(file, "utf8"));
+  return { http: set?.http ?? 200, headers: set?.headers ?? {}, body: set?.body };
+};
+
+export function startFakeModel({
+  port = 0,
+  logFile = process.env.FAKE_MODEL_LOG,
+  headersFile = process.env.FAKE_MODEL_HEADERS,
+} = {}) {
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
@@ -235,10 +251,16 @@ export function startFakeModel({ port = 0, logFile = process.env.FAKE_MODEL_LOG 
           }),
         );
       }
+      const set = headerSet(headersFile);
+      if (set?.http === 429) {
+        res.writeHead(429, { "Content-Type": "application/json", ...set.headers });
+        return res.end(JSON.stringify(set.body ?? {}));
+      }
       const p = plan(body);
       const out = reply(p);
       const model = typeof body?.model === "string" ? body.model : "probe-model";
-      setTimeout(() => (body?.stream ? stream : whole)(res, model, out), p.delayMs);
+      const extra = set?.headers ?? {};
+      setTimeout(() => (body?.stream ? stream : whole)(res, model, out, extra), p.delayMs);
     });
   });
   return new Promise((resolve) => {
