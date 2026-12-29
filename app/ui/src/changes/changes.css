@@ -173,6 +173,9 @@
 }
 
 .changes-hunk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding-left: var(--space-2);
   background: var(--surface-2-bg);
   color: var(--muted-fg);
@@ -198,4 +201,143 @@
 
 .changes-conflicted {
   font-weight: 600;
+}
+
+.changes-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.changes-item .changes-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.changes-acts,
+.changes-hunk-acts,
+.changes-bulk {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.changes-bulk {
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Shown on hover and focus; still in the Tab order so the keyboard reaches them. */
+.changes-acts {
+  opacity: 0;
+}
+
+.changes-item:hover .changes-acts,
+.changes-item:focus-within .changes-acts,
+.changes-item .changes-acts:has([aria-busy="true"]) {
+  opacity: 1;
+}
+
+.changes-act,
+.changes-act-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.changes-act {
+  padding: 2px;
+}
+
+.changes-act-text {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+}
+
+.changes-act:hover,
+.changes-act-text:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.changes-act:focus-visible,
+.changes-act-text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.changes-act[aria-disabled="true"],
+.changes-act-text[aria-disabled="true"] {
+  color: var(--muted-fg);
+  cursor: default;
+}
+
+.changes-act[aria-busy="true"] {
+  color: inherit;
+}
+
+.changes-spin {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .changes-spin svg {
+    animation: changes-spin 1s linear infinite;
+  }
+}
+
+@keyframes changes-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.changes-hunk-acts {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  background: var(--surface-2-bg);
+}
+
+.changes-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.changes-output {
+  align-self: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.changes-output-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.changes-output-head h3 {
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.changes-output pre {
+  max-height: 16em;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
