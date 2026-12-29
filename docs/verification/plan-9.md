@@ -1,19 +1,19 @@
 # Plan 9 verification (1.0.0 release)
 
-A draft: the rows marked **TBD** wait for the verification round's gates, measurements and
-release run.
+The gates, measurements and browser checks are filled in from `lane/p9-int`; the rows marked
+**TBD** wait for the dry run, the tag and the release workflow.
 
 - Date: 2026-12-28 to 2026-12-29
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on the hosted
   runner; the Windows build through `cargo xtask windows-check`, and the Windows-only tests on the
   hosted Windows runner; the demo build in the test browser driver's headless engine, served with
   the framework's served page policy, with no visible browser and no app window
-- Commit range: `v0.12.0..`**TBD**, holding Plan 4b (merged into `main` at `7f82f3f`, gates
-  recorded at `0715d3f`) and Plan 9 (its own commits are `git log 26bf67d..`**TBD**), from the
+- Commit range: `v0.12.0..lane/p9-int`, holding Plan 4b (merged into `main` at `7f82f3f`, gates
+  recorded at `0715d3f`) and Plan 9 (its own commits are `git log 26bf67d..lane/p9-int`), from the
   design (`71f8e47`, on `lane/p9-design`, with its review rounds `b01774b` and `c8e5dc8`) through
   the probe (`lane/p9-s1`), the interfaces (`lane/p9-0`), lanes A to F, the final-review fix wave
   (`lane/p9-fx-core`, `lane/p9-fx-ui`) and the verification lanes, merged at `lane/p9-int`
-  (**TBD**)
+  (`2baa3a4`, where the gates below ran); the release commit is recorded after the tag
 - Plan: [plan-9-release-1-0.md](../plans/plan-9-release-1-0.md); spec:
   [release 1.0](../specs/2027-01-04-release-1-0.md); tasks P9-S1 and P9-T02 to P9-T16 under the
   umbrella [P9-T01](../tasks/P9-T01-release-1-0.md), with
@@ -76,7 +76,7 @@ built against them; each lane's first implementer retired its lane's stub tests.
 | P9-T13 The page policy, declared types and files from outside | E | `13f20cf` (merged `7a75ae2`, stubs retired `3a784da`) | `8a559af` | `5ba671a2fc02b8da5584f3de7449b0825efb4c4c`, `cae980c`, `acf2dd3`, `265f6a0` |
 | P9-T14 Open with | E | `670fc76` (merged `cfaeace`) | `d1b2699`, `290b5f5` | `d46068a`, `47b4acd` |
 | P9-T15 Notifications | F | `c79e920` (merged `730aa54`, stubs retired `ee9a365`) | `c2d7570` | `170a545`; `7ed85b7` at integration |
-| P9-T16 Verification and 1.0.0 | — | the cross-lane tests and the two release workflow tests (**TBD**) | the final-review fix wave, the scenes and visual fixes, this record, the release (**TBD**) | — |
+| P9-T16 Verification and 1.0.0 | — | the cross-lane tests (`92b03c3`) and the two release workflow tests (`9394d6c`, with the workflow's change; merged `c75ab3d`) | the final-review fix wave (merged `09c7ad1`, `8a70fb2`); the demo scenes (`22a0500`, `0b493e7`, `a1d49a4`), the README screenshots (`f380b54`), merged `2baa3a4`; the drafts of these records (`2d82e53`, merged `13d45f1`); this record; the release (recorded after the tag) | `c7aa7aa` (the visual fixes) |
 
 The lanes merged into `lane/p9-int`: A `aa2a388`, C `7afaed2`, D `4ea85fe`, F `5cd72ad`, B
 `75cb866` and E `cbf08b1`; the fix wave's core area at `09c7ad1` and its UI area at `8a70fb2`.
@@ -144,34 +144,46 @@ was filed by macOS without a banner, and Peroun sent while focused whenever the 
 hidden (R6, P9-T15); files from outside had no declared types, a dropped second-launch argument
 list and no open-file handler (R8, P9-T13).
 
+The verification round found one cause of its own: the Linux gate built its tests with full debug
+information, which filled the container's disk (runs 1 to 3 of the gates below); its builds keep
+line tables only now, as CI's do (R17, `a571d9c`).
+
 ## Gates
 
 | Check | Commit | Result |
 | --- | --- | --- |
-| `cargo xtask check` (macOS) | **TBD** | **TBD**: result, duration, test counts and coverage floors |
-| The gate's two test invocations | **TBD** | **TBD**: `--workspace --exclude peroun-reader` with its marker `parquet_off`, and `-p peroun-reader -p peroun-tables` with its Parquet tests, as P4-T37 says |
-| The page policy run (`page_policy_keeps_inline_styles`, `script_policy_is_unchanged`) | **TBD** | **TBD** |
-| `cargo xtask linux` | **TBD** | **TBD**: result and duration |
-| `cargo xtask windows-check` | **TBD** | **TBD**: result and duration |
-| Hosted Windows runner, Windows-only tests | **TBD** | **TBD**: P4-T37's list (`job_limits_memory_on_windows`, `job_limits_processes_on_windows`, `job_limits_are_read_back`, `verbatim_paths_are_plain_for_the_tool`, `readers_start_clean`, `pool_readers_run_in_a_limited_job`, `windows_preview_runs_in_the_reader`, `cloud_files_get_no_preview`, `windows_preview_end_to_end`, the query tool's Windows kill path in `queries_stop_at_the_limit`), then `windows_args_with_drive_and_unc_paths`, `open_with_refuses_programs_and_aliases`, `open_with_dialog_gets_the_parent_and_plain_path`, `a_relative_argument_counts_the_launch_folder` and `windows_outside_args_end_to_end` |
-| Hosted CI, Linux, Windows and macOS | **TBD** | **TBD** |
-| Private-word `references` | **TBD** | **TBD** |
-| Product-name sweep of every line added since 0.12.0 | **TBD** | **TBD** |
+| `cargo xtask check` (macOS) | `2baa3a4` | Pass in 635.5 s: nextest 2,108 passed, 53 skipped, then 166 passed, then the page policy run's 3; Vitest 584 files, 2,017 tests; sidecar 68 files (1 skipped), 477 passed, 6 skipped; bundle budget ok; coverage floors met (`app/src-tauri` 82.3 %, `peroun-tables` 89.6 %, `peroun-reader-protocol` 96.2 %, `app/ui` 95.1 % and `sidecar` 97.9 % of lines; `peroun-reader` has no coverage data and is not gated, `peroun-test-tools` and `xtask` are reported, not gated) |
+| The gate's two test invocations | `2baa3a4` | Pass: `--workspace --exclude peroun-reader` runs its marker `parquet_off` (2 tests) among its 2,108; `-p peroun-reader -p peroun-tables` runs 166, with the Parquet tests (`parquet` 5, `parquet_bombs` 12, `parquet_group_bounds` 4, `parquet_handle` 1, `parquet_hostile` 6) and 30 of the reader's own; `gate_runs_parquet_off_and_parquet_tests` passed |
+| The page policy run (`page_policy_keeps_inline_styles`, `script_policy_is_unchanged`) | `2baa3a4` | Pass: the gate's third run is 3 of 3 (those two and `page_policy_control_matches_the_config`), and the same three pass in the workspace run; `page_policy_run_is_in_the_gate` passed |
+| `cargo xtask linux` | `2baa3a4`; runs 4 and 5 with `a571d9c` | Pass in run 5. The container's disk filled in runs 1 to 3 (R17). Run 1 (146 s) and run 2 (374 s) stopped while linking the test binaries ("No space left on device"), so no test ran; the gate's stale build units were pruned after run 1 and the cached Windows-target volume (29 GB, the Windows check having passed) removed after run 2. Run 3 (534 s) passed every step up to coverage: nextest 2,107 passed, 53 skipped, then 167, then the page policy run's 3; Vitest 584 files, 2,017 tests; sidecar 477 passed, 6 skipped; bundle budget, license lists and references ok. Its coverage step then stopped at the linker on a full disk (`cargo llvm-cov nextest` exit 101). Runs 4 and 5 add `a571d9c` (`lane/p9-linux-disk`: the gate's container builds keep line tables only, as CI's do) on a cleared volume. Run 4 (1,045 s, cold) passed every step but the UI coverage run, where the frozen blind test `snippets_select_the_first_placeholder` (`tests/editor-lsp/completion.test.tsx`) read `f` and a line break instead of `f(`: its fixed 150 ms pause raced the completion popup under coverage load in the VM. It passed in the same run's plain Vitest, in the macOS coverage run and in hosted CI, and it was not loosened. Run 5 (691.5 s, warm): pass, nextest 2,108 passed, 53 skipped, then 167, then 3; every coverage floor met (`app/src-tauri` 82.5 %, `peroun-tables` 89.6 %) |
+| `cargo xtask windows-check` | `2baa3a4` | Pass, 42 s |
+| Hosted Windows runner, Windows-only tests | `cbf08b1`, `8a70fb2`, `2baa3a4` | Pass: the hosted Windows job (`cargo xtask check` on `windows-latest`), whose test run holds these, passed on all three. `cbf08b1` held P4-T37's list and the first four outside-argument tests, `8a70fb2` added `a_relative_argument_counts_the_launch_folder` (the fix wave) and `2baa3a4` `windows_outside_args_end_to_end`, so the whole list passed on `2baa3a4`. The job logs need a sign-in, so the per-test lines were not read |
+| Hosted CI, Linux, Windows and macOS | `cbf08b1`, `8a70fb2`, `2baa3a4` | Pass on all three, each job the full gate with its coverage floors: `cbf08b1` (Linux 29 min, macOS 39 min, Windows 48 min), `8a70fb2` (32, 37 and 46 min) and `2baa3a4` (34, 25 and 50 min). The run before them on `lane/p9-int` (`5cd72ad`, lanes A, C, D and F merged) failed two UI tests on all three, fixed before lanes B and E merged |
+| Private-word `references` | `2baa3a4` | Pass, with a list of nine of the maintainer's private names (employer, account and internal tool names) written outside the repository for the run (`private words: 9`) and removed after it; no finding. In the full check above the list was not set ("private words: not set"), and addresses and home folders had no finding |
+| Product-name sweep of every line added since 0.12.0 | `2baa3a4` | Pass: the four model and agent names, as P3-T18 searches them, over the 79,585 lines `git diff v0.12.0..2baa3a4` adds (the lock files and the notices left out, as the references step leaves them), hit 6 lines, all the sidecar's `createClaudeBackend` in three tests' imports and calls. A wider pass for agent, model and host names hits identifiers in code style only: the sidecar's `claude/` folder, the agent's own `.claude/settings.json` and program path in tests, its package name in the probe's record, a recorded task frame's model id in `fixtures/release-1-0/`, the demo tests' brand pattern, the repository's address in the README's 0.12.0 links and a test config, and the hosting service's name in the owner's steps and the task's release rows. None is app or demo text; nothing was changed |
 
 ## Bundle and binary
 
 | Part | Budget | 0.12.0 | 1.0.0 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gzip -9 | Plan 9's cap 173,610 B; lane allowances A 1,000, B 450, C 50, D 250, E 250, F 100 B | **TBD** | **TBD** |
-| Initial CSS, gzip -9 | none | **TBD** | **TBD** |
-| `PaneDividers` / `treeDrag` / `NoticeSlot` / `openWith` / `outside` | 2 / 3 / 2 / 2 / 1 KiB (new) | — | **TBD** |
-| `webview` / `editorLibrary` / `notify` / `ExplorerPanel` / `SettingsView` | 4 / 119 / 2 / 7 / 5 KiB (from 2 / 118 / 1 / 6 / 4) | **TBD** | **TBD** |
-| `EditorView` / `TasksPanel` / `SearchPanel` / `TranscriptView` / `CodeView` | 16 / 6 / 5 / 2 / 18 KiB | **TBD** | **TBD** |
-| Lazy chunks without a budget | none | — | **TBD** |
-| `target/release/peroun` (macOS arm64), file size only, never run | none | **TBD** | **TBD** |
-| `peroun-reader`, per target | none | — | **TBD** |
-| Installers, per target | none | **TBD** | **TBD** |
-| `app_tree_has_no_parquet`, per target | — | — | **TBD** |
+| Initial JavaScript, gzip -9 | Plan 9's cap 173,610 B; lane allowances A 1,000, B 450, C 50, D 250, E 250, F 100 B | 173,198 B | 172,671 B (−527 B; 939 B under the cap) |
+| Initial CSS, gzip -9 | none | 9,597 B | 10,371 B (+774 B) |
+| `PaneDividers` / `treeDrag` / `NoticeSlot` / `openWith` / `outside` | 2 / 3 / 2 / 2 / 1 KiB (new) | — | 1,318 / 1,093 / 1,320 / 1,620 / 564 B; CSS of the second to fourth 287 / 486 / 851 B (`openWith`'s is the tree's stylesheet, which `ExplorerPanel` and `openWith` now share) |
+| `webview` / `editorLibrary` / `notify` / `ExplorerPanel` / `SettingsView` | 4 / 119 / 2 / 7 / 5 KiB (from 2 / 118 / 1 / 6 / 4) | — (new in Plan 4b: 1,167 B) / 120,740 / 560 / 5,201 / 2,907 B; `ExplorerPanel` CSS 776 B | 3,588 / 120,754 / 790 / 6,230 / 3,596 B; `ExplorerPanel` has no CSS of its own now |
+| `EditorView` / `TasksPanel` / `SearchPanel` / `TranscriptView` / `CodeView` | 16 / 6 / 5 / 2 / 18 KiB | 12,267 / 1,991 / 2,176 / 1,018 / 5,367 B; CSS of `EditorView`, `SearchPanel`, `CodeView` 1,245 / 777 / 1,433 B | 13,851 / 3,295 / 2,203 / 1,050 / 9,011 B; CSS 1,553 / 785 / 1,726 B |
+| Lazy chunks without a budget | none | — | None: `bundle budget` passed, its two shared budgets (`agentsShared`, `configShared`) not built |
+| `target/release/peroun` (macOS arm64), file size only, never run | none | 16,030,032 B, built from 0.12.0's release commit (`eb5e0c0`) | 17,798,128 B (+1,768,096 B, +11.0 %) on `2baa3a4`: Plan 4b's 17,715,456 B plus 82,672 B (+0.5 %) for Plan 9 |
+| `peroun-reader`, per target | none | — | 2,785,536 B macOS arm64 on `2baa3a4` (the same as Plan 4b's); the other targets **TBD** from the release workflow |
+| Installers, per target | none | The v0.12.0 release's files: `.dmg` 10,092,994 B (aarch64), 10,801,690 B (x64); `.deb` 12,608,928 B (arm64), 13,040,202 B (amd64); `.rpm` 12,616,739 B (aarch64), 13,044,127 B (x86_64); `.AppImage` 88,189,448 B (aarch64), 90,561,016 B (amd64); Windows `-setup.exe` 8,227,857 B, `.msi` 11,894,784 B, portable `.zip` 11,983,463 B | **TBD** from the release workflow |
+| `app_tree_has_no_parquet`, per target | — | — | Holds on `2baa3a4` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --locked --target <triple>`: no `parquet`, no `peroun-reader` (only `peroun-reader-protocol`), no `peroun-tables` feature `parquet` or `reader`); the gate's `gate_4b::app_tree_has_no_parquet` passed; the release workflow's own check is **TBD** |
+
+The bundle sizes are gzip -9 of the files the gate's `bundle budget` step wrote to
+`target/ui-dist` on `2baa3a4`; the gate's own encoder prints the initial chunk as 168.8 KB. The
+0.12.0 column is gzip -9 of `vite build app/ui` on an export of `e0c840e` (the same lock file),
+which gives 0.12.0's recorded initial chunk, CSS, `CodeView` and `SettingsView` to the byte. The
+binary is built with `cargo build --release -p peroun --features tauri/custom-protocol` after the
+UI build (196 s, then 31 s for `cargo build --release -p peroun-reader`, with the Linux gate's
+container building beside them), and only the file sizes are read.
 
 ## Browser checks
 
@@ -183,25 +195,44 @@ policy as a response header (`target/served-policy.txt` from the page policy run
 `p9-html-styles`), plus `chat`, `settings` and `editor`, in light and dark, at 1280×800, 900×700
 and 1280×1200, with synthetic names served by the demo's mocked core.
 
-- **TBD**: loads passed of loads run; no page scroll, nothing past its box, no text cut, no console
-  errors; in every scene no control in the browser's own look.
-- **TBD**: in `p9-two-widths` equal message box heights and one toolbar row each, also at 320 and
+- 180 of 180 loads pass after the fixes (172 of 180 before them); no page scroll, nothing past
+  its box, no text cut, no console errors; in every scene no control in the browser's own look.
+  The `chat-tasks` scene the README shots use (`chat` with one running and one finished task)
+  passes its 12 loads too.
+- In `p9-two-widths` both message boxes are 76 px tall with one toolbar row each, also at 320 and
   480 px pane widths, the open model menu wholly visible; in `p9-find` the editor's text right of
   the gutter and the panel's computed styles in the app's tokens; in `p9-html-styles` the inline
-  styles applied, no request for the outside stylesheet and no script run.
-- **TBD**: a fresh `chat` load without tasks fetches none of P4-T37's lazy chunks nor
-  `PaneDividers`, `treeDrag`, `NoticeSlot`, `openWith` or `TasksPanel`.
-- **TBD**: no request leaves the app's origin with each scene open, nor during P4-T37's
-  interactions and Plan 9's (typing `/dra`, a mode pick in `p9-new-session`, a folded edit opened,
-  a chip in `p9-tasks-bar`, next and previous in `p9-find`, a divider's keys, the link menu, the
-  test countdown's Cancel).
-- **TBD**: the findings, fixed in one wave and shot again.
+  styles applied, the outside stylesheet refused before any request and no script run.
+- A fresh `chat` load without tasks fetches none of P4-T37's lazy chunks nor `treeDrag`,
+  `NoticeSlot`, `openWith` or `TasksPanel`; it fetches `PaneDividers`, as the spec loads the
+  dividers with two panes or more and `chat` has two (R16). The one-pane loads (`empty`,
+  `first-prompt`) fetch no lazy chunk; `editor` fetches `openWith` for its tab's "Open with…"
+  button (R16). Each part loads once its scene opens it.
+- No request leaves the app's origin with each scene open, nor during P4-T37's interactions and
+  Plan 9's (typing `/dra` in `p9-slash`, a mode pick in `p9-new-session`, a folded edit opened, a
+  chip in `p9-tasks-bar`, next and previous in `p9-find`, a divider's keys, the link menu, the
+  test countdown's Cancel): 0 over the loads and the 18 interactions. The 19 refusals logged are
+  the preview frames' policy in `html-files` and `p9-html-styles`, so no request is made.
+- Fixed in one wave and shot again (`c7aa7aa`, nine tests in
+  `app/ui/tests/p9-visual/release-fixes.test.ts`, each failing on the unfixed sources): the
+  placeholder stays on one line, so two message boxes side by side match (the six `p9-two-widths`
+  failures); a squeezed mode pill clips its icons; the context line's warning icon is 1em square;
+  a task chip keeps the space before its time; the tree drag's label takes the overlay's look; a
+  nested repository's note gives way before the name; the transcript's two buttons sit in a row;
+  a tab with an attention mark is wide enough for the mark and its close button (the two
+  `p9-transcript` failures at 900×700); search matches colour the words inside them, the current
+  match in the accent colours, at a contrast of 4.5 or more in both themes.
 
 ## Cross-lane tests
 
 Plan 4b's `app/src-tauri/tests/follow_up_end_to_end.rs` runs as it is. New in
 `app/src-tauri/tests/release_end_to_end.rs`, with temporary folders and a test repository made
-with git (results **TBD**):
+with git. Results: the three that run off Windows pass in the gate on macOS (`2baa3a4`) and in
+three runs of their own on the lane; `windows_outside_args_end_to_end` compiles and lints under
+`cargo xtask windows-check` and runs on the hosted Windows runner (see the gates). The UI half of
+the tree drop (`a_tree_drop_on_the_composer_attaches_the_file`,
+`a_tree_drop_with_shift_inserts_the_mention_at_the_caret`) is among the 584 files the gate's
+Vitest run passes.
 
 - `outside_file_opens_end_to_end`: `paths_from_args` of a temporary file, `OutsideLog::record`,
   `take`, then `open_outside_with` and `viewer_text` on the answered id; a second open is refused.
@@ -217,7 +248,9 @@ with git (results **TBD**):
 
 The release workflow's own tests in `xtask/tests/release_workflow.rs`:
 `release_workflow_marks_off_main_tags_prerelease` and
-`release_workflow_checks_the_windows_installer` (results **TBD**).
+`release_workflow_checks_the_windows_installer`, beside `release_workflow_shape`: all three pass
+in the gate on `2baa3a4`; the two new ones failed on the workflow as it was. The installer check
+itself runs on the hosted Windows runner in the dry run (see the release rows).
 
 ## Final review
 
@@ -282,6 +315,11 @@ ones:
   "Open with" dialog in the existing `peroun-winproc` unsafe-code row, stands (R11).
 - The fix wave edited the frozen `lib.rs` for the macOS open event (R13), and the failed pending
   mode's fix spanned the sidecar and the UI with one event shape (R14).
+- A fresh load with two panes fetches `PaneDividers`, as the dividers load with two panes or
+  more, and the editor tab's "Open with…" button fetches `openWith`; the fresh-load rule holds for
+  one-pane loads, and the message box's pills at about 280 px wait for a later plan (R16).
+- The Linux gate's container builds keep line tables only, as CI's do (R17); the cost is Linux
+  gate backtraces without variable details.
 
 ## Manual checks added
 
