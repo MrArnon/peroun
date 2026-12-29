@@ -6,8 +6,9 @@
 
 **Goal:** fix the four bugs the owner found in 1.0.0 at their causes, build source control in the
 Changes view and terminal drops, take in file operations (Plan 5b) and sign-in and sign-out (Plan
-6b), six small fixes and working file links in replies, and release it all as **1.1.0** after
-one test round, under the owner's release rule.
+6b), six small fixes, working file links in replies, a release badge that follows the tag,
+readable session groups and a clean-up of leftovers, and release it all as **1.1.0** after one test
+round, under the owner's release rule.
 
 **Architecture:** the core gains `editor/scm.rs` over new `peroun-git` modules (`stage`, `step`,
 `commit`, `branch`) that run git by argument list in process groups, `editor/files.rs` over a new
@@ -43,8 +44,8 @@ once everything is checked and on `release/1.1.0`.
 The Global Constraints of Plans 1 to 9 hold unchanged, plus:
 
 - **Initial JS: one cap, 173,610 B** by the gate's measure (Plan 9's, kept; 1.0.0 measures
-  172,671 B). P10-T02 spends at most 250 B and records its own measure; lanes E 150 B, H 100 B,
-  I 150 B, J 100 B and K 150 B on top of it; every other lane 0 B. A lane that needs more reports
+  172,671 B). P10-T02 spends at most 200 B and records its own measure; lanes E 150 B, H 100 B,
+  I 150 B, J 100 B, K 120 B and L 100 B on top of it; every other lane 0 B. A lane that needs more reports
   it, and the orchestrator moves the candidate P10-S1 M1 names on the integration branch.
 - Lazy chunks and budgets as the spec's Budgets table gives them; P10-T02 writes every budget file.
   A lane whose change makes another new chunk reports it.
@@ -150,6 +151,8 @@ lane run in the order listed, and `depends_on` records that order.
 | I — the message box and the model list | P10-T15 | `app/ui/src/chat/{Composer.tsx,slashMatch.ts,composer-extras.css}`, `sidecar/src/claude/backend.ts`; tests: new `app/ui/tests/p10-composer/**`, `sidecar/tests/models-sooner.test.ts` |
 | J — the plugins marker | P10-T16 | `app/ui/src/workspace/{mcpWatch,mcpProblems}.ts`, new `app/ui/src/workspace/mcpRecheck.ts`, `app/ui/src/workspace/ActivityBar.tsx`, `app/ui/src/extensions/ExtensionsView.tsx`, `app/ui/src/extensions/mcp/**`; tests: new `app/ui/tests/p10-mcp/**` |
 | K — file links in replies | P10-T17 | `app/ui/src/MarkdownText.tsx`, `app/ui/src/chat/{links.ts,FileLink.tsx}`, `app/src-tauri/src/{links,commands}.rs`, `app/src-tauri/src/ipc.rs` (its `resolve_path` only); tests: new `app/ui/tests/p10-links/**`, `app/src-tauri/tests/chat_links.rs` |
+| L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
+| — (controller, early; remote part in P10-T19) | P10-T21 | none in the repository but `docs/publishing.md` (the CI branch step); the record's housekeeping section in `docs/verification/plan-10.md` is written by P10-T19 from its notes |
 | — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
@@ -160,7 +163,8 @@ P10-T02 creates one stub test file per lane whose stubs it makes
 in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have no stub to fill.
 
 Order: P10-S1 starts on `main` at `9310764b`; P10-T02 after P10-S1 on an integration branch
-`lane/p10-int` made from `main`. Then lanes A to K start at once from it. Each lane merges into
+`lane/p10-int` made from `main`. P10-T21's local part runs right after P10-S1, before the lanes
+build. Then lanes A to L start at once from P10-T02. Each lane merges into
 `lane/p10-int` after its own final `cargo xtask check` on a rebase onto it. P10-T19 starts after all
 lanes have merged and releases from `lane/p10-int` pushed as `release/1.1.0`; local and remote
 `main` stay as they are until the owner merges.
@@ -174,7 +178,8 @@ Frozen after P10-T02: `app/src-tauri/src/{lib,state,menu}.rs`, `app/src-tauri/sr
 `app/ui/src/App.css`, `app/ui/src/workspace/{Workspace.tsx,store.ts,Pane.tsx,repoSignal.ts,
 terminalOpener.ts}`, `app/ui/src/chat/ChatView.tsx`,
 `sidecar/src/{protocol,server,backend}.ts`, `fixtures/release-1-1/**`,
-`xtask/src/{check,docker}.rs`, `.github/workflows/ci.yml`, every `Cargo.toml`, `Cargo.lock`, every
+`xtask/src/{check,docker,main}.rs`, `.github/workflows/ci.yml`,
+`crates/peroun-test-tools/src/lib.rs`, every `Cargo.toml`, `Cargo.lock`, every
 `package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every
 lazy-chunk budget file. A lane that needs a change there reports it, and the orchestrator makes it on
 `lane/p10-int` and rebases the lanes.
@@ -410,6 +415,22 @@ panes at 900×700 in P10-T19's headless round.
 `outside_paths_stay_text`, `other_schemes_stay_inert`, `windows_file_urls_with_drives_and_shares`
 (hosted Windows runner), `the_link_menu_works_on_target_links`.
 
+### P10-T18: Sessions from other folders (lane L)
+
+**Tests:** `agent_env_stays_under_its_root`, `agent_env_refuses_the_real_home`,
+`agent_tests_are_isolated` (xtask, over the test files), `real_model_tests_need_the_key_variable`,
+`folder_states_are_known_temporary_gone_or_elsewhere`, `folder_states_are_capped`,
+`other_folders_group_collects_the_rest`, `other_folders_sit_below_and_start_collapsed`,
+`old_no_folder_prefs_still_match`, `pinned_sessions_stay_pinned`, `a_session_hides_and_shows_again`,
+`hide_all_hides_the_group`, `hidden_sessions_are_capped`, `nothing_is_deleted`.
+
+### P10-T21: Housekeeping (the controller; local part after P10-S1, remote part in P10-T19)
+
+No blind tests: the controller runs the spec's Section 19 with its keep and delete rules, every
+`release/*` branch kept; records the inventory before and after; changes `docs/publishing.md`'s CI
+branch step to delete a `ci/*` branch once its run ends. The Linux volume's cap is P10-T02's
+(`linux_volume_is_capped`).
+
 ### P10-T19: Verification and 1.1.0 (after the lanes)
 
 - [ ] Gates on `lane/p10-int`; the cross-lane tests (`a_discard_uses_the_system_trash_end_to_end`
@@ -423,6 +444,12 @@ panes at 900×700 in P10-T19's headless round.
 - [ ] README feature lines checked; stale screenshots taken again headless; links left on 1.0.0.
 - [ ] `docs/verification/plan-10.md` with the owner's steps after the merge; P2-T16 rows;
   `CONTEXT.md`, architecture.
+- [ ] The `mark-latest` workflow (`.github/workflows/latest.yml`) and its test
+  `latest_job_marks_the_newest_merged_prerelease`; the owner's "mark latest" step gone from the
+  records.
+- [ ] After the dry run, P10-T21's remote part: finished `ci/*` and `release-dry/*` branches
+  deleted; every `release/*` branch kept, under the ruleset "Protect main and release branches";
+  the inventory after, in the record.
 - [ ] Changelog `[1.1.0]`; version 1.1.0; the dry run, `release/1.1.0`, the tag, the release
   workflow watched by REST polls at most every 2 minutes, published as a pre-release; remote `main`,
   the tap, the bucket and the README's links left on 1.0.0. Report to the owner.
