@@ -93,14 +93,30 @@ test("common_decoders_cap_their_fields", () => {
     { id: "fake-b", name: at(101), description: at(501, "d") },
     { id: "fake-c" },
   ]);
-  expect(kept).toEqual({ id: "fake-a", name: at(100), description: at(500, "d"), terminal: false });
+  expect(kept).toEqual({
+    id: "fake-a",
+    name: at(100),
+    description: at(500, "d"),
+    terminal: false,
+    args: [],
+    env: {},
+  });
   expect(cutDown).toEqual({
     id: "fake-b",
     name: at(100),
     description: at(500, "d"),
     terminal: false,
+    args: [],
+    env: {},
   });
-  expect(plain).toEqual({ id: "fake-c", name: "fake-c", description: null, terminal: false });
+  expect(plain).toEqual({
+    id: "fake-c",
+    name: "fake-c",
+    description: null,
+    terminal: false,
+    args: [],
+    env: {},
+  });
 
   const terminal = decodeAuthMethods([
     { id: "fake-t1", name: "Type", type: "terminal", args: ["login"] },

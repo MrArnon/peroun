@@ -27,6 +27,8 @@ function open() {
         closeSession: false,
         images: false,
         authMethods: [],
+        authStatus: false,
+        logout: false,
       };
     },
   };

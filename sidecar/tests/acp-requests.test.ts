@@ -31,6 +31,8 @@ const FAKE_LOGIN = {
   name: "Fake login",
   description: "Opens a fake page",
   terminal: false,
+  args: [],
+  env: {},
 };
 
 const opened: { session: AgentSession; dir: string }[] = [];
