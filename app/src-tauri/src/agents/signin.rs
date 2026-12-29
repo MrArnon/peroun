@@ -25,7 +25,7 @@ use crate::state::AppState;
 const NOT_TERMINAL: &str = "This sign-in method does not run in a terminal";
 const TOO_LONG: &str = "This sign-in command is too long to show";
 const HIDDEN: &str = "This sign-in command holds a hidden or control character";
-const TOO_MANY: &str = "This sign-in method has too many arguments or variables";
+const TOO_MANY: &str = "This sign-in method has too many or too long arguments or variables";
 const BAD_NAME: &str = "This sign-in method sets a variable with an invalid name";
 const WINDOWS_UNSAFE: &str =
     "This agent's command cannot be run safely on Windows; choose its .exe instead";
@@ -140,12 +140,11 @@ fn refused_var(name: &str) -> bool {
 }
 
 fn check_method(launch: &Launch, method: &AuthMethodRecord) -> Result<(), String> {
+    let too_long = |s: &String| s.chars().count() > MAX_AUTH_ARG_CHARS;
     if method.args.len() > MAX_AUTH_ARGS
         || method.env.len() > MAX_AUTH_ENV
-        || method
-            .args
-            .iter()
-            .any(|a| a.chars().count() > MAX_AUTH_ARG_CHARS)
+        || method.args.iter().any(too_long)
+        || method.env.iter().any(|(k, v)| too_long(k) || too_long(v))
     {
         return Err(TOO_MANY.to_string());
     }
@@ -315,9 +314,13 @@ fn open_signed_in(
         cols: COLS,
         rows: ROWS,
     };
-    let title = format!("Sign in: {}", launch.name);
+    let title = terminal_title(launch);
     let pty_id = ptys.open_command(spec, title.clone(), Runs::Agent)?;
     Ok(Some(TerminalOpened { pty_id, title }))
+}
+
+fn terminal_title(launch: &Launch) -> String {
+    format!("Sign in: {}", shown(&launch.name, true))
 }
 
 fn methods_of(value: &Value) -> Vec<AuthMethodRecord> {
@@ -427,6 +430,11 @@ pub fn sign_in_with(
     Ok(())
 }
 
+// Only a description this run made can say so; without one the agent is asked.
+fn cannot_sign_out(description: Option<&Value>) -> bool {
+    description.is_some_and(|d| d["logout"] == false)
+}
+
 /// Asks natively, then signs out on a short-lived process in `home`.
 pub fn sign_out_with(
     host: &AgentHost,
@@ -434,6 +442,12 @@ pub fn sign_out_with(
     launch: &Launch,
     home: &Path,
 ) -> Result<SignedOut, String> {
+    if cannot_sign_out(described(host, launch).as_ref()) {
+        return Ok(SignedOut {
+            supported: false,
+            done: false,
+        });
+    }
     let text = format!(
         "Sign out of {}? Its open sessions may stop working until you sign in again.",
         shown(&launch.name, true)
@@ -452,42 +466,58 @@ pub fn sign_out_with(
     })
 }
 
-// The descriptions this core made itself, per host, agent id and launch, for the app run.
-type Described = (usize, String, PathBuf, Vec<String>, Value);
-static DESCRIBED: std::sync::Mutex<Vec<Described>> = std::sync::Mutex::new(Vec::new());
+// The descriptions this core made itself, per host, agent id and launch, for the app run. A host
+// is named by its shared state's address and its home, so moving it keeps the name and a later
+// host at a reused address with another home does not inherit it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DescribedKey {
+    host: usize,
+    home: PathBuf,
+    agent_id: String,
+    program: PathBuf,
+    args: Vec<String>,
+}
 
-fn host_id(host: &AgentHost) -> usize {
-    std::ptr::from_ref(host) as usize
+static DESCRIBED: std::sync::Mutex<Vec<(DescribedKey, Value)>> = std::sync::Mutex::new(Vec::new());
+
+fn described_key(host: &AgentHost, launch: &Launch) -> DescribedKey {
+    let env = host.agent_env();
+    DescribedKey {
+        host: std::ptr::from_ref(env) as usize,
+        home: env.home.clone(),
+        agent_id: launch.agent_id.clone(),
+        program: launch.program.clone(),
+        args: launch.args.clone(),
+    }
+}
+
+fn remember(list: &mut Vec<(DescribedKey, Value)>, key: DescribedKey, answer: Value) {
+    list.retain(|(k, _)| *k != key);
+    list.push((key, answer));
+}
+
+fn described_list() -> std::sync::MutexGuard<'static, Vec<(DescribedKey, Value)>> {
+    DESCRIBED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The description this run made of the agent's launch.
 fn described(host: &AgentHost, launch: &Launch) -> Option<Value> {
-    let list = DESCRIBED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    list.iter()
-        .find(|(h, id, program, args, _)| {
-            *h == host_id(host)
-                && *id == launch.agent_id
-                && *program == launch.program
-                && *args == launch.args
-        })
-        .map(|d| d.4.clone())
+    let key = described_key(host, launch);
+    described_list()
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, d)| d.clone())
 }
 
 fn describe(host: &AgentHost, launch: &Launch, home: &Path) -> Result<Value, String> {
     let answer = host.describe_agent(launch, home)?;
-    let entry = (
-        host_id(host),
-        launch.agent_id.clone(),
-        launch.program.clone(),
-        launch.args.clone(),
+    remember(
+        &mut described_list(),
+        described_key(host, launch),
         answer.clone(),
     );
-    DESCRIBED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(entry);
     Ok(answer)
 }
 
@@ -596,4 +626,100 @@ pub async fn agent_sign_in_terminal(
         sign_in_terminal_with(host, ptys.ptys(), &consent, &resolver, &key, &method_id)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::host::SidecarSpec;
+    use std::collections::HashMap;
+
+    fn launch(name: &str) -> Launch {
+        Launch {
+            agent_id: "custom-fake".to_string(),
+            name: name.to_string(),
+            program: PathBuf::from("/fake/bin/fake-agent"),
+            args: vec!["--fake-acp".to_string()],
+        }
+    }
+
+    fn method(env: &[(&str, &str)]) -> AuthMethodRecord {
+        AuthMethodRecord {
+            id: "fake-terminal".to_string(),
+            name: String::new(),
+            description: None,
+            terminal: true,
+            args: vec![],
+            env: env
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        }
+    }
+
+    fn host(home: &str) -> AgentHost {
+        let spec = SidecarSpec {
+            node: None,
+            searched: vec![],
+            script: PathBuf::from("/fake/sidecar.mjs"),
+            env: vec![],
+        };
+        AgentHost::new(spec, |_, _| {}).with_env(peroun_paths::Env {
+            os: this_os(),
+            home: PathBuf::from(home),
+            vars: HashMap::new(),
+            path: vec![],
+        })
+    }
+
+    #[test]
+    fn variable_names_and_values_are_capped() {
+        let fits = "v".repeat(MAX_AUTH_ARG_CHARS);
+        let over = "v".repeat(MAX_AUTH_ARG_CHARS + 1);
+        let l = launch("fake-agent");
+        assert!(terminal_command(&l, &method(&[("FAKE_VAR", &fits)]), Os::Linux).is_ok());
+        let fits_name = format!("F{}", &fits[1..]);
+        assert!(terminal_command(&l, &method(&[(&fits_name, "x")]), Os::Linux).is_ok());
+        let long_value = terminal_command(&l, &method(&[("FAKE_VAR", &over)]), Os::Linux);
+        assert_eq!(long_value.unwrap_err(), TOO_MANY);
+        let long_name = format!("F{}", &over[1..]);
+        let long_name = terminal_command(&l, &method(&[(&long_name, "x")]), Os::Linux);
+        assert_eq!(long_name.unwrap_err(), TOO_MANY);
+    }
+
+    #[test]
+    fn the_title_marks_hidden_characters() {
+        assert_eq!(
+            terminal_title(&launch("fake\u{202E}agent")),
+            "Sign in: fake<U+202E>agent"
+        );
+        assert_eq!(terminal_title(&launch("fake-agent")), "Sign in: fake-agent");
+    }
+
+    #[test]
+    fn a_description_is_kept_once_per_launch() {
+        let host = host("/fake/home-kept-once");
+        let key = described_key(&host, &launch("fake-agent"));
+        let mut list = Vec::new();
+        remember(&mut list, key.clone(), json!({ "n": 1 }));
+        remember(&mut list, key.clone(), json!({ "n": 2 }));
+        assert_eq!(list, vec![(key, json!({ "n": 2 }))]);
+    }
+
+    #[test]
+    fn another_host_does_not_see_the_description() {
+        let one = host("/fake/home-one");
+        let other = host("/fake/home-other");
+        let l = launch("fake-agent");
+        remember(&mut described_list(), described_key(&one, &l), json!({}));
+        assert!(described(&one, &l).is_some());
+        assert!(described(&other, &l).is_none());
+    }
+
+    #[test]
+    fn sign_out_does_not_ask_an_agent_that_cannot_sign_out() {
+        assert!(cannot_sign_out(Some(&json!({ "logout": false }))));
+        assert!(!cannot_sign_out(Some(&json!({ "logout": true }))));
+        assert!(!cannot_sign_out(None));
+    }
 }
