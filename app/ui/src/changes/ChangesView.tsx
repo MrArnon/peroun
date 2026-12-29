@@ -42,10 +42,10 @@ const NOTE: Record<Side, string> = {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function DiffBody({ diff }: { diff: FileDiff }) {
+function DiffBody({ diff, resetKey }: { diff: FileDiff; resetKey: string }) {
   if (diff.binary) return <p className="changes-note">Binary file</p>;
   if (diff.tooLarge) return <p className="changes-note">Too large to show</p>;
-  return diff.hunks.length > 0 ? <HunkView hunks={diff.hunks} /> : null;
+  return diff.hunks.length > 0 ? <HunkView hunks={diff.hunks} resetKey={resetKey} /> : null;
 }
 
 function inWorkTree(status: StatusList | null, path: string) {
@@ -75,6 +75,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const [diff, setDiff] = useState<FileDiff | null>(null);
+  const [diffKey, setDiffKey] = useState("");
   const [tick, setTick] = useState(0);
   const [side, pickSide] = useState<Side>(lastSide);
   // A new object on every read, so each read shows the open diff again.
@@ -104,6 +105,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
         (d) => {
           if (run !== diffRun.current) return;
           setDiff(d);
+          setDiffKey(key ?? "");
           setError(null);
         },
         (e) => run === diffRun.current && setError(message(e)),
@@ -325,7 +327,7 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
                 </button>
               )}
             </div>
-            {diff && <DiffBody diff={diff} />}
+            {diff && <DiffBody diff={diff} resetKey={diffKey} />}
           </div>
         )}
       </div>
