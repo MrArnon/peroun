@@ -47,6 +47,10 @@ The umbrella for Plan 10. It is done when P10-T19 is.
     its channel and the hook entries
   - [P10-T23](P10-T23-terminal-attention-and-the-settings-switches.md) Terminal attention and the
     settings switches
+  - [P10-T24](P10-T24-the-default-agent-s-sign-in-in-the-core.md) The default agent's sign-in in
+    the core
+  - [P10-T25](P10-T25-the-default-agent-s-sign-in-in-settings-and-the-start-card.md) The default
+    agent's sign-in in Settings and the start card
   - [P10-T19](P10-T19-verification-and-1-1-0.md) Verification and 1.1.0
 - Follow-up: [P10-T20](P10-T20-after-1-1.md) what Plan 10 leaves, planned.
 
@@ -75,6 +79,7 @@ The owner's approved list for 1.1.0 (2026-12-29), with the items they added the 
 | Added: session groups the owner can read | 19 | P10-T18 |
 | Added: clean-up of leftovers | 20 | P10-T21, P10-T19 |
 | Added: agents in terminals notify | 21 | P10-T22, P10-T23 |
+| Added: the default agent's sign-in, account connections | 22 | P10-T24, P10-T25 |
 | 1.1.0 with one test round | 15 | P10-T19 |
 
 Plan 5b's and Plan 6b's tasks taken over are listed in the spec's

@@ -164,6 +164,7 @@ lane run in the order listed, and `depends_on` records that order.
 | K — file links in replies | P10-T17 | `app/ui/src/MarkdownText.tsx`, `app/ui/src/chat/{links.ts,FileLink.tsx}`, `app/src-tauri/src/{links,commands}.rs`, `app/src-tauri/src/ipc.rs` (its `resolve_path` only); tests: new `app/ui/tests/p10-links/**`, `app/src-tauri/tests/chat_links.rs` |
 | L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, `app/ui/src/workspace/session-menu/**`, new `app/ui/src/workspace/otherFolders.tsx`, new `sidecar/tests/helpers/isolated-env.ts`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
 | M — agents in terminals notify | P10-T22 → P10-T23 | `crates/peroun-notify/src/**` (new crate: the helper and the line format), new `app/src-tauri/src/notify_channel.rs`, new `app/src-tauri/src/config/notify_hooks.rs`, new `app/ui/src/workspace/terminalNotify.ts`, new `app/ui/src/workspace/TerminalNotifySettings.tsx`; tests: new `crates/peroun-notify/tests/**`, `app/src-tauri/tests/{notify_channel,notify_hooks}.rs`, `app/ui/tests/p10-terminal-notify/**` |
+| N — the default agent's sign-in | P10-T24 → P10-T25 | `app/src-tauri/src/agents/account.rs`, `app/src-tauri/src/profiles.rs`, `sidecar/src/claude/accountSignal.ts`, `app/ui/src/profiles/**` (with the new `AccountSignIn.tsx`, `accountApi.ts`, `account.css`); tests: new `app/src-tauri/tests/{account_sign_in,account_connections}.rs` and `helpers/fake_agent_login.rs`, `sidecar/tests/account-signal.test.ts`, `app/ui/tests/p10-account/**`; deletes `app/src-tauri/tests/stubs_10_n.rs` and `app/ui/tests/interfaces-10/lane-n.test.ts` |
 | — (controller, early; remote part in P10-T19) | P10-T21 | none in the repository but `docs/publishing.md` (the CI branch step); the record's housekeeping section in `docs/verification/plan-10.md` is written by P10-T19 from its notes |
 | — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
@@ -238,6 +239,11 @@ Cross-lane facts that hold without shared files:
     the tab is shown); `SettingsView.tsx` renders the lazy `TerminalNotifySettings` in its
     Notifications group (lane H keeps the slot); `crates/peroun-notify/Cargo.toml` and the bundle's
     helper list name the new binary;
+  - the `account_*` commands over stubs, `ProfileKind::Account` refused on save,
+    `config_dir_for` and `account_roots` (empty) wired into a session's start (`configDir`), its
+    resume and the index's roots; `accountSignal` called by the claude backend (lane I keeps the
+    call); `SignInCard.tsx` renders the lazy `AccountSignIn` for an `authRequired` with `account`
+    (lane G keeps the branch) and `ProfilesPanel.tsx` renders it on its rows (lane N owns it after);
   - `setup` starts `notify_channel::start` on its own thread with the `others` flag `AppState` loads
     from `notify.json`; `agentEnv` sets `PEROUN_SESSION=1` for every agent the sidecar starts, and
     `PtyHub::open` drops an inherited one; ptys opened with `Runs::Agent` quote as A58 says;
@@ -479,6 +485,27 @@ panes at 900×700 in P10-T19's headless round.
 `the_other_terminals_switch`,
 `a_waiting_call_marks_the_tab_and_notifies`, `finished_marks_and_clears_when_shown`,
 `notices_carry_no_agent_text`, `the_listener_loads_after_the_first_paint`.
+
+### P10-T24: The default agent's sign-in in the core (lane N)
+
+**Tests:** `status_reads_the_ruled_fields`, `use_my_settings_routed_elsewhere_refuses_sign_in`,
+`choices_follow_the_ruled_versions`, `sign_in_opens_the_address_once_and_waits`,
+`an_unknown_prompt_falls_back_to_a_tab`, `a_paste_code_prompt_falls_back`,
+`silence_falls_back_after_20_s`, `cancel_stops_the_process_group`,
+`output_is_capped_and_never_logged`, `a_bad_address_falls_back`, `sign_out_asks_first`,
+`an_account_folder_is_private_and_empty`, `account_runs_get_their_folder_and_blanks`,
+`deleting_signs_out_then_trashes`, `account_sessions_are_indexed_with_their_connection`,
+`macos_refuses_the_kind_when_the_keychain_is_shared`, `the_ruled_error_names_the_connection`,
+`other_errors_name_nothing`. Every run uses a fake program; nothing signs in or opens a browser.
+
+### P10-T25: The default agent's sign-in in Settings and the start card (lane N)
+
+**Tests:** `the_row_shows_state_and_kind`, `a_routed_default_offers_an_account`,
+`the_panel_lists_the_choices`, `no_choices_go_straight_to_a_terminal`,
+`the_address_shows_with_copy_and_open_again`, `done_closes_and_refreshes`,
+`failed_shows_the_message_and_try_again`, `cancel_stops_the_sign_in`, `fallback_focuses_the_tab`,
+`the_card_signs_in_and_restarts`, `the_form_offers_the_account_kind`, `sign_out_reads_signed_out`,
+`nothing_secret_is_kept`, `the_panel_is_lazy`.
 
 ### P10-T21: Housekeeping (the controller; local part after P10-S1, remote part in P10-T19)
 
