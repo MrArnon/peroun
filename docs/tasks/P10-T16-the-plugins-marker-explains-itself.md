@@ -106,3 +106,11 @@ P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
   open session that lists it as a problem (at most `MCP_RECHECK_SESSIONS`, longest-asked first),
   then asks each; the recheck delays stand. Add `a_reconnect_reaches_every_problem_session`. Names
   read `plugin:<plugin>:<server>`. Fixture: `fixtures/release-1-1/mcp-frames.json`.
+
+## Record
+
+- **First chunk.** By the gate's measure (`xtask::budget`'s encoder), 167,494 B after P10-T02's
+  wires and 167,851 B with this task (+357 B), within the 360 B allowance the controller set for
+  this lane. The marker's sentence is built in the first chunk, since a frozen test reads it right
+  after the first `ready` frame. `mcpRecheck` is about 1.5 KiB of 2 and `ExtensionsView`
+  about 19.8 KiB of 30.
