@@ -3,11 +3,14 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod consent;
+pub mod files;
 pub mod git;
 pub mod guard;
 pub mod lsp;
 pub mod lsp_types;
 pub mod save;
+pub mod scm;
 pub mod search;
 pub mod tree;
 

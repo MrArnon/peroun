@@ -12,6 +12,7 @@ pub mod hooks;
 pub mod ids;
 pub mod move_key;
 pub mod notice;
+pub mod notify_hooks;
 pub mod off;
 pub mod others;
 pub mod overview;

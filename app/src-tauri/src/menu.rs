@@ -28,7 +28,7 @@ impl Section {
     }
 }
 
-const ACTIONS: [(&str, &str, Option<&str>, Section); 20] = [
+const ACTIONS: [(&str, &str, Option<&str>, Section); 21] = [
     (
         "newSession",
         "New Session",
@@ -44,6 +44,12 @@ const ACTIONS: [(&str, &str, Option<&str>, Section); 20] = [
         Section::File,
     ),
     ("save", "Save", Some("CmdOrCtrl+S"), Section::File),
+    (
+        "saveAs",
+        "Save As…",
+        Some("CmdOrCtrl+Shift+S"),
+        Section::File,
+    ),
     ("saveAll", "Save All", platform::SAVE_ALL_KEY, Section::File),
     (
         "reopenTab",

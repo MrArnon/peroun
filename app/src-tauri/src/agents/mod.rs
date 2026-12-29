@@ -1,8 +1,10 @@
 //! Other agents: their settings, consent to run their programs, and their listed sessions.
 
+pub mod account;
 pub mod consent;
 pub mod history;
 pub mod settings;
+pub mod signin;
 pub mod types;
 
 use std::path::{Path, PathBuf};

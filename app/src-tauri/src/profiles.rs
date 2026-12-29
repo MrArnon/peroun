@@ -30,7 +30,20 @@ pub enum ProfileKind {
     Gateway {
         base_url: String,
     },
+    /// The agent's own account, signed in with its own folder.
+    Account {
+        sign_in: AccountSignIn,
+    },
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AccountSignIn {
+    Subscription,
+    Organization,
+}
+
+pub const ACCOUNT_NOT_YET: &str = "This kind of connection is not available yet";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Models {
@@ -197,6 +210,7 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
             env.insert("CLOUD_ML_REGION".into(), json!(region));
             env.insert("ANTHROPIC_VERTEX_PROJECT_ID".into(), json!(project_id));
         }
+        ProfileKind::Account { .. } => {}
     }
     if let Some(m) = &profile.models {
         for (key, value) in [
@@ -440,6 +454,9 @@ impl ProfileStore {
         if let ProfileKind::Gateway { base_url } = &p.kind {
             check_base_url(base_url)?;
         }
+        if matches!(p.kind, ProfileKind::Account { .. }) {
+            return Err(ACCOUNT_NOT_YET.to_string());
+        }
         if let Some(model) = &p.default_model {
             check_model(model)?;
         }
@@ -506,6 +523,9 @@ impl ProfileStore {
     pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
         let _g = self.guard();
         let p = self.find(id)?;
+        if matches!(p.kind, ProfileKind::Account { .. }) {
+            return Err(ACCOUNT_NOT_YET.to_string());
+        }
         self.require_secret_for(&p)?;
         if let ProfileKind::Gateway { base_url } = &p.kind {
             check_base_url(base_url)?;
@@ -520,6 +540,19 @@ impl ProfileStore {
             isolate(&p.kind, s);
         }
         Ok(settings)
+    }
+}
+
+impl ProfileStore {
+    /// The agent configuration folder a connection's runs take; `None` for the agent's own.
+    pub fn config_dir_for(&self, id: &str) -> Option<PathBuf> {
+        let _ = id;
+        None
+    }
+
+    /// Each account connection's projects folder, for the session index.
+    pub fn account_roots(&self) -> Vec<(String, PathBuf)> {
+        Vec::new()
     }
 }
 

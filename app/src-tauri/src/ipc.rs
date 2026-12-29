@@ -83,8 +83,13 @@ pub async fn pty_open_resume(
             PtyEvent::Exit { id, code } => events.emit("pty-exit", ExitPayload { id, code }),
         };
     });
+    let profiles = app.clone();
     blocking(app, move |s| {
-        commands::pty_open_resume(s, session_id, cols, rows, emit)
+        let config_dir_for = |id: &str| {
+            let store = profiles.try_state::<ProfileStore>()?;
+            store.config_dir_for(id)
+        };
+        commands::pty_open_resume(s, session_id, cols, rows, emit, &config_dir_for)
     })
     .await
 }
@@ -150,16 +155,19 @@ pub async fn agent_start(app: AppHandle, req: AgentStartRequest) -> Result<Strin
         return crate::agent::acp::start_with_agent(app, req).await;
     }
     commands::check_dir(&req.cwd)?;
-    let settings = match req.profile_id.clone() {
+    let (settings, config_dir) = match req.profile_id.clone() {
         Some(id) => {
             profile_blocking(app.clone(), move |s| {
-                s.settings_for_start(&id, &key_helper_path()?)
+                Ok((
+                    s.settings_for_start(&id, &key_helper_path()?)?,
+                    s.config_dir_for(&id),
+                ))
             })
             .await?
         }
-        None => None,
+        None => (None, None),
     };
-    agents(app, move |s| s.start(req, settings, init_git)).await
+    agents(app, move |s| s.start(req, settings, config_dir, init_git)).await
 }
 
 #[tauri::command]
@@ -203,18 +211,21 @@ pub async fn agent_fork(
         .and_then(|s| s.list().into_iter().find(|l| l.key == key))
         .ok_or_else(|| format!("unknown session {key}"))?
         .profile_id;
-    let settings = match profile_id {
+    let (settings, config_dir) = match profile_id {
         Some(id) => {
             profile_blocking(app.clone(), move |s| {
-                s.settings_for_start(&id, &key_helper_path()?)
+                Ok((
+                    s.settings_for_start(&id, &key_helper_path()?)?,
+                    s.config_dir_for(&id),
+                ))
             })
             .await?
         }
-        None => None,
+        None => (None, None),
     };
     let consent = DialogConsent::new(app.clone());
     agents(app, move |s| {
-        s.fork(&key, &uuid, rewind_files, &consent, settings)
+        s.fork(&key, &uuid, rewind_files, &consent, settings, config_dir)
     })
     .await
 }
@@ -333,7 +344,17 @@ pub async fn profile_save(
     profile: Profile,
     secret: Option<String>,
 ) -> Result<(), String> {
-    profile_blocking(app, move |s| s.save(profile, secret)).await
+    let roots = app.clone();
+    profile_blocking(app, move |s| {
+        s.save(profile, secret)?;
+        if let Some(state) = roots.try_state::<AppState>() {
+            for (id, dir) in s.account_roots() {
+                state.add_root(&id, &dir);
+            }
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

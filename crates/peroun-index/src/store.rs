@@ -46,6 +46,8 @@ pub struct SessionRow {
     pub agent_session_id: String,
     /// Known from the agent's own list, with no transcript file here.
     pub listed: bool,
+    /// The connection whose projects folder holds the transcript.
+    pub connection: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -67,7 +69,11 @@ pub struct SearchHit {
 #[derive(Debug)]
 pub struct Store {
     conn: Connection,
+    roots: Vec<(String, PathBuf)>,
 }
+
+/// The connection of a session no other root holds: the owner's own settings.
+pub const OWN_CONNECTION: &str = "inherit";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -120,7 +126,7 @@ const FILE: i64 = 2;
 
 const ROW_COLUMNS: &str = "s.id, s.parent_id, s.title, s.cwd, s.git_branch, s.updated_ms, \
     s.user_messages, (SELECT COUNT(*) FROM sessions c WHERE c.parent_id = s.id), s.project_cwd, \
-    s.agent, substr(s.file, 1, length('listed:')) = 'listed:'";
+    s.agent, substr(s.file, 1, length('listed:')) = 'listed:', s.file";
 
 /// The most rows one agent's listing keeps.
 pub const MAX_LISTED_PER_AGENT: usize = 5_000;
@@ -174,11 +180,18 @@ fn agent_session_id(id: &str, agent: &str, listed: bool) -> String {
     }
 }
 
-fn row_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
+fn row_of(r: &rusqlite::Row<'_>, roots: &[(String, PathBuf)]) -> rusqlite::Result<SessionRow> {
     let id: String = r.get(0)?;
     let agent: String = r.get(9)?;
     let listed: bool = r.get(10)?;
+    let file: String = r.get(11)?;
+    let connection = roots
+        .iter()
+        .find(|(_, root)| !listed && Path::new(&file).starts_with(root))
+        .map_or(OWN_CONNECTION, |(id, _)| id.as_str())
+        .to_string();
     Ok(SessionRow {
+        connection,
         agent_session_id: agent_session_id(&id, &agent, listed),
         agent,
         listed,
@@ -363,6 +376,11 @@ impl Store {
         Ok(store)
     }
 
+    /// Which connection each projects folder belongs to, for the rows' `connection`.
+    pub fn set_connections(&mut self, roots: Vec<(String, PathBuf)>) {
+        self.roots = roots;
+    }
+
     pub fn open_in_memory() -> Result<Store> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -391,7 +409,10 @@ impl Store {
             }
         }
         conn.execute_batch(SCHEMA)?;
-        let store = Store { conn };
+        let store = Store {
+            conn,
+            roots: Vec::new(),
+        };
         match store.meta_value("schema_version")? {
             None => store.set_meta_value("schema_version", &expected)?,
             Some(v) if v == expected => {}
@@ -595,7 +616,9 @@ impl Store {
              ORDER BY s.updated_ms IS NULL, s.updated_ms DESC, s.id LIMIT ?2 OFFSET ?3"
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![q.repo, q.limit, q.offset, q.agent], row_of)?;
+        let rows = stmt.query_map(params![q.repo, q.limit, q.offset, q.agent], |r| {
+            row_of(r, &self.roots)
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -671,13 +694,16 @@ impl Store {
              ORDER BY s.updated_ms IS NULL, s.updated_ms DESC, s.id"
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map([parent_id], row_of)?;
+        let rows = stmt.query_map([parent_id], |r| row_of(r, &self.roots))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     fn row(&self, id: &str) -> Result<Option<SessionRow>> {
         let sql = format!("SELECT {ROW_COLUMNS} FROM sessions s WHERE s.id = ?1");
-        Ok(self.conn.query_row(&sql, [id], row_of).optional()?)
+        Ok(self
+            .conn
+            .query_row(&sql, [id], |r| row_of(r, &self.roots))
+            .optional()?)
     }
 
     pub fn search(&self, text: &str, limit: u32) -> Result<Vec<SearchHit>> {

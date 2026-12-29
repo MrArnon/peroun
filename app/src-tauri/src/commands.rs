@@ -9,7 +9,7 @@ use peroun_paths::Env;
 use crate::links::{
     OpenAction, PathRefusal, ResolvedPaths, entry_facts, open_action, resolve_inside,
 };
-use crate::pty::{Emit, PtyInfo, resume_spec};
+use crate::pty::{Emit, PtyInfo, Runs, resume_spec};
 use crate::state::{AppState, IndexStatus};
 
 pub fn list_sessions(s: &AppState, q: ListQuery) -> Result<Vec<SessionRow>, String> {
@@ -60,6 +60,7 @@ pub fn pty_open_resume(
     cols: u16,
     rows: u16,
     emit: Emit,
+    config_dir_for: &dyn Fn(&str) -> Option<PathBuf>,
 ) -> Result<String, String> {
     let meta = s
         .with_store(|st| st.get(&session_id))?
@@ -69,10 +70,14 @@ pub fn pty_open_resume(
     }
     let env = Env::current();
     let claude = peroun_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
-    let spec = resume_spec(&claude, &meta, &env.home, cols, rows)
+    let mut spec = resume_spec(&claude, &meta, &env.home, cols, rows)
         .map_err(|_| "This session id cannot be resumed".to_string())?;
+    if let Some(dir) = config_dir_for(&s.connection_of(&meta.file)) {
+        let dir = dir.to_string_lossy().into_owned();
+        spec.env.push(("CLAUDE_CONFIG_DIR".to_string(), dir));
+    }
     s.ptys()
-        .open_session(&session_id, spec, emit)
+        .open_session(&session_id, spec, emit, Runs::Agent)
         .map_err(|e| format!("could not start {}: {e}", claude.display()))
 }
 
@@ -316,8 +321,8 @@ mod tests {
         )
         .unwrap();
         std::fs::write(subagents.join("agent-a.jsonl"), line(MAIN, "helper ask")).unwrap();
-        let state =
-            AppState::new(&tmp.path().join("index.db"), &tmp.path().join("projects")).unwrap();
+        let roots = [("inherit".to_string(), tmp.path().join("projects"))];
+        let state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         state.start_background(move |r| {
             let _ = tx.send(r);
@@ -352,9 +357,16 @@ mod tests {
     fn only_known_main_sessions_can_be_resumed() {
         let (_tmp, state) = indexed();
         let emit: Emit = Arc::new(|_| {});
-        let err = pty_open_resume(&state, "sess-none".into(), 80, 24, Arc::clone(&emit));
+        let err = pty_open_resume(
+            &state,
+            "sess-none".into(),
+            80,
+            24,
+            Arc::clone(&emit),
+            &|_| None,
+        );
         assert_eq!(err.unwrap_err(), "unknown session sess-none");
-        let err = pty_open_resume(&state, sub_id(), 80, 24, emit);
+        let err = pty_open_resume(&state, sub_id(), 80, 24, emit, &|_| None);
         assert_eq!(err.unwrap_err(), RESUME_PARENT);
         assert!(pty_list(&state).is_empty());
     }
@@ -424,7 +436,7 @@ mod tests {
         });
         let id = state
             .ptys()
-            .open_session(MAIN, fake_terminal(), emit)
+            .open_session(MAIN, fake_terminal(), emit, Runs::Agent)
             .unwrap();
         pty_resize(&state, &id, 100, 30).unwrap();
         wait_text(&state, &id, &out, "ready");
@@ -446,7 +458,7 @@ mod tests {
 
         state
             .ptys()
-            .open_session(MAIN, fake_terminal(), Arc::new(|_| {}))
+            .open_session(MAIN, fake_terminal(), Arc::new(|_| {}), Runs::Agent)
             .unwrap();
         state.close_terminals();
         assert!(pty_list(&state).is_empty());

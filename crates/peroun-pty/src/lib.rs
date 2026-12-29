@@ -94,8 +94,9 @@ fn force_tree(pid: u32) {
 #[cfg(windows)]
 fn force_tree(_pid: u32) {}
 
+// `PEROUN_SESSION` marks agents Peroun's sidecar starts; a terminal never inherits it.
 fn is_session_var(name: &OsStr) -> bool {
-    peroun_paths::is_nested_session_var(name)
+    peroun_paths::is_nested_session_var(name) || name.eq_ignore_ascii_case("PEROUN_SESSION")
 }
 
 fn strip_session_vars(cmd: &mut CommandBuilder, names: impl IntoIterator<Item = OsString>) {

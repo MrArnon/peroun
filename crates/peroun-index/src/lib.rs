@@ -17,7 +17,8 @@ pub use scan::{FileRole, SessionFile, discover};
 pub use session::{Accumulator, SessionMeta};
 pub use source::{Listed, ListedSession, SessionSource, is_plain_local_folder};
 pub use store::{
-    FileState, ListQuery, MAX_LISTED_PER_AGENT, MatchField, SearchHit, SessionRow, Store,
+    FileState, ListQuery, MAX_LISTED_PER_AGENT, MatchField, OWN_CONNECTION, SearchHit, SessionRow,
+    Store,
 };
 pub use transcript::{TranscriptItem, read_transcript};
 pub use watch::{WatcherHandle, spawn_watcher};

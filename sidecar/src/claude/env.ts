@@ -14,6 +14,7 @@ export const NESTED_SESSION_VARS = [
   "CLAUDE_PID",
   "CLAUDE_EFFORT",
   "AI_AGENT",
+  "PEROUN_TERMINAL_TAB",
 ];
 
 const MARKERS = new Set(NESTED_SESSION_VARS);

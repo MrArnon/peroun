@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
@@ -27,15 +28,40 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// A projects folder and the connection whose sessions it holds.
+pub type Root = (String, PathBuf);
+
+type Sync = Arc<dyn Fn(&[PathBuf]) + Send + std::marker::Sync>;
+
+// The running indexer, once its first sync is done.
+#[derive(Clone)]
+struct Live {
+    indexer: Arc<Mutex<Indexer>>,
+    sync: Sync,
+}
+
 pub struct AppState {
     reader: Shared<Option<Store>>,
     status: Shared<IndexStatus>,
-    projects_dir: PathBuf,
+    roots: Shared<Vec<Root>>,
     pending: Mutex<Option<PathBuf>>,
     watcher: Shared<Option<WatcherHandle>>,
+    others: Shared<Vec<WatcherHandle>>,
+    live: Shared<Option<Live>>,
     ptys: PtyHub,
     dir_poll: Duration,
     index_path: Option<PathBuf>,
+    /// "Also from other terminals", kept in `notify.json` in the config folder.
+    pub notify_others: Arc<AtomicBool>,
+}
+
+/// The second notify switch as `notify.json` holds it; absent or unreadable is off.
+pub fn read_notify_others(config_dir: &Path) -> bool {
+    std::fs::read(config_dir.join("notify.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|v| v["others"].as_bool())
+        .unwrap_or(false)
 }
 
 #[cfg(unix)]
@@ -54,8 +80,11 @@ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 }
 
 impl AppState {
-    pub fn new(db_path: &Path, projects_dir: &Path) -> Result<AppState> {
-        let projects_dir = std::path::absolute(projects_dir)?;
+    pub fn new(db_path: &Path, roots: &[Root]) -> Result<AppState> {
+        let roots = roots
+            .iter()
+            .map(|(id, dir)| Ok((id.clone(), std::path::absolute(dir)?)))
+            .collect::<Result<Vec<Root>>>()?;
         Ok(AppState {
             reader: Arc::new(Mutex::new(Store::open_in_memory().ok())),
             status: Arc::new(Mutex::new(IndexStatus {
@@ -63,16 +92,20 @@ impl AppState {
                 ..IndexStatus::default()
             })),
             pending: Mutex::new(Some(db_path.to_path_buf())),
-            projects_dir,
+            roots: Arc::new(Mutex::new(roots)),
             watcher: Arc::default(),
+            others: Arc::default(),
+            live: Arc::default(),
             ptys: PtyHub::default(),
             dir_poll: DIR_POLL,
             index_path: Some(db_path.to_path_buf()),
+            notify_others: Arc::default(),
         })
     }
 
     /// Never fails: a problem is reported in `IndexStatus::last_error` so the window still opens.
-    pub fn open(data_dir: Result<PathBuf, String>, env: &Env) -> AppState {
+    /// `others` are the account connections' projects folders, beside the owner's own.
+    pub fn open(data_dir: Result<PathBuf, String>, env: &Env, others: &[Root]) -> AppState {
         let projects = peroun_paths::projects_dir(env);
         if !env.has_home() && !projects.is_absolute() {
             return AppState::unavailable("home directory not found".to_string());
@@ -84,7 +117,9 @@ impl AppState {
         if let Err(e) = create_private_dir(&data_dir) {
             return AppState::unavailable(format!("could not create {}: {e}", data_dir.display()));
         }
-        AppState::new(&data_dir.join("index.db"), &projects)
+        let mut roots = vec![(peroun_index::OWN_CONNECTION.to_string(), projects)];
+        roots.extend_from_slice(others);
+        AppState::new(&data_dir.join("index.db"), &roots)
             .unwrap_or_else(|e| AppState::unavailable(format!("could not open the index: {e}")))
     }
 
@@ -95,12 +130,15 @@ impl AppState {
                 last_error: Some(reason),
                 ..IndexStatus::default()
             })),
-            projects_dir: PathBuf::new(),
+            roots: Arc::default(),
             pending: Mutex::new(None),
             watcher: Arc::default(),
+            others: Arc::default(),
+            live: Arc::default(),
             ptys: PtyHub::default(),
             dir_poll: DIR_POLL,
             index_path: None,
+            notify_others: Arc::default(),
         }
     }
 
@@ -135,17 +173,21 @@ impl AppState {
         lock(&self.status).indexing = true;
         let status = Arc::clone(&self.status);
         let reader = Arc::clone(&self.reader);
-        let dir = self.projects_dir.clone();
-        let handle_slot = Arc::downgrade(&self.watcher);
+        let roots = lock(&self.roots).clone();
+        let slots = Slots {
+            watcher: Arc::downgrade(&self.watcher),
+            others: Arc::downgrade(&self.others),
+            live: Arc::downgrade(&self.live),
+        };
         let poll = self.dir_poll;
         let spawned = std::thread::Builder::new()
             .name("peroun-index".to_string())
             .spawn(move || {
                 let _guard = PanicGuard(&status);
-                let Some(indexer) = open_index(&db_path, &dir, &reader, &status) else {
+                let Some(indexer) = open_index(&db_path, &roots, &reader, &status) else {
                     return;
                 };
-                run_index(indexer, &dir, poll, &status, &handle_slot, on_update);
+                run_index(indexer, &roots, poll, &status, &slots, on_update);
             });
         if let Err(e) = spawned {
             let mut s = lock(&self.status);
@@ -153,21 +195,77 @@ impl AppState {
             s.last_error = Some(format!("could not start indexing: {e}"));
         }
     }
+
+    /// The connection whose projects folder holds the transcript `file`.
+    pub fn connection_of(&self, file: &Path) -> String {
+        lock(&self.roots)
+            .iter()
+            .find(|(_, dir)| file.starts_with(dir))
+            .map_or(peroun_index::OWN_CONNECTION, |(id, _)| id.as_str())
+            .to_string()
+    }
+
+    /// Indexes `dir`, the projects folder of connection `id`, too; its sessions carry `id`.
+    pub fn add_root(&self, id: &str, dir: &Path) {
+        let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+        let all = {
+            let mut roots = lock(&self.roots);
+            if roots.iter().any(|(_, d)| *d == dir) {
+                return;
+            }
+            roots.push((id.to_string(), dir.clone()));
+            roots.clone()
+        };
+        if let Some(store) = lock(&self.reader).as_mut() {
+            store.set_connections(all);
+        }
+        let Some(live) = lock(&self.live).clone() else {
+            return;
+        };
+        lock(&live.indexer).add_dir(dir.clone());
+        let others = Arc::downgrade(&self.others);
+        std::thread::spawn(move || {
+            watch_other(&dir, &live.sync, &others);
+            (live.sync)(&[dir]);
+        });
+    }
+}
+
+// Where the index thread leaves what it starts; gone once the app state is.
+struct Slots {
+    watcher: Weak<Mutex<Option<WatcherHandle>>>,
+    others: Weak<Mutex<Vec<WatcherHandle>>>,
+    live: Weak<Mutex<Option<Live>>>,
+}
+
+// An account's folder may not exist yet; it is watched once it is added again.
+fn watch_other(dir: &Path, sync: &Sync, others: &Weak<Mutex<Vec<WatcherHandle>>>) {
+    if !dir.is_dir() {
+        return;
+    }
+    let on_change = Arc::clone(sync);
+    if let Ok(handle) = spawn_watcher(dir.to_path_buf(), DEBOUNCE, move |paths: Vec<PathBuf>| {
+        on_change(&paths)
+    }) && let Some(slot) = others.upgrade()
+    {
+        lock(&slot).push(handle);
+    }
 }
 
 // Opens the writer, then swaps the reader onto the same file. A failure is reported and
 // the files stay as they are.
 fn open_index(
     db_path: &Path,
-    projects_dir: &Path,
+    roots: &[Root],
     reader: &Mutex<Option<Store>>,
     status: &Mutex<IndexStatus>,
 ) -> Option<Indexer> {
     let opened = Store::open_or_rebuild(db_path)
         .and_then(|writer| Ok((writer, Store::open(db_path)?)))
-        .map(|(writer, read)| {
+        .map(|(writer, mut read)| {
+            read.set_connections(roots.to_vec());
             *lock(reader) = Some(read);
-            Indexer::new(writer, projects_dir.to_path_buf())
+            Indexer::with_dirs(writer, roots.iter().map(|(_, d)| d.clone()).collect())
         });
     match opened {
         Ok(indexer) => Some(indexer),
@@ -236,13 +334,16 @@ fn wait_for_dir(
 
 fn run_index(
     mut indexer: Indexer,
-    dir: &Path,
+    roots: &[Root],
     poll: Duration,
     status: &Shared<IndexStatus>,
-    handle_slot: &Weak<Mutex<Option<WatcherHandle>>>,
+    slots: &Slots,
     on_update: impl Fn(SyncReport) + Send + 'static,
 ) {
-    if !wait_for_dir(dir, poll, status, handle_slot, &on_update) {
+    let Some((_, dir)) = roots.first() else {
+        return;
+    };
+    if !wait_for_dir(dir, poll, status, &slots.watcher, &on_update) {
         return;
     }
     let progress_status = Arc::clone(status);
@@ -256,13 +357,13 @@ fn run_index(
 
     let indexer = Arc::new(Mutex::new(indexer));
     let on_update = Arc::new(Mutex::new(on_update));
-    let sync = {
+    let sync: Sync = {
         let (indexer, status, on_update) = (
             Arc::clone(&indexer),
             Arc::clone(status),
             Arc::clone(&on_update),
         );
-        move |paths: &[PathBuf]| {
+        Arc::new(move |paths: &[PathBuf]| {
             let _guard = PanicGuard(&status);
             lock(&status).indexing = true;
             let mut ix = lock(&indexer);
@@ -273,19 +374,28 @@ fn run_index(
             {
                 (lock(&on_update))(report);
             }
-        }
+        })
     };
-    let on_change = sync.clone();
+    if let Some(slot) = slots.live.upgrade() {
+        *lock(&slot) = Some(Live {
+            indexer,
+            sync: Arc::clone(&sync),
+        });
+    }
+    for (_, other) in &roots[1..] {
+        watch_other(other, &sync, &slots.others);
+    }
+    let on_change = Arc::clone(&sync);
     let watched = spawn_watcher(dir.to_path_buf(), DEBOUNCE, move |paths: Vec<PathBuf>| {
         on_change(&paths)
     });
     match watched {
         Ok(handle) => {
-            if let Some(slot) = handle_slot.upgrade() {
+            if let Some(slot) = slots.watcher.upgrade() {
                 *lock(&slot) = Some(handle);
             }
             // Files written while the first sync ran were seen by nobody.
-            sync(&[dir.to_path_buf()]);
+            sync(std::slice::from_ref(dir));
         }
         Err(e) => lock(status).last_error = Some(format!("live updates unavailable: {e}")),
     }
@@ -351,7 +461,7 @@ mod tests {
     #[test]
     fn reports_a_missing_home_instead_of_indexing_a_relative_path() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = AppState::open(Ok(tmp.path().to_path_buf()), &env(Path::new("")));
+        let state = AppState::open(Ok(tmp.path().to_path_buf()), &env(Path::new("")), &[]);
         assert_eq!(
             state.status().last_error.as_deref(),
             Some("home directory not found")
@@ -365,7 +475,7 @@ mod tests {
     #[test]
     fn reports_a_missing_data_dir() {
         let tmp = tempfile::tempdir().unwrap();
-        let state = AppState::open(Err("no home".to_string()), &env(tmp.path()));
+        let state = AppState::open(Err("no home".to_string()), &env(tmp.path()), &[]);
         let err = state.status().last_error.unwrap();
         assert!(err.contains("no home"), "{err}");
     }
@@ -375,7 +485,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let blocker = tmp.path().join("file");
         std::fs::write(&blocker, b"x").unwrap();
-        let state = AppState::open(Ok(blocker.join("data")), &env(tmp.path()));
+        let state = AppState::open(Ok(blocker.join("data")), &env(tmp.path()), &[]);
         assert!(
             state
                 .status()
@@ -393,7 +503,7 @@ mod tests {
         std::fs::write(data.join("index.db"), vec![0x5Au8; 4096]).unwrap();
         let home = tmp.path().join("home");
         write_session(&home.join(".claude").join("projects"), "s1");
-        let state = AppState::open(Ok(data), &env(&home));
+        let state = AppState::open(Ok(data), &env(&home), &[]);
         assert_eq!(state.status().last_error, None);
         let (tx, rx) = std::sync::mpsc::channel();
         state.start_background(move |r| {
@@ -409,7 +519,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("app").join("data");
-        let _state = AppState::open(Ok(data.clone()), &env(tmp.path()));
+        let _state = AppState::open(Ok(data.clone()), &env(tmp.path()), &[]);
         let mode = std::fs::metadata(&data).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700);
     }
@@ -418,7 +528,8 @@ mod tests {
     fn indexes_a_projects_dir_created_later() {
         let tmp = tempfile::tempdir().unwrap();
         let projects = tmp.path().join("projects");
-        let mut state = AppState::new(&tmp.path().join("index.db"), &projects).unwrap();
+        let roots = [("inherit".to_string(), projects.clone())];
+        let mut state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
         state.dir_poll = Duration::from_millis(20);
         state.start_background(|_| {});
         assert!(wait_until(|| state

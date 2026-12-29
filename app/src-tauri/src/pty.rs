@@ -13,6 +13,44 @@ use serde::Serialize;
 
 const BACKLOG_MAX: usize = 1 << 20;
 const WRITE_QUEUE: usize = 1024;
+/// Each pty's own id, for a program inside it that tells Peroun which tab it runs in.
+pub const TERMINAL_TAB_VAR: &str = "PEROUN_TERMINAL_TAB";
+/// Set on agents Peroun's sidecar starts; a pty never carries it.
+pub const SESSION_VAR: &str = "PEROUN_SESSION";
+
+/// What a pty runs: a shell, or an agent's own command (a resumed session, a sign-in).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runs {
+    Shell,
+    Agent,
+}
+
+/// How a path dropped on a terminal is quoted for what runs in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quoting {
+    Posix,
+    Fish,
+    Powershell,
+    Cmd,
+    Dquote,
+    Plain,
+}
+
+fn this_os() -> peroun_paths::Os {
+    if cfg!(target_os = "macos") {
+        peroun_paths::Os::Macos
+    } else if cfg!(windows) {
+        peroun_paths::Os::Windows
+    } else {
+        peroun_paths::Os::Linux
+    }
+}
+
+pub fn quoting_for(program: &Path, os: peroun_paths::Os, runs: Runs) -> Quoting {
+    let _ = (program, os, runs);
+    Quoting::Posix
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResumeError {
@@ -63,6 +101,7 @@ pub struct PtyInfo {
     pub exited: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    pub quoting: Quoting,
 }
 
 pub type Emit = Arc<dyn Fn(PtyEvent) + Send + Sync>;
@@ -82,6 +121,7 @@ struct Entry {
     writes: SyncSender<Vec<u8>>,
     session_id: String,
     title: Option<String>,
+    quoting: Quoting,
     gate: Arc<Mutex<Gate>>,
     emit: Emit,
     id: String,
@@ -119,12 +159,12 @@ impl PtyHub {
     }
 
     /// Opens a titled terminal that belongs to no session.
-    pub fn open_command(&self, spec: PtySpec, title: String) -> Result<String, String> {
+    pub fn open_command(&self, spec: PtySpec, title: String, runs: Runs) -> Result<String, String> {
         let emit = lock(&self.command_emit)
             .clone()
             .unwrap_or_else(|| Arc::new(|_| {}));
         let program = spec.program.display().to_string();
-        self.open(String::new(), Some(title), spec, emit)
+        self.open(String::new(), Some(title), spec, emit, runs)
             .map_err(|e| format!("could not start {program}: {e}"))
     }
 
@@ -133,18 +173,25 @@ impl PtyHub {
         session_id: &str,
         spec: PtySpec,
         emit: Emit,
+        runs: Runs,
     ) -> std::io::Result<String> {
-        self.open(session_id.to_string(), None, spec, emit)
+        self.open(session_id.to_string(), None, spec, emit, runs)
     }
 
     fn open(
         &self,
         session_id: String,
         title: Option<String>,
-        spec: PtySpec,
+        mut spec: PtySpec,
         emit: Emit,
+        runs: Runs,
     ) -> std::io::Result<String> {
         let id = format!("pty-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        let quoting = quoting_for(&spec.program, this_os(), runs);
+        spec.env.retain(|(name, _)| {
+            !name.eq_ignore_ascii_case(TERMINAL_TAB_VAR) && !name.eq_ignore_ascii_case(SESSION_VAR)
+        });
+        spec.env.push((TERMINAL_TAB_VAR.to_string(), id.clone()));
         let gate = Arc::new(Mutex::new(Gate::default()));
         let (out_gate, out_emit, out_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
         let (exit_gate, exit_emit, exit_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
@@ -187,6 +234,7 @@ impl PtyHub {
             writes,
             session_id,
             title,
+            quoting,
             gate,
             emit,
             id: id.clone(),
@@ -223,6 +271,7 @@ impl PtyHub {
                 session_id: e.session_id.clone(),
                 exited: lock(&e.gate).exited,
                 title: e.title.clone(),
+                quoting: e.quoting,
             })
             .collect();
         all.sort_by(|a, b| a.id.len().cmp(&b.id.len()).then_with(|| a.id.cmp(&b.id)));
@@ -247,6 +296,11 @@ impl PtyHub {
             }
         }
         Ok(())
+    }
+
+    /// Whether `id` is one of the hub's terminals.
+    pub fn has(&self, id: &str) -> bool {
+        lock(&self.ptys).contains_key(id)
     }
 
     pub fn close(&self, id: &str) {
@@ -320,7 +374,8 @@ mod tests {
                 cols: 80,
                 rows: 24,
             };
-            hub.open_session("s", spec, Arc::clone(&emit)).unwrap();
+            hub.open_session("s", spec, Arc::clone(&emit), Runs::Agent)
+                .unwrap();
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
         let started = std::time::Instant::now();

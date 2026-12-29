@@ -287,6 +287,7 @@ impl AgentState {
         &self,
         req: StartRequest,
         settings: Option<Value>,
+        config_dir: Option<PathBuf>,
         init_git: bool,
     ) -> Result<String, String> {
         if req.agent_id.is_some() {
@@ -295,7 +296,9 @@ impl AgentState {
         let (host, claude) = self.get();
         let claude = claude.as_deref().ok_or(AGENT_NOT_FOUND)?;
         let cwd = req.cwd.clone();
-        host.start_with(req, claude, settings, || git_init_notice(&cwd, init_git))
+        host.start_in(req, claude, settings, config_dir, || {
+            git_init_notice(&cwd, init_git)
+        })
     }
 
     pub fn host(&self) -> &AgentHost {
@@ -309,10 +312,11 @@ impl AgentState {
         rewind: bool,
         consent: &dyn Consent,
         settings: Option<Value>,
+        config_dir: Option<PathBuf>,
     ) -> Result<ForkAnswer, String> {
         let (host, claude) = self.get();
         let claude = claude.as_deref().ok_or(AGENT_NOT_FOUND)?;
-        host.fork(key, uuid, rewind, consent, claude, settings)
+        host.fork_in(key, uuid, rewind, consent, claude, settings, config_dir)
     }
 
     pub fn list(&self) -> Vec<LiveSession> {
@@ -468,7 +472,7 @@ FAKE_SHARED=fake-profile FAKE_LOGIN_ONLY=fake-value /bin/sh -c \"$3\"\n";
     fn start_without_claude_is_a_clear_error() {
         let state =
             AgentState::new(|| build_host(&env(vec![]), PathBuf::from("main.js"), |_, _| {}));
-        let err = state.start(request(), None, true).unwrap_err();
+        let err = state.start(request(), None, None, true).unwrap_err();
         assert_eq!(err, AGENT_NOT_FOUND);
         assert!(state.list().is_empty());
         assert!(state.host().list().is_empty());
@@ -519,7 +523,9 @@ mod state_tests {
     #[test]
     fn forking_needs_the_agent_cli() {
         let state = AgentState::new(|| (idle_host(), None));
-        let err = state.fork("s-1", UUID, false, &Refuse, None).unwrap_err();
+        let err = state
+            .fork("s-1", UUID, false, &Refuse, None, None)
+            .unwrap_err();
         assert_eq!(err, AGENT_NOT_FOUND);
         assert_eq!(state.history("s-1").unwrap_err(), "unknown session s-1");
     }
@@ -582,7 +588,9 @@ mod state_tests {
     #[test]
     fn forking_an_unknown_session_is_refused() {
         let state = AgentState::new(|| (idle_host(), Some(PathBuf::from("/fake/bin/agent"))));
-        let err = state.fork("s-9", UUID, true, &Refuse, None).unwrap_err();
+        let err = state
+            .fork("s-9", UUID, true, &Refuse, None, None)
+            .unwrap_err();
         assert_eq!(err, "unknown session s-9");
         assert!(state.host().list().is_empty());
     }

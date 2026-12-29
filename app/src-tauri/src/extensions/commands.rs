@@ -234,7 +234,7 @@ fn open_terminal(
     let state = app.try_state::<AppState>().ok_or_else(starting)?;
     state
         .ptys()
-        .open_command(spec, title)
+        .open_command(spec, title, crate::pty::Runs::Agent)
         .map_err(|_| JobError::from(RunError::Spawn))
 }
 

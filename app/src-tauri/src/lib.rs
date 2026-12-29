@@ -13,10 +13,12 @@ pub mod known_folder;
 mod links;
 mod menu;
 mod notify;
+mod notify_channel;
 pub mod open_with;
 pub mod outside;
 mod profiles;
 mod pty;
+pub mod session_folders;
 mod settings;
 pub mod shell;
 mod state;
@@ -71,11 +73,14 @@ pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
 pub use peroun_pty::PtySpec;
 pub use profiles::{
-    Models, Profile, ProfileKind, ProfileStore, keep_env, key_helper_path, settings_for,
+    AccountSignIn, Models, Profile, ProfileKind, ProfileStore, keep_env, key_helper_path,
+    settings_for,
 };
-pub use pty::{Emit, PtyEvent, PtyHub, PtyInfo, ResumeError, resume_spec};
+pub use pty::{
+    Emit, PtyEvent, PtyHub, PtyInfo, Quoting, ResumeError, Runs, quoting_for, resume_spec,
+};
 pub use settings::load_worktree_rules;
-pub use state::{AppState, IndexStatus};
+pub use state::{AppState, IndexStatus, Root, read_notify_others};
 
 pub const NOT_AVAILABLE: &str = "Not available yet";
 
@@ -151,7 +156,24 @@ pub fn run() {
         .setup(|app| {
             extensions::record_main_thread();
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
-            let state = AppState::open(data_dir, &peroun_paths::Env::current());
+            let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+            let profiles = ProfileStore::new(
+                &app.path()
+                    .app_data_dir()
+                    .map_err(|e| e.to_string())?
+                    .join("profiles.json"),
+                Box::new(peroun_secrets::KeyringStore),
+            );
+            let state = AppState::open(
+                data_dir,
+                &peroun_paths::Env::current(),
+                &profiles.account_roots(),
+            );
+            let notify_others = std::sync::Arc::clone(&state.notify_others);
+            notify_others.store(
+                read_notify_others(&config_dir),
+                std::sync::atomic::Ordering::SeqCst,
+            );
             let handle = app.handle().clone();
             state.start_background(move |report| {
                 let _ = handle.emit("index-updated", report);
@@ -165,8 +187,24 @@ pub fn run() {
                 extensions::commands::build_core(ext_app.clone())
             }));
             extensions::commands::start_ticks(app.handle().clone());
-            let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
             let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            let (asked, told) = (app.handle().clone(), app.handle().clone());
+            let channel_dir = app_data.clone();
+            std::thread::spawn(move || {
+                notify_channel::start(
+                    channel_dir,
+                    move |tab| {
+                        asked
+                            .try_state::<AppState>()
+                            .is_some_and(|s| s.ptys().has(tab))
+                    },
+                    notify_others,
+                    move |tab, kind| {
+                        let attention = serde_json::json!({ "tab": tab, "kind": kind });
+                        let _ = told.emit("terminal-attention", attention);
+                    },
+                );
+            });
             app.manage(state::config_state(&app_data, &config_dir));
             config::watch::start(app.handle());
             app.manage(agents::AgentsState::load(config_dir.clone()));
@@ -190,15 +228,7 @@ pub fn run() {
             app.manage(editor::guard::GuardState::default());
             app.manage(editor::lsp::LspState::default());
             app.manage(editor::search::SearchRuns::default());
-            let profiles_path = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| e.to_string())?
-                .join("profiles.json");
-            app.manage(ProfileStore::new(
-                &profiles_path,
-                Box::new(peroun_secrets::KeyringStore),
-            ));
+            app.manage(profiles);
             let events = app.handle().clone();
             let script = agent::sidecar_script(app.path().resource_dir().ok().as_deref());
             app.manage(agent::AgentState::new(move || {
@@ -262,6 +292,14 @@ pub fn run() {
             ipc::profiles_list,
             ipc::profile_save,
             ipc::profile_delete,
+            agents::account::profiles_default_get,
+            agents::account::profiles_default_set,
+            agents::account::account_auth_status,
+            agents::account::account_sign_in_choices,
+            agents::account::account_sign_in,
+            agents::account::account_sign_in_cancel,
+            agents::account::account_sign_in_terminal,
+            agents::account::account_sign_out,
             ipc::worktree_rule,
             ipc::worktree_create,
             ipc::resolve_path,
@@ -278,6 +316,7 @@ pub fn run() {
             files::workspace_files,
             changes::git_changes,
             changes::git_file_diff,
+            session_folders::session_folders_state,
             shell::pty_open_shell,
             notify::notify_send,
             extensions::commands::ext_folders,
@@ -337,10 +376,29 @@ pub fn run() {
             editor::save::editor_open,
             editor::save::editor_save,
             editor::save::editor_compare,
+            editor::save::editor_save_as,
+            editor::files::files_create,
+            editor::files::files_rename,
+            editor::files::files_delete,
             editor::tree::files_list,
             editor::search::files_search,
             editor::git::git_status,
             editor::git::git_file_diff_side,
+            editor::scm::git_stage,
+            editor::scm::git_unstage,
+            editor::scm::git_discard,
+            editor::scm::git_stage_hunk,
+            editor::scm::git_unstage_hunk,
+            editor::scm::git_discard_hunk,
+            editor::scm::git_repo_state,
+            editor::scm::git_commit,
+            editor::scm::git_branches,
+            editor::scm::git_switch,
+            editor::scm::git_create_branch,
+            editor::scm::git_push,
+            editor::scm::git_pull,
+            editor::scm::git_fetch,
+            editor::scm::git_step_cancel,
             editor::lsp::lsp_languages,
             editor::lsp::lsp_folders,
             editor::lsp::lsp_set_folder,
@@ -370,6 +428,11 @@ pub fn run() {
             agent::acp::agent_set_agent_mode,
             agent::acp::agent_set_config,
             agent::acp::agent_authenticate,
+            agents::signin::agents_auth_status,
+            agents::signin::agents_sign_in,
+            agents::signin::agents_sign_in_terminal,
+            agents::signin::agents_sign_out,
+            agents::signin::agent_sign_in_terminal,
             config::config_overview,
             config::config_stamps,
             config::config_preview,
@@ -394,7 +457,11 @@ pub fn run() {
             config::config_hook_session_sample,
             config::config_move_key,
             config::config_other_agents,
-            config::config_other_text
+            config::config_other_text,
+            config::notify_hooks::notify_hooks_preview,
+            config::notify_hooks::notify_hooks_apply,
+            config::notify_hooks::notify_hooks_state,
+            config::notify_hooks::notify_others_set
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

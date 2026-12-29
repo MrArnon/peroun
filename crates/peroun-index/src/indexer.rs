@@ -28,7 +28,7 @@ pub struct SyncReport {
 #[derive(Debug)]
 pub struct Indexer {
     store: Store,
-    projects_dir: PathBuf,
+    projects_dirs: Vec<PathBuf>,
     chunk_bytes: u64,
     errors: Vec<(PathBuf, String)>,
 }
@@ -53,9 +53,14 @@ impl From<anyhow::Error> for Failure {
 
 impl Indexer {
     pub fn new(store: Store, projects_dir: PathBuf) -> Self {
+        Self::with_dirs(store, vec![projects_dir])
+    }
+
+    /// An indexer over several projects folders, the first the owner's own.
+    pub fn with_dirs(store: Store, projects_dirs: Vec<PathBuf>) -> Self {
         Self {
             store,
-            projects_dir,
+            projects_dirs,
             chunk_bytes: CHUNK_BYTES,
             errors: Vec::new(),
         }
@@ -63,6 +68,13 @@ impl Indexer {
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// Indexes `dir` too from the next sync on.
+    pub fn add_dir(&mut self, dir: PathBuf) {
+        if !self.projects_dirs.contains(&dir) {
+            self.projects_dirs.push(dir);
+        }
     }
 
     /// Files skipped by the most recent sync because of an I/O error, with the error text.
@@ -90,7 +102,14 @@ impl Indexer {
     ) -> Result<SyncReport> {
         self.errors.clear();
         self.ensure_parser_version()?;
-        let files = discover(&self.projects_dir)?;
+        let mut files = Vec::new();
+        for (i, dir) in self.projects_dirs.iter().enumerate() {
+            match discover(dir) {
+                Ok(found) => files.extend(found),
+                Err(e) if i == 0 => return Err(e.into()),
+                Err(_) => {}
+            }
+        }
         let mut report = SyncReport::default();
         let present: HashSet<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
         let total = u32::try_from(files.len()).unwrap_or(u32::MAX);
@@ -100,7 +119,8 @@ impl Indexer {
             progress(u32::try_from(i + 1).unwrap_or(u32::MAX), total);
         }
         for tracked in self.store.tracked_files()? {
-            if tracked.starts_with(&self.projects_dir) && !present.contains(&tracked) {
+            let ours = self.projects_dirs.iter().any(|d| tracked.starts_with(d));
+            if ours && !present.contains(&tracked) {
                 self.store.remove_file(&tracked)?;
                 report.files_removed += 1;
             }
@@ -111,14 +131,14 @@ impl Indexer {
     /// Syncs only the given files. Passing exactly the projects directory (as the watcher does
     /// after an error or rescan) performs a full [`Indexer::sync_all`].
     pub fn sync_paths(&mut self, paths: &[PathBuf]) -> Result<SyncReport> {
-        if paths.contains(&self.projects_dir) {
+        if self.projects_dirs.iter().any(|d| paths.contains(d)) {
             return self.sync_all();
         }
         self.errors.clear();
         self.ensure_parser_version()?;
         let mut report = SyncReport::default();
         for path in paths {
-            let Some(file) = classify(&self.projects_dir, path) else {
+            let Some(file) = self.projects_dirs.iter().find_map(|d| classify(d, path)) else {
                 continue;
             };
             if path.is_file() {

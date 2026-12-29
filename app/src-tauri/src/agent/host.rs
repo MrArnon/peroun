@@ -485,6 +485,18 @@ impl AgentHost {
         settings: Option<Value>,
         before: impl FnOnce() -> Option<String>,
     ) -> Result<String, String> {
+        self.start_in(req, claude, settings, None, before)
+    }
+
+    /// As [`AgentHost::start_with`], the agent given `config_dir` as its configuration folder.
+    pub fn start_in(
+        &self,
+        req: StartRequest,
+        claude: &Path,
+        settings: Option<Value>,
+        config_dir: Option<PathBuf>,
+        before: impl FnOnce() -> Option<String>,
+    ) -> Result<String, String> {
         if req.agent_id.is_some() {
             return Err(crate::NOT_AVAILABLE.to_string());
         }
@@ -506,7 +518,10 @@ impl AgentHost {
             .and_then(|s| s["model"].as_str())
             .map(str::to_string);
         let key = self.add_session(&sidecar, &req, None, model, notice);
-        let params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
+        let mut params = start_params(&key, &req, claude, settings, &self.shared.inherit_env);
+        if let Some(dir) = config_dir {
+            params["configDir"] = json!(dir.to_string_lossy());
+        }
         let result = self.shared.request(&sidecar, "session/start", params);
         self.started(key, result)
     }
@@ -765,23 +780,32 @@ impl AgentHost {
 
     /// What an agent says about itself, from a short-lived process the sidecar starts.
     pub fn describe_agent(&self, launch: &Launch, cwd: &Path) -> Result<Value, String> {
-        self.agent_request("agent/describe", launch, cwd, AGENT_DESCRIBE_TIMEOUT)
+        let timeout = AGENT_DESCRIBE_TIMEOUT;
+        self.agent_request("agent/describe", launch, cwd, json!({}), timeout)
     }
 
     /// The agent's own list of its sessions, from a short-lived process the sidecar starts.
     pub fn list_agent_sessions(&self, launch: &Launch, cwd: &Path) -> Result<Value, String> {
-        self.agent_request("agent/listSessions", launch, cwd, AGENT_LIST_TIMEOUT)
+        let timeout = AGENT_LIST_TIMEOUT;
+        self.agent_request("agent/listSessions", launch, cwd, json!({}), timeout)
     }
 
-    fn agent_request(
+    /// A request to a short-lived agent process; `extra`'s fields join `{ agent, cwd }`.
+    pub(crate) fn agent_request(
         &self,
         method: &str,
         launch: &Launch,
         cwd: &Path,
+        extra: Value,
         timeout: Duration,
     ) -> Result<Value, String> {
         let sidecar = self.ensure_sidecar()?;
-        let params = json!({ "agent": agent_params(launch), "cwd": cwd.to_string_lossy() });
+        let mut params = json!({ "agent": agent_params(launch), "cwd": cwd.to_string_lossy() });
+        if let (Some(all), Value::Object(more)) = (params.as_object_mut(), extra) {
+            for (name, value) in more {
+                all.entry(name).or_insert(value);
+            }
+        }
         let timeout = self.shared.scaled(timeout);
         self.shared
             .request_within(&sidecar, method, params, timeout)
@@ -848,7 +872,7 @@ impl AgentHost {
         Ok(session
             .history
             .iter()
-            .map(|(seq, event)| json!({ "seq": seq, "event": event }))
+            .map(|(seq, event)| json!({ "seq": seq, "event": for_page(event.clone()) }))
             .collect())
     }
 
@@ -873,6 +897,21 @@ impl AgentHost {
         consent: &dyn Consent,
         claude: &Path,
         settings: Option<Value>,
+    ) -> Result<ForkAnswer, String> {
+        self.fork_in(key, uuid, rewind, consent, claude, settings, None)
+    }
+
+    /// As [`AgentHost::fork`], the new session given `config_dir` as its configuration folder.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fork_in(
+        &self,
+        key: &str,
+        uuid: &str,
+        rewind: bool,
+        consent: &dyn Consent,
+        claude: &Path,
+        settings: Option<Value>,
+        config_dir: Option<PathBuf>,
     ) -> Result<ForkAnswer, String> {
         if let Some(reason) = self.unusable(key, uuid, "forked")? {
             return Ok(ForkAnswer::Unavailable { reason });
@@ -901,7 +940,7 @@ impl AgentHost {
             profile_id: source.profile_id,
             agent_id: source.agent_id,
         };
-        let forked = self.start(req, claude, settings)?;
+        let forked = self.start_in(req, claude, settings, config_dir, || None)?;
         Ok(ForkAnswer::Forked {
             session: self.session(&forked)?,
             rewound,
@@ -1263,6 +1302,7 @@ impl Shared {
 
     fn emit_event(&self, key: &str, event: Value, seq: u64) {
         if !self.stopping.load(Ordering::SeqCst) {
+            let event = for_page(event);
             (self.emit)(
                 "agent-event",
                 json!({ "sessionKey": key, "event": event, "seq": seq }),
@@ -1672,6 +1712,23 @@ fn is_profile(req: &StartRequest) -> bool {
     req.profile_id
         .as_deref()
         .is_some_and(|id| id != crate::profiles::INHERIT_ID)
+}
+
+/// A sign-in method's arguments and variables stay in the core: the page never gets them.
+pub(crate) fn without_method_launch(methods: &mut Value) {
+    for method in methods.as_array_mut().into_iter().flatten() {
+        if let Some(fields) = method.as_object_mut() {
+            fields.remove("args");
+            fields.remove("env");
+        }
+    }
+}
+
+fn for_page(mut event: Value) -> Value {
+    if event["kind"] == "authRequired" {
+        without_method_launch(&mut event["methods"]);
+    }
+    event
 }
 
 fn start_params(

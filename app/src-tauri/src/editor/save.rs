@@ -402,6 +402,32 @@ pub async fn editor_save(
     .await
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SavedAs {
+    Saved {
+        id: String,
+        path: String,
+        base: EditBase,
+    },
+    Cancelled,
+}
+
+#[tauri::command]
+pub fn editor_save_as(
+    id: String,
+    text: String,
+    line_ends: WriteEnds,
+    dirty: Vec<String>,
+) -> Result<SavedAs, String> {
+    let _ = (id, text, line_ends, dirty);
+    Err(crate::NOT_AVAILABLE.to_string())
+}
+
 #[tauri::command]
 pub async fn editor_compare(
     app: AppHandle,

@@ -267,7 +267,9 @@ pub async fn agents_describe<R: Runtime>(app: AppHandle<R>, id: String) -> Resul
         let launch = consented_launch(&agents, &NativeConsent::new(app.clone()), &id, true)?;
         let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-        state.host().describe_agent(&launch, &data)
+        let mut answer = state.host().describe_agent(&launch, &data)?;
+        crate::agent::host::without_method_launch(&mut answer["authMethods"]);
+        Ok(answer)
     })
     .await
     .map_err(|e| e.to_string())?

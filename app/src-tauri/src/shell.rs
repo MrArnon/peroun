@@ -66,7 +66,9 @@ pub async fn pty_open_shell(
         let state = app
             .try_state::<AppState>()
             .ok_or_else(|| "Peroun is still starting".to_string())?;
-        state.ptys().open_command(spec, title)
+        state
+            .ptys()
+            .open_command(spec, title, crate::pty::Runs::Shell)
     })
     .await
     .map_err(|e| e.to_string())?

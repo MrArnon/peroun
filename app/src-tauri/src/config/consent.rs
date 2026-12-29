@@ -68,7 +68,7 @@ fn shown(s: &str) -> String {
 // GTK's async path reports button responses, not labels, so the blocking call is used there; it
 // hands the dialog to the thread running GTK and waits.
 #[cfg(all(unix, not(target_os = "macos")))]
-fn ask(app: &AppHandle, title: &str, body: String, ok: &str) -> bool {
+pub(crate) fn ask(app: &AppHandle, title: &str, body: String, ok: &str) -> bool {
     if !off_main_thread(app) {
         return false;
     }
@@ -87,7 +87,7 @@ fn ask(app: &AppHandle, title: &str, body: String, ok: &str) -> bool {
 }
 
 #[cfg(not(all(unix, not(target_os = "macos"))))]
-fn ask(app: &AppHandle, title: &str, body: String, ok: &str) -> bool {
+pub(crate) fn ask(app: &AppHandle, title: &str, body: String, ok: &str) -> bool {
     if !off_main_thread(app) {
         return false;
     }

@@ -16,7 +16,9 @@ pub use user_shell::{ShellProgram, user_shell};
 /// believes it is nested inside that session, or talks to the parent's IDE and message channel.
 /// Taken from the environment `claude` 2.1.355 gives its tools, less the names the user's own
 /// settings set; every name is also in the CLI's string table. Re-derive on a CLI upgrade.
-pub const NESTED_SESSION_VARS: [&str; 14] = [
+/// `PEROUN_TERMINAL_TAB` is Peroun's own: a Peroun started in one of its terminals never hands
+/// that tab to its other children.
+pub const NESTED_SESSION_VARS: [&str; 15] = [
     "CLAUDECODE",
     "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CODE_SSE_PORT",
@@ -31,6 +33,7 @@ pub const NESTED_SESSION_VARS: [&str; 14] = [
     "CLAUDE_PID",
     "CLAUDE_EFFORT",
     "AI_AGENT",
+    "PEROUN_TERMINAL_TAB",
 ];
 
 /// Case-insensitive, as Windows compares variable names.
