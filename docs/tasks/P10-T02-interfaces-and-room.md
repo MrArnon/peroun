@@ -296,6 +296,15 @@ export function move(from: string, to: string): void;                    // edit
 - Per-lane stub tests, deleted by their lanes: `app/ui/tests/interfaces-10/lane-{b,d,e,g,n}.test.ts`,
   `app/src-tauri/tests/stubs_10_{a,c,f,n}.rs`, `sidecar/tests/stubs-10.test.ts`.
 
+## Record
+
+- **Room.** By the gate's measure (`xtask::budget`'s encoder): the first chunk at the base
+  (`e9dc299d`) is 172,851 B; with only the Markdown syntax moved after the first paint, 166,677 B
+  (the move frees 6,174 B); with this task's wires, 167,465 B, so the wires cost 788 B of their
+  800 B. The cap of 173,610 B leaves 6,145 B; after the lanes' allowances (770 B), 5,375 B of
+  reserve. The initial CSS is 10,386 B with the moved diff rules. The `markdownGfm` chunk is
+  6.8 KiB of 8.
+
 ## Steps
 
 - [ ] Types, constants, commands, stubs, registries, wires, consent, the CSS move, manifests,
