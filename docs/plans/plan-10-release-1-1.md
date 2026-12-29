@@ -23,7 +23,7 @@ and `windows-sys` from the lock join `peroun-git` and `peroun-edit`. No new UI o
 dependency.
 
 **Base:** local `main` at `9310764b` (1.0.0 released and merged). P10-S1, P10-T02, every lane and
-P10-T18 start from it or from the integration branch made from it.
+P10-T19 start from it or from the integration branch made from it.
 
 **Spec:** `docs/specs/2027-01-05-release-1-1.md` (decided under the owner's delegation, with its
 [Research](../specs/2027-01-05-release-1-1.md#research) giving each bug's cause,
@@ -32,10 +32,10 @@ P10-T18 start from it or from the integration branch made from it.
 [Budgets](../specs/2027-01-05-release-1-1.md#budgets) and the
 [Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)).
 
-**The release rule (the owner's, binding).** P10-T18 tags v1.1.0 on a remote branch
+**The release rule (the owner's, binding).** P10-T19 tags v1.1.0 on a remote branch
 `release/1.1.0` and runs the release workflow there, which publishes a tag off `main` as a
 pre-release. The remote `main`, the tap, the bucket and the README's download links stay on 1.0.0
-until the owner merges; P10-T18 does not push `main` or update them. The owner is asked to look only
+until the owner merges; P10-T19 does not push `main` or update them. The owner is asked to look only
 once everything is checked and on `release/1.1.0`.
 
 ## Global Constraints
@@ -102,7 +102,7 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
    `rename_never_replaces_a_file`, `rename_never_replaces_a_folder`,
    `known_and_session_folders_are_never_moved_or_deleted`, `nested_repositories_are_never_deleted`.
 6. Tabs follow a rename or a move, unsaved text included: P10-T02
-   `retarget_moves_tabs_by_file_and_folder`; P10-T09 `rename_retargets_open_tabs`; P10-T18
+   `retarget_moves_tabs_by_file_and_folder`; P10-T09 `rename_retargets_open_tabs`; P10-T19
    `a_move_retargets_an_open_editor_end_to_end`.
 7. A sign-in terminal runs only the consented program with the method the core recorded, after a
    native question, and refuses trust and loader variables: P10-T12
@@ -114,11 +114,11 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
 9. Every new limit is a named constant tested at N and N + 1 (P10-T02
    `release_limits_match_the_spec`, and each task's cap tests).
 10. Nothing new loads at start and initial JS ends within the cap (P10-T02
-    `new_slots_are_lazy`; P10-T18's fresh-load check and bundle table).
+    `new_slots_are_lazy`; P10-T19's fresh-load check and bundle table).
 11. A reply's file link opens only a file inside a known folder, and never navigates: P10-T17
     `outside_paths_stay_text`, `other_schemes_stay_inert`, `escaped_separators_refuse_the_target`.
 12. The release follows the owner's rule: nothing reaches remote `main`, the tap, the bucket or the
-    README's download links, and the release is published as a pre-release (P10-T18's steps).
+    README's download links, and the release is published as a pre-release (P10-T19's steps).
 
 ## Owner decisions
 
@@ -128,7 +128,7 @@ the end; ask me to take a look only when everything is checked and merged to the
 Every other call is the coordinator's under that delegation, recorded in the spec's
 [Decisions](../specs/2027-01-05-release-1-1.md#decisions); its
 [Not in this plan](../specs/2027-01-05-release-1-1.md#not-in-this-plan) and
-[What is left](../specs/2027-01-05-release-1-1.md#what-is-left) go to `P10-T19`. P10-S1's rulings
+[What is left](../specs/2027-01-05-release-1-1.md#what-is-left) go to `P10-T20`. P10-S1's rulings
 amend the spec, this plan and the task files before the lanes start.
 
 ## Lanes
@@ -150,7 +150,7 @@ lane run in the order listed, and `depends_on` records that order.
 | I — the message box and the model list | P10-T15 | `app/ui/src/chat/{Composer.tsx,slashMatch.ts,composer-extras.css}`, `sidecar/src/claude/backend.ts`; tests: new `app/ui/tests/p10-composer/**`, `sidecar/tests/models-sooner.test.ts` |
 | J — the plugins marker | P10-T16 | `app/ui/src/workspace/{mcpWatch,mcpProblems}.ts`, new `app/ui/src/workspace/mcpRecheck.ts`, `app/ui/src/workspace/ActivityBar.tsx`, `app/ui/src/extensions/ExtensionsView.tsx`, `app/ui/src/extensions/mcp/**`; tests: new `app/ui/tests/p10-mcp/**` |
 | K — file links in replies | P10-T17 | `app/ui/src/MarkdownText.tsx`, `app/ui/src/chat/{links.ts,FileLink.tsx}`, `app/src-tauri/src/{links,commands}.rs`, `app/src-tauri/src/ipc.rs` (its `resolve_path` only); tests: new `app/ui/tests/p10-links/**`, `app/src-tauri/tests/chat_links.rs` |
-| — (after the lanes) | P10-T18 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
+| — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
 Each feature task also adds its own `changelog.d/<name>.<kind>.md`; the names differ.
 
@@ -161,7 +161,7 @@ in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have 
 
 Order: P10-S1 starts on `main` at `9310764b`; P10-T02 after P10-S1 on an integration branch
 `lane/p10-int` made from `main`. Then lanes A to K start at once from it. Each lane merges into
-`lane/p10-int` after its own final `cargo xtask check` on a rebase onto it. P10-T18 starts after all
+`lane/p10-int` after its own final `cargo xtask check` on a rebase onto it. P10-T19 starts after all
 lanes have merged and releases from `lane/p10-int` pushed as `release/1.1.0`; local and remote
 `main` stay as they are until the owner merges.
 
@@ -188,7 +188,7 @@ Cross-lane facts that hold without shared files:
 - The Trash and the consent: `peroun_edit::files::{Trash, SystemTrash}` (types from P10-T02,
   `SystemTrash` from lane C) and `editor/consent.rs` (real from P10-T02). Lane A's discards take a
   `&dyn Trash` and a `&dyn EditConsent` and test with fakes; production passes `SystemTrash` and
-  `NativeConsent`, which meet first in P10-T18's `a_discard_uses_the_system_trash_end_to_end` (on
+  `NativeConsent`, which meet first in P10-T19's `a_discard_uses_the_system_trash_end_to_end` (on
   the hosted runners).
 - P10-T02 wires every call another lane's stub answers, so no lane edits a caller:
   - `Workspace.tsx` keeps the marker's rows in `workspace/mcpWatch.ts` (moved unchanged; lane J
@@ -227,7 +227,7 @@ Cross-lane facts that hold without shared files:
 - Release files: `CHANGELOG.md`, `changelog.d/**`, version files, `README.md`, `docs/images/**`,
   `CONTEXT.md`, `docs/architecture.md`, `docs/tasks/README.md` (the progress table `cargo xtask
   tasks` writes), `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `app/ui/src/demo/**` and
-  `app/ui/tests/demo/**` (new scene ids only, prefixed `p10-`): P10-T18 only.
+  `app/ui/tests/demo/**` (new scene ids only, prefixed `p10-`): P10-T19 only.
 
 ---
 
@@ -284,7 +284,7 @@ manifests and budgets, the trash test switch. **Tests:** `release_limits_match_t
 ### P10-T05: Diff lines and scroll in Changes (lane B, first)
 
 **Tests:** `the_diff_column_spans_the_longest_line`, `a_new_file_starts_at_the_left`,
-`a_width_change_scrolls_to_the_left`, `chat_diffs_share_the_rule`; the widths in P10-T18's headless
+`a_width_change_scrolls_to_the_left`, `chat_diffs_share_the_rule`; the widths in P10-T19's headless
 round.
 
 ### P10-T06: Stage, unstage and discard in the Changes view (lane B)
@@ -342,7 +342,7 @@ round.
 **Tests:** `a_moved_terminal_keeps_its_object_and_screen`,
 `a_parked_terminal_is_disposed_after_the_limit`, `closing_a_tab_releases_at_once`,
 `the_host_has_the_terminal_background_from_the_start`, `a_taken_terminal_fits_and_sends_its_size`;
-the move in P10-T18's headless round.
+the move in P10-T19's headless round.
 
 ### P10-T11: Dropping files on a terminal (lane E)
 
@@ -390,7 +390,7 @@ the move in P10-T18's headless round.
 `effort_joins_the_model_menu_when_tight`, `the_mode_pill_keeps_its_name_when_icon_only`,
 `a_hidden_box_is_measured_when_shown`, `a_width_change_measures_again`,
 `paste_keeps_text_and_image`, `paste_of_names_only_attaches`; the row at 180 to 300 px and four
-panes at 900×700 in P10-T18's headless round.
+panes at 900×700 in P10-T19's headless round.
 
 ### P10-T16: The plugins marker explains itself (lane J)
 
@@ -410,7 +410,7 @@ panes at 900×700 in P10-T18's headless round.
 `outside_paths_stay_text`, `other_schemes_stay_inert`, `windows_file_urls_with_drives_and_shares`
 (hosted Windows runner), `the_link_menu_works_on_target_links`.
 
-### P10-T18: Verification and 1.1.0 (after the lanes)
+### P10-T19: Verification and 1.1.0 (after the lanes)
 
 - [ ] Gates on `lane/p10-int`; the cross-lane tests (`a_discard_uses_the_system_trash_end_to_end`
   on the hosted runners, `commit_and_push_with_a_failing_hook_end_to_end`,
@@ -429,6 +429,6 @@ panes at 900×700 in P10-T18's headless round.
 
 ## Deferred
 
-`P10-T19` (planned): the spec's What is left. Plans 5b (`P5-T20`) and 6b (`P6-T14`) keep the tasks
+`P10-T20` (planned): the spec's What is left. Plans 5b (`P5-T20`) and 6b (`P6-T14`) keep the tasks
 the spec's [Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
 does not name; `P4-T38`, `P8-T27` and `P9-T17` keep their rows.

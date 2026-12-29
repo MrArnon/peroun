@@ -76,7 +76,7 @@ UI, `app/ui/tests/p10-composer/`: `descriptions_match_after_names`, `every_word_
 effort pill), `effort_joins_the_model_menu_when_tight`, `the_mode_pill_keeps_its_name_when_icon_only`,
 `a_hidden_box_is_measured_when_shown`, `a_width_change_measures_again`, `paste_keeps_text_and_image`,
 `paste_of_names_only_attaches`. The row at 180, 240 and 300 px and four panes at 900×700 are
-P10-T18's headless checks.
+P10-T19's headless checks.
 
 ## Steps
 

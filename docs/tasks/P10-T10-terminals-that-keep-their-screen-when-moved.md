@@ -64,7 +64,7 @@ it, fake timers: `a_moved_terminal_keeps_its_object_and_screen` (a tab moved bet
 one `Terminal` made, none disposed, its element in the new pane, `open` called once),
 `a_parked_terminal_is_disposed_after_the_limit` (disposed at 10,000 ms, not at 9,999),
 `closing_a_tab_releases_at_once`, `the_host_has_the_terminal_background_from_the_start`,
-`a_taken_terminal_fits_and_sends_its_size` (a resize only when the size changed). P10-T18's
+`a_taken_terminal_fits_and_sends_its_size` (a resize only when the size changed). P10-T19's
 headless round moves a real terminal and reads its screen (P10-S1 E6's method).
 
 ## Steps
