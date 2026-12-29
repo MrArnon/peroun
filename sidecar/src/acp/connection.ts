@@ -65,7 +65,11 @@ const PROTOCOL_VERSION = 1;
 
 export const INITIALIZE_PARAMS = (version: string): object => ({
   protocolVersion: PROTOCOL_VERSION,
-  clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+  clientCapabilities: {
+    fs: { readTextFile: false, writeTextFile: false },
+    terminal: false,
+    auth: { terminal: true },
+  },
   clientInfo: { name: "peroun", title: "Peroun", version },
 });
 
