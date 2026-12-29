@@ -119,7 +119,12 @@ function LinkMenu({ at, path, line, openFile, onClose }: LinkMenuProps) {
     { key: "default", label: "Open in the default app", run: throughViewer(viewerOpenDefault) },
     ...openWithChoices(() => viewerOpen(path).then((f) => f.id), setNotice),
     { key: "reveal", label: "Show in folder", run: attempt(() => revealPath(path)) },
-    { key: "copy", label: "Copy path", run: attempt(() => navigator.clipboard.writeText(path)) },
+    {
+      key: "copy",
+      label: "Copy path",
+      hint: path,
+      run: attempt(() => navigator.clipboard.writeText(path)),
+    },
   ];
   if (openFile) {
     const run = () => openFile(path, line === null ? {} : { line });
