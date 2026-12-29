@@ -94,6 +94,7 @@ export const props = (over: Partial<ExplorerProps> = {}): ExplorerProps => ({
   folders: [ROOT, OTHER],
   onFolder: vi.fn(),
   openFile: vi.fn(),
+  onRetarget: vi.fn(),
   epoch: 0,
   visible: true,
   ...over,

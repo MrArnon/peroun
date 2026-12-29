@@ -22,7 +22,7 @@ use base64::engine::general_purpose::STANDARD;
 use peroun_lib::{
     AgentHost, AttachmentKind, AttachmentStore, Consent, ConsentRequest, Emit, FileListCache,
     ForkAnswer, Profile, ProfileKind, ProfileStore, PromptInput, PtyEvent, PtyHub, RewindAnswer,
-    SidecarSpec, StartRequest, Taken, git_changes_with, git_file_diff_with, mention,
+    Runs, SidecarSpec, StartRequest, Taken, git_changes_with, git_file_diff_with, mention,
 };
 use peroun_paths::Env;
 use peroun_secrets::MemoryStore;
@@ -1312,7 +1312,7 @@ fn shell_terminal_starts_in_the_folder() {
     let hub = PtyHub::default();
     hub.set_command_emit(emit);
     let id = hub
-        .open_command(spec, title.clone())
+        .open_command(spec, title.clone(), Runs::Shell)
         .expect("the shell did not start");
     // The window attaches with its first resize; output waits until then.
     hub.resize(&id, 80, 24).unwrap();

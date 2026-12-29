@@ -43,7 +43,15 @@ const fileDiff = (path: string, over: Partial<FileDiff> = {}): FileDiff => ({
 const oneHunk = (lines: DiffLine[]): FileDiff =>
   fileDiff("src/a.ts", {
     hunks: [
-      { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, header: "@@ -1,2 +1,2 @@", lines },
+      {
+        id: "0000000000000000",
+        oldStart: 1,
+        oldLines: 2,
+        newStart: 1,
+        newLines: 2,
+        header: "@@ -1,2 +1,2 @@",
+        lines,
+      },
     ],
   });
 

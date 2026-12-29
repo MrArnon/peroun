@@ -49,6 +49,8 @@ const DESCRIPTION: AgentDescription = {
   closeSession: false,
   images: false,
   authMethods: [],
+  authStatus: false,
+  logout: false,
 };
 
 const recordingSession = (calls: Recorded[], optional: boolean): AgentSession => {

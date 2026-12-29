@@ -35,6 +35,7 @@ fn op_of(v: &Value) -> char {
 
 fn hunk_of(v: &Value) -> Hunk {
     Hunk {
+        id: String::new(),
         old_start: num(&v["oldStart"]),
         old_lines: num(&v["oldLines"]),
         new_start: num(&v["newStart"]),
@@ -137,6 +138,7 @@ fn built(old_start: u32, new_start: u32, ops: &[(char, &str)]) -> Hunk {
     let old_lines = u32::try_from(ops.iter().filter(|(op, _)| *op != '+').count()).unwrap();
     let new_lines = u32::try_from(ops.iter().filter(|(op, _)| *op != '-').count()).unwrap();
     Hunk {
+        id: String::new(),
         old_start,
         old_lines,
         new_start,

@@ -374,9 +374,20 @@ test("describe_reports_capabilities", SLOW, async () => {
         name: "Fake login",
         description: "Opens a fake page",
         terminal: false,
+        args: [],
+        env: {},
       },
-      { id: "fake-terminal", name: "Fake terminal", description: null, terminal: true },
+      {
+        id: "fake-terminal",
+        name: "Fake terminal",
+        description: null,
+        terminal: true,
+        args: [],
+        env: {},
+      },
     ],
+    authStatus: false,
+    logout: false,
   });
 
   const empty = await describeAgent(agentFor({ initialize: { protocolVersion: 1 } }), dir);
@@ -390,6 +401,8 @@ test("describe_reports_capabilities", SLOW, async () => {
     closeSession: false,
     images: false,
     authMethods: [],
+    authStatus: false,
+    logout: false,
   });
 });
 

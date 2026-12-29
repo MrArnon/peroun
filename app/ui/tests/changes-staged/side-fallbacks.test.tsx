@@ -52,6 +52,7 @@ const withHunk = (path: string): FileDiff =>
   fileDiff(path, {
     hunks: [
       {
+        id: "0000000000000000",
         oldStart: 1,
         oldLines: 1,
         newStart: 1,

@@ -37,7 +37,7 @@ fn wait_for<T>(timeout: Duration, mut f: impl FnMut() -> Option<T>) -> Option<T>
 }
 
 fn started(projects: &Path, db: &Path) -> (AppState, mpsc::Receiver<SyncReport>) {
-    let state = AppState::new(db, projects).unwrap();
+    let state = AppState::new(db, &[("inherit".to_string(), projects.to_path_buf())]).unwrap();
     let (tx, rx) = mpsc::channel();
     state.start_background(move |r| {
         let _ = tx.send(r);
@@ -62,7 +62,7 @@ fn commands_answer_before_index_opens() {
     let projects = tmp.path().join("projects");
     write_session(&projects, "early");
     let db = tmp.path().join("index.db");
-    let state = AppState::new(&db, &projects).unwrap();
+    let state = AppState::new(&db, &[("inherit".to_string(), projects.clone())]).unwrap();
     assert!(!db.exists(), "AppState::new must not create the index file");
     assert_eq!(list_sessions(&state, query()).unwrap(), vec![]);
     assert!(index_status(&state).indexing);

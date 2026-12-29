@@ -50,7 +50,11 @@ fn known_repos_are_distinct_and_newest_first() {
     session_file(&projects, "s1", "/work/older", 1);
     session_file(&projects, "s2", "/work/newest", 30);
     session_file(&projects, "s3", "/work/older", 10);
-    let state = AppState::new(&tmp.path().join("index.db"), &projects).unwrap();
+    let state = AppState::new(
+        &tmp.path().join("index.db"),
+        &[("inherit".to_string(), projects.clone())],
+    )
+    .unwrap();
     let (tx, rx) = mpsc::channel();
     state.start_background(move |r| {
         let _ = tx.send(r);

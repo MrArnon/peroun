@@ -92,6 +92,8 @@ export const DESCRIPTION: AgentDescription = {
     { id: "fake-login", name: "Fake sign-in method", description: null, terminal: false },
     { id: "fake-key", name: "Fake key method", description: "fake", terminal: true },
   ],
+  authStatus: false,
+  logout: false,
 };
 
 export const report = (over: Partial<HistoryReport> = {}): HistoryReport => ({
