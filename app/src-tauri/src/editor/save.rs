@@ -417,15 +417,171 @@ pub enum SavedAs {
     Cancelled,
 }
 
+pub const DIRTY_TARGET: &str = "is open with unsaved changes; save or discard it first";
+pub const FOLDER_TARGET: &str = "A folder with that name is already there";
+pub const NO_FOLDER: &str = "That folder is no longer there";
+
+/// Writes the id's text to `target`, the save dialog's answer (`None`: cancelled), as the
+/// editor saves, and grants the new file.
+#[allow(clippy::too_many_arguments)]
+pub fn editor_save_as_with(
+    state: &ViewerState,
+    id: &str,
+    text: &str,
+    ends: WriteEnds,
+    target: Option<&Path>,
+    dirty: &[String],
+    known: &[PathBuf],
+    roots: &Roots,
+) -> Result<SavedAs, String> {
+    let Some(target) = target else {
+        return Ok(SavedAs::Cancelled);
+    };
+    let encoding = source_encoding(state, id)?;
+    let real = save_as_target(target, dirty, known, roots)?;
+    let bytes = encode(text, encoding, write_ends(ends));
+    let stamp = write_target(&real, &bytes)?;
+    let shown = crate::links::plain_form(real.clone());
+    let (new_id, granted) = match real.parent() {
+        Some(folder) if check_known(&folder.to_string_lossy(), known).is_ok() => state.admit(
+            &shown.to_string_lossy(),
+            &crate::ResolvedPaths::new(1),
+            known,
+        )?,
+        _ => state.admit_picked(&real)?,
+    };
+    Ok(SavedAs::Saved {
+        id: new_id,
+        path: crate::links::plain_form(granted.path)
+            .to_string_lossy()
+            .into_owned(),
+        base: edit_base(stamp),
+    })
+}
+
+// The encoding the id's file is saved in; a file gone since is written as UTF-8.
+fn source_encoding(state: &ViewerState, id: &str) -> Result<Encoding, String> {
+    let (path, _) = state.path_of(id).ok_or(GONE)?;
+    match load(&path, TEXT_LIMIT) {
+        Ok(loaded) if loaded.lossy => Err(CANNOT_SAVE.into()),
+        Ok(loaded) => Ok(loaded.encoding),
+        Err(_) => Ok(Encoding::Utf8),
+    }
+}
+
+// The dialog's answer as the act will name it: its folder canonical, its name never resolved.
+fn save_as_target(
+    target: &Path,
+    dirty: &[String],
+    known: &[PathBuf],
+    roots: &Roots,
+) -> Result<PathBuf, String> {
+    let refused = || CANNOT_SAVE.to_string();
+    if !target.is_absolute() || target.components().any(|c| c == Component::ParentDir) {
+        return Err(refused());
+    }
+    let name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(refused)?;
+    super::files::new_name(name)?;
+    let folder = target.parent().ok_or_else(refused)?;
+    let folder = std::fs::canonicalize(folder).map_err(|_| NO_FOLDER.to_string())?;
+    if !folder.is_dir() {
+        return Err(NO_FOLDER.into());
+    }
+    let real = folder.join(name);
+    if in_git(target) || in_git(&real) {
+        return Err(IN_GIT.into());
+    }
+    let routed = |p: &Path| config_route(p, roots, known).is_some();
+    if routed(target) || routed(&real) {
+        return Err(super::files::CONFIG.into());
+    }
+    match std::fs::symlink_metadata(&real) {
+        Ok(meta) if meta.is_dir() => return Err(FOLDER_TARGET.into()),
+        Ok(meta) if !meta.is_file() => return Err(refused()),
+        _ => {}
+    }
+    let same = |d: &String| {
+        let d = Path::new(d);
+        d == target
+            || d == real
+            || std::fs::canonicalize(d)
+                .is_ok_and(|d| std::fs::canonicalize(&real).is_ok_and(|r| d == r))
+    };
+    if dirty.iter().any(same) {
+        let name = crate::config::confirm::shown(name, true);
+        return Err(format!("{name} {DIRTY_TARGET}"));
+    }
+    Ok(real)
+}
+
+// A new file is created; one the dialog asked to replace is replaced atomically, checked
+// against what it held just before.
+fn write_target(real: &Path, bytes: &[u8]) -> Result<Stamp, String> {
+    if bytes.len() as u64 > TEXT_LIMIT {
+        return Err(SAVE_TOO_LARGE.into());
+    }
+    if std::fs::symlink_metadata(real).is_err() {
+        return peroun_edit::save::create(real, bytes, false).map_err(|e| match e {
+            EditError::Exists => super::files::EXISTS.to_string(),
+            e => save_error(&e).to_string(),
+        });
+    }
+    let base = load(real, TEXT_LIMIT)
+        .map_err(|e| save_error(&e))?
+        .stamp
+        .hash;
+    match save(real, bytes, &base, TEXT_LIMIT) {
+        Ok(Saved::Written(stamp)) => Ok(stamp),
+        Ok(Saved::Conflict { .. }) => Err(CHANGED.into()),
+        Err(e) => Err(save_error(&e).into()),
+    }
+}
+
 #[tauri::command]
-pub fn editor_save_as(
+pub async fn editor_save_as(
+    app: AppHandle,
     id: String,
     text: String,
     line_ends: WriteEnds,
     dirty: Vec<String>,
 ) -> Result<SavedAs, String> {
-    let _ = (id, text, line_ends, dirty);
-    Err(crate::NOT_AVAILABLE.to_string())
+    blocking(app, NOT_SAVED, move |app, state| {
+        let start = state.path_of(&id).map(|(path, _)| path);
+        let picked = pick_target(app, start.as_deref());
+        let roots = roots(&crate::config::agent_env(app)?, None);
+        let known = known_folders(app);
+        editor_save_as_with(
+            state,
+            &id,
+            &text,
+            line_ends,
+            picked.as_deref(),
+            &dirty,
+            &known,
+            &roots,
+        )
+    })
+    .await
+}
+
+// The core's own save dialog, at the file's folder with its name; the system asks before an
+// existing file is chosen.
+fn pick_target(app: &AppHandle, start: Option<&Path>) -> Option<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file().set_title("Save As");
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    if let Some(folder) = start.and_then(Path::parent) {
+        dialog = dialog.set_directory(folder);
+    }
+    if let Some(name) = start.and_then(Path::file_name) {
+        dialog = dialog.set_file_name(name.to_string_lossy());
+    }
+    dialog.blocking_save_file()?.into_path().ok()
 }
 
 #[tauri::command]

@@ -276,7 +276,7 @@ fn kept(deps: &FileDeps<'_>, root: &Path, folder: &Path) -> Result<(), String> {
     if held { Err(KEPT.into()) } else { Ok(()) }
 }
 
-fn new_name(name: &str) -> Result<(), String> {
+pub(super) fn new_name(name: &str) -> Result<(), String> {
     if name.chars().any(is_format) {
         return Err(FORMAT.into());
     }
