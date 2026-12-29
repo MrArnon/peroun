@@ -78,7 +78,7 @@ fn status_reads_the_ruled_fields() {
 
     let unreadable = [
         ("Not logged in. Run claude auth login to authenticate.\n", 1),
-        ("{\"loggedIn\": tru", 0),
+        (concat!("{\"loggedIn\": t", "ru"), 0),
         ("", 0),
         ("{\"authMethod\": \"api_key\"}", 0),
     ];
