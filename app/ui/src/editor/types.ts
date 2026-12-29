@@ -18,4 +18,6 @@ export type EditorProps = {
   gone: boolean;
   // Awaited before every save; the save goes on only when it answers true.
   beforeSave?: (text: string, lineEnds: "lf" | "crlf") => Promise<boolean>;
+  // Save As put this tab's text in `to`; the tab and its unsaved state follow.
+  onRetargetTab?: (from: string, to: string) => void;
 };

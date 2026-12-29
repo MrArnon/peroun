@@ -6,16 +6,22 @@ export type ExplorerProps = {
   folders: string[];
   onFolder: (folder: string) => void;
   openFile: OpenFile;
+  // A file or folder moved from `from` to `to`; its tabs and unsaved text follow.
+  onRetarget: (from: string, to: string) => void;
   epoch: number;
   visible: boolean;
 };
 
 const ExplorerPanel = lazy(() => import("./ExplorerPanel"));
 
-export function ExplorerSlot(props: ExplorerProps) {
+const none = () => {};
+
+export function ExplorerSlot(
+  props: Omit<ExplorerProps, "onRetarget"> & Partial<Pick<ExplorerProps, "onRetarget">>,
+) {
   return (
     <Suspense fallback={<p role="status">Loading…</p>}>
-      <ExplorerPanel {...props} />
+      <ExplorerPanel {...props} onRetarget={props.onRetarget ?? none} />
     </Suspense>
   );
 }

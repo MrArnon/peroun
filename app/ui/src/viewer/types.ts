@@ -18,6 +18,8 @@ export type ViewerTabProps = {
   config?: boolean;
   // line: where edit mode starts
   onMode?: (mode: ViewerMode, line?: number) => void;
+  // Save As moved this tab's file to `to`.
+  onRetargetTab?: (from: string, to: string) => void;
 };
 
 export type KindViewProps = {

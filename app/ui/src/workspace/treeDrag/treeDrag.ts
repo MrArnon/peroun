@@ -12,7 +12,8 @@ export type DropTarget =
       onAttach: (paths: string[]) => void;
       onInsert: (text: string) => void;
     }
-  | { el: HTMLElement; kind: "pane"; paneId: number };
+  | { el: HTMLElement; kind: "pane"; paneId: number }
+  | { el: HTMLElement; kind: "terminal"; onInsert: (text: string) => void };
 
 type DragItem = { path: string; kind: "file" | "folder"; name: string };
 
@@ -31,7 +32,7 @@ function relativeTo(cwd: string | undefined, path: string): string {
 function action(t: DropTarget | undefined, item: DragItem, shift: boolean): string {
   if (t?.kind === "box") return shift ? "Insert as @mention" : "Attach";
   if (t?.kind === "pane") return item.kind === "file" ? "Open here" : "Folders do not open here";
-  return "";
+  return t ? "Insert path" : "";
 }
 
 export function startTreeDrag(
@@ -122,7 +123,7 @@ export function startTreeDrag(
       else t.onAttach([item.path]);
     } else if (t?.kind === "pane" && item.kind === "file") {
       deps.openFile(item.path, { edit: true, pane: t.paneId });
-    }
+    } else if (t?.kind === "terminal") t.onInsert(item.path);
   }
 
   function key(e: KeyboardEvent) {

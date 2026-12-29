@@ -1,6 +1,15 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
-export type MenuChoice = { label: ReactNode; key: string; checked?: boolean; run: () => void };
+export type MenuChoice = {
+  label: ReactNode;
+  key: string;
+  checked?: boolean;
+  run: () => void;
+  // Shown at the item's end, such as its key.
+  hint?: string;
+  // Why the item cannot run now; it stays focusable and says so.
+  disabled?: string;
+};
 
 type Props = {
   label: string;
@@ -46,12 +55,28 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
     >
       {choices.map((c) => {
         const pick = () => {
+          if (c.disabled) return;
           onClose(true);
           c.run();
         };
-        return c.checked === undefined ? (
-          <button key={c.key} type="button" role="menuitem" tabIndex={-1} onClick={pick}>
+        const inside = (
+          <>
             {c.label}
+            {c.hint && <span className="explorer-menu-hint">{c.hint}</span>}
+          </>
+        );
+        const off = c.disabled ? true : undefined;
+        return c.checked === undefined ? (
+          <button
+            key={c.key}
+            type="button"
+            role="menuitem"
+            aria-disabled={off}
+            aria-description={c.disabled}
+            tabIndex={-1}
+            onClick={pick}
+          >
+            {inside}
           </button>
         ) : (
           <button
@@ -59,10 +84,12 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
             type="button"
             role="menuitemradio"
             aria-checked={c.checked}
+            aria-disabled={off}
+            aria-description={c.disabled}
             tabIndex={-1}
             onClick={pick}
           >
-            {c.label}
+            {inside}
           </button>
         );
       })}

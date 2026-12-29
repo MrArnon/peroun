@@ -6,7 +6,7 @@ import { answerQuits, dirtyPaths, editorFor, isDirty, QUIT_EVENT, saveEach } fro
 import { lazyPart } from "../ui/lazyPart";
 import { type Action, type Tab, viewerTabId, type WorkspaceState } from "./store";
 
-export { drop } from "../editor/dirty";
+export { drop, move } from "../editor/dirty";
 
 // The files a guard asks about, and what runs once they are saved or discarded.
 export type Unsaved = { paths: string[]; done: () => void };
@@ -50,6 +50,9 @@ export function guard(
     ask,
   );
 }
+
+// Save As in the editor of path, which asks where.
+export const saveAs = (path: string) => void attempt(async () => editorFor(path)?.saveAs?.());
 
 // Saves the file, or every unsaved file when path is null.
 export const save = (path: string | null) =>

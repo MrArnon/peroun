@@ -164,6 +164,17 @@
   color: var(--muted-fg);
 }
 
+.explorer-menu-hint {
+  float: inline-end;
+  padding-inline-start: var(--space-3);
+  color: var(--muted-fg);
+}
+
+.explorer-menu button[aria-disabled="true"] {
+  color: var(--muted-fg);
+  cursor: default;
+}
+
 @media (forced-colors: active) {
   .explorer-item[aria-selected="true"] {
     outline: 2px solid Highlight;

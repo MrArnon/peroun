@@ -18,6 +18,7 @@ export type Action =
   | "newTerminal"
   | "openFile"
   | "save"
+  | "saveAs"
   | "saveAll"
   | "quickOpen"
   | "showFiles"
@@ -77,6 +78,7 @@ const MORE: [Action, boolean, boolean, string][] = [
   ["newTerminal", true, false, "`"],
   ["showFiles", false, true, "E"],
   ["showSearch", false, true, "F"],
+  ["saveAs", false, true, "S"],
 ];
 
 const ACTIONS = new Set<string>([...Object.values(KEYS), ...MORE.map((m) => m[0]), "saveAll"]);

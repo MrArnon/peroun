@@ -1,16 +1,24 @@
-import { useId, useRef, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState } from "react";
 import type { AuthMethod } from "../agent-types";
 import { visibleText } from "../changes/visible";
 import "./chat.css";
 
+const AccountSignIn = lazy(() => import("../profiles/AccountSignIn"));
+
 export default function SignInCard({
   methods,
+  account,
   onSignIn,
   onRetry,
+  onSignedIn,
 }: {
   methods: AuthMethod[];
+  // The connection whose account is not signed in; its panel stands in for the methods.
+  account?: string;
   onSignIn(methodId: string): void;
   onRetry(): void;
+  onSignedIn?: () => void;
+  onSignInTerminal?: (methodId: string) => void;
 }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -27,6 +35,15 @@ export default function SignInCard({
       setError(`Request failed: ${e instanceof Error ? e.message : String(e)}`);
     });
   };
+  if (account)
+    return (
+      <section className="card agent-sign-in" aria-labelledby={id}>
+        <h3 id={id}>Sign in to the agent</h3>
+        <Suspense fallback={<p role="status">Loading…</p>}>
+          <AccountSignIn connection={account} place="card" onSignedIn={onSignedIn} />
+        </Suspense>
+      </section>
+    );
   return (
     <section className="card agent-sign-in" aria-labelledby={id}>
       <h3 id={id}>Sign in to the agent</h3>

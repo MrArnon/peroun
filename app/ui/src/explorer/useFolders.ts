@@ -3,6 +3,7 @@ import type { FolderList, StatusList } from "../api";
 import { dirtyPaths, subscribeDirty } from "../editor/dirty";
 import { filesList, gitStatus } from "../editor/editorApi";
 import { NESTED_REPOS_MAX } from "../releaseLimits";
+import { onRepoChanged } from "../workspace/repoSignal";
 import type { NestedAnswer } from "./marks";
 
 export type Level =
@@ -251,6 +252,11 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
         if (saved.some((p) => p.startsWith(prefix))) request();
       }),
     [request],
+  );
+
+  useEffect(
+    () => (folder === null ? undefined : onRepoChanged(folder, request)),
+    [folder, request],
   );
 
   return { model: model.current, version, refresh: request, setOpen, retry: load };

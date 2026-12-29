@@ -62,7 +62,7 @@ export type ChatItem =
   | { kind: "hooks"; entries: HookEntry[]; more: number }
   | { kind: "plan"; entries: PlanEntry[] }
   /** `n` differs from any earlier sign-in item's, so a repeated request shows as a new card. */
-  | { kind: "signIn"; methods: AuthMethod[]; n: number };
+  | { kind: "signIn"; methods: AuthMethod[]; n: number; account?: string };
 
 export type ChatState = {
   items: ChatItem[];
@@ -507,7 +507,12 @@ export function reduce(state: ChatState, action: ChatAction): ChatState {
         signIns,
         items: [
           ...state.items.filter((i) => i.kind !== "signIn"),
-          { kind: "signIn", methods: action.methods, n: signIns },
+          {
+            kind: "signIn",
+            methods: action.methods,
+            n: signIns,
+            ...(action.account ? { account: action.account } : {}),
+          },
         ],
       };
     }

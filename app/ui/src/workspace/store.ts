@@ -823,7 +823,10 @@ function retarget(
     active: p.active && (ids.get(p.active) ?? p.active),
   }));
   const kept = tabs.filter((_, i) => !gone(state.tabs[i]?.id ?? ""));
-  return dropEmptied({ ...state, tabs: kept, panes }, state.panes);
+  const next = dropEmptied({ ...state, tabs: kept, panes }, state.panes);
+  // Save As moves the tab in front; it stays there.
+  const shown = a.tab && ids.get(a.tab);
+  return shown ? step(next, { type: "activate", tabId: shown }) : next;
 }
 
 // One tab per file: opening it again shows that tab at the new line and mode; edit mode stays.

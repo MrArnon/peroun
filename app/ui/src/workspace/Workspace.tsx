@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Agents, AgentsContext, withMarks } from "../agents/AgentBadge";
+import { noteAuth } from "../agents/authSeen";
 import { ListedSessionSlot } from "../agents/ListedSessionSlot";
 import {
   type AgentInfo,
@@ -16,6 +17,7 @@ import {
   agentClose,
   agentHistory,
   agentList,
+  agentPrompt,
   agentSetEffort,
   agentSetModel,
   agentStart,
@@ -52,7 +54,7 @@ import { NOTICES_MAX } from "../releaseLimits";
 import { SessionSidebar } from "../SessionSidebar";
 import { StatusBar } from "../StatusBar";
 import { SearchSlot } from "../search/SearchSlot";
-import { TerminalTab } from "../TerminalTab";
+import { releaseTerminal, TerminalTab } from "../TerminalTab";
 import { Icon } from "../ui/icons";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
 import {
@@ -106,6 +108,7 @@ import {
 import { tabTitle } from "./TabStrip";
 import { TranscriptPanel } from "./TranscriptPanel";
 import type { DropTarget } from "./tabDrag";
+import { TerminalOpener } from "./terminalOpener";
 import { onNoticeAsked, type ShownAsk } from "./toast/signal";
 import { useFocusedStatus } from "./useFocusedStatus";
 import { useTabDrag } from "./useTabDrag";
@@ -193,6 +196,8 @@ const loadEdits = () =>
   });
 // Set once the dirty set loads; every editor needs it, so without it nothing is unsaved.
 let lost = "";
+// A notice's or a mark's key: a session's, or a terminal tab's own id.
+const tabOfKey = (key: string) => (key.startsWith("pty:") ? key : `chat:${key}`);
 // Notices and the badge wait for their module; neither is part of the first paint.
 const notify = () => import("../notify");
 
@@ -394,6 +399,28 @@ export function Workspace() {
   };
 
   useEffect(() => whenIdle(() => void NewSessionDialog.preload()), []);
+  useEffect(() => {
+    let stop = () => {};
+    let alive = true;
+    const tabOf = (ptyId: string) => {
+      const s = current.current;
+      const t = s.tabs.find((x) => x.id === `pty:${ptyId}`);
+      if (t?.kind !== "terminal") return null;
+      return { title: t.title ?? "Terminal", visible: s.panes.some((p) => p.active === t.id) };
+    };
+    whenIdle(() =>
+      import("./terminalNotify").then(
+        (m) => {
+          if (alive) stop = m.start({ dispatch, tabOf });
+        },
+        () => {},
+      ),
+    );
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
 
   const composerFocus = useRef<string | null>(null);
   useEffect(() => {
@@ -568,7 +595,7 @@ export function Workspace() {
   const showNeedYou = () => {
     const key = needYou[0];
     if (!key) return;
-    const tabId = key.startsWith("pty:") ? key : `chat:${key}`;
+    const tabId = tabOfKey(key);
     dispatch({ type: "activate", tabId });
     requestAnimationFrame(() => document.getElementById(`tab-${domId(tabId)}`)?.focus());
   };
@@ -604,6 +631,9 @@ export function Workspace() {
   useEffect(() => {
     try {
       return onAgentEvent((p) => {
+        const s = current.current;
+        const session = s.chatSessions[p.sessionKey] ?? s.live.find((l) => l.key === p.sessionKey);
+        if (session?.agentId) noteAuth(session.agentId, p.event);
         const next = stateFromEvent(p.event);
         if (next) {
           lastState.current.set(p.sessionKey, next);
@@ -620,12 +650,8 @@ export function Workspace() {
           closedKeys.current.add(p.sessionKey);
           mcpWatch.dropSession(p.sessionKey);
         }
-        if (p.event.kind === "turnEnd") {
-          const s = current.current;
-          const key = p.sessionKey;
-          const cwd = (s.chatSessions[key] ?? s.live.find((l) => l.key === key))?.cwd;
-          if (cwd) dispatch({ type: "turnEnded", cwd });
-        }
+        if (p.event.kind === "turnEnd" && session?.cwd)
+          dispatch({ type: "turnEnded", cwd: session.cwd });
         acted.current.set(p.sessionKey, ++actions.current);
         chats.dispatch(p.sessionKey, p.event, p.seq);
       });
@@ -786,11 +812,11 @@ export function Workspace() {
     return open ? Promise.resolve(openLive(open.key)) : resume(id, row.cwd, paneId, row.agent);
   };
 
-  const restartFor = (key: string, paneId: number): (() => void) | undefined => {
+  const restartFor = (key: string, paneId: number): ((texts?: string[]) => void) | undefined => {
     const live = sessionFor(key);
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
-    return () => {
+    return (texts = []) => {
       // A restart carries on as the session was, so it never widens permissions.
       const old = chats.get(key);
       const requestedMode =
@@ -830,7 +856,12 @@ export function Workspace() {
           attempt(async () => {
             if (old.model) await agentSetModel(next, old.model);
             if (old.effort) await agentSetEffort(next, old.effort);
-          }).catch(() => {});
+          })
+            .catch(() => {})
+            .then(async () => {
+              for (const text of texts) await agentPrompt(next, text);
+            })
+            .catch((e) => fail(paneId, e));
         },
         (e) => fail(paneId, e),
       );
@@ -845,6 +876,13 @@ export function Workspace() {
       (e) => fail(paneId, e),
     );
   };
+
+  // Unsaved text moves first, so an editor that unmounts with its tab parks under the new path.
+  const retarget = (from: string, to: string, tab?: string) =>
+    void loadEdits()
+      .then((m) => m.move(from, to))
+      .catch(() => {})
+      .then(() => dispatch({ type: "retargetViewer", from, to, tab }));
 
   const openShell = (cwd: string | null) => {
     const paneId = focus.current;
@@ -932,8 +970,10 @@ export function Workspace() {
       const ask = reviewAsk(tab.path);
       return ask ? void ask().then((yes) => yes && go(), go) : go();
     }
-    if (tab.kind === "terminal") ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
-    else if (tab.kind === "chat") {
+    if (tab.kind === "terminal") {
+      releaseTerminal(tab.ptyId);
+      ptyClose(tab.ptyId).catch((e) => fail(paneId, e));
+    } else if (tab.kind === "chat") {
       const live = state.live.find((l) => l.key === tab.key);
       if (live && live.state !== "closed") {
         setConfirm({ tabId: tab.id, key: tab.key, paneId, title: tab.title });
@@ -1138,6 +1178,11 @@ export function Workspace() {
         else if (state.panes.length > 1) closePane(pane);
         return;
       }
+      case "saveAs": {
+        const t = tabsById.get(front);
+        if (t?.kind === "viewer") void loadEdits().then((m) => m.saveAs(t.path));
+        return;
+      }
       case "save":
       case "saveAll": {
         const t = tabsById.get(front);
@@ -1237,6 +1282,7 @@ export function Workspace() {
           <ChangesSlot
             sessionKey={t.key}
             cwd={t.cwd}
+            onOpenTerminal={openShell}
             store={chats}
             visible={state.panes.some((p) => p.active === t.id)}
           />
@@ -1258,6 +1304,7 @@ export function Workspace() {
             agentBusy={busyFolders.some((f) => inside(f, t.path))}
             config={t.config}
             onMode={modeFor(t.id)}
+            onRetargetTab={(from, to) => retarget(from, to, t.id)}
           />
         );
     }
@@ -1288,6 +1335,7 @@ export function Workspace() {
           folders={folders}
           onFolder={(f) => setPicked({ folder: f, at: shownFolder })}
           openFile={openerFor("files")}
+          onRetarget={retarget}
           epoch={folder ? (state.viewerEpochs[folder] ?? 0) : 0}
           visible={shownView === "files"}
         />
@@ -1440,7 +1488,7 @@ export function Workspace() {
           <Suspense>
             <NoticeSlot
               asks={asks}
-              onShow={(key) => dispatch({ type: "activate", tabId: `chat:${key}` })}
+              onShow={(key) => dispatch({ type: "activate", tabId: tabOfKey(key) })}
             />
           </Suspense>
         )}
@@ -1488,5 +1536,9 @@ export function Workspace() {
       )}
     </Shell>
   );
-  return <AgentsContext.Provider value={agents}>{view}</AgentsContext.Provider>;
+  return (
+    <AgentsContext.Provider value={agents}>
+      <TerminalOpener.Provider value={openCommandTerminal}>{view}</TerminalOpener.Provider>
+    </AgentsContext.Provider>
+  );
 }

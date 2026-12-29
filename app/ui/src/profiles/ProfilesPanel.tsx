@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
 
@@ -7,6 +7,8 @@ const ProfileForm = lazyPart(
   () => <p role="alert">The profile form could not load.</p>,
 );
 whenIdle(() => void ProfileForm.preload());
+
+const AccountSignIn = lazy(() => import("./AccountSignIn"));
 
 const INHERIT = "inherit";
 const NEW = "\u0000new";
@@ -73,6 +75,11 @@ export function ProfilesPanel({ onChanged }: Props) {
             >
               {p.name}
             </button>
+            {(p.id === INHERIT || p.kind.type === "account") && (
+              <Suspense>
+                <AccountSignIn connection={p.id} place="row" onSignedIn={reload} />
+              </Suspense>
+            )}
             {p.id !== INHERIT && (
               <button
                 type="button"

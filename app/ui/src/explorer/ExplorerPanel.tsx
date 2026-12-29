@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { viewerClose, viewerOpen, viewerOpenDefault } from "../api";
 import { visibleText } from "../changes/visible";
 import { treeBoxes } from "../chat/treeDrop";
+import { terminalTargetsNow } from "../terminalTargets";
 import { openWithChoices } from "../ui/openWith";
 import { viewerReveal } from "../viewer/viewerApi";
 import type { DropTarget } from "../workspace/treeDrag/treeDrag";
@@ -49,7 +50,10 @@ function dropTargets(done: () => void): DropTarget[] {
     document.querySelectorAll<HTMLElement>(".pane[data-pane-id]"),
     (el): DropTarget => ({ el, kind: "pane", paneId: Number(el.dataset.paneId) }),
   );
-  return [...boxes, ...panes];
+  const terminals = terminalTargetsNow().map(
+    (t): DropTarget => ({ el: t.el, kind: "terminal", onInsert: then(t.onInsert) }),
+  );
+  return [...boxes, ...terminals, ...panes];
 }
 
 const baseName = (path: string) =>

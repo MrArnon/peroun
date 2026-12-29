@@ -176,7 +176,9 @@ export function move(from: string, to: string): void {
 // one whose file just moved parks under the new path with a handle that refuses to save.
 export function park(path: string, state: unknown, handle: EditorHandle): void {
   const now = Date.now();
-  const m = moves.find((m) => m.until > now && movedPath(path, m.from, m.to) !== null);
+  const m = [...moves]
+    .reverse()
+    .find((m) => m.until > now && movedPath(path, m.from, m.to) !== null);
   const at = m ? (movedPath(path, m.from, m.to) as string) : path;
   parked.set(at, state);
   handles.set(

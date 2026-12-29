@@ -6,6 +6,9 @@ import { resolvedTheme, terminalTheme } from "./theme";
 const wiring = import("./terminalAttach");
 wiring.catch(() => {});
 
+// A terminal kept off screen for a moment, so a move can take it up again.
+export function releaseTerminal(_ptyId: string): void {}
+
 export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number | null }) {
   const host = useRef<HTMLDivElement>(null);
   const seed = useRef(exited != null);

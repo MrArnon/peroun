@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { AgentSettingsSlot } from "../agents/AgentSettingsSlot";
 import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
@@ -30,6 +30,11 @@ import {
   setNotifyInFront,
 } from "./attention";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
+
+// In the attention listener's chunk, which loads after the first paint anyway.
+const TerminalNotifySettings = lazy(() =>
+  import("./terminalNotify").then((m) => ({ default: m.TerminalNotifySettings })),
+);
 
 const ALLOW = "allow notifications for Peroun in your system's notification settings";
 
@@ -327,6 +332,9 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         </p>
         {problem && <ProblemLine problem={problem} />}
         <TestNotification />
+        <Suspense>
+          <TerminalNotifySettings />
+        </Suspense>
       </section>
       <section className="settings-section">
         <h3>Connections</h3>

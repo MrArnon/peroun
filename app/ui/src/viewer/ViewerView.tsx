@@ -193,6 +193,7 @@ export function ViewerView(props: ViewerTabProps) {
       onMode: props.onMode ?? (() => {}),
       gone: isGone,
       beforeSave: props.config && shown ? gate(shown) : undefined,
+      onRetargetTab: props.onRetargetTab,
     };
     return (
       <Guard key={shown?.id ?? path} reloadKey={reloadKey} onReload={bump}>

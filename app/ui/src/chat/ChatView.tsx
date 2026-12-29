@@ -3,6 +3,7 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -27,6 +28,7 @@ import {
 } from "../api";
 import { AGENT_START_NOTE_MS } from "../releaseLimits";
 import { Icon } from "../ui/icons";
+import { TerminalOpener } from "../workspace/terminalOpener";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
@@ -49,7 +51,8 @@ type Props = {
   /** Shared state; without it the view keeps its own and listens for its session's events. */
   store?: ChatStore;
   /** Offered once the session has closed. */
-  onRestart?: () => void;
+  // texts: messages the agent returned unsent, sent again once the session restarts
+  onRestart?: (texts?: string[]) => void;
   /** Rendered at the end of the chat header. */
   actions?: ReactNode;
   onForked?: (session: LiveSession, draft: string) => void;
@@ -127,13 +130,15 @@ function ChatSession({
   );
   // Messages the agent never got go back in the box, before what was typed since.
   const returned = state.returnedTexts;
+  // An account sign-in waiting keeps them, to send once it is done.
+  const accountWaits = state.items.some((i) => i.kind === "signIn" && i.account);
   useEffect(() => {
-    if (!returned) return;
+    if (!returned || accountWaits) return;
     const texts = store.get(sessionKey).returnedTexts;
     if (!texts) return;
     dispatch({ kind: "returnedTaken" });
     setDraft([...texts, store.draft(sessionKey)].filter((t) => t !== "").join("\n\n"));
-  }, [returned, store, sessionKey, dispatch, setDraft]);
+  }, [returned, accountWaits, store, sessionKey, dispatch, setDraft]);
   const [starting, setStarting] = useState(false);
   const waitingForAgent = !state.agentAnswered && !state.closed;
   useEffect(() => {
@@ -268,6 +273,22 @@ function ChatSession({
     [sessionKey],
   );
   const onRetry = useCallback(() => agentAuthenticate(sessionKey, ""), [sessionKey]);
+  const restart = useRef(onRestart);
+  restart.current = onRestart;
+  const onSignedIn = useCallback(() => {
+    const texts = store.get(sessionKey).returnedTexts ?? [];
+    dispatch({ kind: "returnedTaken" });
+    restart.current?.(texts);
+  }, [store, sessionKey, dispatch]);
+  const openTerminal = useContext(TerminalOpener);
+  const onSignInTerminal = useCallback(
+    (methodId: string) =>
+      void import("../agents/agentsApi")
+        .then((m) => m.agentSignInTerminal(sessionKey, methodId))
+        .then((t) => t && openTerminal(t.ptyId, t.title))
+        .catch((e) => fail(e, false)),
+    [sessionKey, openTerminal, fail],
+  );
 
   // A failed call shows as a notice; the agent's own report changes the chat.
   const quietly = (call: Promise<unknown>) => void call.catch((e) => fail(e, false));
@@ -300,13 +321,15 @@ function ChatSession({
           onEdit={setDraft}
           onSignIn={onSignIn}
           onRetry={onRetry}
+          onSignedIn={onSignedIn}
+          onSignInTerminal={onSignInTerminal}
           // Each action rewinds files, forks, or both, so the menu needs both.
           messageActions={has("rewind") && has("fork") ? messageActions : undefined}
         />
       </LinkRoot.Provider>
       {state.closed && onRestart && (
         <div className="chat-closed">
-          <button type="button" onClick={onRestart}>
+          <button type="button" onClick={() => onRestart()}>
             Restart session
           </button>
         </div>
