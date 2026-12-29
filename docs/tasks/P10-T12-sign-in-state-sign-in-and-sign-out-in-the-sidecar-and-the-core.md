@@ -91,7 +91,7 @@ type AgentDescription = { /* as today, with */ authStatus: boolean; logout: bool
 // requests: "agent/authStatus" | "agent/signIn" | "agent/logout",
 //   params { agent: AgentLaunch; cwd: string; methodId?: string }
 type AuthStatus = { state: "authenticated" | "unauthenticated" | "notRequired" | "unknown"
-  | "notDeclared"; account: string | null };
+  | "notDeclared" | "notChecked"; account: string | null };
 // sidecar/src/acp/limits.ts
 export const MAX_AUTH_ARGS = 32, MAX_AUTH_ARG_CHARS = 4_096, MAX_AUTH_ENV = 64;
 ```
