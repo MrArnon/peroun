@@ -91,3 +91,15 @@ export function PlanLimitsSlot(props: { sessionKey?: string; connection: string;
 - [ ] Test author: the tests above; they fail; `test(P10-T26)`.
 - [ ] Implementer until green; measure the first chunk; `cargo xtask check`; `feat(P10-T26)`.
 - [ ] The controller rebases the running lanes onto it; lanes I and N keep the lines it adds.
+
+## Record
+
+- **First chunk.** By the gate's measure (`xtask::budget`'s encoder, `flate2` best): 167,494 B at
+  `53ddd4bc`, 167,777 B with this task, so +283 B, 33 B over its 250 B; +297 B once the lazy
+  `PlanLimits` reads `planSeen` and `onPlanSeen` (they are tree-shaken while the stub reads
+  nothing). The lazy `PlanLimits` chunk holds the stub only.
+- **Connection kind.** The start parameters carry no connection kind yet, so `profileKind` reads
+  an optional `profileKind` start parameter and is `null` without one.
+- **Keyless isolation** (controller's ruling R4): `isolated_agent_env_with(root,
+  IsolationOptions { key: false })` in `peroun-test-tools` answers `isolated_agent_env(root)`
+  without the key variables; `peroun-test-tools` is a dev-dependency of the app crate.

@@ -81,7 +81,7 @@ export function ProfilesPanel({ onChanged }: Props) {
                 <AccountSignIn connection={p.id} place="row" onSignedIn={reload} />
               </Suspense>
             )}
-            <PlanLimitsSlot connection={p.id} kind={p.kind.type} place="row" />
+            <PlanLimitsSlot connection={p.id} kind={p.kind?.type} place="row" />
             {p.id !== INHERIT && (
               <button
                 type="button"
