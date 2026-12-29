@@ -135,6 +135,8 @@ export const ACCOUNT = "fake.person@example.invalid";
 export function resetAll(rows: AgentInfo[] = [ROW_A, ROW_G]): void {
   vi.resetModules();
   localStorage.clear();
+  // tests/setup.ts writes this key again on every clear.
+  localStorage.removeItem("peroun.collapseGroupsByDefault");
   sessionStorage.clear();
   for (const fn of Object.values(shared.agents)) fn.mockReset().mockImplementation(never);
   for (const fn of Object.values(shared.api)) fn.mockReset().mockImplementation(never);

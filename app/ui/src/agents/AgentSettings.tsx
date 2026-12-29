@@ -1,10 +1,19 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AgentDescription } from "../agent-types";
-import { type AgentInfo, agentsList, agentsRefreshHistory, type HistoryReport } from "../api";
+import type { AgentDescription, AuthMethod, AuthStatus } from "../agent-types";
+import {
+  type AgentInfo,
+  agentsList,
+  agentsRefreshHistory,
+  type HistoryReport,
+  onPtyExit,
+  type PtyExit,
+} from "../api";
+import { TerminalOpener } from "../workspace/terminalOpener";
 import { useModal } from "../workspace/useModal";
 import { AgentBadge, withMarks } from "./AgentBadge";
 import * as api from "./agentsApi";
+import { noteSignedOut, seenState } from "./authSeen";
 import "./agent-settings.css";
 
 const MAX_NAME = 100;
@@ -227,6 +236,195 @@ function Confirm({
   );
 }
 
+// Descriptions made this app run; sign-in methods and sign-out come from them.
+const known = new Map<string, AgentDescription>();
+
+const SEEN = {
+  signedIn: "Signed in",
+  notSignedIn: "Not signed in",
+  signedOut: "Signed out",
+  notChecked: "Not checked",
+};
+const DECLARED = {
+  authenticated: "Signed in",
+  unauthenticated: "Not signed in",
+  notRequired: "No sign-in needed",
+  unknown: "Unknown",
+  notChecked: "Not checked",
+};
+
+function SignIn({ a }: { a: AgentInfo }) {
+  const uid = useId();
+  const { open } = useContext(TerminalOpener);
+  const cmd = withMarks(a.command);
+  const [asked, setAsked] = useState<AuthStatus | "failed" | null>(null);
+  const [menu, setMenu] = useState<AuthMethod[] | null>(null);
+  const [progress, setProgress] = useState(false);
+  const [note, setNote] = useState("");
+  const asks = useRef(0);
+  const waits = useRef(0);
+  const tab = useRef<string | null>(null);
+  const exits = useRef<Promise<() => void> | null>(null);
+  const exited = useRef<(p: PtyExit) => void>(() => {});
+  const out = useRef<HTMLButtonElement>(null);
+  const outBusy = useRef(false);
+  const described = known.get(a.id);
+
+  const ask = (check?: boolean) => {
+    const n = ++asks.current;
+    if (check) setAsked(null);
+    Promise.resolve()
+      .then(() => (check ? api.agentsAuthStatus(a.id, true) : api.agentsAuthStatus(a.id)))
+      .then(
+        (s) => n === asks.current && setAsked(s),
+        () => n === asks.current && setAsked("failed"),
+      );
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asks again once described
+  useEffect(() => ask(), [described]);
+  useEffect(() => () => void exits.current?.then((u) => u()), []);
+  exited.current = (p) => {
+    if (p.id !== tab.current) return;
+    tab.current = null;
+    if (p.code === 0) ask();
+    else setNote(`Signing in did not finish (exit code ${p.code ?? "unknown"})`);
+  };
+
+  const choose = () => {
+    setNote("");
+    if (menu) return setMenu(null);
+    api.agentsDescribe(a.id).then(
+      (d) => {
+        known.set(a.id, d);
+        setMenu(d.authMethods);
+      },
+      (e: unknown) => setNote(message(e)),
+    );
+  };
+  const pick = (m: AuthMethod) => {
+    setMenu(null);
+    if (m.terminal) {
+      exits.current ??= onPtyExit((p) => exited.current(p)).catch(() => () => {});
+      api.agentsSignInTerminal(a.id, m.id).then(
+        (t) => {
+          if (!t) return;
+          tab.current = t.ptyId;
+          open(t.ptyId, t.title);
+        },
+        (e: unknown) => setNote(message(e)),
+      );
+      return;
+    }
+    const n = ++waits.current;
+    setProgress(true);
+    const end = (after: () => void) => {
+      if (n !== waits.current) return;
+      setProgress(false);
+      after();
+    };
+    api.agentsSignIn(a.id, m.id).then(
+      () => end(ask),
+      (e: unknown) => end(() => setNote(message(e))),
+    );
+  };
+  const signOut = () => {
+    if (outBusy.current) return;
+    outBusy.current = true;
+    setNote("");
+    api
+      .agentsSignOut(a.id)
+      .then(
+        (r) => {
+          if (!r.done) return;
+          noteSignedOut(a.id);
+          setNote("Signed out");
+          ask();
+        },
+        (e: unknown) => setNote(message(e)),
+      )
+      .finally(() => {
+        outBusy.current = false;
+        out.current?.focus();
+      });
+  };
+
+  const line =
+    asked === null
+      ? "Checking…"
+      : asked === "failed"
+        ? "Could not check"
+        : asked.state === "notDeclared"
+          ? SEEN[seenState(a.id)]
+          : DECLARED[asked.state] +
+            (asked.state === "authenticated" && asked.account
+              ? ` as ${withMarks(asked.account)}`
+              : "");
+  return (
+    <div className="agent-auth">
+      <p>Sign-in: {line}</p>
+      <div className="agent-row-actions">
+        {(asked === "failed" || line === "Not checked") && (
+          <button type="button" aria-label={`Check sign-in of ${cmd}`} onClick={() => ask(true)}>
+            Check
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={`Sign in to ${cmd}…`}
+          aria-expanded={!!menu}
+          disabled={progress}
+          onClick={choose}
+        >
+          Sign in…
+        </button>
+        {progress && (
+          <button
+            type="button"
+            aria-label={`Stop waiting for ${cmd}`}
+            onClick={() => {
+              waits.current++;
+              setProgress(false);
+            }}
+          >
+            Stop waiting
+          </button>
+        )}
+        {described?.logout ? (
+          <button type="button" ref={out} aria-label={`Sign out of ${cmd}`} onClick={signOut}>
+            Sign out
+          </button>
+        ) : (
+          described && (
+            <button
+              type="button"
+              aria-label={`How to sign out of ${cmd}`}
+              onClick={() =>
+                setNote("This agent does not sign out through Peroun; use its own command.")
+              }
+            >
+              How to sign out
+            </button>
+          )
+        )}
+      </div>
+      {menu && (
+        <ul className="agent-methods">
+          {menu.length === 0 && <li>This agent offers no sign-in methods.</li>}
+          {menu.map((m, i) => (
+            <li key={m.id}>
+              <button type="button" aria-describedby={`${uid}${i}`} onClick={() => pick(m)}>
+                {withMarks(m.name)}
+              </button>{" "}
+              <span id={`${uid}${i}`}>{withMarks(m.description ?? "")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p role="status">{progress ? "Signing in…" : note}</p>
+    </div>
+  );
+}
+
 export default function AgentSettings() {
   const uid = useId();
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
@@ -355,6 +553,7 @@ export default function AgentSettings() {
             "Check",
             () => api.agentsDescribe(a.id),
             (d) => {
+              known.set(a.id, d);
               result(a.id, { description: d });
               return load();
             },
@@ -389,6 +588,7 @@ export default function AgentSettings() {
             </>
           )}
         </div>
+        <SignIn a={a} />
         {asking === a.id && (
           <Confirm
             name={withMarks(a.name)}
