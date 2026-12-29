@@ -28,7 +28,7 @@ export const NAMES = [
 ] as const;
 
 export const HELPER = "/fake/app/peroun-notify";
-export const SETTINGS_PATH = "/fake/home/.fake-agent/settings.json";
+export const SETTINGS_PATH = "/fake/home/fake/.fake-agent/settings.json";
 export const MAIN_SWITCH = "Also notify for agent sessions in terminals";
 export const OTHERS_SWITCH = "Also from other terminals";
 

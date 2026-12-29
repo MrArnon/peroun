@@ -39,7 +39,7 @@ vi.mock("../../src/ui/windowCalls", () => ({
 vi.mock("../../src/notify", async (original) => {
   const real = await original<Record<string, unknown>>();
   notify.real = real.notifyAttention as Notify;
-  notify.setNotifyInFront = real.setNotifyInFront as (on: boolean) => void;
+  notify.setNotifyInFront = (await import("../../src/workspace/attention")).setNotifyInFront;
   return {
     ...real,
     notifyAttention: (...a: Parameters<Notify>) => notify.notifyAttention(...a),
@@ -85,6 +85,9 @@ const seed = async () => {
   await renderApp();
   await screen.findByRole("tab", { name: /Fake build/ });
   await screen.findByRole("tab", { name: /Fake deploy/ });
+  // A restore without a saved layout keeps Start in front, so one terminal is shown first.
+  fireEvent.click(tabOf(TITLES["pty-fake-2"]));
+  await waitFor(() => expect(tabOf(TITLES["pty-fake-2"])).toHaveAttribute("aria-selected", "true"));
   await waitFor(() => expect(listening()).toBeGreaterThan(0), { timeout: 10_000 });
   const hiddenId = Object.keys(TITLES).find(
     (id) => tabOf(TITLES[id]).getAttribute("aria-selected") !== "true",
