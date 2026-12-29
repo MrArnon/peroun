@@ -10,7 +10,8 @@ feat_commit: null
 
 # P10-T02: Interfaces and room
 
-Lane 0, after P10-S1, on `lane/p10-int` made from `main`. Plan: `docs/plans/plan-10-release-1-1.md`;
+Lane 0, after P10-S1, on `lane/p10-int` made from `lane/p10-design`
+after P10-S1. Plan: `docs/plans/plan-10-release-1-1.md`;
 spec `docs/specs/2027-01-05-release-1-1.md` (Interfaces, Limits, Budgets). Every entry point another
 lane calls exists after this task, as a type, a constant, a registered command with a stub, a wired
 call or a registry, so the lanes start at once and the blind test authors have what they test

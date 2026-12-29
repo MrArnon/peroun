@@ -23,8 +23,9 @@ card, the tool rows, the tasks bar, the message box and Settings in place.
 and `windows-sys` from the lock join `peroun-git` and `peroun-edit`. No new UI or sidecar
 dependency.
 
-**Base:** local `main` at `9310764b` (1.0.0 released and merged). P10-S1, P10-T02, every lane and
-P10-T19 start from it or from the integration branch made from it.
+**Base:** `lane/p10-design` (this design, on `main` at `9310764b`, 1.0.0 released and merged).
+P10-S1 commits on it; `lane/p10-int` is made from it after P10-S1; every lane and P10-T19 start from
+`lane/p10-int`. Local `main` stays at `9310764b`.
 
 **Spec:** `docs/specs/2027-01-05-release-1-1.md` (decided under the owner's delegation, with its
 [Research](../specs/2027-01-05-release-1-1.md#research) giving each bug's cause,
@@ -166,10 +167,15 @@ P10-T02 creates one stub test file per lane whose stubs it makes
 `sidecar/tests/stubs-10.test.ts`). Each belongs to its lane: the lane's first test author deletes it
 in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have no stub to fill.
 
-Order: P10-S1 starts on `main` at `9310764b`; P10-T02 after P10-S1 on an integration branch
-`lane/p10-int` made from `main`. P10-T21's local part runs right after P10-S1, before the lanes
-build. Then lanes A to L start at once from P10-T02. Each lane merges into
-`lane/p10-int` after its own final `cargo xtask check` on a rebase onto it. P10-T19 starts after all
+Order: P10-S1 runs on `lane/p10-design` (its rulings amend these documents there); P10-T02 after
+P10-S1 on an integration branch `lane/p10-int` made from `lane/p10-design`. P10-T21's local part
+runs right after P10-S1, before the lanes build. Then lanes A to L start at once from P10-T02. Each
+lane merges into `lane/p10-int` after its own final `cargo xtask check` on a rebase onto it.
+**Hosted runs:** after a lane's last `feat` commit the orchestrator pushes it as
+`ci/p10-<lane>` (lanes may be batched into one push), watches the run by REST polls shared across
+runs at most one every 2 minutes, records the Windows-only and real-Trash results in the task file,
+and deletes the branch by its full ref once the run has ended; a task whose Steps name a hosted
+result is marked done only after that run. P10-T19 starts after all
 lanes have merged and releases from `lane/p10-int` pushed as `release/1.1.0`; local and remote
 `main` stay as they are until the owner merges.
 

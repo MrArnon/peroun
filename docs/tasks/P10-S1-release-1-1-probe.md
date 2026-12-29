@@ -10,7 +10,8 @@ feat_commit: null
 
 # P10-S1: Release 1.1 probe
 
-Lane 0, first, on `main` at `9310764b`. Plan: `docs/plans/plan-10-release-1-1.md`; spec
+Lane 0, first, on `lane/p10-design` (from `main` at `9310764b`). Plan:
+`docs/plans/plan-10-release-1-1.md`; spec
 `docs/specs/2027-01-05-release-1-1.md`. Plan 10 leans on facts that decide the interfaces the blind
 tests use: how much room the first chunk has, what the `trash` crate does on each system, what git
 prints when hooks, pushes and pulls fail, how the default agent reports a plugin's server, what the
