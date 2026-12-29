@@ -388,7 +388,7 @@ nested repositories' marks.
 | Release workflow publishes "Peroun 1.0.0", with `peroun-reader` in each installer, `peroun-reader.exe` in the portable Windows archive, the document types in the macOS bundle and the "Open with" hook in the Windows installers | Published 2026-12-29: "Peroun 1.0.0" with 11 files and `SHA256SUMS`. The checksums of the aarch64 `.dmg`, both `.deb` files and the portable `.zip` match. The aarch64 bundle reports 1.0.0, holds `peroun-reader` and declares 29 document types at rank `Alternate`; the `.deb` files hold `usr/bin/peroun-reader`; the portable archive holds `peroun-reader.exe`; the Windows installer check passed in the build job |
 | The release is a pre-release and not the latest; `releases/latest` still answers v0.12.0 | `prerelease: true`, not a draft; `releases/latest` answers `v0.12.0` |
 | Attestations | The API lists one build provenance attestation for the aarch64 `.dmg`'s digest |
-| The remote `main`, the tap, the bucket and the README's download links | Stay on 0.12.0 (the release rule) |
+| The remote `main`, the tap, the bucket and the README's download links | The owner tested 1.0.0 and asked for the merge on 2026-12-29: `main` fast-forwarded to `release/1.0.0` (`d6c4759`) and pushed; the tap (`Casks/peroun.rb`) and the bucket (`bucket/peroun.json`) at 1.0.0 from the release's `SHA256SUMS`, and `brew info` offers 0.12.0 → 1.0.0; the README's Linux lines at 1.0.0. Marking v1.0.0 as the latest, not a pre-release, is the owner's step on the release page (no GitHub CLI here); the apt repository and winget stay owner-run |
 
 ## The owner's steps after the merge
 
