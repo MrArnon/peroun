@@ -1,0 +1,87 @@
+{
+  "key": {
+    "accountInfo": {
+      "tokenSource": "none",
+      "apiKeySource": "ANTHROPIC_API_KEY",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "ANTHROPIC_API_KEY",
+    "ms": 54,
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "keyHelper": {
+    "accountInfo": {
+      "tokenSource": "apiKeyHelper",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "apiKeyHelper",
+    "ms": 195,
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "subscriptionToken": {
+    "accountInfo": {
+      "tokenSource": "CLAUDE_CODE_OAUTH_TOKEN",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "none",
+    "ms": 226,
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "gatewayBearer": {
+    "accountInfo": {
+      "tokenSource": "ANTHROPIC_AUTH_TOKEN",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "none",
+    "ms": 270,
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "storedSignIn": {
+    "accountInfo": {
+      "subscriptionType": "Claude Max",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "none",
+    "ms": 42,
+    "modelRequests": 0,
+    "refused": 1,
+    "where": "the Linux container, a synthetic .credentials.json (subscriptionType max)",
+    "refusedNote": "one connection to the account host at the program's start, with or without this call"
+  },
+  "bedrock": {
+    "accountInfo": {
+      "apiProvider": "bedrock"
+    },
+    "initApiKeySource": "none",
+    "ms": 77,
+    "modelRequests": 0,
+    "refused": 0,
+    "turnRefused": "the model requests went to the provider's two hosts and were refused"
+  },
+  "vertex": {
+    "accountInfo": {
+      "apiProvider": "vertex"
+    },
+    "initApiKeySource": "none",
+    "ms": 72,
+    "modelRequests": 0,
+    "refused": 0,
+    "turnRefused": "the model requests went to the provider's host and were refused"
+  },
+  "signedOut": {
+    "accountInfo": {
+      "tokenSource": "none",
+      "apiProvider": "firstParty"
+    },
+    "initApiKeySource": "none",
+    "ms": 44,
+    "modelRequests": 0,
+    "refused": 0,
+    "where": "the Linux container, an empty config folder"
+  },
+  "baseUrl": "every case but bedrock and vertex had ANTHROPIC_BASE_URL on the fake service; a key helper with the first party's address answered the same"
+}

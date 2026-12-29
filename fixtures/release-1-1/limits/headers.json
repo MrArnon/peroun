@@ -1,0 +1,181 @@
+{
+  "first": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.38",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.12",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled"
+    }
+  },
+  "unchanged": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.38",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.12",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled"
+    }
+  },
+  "moved": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.41",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.12",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled"
+    }
+  },
+  "rounding": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.412",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.12",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled"
+    }
+  },
+  "weeklyClaim": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800345600",
+      "anthropic-ratelimit-unified-representative-claim": "seven_day",
+      "anthropic-ratelimit-unified-5h-utilization": "0.41",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled"
+    }
+  },
+  "overageIncluded": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.41",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled",
+      "anthropic-ratelimit-unified-7d_oi-utilization": "0.55",
+      "anthropic-ratelimit-unified-7d_oi-reset": "1800432000",
+      "anthropic-ratelimit-unified-7d_oi-status": "allowed"
+    }
+  },
+  "modelClaim": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed",
+      "anthropic-ratelimit-unified-reset": "1800345600",
+      "anthropic-ratelimit-unified-representative-claim": "seven_day_sonnet",
+      "anthropic-ratelimit-unified-5h-utilization": "0.41",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled",
+      "anthropic-ratelimit-unified-7d_oi-utilization": "0.55",
+      "anthropic-ratelimit-unified-7d_oi-reset": "1800432000",
+      "anthropic-ratelimit-unified-7d_oi-status": "allowed"
+    }
+  },
+  "warning": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "allowed_warning",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "0.92",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "allowed_warning",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled",
+      "anthropic-ratelimit-unified-5h-surpassed-threshold": "0.9"
+    }
+  },
+  "rejected": {
+    "http": 429,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "rejected",
+      "anthropic-ratelimit-unified-reset": "1800001860",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "1",
+      "anthropic-ratelimit-unified-5h-reset": "1800001860",
+      "anthropic-ratelimit-unified-5h-status": "rejected",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "rejected",
+      "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled",
+      "anthropic-ratelimit-unified-5h-surpassed-threshold": "1"
+    },
+    "body": {
+      "type": "error",
+      "error": {
+        "type": "rate_limit_error",
+        "message": "Synthetic limit reached"
+      }
+    }
+  },
+  "overageInUse": {
+    "http": 200,
+    "headers": {
+      "anthropic-ratelimit-unified-status": "rejected",
+      "anthropic-ratelimit-unified-reset": "1800010800",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+      "anthropic-ratelimit-unified-5h-utilization": "1.0",
+      "anthropic-ratelimit-unified-5h-reset": "1800010800",
+      "anthropic-ratelimit-unified-5h-status": "rejected",
+      "anthropic-ratelimit-unified-7d-utilization": "0.7",
+      "anthropic-ratelimit-unified-7d-reset": "1800345600",
+      "anthropic-ratelimit-unified-7d-status": "allowed",
+      "anthropic-ratelimit-unified-overage-status": "allowed",
+      "anthropic-ratelimit-unified-7d_oi-utilization": "0.55",
+      "anthropic-ratelimit-unified-7d_oi-reset": "1800432000",
+      "anthropic-ratelimit-unified-7d_oi-status": "allowed",
+      "anthropic-ratelimit-unified-overage-in-use": "true",
+      "anthropic-ratelimit-unified-overage-reset": "1801728000"
+    }
+  }
+}

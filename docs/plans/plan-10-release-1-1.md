@@ -138,6 +138,9 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
     (P10-T24 `output_is_capped_and_never_logged`, `an_unknown_prompt_falls_back_to_a_tab`,
     `use_my_settings_routed_elsewhere_refuses_sign_in`, `an_account_folder_is_private_and_empty`;
     P10-T25 `nothing_secret_is_kept`).
+16. Plan limits come only from what the agent already sends, and unknown stays unknown: P10-T27
+    `nothing_is_requested`, `malformed_events_give_nothing`, the end-to-end test's request count;
+    P10-T28 `unknown_fields_say_not_reported_yet`, `usage_based_says_no_plan_limit`.
 
 ## Owner decisions
 
@@ -157,7 +160,7 @@ lane run in the order listed, and `depends_on` records that order.
 
 | Lane | Tasks, in order | Files the lane owns |
 | --- | --- | --- |
-| 0 — probe and interfaces | P10-S1 → P10-T02 | `docs/spikes/s13-release-1-1-probe.md`, `fixtures/release-1-1/**`, `spike/p10/**` (ignored); then the files P10-T02 lists |
+| 0 — probe and interfaces | P10-S1 → P10-T02; P10-S2 (beside P10-T02) → P10-T26 (on `lane/p10-int` right after P10-T02) | `docs/spikes/{s13-release-1-1-probe,s14-plan-limits-probe}.md`, `fixtures/release-1-1/**`, `spike/p10/**` (ignored); then the files P10-T02 lists, then exactly the files P10-T26 lists |
 | A — git in the core | P10-T03 → P10-T04 | `crates/peroun-git/src/{stage,step,commit,branch,status,changes,hunks}.rs`, `app/src-tauri/src/editor/scm.rs`; tests: new `crates/peroun-git/tests/{stage,hunk_steps,step,commit,branch,sync}.rs`, `app/src-tauri/tests/{scm_steps,scm_commit}.rs`; deletes `app/src-tauri/tests/stubs_10_a.rs` |
 | B — the Changes view | P10-T05 → P10-T06 → P10-T07 | `app/ui/src/changes/**` (with the new `changes/scm/**`), `app/ui/src/ui/diff.css`; tests: new `app/ui/tests/{p10-diff,p10-stage,p10-scm}/**`; deletes `app/ui/tests/interfaces-10/lane-b.test.ts` |
 | C — file operations in the core | P10-T08 | `crates/peroun-edit/src/files.rs`, `app/src-tauri/src/editor/{files,save}.rs`; tests: new `crates/peroun-edit/tests/files.rs`, `app/src-tauri/tests/{editor_files,editor_save_as}.rs`; deletes `app/src-tauri/tests/stubs_10_c.rs` |
@@ -172,6 +175,7 @@ lane run in the order listed, and `depends_on` records that order.
 | L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, `app/ui/src/workspace/session-menu/**`, new `app/ui/src/workspace/otherFolders.tsx`, new `sidecar/tests/helpers/isolated-env.ts`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
 | M — agents in terminals notify | P10-T22 → P10-T23 | `crates/peroun-notify/src/**` (new crate: the helper and the line format), new `app/src-tauri/src/notify_channel.rs`, new `app/src-tauri/src/config/notify_hooks.rs`, new `app/ui/src/workspace/terminalNotify.ts`, new `app/ui/src/workspace/TerminalNotifySettings.tsx`; tests: new `crates/peroun-notify/tests/**`, `app/src-tauri/tests/{notify_channel,notify_hooks}.rs`, `app/ui/tests/p10-terminal-notify/**` |
 | N — the default agent's sign-in | P10-T24 → P10-T25 | `app/src-tauri/src/agents/account.rs`, `app/src-tauri/src/profiles.rs`, `sidecar/src/claude/accountSignal.ts`, `app/ui/src/profiles/**` (with the new `AccountSignIn.tsx`, `accountApi.ts`, `account.css`), `app/ui/src/workspace/NewSessionDialog.tsx`; tests: new `app/src-tauri/tests/{account_sign_in,account_connections}.rs` and `helpers/fake_agent_login.rs`, `sidecar/tests/account-signal.test.ts`, `app/ui/tests/p10-account/**`; deletes `app/src-tauri/tests/stubs_10_n.rs` and `app/ui/tests/interfaces-10/lane-n.test.ts` |
+| O — plan limits | P10-T27 → P10-T28 | `sidecar/src/claude/planLimits.ts`, `app/ui/src/chat/planLimits/PlanLimits.tsx`, new `app/ui/src/chat/planLimits/{lastKnown.ts,planLimits.css}`; tests: new `sidecar/tests/plan-limits.test.ts`, `app/src-tauri/tests/plan_limits_end_to_end.rs`, `app/ui/tests/p10-plan-limits/**`, the fake model service's header sets in `app/src-tauri/tests/e2e/fake-model-service.mjs`; deletes `sidecar/tests/stubs-10-o.test.ts` and `app/ui/tests/interfaces-10/lane-o.test.ts` |
 | — (controller, early; remote part in P10-T19) | P10-T21 | none in the repository but `docs/publishing.md` (the CI branch step); the record's housekeeping section in `docs/verification/plan-10.md` is written by P10-T19 from its notes |
 | — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
@@ -184,7 +188,7 @@ in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have 
 
 Order: P10-S1 runs on `lane/p10-design` (its rulings amend these documents there); P10-T02 after
 P10-S1 on an integration branch `lane/p10-int` made from `lane/p10-design`. P10-T21's local part
-runs right after P10-S1, before the lanes build. Then lanes A to N start at once from P10-T02. Each
+runs right after P10-S1, before the lanes build. Then lanes A to O start at once from P10-T02. Each
 lane merges into `lane/p10-int` after its own final `cargo xtask check` on a rebase onto it.
 **Hosted runs:** after a lane's last `feat` commit the orchestrator pushes it as
 `ci/p10-<lane>` (lanes may be batched into one push), watches the run by REST polls shared across
@@ -209,7 +213,12 @@ terminalOpener.ts}`, `app/ui/src/chat/ChatView.tsx`,
 `crates/peroun-test-tools/src/lib.rs`, every `Cargo.toml`, `Cargo.lock`, every
 `package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every
 lazy-chunk budget file, and the signature of `PtyHub::open_command` (lane F calls it while lane E
-owns `pty.rs`). A lane that needs a change there reports it, and the orchestrator makes it
+owns `pty.rs`). P10-T26, by the controller's ruling, is the one later change to these files: it
+adds only what its task file lists (two event kinds in `protocol.ts` and `agent-types.ts`, the
+`planSeen` store, the listener's call in `Workspace.tsx`, the slot in `ChatView.tsx`), plus one
+call in lane I's `sidecar/src/claude/backend.ts` and one slot per row in lane N's
+`ProfilesPanel.tsx`; the lanes rebase onto it and keep those lines. A lane that needs a change
+there reports it, and the orchestrator makes it
 on
 `lane/p10-int` and rebases the lanes.
 
@@ -478,6 +487,38 @@ panes at 900×700 in P10-T19's headless round.
 `other_folders_group_collects_the_rest`, `other_folders_sit_below_and_start_collapsed`,
 `old_no_folder_prefs_still_match`, `pinned_sessions_stay_pinned`, `a_session_hides_and_shows_again`,
 `hide_all_hides_the_group`, `hidden_sessions_are_capped`, `nothing_is_deleted`.
+
+### P10-S2: Plan limits probe (lane 0, beside P10-T02)
+
+L1 the limit events in the stream (the fake service sending the limit headers; the scale,
+freshness and shape of `rate_limit_event`; the retry message), L2 the kind of access
+(`accountInfo()` per access, whether it makes a request), L3 anything else free and local. Rules:
+P10-S1's isolation; a made-up token only against the fake service. Record
+`docs/spikes/s14-plan-limits-probe.md`, fixtures `fixtures/release-1-1/limits/`; its rulings are
+the spec's Q1 to Q7 (events for a subscription only, the windows from `unifiedWindows` on a share
+of 1, changes only, the retry routed by `usage_limit`, the access from four fields).
+
+### P10-T26: Plan limits interface addendum (lane 0, after P10-T02 and P10-S2)
+
+**Tests:** `plan_events_are_typed`, `limit_messages_reach_the_decoder`,
+`account_info_never_holds_the_first_prompt`, `plan_seen_keeps_the_latest_per_session`,
+`the_plan_slot_is_lazy`.
+
+### P10-T27: Plan limits from the agent's reports (lane O)
+
+**Tests:** `each_window_is_decoded`, `the_scale_is_p10_s2_s`,
+`per_model_windows_keep_the_agent_s_word`, `a_retry_on_a_limit_reads_reached`,
+`malformed_events_give_nothing`, `access_is_plan_usage_or_unknown`, `nothing_is_requested`; the
+end-to-end test over the fake service's limit headers, under a made-up subscription token (Q1).
+
+### P10-T28: Plan limits in the chat view and Connections (lane O)
+
+**Tests:** `usage_based_says_no_plan_limit`, `the_line_shows_the_tightest_limit`,
+`the_popover_lists_every_window`, `unknown_fields_say_not_reported_yet`,
+`nearly_used_warns_in_words_and_colour`, `a_reached_limit_names_its_reset`,
+`reset_times_carry_the_day_when_not_today`, `the_row_shows_last_known_values`,
+`refused_storage_shows_not_reported_yet`, `last_known_is_capped`, `the_line_is_accessible`,
+`both_themes_have_tokens`.
 
 ### P10-T22: The notify helper, its channel and the hook entries (lane M)
 

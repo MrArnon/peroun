@@ -26,6 +26,7 @@ files, not the table.
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
 | [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | done | P9-T16 |
+| [P10-S2](P10-S2-plan-limits-probe.md) | Plan limits probe | plan-10-release-1-1 | done | P10-S1 |
 | [P10-T01](P10-T01-release-1-1.md) | Release 1.1 (Plan 10) | plan-10-release-1-1 | todo | P10-T19 |
 | [P10-T02](P10-T02-interfaces-and-room.md) | Interfaces and room | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T03](P10-T03-staging-and-discarding-in-the-core.md) | Staging and discarding in the core | plan-10-release-1-1 | todo | P10-T02 |
@@ -44,12 +45,15 @@ files, not the table.
 | [P10-T16](P10-T16-the-plugins-marker-explains-itself.md) | The plugins marker explains itself | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T17](P10-T17-file-links-in-replies.md) | File links in replies | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T18](P10-T18-sessions-from-other-folders.md) | Sessions from other folders | plan-10-release-1-1 | todo | P10-T02 |
-| [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25 |
+| [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25, P10-T28 |
 | [P10-T21](P10-T21-housekeeping.md) | Housekeeping | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T22](P10-T22-the-notify-helper-its-channel-and-the-hook-entries.md) | The notify helper, its channel and the hook entries | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T23](P10-T23-terminal-attention-and-the-settings-switches.md) | Terminal attention and the settings switches | plan-10-release-1-1 | todo | P10-T22 |
 | [P10-T24](P10-T24-the-default-agent-s-sign-in-in-the-core.md) | The default agent's sign-in in the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T25](P10-T25-the-default-agent-s-sign-in-in-settings-and-the-start-card.md) | The default agent's sign-in in Settings and the start card | plan-10-release-1-1 | todo | P10-T24 |
+| [P10-T26](P10-T26-plan-limits-interface-addendum.md) | Plan limits interface addendum | plan-10-release-1-1 | todo | P10-T02, P10-S2 |
+| [P10-T27](P10-T27-plan-limits-from-the-agent-s-reports.md) | Plan limits from the agent's reports | plan-10-release-1-1 | todo | P10-T26 |
+| [P10-T28](P10-T28-plan-limits-in-the-chat-view-and-connections.md) | Plan limits in the chat view and Connections | plan-10-release-1-1 | todo | P10-T27 |
 | [P10-T20](P10-T20-after-1-1.md) | After 1.1.0 | plan-10b-after-1-1 | planned | P10-T19 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
@@ -284,5 +288,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 1/26 done
+- Plan 10: 2/30 done
 <!-- progress:end -->
