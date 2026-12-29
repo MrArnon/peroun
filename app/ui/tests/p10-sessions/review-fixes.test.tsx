@@ -8,6 +8,7 @@ import {
   clearMarks,
   expandOtherFolders,
   hideAll,
+  hideRow,
   OTHER_FOLDERS,
   option,
   ROWS,
@@ -104,6 +105,25 @@ test("focus_moves_on_after_hide_all_and_show", async () => {
   expect(screen.getAllByRole("button", { name: /^Show in the list/ })).toHaveLength(
     shows.length - 1,
   );
+});
+
+test("showing_the_last_hidden_session_returns_focus_to_the_list", async () => {
+  await renderSidebar();
+  await hideRow("Alpha work");
+  const toggle = await waitFor(() => {
+    const b = showHiddenButton();
+    if (!b) throw new Error("no hidden sessions button");
+    return b;
+  });
+  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole("button", { name: /^Show in the list/ }));
+  await waitFor(() => expect(showHiddenButton()).toBeFalsy());
+  await waitFor(() => expect(document.activeElement).toHaveAttribute("role", "option"));
+  expect(document.activeElement).toHaveAttribute("tabindex", "0");
+
+  await hideRow("Alpha older");
+  await waitFor(() => expect(showHiddenButton()).toBeTruthy());
+  expect(document.activeElement).not.toBe(showHiddenButton());
 });
 
 test("hide_is_offered_only_in_the_history_list", async () => {

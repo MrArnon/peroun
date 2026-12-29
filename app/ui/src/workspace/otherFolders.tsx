@@ -95,8 +95,17 @@ export default function OtherFolders({
                   data-id={s.id}
                   aria-label={`Show in the list: ${name}`}
                   onClick={() => {
-                    refocus = (hidden[i + 1] ?? hidden[i - 1])?.id ?? "";
+                    const nav = box.current?.closest("nav");
+                    refocus = (hidden[i + 1] ?? hidden[i - 1])?.id;
                     showSession(s.id);
+                    // The hidden list is gone: the session list, or its search box, takes focus.
+                    if (refocus === undefined)
+                      setTimeout(() =>
+                        (
+                          nav?.querySelector<HTMLElement>('[role="option"][tabindex="0"]') ??
+                          nav?.querySelector<HTMLElement>('input[type="search"]')
+                        )?.focus(),
+                      );
                   }}
                 >
                   Show in the list
