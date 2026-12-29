@@ -34,7 +34,8 @@ type Props = {
   onSignIn?: (methodId: string) => void;
   onRetry?: () => void;
   onSignedIn?: () => void;
-  onSignInTerminal?: (methodId: string) => void;
+  // The session the sign-in card starts a terminal sign-in for.
+  session?: string;
   messageActions?: {
     availability: "ready" | "running" | "closed";
     onRewind(uuid: string): void;
@@ -47,13 +48,7 @@ const INITIAL_ITEMS = 40;
 
 type Handlers = Pick<
   Props,
-  | "onRespond"
-  | "onEdit"
-  | "onSignIn"
-  | "onRetry"
-  | "onSignedIn"
-  | "onSignInTerminal"
-  | "messageActions"
+  "onRespond" | "onEdit" | "onSignIn" | "onRetry" | "onSignedIn" | "session" | "messageActions"
 >;
 
 const none = () => {};
@@ -91,7 +86,7 @@ const ItemView = memo(function ItemView({
   onSignIn = none,
   onRetry = none,
   onSignedIn,
-  onSignInTerminal,
+  session,
   messageActions: actions,
 }: Handlers & { item: ChatItem }) {
   switch (item.kind) {
@@ -202,7 +197,7 @@ const ItemView = memo(function ItemView({
           onSignIn={onSignIn}
           onRetry={onRetry}
           onSignedIn={onSignedIn}
-          onSignInTerminal={onSignInTerminal}
+          session={session}
         />
       );
   }
@@ -283,7 +278,7 @@ export function MessageList({
   onSignIn,
   onRetry,
   onSignedIn,
-  onSignInTerminal,
+  session,
   messageActions: actions,
 }: Props) {
   const rows = useMemo(() => groupItems(items), [items]);
@@ -306,7 +301,7 @@ export function MessageList({
                 onSignIn={onSignIn}
                 onRetry={onRetry}
                 onSignedIn={onSignedIn}
-                onSignInTerminal={onSignInTerminal}
+                session={session}
                 messageActions={row.item.kind === "user" ? actions : undefined}
               />
             )}

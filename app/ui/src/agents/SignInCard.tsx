@@ -1,5 +1,5 @@
 import { lazy, Suspense, useId, useRef, useState } from "react";
-import type { AuthMethod } from "../agent-types";
+import type { AuthMethod, TerminalOpened } from "../agent-types";
 import { visibleText } from "../changes/visible";
 import "./chat.css";
 
@@ -18,7 +18,9 @@ export default function SignInCard({
   onSignIn(methodId: string): void;
   onRetry(): void;
   onSignedIn?: () => void;
-  onSignInTerminal?: (methodId: string) => void;
+  // A terminal method calls onSignInTerminal, or without it agentSignInTerminal(session, id).
+  session?: string;
+  onSignInTerminal?: (methodId: string) => Promise<TerminalOpened | null>;
 }) {
   const id = useId();
   const [busy, setBusy] = useState(false);

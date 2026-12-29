@@ -3,7 +3,6 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -28,7 +27,6 @@ import {
 } from "../api";
 import { AGENT_START_NOTE_MS } from "../releaseLimits";
 import { Icon } from "../ui/icons";
-import { TerminalOpener } from "../workspace/terminalOpener";
 import { Composer } from "./Composer";
 import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
@@ -282,15 +280,6 @@ function ChatSession({
     () => startAgain.current?.(store.get(sessionKey).returnedTexts),
     [store, sessionKey],
   );
-  const openTerminal = useContext(TerminalOpener);
-  const onSignInTerminal = useCallback(
-    (methodId: string) =>
-      void import("../agents/agentsApi")
-        .then((m) => m.agentSignInTerminal(sessionKey, methodId))
-        .then((t) => t && openTerminal(t.ptyId, t.title))
-        .catch((e) => fail(e, false)),
-    [sessionKey, openTerminal, fail],
-  );
 
   // A failed call shows as a notice; the agent's own report changes the chat.
   const quietly = (call: Promise<unknown>) => void call.catch((e) => fail(e, false));
@@ -324,7 +313,7 @@ function ChatSession({
           onSignIn={onSignIn}
           onRetry={onRetry}
           onSignedIn={onSignedIn}
-          onSignInTerminal={onSignInTerminal}
+          session={sessionKey}
           // Each action rewinds files, forks, or both, so the menu needs both.
           messageActions={has("rewind") && has("fork") ? messageActions : undefined}
         />

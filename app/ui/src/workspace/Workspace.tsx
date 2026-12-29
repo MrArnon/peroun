@@ -100,6 +100,7 @@ import {
   stateFromEvent,
   type Tab,
   type TranscriptSource,
+  tabOfKey,
   type ViewerMode,
   viewerEpoch,
   type Action as WorkspaceAction,
@@ -196,8 +197,6 @@ const loadEdits = () =>
   });
 // Set once the dirty set loads; every editor needs it, so without it nothing is unsaved.
 let lost = "";
-// A notice's or a mark's key: a session's, or a terminal tab's own id.
-const tabOfKey = (key: string) => (key.startsWith("pty:") ? key : `chat:${key}`);
 // Notices and the badge wait for their module; neither is part of the first paint.
 const notify = () => import("../notify");
 
@@ -350,9 +349,12 @@ export function Workspace() {
   const refocusTab = useRef<string | null>(null);
   const closedKeys = useRef(new Set<string>());
   const problems = useSyncExternalStore(mcpWatch.subscribe, () => mcpWatch.problemCount());
-  const openCommandTerminal = useCallback((ptyId: string, title: string) => {
-    dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
-  }, []);
+  const opener = useRef({
+    open(ptyId: string, title: string) {
+      dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
+    },
+  }).current;
+  const openCommandTerminal = opener.open;
 
   // The next state is worked out here so the announcement names where the tab really landed.
   const moveTab = (action: Extract<WorkspaceAction, { type: "moveTab" | "splitWithTab" }>) => {
@@ -400,20 +402,13 @@ export function Workspace() {
 
   useEffect(() => whenIdle(() => void NewSessionDialog.preload()), []);
   useEffect(() => {
-    let stop = () => {};
-    let alive = true;
-    whenIdle(() =>
-      import("./terminalNotify").then(
-        (m) => {
-          if (alive) stop = m.start(dispatch, () => current.current);
-        },
-        () => {},
-      ),
-    );
-    return () => {
-      alive = false;
-      stop();
-    };
+    const listening = new Promise<void>(whenIdle)
+      .then(() => import("./terminalNotify"))
+      .then(
+        (m) => m.start(dispatch, () => current.current),
+        () => () => {},
+      );
+    return () => void listening.then((stop) => stop());
   }, []);
 
   const composerFocus = useRef<string | null>(null);
@@ -1545,7 +1540,7 @@ export function Workspace() {
   );
   return (
     <AgentsContext.Provider value={agents}>
-      <TerminalOpener.Provider value={openCommandTerminal}>{view}</TerminalOpener.Provider>
+      <TerminalOpener.Provider value={opener}>{view}</TerminalOpener.Provider>
     </AgentsContext.Provider>
   );
 }

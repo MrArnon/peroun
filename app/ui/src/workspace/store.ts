@@ -596,6 +596,9 @@ function setAttention(state: WorkspaceState, key: string, next: Attention | null
   return { ...state, attention: next ? { ...rest, [key]: next } : rest };
 }
 
+// A notice's or a mark's key: a session's, or a terminal tab's own id.
+export const tabOfKey = (key: string) => (key.startsWith("pty:") ? key : `chat:${key}`);
+
 /** Drops marks of tabs that are gone, and the finished or failed mark of the chat now shown. */
 function settleAttention(state: WorkspaceState): WorkspaceState {
   const keys = Object.keys(state.attention);
@@ -604,7 +607,7 @@ function settleAttention(state: WorkspaceState): WorkspaceState {
   const ids = new Set(state.tabs.map((t) => t.id));
   // A terminal's key is its tab's id; its mark clears once shown.
   const kept = keys.filter((k) => {
-    const id = k.startsWith("pty:") ? k : `chat:${k}`;
+    const id = tabOfKey(k);
     return ids.has(id) && (id !== shown || (id !== k && state.attention[k] === "needsYou"));
   });
   if (kept.length === keys.length) return state;
@@ -625,12 +628,11 @@ export const chatTabOrder = (state: WorkspaceState): string[] =>
   state.panes.flatMap((p) => p.tabs.filter((id) => id.startsWith("chat:")));
 
 /** Sessions that need the user, in Live sessions order. */
-export const needingYou = (state: WorkspaceState): string[] => [
-  ...state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key),
-  ...Object.keys(state.attention).filter(
-    (k) => k.startsWith("pty:") && state.attention[k] === "needsYou",
-  ),
-];
+export const needingYou = (state: WorkspaceState): string[] =>
+  [
+    ...state.live.map((l) => l.key),
+    ...Object.keys(state.attention).filter((k) => k.startsWith("pty:")),
+  ].filter((k) => state.attention[k] === "needsYou");
 
 function step(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
@@ -773,12 +775,15 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
       return openViewer(state, a);
     case "retargetViewer":
       return retarget(state, a);
-    case "terminalAttention": {
-      const id = `pty:${a.tab}`;
-      if (!state.tabs.some((t) => t.id === id)) return state;
-      const mark: Attention = a.kind === "waiting" ? "needsYou" : "finished";
-      return { ...state, attention: { ...state.attention, [id]: mark } };
-    }
+    // Settling drops the mark when the tab is gone or shown.
+    case "terminalAttention":
+      return {
+        ...state,
+        attention: {
+          ...state.attention,
+          [`pty:${a.tab}`]: a.kind === "waiting" ? "needsYou" : "finished",
+        },
+      };
     case "setViewerMode": {
       const t = state.tabs.find((x) => x.id === a.tabId);
       if (t?.kind !== "viewer") return state;
