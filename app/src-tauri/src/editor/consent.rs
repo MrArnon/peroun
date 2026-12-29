@@ -3,7 +3,6 @@
 
 use std::sync::Mutex;
 
-use peroun_cli::text::is_invisible_format;
 use tauri::AppHandle;
 
 use crate::config::confirm::confirm_fits;
@@ -154,12 +153,6 @@ fn grouped(n: u32) -> String {
     out
 }
 
-// Hidden and control characters as their codes, so what is shown is what is named.
 fn shown(s: &str) -> String {
-    s.chars()
-        .map(|c| match c.is_control() || is_invisible_format(c) {
-            true => format!("<U+{:04X}>", u32::from(c)),
-            false => c.to_string(),
-        })
-        .collect()
+    crate::config::confirm::shown(s, true)
 }

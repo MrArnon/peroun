@@ -38,7 +38,7 @@ fn hidden(c: char) -> bool {
 }
 
 // Hidden and control characters as their codes, so what is shown is what is written.
-fn shown(s: &str, line_ends_too: bool) -> String {
+pub(crate) fn shown(s: &str, line_ends_too: bool) -> String {
     s.chars()
         .map(|c| {
             if (c.is_control() && (line_ends_too || c != '\n')) || hidden(c) {
