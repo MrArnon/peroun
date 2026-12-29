@@ -178,13 +178,15 @@ impl AppState {
             watcher: Arc::downgrade(&self.watcher),
             others: Arc::downgrade(&self.others),
             live: Arc::downgrade(&self.live),
+            roots: Arc::downgrade(&self.roots),
         };
         let poll = self.dir_poll;
         let spawned = std::thread::Builder::new()
             .name("peroun-index".to_string())
             .spawn(move || {
                 let _guard = PanicGuard(&status);
-                let Some(indexer) = open_index(&db_path, &roots, &reader, &status) else {
+                let Some(indexer) = open_index(&db_path, &roots, &slots.roots, &reader, &status)
+                else {
                     return;
                 };
                 run_index(indexer, &roots, poll, &status, &slots, on_update);
@@ -208,26 +210,28 @@ impl AppState {
     /// Indexes `dir`, the projects folder of connection `id`, too; its sessions carry `id`.
     pub fn add_root(&self, id: &str, dir: &Path) {
         let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-        let all = {
+        // The roots lock is held while the reader and `live` are read, so a root added during the
+        // first sync is handed over by exactly one side.
+        let live = {
             let mut roots = lock(&self.roots);
             if roots.iter().any(|(_, d)| *d == dir) {
                 return;
             }
             roots.push((id.to_string(), dir.clone()));
-            roots.clone()
+            if let Some(store) = lock(&self.reader).as_mut() {
+                store.set_connections(roots.clone());
+            }
+            lock(&self.live).clone()
         };
-        if let Some(store) = lock(&self.reader).as_mut() {
-            store.set_connections(all);
-        }
-        let Some(live) = lock(&self.live).clone() else {
+        let Some(live) = live else {
             return;
         };
         lock(&live.indexer).add_dir(dir.clone());
-        let others = Arc::downgrade(&self.others);
-        std::thread::spawn(move || {
-            watch_other(&dir, &live.sync, &others);
-            (live.sync)(&[dir]);
-        });
+        watch_other(dir, &live.sync, &self.others_slot(), self.dir_poll);
+    }
+
+    fn others_slot(&self) -> Weak<Mutex<Vec<WatcherHandle>>> {
+        Arc::downgrade(&self.others)
     }
 }
 
@@ -236,19 +240,38 @@ struct Slots {
     watcher: Weak<Mutex<Option<WatcherHandle>>>,
     others: Weak<Mutex<Vec<WatcherHandle>>>,
     live: Weak<Mutex<Option<Live>>>,
+    roots: Weak<Mutex<Vec<Root>>>,
 }
 
-// An account's folder may not exist yet; it is watched once it is added again.
-fn watch_other(dir: &Path, sync: &Sync, others: &Weak<Mutex<Vec<WatcherHandle>>>) {
-    if !dir.is_dir() {
-        return;
-    }
-    let on_change = Arc::clone(sync);
-    if let Ok(handle) = spawn_watcher(dir.to_path_buf(), DEBOUNCE, move |paths: Vec<PathBuf>| {
-        on_change(&paths)
-    }) && let Some(slot) = others.upgrade()
-    {
-        lock(&slot).push(handle);
+// An account's folder starts empty, so its projects folder may appear only after its first
+// session; it is watched from then, and read once watched.
+fn watch_other(
+    dir: PathBuf,
+    sync: &Sync,
+    others: &Weak<Mutex<Vec<WatcherHandle>>>,
+    poll: Duration,
+) {
+    let (sync, others) = (Arc::clone(sync), others.clone());
+    let spawned = std::thread::Builder::new()
+        .name("peroun-index-other".to_string())
+        .spawn(move || {
+            while !dir.is_dir() {
+                std::thread::sleep(poll);
+                if others.strong_count() == 0 {
+                    return;
+                }
+            }
+            let on_change = Arc::clone(&sync);
+            if let Ok(handle) = spawn_watcher(dir.clone(), DEBOUNCE, move |paths: Vec<PathBuf>| {
+                on_change(&paths)
+            }) && let Some(slot) = others.upgrade()
+            {
+                lock(&slot).push(handle);
+            }
+            sync(std::slice::from_ref(&dir));
+        });
+    if let Err(e) = spawned {
+        eprintln!("could not watch a connection's projects folder: {e}");
     }
 }
 
@@ -257,14 +280,18 @@ fn watch_other(dir: &Path, sync: &Sync, others: &Weak<Mutex<Vec<WatcherHandle>>>
 fn open_index(
     db_path: &Path,
     roots: &[Root],
+    current: &Weak<Mutex<Vec<Root>>>,
     reader: &Mutex<Option<Store>>,
     status: &Mutex<IndexStatus>,
 ) -> Option<Indexer> {
     let opened = Store::open_or_rebuild(db_path)
         .and_then(|writer| Ok((writer, Store::open(db_path)?)))
         .map(|(writer, mut read)| {
-            read.set_connections(roots.to_vec());
+            let current = current.upgrade();
+            let all = current.as_deref().map(lock);
+            read.set_connections(all.as_deref().map_or_else(|| roots.to_vec(), Vec::clone));
             *lock(reader) = Some(read);
+            drop(all);
             Indexer::with_dirs(writer, roots.iter().map(|(_, d)| d.clone()).collect())
         });
     match opened {
@@ -376,14 +403,28 @@ fn run_index(
             }
         })
     };
-    if let Some(slot) = slots.live.upgrade() {
-        *lock(&slot) = Some(Live {
-            indexer,
-            sync: Arc::clone(&sync),
-        });
+    let live = Live {
+        indexer: Arc::clone(&indexer),
+        sync: Arc::clone(&sync),
+    };
+    // Roots added while the first sync ran joined no indexer; the roots lock orders this
+    // against `add_root`.
+    let added: Vec<PathBuf> = match (slots.roots.upgrade(), slots.live.upgrade()) {
+        (Some(all), Some(slot)) => {
+            let all = lock(&all);
+            *lock(&slot) = Some(live);
+            all.iter()
+                .filter(|(_, d)| !roots.iter().any(|(_, r)| r == d))
+                .map(|(_, d)| d.clone())
+                .collect()
+        }
+        _ => return,
+    };
+    for dir in &added {
+        lock(&indexer).add_dir(dir.clone());
     }
-    for (_, other) in &roots[1..] {
-        watch_other(other, &sync, &slots.others);
+    for dir in roots[1..].iter().map(|(_, d)| d.clone()).chain(added) {
+        watch_other(dir, &sync, &slots.others, poll);
     }
     let on_change = Arc::clone(&sync);
     let watched = spawn_watcher(dir.to_path_buf(), DEBOUNCE, move |paths: Vec<PathBuf>| {
@@ -539,6 +580,75 @@ mod tests {
         write_session(&projects, "late");
         assert!(wait_until(|| ids(&state) == ["late"]));
         assert!(wait_until(|| state.status().last_error.is_none()));
+    }
+
+    fn connections(state: &AppState) -> Vec<(String, String)> {
+        let q = ListQuery {
+            repo: None,
+            limit: 10,
+            offset: 0,
+            agent: None,
+        };
+        let mut rows: Vec<_> = state
+            .with_store(|s| s.list(&q))
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.id, r.connection))
+            .collect();
+        rows.sort();
+        rows
+    }
+
+    #[test]
+    fn an_account_folder_created_after_it_is_added_is_indexed_live() {
+        let tmp = tempfile::tempdir().unwrap();
+        let projects = tmp.path().join("projects");
+        write_session(&projects, "own");
+        let roots = [("inherit".to_string(), projects)];
+        let mut state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
+        state.dir_poll = Duration::from_millis(20);
+        state.start_background(|_| {});
+        assert!(wait_until(|| ids(&state) == ["own"]));
+        assert!(wait_until(|| lock(&state.live).is_some()));
+        let account = tmp
+            .path()
+            .join("accounts")
+            .join("acct-fake-1")
+            .join("projects");
+        state.add_root("acct-fake-1", &account);
+        std::thread::sleep(Duration::from_millis(100));
+        write_session(&account, "first");
+        assert!(wait_until(|| connections(&state)
+            == [
+                ("first".to_string(), "acct-fake-1".to_string()),
+                ("own".to_string(), "inherit".to_string())
+            ]));
+    }
+
+    #[test]
+    fn a_root_added_during_the_first_sync_joins_the_indexer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let projects = tmp.path().join("projects");
+        let roots = [("inherit".to_string(), projects.clone())];
+        let mut state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
+        state.dir_poll = Duration::from_millis(20);
+        state.start_background(|_| {});
+        assert!(wait_until(|| state
+            .status()
+            .last_error
+            .is_some_and(|e| e.contains("not found"))));
+        let account = tmp.path().join("acct").join("projects");
+        write_session(&account, "early");
+        state.add_root("acct-fake-2", &account);
+        assert!(lock(&state.live).is_none());
+        write_session(&projects, "own");
+        assert!(wait_until(|| connections(&state)
+            == [
+                ("early".to_string(), "acct-fake-2".to_string()),
+                ("own".to_string(), "inherit".to_string())
+            ]));
+        write_session(&account, "later");
+        assert!(wait_until(|| ids(&state).len() == 3));
     }
 
     #[test]
