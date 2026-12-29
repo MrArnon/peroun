@@ -198,6 +198,16 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
     [load, ask],
   );
 
+  // A renamed or moved folder stays open at its new place.
+  const carry = useCallback((from: string, to: string) => {
+    const m = model.current;
+    m.open = new Set(
+      [...m.open].map((rel) =>
+        rel === from || rel.startsWith(`${from}/`) ? to + rel.slice(from.length) : rel,
+      ),
+    );
+  }, []);
+
   useEffect(() => {
     gen.current += 1;
     asking.current = new Set();
@@ -259,5 +269,5 @@ export function useFolders(folder: string | null, visible: boolean, epoch: numbe
     [folder, request],
   );
 
-  return { model: model.current, version, refresh: request, setOpen, retry: load };
+  return { model: model.current, version, refresh: request, setOpen, retry: load, carry };
 }
