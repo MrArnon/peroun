@@ -2,10 +2,10 @@
 id: P10-S1
 title: "Release 1.1 probe"
 plan: plan-10-release-1-1
-status: in-progress
+status: done
 depends_on: [P9-T16]
 test_commit: 8aad30fdc114374dd1f80134c6ea291534ef9aa7
-feat_commit: null
+feat_commit: 5c31bc58738ff4d19fe78b421569fe900d5dcfad
 ---
 
 # P10-S1: Release 1.1 probe
