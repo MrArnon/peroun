@@ -53,7 +53,7 @@ change: every stub answers what the app does today. It spends at most 200 B of t
   tests' check), `crates/peroun-test-tools/src/lib.rs`, new stubs `app/src-tauri/src/
   session_folders.rs`, `crates/peroun-test-tools/src/agent_env.rs` and `xtask/src/agent_tests.rs`,
   `crates/peroun-paths/src/lib.rs` and `sidecar/src/claude/env.ts` (`PEROUN_TERMINAL_TAB`),
-  `sidecar/src/acp/limits.ts` (`PEROUN_SESSION`), lane M's entry points (below),
+  `sidecar/src/acp/limits.ts` (`PEROUN_SESSION`), lane M's and lane N's entry points (below),
   and the raised budget files
   (`ExplorerPanel` 8, `AgentSettings` 6, `SignInCard` 3, `terminalAttach` 3)
 
@@ -208,6 +208,40 @@ this task, so lane B imports them while lane D owns the file.
   when the tab is shown); `SettingsView.tsx` renders `TerminalNotifySettings` in its Notifications
   group; the `terminalNotify` budget file (2 KiB).
 
+### Lane N's entry points
+
+Spec, Amendments from the design review, "The default agent's sign-in (item 20)", A59 to A68.
+
+- Commands: the six `account_*` of the spec's IPC table registered over stubs in a new
+  `app/src-tauri/src/agents/account.rs` (`account_auth_status` answers `notChecked`,
+  `account_sign_in_choices` an empty list, the others `NOT_AVAILABLE`); the `account-sign-in`
+  event's name; the types in `agent-types.ts`; the wrappers in a new lazy
+  `app/ui/src/profiles/accountApi.ts`.
+- `ProfileKind::Account { sign_in: AccountSignIn }` (`Subscription` or `Organization`) in
+  `profiles.rs`, decoded and listed, with `ProfileStore::save` refusing it until lane N ("This
+  kind of connection is not available yet"); `ProfileStore::config_dir_for(id) -> Option<PathBuf>`
+  answering `None` for every kind.
+- Wires (real, `None` today): both `settings_for_start` callers in `ipc.rs` (a session's start and
+  its resume) pass `config_dir_for(id)` on, the start as the sidecar's new `configDir` session
+  parameter (`protocol.ts`; the claude backend sets `CLAUDE_CONFIG_DIR` from it through
+  `childEnv`'s `extra`), the resume into `resume_spec`'s environment.
+- The session index and its watcher take a list of roots (`AppState::new(db_path, roots)`), each
+  session recorded with the connection whose root holds it (`"inherit"` for the owner's own);
+  the list is the owner's `projects` folder alone until lane N adds each account folder's.
+- The claude backend asks `accountSignal(event, connection)` in a new
+  `sidecar/src/claude/accountSignal.ts` (stub: `null`) on each SDK error and, on an answer,
+  emits `authRequired { methods: [], account }`; `authRequired` gains `account?: string` in
+  `protocol.ts` and `agent-types.ts`.
+- Slots: a new lazy `app/ui/src/profiles/AccountSignIn.tsx` (stub: renders nothing), rendered by
+  `SignInCard.tsx` when the event carries `account` (in place of its method list; lane G keeps the
+  branch) and by `ProfilesPanel.tsx` on the "Use my settings" row and each account row; the
+  budget files `AccountSignIn` (4 KiB) and `ProfileForm` (4 KiB, from 3).
+- Tests: `account_kind_is_refused_until_its_lane`, `config_dir_reaches_start_and_resume` (a
+  `ProfileStore` fake answering a folder: the sidecar's start parameters and the resume
+  environment carry it), `the_index_reads_every_root` (two roots, each session's connection),
+  `account_events_reach_the_card` (an `authRequired` with `account` renders the slot, not the
+  method list).
+
 ### The real Trash tests' switch
 
 `xtask/src/docker.rs` sets `PEROUN_SYSTEM_TRASH_TESTS=1` for the Linux gate's container, and
@@ -255,8 +289,8 @@ export function move(from: string, to: string): void;                    // edit
   of a diff and its lines equal those before the move.
 - `new_slots_are_lazy`: the initial code imports none of `SourceControl`, `FileActions`,
   `mcpRecheck` statically.
-- Per-lane stub tests, deleted by their lanes: `app/ui/tests/interfaces-10/lane-{b,d,e,g}.test.ts`,
-  `app/src-tauri/tests/stubs_10_{a,c,f}.rs`, `sidecar/tests/stubs-10.test.ts`.
+- Per-lane stub tests, deleted by their lanes: `app/ui/tests/interfaces-10/lane-{b,d,e,g,n}.test.ts`,
+  `app/src-tauri/tests/stubs_10_{a,c,f,n}.rs`, `sidecar/tests/stubs-10.test.ts`.
 
 ## Steps
 
