@@ -10,14 +10,15 @@ feat_commit: null
 
 # P10-T25: The default agent's sign-in in Settings and the start card
 
-Lane N, after P10-T24. Spec: Goal 22; A59 to A65, A68. The tests mock the core. Item 8's words
+Lane N, after P10-T24. Spec: Goal 22; A59 to A65, A68 to A71. The tests mock the core. Item 8's words
 (P10-T13) are reused: "Signed in", "Not signed in", "Unknown", "Not checked", "Signing in…",
 "Cancel".
 
 ## Files
 
 - Modify: `app/ui/src/profiles/{AccountSignIn.tsx,accountApi.ts,ProfilesPanel.tsx,
-  ProfileForm.tsx}`, new `app/ui/src/profiles/account.css`
+  ProfileForm.tsx}`, new `app/ui/src/profiles/account.css`,
+  `app/ui/src/workspace/NewSessionDialog.tsx` (the Profile field's start)
 - Tests: new `app/ui/tests/p10-account/**`; deletes `app/ui/tests/interfaces-10/lane-n.test.ts`
 - Changelog: `changelog.d/account-sign-in.added.md`
 
@@ -34,6 +35,13 @@ Lane N, after P10-T24. Spec: Goal 22; A59 to A65, A68. The tests mock the core. 
   `fallback` closes it and focuses the tab with its notice.
 - **The card** (`AccountSignIn` as the start card's part): "Sign in…" opening the panel for the
   event's connection; a `done` restarts the session through the card's "Try again".
+- **First run** (A69): for an `authRequired` of `"inherit"` whose status is `signedOut` with no
+  `routed` and no connection chosen for the session or its folder, the card shows the panel's
+  choices open in place of the error; `done` calls `onSignedIn` (the session restarts and its
+  returned first message is sent). Anything else keeps the "Sign in…" button.
+- **The default** (A70): Connections marks the stored default "Default" and offers "Make
+  default" on the other rows; New session's Profile starts on it, or on the folder's choice when
+  there is one.
 - **The form** (`ProfileForm`): the kind "Subscription account" with its choice, subscription or
   organization (SSO); no key field; the hint "Starts with none of your own agent settings: no
   memory file, commands, skills, plugins or servers of yours. The project's own files still
@@ -53,6 +61,8 @@ export const accountSignIn: (connection: string, choiceId: string) => Promise<{ 
 export const accountSignInCancel: (loginId: string) => Promise<void>;
 export const accountSignInTerminal: (connection: string, choiceId: string | null) =>
   Promise<TerminalOpened>;
+export const profilesDefaultGet: () => Promise<string>;
+export const profilesDefaultSet: (id: string) => Promise<void>;
 export const accountSignOut: (connection: string) => Promise<{ supported: boolean; done: boolean }>;
 export function onAccountSignIn(cb: (e: AccountSignInEvent) => void): () => void;
 // profiles/AccountSignIn.tsx
@@ -68,8 +78,11 @@ UI, `app/ui/tests/p10-account/`: `the_row_shows_state_and_kind`,
 `the_address_shows_with_copy_and_open_again`, `done_closes_and_refreshes`,
 `failed_shows_the_message_and_try_again`, `cancel_stops_the_sign_in`,
 `fallback_focuses_the_tab`, `the_card_signs_in_and_restarts`, `the_form_offers_the_account_kind`,
-`sign_out_reads_signed_out`, `nothing_secret_is_kept` (after the panel closes, no address or
-output in the page or its storage), `the_panel_is_lazy`.
+`sign_out_reads_signed_out`, `first_run_opens_the_choices_in_the_card`,
+`first_run_sends_the_kept_message_after_sign_in`, `configured_sessions_keep_the_error`,
+`the_default_is_marked_and_changed`, `new_session_starts_on_the_default`,
+`nothing_secret_is_kept` (after the panel closes, no address or output in the page or its
+storage), `the_panel_is_lazy`.
 
 ## Steps
 

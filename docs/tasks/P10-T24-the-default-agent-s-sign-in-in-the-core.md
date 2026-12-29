@@ -11,7 +11,7 @@ feat_commit: null
 # P10-T24: The default agent's sign-in in the core
 
 Lane N, first. Spec: Goal 22; Amendments from the design review, "The default agent's sign-in
-(item 20)", A59 to A68; P10-S1 E12's ruling. The owner asked to sign in with a subscription or an
+(item 20)", A59 to A71; P10-S1 E12's ruling. The owner asked to sign in with a subscription or an
 organization's account without a terminal, in a connection their gateway settings cannot reach.
 
 ## Files
@@ -66,6 +66,10 @@ organization's account without a terminal, in a connection their gateway setting
   (`peroun-edit`'s `trash`), keeping it when the sign-out fails. On macOS, when E12 ruled the
   keychain entry shared, `save` refuses the kind with "Not available on this system yet" (A68).
   `account_roots` answers each account folder's `projects` (A66), so the index reads them.
+- **The default** (`profiles_default_get`, `profiles_default_set`): `defaultId` in
+  `profiles.json`, written with the rest under the store's lock; absent, or naming a connection
+  that is gone, answers `"inherit"`; a successful sign-in while none is stored sets it to that
+  connection (A70).
 - **The signal** (`accountSignal.ts`): answers the connection for exactly the SDK error E12
   recorded for a signed-out program, `null` for anything else.
 
@@ -111,7 +115,9 @@ Rust, `app/src-tauri/tests/account_connections.rs`: `an_account_folder_is_privat
 (`CLAUDE_CONFIG_DIR`, no owner's variable or setting), `deleting_signs_out_then_trashes` (a
 failed sign-out keeps the folder; the Trash faked),
 `account_sessions_are_indexed_with_their_connection`,
-`macos_refuses_the_kind_when_the_keychain_is_shared`.
+`macos_refuses_the_kind_when_the_keychain_is_shared`, `the_default_is_stored_and_survives`
+(absent, set, its connection deleted), `the_first_sign_in_becomes_the_default` (and a second does
+not change it). Both files run on the hosted macOS, Windows and Linux runners (A71).
 
 Sidecar, `sidecar/tests/account-signal.test.ts`: `the_ruled_error_names_the_connection`,
 `other_errors_name_nothing`.

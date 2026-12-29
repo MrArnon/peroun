@@ -210,7 +210,7 @@ this task, so lane B imports them while lane D owns the file.
 
 ### Lane N's entry points
 
-Spec, Amendments from the design review, "The default agent's sign-in (item 20)", A59 to A68.
+Spec, Amendments from the design review, "The default agent's sign-in (item 20)", A59 to A71.
 
 - Commands: the six `account_*` of the spec's IPC table registered over stubs in a new
   `app/src-tauri/src/agents/account.rs` (`account_auth_status` answers `notChecked`,
@@ -233,6 +233,9 @@ Spec, Amendments from the design review, "The default agent's sign-in (item 20)"
   `sidecar/src/claude/accountSignal.ts` (stub: `null`) on each SDK error and, on an answer,
   emits `authRequired { methods: [], account }`; `authRequired` gains `account?: string` in
   `protocol.ts` and `agent-types.ts`.
+- `profiles_default_get` (stub: `"inherit"`) and `profiles_default_set` (stub: `NOT_AVAILABLE`)
+  registered; the card's `account` branch gets `onSignedIn` from `ChatView.tsx` (real): the
+  session starts again and the prompts it returned unsent are sent, in order (A69).
 - Slots: a new lazy `app/ui/src/profiles/AccountSignIn.tsx` (stub: renders nothing), rendered by
   `SignInCard.tsx` when the event carries `account` (in place of its method list; lane G keeps the
   branch) and by `ProfilesPanel.tsx` on the "Use my settings" row and each account row; the

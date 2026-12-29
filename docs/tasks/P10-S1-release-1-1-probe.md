@@ -216,7 +216,10 @@ Against the installed agent program, version recorded, under Rule 5:
   and the transcripts (`<folder>/projects`, A66).
 - **The not-signed-in signal.** A session started through the sidecar with the empty folder and
   the fake model service: the event or error the SDK gives, so the claude backend can emit
-  `authRequired { account }` (A59) on that alone.
+  `authRequired { account }` (A59) on that alone; whether it comes before any model request; what
+  becomes of the first message sent with the start (returned through `promptsReturned`, kept, or
+  lost), so A69 can send it after the sign-in; and, from the shipped code, that macOS and Windows
+  report it the same way.
 - **Peroun's seams.** In Peroun's code: the session index's and its watcher's root (A66), where a
   session's connection is recorded, and how `resume_spec` gets a connection's environment.
 
