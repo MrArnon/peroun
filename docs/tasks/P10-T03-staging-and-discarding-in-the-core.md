@@ -56,8 +56,9 @@ Plan 5b's P5-T24 rebased on 1.0.0 without its filter question, with hunks added.
   A tracked link is discarded as the link: the link itself (never its target) goes to the Trash
   where P10-S1 E1 found the system does so, else the discard refuses ("Peroun cannot move this
   link to the Trash here"); nothing is ever copied or read through a link.
-- **Hunks** (Amendment 2): the side's diff runs again with `file_diff_side`'s arguments plus `-c
-  diff.noprefix=false -c diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/ --no-relative`;
+- **Hunks** (Amendment 2, A54): the side's diff runs again through P10-T02's `side_diff_raw`, the
+  same function and flags that made the ids the page shows (`-c diff.noprefix=false -c
+  diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/ --no-relative`, the top folder);
   git's raw patch bytes are split into hunks keeping "\ No newline at end of file" lines; hunk
   `index` is taken and refused unless its id (P10-T02's rule over the file header without `index`
   and the raw hunk lines) equals `hunkId` (code `changed`: "This file changed since it was shown;
@@ -129,6 +130,7 @@ Rust, `crates/peroun-git/tests/stage.rs`: `stage_adds_untracked_and_deleted`,
 Rust, `crates/peroun-git/tests/hunk_steps.rs`: `hunk_stage_applies_exactly_that_hunk`,
 `hunk_unstage_reverses_it`, `hunks_keep_the_no_newline_marker`, `a_changed_file_refuses_the_hunk`,
 `hunks_refuse_renames_modes_links_and_submodules`, `hunks_ignore_noprefix_and_relative_settings`
+(the id taken from `git_file_diff_side`'s answer; also a file that is not UTF-8)
 (`diff.noprefix=true`, and the session folder one level below the top).
 
 Rust, `app/src-tauri/tests/scm_steps.rs`: `paths_must_stay_inside`, `folders_are_refused`,

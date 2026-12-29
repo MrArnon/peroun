@@ -79,7 +79,11 @@ home with its value; `Hunk.id` computed for real in `changes.rs` (the first 16 h
 the file header without its `index` line and the hunk's raw lines,
 "\ No newline at end of file" included, as the spec's Amendments from the design review, 2, say) and
 answered by `git_file_diff` and
-`git_file_diff_side`; `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
+`git_file_diff_side`. One function, `side_diff_raw(git, top, path, side)` in `status.rs`, gives
+both answers and lane A's steps their diff: it runs in the repository's top folder with `-c
+diff.noprefix=false -c diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/ --no-relative`
+and keeps git's raw bytes, from which the id is computed; the text shown is decoded from them as
+today (spec, Amendments from the design review, A54); `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
 and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"` and a stub
 `quoting_for(program, os)` in `pty.rs` answering `posix`; the sidecar's
 `agent/authStatus` (answers `{ state: "notDeclared", account: null }`), `agent/signIn` (an error
