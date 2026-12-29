@@ -63,6 +63,7 @@ export function isolatedAgentEnv(
     XDG_STATE_HOME: folder(root, "xdg", "state"),
     APPDATA: folder(root, "appdata", "roaming"),
     LOCALAPPDATA: folder(root, "appdata", "local"),
+    CLAUDE_CODE_TMPDIR: folder(root, "agent-tmp"),
     [AGENT_KEY_VAR]: MADE_UP_KEY,
   };
 }

@@ -59,6 +59,7 @@ pub fn isolated_agent_env_in(
         ("XDG_STATE_HOME", "xdg/state"),
         ("APPDATA", "appdata/roaming"),
         ("LOCALAPPDATA", "appdata/local"),
+        ("CLAUDE_CODE_TMPDIR", "agent-tmp"),
     ] {
         env.push((name.to_string(), folder(&root, rel).into_os_string()));
     }
@@ -131,4 +132,23 @@ fn split_drive(home: &Path) -> (OsString, OsString) {
         );
     }
     (OsString::new(), home.as_os_str().to_os_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_agent_scratch_folder_lies_under_the_root() {
+        let root = std::env::temp_dir().join(format!("peroun-agent-tmp-{}", std::process::id()));
+        let none = PathBuf::new();
+        let env = isolated_agent_env_in(&root, &none, &none);
+        let tmp = env
+            .iter()
+            .find(|(n, _)| n == "CLAUDE_CODE_TMPDIR")
+            .map(|(_, v)| PathBuf::from(v))
+            .expect("CLAUDE_CODE_TMPDIR is set");
+        assert!(tmp.starts_with(&root) && tmp.is_dir());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
