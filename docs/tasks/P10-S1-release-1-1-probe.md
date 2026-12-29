@@ -125,7 +125,10 @@ key and the fake model service, a synthetic plugin (`scripts/make-marketplace.mj
 probe did) whose server exits 1 until a flag file exists: record the `ready` frame's
 `mcp_servers` names and statuses (the design expects a plugin-prefixed name), `mcpServerStatus`
 before and after the flag file and a reconnect, and whether a later `ready` frame (a second turn)
-carries the status of that moment or of the start. Then the owner's case: two sessions with the
+carries the status of that moment or of the start. Also whether the agent has a setting or variable
+that keeps
+it from the system keychain, and what it answers as signed in with a made-up key only. Then the
+owner's case: two sessions with the
 server failed and a reconnect in one, with what each session's status answers after. Write
 `mcp-frames.json`. Rule P10-T16's
 recheck delays if the agent's own retry is faster or slower than 3 s.
@@ -171,6 +174,14 @@ a hook printing nothing and exiting 0 adds nothing to the conversation, and how 
 waits for it. Then add and remove the two entries through Plan 8's hook editor (`hook_edit_with`,
 `hook_remove_with`) on the scratch settings and record the exact JSON written and that removal
 leaves other hooks byte for byte. Rule the entries' shape for P10-T22.
+
+### E11: where the session groups come from
+
+From Peroun's own index on this machine (its database, read-only, names and counts only, never a
+session's content): for each group the session list shows today, its label, the number of sessions,
+how many have `projectCwd` different from `cwd`, and the state the new rule (A37, A38) gives each;
+record counts and the kinds of folder (temporary, gone, a subfolder of a known folder, elsewhere),
+never a path. Rule whether anything is left that the new grouping does not explain.
 
 ### E9: rows for a real desktop
 

@@ -142,12 +142,14 @@ manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/sr
 
 ### Lane L's entry points and the Linux volume's cap
 
-- `session_folders_state(cwds: string[])` registered in `lib.rs` over a stub
+- `session_folders_state()` (no arguments; the core reads its index) registered in `lib.rs` over a
+  stub
   `app/src-tauri/src/session_folders.rs` that answers `"known"` for every folder (so the list groups
   as today), with the wrapper `sessionFoldersState` in `api.ts`; `SESSION_FOLDERS_MAX` 2,000 and
   `HIDDEN_SESSIONS_MAX` 5,000.
-- `crates/peroun-test-tools/src/lib.rs` declares `agent_env` (a stub `isolated_agent_env(root)`
-  answering an empty list), and `xtask/src/check.rs` runs `agent_tests::check()` (a stub that
+- `crates/peroun-test-tools/src/lib.rs` declares `agent_env` (stubs `isolated_agent_env(root)` and
+  `isolated_agent_env_in(root, real_home, real_agent_dir)` answering an empty list), and
+  `xtask/src/check.rs` runs `agent_tests::check()` (a stub that
   passes) after the references check, so lane L fills both without touching a frozen file.
 - `xtask/src/docker.rs`: before a Linux gate run, when the `peroun-linux-target` volume holds more
   than `LINUX_TARGET_VOLUME_MAX` (40 GB, read with `docker system df -v`), the gate removes the
