@@ -128,3 +128,19 @@ Sidecar, `sidecar/tests/account-signal.test.ts`: `the_ruled_error_names_the_conn
 - [ ] Implementer until green; `cargo xtask check`; the hosted runners' results; `feat(P10-T24)`.
 - [ ] Reviewer: spec compliance, the test diff empty, nothing of a sign-in logged or stored, the
   gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **The program's commands (P13).** `claude auth login` with `--claudeai` (default), `--console`
+  or `--sso`, no menu, no pty; it prints "If the browser didn't open, visit:" then the address and
+  runs `BROWSER` with it; `claude auth status` JSON, exit 1 signed out; `claude auth logout` exit 0.
+  Credentials at `<folder>/.credentials.json` (Linux, Windows) and a keychain entry named per folder
+  on macOS (A68 holds); transcripts under `<folder>/projects`. Recognised version: 2.1.358. Fixtures:
+  `fixtures/release-1-1/account/`. Add a hosted macOS check that the fake program is started with
+  `CLAUDE_CONFIG_DIR` set to the connection's folder.
+- **Not signed in (P13).** `ready` with `apiKeySource: "none"`, then an assistant message with
+  `error: "authentication_failed"`, then an error result, before any model request. The agent keeps
+  the first message in that session's transcript unanswered; for A69 the sidecar keeps the text and,
+  on `done`, sends it in a new session.

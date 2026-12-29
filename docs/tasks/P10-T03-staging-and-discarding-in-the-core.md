@@ -149,3 +149,13 @@ records the path it is given: the link's, never the target's), `nothing_is_copie
 - [ ] Implementer until green; `cargo xtask check`; the hosted runners' result for the process
   group test; `feat(P10-T03)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Apply in the top folder (P4).** `git apply` run from a subfolder skips the path and exits 0;
+  every apply runs in the top folder, and an answer holding "Skipped patch" fails as `changed`.
+  "\ No newline at end of file" must stay in the bytes fed to it. A held `index.lock` ("File
+  exists.") is `busy`; a stopped process group leaves no lock. Fixtures:
+  `fixtures/release-1-1/git-failures.json`.

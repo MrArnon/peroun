@@ -96,3 +96,13 @@ server from `mcp-frames.json`), `the_marker_clears_when_all_reconnect`,
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T16)`.
 - [ ] Implementer until green; the budgets; `cargo xtask check`; `feat(P10-T16)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Reconnect everywhere (P5).** The agent never retries a failed server after the start, and a
+  reconnect in one session leaves the others failed. "Reconnect" reconnects that server in every
+  open session that lists it as a problem (at most `MCP_RECHECK_SESSIONS`, longest-asked first),
+  then asks each; the recheck delays stand. Add `a_reconnect_reaches_every_problem_session`. Names
+  read `plugin:<plugin>:<server>`. Fixture: `fixtures/release-1-1/mcp-frames.json`.

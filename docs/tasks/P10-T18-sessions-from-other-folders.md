@@ -117,3 +117,12 @@ pub fn check(root: &Path) -> Result<(), String>;                           // xt
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T18)`.
 - [ ] Implementer until green; `cargo xtask check`; `feat(P10-T18)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **The isolation check (P6).** With the made-up key the agent reports `loggedIn: true`,
+  `authMethod: "api_key"`, `apiKeySource: "ANTHROPIC_API_KEY"`: the setup checks that and that
+  `configDirectory` is the temporary folder. `isolated_agent_env_in` also sets
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the temporary config folder.

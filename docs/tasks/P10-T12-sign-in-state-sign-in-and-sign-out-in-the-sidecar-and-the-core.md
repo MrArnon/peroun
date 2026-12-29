@@ -146,3 +146,11 @@ runs through `cmd.exe /d /s /c`; an argument with `&` is refused).
 - [ ] Implementer until green; `cargo xtask check`; the hosted Windows runner's result;
   `feat(P10-T12)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Account (P7).** All account requests are stable in the protocol's schema (2.15.0). `account`
+  is the label of the first account marked `active`, else of the first. Fixture:
+  `fixtures/release-1-1/account.json`.

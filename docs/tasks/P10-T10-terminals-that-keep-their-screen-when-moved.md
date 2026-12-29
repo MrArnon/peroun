@@ -72,3 +72,10 @@ headless round moves a real terminal and reads its screen (P10-S1 E6's method).
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T10)`.
 - [ ] Implementer until green; `cargo xtask check`; `feat(P10-T10)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Tests (P8).** The park keeps buffer, renderer and colours with no redraw; read the screen after
+  one frame (WebKit paints the first frame late).

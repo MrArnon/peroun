@@ -599,3 +599,32 @@ Plan 9's rows, from P9-S1 E9 (`docs/spikes/s12-release-1-0-probe.md`) and the la
   repository's own marks when expanded, its row the branch icon, and a file in it compares with its
   own repository ("Not committed yet" for a new file).
 - [ ] About Peroun shows 1.0.0.
+
+Release 1.1 (1.1.0): the checks P10-S1 could not run without a real window or the owner's machine.
+
+- [ ] Commit and push from the Changes view with the owner's own hooks and credential helper (the
+  macOS keychain, the Windows credential manager): a failing hook is named, a passing commit
+  lands, the push asks nothing and succeeds; a push to a remote that needs a sign-in shows the
+  sign-in line and "Open a terminal here"; a pull that fast-forwards; switching branches, and over
+  local changes git's own lines.
+- [ ] A discard and a delete: the native question first ("Cancel" first), then the item in the
+  system's Trash, dragged back by hand (macOS has no "Put Back"; Windows and Linux restore it); a
+  link deleted from the tree is a link in the Trash, its target untouched.
+- [ ] A rename of a file open with unsaved text: the tab follows with its text and undo; Save As
+  over an existing file asks to replace in the system's dialog.
+- [ ] A terminal moved between panes keeps its screen and its colours, and types at once.
+- [ ] A file dropped from the system's file manager on a terminal in each shell (zsh or bash,
+  fish; PowerShell and cmd tabs on Windows) types the quoted path where the pointer is, on a 2×
+  display too; a drop on a pane beside it opens there.
+- [ ] Sign in and out of another agent from Settings, and a terminal sign-in; for the default
+  agent, "Sign in…" with each choice opens the system's browser at the sign-in page and the
+  connection works after it; a first run with nobody signed in offers the sign-in in place of the
+  error and sends the first message after it.
+- [ ] The plugins marker after a reconnect clears for every open session.
+- [ ] Four panes at 900×700: the pills and the message box fit one row; a paste of text and an image
+  from a browser inserts both.
+- [ ] A reply's file links: a labelled Markdown link to a file in another known folder, a bare
+  `file://` address and a `~/` path each open the file; one outside every folder stays text.
+- [ ] An agent in a terminal tab, with the hooks on: waiting for a permission and finishing a turn
+  mark the tab and notify, with Peroun in front and behind.
+- [ ] About Peroun shows 1.1.0, and the release badge reads 1.1.0 once merged.

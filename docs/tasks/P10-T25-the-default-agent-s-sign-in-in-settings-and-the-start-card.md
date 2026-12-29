@@ -89,3 +89,9 @@ storage), `the_panel_is_lazy`.
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T25)`.
 - [ ] Implementer until green; the budgets; `cargo xtask check`; `feat(P10-T25)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **macOS (P13).** A68 holds: account connections are offered on macOS too.

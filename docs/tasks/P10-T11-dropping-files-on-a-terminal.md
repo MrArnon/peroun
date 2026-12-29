@@ -92,3 +92,12 @@ agent's own program among them; no shell is started).
 - [ ] Implementer until green; the first chunk within lane E's 150 B; `cargo xtask check`;
   `feat(P10-T11)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **The hit test (P9).** Drop positions are the page's CSS pixels on macOS and Linux and device
+  pixels on Windows: divide by `devicePixelRatio` on Windows only, in `terminalDrop.ts` and in
+  `workspace/drop/PaneDrop.tsx` (this lane's file; today's division misplaces pane drops on 2×
+  displays). Insert through the terminal object's `paste`, which honours bracketed paste.

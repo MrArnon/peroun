@@ -2,9 +2,9 @@
 id: P10-S1
 title: "Release 1.1 probe"
 plan: plan-10-release-1-1
-status: todo
+status: in-progress
 depends_on: [P9-T16]
-test_commit: null
+test_commit: 8aad30fdc114374dd1f80134c6ea291534ef9aa7
 feat_commit: null
 ---
 
@@ -248,11 +248,11 @@ tab, with the hooks on, waiting and finishing, with Peroun in front and behind.
 
 ## Steps
 
-- [ ] M1, M2.
-- [ ] E1 to E3 in scratch folders and the container; E4 with the agent in a temporary home; the
+- [x] M1, M2.
+- [x] E1 to E3 in scratch folders and the container; E4 with the agent in a temporary home; the
   fixtures.
-- [ ] E5 to E8 and E8b from the schema, source, documentation and the headless engines; E10 with
+- [x] E5 to E8 and E8b from the schema, source, documentation and the headless engines; E10 with
   the agent in a temporary home; E11 from the index, read-only; E12 in the container.
-- [ ] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
-- [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P10-S1): …` and
+- [x] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
+- [x] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P10-S1): …` and
   `test(P10-S1): fixtures …`.

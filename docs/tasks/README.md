@@ -25,7 +25,7 @@ files, not the table.
 | [P1-T14](P1-T14-terminal-tab-and-resume.md) | Terminal tab and resume | plan-1-foundation | done | P1-T03, P1-T13 |
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
-| [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | todo | P9-T16 |
+| [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | in-progress | P9-T16 |
 | [P10-T01](P10-T01-release-1-1.md) | Release 1.1 (Plan 10) | plan-10-release-1-1 | todo | P10-T19 |
 | [P10-T02](P10-T02-interfaces-and-room.md) | Interfaces and room | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T03](P10-T03-staging-and-discarding-in-the-core.md) | Staging and discarding in the core | plan-10-release-1-1 | todo | P10-T02 |

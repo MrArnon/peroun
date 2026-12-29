@@ -152,3 +152,16 @@ Rust, `app/src-tauri/tests/editor_save_as.rs`: `save_as_creates_the_target_and_g
 - [ ] Implementer until green; `cargo xtask check` and `cargo xtask linux`; the hosted runners'
   results for the Trash and Windows tests; `feat(P10-T08)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **`SystemTrash` (P3).** On macOS a `TrashContext` with `DeleteMethod::NsFileManager`
+  (`TrashContextExtMacos`), never the default that scripts the file manager app; on Windows each
+  call on a thread of its own (the crate starts COM single-threaded); links go as links, and a
+  refusal (`EXDEV` on a Linux volume without a Trash) answers "Peroun cannot move this link to the
+  Trash here". On Linux a file or folder on a volume without a Trash is copied to the home Trash and
+  removed: trashed.
+- **Save As (P10).** Every built dialog backend asks before returning an existing file; no native
+  fallback question; a folder is refused.

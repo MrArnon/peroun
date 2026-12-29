@@ -107,3 +107,10 @@ UI, `app/ui/tests/p10-save-as/`: `save_as_retargets_this_tab_only`,
 - [ ] Implementer until green; the chunk within 4 KiB and `ExplorerPanel` within 8 KiB;
   `cargo xtask check`; `feat(P10-T09)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Keys (P10).** With Alt held, match the letter by `code` (`KeyN`); ⌥N is a dead key on macOS. The
+  keys act only while the tree has focus.

@@ -153,3 +153,15 @@ folders: `an_empty_message_is_refused`, `commit_message_is_capped` (65,536 and 6
 - [ ] Implementer until green; `cargo xtask check`; the hosted Windows runner's result;
   `feat(P10-T04)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Hooks, pulls and sign-in (P4).** Git never names a failing hook: `code: "hook"` when git exits
+  non-zero, the step's hooks existed and were executable before it ran (`core.hooksPath` or
+  `.git/hooks`), and git's last line is not `fatal:`; the notice names them. `code: "signIn"` on
+  "could not read Username", "could not read Password", "terminal prompts disabled", "Permission
+  denied (publickey)", "Host key verification failed" or "/dev/tty". `pull --no-rebase --ff-only`
+  holds over `pull.rebase` and `pull.ff`. With `-F -` git keeps `#` lines; the empty check is on
+  trimmed text. Timings for margins: a commit about 20 ms, a local push about 40 ms.

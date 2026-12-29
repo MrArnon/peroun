@@ -88,3 +88,9 @@ P10-T19's headless checks.
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T15)`.
 - [ ] Implementer until green; the first chunk within 150 B; `cargo xtask check`; `feat(P10-T15)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Budget (P1).** The first chunk grows by at most 200 B (P10-S1's prototype: 157 B).

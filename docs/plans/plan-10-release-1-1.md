@@ -46,8 +46,9 @@ once everything is checked and on `release/1.1.0`.
 The Global Constraints of Plans 1 to 9 hold unchanged, plus:
 
 - **Initial JS: one cap, 173,610 B** by the gate's measure (Plan 9's, kept; 1.0.0 measures
-  172,671 B). P10-T02 spends at most 200 B and records its own measure; lanes E 150 B, H 100 B,
-  I 150 B, J 100 B, K 120 B and L 100 B on top of it; every other lane 0 B. New IPC wrappers and
+  172,851 B). P10-T02 moves the Markdown syntax after the first paint and spends at most 800 B on its
+  wires (P10-S1, P1) and records its own measure; lanes E 150 B, H 100 B,
+  I 200 B, J 100 B, K 120 B and L 100 B on top of it; every other lane 0 B. New IPC wrappers and
   constants live beside the lazy code that uses them (spec, Budgets, "Room first"); P10-S1 M1
   prototypes every first-chunk part and P10-T02 makes the room M1 names, with 1.5 KB of reserve.
   A lane that needs more reports it, and the orchestrator spends the reserve or moves the next

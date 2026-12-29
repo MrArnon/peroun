@@ -104,3 +104,12 @@ Windows runner `windows_file_urls_with_drives_and_shares` (the decoded forms res
 - [ ] Implementer until green; the first chunk within 120 B; `cargo xtask check`; the hosted
   Windows runner's result; `feat(P10-T17)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Targets (P9).** The renderer's default address filter empties `file:` and drive-letter targets
+  and escapes spaces: pass a `urlTransform` that keeps the parsed target when the file-reference
+  test picks it (others keep the default), and decode `%XX` once in `parseLinkTarget`. `[r](/a/b
+  c.md)` is no link; `<…>` and `%20` are.

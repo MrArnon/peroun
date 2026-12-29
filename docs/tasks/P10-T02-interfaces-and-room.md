@@ -301,3 +301,16 @@ export function move(from: string, to: string): void;                    // edit
 - [ ] Types, constants, commands, stubs, registries, wires, consent, the CSS move, manifests,
   budgets, the switch; measure the first chunk; record it here.
 - [ ] `cargo xtask check`; commit `test(P10-T02)` then `feat(P10-T02)`.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **Room (P1).** The first chunk at `9310764b` is 172,851 B by the gate's measure. This task loads
+  `markdownGfm.ts` after the first paint (replies shown before it parse again when it lands, through
+  a store the `MarkdownText` component subscribes to), spends at most 800 B on its wires, and records
+  its measure (P10-S1's prototype: 167,338 B with the move).
+- **Budget files (P2).** New: `ContextMenu` 2, `agentsApi` 1, `markdownGfm` 8, `targetLink` 3,
+  `turnFold` 2, `otherFolders` 3 (KiB); `dirty` from 1 to 2.
+- **`peroun-edit`'s manifest (P3).** `trash = "5.4.2"` with its default features; seven crates join
+  the lock, all on the allowlist (`cargo deny check licenses` passed in P10-S1's scratch crate).

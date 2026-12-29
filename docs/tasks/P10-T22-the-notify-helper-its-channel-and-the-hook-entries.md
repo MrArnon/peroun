@@ -102,3 +102,13 @@ byte), `a_moved_helper_is_still_found_and_removed`, `read_only_levels_are_refuse
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T22)`.
 - [ ] Implementer until green; `cargo xtask check`; the hosted runners' results; `feat(P10-T22)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-S1
+
+P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
+
+- **The entries (P11).** Plan 8's editor puts a `Stop` entry into the existing `Stop` group's
+  `hooks` list as `{"type":"command","command":"\"<path>\" finished"}`, and a `Notification` entry
+  in a new group when there is none; removal is byte for byte. Find Peroun's entries by the
+  helper's file name and argument in any group. The hook's standard input holds the reply's text;
+  the helper reads none of it.
