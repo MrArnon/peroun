@@ -45,6 +45,9 @@ height of a hidden box. A paste holding a file drops its text.
   `menuitemradio` group, keyboard as the menu's other items), and the model pill's value cuts with
   an ellipsis. The send and stop buttons keep their place; the row stays one row down to
   `COMPOSER_ROW_MIN_PX`.
+  The menu's group follows the width the box's resize observer reports for the `.chat-view`
+  (below `COMPOSER_TIGHT_PX`: tight), so tests drive it through a mocked `ResizeObserver`; the
+  CSS rule and that width agree at the same value.
 - **The box's height**: measured when its text changes (as today), when its width changes, and when
   it becomes visible, through one resize observer on the box; a box of width 0 is skipped.
 - **Paste**: when the clipboard holds files and `text/plain`, the text goes in at the caret (as the
