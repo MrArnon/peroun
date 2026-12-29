@@ -7,10 +7,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::AppState;
-use crate::commands::usable_repos;
+use crate::known_folder::known_folders;
 
 pub const SESSION_FOLDERS_MAX: usize = 2_000;
-const INDEX_READ_MAX: u32 = 1_000_000;
+const INDEX_PAGE: u32 = 1_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,8 +78,10 @@ fn is_remote(cwd: &str) -> bool {
         || cwd.starts_with("/net/")
 }
 
+// A mounted volume may be a network share that stalls when touched, and its path cannot tell.
 fn is_local(cwd: &str) -> bool {
-    !is_remote(cwd) && Path::new(cwd).is_absolute()
+    let mounted = cfg!(target_os = "macos") && cwd.starts_with("/Volumes/");
+    !is_remote(cwd) && !mounted && Path::new(cwd).is_absolute()
 }
 
 // Lexical components: `.` dropped, `..` applied, compared without case on Windows.
@@ -142,40 +144,40 @@ fn temp_roots() -> Vec<PathBuf> {
     roots
 }
 
-// Every distinct folder a listed session started in, newest first.
+// Every distinct folder a listed session started in, newest first, read a page at a time and
+// no further than one past the cap: the folders after it are answered as not known.
 fn session_cwds(state: &AppState) -> Result<Vec<String>, String> {
-    let query = peroun_index::ListQuery {
-        repo: None,
-        limit: INDEX_READ_MAX,
-        offset: 0,
-        agent: None,
-    };
-    let rows = state.with_store(|st| st.list(&query))?;
-    let mut seen = HashSet::new();
-    Ok(rows
-        .into_iter()
-        .filter_map(|r| r.project_cwd.or(r.cwd))
-        .filter(|c| !c.is_empty() && seen.insert(c.clone()))
-        .collect())
+    distinct_cwds(|offset| {
+        let query = peroun_index::ListQuery {
+            repo: None,
+            limit: INDEX_PAGE,
+            offset,
+            agent: None,
+        };
+        let rows = state.with_store(|st| st.list(&query))?;
+        Ok(rows.into_iter().map(|r| r.project_cwd.or(r.cwd)).collect())
+    })
 }
 
-// The known folders as `known_folders` finds them, leaving remote ones untouched.
-fn known(app: &AppHandle, cwds: &[String], temp: &[PathBuf]) -> Vec<PathBuf> {
-    let local: Vec<String> = cwds.iter().filter(|c| is_local(c)).cloned().collect();
-    let mut known: Vec<PathBuf> = usable_repos(&local, temp)
-        .into_iter()
-        .map(PathBuf::from)
-        .collect();
-    if let Some(agents) = app.try_state::<crate::agent::AgentState>() {
-        known.extend(
-            agents
-                .list()
-                .into_iter()
-                .filter(|s| s.state != "closed")
-                .map(|s| PathBuf::from(s.cwd)),
-        );
+fn distinct_cwds(
+    mut page: impl FnMut(u32) -> Result<Vec<Option<String>>, String>,
+) -> Result<Vec<String>, String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    let mut offset = 0;
+    loop {
+        let rows = page(offset)?;
+        let full = rows.len() == INDEX_PAGE as usize;
+        for cwd in rows.into_iter().flatten() {
+            if !cwd.is_empty() && seen.insert(cwd.clone()) {
+                out.push(cwd);
+            }
+        }
+        if !full || out.len() > SESSION_FOLDERS_MAX {
+            return Ok(out);
+        }
+        offset += INDEX_PAGE;
     }
-    known
 }
 
 #[tauri::command]
@@ -183,11 +185,47 @@ pub async fn session_folders_state(app: AppHandle) -> Result<HashMap<String, Fol
     tauri::async_runtime::spawn_blocking(move || {
         let cwds = session_cwds(&app.state::<AppState>())?;
         let temp = temp_roots();
-        let known = known(&app, &cwds, &temp);
+        let known = known_folders(&app);
         Ok(session_folders_state_with(cwds, &known, &temp, &|p| {
             p.exists()
         }))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_index_is_read_no_further_than_the_cap() {
+        let rows: Vec<Option<String>> = (0..10_000)
+            .map(|i| (i % 7 != 0).then(|| format!("/fake/folder-{}", i / 2)))
+            .collect();
+        let mut asked = Vec::new();
+        let got = distinct_cwds(|offset| {
+            asked.push(offset);
+            let at = (offset as usize).min(rows.len());
+            Ok(rows[at..(at + INDEX_PAGE as usize).min(rows.len())].to_vec())
+        })
+        .unwrap();
+        assert_eq!(got.len(), 2_500);
+        assert_eq!(got[0], "/fake/folder-0");
+        assert_eq!(asked, [0, 1_000, 2_000, 3_000, 4_000]);
+        let few = distinct_cwds(|_| Ok(vec![Some("/fake/a".into()), None, Some(String::new())]));
+        assert_eq!(few.unwrap(), ["/fake/a"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mounted_volumes_are_never_touched() {
+        let known = [PathBuf::from("/Volumes/fake-disk/known")];
+        let cwds = ["/Volumes/fake-share/gone", "/Volumes/fake-disk/known/web"].map(String::from);
+        let got = session_folders_state_with(cwds, &known, &[], &|p| {
+            panic!("{} was touched", p.display())
+        });
+        assert_eq!(got["/Volumes/fake-share/gone"], FolderState::Elsewhere);
+        assert_eq!(got["/Volumes/fake-disk/known/web"], FolderState::Known);
+    }
 }
