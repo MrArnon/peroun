@@ -32,6 +32,7 @@ files, not the table.
 | [P10-T05](P10-T05-diff-lines-and-scroll-in-changes.md) | Diff lines and scroll in Changes | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T06](P10-T06-stage-unstage-and-discard-in-the-changes-view.md) | Stage, unstage and discard in the Changes view | plan-10-release-1-1 | todo | P10-T05 |
 | [P10-T07](P10-T07-the-commit-box-branches-push-and-pull-in-the-changes-view.md) | The commit box, branches, push and pull in the Changes view | plan-10-release-1-1 | todo | P10-T06 |
+| [P10-T08](P10-T08-file-operations-and-save-as-in-the-core.md) | File operations and Save As in the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -265,5 +266,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/7 done
+- Plan 10: 0/8 done
 <!-- progress:end -->
