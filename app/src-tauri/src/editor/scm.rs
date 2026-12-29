@@ -1168,4 +1168,45 @@ mod tests {
         drop(second);
         assert!(!STEPS.lock().unwrap().contains_key(id));
     }
+
+    fn code(text: &str, step: LongStep, hooks: &[&str]) -> (FailCode, Option<String>) {
+        let out = StepOutput {
+            output: text.to_string(),
+            ..StepOutput::default()
+        };
+        let hooks: Vec<String> = hooks.iter().map(|h| h.to_string()).collect();
+        match long_answer(Ok(out), step, &hooks) {
+            GitStep::Failed { code, hook, .. } => (code, hook),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn git_s_own_failures_are_not_the_hook_s() {
+        let over = "error: Your local changes to the following files would be overwritten by \
+                    checkout:\n\to.txt\nPlease commit your changes or stash them.\nAborting\n";
+        assert_eq!(
+            code(over, LongStep::Switch, &["post-checkout"]),
+            (FailCode::Other, None)
+        );
+        assert_eq!(
+            code("hook says no\n", LongStep::Switch, &["post-checkout"]),
+            (FailCode::Hook, Some("post-checkout".to_string()))
+        );
+        assert_eq!(
+            code("odd\n", LongStep::Commit, &["post-commit"]),
+            (FailCode::Other, None)
+        );
+        let remote = " ! [remote rejected] HEAD -> main (pre-receive hook declined)\n\
+                      error: failed to push some refs to 'fake'\n";
+        assert_eq!(
+            code(remote, LongStep::Push, &["pre-push"]),
+            (FailCode::Other, None)
+        );
+        assert_eq!(
+            code("fatal: could not read Password\n", LongStep::Commit, &[]),
+            (FailCode::Other, None),
+            "a sign-in line only counts for a network step"
+        );
+    }
 }
