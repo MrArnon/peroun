@@ -27,6 +27,7 @@ files, not the table.
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
 | [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | todo | P9-T16 |
 | [P10-T02](P10-T02-interfaces-and-room.md) | Interfaces and room | plan-10-release-1-1 | todo | P10-S1 |
+| [P10-T03](P10-T03-staging-and-discarding-in-the-core.md) | Staging and discarding in the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -260,5 +261,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/2 done
+- Plan 10: 0/3 done
 <!-- progress:end -->
