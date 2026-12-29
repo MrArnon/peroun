@@ -27,6 +27,7 @@ const TRAIL = /[.,;:!?)\]}"'`>]+$/;
 const SCHEME = /^[a-z][a-z0-9+.-]+:/i;
 const EXTENSION = /[^/\\.]\.[a-z][a-z0-9_-]{0,9}$/i;
 const UNSAFE = /[*?|<>"]/;
+export const FILE_URL = /^file:\/\//i;
 
 export type PathToken = { start: number; end: number; text: string };
 
@@ -34,7 +35,7 @@ function pathLike(token: string): boolean {
   if (token.length > MAX_TOKEN || UNSAFE.test(token) || !/[a-z]/i.test(token)) return false;
   const { path } = parsePathRef(token);
   if (
-    !/^file:\/\//i.test(token) &&
+    !FILE_URL.test(token) &&
     (SCHEME.test(path) || token.startsWith("www.") || /\/\/|^\\\\/.test(token))
   ) {
     return false;

@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useContext, useSyncExternalStore } from "react";
-import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
-import { FileLink, LinkRoot, linkSpans, MAX_LINKS_PER_MESSAGE } from "./chat/FileLink";
+import Markdown, { type Options } from "react-markdown";
+import { FILE_URL, FileLink, LinkRoot, linkSpans, MAX_LINKS_PER_MESSAGE } from "./chat/FileLink";
 
 type InertProps = { children?: ReactNode; href?: string; alt?: string };
 
@@ -13,21 +13,15 @@ const Inert = ({ children, href, alt }: InertProps) => (
 
 const TargetLink = lazy(() => import("./chat/targetLink"));
 
-// What may name a file: anything without a scheme, or `file:` (a drive or a line number is none).
-const fileTarget = (href: string) => !/^(?!file:)[a-z][\w+.-]+:\D/i.test(href);
-
-// The renderer's own filter drops `file:` and drive letters; a target that may name a file stays.
-const keepTargets = (url: string) => (fileTarget(url) ? url : defaultUrlTransform(url));
-
-type AnchorProps = InertProps & { "data-path-ref"?: string };
+type AnchorProps = InertProps & { "data-path-ref"?: string; "data-target"?: string };
 
 // A path-like word as written, or a link target that may name a file, which loads its own code.
-const Anchor = ({ children, href = "", "data-path-ref": ref }: AnchorProps) =>
+const Anchor = ({ children, href, "data-path-ref": ref, "data-target": target }: AnchorProps) =>
   ref ? (
     <FileLink text={ref} />
-  ) : fileTarget(href) ? (
+  ) : target ? (
     <Suspense fallback={children}>
-      <TargetLink href={href}>{children}</TargetLink>
+      <TargetLink href={target}>{children}</TargetLink>
     </Suspense>
   ) : (
     <Inert href={href}>{children}</Inert>
@@ -54,7 +48,7 @@ function split(value: string, budget: { left: number }): HNode[] {
       type: "element",
       tagName: "a",
       // A URL is decoded where it is shown, so it goes the way of a link target.
-      properties: { [/^file:\/\//i.test(t.text) ? "href" : "dataPathRef"]: t.text },
+      properties: { [FILE_URL.test(t.text) ? "dataTarget" : "dataPathRef"]: t.text },
       children: [{ type: "text", value: t.text }],
     });
     at = t.end;
@@ -77,6 +71,18 @@ function mark(node: HNode, budget: { left: number }) {
 const rehypePathRefs = () => (tree: HNode) => {
   mark(tree, { left: MAX_LINKS_PER_MESSAGE });
 };
+
+type MNode = { type: string; url: string; data?: object; children?: MNode[] };
+
+// A target that may name a file (no scheme, or `file:`; a drive or a line number is none) is kept
+// as written: the renderer's filter drops `file:` and drive letters, and escapes `\` and spaces.
+const walk = (n: MNode) => {
+  if (n.type === "link" && !/^(?!file:)[a-z][\w+.-]+:\D/i.test(n.url)) {
+    n.data = { hProperties: { dataTarget: n.url } };
+  }
+  n.children?.forEach(walk);
+};
+const rawTargets = () => walk;
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
 
@@ -113,9 +119,8 @@ export function MarkdownText({ text, links = true }: { text: string; links?: boo
   const remark = useSyncExternalStore(subscribe, current);
   return (
     <Markdown
-      remarkPlugins={remark}
+      remarkPlugins={[rawTargets, ...remark]}
       rehypePlugins={linked ? [rehypePathRefs] : []}
-      urlTransform={keepTargets}
       components={{ a: linked ? Anchor : Inert, img: Inert }}
     >
       {text}

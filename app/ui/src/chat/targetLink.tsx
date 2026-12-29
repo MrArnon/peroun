@@ -1,22 +1,26 @@
 import { type ReactNode, useContext, useEffect, useState } from "react";
-import { FileLink, LinkRoot, resolveCached } from "./FileLink";
+import { FileLink, LinkRoot, onForget, resolveCached } from "./FileLink";
 import { parseLinkTarget, targetRef } from "./links";
 
 const ANCHORED = /^(?:[/\\~]|[a-z]:)/i;
 
+// Asked again, past a remembered miss, when what is known about the path is dropped.
 function useOutside(cwd: string | undefined, path: string | undefined): boolean {
   const [outside, setOutside] = useState(false);
+  const [gen, setGen] = useState(0);
   useEffect(() => {
     setOutside(false);
     if (!cwd || !path || !ANCHORED.test(path)) return;
     let live = true;
-    resolveCached(cwd, path).then((abs) => {
+    const off = onForget(cwd, path, () => live && setGen((g) => g + 1));
+    resolveCached(cwd, path, gen > 0).then((abs) => {
       if (live) setOutside(abs === null);
     });
     return () => {
       live = false;
+      off();
     };
-  }, [cwd, path]);
+  }, [cwd, path, gen]);
   return outside;
 }
 
