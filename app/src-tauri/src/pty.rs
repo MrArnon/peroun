@@ -48,8 +48,36 @@ fn this_os() -> peroun_paths::Os {
 }
 
 pub fn quoting_for(program: &Path, os: peroun_paths::Os, runs: Runs) -> Quoting {
-    let _ = (program, os, runs);
-    Quoting::Posix
+    let windows = os == peroun_paths::Os::Windows;
+    if runs == Runs::Agent {
+        return if windows {
+            Quoting::Dquote
+        } else {
+            Quoting::Posix
+        };
+    }
+    let full = program.to_string_lossy();
+    // A Windows program path may use either separator, whatever the host.
+    let name = if windows {
+        full.rsplit(['/', '\\']).next().unwrap_or_default()
+    } else {
+        full.rsplit('/').next().unwrap_or_default()
+    };
+    if windows {
+        let lower = name.to_ascii_lowercase();
+        let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+        return match stem {
+            "pwsh" | "powershell" => Quoting::Powershell,
+            "cmd" => Quoting::Cmd,
+            _ => Quoting::Plain,
+        };
+    }
+    match name {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "mksh" | "ash" => Quoting::Posix,
+        "fish" => Quoting::Fish,
+        "pwsh" | "powershell" => Quoting::Powershell,
+        _ => Quoting::Plain,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
