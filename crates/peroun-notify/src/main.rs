@@ -1,6 +1,62 @@
 //! `peroun-notify waiting|finished`: tells Peroun an agent in one of its terminals needs the
-//! owner. It never fails the hook that runs it.
+//! owner. It never fails the hook that runs it: whatever happens it prints nothing and exits 0.
 
-use peroun_notify as _;
+use std::io::Write;
+use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
-fn main() {}
+use peroun_notify::{Call, Kind, NOTIFY_CONNECT_MS, channel_path, data_dir, encode, valid_tab};
+
+fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut args = std::env::args_os().skip(1);
+    let (Some(arg), None) = (args.next(), args.next()) else {
+        return;
+    };
+    let Some(kind) = arg.to_str().and_then(Kind::parse) else {
+        return;
+    };
+    // Peroun notifies for the sessions its sidecar starts itself.
+    if std::env::var_os("PEROUN_SESSION").is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let tab = std::env::var("PEROUN_TERMINAL_TAB")
+        .ok()
+        .filter(|t| valid_tab(t));
+    let Some(data) = data_dir() else {
+        return;
+    };
+    if cfg!(unix) && !data.is_dir() {
+        return;
+    }
+    let line = encode(&Call { kind, tab });
+    let path = channel_path(&data);
+    let (done, ended) = mpsc::channel();
+    let sent = thread::Builder::new().spawn(move || {
+        send(&path, line.as_bytes());
+        let _ = done.send(());
+    });
+    if sent.is_ok() {
+        let _ = ended.recv_timeout(Duration::from_millis(NOTIFY_CONNECT_MS));
+    }
+}
+
+#[cfg(unix)]
+fn send(path: &Path, line: &[u8]) {
+    use std::os::unix::net::UnixStream;
+    let Ok(mut stream) = UnixStream::connect(path) else {
+        return;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(NOTIFY_CONNECT_MS)));
+    let _ = stream.write_all(line);
+}
+
+#[cfg(windows)]
+fn send(path: &Path, line: &[u8]) {
+    let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(path) else {
+        return;
+    };
+    let _ = pipe.write_all(line);
+}
