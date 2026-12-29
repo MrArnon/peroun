@@ -175,7 +175,7 @@ lane run in the order listed, and `depends_on` records that order.
 | L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, `app/ui/src/workspace/session-menu/**`, new `app/ui/src/workspace/otherFolders.tsx`, new `sidecar/tests/helpers/isolated-env.ts`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
 | M — agents in terminals notify | P10-T22 → P10-T23 | `crates/peroun-notify/src/**` (new crate: the helper and the line format), new `app/src-tauri/src/notify_channel.rs`, new `app/src-tauri/src/config/notify_hooks.rs`, new `app/ui/src/workspace/terminalNotify.ts`, new `app/ui/src/workspace/TerminalNotifySettings.tsx`; tests: new `crates/peroun-notify/tests/**`, `app/src-tauri/tests/{notify_channel,notify_hooks}.rs`, `app/ui/tests/p10-terminal-notify/**` |
 | N — the default agent's sign-in | P10-T24 → P10-T25 | `app/src-tauri/src/agents/account.rs`, `app/src-tauri/src/profiles.rs`, `sidecar/src/claude/accountSignal.ts`, `app/ui/src/profiles/**` (with the new `AccountSignIn.tsx`, `accountApi.ts`, `account.css`), `app/ui/src/workspace/NewSessionDialog.tsx`; tests: new `app/src-tauri/tests/{account_sign_in,account_connections}.rs` and `helpers/fake_agent_login.rs`, `sidecar/tests/account-signal.test.ts`, `app/ui/tests/p10-account/**`; deletes `app/src-tauri/tests/stubs_10_n.rs` and `app/ui/tests/interfaces-10/lane-n.test.ts` |
-| O — plan limits | P10-T27 → P10-T28 | `sidecar/src/claude/planLimits.ts`, `app/ui/src/chat/planLimits/PlanLimits.tsx`, new `app/ui/src/chat/planLimits/{lastKnown.ts,planLimits.css}`; tests: new `sidecar/tests/plan-limits.test.ts`, `app/src-tauri/tests/plan_limits_end_to_end.rs`, `app/ui/tests/p10-plan-limits/**`; deletes `sidecar/tests/stubs-10-o.test.ts` and `app/ui/tests/interfaces-10/lane-o.test.ts` |
+| O — plan limits | P10-T27 → P10-T28 | `sidecar/src/claude/planLimits.ts`, `app/ui/src/chat/planLimits/PlanLimits.tsx`, new `app/ui/src/chat/planLimits/{lastKnown.ts,planLimits.css}`; tests: new `sidecar/tests/plan-limits.test.ts`, `app/src-tauri/tests/plan_limits_end_to_end.rs`, `app/ui/tests/p10-plan-limits/**`, the fake model service's header sets in `app/src-tauri/tests/e2e/fake-model-service.mjs`; deletes `sidecar/tests/stubs-10-o.test.ts` and `app/ui/tests/interfaces-10/lane-o.test.ts` |
 | — (controller, early; remote part in P10-T19) | P10-T21 | none in the repository but `docs/publishing.md` (the CI branch step); the record's housekeeping section in `docs/verification/plan-10.md` is written by P10-T19 from its notes |
 | — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
@@ -493,7 +493,10 @@ panes at 900×700 in P10-T19's headless round.
 L1 the limit events in the stream (the fake service sending the limit headers; the scale,
 freshness and shape of `rate_limit_event`; the retry message), L2 the kind of access
 (`accountInfo()` per access, whether it makes a request), L3 anything else free and local. Rules:
-P10-S1's isolation; a made-up token only against the fake service.
+P10-S1's isolation; a made-up token only against the fake service. Record
+`docs/spikes/s14-plan-limits-probe.md`, fixtures `fixtures/release-1-1/limits/`; its rulings are
+the spec's Q1 to Q7 (events for a subscription only, the windows from `unifiedWindows` on a share
+of 1, changes only, the retry routed by `usage_limit`, the access from four fields).
 
 ### P10-T26: Plan limits interface addendum (lane 0, after P10-T02 and P10-S2)
 
@@ -506,7 +509,7 @@ P10-S1's isolation; a made-up token only against the fake service.
 **Tests:** `each_window_is_decoded`, `the_scale_is_p10_s2_s`,
 `per_model_windows_keep_the_agent_s_word`, `a_retry_on_a_limit_reads_reached`,
 `malformed_events_give_nothing`, `access_is_plan_usage_or_unknown`, `nothing_is_requested`; the
-end-to-end test over the fake service's limit headers.
+end-to-end test over the fake service's limit headers, under a made-up subscription token (Q1).
 
 ### P10-T28: Plan limits in the chat view and Connections (lane O)
 

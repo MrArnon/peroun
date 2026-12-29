@@ -11,9 +11,9 @@ feat_commit: null
 # P10-T26: Plan limits interface addendum
 
 Lane 0, on `lane/p10-int` right after P10-T02 merges there, by the controller's ruling; the running
-lanes rebase onto it. Spec: Plan limits (A72 to A79); P10-S2's rulings. It is the only change to
-the files frozen after P10-T02, and it changes them only as listed here. Behaviour does not
-change: every stub answers what the app does today.
+lanes rebase onto it. Spec: Plan limits (A72 to A79) and its Amendments from P10-S2 (Q1 to Q7). It
+is the only change to the files frozen after P10-T02, and it changes them only as listed here.
+Behaviour does not change: every stub answers what the app does today.
 
 ## Files
 
@@ -22,11 +22,14 @@ Exactly these, and nothing else:
 - `sidecar/src/protocol.ts` and `app/ui/src/agent-types.ts` (frozen): `AgentEvent` gains
   `planAccess` and `planLimits`, and the type `PlanLimit`, as the spec's Interfaces give them.
 - `sidecar/src/claude/map.ts` (no lane owns it): `mapMessage` sends a `rate_limit_event`, and
-  `mapSystem` an `api_retry` that carries `rate_limit_type`, to `planLimitEvents(m)`; every other
-  message maps as today.
+  `mapSystem` an `api_retry` that holds a `usage_limit` object (Q4; the agent's retry carries
+  `usage_limit: { rate_limit_type?, resets_at }`, never a top-level `rate_limit_type`), to
+  `planLimitEvents(m)`; every other message, the agent's `rate_limit` error message and result
+  included, maps as today.
 - `sidecar/src/claude/backend.ts` (lane I's; one call): in `onReady`'s path, once per session, it
   calls `q.accountInfo()` without awaiting it and emits `accessEvent(info, profileKind)` when that
-  answers non-null, ignoring a rejection; nothing waits on it before the first prompt.
+  answers non-null, ignoring a rejection; nothing waits on it before the first prompt (it
+  makes no request and answers once the agent has started, Q5).
   `profileKind` is the session's connection kind from its start parameters (beside P10-T02's
   `configDir`).
 - New `sidecar/src/claude/planLimits.ts` (lane O's afterwards), stubs: `planLimitEvents(m)`
@@ -74,8 +77,10 @@ export function PlanLimitsSlot(props: { sessionKey?: string; connection: string;
 ## Tests
 
 - `plan_events_are_typed` (both kinds decode in the page's and the sidecar's types).
-- `limit_messages_reach_the_decoder` (a `rate_limit_event` and an `api_retry` with
-  `rate_limit_type` go to `planLimitEvents`; an `api_retry` without it maps as today).
+- `limit_messages_reach_the_decoder` (a `rate_limit_event` and an `api_retry` with a
+  `usage_limit`, from `fixtures/release-1-1/limits/events.json` and `retry.json`, go to
+  `planLimitEvents`; an `api_retry` without one, `retry.json`'s `connectionRefused`, maps as
+  today).
 - `account_info_never_holds_the_first_prompt` (an `accountInfo()` that never answers: the first
   prompt is sent and answered).
 - `plan_seen_keeps_the_latest_per_session` (per window, capped at 16, forgotten on close).

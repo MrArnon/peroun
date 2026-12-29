@@ -10,7 +10,8 @@ feat_commit: null
 
 # P10-T28: Plan limits in the chat view and Connections
 
-Lane O, after P10-T27. Spec: Goal 23; Plan limits, A74 to A77. The tests mock the events.
+Lane O, after P10-T27. Spec: Goal 23; Plan limits, A74 to A77, and its Amendments from P10-S2
+(Q2, Q3, Q6). The tests mock the events.
 
 ## Files
 
@@ -27,8 +28,12 @@ Lane O, after P10-T27. Spec: Goal 23; Plan limits, A74 to A77. The tests mock th
   clock as the system shows it); no limit yet: "Plan limits: not reported yet"; `unknown` with no
   limit: nothing. A button whose accessible name lists every limit it summarises.
 - **The popover**: every window seen, in the order five-hour, weekly, weekly per model, extra
-  usage, other; each with its share left (or "Not reported yet"), its reset time and "seen 12:04";
-  the plan's type in the heading when reported ("Plan: `<type>`").
+  usage, other; each with its share left (or "Not reported yet"), its reset time and "seen 12:04"
+  (when the value last changed: the agent reports changes only, Q3); an `overage` limit with a
+  label reads "Extra usage, weekly", without one "Extra usage"; the heading "Plan limits", never
+  the plan's type (it holds a product name, Q6).
+- **A passed reset** (Q3): a limit whose `resetsAt` is past reads "Not reported yet" (line,
+  popover and row) until the next event; the line then summarises the others.
 - **Warnings** (A75): under `PLAN_LIMIT_LOW` (10) percent left or `warning`, the needs-you colour
   and the words "nearly used"; `reached`, "`<window>` limit reached · resets `<time>`". No
   notification.
@@ -54,7 +59,8 @@ export function writeLastKnown(connection: string, limits: PlanLimit[]): void;
 
 UI, `app/ui/tests/p10-plan-limits/`: `usage_based_says_no_plan_limit`,
 `the_line_shows_the_tightest_limit`, `the_popover_lists_every_window`,
-`unknown_fields_say_not_reported_yet`, `nearly_used_warns_in_words_and_colour` (9.9 and 10),
+`unknown_fields_say_not_reported_yet` (a missing share, a per-model weekly, a passed reset),
+`nearly_used_warns_in_words_and_colour` (9.9 and 10),
 `a_reached_limit_names_its_reset`, `reset_times_carry_the_day_when_not_today`,
 `the_row_shows_last_known_values`, `refused_storage_shows_not_reported_yet`,
 `last_known_is_capped` (16 and 17), `the_line_is_accessible`, `both_themes_have_tokens`.
