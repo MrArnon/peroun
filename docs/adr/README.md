@@ -23,3 +23,4 @@ supersedes an earlier one and both say so.
 | [0016](0016-agent-programs.md) | Other agents' programs | Accepted |
 | [0017](0017-windows-process-control.md) | Windows process control | Accepted |
 | [0018](0018-agent-configuration-writes.md) | Agent configuration writes | Accepted |
+| [0019](0019-file-operations-and-the-trash.md) | File operations and the Trash | Accepted |
