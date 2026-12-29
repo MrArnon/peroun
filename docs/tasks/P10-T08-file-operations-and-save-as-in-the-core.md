@@ -50,9 +50,10 @@ rulings).
   has unsaved text is the UI's check; then `delete_text` with the name and, for a folder, the
   counted items and cap (a capped count adds "Peroun could not check every item for a nested
   repository"; `None`: "Peroun cannot show this name in a question"), then
-  `consent.confirm_delete` (Cancel: `Cancelled`), then `trash.delete` with the path as named, never
-  resolved. `NoTrash` answers "This system has no Trash here; Peroun does not delete files
-  outright"; `LinkResolved` "Peroun cannot move this link to the Trash here".
+  `consent.confirm_delete` (Cancel: `Cancelled`), then `trash.delete` with the canonical parent
+  joined with the final name, the final name never resolved. `NoTrash` answers "This system has no
+  Trash here; Peroun does not delete files outright";
+  `LinkResolved` "Peroun cannot move this link to the Trash here".
 - **`rename_no_replace`** per P10-S1 E2: Linux `renameat2(RENAME_NOREPLACE)` and macOS
   `renamex_np(RENAME_EXCL)` through `libc`; where the flag is refused (Linux `EINVAL`, macOS
   `ENOTSUP` or `EINVAL`), a regular file falls back to `rename_by_link` (`linkat` without following,

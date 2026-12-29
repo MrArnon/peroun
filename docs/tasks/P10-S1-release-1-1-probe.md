@@ -175,7 +175,8 @@ and `keyboard.ts`; rule the keys or amend them.
 
 With the installed agent in a temporary home and config folder, a made-up key and the fake model
 service: a `Notification` hook and a `Stop` hook whose command writes its own arguments, its
-environment's `PEROUN_TERMINAL_TAB` and the time to a scratch file; record when each fires (a
+environment's `PEROUN_TERMINAL_TAB` and `PEROUN_SESSION` (the probe sets both when it starts the
+agent; A55, A57) and the time to a scratch file; record when each fires (a
 permission prompt, a question, an idle wait, a finished turn), what it gets on standard input, that
 a hook printing nothing and exiting 0 adds nothing to the conversation, and how long the agent
 waits for it. Then add and remove the two entries through Plan 8's hook editor (`hook_edit_with`,
@@ -214,7 +215,8 @@ tab, with the hooks on, waiting and finishing, with Peroun in front and behind.
 - [ ] M1, M2.
 - [ ] E1 to E3 in scratch folders and the container; E4 with the agent in a temporary home; the
   fixtures.
-- [ ] E5 to E8 from the schema, source, documentation and the headless engines.
+- [ ] E5 to E8 and E8b from the schema, source, documentation and the headless engines; E10 with
+  the agent in a temporary home; E11 from the index, read-only.
 - [ ] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
 - [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P10-S1): …` and
   `test(P10-S1): fixtures …`.
