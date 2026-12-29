@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useReducer, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { PlanLimit } from "../../agent-types";
 import { onPlanSeen, planSeen } from "../planSeen";
 import { readLastKnown, writeLastKnown } from "./lastKnown";
@@ -69,9 +77,23 @@ function Line({ sessionKey, connection }: { sessionKey: string; connection: stri
   const [open, setOpen] = useState(false);
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (state.limits.length) writeLastKnown(connection, state.limits);
   }, [connection, state.limits]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   useEffect(() => {
     const next = Math.min(
       ...state.limits.filter((l) => l.resetsAt && !passed(l)).map((l) => (l.resetsAt ?? 0) * 1000),
@@ -89,19 +111,20 @@ function Line({ sessionKey, connection }: { sessionKey: string; connection: stri
   const shown = ordered(state.limits.map(current));
   const top = tightest(shown) ?? shown[0];
   return (
-    <div className="plan-limits">
+    <div className="plan-limits" ref={box}>
       <button
         type="button"
         className={low(top) ? "plan-limits-line plan-limits-low" : "plan-limits-line"}
-        aria-label={`Plan limits: ${shown.map(summary).join("; ")}`}
+        aria-label={`${[top, ...shown.filter((l) => l !== top)].map(summary).join("; ")}; plan limits`}
+        aria-haspopup="dialog"
         aria-expanded={open}
+        aria-controls={open ? `${id}-d` : undefined}
         onClick={() => setOpen(!open)}
-        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       >
         {summary(top)}
       </button>
       {open && (
-        <div className="plan-limits-popover" role="dialog" aria-labelledby={id}>
+        <div className="plan-limits-popover" id={`${id}-d`} role="dialog" aria-labelledby={id}>
           <h3 id={id}>Plan limits</h3>
           <ul>
             {shown.map((l) => (
