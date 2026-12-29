@@ -52,7 +52,7 @@ test("branch_menu_lists_and_switches", async () => {
   expect(queryItem("Create branch…")).not.toBeNull();
   expect(screen.getByText("More branches than are listed")).toBeInTheDocument();
 
-  fireEvent.change(filterField(), { target: { value: "gam" } });
+  fireEvent.change(filterField(), { target: { value: "gamm" } });
   await waitFor(() => expect(queryItem(/^main\b/)).toBeNull());
   expect(queryItem(/fake-beta/)).toBeNull();
   expect(queryItem(/fake-gamma/)).not.toBeNull();

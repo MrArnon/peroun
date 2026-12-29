@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as scm from "../../src/changes/scmApi";
-import { COMMIT_MESSAGE_MAX } from "../../src/releaseLimits";
+import { COMMIT_MESSAGE_MAX } from "../../src/changes/scmApi";
 import { repoChanged } from "../../src/workspace/repoSignal";
 import {
   alertWith,
