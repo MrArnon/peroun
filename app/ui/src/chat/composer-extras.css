@@ -204,6 +204,15 @@ button.attachment-name {
 .composer-pills .mode-pill {
   min-width: 0;
   max-width: 100%;
+  /* A squeezed pill cuts its icons too, never drawing them past its border. */
+  overflow: hidden;
+}
+
+/* A wrapped placeholder would make a narrow box taller than its neighbour. */
+.composer textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mode-pill:disabled {

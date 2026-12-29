@@ -120,10 +120,14 @@
   height: 1em;
 }
 
+/* The note gives way before the repository's name does. */
 .explorer-repo-note {
-  flex: none;
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted-fg);
   font-size: 0.85em;
+  text-overflow: ellipsis;
 }
 
 .explorer-letter {

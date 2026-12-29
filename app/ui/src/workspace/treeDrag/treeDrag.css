@@ -6,9 +6,11 @@
   display: flex;
   gap: var(--space-1);
   padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
-  background: var(--surface-2-bg);
-  color: var(--surface-2-fg);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  box-shadow: 0 2px 8px var(--overlay);
   white-space: nowrap;
   pointer-events: none;
 }

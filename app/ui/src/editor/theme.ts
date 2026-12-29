@@ -40,7 +40,15 @@ export function editorTheme(lib: Lib): Extension {
       borderRight: "1px solid var(--border)",
     },
     ".cm-activeLineGutter": { backgroundColor: "var(--editor-active-line)", color: "var(--fg)" },
-    ".cm-searchMatch": { backgroundColor: "var(--warn-bg)", color: "var(--warn-fg)" },
+    // The match's colours reach the highlighted words and the selection drawn inside it.
+    ".cm-searchMatch, .cm-searchMatch *": {
+      backgroundColor: "var(--warn-bg)",
+      color: "var(--warn-fg)",
+    },
+    ".cm-searchMatch-selected, .cm-searchMatch-selected *": {
+      backgroundColor: "var(--accent-bg)",
+      color: "var(--accent-fg)",
+    },
     ".cm-searchMatch-selected": { outline: "2px solid var(--fg)" },
     "&.cm-focused .cm-matchingBracket": {
       outline: "1px solid var(--accent)",

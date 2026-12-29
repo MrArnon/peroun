@@ -1,7 +1,14 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentEvent } from "../agent-types";
-import type { AgentHistoryEntry, LiveSession, NotifyOutcome, Profile, SessionRow } from "../api";
+import type {
+  AgentHistoryEntry,
+  LiveSession,
+  NotifyOutcome,
+  Profile,
+  SessionRow,
+  TranscriptItem,
+} from "../api";
 import { type AgentsFake, agentsCommand, isAgentsCommand } from "./fakeAgents";
 import { type ComposerFake, composerCommand, notHandled } from "./fakeComposer";
 import { type ConfigFake, isConfigCommand } from "./fakeConfig";
@@ -36,6 +43,8 @@ export type Scene = {
   config?: ConfigFake;
   /** What `navigator.platform` reads, for a scene that shows another system's look. */
   platform?: string;
+  /** Past sessions' transcripts, by session id. */
+  transcripts?: Record<string, TranscriptItem[]>;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -92,11 +101,16 @@ export function installFake(scene: Scene): void {
         }
         case "list_sessions":
           return scene.sessions;
+        case "get_transcript":
+          return scene.transcripts?.[String(args?.id)] ?? [];
         case "search_sessions":
         case "session_children":
-        case "get_transcript":
         case "pty_list":
           return [];
+        case "open_with_pick":
+          return { outcome: "opened" };
+        case "outside_files_take":
+          return { paths: [], foldersSkipped: 0 };
         case "index_status":
           return {
             indexing: false,

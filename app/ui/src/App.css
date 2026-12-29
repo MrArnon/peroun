@@ -839,6 +839,11 @@ button {
   color: var(--muted-fg);
 }
 
+/* Room for the icon, a hint of the title, the marker and the close button. */
+.tab:has(.attention-marker) {
+  min-width: calc(92px + 3ch);
+}
+
 .tab-active {
   background: var(--bg);
   color: var(--fg);
@@ -1492,6 +1497,8 @@ button {
 }
 
 .transcript-header {
+  display: flex;
+  gap: var(--space-2);
   padding: 4px 16px;
 }
 
