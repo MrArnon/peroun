@@ -161,7 +161,7 @@ export const TurnFold = createContext<Turn | undefined>(undefined);
 export function useFold(): [boolean, () => void] {
   const turn = useContext(TurnFold);
   const [own, setOwn] = useState(() => ({ open: turn?.open ?? unfoldedByDefault(), n: turn?.n }));
-  const open = own.n === turn?.n ? own.open : (turn as Turn).open;
+  const open = (turn && own.n !== turn.n ? turn : own).open;
   return [open, () => setOwn({ open: !open, n: turn?.n })];
 }
 
