@@ -34,18 +34,20 @@ const marked = () => {
   const list = problems();
   if (!list.length) return TITLE;
   const more = list.length - MCP_NAMES_SHOWN;
-  const named = list.slice(0, MCP_NAMES_SHOWN).map(({ name, status, sessions: { length } }) => {
-    const what = status === "failed" ? "failed" : "needs sign-in";
-    return `${name} ${what} in ${length} session${length > 1 ? "s" : ""}`;
-  });
+  const named = list
+    .slice(0, MCP_NAMES_SHOWN)
+    .map(
+      ({ name, status, sessions: { length } }) =>
+        `${name} ${status === "failed" ? status : "needs sign-in"} in ${length} session${length > 1 ? "s" : ""}`,
+    );
   return `${TITLE}: ${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
 };
 
 export function ActivityBar({ active, onSelect }: Props) {
   const marker = useSyncExternalStore(subscribe, marked);
   const item = (view: View) => {
-    const shown = view === "extensions" && marker !== TITLE;
     const name = view === "extensions" ? marker : VIEW_TITLE[view];
+    const shown = name !== VIEW_TITLE[view];
     return (
       <button
         type="button"

@@ -13,11 +13,11 @@ export type ProblemServer = {
 let sessions: ReadonlyMap<string, Entry> = new Map();
 let found: ProblemServer[] = [];
 const listeners = new Set<() => void>();
-/** The asker's own listeners, which keep no session alive. */
-export const changes = new Set<() => void>();
-/** Set by the marker's click; the view reads and clears it when it is shown. */
-export const request = { mcp: false };
-let asking = false;
+/**
+ * `mcp`: set by the marker's click, read and cleared by the view when it is shown; `ask`: the
+ * asker's own listener, which keeps no session alive; `asking`: its chunk is loading or running.
+ */
+export const request: { mcp: boolean; ask?: () => void; asking?: boolean } = { mcp: false };
 
 function put(key: string, next?: Entry) {
   if (!next && !sessions.has(key)) return;
@@ -30,23 +30,32 @@ function put(key: string, next?: Entry) {
     for (const { name, status, error } of rows)
       if (status === "failed" || status === "needs-auth") {
         const p = by.get(name) ?? { name, status, sessions: [] };
+        if (status === "failed") p.status = status;
         by.set(name, p);
         p.sessions.push({ key, cwd, error: error ?? null });
       }
   found = [...by.values()];
-  if (found.length && !asking) {
-    asking = true;
-    void import("./mcpRecheck").then((m) => m.startRecheck());
+  if (found.length && !request.asking) {
+    request.asking = true;
+    import("./mcpRecheck").then(
+      (m) => m.startRecheck(),
+      () => {
+        request.asking = false;
+      },
+    );
   }
-  for (const cb of [...listeners, ...changes]) cb();
+  for (const cb of [...listeners]) cb();
+  request.ask?.();
 }
 
 export const setFromReady = (key: string, cwd: string, rows: readonly Row[]) => {
   const at = Date.now();
   if (at >= (sessions.get(key)?.at ?? 0)) put(key, { cwd, rows, at, ready: 1 });
 };
-export const setFromStatus = (key: string, cwd: string, rows: readonly Row[]) =>
-  put(key, { cwd, rows, at: Date.now() });
+// The panel's own write and the workspace's report of it carry the same answer.
+export const setFromStatus = (key: string, cwd: string, rows: readonly Row[]) => {
+  if (sessions.get(key)?.rows !== rows) put(key, { cwd, rows, at: Date.now() });
+};
 export const dropSession = (key: string) => put(key);
 export const problemCount = () => found.length;
 export const problems = () => found;

@@ -1,7 +1,8 @@
-// Asks again for the plugin servers that still have a problem; loaded only while one remains.
+// Asks again for the plugin servers that still have a problem; loaded with the first one, it idles
+// once none remains.
 import { agentList } from "../api";
 import { agentMcpReconnect, agentMcpStatus } from "../extensions/api";
-import { changes, dropSession, type Entry, entries, problems, setFromStatus } from "./mcpWatch";
+import { dropSession, type Entry, entries, problems, request, setFromStatus } from "./mcpWatch";
 
 export const MCP_RECHECK_MS = 30_000;
 export const MCP_READY_RECHECK_MS = 3_000;
@@ -65,7 +66,7 @@ export async function reconnectEverywhere(name: string, key?: string): Promise<b
     ),
   );
   await ask(keys);
-  recheckAll();
+  if (running) void ask(oldestFirst(problemKeys().filter((k) => !keys.includes(k))));
   return !done.includes(false);
 }
 
@@ -97,13 +98,14 @@ export function startRecheck(now: () => number = () => Date.now()): Handle {
       every = undefined;
     }
   };
-  changes.add(changed);
+  request.ask = changed;
   window.addEventListener("focus", all);
   changed();
   const handle: Handle = {
     recheckAll: all,
     stop() {
-      changes.delete(changed);
+      request.ask = undefined;
+      request.asking = false;
       window.removeEventListener("focus", all);
       clearInterval(every);
       for (const t of timers) clearTimeout(t);
