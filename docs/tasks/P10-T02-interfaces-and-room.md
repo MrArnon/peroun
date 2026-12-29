@@ -36,7 +36,9 @@ change: every stub answers what the app does today. It spends at most 250 B of t
   (fields, routes), `sidecar/src/acp/decode-common.ts` (the new fields' defaults only),
   `app/ui/src/{api,agent-types,releaseLimits,keyboard,main}.ts(x)`, `app/ui/src/editor/{editorApi,
   dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/App.css` (the diff rules out),
-  `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/TerminalTab.tsx` (`releaseTerminal`
+  `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/chat/{ChatView,MessageList}.tsx`
+  (the sign-in card's terminal call), new `app/ui/src/workspace/terminalOpener.ts`,
+  `app/ui/src/TerminalTab.tsx` (`releaseTerminal`
   stub), `app/ui/src/explorer/{ExplorerPanel.tsx,ExplorerSlot.tsx,useFolders.ts}`,
   `app/ui/src/workspace/treeDrag/treeDrag.ts` (the terminal kind), `app/ui/src/changes/
   {ChangesSlot,types}.ts(x)` (`onOpenTerminal`), `xtask/src/docker.rs` and
@@ -106,6 +108,8 @@ and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the si
 | `TerminalTab.tsx` `releaseTerminal(ptyId)` | does nothing | `Workspace.tsx` calls it when a terminal tab closes |
 | the explorer slot's `onRetarget(from, to)` | — (real) | `Workspace.tsx`: `retargetViewer`, then `dirty.move` |
 | the Changes slot's `onOpenTerminal(cwd)` | — (real) | `Workspace.tsx`: its `openShell(cwd)` |
+| `workspace/terminalOpener.ts` (`TerminalOpener` context) | — (real) | `Workspace.tsx` provides `open(ptyId, title)` (its `openCommandTerminal`, focused) |
+| the sign-in card's `onSignInTerminal(methodId)` | — (real) | `ChatView.tsx` builds it over `agentSignInTerminal(key, methodId)`; `MessageList.tsx` passes it to `SignInSlot` |
 
 ### The real Trash tests' switch
 

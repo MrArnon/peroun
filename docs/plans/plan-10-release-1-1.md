@@ -171,7 +171,8 @@ Frozen after P10-T02: `app/src-tauri/src/{lib,state,menu}.rs`, `app/src-tauri/sr
 `crates/peroun-git/src/lib.rs`, `crates/peroun-edit/src/lib.rs`,
 `app/ui/src/{api,agent-types,releaseLimits,keyboard,terminalTargets}.ts`,
 `app/ui/src/editor/{editorApi,dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/main.tsx`,
-`app/ui/src/App.css`, `app/ui/src/workspace/{Workspace.tsx,store.ts,Pane.tsx,repoSignal.ts}`,
+`app/ui/src/App.css`, `app/ui/src/workspace/{Workspace.tsx,store.ts,Pane.tsx,repoSignal.ts,
+terminalOpener.ts}`, `app/ui/src/chat/ChatView.tsx`,
 `sidecar/src/{protocol,server,backend}.ts`, `fixtures/release-1-1/**`,
 `xtask/src/{check,docker}.rs`, `.github/workflows/ci.yml`, every `Cargo.toml`, `Cargo.lock`, every
 `package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every
@@ -195,6 +196,9 @@ Cross-lane facts that hold without shared files:
     `dirty.move`, both real), calls `releaseTerminal(ptyId)` (lane E) when a terminal tab closes,
     passes every agent event to `noteAuth(agentId, event)` (lane G), and passes the Changes slot
     `onOpenTerminal(cwd)` (its "Open a terminal here");
+  - `Workspace.tsx` provides `TerminalOpener` (open a pty's tab, focused), which lane G's Settings
+    row and card use; `ChatView.tsx` gives the sign-in card `onSignInTerminal(methodId)` over
+    `agentSignInTerminal(key, methodId)`, passed by `MessageList.tsx` (lane H keeps the pass);
   - `explorer/useFolders.ts` refreshes on `onRepoChanged` for its root (lane B calls
     `repoChanged` after every step); `explorer/ExplorerPanel.tsx`'s drop targets include
     `terminalTargets` (lane E registers them), and `treeDrag.ts` handles the terminal kind

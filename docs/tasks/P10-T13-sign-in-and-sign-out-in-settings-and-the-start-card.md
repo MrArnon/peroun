@@ -34,7 +34,7 @@ Lane G. Spec: Goal 8, Section 8, Decisions 16 to 20. The tests mock `agents/agen
   `agentsSignIn(id, methodId)`, showing "Signing in…" with "Cancel" (which stops waiting; the core
   ends the short-lived process when its call ends); a terminal method calls
   `agentsSignInTerminal(id, methodId)`; `null` (the owner's Cancel in the native question) does
-  nothing; a tab opens focused through the workspace's `openTerminal(ptyId, title)`, and its
+  nothing; a tab opens focused through `TerminalOpener`'s `open(ptyId, title)`, and its
   `pty-exit` with code 0 asks the state again, any other shows "Signing in did not finish (exit
   code N)".
 - **"Sign out"** when the description says `logout`: a confirmation in the row ("Sign out of
@@ -42,7 +42,7 @@ Lane G. Spec: Goal 8, Section 8, Decisions 16 to 20. The tests mock `agents/agen
   "Cancel"), then `agentsSignOut(id)` and "Signed out". Without `logout` the button reads "How to
   sign out" and shows "This agent does not sign out through Peroun; use its own command".
 - **The start card** keeps "Sign in" for the agent's own methods and "Try again", and adds "Sign in
-  in a terminal" for each terminal method: `agentSignInTerminal(key, methodId)`, the tab opened
+  in a terminal" for each terminal method: its `onSignInTerminal(methodId)`, the tab opened
   focused, exit 0 runs the card's "Try again" (the session starts again), another exit shows
   "Signing in did not finish (exit code N)" with "Try again". The line "Or sign in with the agent's
   own command in a terminal, then try again" stays for agents that offer no terminal method.
@@ -66,7 +66,9 @@ export const agentSignInTerminal: (key: string, methodId: string) =>
 type TerminalOpened = { ptyId: string; title: string };
 export function noteAuth(agentId: string, event: AgentEvent): void;     // authSeen.ts
 export function seenState(agentId: string): "signedIn" | "notSignedIn" | "signedOut" | "notChecked";
-// SignInSlot and AgentSettings receive openTerminal(ptyId, title) as Plan 9's panels do
+export const TerminalOpener: Context<{ open(ptyId: string, title: string): void }>;
+                                         // workspace/terminalOpener.ts (P10-T02)
+// SignInSlot's props gain onSignInTerminal(methodId): Promise<TerminalOpened | null> (P10-T02)
 ```
 
 ## Tests
