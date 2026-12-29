@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::changes::{batches, hunk_header, ignored_flags, literal, short_id};
+use crate::changes::{RawSplit, batches, ignored_flags, literal, short_id, split_raw};
 use crate::run::{DEFAULT_LIMITS, GitError, run_git};
 use crate::status::{Side, StatusMark, entry_at, side_diff_raw};
 use crate::step::{STEP_TIME, StepCancel, StepOutput, run_step};
@@ -194,8 +194,8 @@ pub fn hunk_patch(
         Err(GitError::TooLarge) => return Err(HunkRefusal::NotPlain),
         Err(_) => return Err(HunkRefusal::NotFound),
     };
-    let patch = Split::of(&raw);
-    if patch.not_plain || raw.split(|b| *b == b'\n').count() > MAX_DIFF_LINES {
+    let patch = split_raw(&raw);
+    if not_plain_patch(&patch) || raw.split(|b| *b == b'\n').count() > MAX_DIFF_LINES {
         return Err(HunkRefusal::NotPlain);
     }
     let part = patch.hunks.get(index).ok_or(HunkRefusal::NotFound)?;
@@ -220,45 +220,11 @@ fn not_plain_entry(entry: &StatusEntry, side: Side) -> bool {
         || matches!(mark, Some(StatusMark::Renamed | StatusMark::TypeChanged))
 }
 
-/// One file's raw diff cut into its header and its hunks, each hunk with its raw lines.
-struct Split {
-    header: Vec<u8>,
-    header_without_index: Vec<u8>,
-    hunks: Vec<Vec<u8>>,
-    not_plain: bool,
-}
-
-impl Split {
-    fn of(raw: &[u8]) -> Split {
-        let mut split = Split {
-            header: Vec::new(),
-            header_without_index: Vec::new(),
-            hunks: Vec::new(),
-            not_plain: false,
-        };
-        let mut files = 0;
-        for line in raw.split_inclusive(|b| *b == b'\n') {
-            let text = String::from_utf8_lossy(line);
-            let text = text.trim_end_matches('\n').trim_end_matches('\r');
-            if hunk_header(text).is_some() {
-                split.hunks.push(line.to_vec());
-            } else if text.starts_with("diff --git ") {
-                files += 1;
-                split.not_plain |= files > 1;
-                split.header.extend_from_slice(line);
-                split.header_without_index.extend_from_slice(line);
-            } else if let Some(last) = split.hunks.last_mut() {
-                last.extend_from_slice(line);
-            } else {
-                split.not_plain |= not_plain_header(text);
-                split.header.extend_from_slice(line);
-                if !line.starts_with(b"index ") {
-                    split.header_without_index.extend_from_slice(line);
-                }
-            }
-        }
-        split
-    }
+fn not_plain_patch(split: &RawSplit) -> bool {
+    split.files > 1
+        || String::from_utf8_lossy(&split.header)
+            .lines()
+            .any(|l| not_plain_header(l.trim_end_matches('\r')))
 }
 
 fn not_plain_header(line: &str) -> bool {
