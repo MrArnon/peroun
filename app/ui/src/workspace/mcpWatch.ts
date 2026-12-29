@@ -26,6 +26,10 @@ export const setFromReady = (key: string, _cwd: string, servers: readonly LiveMc
 export const setFromStatus = (key: string, _cwd: string, servers: readonly LiveMcp[]) =>
   put(key, servers);
 export const dropSession = (key: string) => put(key, null);
+// The workspace's sessions end with it.
+export const clear = () => {
+  for (const key of [...rows.keys()]) put(key, null);
+};
 export const problemCount = () => count;
 
 /** Each server with a problem, once, with the first status seen. */

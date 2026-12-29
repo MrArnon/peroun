@@ -1,8 +1,7 @@
-import { type ReactNode, useContext } from "react";
+import { type ReactNode, useContext, useSyncExternalStore } from "react";
 import Markdown, { type Options } from "react-markdown";
 import { FileLink, LinkRoot } from "./chat/FileLink";
 import { MAX_LINKS_PER_MESSAGE, pathTokens } from "./chat/links";
-import remarkGfmParse from "./markdownGfm";
 
 type InertProps = { children?: ReactNode; href?: string; alt?: string };
 
@@ -67,16 +66,40 @@ const PathSpan = ({
 }) =>
   typeof ref === "string" ? <FileLink text={ref} /> : <span className={className}>{children}</span>;
 
-// unified's `Data` has no index signature, so the plugin's `this` type needs a cast.
-const REMARK_PLUGINS = [remarkGfmParse] as NonNullable<Options["remarkPlugins"]>;
+type Plugins = NonNullable<Options["remarkPlugins"]>;
+
+// The syntax extensions (tables, task lists) load after the first paint; replies shown before
+// they land are parsed again.
+let plugins: Plugins = [];
+let asked = false;
+const heard = new Set<() => void>();
+const subscribe = (cb: () => void) => {
+  heard.add(cb);
+  if (!asked) {
+    asked = true;
+    import("./markdownGfm").then(
+      // unified's `Data` has no index signature, so the plugin's `this` type needs a cast.
+      (m) => {
+        plugins = [m.default] as Plugins;
+        for (const f of [...heard]) f();
+      },
+      () => {},
+    );
+  }
+  return () => {
+    heard.delete(cb);
+  };
+};
+const current = () => plugins;
 
 /** `links` is off while the text still streams, so half-written paths are never resolved. */
 export function MarkdownText({ text, links = true }: { text: string; links?: boolean }) {
   const root = useContext(LinkRoot);
   const linked = links && root !== undefined;
+  const remark = useSyncExternalStore(subscribe, current);
   return (
     <Markdown
-      remarkPlugins={REMARK_PLUGINS}
+      remarkPlugins={remark}
       rehypePlugins={linked ? [rehypePathRefs] : []}
       components={linked ? { a: Inert, img: Inert, span: PathSpan } : { a: Inert, img: Inert }}
     >

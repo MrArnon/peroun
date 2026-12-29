@@ -350,6 +350,7 @@ export function Workspace() {
   const refocusTab = useRef<string | null>(null);
   const closedKeys = useRef(new Set<string>());
   const problems = useSyncExternalStore(mcpWatch.subscribe, () => mcpWatch.problemCount());
+  useEffect(() => mcpWatch.clear, []);
   const openCommandTerminal = useCallback((ptyId: string, title: string) => {
     dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
   }, []);
