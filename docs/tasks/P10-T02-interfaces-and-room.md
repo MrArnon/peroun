@@ -52,6 +52,8 @@ change: every stub answers what the app does today. It spends at most 200 B of t
   `.github/workflows/ci.yml` (`PEROUN_SYSTEM_TRASH_TESTS=1`), `xtask/src/check.rs` (the agent
   tests' check), `crates/peroun-test-tools/src/lib.rs`, new stubs `app/src-tauri/src/
   session_folders.rs`, `crates/peroun-test-tools/src/agent_env.rs` and `xtask/src/agent_tests.rs`,
+  `crates/peroun-paths/src/lib.rs` and `sidecar/src/claude/env.ts` (`PEROUN_TERMINAL_TAB`),
+  `sidecar/src/acp/limits.ts` (`PEROUN_SESSION`), lane M's entry points (below),
   and the raised budget files
   (`ExplorerPanel` 8, `AgentSettings` 6, `SignInCard` 3, `terminalAttach` 3)
 
