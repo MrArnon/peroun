@@ -133,6 +133,22 @@ and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the si
   volume and says "The Linux build volume passed 40 GB; starting a cold build". Tested with the
   command runner faked.
 
+### Lane M's entry points
+
+- A new crate `crates/peroun-notify` (binary `peroun-notify` and a library with the line format and
+  the limits), its stub binary exiting 0; the bundle's helper list and the dev lookup beside
+  `peroun-key` (`profiles.rs`' rule) name it.
+- `app/src-tauri/src/shell.rs` sets `PEROUN_TERMINAL_TAB` to the pty id in every terminal tab's
+  environment (real).
+- Stubs: `app/src-tauri/src/notify_channel.rs` (`start` does nothing),
+  `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview` and `notify_hooks_apply`
+  registered, answering `NOT_AVAILABLE`), `app/ui/src/workspace/terminalNotify.ts` (lazy; `start`
+  returns a no-op) and `app/ui/src/workspace/TerminalNotifySettings.tsx` (lazy; renders nothing).
+- Wires: `Workspace.tsx` loads `terminalNotify.ts` after the first paint and handles the store's
+  `terminalAttention { tab, kind }` action (real: the tab's marker, the status bar's counts, cleared
+  when the tab is shown); `SettingsView.tsx` renders `TerminalNotifySettings` in its Notifications
+  group; the `terminalNotify` budget file (2 KiB).
+
 ### The real Trash tests' switch
 
 `xtask/src/docker.rs` sets `PEROUN_SYSTEM_TRASH_TESTS=1` for the Linux gate's container, and
@@ -167,7 +183,8 @@ export function move(from: string, to: string): void;                    // edit
 - `consent_texts_mark_hidden_characters`, `discard_text_names_ten_then_more` (10 and 11 names),
   `delete_text_counts_to_the_cap` (9,999, 10,000 and capped).
 - `mcp_rows_moved_unchanged`: the marker's count over the same events as on `main`.
-- `auth_fields_default`, `save_as_reaches_the_focused_editor`, `system_trash_switch_is_set_where_it_runs`
+- `auth_fields_default`, `save_as_reaches_the_focused_editor`,
+  `system_trash_switch_is_set_where_it_runs`
   (xtask: the container's and the hosted gate's environments hold it; the desk gate does not).
 - `linux_volume_is_capped` (xtask: 40 GB keeps the volume, one byte more removes it, with a faked
   `docker` runner).

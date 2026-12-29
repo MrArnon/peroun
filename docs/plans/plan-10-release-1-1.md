@@ -163,6 +163,7 @@ lane run in the order listed, and `depends_on` records that order.
 | J — the plugins marker | P10-T16 | `app/ui/src/workspace/{mcpWatch,mcpProblems}.ts`, new `app/ui/src/workspace/mcpRecheck.ts`, `app/ui/src/workspace/ActivityBar.tsx`, `app/ui/src/extensions/ExtensionsView.tsx`, `app/ui/src/extensions/mcp/**`; tests: new `app/ui/tests/p10-mcp/**` |
 | K — file links in replies | P10-T17 | `app/ui/src/MarkdownText.tsx`, `app/ui/src/chat/{links.ts,FileLink.tsx}`, `app/src-tauri/src/{links,commands}.rs`, `app/src-tauri/src/ipc.rs` (its `resolve_path` only); tests: new `app/ui/tests/p10-links/**`, `app/src-tauri/tests/chat_links.rs` |
 | L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
+| M — agents in terminals notify | P10-T22 → P10-T23 | `crates/peroun-notify/src/**` (new crate: the helper and the line format), new `app/src-tauri/src/notify_channel.rs`, new `app/src-tauri/src/config/notify_hooks.rs`, new `app/ui/src/workspace/terminalNotify.ts`, new `app/ui/src/workspace/TerminalNotifySettings.tsx`; tests: new `crates/peroun-notify/tests/**`, `app/src-tauri/tests/{notify_channel,notify_hooks}.rs`, `app/ui/tests/p10-terminal-notify/**` |
 | — (controller, early; remote part in P10-T19) | P10-T21 | none in the repository but `docs/publishing.md` (the CI branch step); the record's housekeeping section in `docs/verification/plan-10.md` is written by P10-T19 from its notes |
 | — (after the lanes) | P10-T19 | `app/src-tauri/tests/release_1_1_end_to_end.rs`, `app/ui/tests/p10-release/**`, `app/ui/src/demo/**`, `app/ui/tests/demo/**`, `docs/verification/plan-10.md`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`, `README.md` (not its download links), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**`, version files, `docs/tasks/**` front matter |
 
@@ -175,7 +176,7 @@ in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have 
 
 Order: P10-S1 runs on `lane/p10-design` (its rulings amend these documents there); P10-T02 after
 P10-S1 on an integration branch `lane/p10-int` made from `lane/p10-design`. P10-T21's local part
-runs right after P10-S1, before the lanes build. Then lanes A to L start at once from P10-T02. Each
+runs right after P10-S1, before the lanes build. Then lanes A to M start at once from P10-T02. Each
 lane merges into `lane/p10-int` after its own final `cargo xtask check` on a rebase onto it.
 **Hosted runs:** after a lane's last `feat` commit the orchestrator pushes it as
 `ci/p10-<lane>` (lanes may be batched into one push), watches the run by REST polls shared across
@@ -225,6 +226,13 @@ Cross-lane facts that hold without shared files:
     `repoChanged` after every step); `explorer/ExplorerPanel.tsx`'s drop targets include
     `terminalTargets` (lane E registers them), and `treeDrag.ts` handles the terminal kind
     ("Insert path");
+  - `shell.rs` sets `PEROUN_TERMINAL_TAB` to the pty id for every terminal tab's shell (lane M
+    reads it; lane E owns `shell.rs` afterwards and keeps it); `Workspace.tsx` loads
+    `workspace/terminalNotify.ts` after the first paint and handles the store's real
+    `terminalAttention { tab, kind }` action (a tab marker, the status bar's counts, cleared when
+    the tab is shown); `SettingsView.tsx` renders the lazy `TerminalNotifySettings` in its
+    Notifications group (lane H keeps the slot); `crates/peroun-notify/Cargo.toml` and the bundle's
+    helper list name the new binary;
   - `keyboard.ts` and `menu.rs` give `saveAs` (⇧⌘S, Ctrl+Shift+S; File → Save As…), sent to the
     focused editor's `EditorHandle.saveAs` (lane D answers it);
   - `sidecar/src/server.ts` routes `agent/authStatus`, `agent/signIn` and `agent/logout` to
@@ -447,6 +455,22 @@ panes at 900×700 in P10-T19's headless round.
 `other_folders_group_collects_the_rest`, `other_folders_sit_below_and_start_collapsed`,
 `old_no_folder_prefs_still_match`, `pinned_sessions_stay_pinned`, `a_session_hides_and_shows_again`,
 `hide_all_hides_the_group`, `hidden_sessions_are_capped`, `nothing_is_deleted`.
+
+### P10-T22: The notify helper, its channel and the hook entries (lane M)
+
+**Tests:** `the_helper_sends_kind_and_tab_only`, `the_helper_exits_zero_without_peroun`,
+`the_helper_prints_nothing`, `the_helper_gives_up_after_200_ms`, `the_channel_is_the_user_s_only`,
+`the_channel_refuses_unknown_kinds_and_tabs`, `the_channel_caps_size_time_and_rate`,
+`other_terminals_count_only_when_allowed`, `hook_entries_preview_exactly_two`,
+`off_removes_only_peroun_s_entries`, `a_moved_helper_is_still_found_and_removed`,
+`read_only_levels_are_refused`; on the hosted Windows runner `the_pipe_admits_only_the_user`.
+
+### P10-T23: Terminal attention and the settings switches (lane M)
+
+**Tests:** `the_switch_shows_the_entries_and_asks`, `off_removes_them`,
+`the_other_terminals_switch`,
+`a_waiting_call_marks_the_tab_and_notifies`, `finished_marks_and_clears_when_shown`,
+`notices_carry_no_agent_text`, `the_listener_loads_after_the_first_paint`.
 
 ### P10-T21: Housekeeping (the controller; local part after P10-S1, remote part in P10-T19)
 

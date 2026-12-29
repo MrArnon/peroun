@@ -159,6 +159,17 @@ Whether ⌥⌘N, ⇧⌥⌘N, Alt+N, Alt+Shift+N, F2 and ⇧⌘S or Ctrl+Shift+S 
 type-ahead, the app menu's items and access keys, dead keys and AltGr layouts, from the menu code
 and `keyboard.ts`; rule the keys or amend them.
 
+### E10: the agent's hooks for terminal attention
+
+With the installed agent in a temporary home and config folder, a made-up key and the fake model
+service: a `Notification` hook and a `Stop` hook whose command writes its own arguments, its
+environment's `PEROUN_TERMINAL_TAB` and the time to a scratch file; record when each fires (a
+permission prompt, a question, an idle wait, a finished turn), what it gets on standard input, that
+a hook printing nothing and exiting 0 adds nothing to the conversation, and how long the agent
+waits for it. Then add and remove the two entries through Plan 8's hook editor (`hook_edit_with`,
+`hook_remove_with`) on the scratch settings and record the exact JSON written and that removal
+leaves other hooks byte for byte. Rule the entries' shape for P10-T22.
+
 ### E9: rows for a real desktop
 
 Every check that needs a real window or the owner's machine, as rows of P2-T16's "Release 1.1" list:
@@ -169,7 +180,8 @@ unsaved text; Save As over an existing file; a terminal moved between panes; a f
 system's file manager on a terminal in each shell; sign in and out of an other agent, a terminal
 sign-in; the plugins marker after a reconnect; four panes at 900×700; a paste of text and an image
 from a browser; a reply's file links of every form (a labelled Markdown link to a file in another
-known folder, a bare `file://` URL, a `~/` path) clicked in the real app.
+known folder, a bare `file://` URL, a `~/` path) clicked in the real app; an agent in a terminal
+tab, with the hooks on, waiting and finishing, with Peroun in front and behind.
 
 ## Steps
 

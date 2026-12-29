@@ -43,6 +43,10 @@ The umbrella for Plan 10. It is done when P10-T19 is.
   - [P10-T16](P10-T16-the-plugins-marker-explains-itself.md) The plugins marker explains itself
   - [P10-T17](P10-T17-file-links-in-replies.md) File links in replies
   - [P10-T18](P10-T18-sessions-from-other-folders.md) Sessions from other folders
+  - [P10-T22](P10-T22-the-notify-helper-its-channel-and-the-hook-entries.md) The notify helper,
+    its channel and the hook entries
+  - [P10-T23](P10-T23-terminal-attention-and-the-settings-switches.md) Terminal attention and the
+    settings switches
   - [P10-T19](P10-T19-verification-and-1-1-0.md) Verification and 1.1.0
 - Follow-up: [P10-T20](P10-T20-after-1-1.md) what Plan 10 leaves, planned.
 
@@ -70,7 +74,9 @@ The owner's approved list for 1.1.0 (2026-12-29), with the items they added the 
 | Added: the release badge follows the tag | 18 | P10-T19 |
 | Added: session groups the owner can read | 19 | P10-T18 |
 | Added: clean-up of leftovers | 20 | P10-T21, P10-T19 |
+| Added: agents in terminals notify | 21 | P10-T22, P10-T23 |
 | 1.1.0 with one test round | 15 | P10-T19 |
 
 Plan 5b's and Plan 6b's tasks taken over are listed in the spec's
-[Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over).
+[Plan 5b and Plan 6b tasks taken
+over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over).
