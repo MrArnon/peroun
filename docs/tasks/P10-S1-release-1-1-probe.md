@@ -58,14 +58,18 @@ Build the UI on `main` and measure the first chunk by the gate's measure (the de
 them (the `api.ts`, `editorApi.ts` and `agentsApi.ts` wrappers, the store's `retargetViewer`,
 `dirty.move`, `repoSignal`, `terminalTargets`, the `mcpWatch` move, the `noteAuth` and
 `releaseTerminal` calls, the `saveAs` key) and measure again. Record both, P10-T02's own cost, and
-the room left under 173,610 B for the lanes' 650 B; if it is less, measure the next candidate to
-move out of the first chunk (as Plan 9's probe did for the Markdown syntax extensions) and name it.
+the room left under 173,610 B for the lanes' 720 B. Then add to the scratch copy a prototype of
+each lane's first-chunk part (spec, Budgets, "Room first": E's park and drop skip, H's fold reading,
+I's tight step, measure and paste, J's store fields, K's target test, L's grouping key) and measure
+each. Name the moves that make the sum fit with 1.5 KB of reserve (first candidate: the Markdown
+syntax extensions loaded after the first paint, as Plan 9's probe measured), each with its size.
 
 ### M2: lazy chunks
 
 On the scratch build: every chunk the spec's Budgets table names, its size and its budget; confirm
 or amend each, and name a budget for any shared chunk the planned imports make (measure + 512 B,
-rounded up to a KiB), for instance `ContextMenu` once the Changes view imports it.
+rounded up to a KiB), for instance `ContextMenu` once the Changes view imports it, `StepStatus`
+(shared by `ChangesView` and `SourceControl`), and the growth of the `dirty` chunk from `move`.
 
 ### E1: the Trash
 

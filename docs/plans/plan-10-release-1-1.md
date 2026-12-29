@@ -32,7 +32,8 @@ P10-S1 commits on it; `lane/p10-int` is made from it after P10-S1; every lane an
 [Decisions](../specs/2027-01-05-release-1-1.md#decisions),
 [Limits](../specs/2027-01-05-release-1-1.md#limits),
 [Budgets](../specs/2027-01-05-release-1-1.md#budgets) and the
-[Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)).
+[Plan 5b and Plan 6b tasks taken
+over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)).
 
 **The release rule (the owner's, binding).** P10-T19 tags v1.1.0 on a remote branch
 `release/1.1.0` and runs the release workflow there, which publishes a tag off `main` as a
@@ -46,8 +47,11 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
 
 - **Initial JS: one cap, 173,610 B** by the gate's measure (Plan 9's, kept; 1.0.0 measures
   172,671 B). P10-T02 spends at most 200 B and records its own measure; lanes E 150 B, H 100 B,
-  I 150 B, J 100 B, K 120 B and L 100 B on top of it; every other lane 0 B. A lane that needs more reports
-  it, and the orchestrator moves the candidate P10-S1 M1 names on the integration branch.
+  I 150 B, J 100 B, K 120 B and L 100 B on top of it; every other lane 0 B. New IPC wrappers and
+  constants live beside the lazy code that uses them (spec, Budgets, "Room first"); P10-S1 M1
+  prototypes every first-chunk part and P10-T02 makes the room M1 names, with 1.5 KB of reserve.
+  A lane that needs more reports it, and the orchestrator spends the reserve or moves the next
+  candidate on the integration branch.
 - Lazy chunks and budgets as the spec's Budgets table gives them; P10-T02 writes every budget file.
   A lane whose change makes another new chunk reports it.
 - Git runs only through `peroun-git`'s runners, by argument list, never a shell, in a known folder's
@@ -83,14 +87,16 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
 
 ## Review Focus
 
-1. Each bug is fixed at its cause and a test shows the cause: the plan card's send and Enter (P10-T14
+1. Each bug is fixed at its cause and a test shows the cause: the plan card's send and Enter
+   (P10-T14
    `typed_feedback_sends_and_keeps_planning`, `enter_sends_shift_enter_breaks`); the plugin
    watcher's asks and the panel's problem rows (P10-T16 `a_reconnect_asks_every_problem_session`,
    `problems_list_servers_without_a_configured_row`, `the_marker_clears_when_all_reconnect`); the
    terminal kept across a move (P10-T10 `a_moved_terminal_keeps_its_object_and_screen`); the diff's
    line boxes (P10-T05 `lines_span_the_longest_line`, and the headless round's widths).
 2. Git never runs through a shell, never forces, never skips a hook, never prompts: P10-T03
-   `steps_run_by_argument_list`, P10-T04 `push_never_forces`, `hooks_run_and_their_failure_is_named`,
+   `steps_run_by_argument_list`, P10-T04 `push_never_forces`,
+   `hooks_run_and_their_failure_is_named`,
    `a_needed_prompt_fails_with_the_sign_in_line`, `no_step_overrides_hooks_path`.
 3. A hunk step applies exactly the hunk the owner saw: P10-T03 `a_changed_file_refuses_the_hunk`,
    `hunks_keep_the_no_newline_marker`, `the_page_never_sends_patch_text`.
@@ -191,7 +197,8 @@ terminalOpener.ts}`, `app/ui/src/chat/ChatView.tsx`,
 `xtask/src/{check,docker,main}.rs`, `.github/workflows/ci.yml`,
 `crates/peroun-test-tools/src/lib.rs`, every `Cargo.toml`, `Cargo.lock`, every
 `package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every
-lazy-chunk budget file. A lane that needs a change there reports it, and the orchestrator makes it on
+lazy-chunk budget file. A lane that needs a change there reports it, and the orchestrator makes it
+on
 `lane/p10-int` and rebases the lanes.
 
 Cross-lane facts that hold without shared files:
@@ -275,7 +282,8 @@ the per-lane stub tests.
 
 **Tests:** `steps_run_by_argument_list`, `stage_adds_untracked_and_deleted`,
 `unstage_before_the_first_commit_uses_rm_cached`, `discard_asks_then_trashes_then_restores`,
-`cancel_changes_nothing`, `no_trash_refuses_the_discard`, `a_refused_trash_midway_names_what_was_done`,
+`cancel_changes_nothing`, `no_trash_refuses_the_discard`,
+`a_refused_trash_midway_names_what_was_done`,
 `folders_are_refused`, `submodules_are_never_discarded`, `step_paths_are_capped`,
 `ignored_paths_are_refused`, `paths_must_stay_inside`, `hunk_stage_applies_exactly_that_hunk`,
 `hunk_unstage_reverses_it`, `hunk_discard_trashes_a_copy_first`,
@@ -305,7 +313,8 @@ round.
 
 ### P10-T06: Stage, unstage and discard in the Changes view (lane B)
 
-**Tests:** `rows_offer_the_actions_their_side_allows`, `conflicted_rows_offer_mark_as_resolved_only`,
+**Tests:** `rows_offer_the_actions_their_side_allows`,
+`conflicted_rows_offer_mark_as_resolved_only`,
 `keys_stage_unstage_and_discard`, `list_actions_send_every_shown_row`,
 `list_actions_disable_without_rows`, `hunk_buttons_follow_the_side`, `all_shows_no_hunk_buttons`,
 `hunk_actions_send_index_and_id`, `a_running_step_holds_the_other_actions`,
@@ -318,7 +327,8 @@ round.
 **Tests:** `commit_box_commits_with_mod_enter`, `commit_disabled_without_staged_changes`,
 `amend_fills_and_restores_the_message`, `an_operation_in_progress_disables_commit`,
 `branch_menu_lists_and_switches`, `create_branch_validates_inline`, `counts_and_their_tooltip`,
-`publish_when_no_upstream`, `several_remotes_ask_which`, `push_pull_fetch_call_the_core_and_refresh`,
+`publish_when_no_upstream`, `several_remotes_ask_which`,
+`push_pull_fetch_call_the_core_and_refresh`,
 `a_long_step_shows_stop_after_two_seconds`, `stop_cancels_the_step`,
 `a_hook_failure_names_the_hook_and_shows_output`, `a_sign_in_failure_offers_a_terminal`,
 `a_diverged_pull_offers_a_terminal`, `the_scm_chunk_loads_with_the_view`,
@@ -400,7 +410,8 @@ the move in P10-T19's headless round.
 
 ### P10-T15: The message box and the model list (lane I)
 
-**Tests:** `the_list_shows_before_a_pending_pick_applies`, `the_pending_pick_is_current_in_the_list`,
+**Tests:** `the_list_shows_before_a_pending_pick_applies`,
+`the_pending_pick_is_current_in_the_list`,
 `a_failed_pick_returns_the_applied_value`, `descriptions_match_after_names`,
 `every_word_must_appear`, `rows_stay_capped`, `tight_row_below_300_px`,
 `effort_joins_the_model_menu_when_tight`, `the_mode_pill_keeps_its_name_when_icon_only`,
@@ -410,7 +421,8 @@ panes at 900×700 in P10-T19's headless round.
 
 ### P10-T16: The plugins marker explains itself (lane J)
 
-**Tests:** `a_reconnect_asks_every_problem_session`, `ready_frames_are_asked_again_after_three_seconds`,
+**Tests:** `a_reconnect_asks_every_problem_session`,
+`ready_frames_are_asked_again_after_three_seconds`,
 `problems_are_asked_every_thirty_seconds_and_stop`, `asks_are_capped_at_eight_sessions`,
 `an_older_ready_frame_does_not_overwrite_an_answer`, `focus_asks_again`,
 `the_tooltip_names_the_servers`, `the_marker_opens_the_mcp_tab`,
@@ -420,7 +432,8 @@ panes at 900×700 in P10-T19's headless round.
 ### P10-T17: File links in replies (lane K)
 
 **Tests:** `markdown_links_with_file_targets_open`, `labels_stay_the_link_text`,
-`file_urls_in_text_link`, `percent_escapes_are_decoded_once`, `escaped_separators_refuse_the_target`,
+`file_urls_in_text_link`, `percent_escapes_are_decoded_once`,
+`escaped_separators_refuse_the_target`,
 `angle_targets_keep_spaces`, `line_suffixes_are_taken_off`, `names_with_double_dots_link`,
 `tilde_paths_expand_in_the_core`, `absolute_paths_in_any_known_folder_resolve`,
 `outside_paths_stay_text`, `other_schemes_stay_inert`, `windows_file_urls_with_drives_and_shares`
@@ -468,5 +481,6 @@ branch step to delete a `ci/*` branch once its run ends. The Linux volume's cap 
 ## Deferred
 
 `P10-T20` (planned): the spec's What is left. Plans 5b (`P5-T20`) and 6b (`P6-T14`) keep the tasks
-the spec's [Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
+the spec's [Plan 5b and Plan 6b tasks taken
+over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
 does not name; `P4-T38`, `P8-T27` and `P9-T17` keep their rows.

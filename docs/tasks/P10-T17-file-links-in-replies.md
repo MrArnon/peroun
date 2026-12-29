@@ -51,7 +51,9 @@ already work in plain text.
   folder as today; an absolute path resolves when, after links, it lies inside the session's folder
   or any known folder (Plan 1's list), and is remembered for open and reveal as today; otherwise it
   answers `None`, and the link shows as text with the tooltip "Outside your folders".
-- The 50 links a message and 1,024 characters a token hold; the first chunk grows by at most 150 B.
+- The 50 links a message and 1,024 characters a token hold; the first chunk grows by at most 120 B:
+  only the test that picks a file target; the parsing and the link live in the lazy
+  `chat/targetLink.tsx`.
 
 ## Interfaces
 
@@ -73,7 +75,8 @@ pub fn resolve_path<'a>(links: &ResolvedPaths, session_cwds: impl IntoIterator<I
 ## Tests
 
 UI, `app/ui/tests/p10-links/`: `markdown_links_with_file_targets_open`, `labels_stay_the_link_text`,
-`file_urls_in_text_link`, `percent_escapes_are_decoded_once`, `escaped_separators_refuse_the_target`,
+`file_urls_in_text_link`, `percent_escapes_are_decoded_once`,
+`escaped_separators_refuse_the_target`,
 `angle_targets_keep_spaces`, `line_suffixes_are_taken_off`, `names_with_double_dots_link`,
 `other_schemes_stay_inert`, `the_link_menu_works_on_target_links`, `outside_paths_stay_text` (the
 mocked core answers `null`; the tooltip says so).
@@ -86,6 +89,6 @@ Windows runner `windows_file_urls_with_drives_and_shares` (the decoded forms res
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T17)`.
-- [ ] Implementer until green; the first chunk within 150 B; `cargo xtask check`; the hosted
+- [ ] Implementer until green; the first chunk within 120 B; `cargo xtask check`; the hosted
   Windows runner's result; `feat(P10-T17)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
