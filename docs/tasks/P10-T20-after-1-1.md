@@ -1,0 +1,33 @@
+---
+id: P10-T20
+title: "After 1.1.0"
+plan: plan-10b-after-1-1
+status: planned
+depends_on: [P10-T19]
+test_commit: null
+feat_commit: null
+---
+
+# P10-T20: After 1.1.0
+
+Placeholder for what Plan 10 leaves. It is detailed into a spec, a plan and tasks with the
+writing-plans skill after 1.1.0 ships, when a condition below holds or from what the owner asks for
+after using 1.1.0.
+
+## Scope
+
+From the spec's [What is left](../specs/2027-01-05-release-1-1.md#what-is-left), each with the
+condition that brings it back:
+
+- Pull that merges or rebases, with a conflict view: when the owner asks for merges in Peroun.
+- Switching to a branch that exists only on the remote: when the owner asks.
+- Staging single lines or parts of a hunk: when the owner asks after using hunks.
+- A source control view of a repository without a session: when the owner asks.
+- Removing a listed session through an agent's own delete: with Plan 6b's P6-T20.
+- A terminal's screen after a page reload: when the owner meets it; it needs the output kept in the
+  core.
+
+Still with their own plans and placeholders, unchanged by Plan 10 but for the parts its spec's
+[Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
+names: Plan 5b (`P5-T20`), Plan 6b (`P6-T14`), Plan 4c (`P4-T38`), Plan 8c (`P8-T27`), and the rest
+of `P9-T17`.

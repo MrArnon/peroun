@@ -26,6 +26,7 @@ files, not the table.
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
 | [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | todo | P9-T16 |
+| [P10-T01](P10-T01-release-1-1.md) | Release 1.1 (Plan 10) | plan-10-release-1-1 | todo | P10-T19 |
 | [P10-T02](P10-T02-interfaces-and-room.md) | Interfaces and room | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T03](P10-T03-staging-and-discarding-in-the-core.md) | Staging and discarding in the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T04](P10-T04-commit-branches-push-and-pull-in-the-core.md) | Commit, branches, push and pull in the core | plan-10-release-1-1 | todo | P10-T03 |
@@ -45,6 +46,7 @@ files, not the table.
 | [P10-T18](P10-T18-sessions-from-other-folders.md) | Sessions from other folders | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21 |
 | [P10-T21](P10-T21-housekeeping.md) | Housekeeping | plan-10-release-1-1 | todo | P10-S1 |
+| [P10-T20](P10-T20-after-1-1.md) | After 1.1.0 | plan-10b-after-1-1 | planned | P10-T19 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -278,5 +280,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/20 done
+- Plan 10: 0/22 done
 <!-- progress:end -->
