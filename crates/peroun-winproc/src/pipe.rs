@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    ERROR_BROKEN_PIPE, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
+    ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -216,10 +216,11 @@ impl PipeListener {
         let ok = unsafe { ConnectNamedPipe(pipe.as_raw_handle(), ptr::null_mut()) };
         let err = (ok == 0).then(io::Error::last_os_error);
         self.pending = self.instance(false).ok();
+        // A client that came first answers "connected", or "no data" once it has closed its
+        // end; what it wrote can still be read.
+        let came_first = [ERROR_PIPE_CONNECTED, ERROR_NO_DATA].map(|c| Some(c.cast_signed()));
         match err {
-            Some(e) if e.raw_os_error() != Some(ERROR_PIPE_CONNECTED.cast_signed()) => {
-                Err(named("ConnectNamedPipe", e))
-            }
+            Some(e) if !came_first.contains(&e.raw_os_error()) => Err(named("ConnectNamedPipe", e)),
             _ => Ok(PipeStream {
                 file: File::from(pipe),
                 timeout: Cell::new(None),
@@ -278,7 +279,8 @@ impl Read for PipeStream {
         let deadline = Instant::now() + timeout;
         loop {
             match self.waiting()? {
-                None => return Ok(0),
+                // Bytes the client wrote before it closed are still read; then the end.
+                None => return self.file.read(buf),
                 Some(0) if Instant::now() >= deadline => {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
@@ -289,5 +291,55 @@ impl Read for PipeStream {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    fn name(tag: &str) -> String {
+        format!(r"\\.\pipe\peroun-winproc-test-{tag}-{}", std::process::id())
+    }
+
+    fn client(name: &str) -> File {
+        std::fs::OpenOptions::new().write(true).open(name).unwrap()
+    }
+
+    #[test]
+    fn a_taken_name_is_refused() {
+        let name = name("taken");
+        let _first = PipeListener::bind(OsStr::new(&name)).unwrap();
+        assert!(PipeListener::bind(OsStr::new(&name)).is_err());
+    }
+
+    #[test]
+    fn a_client_gone_before_the_accept_is_still_read() {
+        let name = name("early");
+        let mut listener = PipeListener::bind(OsStr::new(&name)).unwrap();
+        let mut c = client(&name);
+        c.write_all(b"fake line\n").unwrap();
+        drop(c);
+        let mut stream = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut text = Vec::new();
+        stream.read_to_end(&mut text).unwrap();
+        assert_eq!(text, b"fake line\n");
+    }
+
+    #[test]
+    fn a_silent_client_times_out() {
+        let name = name("silent");
+        let mut listener = PipeListener::bind(OsStr::new(&name)).unwrap();
+        let _c = client(&name);
+        let mut stream = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_millis(300)));
+        let began = Instant::now();
+        let err = stream.read(&mut [0_u8; 8]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+        assert!(began.elapsed() < Duration::from_secs(5));
+        let _next = client(&name);
     }
 }
