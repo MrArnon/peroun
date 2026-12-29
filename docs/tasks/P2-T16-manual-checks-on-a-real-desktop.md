@@ -444,11 +444,16 @@ change is undone before the next system:
 - [ ] Every row of "Agent configuration follow-up probe (P8-S2)" above, again on 0.12.0.
 - [ ] About Peroun shows 0.12.0.
 
-Viewers follow-up (0.13.0), in a release build on macOS, Windows and Linux unless a row names one
-system, on a real project with the owner's own files and sessions. P4-S2 ran its checks headlessly
+Release 1.0 (1.0.0): one list for everything since 0.12.0, since Plan 4b and Plan 9 release
+together. In a release build on macOS, Windows and Linux unless a row names one system, on a real
+project with the owner's own files, sessions and plugins. The first part is Plan 4b's rows, the
+second Plan 9's, and "About Peroun shows 1.0.0" ends it once. Read-only rows come first in each
+part; every change is undone before the next system.
+
+Viewers follow-up (1.0.0). P4-S2 ran its checks headlessly
 (`docs/spikes/s10-viewers-follow-up-probe.md`) and the lanes with synthetic files; these rows need
-a real desktop and window. Read-only rows come first; every change is undone before the next
-system:
+a real desktop and window. P4-S2's four E10 rows and the two carried from Plan 4b's merge (the
+query tool's lockdown run and the early tab drag) are among them:
 
 - [ ] Comments from a real diff: in a code file an agent just changed, a comment on one line, one
   on a range (Shift+click in the gutter) and one on removed lines, in the file view, the inline
@@ -499,7 +504,8 @@ system:
   reader, whose tab says "Closed to make room; Reload".
 - [ ] An HTML page with its stylesheet, images and a font beside it: it shows with them and "N
   files loaded"; "Without its files" shows it as 0.12.0 did and "With its files" turns them back
-  on; a reference outside the folder is listed as not loaded in the tooltip, and no script runs.
+  on; its own inline styles apply; a reference outside the folder is listed as not loaded in the
+  tooltip, and no script runs.
 - [ ] A real deck as slides: each slide drawn to scale with its text, pictures, tables and
   background, compared with the deck in its own program; "Slides" and "Outline" switch, "Fit
   slide" shows one whole, and a chart shows as "Chart not shown".
@@ -530,26 +536,33 @@ system:
 - [ ] Drag a tab to another pane at once after launch, before the first drag's code has loaded
   (carried from the merge): the drag is ignored and nothing breaks, and the next drag moves the
   tab.
-- [ ] About Peroun shows 0.13.0.
 
-Release 1.0 (1.0.0), in a release build on macOS, Windows and Linux unless a row names one (from
-P9-S1 E9, `docs/spikes/s12-release-1-0-probe.md`):
+Plan 9's rows, from P9-S1 E9 (`docs/spikes/s12-release-1-0-probe.md`) and the lanes' reports:
 
 - [ ] A new session in a folder whose start hooks take seconds (a `SessionStart` hook that sleeps
-  6 s, and one that sleeps 40 s): the mode, model and effort pills show at once ("Last known" in
-  the model's tooltip), "Starting the agent…" shows after a second, a mode, model and effort picked
-  before the agent answers show at once and apply when it does, and a message sent right after a
-  mode pick runs in that mode (the chat's first turn shows the picked mode).
+  6 s, and one that sleeps 40 s): the mode, model and effort pills show at once ("Model (last
+  known list)" in the model's tooltip, "Default" on the mode pill), "Starting the agent…" shows
+  after a second, a mode, model and effort picked before the agent answers show at once with
+  "Applies when the agent is ready" and apply when it does, and a message sent right after a mode
+  pick runs in that mode (the chat's first turn shows the picked mode).
 - [ ] The same with a tool server that never answers: the pills answer at once, and the first turn
   waits about 30 s; write down what the chat shows meanwhile.
 - [ ] Slash commands of the owner's plugins: `/` then a plugin command's own name, a part of it and
   a skill's name each list it; Tab accepts the full `<plugin>:<name>`.
 - [ ] Two panes of different widths with a pill's menu open: both message boxes have one toolbar
-  row and the menu shows whole.
-- [ ] The editor's text and find bar in the real app: text right of the gutter, the find bar in
-  the app's look, Mod+F, Enter, Shift+Enter, Escape.
+  row, a long pill value ends in an ellipsis with the full name in its tooltip, and the menu shows
+  whole.
+- [ ] The editor's text and find bar in the real app, in light and dark: text right of the gutter;
+  the find bar in the app's look with its two rows in edit mode, the Aa, ab and .* toggles, the
+  previous and next buttons and the count ("3 of 12"); Mod+F, Enter, Shift+Enter, Escape.
+- [ ] Styles made at run time apply in the real app: the tasks panel, a DOCX file and a terminal
+  tab look as in the demo; buttons and fields across the app (the past session view's "Open in
+  terminal" and "Continue in chat" among them) have the app's border and shape, in light and dark,
+  and none keeps the system's own look.
 - [ ] The tasks bar with a real subagent, a background shell command, a monitor and a workflow:
-  each a chip of its kind, times ticking, the panel opening at the chip's row.
+  each a chip of its kind, times ticking, "N finished" after one ends, the panel opening at the
+  chip's row; in light and dark, chips cut with an ellipsis and never wrap in a narrow pane, and a
+  focused row shows the focus ring.
 - [ ] macOS: a PDF and a spreadsheet from Finder's "Open With" → Peroun, with Peroun closed and
   running; `open -a Peroun <file>` with Peroun closed (cold launch) and running (warm: the system
   sends an open event, no second launch); several files at once; a name with a space and a
@@ -559,23 +572,29 @@ P9-S1 E9, `docs/spikes/s12-release-1-0-probe.md`):
 - [ ] Windows and Linux: a second launch with a file argument (`Peroun.exe <file>`, the desktop
   file's "Open with"), with Peroun running: the file opens in the running window.
 - [ ] After installing on Windows (both installers) and Linux (deb, rpm, AppImage): a `.json` and a
-  `.pdf` file keep their default app; Peroun is listed under "Open with" (Windows) and "Open with
-  other application" (Linux); after uninstalling on Windows, Peroun leaves "Open with" and the
-  defaults are unchanged.
+  `.pdf` file keep their default app; Peroun is listed under "Open with" (Windows, the MSI install
+  too, where only the type's "Open with" list names it) and "Open with other application"
+  (Linux); after uninstalling on Windows, Peroun leaves "Open with" and the defaults are
+  unchanged.
 - [ ] "Open with…" from a chat link, the tree and the viewer header on macOS (the picker starts in
-  Applications and an app opens the file) and Windows (the system's dialog in front of Peroun and
-  modal); a program or a shortcut is refused with "Peroun does not open programs; use Show in
-  folder"; Cancel does nothing.
+  Applications and lists applications as files; a chosen app opens the file) and Windows (the
+  system's dialog in front of Peroun and modal); a program or a shortcut is refused with "Peroun
+  does not open programs; use Show in folder"; Cancel does nothing.
+- [ ] The link menu from the keyboard: on a focused chat file link, the context-menu key and
+  Shift+F10 each open the menu once, below the link, as a right-click opens it at the pointer;
+  Escape closes it and focus goes back to the link.
 - [ ] Notifications: with Peroun behind, a session that needs you shows a banner (macOS, Windows,
   Linux); with Peroun in front and the in-front switch off, nothing from the system and no notice;
-  with it on, the in-window notice (and on Windows and Linux the system's too); the test button's
-  countdown, switching to another app before it ends, shows a banner; the result line reads
-  "Handed to the system" on macOS.
-- [ ] Dividers in a narrow window: two to four panes, a drag stops at the minimum, keys move the
-  line, double-click makes two panes equal, the sizes come back after a restart.
-- [ ] Tree drags: a file onto a message box attaches it, with Shift inserts the mention, onto a pane
-  opens it there; a folder onto a pane says "Folders do not open here"; a drag over an HTML preview
-  or a notebook output still ends where released.
+  with it on, the in-window notice at the top right with "Show", in light and dark (and on Windows
+  and Linux the system's too); the test button's countdown, switching to another app before it
+  ends, shows a banner; the result line reads "Handed to the system" on macOS.
+- [ ] Dividers in a narrow window: two to four panes, a drag stops at the minimum, also across an
+  editor or a PDF and HTML viewer, keys move the line, a focused divider's line widens, the hover
+  colour shows, double-click makes two panes equal, the sizes come back after a restart.
+- [ ] Tree drags on macOS and Windows: the label beside the pointer says what the drop does; a file
+  onto a message box attaches it, with Shift inserts the mention, onto a pane opens it there, also
+  onto a pane showing a PDF or an HTML file; a folder onto a pane says "Folders do not open here";
+  Escape cancels; a drag over an HTML preview or a notebook output still ends where released.
 - [ ] Nested repositories: a folder of repositories that is itself a repository shows each nested
   repository's own marks when expanded, its row the branch icon, and a file in it compares with its
   own repository ("Not committed yet" for a new file).
