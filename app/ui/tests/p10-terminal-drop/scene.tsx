@@ -232,6 +232,12 @@ export const openScene = async (quoting: Quoting) => {
   mocks.ptyList.mockResolvedValue([
     { id: PTY, sessionId: "fake-session-1", exited: null, quoting },
   ]);
+  // Without a saved layout the pane keeps its Start tab beside the restored ones.
+  const tabs = [`chat:${CHAT_KEY}`, `pty:${PTY}`];
+  localStorage.setItem(
+    "peroun.workspace.layout",
+    JSON.stringify({ panes: [{ tabs, active: tabs[0] }], focus: 0 }),
+  );
   const App = (await import("../../src/App")).default;
   render(<App />);
   const pane = await screen.findByRole("region", { name: "Pane 1" });
