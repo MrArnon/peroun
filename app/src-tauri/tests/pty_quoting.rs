@@ -5,8 +5,8 @@ use peroun_paths::Os;
 
 const UNIX: [Os; 2] = [Os::Macos, Os::Linux];
 
-const AGENT_UNIX: &str = "/fake/home/.local/bin/claude";
-const AGENT_WINDOWS: &str = "C:/fake/home/.local/bin/claude.exe";
+const AGENT_UNIX: &str = "/home/fake/.local/bin/claude";
+const AGENT_WINDOWS: &str = "C:/Users/fake/.local/bin/claude.exe";
 
 fn word(q: Quoting) -> String {
     format!("{q:?}").to_lowercase()
@@ -42,7 +42,7 @@ fn the_core_reports_the_quoting() {
         ("/opt/fake/powershell", "powershell"),
         ("/bin/tcsh", "plain"),
         ("/bin/csh", "plain"),
-        ("/fake/home/.cargo/bin/nu", "plain"),
+        ("/home/fake/.cargo/bin/nu", "plain"),
         ("/fake/bin/xonsh", "plain"),
         (AGENT_UNIX, "plain"),
     ];
