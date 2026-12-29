@@ -8,6 +8,7 @@ export type EditorHandle = {
   discard: () => void;
   // Why save() would answer false without trying, or null.
   blocked: () => string | null;
+  saveAs?: () => unknown;
 };
 
 export const QUIT_EVENT = "editor://quit-requested";
@@ -21,6 +22,17 @@ const listeners = new Set<() => void>();
 const refusals = new Set<(why: string) => void>();
 let answering = 0;
 let hooked = false;
+// A rename's paths, kept 2 s for an editor that unmounts after its tab took the new path.
+let moves: { from: string; to: string; until: number }[] = [];
+
+const MOVED = "This file moved; it saves once it is open again";
+
+const movedPath = (path: string, from: string, to: string): string | null =>
+  path === from
+    ? to
+    : path.startsWith(`${from}/`) || path.startsWith(`${from}\\`)
+      ? to + path.slice(from.length)
+      : null;
 
 const attempt = <T>(f: () => Promise<T>) => Promise.resolve().then(f);
 
@@ -139,10 +151,38 @@ export async function saveAll(paths: string[] = dirtyPaths()): Promise<boolean> 
   return true;
 }
 
-// A dirty editor that unmounts keeps its state, its mark and a handle that saves the state.
+// The marks, handles and parked states of `from` (a file or a folder) move to `to`; call it
+// before the tabs move.
+export function move(from: string, to: string): void {
+  const now = Date.now();
+  moves = [...moves.filter((m) => m.until > now), { from, to, until: now + 2_000 }];
+  for (const map of [handles, parked] as Map<string, unknown>[])
+    for (const [path, value] of [...map]) {
+      const next = movedPath(path, from, to);
+      if (next === null) continue;
+      map.delete(path);
+      map.set(next, value);
+    }
+  const before = [...marks];
+  const after = before.map((path) => movedPath(path, from, to) ?? path);
+  if (after.some((path, i) => path !== before[i])) {
+    marks.clear();
+    for (const path of after) marks.add(path);
+    changed();
+  }
+}
+
+// A dirty editor that unmounts keeps its state, its mark and a handle that saves the state;
+// one whose file just moved parks under the new path with a handle that refuses to save.
 export function park(path: string, state: unknown, handle: EditorHandle): void {
-  parked.set(path, state);
-  handles.set(path, handle);
+  const now = Date.now();
+  const m = moves.find((m) => m.until > now && movedPath(path, m.from, m.to) !== null);
+  const at = m ? (movedPath(path, m.from, m.to) as string) : path;
+  parked.set(at, state);
+  handles.set(
+    at,
+    m ? { save: async () => false, discard: handle.discard, blocked: () => MOVED } : handle,
+  );
 }
 
 export function isParked(path: string): boolean {

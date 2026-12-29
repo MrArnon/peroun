@@ -81,7 +81,7 @@ export function TabStrip(props: Props) {
       {tabs.map((t, i) => {
         const selected = active === t.id;
         const dot = t.kind === "chat" && unseen.has(t.id);
-        const mark = t.kind === "chat" ? attention[t.key] : undefined;
+        const mark = attention[t.kind === "chat" ? t.key : t.id];
         const before = tabs.slice(0, i).filter((x) => x.id !== dragging).length;
         const markHere = dropIndex !== null && t.id !== dragging && before === dropIndex;
         return (

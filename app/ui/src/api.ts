@@ -102,7 +102,15 @@ export const ptyWrite = (id: string, dataBase64: string) =>
 export const ptyResize = (id: string, cols: number, rows: number) =>
   invoke<void>("pty_resize", { id, cols, rows });
 /** Command terminals have an empty `sessionId` and carry a `title`. */
-export type PtyInfo = { id: string; sessionId: string; exited: number | null; title?: string };
+export type Quoting = "posix" | "fish" | "powershell" | "cmd" | "dquote" | "plain";
+export type PtyInfo = {
+  id: string;
+  sessionId: string;
+  exited: number | null;
+  title?: string;
+  // the core always sends it; optional for values written before it
+  quoting?: Quoting;
+};
 export const ptyList = () => invoke<PtyInfo[]>("pty_list");
 export const ptyClose = (id: string) => invoke<void>("pty_close", { id });
 export const onPtyData = (cb: (p: PtyData) => void) =>
@@ -261,6 +269,8 @@ export type DiffLine = {
   newNo: number | null;
 };
 export type Hunk = {
+  // 16 hex of SHA-256 over the file header and the hunk's lines, as git printed them
+  id: string;
   oldStart: number;
   oldLines: number;
   newStart: number;
@@ -324,7 +334,8 @@ export type ProfileKind =
   | { type: "anthropicApiKey" }
   | { type: "bedrock"; region: string; awsProfile: string | null }
   | { type: "vertex"; projectId: string; region: string }
-  | { type: "gateway"; baseUrl: string };
+  | { type: "gateway"; baseUrl: string }
+  | { type: "account"; signIn: "subscription" | "organization" };
 export type Models = { opus: string | null; sonnet: string | null; haiku: string | null };
 export type Profile = {
   id: string;
@@ -611,6 +622,35 @@ export const openWithPick = (id: string) => invoke<OpenWithOutcome>("open_with_p
 export type LineEnds = "lf" | "crlf" | "mixed" | "none";
 // hash: SHA-256, hex
 export type EditBase = { hash: string; bytes: number; modifiedMs: number };
+
+export type GitFailCode =
+  "signIn" | "diverged" | "rejected" | "hook" | "busy" | "timeout" | "changed" | "other";
+export type GitStep =
+  | { kind: "done"; summary: string | null; output: string }
+  | { kind: "failed"; code: GitFailCode; reason: string; hook: string | null; output: string }
+  | { kind: "cancelled" };
+export type RepoState = {
+  repo: boolean;
+  branch: string | null;
+  head: string | null;
+  unborn: boolean;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  remotes: string[];
+  operation: "merge" | "rebase" | "cherry-pick" | "revert" | "bisect" | null;
+  lastMessage: string | null;
+  mergeMessage: string | null;
+};
+export type BranchList = {
+  branches: { name: string; current: boolean; upstream: string | null; remote: boolean }[];
+  truncated: boolean;
+};
+export type FileOpOutcome =
+  { kind: "done"; from: string | null; to: string } | { kind: "cancelled" };
+export type SavedAs =
+  { kind: "saved"; id: string; path: string; base: EditBase } | { kind: "cancelled" };
+export type FolderState = "known" | "temporary" | "gone" | "elsewhere";
 // readOnly: the fixed line
 export type EditorText = {
   text: string;

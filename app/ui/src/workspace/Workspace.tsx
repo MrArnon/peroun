@@ -70,7 +70,7 @@ import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
 import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
-import { type LiveMcp, mcpProblems } from "./mcpProblems";
+import * as mcpWatch from "./mcpWatch";
 import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
 import { Pane } from "./Pane";
 import { paneColumns } from "./panes/paneColumns";
@@ -343,24 +343,8 @@ export function Workspace() {
     [],
   );
   const refocusTab = useRef<string | null>(null);
-  const [mcpRows, setMcpRowsState] = useState<ReadonlyMap<string, readonly LiveMcp[]>>(
-    () => new Map(),
-  );
-  const setMcpRows = useCallback((key: string, rows: readonly LiveMcp[] | null) => {
-    setMcpRowsState((prev) => {
-      if (!rows && !prev.has(key)) return prev;
-      const next = new Map(prev);
-      if (rows)
-        next.set(
-          key,
-          rows.map(({ name, status }) => ({ name, status })),
-        );
-      else next.delete(key);
-      return next;
-    });
-  }, []);
   const closedKeys = useRef(new Set<string>());
-  const problems = useMemo(() => mcpProblems(mcpRows), [mcpRows]);
+  const problems = useSyncExternalStore(mcpWatch.subscribe, () => mcpWatch.problemCount());
   const openCommandTerminal = useCallback((ptyId: string, title: string) => {
     dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
   }, []);
@@ -584,8 +568,9 @@ export function Workspace() {
   const showNeedYou = () => {
     const key = needYou[0];
     if (!key) return;
-    dispatch({ type: "activate", tabId: `chat:${key}` });
-    requestAnimationFrame(() => document.getElementById(`tab-${domId(`chat:${key}`)}`)?.focus());
+    const tabId = key.startsWith("pty:") ? key : `chat:${key}`;
+    dispatch({ type: "activate", tabId });
+    requestAnimationFrame(() => document.getElementById(`tab-${domId(tabId)}`)?.focus());
   };
 
   const loadProfileNames = useCallback(() => {
@@ -629,11 +614,11 @@ export function Workspace() {
           const agentSessionId = p.event.agentSessionId;
           dispatch({ type: "agentSession", key: p.sessionKey, agentSessionId });
           closedKeys.current.delete(p.sessionKey);
-          setMcpRows(p.sessionKey, p.event.mcpServers);
+          mcpWatch.setFromReady(p.sessionKey, p.event.cwd, p.event.mcpServers);
         }
         if (p.event.kind === "closed") {
           closedKeys.current.add(p.sessionKey);
-          setMcpRows(p.sessionKey, null);
+          mcpWatch.dropSession(p.sessionKey);
         }
         if (p.event.kind === "turnEnd") {
           const s = current.current;
@@ -647,7 +632,7 @@ export function Workspace() {
     } catch {
       return undefined;
     }
-  }, [chats, setMcpRows]);
+  }, [chats]);
 
   const sessionFor = (key: string) =>
     state.chatSessions[key] ?? state.live.find((l) => l.key === key);
@@ -1364,7 +1349,8 @@ export function Workspace() {
         <ExtensionsSlot
           onOpenTerminal={openCommandTerminal}
           onLiveStatus={(key, servers) => {
-            if (!closedKeys.current.has(key)) setMcpRows(key, servers);
+            if (!closedKeys.current.has(key))
+              mcpWatch.setFromStatus(key, sessionFor(key)?.cwd ?? "", servers);
           }}
         />
       }

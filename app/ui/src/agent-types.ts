@@ -129,6 +129,33 @@ export type AgentDescription = {
   closeSession: boolean;
   images: boolean;
   authMethods: AuthMethod[];
+  authStatus: boolean;
+  logout: boolean;
+};
+
+export type AuthStatus = {
+  state:
+    | "authenticated"
+    | "unauthenticated"
+    | "notRequired"
+    | "unknown"
+    | "notDeclared"
+    | "notChecked";
+  account: string | null;
+};
+export type TerminalOpened = { ptyId: string; title: string };
+export type AccountStatus = {
+  state: "signedIn" | "signedOut" | "unknown" | "notChecked";
+  kind: "subscription" | "organization" | "console" | "key" | null;
+  routed: string | null;
+};
+export type AccountChoice = { id: string; label: string };
+export type AccountSignInEvent = {
+  loginId: string;
+  phase: "url" | "done" | "failed" | "fallback";
+  url?: string;
+  message?: string;
+  ptyId?: string;
 };
 
 export type AgentEvent =
@@ -186,7 +213,7 @@ export type AgentEvent =
   | { kind: "plan"; entries: PlanEntry[] }
   | { kind: "agentModes"; current: string | null; modes: AgentMode[]; configId: string | null }
   | { kind: "configOptions"; options: ConfigOption[] }
-  | { kind: "authRequired"; methods: AuthMethod[] }
+  | { kind: "authRequired"; methods: AuthMethod[]; account?: string }
   | { kind: "optionsQueued"; mode?: string; model?: string; effort?: string }
   | { kind: "promptsReturned"; prompts: { uuid?: string; text: string }[] }
   | { kind: "other"; type: string };

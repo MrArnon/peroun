@@ -5,11 +5,13 @@ import type {
   DiffSide,
   EditorText,
   FileDiff,
+  FileOpOutcome,
   FolderList,
   Hover,
   LanguageInfo,
   LspDoc,
   Position,
+  SavedAs,
   SaveOutcome,
   SearchQuery,
   SearchResults,
@@ -17,6 +19,8 @@ import type {
   Target,
   TextChange,
 } from "../api";
+
+export const MAX_NAME_BYTES = 255;
 
 export const editorOpen = (id: string) => invoke<EditorText>("editor_open", { id });
 export const editorSave = (id: string, text: string, baseHash: string, lineEnds: "lf" | "crlf") =>
@@ -55,3 +59,12 @@ export const lspRestart = (docId: string) => invoke<LspDoc>("lsp_restart", { doc
 export const lspOutput = (docId: string) => invoke<string>("lsp_output", { docId });
 export const DIAGNOSTICS_EVENT = "lsp://diagnostics";
 export const STATUS_EVENT = "lsp://status";
+
+export const filesCreate = (cwd: string, rel: string, name: string, kind: "file" | "folder") =>
+  invoke<FileOpOutcome>("files_create", { cwd, rel, name, kind });
+export const filesRename = (cwd: string, from: string, to: string) =>
+  invoke<FileOpOutcome>("files_rename", { cwd, from, to });
+export const filesDelete = (cwd: string, rel: string) =>
+  invoke<FileOpOutcome>("files_delete", { cwd, rel });
+export const editorSaveAs = (id: string, text: string, lineEnds: "lf" | "crlf", dirty: string[]) =>
+  invoke<SavedAs>("editor_save_as", { id, text, lineEnds, dirty });

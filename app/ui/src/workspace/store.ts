@@ -120,7 +120,9 @@ export type Action =
     }
   | { type: "setViewerMode"; tabId: string; mode: ViewerMode; line?: number }
   | { type: "turnEnded"; cwd: string }
-  | { type: "resizePanes"; sizes: number[] };
+  | { type: "resizePanes"; sizes: number[] }
+  | { type: "retargetViewer"; from: string; to: string; tab?: string }
+  | { type: "terminalAttention"; tab: string; kind: "waiting" | "finished" };
 
 export const MAX_PANES = 4;
 /** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
@@ -599,9 +601,12 @@ function settleAttention(state: WorkspaceState): WorkspaceState {
   const keys = Object.keys(state.attention);
   if (keys.length === 0) return state;
   const shown = shownKey(state);
+  const shownId = state.panes.find((p) => p.id === state.focus)?.active;
   const ids = new Set(state.tabs.map((t) => t.id));
-  const kept = keys.filter(
-    (k) => ids.has(`chat:${k}`) && (k !== shown || state.attention[k] === "needsYou"),
+  const kept = keys.filter((k) =>
+    k.startsWith("pty:")
+      ? ids.has(k) && k !== shownId
+      : ids.has(`chat:${k}`) && (k !== shown || state.attention[k] === "needsYou"),
   );
   if (kept.length === keys.length) return state;
   return { ...state, attention: Object.fromEntries(kept.map((k) => [k, state.attention[k]])) };
@@ -621,8 +626,12 @@ export const chatTabOrder = (state: WorkspaceState): string[] =>
   state.panes.flatMap((p) => p.tabs.filter((id) => id.startsWith("chat:")));
 
 /** Sessions that need the user, in Live sessions order. */
-export const needingYou = (state: WorkspaceState): string[] =>
-  state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key);
+export const needingYou = (state: WorkspaceState): string[] => [
+  ...state.live.filter((l) => state.attention[l.key] === "needsYou").map((l) => l.key),
+  ...Object.keys(state.attention).filter(
+    (k) => k.startsWith("pty:") && state.attention[k] === "needsYou",
+  ),
+];
 
 function step(state: WorkspaceState, a: Action): WorkspaceState {
   switch (a.type) {
@@ -763,6 +772,14 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
       };
     case "openViewer":
       return openViewer(state, a);
+    case "retargetViewer":
+      return retarget(state, a);
+    case "terminalAttention": {
+      const id = `pty:${a.tab}`;
+      if (!state.tabs.some((t) => t.id === id)) return state;
+      const mark: Attention = a.kind === "waiting" ? "needsYou" : "finished";
+      return { ...state, attention: { ...state.attention, [id]: mark } };
+    }
     case "setViewerMode": {
       const t = state.tabs.find((x) => x.id === a.tabId);
       if (t?.kind !== "viewer") return state;
@@ -777,6 +794,36 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
       return shown ? { ...state, viewerEpochs: { ...e, [a.cwd]: (e[a.cwd] ?? 0) + 1 } } : state;
     }
   }
+}
+
+// Viewer tabs of `from` or under it take the path with `from` replaced by `to`, keeping their
+// place; a tab already on a new path closes.
+function retarget(
+  state: WorkspaceState,
+  a: Extract<Action, { type: "retargetViewer" }>,
+): WorkspaceState {
+  const ids = new Map<string, string>();
+  const tabs = state.tabs.map((t) => {
+    if (t.kind !== "viewer" || (a.tab && t.id !== a.tab)) return t;
+    const rest = t.path.slice(a.from.length);
+    if (!t.path.startsWith(a.from) || !/^([\\/]|$)/.test(rest)) return t;
+    const path = a.to + rest;
+    ids.set(t.id, viewerTabId(path));
+    return { ...t, id: viewerTabId(path), path, title: lastSegment(path) };
+  });
+  if (!ids.size) return state;
+  const taken = new Set(ids.values());
+  const gone = (id: string) => taken.has(id) && !ids.has(id);
+  let panes = state.panes;
+  for (const id of state.tabs.map((t) => t.id).filter(gone))
+    panes = panes.map((p) => withoutTab(p, id));
+  panes = panes.map((p) => ({
+    ...p,
+    tabs: p.tabs.map((id) => ids.get(id) ?? id),
+    active: p.active && (ids.get(p.active) ?? p.active),
+  }));
+  const kept = tabs.filter((_, i) => !gone(state.tabs[i]?.id ?? ""));
+  return dropEmptied({ ...state, tabs: kept, panes }, state.panes);
 }
 
 // One tab per file: opening it again shows that tab at the new line and mode; edit mode stays.

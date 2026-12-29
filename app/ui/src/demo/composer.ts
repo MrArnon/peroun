@@ -298,6 +298,7 @@ export const DIFFS: Record<string, FileDiff> = {
     tooLarge: false,
     hunks: [
       {
+        id: "0000000000000001",
         oldStart: 12,
         oldLines: 9,
         newStart: 12,
@@ -328,6 +329,7 @@ export const DIFFS: Record<string, FileDiff> = {
     tooLarge: false,
     hunks: [
       {
+        id: "0000000000000002",
         oldStart: 0,
         oldLines: 0,
         newStart: 1,

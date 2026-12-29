@@ -64,6 +64,8 @@ const DESCRIPTION: AgentDescription = {
   closeSession: false,
   images: true,
   authMethods: [],
+  authStatus: false,
+  logout: false,
 };
 
 const SESSIONS: HistoryReport = { supported: true, count: 3, truncated: false, dropped: 0 };

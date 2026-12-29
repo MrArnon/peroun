@@ -3,7 +3,7 @@ import type { Models, Profile, ProfileKind } from "../api";
 import { useFieldText } from "../ui/field";
 import { Icon } from "../ui/icons";
 
-type KindType = Exclude<ProfileKind["type"], "inherit">;
+type KindType = Exclude<ProfileKind["type"], "inherit" | "account">;
 
 // Named by what each connection needs, never by a provider.
 const KIND_LABEL: Record<KindType, string> = {
@@ -42,7 +42,9 @@ function field(kind: ProfileKind, name: string): string {
 export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
   const initial = profile?.kind.type ?? "anthropicApiKey";
   const [name, setName] = useState(profile?.name ?? "");
-  const [type, setType] = useState<KindType>(initial === "inherit" ? "anthropicApiKey" : initial);
+  const [type, setType] = useState<KindType>(
+    initial === "inherit" || initial === "account" ? "anthropicApiKey" : initial,
+  );
   const [baseUrl, setBaseUrl] = useState(profile ? field(profile.kind, "baseUrl") : "");
   const [region, setRegion] = useState(profile ? field(profile.kind, "region") : "");
   const [awsProfile, setAwsProfile] = useState(profile ? field(profile.kind, "awsProfile") : "");

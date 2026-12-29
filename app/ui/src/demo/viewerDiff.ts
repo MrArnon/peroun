@@ -81,6 +81,7 @@ function hunkOf(lines: DiffLine[]): Hunk {
   const oldStart = olds[0]?.oldNo ?? (first.newNo ?? 1) - 1;
   const newStart = news[0]?.newNo ?? (first.oldNo ?? 1) - 1;
   return {
+    id: "0000000000000000",
     oldStart,
     oldLines: olds.length,
     newStart,
