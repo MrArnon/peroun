@@ -39,6 +39,7 @@ files, not the table.
 | [P10-T12](P10-T12-sign-in-state-sign-in-and-sign-out-in-the-sidecar-and-the-core.md) | Sign-in state, sign-in and sign-out in the sidecar and the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T13](P10-T13-sign-in-and-sign-out-in-settings-and-the-start-card.md) | Sign-in and sign-out in Settings and the start card | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T14](P10-T14-plan-feedback-tool-details-and-task-chips.md) | Plan feedback, tool details and task chips | plan-10-release-1-1 | todo | P10-T02 |
+| [P10-T15](P10-T15-the-message-box-and-the-model-list.md) | The message box and the model list | plan-10-release-1-1 | todo | P10-T02 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -272,5 +273,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/14 done
+- Plan 10: 0/15 done
 <!-- progress:end -->
