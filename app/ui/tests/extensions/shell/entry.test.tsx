@@ -200,13 +200,15 @@ test("problem_marker_counts", async () => {
     { name: "search", status: "connected" },
   ]);
   expect(
-    await activity().findByRole("button", { name: "Plugins and MCP, 2 problems" }),
+    await activity().findByRole("button", {
+      name: "Plugins and MCP: docs failed in 2 sessions, tracker needs sign-in in 1 session",
+    }),
   ).toBeInTheDocument();
 
   const props = await openManager();
   act(() => props.onLiveStatus("k1", [row("docs", "connected"), row("tracker", "connected")]));
   expect(
-    await activity().findByRole("button", { name: "Plugins and MCP, 1 problem" }),
+    await activity().findByRole("button", { name: "Plugins and MCP: docs failed in 1 session" }),
   ).toBeInTheDocument();
 
   act(() => props.onLiveStatus("k2", [row("docs", "connected"), row("search", "connected")]));
@@ -214,7 +216,7 @@ test("problem_marker_counts", async () => {
 
   act(() => props.onLiveStatus("k2", [row("docs", "failed")]));
   expect(
-    await activity().findByRole("button", { name: "Plugins and MCP, 1 problem" }),
+    await activity().findByRole("button", { name: "Plugins and MCP: docs failed in 1 session" }),
   ).toBeInTheDocument();
   act(() => {
     listeners.agentEvent?.({

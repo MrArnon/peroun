@@ -124,8 +124,8 @@ test("the_marker_opens_the_mcp_tab", async () => {
   });
   expect(picked.textContent).toMatch(/^MCP/);
   await waitFor(() => expect(lastPanelProps("mcp")?.visible).toBe(true));
-  expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
-  expect(screen.getByRole("tabpanel")).toHaveTextContent("mcp panel");
+  expect(within(sidebar()).getAllByRole("tabpanel")).toHaveLength(1);
+  expect(within(sidebar()).getByRole("tabpanel")).toHaveTextContent("mcp panel");
 });
 
 test("opening_the_view_otherwise_keeps_the_tab", async () => {
