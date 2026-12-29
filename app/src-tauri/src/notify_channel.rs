@@ -104,9 +104,11 @@ impl Rate {
 }
 
 /// One line of at most `NOTIFY_MSG_MAX` bytes, its newline included, within `NOTIFY_READ_MS`.
-// A failed timeout is let pass: macOS refuses one once the client has closed its end, and the
-// read then returns at once.
-fn read_line<S: Read>(stream: &mut S, set_timeout: impl Fn(&S, Duration)) -> Option<Vec<u8>> {
+/// `set_timeout` bounds the next read, or answers false when it cannot.
+fn read_line<S: Read>(
+    stream: &mut S,
+    set_timeout: impl Fn(&S, Duration) -> bool,
+) -> Option<Vec<u8>> {
     let deadline = Instant::now() + Duration::from_millis(NOTIFY_READ_MS);
     let mut buf = vec![0_u8; NOTIFY_MSG_MAX];
     let mut len = 0;
@@ -115,7 +117,9 @@ fn read_line<S: Read>(stream: &mut S, set_timeout: impl Fn(&S, Duration)) -> Opt
         if left.is_zero() {
             return None;
         }
-        set_timeout(stream, left);
+        if !set_timeout(stream, left) {
+            return None;
+        }
         let n = stream.read(&mut buf[len..]).ok()?;
         if n == 0 {
             return None;
@@ -240,7 +244,11 @@ mod unix {
             let _ = thread::Builder::new()
                 .name("notify-call".into())
                 .spawn(move || {
-                    let set = |s: &UnixStream, d| drop(s.set_read_timeout(Some(d)));
+                    // macOS refuses a timeout once the client has closed its end; a read that
+                    // cannot wait then returns at once.
+                    let set = |s: &UnixStream, d| {
+                        s.set_read_timeout(Some(d)).is_ok() || s.set_nonblocking(true).is_ok()
+                    };
                     if let Some(line) = read_line(&mut stream, set) {
                         take.take(&line);
                     }
@@ -307,11 +315,39 @@ mod windows {
             let _ = thread::Builder::new()
                 .name("notify-call".into())
                 .spawn(move || {
-                    let set = |s: &PipeStream, d| s.set_read_timeout(Some(d));
+                    let set = |s: &PipeStream, d| {
+                        s.set_read_timeout(Some(d));
+                        true
+                    };
                     if let Some(line) = read_line(&mut stream, set) {
                         take.take(&line);
                     }
                 });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Never;
+
+    impl Read for Never {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            panic!("a read without a bound")
+        }
+    }
+
+    #[test]
+    fn no_read_starts_without_a_bound() {
+        assert_eq!(read_line(&mut Never, |_, _| false), None);
+    }
+
+    #[test]
+    fn a_line_ends_at_its_newline() {
+        let mut bytes: &[u8] = b"{\"kind\":\"waiting\",\"tab\":null}\nrest";
+        let line = read_line(&mut bytes, |_, _| true).unwrap();
+        assert_eq!(line, b"{\"kind\":\"waiting\",\"tab\":null}\n");
     }
 }
