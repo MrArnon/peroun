@@ -87,6 +87,9 @@ pub fn isolated_agent_env(root: &Path) -> Vec<(String, OsString)>;         // pe
 pub fn isolated_agent_env_in(root: &Path, real_home: &Path, real_agent_dir: &Path)
     -> Vec<(String, OsString)>;
 pub fn folder_state(cwd: &str, known: &[PathBuf], temp_roots: &[PathBuf]) -> FolderState;
+// the IPC command reads the index and calls this; `exists` is the only file system access
+pub fn session_folders_state_with(cwds: impl IntoIterator<Item = String>, known: &[PathBuf],
+    temp_roots: &[PathBuf], exists: &dyn Fn(&Path) -> bool) -> HashMap<String, FolderState>;
 pub fn check(root: &Path) -> Result<(), String>;                           // xtask agent_tests
 ```
 
@@ -98,9 +101,10 @@ pub fn check(root: &Path) -> Result<(), String>;                           // xt
 - `xtask/tests/agent_tests.rs`: `agent_tests_are_isolated` (a synthetic tree with one isolated and
   one bare agent test: the bare one is named), `real_model_tests_need_the_key_variable` (the
   `e2e_agent.rs` rule over its source).
-- `app/src-tauri/tests/session_folders.rs`: `folder_states_are_known_temporary_gone_or_elsewhere`,
-  `folder_states_are_capped` (2,000 and 2,001), `remote_folders_are_never_touched` (a recording
-  fake), `temporary_roots_match_without_case_on_windows`.
+- `app/src-tauri/tests/session_folders.rs`, each through `session_folders_state_with`:
+  `folder_states_are_known_temporary_gone_or_elsewhere` (`gone` from a fake `exists`),
+  `folder_states_are_capped` (2,000 and 2,001 folders), `remote_folders_are_never_touched` (a
+  recording `exists` never called for them), `temporary_roots_match_without_case_on_windows`.
 - `app/ui/tests/p10-sessions/`: `groups_use_the_folder_the_session_started_in`,
   `other_folders_group_collects_the_rest`,
   `other_folders_sit_below_and_start_collapsed`, `old_no_folder_prefs_still_match`,
