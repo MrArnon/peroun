@@ -64,6 +64,7 @@ export function SyncButtons({ state: s, held, pushFirst, onPush, onPull, onFetch
             aria-disabled={pushWhy ? true : undefined}
             aria-description={pushWhy ?? undefined}
             onClick={pushWhy ? undefined : remotes.trigger.onClick}
+            onKeyDown={pushWhy ? undefined : remotes.trigger.onKeyDown}
           >
             Publish branch
           </button>
