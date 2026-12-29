@@ -1,12 +1,15 @@
 // The hide and show part of the session list and the folders' states; nothing here deletes.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FolderState, SessionRow } from "../api";
 import { folderOf } from "../grouping";
 import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
 import { displayName } from "./session-menu/marks";
 import { sessionFoldersState } from "./sessionFoldersApi";
 
+// HIDDEN_SESSIONS_MAX; the tests mock its module with the state call alone.
 const HIDDEN_MAX = 5_000;
+// The hidden row whose button takes the focus once the list has changed; "" for the toggle.
+let refocus: string | undefined;
 
 function stored(): string[] {
   try {
@@ -23,6 +26,7 @@ function store(ids: string[]) {
       localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify(ids.slice(-HIDDEN_MAX)));
     else localStorage.removeItem(HIDDEN_SESSIONS_KEY);
   } catch {
+    refocus = undefined;
     return;
   }
   // The list reads its storage again on this event, as it does for another window's change.
@@ -35,46 +39,65 @@ export function hideSessions(ids: readonly string[]) {
 
 const showSession = (id: string) => store(stored().filter((h) => h !== id));
 
-export function HideAll({ sessions }: { sessions: readonly SessionRow[] }) {
-  return (
-    <button
-      type="button"
-      className="group-options"
-      onClick={() => hideSessions(sessions.map((s) => s.id))}
-    >
-      Hide all
-    </button>
-  );
-}
-
-/** The folders' states, or nothing when the core cannot answer. */
-export function folderStates(): Promise<ReadonlyMap<string, FolderState> | undefined> {
+/** Hands on the folders' states; nothing when the core cannot answer. */
+export function folderStates(set: (states?: ReadonlyMap<string, FolderState>) => void) {
   return sessionFoldersState().then(
-    (s) => (s instanceof Object ? new Map(Object.entries(s)) : undefined),
-    () => undefined,
+    (s) => set(s instanceof Object ? new Map(Object.entries(s)) : undefined),
+    () => {},
   );
 }
 
-/** The hidden sessions of the list, each shown again on request. */
-export default function OtherFolders({ hidden }: { hidden: readonly SessionRow[] }) {
+/** "Hide all" for `all`, else the hidden sessions of the list, each shown again on request. */
+export default function OtherFolders({
+  hidden = [],
+  all,
+}: {
+  hidden?: readonly SessionRow[];
+  all?: readonly SessionRow[];
+}) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = refocus;
+    if (at === undefined || !box.current) return;
+    refocus = undefined;
+    const rows = [...box.current.querySelectorAll<HTMLElement>("[data-id]")];
+    (rows.find((b) => b.dataset.id === at) ?? box.current.querySelector("button"))?.focus();
+  });
+  if (all)
+    return (
+      <button
+        type="button"
+        className="group-options"
+        onClick={() => {
+          refocus = "";
+          hideSessions(all.map((s) => s.id));
+        }}
+      >
+        Hide all
+      </button>
+    );
   if (!hidden.length) return null;
   return (
-    <div className="hidden-sessions">
+    <div className="hidden-sessions" ref={box}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         Show hidden sessions ({hidden.length})
       </button>
       {open ? (
         <ul aria-label="Hidden sessions">
-          {hidden.map((s) => {
+          {hidden.map((s, i) => {
             const name = displayName(s.id, s.title);
             return (
               <li key={s.id}>
                 <span title={folderOf(s) ?? undefined}>{name}</span>
                 <button
                   type="button"
+                  data-id={s.id}
                   aria-label={`Show in the list: ${name}`}
-                  onClick={() => showSession(s.id)}
+                  onClick={() => {
+                    refocus = (hidden[i + 1] ?? hidden[i - 1])?.id ?? "";
+                    showSession(s.id);
+                  }}
                 >
                   Show in the list
                 </button>

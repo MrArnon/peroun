@@ -167,7 +167,7 @@ export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: Me
   const live = useContext(RestartContext)(id);
   const restart = onRestart && !agent ? live : undefined;
   // Only the history list leaves hidden sessions out.
-  const listed = !!opener.closest('[aria-label="Session history"]');
+  const listed = !!opener.closest("[data-history]");
   const [style] = useState(() => {
     const r = opener.getBoundingClientRect();
     return { left: x ?? r.left, top: y ?? r.bottom };

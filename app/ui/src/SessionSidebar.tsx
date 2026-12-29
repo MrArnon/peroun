@@ -50,7 +50,6 @@ const LIST_QUERY = { repo: null, limit: 500, offset: 0 };
 const FILTER_KEY = "peroun.sessionFilter";
 const others = () => import("./workspace/otherFolders");
 const OtherFolders = lazy(others);
-const HideAll = lazy(() => others().then((m) => ({ default: m.HideAll })));
 
 type Props = {
   onSelect?: (id: string) => void;
@@ -95,6 +94,7 @@ function SessionOption({
   const badgeId = `badge-${session.id}`;
   const unreadId = `unread-${session.id}`;
   const agentId = `agent-${session.id}`;
+  const folderId = `folder-${session.id}`;
   const { list } = useContext(AgentsContext);
   const agent = session.agent && session.agent !== "claude-code" ? session.agent : undefined;
   const shown = displayName(session.id, session.title);
@@ -106,6 +106,7 @@ function SessionOption({
     session.gitBranch ? branchId : "",
     viaChild ? badgeId : "",
     agent ? agentId : "",
+    folder ? folderId : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -148,7 +149,7 @@ function SessionOption({
           </span>
         ) : null}
         {folder ? (
-          <span className="session-meta" title={folder}>
+          <span id={folderId} className="session-meta" title={folder}>
             {repoLabel(folder)}
           </span>
         ) : null}
@@ -254,15 +255,11 @@ function useSessionData() {
   }, []);
 
   const load = useCallback(() => {
-    const folders = others().then(
-      (m) => m.folderStates(),
-      () => undefined,
-    );
     listSessions(LIST_QUERY)
       .then((r) => {
         setRows(r);
         setLoaded(true);
-        folders.then(setStates);
+        return others().then((m) => m.folderStates(setStates));
       })
       .catch(() => {});
     for (const id of expanded.current) loadChildren(id);
@@ -450,7 +447,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   const tabbableId = lastId && renderedIds.includes(lastId) ? lastId : renderedIds[0];
 
   return (
-    <nav className="sidebar" aria-label="Session history">
+    <nav className="sidebar" aria-label="Session history" data-history>
       <div className="sidebar-search">
         <input
           ref={searchBox}
@@ -510,7 +507,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
               </h2>
               {hits || group.key === PINNED ? null : group.key === NO_FOLDER ? (
                 <Suspense>
-                  <HideAll sessions={group.sessions} />
+                  <OtherFolders all={group.sessions} />
                 </Suspense>
               ) : (
                 <GroupMenu label={group.label} onHide={() => hideGroup(group.key)} />
@@ -565,11 +562,11 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
           </div>
         ))}
       </div>
-      {hid.size > 0 && !hits ? (
+      {hits ? null : (
         <Suspense>
           <OtherFolders hidden={shown.filter((r) => hid.has(r.id))} />
         </Suspense>
-      ) : null}
+      )}
       {menu.slot}
     </nav>
   );
