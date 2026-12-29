@@ -83,7 +83,9 @@ const subscribe = (cb: () => void) => {
         plugins = [m.default] as Plugins;
         for (const f of [...heard]) f();
       },
-      () => {},
+      () => {
+        asked = false;
+      },
     );
   }
   return () => {
