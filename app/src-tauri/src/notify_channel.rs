@@ -1,7 +1,6 @@
 //! The local channel through which agents in terminals ask for the owner's attention.
 
-// The line reader and the rate wait for the pipe server on Windows.
-#![cfg_attr(not(unix), allow(dead_code))]
+#![cfg_attr(not(any(unix, windows)), allow(dead_code))]
 
 use std::io::Read;
 use std::path::Path;
@@ -18,6 +17,8 @@ pub type EmitCall = Arc<dyn Fn(Call) + Send + Sync>;
 pub struct Stop {
     #[cfg(unix)]
     _unix: unix::Listening,
+    #[cfg(windows)]
+    _windows: windows::Listening,
 }
 
 /// Listens for the helper's calls. `known_tab` says whether a tab id is one of Peroun's
@@ -39,7 +40,13 @@ pub fn start(
             _unix: unix::listen(data_dir, take)?,
         })
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        Ok(Stop {
+            _windows: windows::listen(data_dir, take)?,
+        })
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = (data_dir, take);
         Err(std::io::Error::new(
@@ -234,6 +241,73 @@ mod unix {
                 .name("notify-call".into())
                 .spawn(move || {
                     let set = |s: &UnixStream, d| drop(s.set_read_timeout(Some(d)));
+                    if let Some(line) = read_line(&mut stream, set) {
+                        take.take(&line);
+                    }
+                });
+        }
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::fs;
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::Duration;
+
+    use peroun_notify::channel_path;
+    use peroun_winproc::pipe::{PipeListener, PipeStream};
+
+    use super::{Rate, Taker, read_line};
+
+    pub(super) struct Listening {
+        name: PathBuf,
+        stop: Arc<AtomicBool>,
+    }
+
+    impl Drop for Listening {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            // A client of its own wakes the waiting accept, which then sees the stop.
+            let _ = fs::OpenOptions::new().write(true).open(&self.name);
+        }
+    }
+
+    pub(super) fn listen(data_dir: &Path, take: Taker) -> io::Result<Listening> {
+        let name = channel_path(data_dir);
+        let mut listener = PipeListener::bind(name.as_os_str())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&stop);
+        let take = Arc::new(take);
+        thread::Builder::new()
+            .name("notify-channel".into())
+            .spawn(move || serve(&mut listener, &ended, &take))?;
+        Ok(Listening { name, stop })
+    }
+
+    fn serve(listener: &mut PipeListener, stop: &AtomicBool, take: &Arc<Taker>) {
+        let mut rate = Rate::new();
+        loop {
+            let stream = listener.accept();
+            if stop.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(mut stream) = stream else {
+                thread::sleep(Duration::from_millis(50));
+                continue;
+            };
+            if !rate.allow() {
+                continue;
+            }
+            let take = Arc::clone(take);
+            let _ = thread::Builder::new()
+                .name("notify-call".into())
+                .spawn(move || {
+                    let set = |s: &PipeStream, d| s.set_read_timeout(Some(d));
                     if let Some(line) = read_line(&mut stream, set) {
                         take.take(&line);
                     }
