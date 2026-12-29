@@ -30,7 +30,10 @@ mock `api.ts`.
   "Amend the last commit". ⌘Enter on macOS, Ctrl+Enter elsewhere commits. "Commit" is disabled,
   with the reason as its description, when: nothing is staged and Amend is off ("Stage changes to
   commit"); the message is blank; a step runs; `operation` is a rebase, cherry-pick, revert or
-  bisect ("A rebase is in progress; finish it in a terminal"); Amend before the first commit. With
+  bisect ("A rebase is in progress; finish it in a terminal"); Amend before the first commit. A
+  disabled control uses `aria-disabled="true"` with its reason as its description, so the keyboard
+  reaches it. With nothing staged, a second button "Stage all and commit" stages every listed
+  change, then commits. The Commit button's menu offers "Commit and push". With
   `operation` a merge, the field starts with `mergeMessage`. Checking Amend fills an empty field
   with `lastMessage`; unchecking puts back what was there. The UI refuses a message past
   `COMMIT_MESSAGE_MAX` bytes before the call. Done empties the field.
@@ -38,19 +41,23 @@ mock `api.ts`.
   on main"): a filter field, the local branches from `gitBranches` (current one checked; "More
   branches than are listed" when `truncated`), then "Create branch…", an inline field checked as
   typed (not empty, no leading `-`, no space, no `..`, no control character; the core checks the
-  rest). Picking a branch calls `gitSwitch`; creating calls `gitCreateBranch`.
+  rest), and a "Remote" group of the remote's branches with no local one. Picking a branch calls
+  `gitSwitch`; creating calls `gitCreateBranch`. No branches (an unborn head): "No branches yet".
 - **Sync.** "↑2 ↓1" with the tooltip "2 to push, 1 to pull, against origin/main as of the last
   fetch" (hidden without an upstream); "Push" (or "Publish branch" without an upstream, with a menu
-  of remotes when there are several), "Pull", and "Fetch" in the button's menu. After each, the
-  state is read again.
+  of remotes when there are several), "Pull", and "Fetch" in the button's menu. After a commit with
+  an upstream, Push is the primary button with its count ("Push ↑1"). Push and Pull are
+  `aria-disabled` with a reason when detached ("Not on a branch") or unborn ("No commits yet"), and
+  Pull without an upstream ("This branch has no upstream"). After each, the state is read again.
+  A failed `gitRepoState` says "Could not read this repository"; no git, "Git was not found".
 - **Running.** Each step gets a fresh `stepId`; after `STEP_NOTE_MS` the status line says
   "Committing…", "Pushing…", "Pulling…", "Fetching…" or "Switching…" with "Stop"
   (`gitStepCancel(stepId)`). Done shows `summary` (or "Pushed", "Pulled", "Fetched", "On beta") for
   `STEP_STATUS_MS`, then the line clears; "Show output" stays until the next step.
 - **Failures.** `failed` shows its reason as an alert and the output under it (`StepStatus`); with
   `hook` set the reason reads as the core gave it ("The `pre-commit` hook stopped the commit");
-  the sign-in reason and the diverged-pull reason add "Open a terminal here", which calls the
-  slot's `onOpenTerminal(cwd)`.
+  codes `signIn` and `diverged` add "Open a terminal here", which calls the slot's
+  `onOpenTerminal(cwd)`; the UI never compares the reason's words.
 - **After every step**: `repoChanged(cwd)`.
 
 **Accessibility and look:** the field, the check box and the buttons are labelled; the branch menu
@@ -63,6 +70,7 @@ colour as the only signal; no product name in any text.
 Copied from P10-T02:
 
 ```ts
+// in changes/scmApi.ts (P10-T02)
 export const gitRepoState: (cwd: string) => Promise<RepoState>;
 export const gitCommit: (cwd: string, message: string, amend: boolean, stepId: string) =>
   Promise<GitStep>;
@@ -77,7 +85,8 @@ type RepoState = { repo: boolean; branch: string | null; head: string | null; un
   upstream: string | null; ahead: number; behind: number; remotes: string[];
   operation: "merge" | "rebase" | "cherry-pick" | "revert" | "bisect" | null;
   lastMessage: string | null; mergeMessage: string | null };
-type BranchList = { branches: { name: string; current: boolean; upstream: string | null }[];
+type BranchList = { branches: { name: string; current: boolean; upstream: string | null;
+  remote: boolean }[];
   truncated: boolean };
 export const COMMIT_MESSAGE_MAX = 65_536;             // releaseLimits.ts
 export const STEP_NOTE_MS = 2_000;
@@ -91,10 +100,13 @@ UI, `app/ui/tests/p10-scm/`, with fake timers for the note and the status line:
 `commit_box_commits_with_mod_enter`, `commit_disabled_without_staged_changes`,
 `amend_fills_and_restores_the_message`, `an_operation_in_progress_disables_commit`,
 `branch_menu_lists_and_switches`, `create_branch_validates_inline`, `counts_and_their_tooltip`,
-`publish_when_no_upstream`, `several_remotes_ask_which`, `push_pull_fetch_call_the_core_and_refresh`,
+`publish_when_no_upstream`, `several_remotes_ask_which`,
+`push_pull_fetch_call_the_core_and_refresh`,
 `a_long_step_shows_stop_after_two_seconds` (1,999 and 2,000 ms), `stop_cancels_the_step`,
 `a_hook_failure_names_the_hook_and_shows_output`, `a_sign_in_failure_offers_a_terminal`,
-`a_diverged_pull_offers_a_terminal`, `the_scm_chunk_loads_with_the_view` (not before a repository
+`a_diverged_pull_offers_a_terminal`, `stage_all_and_commit`, `commit_and_push`,
+`push_and_pull_states_say_why`, `remote_branches_are_listed`, `disabled_controls_keep_focus`,
+`empty_and_error_states_have_a_line`, `the_scm_chunk_loads_with_the_view` (not before a repository
 status), `uses_tokens_in_both_themes` (no literal colour in `scm.css`).
 
 ## Steps

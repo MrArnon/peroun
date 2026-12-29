@@ -32,7 +32,8 @@ Lane B, after P10-T05. Spec: Section 5.1, Decisions 9 and 10; Plan 5b's P5-T25 r
 - **List actions.** Above each list: "Stage all", "Unstage all", "Discard all" for the rows the list
   shows, each disabled when no row qualifies.
 - **Hunk actions.** In "Not staged" each hunk header row shows "Stage hunk" and "Discard hunk"; in
-  "Staged", "Unstage hunk"; "All" shows none and a note "Pick Not staged or Staged to act on parts of
+  "Staged", "Unstage hunk"; "All" shows none and a note "Pick Not staged or Staged to act on parts
+  of
   a file". An untracked, binary or too-large file and a conflict show no hunk actions. A hunk action
   sends the shown path, the hunk's index and its `id`, nothing else.
 - **Calls.** `gitStage`, `gitUnstage`, `gitDiscard` with the rows' paths relative to the folder,
@@ -43,6 +44,7 @@ Lane B, after P10-T05. Spec: Section 5.1, Decisions 9 and 10; Plan 5b's P5-T25 r
 - **Unsaved text.** A discard of a file (or a hunk of a file) with unsaved text in an editor
   (`dirtyPaths()`) is stopped before the call: "beta.ts has unsaved changes; save or discard them
   first".
+- A disabled action uses `aria-disabled="true"` with its reason as its description.
 - **Counts** beside each choice of the switch follow the refresh.
 
 **Accessibility:** a row becomes an `li` holding its show button and its action buttons as
@@ -55,13 +57,15 @@ the result line is announced once.
 Copied from P10-T02:
 
 ```ts
+// in changes/scmApi.ts (P10-T02)
 export const gitStage: (cwd: string, paths: string[]) => Promise<GitStep>;
 export const gitUnstage: (cwd: string, paths: string[]) => Promise<GitStep>;
 export const gitDiscard: (cwd: string, paths: string[]) => Promise<GitStep>;
 export const gitStageHunk: (cwd: string, path: string, index: number, hunkId: string) =>
   Promise<GitStep>;                                    // also gitUnstageHunk, gitDiscardHunk
 type GitStep = { kind: "done"; summary: string | null; output: string }
-  | { kind: "failed"; reason: string; hook: string | null; output: string }
+  | { kind: "failed"; code: "signIn" | "diverged" | "rejected" | "hook" | "busy" | "timeout"
+      | "changed" | "other"; reason: string; hook: string | null; output: string }
   | { kind: "cancelled" };
 export function repoChanged(root: string): void;       // workspace/repoSignal.ts
 export function dirtyPaths(): string[];                // editor/dirty.ts
