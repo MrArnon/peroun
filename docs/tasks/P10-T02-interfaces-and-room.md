@@ -180,6 +180,11 @@ this task, so lane B imports them while lane D owns the file.
   `peroun_paths::NESTED_SESSION_VARS` and its mirror in `sidecar/src/claude/env.ts`, so an
   inherited value never reaches the core's other children. Tests: `every_pty_gets_its_tab_id`
   (all three kinds, each its own id) and `children_of_the_core_never_inherit_the_tab_id`.
+- `agentEnv` (`sidecar/src/acp/limits.ts`, which both backends call) ends by setting
+  `PEROUN_SESSION=1`, so every agent the sidecar starts carries it, and its hooks with it;
+  `PtyHub::open` removes an inherited `PEROUN_SESSION` from each pty (real). Tests:
+  `agents_from_the_sidecar_carry_the_session_marker` (sidecar, both backends) and
+  `ptys_never_carry_the_session_marker`.
 - Stubs: `app/src-tauri/src/notify_channel.rs` (`start` does nothing),
   `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview`, `notify_hooks_apply`,
   `notify_hooks_state` and `notify_others_set(on)` registered, answering `NOT_AVAILABLE`),

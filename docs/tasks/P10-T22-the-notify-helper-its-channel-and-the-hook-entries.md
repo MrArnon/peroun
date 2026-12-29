@@ -28,7 +28,8 @@ The owner asked that an agent run in a terminal tab notifies like a session.
   the user's app data folder, as the core names it), connects within `NOTIFY_CONNECT_MS`, writes
   one line `{"kind":"waiting"|"finished","tab":<id>|null}\n`, and exits 0; any failure, a missing
   Peroun included, exits 0 at once. It prints nothing, reads no standard input and no other
-  variable, and never waits on Peroun's answer.
+  variable, and never waits on Peroun's answer. With `PEROUN_SESSION` set (a session Peroun's
+  sidecar started, which Peroun already notifies for) it exits 0 without connecting.
 - **The channel** (`notify_channel::start`): a Unix socket made in a folder of mode 0700 with the
   socket at 0600 (an older socket file of the same name removed only when no one listens), or on
   Windows a named pipe whose security descriptor allows the current user only, refusing remote
@@ -79,7 +80,9 @@ pub fn notify_hooks_state_with(deps: &ConfigDeps<'_>, helper: &Path, others: boo
 
 Rust, `crates/peroun-notify/tests/helper.rs`: `the_helper_sends_kind_and_tab_only` (a fake channel
 in a temporary folder), `the_helper_exits_zero_without_peroun`, `the_helper_prints_nothing`,
-`the_helper_gives_up_after_200_ms` (a channel that accepts and never reads; margin 2 s).
+`the_helper_gives_up_after_200_ms` (a channel that accepts and never reads; margin 2 s),
+`the_helper_stays_silent_in_peroun_s_own_sessions` (`PEROUN_SESSION=1`; the fake channel sees no
+connection).
 
 Rust, `app/src-tauri/tests/notify_channel.rs`: `the_channel_is_the_user_s_only` (Unix: modes 0700
 and 0600), `the_channel_refuses_unknown_kinds_and_tabs`, `the_channel_caps_size_time_and_rate`
