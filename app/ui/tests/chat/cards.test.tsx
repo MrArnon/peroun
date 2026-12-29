@@ -190,7 +190,7 @@ test("plan_approve_and_reject_with_feedback", () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Feedback" }), {
     target: { value: "split step one" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Keep planning" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send and keep planning" }));
   response = lastResponse(onRespond);
   expect(response).toEqual({ kind: "plan", approve: false, feedback: "split step one" });
 });
