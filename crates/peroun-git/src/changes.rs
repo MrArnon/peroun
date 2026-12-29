@@ -376,6 +376,10 @@ pub fn diff_no_index(
         hunks: Vec::new(),
     };
     fill(&mut diff, run_git_outside(git, dir, &args, capped, &[1])?);
+    // Two files outside any repository: no hunk step applies, so their hunks carry no id.
+    for hunk in &mut diff.hunks {
+        hunk.id.clear();
+    }
     Ok(diff)
 }
 
