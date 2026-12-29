@@ -48,6 +48,11 @@ need a real desktop in `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`.
 4. Nothing installed globally; scripts, crates and outputs stay under `/tmp/peroun-p10/` or
    `spike/p10/`; no network beyond the crate registry for E1's scratch build and the protocol's
    published schema for E5.
+5. **Never an account, a keychain or a browser** (E12). The agent program's login, status and
+   logout run only in the Linux container, with a temporary home and an empty
+   `CLAUDE_CONFIG_DIR`, `BROWSER` set to a script that records its argument, and the login stopped
+   as soon as it prints an address; on macOS and Windows only `--help` runs, and the rest is read
+   from the program's shipped code, never run against the keychain or the credential store.
 
 ## Checklist
 
@@ -191,6 +196,34 @@ how many have `projectCwd` different from `cwd`, and the state the new rule (A37
 record counts and the kinds of folder (temporary, gone, a subfolder of a known folder, elsewhere),
 never a path. Rule whether anything is left that the new grouping does not explain.
 
+### E12: the default agent's account commands (item 20)
+
+Against the installed agent program, version recorded, under Rule 5:
+
+- **Commands.** Which login, status and logout commands exist (a subcommand or the interactive
+  `/login`), their options (one per account choice, for example a subscription, an organization's
+  sign-in and a developer console), their exit codes, and whether each runs without a terminal or
+  needs a pty.
+- **What login prints**, line by line, ANSI removed: the choice menu's exact text and the keys that
+  pick each entry, the address line (its pattern; the address itself replaced), any "paste the
+  code" prompt, the success and failure lines; whether the program opens the browser itself and
+  what stops it (a `BROWSER` value, an option); how long it waits.
+- **What status prints** signed out (and, from the code, signed in): the fields that give the kind
+  of account, and whether it has a machine-readable form.
+- **The configuration folder.** That `CLAUDE_CONFIG_DIR` moves the login's credentials (the
+  credentials file's path in the container; from the shipped code, the macOS keychain entry's
+  name and whether it changes with the folder, A68; the Windows store), the user settings it reads
+  and the transcripts (`<folder>/projects`, A66).
+- **The not-signed-in signal.** A session started through the sidecar with the empty folder and
+  the fake model service: the event or error the SDK gives, so the claude backend can emit
+  `authRequired { account }` (A59) on that alone.
+- **Peroun's seams.** In Peroun's code: the session index's and its watcher's root (A66), where a
+  session's connection is recorded, and how `resume_spec` gets a connection's environment.
+
+Rule the recognised versions, the menu and address patterns, the keys and options per choice, the
+browser rule and A68, and write `fixtures/release-1-1/account/` (the recorded lines per case,
+addresses `https://example.invalid/…`) for P10-T24's fake program.
+
 ### E8b: Save As's dialogs
 
 From `rfd`'s source as locked: whether each backend (macOS, Windows, the toolkit's and the desktop
@@ -216,7 +249,7 @@ tab, with the hooks on, waiting and finishing, with Peroun in front and behind.
 - [ ] E1 to E3 in scratch folders and the container; E4 with the agent in a temporary home; the
   fixtures.
 - [ ] E5 to E8 and E8b from the schema, source, documentation and the headless engines; E10 with
-  the agent in a temporary home; E11 from the index, read-only.
+  the agent in a temporary home; E11 from the index, read-only; E12 in the container.
 - [ ] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
 - [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P10-S1): …` and
   `test(P10-S1): fixtures …`.
