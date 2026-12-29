@@ -55,7 +55,8 @@ function terminalLaunch(
   if (!isObject(env)) return null;
   const entries = Object.entries(env);
   if (entries.length > MAX_AUTH_ENV) return null;
-  if (entries.some(([, v]) => typeof v !== "string")) return null;
+  const tooLong = (t: string) => [...t].length > MAX_AUTH_ARG_CHARS;
+  if (entries.some(([k, v]) => typeof v !== "string" || tooLong(k) || tooLong(v))) return null;
   return {
     args: [...args] as string[],
     env: Object.fromEntries(entries) as Record<string, string>,
