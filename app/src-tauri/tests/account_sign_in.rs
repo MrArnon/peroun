@@ -342,7 +342,11 @@ fn sign_in_opens_the_address_once_and_waits() {
             .into_iter()
             .chain(lab.program_opens())
             .collect();
-        assert_eq!(opened, [url.clone()], "{label}: one sign-in opens one page");
+        assert_eq!(
+            opened,
+            std::slice::from_ref(&url),
+            "{label}: one sign-in opens one page"
+        );
         assert!(parts.tabs().is_empty());
 
         let logins = lab.runs_of(&["auth", "login"]);
@@ -489,7 +493,7 @@ fn cancel_stops_the_process_group() {
     let first = run.next_event(WAIT).expect("the address is shown");
     assert_eq!(phase(&first), "url", "{first}");
     let login_id = field(&first, "loginId").unwrap().to_string();
-    let _ = sign_in_cancel(&login_id);
+    sign_in_cancel(&login_id);
     let (events, result) = run.finish(WAIT);
     let end = events.last().expect("an outcome");
     assert_eq!(phase(end), "failed", "{events:?}");
@@ -639,7 +643,7 @@ fn a_bad_address_falls_back() {
         .expect("the longest address is shown");
     assert_eq!(phase(&first), "url");
     assert_eq!(field(&first, "url"), Some(longest.as_str()));
-    let _ = sign_in_cancel(field(&first, "loginId").unwrap());
+    sign_in_cancel(field(&first, "loginId").unwrap());
     let (events, _) = good_run.finish(WAIT);
     assert_eq!(events.last().map(phase), Some("failed"));
     assert!(good_parts.tabs().is_empty());

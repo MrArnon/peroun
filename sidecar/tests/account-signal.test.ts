@@ -50,9 +50,9 @@ test("the_ruled_error_names_the_connection", () => {
   for (const connection of ["inherit", "acct-fake-1", "acct-fake-2"]) {
     expect(accountSignal(assistant("authentication_failed"), connection)).toBe(connection);
   }
-  expect(accountSignal({ ...assistant("authentication_failed"), message: undefined }, "acct-fake-1")).toBe(
-    "acct-fake-1",
-  );
+  expect(
+    accountSignal({ ...assistant("authentication_failed"), message: undefined }, "acct-fake-1"),
+  ).toBe("acct-fake-1");
 });
 
 test("other_errors_name_nothing", () => {
