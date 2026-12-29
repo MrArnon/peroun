@@ -161,7 +161,7 @@ test("a_later_mode_pick_that_applies_sends_the_held_message", async () => {
   expect(kinds(events, ["modeChanged"])).toEqual([{ kind: "modeChanged", mode: "acceptEdits" }]);
 });
 
-test("the_first_model_list_waits_for_a_queued_model_pick", async () => {
+test("the_first_model_list_shows_a_queued_model_pick", async () => {
   const applied = makeAgent();
   const ok = await open(applied, filesSay(null));
   expect(await setModel(ok.session, "sample-model-b")).toEqual({ queued: true });
@@ -179,6 +179,7 @@ test("the_first_model_list_waits_for_a_queued_model_pick", async () => {
   await vi.waitFor(() => expect(refused.log).toContain("reject setModel"));
   await settle();
   const seen = kinds(no.events, ["models", "notice"]).map((e) => e.kind);
-  expect(seen).toEqual(["notice", "models"]);
-  expect(kinds(no.events, ["models"])[0]?.current).not.toBe("sample-model-b");
+  expect(seen).toEqual(["models", "notice", "models"]);
+  expect(kinds(no.events, ["models"])[0]?.current).toBe("sample-model-b");
+  expect(kinds(no.events, ["models"]).at(-1)?.current).not.toBe("sample-model-b");
 });
