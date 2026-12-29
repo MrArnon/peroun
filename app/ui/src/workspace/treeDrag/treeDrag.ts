@@ -1,3 +1,4 @@
+import { withMarks } from "../../changes/visible";
 import { mentionText } from "../../chat/mentions/mentionToken";
 import { TREE_DRAG_START_PX } from "../../releaseLimits";
 import type { OpenFile } from "../../viewer/openFile";
@@ -33,8 +34,10 @@ function relativeTo(cwd: string | undefined, path: string): string {
 function action(t: DropTarget | undefined, item: DragItem, shift: boolean): string {
   if (t?.kind === "box") return shift ? "Insert as @mention" : "Attach";
   if (t?.kind === "pane") return item.kind === "file" ? "Open here" : "Folders do not open here";
-  if (t?.kind === "folder")
-    return `Move to ${t.rel ? t.rel.slice(t.rel.lastIndexOf("/") + 1) : "the top folder"}`;
+  if (t?.kind === "folder") {
+    const name = t.rel.slice(t.rel.lastIndexOf("/") + 1);
+    return `Move to ${t.rel ? withMarks(name) : "the top folder"}`;
+  }
   return t ? "Insert path" : "";
 }
 
@@ -76,7 +79,7 @@ export function startTreeDrag(
     label.className = "tree-drag";
     label.setAttribute("role", "status");
     const name = document.createElement("strong");
-    name.textContent = item.name;
+    name.textContent = withMarks(item.name);
     doing = document.createElement("span");
     label.append(name, doing);
     document.body.append(label);
