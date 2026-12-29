@@ -1,0 +1,3 @@
+- Dropping files on a terminal inserts their paths, quoted for its shell.
+- A name holding a control character is refused instead of reaching the terminal.
+- A file dropped on a split lands where it was dropped on high-density displays.

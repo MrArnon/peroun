@@ -3,6 +3,7 @@ import type { Terminal } from "@xterm/xterm";
 import { onPtyData, onPtyExit, ptyResize, ptyWrite } from "./api";
 import { actionFor, currentPlatform } from "./keyboard";
 import { TERMINAL_PARK_MS } from "./releaseLimits";
+import { wireDrops } from "./terminalDrop";
 import { onResolvedThemeChange, terminalTheme } from "./theme";
 
 function encode(text: string): string {
@@ -35,6 +36,7 @@ type Live = {
   timer: ReturnType<typeof setTimeout> | undefined;
   box: HTMLElement | null;
   stop: Array<() => void>;
+  unwire: () => void;
 };
 
 // One terminal per pty, so a tab that mounts in another pane takes its screen with it.
@@ -65,6 +67,7 @@ function create(el: HTMLElement, ptyId: string, term: Terminal, fit: FitAddon, e
     timer: undefined,
     box: null,
     stop: [],
+    unwire: () => {},
   };
   const keys = term.onData((text) => {
     ptyWrite(ptyId, encode(text)).catch(() => {});
@@ -127,6 +130,7 @@ function parking(): HTMLElement {
 }
 
 function park(t: Live, ptyId: string) {
+  t.unwire();
   t.owner = t.host = null;
   t.observer?.disconnect();
   t.observer = null;
@@ -150,6 +154,7 @@ export function attach(
 ): () => void {
   let t = live.get(ptyId);
   if (t) {
+    t.unwire();
     clearTimeout(t.timer);
     t.observer?.disconnect();
     t.observer = null;
@@ -165,6 +170,7 @@ export function attach(
   const entry = t;
   const owner = {};
   entry.owner = owner;
+  entry.unwire = wireDrops(el, ptyId, entry.term);
   entry.ready
     .then(() => {
       if (entry.owner !== owner) return;
@@ -184,6 +190,7 @@ export function release(ptyId: string): void {
   const t = live.get(ptyId);
   if (!t) return;
   live.delete(ptyId);
+  t.unwire();
   t.owner = t.host = null;
   clearTimeout(t.timer);
   t.observer?.disconnect();
