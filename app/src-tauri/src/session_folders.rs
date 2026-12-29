@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::AppState;
-use crate::known_folder::known_folders;
+use crate::commands::{known_repos, usable_repos};
 
 pub const SESSION_FOLDERS_MAX: usize = 2_000;
 const INDEX_PAGE: u32 = 1_000;
@@ -180,12 +180,43 @@ fn distinct_cwds(
     }
 }
 
+// Only local project folders are resolved on disk, at most the cap of them; remote and mounted
+// ones never are.
+fn known_candidates(repos: Vec<String>) -> Vec<String> {
+    repos
+        .into_iter()
+        .filter(|r| is_local(r))
+        .take(SESSION_FOLDERS_MAX)
+        .collect()
+}
+
+fn known(app: &AppHandle, temp: &[PathBuf]) -> Vec<PathBuf> {
+    let repos = app
+        .try_state::<AppState>()
+        .and_then(|s| known_repos(&s).ok())
+        .unwrap_or_default();
+    let mut known: Vec<PathBuf> = usable_repos(&known_candidates(repos), temp)
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    if let Some(agents) = app.try_state::<crate::agent::AgentState>() {
+        known.extend(
+            agents
+                .list()
+                .into_iter()
+                .filter(|s| s.state != "closed")
+                .map(|s| PathBuf::from(s.cwd)),
+        );
+    }
+    known
+}
+
 #[tauri::command]
 pub async fn session_folders_state(app: AppHandle) -> Result<HashMap<String, FolderState>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let cwds = session_cwds(&app.state::<AppState>())?;
         let temp = temp_roots();
-        let known = known_folders(&app);
+        let known = known(&app, &temp);
         Ok(session_folders_state_with(cwds, &known, &temp, &|p| {
             p.exists()
         }))
@@ -215,6 +246,34 @@ mod tests {
         assert_eq!(asked, [0, 1_000, 2_000, 3_000, 4_000]);
         let few = distinct_cwds(|_| Ok(vec![Some("/fake/a".into()), None, Some(String::new())]));
         assert_eq!(few.unwrap(), ["/fake/a"]);
+    }
+
+    #[test]
+    fn only_local_project_folders_are_resolved() {
+        let mut repos: Vec<String> = [
+            r"\\fake-server\share\work",
+            r"\\?\UNC\fake-server\share",
+            "//fake-server/share",
+            "/net/fake-host/work",
+            "relative/work",
+        ]
+        .map(String::from)
+        .to_vec();
+        repos.extend((0..SESSION_FOLDERS_MAX + 5).map(local_fake));
+        let got = known_candidates(repos);
+        assert_eq!(got.len(), SESSION_FOLDERS_MAX);
+        assert_eq!(got[0], local_fake(0));
+        assert!(got.iter().all(|r| is_local(r)));
+        #[cfg(target_os = "macos")]
+        assert!(known_candidates(vec!["/Volumes/fake-share/work".into()]).is_empty());
+    }
+
+    fn local_fake(i: usize) -> String {
+        if cfg!(windows) {
+            format!(r"C:\fake\repo-{i}")
+        } else {
+            format!("/fake/repo-{i}")
+        }
     }
 
     #[cfg(target_os = "macos")]
