@@ -144,7 +144,7 @@ this task, so lane B imports them while lane D owns the file.
 | `agents/signin.rs`; `sidecar/src/acp/account.ts` | `NOT_AVAILABLE`; the answers above | `lib.rs`, `server.ts` |
 | `agents/authSeen.ts` | `noteAuth` keeps nothing; `seenState` answers `"notChecked"` | `Workspace.tsx` calls `noteAuth(agentId, event)` for every agent event of a session with an agent id |
 | `TerminalTab.tsx` `releaseTerminal(ptyId)` | does nothing | `Workspace.tsx` calls it when a terminal tab closes |
-| the explorer slot's `onRetarget(from, to)` | — (real) | `Workspace.tsx`: `retargetViewer`, then `dirty.move` |
+| the explorer slot's `onRetarget(from, to)` | — (real) | `Workspace.tsx`: `dirty.move`, then `retargetViewer` |
 | the Changes slot's `onOpenTerminal(cwd)` | — (real) | `Workspace.tsx`: its `openShell(cwd)` |
 | `workspace/terminalOpener.ts` (`TerminalOpener` context) | — (real) | `Workspace.tsx` provides `open(ptyId, title)` (its `openCommandTerminal`, focused) |
 | the sign-in card's `onSignInTerminal(methodId)` | — (real) | `ChatView.tsx` builds it over `agentSignInTerminal(key, methodId)`; `MessageList.tsx` passes it to `SignInSlot` |
@@ -213,8 +213,8 @@ export function move(from: string, to: string): void;                    // edit
   answers carry it.
 - `retarget_moves_tabs_by_file_and_folder`, `dirty_move_keeps_text_and_parked_state`,
   `a_mounted_editor_keeps_unsaved_text_across_a_retarget` (a fake editor that parks on unmount and
-  unparks on mount: after `dirty.move` and the retarget, the text is under the new path, nothing
-  under the old, and the parked handle refuses to save),
+  unparks on mount, driven through the explorer slot's `onRetarget` as `Workspace.tsx` wires it:
+  the text is under the new path, nothing under the old, and the parked handle refuses to save),
   `save_as_retargets_one_tab_through_the_props`.
 - `repo_signal_reaches_its_listeners` (nested and holding roots too),
   `terminal_targets_register_and_leave`, `tree_drag_offers_insert_path_over_a_terminal`.
