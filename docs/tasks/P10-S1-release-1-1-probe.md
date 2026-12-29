@@ -57,7 +57,7 @@ Build the UI on `main` and measure the first chunk by the gate's measure (the de
 them (the `api.ts`, `editorApi.ts` and `agentsApi.ts` wrappers, the store's `retargetViewer`,
 `dirty.move`, `repoSignal`, `terminalTargets`, the `mcpWatch` move, the `noteAuth` and
 `releaseTerminal` calls, the `saveAs` key) and measure again. Record both, P10-T02's own cost, and
-the room left under 173,610 B for the lanes' 600 B; if it is less, measure the next candidate to
+the room left under 173,610 B for the lanes' 650 B; if it is less, measure the next candidate to
 move out of the first chunk (as Plan 9's probe did for the Markdown syntax extensions) and name it.
 
 ### M2: lazy chunks
@@ -85,3 +85,93 @@ On macOS and in the Linux container, in scratch folders: `renamex_np(RENAME_EXCL
 `renameat2(RENAME_NOREPLACE)` through `libc` from the lock, onto an existing file and folder, and a
 case-only rename on a case-folding volume (macOS) through the temporary name. Record the error
 codes. Windows' `MoveFileExW` is read from its documentation; its test runs on the hosted runner.
+
+### E3: git's steps
+
+With the installed git and a temporary home, in scratch repositories and local bare remotes:
+
+- hooks: a `pre-commit` that prints to both streams and exits 1, a `commit-msg` that exits 1, a
+  `pre-push` that exits 1, each also through `core.hooksPath`; record git's exit code and output
+  order with standard output and error read together, and whether git itself names the hook;
+- `git commit -F -` with the message on standard input, with and without `--amend`; an empty
+  message; a commit during a merge (`MERGE_MSG`);
+- `git push` refused as non-fast-forward; `git push --set-upstream origin HEAD` on a new branch;
+  `git pull --no-rebase --ff-only` with `pull.rebase=true` and `pull.ff=false` set (does it still
+  fast-forward only), and on a diverged branch;
+- a credential prompt refused with `GIT_TERMINAL_PROMPT=0`: a fake HTTP server on `127.0.0.1` that
+  answers 401, git's exact lines and how fast it fails;
+- `git switch` over local changes that would be overwritten; `git check-ref-format --branch` on
+  good and bad names, one starting with `-`;
+- `git apply --cached`, `--cached -R` and `-R` of one hunk cut from `git diff`'s own text, with
+  and without "\ No newline at end of file", and of a hunk whose file changed since;
+- a hook that sleeps 60 s run through `process-wrap`'s process group, stopped after 2 s: whether
+  the hook's own child ends too, and whether `index.lock` stays;
+- the time of a commit with a trivial hook and of a push to a local bare remote, for the tests'
+  margins.
+
+Write `git-failures.json` from these, every path and name made synthetic. Rule the hook-naming
+rule P10-T04 uses (the hooks present before the step, and git's own lines if it names them), the
+pull flags, and the sign-in line's trigger.
+
+### E4: a plugin's server in the default agent
+
+With the installed agent through the agent library, a temporary home and config folder, a made-up
+key and the fake model service, a synthetic plugin (`scripts/make-marketplace.mjs`, as Plan 3's
+probe did) whose server exits 1 until a flag file exists: record the `ready` frame's
+`mcp_servers` names and statuses (the design expects a plugin-prefixed name), `mcpServerStatus`
+before and after the flag file and a reconnect, and whether a later `ready` frame (a second turn)
+carries the status of that moment or of the start. Write `mcp-frames.json`. Rule P10-T16's
+recheck delays if the agent's own retry is faster or slower than 3 s.
+
+### E5: the protocol's account requests
+
+From the protocol's published schema at the newest library release at least 14 days old: the
+exact shapes of `auth/status`, `auth/status_update`, `logout`, the `auth` capability object (its
+`status` and `logout` fields), terminal methods (`type`, `args`, `env`) and
+`clientCapabilities.auth.terminal`, and whether each is marked stable or unstable. Write
+`account.json`. If `auth/status` or `logout` is unstable, rule whether P10-T12 still sends it
+only to an agent that declares it (the design's choice) or leaves it out, and amend the spec.
+
+### E6: moving a terminal's element
+
+In both headless engines, with the repository's terminal library version: open a terminal in one
+element, write a prompt and coloured text, move its element (`term.element`) into another parent,
+fit it and read the screen's rows and the renderer's first cell colour; then the same after 10 s
+parked in a hidden holder. Rule the park's limit and that no redraw is needed.
+
+### E7: drops over a terminal, and file links
+
+From the framework's documentation and source and the existing `PaneDrop.tsx`: the drop event's
+position units on each system (physical pixels divided by the device ratio, as today), and that the
+terminal element under the pointer can be found from it; and whether the terminal library's paste
+honours bracketed paste. Rule P10-T11's hit test. Then, with the repository's Markdown parser, the
+`href` it gives for synthetic targets: `/a/b c.md` written plainly, `<…>`, `%20`, `file:///…`,
+`~/…` and `C:\…`, so P10-T17's `parseLinkTarget` takes what the parser really hands it.
+
+### E8: keys and menus
+
+Whether ⌥⌘N, ⇧⌥⌘N, Alt+N, Alt+Shift+N, F2 and ⇧⌘S or Ctrl+Shift+S clash with the tree's
+type-ahead, the app menu's items and access keys, dead keys and AltGr layouts, from the menu code
+and `keyboard.ts`; rule the keys or amend them.
+
+### E9: rows for a real desktop
+
+Every check that needs a real window or the owner's machine, as rows of P2-T16's "Release 1.1" list:
+a commit and a push with the owner's own hooks and credential helper (macOS keychain, Windows
+credential manager), a push to a remote that needs a sign-in, a pull, branch switching; a discard
+and a delete appearing in the system's Trash and put back from it; a rename of a file open with
+unsaved text; Save As over an existing file; a terminal moved between panes; a file dropped from the
+system's file manager on a terminal in each shell; sign in and out of an other agent, a terminal
+sign-in; the plugins marker after a reconnect; four panes at 900×700; a paste of text and an image
+from a browser; a reply's file links of every form (a labelled Markdown link to a file in another
+known folder, a bare `file://` URL, a `~/` path) clicked in the real app.
+
+## Steps
+
+- [ ] M1, M2.
+- [ ] E1 to E3 in scratch folders and the container; E4 with the agent in a temporary home; the
+  fixtures.
+- [ ] E5 to E8 from the schema, source, documentation and the headless engines.
+- [ ] The spike document; the rulings into the spec, the plan and the task files; P2-T16 rows.
+- [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `docs(P10-S1): …` and
+  `test(P10-S1): fixtures …`.
