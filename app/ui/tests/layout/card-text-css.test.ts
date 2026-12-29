@@ -9,6 +9,7 @@ import { expect, test } from "vitest";
 const css: string = [
   "workspace/panes.css",
   "App.css",
+  "ui/diff.css",
   "chat/composer-extras.css",
   "chat/tool-card.css",
 ]

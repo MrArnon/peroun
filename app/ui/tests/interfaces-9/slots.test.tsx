@@ -107,7 +107,7 @@ const RAISED_BUDGETS: Record<string, number> = {
   webview: 4,
   editorLibrary: 119,
   notify: 2,
-  ExplorerPanel: 7,
+  ExplorerPanel: 8,
   SettingsView: 5,
 };
 

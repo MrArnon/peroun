@@ -374,6 +374,8 @@ const LIMITS_TABLE: Record<string, number> = {
   MAX_LAUNCH_ARGS: 32,
   MAX_LAUNCH_ARG_CHARS: 1_024,
   MAX_LAUNCH_NAME_CHARS: 100,
+  AUTH_STATUS_TIMEOUT_MS: 30_000,
+  LOGOUT_TIMEOUT_MS: 30_000,
 };
 
 test("limits_match_the_spec", () => {

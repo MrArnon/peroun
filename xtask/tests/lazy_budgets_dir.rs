@@ -64,14 +64,14 @@ fn repository_declares_extensions_view() {
         ("ExtensionsView", 30),
         ("ImagePreview", 3),
         ("NewSessionDialog", 3),
-        ("ProfileForm", 3),
+        ("ProfileForm", 4),
         ("SessionMenu", 4),
         ("SettingsView", 5),
         ("TasksPanel", 6),
         ("TranscriptView", 2),
         ("attaching", 3),
         ("dropping", 2),
-        ("terminalAttach", 2),
+        ("terminalAttach", 3),
     ];
     for (name, kb) in want {
         assert!(

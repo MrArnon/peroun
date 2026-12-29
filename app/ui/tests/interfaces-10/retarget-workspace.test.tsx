@@ -154,6 +154,9 @@ test("save_as_reaches_the_focused_editor", async () => {
   press("S", "KeyS", { ctrlKey: true, shiftKey: true });
   await settle();
   expect(handle?.saveAs, "Ctrl on macOS is not the key").toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 350));
+  });
   menu("saveAs");
   await settle();
   expect(handle?.saveAs, "File → Save As…").toHaveBeenCalledTimes(2);

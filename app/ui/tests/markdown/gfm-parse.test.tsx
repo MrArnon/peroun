@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import pkg from "../../package.json";
 import { LinkRoot } from "../../src/chat/FileLink";
@@ -12,7 +12,7 @@ vi.mock("../../src/api", () => ({
 
 afterEach(cleanup);
 
-test("gfm_still_renders_tables_strikethrough_tasks_and_autolinks", () => {
+test("gfm_still_renders_tables_strikethrough_tasks_and_autolinks", async () => {
   const text = [
     "| Name | Count |",
     "| --- | --- |",
@@ -31,8 +31,8 @@ test("gfm_still_renders_tables_strikethrough_tasks_and_autolinks", () => {
     </LinkRoot.Provider>,
   );
 
+  await waitFor(() => expect(container.querySelector("table")).not.toBeNull());
   const table = container.querySelector("table");
-  expect(table).not.toBeNull();
   expect(table?.querySelectorAll("th")).toHaveLength(2);
   expect(table?.textContent).toContain("apples");
 

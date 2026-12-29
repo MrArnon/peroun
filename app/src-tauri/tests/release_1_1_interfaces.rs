@@ -98,8 +98,8 @@ fn release_limits_match_the_spec() {
     );
 
     assert_eq!(MAX_STEP_PATHS, 2_000);
-    assert_eq!(Duration::from(STEP_TIME), Duration::from_secs(120));
-    assert_eq!(Duration::from(LONG_STEP_TIME), Duration::from_secs(600));
+    assert_eq!(STEP_TIME, Duration::from_secs(120));
+    assert_eq!(LONG_STEP_TIME, Duration::from_secs(600));
     assert_eq!(STEP_OUTPUT_MAX, 131_072);
     assert_eq!(COMMIT_MESSAGE_MAX, 65_536);
     assert_eq!(MAX_BRANCHES_SHOWN, 200);

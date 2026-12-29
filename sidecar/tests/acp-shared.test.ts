@@ -261,6 +261,6 @@ test("agent_env_restores_loader_variables", () => {
     HOME: "/h",
   };
   const before = { ...env };
-  expect(agentEnv(env)).toEqual({ NODE_OPTIONS: "--x", HOME: "/h" });
+  expect(agentEnv(env)).toEqual({ NODE_OPTIONS: "--x", HOME: "/h", PEROUN_SESSION: "1" });
   expect(env).toEqual(before);
 });

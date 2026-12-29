@@ -45,7 +45,7 @@ fn consent_texts_mark_hidden_characters() {
 
     let long = "x".repeat(200_000);
     assert_eq!(delete_text(&long, None), None, "past what a dialog shows");
-    assert_eq!(discard_text(&[long.clone()], &[], false), None);
+    assert_eq!(discard_text(std::slice::from_ref(&long), &[], false), None);
     assert_eq!(discard_text(&[long], &[], true), None);
 }
 
