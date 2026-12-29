@@ -126,8 +126,8 @@ already merged, if it ran before; the record says which it marked).
   download links and install versions left on 1.0.0.
 - `docs/verification/plan-10.md` in the shape of `plan-9.md`: features, tasks, probe facts, gates,
   bundle and binary, browser checks and findings, cross-lane tests, the manual checks added, the
-  bugs with their causes and fixes, known limits (at least: pull fast-forward only; no remote-only
-  branches; hunks the smallest part; a terminal after a page reload starts empty; sign-in state
+  bugs with their causes and fixes, known limits (at least: pull fast-forward only;
+  hunks the smallest part; a terminal after a page reload starts empty; sign-in state
   "Not checked" for agents that declare no status until a session opens; links outside every known
   folder stay text; hidden sessions are hidden, not deleted), the housekeeping inventory before and
   after (P10-T21), and **the owner's steps after the merge**: merge `release/1.1.0` into `main` by

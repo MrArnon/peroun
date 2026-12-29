@@ -20,7 +20,6 @@ From the spec's [What is left](../specs/2027-01-05-release-1-1.md#what-is-left),
 condition that brings it back:
 
 - Pull that merges or rebases, with a conflict view: when the owner asks for merges in Peroun.
-- Switching to a branch that exists only on the remote: when the owner asks.
 - Staging single lines or parts of a hunk: when the owner asks after using hunks.
 - A source control view of a repository without a session: when the owner asks.
 - Removing a listed session through an agent's own delete: with Plan 6b's P6-T20.

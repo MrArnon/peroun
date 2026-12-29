@@ -21,7 +21,8 @@ change: every stub answers what the app does today. It spends at most 200 B of t
 
 ## Files
 
-- Create: `crates/peroun-git/src/{stage,step,commit,branch}.rs` (types, constants and stubs),
+- Create: `crates/peroun-git/src/{stage,step,commit,branch,sync,state}.rs` (types, constants and
+  stubs of the plain functions of the spec's Amendments from the design review, 8),
   `crates/peroun-edit/src/files.rs` (types, constants and stubs), `app/src-tauri/src/editor/{scm,
   files,consent}.rs` (`consent.rs` real), `app/src-tauri/src/agents/signin.rs` (stubs),
   `sidecar/src/acp/account.ts` (stubs), `app/ui/src/{terminalTargets.ts,workspace/repoSignal.ts,
@@ -75,6 +76,16 @@ the header and each line's op and text, joined by `\n`) and answered by `git_fil
 and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the sidecar's
 `agent/authStatus` (answers `{ state: "notDeclared", account: null }`), `agent/signIn` (an error
 "not available") and `agent/logout` (`{ supported: false }`) routed to `acp/account.ts`.
+
+### Where the new wrappers and constants go
+
+The git wrappers go in `app/ui/src/changes/scmApi.ts`, the folder-state one in
+`app/ui/src/workspace/sessionFoldersApi.ts`, the sign-in and notify-hook ones in
+`app/ui/src/agents/agentsApi.ts`; `api.ts` gains types only (spec, Budgets, "Room first"). Constants
+go beside the lazy code that reads them; only those the first chunk reads go to `releaseLimits.ts`.
+`GitStep.failed` carries `code` (spec, Amendments from the design review, 4). Each new crate in a
+manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/src/lib.rs` does for
+`serde_json`), so `cargo machete` passes.
 
 ### Real pieces, frozen after this task
 

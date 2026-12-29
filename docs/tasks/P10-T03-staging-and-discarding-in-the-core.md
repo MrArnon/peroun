@@ -31,11 +31,14 @@ Plan 5b's P5-T24 rebased on 1.0.0 without its filter question, with hunks added.
   index.lock`) when one exists that did not before. The host keeps one running step per
   repository's top folder (`git rev-parse --show-toplevel`); a second answers "Git is busy in this
   repository; try again". `git_step_cancel(stepId)` sets the step's cancel.
-- **Paths**: `cwd` checked by `check_known` and refused inside `.git`; each path relative, checked
-  as `files_list` checks it, inside the folder, not ignored by git, not a folder on disk (read
-  without following links) and not only a prefix of index entries ("Stage or discard folders file
-  by file from the list"); at most `MAX_STEP_PATHS` ("Stage these in smaller groups"); passed after
-  `--literal-pathspecs` and `--`.
+- **Paths** (spec, Amendments from the design review, 3): `cwd` checked by `check_known` and refused
+  inside `.git`; each path relative, without `..` above the folder or a `.git` component, its parent
+  resolved inside the folder, its final name never resolved (a path git lists as deleted, or a
+  rename's old path, need not exist); a path that exists must not be a folder on disk (read without
+  following links) and must not be only a prefix of index entries ("Stage or discard folders file
+  by file from the list"); not ignored by git; at most `MAX_STEP_PATHS` ("Stage these in smaller
+  groups"); passed after `--literal-pathspecs` and `--`. Steps run in the repository's top folder
+  (`git rev-parse --show-toplevel`) with the paths made relative to it.
 - **Stage**: `git add -A -- <paths>`; a conflicted path is staged the same way ("Mark as
   resolved"). **Unstage**: `git restore --staged -- <paths>`; before the first commit `git rm
   --cached -q -- <paths>`. Every step passes `-c submodule.recurse=false`. `STEP_TIME` each.
@@ -49,73 +52,89 @@ Plan 5b's P5-T24 rebased on 1.0.0 without its filter question, with hunks added.
   are restored all the same and the answer names the rest: "Peroun could not move gamma.ts to the
   Trash; 4 files before it were discarded, and their versions are in the Trash; gamma.ts and the 7
   after it are unchanged". `NoTrash` before the first file refuses the discard, nothing changed.
-- **Hunks**: `git_stage_hunk` (from "Not staged"), `git_unstage_hunk` (from "Staged") and
-  `git_discard_hunk` (from "Not staged") run the side's diff again with `file_diff_side`'s own
-  arguments, split git's patch text into hunks keeping "\ No newline at end of file" lines, take
-  hunk `index`, and refuse unless its `Hunk.id` (P10-T02's rule over the parsed hunk) equals
-  `hunkId` ("This file changed since it was shown; look again"); then feed the file header and that
-  hunk's own text on standard input to `git apply --cached --whitespace=nowarn -`, `git apply
-  --cached -R --whitespace=nowarn -`, or, after `confirm_discard([name], [], true)` and a copy of
-  the file made create-new beside it as `<stem> (before discard)<.ext>` (" 2", " 3" when taken)
-  and sent to the Trash, `git apply -R --whitespace=nowarn -`. An untracked, binary or too-large
-  file, or a conflict, refuses hunk steps ("Use the file's own actions").
-- **Answers**: `GitStep::Done { summary: None, output }`, `Failed { reason, hook: None, output }`
+- **Hunks** (Amendment 2): the side's diff runs again with `file_diff_side`'s arguments plus `-c
+  diff.noprefix=false -c diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/ --no-relative`;
+  git's raw patch bytes are split into hunks keeping "\ No newline at end of file" lines; hunk
+  `index` is taken and refused unless its id (P10-T02's rule over the file header without `index`
+  and the raw hunk lines) equals `hunkId` (code `changed`: "This file changed since it was shown;
+  look again"). Refused with "Use the file's own actions": an untracked, binary or too-large file,
+  a conflict, a mode change, a rename or copy, a link (`120000`) or a submodule (`160000`). Those
+  exact bytes go on standard input, in the top folder, to `git apply --cached --whitespace=nowarn
+  -`, `git apply --cached -R --whitespace=nowarn -`, or, after `confirm_discard([name], [], true)`
+  and a copy of the file made create-new beside it as `<stem> (before discard)<.ext>` (" 2" up to
+  " 100") and sent to the Trash, `git apply -R --whitespace=nowarn -`; a copy the Trash refuses is
+  removed before the answer.
+- **Answers**: `GitStep::Done { summary: None, output }`,
+  `Failed { code, reason, hook: None, output }`
   with git's first line as the reason when Peroun has no line of its own, `Cancelled`; every output
   and reason masked with Plan 8's `mask_words`.
 
 ## Interfaces
 
-Copied from P10-T02:
+Copied from P10-T02. The crate has plain functions over a checked top folder; the checks, the
+consent, the Trash, the masking and the codes live in the app (spec, Amendments from the design
+review, 8).
 
 ```rust
-pub const MAX_STEP_PATHS: usize = 2_000;                           // peroun-git::stage
-pub const STEP_TIME: Duration = Duration::from_secs(120);          // peroun-git::step
+// peroun-git (plain functions; tested in the crate)
+pub const MAX_STEP_PATHS: usize = 2_000;                           // stage.rs
+pub const STEP_TIME: Duration = Duration::from_secs(120);          // step.rs
 pub const STEP_OUTPUT_MAX: usize = 131_072;
 pub struct StepOutput { pub success: bool, pub output: String, pub timed_out: bool,
     pub cancelled: bool, pub lock_left: Option<String> }
 #[derive(Clone, Default)] pub struct StepCancel(/* … */);
 impl StepCancel { pub fn cancel(&self); pub fn is_cancelled(&self) -> bool; }
-pub fn run_step(git: &Path, dir: &Path, args: &[&str], input: Option<&[u8]>, time: Duration,
-    cancel: &StepCancel) -> Result<StepOutput, GitError>;
+pub fn run_step(git: &Path, top: &Path, args: &[&str], input: Option<&[u8]>, time: Duration,
+    network: bool, cancel: &StepCancel) -> Result<StepOutput, GitError>;
+pub fn add(git: &Path, top: &Path, paths: &[String], c: &StepCancel) -> Result<StepOutput, GitError>;
+pub fn restore_staged(…) -> …; pub fn rm_cached(…) -> …; pub fn restore_worktree(…) -> …;
+pub enum HunkRefusal { Changed, NotPlain, NotFound }
+pub fn hunk_patch(git: &Path, top: &Path, path: &str, side: Side, index: usize, hunk_id: &str)
+    -> Result<Vec<u8>, HunkRefusal>;                                // the exact bytes checked
+pub enum ApplyTo { Index, IndexReverse, WorktreeReverse }
+pub fn apply(git: &Path, top: &Path, patch: &[u8], to: ApplyTo, c: &StepCancel)
+    -> Result<StepOutput, GitError>;
+// app/src-tauri/src/editor/scm.rs (tested in app/src-tauri/tests)
 pub enum GitStep { Done { summary: Option<String>, output: String },
-    Failed { reason: String, hook: Option<String>, output: String }, Cancelled }
+    Failed { code: FailCode, reason: String, hook: Option<String>, output: String }, Cancelled }
+pub enum FailCode { SignIn, Diverged, Rejected, Hook, Busy, Timeout, Changed, Other }
 pub struct StepDeps<'a> { pub known: &'a [PathBuf], pub git: &'a Path,
     pub consent: &'a dyn EditConsent, pub trash: &'a dyn Trash, pub cancel: &'a StepCancel }
 pub fn git_stage_with(deps: &StepDeps, cwd: &str, paths: &[String]) -> Result<GitStep, String>;
-pub fn git_unstage_with(deps: &StepDeps, cwd: &str, paths: &[String]) -> Result<GitStep, String>;
-pub fn git_discard_with(deps: &StepDeps, cwd: &str, paths: &[String]) -> Result<GitStep, String>;
+pub fn git_unstage_with(…) -> …; pub fn git_discard_with(…) -> …;
 pub fn git_hunk_with(deps: &StepDeps, cwd: &str, path: &str, index: usize, hunk_id: &str,
     step: HunkStep) -> Result<GitStep, String>;
 pub enum HunkStep { Stage, Unstage, Discard }
-pub trait Trash: Send + Sync { fn delete(&self, path: &Path) -> Result<(), FileError>; }
-pub trait EditConsent: Send + Sync { /* P10-T02 */ }  // FakeConsent: answering(yes), asked()
 ```
 
 Tests make their repositories with git under a temporary `HOME`, `XDG_CONFIG_HOME` and
-`GIT_CONFIG_GLOBAL`, with `GIT_CONFIG_NOSYSTEM=1`, and a `FakeTrash` of their own (it moves the
-path into a temporary folder and records it, or refuses from a given call on).
+`GIT_CONFIG_GLOBAL`, with `GIT_CONFIG_NOSYSTEM=1`, and with `GIT_ASKPASS`, `SSH_ASKPASS`,
+`GIT_SSH` and `GIT_SSH_COMMAND` removed; app tests use a `FakeTrash` of their own (it moves the path
+into a temporary folder and records it, or refuses from a given call on).
 
 ## Tests
 
 Rust, `crates/peroun-git/tests/step.rs`: `steps_run_by_argument_list` (a path holding `;`, `$()`
 and a space reaches git as one argument), `a_step_past_its_time_ends_its_process_group` (a hook
 that starts a sleeping child, a 2 s limit, both gone; margins of 10 s), `a_left_lock_is_named`,
-`output_is_masked_and_capped` (`STEP_OUTPUT_MAX` and one more byte; a token-like word masked).
+`output_is_capped` (`STEP_OUTPUT_MAX` and one more byte).
 
 Rust, `crates/peroun-git/tests/stage.rs`: `stage_adds_untracked_and_deleted`,
-`unstage_before_the_first_commit_uses_rm_cached`, `folders_are_refused`,
-`submodules_are_never_discarded`, `step_paths_are_capped` (2,000 and 2,001),
-`ignored_paths_are_refused`, `paths_must_stay_inside`.
+`unstage_before_the_first_commit_uses_rm_cached`.
 
-Rust, `crates/peroun-git/tests/hunk_steps.rs`: `hunk_stage_applies_exactly_that_hunk` (two hunks,
-the second staged, the first left), `hunk_unstage_reverses_it`, `hunks_keep_the_no_newline_marker`,
-`a_changed_file_refuses_the_hunk`.
+Rust, `crates/peroun-git/tests/hunk_steps.rs`: `hunk_stage_applies_exactly_that_hunk`,
+`hunk_unstage_reverses_it`, `hunks_keep_the_no_newline_marker`, `a_changed_file_refuses_the_hunk`,
+`hunks_refuse_renames_modes_links_and_submodules`, `hunks_ignore_noprefix_and_relative_settings`
+(`diff.noprefix=true`, and the session folder one level below the top).
 
-Rust, `app/src-tauri/tests/scm_steps.rs`: `discard_asks_then_trashes_then_restores` (the order of
-the fake's calls), `cancel_changes_nothing`, `no_trash_refuses_the_discard`,
+Rust, `app/src-tauri/tests/scm_steps.rs`: `paths_must_stay_inside`, `folders_are_refused`,
+`ignored_paths_are_refused`, `step_paths_are_capped` (2,000 and 2,001), `links_are_staged_as_links`,
+`submodules_are_never_discarded`, `discard_asks_then_trashes_then_restores` (the order of the
+fake's calls), `cancel_changes_nothing`, `no_trash_refuses_the_discard`,
 `a_refused_trash_midway_names_what_was_done`, `hunk_discard_trashes_a_copy_first`,
-`the_page_never_sends_patch_text` (the commands' arguments are `cwd`, `path`, `index` and
-`hunkId` only), `a_busy_repository_says_so`.
+`a_refused_copy_is_removed`, `the_page_never_sends_patch_text` (the commands' arguments are `cwd`,
+`path`, `index` and `hunkId` only), `a_busy_repository_says_so`, `output_is_masked`,
+`failures_carry_their_code`.
 
 ## Steps
 
