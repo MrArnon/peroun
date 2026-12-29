@@ -16,6 +16,9 @@ const parse = (p: unknown): TerminalAttention | null => {
   return { tab, kind };
 };
 
+// Unlistening answers a promise that rejects once the event bridge is gone.
+const quietly = (f: () => unknown) => void Promise.resolve(f()).catch(() => {});
+
 export function onTerminalAttention(cb: (e: TerminalAttention) => void): () => void {
   let stop: (() => void) | null = null;
   let gone = false;
@@ -24,14 +27,14 @@ export function onTerminalAttention(cb: (e: TerminalAttention) => void): () => v
     if (e) cb(e);
   }).then(
     (unlisten) => {
-      if (gone) unlisten();
+      if (gone) quietly(unlisten);
       else stop = unlisten;
     },
     () => {},
   );
   return () => {
     gone = true;
-    stop?.();
+    if (stop) quietly(stop);
   };
 }
 
