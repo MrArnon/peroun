@@ -406,7 +406,7 @@ the move in P10-T19's headless round.
 
 **Tests:** `settings_shows_each_agent_s_state`, `declared_status_is_asked_on_open`,
 `seen_outcomes_fill_the_rest`, `sign_in_lists_the_methods`,
-`own_method_signs_in_with_progress_and_cancel`, `terminal_method_opens_a_focused_tab`,
+`own_method_signs_in_with_progress_and_stop_waiting`, `terminal_method_opens_a_focused_tab`,
 `exit_zero_restarts_the_session`, `another_exit_offers_try_again`,
 `card_offers_sign_in_in_a_terminal`, `sign_out_confirms_then_signs_out`,
 `undeclared_sign_out_explains`, `texts_name_no_brand`.

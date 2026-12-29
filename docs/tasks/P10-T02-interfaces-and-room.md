@@ -34,7 +34,10 @@ change: every stub answers what the app does today. It spends at most 200 B of t
   `Cargo.lock`, `THIRD_PARTY_NOTICES.md` and the licence lists if the gate asks, `app/src-tauri/src/
   {lib,state,menu,pty}.rs` (registrations, the menu item, `PtyInfo.quoting` = `"posix"`),
   `app/src-tauri/src/editor/mod.rs`, `app/src-tauri/src/agents/mod.rs`, `app/src-tauri/src/agent/
-  host.rs` (`agent_request` reachable for the three account calls), `sidecar/src/{protocol,server}.ts`
+  host.rs` (`agent_request` `pub(crate)` with an `extra` parameter; `args` and `env` removed from
+  `authRequired` events on their way to the page, kept in the record; spec, Amendments from the
+  design review, A27, A31), `app/src-tauri/src/agents/settings.rs` (the same removal from
+  `agents_describe` answers), `sidecar/src/{protocol,server}.ts`
   (fields, routes), `sidecar/src/acp/decode-common.ts` (the new fields' defaults only),
   `app/ui/src/{api,agent-types,releaseLimits,keyboard,main}.ts(x)`, `app/ui/src/editor/{editorApi,
   dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/App.css` (the diff rules out),

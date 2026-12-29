@@ -21,7 +21,7 @@ E5's rulings and `fixtures/release-1-1/account.json`.
 - Tests: new `sidecar/tests/{acp-account,acp-terminal-auth}.test.ts`,
   `app/src-tauri/tests/agents_signin.rs`; delete `app/src-tauri/tests/stubs_10_f.rs` and
   `sidecar/tests/stubs-10.test.ts`
-- Changelog: `changelog.d/agent-sign-in.added.md` (for P10-T12 and P10-T13)
+- Changelog: `changelog.d/agent-sign-in-core.added.md`
 
 ## Behaviour
 
@@ -48,7 +48,8 @@ E5's rulings and `fixtures/release-1-1/account.json`.
 
 - `agents_auth_status(id)`, `agents_sign_in(id, methodId)` and `agents_sign_out(id)` resolve the
   agent's consented launch with Plan 6's resolver and call the three requests through
-  `AgentHost::agent_request` in the home folder.
+  `AgentHost::agent_request` (made `pub(crate)` with extra parameters by P10-T02, A31) in the home
+  folder.
 - **A terminal sign-in from a session** (`agent_sign_in_terminal(key, methodId)`): the method comes
   from the session's latest `authRequired` event in `AgentHost::history(key)`, never from the page
   (a method not there, or not a terminal method: "This sign-in method does not run in a
@@ -65,8 +66,18 @@ E5's rulings and `fixtures/release-1-1/account.json`.
   through `PtyHub::open_command`, titled "Sign in: `<agent command>`", in the session's folder,
   and the command answers `TerminalOpened { ptyId, title }`; "Cancel" answers `null` and starts
   nothing.
-- `agents_sign_in_terminal(id, methodId)` does the same for a method of the agent's description,
-  in the home folder.
+- `agents_sign_in_terminal(id, methodId)` does the same for a method of a description the core made
+  itself (`agent/describe` through `AgentHost`, kept per agent id and launch for the app run; made
+  again when missing), in the home folder; the page sends `id` and `methodId` only (spec,
+  Amendments from the design review, A27).
+- **Variables** refused also (A28): `NODE_PATH`, `BASH_ENV`, `ENV`, `ZDOTDIR`, `PYTHONPATH`,
+  `PYTHONSTARTUP`, `PYTHONHOME`, `RUBYOPT`, `PERL5OPT`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
+  `ELECTRON_RUN_AS_NODE`, `COMSPEC`, `SystemRoot`, in any case.
+- **Sign out** (`agents_sign_out`) asks natively first through `EditConsent::confirm_run` ("Sign out
+  of `<command>`? Its open sessions may stop working until you sign in again.", "Cancel" first);
+  Cancel answers `{ supported: true, done: false }` and starts nothing (A29).
+- `agents_auth_status(id)` answers `{ state: "notChecked" }` for an agent not described this app
+  run, unless the call says `check: true` (Settings' "Check") (A29).
 
 ## Interfaces
 
@@ -120,7 +131,11 @@ Rust, `app/src-tauri/tests/agents_signin.rs`: `terminal_sign_in_uses_the_recorde
 `method_args_follow_the_launch`, `trust_variables_refuse_the_method` (each listed name, lower case
 too, and `DYLD_` and `LD_` names), `hidden_characters_refuse_the_method`,
 `the_question_shows_the_command_word_for_word`, `cancel_starts_nothing`,
-`run_opens_a_titled_terminal_in_the_session_folder`, `settings_sign_in_runs_in_the_home_folder`;
+`run_opens_a_titled_terminal_in_the_session_folder`, `settings_sign_in_runs_in_the_home_folder`,
+`settings_terminal_sign_in_uses_the_core_s_description`
+(the page's arguments are never read), `args_and_env_never_reach_the_page` (an `authRequired`
+event and a description as the page gets them), `sign_out_asks_natively`,
+`status_is_not_asked_for_undescribed_agents`, `more_variables_refuse_the_method`;
 `#[cfg(windows)]` on the hosted runner `cmd_shims_follow_the_character_rule` (a `.cmd` program
 runs through `cmd.exe /d /s /c`; an argument with `&` is refused).
 
