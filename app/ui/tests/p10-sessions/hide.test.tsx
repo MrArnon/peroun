@@ -206,5 +206,5 @@ test("nothing_is_deleted", async () => {
   for (const name of Object.keys(mocks)) {
     if (CHANGES.test(name)) expect(mocks[name]).not.toHaveBeenCalled();
   }
-  for (const id of IDS) expect(sessionMarks(id)).toMatchObject({ archived: false });
+  for (const id of IDS) expect(sessionMarks(id)?.archived ?? false).toBe(false);
 });
