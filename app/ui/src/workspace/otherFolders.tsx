@@ -1,0 +1,88 @@
+// The hide and show part of the session list and the folders' states; nothing here deletes.
+import { useState } from "react";
+import type { FolderState, SessionRow } from "../api";
+import { folderOf } from "../grouping";
+import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
+import { displayName } from "./session-menu/marks";
+import { sessionFoldersState } from "./sessionFoldersApi";
+
+const HIDDEN_MAX = 5_000;
+
+function stored(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_SESSIONS_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function store(ids: string[]) {
+  try {
+    if (ids.length)
+      localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify(ids.slice(-HIDDEN_MAX)));
+    else localStorage.removeItem(HIDDEN_SESSIONS_KEY);
+  } catch {
+    return;
+  }
+  // The list reads its storage again on this event, as it does for another window's change.
+  dispatchEvent(new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY }));
+}
+
+export function hideSessions(ids: readonly string[]) {
+  store([...stored().filter((id) => !ids.includes(id)), ...ids]);
+}
+
+const showSession = (id: string) => store(stored().filter((h) => h !== id));
+
+export function HideAll({ sessions }: { sessions: readonly SessionRow[] }) {
+  return (
+    <button
+      type="button"
+      className="group-options"
+      onClick={() => hideSessions(sessions.map((s) => s.id))}
+    >
+      Hide all
+    </button>
+  );
+}
+
+/** The folders' states, or nothing when the core cannot answer. */
+export function folderStates(): Promise<ReadonlyMap<string, FolderState> | undefined> {
+  return sessionFoldersState().then(
+    (s) => (s instanceof Object ? new Map(Object.entries(s)) : undefined),
+    () => undefined,
+  );
+}
+
+/** The hidden sessions of the list, each shown again on request. */
+export default function OtherFolders({ hidden }: { hidden: readonly SessionRow[] }) {
+  const [open, setOpen] = useState(false);
+  if (!hidden.length) return null;
+  return (
+    <div className="hidden-sessions">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Show hidden sessions ({hidden.length})
+      </button>
+      {open ? (
+        <ul aria-label="Hidden sessions">
+          {hidden.map((s) => {
+            const name = displayName(s.id, s.title);
+            return (
+              <li key={s.id}>
+                <span title={folderOf(s) ?? undefined}>{name}</span>
+                <button
+                  type="button"
+                  aria-label={`Show in the list: ${name}`}
+                  onClick={() => showSession(s.id)}
+                >
+                  Show in the list
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

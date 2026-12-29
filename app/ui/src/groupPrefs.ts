@@ -4,6 +4,7 @@ export const COLLAPSED_KEY = "peroun.collapsedGroups";
 export const HIDDEN_KEY = "peroun.hiddenGroups";
 export const EXPANDED_KEY = "peroun.expandedGroups";
 export const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
+export const HIDDEN_SESSIONS_KEY = "peroun.hiddenSessions";
 
 const EMPTY: readonly string[] = [];
 const listeners = new Set<() => void>();

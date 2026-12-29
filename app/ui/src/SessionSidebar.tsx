@@ -1,6 +1,8 @@
 import {
   type KeyboardEvent,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -11,6 +13,7 @@ import {
 import { flushSync } from "react-dom";
 import { AgentBadge, AgentsContext, agentName, withMarks } from "./agents/AgentBadge";
 import {
+  type FolderState,
   listSessions,
   onIndexUpdated,
   type SessionRow,
@@ -18,11 +21,12 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
-import { groupSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
+import { folderOf, groupSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
 import {
   COLLAPSED_KEY,
   EXPANDED_KEY,
   HIDDEN_KEY,
+  HIDDEN_SESSIONS_KEY,
   isGroupCollapsed,
   useCollapseByDefault,
   useGroupList,
@@ -44,6 +48,9 @@ const DEBOUNCE_MS = 150;
 const SEARCH_LIMIT = 50;
 const LIST_QUERY = { repo: null, limit: 500, offset: 0 };
 const FILTER_KEY = "peroun.sessionFilter";
+const others = () => import("./workspace/otherFolders");
+const OtherFolders = lazy(others);
+const HideAll = lazy(() => others().then((m) => ({ default: m.HideAll })));
 
 type Props = {
   onSelect?: (id: string) => void;
@@ -64,6 +71,8 @@ type RowProps = {
   viaChild: boolean;
   hidden?: boolean;
   nested?: boolean;
+  /** Shown under the title, with its full path as the tooltip. */
+  folder?: string | null;
   onPick: (id: string) => void;
   onFocusRow: (id: string) => void;
 };
@@ -77,6 +86,7 @@ function SessionOption({
   viaChild,
   hidden,
   nested,
+  folder,
   onPick,
   onFocusRow,
 }: RowProps) {
@@ -135,6 +145,11 @@ function SessionOption({
                 {session.gitBranch}
               </span>
             ) : null}
+          </span>
+        ) : null}
+        {folder ? (
+          <span className="session-meta" title={folder}>
+            {repoLabel(folder)}
           </span>
         ) : null}
       </span>
@@ -227,6 +242,7 @@ function useSessionData() {
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [children, setChildren] = useState<Record<string, SessionRow[]>>({});
+  const [states, setStates] = useState<ReadonlyMap<string, FolderState>>();
   const expanded = useRef(new Set<string>());
 
   const loadChildren = useCallback((id: string) => {
@@ -238,10 +254,15 @@ function useSessionData() {
   }, []);
 
   const load = useCallback(() => {
+    const folders = others().then(
+      (m) => m.folderStates(),
+      () => undefined,
+    );
     listSessions(LIST_QUERY)
       .then((r) => {
         setRows(r);
         setLoaded(true);
+        folders.then(setStates);
       })
       .catch(() => {});
     for (const id of expanded.current) loadChildren(id);
@@ -263,6 +284,7 @@ function useSessionData() {
 
   return {
     rows,
+    states,
     load,
     loaded,
     children,
@@ -304,7 +326,7 @@ function moveFocus(list: HTMLElement, from: Element, step: 1 | -1) {
 }
 
 export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Props) {
-  const { rows, load, loaded, children, toggle, isExpanded } = useSessionData();
+  const { rows, states, load, loaded, children, toggle, isExpanded } = useSessionData();
   const [note, setNote] = useState<string | null>(null);
   const marks = useSessionMarks();
   const menu = useSessionMenu();
@@ -317,6 +339,7 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   const expandedGroups = useGroupList(EXPANDED_KEY);
   const byDefault = useCollapseByDefault();
   const hidden = useGroupList(HIDDEN_KEY);
+  const hiddenIds = useGroupList(HIDDEN_SESSIONS_KEY);
   const focusAfterHide = useRef<string | null | undefined>(undefined);
   const searchBox = useRef<HTMLInputElement>(null);
 
@@ -373,7 +396,9 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
   const viaChild = new Map(hits?.map((h) => [h.session.id, h.viaChild !== null]));
   // Sessions with no prompt stay out, but another agent's listed rows carry no message count.
   const listed = rows.filter((r) => r.listed || r.userMessages > 0);
-  const visible = listed.filter(shows);
+  const shown = listed.filter(shows);
+  const hid = new Set(hiddenIds.list);
+  const visible = shown.filter((r) => !hid.has(r.id));
   const query = text.trim().toLowerCase();
   // Custom names live only here, so the index cannot find them.
   const named = listed.filter((r) => {
@@ -390,9 +415,11 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
         ...groupSessions(hits.map((h) => h.session).filter(shows)),
         ...(named.length ? [{ key: "/named", label: "Matching names", sessions: named }] : []),
       ]
-    : groupSessions(visible, new Set(Object.keys(marks).filter((id) => flag(id, "pinned")))).filter(
-        (g) => !hidden.list.includes(g.key),
-      );
+    : groupSessions(
+        visible,
+        new Set(Object.keys(marks).filter((id) => flag(id, "pinned"))),
+        states,
+      ).filter((g) => !hidden.list.includes(g.key));
   const hideGroup = (key: string) => {
     const keys = groups.map((g) => g.key);
     const at = keys.indexOf(key);
@@ -481,7 +508,11 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
                   </button>
                 )}
               </h2>
-              {hits || group.key === NO_FOLDER || group.key === PINNED ? null : (
+              {hits || group.key === PINNED ? null : group.key === NO_FOLDER ? (
+                <Suspense>
+                  <HideAll sessions={group.sessions} />
+                </Suspense>
+              ) : (
                 <GroupMenu label={group.label} onHide={() => hideGroup(group.key)} />
               )}
             </div>
@@ -495,7 +526,8 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
                     selected={s.id === selectedId}
                     tabbable={s.id === tabbableId}
                     viaChild={viaChild.get(s.id) ?? false}
-                    hidden={!!hits && hidden.list.includes(repoLabel(s.cwd))}
+                    hidden={!!hits && hidden.list.includes(repoLabel(folderOf(s)))}
+                    folder={group.key === NO_FOLDER ? folderOf(s) : undefined}
                     onPick={pick}
                     onFocusRow={setLastId}
                   />
@@ -533,6 +565,11 @@ export function SessionSidebar({ onSelect, onSelectRow, empty, liveStates }: Pro
           </div>
         ))}
       </div>
+      {hid.size > 0 && !hits ? (
+        <Suspense>
+          <OtherFolders hidden={shown.filter((r) => hid.has(r.id))} />
+        </Suspense>
+      ) : null}
       {menu.slot}
     </nav>
   );

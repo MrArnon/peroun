@@ -72,3 +72,39 @@
   outline: 2px solid var(--accent-bg);
   outline-offset: -2px;
 }
+
+.hidden-sessions {
+  margin: var(--space-2) 8px;
+  font-size: var(--text-small);
+}
+
+.hidden-sessions button {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hidden-sessions ul {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hidden-sessions li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 0;
+}
+
+.hidden-sessions li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -166,6 +166,8 @@ export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: Me
   const busyLine = useId();
   const live = useContext(RestartContext)(id);
   const restart = onRestart && !agent ? live : undefined;
+  // Only the history list leaves hidden sessions out.
+  const listed = !!opener.closest('[aria-label="Session history"]');
   const [style] = useState(() => {
     const r = opener.getBoundingClientRect();
     return { left: x ?? r.left, top: y ?? r.bottom };
@@ -204,6 +206,20 @@ export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: Me
         toggle("pinned", "Pin", "Unpin"),
         toggle("unread", "Mark as unread", "Mark as read"),
         toggle("archived", "Archive", "Unarchive"),
+        ...(listed
+          ? [
+              {
+                label: "Hide from the list",
+                run: () => {
+                  import("../otherFolders").then(
+                    (m) => m.hideSessions([id]),
+                    () => {},
+                  );
+                  done();
+                },
+              },
+            ]
+          : []),
         ...(restart
           ? [
               {
