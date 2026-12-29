@@ -125,7 +125,9 @@ key and the fake model service, a synthetic plugin (`scripts/make-marketplace.mj
 probe did) whose server exits 1 until a flag file exists: record the `ready` frame's
 `mcp_servers` names and statuses (the design expects a plugin-prefixed name), `mcpServerStatus`
 before and after the flag file and a reconnect, and whether a later `ready` frame (a second turn)
-carries the status of that moment or of the start. Write `mcp-frames.json`. Rule P10-T16's
+carries the status of that moment or of the start. Then the owner's case: two sessions with the
+server failed and a reconnect in one, with what each session's status answers after. Write
+`mcp-frames.json`. Rule P10-T16's
 recheck delays if the agent's own retry is faster or slower than 3 s.
 
 ### E5: the protocol's account requests

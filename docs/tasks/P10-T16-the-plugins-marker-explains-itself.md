@@ -33,20 +33,26 @@ the panel's own copy of the rows; the tooltip names no server.
 ## Behaviour
 
 - **The store** (`mcpWatch.ts`, P10-T02's move) keeps per session its rows, the time of the
-  answer they came from and the session's folder; `setFromReady(key, rows)` does not overwrite rows
+  answer they came from and the session's folder; `setFromReady(key, cwd, rows)` does not overwrite
+  rows
   from a later status answer; `setFromStatus(key, rows)`; `problems()` answers each problem
   server with its status, sessions and error; `subscribe`. The panel reads and writes this store;
   `useLive` keeps no copy of its own.
 - **Asking again** (`mcpRecheck.ts`, loaded with the first problem): for every open session with a
   problem row, `agentMcpStatus(key)` `MCP_READY_RECHECK_MS` after its `ready` frame, after any
   reconnect or toggle in any view (the panel calls `recheckAll()`), when the window gains focus, and
-  every `MCP_RECHECK_MS` while a problem remains; at most `MCP_RECHECK_SESSIONS` sessions an ask, the
-  ones asked longest ago first; it stops once no problem remains. A closed session's rows go.
+  every `MCP_RECHECK_MS` while a problem remains; at most `MCP_RECHECK_SESSIONS` sessions an ask,
+  the
+  ones asked longest ago first; it stops once no problem remains. A closed session's rows go, and so
+  do those of a session whose ask fails as unknown or whose key `agentList()` no longer holds
+  (spec, Amendments from the design review, A35).
 - **The marker** (`ActivityBar.tsx`): its accessible name and tooltip are "Plugins and MCP:
   `<name>` failed in 1 session" or "… needs sign-in in 2 sessions", up to `MCP_NAMES_SHOWN` names,
   then "and N more"; it clears in the update that leaves no problem.
-- **Opening the view** while the marker shows selects the MCP tab (`ExtensionsView` reads the
-  store's problem count when it becomes shown).
+- **Opening the view by the marker** selects the MCP tab (the marker's click sets a one-time
+  request in the store that `ExtensionsView` reads when it becomes shown); opened any other way,
+  the view keeps the tab the owner last picked. The MCP tab's name carries the count ("MCP, 1
+  problem") (A36).
 - **Problem rows** (`ProblemRows.tsx`) above the MCP list while a problem remains: "Problems in open
   sessions", each server with its status word (and shape, not colour alone), the session's folder,
   its error line, and "Reconnect" for that session; a server with no configured row in the folder
@@ -76,11 +82,14 @@ export const MCP_RECHECK_SESSIONS = 8, MCP_NAMES_SHOWN = 3;
 UI, `app/ui/tests/p10-mcp/`, fake timers and a mocked `agentMcpStatus`:
 `a_reconnect_asks_every_problem_session`, `ready_frames_are_asked_again_after_three_seconds`
 (2,999 and 3,000 ms), `problems_are_asked_every_thirty_seconds_and_stop`,
-`asks_are_capped_at_eight_sessions` (8 and 9 sessions), `an_older_ready_frame_does_not_overwrite_an_answer`,
+`asks_are_capped_at_eight_sessions` (8 and 9 sessions),
+`an_older_ready_frame_does_not_overwrite_an_answer`,
 `focus_asks_again`, `the_tooltip_names_the_servers` (3 and 4 names),
 `the_marker_opens_the_mcp_tab`, `problems_list_servers_without_a_configured_row` (a plugin's
 server from `mcp-frames.json`), `the_marker_clears_when_all_reconnect`,
-`configured_rows_use_the_watcher_s_rows`, `the_recheck_chunk_loads_with_the_first_problem`.
+`configured_rows_use_the_watcher_s_rows`, `the_recheck_chunk_loads_with_the_first_problem`,
+`a_gone_session_clears_its_rows`, `the_mcp_tab_names_its_count`,
+`opening_the_view_otherwise_keeps_the_tab`.
 
 ## Steps
 
