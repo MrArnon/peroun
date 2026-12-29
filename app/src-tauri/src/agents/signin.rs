@@ -466,59 +466,13 @@ pub fn sign_out_with(
     })
 }
 
-// The descriptions this core made itself, per host, agent id and launch, for the app run. A host
-// is named by its shared state's address and its home, so moving it keeps the name and a later
-// host at a reused address with another home does not inherit it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DescribedKey {
-    host: usize,
-    home: PathBuf,
-    agent_id: String,
-    program: PathBuf,
-    args: Vec<String>,
-}
-
-static DESCRIBED: std::sync::Mutex<Vec<(DescribedKey, Value)>> = std::sync::Mutex::new(Vec::new());
-
-fn described_key(host: &AgentHost, launch: &Launch) -> DescribedKey {
-    let env = host.agent_env();
-    DescribedKey {
-        host: std::ptr::from_ref(env) as usize,
-        home: env.home.clone(),
-        agent_id: launch.agent_id.clone(),
-        program: launch.program.clone(),
-        args: launch.args.clone(),
-    }
-}
-
-fn remember(list: &mut Vec<(DescribedKey, Value)>, key: DescribedKey, answer: Value) {
-    list.retain(|(k, _)| *k != key);
-    list.push((key, answer));
-}
-
-fn described_list() -> std::sync::MutexGuard<'static, Vec<(DescribedKey, Value)>> {
-    DESCRIBED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// The description this run made of the agent's launch.
 fn described(host: &AgentHost, launch: &Launch) -> Option<Value> {
-    let key = described_key(host, launch);
-    described_list()
-        .iter()
-        .find(|(k, _)| *k == key)
-        .map(|(_, d)| d.clone())
+    host.description(launch)
 }
 
 fn describe(host: &AgentHost, launch: &Launch, home: &Path) -> Result<Value, String> {
-    let answer = host.describe_agent(launch, home)?;
-    remember(
-        &mut described_list(),
-        described_key(host, launch),
-        answer.clone(),
-    );
-    Ok(answer)
+    host.describe_agent(launch, home)
 }
 
 // The dialogs and the short-lived processes block, so the commands run off the async threads.
@@ -631,8 +585,6 @@ pub async fn agent_sign_in_terminal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::host::SidecarSpec;
-    use std::collections::HashMap;
 
     fn launch(name: &str) -> Launch {
         Launch {
@@ -657,21 +609,6 @@ mod tests {
         }
     }
 
-    fn host(home: &str) -> AgentHost {
-        let spec = SidecarSpec {
-            node: None,
-            searched: vec![],
-            script: PathBuf::from("/fake/sidecar.mjs"),
-            env: vec![],
-        };
-        AgentHost::new(spec, |_, _| {}).with_env(peroun_paths::Env {
-            os: this_os(),
-            home: PathBuf::from(home),
-            vars: HashMap::new(),
-            path: vec![],
-        })
-    }
-
     #[test]
     fn variable_names_and_values_are_capped() {
         let fits = "v".repeat(MAX_AUTH_ARG_CHARS);
@@ -694,26 +631,6 @@ mod tests {
             "Sign in: fake<U+202E>agent"
         );
         assert_eq!(terminal_title(&launch("fake-agent")), "Sign in: fake-agent");
-    }
-
-    #[test]
-    fn a_description_is_kept_once_per_launch() {
-        let host = host("/fake/home-kept-once");
-        let key = described_key(&host, &launch("fake-agent"));
-        let mut list = Vec::new();
-        remember(&mut list, key.clone(), json!({ "n": 1 }));
-        remember(&mut list, key.clone(), json!({ "n": 2 }));
-        assert_eq!(list, vec![(key, json!({ "n": 2 }))]);
-    }
-
-    #[test]
-    fn another_host_does_not_see_the_description() {
-        let one = host("/fake/home-one");
-        let other = host("/fake/home-other");
-        let l = launch("fake-agent");
-        remember(&mut described_list(), described_key(&one, &l), json!({}));
-        assert!(described(&one, &l).is_some());
-        assert!(described(&other, &l).is_none());
     }
 
     #[test]
