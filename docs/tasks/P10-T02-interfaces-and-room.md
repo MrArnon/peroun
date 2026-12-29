@@ -300,10 +300,11 @@ export function move(from: string, to: string): void;                    // edit
 
 - **Room.** By the gate's measure (`xtask::budget`'s encoder): the first chunk at the base
   (`e9dc299d`) is 172,851 B; with only the Markdown syntax moved after the first paint, 166,677 B
-  (the move frees 6,174 B); with this task's wires, 167,471 B, so the wires cost 794 B of their
-  800 B (the sign-in card's terminal call moved into the card, P1). The cap of 173,610 B leaves
-  6,139 B; after the lanes' allowances (770 B), 5,369 B of reserve. The initial CSS is 10,386 B
-  with the moved diff rules. The `markdownGfm` chunk is 6.8 KiB of 8.
+  (the move frees 6,174 B); with this task's wires, 167,494 B, so the wires cost 817 B of their
+  900 B (the sign-in card's terminal call moved into the card, P1; the clean start-again after a
+  first sign-in and the listener's unmount guard, 23 B). The cap of 173,610 B leaves 6,116 B;
+  after the lanes' allowances (770 B), 5,346 B of reserve. The initial CSS is 10,386 B with the
+  moved diff rules. The `markdownGfm` chunk is 6.8 KiB of 8.
 
 ## Steps
 
