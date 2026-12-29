@@ -45,6 +45,8 @@ pub struct Status {
 
 struct Repo {
     prefix: String,
+    // `dir` to the top folder, as git spells it ("../../", or empty at the top).
+    cdup: String,
     off: Vec<String>,
 }
 
@@ -66,7 +68,12 @@ pub fn status(dir: &Path, git: &Path, limits: Limits) -> Result<Status, GitError
 }
 
 fn open(dir: &Path, git: &Path, limits: Limits) -> Result<Option<Repo>, GitError> {
-    let args = ["rev-parse", "--is-inside-work-tree", "--show-prefix"];
+    let args = [
+        "rev-parse",
+        "--is-inside-work-tree",
+        "--show-prefix",
+        "--show-cdup",
+    ];
     let out = match run_git(git, dir, &args, limits) {
         Ok(out) => out,
         Err(GitError::Failed(_)) => return Ok(None),
@@ -78,8 +85,9 @@ fn open(dir: &Path, git: &Path, limits: Limits) -> Result<Option<Repo>, GitError
         return Ok(None);
     }
     let prefix = lines.next().unwrap_or_default().to_string();
+    let cdup = lines.next().unwrap_or_default().to_string();
     let off = filters_off(dir, git, limits)?;
-    Ok(Some(Repo { prefix, off }))
+    Ok(Some(Repo { prefix, cdup, off }))
 }
 
 fn read(
@@ -288,11 +296,10 @@ pub fn file_diff_side(
     if mark == Some(StatusMark::Renamed) {
         specs.extend(entry.and_then(|e| e.old_path).as_deref().map(top_rel));
     }
-    let up = repo.prefix.split('/').filter(|s| !s.is_empty()).count();
-    let top = dir.ancestors().nth(up).unwrap_or(dir);
+    let top = dir.join(&repo.cdup);
     fill(
         &mut diff,
-        side_diff_printed(git, top, &repo.off, &specs, side, diff_limits(limits))?,
+        side_diff_printed(git, &top, &repo.off, &specs, side, diff_limits(limits))?,
     );
     Ok(diff)
 }
