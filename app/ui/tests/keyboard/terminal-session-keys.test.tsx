@@ -32,10 +32,11 @@ vi.mock("../../src/api", () => ({
   onPtyExit: () => Promise.resolve(() => {}),
 }));
 
-import { TerminalTab } from "../../src/TerminalTab";
+import { releaseTerminal, TerminalTab } from "../../src/TerminalTab";
 
 afterEach(() => {
   cleanup();
+  releaseTerminal("pty-fake-keys");
   vi.restoreAllMocks();
 });
 
