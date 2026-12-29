@@ -810,7 +810,19 @@ export function Workspace() {
     const live = sessionFor(key);
     const resumeId = live?.agentSessionId ?? live?.resumeId;
     if (!live || !resumeId) return undefined;
-    return (texts = []) => {
+    return startFrom(key, paneId, resumeId);
+  };
+
+  // After a first sign-in the agent kept the first message in a session it never answered, so a
+  // new session takes it; the old one stays listed.
+  const startAgainFor = (key: string, paneId: number): ((texts?: string[]) => void) | undefined =>
+    sessionFor(key) ? startFrom(key, paneId, null) : undefined;
+
+  const startFrom =
+    (key: string, paneId: number, resumeId: string | null) =>
+    (texts: string[] = []) => {
+      const live = sessionFor(key);
+      if (!live) return;
       // A restart carries on as the session was, so it never widens permissions.
       const old = chats.get(key);
       const requestedMode =
@@ -820,7 +832,7 @@ export function Workspace() {
       attempt(() =>
         agentStart({
           cwd: live.cwd,
-          resumeId,
+          ...(resumeId ? { resumeId } : {}),
           ...(mode ? { permissionMode: mode } : {}),
           ...(live.profileId ? { profileId: live.profileId } : {}),
           ...(agentId ? { agentId } : {}),
@@ -829,7 +841,12 @@ export function Workspace() {
       ).then(
         (next) => {
           chats.settle(next);
-          chats.carry(key, next, "Session restarted");
+          chats.carry(key, next, resumeId ? "Session restarted" : "New session started");
+          if (texts.length > 0) chats.dispatch(next, { kind: "returnedTaken" });
+          if (!resumeId && live.state !== "closed") {
+            closing.current.add(key);
+            void agentClose(key).catch(() => {});
+          }
           chats.dispatch(next, { kind: "modeRequested", mode: mode ?? null });
           rememberBranch(next, branches[key]);
           dispatch({
@@ -856,7 +873,6 @@ export function Workspace() {
         (e) => fail(paneId, e),
       );
     };
-  };
 
   const openTerminal = (sessionId: string) => {
     if (!sessionId) return;
@@ -1253,6 +1269,7 @@ export function Workspace() {
             branch={branches[t.key]}
             store={chats}
             onRestart={restartFor(t.key, paneId)}
+            onStartAgain={startAgainFor(t.key, paneId)}
             onForked={(session, draft) => openForked(t.key, session, draft)}
             agentId={sessionFor(t.key)?.agentId}
             profileId={sessionFor(t.key)?.profileId}

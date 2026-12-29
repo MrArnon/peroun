@@ -53,6 +53,8 @@ type Props = {
   /** Offered once the session has closed. */
   // texts: messages the agent returned unsent, sent again once the session restarts
   onRestart?: (texts?: string[]) => void;
+  // A new session in the same place, sent the returned texts; a finished sign-in calls it.
+  onStartAgain?: (texts?: string[]) => void;
   /** Rendered at the end of the chat header. */
   actions?: ReactNode;
   onForked?: (session: LiveSession, draft: string) => void;
@@ -92,6 +94,7 @@ function ChatSession({
   branch,
   store: shared,
   onRestart,
+  onStartAgain,
   actions,
   onForked,
   agentId,
@@ -273,10 +276,10 @@ function ChatSession({
     [sessionKey],
   );
   const onRetry = useCallback(() => agentAuthenticate(sessionKey, ""), [sessionKey]);
-  const restart = useRef(onRestart);
-  restart.current = onRestart;
+  const startAgain = useRef(onStartAgain);
+  startAgain.current = onStartAgain;
   const onSignedIn = useCallback(
-    () => restart.current?.(store.get(sessionKey).returnedTexts),
+    () => startAgain.current?.(store.get(sessionKey).returnedTexts),
     [store, sessionKey],
   );
   const openTerminal = useContext(TerminalOpener);
