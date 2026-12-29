@@ -18,6 +18,7 @@ import { blankedNames, type ChildEnvOptions, childEnv } from "./env.js";
 import { PENDING_APPLY_MAX_MS, SETTINGS_LATE_MS } from "./limits.js";
 import { commandList, createMapState, forgetWindow, mapMessage } from "./map.js";
 import { mcpMethods, SESSION_CLOSED } from "./mcp.js";
+import { accessEvent } from "./planLimits.js";
 import { createRequestBridge } from "./requests.js";
 import {
   clampEffort,
@@ -48,6 +49,7 @@ type SdkQuery = AsyncIterable<unknown> & {
   rewindFiles?(userMessageId: string, options: { dryRun: boolean }): Promise<unknown>;
   stopTask?(taskId: string): Promise<void>;
   backgroundTasks?(toolUseId?: string): Promise<boolean>;
+  accountInfo?(): Promise<unknown>;
   close(): void;
 };
 
@@ -581,8 +583,25 @@ export function createClaudeBackend(
         if (!listDue) updateModels(true);
       };
       void announceModels();
+      let accessAsked = false;
+      const askAccess = () => {
+        if (accessAsked || typeof q.accountInfo !== "function") return;
+        accessAsked = true;
+        const ask = q.accountInfo.bind(q);
+        const named = (start as { profileKind?: unknown }).profileKind;
+        const profileKind = typeof named === "string" ? named : null;
+        Promise.resolve()
+          .then(ask)
+          .then((info) => {
+            if (closed || info == null) return;
+            const event = accessEvent(info, profileKind);
+            if (event) emit(event);
+          })
+          .catch(() => {});
+      };
       // Init frames carry the session's current model and effort; the newest one wins.
       const onReady = (model: string, m: unknown) => {
+        askAccess();
         reportedModel = model || null;
         if (isDict(m) && "effort" in m) {
           const level = isEffortLevel(m.effort) ? m.effort : null;
