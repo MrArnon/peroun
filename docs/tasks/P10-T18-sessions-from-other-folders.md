@@ -112,6 +112,18 @@ pub fn check(root: &Path) -> Result<(), String>;                           // xt
   `hidden_sessions_are_capped` (5,000 and 5,001), `nothing_is_deleted` (no delete or write call
   reaches the mocked core).
 
+## Record
+
+- **First chunk.** By the gate's measure (`xtask::budget`'s encoder): 167,494 B at the base,
+  167,772 B with this task, +278 B against the lane's 100 B; the folder grouping and the states'
+  lazy loader alone take about 136 B. The allowance waits on a controller ruling.
+- **Known limits.** On macOS a folder under `/Volumes/` is never checked for existence, since the
+  path cannot tell a network share from a local disk: a missing folder on an external disk reads
+  `elsewhere`, not `gone`, and lands in the same group. The known folders are `known_folders`, which
+  resolves each project folder of the index on disk as the other features do; the index is read a
+  page at a time, no further than one page past `SESSION_FOLDERS_MAX` folders, and folders after
+  that are answered as not known.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T18)`.
