@@ -7,14 +7,14 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 cap = "0.1"
 peroun-reader-protocol = { path = "../peroun-reader-protocol" }
 peroun-tables = { path = "../peroun-tables", features = ["reader"] }
 serde_json = "1"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.30", default-features = false, features = ["resource"] }
+nix = { version = "0.32", default-features = false, features = ["resource"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = { version = "0.30", default-features = false, features = ["resource", "process"] }
