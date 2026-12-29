@@ -1,0 +1,60 @@
+.plan-limits {
+  position: relative;
+  align-self: flex-start;
+}
+
+.plan-limits-line,
+.plan-limits-row {
+  margin: 0;
+  color: var(--muted-fg);
+  font-size: var(--text-caption);
+}
+
+button.plan-limits-line {
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: none;
+  font: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+button.plan-limits-line:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.plan-limits-line.plan-limits-low,
+.plan-limits-popover .plan-limits-low {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.plan-limits-popover {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 10;
+  min-width: 16rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  font-size: var(--text-small);
+}
+
+.plan-limits-popover h3 {
+  margin: 0 0 var(--space-1);
+  font-size: inherit;
+}
+
+.plan-limits-popover ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-limits-name {
+  font-weight: 600;
+}
