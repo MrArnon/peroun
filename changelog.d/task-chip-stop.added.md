@@ -1,0 +1,1 @@
+- Each running task chip has a stop button beside it.
