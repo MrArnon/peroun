@@ -16,7 +16,7 @@ lane calls exists after this task, as a type, a constant, a registered command w
 call or a registry, so the lanes start at once and the blind test authors have what they test
 against. It also moves the diff rules out of `App.css`, makes the shared consent module and the
 manifests' changes, and switches the real Trash tests on where they may run. Behaviour does not
-change: every stub answers what the app does today. It spends at most 250 B of the first chunk.
+change: every stub answers what the app does today. It spends at most 200 B of the first chunk.
 
 ## Files
 
@@ -42,7 +42,10 @@ change: every stub answers what the app does today. It spends at most 250 B of t
   stub), `app/ui/src/explorer/{ExplorerPanel.tsx,ExplorerSlot.tsx,useFolders.ts}`,
   `app/ui/src/workspace/treeDrag/treeDrag.ts` (the terminal kind), `app/ui/src/changes/
   {ChangesSlot,types}.ts(x)` (`onOpenTerminal`), `xtask/src/docker.rs` and
-  `.github/workflows/ci.yml` (`PEROUN_SYSTEM_TRASH_TESTS=1`), and the raised budget files
+  `.github/workflows/ci.yml` (`PEROUN_SYSTEM_TRASH_TESTS=1`), `xtask/src/check.rs` (the agent
+  tests' check), `crates/peroun-test-tools/src/lib.rs`, new stubs `app/src-tauri/src/
+  session_folders.rs`, `crates/peroun-test-tools/src/agent_env.rs` and `xtask/src/agent_tests.rs`,
+  and the raised budget files
   (`ExplorerPanel` 8, `AgentSettings` 6, `SignInCard` 3, `terminalAttach` 3)
 
 ## Behaviour
@@ -50,7 +53,7 @@ change: every stub answers what the app does today. It spends at most 250 B of t
 ### Room
 
 Record the first chunk by the gate's measure after the wires, here, beside P10-S1 M1's scratch
-measure; the lanes' allowances (spec, Budgets) count from it. More than 250 B is reported before
+measure; the lanes' allowances (spec, Budgets) count from it. More than 200 B is reported before
 the lanes start.
 
 ### The diff rules, byte for byte
@@ -115,6 +118,20 @@ and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the si
 | `workspace/terminalOpener.ts` (`TerminalOpener` context) | — (real) | `Workspace.tsx` provides `open(ptyId, title)` (its `openCommandTerminal`, focused) |
 | the sign-in card's `onSignInTerminal(methodId)` | — (real) | `ChatView.tsx` builds it over `agentSignInTerminal(key, methodId)`; `MessageList.tsx` passes it to `SignInSlot` |
 
+### Lane L's entry points and the Linux volume's cap
+
+- `session_folders_state(cwds: string[])` registered in `lib.rs` over a stub
+  `app/src-tauri/src/session_folders.rs` that answers `"known"` for every folder (so the list groups
+  as today), with the wrapper `sessionFoldersState` in `api.ts`; `SESSION_FOLDERS_MAX` 2,000 and
+  `HIDDEN_SESSIONS_MAX` 5,000.
+- `crates/peroun-test-tools/src/lib.rs` declares `agent_env` (a stub `isolated_agent_env(root)`
+  answering an empty list), and `xtask/src/check.rs` runs `agent_tests::check()` (a stub that
+  passes) after the references check, so lane L fills both without touching a frozen file.
+- `xtask/src/docker.rs`: before a Linux gate run, when the `peroun-linux-target` volume holds more
+  than `LINUX_TARGET_VOLUME_MAX` (40 GB, read with `docker system df -v`), the gate removes the
+  volume and says "The Linux build volume passed 40 GB; starting a cold build". Tested with the
+  command runner faked.
+
 ### The real Trash tests' switch
 
 `xtask/src/docker.rs` sets `PEROUN_SYSTEM_TRASH_TESTS=1` for the Linux gate's container, and
@@ -151,6 +168,8 @@ export function move(from: string, to: string): void;                    // edit
 - `mcp_rows_moved_unchanged`: the marker's count over the same events as on `main`.
 - `auth_fields_default`, `save_as_reaches_the_focused_editor`, `system_trash_switch_is_set_where_it_runs`
   (xtask: the container's and the hosted gate's environments hold it; the desk gate does not).
+- `linux_volume_is_capped` (xtask: 40 GB keeps the volume, one byte more removes it, with a faked
+  `docker` runner).
 - `moved_diff_css_keeps_its_order`: in the demo's `chat` and `changes` scenes the computed styles
   of a diff and its lines equal those before the move.
 - `new_slots_are_lazy`: the initial code imports none of `SourceControl`, `FileActions`,
