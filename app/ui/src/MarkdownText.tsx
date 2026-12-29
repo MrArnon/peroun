@@ -1,7 +1,6 @@
-import { type ReactNode, useContext, useSyncExternalStore } from "react";
-import Markdown, { type Options } from "react-markdown";
-import { FileLink, LinkRoot } from "./chat/FileLink";
-import { MAX_LINKS_PER_MESSAGE, pathTokens } from "./chat/links";
+import { lazy, type ReactNode, Suspense, useContext, useSyncExternalStore } from "react";
+import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
+import { FileLink, LinkRoot, linkSpans, MAX_LINKS_PER_MESSAGE } from "./chat/FileLink";
 
 type InertProps = { children?: ReactNode; href?: string; alt?: string };
 
@@ -11,6 +10,28 @@ const Inert = ({ children, href, alt }: InertProps) => (
     {children ?? alt}
   </span>
 );
+
+const TargetLink = lazy(() => import("./chat/targetLink"));
+
+// What may name a file: anything without a scheme, or `file:` (a drive or a line number is none).
+const fileTarget = (href: string) => !/^(?!file:)[a-z][\w+.-]+:\D/i.test(href);
+
+// The renderer's own filter drops `file:` and drive letters; a target that may name a file stays.
+const keepTargets = (url: string) => (fileTarget(url) ? url : defaultUrlTransform(url));
+
+type AnchorProps = InertProps & { "data-path-ref"?: string };
+
+// A path-like word as written, or a link target that may name a file, which loads its own code.
+const Anchor = ({ children, href = "", "data-path-ref": ref }: AnchorProps) =>
+  ref ? (
+    <FileLink text={ref} />
+  ) : fileTarget(href) ? (
+    <Suspense fallback={children}>
+      <TargetLink href={href}>{children}</TargetLink>
+    </Suspense>
+  ) : (
+    <Inert href={href}>{children}</Inert>
+  );
 
 type HNode = {
   type: string;
@@ -25,14 +46,15 @@ const SKIP = new Set(["pre", "a"]);
 function split(value: string, budget: { left: number }): HNode[] {
   const out: HNode[] = [];
   let at = 0;
-  for (const t of pathTokens(value)) {
+  for (const t of linkSpans(value)) {
     if (budget.left <= 0) break;
     budget.left--;
     if (t.start > at) out.push({ type: "text", value: value.slice(at, t.start) });
     out.push({
       type: "element",
-      tagName: "span",
-      properties: { dataPathRef: t.text },
+      tagName: "a",
+      // A URL is decoded where it is shown, so it goes the way of a link target.
+      properties: { [/^file:\/\//i.test(t.text) ? "href" : "dataPathRef"]: t.text },
       children: [{ type: "text", value: t.text }],
     });
     at = t.end;
@@ -45,6 +67,7 @@ function mark(node: HNode, budget: { left: number }) {
   if (!node.children || (node.tagName && SKIP.has(node.tagName))) return;
   node.children = node.children.flatMap((child) => {
     if (child.type === "text" && child.value && budget.left > 0) return split(child.value, budget);
+    if (child.tagName === "a" && budget.left-- <= 0) child.properties = {};
     mark(child, budget);
     return [child];
   });
@@ -54,17 +77,6 @@ function mark(node: HNode, budget: { left: number }) {
 const rehypePathRefs = () => (tree: HNode) => {
   mark(tree, { left: MAX_LINKS_PER_MESSAGE });
 };
-
-const PathSpan = ({
-  children,
-  "data-path-ref": ref,
-  className,
-}: {
-  children?: ReactNode;
-  "data-path-ref"?: string;
-  className?: string;
-}) =>
-  typeof ref === "string" ? <FileLink text={ref} /> : <span className={className}>{children}</span>;
 
 type Plugins = NonNullable<Options["remarkPlugins"]>;
 
@@ -103,7 +115,8 @@ export function MarkdownText({ text, links = true }: { text: string; links?: boo
     <Markdown
       remarkPlugins={remark}
       rehypePlugins={linked ? [rehypePathRefs] : []}
-      components={linked ? { a: Inert, img: Inert, span: PathSpan } : { a: Inert, img: Inert }}
+      urlTransform={keepTargets}
+      components={{ a: linked ? Anchor : Inert, img: Inert }}
     >
       {text}
     </Markdown>
