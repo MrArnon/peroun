@@ -27,6 +27,7 @@ condition that brings it back:
   core.
 
 Still with their own plans and placeholders, unchanged by Plan 10 but for the parts its spec's
-[Plan 5b and Plan 6b tasks taken over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
+[Plan 5b and Plan 6b tasks taken
+over](../specs/2027-01-05-release-1-1.md#plan-5b-and-plan-6b-tasks-taken-over)
 names: Plan 5b (`P5-T20`), Plan 6b (`P6-T14`), Plan 4c (`P4-T38`), Plan 8c (`P8-T27`), and the rest
 of `P9-T17`.

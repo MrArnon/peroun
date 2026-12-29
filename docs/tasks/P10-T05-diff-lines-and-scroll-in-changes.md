@@ -44,7 +44,8 @@ export const HunkView: (props: { hunks: Hunk[]; resetKey: string }) => JSX.Eleme
 
 ## Tests
 
-- `the_diff_column_spans_the_longest_line`: the stylesheet's `.diff` rule has `grid-template-columns:
+- `the_diff_column_spans_the_longest_line`: the stylesheet's `.diff` rule has
+  `grid-template-columns:
   minmax(max-content, 1fr)` (jsdom does no layout; the widths are P10-T19's headless check at three
   sizes: every line box as wide as the widest).
 - `a_new_file_starts_at_the_left`: a figure scrolled to 300 px shows another path at 0 and 0.
