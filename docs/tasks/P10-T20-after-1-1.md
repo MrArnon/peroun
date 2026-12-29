@@ -28,6 +28,8 @@ condition that brings it back:
 - An account connection that starts with copies of chosen non-secret files of the owner's own
   configuration folder (memory file, agents, commands, skills; never settings `env` or
   credentials), on the owner's opt-in (spec, A65): when the owner asks after using one.
+- Plan limits before a session's first reply, through the agent library's usage method (spec,
+  A72): when the method is stable and the owner accepts the account service call it makes.
 - Account connections on macOS, if P10-S1 E12 found the keychain entry shared between folders
   (spec, A68): when the agent program names it per folder, or by a credentials file Peroun's
   folder holds.
