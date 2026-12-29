@@ -184,3 +184,102 @@ fn release_workflow_shape() {
         }
     }
 }
+
+/// The job named `name` under `jobs:`.
+fn job<'a>(lines: &[&'a str], name: &str) -> Vec<&'a str> {
+    let at = lines
+        .iter()
+        .position(|l| l.trim_end() == format!("  {name}:"))
+        .unwrap_or_else(|| panic!("the {name} job"));
+    block(lines, at)
+}
+
+/// The step holding the first line that contains `needle`, and where it starts in `lines`.
+fn step<'a>(lines: &[&'a str], needle: &str) -> (usize, Vec<&'a str>) {
+    let at = lines
+        .iter()
+        .position(|l| l.contains(needle))
+        .unwrap_or_else(|| panic!("a step with {needle}"));
+    let start = (0..=at)
+        .rev()
+        .find(|&i| lines[i].trim_start().starts_with("- "))
+        .unwrap();
+    (start, item(lines, at))
+}
+
+#[test]
+fn release_workflow_marks_off_main_tags_prerelease() {
+    let text = workflow();
+    let lines: Vec<&str> = text.lines().collect();
+    let release = job(&lines, "release");
+
+    let (_, checkout) = step(&release, "actions/checkout@");
+    assert!(
+        checkout
+            .iter()
+            .any(|l| key(l).trim_end() == "fetch-depth: 0"),
+        "{checkout:?}"
+    );
+
+    let (create_at, create) = step(&release, "gh release create");
+    let (fetch_at, fetch) = step(&release, "git fetch");
+    let fetch = fetch.join("\n");
+    assert!(fetch.contains("origin main"), "{fetch}");
+    assert!(
+        fetch_at < create_at,
+        "main is fetched before the release is created"
+    );
+
+    let check = "if ! git merge-base --is-ancestor \"$GITHUB_SHA\" origin/main";
+    let from = create
+        .iter()
+        .position(|l| l.trim() == format!("{check}; then"))
+        .unwrap_or_else(|| panic!("{create:?}"));
+    let branch: Vec<&str> = create[from + 1..]
+        .iter()
+        .take_while(|l| l.trim() != "fi")
+        .copied()
+        .collect();
+    let branch = branch.join("\n");
+    for flag in ["--prerelease", "--latest=false"] {
+        assert!(
+            branch.contains(flag),
+            "{flag} on the off-main branch: {branch}"
+        );
+    }
+    let create = create.join("\n");
+    let after = &create[create.find("gh release create").unwrap()..];
+    assert!(after.contains("\"${flags[@]}\""), "{after}");
+}
+
+#[test]
+fn release_workflow_checks_the_windows_installer() {
+    let text = workflow();
+    let lines: Vec<&str> = text.lines().collect();
+    let build = job(&lines, "build");
+
+    let (built_at, _) = step(&build, "npx --no-install tauri build");
+    let (check_at, check) = step(&build, "APP_ASSOCIATE");
+    assert!(built_at < check_at, "the check runs after the build");
+    assert!(
+        check
+            .iter()
+            .any(|l| key(l).trim_end() == "if: runner.os == 'Windows'"),
+        "{check:?}"
+    );
+    let check = check.join("\n");
+    assert!(
+        !check.contains("refs/tags"),
+        "the dry run checks it too: {check}"
+    );
+    assert!(!check.contains("github.ref"), "{check}");
+    for needle in [
+        "installer.nsi",
+        "release/nsis/",
+        "app/src-tauri/windows/open-with.nsh",
+        r"Software\Classes\.",
+        "::error",
+    ] {
+        assert!(check.contains(needle), "{needle}: {check}");
+    }
+}

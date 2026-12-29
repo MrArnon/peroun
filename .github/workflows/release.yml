@@ -171,6 +171,31 @@ jobs:
               --target "$target" --bundles "$BUNDLES"
           done
 
+      # Peroun joins "Open with" only: no installer script may make it a type's default.
+      - name: Check that the Windows installer takes no default
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          scripts=(target/*/release/nsis/**/installer.nsi)
+          if [ "${#scripts[@]}" -eq 0 ]; then
+            echo "::error::no installer.nsi under target/<target>/release/nsis/"
+            exit 1
+          fi
+          status=0
+          for script in "${scripts[@]}" app/src-tauri/windows/open-with.nsh; do
+            echo "checking $script"
+            if grep -nE '!insertmacro[[:space:]]+APP_ASSOCIATE([[:space:]]|$)' "$script"; then
+              echo "::error file=$script::the installer associates a file type (APP_ASSOCIATE)"
+              status=1
+            fi
+            if grep -nE 'WriteRegStr[[:space:]]+[^[:space:]]+[[:space:]]+"Software\\Classes\\\.[^"\\]+"[[:space:]]+""' "$script"; then
+              echo "::error file=$script::the installer writes the default value of a Software\Classes\.<ext> key"
+              status=1
+            fi
+          done
+          exit "$status"
+
       - name: Collect the release files
         shell: bash
         run: |
@@ -240,7 +265,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Fetch main
+        run: git fetch --no-tags origin main
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -279,9 +308,16 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY"
-          --title "Peroun $VERSION"
-          --notes-file notes.md
-          --verify-tag
+        # A tag off main is a pre-release and never the latest, so the download links stay put.
+        run: |
+          flags=()
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag is not on main: published as a pre-release, not the latest."
+            flags=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Peroun $VERSION" \
+            --notes-file notes.md \
+            --verify-tag \
+            "${flags[@]}"
