@@ -162,7 +162,8 @@ this task, so lane B imports them while lane D owns the file.
 - `session_folders_state()` (no arguments; the core reads its index) registered in `lib.rs` over a
   stub
   `app/src-tauri/src/session_folders.rs` that answers `"known"` for every folder (so the list groups
-  as today), with the wrapper `sessionFoldersState` in `api.ts`; `SESSION_FOLDERS_MAX` 2,000 and
+  as today), with the wrapper `sessionFoldersState` in `workspace/sessionFoldersApi.ts`;
+  `SESSION_FOLDERS_MAX` 2,000 and
   `HIDDEN_SESSIONS_MAX` 5,000.
 - `crates/peroun-test-tools/src/lib.rs` declares `agent_env` (stubs `isolated_agent_env(root)` and
   `isolated_agent_env_in(root, real_home, real_agent_dir)` answering an empty list), and
