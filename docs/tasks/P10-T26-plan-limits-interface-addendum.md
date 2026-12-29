@@ -95,9 +95,10 @@ export function PlanLimitsSlot(props: { sessionKey?: string; connection: string;
 ## Record
 
 - **First chunk.** By the gate's measure (`xtask::budget`'s encoder, `flate2` best): 167,494 B at
-  `53ddd4bc`, 167,777 B with this task, so +283 B, 33 B over its 250 B; +297 B once the lazy
-  `PlanLimits` reads `planSeen` and `onPlanSeen` (they are tree-shaken while the stub reads
-  nothing). The lazy `PlanLimits` chunk holds the stub only.
+  `53ddd4bc`, 167,772 B with this task, so +278 B, 28 B over its 250 B; 167,805 B (+311 B) once
+  the lazy `PlanLimits` reads `planSeen` and `onPlanSeen` (they are tree-shaken while the stub
+  reads nothing); chunk-name hashes move each figure by a few bytes. The lazy `PlanLimits` chunk
+  holds the stub only.
 - **Connection kind.** The start parameters carry no connection kind yet, so `profileKind` reads
   an optional `profileKind` start parameter and is `null` without one.
 - **Keyless isolation** (controller's ruling R4): `isolated_agent_env_with(root,
