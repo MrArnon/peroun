@@ -215,10 +215,12 @@ struct Lab {
     dir: tempfile::TempDir,
 }
 
+type FromOut = Box<dyn Fn(&Path) -> Value>;
+
 #[derive(Default)]
 struct Setup {
-    auth_events: Option<Box<dyn Fn(&Path) -> Value>>,
-    description: Option<Box<dyn Fn(&Path) -> Value>>,
+    auth_events: Option<FromOut>,
+    description: Option<FromOut>,
     auth_status: Option<Value>,
     logout: Option<Value>,
 }
