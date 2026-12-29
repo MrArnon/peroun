@@ -176,7 +176,11 @@
 }
 
 .explorer-field {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
   padding-block: 1px;
+  padding-inline-end: 0;
 }
 
 .explorer-field input {

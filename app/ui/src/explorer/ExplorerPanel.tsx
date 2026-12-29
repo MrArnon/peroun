@@ -89,6 +89,7 @@ export function ExplorerPanel(props: ExplorerProps) {
   const mac = currentPlatform() === "mac";
   const panel = useRef<HTMLElement>(null);
   const chooser = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the model changes in place
   const rows = useMemo(() => rowsOf(model), [model, version]);
@@ -157,6 +158,7 @@ export function ExplorerPanel(props: ExplorerProps) {
   const back = (it: Item | null) => {
     setDoing(null);
     if (it) focusOn(it.rel);
+    else opener.current?.focus();
   };
   const ctx = () => ({
     cwd: folder ?? "",
@@ -171,6 +173,8 @@ export function ExplorerPanel(props: ExplorerProps) {
       setPicked({ folder, rel });
       focusOn(rel);
     },
+    open: (rel: string) => setOpen(rel, true),
+    shown: () => items.current.map((r) => r.rel),
     notice: setNotice,
   });
 
@@ -181,7 +185,7 @@ export function ExplorerPanel(props: ExplorerProps) {
       (m) => {
         setMod(m);
         if (act === "delete") {
-          if (it) void m.remove(ctx(), it.rel).then(() => focusOn(it.rel));
+          if (it) void m.remove(ctx(), it.rel).then((gone) => gone || focusOn(it.rel));
           return;
         }
         if ((act === "file" || act === "folder") && it?.kind === "folder") setOpen(it.rel, true);
@@ -189,6 +193,11 @@ export function ExplorerPanel(props: ExplorerProps) {
       },
       (e) => setNotice(messageOf(e)),
     );
+  };
+
+  const fromBar = (el: HTMLElement, act: FileAct) => {
+    opener.current = el;
+    fileAct(act, null);
   };
 
   const moveTo = (it: Item, into: string) =>
@@ -273,7 +282,8 @@ export function ExplorerPanel(props: ExplorerProps) {
     const { act, it } = doing;
     const c = ctx();
     const done = (ok: boolean) => (ok ? setDoing(null) : back(it));
-    const cancel = () => back(it);
+    // Leaving the field for another place keeps focus there.
+    const cancel = (left?: boolean) => (left ? setDoing(null) : back(it));
     if (act === "rename") {
       if (!it) return null;
       const to = (name: string) => (it.parent ? `${it.parent}/${name}` : name);
@@ -339,10 +349,10 @@ export function ExplorerPanel(props: ExplorerProps) {
           {visibleText(baseName(folder))}
           <span aria-hidden="true"> ▾</span>
         </button>
-        <button type="button" onClick={() => fileAct("file", null)}>
+        <button type="button" onClick={(e) => fromBar(e.currentTarget, "file")}>
           New file
         </button>
-        <button type="button" onClick={() => fileAct("folder", null)}>
+        <button type="button" onClick={(e) => fromBar(e.currentTarget, "folder")}>
           New folder
         </button>
         <button type="button" onClick={refresh}>

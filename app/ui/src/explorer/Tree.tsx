@@ -208,7 +208,13 @@ export function Tree(props: Props) {
     }
   };
 
+  // The owner's own input wins over a focus request still waiting for its row.
+  const drop = () => {
+    if (focus) focused.current = focus.n;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
+    drop();
     const it = items[current] as Item | undefined;
     const k = e.key;
     const fileAct = it && props.onAct ? actOf(e, props.mac ?? false) : null;
@@ -249,6 +255,7 @@ export function Tree(props: Props) {
       className="explorer-tree"
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
+        drop();
         const it = itemOf(e);
         if (e.button !== 0 || !it || !onPress) return;
         const n = ++press.current;

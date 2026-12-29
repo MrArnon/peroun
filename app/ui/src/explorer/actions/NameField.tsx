@@ -31,17 +31,19 @@ type Props = {
   whole: boolean;
   depth: number;
   submit: (name: string) => Promise<unknown>;
-  cancel: () => void;
+  // `left` when focus went elsewhere, which keeps it there.
+  cancel: (left?: boolean) => void;
 };
 
 export function NameField(p: Props) {
   const [value, setValue] = useState(p.value);
   const [refused, setRefused] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const line = useId();
   const problem = nameProblem(value);
-  const shown = refused ?? problem;
+  const shown = refused ?? problem ?? (tried && value === "" ? "A name cannot be empty" : null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the field opens
   useEffect(() => {
@@ -53,7 +55,9 @@ export function NameField(p: Props) {
   }, []);
 
   const send = () => {
-    if (busy.current || value === "" || problem) return;
+    if (value === "") return setTried(true);
+    if (busy.current || problem) return;
+    if (value === p.value) return p.cancel();
     busy.current = true;
     // After a success the field is closing, so a late blur cancels nothing.
     p.submit(value).then(
@@ -67,7 +71,7 @@ export function NameField(p: Props) {
   };
 
   return (
-    <div role="none" className="explorer-field" style={{ paddingInlineStart: `${p.depth - 1}em` }}>
+    <fieldset className="explorer-field" style={{ paddingInlineStart: `${p.depth - 1}em` }}>
       <input
         ref={input}
         type="text"
@@ -91,7 +95,7 @@ export function NameField(p: Props) {
           }
         }}
         onBlur={() => {
-          if (!busy.current) p.cancel();
+          if (!busy.current) p.cancel(true);
         }}
       />
       {shown && (
@@ -99,6 +103,6 @@ export function NameField(p: Props) {
           {shown}
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }

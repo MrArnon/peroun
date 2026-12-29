@@ -49,6 +49,8 @@ export function MoveList(p: Props) {
       aria-modal="true"
       className="explorer-move"
       onKeyDown={(e) => {
+        // The filter is its only stop, so Tab stays in the dialog.
+        if (e.key === "Tab") return e.preventDefault();
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
