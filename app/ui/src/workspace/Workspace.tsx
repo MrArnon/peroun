@@ -350,7 +350,6 @@ export function Workspace() {
   const refocusTab = useRef<string | null>(null);
   const closedKeys = useRef(new Set<string>());
   const problems = useSyncExternalStore(mcpWatch.subscribe, () => mcpWatch.problemCount());
-  useEffect(() => mcpWatch.clear, []);
   const openCommandTerminal = useCallback((ptyId: string, title: string) => {
     dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
   }, []);
@@ -403,16 +402,10 @@ export function Workspace() {
   useEffect(() => {
     let stop = () => {};
     let alive = true;
-    const tabOf = (ptyId: string) => {
-      const s = current.current;
-      const t = s.tabs.find((x) => x.id === `pty:${ptyId}`);
-      if (t?.kind !== "terminal") return null;
-      return { title: t.title ?? "Terminal", visible: s.panes.some((p) => p.active === t.id) };
-    };
     whenIdle(() =>
       import("./terminalNotify").then(
         (m) => {
-          if (alive) stop = m.start({ dispatch, tabOf });
+          if (alive) stop = m.start(dispatch, () => current.current);
         },
         () => {},
       ),
@@ -857,12 +850,8 @@ export function Workspace() {
           attempt(async () => {
             if (old.model) await agentSetModel(next, old.model);
             if (old.effort) await agentSetEffort(next, old.effort);
-          })
-            .catch(() => {})
-            .then(async () => {
-              for (const text of texts) await agentPrompt(next, text);
-            })
-            .catch((e) => fail(paneId, e));
+            for (const text of texts) await agentPrompt(next, text);
+          }).catch(() => {});
         },
         (e) => fail(paneId, e),
       );

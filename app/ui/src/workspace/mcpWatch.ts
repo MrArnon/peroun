@@ -26,10 +26,6 @@ export const setFromReady = (key: string, _cwd: string, servers: readonly LiveMc
 export const setFromStatus = (key: string, _cwd: string, servers: readonly LiveMcp[]) =>
   put(key, servers);
 export const dropSession = (key: string) => put(key, null);
-// The workspace's sessions end with it.
-export const clear = () => {
-  for (const key of [...rows.keys()]) put(key, null);
-};
 export const problemCount = () => count;
 
 /** Each server with a problem, once, with the first status seen. */
@@ -40,9 +36,11 @@ export function problems(): LiveMcp[] {
   return [...seen.values()];
 }
 
+// The workspace subscribes for its life; its sessions end with it.
 export function subscribe(cb: () => void): () => void {
   listeners.add(cb);
   return () => {
     listeners.delete(cb);
+    if (listeners.size === 0) for (const key of [...rows.keys()]) put(key, null);
   };
 }

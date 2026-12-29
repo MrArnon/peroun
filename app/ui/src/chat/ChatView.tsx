@@ -275,11 +275,10 @@ function ChatSession({
   const onRetry = useCallback(() => agentAuthenticate(sessionKey, ""), [sessionKey]);
   const restart = useRef(onRestart);
   restart.current = onRestart;
-  const onSignedIn = useCallback(() => {
-    const texts = store.get(sessionKey).returnedTexts ?? [];
-    dispatch({ kind: "returnedTaken" });
-    restart.current?.(texts);
-  }, [store, sessionKey, dispatch]);
+  const onSignedIn = useCallback(
+    () => restart.current?.(store.get(sessionKey).returnedTexts),
+    [store, sessionKey],
+  );
   const openTerminal = useContext(TerminalOpener);
   const onSignInTerminal = useCallback(
     (methodId: string) =>

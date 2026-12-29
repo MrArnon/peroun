@@ -600,14 +600,13 @@ function setAttention(state: WorkspaceState, key: string, next: Attention | null
 function settleAttention(state: WorkspaceState): WorkspaceState {
   const keys = Object.keys(state.attention);
   if (keys.length === 0) return state;
-  const shown = shownKey(state);
-  const shownId = state.panes.find((p) => p.id === state.focus)?.active;
+  const shown = state.panes.find((p) => p.id === state.focus)?.active;
   const ids = new Set(state.tabs.map((t) => t.id));
-  const kept = keys.filter((k) =>
-    k.startsWith("pty:")
-      ? ids.has(k) && k !== shownId
-      : ids.has(`chat:${k}`) && (k !== shown || state.attention[k] === "needsYou"),
-  );
+  // A terminal's key is its tab's id; its mark clears once shown.
+  const kept = keys.filter((k) => {
+    const id = k.startsWith("pty:") ? k : `chat:${k}`;
+    return ids.has(id) && (id !== shown || (id !== k && state.attention[k] === "needsYou"));
+  });
   if (kept.length === keys.length) return state;
   return { ...state, attention: Object.fromEntries(kept.map((k) => [k, state.attention[k]])) };
 }
@@ -802,31 +801,34 @@ function retarget(
   state: WorkspaceState,
   a: Extract<Action, { type: "retargetViewer" }>,
 ): WorkspaceState {
-  const ids = new Map<string, string>();
-  const tabs = state.tabs.map((t) => {
-    if (t.kind !== "viewer" || (a.tab && t.id !== a.tab)) return t;
-    const rest = t.path.slice(a.from.length);
-    if (!t.path.startsWith(a.from) || !/^([\\/]|$)/.test(rest)) return t;
-    const path = a.to + rest;
-    ids.set(t.id, viewerTabId(path));
-    return { ...t, id: viewerTabId(path), path, title: lastSegment(path) };
-  });
-  if (!ids.size) return state;
-  const taken = new Set(ids.values());
-  const gone = (id: string) => taken.has(id) && !ids.has(id);
-  let panes = state.panes;
-  for (const id of state.tabs.map((t) => t.id).filter(gone))
-    panes = panes.map((p) => withoutTab(p, id));
-  panes = panes.map((p) => ({
-    ...p,
-    tabs: p.tabs.map((id) => ids.get(id) ?? id),
-    active: p.active && (ids.get(p.active) ?? p.active),
-  }));
-  const kept = tabs.filter((_, i) => !gone(state.tabs[i]?.id ?? ""));
-  const next = dropEmptied({ ...state, tabs: kept, panes }, state.panes);
+  const paths = new Map<string, string>();
+  for (const t of state.tabs) {
+    const rest = t.kind === "viewer" ? t.path.slice(a.from.length) : "";
+    if (t.kind === "viewer" && (!a.tab || t.id === a.tab) && t.path.startsWith(a.from))
+      if (/^([\\/]|$)/.test(rest)) paths.set(t.id, a.to + rest);
+  }
+  if (!paths.size) return state;
+  let s = state;
+  for (const path of paths.values())
+    if (!paths.has(viewerTabId(path))) s = removeTab(s, viewerTabId(path));
+  const idOf = (id: string) => {
+    const path = paths.get(id);
+    return path === undefined ? id : viewerTabId(path);
+  };
+  s = {
+    ...s,
+    tabs: s.tabs.map((t) => {
+      const path = paths.get(t.id);
+      return path === undefined ? t : { ...t, id: idOf(t.id), path, title: lastSegment(path) };
+    }),
+    panes: s.panes.map((p) => ({
+      ...p,
+      tabs: p.tabs.map(idOf),
+      active: p.active && idOf(p.active),
+    })),
+  };
   // Save As moves the tab in front; it stays there.
-  const shown = a.tab && ids.get(a.tab);
-  return shown ? step(next, { type: "activate", tabId: shown }) : next;
+  return a.tab && paths.has(a.tab) ? step(s, { type: "activate", tabId: idOf(a.tab) }) : s;
 }
 
 // One tab per file: opening it again shows that tab at the new line and mode; edit mode stays.
