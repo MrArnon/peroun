@@ -1,0 +1,25 @@
+{
+  "frames": [
+    {
+      "atMs": 166,
+      "type": "system",
+      "subtype": "init",
+      "apiKeySource": "none"
+    },
+    {
+      "atMs": 190,
+      "type": "assistant",
+      "error": "authentication_failed",
+      "text": "Not logged in · Please run /login"
+    },
+    {
+      "atMs": 193,
+      "type": "result",
+      "subtype": "success",
+      "is_error": true,
+      "result": "Not logged in · Please run /login"
+    }
+  ],
+  "modelRequests": 0,
+  "firstMessage": "kept in the session's transcript, never answered"
+}

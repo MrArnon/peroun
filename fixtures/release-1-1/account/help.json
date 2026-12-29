@@ -1,0 +1,17 @@
+{
+  "auth": [
+    "login [options]   Sign in to your <service> account",
+    "logout [options]  Log out from your <service> account",
+    "status [options]  Show authentication status"
+  ],
+  "login": [
+    "--claudeai       Use the subscription (default)",
+    "--console        Use the developer console (usage billing) instead of the subscription",
+    "--email <email>  Fill in the email address on the login page",
+    "--sso            Log in with SSO"
+  ],
+  "status": [
+    "--json      Output as JSON (default)",
+    "--text      Output as plain text"
+  ]
+}

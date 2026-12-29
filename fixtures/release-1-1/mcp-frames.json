@@ -1,0 +1,173 @@
+{
+  "agent": "the installed default agent, 2.1.358, through the agent library 0.3.353",
+  "server": "a plugin's stdio server that exits 1 until a flag file exists",
+  "ownRetry": "two starts within 30 ms at the session's start, then none: no change in 6.6 s without a reconnect",
+  "oneSession": [
+    {
+      "atMs": 124,
+      "frame": "ready",
+      "mcpServers": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "source": "plugin"
+        }
+      ]
+    },
+    {
+      "atMs": 206,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "atMs": 5219,
+      "ask": "status",
+      "note": "every second for 5 s, the same answer",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "atMs": 6722,
+      "ask": "status",
+      "note": "1.5 s after the server can start, no reconnect",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "atMs": 6783,
+      "ask": "reconnect",
+      "name": "plugin:sample-plugin:flaky",
+      "answeredInMs": 60
+    },
+    {
+      "atMs": 6784,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "connected"
+        }
+      ]
+    },
+    {
+      "atMs": 6787,
+      "frame": "ready",
+      "note": "the second turn's frame carries the status of that moment",
+      "mcpServers": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "connected",
+          "source": "plugin"
+        }
+      ]
+    }
+  ],
+  "twoSessions": [
+    {
+      "session": "A",
+      "atMs": 139,
+      "frame": "ready",
+      "mcpServers": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "source": "plugin"
+        }
+      ]
+    },
+    {
+      "session": "B",
+      "atMs": 139,
+      "frame": "ready",
+      "mcpServers": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "source": "plugin"
+        }
+      ]
+    },
+    {
+      "session": "A",
+      "atMs": 207,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "session": "B",
+      "atMs": 207,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "session": "A",
+      "atMs": 243,
+      "ask": "reconnect",
+      "name": "plugin:sample-plugin:flaky"
+    },
+    {
+      "session": "A",
+      "atMs": 243,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "connected"
+        }
+      ]
+    },
+    {
+      "session": "B",
+      "atMs": 243,
+      "ask": "status",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    },
+    {
+      "session": "B",
+      "atMs": 3246,
+      "ask": "status",
+      "note": "3 s later, B was never reconnected",
+      "answer": [
+        {
+          "name": "plugin:sample-plugin:flaky",
+          "status": "failed",
+          "error": "Connection closed"
+        }
+      ]
+    }
+  ]
+}

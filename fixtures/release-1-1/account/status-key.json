@@ -1,0 +1,21 @@
+{
+  "args": [
+    "auth",
+    "status"
+  ],
+  "exit": 0,
+  "env": {
+    "ANTHROPIC_API_KEY": "FAKE_KEY_sample_0000"
+  },
+  "json": {
+    "loggedIn": true,
+    "authMethod": "api_key",
+    "apiProvider": "firstParty",
+    "analyticsDisabled": true,
+    "projectsDirectory": "/work/config/projects",
+    "configDirectory": "/work/config",
+    "loginExpiresAt": null,
+    "consoleProfileSignInOffered": true,
+    "apiKeySource": "ANTHROPIC_API_KEY"
+  }
+}

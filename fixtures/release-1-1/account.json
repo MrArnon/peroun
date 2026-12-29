@@ -1,0 +1,83 @@
+{
+  "library": "@agentclientprotocol/sdk 2.15.0 (2026-12-11), schema/v1/schema.json",
+  "stable": [
+    "auth/status",
+    "auth/status_update",
+    "logout",
+    "authenticate",
+    "AuthMethod type terminal",
+    "clientCapabilities.auth.terminal"
+  ],
+  "initializeResponseAgentCapabilities": {
+    "auth": {
+      "status": {},
+      "logout": {}
+    }
+  },
+  "clientCapabilities": {
+    "auth": {
+      "terminal": true
+    }
+  },
+  "authMethods": [
+    {
+      "id": "sample-agent-login",
+      "name": "Sample sign-in",
+      "description": "Signs in through the sample service."
+    },
+    {
+      "type": "terminal",
+      "id": "sample-terminal-login",
+      "name": "Sign in in a terminal",
+      "description": null,
+      "args": [
+        "--sample-login"
+      ],
+      "env": {
+        "SAMPLE_LOGIN_MODE": "terminal"
+      }
+    }
+  ],
+  "requests": {
+    "authStatus": {
+      "method": "auth/status",
+      "params": {}
+    },
+    "logout": {
+      "method": "logout",
+      "params": {}
+    }
+  },
+  "answers": {
+    "authenticated": {
+      "state": "authenticated",
+      "accounts": [
+        {
+          "label": "Sample plan",
+          "description": "Sample account",
+          "active": true
+        }
+      ]
+    },
+    "unauthenticated": {
+      "state": "unauthenticated"
+    },
+    "notRequired": {
+      "state": "not_required"
+    },
+    "unknown": {
+      "state": "unknown"
+    },
+    "future": {
+      "state": "_sample_future_state"
+    },
+    "logout": {}
+  },
+  "notification": {
+    "method": "auth/status_update",
+    "params": {
+      "state": "unauthenticated",
+      "accounts": []
+    }
+  }
+}

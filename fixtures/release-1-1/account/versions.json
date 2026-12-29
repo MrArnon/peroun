@@ -1,0 +1,19 @@
+{
+  "recognised": [
+    "2.1.358"
+  ],
+  "commands": {
+    "login": [
+      "auth",
+      "login"
+    ],
+    "status": [
+      "auth",
+      "status"
+    ],
+    "logout": [
+      "auth",
+      "logout"
+    ]
+  }
+}

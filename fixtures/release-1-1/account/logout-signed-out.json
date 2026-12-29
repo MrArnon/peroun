@@ -1,0 +1,10 @@
+{
+  "args": [
+    "auth",
+    "logout"
+  ],
+  "exit": 0,
+  "lines": [
+    "Successfully logged out from your <service> account."
+  ]
+}

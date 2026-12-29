@@ -1,0 +1,7 @@
+{
+  "root": false,
+  "extends": "//",
+  "files": {
+    "includes": ["**", "!**/*.md", "!*.json", "!account/*.json", "biome.json"]
+  }
+}

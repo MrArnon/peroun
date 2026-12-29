@@ -1,0 +1,482 @@
+{
+  "git": "2.54.0",
+  "read": "stdout and stderr through one pipe, in the order git wrote them",
+  "cases": {
+    "preCommitFails": {
+      "hook": "pre-commit",
+      "hookScript": [
+        "echo 'out line 1'",
+        "echo 'err line 1' >&2",
+        "echo 'out line 2'",
+        "echo 'err line 2' >&2",
+        "exit 1"
+      ],
+      "args": [
+        "commit",
+        "-F",
+        "-"
+      ],
+      "exit": 1,
+      "lines": [
+        "out line 1",
+        "err line 1",
+        "out line 2",
+        "err line 2"
+      ],
+      "gitNamesTheHook": false,
+      "sameThroughHooksPath": true
+    },
+    "commitMsgFails": {
+      "hook": "commit-msg",
+      "hookScript": [
+        "echo 'message refused' >&2",
+        "exit 1"
+      ],
+      "args": [
+        "commit",
+        "-F",
+        "-"
+      ],
+      "exit": 1,
+      "lines": [
+        "message refused"
+      ],
+      "gitNamesTheHook": false,
+      "sameThroughHooksPath": true
+    },
+    "hookNotExecutable": {
+      "hook": "pre-commit",
+      "args": [
+        "commit",
+        "-F",
+        "-"
+      ],
+      "exit": 0,
+      "lines": [
+        "hint: The '.git/hooks/pre-commit' hook was ignored because it's not set as executable.",
+        "hint: You can disable this warning with `git config set advice.ignoredHook false`.",
+        "[main 0000001] Sample subject",
+        " 1 file changed, 1 insertion(+)"
+      ]
+    },
+    "emptyMessage": {
+      "args": [
+        "commit",
+        "-F",
+        "-"
+      ],
+      "stdin": "",
+      "exit": 1,
+      "lines": [
+        "Aborting commit due to empty commit message."
+      ],
+      "note": "with -F the message is cleaned of white space only: a line starting with # is kept and commits"
+    },
+    "prePushFails": {
+      "hook": "pre-push",
+      "hookScript": [
+        "echo 'pre-push says no' >&2",
+        "exit 1"
+      ],
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--end-of-options",
+        "origin",
+        "HEAD:refs/heads/main"
+      ],
+      "exit": 1,
+      "lines": [
+        "pre-push says no",
+        "error: failed to push some refs to '/work/remotes/sample.git'"
+      ],
+      "gitNamesTheHook": false,
+      "sameThroughHooksPath": true
+    },
+    "pushRejectedFetchFirst": {
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--end-of-options",
+        "origin",
+        "HEAD:refs/heads/main"
+      ],
+      "exit": 1,
+      "lines": [
+        "To /work/remotes/sample.git",
+        " ! [rejected]        HEAD -> main (fetch first)",
+        "error: failed to push some refs to '/work/remotes/sample.git'",
+        "hint: Updates were rejected because the remote contains work that you do not",
+        "hint: have locally. This is usually caused by another repository pushing to",
+        "hint: the same ref. If you want to integrate the remote changes, use",
+        "hint: 'git pull' before pushing again.",
+        "hint: See the 'Note about fast-forwards' in 'git push --help' for details."
+      ]
+    },
+    "pushRejectedNonFastForward": {
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--end-of-options",
+        "origin",
+        "HEAD:refs/heads/main"
+      ],
+      "exit": 1,
+      "lines": [
+        "To /work/remotes/sample.git",
+        " ! [rejected]        HEAD -> main (non-fast-forward)",
+        "error: failed to push some refs to '/work/remotes/sample.git'",
+        "hint: Updates were rejected because the tip of your current branch is behind",
+        "hint: its remote counterpart. If you want to integrate the remote changes,",
+        "hint: use 'git pull' before pushing again.",
+        "hint: See the 'Note about fast-forwards' in 'git push --help' for details."
+      ]
+    },
+    "pushWithMirrorConfigured": {
+      "config": {
+        "remote.origin.mirror": "true"
+      },
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--end-of-options",
+        "origin",
+        "HEAD:refs/heads/main"
+      ],
+      "exit": 128,
+      "lines": [
+        "fatal: --mirror can't be combined with refspecs"
+      ]
+    },
+    "publishNewBranch": {
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--set-upstream",
+        "--end-of-options",
+        "origin",
+        "HEAD:refs/heads/sample-branch"
+      ],
+      "exit": 0,
+      "lines": [
+        "To /work/remotes/sample.git",
+        " * [new branch]      HEAD -> sample-branch",
+        "branch 'sample-branch' set up to track 'origin/sample-branch'."
+      ]
+    },
+    "pullDiverged": {
+      "config": {
+        "pull.rebase": "true",
+        "pull.ff": "false"
+      },
+      "args": [
+        "pull",
+        "--no-rebase",
+        "--ff-only"
+      ],
+      "exit": 128,
+      "lines": [
+        "hint: Diverging branches can't be fast-forwarded, you need to either:",
+        "hint:",
+        "hint: \tgit merge --no-ff",
+        "hint:",
+        "hint: or:",
+        "hint:",
+        "hint: \tgit rebase",
+        "hint:",
+        "hint: Disable this message with \"git config set advice.diverging false\"",
+        "fatal: Not possible to fast-forward, aborting."
+      ]
+    },
+    "pullFastForwards": {
+      "config": {
+        "pull.rebase": "true",
+        "pull.ff": "false"
+      },
+      "args": [
+        "pull",
+        "--no-rebase",
+        "--ff-only"
+      ],
+      "exit": 0,
+      "lines": [
+        "Updating 0000001..0000002",
+        "Fast-forward",
+        " o.txt | 1 +",
+        " 1 file changed, 1 insertion(+)",
+        " create mode 100644 o.txt"
+      ],
+      "note": "the flags win over pull.rebase and pull.ff: a fast-forward and no merge commit"
+    },
+    "pullNoUpstream": {
+      "args": [
+        "pull",
+        "--no-rebase",
+        "--ff-only"
+      ],
+      "exit": 1,
+      "lines": [
+        "There is no tracking information for the current branch.",
+        "Please specify which branch you want to merge with.",
+        "See git-pull(1) for details.",
+        "",
+        "    git pull <remote> <branch>",
+        "",
+        "If you wish to set tracking information for this branch you can do so with:",
+        "",
+        "    git branch --set-upstream-to=origin/<branch> sample-branch",
+        ""
+      ]
+    },
+    "credentialPromptRefused": {
+      "env": {
+        "GIT_TERMINAL_PROMPT": "0"
+      },
+      "server": "127.0.0.1 answering 401 with WWW-Authenticate: Basic",
+      "args": [
+        "push",
+        "--no-follow-tags",
+        "--recurse-submodules=no",
+        "--end-of-options",
+        "http://127.0.0.1:40000/sample.git",
+        "HEAD:refs/heads/main"
+      ],
+      "exit": 128,
+      "lines": [
+        "fatal: could not read Username for 'http://127.0.0.1:40000': terminal prompts disabled"
+      ],
+      "elapsedMs": 52
+    },
+    "sshPermissionDenied": {
+      "env": {
+        "GIT_SSH_COMMAND": "<fake ssh>",
+        "SSH_ASKPASS_REQUIRE": "never"
+      },
+      "stdin": "closed",
+      "session": "new",
+      "exit": 128,
+      "lines": [
+        "Permission denied (publickey).",
+        "fatal: Could not read from remote repository.",
+        "",
+        "Please make sure you have the correct access rights",
+        "and the repository exists."
+      ],
+      "elapsedMs": 254
+    },
+    "sshHostKeyFailed": {
+      "env": {
+        "GIT_SSH_COMMAND": "<fake ssh>",
+        "SSH_ASKPASS_REQUIRE": "never"
+      },
+      "stdin": "closed",
+      "session": "new",
+      "exit": 128,
+      "lines": [
+        "Host key verification failed.",
+        "fatal: Could not read from remote repository.",
+        "",
+        "Please make sure you have the correct access rights",
+        "and the repository exists."
+      ],
+      "elapsedMs": 51
+    },
+    "sshPassphraseAsked": {
+      "env": {
+        "GIT_SSH_COMMAND": "<fake ssh reading /dev/tty>",
+        "SSH_ASKPASS_REQUIRE": "never"
+      },
+      "stdin": "closed",
+      "session": "new",
+      "exit": 128,
+      "lines": [
+        "Enter passphrase for key '/work/keys/id_sample': <fake ssh>: line 3: /dev/tty: Device not configured",
+        "",
+        "sample@example.invalid: Permission denied (publickey).",
+        "fatal: Could not read from remote repository.",
+        "",
+        "Please make sure you have the correct access rights",
+        "and the repository exists."
+      ],
+      "elapsedMs": 65,
+      "note": "a prompt read from the terminal fails at once in a new session; one read from standard input would wait on git's pipe"
+    },
+    "switchOverLocalChanges": {
+      "args": [
+        "switch",
+        "--no-guess",
+        "--end-of-options",
+        "other"
+      ],
+      "exit": 1,
+      "lines": [
+        "error: Your local changes to the following files would be overwritten by checkout:",
+        "\to.txt",
+        "Please commit your changes or stash them before you switch branches.",
+        "Aborting"
+      ]
+    },
+    "switchDashName": {
+      "args": [
+        "switch",
+        "--no-guess",
+        "--end-of-options",
+        "-dash"
+      ],
+      "exit": 128,
+      "lines": [
+        "fatal: invalid reference: -dash"
+      ],
+      "note": "--end-of-options is accepted; the name is read as a name"
+    },
+    "busyIndexLock": {
+      "args": [
+        "commit",
+        "-F",
+        "-"
+      ],
+      "exit": 128,
+      "lines": [
+        "fatal: Unable to create '/work/sample/.git/index.lock': File exists.",
+        "",
+        "Another git process seems to be running in this repository, or the lock file may be stale"
+      ]
+    },
+    "timeoutStopped": {
+      "hook": "pre-commit",
+      "hookScript": [
+        "sleep 60 &",
+        "wait"
+      ],
+      "stoppedAfterMs": 2000,
+      "exit": "signal 9",
+      "lines": [],
+      "hookEnded": true,
+      "hookChildEnded": true,
+      "indexLockLeft": false,
+      "note": "the process group (and the session wrapper) ends git, the hook and its child; no lock stays"
+    },
+    "applySkippedOutsideTop": {
+      "args": [
+        "apply",
+        "--cached",
+        "-v",
+        "<patch>"
+      ],
+      "cwd": "a subfolder",
+      "exit": 0,
+      "lines": [
+        "Skipped patch 'f.txt'."
+      ],
+      "note": "from a subfolder git skips the path and exits 0; run in the top folder"
+    },
+    "applyChangedFile": {
+      "args": [
+        "apply",
+        "-R",
+        "<patch>"
+      ],
+      "exit": 1,
+      "lines": [
+        "error: patch failed: f.txt:1",
+        "error: f.txt: patch does not apply"
+      ]
+    },
+    "applyMarkerDropped": {
+      "args": [
+        "apply",
+        "--cached",
+        "--check",
+        "<patch without the no-newline marker>"
+      ],
+      "exit": 1,
+      "lines": [
+        "error: patch failed: nonl.txt:1",
+        "error: nonl.txt: patch does not apply"
+      ]
+    },
+    "noLazyFetch": {
+      "env": {
+        "GIT_NO_LAZY_FETCH": "1"
+      },
+      "args": [
+        "log",
+        "-1",
+        "--stat"
+      ],
+      "exit": 128,
+      "lines": [
+        "warning: lazy fetching disabled; some objects may not be available",
+        "fatal: could not fetch <blob> from promisor remote"
+      ]
+    }
+  },
+  "checkRefFormatBranch": {
+    "feature/one": {
+      "exit": 0,
+      "out": "feature/one"
+    },
+    "bad..name": {
+      "exit": 128,
+      "out": "fatal: 'bad..name' is not a valid branch name"
+    },
+    "has space": {
+      "exit": 128,
+      "out": "fatal: 'has space' is not a valid branch name"
+    },
+    "-starts-with-dash": {
+      "exit": 128,
+      "out": "fatal: '-starts-with-dash' is not a valid branch name"
+    },
+    "@{-1}": {
+      "exit": 0,
+      "out": "<the previous branch's name>"
+    },
+    "HEAD": {
+      "exit": 128,
+      "out": "fatal: 'HEAD' is not a valid branch name"
+    },
+    "ends.lock": {
+      "exit": 128,
+      "out": "fatal: 'ends.lock' is not a valid branch name"
+    },
+    "@{upstream}": {
+      "exit": 128,
+      "out": "fatal: '@{upstream}' is not a valid branch name"
+    }
+  },
+  "revListLeftRight": {
+    "args": [
+      "rev-list",
+      "--left-right",
+      "--count",
+      "@{upstream}...HEAD"
+    ],
+    "out": "1\t1",
+    "order": [
+      "behind",
+      "ahead"
+    ]
+  },
+  "timingsMs": {
+    "commitWithTrivialHook": [
+      207,
+      23,
+      19,
+      20,
+      19
+    ],
+    "pushToLocalBare": [
+      50,
+      38,
+      35,
+      37,
+      36
+    ]
+  }
+}

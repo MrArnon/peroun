@@ -1,0 +1,25 @@
+{
+  "args": [
+    "auth",
+    "login",
+    "--console"
+  ],
+  "pty": false,
+  "lines": [
+    "Opening browser to sign in…",
+    "If the browser didn't open, visit:",
+    "https://example.invalid/oauth/authorize?<query>",
+    "Paste code here if prompted > "
+  ],
+  "host": "the console's own host",
+  "queryKeys": [
+    "client_id",
+    "code",
+    "code_challenge",
+    "code_challenge_method",
+    "redirect_uri",
+    "response_type",
+    "scope",
+    "state"
+  ]
+}

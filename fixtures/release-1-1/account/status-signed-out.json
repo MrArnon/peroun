@@ -1,0 +1,20 @@
+{
+  "args": [
+    "auth",
+    "status"
+  ],
+  "exit": 1,
+  "json": {
+    "loggedIn": false,
+    "authMethod": "none",
+    "apiProvider": "firstParty",
+    "analyticsDisabled": true,
+    "projectsDirectory": "/work/config/projects",
+    "configDirectory": "/work/config",
+    "loginExpiresAt": null,
+    "consoleProfileSignInOffered": true
+  },
+  "text": [
+    "Not logged in. Run claude auth login to authenticate."
+  ]
+}
