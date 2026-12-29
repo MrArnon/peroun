@@ -141,6 +141,10 @@ export type Recheck = typeof import("../../src/workspace/mcpRecheck");
 
 // A fresh store and asker; the api modules load first so their mocks are set up before the asks.
 export const fresh = async (): Promise<{ watch: Watch; recheck: Recheck }> => {
+  // A module mocked by a factory outlives resetModules; registered again, it loads anew.
+  vi.doMock("../../src/workspace/mcpRecheck", async (importOriginal) =>
+    singleRecheck(await importOriginal<Recheck>()),
+  );
   vi.resetModules();
   await import("../../src/api");
   await import("../../src/extensions/api");
