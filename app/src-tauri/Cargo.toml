@@ -59,6 +59,7 @@ nix = { version = "0.30", default-features = false, features = ["process", "sign
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+peroun-test-tools = { path = "../../crates/peroun-test-tools" }
 
 [lints]
 workspace = true
