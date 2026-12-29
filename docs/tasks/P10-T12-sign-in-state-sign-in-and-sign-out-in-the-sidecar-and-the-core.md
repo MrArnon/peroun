@@ -63,7 +63,8 @@ E5's rulings and `fixtures/release-1-1/account.json`.
   through `EditConsent::confirm_run`: "Sign in to `<agent command>` in a terminal tab:", the
   command line word for word, the variables it sets, "It runs as you.", "Run" and "Cancel", within
   `confirm_fits` (else "This sign-in command is too long to show"). On "Run" the terminal opens
-  through `PtyHub::open_command`, titled "Sign in: `<agent command>`", in the session's folder,
+  through `PtyHub::open_command` with `Runs::Agent` (spec, A58), titled "Sign in: `<agent
+  command>`", in the session's folder,
   and the command answers `TerminalOpened { ptyId, title }`; "Cancel" answers `null` and starts
   nothing.
 - `agents_sign_in_terminal(id, methodId)` does the same for a method of a description the core made
