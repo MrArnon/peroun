@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use peroun_lib::{Emit, PtyEvent, PtyHub, PtySpec};
+use peroun_lib::{Emit, PtyEvent, PtyHub, PtySpec, Runs};
 
 // ConPTY asks for the cursor position and holds its output until a terminal answers.
 const CURSOR_QUERY: &str = "\x1b[6n";
@@ -115,7 +115,9 @@ fn listed_exit(hub: &PtyHub, id: &str) -> Option<i32> {
 fn a_session_terminal_answers_input_and_reports_its_exit_code() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
-    let id = hub.open_session("s-portable", spec(&[]), emit).unwrap();
+    let id = hub
+        .open_session("s-portable", spec(&[]), emit, Runs::Agent)
+        .unwrap();
     hub.resize(&id, 100, 30).unwrap();
     out.wait_for(&hub, &id, "ready");
 
@@ -144,7 +146,7 @@ fn output_and_exit_before_the_first_resize_are_held_for_it() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
     let id = hub
-        .open_session("s-early", spec(&["early", "4"]), emit)
+        .open_session("s-early", spec(&["early", "4"]), emit, Runs::Agent)
         .unwrap();
 
     assert_eq!(listed_exit(&hub, &id), Some(4));
@@ -171,10 +173,12 @@ fn command_terminals_report_to_the_command_sink_with_their_title() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
     hub.set_command_emit(emit);
-    let command = hub.open_command(spec(&[]), "Install: demo".into()).unwrap();
+    let command = hub
+        .open_command(spec(&[]), "Install: demo".into(), Runs::Shell)
+        .unwrap();
     let (session_emit, session_out) = sink();
     let session = hub
-        .open_session("s-plain", spec(&[]), session_emit)
+        .open_session("s-plain", spec(&[]), session_emit, Runs::Agent)
         .unwrap();
     hub.resize(&command, 80, 24).unwrap();
     out.wait_for(&hub, &command, "ready");
@@ -204,7 +208,9 @@ fn a_command_that_cannot_start_names_its_program() {
     let missing = dir.path().join("no-such-program");
     let mut bad = spec(&[]);
     bad.program = missing.clone();
-    let err = hub.open_command(bad, "Install: demo".into()).unwrap_err();
+    let err = hub
+        .open_command(bad, "Install: demo".into(), Runs::Shell)
+        .unwrap_err();
     assert!(
         err.starts_with(&format!("could not start {}: ", missing.display())),
         "{err}"
@@ -226,7 +232,9 @@ fn unknown_terminals_and_bad_input_are_refused() {
     hub.close("pty-404");
 
     let (emit, out) = sink();
-    let id = hub.open_session("s-bad", spec(&[]), emit).unwrap();
+    let id = hub
+        .open_session("s-bad", spec(&[]), emit, Runs::Agent)
+        .unwrap();
     hub.resize(&id, 80, 24).unwrap();
     out.wait_for(&hub, &id, "ready");
     assert!(hub.write(&id, "not base64!").is_err());
@@ -246,7 +254,7 @@ fn close_all_stops_every_terminal() {
     for n in 0..3 {
         let (emit, out) = sink();
         let id = hub
-            .open_session(&format!("s-{n}"), spec(&[]), emit)
+            .open_session(&format!("s-{n}"), spec(&[]), emit, Runs::Agent)
             .unwrap();
         hub.resize(&id, 80, 24).unwrap();
         out.wait_for(&hub, &id, "ready");

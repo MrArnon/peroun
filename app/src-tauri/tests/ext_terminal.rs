@@ -8,7 +8,7 @@ use peroun_lib::{
     Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, JobError, Runner,
 };
 #[cfg(unix)]
-use peroun_lib::{Emit, PtyHub, PtySpec};
+use peroun_lib::{Emit, PtyHub, PtySpec, Runs};
 
 const PROGRAM: &str = "/fake/bin/agent";
 
@@ -205,9 +205,13 @@ fn pty_info_has_title() {
         rows: 24,
     };
     let hub = PtyHub::default();
-    let command = hub.open_command(spec(), "Install: a".to_string()).unwrap();
+    let command = hub
+        .open_command(spec(), "Install: a".to_string(), Runs::Shell)
+        .unwrap();
     let emit: Emit = Arc::new(|_| {});
-    let resumed = hub.open_session("s-resume", spec(), emit).unwrap();
+    let resumed = hub
+        .open_session("s-resume", spec(), emit, Runs::Agent)
+        .unwrap();
 
     let listed = hub.list();
     let titled = listed

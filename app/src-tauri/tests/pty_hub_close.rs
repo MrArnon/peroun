@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use peroun_lib::{Emit, PtyHub, PtySpec};
+use peroun_lib::{Emit, PtyHub, PtySpec, Runs};
 
 fn sh(script: &str) -> PtySpec {
     PtySpec {
@@ -39,7 +39,9 @@ fn close_kills_child_while_writer_is_blocked() {
     let script = format!("echo $$ > '{}'; exec sleep 60", pid_file.display());
     let hub = PtyHub::default();
     let emit: Emit = Arc::new(|_| {});
-    let id = hub.open_session("s", sh(&script), emit).unwrap();
+    let id = hub
+        .open_session("s", sh(&script), emit, Runs::Agent)
+        .unwrap();
     hub.resize(&id, 80, 24).unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -68,7 +70,9 @@ fn close_kills_child_while_writer_is_blocked() {
 fn write_queue_is_bounded() {
     let hub = PtyHub::default();
     let emit: Emit = Arc::new(|_| {});
-    let id = hub.open_session("s", sh("exec sleep 60"), emit).unwrap();
+    let id = hub
+        .open_session("s", sh("exec sleep 60"), emit, Runs::Agent)
+        .unwrap();
     hub.resize(&id, 80, 24).unwrap();
 
     let err = flood(&hub, &id, 20_000).expect("queue never filled");
@@ -80,7 +84,9 @@ fn write_queue_is_bounded() {
 fn write_to_exited_terminal_fails() {
     let hub = PtyHub::default();
     let emit: Emit = Arc::new(|_| {});
-    let id = hub.open_session("s", sh("exit 0"), emit).unwrap();
+    let id = hub
+        .open_session("s", sh("exit 0"), emit, Runs::Agent)
+        .unwrap();
     hub.resize(&id, 80, 24).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while hub.list().iter().all(|i| i.exited.is_none()) {

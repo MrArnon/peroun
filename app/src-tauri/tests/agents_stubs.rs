@@ -199,7 +199,7 @@ fn listed_transcripts_answer_listed_session() {
     std::fs::write(&file, format!("{line}\n")).unwrap();
     let db = tmp.path().join("index.db");
 
-    let state = AppState::new(&db, &projects).unwrap();
+    let state = AppState::new(&db, &[("inherit".to_string(), projects.clone())]).unwrap();
     let (tx, rx) = mpsc::channel();
     state.start_background(move |r| {
         let _ = tx.send(r);

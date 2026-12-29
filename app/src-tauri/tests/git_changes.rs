@@ -105,6 +105,7 @@ fn dto_shapes() {
         binary: false,
         too_large: false,
         hunks: vec![Hunk {
+            id: "0123456789abcdef".to_string(),
             old_start: 1,
             old_lines: 2,
             new_start: 1,
@@ -126,6 +127,7 @@ fn dto_shapes() {
             "binary": false,
             "tooLarge": false,
             "hunks": [{
+                "id": "0123456789abcdef",
                 "oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 2,
                 "header": "@@ -1,2 +1,2 @@",
                 "lines": [

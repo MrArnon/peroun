@@ -132,7 +132,7 @@ fn shell_starts_in_the_folder() {
 
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
-    use peroun_lib::PtyHub;
+    use peroun_lib::{PtyHub, Runs};
 
     let f = Folders::new();
     let out = tempfile::tempdir().unwrap();
@@ -140,7 +140,7 @@ fn shell_starts_in_the_folder() {
     let (spec, title) = shell_spec(&f.env(), Some(&text(&f.repo)), &f.known(), 80, 24).unwrap();
 
     let hub = PtyHub::default();
-    let id = hub.open_command(spec, title).unwrap();
+    let id = hub.open_command(spec, title, Runs::Shell).unwrap();
     hub.resize(&id, 80, 24).unwrap();
     let script = format!("pwd > '{}'\nexit\n", text(&marker));
     hub.write(&id, &STANDARD.encode(script)).unwrap();

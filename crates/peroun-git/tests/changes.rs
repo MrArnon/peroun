@@ -576,6 +576,7 @@ fn parse_patch_fixture() {
     assert_eq!(
         hunks[0],
         Hunk {
+            id: hunks[0].id.clone(),
             old_start: 1,
             old_lines: 4,
             new_start: 1,
@@ -594,6 +595,7 @@ fn parse_patch_fixture() {
     assert_eq!(
         hunks[1],
         Hunk {
+            id: hunks[1].id.clone(),
             old_start: 10,
             old_lines: 3,
             new_start: 11,

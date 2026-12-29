@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use peroun_lib::{Emit, PtyEvent, PtyHub, PtySpec};
+use peroun_lib::{Emit, PtyEvent, PtyHub, PtySpec, Runs};
 
 fn spec(program: &str, args: &[&str]) -> PtySpec {
     PtySpec {
@@ -50,7 +50,7 @@ fn writes_keep_order_under_concurrency() {
     let hub = Arc::new(PtyHub::default());
     let (emit, output, _exit) = collector();
     let id = hub
-        .open_session("s-order", spec("/bin/cat", &[]), emit)
+        .open_session("s-order", spec("/bin/cat", &[]), emit, Runs::Agent)
         .unwrap();
     hub.resize(&id, 80, 24).unwrap();
 
@@ -101,7 +101,12 @@ fn list_shows_exited_code() {
     let hub = PtyHub::default();
     let (emit, _output, exit) = collector();
     let id = hub
-        .open_session("s-exit", spec("/bin/sh", &["-c", "exit 3"]), emit)
+        .open_session(
+            "s-exit",
+            spec("/bin/sh", &["-c", "exit 3"]),
+            emit,
+            Runs::Agent,
+        )
         .unwrap();
     hub.resize(&id, 80, 24).unwrap();
 

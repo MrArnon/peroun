@@ -75,6 +75,7 @@ export const hunk = (lines: DiffLine[], header = "@@ -1 +1 @@"): FullHunk => {
   const olds = lines.filter((l) => l.oldNo !== null).map((l) => l.oldNo as number);
   const news = lines.filter((l) => l.newNo !== null).map((l) => l.newNo as number);
   return {
+    id: "0000000000000000",
     oldStart: olds.length > 0 ? Math.min(...olds) : 0,
     oldLines: olds.length,
     newStart: news.length > 0 ? Math.min(...news) : 0,

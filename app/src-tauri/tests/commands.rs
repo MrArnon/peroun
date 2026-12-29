@@ -59,7 +59,7 @@ fn wait_for<T>(timeout: Duration, mut f: impl FnMut() -> Option<T>) -> Option<T>
 }
 
 fn started(projects: &Path, db: &Path) -> (AppState, mpsc::Receiver<SyncReport>) {
-    let state = AppState::new(db, projects).unwrap();
+    let state = AppState::new(db, &[("inherit".to_string(), projects.to_path_buf())]).unwrap();
     let (tx, rx) = mpsc::channel();
     state.start_background(move |r| {
         let _ = tx.send(r);

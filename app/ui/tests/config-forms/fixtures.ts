@@ -104,6 +104,7 @@ export const diff = (): FileDiff => ({
   tooLarge: false,
   hunks: [
     {
+      id: "0000000000000000",
       oldStart: 1,
       oldLines: 3,
       newStart: 1,
