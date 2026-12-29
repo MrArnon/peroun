@@ -1,8 +1,7 @@
 import { memo } from "react";
 import { Icon } from "../ui/icons";
 import type { ToolItem } from "./group";
-import { StatusIcon, ToolCard, type ToolStatus, toolStatus } from "./ToolCard";
-import { useFold } from "./toolFold";
+import { StatusIcon, ToolCard, type ToolStatus, toolStatus, useFold } from "./ToolCard";
 
 export function groupLabel(items: ToolItem[]): string {
   return items.every((t) => t.name === "Read")

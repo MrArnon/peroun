@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, type ReactNode, Suspense, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { AgentPlanSlot } from "../agents/AgentPlanSlot";
@@ -11,9 +11,8 @@ import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
 import { thinkingPreview } from "./preview";
 import type { ChatItem } from "./reducer";
-import { ToolCard } from "./ToolCard";
+import { ToolCard, TurnFold, useTurn } from "./ToolCard";
 import { ToolGroup } from "./ToolGroup";
-import { TurnKey } from "./toolFold";
 import "./stream.css";
 
 const QuestionCard = lazy(() =>
@@ -24,7 +23,7 @@ const HooksItem = lazy(() => import("./HooksItem").then((m) => ({ default: m.Hoo
 const PermissionCard = lazy(() =>
   import("./PermissionCard").then((m) => ({ default: m.PermissionCard })),
 );
-const TurnFold = lazy(() => import("./turnFold"));
+const TurnAction = lazy(() => import("./turnFold"));
 const MessageActions = lazy(() =>
   import("./MessageActions").then((m) => ({ default: m.MessageActions })),
 );
@@ -254,28 +253,32 @@ function Thinking({ text, streaming, live }: { text: string; streaming: boolean;
   );
 }
 
-// Per row: its turn (from one of the owner's messages to the next) and whether the turn's action
-// goes before it (its first tool row, 1) or after it (the turn's end, 2).
-function turnsOf(rows: RenderRow[], session = ""): [string, number][] {
-  const out: [string, number][] = [];
-  let turn = 0;
-  let tools = false;
-  const end = () => {
-    if (tools && out[out.length - 1][1] === 0) out[out.length - 1][1] = 2;
-  };
-  for (const row of rows) {
-    const item = row.kind === "item" ? row.item : null;
-    if (item?.kind === "user") {
-      end();
-      turn++;
-      tools = false;
-    }
-    const first: boolean = !tools && (!item || item.kind === "tool");
-    tools ||= first;
-    out.push([`${session}:${turn}`, first ? 1 : 0]);
+const turnKeys = new WeakMap<RenderRow[], string[]>();
+
+// A turn runs from one of the owner's messages to the next.
+function TurnRow(props: { rows: RenderRow[]; n: number; session?: string; children: ReactNode }) {
+  const { rows, n } = props;
+  let keys = turnKeys.get(rows);
+  if (!keys) {
+    let turn = 0;
+    keys = rows.map(
+      (r) => `${props.session}:${r.kind === "item" && r.item.kind === "user" ? ++turn : turn}`,
+    );
+    turnKeys.set(rows, keys);
   }
-  end();
-  return out;
+  const turnKey = keys[n];
+  const action = (end: boolean) => (
+    <Suspense>
+      <TurnAction rows={rows} n={n} turnKey={turnKey} end={end} />
+    </Suspense>
+  );
+  return (
+    <TurnFold.Provider value={useTurn(turnKey)}>
+      {action(false)}
+      {props.children}
+      {action(true)}
+    </TurnFold.Provider>
+  );
 }
 
 function rowKey(row: RenderRow, n: number): string {
@@ -308,7 +311,6 @@ export function MessageList({
   messageActions: actions,
 }: Props) {
   const rows = useMemo(() => groupItems(items), [items]);
-  const turns = useMemo(() => turnsOf(rows, session), [rows, session]);
   return (
     <div className="message-list" role="log" aria-label="Messages">
       <Virtuoso
@@ -317,33 +319,27 @@ export function MessageList({
         followOutput={(atBottom) => (atBottom ? "auto" : false)}
         computeItemKey={(n, row) => rowKey(row, n)}
         itemContent={(n, row) => {
-          const [turn, at] = turns[n] ?? ["", 0];
-          const fold = (
-            <Suspense>
-              <TurnFold turnKey={turn} />
-            </Suspense>
-          );
+          const inner =
+            row.kind === "readGroup" ? (
+              <ToolGroup items={row.items} />
+            ) : (
+              <ItemView
+                item={row.item}
+                onRespond={onRespond}
+                onEdit={onEdit}
+                onSignIn={onSignIn}
+                onRetry={onRetry}
+                onSignedIn={onSignedIn}
+                session={session}
+                messageActions={row.item.kind === "user" ? actions : undefined}
+              />
+            );
           return (
-            <TurnKey.Provider value={turn}>
-              <div className="chat-row">
-                {at === 1 && fold}
-                {row.kind === "readGroup" ? (
-                  <ToolGroup items={row.items} />
-                ) : (
-                  <ItemView
-                    item={row.item}
-                    onRespond={onRespond}
-                    onEdit={onEdit}
-                    onSignIn={onSignIn}
-                    onRetry={onRetry}
-                    onSignedIn={onSignedIn}
-                    session={session}
-                    messageActions={row.item.kind === "user" ? actions : undefined}
-                  />
-                )}
-                {at === 2 && fold}
-              </div>
-            </TurnKey.Provider>
+            <div className="chat-row">
+              <TurnRow rows={rows} n={n} session={session}>
+                {inner}
+              </TurnRow>
+            </div>
           );
         }}
       />
