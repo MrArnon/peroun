@@ -29,6 +29,7 @@ import {
   unpark,
 } from "./dirty";
 import { editorCompare, editorOpen, editorSave, lspClose, lspOpen } from "./editorApi";
+import { saveTextAs } from "./files/saveAs";
 import { type Ends, endsLabel, endsToWrite } from "./lineEnds";
 import { viewerLineCount } from "./overlay";
 import { StatusStrip } from "./StatusStrip";
@@ -248,9 +249,9 @@ export function EditorView(props: EditorProps) {
     saving: false,
     disk: null,
   });
-  const { beforeSave } = props;
-  const live = useRef({ file, visible, name, onMode, beforeSave });
-  live.current = { file, visible, name, onMode, beforeSave };
+  const { beforeSave, onRetargetTab } = props;
+  const live = useRef({ file, visible, name, onMode, beforeSave, onRetargetTab });
+  live.current = { file, visible, name, onMode, beforeSave, onRetargetTab };
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overlaySeq = useRef(0);
   const lastReload = useRef(props.reloadKey);
@@ -371,19 +372,25 @@ export function EditorView(props: EditorProps) {
     name: live.current.name,
   });
 
+  // The line ends to write, asked for when the file mixes them; null: not now.
+  const endsNow = async (quiet: boolean): Promise<Ends | null> => {
+    const s = session.current;
+    const write = endsToWrite(s.read, s.chosen);
+    if (write) return write;
+    if (!live.current.visible || quiet) return null;
+    const choice = await question(MIXED, ["LF", "CRLF", "Cancel"]);
+    if (choice === "Cancel") return null;
+    s.chosen = choice === "CRLF" ? "crlf" : "lf";
+    setEnds({ read: s.read, chosen: s.chosen });
+    return s.chosen;
+  };
+
   const save = async (hash?: string, quiet = false): Promise<boolean> => {
     const s = session.current;
     const f = live.current.file;
     if (!s.view || !s.setup || !f || !s.base || !s.writable || s.saving) return false;
-    let write = endsToWrite(s.read, s.chosen);
-    if (!write) {
-      if (!live.current.visible || quiet) return false;
-      const choice = await question(MIXED, ["LF", "CRLF", "Cancel"]);
-      if (choice === "Cancel") return false;
-      write = choice === "CRLF" ? "crlf" : "lf";
-      s.chosen = write;
-      setEnds({ read: s.read, chosen: write });
-    }
+    const write = await endsNow(quiet);
+    if (!write) return false;
     const view = s.view;
     if (!view) return false;
     const doc = view.state.doc;
@@ -450,6 +457,35 @@ export function EditorView(props: EditorProps) {
     showFlash("Saved", 2_000);
     refreshOverlay();
     return true;
+  };
+
+  // The text goes to a new file and this tab follows it; the old file keeps its own text.
+  const saveAs = async () => {
+    const s = session.current;
+    const f = live.current.file;
+    const view = s.view;
+    if (!view || !f || s.saving) return;
+    const write = await endsNow(false);
+    if (!write || s.view !== view) return;
+    const doc = view.state.doc;
+    const gate = live.current.beforeSave;
+    s.saving = true;
+    try {
+      if (gate && !(await gate(doc.toString(), write))) return;
+      const out = await saveTextAs(f.id, doc.toString(), write);
+      if (!out || s.view !== view) return;
+      s.base = out.base;
+      s.saved = doc;
+      s.read = write;
+      setEnds({ read: write, chosen: s.chosen });
+      setProblem(null);
+      syncDirty();
+      live.current.onRetargetTab?.(path, out.path);
+    } catch (e) {
+      setProblem({ text: message(e), reload: false });
+    } finally {
+      s.saving = false;
+    }
   };
 
   const discard = () => {
@@ -588,11 +624,12 @@ export function EditorView(props: EditorProps) {
       : `${n} mixes line ends; open it to choose`;
   };
 
-  const act = useRef({ onUpdate, save, discard, blocked, step, toggleWrap });
-  act.current = { onUpdate, save, discard, blocked, step, toggleWrap };
+  const act = useRef({ onUpdate, save, saveAs, discard, blocked, step, toggleWrap });
+  act.current = { onUpdate, save, saveAs, discard, blocked, step, toggleWrap };
   const handle = useMemo<EditorHandle>(
     () => ({
       save: (quiet) => act.current.save(undefined, quiet),
+      saveAs: () => act.current.saveAs(),
       discard: () => act.current.discard(),
       blocked: () => act.current.blocked(),
     }),
