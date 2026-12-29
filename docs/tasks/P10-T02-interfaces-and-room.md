@@ -154,8 +154,8 @@ this task, so lane B imports them while lane D owns the file.
 | `TerminalTab.tsx` `releaseTerminal(ptyId)` | does nothing | `Workspace.tsx` calls it when a terminal tab closes |
 | the explorer slot's `onRetarget(from, to)` | — (real) | `Workspace.tsx`: `dirty.move`, then `retargetViewer` |
 | the Changes slot's `onOpenTerminal(cwd)` | — (real) | `Workspace.tsx`: its `openShell(cwd)` |
-| `workspace/terminalOpener.ts` (`TerminalOpener` context) | — (real) | `Workspace.tsx` provides `open(ptyId, title)` (its `openCommandTerminal`, focused) |
-| the sign-in card's `onSignInTerminal(methodId)` | — (real) | `ChatView.tsx` builds it over `agentSignInTerminal(key, methodId)`; `MessageList.tsx` passes it to `SignInSlot` |
+| `workspace/terminalOpener.ts` (`TerminalOpener` context) | — (real) | `Workspace.tsx` provides `{ open(ptyId, title) }` (its `openCommandTerminal`, focused) |
+| the sign-in card's terminal call | — (real) | moved into the card (P1): `ChatView.tsx` passes its session key as `session`, `MessageList.tsx` passes it to `SignInSlot`; the card calls `onSignInTerminal(methodId)` when given, else `agentSignInTerminal(session, methodId)`, and opens the tab through `TerminalOpener` |
 
 ### Lane L's entry points and the Linux volume's cap
 
@@ -300,10 +300,10 @@ export function move(from: string, to: string): void;                    // edit
 
 - **Room.** By the gate's measure (`xtask::budget`'s encoder): the first chunk at the base
   (`e9dc299d`) is 172,851 B; with only the Markdown syntax moved after the first paint, 166,677 B
-  (the move frees 6,174 B); with this task's wires, 167,465 B, so the wires cost 788 B of their
-  800 B. The cap of 173,610 B leaves 6,145 B; after the lanes' allowances (770 B), 5,375 B of
-  reserve. The initial CSS is 10,386 B with the moved diff rules. The `markdownGfm` chunk is
-  6.8 KiB of 8.
+  (the move frees 6,174 B); with this task's wires, 167,471 B, so the wires cost 794 B of their
+  800 B (the sign-in card's terminal call moved into the card, P1). The cap of 173,610 B leaves
+  6,139 B; after the lanes' allowances (770 B), 5,369 B of reserve. The initial CSS is 10,386 B
+  with the moved diff rules. The `markdownGfm` chunk is 6.8 KiB of 8.
 
 ## Steps
 

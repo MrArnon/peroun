@@ -71,7 +71,9 @@ export function noteAuth(agentId: string, event: AgentEvent): void;     // authS
 export function seenState(agentId: string): "signedIn" | "notSignedIn" | "signedOut" | "notChecked";
 export const TerminalOpener: Context<{ open(ptyId: string, title: string): void }>;
                                          // workspace/terminalOpener.ts (P10-T02)
-// SignInSlot's props gain onSignInTerminal(methodId): Promise<TerminalOpened | null> (P10-T02)
+// SignInSlot's props gain session?: string (the chat's session key) and
+// onSignInTerminal?(methodId): Promise<TerminalOpened | null> (P10-T02); the card calls
+// onSignInTerminal when given, else agentSignInTerminal(session, methodId) (agentsApi.ts)
 ```
 
 ## Tests
@@ -88,3 +90,9 @@ UI, `app/ui/tests/p10-sign-in/`: `settings_shows_each_agent_s_state`,
 - [ ] Test author (blind): the tests above; they fail; `test(P10-T13)`.
 - [ ] Implementer until green; the budgets; `cargo xtask check`; `feat(P10-T13)`.
 - [ ] Reviewer: spec compliance, the test diff empty, the gate.
+
+## From P10-T02
+
+- The start card's terminal call lives in the card (spec, Amendments from P10-S1, P1): the chat
+  view passes only its session key as `session`. The card opens the returned tab through
+  `TerminalOpener`'s `open(ptyId, title)` and shows a failed call itself.
