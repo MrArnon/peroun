@@ -53,6 +53,9 @@ Plan 5b's P5-T24 rebased on 1.0.0 without its filter question, with hunks added.
   are restored all the same and the answer names the rest: "Peroun could not move gamma.ts to the
   Trash; 4 files before it were discarded, and their versions are in the Trash; gamma.ts and the 7
   after it are unchanged". `NoTrash` before the first file refuses the discard, nothing changed.
+  A tracked link is discarded as the link: the link itself (never its target) goes to the Trash
+  where P10-S1 E1 found the system does so, else the discard refuses ("Peroun cannot move this
+  link to the Trash here"); nothing is ever copied or read through a link.
 - **Hunks** (Amendment 2): the side's diff runs again with `file_diff_side`'s arguments plus `-c
   diff.noprefix=false -c diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/ --no-relative`;
   git's raw patch bytes are split into hunks keeping "\ No newline at end of file" lines; hunk
@@ -135,7 +138,8 @@ fake's calls), `cancel_changes_nothing`, `no_trash_refuses_the_discard`,
 `a_refused_trash_midway_names_what_was_done`, `hunk_discard_trashes_a_copy_first`,
 `a_refused_copy_is_removed`, `the_page_never_sends_patch_text` (the commands' arguments are `cwd`,
 `path`, `index` and `hunkId` only), `a_busy_repository_says_so`, `output_is_masked`,
-`failures_carry_their_code`.
+`failures_carry_their_code`, `discarding_a_link_trashes_the_link_or_refuses` (the `FakeTrash`
+records the path it is given: the link's, never the target's), `nothing_is_copied_through_a_link`.
 
 ## Steps
 
