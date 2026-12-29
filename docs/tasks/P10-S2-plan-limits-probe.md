@@ -2,10 +2,10 @@
 id: P10-S2
 title: "Plan limits probe"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-S1]
-test_commit: null
-feat_commit: null
+test_commit: e164b95e3aaccde8e3ae32f23cb6cb4e78ae6ff4
+feat_commit: 2f0f596e149157978d9ec03f4a1afac9f4d64633
 ---
 
 # P10-S2: Plan limits probe
@@ -56,8 +56,8 @@ experimental usage method: whether it makes a request (it is not used in 1.1.0, 
 
 ## Steps
 
-- [ ] L1 to L3 under the rules; the fixtures.
-- [ ] The spike document; the rulings into the spec's Plan limits section, the plan and P10-T26,
+- [x] L1 to L3 under the rules; the fixtures.
+- [x] The spike document; the rulings into the spec's Plan limits section, the plan and P10-T26,
   P10-T27 and P10-T28.
-- [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit `test(P10-S2): fixtures …` and
+- [x] `cargo xtask tasks`, `cargo xtask check --fast`; commit `test(P10-S2): fixtures …` and
   `docs(P10-S2): …`.

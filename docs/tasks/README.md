@@ -26,7 +26,7 @@ files, not the table.
 | [P1-T15](P1-T15-cross-platform-and-real-data-verification.md) | Cross-platform and real-data verification | plan-1-foundation | done | P1-T14, P1-S2 |
 | [P1-T16](P1-T16-manual-checks-on-a-real-desktop.md) | Manual checks on a real desktop | plan-1-foundation | todo | P1-T15 |
 | [P10-S1](P10-S1-release-1-1-probe.md) | Release 1.1 probe | plan-10-release-1-1 | done | P9-T16 |
-| [P10-S2](P10-S2-plan-limits-probe.md) | Plan limits probe | plan-10-release-1-1 | todo | P10-S1 |
+| [P10-S2](P10-S2-plan-limits-probe.md) | Plan limits probe | plan-10-release-1-1 | done | P10-S1 |
 | [P10-T01](P10-T01-release-1-1.md) | Release 1.1 (Plan 10) | plan-10-release-1-1 | todo | P10-T19 |
 | [P10-T02](P10-T02-interfaces-and-room.md) | Interfaces and room | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T03](P10-T03-staging-and-discarding-in-the-core.md) | Staging and discarding in the core | plan-10-release-1-1 | todo | P10-T02 |
@@ -288,5 +288,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 1/30 done
+- Plan 10: 2/30 done
 <!-- progress:end -->
