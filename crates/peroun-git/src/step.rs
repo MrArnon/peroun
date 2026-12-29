@@ -60,8 +60,63 @@ fn exists(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
-pub(crate) fn not_available<T>() -> Result<T, GitError> {
-    Err(GitError::Failed("not available".to_string()))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookStep {
+    Commit,
+    Push,
+    Switch,
+}
+
+impl HookStep {
+    pub fn hooks(self) -> &'static [&'static str] {
+        match self {
+            HookStep::Commit => &[
+                "pre-commit",
+                "prepare-commit-msg",
+                "commit-msg",
+                "post-commit",
+            ],
+            HookStep::Push => &["pre-push"],
+            HookStep::Switch => &["post-checkout"],
+        }
+    }
+}
+
+/// The step's hooks git would run, from the folder `git rev-parse --git-path hooks` names.
+pub fn hooks_present(git: &Path, top: &Path, step: HookStep) -> Vec<String> {
+    let Ok(out) = run_git(
+        git,
+        top,
+        &["rev-parse", "--git-path", "hooks"],
+        DEFAULT_LIMITS,
+    ) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out);
+    let Some(line) = text.lines().next().map(|l| l.trim_end_matches('\r')) else {
+        return Vec::new();
+    };
+    if line.is_empty() {
+        return Vec::new();
+    }
+    let folder = top.join(line);
+    step.hooks()
+        .iter()
+        .filter(|name| runnable(&folder.join(name)))
+        .map(|name| name.to_string())
+        .collect()
+}
+
+#[cfg(unix)]
+fn runnable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+// Git for Windows runs a hook of that name through its own shell.
+#[cfg(not(unix))]
+fn runnable(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
 fn could_not_run() -> GitError {
