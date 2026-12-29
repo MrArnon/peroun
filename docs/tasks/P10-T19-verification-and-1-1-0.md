@@ -1,0 +1,171 @@
+---
+id: P10-T19
+title: "Verification and 1.1.0"
+plan: plan-10-release-1-1
+status: todo
+depends_on: [P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21]
+test_commit: null
+feat_commit: null
+---
+
+# P10-T19: Verification and 1.1.0
+
+Runs on `lane/p10-int` after every lane of Plan 10 has merged and P10-T21's local part is done. It
+verifies everything since 1.0.0 in **one** round and releases it as **1.1.0**. The browser demo
+with the test browser driver, headless, is used for the visual checks, as for 1.0.0. Tag and push
+without asking, as the owner said for each release, within the release rule.
+
+**The release rule (the owner's, binding).** v1.1.0 is tagged on a remote branch `release/1.1.0`
+and the release workflow runs there; it publishes a tag off `main` as a pre-release. The remote
+`main`, the tap, the bucket and the README's download links stay on 1.0.0 until the owner merges;
+this task does not push `main` or update them. Every `release/*` branch is kept: the ruleset
+"Protect main and release branches" covers `refs/heads/release/**/*` (no deletion, no force push,
+a pull request rule), so `release/1.1.0` is pushed once, never forced, and never deleted. The owner
+is asked to look once it is all on `release/1.1.0`.
+
+## Files
+
+- Create: `docs/verification/plan-10.md`, `app/src-tauri/tests/release_1_1_end_to_end.rs`,
+  `app/ui/tests/p10-release/**`, `.github/workflows/latest.yml`
+- Modify: `xtask/tests/release_workflow.rs` (the `latest.yml` test), `app/ui/src/demo/**` (Plan
+  10's scenes and the mocked core's answers for the new commands), `app/ui/tests/demo/**`,
+  `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md`, `docs/architecture.md`,
+  `docs/publishing.md` (P10-T21's CI branch step; the "mark latest" hand step gone),
+  `README.md` (features, screenshots and their alt texts; not the download links or the versions
+  in the install commands), `docs/images/**`, `CHANGELOG.md`, `changelog.d/**` (fragments removed),
+  `docs/tasks/*.md` front matter
+- Version 1.1.0 in the files the previous release changed
+- Screenshots for review stay outside the repository (`/tmp/peroun-1-1-shots/`); only the README's
+  images enter `docs/images/`.
+
+## Demo scenes
+
+New states in `app/ui/src/demo/scenes.ts`, synthetic names served by the demo's mocked core, each
+reachable as `demo.html?state=<id>`:
+
+| State | Shows |
+| --- | --- |
+| `p10-plan-card` | A plan card with typed feedback and "Send and keep planning" |
+| `p10-plugins-marker` | The marker's tooltip naming a server, the MCP tab's problem rows with a plugin's server |
+| `p10-terminal-moved` | A terminal tab just moved to the second pane, its prompt and colours shown |
+| `p10-diff-wide` | Changes with an untracked file whose longest line is wider than the pane |
+| `p10-stage` | Changes, "Not staged", row and hunk actions, a running step's "Stop" |
+| `p10-commit` | The commit box, the branch menu open, "↑2 ↓1", a hook failure with its output |
+| `p10-terminal-drop` | A terminal after a drop of two quoted paths |
+| `p10-file-actions` | The tree's menu with the new items, a name field with its error line |
+| `p10-sign-in` | Settings → Agents with each state, and a start card with "Sign in in a terminal" |
+| `p10-tools-unfolded` | A turn with "Fold all tool details" and its rows open |
+| `p10-four-panes` | Four panes at 900×700, each message box's row in one line |
+| `p10-links` | A reply with a labelled link, a bare `file://` URL and a name with `..` |
+| `p10-other-folders` | The session list with known folders and a collapsed "Other folders" |
+
+## Browser checks
+
+On the demo build with the test browser driver, headless, served with the framework's served page
+policy as a response header (`target/served-policy.txt`, as Plan 9 did): every Plan 10 scene, plus
+`chat`, `settings` and `editor`, in light and dark, at 1280×800, 900×700 and 1280×1200; the page
+scroll and no-overflow checks of the earlier rounds; no control in the browser's own look; in
+`p10-diff-wide` every line box as wide as the widest, at each size, and the figure at the left; in
+`p10-terminal-moved` the moved terminal's first row holds the prompt and its first cell the theme's
+background (P10-S1 E6's method); in `p10-four-panes` each message box's toolbar one row, and at chat
+widths of 180, 240 and 300 px; the marker's tooltip names the server; a fresh load of the `chat`
+scene fetches none of `SourceControl`, `FileActions`, `mcpRecheck`; with each scene open, and while
+the checks press the new buttons (a stage, a commit, a branch switch, Stop, a drop, a sign-in, an
+unfold, a link click), the log shows no request outside the app's origin. Findings are fixed in one
+wave and shot again.
+
+## Cross-lane tests
+
+In `app/src-tauri/tests/release_1_1_end_to_end.rs`, with temporary folders, repositories and homes:
+
+- `a_discard_uses_the_system_trash_end_to_end` (gated by `PEROUN_SYSTEM_TRASH_TESTS=1`, so on the
+  hosted runners and in the Linux container): lane A's discard through lane C's `SystemTrash` and
+  P10-T02's consent with a fake answer; the file is in the system's Trash and the work tree is
+  restored.
+- `commit_and_push_with_a_failing_hook_end_to_end`: a commit, a failing `pre-push` named in the
+  answer, then a passing push to a local bare remote; the counts read 0 and 0.
+- `a_link_outside_the_session_in_a_known_folder_opens_end_to_end`: lane K's resolver over a second
+  known folder, then `open_path` through the remembered path.
+- On the hosted Windows runner, `windows_commit_with_a_hook_end_to_end`.
+
+In `app/ui/tests/p10-release/`: `a_move_retargets_an_open_editor_end_to_end` (lane D's rename with
+lane C's answer shape, the store's retarget, an unsaved editor keeping its text);
+`a_tree_drag_onto_a_terminal_inserts_end_to_end` (lane D's drag over lane E's registered terminal).
+
+## Manual checks added to P2-T16
+
+A "Release 1.1" list, on macOS, Windows and Linux, from P10-S1 E9 and the lanes' reports.
+
+## The latest-release job (Goal 18)
+
+`.github/workflows/latest.yml`, on `push` to `main` only: one job `mark-latest`, `permissions:
+contents: write` on the job and none at the top, checkout with `fetch-depth: 0` and the tags; it
+lists the releases with `gh release list --json tagName,isPrerelease,isDraft` on GitHub's runner,
+keeps the published pre-releases whose tag's commit is an ancestor of `origin/main`, takes the
+newest by version, and runs `gh release edit <tag> --prerelease=false --latest`; with none, it
+prints "No merged pre-release" and ends. Test `latest_job_marks_the_newest_merged_prerelease` in
+`xtask/tests/release_workflow.rs`: the trigger is `push` to `main` only; the job's permission is
+`contents: write` and the workflow's is empty; drafts are skipped; the ancestor check runs before
+the edit; only one tag is edited; no other `gh` subcommand writes. Once the owner merges
+`release/1.1.0`, the job marks v1.1.0 latest (and would have marked v1.0.0, which the owner
+already merged, if it ran before; the record says which it marked).
+
+## Release
+
+- Gates on `lane/p10-int`: `cargo xtask check`, `cargo xtask linux` (its builds keep line tables
+  only, Plan 9's R17, and the 40 GB volume cap from P10-T02) and `cargo xtask windows-check`, each
+  with its result and duration; the hosted runners' results for the Windows-only and the
+  real-Trash tests.
+- Bundle table: initial JS and CSS and every new and grown chunk (gzip -9), with the change from
+  1.0.0; initial JS within 173,610 B; no lazy chunk without a budget. Binary table as Plan 9's
+  (file sizes only; nothing run).
+- Product-name sweep over every line added since 1.0.0.
+- README: every feature line checked against the demo (source control, file actions, terminal
+  drops and moves, sign-in, the plugins marker, unfolded tool details, file links, other folders);
+  stale screenshots taken again headless at 1280×800, each under 300 KB, alt texts updated;
+  download links and install versions left on 1.0.0.
+- `docs/verification/plan-10.md` in the shape of `plan-9.md`: features, tasks, probe facts, gates,
+  bundle and binary, browser checks and findings, cross-lane tests, the manual checks added, the
+  bugs with their causes and fixes, known limits (at least: pull fast-forward only; no remote-only
+  branches; hunks the smallest part; a terminal after a page reload starts empty; sign-in state
+  "Not checked" for agents that declare no status until a session opens; links outside every known
+  folder stay text; hidden sessions are hidden, not deleted), the housekeeping inventory before and
+  after (P10-T21), and **the owner's steps after the merge**: merge `release/1.1.0` into `main` by
+  a pull request (the ruleset asks for one) and let the `mark-latest` job mark v1.1.0 latest; update
+  the tap and the bucket as `docs/publishing.md` says; update the README's download links and
+  install commands to 1.1.0 in a `docs:` commit; close or merge the dependency pull requests listed.
+- `CONTEXT.md` gains Source control step, Hunk id, Parked terminal, Other folders, Sign-in state;
+  `docs/architecture.md` the step runner, the Trash, the consent module and the latest-release job.
+- `cargo xtask changelog 1.1.0`; the fragments it lists deleted; version 1.1.0; `cargo xtask tasks`;
+  P10-S1 to P10-T19, P10-T21 and the umbrella P10-T01 done.
+- Commits on `lane/p10-int`: `test(P10-T19): cross-lane release tests and the latest job`,
+  `docs(P10-T19): Plan 10 verification, manual checks and README`, `chore(P10-T19): release 1.1.0`.
+- Push: `git push origin lane/p10-int:refs/heads/release-dry/1.1.0` and watch the dry run, then
+  delete that branch; then P10-T21's remote part; `git push origin
+  lane/p10-int:refs/heads/release/1.1.0`; tag `v1.1.0` on that commit and push the tag; watch the
+  release workflow until it publishes "Peroun 1.1.0" as a pre-release, not the latest
+  (`releases/latest` still answers v1.0.0). Every run is watched through the GitHub REST API with
+  `curl`, unauthenticated, **at most one request every 2 minutes** (30 an hour, under the limit of
+  60); no step uses `gh` on this machine.
+- **No macOS runner** (Plan 9's lesson): if a run's macOS rows are "not acquired by Runner of type
+  hosted", wait until `SHA256SUMS` on the release's download URL answers 404 (no release was made),
+  then delete the tag and push it again on the same commit; never move the tag to another commit,
+  never touch `release/1.1.0`.
+- No push of `main` (local or remote), no tap or bucket update, no README link change.
+
+## Tests
+
+The demo scene keys, the cross-lane tests and `latest_job_marks_the_newest_merged_prerelease`; the
+rest is the checklist.
+
+## Steps
+
+- [ ] Gates; bundle and binary tables.
+- [ ] Demo scenes and keys; browser checks with the served policy; one wave of fixes; shots again.
+- [ ] The cross-lane tests, green, the gated ones on the hosted runners.
+- [ ] The latest-release job and its test.
+- [ ] README with its screenshots (links untouched); `plan-10.md` with the housekeeping inventory
+  and the owner's steps; P2-T16 list; `CONTEXT.md`, architecture, publishing.
+- [ ] Changelog and version; task statuses; the three commits.
+- [ ] Dry run; P10-T21's remote part; `release/1.1.0`; tag; release workflow; pre-release read
+  back. Report the branch, the tag, the release page and the installers to the owner.

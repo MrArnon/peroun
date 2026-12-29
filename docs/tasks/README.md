@@ -43,6 +43,7 @@ files, not the table.
 | [P10-T16](P10-T16-the-plugins-marker-explains-itself.md) | The plugins marker explains itself | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T17](P10-T17-file-links-in-replies.md) | File links in replies | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T18](P10-T18-sessions-from-other-folders.md) | Sessions from other folders | plan-10-release-1-1 | todo | P10-T02 |
+| [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21 |
 | [P10-T21](P10-T21-housekeeping.md) | Housekeeping | plan-10-release-1-1 | todo | P10-S1 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
@@ -277,5 +278,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/19 done
+- Plan 10: 0/20 done
 <!-- progress:end -->
