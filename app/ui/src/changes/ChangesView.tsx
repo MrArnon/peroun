@@ -1,5 +1,7 @@
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -57,6 +59,8 @@ import "./changes.css";
 
 type Scope = "session" | "folder";
 
+const SourceControl = lazy(() => import("./scm/SourceControl"));
+
 let lastSide: Side = "all";
 
 const NOTE: Record<Side, string> = {
@@ -102,7 +106,13 @@ function inWorkTree(status: StatusList | null, path: string) {
   return !mine.some((e) => e.unstaged === "deleted" || (e.staged === "deleted" && !e.unstaged));
 }
 
-export default function ChangesView({ sessionKey, cwd, store, visible = true }: ChangesViewProps) {
+export default function ChangesView({
+  sessionKey,
+  cwd,
+  store,
+  visible = true,
+  onOpenTerminal,
+}: ChangesViewProps) {
   const subscribe = useCallback(
     (listener: () => void) => store.subscribe(sessionKey, listener),
     [store, sessionKey],
@@ -257,7 +267,18 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
   const [menu, setMenu] = useState<{ path: string; at: { x: number; y: number } } | null>(null);
   const listBox = useRef<HTMLDivElement>(null);
   const entries = useMemo(() => entriesByPath(status), [status]);
-  const held = busy ? HELD : null;
+  // The commit box's own step holds the rows, and theirs hold it.
+  const [scmBusy, setScmBusy] = useState(false);
+  const scmBusyRef = useRef(false);
+  const held = busy || scmBusy ? HELD : null;
+  const onScmBusy = useCallback((on: boolean) => {
+    scmBusyRef.current = on;
+    setScmBusy(on);
+  }, []);
+  const onScmChanged = useCallback(() => {
+    setTick((t) => t + 1);
+    repoChanged(cwd);
+  }, [cwd]);
 
   // One step at a time; a cancelled one changes nothing and says nothing.
   const step = (key: string, call: () => Promise<GitStep>) => {
@@ -302,12 +323,12 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
   };
 
   const runAct = (act: Act, paths: string[], key: string) => {
-    if (busyRef.current || paths.length === 0) return;
+    if (busyRef.current || scmBusyRef.current || paths.length === 0) return;
     if (act === "discard" && unsaved(paths)) return;
     step(key, () => FILE_CALL[act](cwd, paths));
   };
   const runHunk = (act: Act, path: string, index: number, id: string) => {
-    if (busyRef.current) return;
+    if (busyRef.current || scmBusyRef.current) return;
     if (act === "discard" && unsaved([path])) return;
     step(`hunk:${act}:${index}`, () => HUNK_CALL[act](cwd, path, index, id));
   };
@@ -434,6 +455,9 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
         />
       ));
   }, [hunkSide, hunkPath, diff, held, busy]);
+  const allPaths = status?.repo ? status.entries.map((e) => e.path) : [];
+  const unstagedAll = listPaths(allPaths, entries, "unstaged").stage;
+  const anyStaged = !!status?.entries.some((e) => e.staged && !e.conflicted && !e.ignored);
   const partsNote =
     all && status?.repo && diff && !diff.binary && !diff.tooLarge && diff.hunks.length > 0;
 
@@ -447,6 +471,21 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           Refresh
         </button>
       </header>
+      {status?.repo && (
+        <Suspense fallback={null}>
+          <SourceControl
+            cwd={cwd}
+            visible={visible}
+            tick={tick}
+            staged={anyStaged}
+            unstaged={unstagedAll}
+            held={busy ? HELD : null}
+            onBusy={onScmBusy}
+            onChanged={onScmChanged}
+            onOpenTerminal={onOpenTerminal}
+          />
+        </Suspense>
+      )}
       {shownError && (
         <p role="alert" className="changes-error">
           {shownError}
