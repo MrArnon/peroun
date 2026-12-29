@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use peroun_lib::config::notify_hooks::notify_others_set_with;
-use peroun_lib::notify_channel::start;
+use peroun_lib::config::notify_hooks::start_channel as start;
 use peroun_lib::read_notify_others;
 use peroun_notify::{Call, Kind, NOTIFY_MSG_MAX, NOTIFY_RATE_MAX, NOTIFY_READ_MS, channel_path};
 
