@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { visibleText } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { FileLink, useLinkable } from "./FileLink";
 import type { ToolItem } from "./group";
+import { useFold } from "./toolFold";
 import "./tool-card.css";
 
 const DiffView = lazy(() => import("./DiffView").then((m) => ({ default: m.DiffView })));
@@ -130,7 +131,7 @@ export function StatusIcon({ status }: { status: ToolStatus }) {
 }
 
 export function ToolCard({ item }: { item: ToolItem }) {
-  const [open, setOpen] = useState(false);
+  const [open, toggle] = useFold();
   const counts = changeCounts(item.name, item.input);
   const size =
     counts &&
@@ -153,7 +154,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
           className="tool-toggle"
           aria-expanded={open}
           title={size?.[1]}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name={Object.hasOwn(TOOL_ICONS, item.name) ? TOOL_ICONS[item.name] : "dot"} />

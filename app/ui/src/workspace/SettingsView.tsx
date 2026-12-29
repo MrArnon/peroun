@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { AgentSettingsSlot } from "../agents/AgentSettingsSlot";
 import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
+import { setUnfoldedByDefault, unfoldedByDefault } from "../chat/toolFold";
 import { LanguageSettingsSlot } from "../editor/lsp/LanguageSettingsSlot";
 import { groupLabel, NO_FOLDER } from "../grouping";
 import {
@@ -148,6 +149,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const [git, setGit] = useState(initGit);
   const [links, setLinks] = useState(linksOpenInViewer);
   const [cycles, setCycles] = useState(shiftTabCycles);
+  const [unfolded, setUnfolded] = useState(unfoldedByDefault);
   const cyclesHint = useId();
   const hidden = useGroupList(HIDDEN_KEY);
   const collapseGroups = useCollapseByDefault();
@@ -295,6 +297,20 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             </ul>
           </div>
         )}
+      </section>
+      <section className="settings-section">
+        <h3>Chat</h3>
+        <label className="settings-check">
+          <input
+            type="checkbox"
+            checked={unfolded}
+            onChange={(e) => {
+              setUnfolded(e.target.checked);
+              setUnfoldedByDefault(e.target.checked);
+            }}
+          />
+          Show tool details unfolded
+        </label>
       </section>
       <section className="settings-section">
         <h3>Notifications</h3>

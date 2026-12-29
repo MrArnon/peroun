@@ -13,6 +13,7 @@ import { thinkingPreview } from "./preview";
 import type { ChatItem } from "./reducer";
 import { ToolCard } from "./ToolCard";
 import { ToolGroup } from "./ToolGroup";
+import { TurnKey } from "./toolFold";
 import "./stream.css";
 
 const QuestionCard = lazy(() =>
@@ -23,6 +24,7 @@ const HooksItem = lazy(() => import("./HooksItem").then((m) => ({ default: m.Hoo
 const PermissionCard = lazy(() =>
   import("./PermissionCard").then((m) => ({ default: m.PermissionCard })),
 );
+const TurnFold = lazy(() => import("./turnFold"));
 const MessageActions = lazy(() =>
   import("./MessageActions").then((m) => ({ default: m.MessageActions })),
 );
@@ -252,6 +254,30 @@ function Thinking({ text, streaming, live }: { text: string; streaming: boolean;
   );
 }
 
+// Per row: its turn (from one of the owner's messages to the next) and whether the turn's action
+// goes before it (its first tool row, 1) or after it (the turn's end, 2).
+function turnsOf(rows: RenderRow[], session = ""): [string, number][] {
+  const out: [string, number][] = [];
+  let turn = 0;
+  let tools = false;
+  const end = () => {
+    if (tools && out[out.length - 1][1] === 0) out[out.length - 1][1] = 2;
+  };
+  for (const row of rows) {
+    const item = row.kind === "item" ? row.item : null;
+    if (item?.kind === "user") {
+      end();
+      turn++;
+      tools = false;
+    }
+    const first: boolean = !tools && (!item || item.kind === "tool");
+    tools ||= first;
+    out.push([`${session}:${turn}`, first ? 1 : 0]);
+  }
+  end();
+  return out;
+}
+
 function rowKey(row: RenderRow, n: number): string {
   return row.kind === "readGroup" ? `g:${row.items[0].toolUseId}` : itemKey(row.item, n);
 }
@@ -282,6 +308,7 @@ export function MessageList({
   messageActions: actions,
 }: Props) {
   const rows = useMemo(() => groupItems(items), [items]);
+  const turns = useMemo(() => turnsOf(rows, session), [rows, session]);
   return (
     <div className="message-list" role="log" aria-label="Messages">
       <Virtuoso
@@ -289,24 +316,36 @@ export function MessageList({
         initialItemCount={Math.min(rows.length, INITIAL_ITEMS)}
         followOutput={(atBottom) => (atBottom ? "auto" : false)}
         computeItemKey={(n, row) => rowKey(row, n)}
-        itemContent={(_, row) => (
-          <div className="chat-row">
-            {row.kind === "readGroup" ? (
-              <ToolGroup items={row.items} />
-            ) : (
-              <ItemView
-                item={row.item}
-                onRespond={onRespond}
-                onEdit={onEdit}
-                onSignIn={onSignIn}
-                onRetry={onRetry}
-                onSignedIn={onSignedIn}
-                session={session}
-                messageActions={row.item.kind === "user" ? actions : undefined}
-              />
-            )}
-          </div>
-        )}
+        itemContent={(n, row) => {
+          const [turn, at] = turns[n] ?? ["", 0];
+          const fold = (
+            <Suspense>
+              <TurnFold turnKey={turn} />
+            </Suspense>
+          );
+          return (
+            <TurnKey.Provider value={turn}>
+              <div className="chat-row">
+                {at === 1 && fold}
+                {row.kind === "readGroup" ? (
+                  <ToolGroup items={row.items} />
+                ) : (
+                  <ItemView
+                    item={row.item}
+                    onRespond={onRespond}
+                    onEdit={onEdit}
+                    onSignIn={onSignIn}
+                    onRetry={onRetry}
+                    onSignedIn={onSignedIn}
+                    session={session}
+                    messageActions={row.item.kind === "user" ? actions : undefined}
+                  />
+                )}
+                {at === 2 && fold}
+              </div>
+            </TurnKey.Provider>
+          );
+        }}
       />
     </div>
   );

@@ -63,3 +63,20 @@
   padding-left: var(--space-3);
   border-left: 1px solid var(--border);
 }
+
+.turn-fold {
+  display: block;
+  margin: 2px 0;
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.turn-fold:hover {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
