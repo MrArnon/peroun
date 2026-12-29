@@ -33,6 +33,9 @@ fn main() {
     }
     let line = encode(&Call { kind, tab });
     let path = channel_path(&data);
+    if !trusted(&data, &path) {
+        return;
+    }
     let (done, ended) = mpsc::channel();
     let sent = thread::Builder::new().spawn(move || {
         send(&path, line.as_bytes());
@@ -41,6 +44,21 @@ fn main() {
     if sent.is_ok() {
         let _ = ended.recv_timeout(Duration::from_millis(NOTIFY_CONNECT_MS));
     }
+}
+
+// The fallback under the temporary folder is shared ground: only the user's own private
+// folder is used.
+#[cfg(unix)]
+fn trusted(data: &Path, path: &Path) -> bool {
+    path.starts_with(data)
+        || path
+            .parent()
+            .is_some_and(|f| peroun_notify::private_folder_ok(f, peroun_notify::owner_of(data)))
+}
+
+#[cfg(not(unix))]
+fn trusted(_data: &Path, _path: &Path) -> bool {
+    true
 }
 
 #[cfg(unix)]
@@ -53,9 +71,19 @@ fn send(path: &Path, line: &[u8]) {
     let _ = stream.write_all(line);
 }
 
+// SECURITY_ANONYMOUS, to which std adds SECURITY_SQOS_PRESENT: a server squatting the pipe's
+// name cannot act as the user who runs the hook.
+#[cfg(windows)]
+const ANONYMOUS_QOS: u32 = 0;
+
 #[cfg(windows)]
 fn send(path: &Path, line: &[u8]) {
-    let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(path) else {
+    use std::os::windows::fs::OpenOptionsExt;
+    let Ok(mut pipe) = std::fs::OpenOptions::new()
+        .write(true)
+        .security_qos_flags(ANONYMOUS_QOS)
+        .open(path)
+    else {
         return;
     };
     let _ = pipe.write_all(line);

@@ -155,6 +155,8 @@ pub fn channel_path(data_dir: &Path) -> PathBuf {
     if own.as_os_str().len() < SOCKET_PATH_MAX {
         return own;
     }
+    // Each process reads its own temporary folder: a hook started under another TMPDIR than
+    // Peroun's finds no channel.
     channel_path_with(
         data_dir,
         &std::env::temp_dir(),
@@ -195,6 +197,14 @@ pub fn owner_of(data_dir: &Path) -> u32 {
         .map_or(0, |m| m.uid())
 }
 
+/// Whether a socket's folder is the user's own, no link, and closed to everyone else.
+#[cfg(unix)]
+pub fn private_folder_ok(folder: &Path, uid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(folder)
+        .is_ok_and(|m| m.file_type().is_dir() && m.uid() == uid && m.mode() & 0o077 == 0)
+}
+
 #[cfg(not(unix))]
 pub fn owner_of(_data_dir: &Path) -> u32 {
     0
@@ -218,4 +228,45 @@ pub fn data_dir() -> Option<PathBuf> {
         }
     };
     Some(base.join(IDENTIFIER))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_identifier_is_the_app_s() {
+        let conf =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src-tauri/tauri.conf.json");
+        let text = std::fs::read_to_string(conf).unwrap();
+        let conf: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(conf["identifier"].as_str(), Some(IDENTIFIER));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_private_folder_of_the_user_s_is_trusted() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let tmp = std::env::temp_dir().join(format!("ntf-unit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let folder = tmp.join("own");
+        std::fs::create_dir_all(&folder).unwrap();
+        let uid = std::fs::metadata(&folder).unwrap().uid();
+        let mode = |m| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(m));
+        mode(0o700).unwrap();
+        assert!(private_folder_ok(&folder, uid));
+        assert!(!private_folder_ok(&folder, uid.wrapping_add(1)));
+        mode(0o750).unwrap();
+        assert!(!private_folder_ok(&folder, uid));
+        mode(0o700).unwrap();
+        let link = tmp.join("link");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        assert!(!private_folder_ok(&link, uid));
+        let file = tmp.join("file");
+        std::fs::write(&file, "fake").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(!private_folder_ok(&file, uid));
+        assert!(!private_folder_ok(&tmp.join("missing"), uid));
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
 }
