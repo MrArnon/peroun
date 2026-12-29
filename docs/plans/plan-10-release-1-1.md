@@ -238,6 +238,9 @@ Cross-lane facts that hold without shared files:
     the tab is shown); `SettingsView.tsx` renders the lazy `TerminalNotifySettings` in its
     Notifications group (lane H keeps the slot); `crates/peroun-notify/Cargo.toml` and the bundle's
     helper list name the new binary;
+  - `setup` starts `notify_channel::start` on its own thread with the `others` flag `AppState` loads
+    from `notify.json`; `agentEnv` sets `PEROUN_SESSION=1` for every agent the sidecar starts, and
+    `PtyHub::open` drops an inherited one; ptys opened with `Runs::Agent` quote as A58 says;
   - `keyboard.ts` and `menu.rs` give `saveAs` (⇧⌘S, Ctrl+Shift+S; File → Save As…), sent to the
     focused editor's `EditorHandle.saveAs` (lane D answers it);
   - `sidecar/src/server.ts` routes `agent/authStatus`, `agent/signIn` and `agent/logout` to
