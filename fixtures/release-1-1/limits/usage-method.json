@@ -1,0 +1,49 @@
+{
+  "key": {
+    "before": {
+      "subscription_type": null,
+      "rate_limits_available": false,
+      "rate_limits": null
+    },
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "subscriptionToken": {
+    "before": {
+      "subscription_type": null,
+      "rate_limits_available": false,
+      "rate_limits": null
+    },
+    "after": {
+      "subscription_type": null,
+      "rate_limits_available": false,
+      "rate_limits": null
+    },
+    "modelRequests": 0,
+    "refused": 0
+  },
+  "storedSignIn": {
+    "before": {
+      "subscription_type": "max",
+      "rate_limits_available": true,
+      "rate_limits": null
+    },
+    "after": {
+      "subscription_type": "max",
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": {
+          "utilization": 38,
+          "resets_at": "2027-01-15T11:00:00.000Z"
+        },
+        "seven_day": {
+          "utilization": 12,
+          "resets_at": "2027-01-19T08:00:00.000Z"
+        }
+      }
+    },
+    "modelRequests": 0,
+    "refused": 1,
+    "note": "before the first reply it had nothing (its account request refused); after it, the reply's headers on a 0-100 scale"
+  }
+}

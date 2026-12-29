@@ -1,0 +1,51 @@
+{
+  "waitingOnLimit": {
+    "source": "the library's type (SDKAPIRetryMessage.usage_limit), not produced by the probe",
+    "frame": {
+      "type": "system",
+      "subtype": "api_retry",
+      "attempt": 1,
+      "max_retries": 10,
+      "retry_delay_ms": 522,
+      "uuid": "00000000-0000-4000-8000-0000000000a1",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "error_status": 429,
+      "error": "rate_limit",
+      "usage_limit": {
+        "rate_limit_type": "five_hour",
+        "resets_at": 1800001860
+      }
+    }
+  },
+  "waitingOnLimitUnnamed": {
+    "source": "the library's type: rate_limit_type is absent when the service named no limit",
+    "frame": {
+      "type": "system",
+      "subtype": "api_retry",
+      "attempt": 1,
+      "max_retries": 10,
+      "retry_delay_ms": 522,
+      "uuid": "00000000-0000-4000-8000-0000000000a1",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "error_status": 429,
+      "error": "rate_limit",
+      "usage_limit": {
+        "resets_at": 1800001860
+      }
+    }
+  },
+  "connectionRefused": {
+    "source": "observed: the model service unreachable",
+    "frame": {
+      "type": "system",
+      "subtype": "api_retry",
+      "attempt": 1,
+      "max_retries": 10,
+      "retry_delay_ms": 522,
+      "uuid": "00000000-0000-4000-8000-0000000000a1",
+      "session_id": "00000000-0000-4000-8000-000000000001",
+      "error_status": null,
+      "error": "unknown"
+    }
+  }
+}

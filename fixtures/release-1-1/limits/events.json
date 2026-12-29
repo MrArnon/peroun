@@ -1,0 +1,423 @@
+{
+  "program": "2.1.358 on macOS; 2.1.353, the library's Linux build, sent the same events",
+  "library": "0.3.353",
+  "scale": "utilization is a share of 1 (0.38 is 38% used); above 1 can occur",
+  "sessions": [
+    {
+      "access": "made-up subscription token",
+      "env": {
+        "CLAUDE_CODE_OAUTH_TOKEN": "FAKE_OAUTH_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.38,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.12,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "unchanged",
+          "event": null
+        },
+        {
+          "headers": "moved",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.41,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.12,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "rounding",
+          "event": null
+        },
+        {
+          "headers": "weeklyClaim",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800345600,
+              "rateLimitType": "seven_day",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.41,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "overageIncluded",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.41,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                },
+                "seven_day_overage_included": {
+                  "utilization": 0.55,
+                  "resetsAt": 1800432000,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "warning",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed_warning",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "utilization": 0.92,
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "surpassedThreshold": 0.9,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.92,
+                  "resetsAt": 1800010800,
+                  "status": "allowed_warning",
+                  "surpassedThreshold": 0.9
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "access": "made-up subscription token",
+      "env": {
+        "CLAUDE_CODE_OAUTH_TOKEN": "FAKE_OAUTH_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.38,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.12,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "modelClaim",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800345600,
+              "rateLimitType": "seven_day_sonnet",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.41,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                },
+                "seven_day_overage_included": {
+                  "utilization": 0.55,
+                  "resetsAt": 1800432000,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
+      "access": "made-up subscription token",
+      "env": {
+        "CLAUDE_CODE_OAUTH_TOKEN": "FAKE_OAUTH_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.38,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.12,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "overageInUse",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "rejected",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "allowed",
+              "overageResetsAt": 1801728000,
+              "isUsingOverage": true,
+              "overageInUse": true,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 1,
+                  "resetsAt": 1800010800,
+                  "status": "rejected"
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                },
+                "seven_day_overage_included": {
+                  "utilization": 0.55,
+                  "resetsAt": 1800432000,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          },
+          "reply": "answered"
+        }
+      ]
+    },
+    {
+      "access": "made-up subscription token",
+      "env": {
+        "CLAUDE_CODE_OAUTH_TOKEN": "FAKE_OAUTH_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "allowed",
+              "resetsAt": 1800010800,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 0.38,
+                  "resetsAt": 1800010800,
+                  "status": "allowed"
+                },
+                "seven_day": {
+                  "utilization": 0.12,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "headers": "rejected",
+          "event": {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+              "status": "rejected",
+              "resetsAt": 1800001860,
+              "rateLimitType": "five_hour",
+              "overageStatus": "rejected",
+              "overageDisabledReason": "org_level_disabled",
+              "isUsingOverage": false,
+              "unifiedWindows": {
+                "five_hour": {
+                  "utilization": 1,
+                  "resetsAt": 1800001860,
+                  "status": "rejected",
+                  "surpassedThreshold": 1
+                },
+                "seven_day": {
+                  "utilization": 0.7,
+                  "resetsAt": 1800345600,
+                  "status": "allowed"
+                }
+              }
+            },
+            "uuid": "00000000-0000-4000-8000-0000000000e1",
+            "session_id": "00000000-0000-4000-8000-000000000001"
+          },
+          "reply": "rejected.json"
+        }
+      ]
+    },
+    {
+      "access": "a made-up key",
+      "env": {
+        "ANTHROPIC_API_KEY": "FAKE_KEY_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": null
+        },
+        {
+          "headers": "unchanged",
+          "event": null
+        },
+        {
+          "headers": "moved",
+          "event": null
+        }
+      ]
+    },
+    {
+      "access": "a key helper",
+      "env": {
+        "settings": {
+          "apiKeyHelper": "/work/bin/key-helper"
+        }
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": null
+        }
+      ]
+    },
+    {
+      "access": "a gateway's made-up bearer token",
+      "env": {
+        "ANTHROPIC_AUTH_TOKEN": "FAKE_GATEWAY_sample_0000"
+      },
+      "turns": [
+        {
+          "headers": "first",
+          "event": null
+        }
+      ]
+    }
+  ]
+}

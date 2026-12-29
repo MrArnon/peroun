@@ -1,0 +1,86 @@
+{
+  "windows": "no field of any answer names a limit window or its use",
+  "signedOut": {
+    "exit": 1,
+    "refused": 0,
+    "json": {
+      "loggedIn": false,
+      "authMethod": "none",
+      "apiProvider": "firstParty",
+      "analyticsDisabled": true,
+      "projectsDirectory": "/work/config/projects",
+      "configDirectory": "/work/config",
+      "loginExpiresAt": null,
+      "consoleProfileSignInOffered": true
+    }
+  },
+  "key": {
+    "exit": 0,
+    "refused": 0,
+    "json": {
+      "loggedIn": true,
+      "authMethod": "api_key",
+      "apiProvider": "firstParty",
+      "analyticsDisabled": true,
+      "projectsDirectory": "/work/config/projects",
+      "configDirectory": "/work/config",
+      "loginExpiresAt": null,
+      "consoleProfileSignInOffered": true,
+      "apiKeySource": "ANTHROPIC_API_KEY"
+    }
+  },
+  "subscriptionToken": {
+    "exit": 0,
+    "refused": 0,
+    "json": {
+      "loggedIn": true,
+      "authMethod": "oauth_token",
+      "apiProvider": "firstParty",
+      "analyticsDisabled": true,
+      "projectsDirectory": "/work/config/projects",
+      "configDirectory": "/work/config",
+      "loginExpiresAt": null,
+      "consoleProfileSignInOffered": true
+    }
+  },
+  "storedSignInMax": {
+    "exit": 0,
+    "refused": 1,
+    "json": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "analyticsDisabled": true,
+      "projectsDirectory": "/work/config/projects",
+      "configDirectory": "/work/config",
+      "loginExpiresAt": null,
+      "consoleProfileSignInOffered": true,
+      "email": null,
+      "orgId": null,
+      "orgName": null,
+      "subscriptionType": "max",
+      "storedClaudeAiLogin": true,
+      "planTier": "max_other"
+    }
+  },
+  "storedSignInPro": {
+    "exit": 0,
+    "refused": 1,
+    "json": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "analyticsDisabled": true,
+      "projectsDirectory": "/work/config/projects",
+      "configDirectory": "/work/config",
+      "loginExpiresAt": null,
+      "consoleProfileSignInOffered": true,
+      "email": null,
+      "orgId": null,
+      "orgName": null,
+      "subscriptionType": "pro",
+      "storedClaudeAiLogin": true,
+      "planTier": "pro"
+    }
+  }
+}
