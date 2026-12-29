@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   type ChangeList,
   type DiffSide,
@@ -52,7 +53,6 @@ import {
 import { touchedFiles } from "./touched";
 import type { ChangesViewProps } from "./types";
 import { visibleText, withMarks } from "./visible";
-import "../explorer/explorer.css";
 import "./changes.css";
 
 type Scope = "session" | "folder";
@@ -555,14 +555,19 @@ export default function ChangesView({ sessionKey, cwd, store, visible = true }: 
           </div>
         )}
       </div>
-      {menu && (
-        <ContextMenu
-          label={`Actions for ${withMarks(menu.path)}`}
-          at={menu.at}
-          choices={menuChoices(menu.path)}
-          onClose={closeMenu}
-        />
-      )}
+      {menu &&
+        // The view's size container would hold a fixed menu; the page's body does not.
+        createPortal(
+          <div className="changes-menu">
+            <ContextMenu
+              label={`Actions for ${withMarks(menu.path)}`}
+              at={menu.at}
+              choices={menuChoices(menu.path)}
+              onClose={closeMenu}
+            />
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }

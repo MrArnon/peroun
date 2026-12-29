@@ -341,3 +341,45 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.changes-menu .explorer-menu {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 18ch;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font-size: var(--text-ui);
+}
+
+.changes-menu .explorer-menu button {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.changes-menu .explorer-menu button:hover,
+.changes-menu .explorer-menu button:focus {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.changes-menu .explorer-menu button[aria-disabled="true"] {
+  color: var(--muted-fg);
+  cursor: default;
+}
+
+.changes-menu .explorer-menu-hint {
+  float: inline-end;
+  padding-inline-start: var(--space-3);
+  color: var(--muted-fg);
+}
