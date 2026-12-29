@@ -159,3 +159,11 @@ P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
   "\ No newline at end of file" must stay in the bytes fed to it. A held `index.lock` ("File
   exists.") is `busy`; a stopped process group leaves no lock. Fixtures:
   `fixtures/release-1-1/git-failures.json`.
+
+## From P10-T02
+
+- **The "All" diff's ids.** `git_file_diff` (HEAD against the work tree, through
+  `file_diff_context`) computes its hunks' ids from its own run in the asked folder, not through
+  `side_diff_raw`, so the two agree only while both runs print the same bytes. "All" offers no hunk
+  steps, so nothing depends on it yet; a step offered there reads its diff through `side_diff_raw`
+  first.
