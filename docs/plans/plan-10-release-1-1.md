@@ -131,6 +131,12 @@ The Global Constraints of Plans 1 to 9 hold unchanged, plus:
     keep list; the ruleset "Protect main and release branches" backs it on the remote).
 14. The release follows the owner's rule: nothing reaches remote `main`, the tap, the bucket or the
     README's download links, and the release is published as a pre-release (P10-T19's steps).
+15. Nothing of a sign-in passes through Peroun and no test signs in: the hidden login's output is
+    capped, dropped and never logged, an unrecognised prompt falls back to a tab, "Use my settings"
+    never signs in when it routes elsewhere, an account connection's folder starts empty
+    (P10-T24 `output_is_capped_and_never_logged`, `an_unknown_prompt_falls_back_to_a_tab`,
+    `use_my_settings_routed_elsewhere_refuses_sign_in`, `an_account_folder_is_private_and_empty`;
+    P10-T25 `nothing_secret_is_kept`).
 
 ## Owner decisions
 
@@ -177,7 +183,7 @@ in the `test(<id>)` commit, before any stub is filled. Lanes H, I, J and K have 
 
 Order: P10-S1 runs on `lane/p10-design` (its rulings amend these documents there); P10-T02 after
 P10-S1 on an integration branch `lane/p10-int` made from `lane/p10-design`. P10-T21's local part
-runs right after P10-S1, before the lanes build. Then lanes A to M start at once from P10-T02. Each
+runs right after P10-S1, before the lanes build. Then lanes A to N start at once from P10-T02. Each
 lane merges into `lane/p10-int` after its own final `cargo xtask check` on a rebase onto it.
 **Hosted runs:** after a lane's last `feat` commit the orchestrator pushes it as
 `ci/p10-<lane>` (lanes may be batched into one push), watches the run by REST polls shared across
