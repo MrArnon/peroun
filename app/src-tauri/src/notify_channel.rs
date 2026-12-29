@@ -133,6 +133,7 @@ mod unix {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
+    use std::time::Duration;
 
     use peroun_notify::{channel_path, owner_of};
 
@@ -222,6 +223,7 @@ mod unix {
                 return;
             }
             let Ok(mut stream) = stream else {
+                thread::sleep(Duration::from_millis(50));
                 continue;
             };
             if !rate.allow() {
