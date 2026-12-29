@@ -22,10 +22,10 @@ export function notePlan(sessionKey: string, event: AgentEvent): void {
     seen.set(sessionKey, { ...was, access: event.access, plan: event.plan });
   } else if (event.kind === "planLimits") {
     // A window is its kind and label; a new value replaces the one it had.
-    const kept = was.limits.filter(
-      (o) => !event.limits.some((l) => l.window === o.window && l.label === o.label),
-    );
-    seen.set(sessionKey, { ...was, limits: [...kept, ...event.limits].slice(-MAX_LIMITS) });
+    let list = was.limits;
+    for (const l of event.limits)
+      list = [...list.filter((o) => o.window !== l.window || o.label !== l.label), l];
+    seen.set(sessionKey, { ...was, limits: list.slice(-MAX_LIMITS) });
   } else return;
   tell(sessionKey);
 }
@@ -36,7 +36,10 @@ export function planSeen(sessionKey: string): PlanState {
 
 export function onPlanSeen(sessionKey: string, cb: () => void): () => void {
   told.set(sessionKey, (told.get(sessionKey) ?? new Set()).add(cb));
-  return () => told.get(sessionKey)?.delete(cb);
+  return () => {
+    const cbs = told.get(sessionKey);
+    if (cbs?.delete(cb) && !cbs.size) told.delete(sessionKey);
+  };
 }
 
 export function forgetPlan(sessionKey: string): void {
