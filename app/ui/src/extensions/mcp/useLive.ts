@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { agentList, type LiveSession, onAgentEvent } from "../../api";
+import { dropSession, entries, setFromStatus, subscribe } from "../../workspace/mcpWatch";
 import { agentMcpStatus, type McpLive } from "../api";
 
 export type Live = {
   /** Open sessions, from the last ask. */
   sessions: LiveSession[];
+  /** The watcher's rows, which the marker counts too. */
   rows: ReadonlyMap<string, McpLive[]>;
   /** Grows on every agent ready or closed event. */
   agentTick: number;
@@ -12,16 +14,33 @@ export type Live = {
   askOne: (key: string) => Promise<void>;
 };
 
+// A ready frame's rows carry only a name and a status.
+const full = (row: Pick<McpLive, "name" | "status">): McpLive => ({
+  source: null,
+  scope: null,
+  error: null,
+  toolCount: 0,
+  serverVersion: null,
+  ...row,
+});
+
 export function useLive(
   visible: boolean,
   onLiveStatus: (sessionKey: string, servers: McpLive[]) => void,
 ): Live {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
-  const [rows, setRows] = useState<ReadonlyMap<string, McpLive[]>>(() => new Map());
   const [agentTick, setAgentTick] = useState(0);
+  const watched = useSyncExternalStore(subscribe, entries);
+  const rows = useMemo(
+    () =>
+      new Map(
+        [...watched].map(([key, e]) => [key, e.rows.map((r) => full(r as McpLive))] as const),
+      ),
+    [watched],
+  );
   // A restored session that was already closed never sends a closed event, so only keys from
   // the last list of open sessions count.
-  const open = useRef(new Set<string>());
+  const open = useRef(new Map<string, string>());
   const alive = useRef(true);
   const report = useRef(onLiveStatus);
   report.current = onLiveStatus;
@@ -42,8 +61,9 @@ export function useLive(
     } catch {
       return;
     }
-    if (!alive.current || !open.current.has(key)) return;
-    setRows((m) => new Map(m).set(key, answer));
+    const cwd = open.current.get(key);
+    if (!alive.current || cwd === undefined) return;
+    setFromStatus(key, entries().get(key)?.cwd ?? cwd, answer);
     report.current(key, answer);
   }, []);
 
@@ -56,9 +76,9 @@ export function useLive(
     }
     if (!alive.current) return;
     const live = list.filter((s) => s.state !== "closed");
-    open.current = new Set(live.map((s) => s.key));
+    open.current = new Map(live.map((s) => [s.key, s.cwd]));
     setSessions(live);
-    setRows((m) => new Map([...m].filter(([k]) => open.current.has(k))));
+    for (const key of entries().keys()) if (!open.current.has(key)) dropSession(key);
     await Promise.all(live.map((s) => askOne(s.key)));
   }, [askOne]);
 
@@ -68,12 +88,7 @@ export function useLive(
         if (event.kind === "closed") {
           open.current.delete(sessionKey);
           setSessions((all) => all.filter((s) => s.key !== sessionKey));
-          setRows((m) => {
-            if (!m.has(sessionKey)) return m;
-            const next = new Map(m);
-            next.delete(sessionKey);
-            return next;
-          });
+          dropSession(sessionKey);
           setAgentTick((n) => n + 1);
         } else if (event.kind === "ready") {
           setAgentTick((n) => n + 1);

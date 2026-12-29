@@ -1,3 +1,4 @@
+// @ts-expect-error the UI's types leave out Node.js
 import { readFileSync } from "node:fs";
 import { type Mock, vi } from "vitest";
 import { live, mocks } from "../workspace/helpers";
@@ -118,7 +119,9 @@ export const singleRecheck = <M extends RecheckModule>(real: M): M => {
 
 // Real turns of the event loop, which fake timers leave alone.
 export const settle = async () => {
-  for (let i = 0; i < 25; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 25; i++)
+    // @ts-expect-error the UI's types leave out Node.js
+    await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
 export const advance = async (ms: number) => {
