@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
+import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
 
 const ProfileForm = lazyPart(
@@ -80,6 +81,7 @@ export function ProfilesPanel({ onChanged }: Props) {
                 <AccountSignIn connection={p.id} place="row" onSignedIn={reload} />
               </Suspense>
             )}
+            <PlanLimitsSlot connection={p.id} kind={p.kind.type} place="row" />
             {p.id !== INHERIT && (
               <button
                 type="button"
