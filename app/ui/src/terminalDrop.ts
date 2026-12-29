@@ -1,8 +1,6 @@
 import type { Terminal } from "@xterm/xterm";
 import { type PtyInfo, ptyList } from "./api";
-import { NOTICE_MS, TERMINAL_DROP_MAX } from "./releaseLimits";
-import { registerTerminalTarget } from "./terminalTargets";
-import { dropPoint } from "./workspace/drop/point";
+import { TERMINAL_DROP_MAX } from "./releaseLimits";
 
 type Quoting = PtyInfo["quoting"];
 
@@ -13,6 +11,8 @@ const CMD_QUOTED = /[\s&()[\]{}^=;'+,`~<>|]/;
 
 const CONTROL = "A dropped name holds a control character; type it yourself";
 const UNKNOWN = "This terminal's shell is not one Peroun knows how to quote for";
+// As long as the pane's own drop notice.
+const NOTICE_MS = 6000;
 const UNQUOTABLE = "A dropped name holds a character this shell cannot take; type it yourself";
 
 export function quotePath(path: string, quoting: Quoting): string | null {
@@ -77,12 +77,17 @@ async function insert(host: HTMLElement, ptyId: string, term: Terminal, paths: s
   notify(host, [...why].join("\n"));
 }
 
+type Registry = typeof import("./terminalTargets");
+let registry: Promise<Registry> | undefined;
+
 // While the terminal shows, it takes system drops under it and the tree's path drags.
 export function wireDrops(host: HTMLElement, ptyId: string, term: Terminal): () => void {
   const put = (paths: string[]) => void insert(host, ptyId, term, paths);
+  let register: Registry["registerTerminalTarget"] | undefined;
   let unregister: (() => void) | undefined;
+  let gone = false;
   const check = () => {
-    if (shown(host)) unregister ??= registerTerminalTarget(host, (path) => put([path]));
+    if (!gone && register && shown(host)) unregister ??= register(host, (path) => put([path]));
     else {
       unregister?.();
       unregister = undefined;
@@ -91,15 +96,23 @@ export function wireDrops(host: HTMLElement, ptyId: string, term: Terminal): () 
   const watch = new MutationObserver(check);
   for (let n = host.parentElement; n; n = n.parentElement)
     watch.observe(n, { attributes: true, attributeFilter: ["hidden"] });
-  check();
+  // Loaded apart, so the first chunk does not preload it with this one.
+  registry ??= import("./terminalTargets");
+  registry.then(
+    (m) => {
+      register = m.registerTerminalTarget;
+      check();
+    },
+    () => {},
+  );
   let off: (() => void) | undefined;
-  let gone = false;
   import("@tauri-apps/api/webview")
     .then((m) =>
       m.getCurrentWebview().onDragDropEvent(({ payload: e }) => {
         if (e.type !== "drop" || !shown(host)) return;
-        const { x, y } = dropPoint(e.position);
-        const top = document.elementFromPoint?.(x, y);
+        // CSS pixels, but device pixels on Windows.
+        const s = (/Win/.test(navigator.userAgent) && devicePixelRatio) || 1;
+        const top = document.elementFromPoint?.(e.position.x / s, e.position.y / s);
         if (top && host.contains(top)) put(e.paths);
       }),
     )

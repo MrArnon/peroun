@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type ViewerFile, viewerOpenDropped } from "../../api";
 import { DROP_TO_OPEN } from "./limits";
-import { dropPoint } from "./point";
 import "./paneDrop.css";
 
 export type PaneDropProps = {
@@ -24,10 +23,12 @@ export function PaneDropTarget({ paneId, onOpen }: PaneDropProps) {
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
-    // A message box or a visible terminal inside the pane keeps its drop.
+    // Positions are CSS pixels, but device pixels on Windows. A message box or a visible
+    // terminal inside the pane keeps its drop.
     const inPane = (p: { x: number; y: number }) => {
       const pane = ref.current?.parentElement;
-      const { x, y } = dropPoint(p);
+      const s = /Win/.test(navigator.userAgent) ? devicePixelRatio : 1;
+      const [x, y] = [p.x / s, p.y / s];
       return (
         !!pane &&
         hits(pane, x, y) &&
