@@ -38,8 +38,11 @@ an agent session works in.
    temporary-file crate's no-replace rename, which calls `renamex_np` with `RENAME_EXCL`. Where a
    file system refuses the flag, a regular file is linked under its new name without following a
    link and its old name removed; a link or a folder is refused. A case-only rename goes through
-   `.peroun-<16 hex>.tmp` in the same folder. On Windows the target is checked and then renamed,
-   because the call that refuses to replace needs code the crate rules forbid.
+   `.peroun-<16 hex>.tmp` in the same folder. On Windows a regular file is held open for removal,
+   linked under its new name (the link call never replaces a name) and its old name removed, the
+   new link removed again if that fails; a file system without hard links refuses the rename. A
+   folder or a link on Windows is checked and then renamed, because the call that refuses to
+   replace needs code the crate rules forbid.
 5. **Deletes go to the system's Trash** after the core's own question, "Cancel" first, which names
    the item and, for a folder, its item count. On macOS the crate uses the system library's file
    manager call, never a script of the file manager app; on Windows each call runs on a thread of
@@ -55,7 +58,12 @@ an agent session works in.
 
 - Moved items can be put back from the Trash on Linux and Windows; on macOS the file manager's
   "Put Back" does not know them, and the owner drags them back.
-- On Windows a file made at the target between the check and the rename is replaced; it needs
-  another program of the same user, and the release notes it.
-- A file system that refuses the no-replace flag cannot rename a link or a folder from Peroun.
+- On Windows a file made at a folder's or a link's target between the check and the rename is
+  replaced; it needs another program of the same user, and the release notes it. A file there is
+  never replaced. A program that opens the file without sharing its removal fails while Peroun
+  holds it, for the moment of the rename.
+- On Linux a file system that refuses the no-replace flag cannot rename a link or a folder from
+  Peroun. On macOS the temporary-file crate falls back on its own: there a link is renamed by a
+  hard link of the link, a folder answers "could not be changed", and a failed removal of the old
+  name can leave both names. This is a known limit until the no-replace call can be made here.
 - A parent swapped for a link between the check and the act is a same-user risk this accepts.

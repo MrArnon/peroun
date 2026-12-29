@@ -114,9 +114,11 @@ fn flag_refused(code: i32) -> bool {
     code == libc::EINVAL || (cfg!(target_os = "macos") && code == libc::ENOTSUP)
 }
 
+// A file system without hard links answers either of these to the link call.
 #[cfg(windows)]
-fn flag_refused(_code: i32) -> bool {
-    false
+fn flag_refused(code: i32) -> bool {
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED};
+    u32::try_from(code).is_ok_and(|c| c == ERROR_INVALID_FUNCTION || c == ERROR_NOT_SUPPORTED)
 }
 
 #[cfg(unix)]
@@ -203,18 +205,55 @@ fn flag_rename(from: &Path, to: &Path) -> i32 {
     }
 }
 
-// Windows' rename without replacing needs a system call no code here may make, so the target is
-// checked first; a name made between the check and the rename is a same-user race.
+// A regular file gets its new name by a hard link, which never replaces a name, and then loses
+// the old one. A folder or a link keeps the checked rename: no code here may make the system's
+// no-replace call, so a name made between the check and the rename is a same-user race.
 #[cfg(windows)]
 fn flag_rename(from: &Path, to: &Path) -> i32 {
     use windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS;
+    let code = |e: std::io::Error| e.raw_os_error().unwrap_or(-1);
+    let meta = match fs::symlink_metadata(from) {
+        Ok(meta) => meta,
+        Err(e) => return code(e),
+    };
+    if meta.is_file() {
+        // Held for removal first: a program holding the file without sharing it is told now,
+        // not after the link, and none can start to hold it until the old name is gone.
+        let held = match removable(from) {
+            Ok(held) => held,
+            Err(e) => return code(e),
+        };
+        if let Err(e) = fs::hard_link(from, to) {
+            return code(e);
+        }
+        let answer = match fs::remove_file(from) {
+            Ok(()) => 0,
+            Err(e) => {
+                let _ = fs::remove_file(to);
+                code(e)
+            }
+        };
+        drop(held);
+        return answer;
+    }
     if fs::symlink_metadata(to).is_ok() {
         return ERROR_ALREADY_EXISTS as i32;
     }
     match fs::rename(from, to) {
         Ok(()) => 0,
-        Err(e) => e.raw_os_error().unwrap_or(-1),
+        Err(e) => code(e),
     }
+}
+
+#[cfg(windows)]
+fn removable(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem as f;
+    fs::OpenOptions::new()
+        .access_mode(f::DELETE)
+        .share_mode(f::FILE_SHARE_READ | f::FILE_SHARE_WRITE | f::FILE_SHARE_DELETE)
+        .custom_flags(f::FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
 }
 
 /// Makes the folder at `path`, never replacing what is there, a dangling link included.
@@ -303,6 +342,12 @@ fn system_delete(path: &Path) -> Result<(), trash::Error> {
 fn trash_error(error: &trash::Error, link: bool) -> FileError {
     match error {
         trash::Error::CouldNotAccess { .. } => FileError::NotFound,
+        // The macOS call answers this for every refusal, so it says nothing about the Trash.
+        #[cfg(target_os = "macos")]
+        trash::Error::Unknown { .. } if link => FileError::LinkResolved,
+        #[cfg(target_os = "macos")]
+        trash::Error::Unknown { .. } => FileError::Io,
+        #[cfg(not(target_os = "macos"))]
         trash::Error::Unknown { .. } => FileError::NoTrash,
         #[cfg(windows)]
         trash::Error::Os { code, .. } => windows_trash_code(*code),
@@ -327,4 +372,53 @@ fn windows_trash_code(code: i32) -> FileError {
         bits
     };
     code_error(i32::try_from(plain).unwrap_or(-1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_refused_macos_trash_call_is_not_a_missing_trash() {
+        let refused = || trash::Error::Unknown {
+            description: "fake refusal".to_string(),
+        };
+        assert_eq!(trash_error(&refused(), true), FileError::LinkResolved);
+        assert_eq!(trash_error(&refused(), false), FileError::Io);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_held_file_keeps_its_one_name() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("held.txt");
+        let to = dir.path().join("moved.txt");
+        fs::write(&from, "fake held\n").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&from)
+            .unwrap();
+        assert_eq!(rename_no_replace(&from, &to), Err(FileError::InUse));
+        drop(held);
+        assert!(!to.exists());
+        assert_eq!(fs::read_to_string(&from).unwrap(), "fake held\n");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_read_only_file_is_renamed_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("fixed.txt");
+        let to = dir.path().join("renamed.txt");
+        fs::write(&from, "fake fixed\n").unwrap();
+        let mut perms = fs::metadata(&from).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&from, perms).unwrap();
+        assert_eq!(rename_no_replace(&from, &to), Ok(()));
+        assert!(!from.exists());
+        assert_eq!(fs::read_to_string(&to).unwrap(), "fake fixed\n");
+    }
 }

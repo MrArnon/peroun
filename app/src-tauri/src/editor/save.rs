@@ -687,6 +687,41 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), b"fake text\n");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn save_as_never_splits_a_file_with_other_names() {
+        let (_dir, root, state, id) = known_file();
+        let target = root.join("fake-target.md");
+        let other = root.join("fake-other-name.md");
+        std::fs::write(&target, "fake kept\n").unwrap();
+        std::fs::hard_link(&target, &other).unwrap();
+        let env = peroun_paths::Env {
+            os: if cfg!(target_os = "macos") {
+                peroun_paths::Os::Macos
+            } else {
+                peroun_paths::Os::Linux
+            },
+            home: root.join("home"),
+            vars: std::collections::HashMap::new(),
+            path: Vec::new(),
+        };
+        let roots = roots(&env, Some(root.as_path()));
+        let known = [root.clone()];
+        let saved = editor_save_as_with(
+            &state,
+            &id,
+            "mine\n",
+            WriteEnds::Lf,
+            Some(&target),
+            &[],
+            &known,
+            &roots,
+        );
+        assert_eq!(saved.err().as_deref(), Some(LINKED));
+        assert_eq!(std::fs::read(&target).unwrap(), b"fake kept\n");
+        assert_eq!(std::fs::read(&other).unwrap(), b"fake kept\n");
+    }
+
     #[test]
     fn only_old_compare_copies_are_removed() {
         let dir = tempfile::tempdir().unwrap();
