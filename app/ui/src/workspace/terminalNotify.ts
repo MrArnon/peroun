@@ -46,8 +46,8 @@ export function start(dispatch: (a: Action) => void, state: () => WorkspaceState
     if (tab !== null) {
       const s = state();
       const id = `pty:${tab}`;
-      const t = s.tabs.find((x) => x.id === id && x.kind === "terminal");
-      if (!t) return;
+      const t = s.tabs.find((x) => x.id === id);
+      if (t?.kind !== "terminal") return;
       text = `Terminal: ${t.title || "Terminal"} ${said}`;
       key = id;
       visible = s.panes.some((p) => p.active === id);
