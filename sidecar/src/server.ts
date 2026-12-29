@@ -60,6 +60,9 @@ function boundedString(v: unknown, min: number, max: number, what: string): stri
 }
 
 const LINE_BREAK_OR_NUL = /[\0\r\n]/;
+// As the core's profile ids.
+const CONNECTION_ID_CHARS = 64;
+const CONNECTION_ID = /^[A-Za-z0-9_-]+$/;
 
 // A local path only: a drive path on Windows, else "/" but not "//"; never a network path.
 const LOCAL_PATH = process.platform === "win32" ? /^[A-Za-z]:[\\/]/ : /^\/(?!\/)/;
@@ -116,6 +119,11 @@ function parseStart(params: unknown): StartParams {
   }
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
   if (p.configDir !== undefined) out.configDir = absolutePath(p.configDir, "configDir");
+  if (p.connection !== undefined) {
+    const id = boundedString(p.connection, 1, CONNECTION_ID_CHARS, "connection");
+    if (!CONNECTION_ID.test(id)) throw new RpcError(INVALID_PARAMS, "connection is not valid");
+    out.connection = id;
+  }
   return out;
 }
 

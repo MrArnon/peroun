@@ -1750,6 +1750,11 @@ fn start_params(
     if let Some(mode) = &req.permission_mode {
         params["permissionMode"] = json!(mode);
     }
+    params["connection"] = json!(
+        req.profile_id
+            .as_deref()
+            .unwrap_or(crate::profiles::INHERIT_ID)
+    );
     if profile {
         params["stripAuthEnv"] = json!(true);
         if let Some(settings) = &settings {
@@ -1943,6 +1948,15 @@ mod start_params_tests {
         assert_eq!(some["stripAuthEnv"], true);
         assert_eq!(some["settings"], json!({ "env": {} }));
         assert_eq!(some["keepEnv"], json!([]));
+    }
+
+    #[test]
+    fn the_connection_id_goes_with_every_start() {
+        let claude = Path::new("/bin/claude");
+        let own = start_params("s-1", &request(), claude, None, &[]);
+        assert_eq!(own["connection"], "inherit");
+        let account = start_params("s-1", &with_profile("acct-fake-1"), claude, None, &[]);
+        assert_eq!(account["connection"], "acct-fake-1");
     }
 
     #[test]

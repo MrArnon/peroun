@@ -170,6 +170,8 @@ export type StartParams = {
   env?: Record<string, string>;
   /** The agent's own configuration folder, for an account connection. */
   configDir?: string;
+  /** The session's connection id; `"inherit"` for the owner's own settings. */
+  connection?: string;
 };
 
 export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";

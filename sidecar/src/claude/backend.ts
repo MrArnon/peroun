@@ -641,7 +641,7 @@ export function createClaudeBackend(
       }
 
       const signalAccount = (event: unknown) => {
-        const account = accountSignal(event, OWN_CONNECTION);
+        const account = accountSignal(event, p.connection ?? OWN_CONNECTION);
         if (account !== null) emit({ kind: "authRequired", methods: [], account });
       };
       void (async () => {
