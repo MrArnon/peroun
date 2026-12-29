@@ -18,6 +18,8 @@ pub use crate::notify_channel::{EmitCall, KnownTab, Stop, start as start_channel
 
 pub const TEXT_NOTHING_TO_CHANGE: &str = "The entries are as asked already";
 const TEXT_NOT_SAVED: &str = "The settings were not saved";
+const TEXT_HELPER_PATH: &str =
+    "Peroun's folder has a character a hook command cannot hold; move Peroun to another folder";
 
 /// Peroun's two entries: the event and the helper's argument.
 const ENTRIES: [(&str, &str); 2] = [("Notification", "waiting"), ("Stop", "finished")];
@@ -85,6 +87,22 @@ fn is_peroun_s(hook: &Hook, helper: &Path) -> bool {
             .is_some_and(|c| runs_helper(c, helper))
 }
 
+// The hook's shell would end the quotes at a `"` or expand `$`, a backtick or, on Unix, a backslash.
+fn fits_a_command(helper: &Path) -> bool {
+    let text = helper.to_string_lossy();
+    !text
+        .chars()
+        .any(|c| matches!(c, '"' | '$' | '`') || c.is_control() || (cfg!(unix) && c == '\\'))
+}
+
+// One of Peroun's entries that is not exactly as the helper's path now makes it.
+fn is_stale(hook: &Hook, helper: &Path) -> bool {
+    is_peroun_s(hook, helper)
+        && !ENTRIES.iter().any(|(event, arg)| {
+            hook.event == *event && hook.command.as_deref() == Some(&command_line(helper, arg))
+        })
+}
+
 fn present(hooks: &[Hook], helper: &Path, event: &str, arg: &str) -> bool {
     let line = command_line(helper, arg);
     hooks
@@ -137,7 +155,7 @@ fn then_edit(value: &mut Value, edits: Vec<Edit>, all: &mut Vec<Edit>) -> Result
 }
 
 fn adding(mut value: Value, helper: &Path) -> Result<Vec<Edit>, String> {
-    let mut all = Vec::new();
+    let mut all = removing_where(&mut value, |h| is_stale(h, helper))?;
     for (event, arg) in ENTRIES {
         if present(&hooks_of(Level::User, None, &value), helper, event, arg) {
             continue;
@@ -153,15 +171,15 @@ fn adding(mut value: Value, helper: &Path) -> Result<Vec<Edit>, String> {
     Ok(all)
 }
 
-fn removing(mut value: Value, helper: &Path) -> Result<Vec<Edit>, String> {
+fn removing_where(value: &mut Value, gone: impl Fn(&Hook) -> bool) -> Result<Vec<Edit>, String> {
     let mut all = Vec::new();
     for _ in 0..MAX_REMOVED {
-        let hooks = hooks_of(Level::User, None, &value);
-        let Some(hook) = hooks.iter().find(|h| is_peroun_s(h, helper)) else {
+        let hooks = hooks_of(Level::User, None, value);
+        let Some(hook) = hooks.iter().find(|h| gone(h)) else {
             break;
         };
-        let edits = hook_edits(&value, Some(hook), HookChange::Remove).map_err(|p| p.message)?;
-        then_edit(&mut value, edits, &mut all)?;
+        let edits = hook_edits(value, Some(hook), HookChange::Remove).map_err(|p| p.message)?;
+        then_edit(value, edits, &mut all)?;
     }
     Ok(all)
 }
@@ -178,9 +196,13 @@ pub fn notify_hooks_preview_with(
     ruled(deps, &entry.path, Level::User)?;
     let (value, hash) = settings_now(&entry.path)?;
     let edits = if on {
+        if !fits_a_command(helper) {
+            return Err(TEXT_HELPER_PATH.to_string());
+        }
         adding(value, helper)?
     } else {
-        removing(value, helper)?
+        let mut value = value;
+        removing_where(&mut value, |h| is_peroun_s(h, helper))?
     };
     if edits.is_empty() {
         return Err(TEXT_NOTHING_TO_CHANGE.to_string());
@@ -267,4 +289,67 @@ pub fn notify_others_set(app: AppHandle, on: bool) -> Result<(), String> {
     let config = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let state = app.try_state::<AppState>().ok_or(NOT_AVAILABLE)?;
     notify_others_set_with(&config, &state.notify_others, on)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn after(mut value: Value, edits: &[Edit]) -> Value {
+        for edit in edits {
+            simulate(&mut value, edit).unwrap();
+        }
+        value
+    }
+
+    fn commands(value: &Value) -> Vec<(String, String)> {
+        hooks_of(Level::User, None, value)
+            .into_iter()
+            .filter_map(|h| Some((h.event, h.command?)))
+            .collect()
+    }
+
+    #[test]
+    fn turning_on_replaces_the_entries_of_a_moved_helper() {
+        let old = PathBuf::from("/fake-old/bin/peroun-notify");
+        let new = PathBuf::from("/fake-new/bin/peroun-notify");
+        let value = json!({ "hooks": {
+            "Notification": [{ "hooks": [
+                { "type": "command", "command": command_line(&old, "waiting") }
+            ] }],
+            "Stop": [{ "hooks": [
+                { "type": "command", "command": "echo fake-stop" },
+                { "type": "command", "command": command_line(&old, "finished") }
+            ] }],
+        } });
+        let edits = adding(value.clone(), &new).unwrap();
+        let mut got = commands(&after(value, &edits));
+        got.sort();
+        let mut want = vec![
+            ("Notification".to_string(), command_line(&new, "waiting")),
+            ("Stop".to_string(), "echo fake-stop".to_string()),
+            ("Stop".to_string(), command_line(&new, "finished")),
+        ];
+        want.sort();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn a_helper_path_the_shell_would_change_is_refused() {
+        assert!(fits_a_command(Path::new("/fake bin/peroun-notify")));
+        for bad in [
+            "/fake\"x/peroun-notify",
+            "/fake$HOME/x",
+            "/fake`x`/y",
+            "/fake\nx/y",
+        ] {
+            assert!(!fits_a_command(Path::new(bad)), "{bad:?}");
+        }
+        assert_eq!(
+            fits_a_command(Path::new(r"C:\fake\peroun-notify.exe")),
+            cfg!(windows)
+        );
+    }
 }
