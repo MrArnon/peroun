@@ -27,8 +27,10 @@ ruling. The owner asked that a drop on an open terminal does what a terminal doe
 - **The core** records each pty's quoting when it opens it, by its program's file name
   (`quoting_for(program, os)`, spec, Amendments from the design review, A24): `posix` for `sh`,
   `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash` on Unix; `fish`; `powershell` for `pwsh` and
-  `powershell`; `cmd` for `cmd.exe`; `plain` for anything else (another shell, a Windows `bash.exe`,
-  an agent's or a sign-in command); `pty_list` answers it.
+  `powershell`; `cmd` for `cmd.exe`; `plain` for anything else (another shell, a Windows `bash.exe`);
+  `pty_list` answers it. A pty opened with `Runs::Agent` (a resumed session, a sign-in terminal:
+  the agent reads the text, no shell does) is `posix` on Unix and `dquote` on Windows, whatever
+  the program's name (spec, A58).
 - **Quoting** (`quotePath(path, quoting)`), after A25's refusal of any control, bidirectional or
   format character in the path: `posix` bare when every character is in `A-Za-z0-9._-/+=@%,:`,
   else single quotes with `'` written `'\''`; `fish` single quotes with `\` written `\\` and `'`
@@ -36,7 +38,8 @@ ruling. The owner asked that a drop on an open terminal does what a terminal doe
   `cmd` double quotes when the path holds a space or one of
   ``&()[]{}^=;'+,`~``, a trailing backslash
   doubled, and a path holding `"`, `%` or `!` refused; `plain` bare when every character is in the
-  safe set, else refused ("This terminal's shell is not one Peroun knows how to quote for").
+  safe set, else refused ("This terminal's shell is not one Peroun knows how to quote for");
+  `dquote` always double quotes, a path holding `"` refused.
 - **A system drop** on a visible terminal (the terminal element under the drop's position, by
   P10-S1 E7's hit test, inside the active panel): the terminal inserts the first
   `TERMINAL_DROP_MAX` paths, quoted and joined by spaces, with a trailing space, through the
@@ -54,7 +57,7 @@ Copied from P10-T02:
 
 ```ts
 type PtyInfo = { id: string; sessionId: string; exited: number | null; title?: string;
-  quoting: "posix" | "fish" | "powershell" | "cmd" | "plain" };
+  quoting: "posix" | "fish" | "powershell" | "cmd" | "dquote" | "plain" };
 export function registerTerminalTarget(el: HTMLElement, onInsert: (text: string) => void): () => void;
 export const TERMINAL_DROP_MAX = 20;                      // releaseLimits.ts
 // terminalDrop.ts (this task)
@@ -62,7 +65,8 @@ export function quotePath(path: string, quoting: PtyInfo["quoting"]): string | n
 ```
 
 ```rust
-pub fn quoting_for(program: &Path, os: Os) -> Quoting;     // app/src-tauri/src/pty.rs (P10-T02 stub)
+pub enum Runs { Shell, Agent }
+pub fn quoting_for(program: &Path, os: Os, runs: Runs) -> Quoting; // pty.rs (P10-T02 stub)
 ```
 
 ## Tests
@@ -70,7 +74,8 @@ pub fn quoting_for(program: &Path, os: Os) -> Quoting;     // app/src-tauri/src/
 UI, `app/ui/tests/p10-terminal-drop/`: `drops_insert_quoted_paths` (paths with a space, a `'` and a
 name like `2026-01-01T0700..2026-01-02T0700.record.md`), `quoting_per_shell` (each quoting over
 the same synthetic paths, among them `x\';rm -rf ~;#` for `fish`, `a’; calc; ’b.txt` for
-`powershell`, `%PATH%` and `a!b` for `cmd`), `cmd_refuses_double_quotes`,
+`powershell`, `%PATH%` and `a!b` for `cmd`, `C:\My Files\a.txt` and `a"b` for `dquote`),
+`cmd_refuses_double_quotes`,
 `drops_refuse_control_characters` (ESC, `\r`, `\t`, `\x0f`, `\x9b`, U+202E),
 `plain_shells_take_safe_paths_only`, `drops_are_capped` (20 and 21 paths),
 `a_terminal_drop_opens_nothing` (`viewerOpenDropped` never called), `hidden_terminals_take_no_drop`,
@@ -78,7 +83,8 @@ the same synthetic paths, among them `x\';rm -rf ~;#` for `fish`, `a’; calc; �
 
 Rust, `app/src-tauri/tests/pty_quoting.rs`: `the_core_reports_the_quoting` (`quoting_for` over
 program
-paths built for each system and each shell name above; no shell is started).
+paths built for each system and each shell name above, with `Runs::Shell` and `Runs::Agent`, the
+agent's own program among them; no shell is started).
 
 ## Steps
 

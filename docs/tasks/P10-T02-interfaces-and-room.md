@@ -87,7 +87,9 @@ diff.noprefix=false -c diff.mnemonicPrefix=false --src-prefix=a/ --dst-prefix=b/
 and keeps git's raw bytes, from which the id is computed; the text shown is decoded from them as
 today (spec, Amendments from the design review, A54); `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
 and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"` and a stub
-`quoting_for(program, os)` in `pty.rs` answering `posix`; the sidecar's
+`quoting_for(program, os, runs)` in `pty.rs` answering `posix`, `PtyHub::open_session` and
+`open_command` taking `runs: Runs` (`Shell` or `Agent`: a resumed session, a sign-in terminal);
+the sidecar's
 `agent/authStatus` (answers `{ state: "notDeclared", account: null }`), `agent/signIn` (an error
 "not available") and `agent/logout` (`{ supported: false }`) routed to `acp/account.ts`.
 
