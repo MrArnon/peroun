@@ -24,7 +24,7 @@ the core but its types.
   `FileActions` chunk, 4 KiB), `app/ui/src/editor/files/saveAs.ts`
 - Tests: new `app/ui/tests/{p10-file-actions,p10-save-as}/**`; delete
   `app/ui/tests/interfaces-10/lane-d.test.ts`
-- Changelog: P10-T08's fragment
+- Changelog: `changelog.d/file-operations-tree.added.md`
 
 ## Behaviour
 
@@ -44,7 +44,10 @@ the core but its types.
 - **After a create** the tree reloads that folder and selects the new item; a new file opens in the
   editor (`openFile(path, { edit: true })`).
 - **After a rename or a move** the slot's `onRetarget(from, to)` takes the core's answer (P10-T02's
-  wire: the store's `retargetViewer`, then `dirty.move`); the tree reloads both parents and selects
+  wire: `dirty.move` first, then the store's `retargetViewer`; spec, Amendments from the design
+  review, A15); `EditorView` honours a pending move: on unmount it parks under the new path, and
+  on mount at a path with moved state it opens the new viewer id and keeps the unsaved text; the
+  tree reloads both parents and selects
   the item at its new place; an open editor's language document closes and opens again under the
   new name (`EditorView`'s path change).
 - **Move.** A tree drag (Plan 9's, `treeDrag.ts`) over a folder row or the root row shows "Move to
@@ -56,9 +59,9 @@ the core but its types.
   natively; `cancelled` changes nothing; `done` reloads the parent; an open clean editor shows its
   gone state through Plan 5's stamp check.
 - **Save As** (`EditorHandle.saveAs`, reached by P10-T02's key and menu): after `beforeSave`, calls
-  `editorSaveAs(id, text, lineEnds, dirtyPaths())`; `saved` makes this tab show the new path
-  (`retargetViewer { from, to, tab: <this tab's id> }`, so other tabs of the old file stay on it)
-  and moves the editor's registry entry; the old file keeps its text; `cancelled` does nothing; an
+  `editorSaveAs(id, text, lineEnds, dirtyPaths())`; `saved` calls `EditorProps.onRetargetTab(from,
+  to)` (P10-T02), so this tab shows the new path and other tabs of the old file stay on it; a clean
+  tab already open on the new path closes; the old file keeps its text; `cancelled` does nothing; an
   error shows its line in the editor's bar.
 
 **Accessibility:** the name field is a labelled text box with its error as its description; the
@@ -92,9 +95,11 @@ UI, `app/ui/tests/p10-file-actions/`: `menus_offer_new_rename_move_delete`,
 Windows rules), `enter_creates_and_opens_a_new_file`, `escape_cancels`,
 `rename_selects_up_to_the_last_dot`, `rename_retargets_open_tabs`, `a_drag_onto_a_folder_moves`,
 `move_to_lists_folders`, `delete_stops_on_unsaved_text`, `delete_cancelled_changes_nothing`,
-`core_refusals_show_in_place`, `the_actions_chunk_loads_on_first_use`, `focus_returns_to_the_tree`.
+`core_refusals_show_in_place`, `a_rename_keeps_unsaved_text`,
+`the_actions_chunk_loads_on_first_use`, `focus_returns_to_the_tree`.
 
-UI, `app/ui/tests/p10-save-as/`: `save_as_retargets_this_tab_only`, `cancelled_save_as_does_nothing`.
+UI, `app/ui/tests/p10-save-as/`: `save_as_retargets_this_tab_only`,
+`cancelled_save_as_does_nothing`.
 
 ## Steps
 

@@ -186,7 +186,9 @@ result is marked done only after that run. P10-T19 starts after all
 lanes have merged and releases from `lane/p10-int` pushed as `release/1.1.0`; local and remote
 `main` stay as they are until the owner merges.
 
-Frozen after P10-T02: `app/src-tauri/src/{lib,state,menu}.rs`, `app/src-tauri/src/editor/mod.rs`,
+Frozen after P10-T02: `app/src-tauri/src/{lib,state,menu}.rs`, `app/ui/src/editor/types.ts`,
+`app/ui/src/viewer/ViewerView.tsx`, `app/ui/src/explorer/ContextMenu.tsx` (its props, with `hint?`
+and `disabled?` added by P10-T02), `app/src-tauri/src/editor/mod.rs`,
 `app/src-tauri/src/editor/consent.rs`, `app/src-tauri/src/agents/mod.rs`,
 `app/src-tauri/src/agent/host.rs`, `app/src-tauri/capabilities/**`,
 `crates/peroun-git/src/lib.rs`, `crates/peroun-edit/src/lib.rs`,
@@ -215,8 +217,10 @@ Cross-lane facts that hold without shared files:
   the hosted runners).
 - P10-T02 wires every call another lane's stub answers, so no lane edits a caller:
   - `Workspace.tsx` keeps the marker's rows in `workspace/mcpWatch.ts` (moved unchanged; lane J
-    grows it), passes the explorer slot `onRetarget(from, to)` (the store's `retargetViewer`, then
-    `dirty.move`, both real), calls `releaseTerminal(ptyId)` (lane E) when a terminal tab closes,
+    grows it), passes the explorer slot `onRetarget(from, to)` (`dirty.move` first, then the
+    store's `retargetViewer`, both real; spec, Amendments from the design review, A15) and the
+    editor `onRetargetTab(from, to)` through `ViewerView`, calls `releaseTerminal(ptyId)` (lane E)
+    when a terminal tab closes,
     passes every agent event to `noteAuth(agentId, event)` (lane G), and passes the Changes slot
     `onOpenTerminal(cwd)` (its "Open a terminal here");
   - `Workspace.tsx` provides `TerminalOpener` (open a pty's tab, focused), which lane G's Settings

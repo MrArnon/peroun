@@ -38,7 +38,8 @@ change: every stub answers what the app does today. It spends at most 200 B of t
   (fields, routes), `sidecar/src/acp/decode-common.ts` (the new fields' defaults only),
   `app/ui/src/{api,agent-types,releaseLimits,keyboard,main}.ts(x)`, `app/ui/src/editor/{editorApi,
   dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/App.css` (the diff rules out),
-  `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/chat/{ChatView,MessageList}.tsx`
+  `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/editor/types.ts`,
+  `app/ui/src/viewer/ViewerView.tsx` (`onRetargetTab`), `app/ui/src/chat/{ChatView,MessageList}.tsx`
   (the sign-in card's terminal call), new `app/ui/src/workspace/terminalOpener.ts`,
   `app/ui/src/TerminalTab.tsx` (`releaseTerminal`
   stub), `app/ui/src/explorer/{ExplorerPanel.tsx,ExplorerSlot.tsx,useFolders.ts}`,
@@ -97,9 +98,14 @@ manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/sr
   and text it is given (lane F builds them).
 - `workspace/store.ts`: `retargetViewer { from, to, tab? }`: a viewer tab whose path is `from`, or
   under `from` as a folder, takes the path with `from` replaced by `to` and the matching tab id,
-  in every pane, keeping its mode, line and order; with `tab`, only that tab. `editor/dirty.ts`:
-  `move(from, to)` moves the dirty mark, the registered handle and any parked state, for a file or
-  a folder prefix.
+  in every pane, keeping its mode, line and order; with `tab`, only that tab; a clean tab already
+  on the new path closes. `editor/dirty.ts`: `move(from, to)`, called **before** the retarget,
+  moves the dirty mark, the handle and any parked state, and records a pending move (2 s) so an
+  editor that unmounts afterwards parks under the new path, marked moved, with a handle that
+  refuses to save until the new editor takes it (spec, Amendments from the design review, A15).
+  `EditorProps` gains `onRetargetTab(from, to)`, passed through `viewer/ViewerView.tsx` from
+  `Workspace.tsx` (`dirty.move`, then `retargetViewer { tab }`). The explorer slot's `onRetarget`
+  runs the same order.
 - `workspace/repoSignal.ts`: `repoChanged(root)` calls every listener of that root and of any root
   inside it or holding it; `onRepoChanged(root, cb)` answers a remover. `useFolders.ts` refreshes
   its root's status on it.
@@ -188,7 +194,11 @@ export function move(from: string, to: string): void;                    // edit
 - `new_commands_are_registered`, `new_wrappers_invoke_their_commands` (each with its arguments).
 - `hunks_carry_an_id`: two equal hunks have equal ids, one changed line changes it; both diff
   answers carry it.
-- `retarget_moves_tabs_by_file_and_folder`, `dirty_move_keeps_text_and_parked_state`.
+- `retarget_moves_tabs_by_file_and_folder`, `dirty_move_keeps_text_and_parked_state`,
+  `a_mounted_editor_keeps_unsaved_text_across_a_retarget` (a fake editor that parks on unmount and
+  unparks on mount: after `dirty.move` and the retarget, the text is under the new path, nothing
+  under the old, and the parked handle refuses to save),
+  `save_as_retargets_one_tab_through_the_props`.
 - `repo_signal_reaches_its_listeners` (nested and holding roots too),
   `terminal_targets_register_and_leave`, `tree_drag_offers_insert_path_over_a_terminal`.
 - `consent_texts_mark_hidden_characters`, `discard_text_names_ten_then_more` (10 and 11 names),

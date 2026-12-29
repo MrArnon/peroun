@@ -19,7 +19,8 @@ rulings).
 - Modify: `crates/peroun-edit/src/files.rs`, `app/src-tauri/src/editor/{files,save}.rs`
 - Tests: new `crates/peroun-edit/tests/files.rs`, `app/src-tauri/tests/{editor_files,
   editor_save_as}.rs`; delete `app/src-tauri/tests/stubs_10_c.rs`
-- Changelog: `changelog.d/file-operations.added.md` (for P10-T08 and P10-T09)
+- Create: `docs/adr/<n>-file-operations-and-the-trash.md` (accepted with this task)
+- Changelog: `changelog.d/file-operations-core.added.md`
 
 ## Behaviour
 
@@ -32,6 +33,11 @@ rulings).
   the configuration view") or when it exists ("A file or folder with that name is already there").
   A file: `peroun_edit::save::create` with no bytes, not private; a folder: `create_folder`.
   Answers `Done { from: None, to }` with the canonical new path.
+- **On every operation** (spec, Amendments from the design review, A16, A18, A19): the `.git` and
+  config-route checks run on the given path and on the canonical parent joined with the new name,
+  case-insensitively, after links; a name with a Unicode format character is refused; a source that
+  is a known folder, an open session's folder or an ancestor of either is refused; the act runs on
+  the canonical parent joined with the final name.
 - **`files_rename_with`** (rename and move): both relative paths checked; the source must exist (a
   link is renamed as the link, never followed); refused when either side has a `.git` component or
   a config route, or the source is the folder itself, a known folder, an open session's folder, or
@@ -42,14 +48,16 @@ rulings).
   program; close it and try again". Answers `Done { from, to }`, both canonical.
 - **`files_delete_with`**: the same refusals as a rename's source; a file or folder the UI says
   has unsaved text is the UI's check; then `delete_text` with the name and, for a folder, the
-  counted items and cap (`None`: "Peroun cannot show this name in a question"), then
+  counted items and cap (a capped count adds "Peroun could not check every item for a nested
+  repository"; `None`: "Peroun cannot show this name in a question"), then
   `consent.confirm_delete` (Cancel: `Cancelled`), then `trash.delete` with the path as named, never
   resolved. `NoTrash` answers "This system has no Trash here; Peroun does not delete files
   outright"; `LinkResolved` "Peroun cannot move this link to the Trash here".
 - **`rename_no_replace`** per P10-S1 E2: Linux `renameat2(RENAME_NOREPLACE)` and macOS
   `renamex_np(RENAME_EXCL)` through `libc`; where the flag is refused (Linux `EINVAL`, macOS
-  `ENOTSUP` or `EINVAL`), a file falls back to `rename_by_link` (`link`, then `unlink`) and a folder
-  answers `Unsupported` ("Peroun cannot rename this here without risking another file"); Windows
+  `ENOTSUP` or `EINVAL`), a regular file falls back to `rename_by_link` (`linkat` without following,
+  then `unlink`) and a link or a folder answers `Unsupported` ("Peroun cannot rename this here
+  without risking another file"); Windows
   `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` (through `windows-sys`). `EXDEV` and
   `ERROR_NOT_SAME_DEVICE` are `CrossDevice`; sharing and lock violations are `InUse`.
 - **`SystemTrash`** per P10-S1 E1: the `trash` crate, on macOS with the system library's file
@@ -59,7 +67,8 @@ rulings).
   `viewer_pick` does) at the file's folder with its name; no answer is `Cancelled`. The target must
   lie inside a known folder or be the dialog's answer; no `.git` component; no config route; its
   folder exists; refused when it is in `dirty` ("…is open with unsaved changes"). A missing target
-  is created with `create`; an existing one (the system dialog asked) is replaced by Plan 5's
+  is created with `create`; an existing one (the system dialog asked; where P10-S1 E8 found a
+  dialog backend that does not ask, the core asks natively first) is replaced by Plan 5's
   atomic save with the hash read just before. The text is written as `editor_save` writes it today
   (its line ends; its encoding rules). The new file is granted (`admit` inside a known folder, else
   `admit_picked`), and its id, path and base are answered.
@@ -75,6 +84,8 @@ pub enum NameError { Empty, Dots, Separator, Control, Git, TooLong, Reserved, Ba
 pub enum FileError { Exists, CrossDevice, NotFound, NoTrash, Unsupported, InUse, LinkResolved, Io }
 pub fn check_name(name: &str, windows_rules: bool) -> Result<(), NameError>;
 pub fn rename_no_replace(from: &Path, to: &Path) -> Result<(), FileError>;
+pub fn rename_no_replace_with(from: &Path, to: &Path, call: &dyn Fn(&Path, &Path) -> i32)
+    -> Result<(), FileError>;                              // the seam: an errno for the flag call
 #[cfg(unix)] pub fn rename_by_link(from: &Path, to: &Path) -> Result<(), FileError>;
 pub fn create_folder(path: &Path) -> Result<(), FileError>;
 pub struct Counted { pub items: u32, pub capped: bool, pub nested_git: bool }
@@ -107,9 +118,11 @@ with a line saying why; they never run on a desk. No test mounts anything.
 Rust, `crates/peroun-edit/tests/files.rs`: `names_follow_every_rule` (each `NameError`; 255 and 256
 bytes), `windows_names_follow_their_rules`, `rename_never_replaces_a_file`,
 `rename_never_replaces_a_folder`, `rename_moves_into_another_folder`,
-`rename_falls_back_without_the_flag` (Unix: `rename_by_link` called directly never replaces and
-leaves one name), `folders_are_unsupported_without_the_flag`, `cross_device_moves_are_refused`
-(the Linux container, between its volume and `/tmp`), `create_folder_never_replaces`,
+`rename_falls_back_without_the_flag` (Unix: through the seam forcing `EINVAL`; never replaces and
+leaves one name), `folders_are_unsupported_without_the_flag`,
+`links_never_fall_back_to_a_hard_link`,
+`cross_device_moves_are_refused` (only where `PEROUN_LINUX_GATE=1`, between the container's volume
+and `/tmp`; skipped elsewhere with a line saying why), `create_folder_never_replaces`,
 `count_items_stops_at_the_cap` (9,999, 10,000, 10,001), `count_items_finds_a_nested_git`,
 `system_trash_holds_the_file`, `system_trash_takes_a_link_not_its_target` (both switch-gated).
 
@@ -117,11 +130,14 @@ Rust, `app/src-tauri/tests/editor_files.rs`: `create_makes_an_empty_file`, `crea
 `create_needs_a_known_folder`, `paths_must_stay_inside`, `git_components_are_refused`,
 `config_paths_are_refused`, `rename_answers_both_canonical_paths`,
 `case_only_renames_work_where_case_folds` (macOS and Windows), `the_folder_itself_is_never_moved`,
-`known_and_session_folders_are_never_moved_or_deleted`, `nested_repositories_are_never_deleted`
+`known_and_session_folders_are_never_moved_or_deleted` (also an ancestor of either),
+`git_through_a_link_is_refused` (`x -> .git`), `format_characters_are_refused_in_names`,
+`nested_repositories_are_never_deleted`
 (also `vendor/lib/.git` under `vendor/`), `delete_asks_and_cancel_keeps_the_file`,
 `delete_counts_a_folder_to_the_cap`, `delete_goes_to_the_trash`, `no_trash_refuses_the_delete`,
 `links_are_trashed_as_links`; `#[cfg(windows)]` on the hosted runner:
-`windows_reserved_names_are_refused_by_the_host` (`con.txt`), `a_held_file_says_it_is_in_use`
+`windows_reserved_names_are_refused_by_the_host` (`con.txt`), `short_names_reach_no_git_folder`
+(`GIT~1`), `a_held_file_says_it_is_in_use`
 (switch-gated).
 
 Rust, `app/src-tauri/tests/editor_save_as.rs`: `save_as_creates_the_target_and_grants_it`,
