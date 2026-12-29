@@ -56,6 +56,10 @@ export function clean(text: string): string {
 
 /** The most characters masked in one pass; the token shapes overflow the regexp stack on more. */
 export const MAX_MASKED_CHARS = 1_048_576;
+export const MAX_AUTH_ARGS = 32;
+export const MAX_AUTH_ARG_CHARS = 4_096;
+export const MAX_AUTH_ENV = 64;
+const SESSION_MARKER = "PEROUN_SESSION";
 /** Room past a cut for a token shape that starts before it. */
 const MASK_MARGIN_CHARS = 4_096;
 
@@ -166,5 +170,8 @@ export function agentEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     for (const key of Object.keys(out)) if (same(key, name)) delete out[key];
     out[name] = value;
   }
+  // Marks an agent Peroun started, so its hooks tell it from one in a terminal.
+  for (const key of Object.keys(out)) if (same(key, SESSION_MARKER)) delete out[key];
+  out[SESSION_MARKER] = "1";
   return out;
 }

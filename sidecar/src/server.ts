@@ -1,3 +1,4 @@
+import * as account from "./acp/account.js";
 import { RpcError } from "./acp/connection.js";
 import {
   MAX_AUTH_METHOD_ID_CHARS,
@@ -114,6 +115,7 @@ function parseStart(params: unknown): StartParams {
     out.keepEnv = p.keepEnv;
   }
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
+  if (p.configDir !== undefined) out.configDir = absolutePath(p.configDir, "configDir");
   return out;
 }
 
@@ -444,6 +446,21 @@ export function createServer(
         const { agent, cwd } = parseToolParams(params);
         if (!extra.tools) throw new RpcError(METHOD_NOT_FOUND, "this sidecar cannot list sessions");
         return await extra.tools.listSessions(agent, cwd);
+      }
+      case "agent/authStatus": {
+        const { agent, cwd } = parseToolParams(params);
+        return await account.authStatus(agent, cwd);
+      }
+      case "agent/signIn": {
+        const { agent, cwd } = parseToolParams(params);
+        const p = objectParams(params);
+        const methodId = boundedString(p.methodId, 1, MAX_AUTH_METHOD_ID_CHARS, "methodId");
+        await account.signIn(agent, cwd, methodId);
+        return {};
+      }
+      case "agent/logout": {
+        const { agent, cwd } = parseToolParams(params);
+        return await account.logout(agent, cwd);
       }
       case "agent/describe": {
         const { agent, cwd } = parseToolParams(params);

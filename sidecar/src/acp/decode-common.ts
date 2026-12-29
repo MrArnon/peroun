@@ -57,6 +57,8 @@ export function decodeAuthMethods(value: unknown): AuthMethod[] {
       name: text(m.name, MAX_AUTH_METHOD_NAME_CHARS) ?? m.id,
       description: text(m.description, MAX_AUTH_METHOD_DESCRIPTION_CHARS),
       terminal: isTerminal(m),
+      args: [],
+      env: {},
     });
   }
   return out;

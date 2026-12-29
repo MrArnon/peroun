@@ -168,6 +168,8 @@ export async function describe(
         closeSession: caps.closeSession,
         images: caps.images,
         authMethods: decodeAuthMethods(init.authMethods),
+        authStatus: false,
+        logout: false,
       };
     },
   );

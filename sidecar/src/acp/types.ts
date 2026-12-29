@@ -149,6 +149,9 @@ export const SIDECAR_LOADER_VARS = [
 
 export const AGENT_ENV_PREFIX = "PEROUN_AGENT_ENV_";
 
+export const AUTH_STATUS_TIMEOUT_MS = 30_000;
+export const LOGOUT_TIMEOUT_MS = 30_000;
+
 export const TIMEOUTS_MS = {
   initialize: 30_000,
   newSession: 60_000,

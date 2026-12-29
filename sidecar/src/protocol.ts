@@ -96,6 +96,9 @@ export type AuthMethod = {
   name: string;
   description: string | null;
   terminal: boolean;
+  /** A terminal method's arguments and variables; the core keeps them from the page. */
+  args: string[];
+  env: Record<string, string>;
 };
 
 export type PlanEntry = {
@@ -128,6 +131,9 @@ export type AgentDescription = {
   closeSession: boolean;
   images: boolean;
   authMethods: AuthMethod[];
+  /** The agent answers `auth/status`, and `logout`. */
+  authStatus: boolean;
+  logout: boolean;
 };
 
 /** The `agent/process` notification: an agent program started or ended. */
@@ -162,6 +168,8 @@ export type StartParams = {
   stripAuthEnv?: boolean;
   keepEnv?: string[];
   env?: Record<string, string>;
+  /** The agent's own configuration folder, for an account connection. */
+  configDir?: string;
 };
 
 export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
@@ -311,7 +319,7 @@ export type AgentEvent =
   | { kind: "plan"; entries: PlanEntry[] }
   | { kind: "agentModes"; current: string | null; modes: AgentMode[]; configId: string | null }
   | { kind: "configOptions"; options: ConfigOption[] }
-  | { kind: "authRequired"; methods: AuthMethod[] }
+  | { kind: "authRequired"; methods: AuthMethod[]; account?: string }
   | { kind: "optionsQueued"; mode?: string; model?: string; effort?: string }
   | { kind: "promptsReturned"; prompts: { uuid?: string; text: string }[] }
   | { kind: "other"; type: string };

@@ -10,6 +10,7 @@ import {
   type PermissionMode,
   type StartParams,
 } from "../protocol.js";
+import { accountSignal } from "./accountSignal.js";
 import { forkBefore, type SessionEntry, type SessionFns, toRewindResult } from "./checkpoints.js";
 import { userContent } from "./content.js";
 import { createDeltaBuffer } from "./deltas.js";
@@ -57,6 +58,8 @@ const MIN_SETTINGS_ON_STDIN = [2, 1, 327];
 export type VersionFn = (claudePath: string) => Promise<string | null>;
 
 const VERSION_TIMEOUT_MS = 10_000;
+// The owner's own settings; an account connection's id reaches the sidecar with its lane.
+const OWN_CONNECTION = "inherit";
 
 // The own timer resolves even when a grandchild keeps the pipes open after the kill.
 export function claudeVersion(
@@ -313,7 +316,7 @@ export function createClaudeBackend(
       };
 
       const envOptions = {
-        extra: p.env,
+        extra: p.configDir ? { ...p.env, CLAUDE_CONFIG_DIR: p.configDir } : p.env,
         profile: p.stripAuthEnv === true,
         blanked: blankedNames(p.settings),
         keep: p.keepEnv,
@@ -637,11 +640,16 @@ export function createClaudeBackend(
         });
       }
 
+      const signalAccount = (event: unknown) => {
+        const account = accountSignal(event, OWN_CONNECTION);
+        if (account !== null) emit({ kind: "authRequired", methods: [], account });
+      };
       void (async () => {
         try {
           for await (const m of q) {
             if (closed) break;
             for (const e of mapMessage(m, state)) {
+              if (e.kind === "error") signalAccount(e);
               // A pushed list is newer than any answer still on its way.
               if (e.kind === "commands") commandsAsked++;
               if (e.kind === "ready") readyArrived = true;
@@ -668,6 +676,7 @@ export function createClaudeBackend(
         } catch (err) {
           if (closed) return;
           const message = err instanceof Error ? err.message : String(err);
+          signalAccount(err);
           emit({ kind: "error", message });
           emitClosed(message);
         }
