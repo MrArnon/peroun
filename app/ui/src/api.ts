@@ -12,12 +12,14 @@ export type SessionRow = {
   updatedMs: number | null;
   userMessages: number;
   childCount: number;
-  // The core always sends these three; rows made in the webview may leave them out.
+  // The core always sends these four; rows made in the webview may leave them out.
   /** The agent the session belongs to; the default agent's is "claude-code". */
   agent?: string;
   agentSessionId?: string;
   /** Known from the agent's own list only, so it has no transcript here. */
   listed?: boolean;
+  /** The connection whose folder holds the transcript; "inherit" for the owner's own. */
+  connection?: string;
 };
 
 export type MatchField = "title" | "prompt" | "file";
