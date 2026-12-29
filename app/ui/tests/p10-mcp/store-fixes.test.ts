@@ -90,3 +90,16 @@ test("a_reconnect_asks_each_session_once", async () => {
   await advance(0);
   expect(askedKeys(before).sort()).toEqual(["k1", "k2", "k3"]);
 });
+
+test("stopping_a_stale_handle_leaves_the_live_asker", async () => {
+  failedIn("k1", ALPHA);
+  await advance(0);
+  const stale = recheck.startRecheck();
+  stale.stop();
+  const live = recheck.startRecheck();
+  const listener = watch.request.ask;
+  expect(listener).toBeTypeOf("function");
+  stale.stop();
+  expect(watch.request.ask).toBe(listener);
+  expect(recheck.startRecheck()).toBe(live);
+});

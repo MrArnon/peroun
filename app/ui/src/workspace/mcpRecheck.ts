@@ -104,12 +104,14 @@ export function startRecheck(now: () => number = () => Date.now()): Handle {
   const handle: Handle = {
     recheckAll: all,
     stop() {
-      request.ask = undefined;
-      request.asking = false;
       window.removeEventListener("focus", all);
       clearInterval(every);
+      if (running === handle) {
+        running = null;
+        request.ask = undefined;
+        request.asking = false;
+      }
       for (const t of timers) clearTimeout(t);
-      if (running === handle) running = null;
     },
   };
   running = handle;
