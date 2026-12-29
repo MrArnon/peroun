@@ -36,6 +36,7 @@ files, not the table.
 | [P10-T09](P10-T09-file-operations-in-the-tree-and-save-as-in-the-editor.md) | File operations in the tree and Save As in the editor | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T10](P10-T10-terminals-that-keep-their-screen-when-moved.md) | Terminals that keep their screen when moved | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T11](P10-T11-dropping-files-on-a-terminal.md) | Dropping files on a terminal | plan-10-release-1-1 | todo | P10-T10 |
+| [P10-T12](P10-T12-sign-in-state-sign-in-and-sign-out-in-the-sidecar-and-the-core.md) | Sign-in state, sign-in and sign-out in the sidecar and the core | plan-10-release-1-1 | todo | P10-T02 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -269,5 +270,5 @@ files, not the table.
 - Plan 7: 10/11 done
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
-- Plan 10: 0/11 done
+- Plan 10: 0/12 done
 <!-- progress:end -->
