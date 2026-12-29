@@ -61,6 +61,7 @@ pub struct DiffLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hunk {
+    pub id: String,
     pub old_start: u32,
     pub old_lines: u32,
     pub new_start: u32,
@@ -139,6 +140,7 @@ impl From<peroun_git::Hunk> for Hunk {
         let changes = peroun_git::hunks::changes(&hunk);
         Self {
             changes,
+            id: hunk.id,
             old_start: hunk.old_start,
             old_lines: hunk.old_lines,
             new_start: hunk.new_start,

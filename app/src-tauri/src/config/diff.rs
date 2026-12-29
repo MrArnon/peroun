@@ -115,6 +115,7 @@ fn hunks_of(ops: &[(DiffOp, &str)], old_text: &[&str]) -> Vec<Hunk> {
             header.push_str(&context);
         }
         out.push(Hunk::from(peroun_git::Hunk {
+            id: String::new(),
             old_start: start(old_start, old_lines),
             old_lines,
             new_start: start(new_start, new_lines),

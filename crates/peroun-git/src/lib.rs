@@ -3,7 +3,9 @@
 
 #[cfg(test)]
 use serde_json as _;
+pub mod branch;
 mod changes;
+pub mod commit;
 mod ensure;
 mod files;
 mod full;
@@ -11,7 +13,11 @@ mod grep;
 pub mod hunks;
 mod rules;
 mod run;
+pub mod stage;
+pub mod state;
 mod status;
+pub mod step;
+pub mod sync;
 mod worktree;
 
 pub use changes::{
@@ -36,6 +42,7 @@ pub use rules::{
 };
 pub use run::{DEFAULT_LIMITS, GitError, Limits, run_git};
 pub use status::{
-    MAX_STATUS_ENTRIES, Side, Status, StatusEntry, StatusMark, file_diff_side, status,
+    MAX_STATUS_ENTRIES, Side, Status, StatusEntry, StatusMark, file_diff_side, side_diff_raw,
+    status,
 };
 pub use worktree::{create, list, remove};

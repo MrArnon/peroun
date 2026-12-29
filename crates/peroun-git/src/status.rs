@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use crate::changes::{
-    ChangeStatus, MAX_DIFF_BYTES, Untracked, added_hunk, fill, filters_off, ignored_flags, inside,
-    literal, read_untracked,
+    ChangeStatus, MAX_DIFF_BYTES, PINNED_PREFIXES, Untracked, added_hunk, fill, filters_off,
+    ignored_flags, inside, literal, read_untracked,
 };
-use crate::run::{Printed, run_git, run_git_prefix};
+use crate::run::{DEFAULT_LIMITS, Printed, run_git, run_git_prefix};
 use crate::{FileDiff, GitError, Limits};
 
 pub const MAX_STATUS_ENTRIES: usize = 10_000;
@@ -283,16 +283,56 @@ pub fn file_diff_side(
         }
         return Ok(diff);
     }
-    let mut specs = vec![literal(&rel)];
+    let top_rel = |p: &str| literal(&format!("{}{p}", repo.prefix));
+    let mut specs = vec![top_rel(&rel)];
     if mark == Some(StatusMark::Renamed) {
-        specs.extend(entry.and_then(|e| e.old_path).as_deref().map(literal));
+        specs.extend(entry.and_then(|e| e.old_path).as_deref().map(top_rel));
     }
-    let mut args: Vec<&str> = repo.off.iter().map(String::as_str).collect();
+    let up = repo.prefix.split('/').filter(|s| !s.is_empty()).count();
+    let top = dir.ancestors().nth(up).unwrap_or(dir);
+    fill(
+        &mut diff,
+        side_diff_printed(git, top, &repo.off, &specs, side, diff_limits(limits))?,
+    );
+    Ok(diff)
+}
+
+/// One side's diff of `path` (relative to `top`, the repository's top folder) as git printed it,
+/// with its prefixes pinned: the bytes a hunk's id is computed from and a hunk step applies.
+pub fn side_diff_raw(git: &Path, top: &Path, path: &str, side: Side) -> Result<Vec<u8>, GitError> {
+    let off = filters_off(top, git, DEFAULT_LIMITS)?;
+    let specs = [literal(path)];
+    match side_diff_printed(git, top, &off, &specs, side, diff_limits(DEFAULT_LIMITS))? {
+        Printed::All(out) => Ok(out),
+        Printed::Prefix(_) => Err(GitError::TooLarge),
+    }
+}
+
+fn diff_limits(limits: Limits) -> Limits {
+    Limits {
+        max_output: limits.max_output.min(MAX_DIFF_BYTES),
+        ..limits
+    }
+}
+
+fn side_diff_printed(
+    git: &Path,
+    top: &Path,
+    off: &[String],
+    specs: &[String],
+    side: Side,
+    limits: Limits,
+) -> Result<Printed, GitError> {
+    let mut args: Vec<&str> = off.iter().map(String::as_str).collect();
+    args.extend_from_slice(&PINNED_PREFIXES);
     args.push("diff");
     if side == Side::Staged {
         args.push("--cached");
     }
     args.extend_from_slice(&[
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--no-relative",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
@@ -303,12 +343,7 @@ pub fn file_diff_side(
         "--",
     ]);
     args.extend(specs.iter().map(String::as_str));
-    let capped = Limits {
-        max_output: limits.max_output.min(MAX_DIFF_BYTES),
-        ..limits
-    };
-    fill(&mut diff, run_git_prefix(git, dir, &args, capped)?);
-    Ok(diff)
+    run_git_prefix(git, top, &args, limits)
 }
 
 /// The path's own entry; a path added in the index is looked up again among every tracked change,

@@ -14,6 +14,14 @@ pub const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_DIFF_LINES: usize = 20_000;
 const BINARY_PROBE: usize = 8_000;
 const ARGS_BUDGET: usize = 8_000;
+/// With `--src-prefix=a/ --dst-prefix=b/ --no-relative`, the header reads the same whatever the
+/// repository's diff settings, so a hunk's id does too.
+pub(crate) const PINNED_PREFIXES: [&str; 4] = [
+    "-c",
+    "diff.noprefix=false",
+    "-c",
+    "diff.mnemonicPrefix=false",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeStatus {
@@ -53,6 +61,9 @@ pub struct DiffLine {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hunk {
+    /// The first 16 hex of SHA-256 over the file header without its `index` line and the hunk's
+    /// raw lines, as git printed them.
+    pub id: String,
     pub old_start: u32,
     pub old_lines: u32,
     pub new_start: u32,
@@ -248,8 +259,12 @@ pub(crate) fn file_diff_context(
     let mut specs = vec![literal(&rel)];
     specs.extend(old_path.as_deref().map(literal));
     let unified = format!("-U{context}");
-    let mut args = repo.args(&[
+    let mut args = repo.args(&PINNED_PREFIXES);
+    args.extend_from_slice(&[
         "diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--no-relative",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
@@ -284,7 +299,39 @@ pub(crate) fn fill(diff: &mut FileDiff, printed: Printed) {
         diff.too_large = true;
     } else {
         diff.hunks = parse_patch(&patch);
+        set_ids(&mut diff.hunks, &out);
     }
+}
+
+/// Each hunk's id from git's raw bytes; hunks are matched to the headers in order.
+pub(crate) fn set_ids(hunks: &mut [Hunk], raw: &[u8]) {
+    let mut header: Vec<u8> = Vec::new();
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    for line in raw.split_inclusive(|b| *b == b'\n') {
+        let text = String::from_utf8_lossy(line);
+        let text = text.trim_end_matches('\n').trim_end_matches('\r');
+        if hunk_header(text).is_some() {
+            parts.push(line.to_vec());
+        } else if let Some(last) = parts.last_mut() {
+            last.extend_from_slice(line);
+        } else if !line.starts_with(b"index ") {
+            header.extend_from_slice(line);
+        }
+    }
+    for (hunk, part) in hunks.iter_mut().zip(parts) {
+        let mut bytes = header.clone();
+        bytes.extend_from_slice(&part);
+        hunk.id = short_id(&bytes);
+    }
+}
+
+pub(crate) fn short_id(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The hunks of `b` against `a`, compared outside any repository: git runs from `dir` and looks
@@ -355,7 +402,14 @@ pub(crate) fn added_hunk(text: &str) -> Option<Vec<Hunk>> {
         old_no: None,
         new_no: Some(n),
     });
+    let mut raw = format!("{header}\n").into_bytes();
+    for line in body.split('\n') {
+        raw.push(b'+');
+        raw.extend_from_slice(line.as_bytes());
+        raw.push(b'\n');
+    }
     Some(vec![Hunk {
+        id: short_id(&raw),
         old_start: 0,
         old_lines: 0,
         new_start: 1,
@@ -384,6 +438,7 @@ pub fn parse_patch(patch: &str) -> Vec<Hunk> {
             hunks.extend(open.take().map(|o| o.hunk));
             open = Some(Open {
                 hunk: Hunk {
+                    id: String::new(),
                     old_start,
                     old_lines,
                     new_start,
@@ -440,6 +495,7 @@ pub fn parse_patch(patch: &str) -> Vec<Hunk> {
         });
     }
     hunks.extend(open.map(|o| o.hunk));
+    set_ids(&mut hunks, patch.as_bytes());
     hunks
 }
 
