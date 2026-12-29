@@ -37,7 +37,7 @@ impl Scratch {
             .unwrap()
             .subsec_nanos();
         let n = N.fetch_add(1, Ordering::SeqCst);
-        let dir = base.join(format!("pn-{}-{n}-{nanos}", std::process::id()));
+        let dir = base.join(format!("ntf-{}-{n}-{nanos}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         Scratch(dir)
     }
@@ -245,7 +245,7 @@ $s.CopyTo($ms)
                 .unwrap_or_else(|| panic!("not a pipe name: {text}"))
                 .to_string();
             let dir = std::env::temp_dir().join(format!(
-                "pn-pipe-{}-{}",
+                "ntf-pipe-{}-{}",
                 std::process::id(),
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
