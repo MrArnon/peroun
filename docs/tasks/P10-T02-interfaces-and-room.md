@@ -92,8 +92,12 @@ and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"`; the si
   `terminalTargetsNow()`; `ExplorerPanel.tsx`'s `dropTargets` appends them as
   `{ kind: "terminal", el, onInsert }`, and `treeDrag.ts` shows "Insert path" over one and calls
   `onInsert(path)` on drop.
-- `workspace/mcpWatch.ts`: the marker's map, `setMcpRows(key, rows | null)`, the problem count and
-  a `subscribe`, moved out of `Workspace.tsx` unchanged; `Workspace.tsx` reads the count from it.
+- `workspace/mcpWatch.ts`: the marker's map moved out of `Workspace.tsx` with today's behaviour,
+  behind the API lane J grows (P10-T16's Interfaces): `setFromReady(key, cwd, rows)` and
+  `setFromStatus(key, cwd, rows)` (both overwrite, as today), `dropSession(key)`, `problemCount()`,
+  `problems()` (names and statuses only until lane J), `subscribe`. `Workspace.tsx` calls
+  `setFromReady` on a `ready` event, `dropSession` on `closed`, `setFromStatus` from the
+  extensions slot's `onLiveStatus`, and reads `problemCount()` for the marker.
 - `keyboard.ts` and `menu.rs`: `saveAs` (⇧⌘S on macOS, Ctrl+Shift+S elsewhere; File → Save As…),
   dispatched to the focused editor's `EditorHandle.saveAs?.()`, which `dirty.ts`'s type gains.
 
