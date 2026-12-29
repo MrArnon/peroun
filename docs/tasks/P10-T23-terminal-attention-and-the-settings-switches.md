@@ -16,7 +16,7 @@ Lane M, after P10-T22. Spec: Section 20, Decisions 50 to 52. The tests mock the 
 
 - Modify: `app/ui/src/workspace/{terminalNotify.ts,TerminalNotifySettings.tsx}`
 - Tests: new `app/ui/tests/p10-terminal-notify/**`
-- Changelog: P10-T22's fragment
+- Changelog: `changelog.d/terminal-notify-settings.added.md`
 
 ## Behaviour
 
@@ -49,7 +49,8 @@ type WorkspaceAction = /* … */ | { type: "terminalAttention"; tab: string;
 
 ## Tests
 
-UI, `app/ui/tests/p10-terminal-notify/`: `the_switch_shows_the_entries_and_asks`, `off_removes_them`,
+UI, `app/ui/tests/p10-terminal-notify/`: `the_switch_shows_the_entries_and_asks`,
+`off_removes_them`,
 `the_other_terminals_switch`, `a_waiting_call_marks_the_tab_and_notifies`,
 `finished_marks_and_clears_when_shown`, `notices_carry_no_agent_text`,
 `the_listener_loads_after_the_first_paint`.

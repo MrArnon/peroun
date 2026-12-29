@@ -17,7 +17,7 @@ rulings and `fixtures/release-1-1/git-failures.json`.
 
 - Modify: `crates/peroun-git/src/{commit,branch,step}.rs`, `app/src-tauri/src/editor/scm.rs`
 - Tests: new `crates/peroun-git/tests/{commit,branch,sync}.rs`, `app/src-tauri/tests/scm_commit.rs`
-- Changelog: P10-T03's fragment
+- Changelog: `changelog.d/source-control-commit-core.added.md`
 
 ## Behaviour
 

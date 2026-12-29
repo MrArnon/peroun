@@ -19,7 +19,7 @@ Lane B, after P10-T05. Spec: Section 5.1, Decisions 9 and 10; Plan 5b's P5-T25 r
   `app/ui/src/changes/{sides.ts,changes.css}`
 - Create: `app/ui/src/changes/{StageButtons,StepStatus}.tsx`
 - Tests: new `app/ui/tests/p10-stage/**`
-- Changelog: P10-T03's fragment
+- Changelog: `changelog.d/source-control-staging-view.added.md`
 
 ## Behaviour
 

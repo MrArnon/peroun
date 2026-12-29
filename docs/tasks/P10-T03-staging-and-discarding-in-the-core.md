@@ -18,7 +18,8 @@ Plan 5b's P5-T24 rebased on 1.0.0 without its filter question, with hunks added.
 - Modify: `crates/peroun-git/src/{stage,step,status,changes}.rs`, `app/src-tauri/src/editor/scm.rs`
 - Tests: new `crates/peroun-git/tests/{stage,hunk_steps,step}.rs`,
   `app/src-tauri/tests/scm_steps.rs`; delete `app/src-tauri/tests/stubs_10_a.rs`
-- Changelog: `changelog.d/source-control.added.md` (for P10-T03, P10-T04, P10-T06 and P10-T07)
+- Create: `docs/adr/<n>-git-steps.md` (accepted with this task)
+- Changelog: `changelog.d/source-control-staging-core.added.md`
 
 ## Behaviour
 

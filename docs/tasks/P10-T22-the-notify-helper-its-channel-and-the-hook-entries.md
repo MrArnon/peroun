@@ -19,7 +19,7 @@ The owner asked that an agent run in a terminal tab notifies like a session.
   `app/src-tauri/src/config/notify_hooks.rs`
 - Tests: new `crates/peroun-notify/tests/helper.rs`, `app/src-tauri/tests/{notify_channel,
   notify_hooks}.rs`
-- Changelog: `changelog.d/terminal-notify.added.md`
+- Changelog: `changelog.d/terminal-notify-core.added.md`
 
 ## Behaviour
 

@@ -67,7 +67,7 @@ rulings).
   `viewer_pick` does) at the file's folder with its name; no answer is `Cancelled`. The target must
   lie inside a known folder or be the dialog's answer; no `.git` component; no config route; its
   folder exists; refused when it is in `dirty` ("…is open with unsaved changes"). A missing target
-  is created with `create`; an existing one (the system dialog asked; where P10-S1 E8 found a
+  is created with `create`; an existing one (the system dialog asked; where P10-S1 E8b found a
   dialog backend that does not ask, the core asks natively first) is replaced by Plan 5's
   atomic save with the hash read just before. The text is written as `editor_save` writes it today
   (its line ends; its encoding rules). The new file is granted (`admit` inside a known folder, else

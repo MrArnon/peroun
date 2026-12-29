@@ -82,7 +82,8 @@ operation), Linux (the freedesktop Trash, a disk without a `.Trash` folder); wha
 symbolic link (the link or its target). In the Linux container with a temporary `HOME`, trash a
 file, a folder, a link to a file and a link to a folder, and a file on a `tmpfs` with no Trash, and
 record what ends up where. Rule the version and features P10-T02 adds, `SystemTrash`'s macOS
-setting, and for each system whether links go to the Trash or are refused.
+setting, and for each system whether links go to the Trash or are refused, and whether the file
+manager's "Put Back" works for what it trashed (on macOS the chosen call gives none).
 
 ### E2: no-replace renames
 
@@ -112,7 +113,13 @@ With the installed git and a temporary home, in scratch repositories and local b
 - a hook that sleeps 60 s run through `process-wrap`'s process group, stopped after 2 s: whether
   the hook's own child ends too, and whether `index.lock` stays;
 - the time of a commit with a trivial hook and of a push to a local bare remote, for the tests'
-  margins.
+  margins;
+- SSH: a failing fake `GIT_SSH_COMMAND` printing "Permission denied (publickey)", "Host key
+  verification failed" and a passphrase question, with `SSH_ASKPASS_REQUIRE=never` and standard
+  input closed in a new session: git's lines and that nothing waits;
+- `git switch --end-of-options <name>` accepted or not; the side order of `git rev-list
+  --left-right --count @{upstream}...HEAD`; `GIT_NO_LAZY_FETCH` in the installed version (2.45 or
+  later) on a partial clone.
 
 Write `git-failures.json` from these, every path and name made synthetic. Rule the hook-naming
 rule P10-T04 uses (the hooks present before the step, and git's own lines if it names them), the
@@ -183,14 +190,20 @@ how many have `projectCwd` different from `cwd`, and the state the new rule (A37
 record counts and the kinds of folder (temporary, gone, a subfolder of a known folder, elsewhere),
 never a path. Rule whether anything is left that the new grouping does not explain.
 
+### E8b: Save As's dialogs
+
+From `rfd`'s source as locked: whether each backend (macOS, Windows, the toolkit's and the desktop
+portal's on Linux) asks before returning an existing file; rule A21.
+
 ### E9: rows for a real desktop
 
 Every check that needs a real window or the owner's machine, as rows of P2-T16's "Release 1.1" list:
 a commit and a push with the owner's own hooks and credential helper (macOS keychain, Windows
 credential manager), a push to a remote that needs a sign-in, a pull, branch switching; a discard
-and a delete appearing in the system's Trash and put back from it; a rename of a file open with
+and a delete found in the system's Trash and dragged back; a rename of a file open with
 unsaved text; Save As over an existing file; a terminal moved between panes; a file dropped from the
-system's file manager on a terminal in each shell; sign in and out of an other agent, a terminal
+system's file manager on a terminal in each shell, PowerShell and cmd tabs included on Windows; sign
+in and out of an other agent, a terminal
 sign-in; the plugins marker after a reconnect; four panes at 900×700; a paste of text and an image
 from a browser; a reply's file links of every form (a labelled Markdown link to a file in another
 known folder, a bare `file://` URL, a `~/` path) clicked in the real app; an agent in a terminal

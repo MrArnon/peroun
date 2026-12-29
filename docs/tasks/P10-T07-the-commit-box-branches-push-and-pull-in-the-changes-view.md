@@ -19,7 +19,7 @@ mock `api.ts`.
   `app/ui/src/changes/scm/scm.css` (the lazy `SourceControl` chunk, 8 KiB)
 - Modify: `app/ui/src/changes/{ChangesView,StepStatus}.tsx`
 - Tests: new `app/ui/tests/p10-scm/**`
-- Changelog: P10-T03's fragment
+- Changelog: `changelog.d/source-control-commit-view.added.md`
 
 ## Behaviour
 

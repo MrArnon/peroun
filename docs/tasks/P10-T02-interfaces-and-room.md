@@ -41,6 +41,7 @@ change: every stub answers what the app does today. It spends at most 200 B of t
   (fields, routes), `sidecar/src/acp/decode-common.ts` (the new fields' defaults only),
   `app/ui/src/{api,agent-types,releaseLimits,keyboard,main}.ts(x)`, `app/ui/src/editor/{editorApi,
   dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/App.css` (the diff rules out),
+  `app/ui/src/App.tsx` (imports `ui/diff.css`),
   `app/ui/src/workspace/{Workspace.tsx,store.ts}`, `app/ui/src/editor/types.ts`,
   `app/ui/src/viewer/ViewerView.tsx` (`onRetargetTab`), `app/ui/src/chat/{ChatView,MessageList}.tsx`
   (the sign-in card's terminal call), new `app/ui/src/workspace/terminalOpener.ts`,
@@ -66,7 +67,7 @@ the lanes start.
 
 The `.diff`, `.diff-path`, `.diff-line`, `.diff-plain .diff-line`, `.diff-gutter`, `.diff-add`,
 `.diff-del` and `.diff-line mark*` rules move out of `App.css`, in order and unchanged, into
-`app/ui/src/ui/diff.css`, which `main.tsx` imports right after `App.css`, so equal specificity keeps
+`app/ui/src/ui/diff.css`, which `App.tsx` imports right after `App.css`, so equal specificity keeps
 its order. The test below compares computed styles.
 
 ### Types, constants, commands
@@ -75,7 +76,9 @@ As the spec's Interfaces section gives them: every IPC command registered in `li
 answering `NOT_AVAILABLE` through its module's stub; every wrapper in `api.ts`,
 `editor/editorApi.ts` and `agents/agentsApi.ts`; every constant of the Limits table in its named
 home with its value; `Hunk.id` computed for real in `changes.rs` (the first 16 hex of SHA-256 over
-the header and each line's op and text, joined by `\n`) and answered by `git_file_diff` and
+the file header without its `index` line and the hunk's raw lines,
+"\ No newline at end of file" included, as the spec's Amendments from the design review, 2, say) and
+answered by `git_file_diff` and
 `git_file_diff_side`; `AuthMethod.args` (`[]`) and `.env` (`{}`), `AgentDescription.authStatus`
 and `.logout` (`false`) decoded as defaults; `PtyInfo.quoting` `"posix"` and a stub
 `quoting_for(program, os)` in `pty.rs` answering `posix`; the sidecar's
@@ -91,6 +94,12 @@ go beside the lazy code that reads them; only those the first chunk reads go to 
 `GitStep.failed` carries `code` (spec, Amendments from the design review, 4). Each new crate in a
 manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/src/lib.rs` does for
 `serde_json`), so `cargo machete` passes.
+
+### The context menu's items
+
+`explorer/ContextMenu.tsx`'s `MenuChoice` gains `hint?: string` (shown at the item's end) and
+`disabled?: string` (the reason, as `aria-disabled` with that description); its props freeze after
+this task, so lane B imports them while lane D owns the file.
 
 ### Real pieces, frozen after this task
 
@@ -151,7 +160,8 @@ manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/sr
   `isolated_agent_env_in(root, real_home, real_agent_dir)` answering an empty list), and
   `xtask/src/check.rs` runs `agent_tests::check()` (a stub that
   passes) after the references check, so lane L fills both without touching a frozen file.
-- `xtask/src/docker.rs`: before a Linux gate run, when the `peroun-linux-target` volume holds more
+- `xtask/src/docker.rs` sets `PEROUN_LINUX_GATE=1` in the container (the cross-device test's
+  switch, spec A17), and before a Linux gate run, when the `peroun-linux-target` volume holds more
   than `LINUX_TARGET_VOLUME_MAX` (40 GB, read with `docker system df -v`), the gate removes the
   volume and says "The Linux build volume passed 40 GB; starting a cold build". Tested with the
   command runner faked.
@@ -165,7 +175,8 @@ manifest is named by its stub (`use trash as _;` and the like, as `peroun-git/sr
   environment (real).
 - Stubs: `app/src-tauri/src/notify_channel.rs` (`start` does nothing),
   `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview` and `notify_hooks_apply`
-  registered, answering `NOT_AVAILABLE`), `app/ui/src/workspace/terminalNotify.ts` (lazy; `start`
+  and `notify_others_set(on)` registered, answering `NOT_AVAILABLE`),
+  `app/ui/src/workspace/terminalNotify.ts` (lazy; `start`
   returns a no-op) and `app/ui/src/workspace/TerminalNotifySettings.tsx` (lazy; renders nothing).
 - Wires: `Workspace.tsx` loads `terminalNotify.ts` after the first paint and handles the store's
   `terminalAttention { tab, kind }` action (real: the tab's marker, the status bar's counts, cleared

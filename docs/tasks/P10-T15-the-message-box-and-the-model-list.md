@@ -23,7 +23,7 @@ height of a hidden box. A paste holding a file drops its text.
 ## Files
 
 - Modify: `sidecar/src/claude/backend.ts`, `app/ui/src/chat/{Composer.tsx,slashMatch.ts,
-  composer-extras.css}`
+  composer-extras.css}`, `app/ui/src/agents/AgentOptions.tsx` (the other agents' pills)
 - Tests: new `sidecar/tests/models-sooner.test.ts`, `app/ui/tests/p10-composer/**`; existing slash
   tests that pin the old ranking of a description-only match are changed in `test(P10-T15)` with
   the reason
@@ -48,6 +48,8 @@ height of a hidden box. A paste holding a file drops its text.
   The menu's group follows the width the box's resize observer reports for the `.chat-view`
   (below `COMPOSER_TIGHT_PX`: tight), so tests drive it through a mocked `ResizeObserver`; the
   CSS rule and that width agree at the same value.
+- **The other agents' pills** (`agents/AgentOptions.tsx`) follow the same tight step: their values
+  cut with an ellipsis and the row stays one row down to `COMPOSER_ROW_MIN_PX`.
 - **The box's height**: measured when its text changes (as today), when its width changes, and when
   it becomes visible, through one resize observer on the box; a box of width 0 is skipped.
 - **Paste**: when the clipboard holds files and `text/plain`, the text goes in at the caret (as the
@@ -69,12 +71,15 @@ export const COMPOSER_ROW_MIN_PX = 180;
 
 Sidecar, `sidecar/tests/models-sooner.test.ts`, the fake query of Plan 9's tests with a
 `setModel` that never answers: `the_list_shows_before_a_pending_pick_applies` (well before 30 s,
-injected clock), `the_pending_pick_is_current_in_the_list`, `a_failed_pick_returns_the_applied_value`.
+injected clock), `the_pending_pick_is_current_in_the_list`,
+`a_failed_pick_returns_the_applied_value`.
 
 UI, `app/ui/tests/p10-composer/`: `descriptions_match_after_names`, `every_word_must_appear`,
 `rows_stay_capped`, `tight_row_below_300_px` (the container rule exists with the value and hides the
-effort pill), `effort_joins_the_model_menu_when_tight`, `the_mode_pill_keeps_its_name_when_icon_only`,
-`a_hidden_box_is_measured_when_shown`, `a_width_change_measures_again`, `paste_keeps_text_and_image`,
+effort pill), `effort_joins_the_model_menu_when_tight`,
+`the_mode_pill_keeps_its_name_when_icon_only`,
+`a_hidden_box_is_measured_when_shown`, `a_width_change_measures_again`,
+`paste_keeps_text_and_image`,
 `paste_of_names_only_attaches`. The row at 180, 240 and 300 px and four panes at 900×700 are
 P10-T19's headless checks.
 

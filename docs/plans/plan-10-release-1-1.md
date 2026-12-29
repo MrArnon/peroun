@@ -159,7 +159,7 @@ lane run in the order listed, and `depends_on` records that order.
 | F — sign-in in the sidecar and the core | P10-T12 | `sidecar/src/acp/**`, `app/src-tauri/src/agents/signin.rs`; tests: new `sidecar/tests/{acp-account,acp-terminal-auth}.test.ts`, `app/src-tauri/tests/agents_signin.rs`; deletes `app/src-tauri/tests/stubs_10_f.rs` and `sidecar/tests/stubs-10.test.ts` |
 | G — sign-in in the UI | P10-T13 | `app/ui/src/agents/{AgentSettings,SignInCard,SignInSlot}.tsx`, `app/ui/src/agents/{authSeen.ts,agent-settings.css,chat.css}`; tests: new `app/ui/tests/p10-sign-in/**`; deletes `app/ui/tests/interfaces-10/lane-g.test.ts` |
 | H — plan feedback, tool details, task chips | P10-T14 | `app/ui/src/chat/{PlanCard,ToolCard,ToolGroup,MessageList}.tsx`, new `app/ui/src/chat/toolFold.ts`, `app/ui/src/chat/{tool-card,chat-extras}.css`, `app/ui/src/chat/tasks/**`, `app/ui/src/workspace/SettingsView.tsx`; tests: new `app/ui/tests/{p10-plan-card,p10-tools,p10-chips}/**` |
-| I — the message box and the model list | P10-T15 | `app/ui/src/chat/{Composer.tsx,slashMatch.ts,composer-extras.css}`, `sidecar/src/claude/backend.ts`; tests: new `app/ui/tests/p10-composer/**`, `sidecar/tests/models-sooner.test.ts` |
+| I — the message box and the model list | P10-T15 | `app/ui/src/chat/{Composer.tsx,slashMatch.ts,composer-extras.css}`, `app/ui/src/agents/AgentOptions.tsx`, `sidecar/src/claude/backend.ts`; tests: new `app/ui/tests/p10-composer/**`, `sidecar/tests/models-sooner.test.ts` |
 | J — the plugins marker | P10-T16 | `app/ui/src/workspace/{mcpWatch,mcpProblems}.ts`, new `app/ui/src/workspace/mcpRecheck.ts`, `app/ui/src/workspace/ActivityBar.tsx`, `app/ui/src/extensions/ExtensionsView.tsx`, `app/ui/src/extensions/mcp/**`; tests: new `app/ui/tests/p10-mcp/**` |
 | K — file links in replies | P10-T17 | `app/ui/src/MarkdownText.tsx`, `app/ui/src/chat/{links.ts,FileLink.tsx}`, `app/src-tauri/src/{links,commands}.rs`, `app/src-tauri/src/ipc.rs` (its `resolve_path` only); tests: new `app/ui/tests/p10-links/**`, `app/src-tauri/tests/chat_links.rs` |
 | L — sessions from other folders | P10-T18 | `app/ui/src/{grouping,groupPrefs}.ts`, `app/ui/src/SessionSidebar.tsx`, `app/ui/src/workspace/session-menu/**`, new `app/ui/src/workspace/otherFolders.tsx`, new `sidecar/tests/helpers/isolated-env.ts`, new `app/src-tauri/src/session_folders.rs`, new `crates/peroun-test-tools/src/agent_env.rs`, `app/src-tauri/tests/e2e_agent.rs`, new `xtask/src/agent_tests.rs`; tests: new `app/ui/tests/p10-sessions/**`, `app/src-tauri/tests/session_folders.rs`, `crates/peroun-test-tools/tests/agent_env.rs`, `xtask/tests/agent_tests.rs` |
@@ -193,14 +193,15 @@ and `disabled?` added by P10-T02), `app/src-tauri/src/editor/mod.rs`,
 `app/src-tauri/src/agent/host.rs`, `app/src-tauri/capabilities/**`,
 `crates/peroun-git/src/lib.rs`, `crates/peroun-edit/src/lib.rs`,
 `app/ui/src/{api,agent-types,releaseLimits,keyboard,terminalTargets}.ts`,
-`app/ui/src/editor/{editorApi,dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/main.tsx`,
+`app/ui/src/editor/{editorApi,dirty}.ts`, `app/ui/src/agents/agentsApi.ts`, `app/ui/src/{main,App}.tsx`,
 `app/ui/src/App.css`, `app/ui/src/workspace/{Workspace.tsx,store.ts,Pane.tsx,repoSignal.ts,
 terminalOpener.ts}`, `app/ui/src/chat/ChatView.tsx`,
 `sidecar/src/{protocol,server,backend}.ts`, `fixtures/release-1-1/**`,
 `xtask/src/{check,docker,main}.rs`, `.github/workflows/ci.yml`,
 `crates/peroun-test-tools/src/lib.rs`, every `Cargo.toml`, `Cargo.lock`, every
 `package.json`, `package-lock.json`, `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every
-lazy-chunk budget file. A lane that needs a change there reports it, and the orchestrator makes it
+lazy-chunk budget file, and the signature of `PtyHub::open_command` (lane F calls it while lane E
+owns `pty.rs`). A lane that needs a change there reports it, and the orchestrator makes it
 on
 `lane/p10-int` and rebases the lanes.
 
@@ -244,7 +245,7 @@ Cross-lane facts that hold without shared files:
     `{ supported: false }`);
   - `pty_list` answers `quoting: "posix"` until lane E.
 - P10-T02 moves the `.diff*` rules out of `App.css` byte for byte, in order, into
-  `app/ui/src/ui/diff.css`, imported by `main.tsx` where `App.css` was imported, so lane B owns
+  `app/ui/src/ui/diff.css`, imported by `App.tsx` right after `App.css`, so lane B owns
   them; the computed styles of the `chat` and `changes` scenes are equal before and after.
 - P10-T02 makes real and tested: `Hunk.id` in both diff answers; `retargetViewer` and `dirty.move`;
   `repoSignal.ts`; `terminalTargets.ts`; `editor/consent.rs`; the moved `mcpWatch.ts`; the
