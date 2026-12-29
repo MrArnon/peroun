@@ -124,6 +124,9 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
         "HOME=/tmp",
         "CARGO_HOME=/cache/cargo",
         "npm_config_cache=/cache/npm",
+        // Two test builds and two coverage builds with full debug info fill the VM's disk, as in CI.
+        "CARGO_PROFILE_DEV_DEBUG=line-tables-only",
+        "CARGO_PROFILE_TEST_DEBUG=line-tables-only",
     ] {
         args.extend(["-e".to_string(), env.to_string()]);
     }
@@ -240,6 +243,19 @@ mod tests {
         let channel = toolchain_channel(&toml).unwrap();
         assert_eq!(channel.split('.').count(), 3, "{channel}");
         assert!(channel.split('.').all(|p| p.parse::<u32>().is_ok()));
+    }
+
+    #[test]
+    fn linux_gate_keeps_line_tables_only() {
+        let joined = linux_run_args(Path::new("/repo"), None, None).join(" ");
+        assert!(
+            joined.contains("-e CARGO_PROFILE_DEV_DEBUG=line-tables-only"),
+            "{joined}"
+        );
+        assert!(
+            joined.contains("-e CARGO_PROFILE_TEST_DEBUG=line-tables-only"),
+            "{joined}"
+        );
     }
 
     #[test]
