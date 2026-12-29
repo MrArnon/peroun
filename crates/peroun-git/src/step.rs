@@ -40,6 +40,11 @@ impl StepCancel {
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
+
+    /// Whether both are the same cancel, not just equal in state.
+    pub fn is_same(&self, other: &StepCancel) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// Where git keeps the index lock of the repository at `top`.
@@ -73,6 +78,12 @@ pub fn run_step(
     network: bool,
     cancel: &StepCancel,
 ) -> Result<StepOutput, GitError> {
+    if cancel.is_cancelled() {
+        return Ok(StepOutput {
+            cancelled: true,
+            ..StepOutput::default()
+        });
+    }
     let lock = lock_path(git, top);
     let lock_before = lock.as_deref().is_some_and(exists);
     let (reader, writer) = std::io::pipe().map_err(|_| could_not_run())?;
@@ -236,5 +247,23 @@ mod tests {
         raw.extend_from_slice("é".as_bytes());
         let out = shown(&raw);
         assert!(out.ends_with('é') && out.len() <= STEP_OUTPUT_MAX);
+    }
+
+    #[test]
+    fn a_cancel_set_before_starts_no_git() {
+        let cancel = StepCancel::default();
+        cancel.cancel();
+        let missing = Path::new("/nonexistent-fake-dir/fake-git");
+        let out = run_step(
+            missing,
+            Path::new("."),
+            &["status"],
+            None,
+            POLL,
+            false,
+            &cancel,
+        )
+        .expect("answered without running");
+        assert!(out.cancelled && !out.success);
     }
 }

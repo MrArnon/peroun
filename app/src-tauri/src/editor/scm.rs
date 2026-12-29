@@ -130,7 +130,9 @@ impl NamedStep {
 impl Drop for NamedStep {
     fn drop(&mut self) {
         let mut steps = STEPS.lock().unwrap_or_else(|e| e.into_inner());
-        steps.remove(&self.id);
+        if steps.get(&self.id).is_some_and(|c| c.is_same(&self.cancel)) {
+            steps.remove(&self.id);
+        }
     }
 }
 
@@ -190,8 +192,21 @@ impl Repo {
 }
 
 fn is_git_dir(part: &std::ffi::OsStr) -> bool {
-    part.to_str()
-        .is_some_and(|p| p.eq_ignore_ascii_case(".git"))
+    part.to_str().is_some_and(|p| is_git_name(p, cfg!(windows)))
+}
+
+// Windows also opens `.git.`, `.git ` and the short name `GIT~1` as `.git`.
+fn is_git_name(part: &str, windows: bool) -> bool {
+    if !windows {
+        return part.eq_ignore_ascii_case(".git");
+    }
+    let part = part.trim_end_matches(['.', ' ']);
+    let short = part
+        .get(..4)
+        .is_some_and(|p| p.eq_ignore_ascii_case("git~"))
+        && part.len() > 4
+        && part.bytes().skip(4).all(|b| b.is_ascii_digit());
+    part.eq_ignore_ascii_case(".git") || short
 }
 
 /// One asked path: as the page sent it, from the top folder, and on disk.
@@ -264,7 +279,8 @@ fn checked(deps: &StepDeps<'_>, repo: &Repo, paths: &[String]) -> Result<Vec<Ask
     Ok(asked)
 }
 
-// The nearest part of the parent that exists, links read, stays inside the folder.
+// The nearest part of the parent that exists, links read, stays inside the folder and out of
+// any `.git`.
 fn parent_inside(folder: &Path, parts: &[String]) -> bool {
     let parents = &parts[..parts.len() - 1];
     for cut in (0..=parents.len()).rev() {
@@ -274,7 +290,10 @@ fn parent_inside(folder: &Path, parts: &[String]) -> bool {
         if std::fs::symlink_metadata(&probe).is_err() {
             continue;
         }
-        return std::fs::canonicalize(&probe).is_ok_and(|real| real.starts_with(folder));
+        return std::fs::canonicalize(&probe).is_ok_and(|real| {
+            real.strip_prefix(folder)
+                .is_ok_and(|below| !below.components().any(|c| is_git_dir(c.as_os_str())))
+        });
     }
     false
 }
@@ -429,14 +448,7 @@ pub fn git_discard_with(
             continue;
         };
         if !sent {
-            return refused(&match e {
-                FileError::NoTrash => NO_TRASH.to_string(),
-                FileError::CrossDevice if meta.file_type().is_symlink() => LINK_REFUSED.to_string(),
-                _ => format!(
-                    "Peroun could not move {} to the Trash; nothing changed",
-                    a.given
-                ),
-            });
+            return refused(&trash_refusal(e, meta.file_type().is_symlink(), &a.given));
         }
         let before: Vec<&Asked> = files[..i]
             .iter()
@@ -466,12 +478,30 @@ pub fn git_discard_with(
         &rels(&tracked),
         deps.cancel,
     )) {
-        GitStep::Failed { output, .. } => Ok(failed(
-            FailCode::Other,
+        GitStep::Failed { code, output, .. } => Ok(failed(
+            if code == FailCode::Timeout {
+                code
+            } else {
+                FailCode::Other
+            },
             not_restored(&tracked[0].given, tracked.len() - 1),
             &output,
         )),
+        GitStep::Cancelled => Ok(failed(
+            FailCode::Other,
+            not_restored(&tracked[0].given, tracked.len() - 1),
+            "",
+        )),
         other => Ok(other),
+    }
+}
+
+fn trash_refusal(e: FileError, link: bool, name: &str) -> String {
+    match e {
+        FileError::NoTrash => NO_TRASH.to_string(),
+        FileError::LinkResolved => LINK_REFUSED.to_string(),
+        FileError::CrossDevice if link => LINK_REFUSED.to_string(),
+        _ => format!("Peroun could not move {name} to the Trash; nothing changed"),
     }
 }
 
@@ -584,7 +614,7 @@ fn copy_beside(file: &Path) -> Result<PathBuf, String> {
     if !before.file_type().is_file() {
         return Err(FILE_ACTIONS.to_string());
     }
-    let mut source = std::fs::File::open(file).map_err(|_| could_not())?;
+    let mut source = open_unfollowed(file).map_err(|_| could_not())?;
     let after = source.metadata().map_err(|_| could_not())?;
     if !same_file(&before, &after) {
         return Err(could_not());
@@ -630,6 +660,22 @@ fn same_file(before: &std::fs::Metadata, after: &std::fs::Metadata) -> bool {
 #[cfg(not(unix))]
 fn same_file(_before: &std::fs::Metadata, after: &std::fs::Metadata) -> bool {
     after.is_file()
+}
+
+#[cfg(not(windows))]
+fn open_unfollowed(file: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(file)
+}
+
+// A link swapped in opens as the link itself, which `same_file` then refuses.
+#[cfg(windows)]
+fn open_unfollowed(file: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(file)
 }
 
 /// Runs a step off the main thread with the app's folders, git, the native question and the
@@ -781,4 +827,75 @@ pub fn git_step_cancel(step_id: String) -> Result<(), String> {
         cancel.cancel();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_link_reads_the_link_line() {
+        assert_eq!(
+            trash_refusal(FileError::LinkResolved, true, "lnk"),
+            LINK_REFUSED
+        );
+        assert_eq!(
+            trash_refusal(FileError::LinkResolved, false, "f"),
+            LINK_REFUSED
+        );
+        assert_eq!(
+            trash_refusal(FileError::CrossDevice, true, "lnk"),
+            LINK_REFUSED
+        );
+        assert_eq!(trash_refusal(FileError::NoTrash, true, "lnk"), NO_TRASH);
+        assert_eq!(
+            trash_refusal(FileError::CrossDevice, false, "a.txt"),
+            "Peroun could not move a.txt to the Trash; nothing changed"
+        );
+    }
+
+    #[test]
+    fn windows_aliases_of_git_are_git() {
+        for name in [
+            ".git", ".GIT", ".git.", ".git ", ".git. .", "GIT~1", "git~12",
+        ] {
+            assert!(is_git_name(name, true), "{name}");
+        }
+        for name in ["git", ".gitignore", "git~", "git~1.txt", "a.git"] {
+            assert!(!is_git_name(name, true), "{name}");
+        }
+        assert!(is_git_name(".Git", false));
+        assert!(!is_git_name(".git.", false));
+        assert!(!is_git_name("GIT~1", false));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_that_resolves_into_git_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = std::fs::canonicalize(tmp.path()).unwrap();
+        std::fs::create_dir_all(folder.join(".git/hooks")).unwrap();
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::os::unix::fs::symlink(folder.join(".git"), folder.join("alias")).unwrap();
+        let parts = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(!parent_inside(&folder, &parts(&["alias", "config"])));
+        assert!(!parent_inside(
+            &folder,
+            &parts(&["alias", "hooks", "pre-commit"])
+        ));
+        assert!(parent_inside(&folder, &parts(&["src", "a.txt"])));
+        assert!(parent_inside(&folder, &parts(&["alias"])));
+    }
+
+    #[test]
+    fn a_reused_id_keeps_the_newer_step() {
+        let id = "fake-step-reused";
+        let first = NamedStep::new(id);
+        let second = NamedStep::new(id);
+        drop(first);
+        git_step_cancel(id.to_string()).unwrap();
+        assert!(second.cancel.is_cancelled());
+        drop(second);
+        assert!(!STEPS.lock().unwrap().contains_key(id));
+    }
 }
