@@ -1,0 +1,2 @@
+- Settings shows whether each agent is signed in, and signs it in or out.
+- An agent can sign in in a terminal tab, after Peroun shows the exact command.

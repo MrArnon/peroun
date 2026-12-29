@@ -452,6 +452,7 @@ pub fn sign_out_with(
     })
 }
 
+// The descriptions this core made itself, per host, agent id and launch, for the app run.
 type Described = (usize, String, PathBuf, Vec<String>, Value);
 static DESCRIBED: std::sync::Mutex<Vec<Described>> = std::sync::Mutex::new(Vec::new());
 
