@@ -3,7 +3,7 @@ id: P10-T19
 title: "Verification and 1.1.0"
 plan: plan-10-release-1-1
 status: todo
-depends_on: [P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25]
+depends_on: [P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25, P10-T28]
 test_commit: null
 feat_commit: null
 ---

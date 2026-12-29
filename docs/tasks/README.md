@@ -45,7 +45,7 @@ files, not the table.
 | [P10-T16](P10-T16-the-plugins-marker-explains-itself.md) | The plugins marker explains itself | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T17](P10-T17-file-links-in-replies.md) | File links in replies | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T18](P10-T18-sessions-from-other-folders.md) | Sessions from other folders | plan-10-release-1-1 | todo | P10-T02 |
-| [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25 |
+| [P10-T19](P10-T19-verification-and-1-1-0.md) | Verification and 1.1.0 | plan-10-release-1-1 | todo | P10-T04, P10-T07, P10-T08, P10-T09, P10-T11, P10-T12, P10-T13, P10-T14, P10-T15, P10-T16, P10-T17, P10-T18, P10-T21, P10-T23, P10-T25, P10-T28 |
 | [P10-T21](P10-T21-housekeeping.md) | Housekeeping | plan-10-release-1-1 | todo | P10-S1 |
 | [P10-T22](P10-T22-the-notify-helper-its-channel-and-the-hook-entries.md) | The notify helper, its channel and the hook entries | plan-10-release-1-1 | todo | P10-T02 |
 | [P10-T23](P10-T23-terminal-attention-and-the-settings-switches.md) | Terminal attention and the settings switches | plan-10-release-1-1 | todo | P10-T22 |
