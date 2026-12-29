@@ -402,13 +402,17 @@ export function Workspace() {
 
   useEffect(() => whenIdle(() => void NewSessionDialog.preload()), []);
   useEffect(() => {
+    let gone = false;
     const listening = new Promise<void>(whenIdle)
       .then(() => import("./terminalNotify"))
       .then(
-        (m) => m.start(dispatch, () => current.current),
+        (m) => (gone ? () => {} : m.start(dispatch, () => current.current)),
         () => () => {},
       );
-    return () => void listening.then((stop) => stop());
+    return () => {
+      gone = true;
+      void listening.then((stop) => stop());
+    };
   }, []);
 
   const composerFocus = useRef<string | null>(null);
