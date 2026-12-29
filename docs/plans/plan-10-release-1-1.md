@@ -231,8 +231,8 @@ Cross-lane facts that hold without shared files:
     `repoChanged` after every step); `explorer/ExplorerPanel.tsx`'s drop targets include
     `terminalTargets` (lane E registers them), and `treeDrag.ts` handles the terminal kind
     ("Insert path");
-  - `shell.rs` sets `PEROUN_TERMINAL_TAB` to the pty id for every terminal tab's shell (lane M
-    reads it; lane E owns `shell.rs` afterwards and keeps it); `Workspace.tsx` loads
+  - `PtyHub::open` sets `PEROUN_TERMINAL_TAB` to the pty id for every pty, and the name joins
+    `NESTED_SESSION_VARS` (lane M reads it; lane E keeps it in `pty.rs`); `Workspace.tsx` loads
     `workspace/terminalNotify.ts` after the first paint and handles the store's real
     `terminalAttention { tab, kind }` action (a tab marker, the status bar's counts, cleared when
     the tab is shown); `SettingsView.tsx` renders the lazy `TerminalNotifySettings` in its

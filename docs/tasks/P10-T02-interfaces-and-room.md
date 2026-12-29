@@ -175,8 +175,11 @@ this task, so lane B imports them while lane D owns the file.
 - A new crate `crates/peroun-notify` (binary `peroun-notify` and a library with the line format and
   the limits), its stub binary exiting 0; the bundle's helper list and the dev lookup beside
   `peroun-key` (`profiles.rs`' rule) name it.
-- `app/src-tauri/src/shell.rs` sets `PEROUN_TERMINAL_TAB` to the pty id in every terminal tab's
-  environment (real).
+- `PtyHub::open` (`app/src-tauri/src/pty.rs`) sets `PEROUN_TERMINAL_TAB` to the id it just made
+  in every pty's environment: shell, resumed session and command terminal (real). The name joins
+  `peroun_paths::NESTED_SESSION_VARS` and its mirror in `sidecar/src/claude/env.ts`, so an
+  inherited value never reaches the core's other children. Tests: `every_pty_gets_its_tab_id`
+  (all three kinds, each its own id) and `children_of_the_core_never_inherit_the_tab_id`.
 - Stubs: `app/src-tauri/src/notify_channel.rs` (`start` does nothing),
   `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview` and `notify_hooks_apply`
   and `notify_others_set(on)` registered, answering `NOT_AVAILABLE`),
