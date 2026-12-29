@@ -48,9 +48,16 @@ already work in plain text.
   written. Plain-text tokens are unchanged, `..` inside names included.
 - **The core** (`resolve_path`): a leading `~` followed by `/` or `\` becomes the home folder
   (`peroun_paths`' home; `~user` is never expanded); a relative path resolves inside the session's
-  folder as today; an absolute path resolves when, after links, it lies inside the session's folder
-  or any known folder (Plan 1's list), and is remembered for open and reveal as today; otherwise it
-  answers `None`, and the link shows as text with the tooltip "Outside your folders".
+  folder as today; an absolute path is normalised lexically (`.` and `..` removed) and kept only
+  when it lies lexically under the session's folder or a known folder (Plan 1's list), as given or
+  canonical, **before any file system call** (spec, Amendments from the design review, A33); UNC,
+  `\\?\` and `\\.\` forms are refused unless a known folder lies on that share; then it is
+  canonicalised and checked again inside, and remembered for open and reveal as today. Otherwise it
+  answers `None`.
+- **Shown** (A34): a link's tooltip and menu give its path; ⌘ or Ctrl with a click on a program, a
+  script, an alias or a bundle shows it in its folder instead of opening it; a path outside every
+  known folder shows its label (if any), the path in code style and the visible words "(outside
+  your folders)".
 - The 50 links a message and 1,024 characters a token hold; the first chunk grows by at most 120 B:
   only the test that picks a file target; the parsing and the link live in the lazy
   `chat/targetLink.tsx`.
@@ -70,6 +77,9 @@ export function pathTokens(text: string): { start: number; end: number; text: st
 pub fn resolve_path<'a>(links: &ResolvedPaths, session_cwds: impl IntoIterator<Item = &'a str>,
     known: &[PathBuf], home: Option<&Path>, cwd: &str, path: &str)
     -> Result<Option<String>, String>;                  // commands.rs, this task's new arguments
+pub trait PathFs { fn canonicalize(&self, p: &Path) -> std::io::Result<PathBuf>; }   // links.rs
+pub fn resolve_inside_with(fs: &dyn PathFs, roots: &[PathBuf], candidate: &str)
+    -> Option<PathBuf>;                                // the seam the recording test uses
 ```
 
 ## Tests
@@ -79,11 +89,13 @@ UI, `app/ui/tests/p10-links/`: `markdown_links_with_file_targets_open`, `labels_
 `escaped_separators_refuse_the_target`,
 `angle_targets_keep_spaces`, `line_suffixes_are_taken_off`, `names_with_double_dots_link`,
 `other_schemes_stay_inert`, `the_link_menu_works_on_target_links`, `outside_paths_stay_text` (the
-mocked core answers `null`; the tooltip says so).
+mocked core answers `null`; the visible note says so), `modified_clicks_reveal_programs`.
 
 Rust, `app/src-tauri/tests/chat_links.rs`, with temporary folders as the known folders and a
 temporary home: `tilde_paths_expand_in_the_core`, `absolute_paths_in_any_known_folder_resolve`,
-`outside_paths_stay_text` (and a link inside a known folder that points outside), and on the hosted
+`outside_paths_stay_text` (and a link inside a known folder that points outside),
+`remote_paths_touch_no_file_system` (a recording fake: a UNC, a `/net/<host>` and a `file://host/`
+path make no file system call), and on the hosted
 Windows runner `windows_file_urls_with_drives_and_shares` (the decoded forms resolve and open).
 
 ## Steps
