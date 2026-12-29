@@ -214,7 +214,7 @@ fn steps_run_by_argument_list() {
     )
     .expect("the step runs");
     assert!(out.success, "{}", out.output);
-    assert_eq!(r.ls_files(), [name, "[ab].txt", "kept.txt"]);
+    assert_eq!(r.ls_files(), ["[ab].txt", name, "kept.txt"]);
 }
 
 fn hook_with_pids(lines: &[&str]) -> String {

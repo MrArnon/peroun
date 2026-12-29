@@ -503,7 +503,7 @@ pub fn parse_patch(patch: &str) -> Vec<Hunk> {
     hunks
 }
 
-fn hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+pub(crate) fn hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let rest = line.strip_prefix("@@ -")?;
     let (ranges, _) = rest.split_once(" @@")?;
     let (old, new) = ranges.split_once(" +")?;
