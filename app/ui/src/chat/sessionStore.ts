@@ -30,7 +30,7 @@ export type ChatStore = {
   /** Stops waiting for history: the session started in this window, or history is unavailable. */
   settle(key: string, hostState?: AgentState): void;
   /** Starts `to` from `from`'s transcript, as when a closed session is restarted. */
-  carry(from: string, to: string, notice: string): void;
+  carry(from: string, to: string, notice: string, fresh?: boolean): void;
   subscribe(key: string, listener: () => void): () => void;
   draft(key: string): string;
   setDraft(key: string, text: string): void;
@@ -102,7 +102,7 @@ export function createChatStore(): ChatStore {
         notify(e);
       }
     },
-    carry(from, to, notice) {
+    carry(from, to, notice, fresh) {
       const source = entry(from);
       const old = source.state;
       const e = entry(to);
@@ -112,8 +112,8 @@ export function createChatStore(): ChatStore {
       // The mode is the new agent's to report; the old one would show a mode it may not be in.
       e.state = reduce(
         {
-          ...old,
-          items: [...old.items, ...e.state.items],
+          ...(fresh ? e.state : old),
+          items: fresh ? e.state.items : [...old.items, ...e.state.items],
           running: false,
           closed: false,
           mode: e.state.mode,

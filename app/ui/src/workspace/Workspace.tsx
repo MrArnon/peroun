@@ -840,7 +840,7 @@ export function Workspace() {
       ).then(
         (next) => {
           chats.settle(next);
-          chats.carry(key, next, resumeId ? "Session restarted" : "New session started");
+          chats.carry(key, next, resumeId ? "Session restarted" : "New session started", !resumeId);
           if (texts.length > 0) chats.dispatch(next, { kind: "returnedTaken" });
           if (!resumeId && live.state !== "closed") {
             closing.current.add(key);

@@ -58,3 +58,24 @@ test("a_finished_first_sign_in_starts_a_new_session_and_sends_the_returned_messa
     screen.queryByRole("textbox", { name: /message/i }) as HTMLTextAreaElement | null,
   ).not.toHaveValue("first fake message");
 });
+
+test("a_new_session_after_sign_in_starts_with_a_clean_transcript", async () => {
+  mocks.agentList.mockResolvedValue([live("k1", "/work/alpha", "ready")]);
+  mocks.agentStart.mockResolvedValue("k2");
+  const App = (await import("../../src/App")).default;
+  render(<App />);
+  await screen.findByRole("tab", { name: /alpha/ });
+  push("k1", { kind: "userMessage", text: "first fake message" });
+  push("k1", { kind: "notice", text: "old fake notice" });
+  push("k1", { kind: "authRequired", methods: [], account: "inherit" });
+  push("k1", { kind: "promptsReturned", prompts: [{ text: "first fake message" }] });
+  expect(await screen.findByText("old fake notice")).toBeInTheDocument();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Fake done" }));
+  await waitFor(() => expect(mocks.agentPrompt).toHaveBeenCalledWith("k2", "first fake message"));
+  expect(await screen.findByText("New session started")).toBeInTheDocument();
+  expect(screen.queryByText("old fake notice")).toBeNull();
+  expect(screen.queryByText("first fake message")).toBeNull();
+  push("k2", { kind: "userMessage", text: "first fake message" });
+  expect(screen.getAllByText("first fake message")).toHaveLength(1);
+});
