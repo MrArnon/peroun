@@ -1,6 +1,16 @@
 import "./extensions.css";
-import { type KeyboardEvent, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ExtensionsShown } from "../workspace/ExtensionsSlot";
+import { problemCount, request, subscribe } from "../workspace/mcpWatch";
 import { extFolders, type McpLive } from "./api";
 import { MarketplacesPanel } from "./marketplaces/MarketplacesPanel";
 import { McpPanel } from "./mcp/McpPanel";
@@ -50,9 +60,16 @@ export default function ExtensionsView({ onOpenTerminal, onLiveStatus }: Extensi
     marketplaces: null,
   });
   const base = useId();
+  const problems = useSyncExternalStore(subscribe, problemCount);
 
   useEffect(() => {
     if (!shown) return;
+    // Opened by the marker: its servers' tab, once.
+    if (request.mcp) {
+      request.mcp = false;
+      setSection("mcp");
+      setOpened((o) => (o.has("mcp") ? o : new Set([...o, "mcp"])));
+    }
     let alive = true;
     extFolders().then(
       (list) => {
@@ -137,7 +154,9 @@ export default function ExtensionsView({ onOpenTerminal, onLiveStatus }: Extensi
               onClick={() => select(s.id, false)}
               onKeyDown={(e) => onTabKey(e, i)}
             >
-              {s.label}
+              {s.id === "mcp" && problems > 0
+                ? `MCP, ${problems} ${problems === 1 ? "problem" : "problems"}`
+                : s.label}
             </button>
           ))}
         </div>

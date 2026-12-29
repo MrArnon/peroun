@@ -1,4 +1,7 @@
+import { useSyncExternalStore } from "react";
+import { MCP_NAMES_SHOWN } from "../releaseLimits";
 import { Icon } from "../ui/icons";
+import { problems, request, subscribe } from "./mcpWatch";
 
 export type View = "sessions" | "files" | "search" | "extensions" | "config" | "settings";
 
@@ -25,32 +28,48 @@ const MARKER = {
 
 type Props = { active: View | null; onSelect: (view: View) => void; problems?: number };
 
-const named = (view: View, problems: number) =>
-  problems > 0
-    ? `${VIEW_TITLE[view]}, ${problems} ${problems === 1 ? "problem" : "problems"}`
-    : VIEW_TITLE[view];
+const TITLE = VIEW_TITLE.extensions;
 
-export function ActivityBar({ active, onSelect, problems = 0 }: Props) {
-  const item = (view: View, count = 0) => (
-    <button
-      type="button"
-      className="activity-item"
-      aria-label={named(view, count)}
-      aria-pressed={active === view}
-      title={named(view, count)}
-      style={count > 0 ? { position: "relative" } : undefined}
-      onClick={() => onSelect(view)}
-    >
-      <Icon name={view} />
-      {count > 0 && <span style={MARKER} aria-hidden="true" />}
-    </button>
-  );
+const marked = () => {
+  const list = problems();
+  if (!list.length) return TITLE;
+  const more = list.length - MCP_NAMES_SHOWN;
+  const named = list.slice(0, MCP_NAMES_SHOWN).map(({ name, status, sessions: { length } }) => {
+    const what = status === "failed" ? "failed" : "needs sign-in";
+    return `${name} ${what} in ${length} session${length > 1 ? "s" : ""}`;
+  });
+  return `${TITLE}: ${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+};
+
+export function ActivityBar({ active, onSelect }: Props) {
+  const marker = useSyncExternalStore(subscribe, marked);
+  const item = (view: View) => {
+    const shown = view === "extensions" && marker !== TITLE;
+    const name = view === "extensions" ? marker : VIEW_TITLE[view];
+    return (
+      <button
+        type="button"
+        className="activity-item"
+        aria-label={name}
+        aria-pressed={active === view}
+        title={name}
+        style={shown ? { position: "relative" } : undefined}
+        onClick={() => {
+          if (shown && active !== view) request.mcp = true;
+          onSelect(view);
+        }}
+      >
+        <Icon name={view} />
+        {shown && <span style={MARKER} aria-hidden="true" />}
+      </button>
+    );
+  };
   return (
     <nav className="activity-bar" aria-label="Activity">
       {item("sessions")}
       {item("files")}
       {item("search")}
-      {item("extensions", problems)}
+      {item("extensions")}
       {item("config")}
       <div className="activity-end">{item("settings")}</div>
     </nav>
